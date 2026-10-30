@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Workbench 기획서</title>
+<style>
+/* 레이아웃: 본문 한 칸(최대 1100px). 넓은 그림은 자기 컨테이너 안에서만 가로 스크롤.
+   앱 화면 그림(.win)은 실제 앱처럼 항상 어두운 중립 회색이고, 페이지 테마와 무관합니다. */
+:root{
+  --bg:#f4f5f7; --surface:#ffffff; --fg:#1a1e23; --muted:#59626d; --line:#d7dce2; --soft:#ebeef2;
+  --accent:#0d7a84; --accent-ink:#ffffff; --accent-soft:#dcf0f1;
+  --ok:#1a7f45; --ok-soft:#dcf2e4; --bad:#bf352b; --bad-soft:#fae3e0;
+  --warn:#9a5f08; --warn-soft:#faedd0; --idle:#5f6873; --idle-soft:#e6e9ed;
+  --info:#4c50bd; --info-soft:#e5e6f8;
+  --pin:#f0a21b; --pin-ink:#1b1204; --win-ring:#b7bec7;
+  --app-bg:#1c2025; --app-panel:#252a30; --app-raise:#2f353c; --app-line:#3b424a;
+  --app-fg:#e8ebef; --app-muted:#9aa4b0; --app-ok:#52c785; --app-bad:#ff7f74;
+  --app-warn:#f2b955; --app-info:#a3a8f7; --app-accent:#55d6ca; --chk1:#3a4048; --chk2:#31373e;
+  --font:"Pretendard","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"D2Coding","Cascadia Mono",Consolas,ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#13161a; --surface:#1a1e23; --fg:#e7eaee; --muted:#97a1ac; --line:#2d333b; --soft:#222830;
+  --accent:#52cfc4; --accent-ink:#06302d; --accent-soft:#143a3b;
+  --ok:#55c987; --ok-soft:#163626; --bad:#ff8277; --bad-soft:#40201d;
+  --warn:#f0b650; --warn-soft:#3b2c10; --idle:#9aa4af; --idle-soft:#2a3038;
+  --info:#a5a9f8; --info-soft:#262849; --win-ring:#39414a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#13161a; --surface:#1a1e23; --fg:#e7eaee; --muted:#97a1ac; --line:#2d333b; --soft:#222830;
+  --accent:#52cfc4; --accent-ink:#06302d; --accent-soft:#143a3b;
+  --ok:#55c987; --ok-soft:#163626; --bad:#ff8277; --bad-soft:#40201d;
+  --warn:#f0b650; --warn-soft:#3b2c10; --idle:#9aa4af; --idle-soft:#2a3038;
+  --info:#a5a9f8; --info-soft:#262849; --win-ring:#39414a; color-scheme:dark}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:60px}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.7 var(--font);-webkit-text-size-adjust:100%}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30}
+.wrap{max-width:1100px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+a{color:var(--accent)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1{font-size:31px;line-height:1.25;margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:23px;line-height:1.3;margin:0 0 6px;text-wrap:balance}
+h3{font-size:17px;line-height:1.4;margin:30px 0 6px;text-wrap:balance}
+h4{font-size:14px;margin:0 0 4px}
+p{margin:6px 0;max-width:72ch}
+code{font:13px var(--mono);background:var(--soft);padding:1px 5px;border-radius:4px}
+.sec{padding-block:38px 30px;border-top:1px solid var(--line)}
+.sub{color:var(--muted);margin:0 0 16px}
+.scroll{overflow-x:auto;padding-bottom:4px}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:820px){.cols2{grid-template-columns:1fr}}
+
+/* 머리말과 목차 */
+header.top{padding-block:34px 24px}
+header.top .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+header.top .meta span{font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.toc{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.toc .wrap{display:flex;gap:2px;overflow-x:auto;padding-block:7px}
+.toc a{white-space:nowrap;padding:5px 12px;border-radius:6px;color:var(--muted);text-decoration:none;font-size:13.5px}
+.toc a:hover,.toc a:focus-visible{background:var(--soft);color:var(--fg)}
+
+/* 그림 공통 */
+figure{margin:14px 0 6px}
+figcaption{font-size:13.5px;color:var(--muted);margin-top:9px;max-width:80ch}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted);margin:10px 0}
+.key i{display:inline-block;width:22px;height:12px;vertical-align:-1px;margin-right:6px;border-radius:3px}
+.key .k-u{border:1.5px solid var(--muted);background:var(--surface)}
+.key .k-a{border:1.5px solid var(--accent);background:var(--accent-soft)}
+.key .k-g{border:1.5px solid var(--info);background:var(--info-soft)}
+.key .k-x{border:1.5px dashed var(--muted)}
+.key .k-d{border:1.5px solid var(--warn);background:var(--warn-soft)}
+
+/* 우선순위 칩과 상태 배지(모양과 글자를 함께 써서 색만으로 구분하지 않음) */
+.chip{display:inline-block;font:700 11.5px/1 var(--font);padding:4px 9px;border-radius:999px;white-space:nowrap;border:1px solid var(--accent)}
+.chip.p1{background:var(--accent);color:var(--accent-ink)}
+.chip.p2{color:var(--accent)}
+.chip.p3{border:1px dashed var(--muted);color:var(--muted)}
+.b{display:inline-flex;align-items:center;gap:5px;font:600 12px/1 var(--font);padding:3px 8px 3px 6px;border-radius:4px;border:1px solid currentColor;white-space:nowrap}
+.b::before{content:"";width:7px;height:7px;background:currentColor;flex:none}
+.b.ok{color:var(--ok);background:var(--ok-soft)}.b.ok::before{border-radius:50%}
+.b.bad{color:var(--bad);background:var(--bad-soft)}
+.b.warn{color:var(--warn);background:var(--warn-soft)}.b.warn::before{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.b.idle{color:var(--idle);background:var(--idle-soft)}.b.idle::before{background:none;border:1.5px solid currentColor;border-radius:50%}
+.b.info{color:var(--info);background:var(--info-soft)}.b.info::before{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+
+/* 앱 화면 그림 */
+.win{--ok:var(--app-ok);--ok-soft:color-mix(in srgb,var(--app-ok) 16%,transparent);
+  --bad:var(--app-bad);--bad-soft:color-mix(in srgb,var(--app-bad) 16%,transparent);
+  --warn:var(--app-warn);--warn-soft:color-mix(in srgb,var(--app-warn) 16%,transparent);
+  --idle:var(--app-muted);--idle-soft:color-mix(in srgb,var(--app-muted) 16%,transparent);
+  --info:var(--app-info);--info-soft:color-mix(in srgb,var(--app-info) 16%,transparent);
+  --accent:var(--app-accent);--accent-ink:#06302d;
+  background:var(--app-bg);color:var(--app-fg);border-radius:9px;font-size:12.5px;line-height:1.45;position:relative;
+  box-shadow:0 0 0 1px var(--win-ring),0 10px 26px rgba(0,0,0,.14)}
+.win *{min-width:0}
+.bar{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--app-panel);border-bottom:1px solid var(--app-line);border-radius:9px 9px 0 0;white-space:nowrap}
+.bar .name{font-weight:700;margin-right:4px}
+.bar .sp{flex:1}
+.gs{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--app-line);border-radius:5px;background:var(--app-raise)}
+.gs::after{content:"";border:4px solid transparent;border-top-color:var(--app-muted);margin-top:4px}
+.tabs{display:flex;gap:2px}
+.tab{padding:3px 11px;border-radius:5px;color:var(--app-muted)}
+.tab.on{background:var(--app-raise);color:var(--app-fg);box-shadow:inset 0 -2px 0 var(--app-accent)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--app-line);border-radius:5px;background:var(--app-raise);color:var(--app-fg);white-space:nowrap}
+.btn.pri{background:var(--app-accent);border-color:var(--app-accent);color:#06302d;font-weight:700}
+.btn.sel{border-color:var(--app-accent);box-shadow:inset 0 0 0 1px var(--app-accent)}
+.kbd{font:600 11px var(--mono);padding:0 5px;border:1px solid var(--app-line);border-bottom-width:2px;border-radius:4px;background:var(--app-panel);color:var(--app-fg)}
+.fld{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--app-line);border-radius:4px;background:var(--app-panel);min-width:56px}
+.fld.w{display:flex;width:100%}
+.mut{color:var(--app-muted)}
+.lbl{color:var(--app-muted);font-size:11.5px}
+.mono{font-family:var(--mono)}
+.chk{display:inline-block;width:12px;height:12px;border:1px solid var(--app-muted);border-radius:3px;vertical-align:-2px;margin-right:4px}
+.chk.on{background:var(--app-accent);border-color:var(--app-accent)}
+.rad{display:inline-block;width:12px;height:12px;border:1px solid var(--app-muted);border-radius:50%;vertical-align:-2px;margin-right:4px}
+.rad.on{border:4px solid var(--app-accent);background:var(--app-bg)}
+.rows .r{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--app-line)}
+.rows .r.on{background:var(--app-raise);box-shadow:inset 3px 0 0 var(--app-accent)}
+.rows .n{flex:1;font-weight:600}
+.chkr{background:repeating-conic-gradient(var(--chk1) 0 25%,var(--chk2) 0 50%) 0 0/16px 16px}
+.spr{display:block;shape-rendering:crispEdges}
+.swt{display:inline-block;width:20px;height:20px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2);position:relative;vertical-align:middle}
+.swt.off{outline:2px solid var(--app-bad);outline-offset:1px}
+.swt.off::after{content:"!";position:absolute;right:-7px;top:-10px;width:14px;height:14px;border-radius:50%;background:var(--app-bad);color:#1c2025;font:700 10px/14px var(--font);text-align:center}
+.nx{outline:1.5px dashed var(--app-muted);outline-offset:3px;border-radius:4px}
+.tg{display:inline-block;font:700 10px/1 var(--font);padding:2px 5px;border-radius:3px;border:1px dashed var(--app-muted);color:var(--app-muted);margin-left:5px;vertical-align:1px}
+.pp{position:relative}
+.pin{position:absolute;z-index:3;left:-9px;top:-9px;width:19px;height:19px;border-radius:50%;background:var(--pin);color:var(--pin-ink);font:700 11px/19px var(--font);text-align:center;box-shadow:0 0 0 2px var(--app-bg)}
+.pin.r{left:auto;right:-9px}.pin.b{top:auto;bottom:-9px}
+ol.leg{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:7px 24px;font-size:14px}
+ol.leg li{display:flex;gap:9px;align-items:flex-start}
+.pn{flex:none;width:19px;height:19px;border-radius:50%;background:var(--pin);color:var(--pin-ink);font:700 11px/19px var(--font);text-align:center;margin-top:2px}
+
+/* 흐름도와 구조도(SVG) */
+.dg{display:block;width:100%;height:auto;min-width:780px;color:var(--fg)}
+.dg text{font:500 12.5px var(--font);fill:currentColor}
+.dg .n{fill:var(--surface);stroke:var(--muted);stroke-width:1.4}
+.dg .n.a{fill:var(--accent-soft);stroke:var(--accent)}
+.dg .n.g{fill:var(--info-soft);stroke:var(--info)}
+.dg .n.d{fill:var(--warn-soft);stroke:var(--warn)}
+.dg .n.x{stroke-dasharray:5 4}
+.dg .n.bad{fill:var(--bad-soft);stroke:var(--bad)}
+.dg .n.ok{fill:var(--ok-soft);stroke:var(--ok)}
+.dg .ln{stroke:var(--muted);stroke-width:1.4;fill:none}
+.dg .ln.x{stroke-dasharray:5 4}
+.dg .lb{font-size:11.5px;fill:var(--muted)}
+.dg .lane{fill:var(--soft)}
+.dg .lt{font-weight:700;font-size:11.5px;fill:var(--muted)}
+.dg .t2{font-size:11.5px;fill:var(--muted)}
+.dg .big{font-size:14px;font-weight:700}
+.mk{fill:var(--muted)}
+
+/* 표 */
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;letter-spacing:.04em;color:var(--muted);font-weight:700;white-space:nowrap}
+table.req td:first-child{font:600 12px var(--mono);color:var(--muted);white-space:nowrap}
+table.req td:last-child{white-space:nowrap}
+tr.grp td{background:var(--soft);font-weight:700;font-size:13px;color:var(--fg)}
+td.y{color:var(--ok);font-weight:600}td.n{color:var(--bad);font-weight:600}td.m{color:var(--warn);font-weight:600}
+
+/* 카드 */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.q{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
+.q h4{display:flex;gap:8px;align-items:flex-start;font-size:14.5px}
+.q .pr{margin-top:8px;padding:8px 10px;background:var(--accent-soft);border-radius:6px;font-size:14px}
+.q .pr b{color:var(--accent)}
+.q .qn{flex:none;font:700 12px var(--mono);color:var(--muted);margin-top:2px}
+
+/* 장면과 공통 조각 */
+.story{display:grid;gap:8px 14px;align-items:stretch}
+.story.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.story.c5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1000px){.story.c4,.story.c5{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.story.c4,.story.c5{grid-template-columns:minmax(0,1fr)}}
+.story>div{display:grid;grid-row:span 2;grid-template-rows:subgrid}
+.story .win{min-height:0}
+.stp{display:block;position:relative;padding-left:27px;min-height:20px;font-weight:700;font-size:14px;line-height:1.4}
+.stp .sn{position:absolute;left:0;top:0}
+.stp .chip{margin-left:6px;vertical-align:1px}
+.sn{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:700 11px var(--font);flex:none}
+.ck{display:grid;grid-template-columns:58px 1fr;gap:6px;align-items:center}
+.fm{display:grid;grid-template-columns:56px 1fr;gap:6px;align-items:start}
+.pad{padding:10px 12px}
+.gap{display:grid;gap:7px}
+.dec{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.dec h4{display:flex;gap:8px;align-items:center;font-size:15px}
+.dec p{margin:4px 0 0;font-size:14px}
+.gv text{font:10.5px var(--mono);fill:#e8ebef}
+.gv .dim{fill:#9db0c9}
+.gr text{font:9px var(--font);fill:var(--app-muted)}
+.gr .ax{stroke:var(--app-line);stroke-width:1}
+.gr .ln1{stroke:var(--app-info);fill:none;stroke-width:1.6}
+.gr .wr{fill:var(--app-warn);opacity:.2}
+.gr .mkr{stroke:var(--app-warn);stroke-width:1;stroke-dasharray:3 2}
+.gr .pt{fill:var(--app-bad)}
+.gr .tx{fill:var(--app-fg)}
+/* 화면 와이어프레임 */
+.gc{border:1px solid var(--app-line);background:var(--app-panel);border-radius:8px;padding:12px;display:grid;gap:6px;align-content:start;position:relative}
+.gc.add{border-style:dashed;place-items:center;color:var(--app-muted);min-height:96px;background:transparent}
+.dd::after{content:"";border:4px solid transparent;border-top-color:var(--app-muted);margin:4px 0 0 8px}
+.s2{display:grid;grid-template-columns:200px minmax(0,1fr)}
+.side{border-right:1px solid var(--app-line);background:var(--app-panel);position:relative}
+.side-h{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--app-line)}
+.main{padding:12px 14px 14px;display:grid;gap:13px;align-content:start}
+.mh{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.nm{font-size:16px}
+.tab .b{margin-left:5px}
+.stage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
+.pv{display:flex;gap:12px;align-items:flex-end}
+.chkr.big{width:192px;height:192px}
+.s2 .ck{grid-template-columns:78px 1fr}
+.ckl{display:grid;gap:7px;align-content:start}
+.ck.hit{background:var(--bad-soft);border-radius:5px;margin:0 -6px;padding:3px 6px}
+.play{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.strip{display:flex;gap:7px;align-items:flex-start;flex-wrap:wrap}
+.th{display:grid;gap:3px;justify-items:center;font-size:10.5px;color:var(--app-muted)}
+.th .chkr{width:44px;height:44px;border-radius:3px}
+.th.bad{color:var(--app-bad)}.th.bad .chkr{outline:2px solid var(--app-bad);outline-offset:1px}
+.pal{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tip{padding:4px 9px;border:1px solid var(--app-line);border-radius:5px;background:var(--app-raise);font-size:11.5px}
+.judge{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grow{flex:1;min-width:160px}
+/* gym 화면 */
+.gl{display:grid;grid-template-columns:108px minmax(0,1.1fr) 124px minmax(0,1.5fr) 82px 84px;align-items:center}
+.gl>div{padding:7px 10px;border-bottom:1px solid var(--app-line);min-height:37px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.gl .h{color:var(--app-muted);font-size:11.5px;background:var(--app-panel);min-height:30px}
+.tb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid var(--app-line)}
+.s4{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.def{padding:12px 14px 14px;display:grid;gap:12px;align-content:start;border-right:1px solid var(--app-line)}
+.res{padding:12px 14px 14px;display:grid;gap:12px;align-content:start}
+.df{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:start}
+.df>.lbl{padding-top:3px}
+.vals{display:flex;gap:10px;flex-wrap:wrap;padding-top:2px}
+.cnt{display:flex;gap:18px;align-items:baseline}
+.cnt b{font-size:24px;line-height:1}
+.ph{border:1.5px dashed var(--app-muted);border-radius:6px;padding:8px 10px;display:grid;gap:6px}
+.sent{display:grid;grid-template-columns:128px minmax(0,1.5fr) 24px minmax(0,1fr) 24px minmax(0,1.2fr);gap:8px 6px;align-items:center;min-width:760px}
+.sent .sh{font-size:12px;font-weight:700;color:var(--muted)}
+.sent .sl{font-weight:700;font-size:14px}
+.sent .sc{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:9px 11px;font-size:14px}
+.sent .arr{text-align:center;color:var(--muted)}
+.gv.lg text{font-size:13px}
+.gv.lg .dim{font-size:12px}
+/* 상태 규칙과 구조도 */
+.dg.sm{min-width:440px}
+.ladder{display:grid;gap:8px}
+.ladder>div{display:grid;grid-template-columns:24px 112px minmax(0,1fr);gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px}
+.ladder .no{width:22px;height:22px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font:700 12px var(--font);color:var(--muted)}
+.opin{border-left:4px solid var(--accent)}
+.opin ul{margin:6px 0 0;padding-left:20px}
+.opin li{margin:3px 0}
+/* 요구사항, 범위표, 맺음 */
+table.req tr.grp td{font:700 13px var(--font);color:var(--fg);white-space:normal}
+.road{display:grid;grid-template-columns:130px repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;min-width:760px}
+.road>div{background:var(--surface);padding:10px 12px;font-size:13.5px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.road .h{font-weight:700;background:var(--soft);flex-direction:row;align-items:center}
+.road .rl{font-weight:700}
+.road .it{display:block;padding:3px 8px;border-radius:5px;background:var(--accent-soft);line-height:1.45}
+.road .p2 .it{background:transparent;border:1px solid var(--accent)}
+.road .p3 .it{background:transparent;border:1px dashed var(--muted);color:var(--muted)}
+.road .none{color:var(--muted)}
+.goal{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:14px}
+.goal .card{font-size:14.5px}
+.goal .t{display:block;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em;margin-bottom:3px}
+footer.end{padding-block:26px 48px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px}
+/* 보정 */
+.fld{overflow-wrap:anywhere}
+.story .bar{flex-wrap:wrap;white-space:normal;row-gap:2px}
+.dec{grid-template-columns:repeat(3,minmax(0,1fr))}
+.dec .card:last-child{grid-column:1/-1}
+@media (max-width:900px){.dec{grid-template-columns:minmax(0,1fr)}}
+.main .pp>.pin{top:-12px;left:-6px}
+.df{grid-template-columns:78px minmax(0,1fr)}
+.df>.lbl{position:relative}
+.df>.lbl .pin{left:auto;right:4px;top:2px}
+.ladder>div>.b{justify-self:start}
+.voc td:first-child{white-space:nowrap}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="mk" d="M0 1 L10 5 L0 9 z"/></marker>
+</defs></svg>
+
+<header class="top"><div class="wrap">
+  <h1>Workbench 기획서</h1>
+  <p>여러 게임을 등록해 두고, 게임마다 캐릭터 에셋과 gym(맵 위에서 로직 확인)을 점검하는 데스크톱 앱입니다. 이 문서의 화면은 구조 A(독립 앱)를 전제합니다. 앱 안에 AI 기능은 없습니다.</p>
+  <div class="meta">
+    <span>상태: 기획 초안(이름은 가칭)</span>
+    <span>엔진: Godot (Unreal은 나중)</span>
+    <span>읽는 시간: 약 12분</span>
+    <span>그림 읽는 법: 점선은 다음 버전 이후 기능, 노란 번호는 글 설명과 연결</span>
+  </div>
+</div></header>
+<nav class="toc" aria-label="목차"><div class="wrap">
+  <a href="#scenes">1 두 장면</a><a href="#decisions">2 핵심 제안</a><a href="#flows">3 사용 흐름</a><a href="#screens">4 화면 구성</a><a href="#ab">5 구조 A·B</a><a href="#req">6 요구사항</a><a href="#scope">7 첫 버전</a><a href="#open">8 질문과 위험</a>
+</div></nav>
+
+<main>
+<section class="sec" id="scenes"><div class="wrap">
+  <h2>1. 먼저 두 장면</h2>
+  <p class="sub">기능 목록보다 실제 사용 장면을 먼저 봅니다. 화면의 이름과 숫자는 예시입니다.</p>
+
+  <h3>장면 A. 32×32 캐릭터의 걷기 8프레임이 새로 들어왔을 때</h3>
+  <p class="sub">에셋 확인입니다. 네 단계 모두 첫 버전 기능입니다.</p>
+  <div class="story c4">
+    <div>
+      <div class="stp"><span class="sn">1</span>Aseprite에서 PNG를 저장합니다</div>
+      <div class="win">
+        <div class="bar"><span class="name">Aseprite</span><span class="mut">hero/walk.png</span></div>
+        <div class="pad gap">
+          <div class="chkr" style="padding:6px;border-radius:4px;display:flex;gap:2px;justify-content:center">
+            <svg class="spr" data-f="0" viewBox="0 0 32 32" width="24" height="24"></svg><svg class="spr" data-f="1" viewBox="0 0 32 32" width="24" height="24"></svg><svg class="spr" data-f="2" viewBox="0 0 32 32" width="24" height="24"></svg><svg class="spr" data-f="3" viewBox="0 0 32 32" width="24" height="24"></svg><svg class="spr" data-f="4" viewBox="0 0 32 32" width="24" height="24"></svg><svg class="spr" data-f="5" viewBox="0 0 32 32" width="24" height="24"></svg><svg class="spr" data-f="6" viewBox="0 0 32 32" width="24" height="24"></svg><svg class="spr" data-f="7" viewBox="0 0 32 32" width="24" height="24"></svg>
+          </div>
+          <div class="mut">walk.png · 256×32 · 프레임 8개</div>
+          <div><span class="btn pri">저장</span></div>
+          <div class="mut">Workbench는 다른 모니터에 열려 있습니다.</div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="stp"><span class="sn">2</span>앱이 바뀐 파일을 알아채고 검사합니다</div>
+      <div class="win">
+        <div class="bar"><span class="name">Workbench</span><span class="tabs"><span class="tab on">에셋</span><span class="tab">gym</span></span></div>
+        <div class="rows"><div class="r on"><span class="n">hero · 걷기</span><span class="b warn">바뀜</span></div></div>
+        <div class="pad gap">
+          <div class="ck"><span class="b ok">통과</span><span>크기 32×32</span></div>
+          <div class="ck"><span class="b ok">통과</span><span>프레임 수 8 / 8</span></div>
+          <div class="ck"><span class="b bad">실패</span><span>팔레트 기준 밖 2색</span></div>
+          <div class="ck"><span class="b ok">통과</span><span>배경 투명</span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="stp"><span class="sn">3</span>걷기가 재생됩니다. 실패한 줄을 누르면 문제 색이 표시됩니다</div>
+      <div class="win">
+        <div class="bar"><span class="name">hero · 걷기</span><span class="mut">10 fps 재생 중</span></div>
+        <div class="pad gap">
+          <div style="display:flex;gap:12px;align-items:center">
+            <div class="chkr" style="width:96px;height:96px;flex:none"><svg class="spr" data-f="4" data-mark="1" viewBox="0 0 32 32" width="96" height="96"></svg></div>
+            <div class="gap"><span class="b bad" style="justify-self:start">팔레트 실패</span><span class="mut">문제 색을 쓴 곳에 분홍 테두리가 생깁니다. 프레임 5와 6입니다.</span></div>
+          </div>
+          <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding-top:4px">
+            <i class="swt" style="background:#f2c9a0"></i><i class="swt" style="background:#6b3f2a"></i><i class="swt" style="background:#3e7be0"></i><i class="swt" style="background:#2f5fb3"></i><i class="swt" style="background:#2b3a67"></i><i class="swt" style="background:#1b1b2a"></i><i class="swt" style="background:#c9a227"></i><i class="swt off" style="background:#3f7ce1"></i><i class="swt off" style="background:#d4aa2a"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="stp"><span class="sn">4</span>2 키로 수정 필요와 메모를 남깁니다</div>
+      <div class="win">
+        <div class="bar"><span class="name">hero · 걷기</span></div>
+        <div class="pad gap">
+          <div style="display:flex;gap:6px"><span class="btn"><span class="kbd">1</span>좋음</span><span class="btn sel"><span class="kbd">2</span>수정 필요</span></div>
+          <div class="fld w">프레임 5·6 소매 색이 기준과 다릅니다</div>
+        </div>
+        <div class="rows">
+          <div class="r"><span class="n">hero</span><span class="b bad">수정 필요</span></div>
+          <div class="r"><span class="n">slime</span><span class="b idle">판단 전</span></div>
+        </div>
+        <div class="pad mut">판단하면 다음 판단 전 항목으로 넘어갑니다.</div>
+      </div>
+    </div>
+  </div>
+
+  <h3>장면 B. 코요테 타임 gym 항목을 직접 조작하고, 입력을 저장해 코드를 고친 뒤 다시 돌립니다</h3>
+  <p class="sub">gym입니다. 앞의 세 단계는 첫 버전, 뒤의 두 단계는 다음 버전입니다.</p>
+  <div class="story c5">
+    <div>
+      <div class="stp"><span class="sn">1</span>항목을 한 화면에서 채웁니다 <span class="chip p1">첫 버전</span></div>
+      <div class="win">
+        <div class="bar"><span class="name">gym 항목</span><span class="mut">코요테 타임</span></div>
+        <div class="pad gap">
+          <div class="fm"><span class="lbl">맵</span><span class="fld">levels/edge.tscn</span></div>
+          <div class="fm"><span class="lbl">배치</span><span class="fld">주인공 → hero_start</span></div>
+          <div class="fm"><span class="lbl">입력</span><span><i class="rad on"></i>직접 조작</span></div>
+          <div class="fm"><span class="lbl">기대 결과</span><span>점프를 눌렀을 때 발판에서 떨어진 지 5프레임 이하면, 3프레임 안에 위로 뜹니다.</span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="stp"><span class="sn">2</span>Godot 창에서 직접 조작합니다 <span class="chip p1">첫 버전</span></div>
+      <div class="win gv">
+        <svg viewBox="0 0 250 170" width="100%" style="display:block;border-radius:9px" role="img" aria-label="Godot 게임 창. 주인공이 발판 오른쪽 끝에서 떨어지는 중이고, 왼쪽 위에 값 네 줄이 표시됩니다.">
+          <rect width="250" height="170" fill="#243044"/>
+          <rect x="0" y="120" width="120" height="50" fill="#4a5a73"/><rect x="0" y="120" width="120" height="5" fill="#6f87a8"/>
+          <rect x="124" y="104" width="14" height="22" fill="#3e7be0"/><rect x="124" y="104" width="14" height="6" fill="#f2c9a0"/>
+          <rect x="4" y="4" width="152" height="64" rx="3" fill="#000" opacity=".5"/>
+          <text x="10" y="19">on_floor</text><text x="148" y="19" text-anchor="end">false</text>
+          <text x="10" y="33">velocity_y</text><text x="148" y="33" text-anchor="end">80.0</text>
+          <text x="10" y="47">frames_since_floor</text><text x="148" y="47" text-anchor="end">5</text>
+          <text x="10" y="62">맞음 3</text><text x="70" y="62">틀림 1</text>
+          <text class="dim" x="8" y="163">R 처음부터</text><text class="dim" x="80" y="163">F1 좋음</text><text class="dim" x="136" y="163">F2 수정 필요</text>
+        </svg>
+      </div>
+    </div>
+    <div>
+      <div class="stp"><span class="sn">3</span>창을 닫으면 결과가 앱에 남습니다 <span class="chip p1">첫 버전</span></div>
+      <div class="win">
+        <div class="bar"><span class="name">코요테 타임</span><span class="mut">플레이 끝</span></div>
+        <div class="pad gap">
+          <div style="display:flex;gap:16px;align-items:baseline"><span>맞음 <b style="font-size:20px">7</b></span><span>틀림 <b style="font-size:20px">2</b></span></div>
+          <div style="display:flex;gap:6px"><span class="btn sel"><span class="kbd">1</span>좋음</span><span class="btn"><span class="kbd">2</span>수정 필요</span></div>
+          <div class="fld w mut">메모: 가장자리에서 한 번 더 뜹니다</div>
+          <div><span class="btn nx">입력을 정해 둔 입력으로 저장</span><span class="tg">다음</span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="stp"><span class="sn">4</span>코드를 고친 뒤 전체 실행을 누릅니다 <span class="chip p2">다음</span></div>
+      <div class="win">
+        <div class="bar"><span class="btn pri">전체 실행</span><span class="mut">통과 1 · 실패 1 · 건너뜀 1</span></div>
+        <div class="rows">
+          <div class="r"><span class="b bad">실패</span><span class="n">코요테 타임</span></div>
+          <div class="r"><span class="b ok">통과</span><span class="n">적 추적</span></div>
+          <div class="r"><span class="b idle">건너뜀</span><span class="n">벽 슬라이드</span></div>
+        </div>
+        <div class="pad mut">직접 조작 항목은 건너뛰고 개수를 보여 줍니다.</div>
+      </div>
+    </div>
+    <div>
+      <div class="stp"><span class="sn">5</span>실패한 항목에서 값 그래프를 봅니다 <span class="chip p2">다음</span></div>
+      <div class="win">
+        <div class="pad gap">
+          <span class="b bad" style="justify-self:start">실패</span>
+          <span>점프 3프레임 뒤(프레임 48)에도 velocity_y가 +128입니다.</span>
+          <svg class="gr" viewBox="0 0 250 130" width="100%" role="img" aria-label="velocity_y 그래프. 프레임 40부터 값이 계속 올라가고, 기대 구간인 프레임 45에서 48 사이에도 0보다 큽니다.">
+            <rect class="wr" x="115" y="12" width="51" height="98"/>
+            <line class="ax" x1="30" y1="110" x2="240" y2="110"/><line class="ax" x1="30" y1="12" x2="30" y2="110"/>
+            <line class="mkr" x1="115" y1="12" x2="115" y2="110"/>
+            <polyline class="ln1" points="30,110 166,52 234,24"/>
+            <circle class="pt" cx="166" cy="52" r="3.5"/>
+            <text x="22" y="113" text-anchor="end">0</text><text x="30" y="123" text-anchor="middle">40</text><text x="115" y="123" text-anchor="middle">45</text><text x="200" y="123" text-anchor="middle">50</text>
+            <text class="tx" x="119" y="22">점프 입력</text><text class="tx" x="170" y="50">+128</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="sec" id="decisions"><div class="wrap">
+  <h2>2. 핵심 제안 7가지</h2>
+  <p class="sub">이 문서가 정하자고 제안하는 내용입니다. 근거는 뒤의 장에 있습니다.</p>
+  <div class="dec">
+    <div class="card"><h4><span class="sn">1</span>구조는 A(독립 앱)</h4><p>에셋 확인은 엔진과 무관합니다. 게임이 여러 개입니다. 5장에서 B와 비교합니다.</p></div>
+    <div class="card"><h4><span class="sn">2</span>화면은 4개</h4><p>게임 목록, 에셋, gym 목록, gym 항목입니다. 설정은 대화상자 2개입니다.</p></div>
+    <div class="card"><h4><span class="sn">3</span>등록은 폴더 선택 한 번</h4><p>프레임 크기와 기준 팔레트 같은 기준에는 기본값이 있고, 비워 둘 수 있습니다.</p></div>
+    <div class="card"><h4><span class="sn">4</span>캐릭터, 동작, 팔레트를 한 화면에서</h4><p>화면을 옮기지 않고 위에서 아래로 봅니다.</p></div>
+    <div class="card"><h4><span class="sn">5</span>자동 결과와 사람의 판단을 따로</h4><p>판단한 뒤 파일이 바뀌면 <b>바뀜</b>을 표시합니다. 오래된 판단이 그대로 남지 않습니다.</p></div>
+    <div class="card"><h4><span class="sn">6</span>플레이 중에는 Godot 창 안에서</h4><p>값, 맞음과 틀림 횟수, 처음부터, 판단을 창 안 오버레이로 처리합니다. 메모는 앱에서 씁니다.</p></div>
+    <div class="card"><h4><span class="sn">7</span>첫 버전은 에셋 확인과 직접 조작 gym</h4><p>녹화, 자동 판정, 그래프, 영상은 다음 버전입니다.</p></div>
+  </div>
+</div></section>
+<section class="sec" id="flows"><div class="wrap">
+  <h2>3. 핵심 사용 흐름 4개</h2>
+  <p class="sub">장면을 단계로 줄인 흐름도입니다. 누가 하는 일인지 색으로 나눕니다.</p>
+  <div class="key"><span><i class="k-u"></i>나</span><span><i class="k-a"></i>앱</span><span><i class="k-g"></i>Godot 창</span></div>
+
+  <h3>흐름 1. 게임을 처음 등록합니다</h3>
+  <figure><div class="scroll">
+    <svg class="dg" viewBox="0 0 1000 96" role="img" aria-label="게임 등록 흐름. 게임 추가를 누르고 프로젝트 폴더를 고르면 앱이 찾은 캐릭터와 팔레트를 보여 주고 에셋 화면이 열립니다.">
+      <g text-anchor="middle">
+        <rect class="n" x="16" y="20" width="200" height="56" rx="8"/><text x="116" y="45">게임 화면에서</text><text x="116" y="61">게임 추가를 누릅니다</text>
+        <rect class="n" x="272" y="20" width="200" height="56" rx="8"/><text x="372" y="45">프로젝트 폴더를</text><text x="372" y="61">고릅니다</text>
+        <rect class="n a" x="528" y="20" width="200" height="56" rx="8"/><text x="628" y="45">캐릭터 6개와 기준 팔레트</text><text x="628" y="61">1개를 찾았다고 알립니다</text>
+        <rect class="n a" x="784" y="20" width="200" height="56" rx="8"/><text x="884" y="45">에셋 화면이 열립니다</text><text x="884" y="61">빈 기준은 기준 없음 표시</text>
+      </g>
+      <path class="ln" d="M216 48 H270" marker-end="url(#ar)"/><path class="ln" d="M472 48 H526" marker-end="url(#ar)"/><path class="ln" d="M728 48 H782" marker-end="url(#ar)"/>
+    </svg>
+  </div><figcaption>한 번만 하는 흐름입니다. 폴더 하나만 고르면 끝나고, 비어 있는 기준은 나중에 게임 설정에서 채웁니다.</figcaption></figure>
+
+  <h3>흐름 2. 새 캐릭터 애니메이션이 들어왔을 때 확인합니다</h3>
+  <figure><div class="scroll">
+    <svg class="dg" viewBox="0 22 1000 222" role="img" aria-label="애니메이션 확인 흐름. PNG를 저장하면 앱이 검사하고, 사용자가 캐릭터를 선택해 재생과 검사 결과를 보고 좋음 또는 수정 필요로 판단합니다. 수정 필요이면 PNG를 고쳐 저장하고 처음부터 다시 검사합니다.">
+      <rect class="lane" x="0" y="30" width="1000" height="84" rx="6"/><rect class="lane" x="0" y="122" width="1000" height="84" rx="6"/>
+      <text class="lt" x="10" y="44">나</text><text class="lt" x="10" y="136">앱</text>
+      <g text-anchor="middle">
+        <rect class="n" x="40" y="48" width="175" height="56" rx="8"/><text x="128" y="73">Aseprite에서</text><text x="128" y="89">PNG를 저장합니다</text>
+        <rect class="n a" x="235" y="140" width="175" height="56" rx="8"/><text x="323" y="165">바뀐 파일을 감지해</text><text x="323" y="181">자동 검사, 바뀜 표시</text>
+        <rect class="n" x="430" y="48" width="175" height="56" rx="8"/><text x="518" y="73">캐릭터를 선택하면</text><text x="518" y="89">바로 재생됩니다</text>
+        <rect class="n" x="625" y="48" width="175" height="56" rx="8"/><text x="713" y="73">검사 결과와</text><text x="713" y="89">팔레트를 확인합니다</text>
+        <rect class="n" x="820" y="48" width="175" height="56" rx="8"/><text x="908" y="73">1 좋음 또는</text><text x="908" y="89">2 수정 필요 + 메모</text>
+        <rect class="n a" x="820" y="140" width="175" height="56" rx="8"/><text x="908" y="165">저장하고 다음</text><text x="908" y="181">판단 전 동작으로 이동</text>
+      </g>
+      <path class="ln" d="M128 104 V168 H233" marker-end="url(#ar)"/>
+      <path class="ln" d="M323 140 V122 H518 V106" marker-end="url(#ar)"/>
+      <path class="ln" d="M605 76 H623" marker-end="url(#ar)"/><path class="ln" d="M800 76 H818" marker-end="url(#ar)"/>
+      <path class="ln" d="M908 104 V138" marker-end="url(#ar)"/>
+      <path class="ln x" d="M908 196 V226 H70 V106" marker-end="url(#ar)"/>
+      <text class="lb" x="270" y="220">수정 필요이면 PNG를 고쳐 저장합니다. 파일이 바뀌므로 처음부터 다시 검사합니다.</text>
+    </svg>
+  </div><figcaption>수정 필요 필터가 그대로 할 일 목록이 됩니다. 고친 PNG는 바뀜으로 돌아오기 때문에 반드시 다시 판단하게 됩니다.</figcaption></figure>
+
+  <h3>흐름 3. gym 항목을 만들고 직접 확인합니다</h3>
+  <figure><div class="scroll">
+    <svg class="dg" viewBox="0 22 1000 292" role="img" aria-label="gym 직접 조작 흐름. 항목을 입력하고 플레이를 누르면 앱이 Godot를 실행하고, 사용자는 Godot 창에서 직접 조작합니다. 창을 닫으면 앱이 앞으로 나와 결과를 보여 주고 판단과 메모를 남깁니다.">
+      <rect class="lane" x="0" y="30" width="1000" height="86" rx="6"/><rect class="lane" x="0" y="122" width="1000" height="86" rx="6"/><rect class="lane" x="0" y="214" width="1000" height="90" rx="6"/>
+      <text class="lt" x="10" y="44">나</text><text class="lt" x="10" y="136">앱</text><text class="lt" x="10" y="228">Godot 창</text>
+      <g text-anchor="middle">
+        <rect class="n" x="40" y="44" width="175" height="64" rx="8"/><text x="128" y="64">새 항목을 만들고</text><text x="128" y="80">맵, 배치, 확인할 값,</text><text x="128" y="96">기대 결과를 입력</text>
+        <rect class="n" x="235" y="44" width="175" height="64" rx="8"/><text x="323" y="72">플레이를</text><text x="323" y="88">누릅니다</text>
+        <rect class="n a" x="430" y="134" width="175" height="60" rx="8"/><text x="518" y="161">Godot를 실행하고</text><text x="518" y="177">항목을 넘깁니다</text>
+        <rect class="n" x="625" y="44" width="175" height="64" rx="8"/><text x="713" y="72">직접 조작합니다</text><text x="713" y="88">R 처음부터, F1·F2 판단</text>
+        <rect class="n g" x="625" y="236" width="175" height="60" rx="8"/><text x="713" y="256">맵에 배치하고</text><text x="713" y="272">오버레이에 값 표시,</text><text x="713" y="288">맞음·틀림 셈</text>
+        <rect class="n" x="820" y="44" width="175" height="64" rx="8"/><text x="908" y="72">판단과 메모를</text><text x="908" y="88">확인하거나 씁니다</text>
+        <rect class="n a" x="820" y="134" width="175" height="60" rx="8"/><text x="908" y="161">창이 닫히면 앞으로</text><text x="908" y="177">나와 결과를 보입니다</text>
+      </g>
+      <path class="ln" d="M215 76 H233" marker-end="url(#ar)"/>
+      <path class="ln" d="M323 108 V164 H428" marker-end="url(#ar)"/>
+      <path class="ln" d="M518 194 V266 H623" marker-end="url(#ar)"/>
+      <path class="ln" d="M713 110 V234" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <path class="ln" d="M800 266 H908 V196" marker-end="url(#ar)"/>
+      <path class="ln" d="M908 134 V110" marker-end="url(#ar)"/>
+      <text class="lb" x="818" y="260">창 닫기</text><text class="lb" x="721" y="176">플레이 중</text>
+    </svg>
+  </div><figcaption>플레이 중에는 Godot 창만 봅니다. 결과와 메모는 창을 닫은 뒤 앱에서 정리합니다.</figcaption></figure>
+
+  <h3>흐름 4. 코드를 고친 뒤 gym으로 다시 확인합니다 <span class="chip p2">다음 버전</span></h3>
+  <figure><div class="scroll">
+    <svg class="dg" viewBox="0 0 1000 326" role="img" aria-label="재확인 흐름. 코딩 에이전트가 코드를 고치면 앱이 항목에 바뀜을 표시하고, 사용자가 전체 실행을 누르면 Godot가 창 없이 자동 실행하고 앱이 통과와 실패 목록을 보여 줍니다. 실패 항목에서 그래프를 보고 다시 고친 뒤 실패만 다시 실행합니다.">
+      <rect class="lane" x="0" y="40" width="1000" height="86" rx="6"/><rect class="lane" x="0" y="132" width="1000" height="86" rx="6"/><rect class="lane" x="0" y="224" width="1000" height="90" rx="6"/>
+      <text class="lt" x="10" y="54">나</text><text class="lt" x="10" y="146">앱</text><text class="lt" x="10" y="238">Godot 창 없음</text>
+      <g text-anchor="middle">
+        <rect class="n" x="40" y="54" width="175" height="64" rx="8"/><text x="128" y="74">코딩 에이전트가</text><text x="128" y="90">앱 밖에서</text><text x="128" y="106">코드를 고칩니다</text>
+        <rect class="n a" x="235" y="146" width="175" height="60" rx="8"/><text x="323" y="173">항목에 바뀜을</text><text x="323" y="189">표시합니다</text>
+        <rect class="n" x="430" y="54" width="175" height="56" rx="8"/><text x="518" y="79">전체 실행을</text><text x="518" y="95">누릅니다</text>
+        <rect class="n g" x="625" y="246" width="175" height="60" rx="8"/><text x="713" y="266">항목마다 창 없이</text><text x="713" y="282">정해 둔 입력으로</text><text x="713" y="298">자동 실행</text>
+        <rect class="n a" x="820" y="142" width="175" height="68" rx="8"/><text x="908" y="163">통과·실패 목록,</text><text x="908" y="179">실패 이유 한 줄,</text><text x="908" y="195">건너뜀 개수 표시</text>
+        <rect class="n" x="820" y="54" width="175" height="64" rx="8"/><text x="908" y="74">실패 항목에서</text><text x="908" y="90">그래프를 보고,</text><text x="908" y="106">필요하면 영상 확인</text>
+      </g>
+      <path class="ln" d="M128 118 V176 H233" marker-end="url(#ar)"/>
+      <path class="ln" d="M323 146 V128 H518 V112" marker-end="url(#ar)"/>
+      <path class="ln" d="M605 82 H660 V244" marker-end="url(#ar)"/>
+      <path class="ln" d="M800 276 H908 V212" marker-end="url(#ar)"/>
+      <path class="ln" d="M908 142 V120" marker-end="url(#ar)"/>
+      <path class="ln x" d="M908 54 V22 H128 V52" marker-end="url(#ar)"/>
+      <text class="lb" x="330" y="16">실패가 있으면 다시 고치고, 이번에는 실패만 실행을 누릅니다</text>
+    </svg>
+  </div><figcaption>항목에 정해 둔 입력이 이미 저장되어 있다고 가정합니다. 전체 실행은 직접 조작 항목을 건너뛰고 건너뛴 개수를 알려 줍니다.</figcaption></figure>
+</div></section>
+<section class="sec" id="screens"><div class="wrap">
+  <h2>4. 화면 구성</h2>
+  <p class="sub">화면은 4개이고 첫 버전에서 모두 만듭니다. 와이어프레임은 실제 앱 크기에 가깝게 그렸고, 글자는 한글 라벨을 씁니다. 점선은 다음 버전 이후 기능입니다.</p>
+
+  <h3>4.1 화면 이동</h3>
+  <figure><div class="scroll">
+    <svg class="dg" viewBox="0 0 1000 340" role="img" aria-label="화면 이동도. 게임 목록에서 카드를 누르면 에셋 또는 gym 목록이 열립니다. 에셋과 gym 목록은 탭으로 오가고, gym 목록의 행을 누르면 gym 항목이 열립니다. gym 항목에서 플레이를 누르면 Godot 창이 열리고 창을 닫으면 돌아옵니다.">
+      <g text-anchor="middle">
+        <rect class="n" x="20" y="40" width="190" height="64" rx="8"/><text class="big" x="115" y="68">D1 게임 추가</text><text class="t2" x="115" y="86">대화상자</text>
+        <rect class="n" x="20" y="150" width="190" height="64" rx="8"/><text class="big" x="115" y="178">S1 게임 목록</text><text class="t2" x="115" y="196">게임 카드와 상태 숫자</text>
+        <rect class="n" x="20" y="260" width="190" height="64" rx="8"/><text class="big" x="115" y="288">상단 게임 전환기</text><text class="t2" x="115" y="306">S2~S4 어디서나 사용</text>
+        <rect class="n a" x="270" y="40" width="190" height="64" rx="8"/><text class="big" x="365" y="68">S2 에셋</text><text class="t2" x="365" y="86">캐릭터 목록과 상세</text>
+        <rect class="n a" x="270" y="150" width="190" height="64" rx="8"/><text class="big" x="365" y="178">S3 gym 목록</text><text class="t2" x="365" y="196">항목, 상태, 실행</text>
+        <rect class="n x" x="270" y="260" width="190" height="64" rx="8"/><text class="big" x="365" y="288">S6 공통 함수</text><text class="t2" x="365" y="306">나중. S3·S4를 그대로 사용</text>
+        <rect class="n" x="520" y="40" width="190" height="64" rx="8"/><text class="big" x="615" y="68">D2 게임 설정</text><text class="t2" x="615" y="86">대화상자</text>
+        <rect class="n a" x="520" y="150" width="190" height="64" rx="8"/><text class="big" x="615" y="178">S4 gym 항목</text><text class="t2" x="615" y="196">정의와 결과</text>
+        <rect class="n x" x="770" y="40" width="190" height="64" rx="8"/><text class="big" x="865" y="68">S5 장면 확인</text><text class="t2" x="865" y="86">나중. 맵에 캐릭터 배치</text>
+        <rect class="n g" x="770" y="150" width="190" height="64" rx="8"/><text class="big" x="865" y="178">O1 플레이 오버레이</text><text class="t2" x="865" y="196">Godot 창 안</text>
+      </g>
+      <path class="ln" d="M115 150 V106" marker-end="url(#ar)"/><text class="lb" x="122" y="132">게임 추가</text>
+      <path class="ln" d="M210 160 H240 V72 H268" marker-end="url(#ar)"/><path class="ln" d="M210 190 H268" marker-end="url(#ar)"/><text class="lb" x="216" y="146">카드 클릭</text>
+      <path class="ln" d="M365 106 V148" marker-start="url(#ar)" marker-end="url(#ar)"/><text class="lb" x="373" y="132">탭</text>
+      <path class="ln" d="M460 182 H518" marker-start="url(#ar)" marker-end="url(#ar)"/><text class="lb" x="463" y="172">행 클릭</text><text class="lb" x="473" y="200">뒤로</text>
+      <path class="ln" d="M710 182 H768" marker-start="url(#ar)" marker-end="url(#ar)"/><text class="lb" x="714" y="172">플레이</text><text class="lb" x="712" y="200">창 닫기</text>
+      <path class="ln" d="M460 72 H518" marker-end="url(#ar)"/><text class="lb" x="463" y="64">설정 버튼</text>
+      <path class="ln x" d="M365 40 V20 H865 V38" marker-end="url(#ar)"/><text class="lb" x="520" y="14">에셋의 세 번째 탭</text>
+      <path class="ln" d="M115 260 V216" marker-end="url(#ar)"/><text class="lb" x="122" y="244">모든 게임</text>
+      <path class="ln x" d="M210 292 H268" marker-end="url(#ar)"/><text class="lb" x="214" y="286">공통 함수</text>
+    </svg>
+  </div><figcaption>게임 안에서 오가는 화면은 에셋, gym 목록, gym 항목 3개입니다. 설정 대화상자는 상단 버튼으로 어디서나 엽니다. 공통 함수 화면은 새 화면을 만들지 않고 S3·S4에 범위만 바꿔서 넣습니다.</figcaption></figure>
+
+  <h3>4.2 S1 게임 목록</h3>
+  <figure><div class="scroll">
+    <div class="win" style="min-width:720px">
+      <div class="bar"><span class="name">Workbench</span><span class="sp"></span><span class="btn">게임 추가</span></div>
+      <div class="pad" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:20px 18px">
+        <div class="gc"><i class="pin">1</i><b>Slime Quest</b><span class="mut mono">C:\games\slime-quest</span>
+          <div class="pp" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><i class="pin" style="left:auto;right:-4px;top:-10px">2</i><span class="lbl">에셋</span><span class="b bad">수정 필요 2</span><span class="b warn">바뀜 1</span></div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="lbl">gym</span><span class="b bad">수정 필요 1</span></div></div>
+        <div class="gc"><b>Space Duck</b><span class="mut mono">C:\games\space-duck</span>
+          <div style="display:flex;gap:6px;align-items:center"><span class="lbl">에셋</span><span class="b ok">모두 좋음</span></div>
+          <div style="display:flex;gap:6px;align-items:center"><span class="lbl">gym</span><span class="b idle">항목 없음</span></div></div>
+        <div class="gc add"><i class="pin">3</i><b>+ 게임 추가</b><span>폴더 하나만 고릅니다</span></div>
+      </div>
+    </div>
+  </div>
+  <figcaption>S1은 시작 화면입니다. 앱을 다시 열면 마지막에 보던 게임과 탭이 바로 열립니다.</figcaption></figure>
+  <ol class="leg">
+    <li><i class="pn">1</i>카드 하나가 게임 하나입니다. 누르면 그 게임에서 마지막에 보던 탭이 열립니다.</li>
+    <li><i class="pn">2</i>숫자는 에셋의 수정 필요와 바뀜 개수, gym의 수정 필요 개수입니다.</li>
+    <li><i class="pn">3</i>게임이 없으면 이 카드와 안내 한 줄만 보입니다.</li>
+  </ol>
+
+  <h3>4.3 S2 에셋: 캐릭터 → 동작 → 팔레트</h3>
+  <figure><div class="scroll">
+    <div class="win" style="min-width:880px">
+      <div class="bar"><span class="gs">Slime Quest</span><span class="tabs"><span class="tab on">에셋</span><span class="tab">gym</span></span><span class="sp"></span><span class="btn">설정</span></div>
+      <div class="s2">
+        <div class="side"><i class="pin">1</i>
+          <div class="side-h"><b>캐릭터 6</b><span class="fld dd">전체</span></div>
+          <div class="rows">
+            <div class="r on"><span class="n">hero</span><span class="b bad">수정 필요</span></div>
+            <div class="r"><span class="n">slime</span><span class="b ok">좋음</span></div>
+            <div class="r"><span class="n">bat</span><span class="b warn">바뀜</span></div>
+            <div class="r"><span class="n">mage</span><span class="b ok">좋음</span></div>
+            <div class="r"><span class="n">ghost</span><span class="b ok">좋음</span></div>
+            <div class="r"><span class="n">boss</span><span class="b idle">판단 전</span></div>
+          </div>
+        </div>
+        <div class="main">
+          <div class="mh"><b class="nm">hero</b>
+            <span class="tabs pp"><i class="pin">2</i><span class="tab">대기<span class="b ok">좋음</span></span><span class="tab on">걷기<span class="b bad">수정 필요</span></span><span class="tab">공격<span class="b idle">판단 전</span></span></span></div>
+          <div class="stage">
+            <div class="pv pp"><i class="pin">3</i>
+              <div class="chkr big"><svg class="spr" data-f="4" data-anim="1" data-mark="1" viewBox="0 0 32 32" width="192" height="192"></svg></div>
+              <div style="display:grid;gap:4px"><span class="lbl">실제 크기</span><div class="chkr" style="width:32px;height:32px"><svg class="spr" data-f="4" data-anim="1" viewBox="0 0 32 32" width="32" height="32"></svg></div></div>
+            </div>
+            <div class="ckl pp"><i class="pin">4</i>
+              <span class="lbl">자동 검사</span>
+              <div class="ck"><span class="b ok">통과</span><span>크기 32×32</span></div>
+              <div class="ck"><span class="b ok">통과</span><span>프레임 수 8 / 8</span></div>
+              <div class="ck hit"><span class="b bad">실패</span><span>팔레트 기준 밖 2색 (프레임 5, 6)</span></div>
+              <div class="ck"><span class="b ok">통과</span><span>배경 투명</span></div>
+              <div class="ck mut" style="margin-top:4px"><span class="b idle">기준 없음</span><span>기준이 비어 있으면 이렇게 보이고 <span class="btn">기준 정하기</span>가 붙습니다</span></div>
+            </div>
+          </div>
+          <div class="play pp"><i class="pin">5</i><span class="btn"><span class="kbd">Space</span>재생·정지</span><span class="btn"><span class="kbd">←</span></span><span class="btn"><span class="kbd">→</span></span><span>속도</span><span class="fld">10</span><span>fps</span><span><i class="chk on"></i>반복</span><span class="mut">프레임 5 / 8</span></div>
+          <div class="strip pp"><i class="pin">6</i>
+            <div class="th"><div class="chkr"><svg class="spr" data-f="0" viewBox="0 0 32 32" width="44" height="44"></svg></div>1</div>
+            <div class="th"><div class="chkr"><svg class="spr" data-f="1" viewBox="0 0 32 32" width="44" height="44"></svg></div>2</div>
+            <div class="th"><div class="chkr"><svg class="spr" data-f="2" viewBox="0 0 32 32" width="44" height="44"></svg></div>3</div>
+            <div class="th"><div class="chkr"><svg class="spr" data-f="3" viewBox="0 0 32 32" width="44" height="44"></svg></div>4</div>
+            <div class="th bad"><div class="chkr"><svg class="spr" data-f="4" viewBox="0 0 32 32" width="44" height="44"></svg></div>5</div>
+            <div class="th bad"><div class="chkr"><svg class="spr" data-f="5" viewBox="0 0 32 32" width="44" height="44"></svg></div>6</div>
+            <div class="th"><div class="chkr"><svg class="spr" data-f="6" viewBox="0 0 32 32" width="44" height="44"></svg></div>7</div>
+            <div class="th"><div class="chkr"><svg class="spr" data-f="7" viewBox="0 0 32 32" width="44" height="44"></svg></div>8</div>
+          </div>
+          <div class="pal pp"><i class="pin">7</i><span class="lbl">hero가 쓴 색</span>
+            <i class="swt" style="background:#f2c9a0"></i><i class="swt" style="background:#6b3f2a"></i><i class="swt" style="background:#3e7be0"></i><i class="swt" style="background:#2f5fb3"></i><i class="swt" style="background:#2b3a67"></i><i class="swt" style="background:#1b1b2a"></i><i class="swt" style="background:#c9a227"></i><i class="swt off" style="background:#3f7ce1"></i><i class="swt off" style="background:#d4aa2a"></i>
+            <span class="tip mono">#3f7ce1 · 픽셀 14개 · 가장 가까운 기준색 #3e7be0 · 걷기 프레임 5, 6</span></div>
+          <div class="judge pp"><i class="pin">8</i><span class="btn"><span class="kbd">1</span>좋음</span><span class="btn sel"><span class="kbd">2</span>수정 필요</span><span class="fld grow">메모: 프레임 5·6 소매 색이 기준 팔레트와 다릅니다</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption>캐릭터를 고르면 걷기가 바로 재생됩니다. 검사와 팔레트도 같은 화면에 있습니다.</figcaption></figure>
+  <ol class="leg">
+    <li><i class="pn">1</i>캐릭터 목록. 이름, 상태, 필터가 있습니다.</li>
+    <li><i class="pn">2</i>동작 탭. 동작마다 상태가 붙습니다. 판단은 동작 단위로 합니다.</li>
+    <li><i class="pn">3</i>미리보기. 정수 배율, 투명 체크 배경, 실제 크기를 같이 보여 줍니다.</li>
+    <li><i class="pn">4</i>자동 검사 4줄. 줄을 누르면 문제 위치가 미리보기에 표시됩니다.</li>
+    <li><i class="pn">5</i>재생 조작. 속도는 동작마다 기억합니다.</li>
+    <li><i class="pn">6</i>프레임 줄. 문제가 있는 프레임에 빨간 테두리가 붙습니다.</li>
+    <li><i class="pn">7</i>팔레트. 기준 밖 색에 느낌표가 붙고, 마우스를 올리면 자세한 정보가 나옵니다.</li>
+    <li><i class="pn">8</i>판단. 1 또는 2 키를 누르면 저장되고 다음 판단 전 동작으로 넘어갑니다.</li>
+  </ol>
+  <h3>4.4 D1 게임 추가, D2 게임 설정 (대화상자)</h3>
+  <figure><div class="cols2">
+    <div class="win">
+      <div class="bar"><span class="name">게임 추가</span></div>
+      <div class="pad gap" style="padding:14px">
+        <div class="gap"><span class="lbl">프로젝트 폴더 (필수)</span><div style="display:flex;gap:6px"><span class="fld grow">C:\games\slime-quest</span><span class="btn">찾기</span></div></div>
+        <div class="gap"><span class="lbl">에셋 폴더 (자동으로 찾음, 고칠 수 있음)</span><span class="fld w">art\characters</span></div>
+        <div class="mut">캐릭터 6개와 기준 팔레트 파일 1개를 찾았습니다.</div>
+        <div style="display:flex;justify-content:flex-end"><span class="btn pri">추가</span></div>
+      </div>
+    </div>
+    <div class="win">
+      <div class="bar"><span class="name">게임 설정</span><span class="sp"></span><span class="mut">입력하면 바로 저장됩니다</span></div>
+      <div class="pad gap" style="padding:14px">
+        <div class="fm" style="grid-template-columns:96px 1fr;align-items:center"><span class="lbl">프레임 크기</span><span><span class="fld">32</span> × <span class="fld">32</span></span></div>
+        <div class="fm" style="grid-template-columns:96px 1fr"><span class="lbl">동작별 프레임 수</span><span style="display:flex;gap:6px;flex-wrap:wrap"><span class="fld">idle 4</span><span class="fld">walk 8</span><span class="fld">attack 6</span><span class="btn">+ 동작</span></span></div>
+        <div class="fm" style="grid-template-columns:96px 1fr;align-items:center"><span class="lbl">기준 팔레트</span><span style="display:flex;gap:6px;align-items:center"><span class="fld grow">slime.gpl</span><span class="mut">16색</span></span></div>
+        <div class="fm" style="grid-template-columns:96px 1fr;align-items:center"><span class="lbl">투명 배경</span><span><i class="chk on"></i>반드시 투명</span></div>
+        <div class="fm" style="grid-template-columns:96px 1fr;align-items:center"><span class="lbl">Godot 실행 파일</span><span class="fld grow">C:\Godot\Godot.exe</span></div>
+      </div>
+    </div>
+  </div>
+  <figcaption>필수 입력은 프로젝트 폴더 하나입니다. D2의 값은 모두 선택이고, 비워 두면 해당 검사가 기준 없음으로 표시됩니다. 표시된 값은 예시 기본값입니다. Godot 경로는 처음 플레이를 누를 때 묻습니다.</figcaption></figure>
+
+  <h3>4.5 S3 gym 목록</h3>
+  <figure><div class="scroll">
+    <div class="win" style="min-width:860px">
+      <div class="bar"><span class="gs">Slime Quest</span><span class="tabs"><span class="tab">에셋</span><span class="tab on">gym</span></span><span class="sp"></span><span class="btn">설정</span></div>
+      <div class="tb pp"><i class="pin" style="left:auto;right:10px;top:-9px">1</i>
+        <span class="btn nx">전체 실행</span><span class="btn nx">실패만 실행</span><span class="tg">다음</span>
+        <span class="fld dd">전체</span><span class="sp" style="flex:1"></span>
+        <span class="mut">통과 1 · 실패 1 · 수정 필요 1 · 바뀜 1</span><span class="btn pri">새 항목</span>
+      </div>
+      <div class="gl">
+        <div class="h pp"><i class="pin" style="left:auto;right:6px;top:5px">2</i>상태</div><div class="h">이름</div><div class="h pp"><i class="pin" style="left:auto;right:6px;top:5px">3</i>입력 방식</div><div class="h pp"><i class="pin" style="left:auto;right:6px;top:5px">4</i>마지막 결과</div><div class="h">시각</div><div class="h"></div>
+        <div><span class="b ok">통과</span></div><div class="n">코요테 타임</div><div>정해 둔 입력<span class="tg">다음</span></div><div>3프레임 안에 위로 뜸</div><div class="mut">10:42</div><div><span class="btn nx">실행</span></div>
+        <div><span class="b bad">실패</span></div><div class="n">적 추적</div><div>정해 둔 입력<span class="tg">다음</span></div><div>12.1초 (기준 10초)</div><div class="mut">10:42</div><div><span class="btn nx">실행</span></div>
+        <div><span class="b bad">수정 필요</span></div><div class="n">벽 슬라이드</div><div>직접 조작</div><div>메모: 벽에 붙어서 안 떨어짐</div><div class="mut">10월 28일</div><div class="pp"><i class="pin" style="left:-4px;top:-3px">5</i><span class="btn">플레이</span></div>
+        <div><span class="b warn">바뀜</span></div><div class="n">문 열림</div><div>정해 둔 입력<span class="tg">다음</span></div><div>통과였지만 코드가 바뀜</div><div class="mut">10월 25일</div><div><span class="btn nx">실행</span></div>
+      </div>
+    </div>
+  </div>
+  <figcaption>첫 버전의 모든 행은 직접 조작이고 버튼은 플레이입니다. 정해 둔 입력, 전체 실행, 실패만 실행, gym의 바뀜은 다음 버전입니다. gym 실행기가 프로젝트에 없으면 목록 대신 설치 버튼이 나옵니다.</figcaption></figure>
+  <ol class="leg">
+    <li><i class="pn">1</i>전체 실행은 직접 조작 항목을 건너뛰고 개수를 합계에 표시합니다.</li>
+    <li><i class="pn">2</i>상태. 판단과 자동 결과 중 하나만 보입니다. 고르는 규칙은 4.10에 있습니다.</li>
+    <li><i class="pn">3</i>입력 방식. 직접 조작 또는 정해 둔 입력입니다.</li>
+    <li><i class="pn">4</i>마지막 결과 한 줄. 실패하면 이유가, 직접 조작이면 메모가 나옵니다.</li>
+    <li><i class="pn">5</i>행을 누르면 S4가 열립니다. 버튼은 입력 방식에 따라 플레이 또는 실행입니다.</li>
+  </ol>
+
+  <h3>4.6 S4 gym 항목: 맵, 배치, 입력, 기대 결과</h3>
+  <figure><div class="scroll">
+    <div class="win" style="min-width:900px">
+      <div class="bar"><span class="gs">Slime Quest</span><span class="tabs"><span class="tab">에셋</span><span class="tab on">gym</span></span><span class="mut">/ 코요테 타임</span><span class="sp"></span><span class="btn nx">자동 실행</span><span class="tg">다음</span><span class="btn pri pp"><i class="pin r" style="top:-12px">7</i>플레이</span></div>
+      <div class="s4">
+        <div class="def"><i class="pin">1</i>
+          <div class="df"><span class="lbl">맵<i class="pin">2</i></span><span style="display:flex;gap:6px;flex-wrap:wrap"><span class="fld">levels/edge.tscn</span><span class="btn">Godot에서 열기</span></span></div>
+          <div class="df"><span class="lbl">배치<i class="pin">3</i></span><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">주인공<span class="fld">hero.tscn</span>→<span class="fld dd">hero_start</span><span class="btn">+ 줄 추가</span></span></div>
+          <div class="df"><span class="lbl">확인할 값<i class="pin">4</i></span><span class="vals"><span><i class="chk on"></i>on_floor</span><span><i class="chk on"></i>velocity_y</span><span><i class="chk on"></i>frames_since_floor</span><span><i class="chk"></i>speed_x</span></span></div>
+          <div class="df"><span class="lbl">입력<i class="pin">5</i></span><span style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span><i class="rad on"></i>직접 조작</span><span class="nx"><i class="rad"></i>정해 둔 입력</span><span class="tg">다음</span></span></div>
+          <div class="df"><span class="lbl">기대 결과<br>(선택)<i class="pin">6</i></span><span class="gap">
+            <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">언제 <span class="fld dd">jump_pressed</span> 이고 <span class="fld dd">frames_since_floor</span><span class="fld">≤</span><span class="fld">5</span></span>
+            <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">그러면 <span class="fld">3</span><span class="fld dd">프레임</span> 안에 <span class="fld dd">velocity_y</span><span class="fld">&lt;</span><span class="fld">0</span></span></span></div>
+        </div>
+        <div class="res pp"><i class="pin" style="left:6px;top:6px">8</i>
+          <span class="lbl" style="margin-left:20px">최근 플레이 · 10월 30일 10:42</span>
+          <div class="cnt"><span>맞음 <b>7</b></span><span>틀림 <b>2</b></span></div>
+          <div class="judge"><span class="btn sel"><span class="kbd">1</span>좋음</span><span class="btn"><span class="kbd">2</span>수정 필요</span><span class="fld grow">메모: 가장자리에서 한 번 더 뜹니다</span></div>
+          <div class="ph pp"><i class="pin r" style="top:-10px">9</i><span class="lbl">값 그래프와 녹화 영상 <span class="tg">다음</span></span>
+            <svg class="gr" viewBox="0 0 250 120" width="100%" style="max-width:340px" role="img" aria-label="통과한 실행의 velocity_y 그래프 예시. 프레임 45에서 점프한 뒤 값이 0보다 작아집니다.">
+              <rect class="wr" x="115" y="10" width="51" height="92"/>
+              <line class="ax" x1="30" y1="52" x2="240" y2="52"/><line class="ax" x1="30" y1="10" x2="30" y2="102"/>
+              <line class="mkr" x1="115" y1="10" x2="115" y2="102"/>
+              <polyline class="ln1" points="30,52 47,49 64,46 81,43 98,40 115,100 132,97 149,94 166,92 183,89 200,86"/>
+              <text x="22" y="55" text-anchor="end">0</text><text x="30" y="114" text-anchor="middle">40</text><text x="115" y="114" text-anchor="middle">45</text><text x="200" y="114" text-anchor="middle">50</text>
+              <text class="tx" x="119" y="20">점프 입력</text><text class="tx" x="170" y="88">통과</text>
+            </svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption>왼쪽 정의 5줄이 한 화면에 모두 있고, 오른쪽에 결과가 있습니다. 코요테 타임 예시는 1장의 장면 B와 같은 값입니다.</figcaption></figure>
+  <ol class="leg">
+    <li><i class="pn">1</i>정의는 한 화면에 모두 있고 단계가 없습니다. 입력하면 바로 저장됩니다.</li>
+    <li><i class="pn">2</i>맵. 장면 파일을 고릅니다. 앱은 맵을 고치지 않고 Godot에서 열기 버튼만 줍니다.</li>
+    <li><i class="pn">3</i>배치. 캐릭터 장면과 표식 이름을 고릅니다. 표식은 장면 파일에서 읽고, 못 읽으면 이름이나 좌표를 씁니다.</li>
+    <li><i class="pn">4</i>확인할 값. 게임 코드가 등록한 값 중에서 체크합니다. 체크한 값이 오버레이와 그래프에 나옵니다.</li>
+    <li><i class="pn">5</i>입력. 직접 조작이 기본입니다. 정해 둔 입력은 녹화한 뒤에 고를 수 있습니다.</li>
+    <li><i class="pn">6</i>기대 결과는 선택입니다. 칸 몇 개로 문장 두 줄을 채우고, 비워도 플레이할 수 있습니다.</li>
+    <li><i class="pn">7</i>플레이는 맵과 배치가 채워지면 켜집니다. 꺼져 있으면 이유를 한 줄로 보여 줍니다.</li>
+    <li><i class="pn">8</i>결과. 맞음과 틀림 횟수, 좋음과 수정 필요, 메모입니다.</li>
+    <li><i class="pn">9</i>그래프와 영상은 다음 버전입니다.</li>
+  </ol>
+
+  <h3>4.7 기대 결과 문장: 언제, 얼마 안에, 무엇이 참이어야 하나</h3>
+  <figure><div class="scroll"><div class="sent">
+    <span></span><span class="sh">언제</span><span></span><span class="sh">얼마 안에</span><span></span><span class="sh">무엇이 참이어야 하나</span>
+    <span class="sl">예 1 코요테 타임</span><span class="sc"><code>jump_pressed</code>가 일어나고 <code>frames_since_floor ≤ 5</code>일 때</span><span class="arr">→</span><span class="sc">3프레임</span><span class="arr">→</span><span class="sc"><code>velocity_y &lt; 0</code></span>
+    <span class="sl">예 2 적 추적</span><span class="sc">시작할 때</span><span class="arr">→</span><span class="sc">10초</span><span class="arr">→</span><span class="sc"><code>enemy_distance ≤ 1.5칸</code></span>
+  </div></div>
+  <figcaption>두 예시가 같은 문장 틀에 들어갑니다. 정해 둔 입력은 이 문장으로 통과·실패를 냅니다. 언제가 한 번도 일어나지 않으면 <span class="b info">조건 미발생</span>으로 표시합니다. 통과나 실패로 세지 않습니다. 직접 조작에서는 언제가 일어날 때마다 맞음 또는 틀림으로 셉니다.</figcaption></figure>
+
+  <h3>4.8 O1 플레이 오버레이 (Godot 창 안)</h3>
+  <figure><div class="scroll">
+    <div class="win" style="min-width:640px;max-width:760px">
+      <div class="bar"><span class="name">Slime Quest</span><span class="mut">gym: 코요테 타임</span></div>
+      <div class="pp gv lg">
+        <svg viewBox="0 0 640 360" width="100%" style="display:block;border-radius:0 0 9px 9px" role="img" aria-label="Godot 게임 창. 주인공이 왼쪽 발판 오른쪽 끝에서 떨어지는 중입니다. 왼쪽 위에 값 세 줄과 맞음 틀림 횟수가 있고, 아래쪽에 단축키 안내가 있습니다.">
+          <rect width="640" height="360" fill="#243044"/>
+          <rect x="0" y="240" width="300" height="120" fill="#4a5a73"/><rect x="0" y="240" width="300" height="8" fill="#6f87a8"/>
+          <rect x="470" y="282" width="170" height="78" fill="#4a5a73"/><rect x="470" y="282" width="170" height="8" fill="#6f87a8"/>
+          <rect x="304" y="216" width="24" height="36" fill="#3e7be0"/><rect x="304" y="216" width="24" height="11" fill="#f2c9a0"/><rect x="321" y="219" width="3" height="4" fill="#1b1b2a"/>
+          <rect x="12" y="12" width="276" height="112" rx="4" fill="#000" opacity=".5"/>
+          <text x="22" y="34">on_floor</text><text x="270" y="34" text-anchor="end">false</text>
+          <text x="22" y="54">velocity_y</text><text x="270" y="54" text-anchor="end">80.0</text>
+          <text x="22" y="74">frames_since_floor</text><text x="270" y="74" text-anchor="end">5</text>
+          <text x="22" y="108">맞음 3</text><text x="100" y="108">틀림 1</text><text x="178" y="108">시도 4</text>
+          <rect x="0" y="334" width="640" height="26" fill="#000" opacity=".6"/>
+          <text class="dim" x="14" y="351">R 처음부터</text><text class="dim" x="130" y="351">F1 좋음</text><text class="dim" x="236" y="351">F2 수정 필요</text><text class="dim" x="378" y="351">F3 오버레이 끄기</text>
+        </svg>
+        <i class="pin" style="left:6px;top:6px">1</i><i class="pin" style="left:6px;top:96px">2</i><i class="pin" style="left:6px;bottom:30px;top:auto">3</i>
+      </div>
+    </div>
+  </div>
+  <figcaption>플레이 중에는 이 창만 봅니다. 앱 창으로 옮길 일이 없습니다.</figcaption></figure>
+  <ol class="leg">
+    <li><i class="pn">1</i>확인할 값. 앱에서 체크한 값이 매 프레임 갱신됩니다.</li>
+    <li><i class="pn">2</i>맞음과 틀림. 기대 결과의 언제가 일어날 때마다 하나씩 셉니다. 시도는 처음부터 다시 시작한 횟수입니다.</li>
+    <li><i class="pn">3</i>단축키. R은 같은 배치와 같은 시드로 다시 시작합니다. F1과 F2는 판단, F3은 오버레이 표시 전환입니다. 창을 닫으면 앱이 앞으로 나옵니다.</li>
+  </ol>
+  <h3>4.9 gym 항목이 거치는 단계: 직접 조작에서 자동 판정까지</h3>
+  <figure><div class="scroll">
+    <svg class="dg" viewBox="0 0 1000 266" role="img" aria-label="gym 항목의 단계. 작성됨에서 플레이하면 직접 조작함이 되고, 입력을 저장하면 정해 둔 입력 있음이 됩니다. 자동 실행하면 자동 판정됨이 되고, 코드나 맵이 바뀌면 바뀜이 되며 다시 자동 실행합니다.">
+      <g text-anchor="middle">
+        <rect class="n" x="19" y="70" width="170" height="72" rx="8"/><text class="big" x="104" y="94">작성됨</text><text class="t2" x="104" y="112">맵, 배치, 확인할 값</text><text class="t2" x="104" y="128">기대 결과는 선택</text>
+        <rect class="n a" x="217" y="70" width="170" height="72" rx="8"/><text class="big" x="302" y="94">직접 조작함</text><text class="t2" x="302" y="112">맞음·틀림, 판단, 메모</text><text class="t2" x="302" y="128">눈으로 확인한 결과</text>
+        <rect class="n x" x="415" y="70" width="170" height="72" rx="8"/><text class="big" x="500" y="94">정해 둔 입력 있음</text><text class="t2" x="500" y="112">입력 기록, 프레임 간격,</text><text class="t2" x="500" y="128">랜덤 시드 고정</text>
+        <rect class="n x ok" x="613" y="70" width="170" height="72" rx="8"/><text class="big" x="698" y="94">자동 판정됨</text><text class="t2" x="698" y="112">통과, 실패,</text><text class="t2" x="698" y="128">조건 미발생</text>
+        <rect class="n x d" x="811" y="70" width="170" height="72" rx="8"/><text class="big" x="896" y="94">바뀜</text><text class="t2" x="896" y="112">마지막 실행 뒤에</text><text class="t2" x="896" y="128">코드나 맵이 바뀜</text>
+      </g>
+      <path class="ln" d="M189 106 H215" marker-end="url(#ar)"/><text class="lb" x="202" y="62" text-anchor="middle">플레이</text>
+      <path class="ln x" d="M387 106 H413" marker-end="url(#ar)"/><text class="lb" x="400" y="62" text-anchor="middle">입력 저장</text>
+      <path class="ln x" d="M585 106 H611" marker-end="url(#ar)"/><text class="lb" x="598" y="62" text-anchor="middle">자동 실행</text>
+      <path class="ln x" d="M783 106 H809" marker-end="url(#ar)"/><text class="lb" x="796" y="62" text-anchor="middle">코드·맵 바뀜</text>
+      <path class="ln x" d="M500 70 V34 H302 V68" marker-end="url(#ar)"/><text class="lb" x="401" y="28" text-anchor="middle">다시 플레이해서 입력 교체</text>
+      <path class="ln x" d="M896 142 V186 H698 V144" marker-end="url(#ar)"/><text class="lb" x="797" y="204" text-anchor="middle">자동 실행</text>
+      <path class="ln" d="M19 236 H387"/><text class="lb" x="203" y="256" text-anchor="middle">첫 버전: 직접 조작</text>
+      <path class="ln x" d="M415 236 H981"/><text class="lb" x="698" y="256" text-anchor="middle">다음 버전: 정해 둔 입력과 자동 판정</text>
+    </svg>
+  </div><figcaption>직접 조작한 입력을 저장하면 정해 둔 입력이 됩니다. 코드나 맵이 바뀌면 바뀜이 되고, 자동 실행으로 다시 판정합니다.</figcaption></figure>
+
+  <h3>4.10 상태 용어와 목록에 보이는 상태</h3>
+  <div class="cols2">
+    <div class="tbl scroll"><table class="voc">
+      <thead><tr><th>구분</th><th>용어</th><th>뜻</th></tr></thead>
+      <tbody>
+        <tr><td rowspan="3">자동 결과</td><td><span class="b ok">통과</span> <span class="b bad">실패</span></td><td>기준에 맞음, 안 맞음</td></tr>
+        <tr><td><span class="b idle">기준 없음</span></td><td>기준이 비어 있어 검사하지 않음</td></tr>
+        <tr><td><span class="b info">조건 미발생</span></td><td>gym의 언제가 한 번도 일어나지 않음</td></tr>
+        <tr><td>사람의 판단</td><td><span class="b ok">좋음</span> <span class="b bad">수정 필요</span> <span class="b idle">판단 전</span></td><td>직접 본 결과와 메모</td></tr>
+        <tr><td>오래됨</td><td><span class="b warn">바뀜</span></td><td>판단이나 실행 뒤에 PNG, 코드, 맵이 바뀜</td></tr>
+      </tbody>
+    </table></div>
+    <div>
+      <div class="ladder">
+        <div><i class="no">1</i><span class="b warn">바뀜</span><span>판단·실행 뒤에 대상이 바뀌었습니다. 이전 판단은 이전: 수정 필요처럼 작게 붙습니다.</span></div>
+        <div><i class="no">2</i><span><span class="b ok">좋음</span> <span class="b bad">수정 필요</span></span><span>사람의 판단이 있으면 이것을 보입니다. 자동 결과가 다르면 (자동: 실패)를 같이 붙입니다.</span></div>
+        <div><i class="no">3</i><span><span class="b ok">통과</span> <span class="b bad">실패</span></span><span>사람의 판단이 없으면 자동 결과를 보입니다.</span></div>
+        <div><i class="no">4</i><span class="b idle">판단 전</span><span>둘 다 없습니다. gym에서는 실행 전으로 씁니다.</span></div>
+      </div>
+      <p class="sub" style="margin-top:8px">목록에는 상태 하나만 보이고, 위에서부터 먼저 맞는 것을 씁니다. 예: <b>hero · 걷기</b> <span class="b ok">좋음</span> (자동: 실패) 는 의도한 색이라서 사람이 좋음으로 판단한 경우입니다.</p>
+    </div>
+  </div>
+
+  <h3>4.11 나중 화면 2개: 지금 구조에 그대로 들어갑니다</h3>
+  <figure><div class="cols2">
+    <div class="win">
+      <div class="bar"><span class="gs">Slime Quest</span><span class="tabs"><span class="tab">캐릭터</span><span class="tab on">장면 확인</span></span><span class="tg">나중</span></div>
+      <div style="display:grid;grid-template-columns:104px minmax(0,1fr)">
+        <div class="side rows"><div class="r mut">배치할 캐릭터</div><div class="r"><span class="n">hero</span></div><div class="r"><span class="n">slime</span></div><div class="r"><span class="n">bat</span></div></div>
+        <div class="pad gap">
+          <svg viewBox="0 0 300 130" width="100%" style="display:block;border-radius:5px" role="img" aria-label="장면 확인 화면 예시. 맵 위에 캐릭터 세 개가 놓여 있습니다.">
+            <rect width="300" height="130" fill="#243044"/><rect x="0" y="100" width="300" height="30" fill="#4a5a73"/><rect x="0" y="100" width="300" height="4" fill="#6f87a8"/><rect x="190" y="74" width="70" height="8" fill="#6f87a8"/>
+            <rect x="40" y="70" width="14" height="30" fill="#3e7be0"/><rect x="40" y="70" width="14" height="8" fill="#f2c9a0"/>
+            <rect x="120" y="82" width="22" height="18" fill="#5fae63"/><rect x="220" y="46" width="22" height="14" fill="#7a5fb0"/><rect x="224" y="60" width="14" height="14" fill="#7a5fb0"/>
+          </svg>
+          <div class="judge"><span class="btn">어울림</span><span class="btn sel">수정 필요</span><span class="fld grow">메모: bat이 배경에 묻힘</span></div>
+          <span class="mut">판단할 때의 화면이 자동으로 저장됩니다.</span>
+        </div>
+      </div>
+    </div>
+    <div class="win">
+      <div class="bar"><span class="gs">공통 함수</span><span class="tabs"><span class="tab on">gym</span></span><span class="tg">나중</span></div>
+      <div class="pad mut">상단 게임 전환기: Slime Quest · Space Duck · <b style="color:var(--app-fg)">공통 함수</b></div>
+      <div class="rows">
+        <div class="r"><span class="b ok">통과</span><span class="n">충돌 판정</span><span class="mut">쓰는 게임: Slime Quest, Space Duck</span></div>
+        <div class="r"><span class="b bad">실패</span><span class="n">점프 버퍼</span><span class="mut">쓰는 게임: Slime Quest</span></div>
+      </div>
+      <div class="pad mut">S3 목록과 S4 항목 화면을 그대로 쓰고, 쓰는 게임 열만 늘어납니다.</div>
+    </div>
+  </div>
+  <figcaption>왼쪽은 맵에 캐릭터를 놓고 어울림을 판단하는 장면 확인(S5), 오른쪽은 공통 함수 gym(S6)입니다. 둘 다 새 이동 경로를 만들지 않습니다.</figcaption></figure>
+</div></section>
+<section class="sec" id="ab"><div class="wrap">
+  <h2>5. 구조 선택: A 독립 앱, B Godot 에디터 탭</h2>
+  <p class="sub">이 문서의 화면은 A를 전제합니다. S2, S3, S4는 B에도 같은 배치로 옮길 수 있고, S1(게임 목록)은 A에만 있습니다.</p>
+  <figure><div class="cols2">
+    <div class="scroll"><svg class="dg sm" viewBox="0 0 480 356" role="img" aria-label="구조 A. 독립 앱이 여러 게임 폴더를 읽고 감시하며, Godot를 창 또는 창 없는 실행으로 띄우고, Godot는 결과 파일을 게임 폴더에 씁니다. 코딩 에이전트는 터미널에서 게임 폴더의 코드를 고칩니다.">
+      <text class="big" x="20" y="14">A. 독립 앱</text>
+      <rect class="n" x="20" y="28" width="170" height="56" rx="8"/><g text-anchor="middle"><text x="105" y="52">코딩 에이전트</text><text class="t2" x="105" y="70">터미널에서 사용자가 실행</text></g>
+      <rect class="n x" x="36" y="174" width="190" height="64" rx="8"/><rect class="n x" x="28" y="166" width="190" height="64" rx="8"/>
+      <rect class="n" x="20" y="158" width="190" height="64" rx="8"/><g text-anchor="middle"><text x="115" y="184">게임 폴더 (여러 개)</text><text class="t2" x="115" y="202">코드, 장면, PNG, 저장 데이터</text></g>
+      <rect class="n a" x="270" y="28" width="190" height="70" rx="8"/><g text-anchor="middle"><text class="big" x="365" y="54">Workbench 앱</text><text class="t2" x="365" y="74">에셋 확인, gym 목록·결과</text></g>
+      <rect class="n g" x="270" y="250" width="190" height="70" rx="8"/><g text-anchor="middle"><text class="big" x="365" y="276">Godot</text><text class="t2" x="365" y="294">창 또는 창 없는 실행</text><text class="t2" x="365" y="309">gym 실행기</text></g>
+      <path class="ln" d="M105 84 V156" marker-end="url(#ar)"/><text class="lb" x="112" y="124">코드 수정</text>
+      <path class="ln" d="M270 56 H258 V184 H212" marker-start="url(#ar)" marker-end="url(#ar)"/><text class="lb" x="266" y="128">감시·저장</text>
+      <path class="ln" d="M365 98 V248" marker-end="url(#ar)"/><text class="lb" x="372" y="176">실행</text>
+      <path class="ln" d="M270 290 H244 V210 H212" marker-end="url(#ar)"/><text class="lb" x="250" y="240">결과 파일</text>
+      <g text-anchor="start">
+        <rect class="n ok" x="20" y="262" width="210" height="22" rx="5"/><text class="t2" x="28" y="277">게임 여러 개를 한 앱에서 봄</text>
+        <rect class="n ok" x="20" y="290" width="210" height="22" rx="5"/><text class="t2" x="28" y="305">에디터 없이 다시 확인</text>
+        <rect class="n ok" x="20" y="318" width="210" height="22" rx="5"/><text class="t2" x="28" y="333">Unreal은 실행기만 추가</text>
+        <rect class="n bad" x="270" y="328" width="190" height="22" rx="5"/><text class="t2" x="278" y="343">앱과 게임 창을 오가야 함</text>
+      </g>
+    </svg></div>
+    <div class="scroll"><svg class="dg sm" viewBox="0 0 480 356" role="img" aria-label="구조 B. Godot 에디터 안에 Workbench 탭 플러그인이 있고, 에디터는 프로젝트 하나만 다룹니다. 에디터가 게임 창을 실행합니다.">
+      <text class="big" x="20" y="14">B. Godot 에디터 탭</text>
+      <rect class="n" x="20" y="28" width="170" height="56" rx="8"/><g text-anchor="middle"><text x="105" y="52">코딩 에이전트</text><text class="t2" x="105" y="70">터미널에서 사용자가 실행</text></g>
+      <rect class="n" x="20" y="158" width="190" height="64" rx="8"/><g text-anchor="middle"><text x="115" y="184">게임 폴더 (1개)</text><text class="t2" x="115" y="202">코드, 장면, PNG, 저장 데이터</text></g>
+      <rect class="n g" x="260" y="28" width="205" height="150" rx="8"/><text class="big" x="272" y="52">Godot 에디터</text><text class="t2" x="272" y="68">프로젝트 1개만 열림</text>
+      <rect class="n a" x="274" y="86" width="177" height="70" rx="8"/><g text-anchor="middle"><text class="big" x="362" y="112">Workbench 탭</text><text class="t2" x="362" y="132">플러그인</text></g>
+      <rect class="n g" x="270" y="250" width="190" height="56" rx="8"/><g text-anchor="middle"><text class="big" x="365" y="274">게임 창</text><text class="t2" x="365" y="292">에디터가 실행</text></g>
+      <path class="ln" d="M105 84 V156" marker-end="url(#ar)"/><text class="lb" x="112" y="124">코드 수정</text>
+      <path class="ln" d="M260 120 H236 V190 H212" marker-start="url(#ar)" marker-end="url(#ar)"/><text class="lb" x="222" y="236">읽기·저장</text>
+      <path class="ln" d="M365 178 V248" marker-end="url(#ar)"/><text class="lb" x="372" y="218">실행</text>
+      <g text-anchor="start">
+        <rect class="n ok" x="20" y="262" width="210" height="22" rx="5"/><text class="t2" x="28" y="277">맵을 고치던 창에서 바로 확인</text>
+        <rect class="n bad" x="20" y="290" width="210" height="22" rx="5"/><text class="t2" x="28" y="305">다른 게임을 한 곳에서 못 봄</text>
+        <rect class="n bad" x="20" y="318" width="210" height="22" rx="5"/><text class="t2" x="28" y="333">Unreal에서 쓸 수 없음</text>
+        <rect class="n bad" x="270" y="328" width="190" height="22" rx="5"/><text class="t2" x="278" y="343">재확인에도 에디터가 필요</text>
+      </g>
+    </svg></div>
+  </div>
+  <figcaption>두 구조의 차이는 앱이 게임 폴더 여러 개를 아는지, Godot 에디터가 켜져 있어야 하는지입니다. 게임 창과 오버레이를 그리는 Godot 쪽 gym 실행기는 두 구조에서 같습니다.</figcaption></figure>
+
+  <div class="tbl scroll"><table>
+    <thead><tr><th>기준</th><th>A 독립 앱</th><th>B 에디터 탭</th></tr></thead>
+    <tbody>
+      <tr><td>여러 게임과 공통 함수를 한 곳에서 보기</td><td class="y">가능 (S1). 앱이 여러 폴더를 앎</td><td class="n">불가. 에디터는 창마다 프로젝트 하나</td></tr>
+      <tr><td>에셋 확인, 코드 수정 뒤 재확인</td><td class="y">에디터 없이 가능 (PNG, 창 없는 실행)</td><td class="m">에디터를 열어야 함</td></tr>
+      <tr><td>Unreal(3D) 확장</td><td class="y">화면 유지, 실행기만 추가</td><td class="n">불가. Godot 전용</td></tr>
+      <tr><td>맵·배치를 고치면서 확인</td><td class="m">Godot를 따로 열어 고침 (Godot에서 열기 버튼)</td><td class="y">같은 창에서 가능</td></tr>
+      <tr><td>직접 플레이</td><td class="m">게임 창이 따로 열림</td><td class="m">게임 창이 따로 열림 (차이 작음)</td></tr>
+      <tr><td>그래프·영상 보기</td><td class="y">웹 화면으로 만들기 쉬움</td><td class="m">Godot 컨트롤로 직접 구현, 영상 형식 제약</td></tr>
+      <tr><td>개발 구성</td><td class="m">앱과 Godot 실행기, 두 부분</td><td class="y">플러그인 한 부분</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="card opin" style="margin-top:16px">
+    <h4 style="font-size:16px">의견: 사용성은 A가 낫습니다</h4>
+    <ul>
+      <li>에셋 확인은 엔진과 무관합니다. Aseprite에서 저장한 직후 에디터 없이 바로 확인합니다.</li>
+      <li>게임이 여러 개이고 공통 함수가 게임 사이에서 공유됩니다. 에디터는 창마다 프로젝트 하나만 다뤄서 이 구조를 담지 못합니다.</li>
+      <li>코딩 에이전트가 코드를 고친 뒤 터미널에서 앱으로 와서 버튼 하나로 재확인합니다. 에디터를 켤 필요가 없습니다.</li>
+    </ul>
+    <p>A의 약점은 창이 하나 늘어나는 것입니다. 오버레이와 단축키로 판단을 게임 창 안에서 끝내서 줄입니다.</p>
+    <p>B가 나은 경우는 게임 하나만 다루고, 맵을 고치고 확인하는 일을 에디터 안에서 반복하는 시간이 대부분일 때입니다.</p>
+    <p>개발 구성은 B가 단순합니다. 사용성이 아니라 개발 비용 기준으로는 B가 유리하다는 점을 함께 적습니다.</p>
+  </div>
+</div></section>
+<section class="sec" id="req"><div class="wrap">
+  <h2>6. UI/UX 요구사항과 우선순위</h2>
+  <p class="sub">기능 요구사항(FR)과 사용성 요구사항(UR)을 나눴습니다. 우선순위는 첫 버전, 다음, 나중입니다.</p>
+
+  <h3>6.1 기능 요구사항</h3>
+  <div class="tbl scroll"><table class="req">
+    <thead><tr><th>ID</th><th>요구사항</th><th>우선순위</th></tr></thead>
+    <tbody>
+      <tr class="grp"><td colspan="3">게임 등록과 설정</td></tr>
+      <tr><td>FR1</td><td>프로젝트 폴더를 골라 게임을 등록합니다. 게임 목록에 상태 숫자와 함께 보여 줍니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>FR2</td><td>게임 설정에서 프레임 크기, 동작별 프레임 수, 기준 팔레트, 투명 배경 규칙, Godot 경로를 입력합니다. 모두 선택 입력입니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr class="grp"><td colspan="3">에셋 확인</td></tr>
+      <tr><td>FR3</td><td>에셋 폴더의 PNG에서 캐릭터와 동작을 찾아 목록으로 보여 줍니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>FR4</td><td>애니메이션을 재생합니다. 재생·정지, 프레임 이동, fps, 반복, 정수 배율, 배경 전환을 제공합니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>FR5</td><td>크기, 프레임 수, 팔레트, 투명 배경을 검사하고 통과, 실패, 기준 없음과 원인 한 줄을 보여 줍니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>FR6</td><td>캐릭터가 쓴 색과 기준 팔레트 밖의 색을 보여 주고, 그 색을 쓰는 동작과 프레임을 알려 줍니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>FR7</td><td>동작 단위로 좋음, 수정 필요, 메모를 기록합니다. 판단 시점의 파일 상태를 함께 저장합니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>FR8</td><td>PNG 변경을 감시해서 검사를 다시 합니다. 판단 뒤에 바뀐 동작에는 바뀜을 붙입니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>FR9</td><td>장면 확인(S5). 맵에 캐릭터를 놓고 어울림, 수정 필요, 메모, 화면을 저장합니다.</td><td><span class="chip p3">나중</span></td></tr>
+      <tr class="grp"><td colspan="3">gym</td></tr>
+      <tr><td>FR10</td><td>gym 항목을 만듭니다. 맵, 배치, 확인할 값, 입력 방식, 기대 결과(선택)로 구성합니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>FR11</td><td>플레이로 Godot 창을 열고, 오버레이에 값, 맞음·틀림 횟수, 처음부터, 판단 키를 보여 줍니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>FR12</td><td>게임 창이 닫히면 결과와 판단을 항목에 저장합니다. 앱에서 메모를 받습니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>FR13</td><td>직접 조작 입력을 물리 프레임 단위로 기록합니다. 프레임 간격과 랜덤 시드를 고정해 정해 둔 입력으로 저장합니다.</td><td><span class="chip p2">다음</span></td></tr>
+      <tr><td>FR14</td><td>정해 둔 입력을 창 없이 자동 실행해 통과, 실패, 조건 미발생을 냅니다. 전체 실행과 실패만 실행을 제공합니다.</td><td><span class="chip p2">다음</span></td></tr>
+      <tr><td>FR15</td><td>값 변화 그래프를 보여 줍니다. 입력 시점과 기대 구간을 표시하고 실패 지점으로 이동합니다.</td><td><span class="chip p2">다음</span></td></tr>
+      <tr><td>FR16</td><td>창을 띄워 실행하면서 영상을 녹화합니다. 영상과 그래프가 같은 프레임 위치를 공유합니다.</td><td><span class="chip p2">다음</span></td></tr>
+      <tr><td>FR17</td><td>코드나 맵이 실행 뒤에 바뀌면 gym 항목에 바뀜을 붙입니다.</td><td><span class="chip p2">다음</span></td></tr>
+      <tr><td>FR18</td><td>수정 필요와 실패 항목을 원인·메모와 함께 텍스트로 복사합니다. 코딩 에이전트 입력창에 붙여 넣는 용도입니다.</td><td><span class="chip p2">다음</span></td></tr>
+      <tr><td>FR19</td><td>항목별 실행 이력을 비교합니다.</td><td><span class="chip p3">나중</span></td></tr>
+      <tr><td>FR20</td><td>공통 함수 범위(S6)를 추가해 공통 함수 gym을 관리합니다. 쓰는 게임을 보여 줍니다.</td><td><span class="chip p3">나중</span></td></tr>
+      <tr><td>FR21</td><td>맵 미리보기 위에서 클릭해 배치합니다.</td><td><span class="chip p3">나중</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>6.2 사용성 요구사항</h3>
+  <div class="tbl scroll"><table class="req">
+    <thead><tr><th>ID</th><th>요구사항</th><th>우선순위</th></tr></thead>
+    <tbody>
+      <tr><td>UR1</td><td>앱을 열면 마지막에 본 게임, 탭, 캐릭터가 그대로 열립니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR2</td><td>필수 입력은 프로젝트 폴더 하나입니다. 나머지는 기본값이 있고 비워도 됩니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR3</td><td>마법사와 단계 화면을 두지 않습니다. 새 gym 항목은 한 화면에서 모두 채웁니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR4</td><td>판단, 메모, 항목 정의는 입력 즉시 저장합니다. 저장 버튼과 저장 확인 대화상자가 없습니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR5</td><td>상태 용어를 앱 전체에서 통일합니다. 색만으로 구분하지 않고 모양과 글자를 함께 씁니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR6</td><td>목록에는 상태 하나만 보입니다. 바뀜, 사람의 판단, 자동 결과, 판단 전 순서로 고르고(4.10), 판단과 자동 결과가 다르면 자동 결과를 괄호로 같이 보입니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR7</td><td>실패와 오류는 원인 한 줄과 다음 행동 버튼을 같이 보여 줍니다. 기준 없음 줄에는 기준 정하기 버튼이 붙습니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR8</td><td>검사 줄을 누르면 미리보기에서 문제 위치가 강조됩니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR9</td><td>단축키는 Space 재생, 좌우 프레임·동작 이동, 위아래 캐릭터 이동, 1과 2 판단입니다. 판단하면 다음 판단 전 동작으로 이동합니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR10</td><td>픽셀 아트는 정수 배율, 최근접 보간, 투명 체크 배경으로 그리고, 실제 크기도 같이 보여 줍니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR11</td><td>앱 색은 중립 회색의 어두운 테마 하나입니다. 스프라이트 색이 왜곡되지 않게 합니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR12</td><td>값 확인과 판단을 게임 창 안에서 끝낼 수 있습니다. 창이 닫히면 앱이 앞으로 나오고 커서가 메모 칸에 있습니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR13</td><td>빈 화면에는 다음 행동 버튼 하나와 한 줄 안내를 보여 줍니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR14</td><td>응답 시간 목표입니다. 캐릭터를 고르면 0.3초 안에 재생합니다. PNG를 저장하면 2초 안에 검사 결과를 갱신합니다. 플레이 후 Godot 창이 열리는 동안 진행 표시를 보여 줍니다.</td><td><span class="chip p1">첫 버전</span></td></tr>
+      <tr><td>UR15</td><td>전체 실행의 진행률을 보여 주고 취소할 수 있습니다. 건너뛴 직접 조작 항목 수를 표시합니다.</td><td><span class="chip p2">다음</span></td></tr>
+      <tr><td>UR16</td><td>게임 창 안에서 메모를 입력합니다. 앱과 게임 창을 오가는 것이 불편하다고 확인되면 추가합니다.</td><td><span class="chip p3">나중</span></td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="sec" id="scope"><div class="wrap">
+  <h2>7. 첫 버전 범위: 가장 작게 시작하기</h2>
+  <p class="sub">첫 버전은 4개 화면, 대화상자 2개, 게임 창 오버레이입니다. 요구사항은 FR1~FR8, FR10~FR12, UR1~UR14입니다.</p>
+  <div class="scroll"><div class="road">
+    <div class="h">영역</div><div class="h"><span class="chip p1">첫 버전</span></div><div class="h"><span class="chip p2">다음</span></div><div class="h"><span class="chip p3">나중</span></div>
+    <div class="rl">게임 등록</div><div><span class="it">S1 게임 목록</span><span class="it">D1 게임 추가, D2 게임 설정</span></div><div class="none">없음</div><div class="none">없음</div>
+    <div class="rl">에셋 확인</div><div><span class="it">S2 전체: 재생, 검사 4개, 팔레트, 판단, 파일 감시</span></div><div class="p2"><span class="it">수정 필요 목록 복사</span></div><div class="p3"><span class="it">S5 장면 확인</span></div>
+    <div class="rl">gym 직접 조작</div><div><span class="it">S3 목록, S4 항목</span><span class="it">O1 오버레이: 값, 맞음·틀림, 처음부터, 판단</span></div><div class="none">없음</div><div class="p3"><span class="it">맵 미리보기에서 클릭 배치</span></div>
+    <div class="rl">gym 녹화와 자동 판정</div><div class="none">없음</div><div class="p2"><span class="it">입력 녹화와 저장</span><span class="it">자동 실행, 전체 실행, 실패만 실행</span><span class="it">값 그래프, 영상, 바뀜</span></div><div class="p3"><span class="it">실행 이력 비교</span></div>
+    <div class="rl">공통 함수</div><div><span class="it">구조만 열어 둠: S3·S4가 범위를 받음</span></div><div class="none">없음</div><div class="p3"><span class="it">S6 공통 함수</span></div>
+  </div></div>
+
+  <div class="cols2" style="margin-top:18px">
+    <div class="card"><h4>넣지 않는 것</h4><p>검색, 태그, 폴더 분류, 일괄 편집은 넣지 않습니다. 게임당 캐릭터 수십 개, gym 항목 수십 개를 전제로 합니다. 목록 하나와 필터 하나로 충분합니다.</p></div>
+    <div class="card"><h4>더 줄여야 한다면</h4><p>S3, S4, O1을 빼고 S1, S2만 먼저 만듭니다. 에셋 확인은 Godot 없이 동작해서 혼자서도 쓸모가 있습니다. gym을 첫 버전에 넣은 이유는 앱이 Godot를 실행하고 결과 파일을 받는 경로를 일찍 검증하기 위해서입니다.</p></div>
+  </div>
+  <div class="goal">
+    <div class="card"><span class="t">완료 기준 1</span>새 PNG를 저장한 뒤 10초 안에 동작 하나의 판단을 끝낼 수 있습니다.</div>
+    <div class="card"><span class="t">완료 기준 2</span>코요테 타임 gym 항목을 3분 안에 만들고 플레이까지 갈 수 있습니다.</div>
+    <div class="card"><span class="t">완료 기준 3</span>2주 쉬고 다시 열어도 설명서 없이 흐름 2와 흐름 3을 끝낼 수 있습니다.</div>
+  </div>
+</div></section>
+
+<section class="sec" id="open"><div class="wrap">
+  <h2>8. 열린 질문과 위험</h2>
+  <h3>8.1 열린 질문 8개</h3>
+  <p class="sub">질문마다 제안을 붙였습니다. 이의가 없으면 제안대로 진행합니다.</p>
+  <div class="q">
+    <article class="card"><h4><span class="qn">Q1</span>에셋 파일 구조는 어떻게 되어 있습니까?</h4><div class="pr"><b>제안</b> 에셋 폴더 아래에 캐릭터별 폴더, 그 안에 동작별 가로 한 줄 PNG(예: hero/walk.png)로 시작합니다. fps는 파일에서 알 수 없으므로 앱에서 정하고 동작마다 기억합니다. Aseprite JSON과 Godot SpriteFrames 읽기는 다음으로 미룹니다.</div></article>
+    <article class="card"><h4><span class="qn">Q2</span>판단은 동작 단위입니까, 캐릭터 단위입니까?</h4><div class="pr"><b>제안</b> 동작 단위입니다. 캐릭터 단위면 동작 하나만 바뀌어도 캐릭터 전체를 다시 판단해야 합니다.</div></article>
+    <article class="card"><h4><span class="qn">Q3</span>판단, 메모, gym 항목을 어디에 저장합니까?</h4><div class="pr"><b>제안</b> 게임 프로젝트 안의 텍스트 파일(예: .workbench 폴더)입니다. git에 함께 남고 코딩 에이전트가 읽을 수 있습니다. 게임 저장소에 파일이 생겨도 되는지 확인이 필요합니다.</div></article>
+    <article class="card"><h4><span class="qn">Q4</span>5장의 의견대로 구조 A로 진행해도 됩니까?</h4><div class="pr"><b>제안</b> A로 진행합니다. 직접 플레이에서 창 전환이 불편하면 UR16을 앞당기고, 그 뒤에 B를 다시 검토합니다.</div></article>
+    <article class="card"><h4><span class="qn">Q5</span>UI 문구는 어떤 언어입니까?</h4><div class="pr"><b>제안</b> 한국어입니다. 이 문서의 한글 라벨을 그대로 쓰고, gym 값 이름(velocity_y 등)은 코드 이름 그대로 둡니다.</div></article>
+    <article class="card"><h4><span class="qn">Q6</span>언제, 얼마 안에, 무엇이 참이어야 하나 틀로 실제 gym 항목을 쓸 수 있습니까?</h4><div class="pr"><b>제안</b> 만들고 싶은 gym 항목 5개를 적어 보고, 이 틀로 써지는지 확인한 뒤 S4를 확정합니다.</div></article>
+    <article class="card"><h4><span class="qn">Q7</span>사건 기준 입력은 어떻게 합니까?</h4><p style="font-size:14px;margin:4px 0 0">떨어지고 5프레임 뒤 점프는 사건 기준입니다. 녹화 입력은 프레임 번호 기준입니다. 코드가 바뀌어 떨어지는 시점이 달라지면 같은 상황이 아닙니다.</p><div class="pr"><b>제안</b> 다음 버전은 프레임 번호 기준으로 시작합니다. 언제 조건이 일어나지 않으면 조건 미발생으로 알려서, 다른 상황을 실패로 잘못 세지 않게 합니다. 사건 기준 입력은 필요할 때 추가합니다.</div></article>
+    <article class="card"><h4><span class="qn">Q8</span>공통 함수 gym은 어느 프로젝트에서 실행합니까? (나중)</h4><div class="pr"><b>제안</b> 나중에 정합니다. 공통 함수 저장소 안에 gym용 작은 프로젝트를 두는 방식을 후보로 둡니다.</div></article>
+  </div>
+
+  <h3>8.2 위험과 대응</h3>
+  <div class="tbl scroll"><table>
+    <thead><tr><th>위험</th><th>일어나는 상황</th><th>대응</th></tr></thead>
+    <tbody>
+      <tr><td>재현성</td><td>같은 입력과 시드에서도 결과가 달라집니다. 게임 코드가 전역 난수, 시스템 시간, 가변 delta를 쓰면 재현이 깨집니다.</td><td>다음 버전 전에 기존 게임 하나에서 같은 입력을 20번 실행해 결과가 같은지 확인합니다.</td></tr>
+      <tr><td>값 등록</td><td>gym에 쓰려면 게임 코드에 값 등록이 필요합니다. 번거로우면 gym을 쓰지 않게 됩니다.</td><td>값 등록은 한 줄로 합니다. 확인할 값 목록이 비어 있으면 등록 예시 한 줄을 보여 줍니다.</td></tr>
+      <tr><td>영상</td><td>창 없는 실행은 화면을 그리지 않아 영상을 만들 수 없을 가능성이 높습니다(확인 필요).</td><td>영상은 창을 띄운 실행에서만 만듭니다. 창 없는 실행은 통과·실패와 그래프만 냅니다.</td></tr>
+      <tr><td>창 전환</td><td>앱과 Godot 창을 오가는 것이 불편할 수 있습니다. Windows 포커스 규칙 때문에 창이 닫혀도 앱이 앞으로 나오지 않을 수 있습니다.</td><td>오버레이와 단축키로 줄입니다. 앞으로 나오지 않으면 작업 표시줄 깜박임으로 알립니다.</td></tr>
+      <tr><td>B의 장점 변화</td><td>쓰는 Godot 버전에 에디터 안 게임 실행 기능이 있으면 B의 창 전환 약점이 줄어듭니다(확인 필요).</td><td>게임 여러 개, 에디터 없는 재확인, Unreal 문제는 남으므로 A 판단은 유지합니다.</td></tr>
+      <tr><td>바뀜 범위</td><td>모든 코드 변경을 바뀜으로 보면 관계없는 변경에도 전체 gym이 바뀜이 됩니다.</td><td>감수합니다. 전체 실행으로 한 번에 다시 확인합니다.</td></tr>
+      <tr><td>복잡해짐</td><td>기능이 늘면 사용자가 거절한 복잡함으로 돌아갑니다.</td><td>게임 안 화면은 3개로 유지합니다. 새 요구는 기존 화면에 들어가는지 먼저 확인합니다.</td></tr>
+      <tr><td>Unreal</td><td>Unreal Functional Test는 맵 안의 액터로 항목을 정의합니다. 맵, 배치, 입력, 기대 결과 구조는 맞지만 값 등록 방식이 다릅니다.</td><td>지금은 구조만 막지 않게 두고, 3D를 시작할 때 실행기를 따로 설계합니다.</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+</main>
+
+<footer class="end"><div class="wrap">화면 그림의 이름과 숫자는 모두 예시입니다. Godot와 Unreal에 관한 기술 전제는 구현 전에 확인합니다.</div></footer>
+
+<script>
+(function(){
+  var NS="http://www.w3.org/2000/svg";
+  var C={skin:"#f2c9a0",hair:"#6b3f2a",shirt:"#3e7be0",shade:"#2f5fb3",pants:"#2b3a67",shoe:"#1b1b2a",belt:"#c9a227",off1:"#3f7ce1",off2:"#d4aa2a"};
+  function R(g,x,y,w,h,c){var r=document.createElementNS(NS,"rect");r.setAttribute("x",x);r.setAttribute("y",y);r.setAttribute("width",w);r.setAttribute("height",h);r.setAttribute("fill",c);g.appendChild(r);return r}
+  function O(g,x,y,w,h){var r=R(g,x-0.7,y-0.7,w+1.4,h+1.4,"none");r.setAttribute("stroke","#ff4d8d");r.setAttribute("stroke-width","0.6")}
+  function draw(svg,i,mark){
+    var bob=[0,-1,-1,0,0,-1,-1,0][i],s=[-3,-2,0,2,3,2,0,-2][i],bad=(i===4||i===5);
+    var ax=19+Math.round(-s/2),ay=14+bob;
+    R(svg,11+Math.round(s/2),ay,2,6,C.shade);
+    R(svg,12-s,22,3,6,C.pants);R(svg,11-s,28,4,2,C.shoe);
+    R(svg,17+s,22,3,6,C.pants);R(svg,17+s,28,4,2,C.shoe);
+    R(svg,12,13+bob,8,8,C.shirt);R(svg,12,19+bob,8,2,C.shade);
+    R(svg,12,21+bob,8,1,bad?C.off2:C.belt);
+    R(svg,12,5+bob,8,8,C.skin);R(svg,12,4+bob,8,3,C.hair);R(svg,11,5+bob,1,5,C.hair);R(svg,17,8+bob,1,2,C.shoe);
+    R(svg,ax,ay,2,6,bad?C.off1:C.shirt);
+    if(mark&&bad){O(svg,ax,ay,2,6);O(svg,12,21+bob,8,1)}
+  }
+  var list=document.querySelectorAll("svg.spr");
+  for(var k=0;k<list.length;k++){
+    var el=list[k];
+    draw(el,parseInt(el.getAttribute("data-f"),10)||0,el.getAttribute("data-mark")==="1");
+  }
+})();
+</script>
+</body>
+</html>
