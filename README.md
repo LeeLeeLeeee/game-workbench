@@ -16,8 +16,8 @@
 - 앱 안에는 AI 기능을 넣지 않습니다. 코딩 에이전트는 직접 실행합니다.
 - 7월의 game-playground는 보관하고, 필요한 것만 가져옵니다.
 
-## 검토 중
+## 1차 기획안
 
-- 구조: A. 독립 데스크톱 앱 + Godot 창 / B. Godot 에디터 플러그인
-- 화면 구성: [docs/ux-proposals](docs/ux-proposals/)의 기획서 두 편
-  - `sonnet.html`, `opus.html`: 같은 지시서(`brief.md`)로 Sonnet과 Opus가 따로 쓴 기획서와 UI/UX 요구사항입니다. 브라우저로 엽니다.
+- [docs/plan-v1.html](docs/plan-v1.html): 화면 구조, 에셋 확인, gym 흐름, 첫 버전 범위, 열린 질문을 정리했습니다. 브라우저로 엽니다.
+  - 구조는 A(독립 데스크톱 앱)입니다. 앱은 보기, 실행, 판단 기록만 하고, 맵·배치·판정 코드는 Godot와 코딩 에이전트에서 만듭니다.
+- 바탕 문서: [docs/ux-proposals](docs/ux-proposals/)의 `opus.html`, `sonnet.html`. 같은 지시서(`brief.md`)로 Opus와 Sonnet이 따로 쓴 기획서입니다.
