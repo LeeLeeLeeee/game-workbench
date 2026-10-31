@@ -1,6 +1,6 @@
 {
   "characterDir": "assets/characters",
-  "frameWidth": 64,
+  "frameWidth": 80,
   "frameHeight": 64,
   "frameCounts": {
     "idle": 4,

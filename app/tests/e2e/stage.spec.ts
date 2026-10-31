@@ -1,5 +1,5 @@
 // Asset tab stage layout at the default 1440×960 window: every 배율 option keeps the canvas inside the stage
-// and clear of the overlays (title, meta, 실제 크기), for 32px (pixel-knights) and 64px (sprite-lab) frames.
+// and clear of the overlays (title, meta, 실제 크기), for 32px (pixel-knights) and sprite-lab frames (size from its settings.json).
 // No Godot needed: the asset tab only reads PNGs and .workbench/settings.json.
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -99,15 +99,14 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
-test('64px frames: every 배율 fits the stage, overlays stay off the sprite', async () => {
+test('sprite-lab frames: every 배율 fits the stage, overlays stay off the sprite', async () => {
   const settings = JSON.parse(readFileSync(join(root, 'sprite-lab', '.workbench', 'settings.json'), 'utf8')) as {
     frameWidth: number
     frameHeight: number
   }
-  expect([settings.frameWidth, settings.frameHeight]).toEqual([64, 64])
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
   await page.getByRole('row', { name: /attack/ }).click()
-  await checkScales('sprite-lab', 64)
+  await checkScales('sprite-lab', settings.frameWidth)
 })
 
 test('32px frames keep 4배 / 6배 / 8배, all clear of the overlays', async () => {

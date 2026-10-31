@@ -1,17 +1,56 @@
 {
   "frameSize": [
-    64,
+    80,
     64
   ],
-  "groundY": 60,
+  "groundY": 61,
   "alphaThreshold": 128,
+  "layout": {
+    "frameSize": [
+      80,
+      64
+    ],
+    "groundY": 61,
+    "helmetBackX": 21,
+    "jointUnionSize": [
+      74,
+      61
+    ],
+    "frameWidthFits": {
+      "80": true,
+      "96": true
+    },
+    "rule": "smallest frame width in FRAME_WIDTHS and ground y >= 60 that hold the joint union of all clips at scale 1.0 inside the 1 px ring; frame 1 of every clip has its helmet back edge on helmetBackX"
+  },
+  "aseprite": {
+    "file": "art/knight.aseprite",
+    "sha256": "4f4145d4428ff4ac89cb215c4228a1856d0795c52adc7e5fd4e09f1494999f86",
+    "build": "art/aseprite/build_knight.lua",
+    "export": "art/aseprite/export.sh",
+    "colorMode": "RGB (sprite-lab.gpl loaded as the palette)",
+    "tags": {
+      "idle": [
+        1,
+        4
+      ],
+      "walk": [
+        5,
+        12
+      ],
+      "attack": [
+        13,
+        18
+      ]
+    },
+    "note": "sha256 of knight.aseprite as built by the pipeline; a different hash means it was edited by hand (then run only export.sh)"
+  },
   "palette": {
     "file": "palettes/sprite-lab.gpl",
     "sha256": "4803f950e0446e9d4d9ef3da821efb74fee40343f00d095b1e86ac1a9c4b8222",
     "choice": "design24",
     "colors": 24,
-    "reason": "Picked after viewing review/palette-compare-4x.png (idle and attack, 4x, light and dark). (a) keeps the colours the brief names: a blue eye (with the eye rule, see eye_mask), auburn-red hair and a clearly green tunic. (b) is closer to the drawn colours in numbers (mean mapping distance 10.5 vs 16.7 with the p5 sheets) but turns the eye into a dark grey dot, pulls the hair toward brown and the tunic toward olive. Steel, leather and outline look about the same in both. Re-checked after round 3 switched walk/attack to the p6 sheets: the same holds (distances now 9.6 vs 17.3). 23 of the 24 listed colours are used (#8a5040, the dark skin shade, is never the nearest); the .gpl keeps all 24 because it is the design list.",
-    "sourceUniqueColors": 400,
+    "reason": "Picked after viewing review/palette-compare-4x.png (idle and attack, 4x, light and dark). (a) keeps the colours the brief names: a blue eye (with the eye rule, see eye_mask), auburn-red hair and a clearly green tunic. (b) is closer to the drawn colours in numbers (mean mapping distance 10.5 vs 16.7 with the p5 sheets) but turns the eye into a dark grey dot, pulls the hair toward brown and the tunic toward olive. Steel, leather and outline look about the same in both. Re-checked after round 3 switched walk/attack to the p6 sheets: the same holds (distances 9.6 vs 17.3). After the walk row cut (80x64 frames) the distances are 9.0 vs 17.3, after the per-frame walk cuts and patches 9.15 vs 17.33; the choice was kept, not re-reviewed. 23 of the 24 listed colours are used (#8a5040, the dark skin shade, is never the nearest); the .gpl keeps all 24 because it is the design list.",
+    "sourceUniqueColors": 413,
     "candidates": {
       "design24": {
         "colors": 24,
@@ -21,12 +60,371 @@
       },
       "mediancut32": {
         "colors": 32,
-        "usedColors": 31,
-        "meanMappingDistance": 9.59,
-        "maxMappingDistance": 52.21
+        "usedColors": 32,
+        "meanMappingDistance": 9.15,
+        "maxMappingDistance": 50.64
       }
     },
     "comparison": "art/review/palette-compare-4x.png"
+  },
+  "patches": {
+    "file": "art/patches.json",
+    "sha256": "81d20d86b2a2006c17f481d767d251cf53eea30a765ce74e1f235dbbc53eb09d",
+    "beforeColoursVerified": true,
+    "appliedTo": "placed frames, before idle frames 2-4 are derived and before the palette",
+    "pixelsEdited": 39,
+    "entries": [
+      {
+        "clip": "walk",
+        "frame": 2,
+        "edits": 6,
+        "shiftDown": 0,
+        "reason": "helmet top outline drawn two rows thick (rows 8-9); the upper row (8) is removed so the cap is a single 7 px row like idle and walk 1/5. Not in the review list: found while measuring the crest, same defect as 3/7"
+      },
+      {
+        "clip": "walk",
+        "frame": 3,
+        "edits": 5,
+        "shiftDown": 0,
+        "reason": "helmet top outline drawn two rows thick (rows 7-8): row 7 removed, so the cap is the single 7 px row 8 like idle and walk 1/5"
+      },
+      {
+        "clip": "walk",
+        "frame": 3,
+        "edits": 2,
+        "shiftDown": 0,
+        "reason": "right helmet outline 2-3 px thick on the crest row and the row below: the inner outline pixel becomes the brass next to it (as in walk 1)"
+      },
+      {
+        "clip": "walk",
+        "frame": 7,
+        "edits": 6,
+        "shiftDown": 0,
+        "reason": "helmet top outline drawn two rows thick (rows 7-8): row 7 removed, so the cap is the single 7 px row 8 like idle and walk 1/5"
+      },
+      {
+        "clip": "walk",
+        "frame": 7,
+        "edits": 1,
+        "shiftDown": 0,
+        "reason": "right helmet outline 2 px thick below the crest: the inner outline pixel becomes the brass next to it (as in walk 1)"
+      },
+      {
+        "clip": "walk",
+        "frame": 1,
+        "edits": 5,
+        "shiftDown": 0,
+        "reason": "ankle kink left by the boot-shaft cut: the rear leg stepped 2-3 px sideways between rows 56 and 57; row 57 moves 1 px right and row 56 gets a closing outline pixel, so both edges step 1 px per row"
+      },
+      {
+        "clip": "walk",
+        "frame": 4,
+        "edits": 6,
+        "shiftDown": 0,
+        "reason": "outline gaps at the leg-row cut seam (rows 56/57): rear thigh underside and shin start, front heel"
+      },
+      {
+        "clip": "walk",
+        "frame": 8,
+        "edits": 4,
+        "shiftDown": 0,
+        "reason": "outline gaps at the leg-row cut seam (rows 56/57): rear shin underside, front heel and the top of the front toe"
+      },
+      {
+        "clip": "attack",
+        "frame": 1,
+        "edits": 3,
+        "shiftDown": 1,
+        "reason": "frame 1 floated 1 px: soles on row 60, row 61 held only 3 stray outline pixels. The strays are removed and the frame moves down 1 px, so the soles are on the ground row like idle and attack 6"
+      },
+      {
+        "clip": "idle",
+        "frame": 1,
+        "edits": 1,
+        "shiftDown": 0,
+        "reason": "front boot missing one outline pixel on the right edge of the shaft (row 57); frames 2-4 inherit it (rows below the belt never move)"
+      }
+    ]
+  },
+  "faceStamp": {
+    "source": "idle key frame (assets/characters/knight/idle.png frame 1)",
+    "clips": [
+      "walk",
+      "attack"
+    ],
+    "appliedTo": "palette-mapped frames, after the walk cuts, patches and palette, before the Aseprite build",
+    "origin": "round-4 experiment: art/prompt-lab/report.md (4차), prompt-lab/measure.py --face-r4",
+    "helmetBox": [
+      19,
+      9,
+      42,
+      21
+    ],
+    "faceBox": [
+      20,
+      21,
+      41,
+      30
+    ],
+    "keyHelmetOrigin": [
+      21,
+      12
+    ],
+    "boxesIn": "key-frame canvas coordinates [x0, y0, x1, y1); offset = (dx, dy) moving them onto the frame",
+    "align": "Translation (dx, dy) moving the key frame's HELMET_BOX onto f: the largest share of pixels whose class (transparent / outline / steel / brass / other) agrees, over the box pixels opaque in either frame; searched over every position that keeps the box on f's canvas (helmet_bbox alone is fooled by a steel smear or blade), ties -> closest to the helmet_bbox estimate.",
+    "rule": "Paste the key frame's FACE_BOX onto f at the helmet-aligned position. Rule: a pixel of the moved box is overwritten with the key pixel (including transparent) unless it is protected: (a) an armour-coloured pixel (steel, brass, green, trim, leather) of a 4-connected armour-coloured part that reaches outside the box: helmet rim / cheek guard, sword, arm, buckler, pauldron. Armour-coloured parts lying wholly inside the box (the eye-white speck, brow, leather-brown hair strands) are face details and are overwritten. 4-connected, because with 8-connectivity the eye-white/brass speck beside the eye touches the helmet steel diagonally and joins it; (b) an outline pixel 4-adjacent to a protected part of (a) other than the helmet (the part with the most pixels in the moved HELMET_BOX): the outline of a sword, arm or pauldron stays; outline shared only with the helmet or the face (brim edge, lid, chin) is the face's. Returns the new frame and counts.",
+    "walk": {
+      "perFrame": [
+        {
+          "frame": 1,
+          "offset": [
+            1,
+            0
+          ],
+          "helmetMatch": 0.827225,
+          "helmetBboxEstimate": [
+            0,
+            0
+          ],
+          "pixelsChanged": 85,
+          "protectedInBox": 58,
+          "protectedOutlineInBox": 5,
+          "protectedDifferingFromKey": 40,
+          "eyePixels": 2
+        },
+        {
+          "frame": 2,
+          "offset": [
+            1,
+            -1
+          ],
+          "helmetMatch": 0.858639,
+          "helmetBboxEstimate": [
+            0,
+            -1
+          ],
+          "pixelsChanged": 71,
+          "protectedInBox": 48,
+          "protectedOutlineInBox": 7,
+          "protectedDifferingFromKey": 25,
+          "eyePixels": 2
+        },
+        {
+          "frame": 3,
+          "offset": [
+            0,
+            -2
+          ],
+          "helmetMatch": 0.833333,
+          "helmetBboxEstimate": [
+            0,
+            -2
+          ],
+          "pixelsChanged": 47,
+          "protectedInBox": 54,
+          "protectedOutlineInBox": 11,
+          "protectedDifferingFromKey": 18,
+          "eyePixels": 2
+        },
+        {
+          "frame": 4,
+          "offset": [
+            1,
+            0
+          ],
+          "helmetMatch": 0.818182,
+          "helmetBboxEstimate": [
+            0,
+            0
+          ],
+          "pixelsChanged": 66,
+          "protectedInBox": 57,
+          "protectedOutlineInBox": 9,
+          "protectedDifferingFromKey": 35,
+          "eyePixels": 2
+        },
+        {
+          "frame": 5,
+          "offset": [
+            1,
+            0
+          ],
+          "helmetMatch": 0.789189,
+          "helmetBboxEstimate": [
+            0,
+            0
+          ],
+          "pixelsChanged": 87,
+          "protectedInBox": 59,
+          "protectedOutlineInBox": 5,
+          "protectedDifferingFromKey": 43,
+          "eyePixels": 2
+        },
+        {
+          "frame": 6,
+          "offset": [
+            1,
+            -1
+          ],
+          "helmetMatch": 0.832461,
+          "helmetBboxEstimate": [
+            0,
+            -1
+          ],
+          "pixelsChanged": 83,
+          "protectedInBox": 54,
+          "protectedOutlineInBox": 5,
+          "protectedDifferingFromKey": 36,
+          "eyePixels": 2
+        },
+        {
+          "frame": 7,
+          "offset": [
+            1,
+            -2
+          ],
+          "helmetMatch": 0.858639,
+          "helmetBboxEstimate": [
+            0,
+            -2
+          ],
+          "pixelsChanged": 73,
+          "protectedInBox": 44,
+          "protectedOutlineInBox": 6,
+          "protectedDifferingFromKey": 24,
+          "eyePixels": 2
+        },
+        {
+          "frame": 8,
+          "offset": [
+            1,
+            -1
+          ],
+          "helmetMatch": 0.826316,
+          "helmetBboxEstimate": [
+            0,
+            -1
+          ],
+          "pixelsChanged": 82,
+          "protectedInBox": 56,
+          "protectedOutlineInBox": 5,
+          "protectedDifferingFromKey": 38,
+          "eyePixels": 2
+        }
+      ],
+      "pixelsChanged": 594,
+      "experimentOutput": "art/prompt-lab/face-r4/walk-stamped.png",
+      "equalsExperimentOutput": true
+    },
+    "attack": {
+      "perFrame": [
+        {
+          "frame": 1,
+          "offset": [
+            0,
+            1
+          ],
+          "helmetMatch": 0.933702,
+          "helmetBboxEstimate": [
+            0,
+            1
+          ],
+          "pixelsChanged": 34,
+          "protectedInBox": 46,
+          "protectedOutlineInBox": 9,
+          "protectedDifferingFromKey": 6,
+          "eyePixels": 2
+        },
+        {
+          "frame": 2,
+          "offset": [
+            -6,
+            2
+          ],
+          "helmetMatch": 0.767568,
+          "helmetBboxEstimate": [
+            -5,
+            2
+          ],
+          "pixelsChanged": 71,
+          "protectedInBox": 82,
+          "protectedOutlineInBox": 23,
+          "protectedDifferingFromKey": 65,
+          "eyePixels": 2
+        },
+        {
+          "frame": 3,
+          "offset": [
+            -2,
+            1
+          ],
+          "helmetMatch": 0.542986,
+          "helmetBboxEstimate": [
+            3,
+            2
+          ],
+          "pixelsChanged": 46,
+          "protectedInBox": 107,
+          "protectedOutlineInBox": 31,
+          "protectedDifferingFromKey": 93,
+          "eyePixels": 2
+        },
+        {
+          "frame": 4,
+          "offset": [
+            11,
+            8
+          ],
+          "helmetMatch": 0.752294,
+          "helmetBboxEstimate": [
+            11,
+            8
+          ],
+          "pixelsChanged": 48,
+          "protectedInBox": 68,
+          "protectedOutlineInBox": 20,
+          "protectedDifferingFromKey": 41,
+          "eyePixels": 2
+        },
+        {
+          "frame": 5,
+          "offset": [
+            11,
+            6
+          ],
+          "helmetMatch": 0.86631,
+          "helmetBboxEstimate": [
+            11,
+            6
+          ],
+          "pixelsChanged": 72,
+          "protectedInBox": 51,
+          "protectedOutlineInBox": 13,
+          "protectedDifferingFromKey": 31,
+          "eyePixels": 2
+        },
+        {
+          "frame": 6,
+          "offset": [
+            -1,
+            0
+          ],
+          "helmetMatch": 0.983425,
+          "helmetBboxEstimate": [
+            -1,
+            0
+          ],
+          "pixelsChanged": 29,
+          "protectedInBox": 50,
+          "protectedOutlineInBox": 9,
+          "protectedDifferingFromKey": 12,
+          "eyePixels": 2
+        }
+      ],
+      "pixelsChanged": 300,
+      "experimentOutput": "art/prompt-lab/face-r4/attack-stamped.png",
+      "equalsExperimentOutput": true
+    }
   },
   "clips": {
     "idle": {
@@ -73,39 +471,45 @@
       "scaleFactor": 1.0,
       "reduction": null,
       "unionOrigin": [
-        5,
-        9
+        11,
+        10
+      ],
+      "tightSizesBeforePatches": [
+        [
+          55,
+          52
+        ]
       ],
       "framesUsedFromSheet": [
         1
       ],
       "programmaticFrames": {
         "note": "frames 2-4 are a programmatic edit of the key frame (frame 1 of the sheet); no new drawing",
-        "keyFrameTopCanvasY": 9,
+        "keyFrameTopCanvasY": 10,
         "bands": [
           {
             "name": "head",
             "canvasRows": [
-              9,
-              29
+              10,
+              30
             ]
           },
           {
             "name": "shoulders",
             "canvasRows": [
-              29,
-              36
+              30,
+              37
             ]
           },
           {
             "name": "waist",
             "canvasRows": [
-              36,
-              38
+              37,
+              39
             ]
           }
         ],
-        "fixedFromCanvasRow": 38,
+        "fixedFromCanvasRow": 39,
         "offsetsPerFrame": [
           [
             0,
@@ -131,69 +535,86 @@
         "droppedCanvasRowPerFrame": [
           [],
           [
-            37
+            38
           ],
           [
-            35
+            36
           ],
           [
-            28
+            29
           ]
         ]
       },
       "matchesMeasureOutput": [
-        true
+        false
       ],
+      "pipelineFrames": "art/aseprite/frames/idle.png",
+      "pipelineFramesSha256": "69ecbf544c1e2308fbc11810bd6707d721fdc1a016a272332ec0a9d1abddd6e1",
       "output": "assets/characters/knight/idle.png",
-      "outputSha256": "01b33b40c86bb7e39e42776e3ecf1e7da9ebc416829bab513df2b549b3112a4b",
+      "outputSha256": "ea531960e07c935453fca1c60212320ed60cfc34dfb081c3ce06a1fbbcd3096a",
+      "exportMatchesPipelineFrames": true,
       "frames": [
         {
           "frame": 1,
           "bounds": [
-            5,
-            9,
-            60,
-            61
+            11,
+            10,
+            66,
+            62
           ],
           "height": 52,
-          "lowestRow": 60,
-          "anchorX": 15
+          "lowestRow": 61,
+          "anchorX": 21
         },
         {
           "frame": 2,
           "bounds": [
-            5,
-            10,
-            60,
-            61
+            11,
+            11,
+            66,
+            62
           ],
           "height": 51,
-          "lowestRow": 60,
-          "anchorX": 15
+          "lowestRow": 61,
+          "anchorX": 21
         },
         {
           "frame": 3,
           "bounds": [
-            5,
-            10,
-            60,
-            61
+            11,
+            11,
+            66,
+            62
           ],
           "height": 51,
-          "lowestRow": 60,
-          "anchorX": 15
+          "lowestRow": 61,
+          "anchorX": 21
         },
         {
           "frame": 4,
           "bounds": [
-            5,
-            10,
-            60,
-            61
+            11,
+            11,
+            66,
+            62
           ],
           "height": 51,
-          "lowestRow": 60,
-          "anchorX": 15
+          "lowestRow": 61,
+          "anchorX": 21
+        }
+      ],
+      "standingFrames": [
+        1
+      ],
+      "standingHeights": [
+        52
+      ],
+      "clipSwitch": [
+        {
+          "frame": 1,
+          "helmetBackX": 21,
+          "helmetWidth": 17,
+          "torsoMeanX": 30.36
         }
       ],
       "uniqueFrames": 4,
@@ -203,7 +624,8 @@
         2,
         2
       ],
-      "fps": 4
+      "fps": 4,
+      "frameDurationMs": 250
     },
     "walk": {
       "source": "art/prompt-lab/walk-p6-v1.png",
@@ -279,113 +701,252 @@
       ],
       "unionSize": [
         55,
-        59
+        55
       ],
       "scaleFactor": 1.0,
       "reduction": null,
       "unionOrigin": [
-        4,
-        2
+        10,
+        7
+      ],
+      "heightFit": {
+        "choice": "rows",
+        "reason": "Picked after viewing review/walk-height-compare-4x.png (idle key frame + walk 1-8, 4x, light and dark). Both reach idle height (standing 52 px). (b) cuts only leg rows (first boot-shaft rows 5-6 in every frame; now WALK_CUT_ROWS per frame, which also evens out the bob): head, face, helmet (18 px wide, idle 17), torso and sword stay exactly as drawn and the legs read shorter. (a) 0.963 drops union rows 0, 18, 45 and columns 13, 40, 54 on one grid; because the body bobs, row 18 crosses a different part of the head in each frame (helmet rim in 1/5, the eye in 4/8), so the face changes from frame to frame, column 13 runs through the helmet, hair and shield, and column 40 through the blade. (a) also makes the helmet 17 px wide, which matches idle exactly, but (b) is already within 1 px.",
+        "idleStandingHeight": 52,
+        "walkStandingHeightAsDrawn": 54,
+        "rows": {
+          "cutRowsPerFrame": {
+            "1": [
+              5,
+              6
+            ],
+            "2": [
+              5
+            ],
+            "3": [
+              7,
+              8,
+              9
+            ],
+            "4": [
+              4,
+              6,
+              7
+            ],
+            "5": [
+              5,
+              6
+            ],
+            "6": [
+              5,
+              6
+            ],
+            "7": [
+              4,
+              9,
+              10,
+              13
+            ],
+            "8": [
+              4,
+              6,
+              7
+            ]
+          },
+          "why": {
+            "1": "contact: boot shafts of both legs (the first cut, unchanged); the rear-ankle step it leaves is patched",
+            "2": "one boot-shaft row (was 5-6): its helmet has the same doubled top outline as 3/7 (patched), so with two rows cut its crest sat 1 px below frame 6",
+            "3": "passing: support-leg boot cuff and shaft, lifted-leg shin; the lifted foot (rows 3-6) and the knee guards stay. Rows 5-6 would cut the lifted foot",
+            "4": "reach: 4 = a front-foot row as wide as row 3, 6-7 = rear-boot upright part and front ankle. Row 5 is the top outline of the front toe (rows 5-6 cut it open), rows 8-9 the rear thigh diagonal",
+            "5": "contact: boot shafts (the first cut, unchanged)",
+            "6": "boot shafts (the first cut, unchanged)",
+            "7": "passing: 4 = support ankle below the lifted foot, 9 = support boot cuff, 10 and 13 = two of the four support knee-guard rows (the lifted shin stays a clean diagonal); the lifted foot (rows 5-8) stays. Rows 5-6 cut its sole outline",
+            "8": "reach: same rows and reasons as frame 4"
+          },
+          "note": "rows counted up from the lowest row of the as-drawn walk crop (0 = soles); only leg rows below the lowest sword pixel and the tunic hem, never a foot"
+        },
+        "scale": {
+          "factor": 0.963,
+          "method": "nearest, bottom-anchored, one sampling grid for the whole clip"
+        },
+        "comparison": "art/review/walk-height-compare-4x.png",
+        "standingHeights": {
+          "rows": [
+            52,
+            52
+          ],
+          "scale": [
+            52,
+            52
+          ]
+        },
+        "helmetWidth": {
+          "rows": 18,
+          "scale": 17
+        }
+      },
+      "unionSizeAsDrawn": [
+        55,
+        59
+      ],
+      "tightSizesBeforePatches": [
+        [
+          53,
+          52
+        ],
+        [
+          53,
+          54
+        ],
+        [
+          55,
+          55
+        ],
+        [
+          52,
+          53
+        ],
+        [
+          53,
+          52
+        ],
+        [
+          53,
+          53
+        ],
+        [
+          53,
+          55
+        ],
+        [
+          52,
+          53
+        ]
       ],
       "matchesMeasureOutput": null,
+      "pipelineFrames": "art/aseprite/frames/walk.png",
+      "pipelineFramesSha256": "f7423a98fa9e3bdbb2e2a9268b041fa7145bf9bda539b13ea226526ab5658135",
       "output": "assets/characters/knight/walk.png",
-      "outputSha256": "cde971bd6260418e8956dd99fbcbe4b344299bad4f3612ef3cbd43e183ca2c73",
+      "outputSha256": "0dc1b03c025026b08df5df0559e9ddae68db0b4424d818a9db3a95873bfb2426",
+      "exportMatchesPipelineFrames": true,
       "frames": [
         {
           "frame": 1,
           "bounds": [
-            5,
-            7,
-            58,
-            61
+            11,
+            10,
+            64,
+            62
           ],
-          "height": 54,
-          "lowestRow": 60,
-          "anchorX": 15
+          "height": 52,
+          "lowestRow": 61,
+          "anchorX": 21
         },
         {
           "frame": 2,
           "bounds": [
-            5,
-            6,
-            58,
-            61
+            11,
+            9,
+            64,
+            62
           ],
-          "height": 55,
-          "lowestRow": 60,
-          "anchorX": 15
+          "height": 53,
+          "lowestRow": 61,
+          "anchorX": 21
         },
         {
           "frame": 3,
           "bounds": [
-            4,
-            3,
-            59,
-            61
+            10,
+            8,
+            65,
+            62
           ],
-          "height": 58,
-          "lowestRow": 60,
-          "anchorX": 15
+          "height": 54,
+          "lowestRow": 61,
+          "anchorX": 21
         },
         {
           "frame": 4,
           "bounds": [
-            4,
-            5,
-            56,
-            61
+            10,
+            9,
+            62,
+            62
           ],
-          "height": 56,
-          "lowestRow": 60,
-          "anchorX": 15
+          "height": 53,
+          "lowestRow": 61,
+          "anchorX": 21
         },
         {
           "frame": 5,
           "bounds": [
-            5,
-            7,
-            58,
-            61
+            11,
+            10,
+            64,
+            62
           ],
-          "height": 54,
-          "lowestRow": 60,
-          "anchorX": 15
+          "height": 52,
+          "lowestRow": 61,
+          "anchorX": 21
         },
         {
           "frame": 6,
           "bounds": [
-            5,
-            6,
-            58,
-            61
+            11,
+            9,
+            64,
+            62
           ],
-          "height": 55,
-          "lowestRow": 60,
-          "anchorX": 15
+          "height": 53,
+          "lowestRow": 61,
+          "anchorX": 21
         },
         {
           "frame": 7,
           "bounds": [
-            5,
-            2,
-            58,
-            61
+            11,
+            8,
+            64,
+            62
           ],
-          "height": 59,
-          "lowestRow": 60,
-          "anchorX": 15
+          "height": 54,
+          "lowestRow": 61,
+          "anchorX": 21
         },
         {
           "frame": 8,
           "bounds": [
-            4,
-            5,
-            56,
-            61
+            10,
+            9,
+            62,
+            62
           ],
-          "height": 56,
-          "lowestRow": 60,
-          "anchorX": 15
+          "height": 53,
+          "lowestRow": 61,
+          "anchorX": 21
+        }
+      ],
+      "standingFrames": [
+        1,
+        5
+      ],
+      "standingHeights": [
+        52,
+        52
+      ],
+      "clipSwitch": [
+        {
+          "frame": 1,
+          "helmetBackX": 21,
+          "helmetWidth": 18,
+          "torsoMeanX": 30.02
+        },
+        {
+          "frame": 5,
+          "helmetBackX": 21,
+          "helmetWidth": 18,
+          "torsoMeanX": 30.0
         }
       ],
       "uniqueFrames": 8,
@@ -399,7 +960,79 @@
         3,
         4
       ],
-      "fps": 11
+      "fps": 11,
+      "frameDurationMs": 91,
+      "bob": {
+        "crestTarget": [
+          11,
+          10,
+          9,
+          10,
+          11,
+          10,
+          9,
+          10
+        ],
+        "crestY": [
+          11,
+          10,
+          9,
+          10,
+          11,
+          10,
+          9,
+          10
+        ],
+        "headTopY": [
+          10,
+          9,
+          8,
+          9,
+          10,
+          9,
+          8,
+          9
+        ],
+        "cutRowsPerFrame": {
+          "1": [
+            5,
+            6
+          ],
+          "2": [
+            5
+          ],
+          "3": [
+            7,
+            8,
+            9
+          ],
+          "4": [
+            4,
+            6,
+            7
+          ],
+          "5": [
+            5,
+            6
+          ],
+          "6": [
+            5,
+            6
+          ],
+          "7": [
+            4,
+            9,
+            10,
+            13
+          ],
+          "8": [
+            4,
+            6,
+            7
+          ]
+        },
+        "note": "crest = first canvas row holding helmet brass (#b58a2e, #e8c45a); contact 1/5 lowest, passing 3/7 highest; the cut rows are in heightFit.rows"
+      }
     },
     "attack": {
       "source": "art/prompt-lab/attack-p6-v2.png",
@@ -467,108 +1100,152 @@
         74,
         61
       ],
-      "scaleFactor": 0.8378,
-      "reduction": {
-        "factor": 0.8378,
-        "finalUnionSize": [
+      "scaleFactor": 1.0,
+      "reduction": null,
+      "unionOrigin": [
+        3,
+        1
+      ],
+      "tightSizesBeforePatches": [
+        [
+          52,
+          52
+        ],
+        [
+          47,
+          51
+        ],
+        [
+          45,
+          61
+        ],
+        [
           62,
           51
         ],
-        "method": "nearest, bottom-anchored, one sampling grid for the whole clip",
-        "why": "union 74x61 does not fit 62x60"
-      },
-      "unionOrigin": [
-        1,
-        10
+        [
+          55,
+          46
+        ],
+        [
+          52,
+          52
+        ]
       ],
-      "helmetBackXVsIdle": 2,
+      "helmetBackXVsIdle": 0,
       "matchesMeasureOutput": null,
+      "pipelineFrames": "art/aseprite/frames/attack.png",
+      "pipelineFramesSha256": "f7f3841b256f3578a0e84438afdbb42d3c4777974b195ae434974f27f3555119",
       "output": "assets/characters/knight/attack.png",
-      "outputSha256": "70d6f5d4b092249fb44e585fb0c50de566c0b2cecfeecc8d62be6ede045402d4",
+      "outputSha256": "569da73f3be2ae2b0af37285ea8cd43245a8ee6d502dfe80fa2d7b2e7f6294ba",
+      "exportMatchesPipelineFrames": true,
       "frames": [
         {
           "frame": 1,
           "bounds": [
-            9,
-            17,
-            53,
-            61
+            13,
+            11,
+            65,
+            62
           ],
-          "height": 44,
-          "lowestRow": 60,
-          "anchorX": 18
+          "height": 51,
+          "lowestRow": 61,
+          "anchorX": 23
         },
         {
           "frame": 2,
           "bounds": [
-            1,
-            18,
-            40,
-            61
+            3,
+            11,
+            50,
+            62
           ],
-          "height": 43,
-          "lowestRow": 60,
-          "anchorX": 18
+          "height": 51,
+          "lowestRow": 61,
+          "anchorX": 23
         },
         {
           "frame": 3,
           "bounds": [
-            3,
-            10,
-            40,
-            61
+            5,
+            1,
+            50,
+            62
           ],
-          "height": 51,
-          "lowestRow": 60,
-          "anchorX": 18
+          "height": 61,
+          "lowestRow": 61,
+          "anchorX": 23
         },
         {
           "frame": 4,
           "bounds": [
+            15,
             11,
-            18,
-            63,
-            61
+            77,
+            62
           ],
-          "height": 43,
-          "lowestRow": 60,
-          "anchorX": 18
+          "height": 51,
+          "lowestRow": 61,
+          "anchorX": 23
         },
         {
           "frame": 5,
           "bounds": [
-            11,
-            22,
-            57,
-            61
+            15,
+            16,
+            70,
+            62
           ],
-          "height": 39,
-          "lowestRow": 60,
-          "anchorX": 18
+          "height": 46,
+          "lowestRow": 61,
+          "anchorX": 23
         },
         {
           "frame": 6,
           "bounds": [
-            8,
-            17,
-            51,
-            61
+            11,
+            10,
+            63,
+            62
           ],
-          "height": 44,
-          "lowestRow": 60,
-          "anchorX": 18
+          "height": 52,
+          "lowestRow": 61,
+          "anchorX": 23
+        }
+      ],
+      "standingFrames": [
+        1,
+        6
+      ],
+      "standingHeights": [
+        51,
+        52
+      ],
+      "clipSwitch": [
+        {
+          "frame": 1,
+          "helmetBackX": 21,
+          "helmetWidth": 17,
+          "torsoMeanX": 30.68
+        },
+        {
+          "frame": 6,
+          "helmetBackX": 20,
+          "helmetWidth": 17,
+          "torsoMeanX": 29.65
         }
       ],
       "uniqueFrames": 6,
       "eyePixelsPerFrame": [
-        2,
-        1,
+        4,
+        3,
         3,
         4,
         4,
         4
       ],
-      "fps": 14
+      "fps": 14,
+      "frameDurationMs": 71
     }
   },
   "review": [
@@ -579,6 +1256,7 @@
     "attack-4x.gif",
     "attack-onion-4x.png",
     "contact-4x.png",
+    "heights-4x.png",
     "idle-1x-dark.png",
     "idle-1x-light.png",
     "idle-4x-dark.png",
@@ -591,6 +1269,7 @@
     "walk-4x-dark.png",
     "walk-4x-light.png",
     "walk-4x.gif",
+    "walk-height-compare-4x.png",
     "walk-onion-4x.png"
   ]
 }

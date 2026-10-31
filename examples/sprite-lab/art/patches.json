@@ -1,0 +1,310 @@
+{
+  "note": "Pixel patches applied by pipeline.py (apply_patches) to the placed frames, after the walk row cut and placement, before idle frames 2-4 are derived and before the palette. x, y are canvas pixels of the 80x64 frame (frame = 1-based index in the clip); before/after are the colours at that stage (#rrggbb, \".\" = transparent). Every before is checked; a mismatch stops the pipeline. Entries apply in order; shiftDown moves the whole frame down after its edits.",
+  "patches": [
+    {
+      "clip": "walk",
+      "frame": 2,
+      "reason": "helmet top outline drawn two rows thick (rows 8-9); the upper row (8) is removed so the cap is a single 7 px row like idle and walk 1/5. Not in the review list: found while measuring the crest, same defect as 3/7",
+      "edits": [
+        {
+          "x": 30,
+          "y": 8,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 31,
+          "y": 8,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 32,
+          "y": 8,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 33,
+          "y": 8,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 34,
+          "y": 8,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 35,
+          "y": 8,
+          "before": "#0d0a12",
+          "after": "."
+        }
+      ]
+    },
+    {
+      "clip": "walk",
+      "frame": 3,
+      "reason": "helmet top outline drawn two rows thick (rows 7-8): row 7 removed, so the cap is the single 7 px row 8 like idle and walk 1/5",
+      "edits": [
+        {
+          "x": 30,
+          "y": 7,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 31,
+          "y": 7,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 32,
+          "y": 7,
+          "before": "#06040a",
+          "after": "."
+        },
+        {
+          "x": 33,
+          "y": 7,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 34,
+          "y": 7,
+          "before": "#0d0a12",
+          "after": "."
+        }
+      ]
+    },
+    {
+      "clip": "walk",
+      "frame": 3,
+      "reason": "right helmet outline 2-3 px thick on the crest row and the row below: the inner outline pixel becomes the brass next to it (as in walk 1)",
+      "edits": [
+        {
+          "x": 35,
+          "y": 9,
+          "before": "#000000",
+          "after": "#eabd53"
+        },
+        {
+          "x": 37,
+          "y": 10,
+          "before": "#000000",
+          "after": "#f0c263"
+        }
+      ]
+    },
+    {
+      "clip": "walk",
+      "frame": 7,
+      "reason": "helmet top outline drawn two rows thick (rows 7-8): row 7 removed, so the cap is the single 7 px row 8 like idle and walk 1/5",
+      "edits": [
+        {
+          "x": 30,
+          "y": 7,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 31,
+          "y": 7,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 32,
+          "y": 7,
+          "before": "#06040a",
+          "after": "."
+        },
+        {
+          "x": 33,
+          "y": 7,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 34,
+          "y": 7,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 35,
+          "y": 7,
+          "before": "#0d0a12",
+          "after": "."
+        }
+      ]
+    },
+    {
+      "clip": "walk",
+      "frame": 7,
+      "reason": "right helmet outline 2 px thick below the crest: the inner outline pixel becomes the brass next to it (as in walk 1)",
+      "edits": [
+        {
+          "x": 37,
+          "y": 10,
+          "before": "#0d0a12",
+          "after": "#f2cd6d"
+        }
+      ]
+    },
+    {
+      "clip": "walk",
+      "frame": 1,
+      "reason": "ankle kink left by the boot-shaft cut: the rear leg stepped 2-3 px sideways between rows 56 and 57; row 57 moves 1 px right and row 56 gets a closing outline pixel, so both edges step 1 px per row",
+      "edits": [
+        {
+          "x": 21,
+          "y": 56,
+          "before": "#3e2113",
+          "after": "#0d0a12"
+        },
+        {
+          "x": 13,
+          "y": 57,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 14,
+          "y": 57,
+          "before": "#5b311a",
+          "after": "#0d0a12"
+        },
+        {
+          "x": 19,
+          "y": 57,
+          "before": "#0d0a12",
+          "after": "#3e2113"
+        },
+        {
+          "x": 20,
+          "y": 57,
+          "before": ".",
+          "after": "#0d0a12"
+        }
+      ]
+    },
+    {
+      "clip": "walk",
+      "frame": 4,
+      "reason": "outline gaps at the leg-row cut seam (rows 56/57): rear thigh underside and shin start, front heel",
+      "edits": [
+        {
+          "x": 20,
+          "y": 56,
+          "before": "#3e2113",
+          "after": "#06040a"
+        },
+        {
+          "x": 12,
+          "y": 57,
+          "before": "#0d0a12",
+          "after": "."
+        },
+        {
+          "x": 13,
+          "y": 57,
+          "before": "#3e2113",
+          "after": "#0d0a12"
+        },
+        {
+          "x": 18,
+          "y": 57,
+          "before": "#0d0a12",
+          "after": "#3e2113"
+        },
+        {
+          "x": 19,
+          "y": 57,
+          "before": ".",
+          "after": "#0d0a12"
+        },
+        {
+          "x": 37,
+          "y": 56,
+          "before": "#331b14",
+          "after": "#0d0a12"
+        }
+      ]
+    },
+    {
+      "clip": "walk",
+      "frame": 8,
+      "reason": "outline gaps at the leg-row cut seam (rows 56/57): rear shin underside, front heel and the top of the front toe",
+      "edits": [
+        {
+          "x": 18,
+          "y": 56,
+          "before": "#3e2113",
+          "after": "#0d0a12"
+        },
+        {
+          "x": 17,
+          "y": 57,
+          "before": ".",
+          "after": "#0d0a12"
+        },
+        {
+          "x": 36,
+          "y": 56,
+          "before": "#3a3c4c",
+          "after": "#0d0a12"
+        },
+        {
+          "x": 42,
+          "y": 56,
+          "before": ".",
+          "after": "#0d0a12"
+        }
+      ]
+    },
+    {
+      "clip": "attack",
+      "frame": 1,
+      "reason": "frame 1 floated 1 px: soles on row 60, row 61 held only 3 stray outline pixels. The strays are removed and the frame moves down 1 px, so the soles are on the ground row like idle and attack 6",
+      "edits": [
+        {
+          "x": 18,
+          "y": 61,
+          "before": "#0d0c12",
+          "after": "."
+        },
+        {
+          "x": 21,
+          "y": 61,
+          "before": "#14121a",
+          "after": "."
+        },
+        {
+          "x": 23,
+          "y": 61,
+          "before": "#0d0c12",
+          "after": "."
+        }
+      ],
+      "shiftDown": 1
+    },
+    {
+      "clip": "idle",
+      "frame": 1,
+      "reason": "front boot missing one outline pixel on the right edge of the shaft (row 57); frames 2-4 inherit it (rows below the belt never move)",
+      "edits": [
+        {
+          "x": 39,
+          "y": 57,
+          "before": ".",
+          "after": "#0d0a12"
+        }
+      ]
+    }
+  ]
+}
