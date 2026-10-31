@@ -1,0 +1,12 @@
+{
+  "asset": "attack-body",
+  "version": 1,
+  "tool": "codex built-in image_gen",
+  "prompt": "Create a production sprite-sheet asset of the exact knight in the reference image, facing right. It is one animation asset, multiple consecutive frames on a strictly regular grid. Keep the SAME rounded open-face steel helmet with nose guard and thin brass crest, auburn hair at the neck, head size, steel breastplate and shoulder plates, moss-green tabard, brown belt, gauntlets and boots, and the small round wooden buckler on the back arm, across every frame; consistent upper-left light. Deliberate crisp pixel clusters as a 64px-class game character with a thin dark contour; not vector clipart, not smooth painting. Keep medium steel and green planes readable on a dark background rather than large near-black interior masses. IMPORTANT: Draw the BODY ONLY in every frame: no sword, no weapon, no scabbard, no slash effect. The front (right) hand is a closed gauntlet fist with a clear grip position so a separate shared sword can be attached later. Full body visible in every cell, no overlap between cells, generous transparent spacing, no scene, no ground shadow, no text, numbers, labels or visible grid lines. Background genuinely transparent. Keep scale and perspective fixed; never zoom one pose to fill its cell. Feet stay on a consistent ground line within each cell, except an intentionally lifted foot.\nANIMATION: 6-frame side-view sword attack BODY poses, but NO sword drawn (the weapon is a separate reusable sprite). EXACTLY 3 columns by 2 rows, reading order. Frame 1 anticipation, front grip fist draws back near the shoulder; 2 windup with torso turn and raised fist, buckler arm forward for balance; 3 fast forward extension, front fist reaching ahead at chest height; 4 follow-through grounded lunge with front knee bent; 5 recovery, fist and torso begin returning; 6 returns close to the idle ready stance. SAME head and boot size across all six, no camera motion. The fist must look like it grips a small hilt that will be added later, not a punch. Leave clear room around the forward fist for the attached blade.\n",
+  "references": [
+    "knight-ref-v1.png"
+  ],
+  "seconds": 62,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a1910c-1390-79c0-a400-043891398604/exec-a226df95-e72a-4890-93ee-d03aa23570ca.png",
+  "raw": "attack-body-v1.png"
+}

@@ -1,0 +1,798 @@
+{
+  "configurationSha256": "9e649db53b3566de2e2206282e871045eec8ff7a14371d52d8fe072d15ff24e7",
+  "frameSize": [
+    64,
+    64
+  ],
+  "pivot": [
+    29,
+    60
+  ],
+  "alphaThreshold": 128,
+  "palette": {
+    "file": "art/v1-illustration/sprite-lab-v1.gpl",
+    "colors": 32,
+    "sourceUniqueColors": 8913,
+    "sha256": "80e7c1e6e0d5d8d0d9a931fca6790bcd05b3b8d107371352efec2f8b0d18b0b8"
+  },
+  "weapon": {
+    "source": "raw/shared-sword-v1.png",
+    "sourceSha256": "d440d9163b68ba66456ec19953d089c73cc2da7bbfa847eb905a7a80d0deb251",
+    "scale": 0.0128,
+    "length": 17.446,
+    "bladeLength": 13.094
+  },
+  "clips": {
+    "idle": {
+      "source": "raw/idle-body-v1.png",
+      "sourceSha256": "1357bbe46a6893844817b685e0da6ccca3ffa4c87ccded114990b20e85fd9b08",
+      "preQuant": "art/v1-illustration/out/pre-quant/idle.png",
+      "preQuantSha256": "23e9ba9f116f3221f577e2f00c00202e3d6796d8a567036e63c83c5b8e50c756",
+      "output": "art/v1-illustration/strips/idle.png",
+      "outputSha256": "6afab5ceac5dd04103181a02ac911837d49bffd2d61ccb5e1bf8e39d999919b5",
+      "scale": 0.0727,
+      "helmetWidthSource": 172,
+      "helmetWidthOutput": 12.504,
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "frame": 1,
+          "cell": [
+            130,
+            20,
+            560,
+            630
+          ],
+          "sourcePivot": [
+            365,
+            629
+          ],
+          "sourceGrip": [
+            526,
+            362
+          ],
+          "grip": [
+            41.2,
+            41.09
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            42.71,
+            41.71
+          ],
+          "tip": [
+            54.79,
+            46.76
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            13,
+            17,
+            55,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 44
+        },
+        {
+          "frame": 2,
+          "cell": [
+            712,
+            22,
+            1140,
+            634
+          ],
+          "sourcePivot": [
+            950,
+            630
+          ],
+          "sourceGrip": [
+            1105,
+            354
+          ],
+          "grip": [
+            40.77,
+            40.43
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            42.27,
+            41.06
+          ],
+          "tip": [
+            54.35,
+            46.1
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            13,
+            17,
+            54,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 44
+        },
+        {
+          "frame": 3,
+          "cell": [
+            135,
+            627,
+            565,
+            1232
+          ],
+          "sourcePivot": [
+            373,
+            1224
+          ],
+          "sourceGrip": [
+            528,
+            945
+          ],
+          "grip": [
+            40.77,
+            40.22
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            42.27,
+            40.84
+          ],
+          "tip": [
+            54.35,
+            45.89
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            13,
+            17,
+            54,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 44
+        },
+        {
+          "frame": 4,
+          "cell": [
+            712,
+            634,
+            1140,
+            1232
+          ],
+          "sourcePivot": [
+            949,
+            1224
+          ],
+          "sourceGrip": [
+            1112,
+            964
+          ],
+          "grip": [
+            41.35,
+            41.6
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            42.85,
+            42.22
+          ],
+          "tip": [
+            54.93,
+            47.27
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            13,
+            18,
+            54,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 43
+        }
+      ],
+      "uniqueRasters": 4,
+      "uniquePreQuantRasters": 4
+    },
+    "walk": {
+      "source": "raw/walk-body-v1.png",
+      "sourceSha256": "0bd6abb5ecc56cb2743d83f9fba0945d5423b6546cbac1d7dacb4a45c928a9df",
+      "preQuant": "art/v1-illustration/out/pre-quant/walk.png",
+      "preQuantSha256": "9354561cf8c595f5198e5dd16544b599c1c6ca6034e5a8e93f252abc9e6db6d7",
+      "output": "art/v1-illustration/strips/walk.png",
+      "outputSha256": "0460ccfb8e681851647108cdace4f0bc6e8f63fdce1aaf3076e38228b5f5059d",
+      "scale": 0.1033,
+      "helmetWidthSource": 121,
+      "helmetWidthOutput": 12.499,
+      "fps": 11,
+      "loop": true,
+      "frames": [
+        {
+          "frame": 1,
+          "cell": [
+            70,
+            12,
+            375,
+            432
+          ],
+          "sourcePivot": [
+            245,
+            427
+          ],
+          "sourceGrip": [
+            345,
+            247
+          ],
+          "grip": [
+            39.83,
+            41.91
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            41.33,
+            42.53
+          ],
+          "tip": [
+            53.41,
+            47.57
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            12,
+            18,
+            53,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 43
+        },
+        {
+          "frame": 2,
+          "cell": [
+            488,
+            28,
+            748,
+            432
+          ],
+          "sourcePivot": [
+            643,
+            427
+          ],
+          "sourceGrip": [
+            723,
+            254
+          ],
+          "grip": [
+            37.76,
+            42.63
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            39.27,
+            43.25
+          ],
+          "tip": [
+            51.35,
+            48.3
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            14,
+            20,
+            51,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 41
+        },
+        {
+          "frame": 3,
+          "cell": [
+            887,
+            12,
+            1172,
+            432
+          ],
+          "sourcePivot": [
+            1046,
+            426
+          ],
+          "sourceGrip": [
+            1148,
+            242
+          ],
+          "grip": [
+            40.04,
+            41.49
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            41.54,
+            42.11
+          ],
+          "tip": [
+            53.62,
+            47.16
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            14,
+            18,
+            53,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 43
+        },
+        {
+          "frame": 4,
+          "cell": [
+            66,
+            435,
+            357,
+            850
+          ],
+          "sourcePivot": [
+            233,
+            843
+          ],
+          "sourceGrip": [
+            333,
+            632
+          ],
+          "grip": [
+            39.83,
+            38.7
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            41.33,
+            39.33
+          ],
+          "tip": [
+            53.41,
+            44.37
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            13,
+            19,
+            53,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 42
+        },
+        {
+          "frame": 5,
+          "cell": [
+            478,
+            435,
+            770,
+            850
+          ],
+          "sourcePivot": [
+            641,
+            845
+          ],
+          "sourceGrip": [
+            744,
+            659
+          ],
+          "grip": [
+            40.14,
+            41.29
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            41.64,
+            41.91
+          ],
+          "tip": [
+            53.72,
+            46.95
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            13,
+            19,
+            53,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 42
+        },
+        {
+          "frame": 6,
+          "cell": [
+            888,
+            435,
+            1166,
+            850
+          ],
+          "sourcePivot": [
+            1051,
+            845
+          ],
+          "sourceGrip": [
+            1142,
+            663
+          ],
+          "grip": [
+            38.9,
+            41.7
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            40.4,
+            42.32
+          ],
+          "tip": [
+            52.49,
+            47.37
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            13,
+            20,
+            52,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 41
+        },
+        {
+          "frame": 7,
+          "cell": [
+            68,
+            851,
+            335,
+            1256
+          ],
+          "sourcePivot": [
+            227,
+            1248
+          ],
+          "sourceGrip": [
+            311,
+            1055
+          ],
+          "grip": [
+            38.18,
+            40.56
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            39.68,
+            41.19
+          ],
+          "tip": [
+            51.76,
+            46.23
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            14,
+            20,
+            51,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 41
+        },
+        {
+          "frame": 8,
+          "cell": [
+            472,
+            851,
+            764,
+            1256
+          ],
+          "sourcePivot": [
+            635,
+            1249
+          ],
+          "sourceGrip": [
+            733,
+            1066
+          ],
+          "grip": [
+            39.62,
+            41.6
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            41.13,
+            42.22
+          ],
+          "tip": [
+            53.21,
+            47.26
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            13,
+            20,
+            53,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 41
+        }
+      ],
+      "uniqueRasters": 8,
+      "uniquePreQuantRasters": 8
+    },
+    "attack": {
+      "source": "raw/attack-body-v1.png",
+      "sourceSha256": "33a294a7c7a303a359affd77ef18f22f0d22988ac977e7280fa45ed8dae98ecc",
+      "preQuant": "art/v1-illustration/out/pre-quant/attack.png",
+      "preQuantSha256": "21beb8969c94bf4034af7d87b7004033089fcf611c7e1a87f8a006fc85c1a71e",
+      "output": "art/v1-illustration/strips/attack.png",
+      "outputSha256": "3f40bf09f22c40b02d1ed672d84e5c4e0bd6dd519613e24da8922b085169b93f",
+      "scale": 0.0874,
+      "helmetWidthSource": 143,
+      "helmetWidthOutput": 12.498,
+      "fps": 14,
+      "loop": false,
+      "frames": [
+        {
+          "frame": 1,
+          "cell": [
+            100,
+            20,
+            456,
+            512
+          ],
+          "sourcePivot": [
+            291,
+            502
+          ],
+          "sourceGrip": [
+            200,
+            142
+          ],
+          "grip": [
+            21.55,
+            29.04
+          ],
+          "weaponAngle": -112.5,
+          "weaponInFront": false,
+          "guard": [
+            20.92,
+            27.53
+          ],
+          "tip": [
+            15.95,
+            15.42
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            14,
+            16,
+            43,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 45
+        },
+        {
+          "frame": 2,
+          "cell": [
+            582,
+            36,
+            980,
+            512
+          ],
+          "sourcePivot": [
+            789,
+            502
+          ],
+          "sourceGrip": [
+            688,
+            82
+          ],
+          "grip": [
+            20.67,
+            23.79
+          ],
+          "weaponAngle": -135,
+          "weaponInFront": false,
+          "guard": [
+            19.52,
+            22.64
+          ],
+          "tip": [
+            10.29,
+            13.36
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            10,
+            13,
+            45,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 48
+        },
+        {
+          "frame": 3,
+          "cell": [
+            1062,
+            48,
+            1514,
+            512
+          ],
+          "sourcePivot": [
+            1293,
+            502
+          ],
+          "sourceGrip": [
+            1486,
+            206
+          ],
+          "grip": [
+            46.37,
+            34.63
+          ],
+          "weaponAngle": 0,
+          "weaponInFront": false,
+          "guard": [
+            47.99,
+            34.63
+          ],
+          "tip": [
+            61.09,
+            34.67
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            10,
+            22,
+            61,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 39
+        },
+        {
+          "frame": 4,
+          "cell": [
+            50,
+            520,
+            607,
+            996
+          ],
+          "sourcePivot": [
+            357,
+            985
+          ],
+          "sourceGrip": [
+            581,
+            711
+          ],
+          "grip": [
+            49.08,
+            36.55
+          ],
+          "weaponAngle": 45,
+          "weaponInFront": false,
+          "guard": [
+            50.23,
+            37.7
+          ],
+          "tip": [
+            59.46,
+            46.99
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            3,
+            24,
+            59,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 37
+        },
+        {
+          "frame": 5,
+          "cell": [
+            608,
+            520,
+            994,
+            996
+          ],
+          "sourcePivot": [
+            827,
+            985
+          ],
+          "sourceGrip": [
+            793,
+            688
+          ],
+          "grip": [
+            26.53,
+            34.54
+          ],
+          "weaponAngle": -90,
+          "weaponInFront": true,
+          "guard": [
+            26.53,
+            32.92
+          ],
+          "tip": [
+            26.57,
+            19.82
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            11,
+            20,
+            43,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 41
+        },
+        {
+          "frame": 6,
+          "cell": [
+            1128,
+            520,
+            1480,
+            998
+          ],
+          "sourcePivot": [
+            1331,
+            988
+          ],
+          "sourceGrip": [
+            1441,
+            789
+          ],
+          "grip": [
+            39.11,
+            43.11
+          ],
+          "weaponAngle": 22.5,
+          "weaponInFront": false,
+          "guard": [
+            40.62,
+            43.73
+          ],
+          "tip": [
+            52.7,
+            48.78
+          ],
+          "bladeLength": 13.094,
+          "bounds": [
+            12,
+            20,
+            53,
+            61
+          ],
+          "groundOffset": 0,
+          "height": 41
+        }
+      ],
+      "uniqueRasters": 6,
+      "uniquePreQuantRasters": 6
+    }
+  }
+}

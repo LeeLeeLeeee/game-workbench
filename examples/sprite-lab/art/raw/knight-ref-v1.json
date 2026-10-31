@@ -1,0 +1,10 @@
+{
+  "asset": "knight-ref",
+  "version": 1,
+  "tool": "codex built-in image_gen",
+  "prompt": "Create one polished game-production pixel-art asset, as an artist would draw it deliberately on a 64x64 logical canvas and magnify with crisp nearest-neighbor pixels. A finished, appealing 2D side-view action game sprite, not a geometric placeholder, not vector clipart, not smooth painting. Use readable grouped shadows and highlights, clean contour rhythm, restrained small details, a thin dark outer contour and softer internal material edges, consistent upper-left light. Keep pale steel, moss-green cloth, warm brown leather and small brass accents clearly distinguishable. Whole subject visible, generous clear margin, no cropping, no background, no scenery, no ground shadow, no labels, text, watermark or UI. Truly transparent background. One asset only.\nSUBJECT: An original young knight (not based on any existing game or franchise character) in a relaxed ready stance, side view facing right. Open-face rounded steel helmet with a short nose guard and a thin brass crest ridge, the face profile visible with short auburn hair at the neck. Steel breastplate and shoulder plates over a moss-green knee-length tabard, brown leather belt, gauntlets and boots, a small round wooden buckler with a steel rim strapped to the back (left) arm. The front (right) hand holds a short straight steel sword with a brass guard, pointed forward and slightly down. Two legs clearly separated, compact proportions with the head about one quarter of the body height, readable at native 64px.\n",
+  "references": [],
+  "seconds": null,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a1910a-c33b-7f13-8fa2-0864a8a89558/exec-1c473b9a-5739-4a2b-b437-6495188247c1.png",
+  "raw": "knight-ref-v1.png"
+}

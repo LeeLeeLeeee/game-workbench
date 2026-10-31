@@ -1,0 +1,12 @@
+{
+  "characterDir": "assets/characters",
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "frameCounts": {
+    "idle": 4,
+    "walk": 8,
+    "attack": 6
+  },
+  "palette": "palettes/sprite-lab.gpl",
+  "defaultFps": 10
+}

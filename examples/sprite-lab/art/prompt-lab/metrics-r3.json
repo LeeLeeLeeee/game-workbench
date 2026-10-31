@@ -1,0 +1,6348 @@
+{
+  "settings": {
+    "round2Settings": "same as metrics-r2.json",
+    "bootRows": 14,
+    "bootHueMax": 33,
+    "bootMinPixels": 10,
+    "nearFarMinLumaGap": 8,
+    "liftMin": 2,
+    "windupFrames": [
+      2,
+      3
+    ],
+    "promptBox": 60,
+    "assembly": "functions of ../pipeline.py: detect_grid, split_frames_grid, snap_palette, anchor_x, union_canvas, shrink, place, binarize, apply_palette(design24 + eye rule); walk shares the helmet column with the idle key frame as in build()",
+    "gridGuard": "spectral_periods without a candidate that is half (+-3%) of another candidate: on attack-p6-v1\nthe 4.03 px x-harmonic of the 8.02 px grid wins the contrast test and doubles every frame's width."
+  },
+  "methods": {
+    "walk": {
+      "boots": "Two largest brown parts (hue <= BOOT_HUE_MAX) in the bottom BOOT_ROWS rows of a placed frame.\nnear = the brighter boot by mean luma (the prompt asks for the far leg one shade darker).",
+      "bob": "helmetTopY = canvas row of the helmet top (pipeline helmet_bbox) on the assembled frame; ground is y 60 in every frame"
+    },
+    "attack": {
+      "blade": "Thin steel (steel minus its 3x3 opening: the 1-2 px blade survives only here). Main piece =\nthe largest thin component; its principal axis is followed and every thin component lying within\n1.5 px of that axis and within 4 px of the chain's ends is chained on. pieces = 8-connected parts\nin the chain (1 = unbroken); maxAxisGap = largest step between pixel projections on the axis\n(~1-1.4 on a continuous line). palePieces = 8-connected parts of the chain's pale pixels (value\n>= 0.6, the #a3abbb/#dde3ec line) alone: > 1 = the light line is cut by darker pixels. bladeToHelmet: Chebyshev distance between blade and helmet steel,\nand whether a transparent pixel lies on the straight line between the closest pair.",
+      "smear": "Smear = steel-coloured parts (sat < 0.30, value >= 0.35) drawn WITHOUT the dark outline: an\n8-connected steel component of which >= 20% of the pixels touch transparency (4-neighbour). Armour,\nhelmet and blade are outlined, so their components touch transparency at 0-few pixels.\nthickness per pixel = the shortest of its horizontal, vertical and two diagonal runs inside the\nsmear; pieces = components (gaps = pieces - 1); holes = transparent pockets fully enclosed.\nSteel pixels with a dark-outline 4-neighbour are dropped first, so an outlined blade touching the\nsmear is not counted as smear (the smear's own pixels next to the blade outline drop out too).",
+      "backToeUnion": "pipeline.py attack rule on the unscaled logical frames: back toe on one column."
+    }
+  },
+  "keyFrame": {
+    "source": "out/idle-p4-v1/frames.png frame 0",
+    "sourceSha256": "507c24f15e86c8ba2358b7790e0b864dbb2bbd9a05ca83db24cc3dad2f2706ef",
+    "cropHeight": 52,
+    "helmet": {
+      "bbox": [
+        10,
+        2,
+        27,
+        12
+      ],
+      "width": 17,
+      "bodyHeight": 50
+    }
+  },
+  "promptDiff": {
+    "walk": {
+      "from": "walk-p5-v2.prompt.txt",
+      "to": "walk-p6-v1.prompt.txt",
+      "changedLines": [
+        5
+      ],
+      "changedParagraphs": [
+        "ANIMATION"
+      ]
+    },
+    "attack": {
+      "from": "attack-p5-v1.prompt.txt",
+      "to": "attack-p6-v1.prompt.txt",
+      "changedLines": [
+        5
+      ],
+      "changedParagraphs": [
+        "ANIMATION"
+      ]
+    },
+    "v1EqualsV2": {
+      "walk": true,
+      "attack": true
+    }
+  },
+  "currentFinal": {
+    "walk": "walk-p5-v2",
+    "attack": "attack-p5-v1"
+  },
+  "blindMap": "blind-r3-map.json",
+  "candidates": {
+    "walk-p5-v2": {
+      "source": "walk-p5-v2.png",
+      "sourceSha256": "48213b30d32bdcc8e387052a69f40d78f04e4bce5d953348a1d09b57de9e4ad4",
+      "sourceSize": [
+        1774,
+        887
+      ],
+      "grid": {
+        "blockSize": [
+          8.056,
+          7.712
+        ],
+        "offset": [
+          1.25,
+          6.25
+        ],
+        "fitScore": 0.7336,
+        "fitScoreExact": 0.0683,
+        "halfShiftFit": 0.6353,
+        "gridContrast": 0.0984,
+        "periodCandidates": {
+          "x": [
+            8.056,
+            8.683,
+            7.636
+          ],
+          "y": [
+            7.712,
+            7.11,
+            6.605
+          ]
+        },
+        "logicalSheetSize": [
+          221,
+          116
+        ]
+      },
+      "split": {
+        "layout": [
+          4,
+          2
+        ],
+        "splitColumns": [
+          61,
+          117,
+          170
+        ],
+        "splitColumnsOpaque": [
+          0,
+          0,
+          0
+        ],
+        "splitRows": [
+          58
+        ],
+        "splitRowsOpaque": [
+          0
+        ],
+        "cellsFilled": 8
+      },
+      "framesFound": 8,
+      "componentsPerFrame": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "componentSizesPerFrame": [
+        [
+          1130
+        ],
+        [
+          1104
+        ],
+        [
+          1070
+        ],
+        [
+          1119
+        ],
+        [
+          1153
+        ],
+        [
+          1106
+        ],
+        [
+          1078
+        ],
+        [
+          1125
+        ]
+      ],
+      "logicalHeight": [
+        52,
+        50,
+        52,
+        54,
+        53,
+        50,
+        52,
+        54
+      ],
+      "logicalWidth": [
+        50,
+        51,
+        48,
+        46,
+        50,
+        51,
+        48,
+        46
+      ],
+      "logicalUnionSize": [
+        56,
+        54
+      ],
+      "tallerThan58": false,
+      "widerThan62": false,
+      "reduction": null,
+      "feetAlignDx": [
+        0,
+        0,
+        6,
+        0,
+        -1,
+        0,
+        -2,
+        -1
+      ],
+      "feetInCellPerFrame": [
+        [
+          27.0,
+          56.0
+        ],
+        [
+          26.2,
+          56.0
+        ],
+        [
+          30.0,
+          56.0
+        ],
+        [
+          26.2,
+          56.0
+        ],
+        [
+          27.5,
+          55.0
+        ],
+        [
+          25.8,
+          55.0
+        ],
+        [
+          24.5,
+          55.0
+        ],
+        [
+          25.8,
+          55.0
+        ]
+      ],
+      "feetInCellDrift": [
+        5.5,
+        1.0
+      ],
+      "pivotX": 24.0,
+      "groundY": 60,
+      "colorsBeforeSnap": 4071,
+      "paletteAdherence": {
+        "prompted": true,
+        "rawImageOpaquePixels": {
+          "exactShare": 0.0001,
+          "meanNearestDistance": 17.89,
+          "within16Share": 0.5103
+        },
+        "logicalBeforeSnap": {
+          "exactShare": 0.0002,
+          "meanNearestDistance": 17.02,
+          "within16Share": 0.5445
+        },
+        "finalFrames": {
+          "exactShare": 0.0,
+          "meanNearestDistance": 16.83,
+          "within16Share": 0.6122
+        }
+      },
+      "frames": [
+        {
+          "bounds": [
+            6,
+            9,
+            56,
+            61
+          ],
+          "height": 52,
+          "width": 50,
+          "opaquePixels": 1130,
+          "colors": 109,
+          "isolatedPixels": 459,
+          "outlineCoverage": 0.9505,
+          "sword": {
+            "tip": [
+              55.5,
+              51.0
+            ],
+            "guard": [
+              41.5,
+              42.5
+            ],
+            "guardPixels": 1,
+            "bladeLength": 16.38,
+            "pommelToPoint": 17.88,
+            "angleDeg": 31.3
+          }
+        },
+        {
+          "bounds": [
+            6,
+            11,
+            57,
+            61
+          ],
+          "height": 50,
+          "width": 51,
+          "opaquePixels": 1104,
+          "colors": 101,
+          "isolatedPixels": 419,
+          "outlineCoverage": 0.9742,
+          "sword": {
+            "tip": [
+              56.5,
+              52.5
+            ],
+            "guard": [
+              41.3,
+              48.0
+            ],
+            "guardPixels": 6,
+            "bladeLength": 15.82,
+            "pommelToPoint": 24.82,
+            "angleDeg": 16.5
+          }
+        },
+        {
+          "bounds": [
+            12,
+            9,
+            60,
+            61
+          ],
+          "height": 52,
+          "width": 48,
+          "opaquePixels": 1070,
+          "colors": 106,
+          "isolatedPixels": 432,
+          "outlineCoverage": 0.9497,
+          "sword": {
+            "tip": [
+              59.5,
+              50.0
+            ],
+            "guard": [
+              45.7,
+              43.8
+            ],
+            "guardPixels": 10,
+            "bladeLength": 15.13,
+            "pommelToPoint": 15.13,
+            "angleDeg": 24.2
+          }
+        },
+        {
+          "bounds": [
+            6,
+            7,
+            52,
+            61
+          ],
+          "height": 54,
+          "width": 46,
+          "opaquePixels": 1119,
+          "colors": 114,
+          "isolatedPixels": 453,
+          "outlineCoverage": 0.9695,
+          "sword": {
+            "tip": [
+              51.5,
+              52.0
+            ],
+            "guard": [
+              38.4,
+              44.4
+            ],
+            "guardPixels": 12,
+            "bladeLength": 15.12,
+            "pommelToPoint": 22.12,
+            "angleDeg": 30.1
+          }
+        },
+        {
+          "bounds": [
+            5,
+            8,
+            55,
+            61
+          ],
+          "height": 53,
+          "width": 50,
+          "opaquePixels": 1153,
+          "colors": 109,
+          "isolatedPixels": 432,
+          "outlineCoverage": 0.9463,
+          "sword": {
+            "tip": [
+              54.5,
+              51.0
+            ],
+            "guard": [
+              40.5,
+              42.5
+            ],
+            "guardPixels": 1,
+            "bladeLength": 16.38,
+            "pommelToPoint": 17.88,
+            "angleDeg": 31.3
+          }
+        },
+        {
+          "bounds": [
+            6,
+            11,
+            57,
+            61
+          ],
+          "height": 50,
+          "width": 51,
+          "opaquePixels": 1106,
+          "colors": 100,
+          "isolatedPixels": 379,
+          "outlineCoverage": 0.9691,
+          "sword": {
+            "tip": [
+              56.5,
+              52.5
+            ],
+            "guard": [
+              41.3,
+              48.0
+            ],
+            "guardPixels": 6,
+            "bladeLength": 15.82,
+            "pommelToPoint": 24.82,
+            "angleDeg": 16.5
+          }
+        },
+        {
+          "bounds": [
+            4,
+            9,
+            52,
+            61
+          ],
+          "height": 52,
+          "width": 48,
+          "opaquePixels": 1078,
+          "colors": 106,
+          "isolatedPixels": 413,
+          "outlineCoverage": 0.9676,
+          "sword": {
+            "tip": [
+              51.5,
+              50.0
+            ],
+            "guard": [
+              38.5,
+              41.0
+            ],
+            "guardPixels": 2,
+            "bladeLength": 15.81,
+            "pommelToPoint": 15.81,
+            "angleDeg": 34.7
+          }
+        },
+        {
+          "bounds": [
+            5,
+            7,
+            51,
+            61
+          ],
+          "height": 54,
+          "width": 46,
+          "opaquePixels": 1125,
+          "colors": 106,
+          "isolatedPixels": 451,
+          "outlineCoverage": 0.9529,
+          "sword": {
+            "tip": [
+              50.5,
+              52.0
+            ],
+            "guard": [
+              38.5,
+              41.5
+            ],
+            "guardPixels": 1,
+            "bladeLength": 15.95,
+            "pommelToPoint": 16.45,
+            "angleDeg": 41.2
+          }
+        }
+      ],
+      "distinctOpaqueColors": 151,
+      "colorsFor95Percent": 70,
+      "isolatedPixelsPerFrame": [
+        459,
+        419,
+        432,
+        453,
+        432,
+        379,
+        413,
+        451
+      ],
+      "outlineCoveragePerFrame": [
+        0.9505,
+        0.9742,
+        0.9497,
+        0.9695,
+        0.9463,
+        0.9691,
+        0.9676,
+        0.9529
+      ],
+      "feet": {
+        "maxEdgeShiftPx": 19,
+        "bandExtents": [
+          [
+            10,
+            38
+          ],
+          [
+            11,
+            36
+          ],
+          [
+            29,
+            38
+          ],
+          [
+            10,
+            38
+          ],
+          [
+            9,
+            38
+          ],
+          [
+            10,
+            36
+          ],
+          [
+            9,
+            31
+          ],
+          [
+            9,
+            36
+          ]
+        ],
+        "bottomRows": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "bandMismatchPx": [
+          0,
+          30,
+          30,
+          34,
+          8,
+          25,
+          40,
+          40
+        ]
+      },
+      "bladeLengthPerFrame": [
+        16.38,
+        15.82,
+        15.13,
+        15.12,
+        16.38,
+        15.82,
+        15.81,
+        15.95
+      ],
+      "bladeLengthSpread": 1.26,
+      "pommelToPointPerFrame": [
+        17.88,
+        24.82,
+        15.13,
+        22.12,
+        17.88,
+        24.82,
+        15.81,
+        16.45
+      ],
+      "pommelToPointSpread": 9.69,
+      "uniqueFrames": 8,
+      "at32Colors": {
+        "colors": 32,
+        "isolatedPixelsPerFrame": [
+          316,
+          265,
+          288,
+          296,
+          288,
+          256,
+          286,
+          294
+        ],
+        "outlineCoveragePerFrame": [
+          0.9505,
+          0.9742,
+          0.9497,
+          0.9695,
+          0.9463,
+          0.9691,
+          0.9676,
+          0.9529
+        ]
+      },
+      "workbench": {
+        "size": true,
+        "frameCount": true,
+        "transparency": true,
+        "palette": true,
+        "borderRingClear": true,
+        "ownPaletteColors": 151,
+        "fitsPipelineMax32": false,
+        "pass": true
+      },
+      "bladeLengthLogicalPerFrame": [
+        16.38,
+        15.82,
+        15.13,
+        15.12,
+        16.38,
+        15.82,
+        15.81,
+        15.95
+      ],
+      "output": "out/walk-p5-v2/frames.png",
+      "outputSha256": "513e80565d78252f792a8ddd9af774d1d225529dab248c91f196fd455aa770b5",
+      "identity": {
+        "perFrame": [
+          {
+            "cropHeight": 52,
+            "helmet": {
+              "bbox": [
+                9,
+                2,
+                25,
+                14
+              ],
+              "width": 16,
+              "bodyHeight": 50
+            },
+            "colorHistDistance": 0.068
+          },
+          {
+            "cropHeight": 50,
+            "helmet": {
+              "bbox": [
+                9,
+                2,
+                26,
+                14
+              ],
+              "width": 17,
+              "bodyHeight": 48
+            },
+            "colorHistDistance": 0.0905
+          },
+          {
+            "cropHeight": 52,
+            "helmet": {
+              "bbox": [
+                9,
+                3,
+                26,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 49
+            },
+            "colorHistDistance": 0.0632
+          },
+          {
+            "cropHeight": 54,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                26,
+                13
+              ],
+              "width": 16,
+              "bodyHeight": 52
+            },
+            "colorHistDistance": 0.0639
+          },
+          {
+            "cropHeight": 53,
+            "helmet": {
+              "bbox": [
+                9,
+                2,
+                25,
+                14
+              ],
+              "width": 16,
+              "bodyHeight": 51
+            },
+            "colorHistDistance": 0.0782
+          },
+          {
+            "cropHeight": 50,
+            "helmet": {
+              "bbox": [
+                9,
+                2,
+                26,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 48
+            },
+            "colorHistDistance": 0.0774
+          },
+          {
+            "cropHeight": 52,
+            "helmet": {
+              "bbox": [
+                9,
+                2,
+                26,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 50
+            },
+            "colorHistDistance": 0.0894
+          },
+          {
+            "cropHeight": 54,
+            "helmet": {
+              "bbox": [
+                9,
+                2,
+                26,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 52
+            },
+            "colorHistDistance": 0.0649
+          }
+        ],
+        "helmetFoundFrames": 8,
+        "bodyHeightMedian": 50.0,
+        "heightRatio": 1.0,
+        "cropHeightRatio": 1.0,
+        "helmetWidthMedian": 17.0,
+        "helmetWidthRatio": 1.0,
+        "proportionRatio": 0.981,
+        "colorHistDistanceMean": 0.0744,
+        "colorHistDistanceMax": 0.0905,
+        "bucklerOnBackArm": null
+      },
+      "pipelineGridEqualsMeasured": true,
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "helmetBack",
+        "anchorInCrop": [
+          9,
+          9,
+          9,
+          10,
+          9,
+          9,
+          9,
+          9
+        ],
+        "unionSize": [
+          52,
+          54
+        ],
+        "scaleFactor": 1.0,
+        "finalUnionSize": [
+          52,
+          54
+        ],
+        "unionOrigin": [
+          4,
+          7
+        ],
+        "pipelineCropsEqualMeasured": true,
+        "gridUsed": "pipeline.detect_grid",
+        "output": "out-r3/walk-p5-v2.png",
+        "outputSha256": "b39d4f8131befcbcd3bf1c4d4d3e436f166a53611f28764bc5ed05db24b90a0f",
+        "matchesShippedStrip": true
+      },
+      "round3": {
+        "bootsPerFrame": [
+          {
+            "near": {
+              "centroid": [
+                30.8,
+                56.4
+              ],
+              "heelX": 27,
+              "toeX": 36,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 38,
+              "meanLuma": 68.9
+            },
+            "far": {
+              "centroid": [
+                12.7,
+                56.4
+              ],
+              "heelX": 10,
+              "toeX": 16,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 35,
+              "meanLuma": 62.2
+            },
+            "lumaGap": 6.7,
+            "labelSure": false,
+            "frontLeg": "near",
+            "liftedLeg": null
+          },
+          {
+            "near": {
+              "centroid": [
+                29.2,
+                57.3
+              ],
+              "heelX": 26,
+              "toeX": 34,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 33,
+              "meanLuma": 69.0
+            },
+            "far": {
+              "centroid": [
+                13.9,
+                56.5
+              ],
+              "heelX": 11,
+              "toeX": 17,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 30,
+              "meanLuma": 45.0
+            },
+            "lumaGap": 24.0,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": null
+          },
+          {
+            "near": {
+              "centroid": [
+                25.9,
+                56.1
+              ],
+              "heelX": 23,
+              "toeX": 30,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 42,
+              "meanLuma": 66.4
+            },
+            "far": {
+              "centroid": [
+                17.4,
+                51.9
+              ],
+              "heelX": 15,
+              "toeX": 21,
+              "lowestRow": 56,
+              "lift": 4,
+              "pixels": 30,
+              "meanLuma": 45.5
+            },
+            "lumaGap": 20.9,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": "far"
+          },
+          {
+            "near": {
+              "centroid": [
+                31.3,
+                54.4
+              ],
+              "heelX": 26,
+              "toeX": 37,
+              "lowestRow": 58,
+              "lift": 2,
+              "pixels": 45,
+              "meanLuma": 73.2
+            },
+            "far": {
+              "centroid": [
+                11.4,
+                54.2
+              ],
+              "heelX": 8,
+              "toeX": 15,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 45,
+              "meanLuma": 45.2
+            },
+            "lumaGap": 28.0,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": "near"
+          },
+          {
+            "near": {
+              "centroid": [
+                32.5,
+                56.7
+              ],
+              "heelX": 29,
+              "toeX": 37,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 41,
+              "meanLuma": 73.0
+            },
+            "far": {
+              "centroid": [
+                13.2,
+                55.8
+              ],
+              "heelX": 10,
+              "toeX": 16,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 37,
+              "meanLuma": 49.4
+            },
+            "lumaGap": 23.6,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": null
+          },
+          {
+            "near": {
+              "centroid": [
+                29.5,
+                57.3
+              ],
+              "heelX": 27,
+              "toeX": 34,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 30,
+              "meanLuma": 69.1
+            },
+            "far": {
+              "centroid": [
+                13.6,
+                55.6
+              ],
+              "heelX": 10,
+              "toeX": 17,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 37,
+              "meanLuma": 45.7
+            },
+            "lumaGap": 23.4,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": null
+          },
+          {
+            "near": {
+              "centroid": [
+                14.4,
+                56.1
+              ],
+              "heelX": 11,
+              "toeX": 18,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 40,
+              "meanLuma": 67.8
+            },
+            "far": {
+              "centroid": [
+                28.6,
+                52.5
+              ],
+              "heelX": 26,
+              "toeX": 31,
+              "lowestRow": 56,
+              "lift": 4,
+              "pixels": 26,
+              "meanLuma": 61.3
+            },
+            "lumaGap": 6.5,
+            "labelSure": false,
+            "frontLeg": "far",
+            "liftedLeg": "far"
+          },
+          {
+            "near": {
+              "centroid": [
+                33.4,
+                53.6
+              ],
+              "heelX": 29,
+              "toeX": 39,
+              "lowestRow": 57,
+              "lift": 3,
+              "pixels": 45,
+              "meanLuma": 76.9
+            },
+            "far": {
+              "centroid": [
+                12.8,
+                54.2
+              ],
+              "heelX": 9,
+              "toeX": 16,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 45,
+              "meanLuma": 46.5
+            },
+            "lumaGap": 30.4,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": "near"
+          }
+        ],
+        "F1vsF5": {
+          "frontLeg": [
+            "near",
+            "near"
+          ],
+          "oppositeLegForward": null,
+          "silhouette": {
+            "differentPixels": 65,
+            "unionPixels": 1174,
+            "share": 0.055
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 34,
+            "unionPixels": 293,
+            "share": 0.116
+          }
+        },
+        "F3vsF7": {
+          "liftedLeg": [
+            "far",
+            "far"
+          ],
+          "oppositeLegLifted": null,
+          "silhouette": {
+            "differentPixels": 142,
+            "unionPixels": 1145,
+            "share": 0.124
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 139,
+            "unionPixels": 280,
+            "share": 0.496
+          }
+        },
+        "p6LegSpecPerFrame": {
+          "F1": {
+            "asked": "frontLeg = near",
+            "got": "near",
+            "labelSure": false
+          },
+          "F5": {
+            "asked": "frontLeg = far",
+            "got": "near",
+            "labelSure": true
+          },
+          "F3": {
+            "asked": "liftedLeg = far",
+            "got": "far",
+            "labelSure": true
+          },
+          "F7": {
+            "asked": "liftedLeg = near",
+            "got": "far",
+            "labelSure": false
+          }
+        },
+        "helmetTopYPerFrame": [
+          11,
+          13,
+          12,
+          9,
+          10,
+          13,
+          11,
+          9
+        ],
+        "topYPerFrame": [
+          9,
+          11,
+          9,
+          7,
+          8,
+          11,
+          9,
+          7
+        ],
+        "bob": {
+          "rangePx": 4,
+          "lowestFrames": [
+            2,
+            6
+          ],
+          "highestFrames": [
+            4,
+            8
+          ],
+          "contactLowest": false,
+          "passingHighest": false
+        }
+      }
+    },
+    "walk-p6-v1": {
+      "source": "walk-p6-v1.png",
+      "sourceSha256": "29f350f756ca146e35a45a5b5d6316c6e7ba1c33f8ab98433ca963f7b879151e",
+      "sourceSize": [
+        1774,
+        887
+      ],
+      "grid": {
+        "blockSize": [
+          7.328,
+          7.074
+        ],
+        "offset": [
+          7.25,
+          2.25
+        ],
+        "fitScore": 0.7192,
+        "fitScoreExact": 0.0722,
+        "halfShiftFit": 0.6631,
+        "gridContrast": 0.0561,
+        "periodCandidates": {
+          "x": [
+            7.711,
+            7.328,
+            7.953
+          ],
+          "y": [
+            7.074,
+            7.473,
+            7.82
+          ]
+        },
+        "logicalSheetSize": [
+          243,
+          127
+        ]
+      },
+      "split": {
+        "layout": [
+          4,
+          2
+        ],
+        "splitColumns": [
+          64,
+          124,
+          186
+        ],
+        "splitColumnsOpaque": [
+          0,
+          0,
+          0
+        ],
+        "splitRows": [
+          64
+        ],
+        "splitRowsOpaque": [
+          0
+        ],
+        "cellsFilled": 8
+      },
+      "framesFound": 8,
+      "componentsPerFrame": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "componentSizesPerFrame": [
+        [
+          1290
+        ],
+        [
+          1244
+        ],
+        [
+          1257
+        ],
+        [
+          1299
+        ],
+        [
+          1266
+        ],
+        [
+          1239
+        ],
+        [
+          1266
+        ],
+        [
+          1290
+        ]
+      ],
+      "logicalHeight": [
+        54,
+        55,
+        58,
+        56,
+        54,
+        55,
+        59,
+        56
+      ],
+      "logicalWidth": [
+        53,
+        53,
+        55,
+        52,
+        53,
+        53,
+        53,
+        52
+      ],
+      "logicalUnionSize": [
+        66,
+        59
+      ],
+      "tallerThan58": true,
+      "widerThan62": true,
+      "reduction": {
+        "factor": 0.9394,
+        "method": "nearest, bottom-anchored, one grid for all frames",
+        "finalUnionSize": [
+          62,
+          55
+        ]
+      },
+      "feetAlignDx": [
+        0,
+        2,
+        9,
+        -2,
+        -1,
+        2,
+        10,
+        -2
+      ],
+      "feetInCellPerFrame": [
+        [
+          26.0,
+          62.0
+        ],
+        [
+          25.2,
+          62.0
+        ],
+        [
+          26.0,
+          62.0
+        ],
+        [
+          28.2,
+          62.0
+        ],
+        [
+          27.0,
+          60.5
+        ],
+        [
+          25.2,
+          60.5
+        ],
+        [
+          24.5,
+          60.5
+        ],
+        [
+          27.8,
+          60.5
+        ]
+      ],
+      "feetInCellDrift": [
+        3.7,
+        1.5
+      ],
+      "pivotX": 20.0,
+      "groundY": 60,
+      "colorsBeforeSnap": 4559,
+      "paletteAdherence": {
+        "prompted": true,
+        "rawImageOpaquePixels": {
+          "exactShare": 0.0001,
+          "meanNearestDistance": 18.23,
+          "within16Share": 0.495
+        },
+        "logicalBeforeSnap": {
+          "exactShare": 0.0002,
+          "meanNearestDistance": 17.72,
+          "within16Share": 0.5279
+        },
+        "finalFrames": {
+          "exactShare": 0.0,
+          "meanNearestDistance": 18.02,
+          "within16Share": 0.5644
+        }
+      },
+      "frames": [
+        {
+          "bounds": [
+            3,
+            10,
+            53,
+            61
+          ],
+          "height": 51,
+          "width": 50,
+          "opaquePixels": 1143,
+          "colors": 108,
+          "isolatedPixels": 423,
+          "outlineCoverage": 0.9951,
+          "sword": {
+            "tip": [
+              52.5,
+              50.5
+            ],
+            "guard": [
+              37.6,
+              44.2
+            ],
+            "guardPixels": 9,
+            "bladeLength": 16.18,
+            "pommelToPoint": 16.18,
+            "angleDeg": 23.0
+          }
+        },
+        {
+          "bounds": [
+            5,
+            9,
+            55,
+            61
+          ],
+          "height": 52,
+          "width": 50,
+          "opaquePixels": 1102,
+          "colors": 107,
+          "isolatedPixels": 424,
+          "outlineCoverage": 0.9949,
+          "sword": {
+            "tip": [
+              54.5,
+              50.5
+            ],
+            "guard": [
+              39.2,
+              44.7
+            ],
+            "guardPixels": 6,
+            "bladeLength": 16.41,
+            "pommelToPoint": 23.41,
+            "angleDeg": 20.8
+          }
+        },
+        {
+          "bounds": [
+            11,
+            7,
+            63,
+            61
+          ],
+          "height": 54,
+          "width": 52,
+          "opaquePixels": 1115,
+          "colors": 104,
+          "isolatedPixels": 416,
+          "outlineCoverage": 0.9418,
+          "sword": {
+            "tip": [
+              62.5,
+              45.0
+            ],
+            "guard": [
+              47.4,
+              40.8
+            ],
+            "guardPixels": 9,
+            "bladeLength": 15.68,
+            "pommelToPoint": 23.18,
+            "angleDeg": 15.4
+          }
+        },
+        {
+          "bounds": [
+            1,
+            8,
+            50,
+            61
+          ],
+          "height": 53,
+          "width": 49,
+          "opaquePixels": 1150,
+          "colors": 110,
+          "isolatedPixels": 447,
+          "outlineCoverage": 0.9608,
+          "sword": {
+            "tip": [
+              49.5,
+              50.5
+            ],
+            "guard": [
+              34.9,
+              44.1
+            ],
+            "guardPixels": 7,
+            "bladeLength": 15.93,
+            "pommelToPoint": 24.93,
+            "angleDeg": 23.8
+          }
+        },
+        {
+          "bounds": [
+            2,
+            10,
+            52,
+            61
+          ],
+          "height": 51,
+          "width": 50,
+          "opaquePixels": 1122,
+          "colors": 110,
+          "isolatedPixels": 442,
+          "outlineCoverage": 0.975,
+          "sword": {
+            "tip": [
+              51.5,
+              48.5
+            ],
+            "guard": [
+              37.5,
+              39.5
+            ],
+            "guardPixels": 1,
+            "bladeLength": 16.64,
+            "pommelToPoint": 17.14,
+            "angleDeg": 32.7
+          }
+        },
+        {
+          "bounds": [
+            5,
+            9,
+            55,
+            61
+          ],
+          "height": 52,
+          "width": 50,
+          "opaquePixels": 1091,
+          "colors": 114,
+          "isolatedPixels": 424,
+          "outlineCoverage": 0.975,
+          "sword": {
+            "tip": [
+              54.5,
+              46.0
+            ],
+            "guard": [
+              39.2,
+              42.2
+            ],
+            "guardPixels": 7,
+            "bladeLength": 15.75,
+            "pommelToPoint": 24.75,
+            "angleDeg": 13.9
+          }
+        },
+        {
+          "bounds": [
+            12,
+            6,
+            62,
+            61
+          ],
+          "height": 55,
+          "width": 50,
+          "opaquePixels": 1108,
+          "colors": 107,
+          "isolatedPixels": 419,
+          "outlineCoverage": 0.9366,
+          "sword": {
+            "tip": [
+              61.5,
+              43.5
+            ],
+            "guard": [
+              46.5,
+              36.5
+            ],
+            "guardPixels": 1,
+            "bladeLength": 16.55,
+            "pommelToPoint": 16.55,
+            "angleDeg": 25.0
+          }
+        },
+        {
+          "bounds": [
+            1,
+            8,
+            50,
+            61
+          ],
+          "height": 53,
+          "width": 49,
+          "opaquePixels": 1146,
+          "colors": 113,
+          "isolatedPixels": 473,
+          "outlineCoverage": 0.9856,
+          "sword": {
+            "tip": [
+              49.5,
+              48.5
+            ],
+            "guard": [
+              35.7,
+              42.3
+            ],
+            "guardPixels": 10,
+            "bladeLength": 15.13,
+            "pommelToPoint": 22.13,
+            "angleDeg": 24.2
+          }
+        }
+      ],
+      "distinctOpaqueColors": 169,
+      "colorsFor95Percent": 72,
+      "isolatedPixelsPerFrame": [
+        423,
+        424,
+        416,
+        447,
+        442,
+        424,
+        419,
+        473
+      ],
+      "outlineCoveragePerFrame": [
+        0.9951,
+        0.9949,
+        0.9418,
+        0.9608,
+        0.975,
+        0.975,
+        0.9366,
+        0.9856
+      ],
+      "feet": {
+        "maxEdgeShiftPx": 19,
+        "bandExtents": [
+          [
+            5,
+            35
+          ],
+          [
+            9,
+            34
+          ],
+          [
+            24,
+            36
+          ],
+          [
+            5,
+            38
+          ],
+          [
+            5,
+            35
+          ],
+          [
+            9,
+            34
+          ],
+          [
+            24,
+            33
+          ],
+          [
+            5,
+            37
+          ]
+        ],
+        "bottomRows": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "bandMismatchPx": [
+          0,
+          29,
+          36,
+          37,
+          6,
+          29,
+          34,
+          43
+        ]
+      },
+      "bladeLengthPerFrame": [
+        16.18,
+        16.41,
+        15.68,
+        15.93,
+        16.64,
+        15.75,
+        16.55,
+        15.13
+      ],
+      "bladeLengthSpread": 1.51,
+      "pommelToPointPerFrame": [
+        16.18,
+        23.41,
+        23.18,
+        24.93,
+        17.14,
+        24.75,
+        16.55,
+        22.13
+      ],
+      "pommelToPointSpread": 8.75,
+      "uniqueFrames": 8,
+      "at32Colors": {
+        "colors": 32,
+        "isolatedPixelsPerFrame": [
+          291,
+          301,
+          260,
+          304,
+          305,
+          295,
+          272,
+          333
+        ],
+        "outlineCoveragePerFrame": [
+          0.9951,
+          0.9949,
+          0.9471,
+          0.9706,
+          0.98,
+          0.985,
+          0.9366,
+          0.9952
+        ]
+      },
+      "workbench": {
+        "size": true,
+        "frameCount": true,
+        "transparency": true,
+        "palette": true,
+        "borderRingClear": true,
+        "ownPaletteColors": 169,
+        "fitsPipelineMax32": false,
+        "pass": true
+      },
+      "bladeLengthLogicalPerFrame": [
+        17.22,
+        17.47,
+        16.69,
+        16.96,
+        17.71,
+        16.77,
+        17.62,
+        16.11
+      ],
+      "output": "out/walk-p6-v1/frames.png",
+      "outputSha256": "0eb58d1b8703ae703d0a406134f8be4e905db1d22e392303ef024d2531578729",
+      "identity": {
+        "perFrame": [
+          {
+            "cropHeight": 54,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                28,
+                14
+              ],
+              "width": 18,
+              "bodyHeight": 52
+            },
+            "colorHistDistance": 0.0499
+          },
+          {
+            "cropHeight": 55,
+            "helmet": {
+              "bbox": [
+                10,
+                3,
+                28,
+                14
+              ],
+              "width": 18,
+              "bodyHeight": 52
+            },
+            "colorHistDistance": 0.0658
+          },
+          {
+            "cropHeight": 58,
+            "helmet": {
+              "bbox": [
+                11,
+                3,
+                29,
+                14
+              ],
+              "width": 18,
+              "bodyHeight": 55
+            },
+            "colorHistDistance": 0.0702
+          },
+          {
+            "cropHeight": 56,
+            "helmet": {
+              "bbox": [
+                11,
+                3,
+                29,
+                14
+              ],
+              "width": 18,
+              "bodyHeight": 53
+            },
+            "colorHistDistance": 0.0733
+          },
+          {
+            "cropHeight": 54,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                28,
+                14
+              ],
+              "width": 18,
+              "bodyHeight": 52
+            },
+            "colorHistDistance": 0.062
+          },
+          {
+            "cropHeight": 55,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                28,
+                14
+              ],
+              "width": 18,
+              "bodyHeight": 53
+            },
+            "colorHistDistance": 0.0752
+          },
+          {
+            "cropHeight": 59,
+            "helmet": {
+              "bbox": [
+                10,
+                3,
+                28,
+                14
+              ],
+              "width": 18,
+              "bodyHeight": 56
+            },
+            "colorHistDistance": 0.0761
+          },
+          {
+            "cropHeight": 56,
+            "helmet": {
+              "bbox": [
+                11,
+                2,
+                29,
+                14
+              ],
+              "width": 18,
+              "bodyHeight": 54
+            },
+            "colorHistDistance": 0.0654
+          }
+        ],
+        "helmetFoundFrames": 8,
+        "bodyHeightMedian": 53.0,
+        "heightRatio": 1.06,
+        "cropHeightRatio": 1.067,
+        "helmetWidthMedian": 18.0,
+        "helmetWidthRatio": 1.059,
+        "proportionRatio": 0.999,
+        "colorHistDistanceMean": 0.0672,
+        "colorHistDistanceMax": 0.0761,
+        "bucklerOnBackArm": null
+      },
+      "pipelineGridEqualsMeasured": true,
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "helmetBack",
+        "anchorInCrop": [
+          10,
+          10,
+          11,
+          11,
+          10,
+          10,
+          10,
+          11
+        ],
+        "unionSize": [
+          55,
+          59
+        ],
+        "scaleFactor": 1.0,
+        "finalUnionSize": [
+          55,
+          59
+        ],
+        "unionOrigin": [
+          4,
+          2
+        ],
+        "pipelineCropsEqualMeasured": true,
+        "gridUsed": "pipeline.detect_grid",
+        "output": "out-r3/walk-p6-v1.png",
+        "outputSha256": "cde971bd6260418e8956dd99fbcbe4b344299bad4f3612ef3cbd43e183ca2c73",
+        "matchesShippedStrip": null
+      },
+      "round3": {
+        "bootsPerFrame": [
+          {
+            "near": {
+              "centroid": [
+                31.9,
+                56.8
+              ],
+              "heelX": 28,
+              "toeX": 38,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 43,
+              "meanLuma": 64.7
+            },
+            "far": {
+              "centroid": [
+                11.3,
+                55.5
+              ],
+              "heelX": 8,
+              "toeX": 15,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 42,
+              "meanLuma": 58.8
+            },
+            "lumaGap": 5.9,
+            "labelSure": false,
+            "frontLeg": "near",
+            "liftedLeg": null
+          },
+          {
+            "near": {
+              "centroid": [
+                29.1,
+                56.1
+              ],
+              "heelX": 25,
+              "toeX": 35,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 46,
+              "meanLuma": 64.1
+            },
+            "far": {
+              "centroid": [
+                12.9,
+                51.7
+              ],
+              "heelX": 10,
+              "toeX": 17,
+              "lowestRow": 57,
+              "lift": 3,
+              "pixels": 40,
+              "meanLuma": 43.9
+            },
+            "lumaGap": 20.2,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": "far"
+          },
+          {
+            "near": {
+              "centroid": [
+                21.3,
+                55.8
+              ],
+              "heelX": 18,
+              "toeX": 26,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 44,
+              "meanLuma": 68.2
+            },
+            "far": {
+              "centroid": [
+                27.5,
+                51.5
+              ],
+              "heelX": 25,
+              "toeX": 30,
+              "lowestRow": 56,
+              "lift": 4,
+              "pixels": 36,
+              "meanLuma": 46.1
+            },
+            "lumaGap": 22.1,
+            "labelSure": true,
+            "frontLeg": "far",
+            "liftedLeg": "far"
+          },
+          {
+            "near": {
+              "centroid": [
+                35.6,
+                55.6
+              ],
+              "heelX": 31,
+              "toeX": 42,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 46,
+              "meanLuma": 61.1
+            },
+            "far": {
+              "centroid": [
+                10.8,
+                54.1
+              ],
+              "heelX": 7,
+              "toeX": 15,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 46,
+              "meanLuma": 51.3
+            },
+            "lumaGap": 9.8,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": null
+          },
+          {
+            "near": {
+              "centroid": [
+                33.1,
+                55.7
+              ],
+              "heelX": 30,
+              "toeX": 38,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 39,
+              "meanLuma": 67.1
+            },
+            "far": {
+              "centroid": [
+                11.4,
+                54.4
+              ],
+              "heelX": 8,
+              "toeX": 15,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 42,
+              "meanLuma": 52.5
+            },
+            "lumaGap": 14.6,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": null
+          },
+          {
+            "near": {
+              "centroid": [
+                29.1,
+                55.9
+              ],
+              "heelX": 26,
+              "toeX": 35,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 41,
+              "meanLuma": 68.2
+            },
+            "far": {
+              "centroid": [
+                12.4,
+                50.7
+              ],
+              "heelX": 9,
+              "toeX": 17,
+              "lowestRow": 56,
+              "lift": 4,
+              "pixels": 43,
+              "meanLuma": 43.3
+            },
+            "lumaGap": 24.9,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": "far"
+          },
+          {
+            "near": {
+              "centroid": [
+                20.9,
+                55.4
+              ],
+              "heelX": 18,
+              "toeX": 25,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 41,
+              "meanLuma": 71.1
+            },
+            "far": {
+              "centroid": [
+                30.2,
+                50.5
+              ],
+              "heelX": 27,
+              "toeX": 34,
+              "lowestRow": 54,
+              "lift": 6,
+              "pixels": 36,
+              "meanLuma": 52.2
+            },
+            "lumaGap": 18.9,
+            "labelSure": true,
+            "frontLeg": "far",
+            "liftedLeg": "far"
+          },
+          {
+            "near": {
+              "centroid": [
+                34.9,
+                55.3
+              ],
+              "heelX": 31,
+              "toeX": 41,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 44,
+              "meanLuma": 65.0
+            },
+            "far": {
+              "centroid": [
+                10.0,
+                52.3
+              ],
+              "heelX": 6,
+              "toeX": 14,
+              "lowestRow": 58,
+              "lift": 2,
+              "pixels": 45,
+              "meanLuma": 47.1
+            },
+            "lumaGap": 17.9,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": "far"
+          }
+        ],
+        "F1vsF5": {
+          "frontLeg": [
+            "near",
+            "near"
+          ],
+          "oppositeLegForward": null,
+          "silhouette": {
+            "differentPixels": 138,
+            "unionPixels": 1347,
+            "share": 0.102
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 77,
+            "unionPixels": 327,
+            "share": 0.235
+          }
+        },
+        "F3vsF7": {
+          "liftedLeg": [
+            "far",
+            "far"
+          ],
+          "oppositeLegLifted": false,
+          "silhouette": {
+            "differentPixels": 185,
+            "unionPixels": 1354,
+            "share": 0.137
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 66,
+            "unionPixels": 204,
+            "share": 0.324
+          }
+        },
+        "p6LegSpecPerFrame": {
+          "F1": {
+            "asked": "frontLeg = near",
+            "got": "near",
+            "labelSure": false
+          },
+          "F5": {
+            "asked": "frontLeg = far",
+            "got": "near",
+            "labelSure": true
+          },
+          "F3": {
+            "asked": "liftedLeg = far",
+            "got": "far",
+            "labelSure": true
+          },
+          "F7": {
+            "asked": "liftedLeg = near",
+            "got": "far",
+            "labelSure": true
+          }
+        },
+        "helmetTopYPerFrame": [
+          9,
+          9,
+          6,
+          8,
+          9,
+          8,
+          5,
+          7
+        ],
+        "topYPerFrame": [
+          7,
+          6,
+          3,
+          5,
+          7,
+          6,
+          2,
+          5
+        ],
+        "bob": {
+          "rangePx": 4,
+          "lowestFrames": [
+            1,
+            2,
+            5
+          ],
+          "highestFrames": [
+            7
+          ],
+          "contactLowest": true,
+          "passingHighest": false
+        }
+      }
+    },
+    "walk-p6-v2": {
+      "source": "walk-p6-v2.png",
+      "sourceSha256": "15bbeabbb9efe46c09756ac8958f0f4c7131f65d1275c772b1bbd3c6d81dedd7",
+      "sourceSize": [
+        1774,
+        887
+      ],
+      "grid": {
+        "blockSize": [
+          7.426,
+          6.885
+        ],
+        "offset": [
+          4.25,
+          2.75
+        ],
+        "fitScore": 0.7254,
+        "fitScoreExact": 0.0709,
+        "halfShiftFit": 0.646,
+        "gridContrast": 0.0794,
+        "periodCandidates": {
+          "x": [
+            7.182,
+            6.917,
+            7.426
+          ],
+          "y": [
+            6.885,
+            6.398,
+            7.15
+          ]
+        },
+        "logicalSheetSize": [
+          240,
+          130
+        ]
+      },
+      "split": {
+        "layout": [
+          4,
+          2
+        ],
+        "splitColumns": [
+          63,
+          124,
+          183
+        ],
+        "splitColumnsOpaque": [
+          0,
+          0,
+          0
+        ],
+        "splitRows": [
+          63
+        ],
+        "splitRowsOpaque": [
+          0
+        ],
+        "cellsFilled": 8
+      },
+      "framesFound": 8,
+      "componentsPerFrame": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "componentSizesPerFrame": [
+        [
+          1180
+        ],
+        [
+          1158
+        ],
+        [
+          1171
+        ],
+        [
+          1152
+        ],
+        [
+          1190
+        ],
+        [
+          1161
+        ],
+        [
+          1133
+        ],
+        [
+          1214
+        ]
+      ],
+      "logicalHeight": [
+        53,
+        53,
+        56,
+        53,
+        53,
+        54,
+        57,
+        55
+      ],
+      "logicalWidth": [
+        50,
+        51,
+        51,
+        50,
+        52,
+        51,
+        51,
+        51
+      ],
+      "logicalUnionSize": [
+        62,
+        57
+      ],
+      "tallerThan58": false,
+      "widerThan62": false,
+      "reduction": null,
+      "feetAlignDx": [
+        0,
+        2,
+        5,
+        -3,
+        -1,
+        4,
+        6,
+        -5
+      ],
+      "feetInCellPerFrame": [
+        [
+          25.5,
+          59.0
+        ],
+        [
+          28.0,
+          59.0
+        ],
+        [
+          28.5,
+          59.0
+        ],
+        [
+          29.0,
+          59.0
+        ],
+        [
+          24.0,
+          58.0
+        ],
+        [
+          24.0,
+          58.0
+        ],
+        [
+          27.5,
+          57.0
+        ],
+        [
+          28.0,
+          58.0
+        ]
+      ],
+      "feetInCellDrift": [
+        5.0,
+        2.0
+      ],
+      "pivotX": 22.5,
+      "groundY": 60,
+      "colorsBeforeSnap": 4447,
+      "paletteAdherence": {
+        "prompted": true,
+        "rawImageOpaquePixels": {
+          "exactShare": 0.0001,
+          "meanNearestDistance": 17.4,
+          "within16Share": 0.5438
+        },
+        "logicalBeforeSnap": {
+          "exactShare": 0.0001,
+          "meanNearestDistance": 16.37,
+          "within16Share": 0.601
+        },
+        "finalFrames": {
+          "exactShare": 0.0,
+          "meanNearestDistance": 16.58,
+          "within16Share": 0.635
+        }
+      },
+      "frames": [
+        {
+          "bounds": [
+            6,
+            8,
+            56,
+            61
+          ],
+          "height": 53,
+          "width": 50,
+          "opaquePixels": 1180,
+          "colors": 113,
+          "isolatedPixels": 461,
+          "outlineCoverage": 0.9853,
+          "sword": {
+            "tip": [
+              55.5,
+              51.0
+            ],
+            "guard": [
+              40.5,
+              41.0
+            ],
+            "guardPixels": 2,
+            "bladeLength": 18.03,
+            "pommelToPoint": 18.03,
+            "angleDeg": 33.7
+          }
+        },
+        {
+          "bounds": [
+            8,
+            8,
+            59,
+            61
+          ],
+          "height": 53,
+          "width": 51,
+          "opaquePixels": 1158,
+          "colors": 114,
+          "isolatedPixels": 429,
+          "outlineCoverage": 0.9798,
+          "sword": {
+            "tip": [
+              58.5,
+              50.0
+            ],
+            "guard": [
+              42.9,
+              42.1
+            ],
+            "guardPixels": 7,
+            "bladeLength": 17.47,
+            "pommelToPoint": 17.47,
+            "angleDeg": 27.0
+          }
+        },
+        {
+          "bounds": [
+            11,
+            5,
+            62,
+            61
+          ],
+          "height": 56,
+          "width": 51,
+          "opaquePixels": 1171,
+          "colors": 119,
+          "isolatedPixels": 459,
+          "outlineCoverage": 0.9697,
+          "sword": {
+            "tip": [
+              61.5,
+              49.5
+            ],
+            "guard": [
+              45.6,
+              41.7
+            ],
+            "guardPixels": 9,
+            "bladeLength": 17.69,
+            "pommelToPoint": 17.69,
+            "angleDeg": 26.1
+          }
+        },
+        {
+          "bounds": [
+            3,
+            8,
+            53,
+            61
+          ],
+          "height": 53,
+          "width": 50,
+          "opaquePixels": 1152,
+          "colors": 117,
+          "isolatedPixels": 478,
+          "outlineCoverage": 1.0,
+          "sword": {
+            "tip": [
+              52.5,
+              51.0
+            ],
+            "guard": [
+              36.6,
+              43.7
+            ],
+            "guardPixels": 9,
+            "bladeLength": 17.48,
+            "pommelToPoint": 17.48,
+            "angleDeg": 24.6
+          }
+        },
+        {
+          "bounds": [
+            5,
+            8,
+            57,
+            61
+          ],
+          "height": 53,
+          "width": 52,
+          "opaquePixels": 1190,
+          "colors": 121,
+          "isolatedPixels": 452,
+          "outlineCoverage": 0.9808,
+          "sword": {
+            "tip": [
+              56.5,
+              49.5
+            ],
+            "guard": [
+              39.6,
+              42.7
+            ],
+            "guardPixels": 9,
+            "bladeLength": 18.2,
+            "pommelToPoint": 18.2,
+            "angleDeg": 21.9
+          }
+        },
+        {
+          "bounds": [
+            10,
+            7,
+            61,
+            61
+          ],
+          "height": 54,
+          "width": 51,
+          "opaquePixels": 1161,
+          "colors": 115,
+          "isolatedPixels": 465,
+          "outlineCoverage": 1.0,
+          "sword": {
+            "tip": [
+              60.5,
+              49.5
+            ],
+            "guard": [
+              44.6,
+              41.7
+            ],
+            "guardPixels": 9,
+            "bladeLength": 17.69,
+            "pommelToPoint": 17.69,
+            "angleDeg": 26.1
+          }
+        },
+        {
+          "bounds": [
+            12,
+            4,
+            63,
+            61
+          ],
+          "height": 57,
+          "width": 51,
+          "opaquePixels": 1133,
+          "colors": 107,
+          "isolatedPixels": 385,
+          "outlineCoverage": 0.962,
+          "sword": {
+            "tip": [
+              62.5,
+              47.5
+            ],
+            "guard": [
+              47.5,
+              37.5
+            ],
+            "guardPixels": 1,
+            "bladeLength": 18.03,
+            "pommelToPoint": 19.53,
+            "angleDeg": 33.7
+          }
+        },
+        {
+          "bounds": [
+            1,
+            6,
+            52,
+            61
+          ],
+          "height": 55,
+          "width": 51,
+          "opaquePixels": 1214,
+          "colors": 118,
+          "isolatedPixels": 484,
+          "outlineCoverage": 0.9952,
+          "sword": {
+            "tip": [
+              51.5,
+              48.5
+            ],
+            "guard": [
+              36.5,
+              38.5
+            ],
+            "guardPixels": 1,
+            "bladeLength": 18.03,
+            "pommelToPoint": 18.03,
+            "angleDeg": 33.7
+          }
+        }
+      ],
+      "distinctOpaqueColors": 180,
+      "colorsFor95Percent": 74,
+      "isolatedPixelsPerFrame": [
+        461,
+        429,
+        459,
+        478,
+        452,
+        465,
+        385,
+        484
+      ],
+      "outlineCoveragePerFrame": [
+        0.9853,
+        0.9798,
+        0.9697,
+        1.0,
+        0.9808,
+        1.0,
+        0.962,
+        0.9952
+      ],
+      "feet": {
+        "maxEdgeShiftPx": 19,
+        "bandExtents": [
+          [
+            8,
+            37
+          ],
+          [
+            17,
+            37
+          ],
+          [
+            26,
+            37
+          ],
+          [
+            11,
+            37
+          ],
+          [
+            7,
+            37
+          ],
+          [
+            18,
+            36
+          ],
+          [
+            27,
+            36
+          ],
+          [
+            8,
+            36
+          ]
+        ],
+        "bottomRows": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "bandMismatchPx": [
+          0,
+          35,
+          33,
+          33,
+          8,
+          56,
+          40,
+          31
+        ]
+      },
+      "bladeLengthPerFrame": [
+        18.03,
+        17.47,
+        17.69,
+        17.48,
+        18.2,
+        17.69,
+        18.03,
+        18.03
+      ],
+      "bladeLengthSpread": 0.73,
+      "pommelToPointPerFrame": [
+        18.03,
+        17.47,
+        17.69,
+        17.48,
+        18.2,
+        17.69,
+        19.53,
+        18.03
+      ],
+      "pommelToPointSpread": 2.06,
+      "uniqueFrames": 8,
+      "at32Colors": {
+        "colors": 32,
+        "isolatedPixelsPerFrame": [
+          312,
+          271,
+          282,
+          293,
+          299,
+          283,
+          244,
+          303
+        ],
+        "outlineCoveragePerFrame": [
+          0.9853,
+          0.9798,
+          0.9697,
+          1.0,
+          0.9808,
+          1.0,
+          0.9728,
+          0.9952
+        ]
+      },
+      "workbench": {
+        "size": true,
+        "frameCount": true,
+        "transparency": true,
+        "palette": true,
+        "borderRingClear": true,
+        "ownPaletteColors": 180,
+        "fitsPipelineMax32": false,
+        "pass": true
+      },
+      "bladeLengthLogicalPerFrame": [
+        18.03,
+        17.47,
+        17.69,
+        17.48,
+        18.2,
+        17.69,
+        18.03,
+        18.03
+      ],
+      "output": "out/walk-p6-v2/frames.png",
+      "outputSha256": "3455928529c39309c58eb4129a08420e1c41e98317cdea73d3e0dfaee9ac1eaf",
+      "identity": {
+        "perFrame": [
+          {
+            "cropHeight": 53,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                27,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 51
+            },
+            "colorHistDistance": 0.0827
+          },
+          {
+            "cropHeight": 53,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                27,
+                14
+              ],
+              "width": 17,
+              "bodyHeight": 51
+            },
+            "colorHistDistance": 0.0918
+          },
+          {
+            "cropHeight": 56,
+            "helmet": {
+              "bbox": [
+                9,
+                2,
+                26,
+                14
+              ],
+              "width": 17,
+              "bodyHeight": 54
+            },
+            "colorHistDistance": 0.0845
+          },
+          {
+            "cropHeight": 53,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                27,
+                14
+              ],
+              "width": 17,
+              "bodyHeight": 51
+            },
+            "colorHistDistance": 0.0927
+          },
+          {
+            "cropHeight": 53,
+            "helmet": {
+              "bbox": [
+                9,
+                2,
+                26,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 51
+            },
+            "colorHistDistance": 0.0813
+          },
+          {
+            "cropHeight": 54,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                26,
+                14
+              ],
+              "width": 16,
+              "bodyHeight": 52
+            },
+            "colorHistDistance": 0.0842
+          },
+          {
+            "cropHeight": 57,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                27,
+                14
+              ],
+              "width": 17,
+              "bodyHeight": 55
+            },
+            "colorHistDistance": 0.0858
+          },
+          {
+            "cropHeight": 55,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                27,
+                14
+              ],
+              "width": 17,
+              "bodyHeight": 53
+            },
+            "colorHistDistance": 0.0838
+          }
+        ],
+        "helmetFoundFrames": 8,
+        "bodyHeightMedian": 51.5,
+        "heightRatio": 1.03,
+        "cropHeightRatio": 1.029,
+        "helmetWidthMedian": 17.0,
+        "helmetWidthRatio": 1.0,
+        "proportionRatio": 0.962,
+        "colorHistDistanceMean": 0.0858,
+        "colorHistDistanceMax": 0.0927,
+        "bucklerOnBackArm": null
+      },
+      "pipelineGridEqualsMeasured": true,
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "helmetBack",
+        "anchorInCrop": [
+          10,
+          10,
+          9,
+          10,
+          9,
+          10,
+          10,
+          10
+        ],
+        "unionSize": [
+          53,
+          57
+        ],
+        "scaleFactor": 1.0,
+        "finalUnionSize": [
+          53,
+          57
+        ],
+        "unionOrigin": [
+          4,
+          4
+        ],
+        "pipelineCropsEqualMeasured": true,
+        "gridUsed": "pipeline.detect_grid",
+        "output": "out-r3/walk-p6-v2.png",
+        "outputSha256": "821e87ef4e345d35fe83db79066ef8d22649f13045a77812e961e9692342cfb1",
+        "matchesShippedStrip": null
+      },
+      "round3": {
+        "bootsPerFrame": [
+          {
+            "near": {
+              "centroid": [
+                28.4,
+                56.8
+              ],
+              "heelX": 25,
+              "toeX": 34,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 43,
+              "meanLuma": 70.0
+            },
+            "far": {
+              "centroid": [
+                10.8,
+                55.5
+              ],
+              "heelX": 7,
+              "toeX": 15,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 46,
+              "meanLuma": 56.1
+            },
+            "lumaGap": 13.9,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": null
+          },
+          {
+            "near": {
+              "centroid": [
+                26.8,
+                56.5
+              ],
+              "heelX": 23,
+              "toeX": 32,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 46,
+              "meanLuma": 72.1
+            },
+            "far": {
+              "centroid": [
+                13.6,
+                50.9
+              ],
+              "heelX": 10,
+              "toeX": 18,
+              "lowestRow": 56,
+              "lift": 4,
+              "pixels": 34,
+              "meanLuma": 41.4
+            },
+            "lumaGap": 30.7,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": "far"
+          },
+          {
+            "near": {
+              "centroid": [
+                24.4,
+                56.3
+              ],
+              "heelX": 21,
+              "toeX": 30,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 47,
+              "meanLuma": 72.2
+            },
+            "far": {
+              "centroid": [
+                16.8,
+                50.7
+              ],
+              "heelX": 14,
+              "toeX": 20,
+              "lowestRow": 55,
+              "lift": 5,
+              "pixels": 31,
+              "meanLuma": 39.0
+            },
+            "lumaGap": 33.2,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": "far"
+          },
+          {
+            "near": {
+              "centroid": [
+                31.7,
+                56.0
+              ],
+              "heelX": 28,
+              "toeX": 37,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 42,
+              "meanLuma": 73.7
+            },
+            "far": {
+              "centroid": [
+                13.9,
+                53.6
+              ],
+              "heelX": 11,
+              "toeX": 17,
+              "lowestRow": 58,
+              "lift": 2,
+              "pixels": 36,
+              "meanLuma": 43.3
+            },
+            "lumaGap": 30.4,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": "far"
+          },
+          {
+            "near": {
+              "centroid": [
+                12.2,
+                55.4
+              ],
+              "heelX": 8,
+              "toeX": 16,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 45,
+              "meanLuma": 72.7
+            },
+            "far": {
+              "centroid": [
+                31.0,
+                56.8
+              ],
+              "heelX": 28,
+              "toeX": 36,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 44,
+              "meanLuma": 57.0
+            },
+            "lumaGap": 15.7,
+            "labelSure": true,
+            "frontLeg": "far",
+            "liftedLeg": null
+          },
+          {
+            "near": {
+              "centroid": [
+                15.1,
+                53.5
+              ],
+              "heelX": 12,
+              "toeX": 19,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 43,
+              "meanLuma": 68.9
+            },
+            "far": {
+              "centroid": [
+                24.4,
+                56.6
+              ],
+              "heelX": 22,
+              "toeX": 29,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 37,
+              "meanLuma": 43.0
+            },
+            "lumaGap": 25.9,
+            "labelSure": true,
+            "frontLeg": "far",
+            "liftedLeg": null
+          },
+          {
+            "near": {
+              "centroid": [
+                22.4,
+                56.3
+              ],
+              "heelX": 20,
+              "toeX": 27,
+              "lowestRow": 60,
+              "lift": 0,
+              "pixels": 42,
+              "meanLuma": 73.1
+            },
+            "far": {
+              "centroid": [
+                26.2,
+                50.0
+              ],
+              "heelX": 25,
+              "toeX": 28,
+              "lowestRow": 53,
+              "lift": 7,
+              "pixels": 13,
+              "meanLuma": 38.7
+            },
+            "lumaGap": 34.4,
+            "labelSure": true,
+            "frontLeg": "far",
+            "liftedLeg": "far"
+          },
+          {
+            "near": {
+              "centroid": [
+                32.7,
+                56.1
+              ],
+              "heelX": 29,
+              "toeX": 38,
+              "lowestRow": 59,
+              "lift": 1,
+              "pixels": 43,
+              "meanLuma": 69.9
+            },
+            "far": {
+              "centroid": [
+                13.3,
+                54.1
+              ],
+              "heelX": 10,
+              "toeX": 17,
+              "lowestRow": 58,
+              "lift": 2,
+              "pixels": 37,
+              "meanLuma": 44.5
+            },
+            "lumaGap": 25.4,
+            "labelSure": true,
+            "frontLeg": "near",
+            "liftedLeg": "far"
+          }
+        ],
+        "F1vsF5": {
+          "frontLeg": [
+            "near",
+            "far"
+          ],
+          "oppositeLegForward": true,
+          "silhouette": {
+            "differentPixels": 246,
+            "unionPixels": 1308,
+            "share": 0.188
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 139,
+            "unionPixels": 351,
+            "share": 0.396
+          }
+        },
+        "F3vsF7": {
+          "liftedLeg": [
+            "far",
+            "far"
+          ],
+          "oppositeLegLifted": false,
+          "silhouette": {
+            "differentPixels": 220,
+            "unionPixels": 1262,
+            "share": 0.174
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 99,
+            "unionPixels": 214,
+            "share": 0.463
+          }
+        },
+        "p6LegSpecPerFrame": {
+          "F1": {
+            "asked": "frontLeg = near",
+            "got": "near",
+            "labelSure": true
+          },
+          "F5": {
+            "asked": "frontLeg = far",
+            "got": "far",
+            "labelSure": true
+          },
+          "F3": {
+            "asked": "liftedLeg = far",
+            "got": "far",
+            "labelSure": true
+          },
+          "F7": {
+            "asked": "liftedLeg = near",
+            "got": "far",
+            "labelSure": true
+          }
+        },
+        "helmetTopYPerFrame": [
+          10,
+          10,
+          7,
+          10,
+          10,
+          9,
+          6,
+          8
+        ],
+        "topYPerFrame": [
+          8,
+          8,
+          5,
+          8,
+          8,
+          7,
+          4,
+          6
+        ],
+        "bob": {
+          "rangePx": 4,
+          "lowestFrames": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "highestFrames": [
+            7
+          ],
+          "contactLowest": true,
+          "passingHighest": false
+        }
+      }
+    },
+    "attack-p5-v1": {
+      "source": "attack-p5-v1.png",
+      "sourceSha256": "98ae7b206cdeef2f8e976b8b588ef14ccb2c1c03c23d0aff5aaf6099f5bba01e",
+      "sourceSize": [
+        1536,
+        1024
+      ],
+      "grid": {
+        "blockSize": [
+          7.794,
+          7.725
+        ],
+        "offset": [
+          0.5,
+          2.75
+        ],
+        "fitScore": 0.7786,
+        "fitScoreExact": 0.0785,
+        "halfShiftFit": 0.6401,
+        "gridContrast": 0.1385,
+        "periodCandidates": {
+          "x": [
+            7.794,
+            8.092,
+            8.678
+          ],
+          "y": [
+            7.725,
+            7.35,
+            8.131
+          ]
+        },
+        "logicalSheetSize": [
+          197,
+          134
+        ]
+      },
+      "split": {
+        "layout": [
+          3,
+          2
+        ],
+        "splitColumns": [
+          73,
+          138
+        ],
+        "splitColumnsOpaque": [
+          0,
+          0
+        ],
+        "splitRows": [
+          70
+        ],
+        "splitRowsOpaque": [
+          0
+        ],
+        "cellsFilled": 6
+      },
+      "framesFound": 6,
+      "componentsPerFrame": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "componentSizesPerFrame": [
+        [
+          1240
+        ],
+        [
+          1230
+        ],
+        [
+          1230
+        ],
+        [
+          1363
+        ],
+        [
+          1208
+        ],
+        [
+          1234
+        ]
+      ],
+      "logicalHeight": [
+        53,
+        60,
+        56,
+        48,
+        46,
+        53
+      ],
+      "logicalWidth": [
+        56,
+        41,
+        42,
+        65,
+        62,
+        54
+      ],
+      "logicalUnionSize": [
+        65,
+        60
+      ],
+      "tallerThan58": true,
+      "widerThan62": true,
+      "reduction": {
+        "factor": 0.9538,
+        "method": "nearest, bottom-anchored, one grid for all frames",
+        "finalUnionSize": [
+          62,
+          57
+        ]
+      },
+      "feetAlignDx": [
+        0,
+        -3,
+        -3,
+        -4,
+        -4,
+        0
+      ],
+      "feetInCellPerFrame": [
+        [
+          28.5,
+          66.0
+        ],
+        [
+          34.8,
+          66.0
+        ],
+        [
+          35.7,
+          66.0
+        ],
+        [
+          27.0,
+          59.0
+        ],
+        [
+          27.3,
+          59.0
+        ],
+        [
+          27.7,
+          59.0
+        ]
+      ],
+      "feetInCellDrift": [
+        8.7,
+        7.0
+      ],
+      "pivotX": 22.5,
+      "groundY": 60,
+      "colorsBeforeSnap": 3566,
+      "paletteAdherence": {
+        "prompted": true,
+        "rawImageOpaquePixels": {
+          "exactShare": 0.0001,
+          "meanNearestDistance": 17.57,
+          "within16Share": 0.5262
+        },
+        "logicalBeforeSnap": {
+          "exactShare": 0.0,
+          "meanNearestDistance": 16.71,
+          "within16Share": 0.5668
+        },
+        "finalFrames": {
+          "exactShare": 0.0,
+          "meanNearestDistance": 16.66,
+          "within16Share": 0.6211
+        }
+      },
+      "frames": [
+        {
+          "bounds": [
+            5,
+            10,
+            58,
+            61
+          ],
+          "height": 51,
+          "width": 53,
+          "opaquePixels": 1123,
+          "colors": 117,
+          "isolatedPixels": 450,
+          "outlineCoverage": 0.9282,
+          "sword": {
+            "tip": [
+              57.5,
+              51.5
+            ],
+            "guard": [
+              40.5,
+              44.8
+            ],
+            "guardPixels": 8,
+            "bladeLength": 18.29,
+            "pommelToPoint": 18.29,
+            "angleDeg": 21.7
+          }
+        },
+        {
+          "bounds": [
+            2,
+            4,
+            41,
+            61
+          ],
+          "height": 57,
+          "width": 39,
+          "opaquePixels": 1112,
+          "colors": 95,
+          "isolatedPixels": 411,
+          "outlineCoverage": 0.9333,
+          "sword": {
+            "tip": [
+              40.5,
+              59.5
+            ],
+            "guard": [
+              33.5,
+              47.7
+            ],
+            "guardPixels": 11,
+            "bladeLength": 13.74,
+            "pommelToPoint": 16.24,
+            "angleDeg": 59.4
+          }
+        },
+        {
+          "bounds": [
+            2,
+            8,
+            42,
+            61
+          ],
+          "height": 53,
+          "width": 40,
+          "opaquePixels": 1112,
+          "colors": 93,
+          "isolatedPixels": 404,
+          "outlineCoverage": 0.9216,
+          "sword": {
+            "tip": [
+              41.5,
+              59.0
+            ],
+            "guard": [
+              33.7,
+              47.7
+            ],
+            "guardPixels": 12,
+            "bladeLength": 13.78,
+            "pommelToPoint": 22.78,
+            "angleDeg": 55.3
+          }
+        },
+        {
+          "bounds": [
+            1,
+            15,
+            63,
+            61
+          ],
+          "height": 46,
+          "width": 62,
+          "opaquePixels": 1217,
+          "colors": 102,
+          "isolatedPixels": 453,
+          "outlineCoverage": 0.7977,
+          "sword": {
+            "tip": [
+              62.5,
+              47.0
+            ],
+            "guard": [
+              40.8,
+              43.2
+            ],
+            "guardPixels": 7,
+            "bladeLength": 22.04,
+            "pommelToPoint": 28.54,
+            "angleDeg": 9.9
+          }
+        },
+        {
+          "bounds": [
+            1,
+            17,
+            60,
+            61
+          ],
+          "height": 44,
+          "width": 59,
+          "opaquePixels": 1075,
+          "colors": 103,
+          "isolatedPixels": 436,
+          "outlineCoverage": 0.9431,
+          "sword": {
+            "tip": [
+              59.5,
+              53.5
+            ],
+            "guard": [
+              44.1,
+              46.1
+            ],
+            "guardPixels": 7,
+            "bladeLength": 17.12,
+            "pommelToPoint": 23.62,
+            "angleDeg": 25.7
+          }
+        },
+        {
+          "bounds": [
+            5,
+            10,
+            56,
+            61
+          ],
+          "height": 51,
+          "width": 51,
+          "opaquePixels": 1117,
+          "colors": 109,
+          "isolatedPixels": 451,
+          "outlineCoverage": 0.9216,
+          "sword": {
+            "tip": [
+              55.5,
+              51.0
+            ],
+            "guard": [
+              40.5,
+              42.0
+            ],
+            "guardPixels": 2,
+            "bladeLength": 17.49,
+            "pommelToPoint": 17.49,
+            "angleDeg": 31.0
+          }
+        }
+      ],
+      "distinctOpaqueColors": 156,
+      "colorsFor95Percent": 67,
+      "isolatedPixelsPerFrame": [
+        450,
+        411,
+        404,
+        453,
+        436,
+        451
+      ],
+      "outlineCoveragePerFrame": [
+        0.9282,
+        0.9333,
+        0.9216,
+        0.7977,
+        0.9431,
+        0.9216
+      ],
+      "feet": {
+        "maxEdgeShiftPx": 8,
+        "bandExtents": [
+          [
+            9,
+            36
+          ],
+          [
+            9,
+            40
+          ],
+          [
+            9,
+            41
+          ],
+          [
+            1,
+            37
+          ],
+          [
+            1,
+            37
+          ],
+          [
+            8,
+            36
+          ]
+        ],
+        "bottomRows": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "bandMismatchPx": [
+          0,
+          31,
+          37,
+          59,
+          62,
+          5
+        ]
+      },
+      "bladeLengthPerFrame": [
+        18.29,
+        13.74,
+        13.78,
+        22.04,
+        17.12,
+        17.49
+      ],
+      "bladeLengthSpread": 8.3,
+      "pommelToPointPerFrame": [
+        18.29,
+        16.24,
+        22.78,
+        28.54,
+        23.62,
+        17.49
+      ],
+      "pommelToPointSpread": 12.3,
+      "uniqueFrames": 6,
+      "at32Colors": {
+        "colors": 32,
+        "isolatedPixelsPerFrame": [
+          256,
+          238,
+          243,
+          257,
+          264,
+          260
+        ],
+        "outlineCoveragePerFrame": [
+          0.9282,
+          0.9333,
+          0.9265,
+          0.7939,
+          0.9431,
+          0.9216
+        ]
+      },
+      "workbench": {
+        "size": true,
+        "frameCount": true,
+        "transparency": true,
+        "palette": true,
+        "borderRingClear": true,
+        "ownPaletteColors": 156,
+        "fitsPipelineMax32": false,
+        "pass": true
+      },
+      "bladeLengthLogicalPerFrame": [
+        19.17,
+        14.4,
+        14.45,
+        23.11,
+        17.95,
+        18.34
+      ],
+      "output": "out/attack-p5-v1/frames.png",
+      "outputSha256": "12c213cb82e9d451645c033afe1d0733851cb4b167e2bb0d0565b2044f095490",
+      "identity": {
+        "perFrame": [
+          {
+            "cropHeight": 53,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                27,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 51
+            },
+            "colorHistDistance": 0.0735
+          },
+          {
+            "cropHeight": 60,
+            "helmet": {
+              "bbox": [
+                12,
+                11,
+                29,
+                21
+              ],
+              "width": 17,
+              "bodyHeight": 49
+            },
+            "colorHistDistance": 0.1091
+          },
+          {
+            "cropHeight": 56,
+            "helmet": {
+              "bbox": [
+                13,
+                8,
+                29,
+                19
+              ],
+              "width": 16,
+              "bodyHeight": 48
+            },
+            "colorHistDistance": 0.1138
+          },
+          {
+            "cropHeight": 48,
+            "helmet": {
+              "bbox": [
+                21,
+                2,
+                38,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 46
+            },
+            "colorHistDistance": 0.1118
+          },
+          {
+            "cropHeight": 46,
+            "helmet": {
+              "bbox": [
+                23,
+                1,
+                40,
+                12
+              ],
+              "width": 17,
+              "bodyHeight": 45
+            },
+            "colorHistDistance": 0.0801
+          },
+          {
+            "cropHeight": 53,
+            "helmet": {
+              "bbox": [
+                10,
+                2,
+                27,
+                14
+              ],
+              "width": 17,
+              "bodyHeight": 51
+            },
+            "colorHistDistance": 0.0761
+          }
+        ],
+        "helmetFoundFrames": 6,
+        "bodyHeightMedian": 48.5,
+        "heightRatio": 0.97,
+        "cropHeightRatio": 1.019,
+        "helmetWidthMedian": 17.0,
+        "helmetWidthRatio": 1.0,
+        "proportionRatio": 1.0,
+        "colorHistDistanceMean": 0.0941,
+        "colorHistDistanceMax": 0.1138,
+        "bucklerOnBackArm": null
+      },
+      "pipelineGridEqualsMeasured": true,
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "backToe",
+        "anchorInCrop": [
+          12,
+          15,
+          15,
+          8,
+          8,
+          12
+        ],
+        "unionSize": [
+          72,
+          60
+        ],
+        "scaleFactor": 0.8611,
+        "finalUnionSize": [
+          62,
+          51
+        ],
+        "unionOrigin": [
+          1,
+          10
+        ],
+        "pipelineCropsEqualMeasured": true,
+        "gridUsed": "pipeline.detect_grid",
+        "output": "out-r3/attack-p5-v1.png",
+        "outputSha256": "1848112f8da14eba0678a16f2ed0de8d9e178d2f1c78d353c87133e54b345d20",
+        "matchesShippedStrip": true
+      },
+      "round3": {
+        "backToeUnion": {
+          "unionSize": [
+            72,
+            60
+          ],
+          "toeColumnInUnion": 15,
+          "behindToePerFrame": [
+            12,
+            15,
+            15,
+            8,
+            8,
+            12
+          ],
+          "aheadOfToePerFrame": [
+            43,
+            25,
+            26,
+            56,
+            53,
+            41
+          ],
+          "farthestBehindFrame": 2,
+          "farthestAheadFrame": 4,
+          "fits62x60": false,
+          "reductionToFit62x60": 0.8611,
+          "fits60x60Prompt": false,
+          "reductionToFit60x60": 0.8333
+        },
+        "bladeWindup": {
+          "F2": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                43
+              ],
+              "pixels": 43,
+              "axisLength": 18.0,
+              "palePieces": 1,
+              "maxAxisGap": 0.82,
+              "bbox": [
+                8,
+                1,
+                24,
+                13
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 3,
+                "transparentBetween": true
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                33
+              ],
+              "pixels": 33,
+              "axisLength": 15.8,
+              "palePieces": 1,
+              "maxAxisGap": 0.82,
+              "bbox": [
+                7,
+                0,
+                21,
+                11
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 3,
+                "transparentBetween": true
+              }
+            }
+          },
+          "F3": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                41
+              ],
+              "pixels": 41,
+              "axisLength": 18.7,
+              "palePieces": 3,
+              "maxAxisGap": 0.95,
+              "bbox": [
+                10,
+                1,
+                29,
+                8
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 3,
+                "transparentBetween": false
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                28
+              ],
+              "pixels": 28,
+              "axisLength": 15.8,
+              "palePieces": 4,
+              "maxAxisGap": 0.95,
+              "bbox": [
+                9,
+                1,
+                25,
+                7
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 3,
+                "transparentBetween": false
+              }
+            }
+          }
+        },
+        "smearPixelsPerFrame": {
+          "logical": [
+            0,
+            0,
+            0,
+            82,
+            0,
+            0
+          ],
+          "assembled": [
+            9,
+            0,
+            2,
+            60,
+            2,
+            11
+          ]
+        },
+        "smearFrame": 4,
+        "smear": {
+          "logical": {
+            "pixels": 82,
+            "pieces": 1,
+            "gaps": 0,
+            "pieceSizes": [
+              82
+            ],
+            "enclosedHoles": 0,
+            "thicknessMedian": 3.0,
+            "thicknessP90": 5.0,
+            "thicknessMax": 5,
+            "bbox": [
+              51,
+              10,
+              65,
+              37
+            ],
+            "nearestPromptColours": {
+              "#6b7385": 0.549,
+              "#dde3ec": 0.378,
+              "#a3abbb": 0.073
+            }
+          },
+          "assembled": {
+            "pixels": 60,
+            "pieces": 2,
+            "gaps": 1,
+            "pieceSizes": [
+              57,
+              3
+            ],
+            "enclosedHoles": 0,
+            "thicknessMedian": 2.0,
+            "thicknessP90": 4.0,
+            "thicknessMax": 4,
+            "bbox": [
+              51,
+              28,
+              63,
+              52
+            ],
+            "nearestPromptColours": {
+              "#6b7385": 0.633,
+              "#dde3ec": 0.333,
+              "#a3abbb": 0.033
+            }
+          }
+        },
+        "helmetWidth": {
+          "idleKeyFrame": 17,
+          "logicalPerFrame": [
+            17,
+            17,
+            16,
+            17,
+            17,
+            17
+          ],
+          "logicalRatioMedian": 1.0,
+          "assembledPerFrame": [
+            15,
+            15,
+            14,
+            15,
+            14,
+            15
+          ],
+          "assembledRatioMedian": 0.882
+        },
+        "standHeightF1": {
+          "assembled": 46,
+          "idleKeyFrame": 52,
+          "ratio": 0.885
+        }
+      }
+    },
+    "attack-p6-v1": {
+      "source": "attack-p6-v1.png",
+      "sourceSha256": "6d6ca617f7e7bc64a6802d65c2536405fe69acba0fb85ca8a6cd89558395a08d",
+      "sourceSize": [
+        1536,
+        1024
+      ],
+      "grid": {
+        "blockSize": [
+          4.034,
+          7.998
+        ],
+        "offset": [
+          1.5,
+          3.75
+        ],
+        "fitScore": 0.795,
+        "fitScoreExact": 0.1098,
+        "halfShiftFit": 0.7137,
+        "gridContrast": 0.0813,
+        "periodCandidates": {
+          "x": [
+            8.018,
+            7.36,
+            4.034
+          ],
+          "y": [
+            7.998,
+            7.279,
+            6.929
+          ]
+        },
+        "logicalSheetSize": [
+          382,
+          129
+        ]
+      },
+      "split": {
+        "layout": [
+          3,
+          2
+        ],
+        "splitColumns": [
+          136,
+          264
+        ],
+        "splitColumnsOpaque": [
+          0,
+          0
+        ],
+        "splitRows": [
+          68
+        ],
+        "splitRowsOpaque": [
+          0
+        ],
+        "cellsFilled": 6
+      },
+      "framesFound": 6,
+      "componentsPerFrame": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "componentSizesPerFrame": [
+        [
+          2411
+        ],
+        [
+          2286
+        ],
+        [
+          2211
+        ],
+        [
+          2974
+        ],
+        [
+          2205
+        ],
+        [
+          2274
+        ]
+      ],
+      "logicalHeight": [
+        52,
+        50,
+        57,
+        50,
+        43,
+        49
+      ],
+      "logicalWidth": [
+        108,
+        93,
+        80,
+        125,
+        119,
+        107
+      ],
+      "logicalUnionSize": [
+        141,
+        57
+      ],
+      "tallerThan58": false,
+      "widerThan62": true,
+      "reduction": {
+        "factor": 0.4397,
+        "method": "nearest, bottom-anchored, one grid for all frames",
+        "finalUnionSize": [
+          62,
+          25
+        ]
+      },
+      "feetAlignDx": [
+        0,
+        -16,
+        -6,
+        0,
+        0,
+        0
+      ],
+      "feetInCellPerFrame": [
+        [
+          50.0,
+          63.0
+        ],
+        [
+          74.2,
+          63.0
+        ],
+        [
+          66.8,
+          63.0
+        ],
+        [
+          44.0,
+          57.5
+        ],
+        [
+          48.7,
+          57.5
+        ],
+        [
+          52.8,
+          57.5
+        ]
+      ],
+      "feetInCellDrift": [
+        30.2,
+        5.5
+      ],
+      "pivotX": 24.0,
+      "groundY": 60,
+      "colorsBeforeSnap": 6127,
+      "paletteAdherence": {
+        "prompted": true,
+        "rawImageOpaquePixels": {
+          "exactShare": 0.0,
+          "meanNearestDistance": 18.53,
+          "within16Share": 0.4982
+        },
+        "logicalBeforeSnap": {
+          "exactShare": 0.0001,
+          "meanNearestDistance": 18.08,
+          "within16Share": 0.5248
+        },
+        "finalFrames": {
+          "exactShare": 0.0,
+          "meanNearestDistance": 17.98,
+          "within16Share": 0.553
+        }
+      },
+      "frames": [
+        {
+          "bounds": [
+            8,
+            38,
+            56,
+            61
+          ],
+          "height": 23,
+          "width": 48,
+          "opaquePixels": 461,
+          "colors": 78,
+          "isolatedPixels": 271,
+          "outlineCoverage": 0.6028,
+          "sword": {
+            "tip": [
+              55.5,
+              56.5
+            ],
+            "guard": [
+              40.0,
+              54.5
+            ],
+            "guardPixels": 2,
+            "bladeLength": 15.63,
+            "pommelToPoint": 17.63,
+            "angleDeg": 7.4
+          }
+        },
+        {
+          "bounds": [
+            1,
+            39,
+            42,
+            61
+          ],
+          "height": 22,
+          "width": 41,
+          "opaquePixels": 431,
+          "colors": 77,
+          "isolatedPixels": 248,
+          "outlineCoverage": 0.6048,
+          "sword": {
+            "tip": [
+              41.5,
+              60.5
+            ],
+            "guard": [
+              36.5,
+              54.5
+            ],
+            "guardPixels": 1,
+            "bladeLength": 7.81,
+            "pommelToPoint": 7.81,
+            "angleDeg": 50.2
+          }
+        },
+        {
+          "bounds": [
+            5,
+            36,
+            41,
+            61
+          ],
+          "height": 25,
+          "width": 36,
+          "opaquePixels": 419,
+          "colors": 75,
+          "isolatedPixels": 261,
+          "outlineCoverage": 0.6357,
+          "sword": {
+            "tip": [
+              40.5,
+              60.5
+            ],
+            "guard": [
+              34.5,
+              55.0
+            ],
+            "guardPixels": 2,
+            "bladeLength": 8.14,
+            "pommelToPoint": 8.14,
+            "angleDeg": 42.5
+          }
+        },
+        {
+          "bounds": [
+            8,
+            39,
+            63,
+            61
+          ],
+          "height": 22,
+          "width": 55,
+          "opaquePixels": 571,
+          "colors": 78,
+          "isolatedPixels": 241,
+          "outlineCoverage": 0.4645,
+          "sword": {
+            "tip": [
+              62.5,
+              52.0
+            ],
+            "guard": [
+              42.0,
+              53.5
+            ],
+            "guardPixels": 4,
+            "bladeLength": 20.55,
+            "pommelToPoint": 20.55,
+            "angleDeg": -4.2
+          }
+        },
+        {
+          "bounds": [
+            8,
+            42,
+            59,
+            61
+          ],
+          "height": 19,
+          "width": 51,
+          "opaquePixels": 424,
+          "colors": 76,
+          "isolatedPixels": 233,
+          "outlineCoverage": 0.6573,
+          "sword": {
+            "tip": [
+              58.5,
+              57.0
+            ],
+            "guard": [
+              38.7,
+              44.3
+            ],
+            "guardPixels": 5,
+            "bladeLength": 23.52,
+            "pommelToPoint": 24.02,
+            "angleDeg": 32.7
+          }
+        },
+        {
+          "bounds": [
+            8,
+            39,
+            55,
+            61
+          ],
+          "height": 22,
+          "width": 47,
+          "opaquePixels": 437,
+          "colors": 78,
+          "isolatedPixels": 268,
+          "outlineCoverage": 0.6364,
+          "sword": {
+            "tip": [
+              54.5,
+              57.5
+            ],
+            "guard": [
+              38.5,
+              55.0
+            ],
+            "guardPixels": 4,
+            "bladeLength": 16.19,
+            "pommelToPoint": 16.19,
+            "angleDeg": 8.9
+          }
+        }
+      ],
+      "distinctOpaqueColors": 140,
+      "colorsFor95Percent": 67,
+      "isolatedPixelsPerFrame": [
+        271,
+        248,
+        261,
+        241,
+        233,
+        268
+      ],
+      "outlineCoveragePerFrame": [
+        0.6028,
+        0.6048,
+        0.6357,
+        0.4645,
+        0.6573,
+        0.6364
+      ],
+      "feet": {
+        "maxEdgeShiftPx": 21,
+        "bandExtents": [
+          [
+            11,
+            37
+          ],
+          [
+            13,
+            41
+          ],
+          [
+            11,
+            40
+          ],
+          [
+            8,
+            57
+          ],
+          [
+            8,
+            58
+          ],
+          [
+            12,
+            54
+          ]
+        ],
+        "bottomRows": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "bandMismatchPx": [
+          0,
+          51,
+          22,
+          45,
+          41,
+          21
+        ]
+      },
+      "bladeLengthPerFrame": [
+        15.63,
+        7.81,
+        8.14,
+        20.55,
+        23.52,
+        16.19
+      ],
+      "bladeLengthSpread": 15.71,
+      "pommelToPointPerFrame": [
+        17.63,
+        7.81,
+        8.14,
+        20.55,
+        24.02,
+        16.19
+      ],
+      "pommelToPointSpread": 16.21,
+      "uniqueFrames": 6,
+      "at32Colors": {
+        "colors": 32,
+        "isolatedPixelsPerFrame": [
+          198,
+          176,
+          183,
+          169,
+          166,
+          189
+        ],
+        "outlineCoveragePerFrame": [
+          0.6028,
+          0.6129,
+          0.6279,
+          0.4645,
+          0.6364,
+          0.6364
+        ]
+      },
+      "workbench": {
+        "size": true,
+        "frameCount": true,
+        "transparency": true,
+        "palette": true,
+        "borderRingClear": true,
+        "ownPaletteColors": 140,
+        "fitsPipelineMax32": false,
+        "pass": true
+      },
+      "bladeLengthLogicalPerFrame": [
+        35.55,
+        17.76,
+        18.51,
+        46.73,
+        53.49,
+        36.82
+      ],
+      "output": "out/attack-p6-v1/frames.png",
+      "outputSha256": "00fbae3c22421fa3603bffecdfed01a4b7a764140a25e27c71923b2134a2fe27",
+      "identity": {
+        "perFrame": [
+          {
+            "cropHeight": 52,
+            "helmet": {
+              "bbox": [
+                20,
+                2,
+                54,
+                15
+              ],
+              "width": 34,
+              "bodyHeight": 50
+            },
+            "colorHistDistance": 0.0742
+          },
+          {
+            "cropHeight": 50,
+            "helmet": {
+              "bbox": [
+                37,
+                4,
+                70,
+                16
+              ],
+              "width": 33,
+              "bodyHeight": 46
+            },
+            "colorHistDistance": 0.1008
+          },
+          {
+            "cropHeight": 57,
+            "helmet": {
+              "bbox": [
+                45,
+                9,
+                65,
+                21
+              ],
+              "width": 20,
+              "bodyHeight": 48
+            },
+            "colorHistDistance": 0.1194
+          },
+          {
+            "cropHeight": 50,
+            "helmet": {
+              "bbox": [
+                89,
+                4,
+                125,
+                42
+              ],
+              "width": 36,
+              "bodyHeight": 46
+            },
+            "colorHistDistance": 0.2498
+          },
+          {
+            "cropHeight": 43,
+            "helmet": {
+              "bbox": [
+                37,
+                2,
+                69,
+                14
+              ],
+              "width": 32,
+              "bodyHeight": 41
+            },
+            "colorHistDistance": 0.0967
+          },
+          {
+            "cropHeight": 49,
+            "helmet": {
+              "bbox": [
+                20,
+                2,
+                54,
+                15
+              ],
+              "width": 34,
+              "bodyHeight": 47
+            },
+            "colorHistDistance": 0.0864
+          }
+        ],
+        "helmetFoundFrames": 6,
+        "bodyHeightMedian": 46.5,
+        "heightRatio": 0.93,
+        "cropHeightRatio": 0.962,
+        "helmetWidthMedian": 33.5,
+        "helmetWidthRatio": 1.971,
+        "proportionRatio": 2.119,
+        "colorHistDistanceMean": 0.1212,
+        "colorHistDistanceMax": 0.2498,
+        "bucklerOnBackArm": null
+      },
+      "pipelineGridEqualsMeasured": true,
+      "gridGuard": {
+        "changed": true,
+        "guardedGrid": {
+          "blockSize": [
+            8.018,
+            7.998
+          ],
+          "offset": [
+            4.0,
+            3.75
+          ],
+          "fitScore": 0.7589,
+          "fitScoreExact": 0.0806,
+          "halfShiftFit": 0.6658,
+          "gridContrast": 0.0932,
+          "periodCandidates": {
+            "x": [
+              8.018,
+              7.36
+            ],
+            "y": [
+              7.998,
+              7.279,
+              6.929
+            ]
+          },
+          "logicalSheetSize": [
+            193,
+            129
+          ]
+        },
+        "asIsAssembly": {
+          "anchor": "backToe",
+          "anchorInCrop": [
+            25,
+            45,
+            29,
+            17,
+            17,
+            26
+          ],
+          "unionSize": [
+            153,
+            57
+          ],
+          "scaleFactor": 0.4052,
+          "finalUnionSize": [
+            62,
+            23
+          ],
+          "unionOrigin": [
+            1,
+            38
+          ],
+          "output": "out-r3/attack-p6-v1.pipeline-grid.png",
+          "logicalFrameSizes": [
+            [
+              108,
+              52
+            ],
+            [
+              93,
+              50
+            ],
+            [
+              80,
+              57
+            ],
+            [
+              125,
+              50
+            ],
+            [
+              119,
+              43
+            ],
+            [
+              107,
+              49
+            ]
+          ],
+          "note": "pipeline.py grid as is: x block = half the real block, so every frame is twice as wide; not used for the review"
+        },
+        "round2StyleMetrics": {
+          "source": "attack-p6-v1.png",
+          "sourceSha256": "6d6ca617f7e7bc64a6802d65c2536405fe69acba0fb85ca8a6cd89558395a08d",
+          "sourceSize": [
+            1536,
+            1024
+          ],
+          "grid": {
+            "blockSize": [
+              8.018,
+              7.998
+            ],
+            "offset": [
+              4.0,
+              3.75
+            ],
+            "fitScore": 0.7589,
+            "fitScoreExact": 0.0806,
+            "halfShiftFit": 0.6658,
+            "gridContrast": 0.0932,
+            "periodCandidates": {
+              "x": [
+                8.018,
+                7.36
+              ],
+              "y": [
+                7.998,
+                7.279,
+                6.929
+              ]
+            },
+            "logicalSheetSize": [
+              193,
+              129
+            ]
+          },
+          "split": {
+            "layout": [
+              3,
+              2
+            ],
+            "splitColumns": [
+              68,
+              133
+            ],
+            "splitColumnsOpaque": [
+              0,
+              0
+            ],
+            "splitRows": [
+              68
+            ],
+            "splitRowsOpaque": [
+              0
+            ],
+            "cellsFilled": 6
+          },
+          "framesFound": 6,
+          "componentsPerFrame": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "componentSizesPerFrame": [
+            [
+              1208
+            ],
+            [
+              1145
+            ],
+            [
+              1112
+            ],
+            [
+              1491
+            ],
+            [
+              1109
+            ],
+            [
+              1154
+            ]
+          ],
+          "logicalHeight": [
+            52,
+            50,
+            57,
+            50,
+            43,
+            49
+          ],
+          "logicalWidth": [
+            54,
+            46,
+            40,
+            62,
+            60,
+            54
+          ],
+          "logicalUnionSize": [
+            72,
+            57
+          ],
+          "tallerThan58": false,
+          "widerThan62": true,
+          "reduction": {
+            "factor": 0.8611,
+            "method": "nearest, bottom-anchored, one grid for all frames",
+            "finalUnionSize": [
+              62,
+              49
+            ]
+          },
+          "feetAlignDx": [
+            0,
+            -10,
+            -3,
+            0,
+            0,
+            0
+          ],
+          "feetInCellPerFrame": [
+            [
+              25.0,
+              63.0
+            ],
+            [
+              36.7,
+              63.0
+            ],
+            [
+              32.8,
+              63.0
+            ],
+            [
+              22.0,
+              57.5
+            ],
+            [
+              23.7,
+              57.5
+            ],
+            [
+              26.3,
+              57.5
+            ]
+          ],
+          "feetInCellDrift": [
+            14.7,
+            5.5
+          ],
+          "pivotX": 25.0,
+          "groundY": 60,
+          "colorsBeforeSnap": 3490,
+          "paletteAdherence": {
+            "prompted": true,
+            "rawImageOpaquePixels": {
+              "exactShare": 0.0,
+              "meanNearestDistance": 18.53,
+              "within16Share": 0.4982
+            },
+            "logicalBeforeSnap": {
+              "exactShare": 0.0,
+              "meanNearestDistance": 17.92,
+              "within16Share": 0.5366
+            },
+            "finalFrames": {
+              "exactShare": 0.0,
+              "meanNearestDistance": 17.86,
+              "within16Share": 0.5679
+            }
+          },
+          "frames": [
+            {
+              "bounds": [
+                10,
+                16,
+                56,
+                61
+              ],
+              "height": 45,
+              "width": 46,
+              "opaquePixels": 903,
+              "colors": 103,
+              "isolatedPixels": 404,
+              "outlineCoverage": 0.8427,
+              "sword": {
+                "tip": [
+                  55.5,
+                  52.5
+                ],
+                "guard": [
+                  41.1,
+                  47.5
+                ],
+                "guardPixels": 5,
+                "bladeLength": 15.24,
+                "pommelToPoint": 21.24,
+                "angleDeg": 19.1
+              }
+            },
+            {
+              "bounds": [
+                1,
+                18,
+                41,
+                61
+              ],
+              "height": 43,
+              "width": 40,
+              "opaquePixels": 860,
+              "colors": 85,
+              "isolatedPixels": 375,
+              "outlineCoverage": 0.8253,
+              "sword": {
+                "tip": [
+                  40.5,
+                  60.0
+                ],
+                "guard": [
+                  37.0,
+                  49.5
+                ],
+                "guardPixels": 4,
+                "bladeLength": 11.07,
+                "pommelToPoint": 14.57,
+                "angleDeg": 71.6
+              }
+            },
+            {
+              "bounds": [
+                7,
+                12,
+                41,
+                61
+              ],
+              "height": 49,
+              "width": 34,
+              "opaquePixels": 819,
+              "colors": 78,
+              "isolatedPixels": 349,
+              "outlineCoverage": 0.8953,
+              "sword": {
+                "tip": [
+                  40.5,
+                  59.5
+                ],
+                "guard": [
+                  35.5,
+                  50.0
+                ],
+                "guardPixels": 4,
+                "bladeLength": 10.74,
+                "pommelToPoint": 19.74,
+                "angleDeg": 62.2
+              }
+            },
+            {
+              "bounds": [
+                10,
+                18,
+                63,
+                61
+              ],
+              "height": 43,
+              "width": 53,
+              "opaquePixels": 1101,
+              "colors": 82,
+              "isolatedPixels": 329,
+              "outlineCoverage": 0.5854,
+              "sword": {
+                "tip": [
+                  62.5,
+                  44.0
+                ],
+                "guard": [
+                  43.5,
+                  44.5
+                ],
+                "guardPixels": 1,
+                "bladeLength": 19.01,
+                "pommelToPoint": 19.01,
+                "angleDeg": -1.5
+              }
+            },
+            {
+              "bounds": [
+                10,
+                24,
+                61,
+                61
+              ],
+              "height": 37,
+              "width": 51,
+              "opaquePixels": 819,
+              "colors": 89,
+              "isolatedPixels": 351,
+              "outlineCoverage": 0.8708,
+              "sword": {
+                "tip": [
+                  60.5,
+                  53.0
+                ],
+                "guard": [
+                  44.4,
+                  48.5
+                ],
+                "guardPixels": 9,
+                "bladeLength": 16.73,
+                "pommelToPoint": 22.23,
+                "angleDeg": 15.6
+              }
+            },
+            {
+              "bounds": [
+                10,
+                19,
+                56,
+                61
+              ],
+              "height": 42,
+              "width": 46,
+              "opaquePixels": 856,
+              "colors": 92,
+              "isolatedPixels": 357,
+              "outlineCoverage": 0.8059,
+              "sword": {
+                "tip": [
+                  55.5,
+                  54.5
+                ],
+                "guard": [
+                  40.5,
+                  48.0
+                ],
+                "guardPixels": 2,
+                "bladeLength": 16.35,
+                "pommelToPoint": 16.35,
+                "angleDeg": 23.4
+              }
+            }
+          ],
+          "distinctOpaqueColors": 146,
+          "colorsFor95Percent": 56,
+          "isolatedPixelsPerFrame": [
+            404,
+            375,
+            349,
+            329,
+            351,
+            357
+          ],
+          "outlineCoveragePerFrame": [
+            0.8427,
+            0.8253,
+            0.8953,
+            0.5854,
+            0.8708,
+            0.8059
+          ],
+          "feet": {
+            "maxEdgeShiftPx": 2,
+            "bandExtents": [
+              [
+                12,
+                38
+              ],
+              [
+                12,
+                40
+              ],
+              [
+                12,
+                40
+              ],
+              [
+                10,
+                40
+              ],
+              [
+                10,
+                40
+              ],
+              [
+                14,
+                38
+              ]
+            ],
+            "bottomRows": [
+              60,
+              60,
+              60,
+              60,
+              60,
+              60
+            ],
+            "bandMismatchPx": [
+              0,
+              14,
+              22,
+              42,
+              37,
+              12
+            ]
+          },
+          "bladeLengthPerFrame": [
+            15.24,
+            11.07,
+            10.74,
+            19.01,
+            16.73,
+            16.35
+          ],
+          "bladeLengthSpread": 8.27,
+          "pommelToPointPerFrame": [
+            21.24,
+            14.57,
+            19.74,
+            19.01,
+            22.23,
+            16.35
+          ],
+          "pommelToPointSpread": 7.66,
+          "uniqueFrames": 6,
+          "at32Colors": {
+            "colors": 32,
+            "isolatedPixelsPerFrame": [
+              253,
+              227,
+              199,
+              184,
+              198,
+              233
+            ],
+            "outlineCoveragePerFrame": [
+              0.8427,
+              0.8253,
+              0.8953,
+              0.5854,
+              0.8708,
+              0.8
+            ]
+          },
+          "workbench": {
+            "size": true,
+            "frameCount": true,
+            "transparency": true,
+            "palette": true,
+            "borderRingClear": true,
+            "ownPaletteColors": 146,
+            "fitsPipelineMax32": false,
+            "pass": true
+          },
+          "bladeLengthLogicalPerFrame": [
+            17.7,
+            12.86,
+            12.47,
+            22.08,
+            19.43,
+            18.99
+          ],
+          "output": "out/attack-p6-v1-gridguard/frames.png",
+          "outputSha256": "07374c202f7b3d18dbdca2d8a2525477b0fb61d3d4b3f8c52b32cbe9dbae0e1c",
+          "identity": {
+            "perFrame": [
+              {
+                "cropHeight": 52,
+                "helmet": {
+                  "bbox": [
+                    10,
+                    2,
+                    27,
+                    13
+                  ],
+                  "width": 17,
+                  "bodyHeight": 50
+                },
+                "colorHistDistance": 0.0791
+              },
+              {
+                "cropHeight": 50,
+                "helmet": {
+                  "bbox": [
+                    18,
+                    4,
+                    35,
+                    16
+                  ],
+                  "width": 17,
+                  "bodyHeight": 46
+                },
+                "colorHistDistance": 0.1116
+              },
+              {
+                "cropHeight": 57,
+                "helmet": {
+                  "bbox": [
+                    23,
+                    10,
+                    33,
+                    20
+                  ],
+                  "width": 10,
+                  "bodyHeight": 47
+                },
+                "colorHistDistance": 0.1344
+              },
+              {
+                "cropHeight": 50,
+                "helmet": {
+                  "bbox": [
+                    46,
+                    5,
+                    62,
+                    40
+                  ],
+                  "width": 16,
+                  "bodyHeight": 45
+                },
+                "colorHistDistance": 0.2394
+              },
+              {
+                "cropHeight": 43,
+                "helmet": {
+                  "bbox": [
+                    19,
+                    2,
+                    35,
+                    12
+                  ],
+                  "width": 16,
+                  "bodyHeight": 41
+                },
+                "colorHistDistance": 0.0963
+              },
+              {
+                "cropHeight": 49,
+                "helmet": {
+                  "bbox": [
+                    10,
+                    2,
+                    27,
+                    13
+                  ],
+                  "width": 17,
+                  "bodyHeight": 47
+                },
+                "colorHistDistance": 0.103
+              }
+            ],
+            "helmetFoundFrames": 6,
+            "bodyHeightMedian": 46.5,
+            "heightRatio": 0.93,
+            "cropHeightRatio": 0.962,
+            "helmetWidthMedian": 16.5,
+            "helmetWidthRatio": 0.971,
+            "proportionRatio": 1.055,
+            "colorHistDistanceMean": 0.1273,
+            "colorHistDistanceMax": 0.2394
+          }
+        }
+      },
+      "assembly": {
+        "anchor": "backToe",
+        "anchorInCrop": [
+          12,
+          22,
+          14,
+          8,
+          9,
+          13
+        ],
+        "unionSize": [
+          76,
+          57
+        ],
+        "scaleFactor": 0.8158,
+        "finalUnionSize": [
+          62,
+          46
+        ],
+        "unionOrigin": [
+          1,
+          15
+        ],
+        "pipelineCropsEqualMeasured": true,
+        "gridUsed": "guarded",
+        "output": "out-r3/attack-p6-v1.png",
+        "outputSha256": "23bb8dbf2f8eacf548c7974a848f2c37642c8664732577ceeff862917420c02c",
+        "matchesShippedStrip": null
+      },
+      "round3": {
+        "backToeUnion": {
+          "unionSize": [
+            76,
+            57
+          ],
+          "toeColumnInUnion": 22,
+          "behindToePerFrame": [
+            12,
+            22,
+            14,
+            8,
+            9,
+            13
+          ],
+          "aheadOfToePerFrame": [
+            41,
+            23,
+            25,
+            53,
+            50,
+            40
+          ],
+          "farthestBehindFrame": 2,
+          "farthestAheadFrame": 4,
+          "fits62x60": false,
+          "reductionToFit62x60": 0.8158,
+          "fits60x60Prompt": false,
+          "reductionToFit60x60": 0.7895
+        },
+        "bladeWindup": {
+          "F2": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                38
+              ],
+              "pixels": 38,
+              "axisLength": 13.6,
+              "palePieces": 1,
+              "maxAxisGap": 0.62,
+              "bbox": [
+                0,
+                1,
+                12,
+                11
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 7,
+                "transparentBetween": true
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                24
+              ],
+              "pixels": 24,
+              "axisLength": 10.8,
+              "palePieces": 2,
+              "maxAxisGap": 0.8,
+              "bbox": [
+                0,
+                1,
+                10,
+                9
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 6,
+                "transparentBetween": true
+              }
+            }
+          },
+          "F3": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                31
+              ],
+              "pixels": 31,
+              "axisLength": 14.2,
+              "palePieces": 4,
+              "maxAxisGap": 1.09,
+              "bbox": [
+                9,
+                26,
+                17,
+                41
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 8,
+                "transparentBetween": false
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                29
+              ],
+              "pixels": 29,
+              "axisLength": 13.4,
+              "palePieces": 2,
+              "maxAxisGap": 0.93,
+              "bbox": [
+                0,
+                0,
+                13,
+                7
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 6,
+                "transparentBetween": false
+              }
+            }
+          }
+        },
+        "smearPixelsPerFrame": {
+          "logical": [
+            0,
+            1,
+            7,
+            345,
+            0,
+            0
+          ],
+          "assembled": [
+            8,
+            12,
+            11,
+            234,
+            4,
+            11
+          ]
+        },
+        "smearFrame": 4,
+        "smear": {
+          "logical": {
+            "pixels": 345,
+            "pieces": 2,
+            "gaps": 1,
+            "pieceSizes": [
+              344,
+              1
+            ],
+            "enclosedHoles": 0,
+            "thicknessMedian": 7.0,
+            "thicknessP90": 10.0,
+            "thicknessMax": 11,
+            "bbox": [
+              17,
+              0,
+              62,
+              41
+            ],
+            "nearestPromptColours": {
+              "#a3abbb": 0.49,
+              "#dde3ec": 0.4,
+              "#6b7385": 0.11
+            }
+          },
+          "assembled": {
+            "pixels": 234,
+            "pieces": 1,
+            "gaps": 0,
+            "pieceSizes": [
+              234
+            ],
+            "enclosedHoles": 0,
+            "thicknessMedian": 5.5,
+            "thicknessP90": 8.0,
+            "thicknessMax": 9,
+            "bbox": [
+              38,
+              20,
+              63,
+              54
+            ],
+            "nearestPromptColours": {
+              "#a3abbb": 0.44,
+              "#dde3ec": 0.436,
+              "#6b7385": 0.124
+            }
+          }
+        },
+        "helmetWidth": {
+          "idleKeyFrame": 17,
+          "logicalPerFrame": [
+            17,
+            17,
+            10,
+            16,
+            16,
+            17
+          ],
+          "logicalRatioMedian": 0.971,
+          "assembledPerFrame": [
+            14,
+            14,
+            8,
+            14,
+            12,
+            14
+          ],
+          "assembledRatioMedian": 0.824
+        },
+        "standHeightF1": {
+          "assembled": 42,
+          "idleKeyFrame": 52,
+          "ratio": 0.808
+        }
+      }
+    },
+    "attack-p6-v2": {
+      "source": "attack-p6-v2.png",
+      "sourceSha256": "1d3125c49138ab15e433b53024a673672321c4df7c5da85c29cb19ba4fe1bfd6",
+      "sourceSize": [
+        1536,
+        1024
+      ],
+      "grid": {
+        "blockSize": [
+          8.197,
+          7.58
+        ],
+        "offset": [
+          3.5,
+          1.25
+        ],
+        "fitScore": 0.7486,
+        "fitScoreExact": 0.0835,
+        "halfShiftFit": 0.6889,
+        "gridContrast": 0.0597,
+        "periodCandidates": {
+          "x": [
+            8.197,
+            7.786,
+            7.084
+          ],
+          "y": [
+            7.58,
+            7.254,
+            8.276
+          ]
+        },
+        "logicalSheetSize": [
+          188,
+          136
+        ]
+      },
+      "split": {
+        "layout": [
+          3,
+          2
+        ],
+        "splitColumns": [
+          69,
+          130
+        ],
+        "splitColumnsOpaque": [
+          0,
+          0
+        ],
+        "splitRows": [
+          74
+        ],
+        "splitRowsOpaque": [
+          0
+        ],
+        "cellsFilled": 6
+      },
+      "framesFound": 6,
+      "componentsPerFrame": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "componentSizesPerFrame": [
+        [
+          1156
+        ],
+        [
+          1115
+        ],
+        [
+          1131
+        ],
+        [
+          1574
+        ],
+        [
+          1113
+        ],
+        [
+          1173
+        ]
+      ],
+      "logicalHeight": [
+        52,
+        51,
+        61,
+        51,
+        46,
+        52
+      ],
+      "logicalWidth": [
+        52,
+        47,
+        45,
+        62,
+        55,
+        52
+      ],
+      "logicalUnionSize": [
+        67,
+        61
+      ],
+      "tallerThan58": true,
+      "widerThan62": true,
+      "reduction": {
+        "factor": 0.9254,
+        "method": "nearest, bottom-anchored, one grid for all frames",
+        "finalUnionSize": [
+          62,
+          56
+        ]
+      },
+      "feetAlignDx": [
+        0,
+        -10,
+        -8,
+        -8,
+        2,
+        -1
+      ],
+      "feetInCellPerFrame": [
+        [
+          27.5,
+          70.0
+        ],
+        [
+          36.3,
+          70.0
+        ],
+        [
+          34.7,
+          70.0
+        ],
+        [
+          25.5,
+          60.0
+        ],
+        [
+          27.3,
+          61.0
+        ],
+        [
+          26.2,
+          63.0
+        ]
+      ],
+      "feetInCellDrift": [
+        10.8,
+        10.0
+      ],
+      "pivotX": 25.5,
+      "groundY": 60,
+      "colorsBeforeSnap": 3246,
+      "paletteAdherence": {
+        "prompted": true,
+        "rawImageOpaquePixels": {
+          "exactShare": 0.0004,
+          "meanNearestDistance": 17.41,
+          "within16Share": 0.5459
+        },
+        "logicalBeforeSnap": {
+          "exactShare": 0.0015,
+          "meanNearestDistance": 16.56,
+          "within16Share": 0.5909
+        },
+        "finalFrames": {
+          "exactShare": 0.0485,
+          "meanNearestDistance": 16.92,
+          "within16Share": 0.6142
+        }
+      },
+      "frames": [
+        {
+          "bounds": [
+            10,
+            13,
+            58,
+            61
+          ],
+          "height": 48,
+          "width": 48,
+          "opaquePixels": 980,
+          "colors": 91,
+          "isolatedPixels": 401,
+          "outlineCoverage": 0.9171,
+          "sword": {
+            "tip": [
+              57.5,
+              53.5
+            ],
+            "guard": [
+              41.6,
+              45.7
+            ],
+            "guardPixels": 9,
+            "bladeLength": 17.69,
+            "pommelToPoint": 17.69,
+            "angleDeg": 26.1
+          }
+        },
+        {
+          "bounds": [
+            1,
+            14,
+            44,
+            61
+          ],
+          "height": 47,
+          "width": 43,
+          "opaquePixels": 965,
+          "colors": 85,
+          "isolatedPixels": 372,
+          "outlineCoverage": 0.9512,
+          "sword": {
+            "tip": [
+              43.5,
+              58.5
+            ],
+            "guard": [
+              28.8,
+              49.0
+            ],
+            "guardPixels": 41,
+            "bladeLength": 17.49,
+            "pommelToPoint": 19.49,
+            "angleDeg": 32.8
+          }
+        },
+        {
+          "bounds": [
+            3,
+            5,
+            44,
+            61
+          ],
+          "height": 56,
+          "width": 41,
+          "opaquePixels": 964,
+          "colors": 79,
+          "isolatedPixels": 341,
+          "outlineCoverage": 0.9435,
+          "sword": {
+            "tip": [
+              43.5,
+              59.5
+            ],
+            "guard": [
+              36.1,
+              48.3
+            ],
+            "guardPixels": 18,
+            "bladeLength": 13.44,
+            "pommelToPoint": 15.44,
+            "angleDeg": 56.6
+          }
+        },
+        {
+          "bounds": [
+            3,
+            14,
+            60,
+            61
+          ],
+          "height": 47,
+          "width": 57,
+          "opaquePixels": 1341,
+          "colors": 91,
+          "isolatedPixels": 380,
+          "outlineCoverage": 0.5816,
+          "sword": {
+            "tip": [
+              59.5,
+              47.0
+            ],
+            "guard": [
+              39.5,
+              45.0
+            ],
+            "guardPixels": 6,
+            "bladeLength": 20.1,
+            "pommelToPoint": 29.1,
+            "angleDeg": 5.7
+          }
+        },
+        {
+          "bounds": [
+            12,
+            18,
+            63,
+            61
+          ],
+          "height": 43,
+          "width": 51,
+          "opaquePixels": 960,
+          "colors": 81,
+          "isolatedPixels": 332,
+          "outlineCoverage": 0.9429,
+          "sword": {
+            "tip": [
+              62.5,
+              54.5
+            ],
+            "guard": [
+              45.5,
+              43.5
+            ],
+            "guardPixels": 1,
+            "bladeLength": 20.25,
+            "pommelToPoint": 20.25,
+            "angleDeg": 32.9
+          }
+        },
+        {
+          "bounds": [
+            9,
+            13,
+            57,
+            61
+          ],
+          "height": 48,
+          "width": 48,
+          "opaquePixels": 998,
+          "colors": 93,
+          "isolatedPixels": 383,
+          "outlineCoverage": 0.9684,
+          "sword": {
+            "tip": [
+              56.5,
+              51.5
+            ],
+            "guard": [
+              41.2,
+              44.7
+            ],
+            "guardPixels": 6,
+            "bladeLength": 16.79,
+            "pommelToPoint": 25.79,
+            "angleDeg": 24.0
+          }
+        }
+      ],
+      "distinctOpaqueColors": 129,
+      "colorsFor95Percent": 54,
+      "isolatedPixelsPerFrame": [
+        401,
+        372,
+        341,
+        380,
+        332,
+        383
+      ],
+      "outlineCoveragePerFrame": [
+        0.9171,
+        0.9512,
+        0.9435,
+        0.5816,
+        0.9429,
+        0.9684
+      ],
+      "feet": {
+        "maxEdgeShiftPx": 9,
+        "bandExtents": [
+          [
+            12,
+            39
+          ],
+          [
+            12,
+            43
+          ],
+          [
+            12,
+            43
+          ],
+          [
+            3,
+            39
+          ],
+          [
+            12,
+            45
+          ],
+          [
+            12,
+            39
+          ]
+        ],
+        "bottomRows": [
+          60,
+          60,
+          60,
+          60,
+          60,
+          60
+        ],
+        "bandMismatchPx": [
+          0,
+          35,
+          34,
+          63,
+          50,
+          16
+        ]
+      },
+      "bladeLengthPerFrame": [
+        17.69,
+        17.49,
+        13.44,
+        20.1,
+        20.25,
+        16.79
+      ],
+      "bladeLengthSpread": 6.81,
+      "pommelToPointPerFrame": [
+        17.69,
+        19.49,
+        15.44,
+        29.1,
+        20.25,
+        25.79
+      ],
+      "pommelToPointSpread": 13.66,
+      "uniqueFrames": 6,
+      "at32Colors": {
+        "colors": 32,
+        "isolatedPixelsPerFrame": [
+          242,
+          240,
+          237,
+          248,
+          216,
+          263
+        ],
+        "outlineCoveragePerFrame": [
+          0.9171,
+          0.9512,
+          0.9435,
+          0.5816,
+          0.9429,
+          0.9684
+        ]
+      },
+      "workbench": {
+        "size": true,
+        "frameCount": true,
+        "transparency": true,
+        "palette": true,
+        "borderRingClear": true,
+        "ownPaletteColors": 129,
+        "fitsPipelineMax32": false,
+        "pass": true
+      },
+      "bladeLengthLogicalPerFrame": [
+        19.12,
+        18.9,
+        14.52,
+        21.72,
+        21.88,
+        18.14
+      ],
+      "output": "out/attack-p6-v2/frames.png",
+      "outputSha256": "3445b28653eb16f3c6694030dd970adb2088f8c00920e2e03a66ace4d571f3bd",
+      "identity": {
+        "perFrame": [
+          {
+            "cropHeight": 52,
+            "helmet": {
+              "bbox": [
+                8,
+                2,
+                25,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 50
+            },
+            "colorHistDistance": 0.0802
+          },
+          {
+            "cropHeight": 51,
+            "helmet": {
+              "bbox": [
+                13,
+                3,
+                29,
+                14
+              ],
+              "width": 16,
+              "bodyHeight": 48
+            },
+            "colorHistDistance": 0.1056
+          },
+          {
+            "cropHeight": 61,
+            "helmet": {
+              "bbox": [
+                19,
+                13,
+                31,
+                24
+              ],
+              "width": 12,
+              "bodyHeight": 48
+            },
+            "colorHistDistance": 0.1092
+          },
+          {
+            "cropHeight": 51,
+            "helmet": {
+              "bbox": [
+                17,
+                9,
+                34,
+                20
+              ],
+              "width": 17,
+              "bodyHeight": 42
+            },
+            "colorHistDistance": 0.2845
+          },
+          {
+            "cropHeight": 46,
+            "helmet": {
+              "bbox": [
+                17,
+                2,
+                34,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 44
+            },
+            "colorHistDistance": 0.1377
+          },
+          {
+            "cropHeight": 52,
+            "helmet": {
+              "bbox": [
+                9,
+                2,
+                26,
+                13
+              ],
+              "width": 17,
+              "bodyHeight": 50
+            },
+            "colorHistDistance": 0.0808
+          }
+        ],
+        "helmetFoundFrames": 6,
+        "bodyHeightMedian": 48.0,
+        "heightRatio": 0.96,
+        "cropHeightRatio": 0.99,
+        "helmetWidthMedian": 17.0,
+        "helmetWidthRatio": 1.0,
+        "proportionRatio": 1.0,
+        "colorHistDistanceMean": 0.133,
+        "colorHistDistanceMax": 0.2845,
+        "bucklerOnBackArm": null
+      },
+      "pipelineGridEqualsMeasured": true,
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "backToe",
+        "anchorInCrop": [
+          10,
+          20,
+          18,
+          8,
+          8,
+          12
+        ],
+        "unionSize": [
+          74,
+          61
+        ],
+        "scaleFactor": 0.8378,
+        "finalUnionSize": [
+          62,
+          51
+        ],
+        "unionOrigin": [
+          1,
+          10
+        ],
+        "pipelineCropsEqualMeasured": true,
+        "gridUsed": "pipeline.detect_grid",
+        "output": "out-r3/attack-p6-v2.png",
+        "outputSha256": "70d6f5d4b092249fb44e585fb0c50de566c0b2cecfeecc8d62be6ede045402d4",
+        "matchesShippedStrip": null
+      },
+      "round3": {
+        "backToeUnion": {
+          "unionSize": [
+            74,
+            61
+          ],
+          "toeColumnInUnion": 20,
+          "behindToePerFrame": [
+            10,
+            20,
+            18,
+            8,
+            8,
+            12
+          ],
+          "aheadOfToePerFrame": [
+            41,
+            26,
+            26,
+            53,
+            46,
+            39
+          ],
+          "farthestBehindFrame": 2,
+          "farthestAheadFrame": 4,
+          "fits62x60": false,
+          "reductionToFit62x60": 0.8378,
+          "fits60x60Prompt": false,
+          "reductionToFit60x60": 0.8108
+        },
+        "bladeWindup": {
+          "F2": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                25
+              ],
+              "pixels": 25,
+              "axisLength": 12.0,
+              "palePieces": 1,
+              "maxAxisGap": 0.72,
+              "bbox": [
+                1,
+                1,
+                10,
+                11
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 4,
+                "transparentBetween": false
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                17
+              ],
+              "pixels": 17,
+              "axisLength": 9.2,
+              "palePieces": 1,
+              "maxAxisGap": 1.41,
+              "bbox": [
+                1,
+                1,
+                8,
+                9
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 5,
+                "transparentBetween": true
+              }
+            }
+          },
+          "F3": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                37
+              ],
+              "pixels": 37,
+              "axisLength": 14.8,
+              "palePieces": 1,
+              "maxAxisGap": 0.63,
+              "bbox": [
+                1,
+                1,
+                14,
+                12
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 7,
+                "transparentBetween": false
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                24
+              ],
+              "pixels": 24,
+              "axisLength": 12.0,
+              "palePieces": 1,
+              "maxAxisGap": 0.75,
+              "bbox": [
+                1,
+                1,
+                11,
+                10
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 6,
+                "transparentBetween": false
+              }
+            }
+          }
+        },
+        "smearPixelsPerFrame": {
+          "logical": [
+            0,
+            0,
+            0,
+            459,
+            0,
+            0
+          ],
+          "assembled": [
+            5,
+            0,
+            5,
+            332,
+            5,
+            8
+          ]
+        },
+        "smearFrame": 4,
+        "smear": {
+          "logical": {
+            "pixels": 459,
+            "pieces": 1,
+            "gaps": 0,
+            "pieceSizes": [
+              459
+            ],
+            "enclosedHoles": 1,
+            "thicknessMedian": 5.0,
+            "thicknessP90": 7.0,
+            "thicknessMax": 8,
+            "bbox": [
+              8,
+              0,
+              62,
+              41
+            ],
+            "nearestPromptColours": {
+              "#dde3ec": 0.608,
+              "#a3abbb": 0.392
+            }
+          },
+          "assembled": {
+            "pixels": 332,
+            "pieces": 4,
+            "gaps": 3,
+            "pieceSizes": [
+              322,
+              5,
+              4,
+              1
+            ],
+            "enclosedHoles": 1,
+            "thicknessMedian": 5.0,
+            "thicknessP90": 6.0,
+            "thicknessMax": 7,
+            "bbox": [
+              18,
+              18,
+              63,
+              53
+            ],
+            "nearestPromptColours": {
+              "#dde3ec": 0.59,
+              "#a3abbb": 0.404,
+              "#6b7385": 0.006
+            }
+          }
+        },
+        "helmetWidth": {
+          "idleKeyFrame": 17,
+          "logicalPerFrame": [
+            17,
+            16,
+            12,
+            17,
+            17,
+            17
+          ],
+          "logicalRatioMedian": 1.0,
+          "assembledPerFrame": [
+            13,
+            12,
+            10,
+            14,
+            15,
+            14
+          ],
+          "assembledRatioMedian": 0.794
+        },
+        "standHeightF1": {
+          "assembled": 44,
+          "idleKeyFrame": 52,
+          "ratio": 0.846
+        }
+      }
+    }
+  }
+}

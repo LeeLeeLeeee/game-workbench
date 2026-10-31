@@ -1,0 +1,12 @@
+{
+  "asset": "idle-body",
+  "version": 1,
+  "tool": "codex built-in image_gen",
+  "prompt": "Create a production sprite-sheet asset of the exact knight in the reference image, facing right. It is one animation asset, multiple consecutive frames on a strictly regular grid. Keep the SAME rounded open-face steel helmet with nose guard and thin brass crest, auburn hair at the neck, head size, steel breastplate and shoulder plates, moss-green tabard, brown belt, gauntlets and boots, and the small round wooden buckler on the back arm, across every frame; consistent upper-left light. Deliberate crisp pixel clusters as a 64px-class game character with a thin dark contour; not vector clipart, not smooth painting. Keep medium steel and green planes readable on a dark background rather than large near-black interior masses. IMPORTANT: Draw the BODY ONLY in every frame: no sword, no weapon, no scabbard, no slash effect. The front (right) hand is a closed gauntlet fist with a clear grip position so a separate shared sword can be attached later. Full body visible in every cell, no overlap between cells, generous transparent spacing, no scene, no ground shadow, no text, numbers, labels or visible grid lines. Background genuinely transparent. Keep scale and perspective fixed; never zoom one pose to fill its cell. Feet stay on a consistent ground line within each cell, except an intentionally lifted foot.\nANIMATION: 4-frame side-view IDLE breathing loop, standing ready. EXACTLY 2 columns by 2 rows, reading order. Frame 1 neutral ready stance; 2 chest rises slightly, shoulders up 1px-class; 3 top of the breath, tabard hem settles; 4 returning down toward frame 1. Feet planted in the same place in all four frames; only torso, shoulders, arms and tabard move subtly. Front fist held forward at waist height ready to grip a sword.\n",
+  "references": [
+    "knight-ref-v1.png"
+  ],
+  "seconds": 64,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a1910c-1390-7773-afc8-b4f3c2beddc3/exec-8b47a33c-632b-4154-8076-74cd203277a3.png",
+  "raw": "idle-body-v1.png"
+}

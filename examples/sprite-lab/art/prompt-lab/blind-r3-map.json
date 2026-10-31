@@ -1,0 +1,12 @@
+{
+  "walk": {
+    "A": "walk-p6-v2",
+    "B": "walk-p5-v2",
+    "C": "walk-p6-v1"
+  },
+  "attack": {
+    "A": "attack-p5-v1",
+    "B": "attack-p6-v2",
+    "C": "attack-p6-v1"
+  }
+}

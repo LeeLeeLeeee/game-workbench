@@ -1,0 +1,596 @@
+{
+  "frameSize": [
+    64,
+    64
+  ],
+  "groundY": 60,
+  "alphaThreshold": 128,
+  "palette": {
+    "file": "palettes/sprite-lab.gpl",
+    "sha256": "4803f950e0446e9d4d9ef3da821efb74fee40343f00d095b1e86ac1a9c4b8222",
+    "choice": "design24",
+    "colors": 24,
+    "reason": "Picked after viewing review/palette-compare-4x.png (idle and attack, 4x, light and dark). (a) keeps the colours the brief names: a blue eye (with the eye rule, see eye_mask), auburn-red hair and a clearly green tunic. (b) is closer to the drawn colours in numbers (mean mapping distance 10.5 vs 16.7 with the p5 sheets) but turns the eye into a dark grey dot, pulls the hair toward brown and the tunic toward olive. Steel, leather and outline look about the same in both. Re-checked after round 3 switched walk/attack to the p6 sheets: the same holds (distances now 9.6 vs 17.3). 23 of the 24 listed colours are used (#8a5040, the dark skin shade, is never the nearest); the .gpl keeps all 24 because it is the design list.",
+    "sourceUniqueColors": 400,
+    "candidates": {
+      "design24": {
+        "colors": 24,
+        "usedColors": 23,
+        "meanMappingDistance": 17.33,
+        "maxMappingDistance": 79.43
+      },
+      "mediancut32": {
+        "colors": 32,
+        "usedColors": 31,
+        "meanMappingDistance": 9.59,
+        "maxMappingDistance": 52.21
+      }
+    },
+    "comparison": "art/review/palette-compare-4x.png"
+  },
+  "clips": {
+    "idle": {
+      "source": "art/prompt-lab/idle-p4-v1.png",
+      "sourceSha256": "8a011ccf4915e7671e55c8d28fefe22e098292d3985b9cae5717624514e8240d",
+      "sourceSize": [
+        1402,
+        1122
+      ],
+      "grid": {
+        "blockSize": [
+          8.07,
+          8.802
+        ],
+        "offset": [
+          6.75,
+          6.75
+        ],
+        "fitScore": 0.7598,
+        "gridContrast": 0.1605,
+        "logicalSheetSize": [
+          174,
+          128
+        ]
+      },
+      "sheetLayout": [
+        2,
+        2
+      ],
+      "anchor": "helmetBack",
+      "logicalFrameSizes": [
+        [
+          55,
+          52
+        ]
+      ],
+      "anchorInCrop": [
+        10
+      ],
+      "unionSize": [
+        55,
+        52
+      ],
+      "scaleFactor": 1.0,
+      "reduction": null,
+      "unionOrigin": [
+        5,
+        9
+      ],
+      "framesUsedFromSheet": [
+        1
+      ],
+      "programmaticFrames": {
+        "note": "frames 2-4 are a programmatic edit of the key frame (frame 1 of the sheet); no new drawing",
+        "keyFrameTopCanvasY": 9,
+        "bands": [
+          {
+            "name": "head",
+            "canvasRows": [
+              9,
+              29
+            ]
+          },
+          {
+            "name": "shoulders",
+            "canvasRows": [
+              29,
+              36
+            ]
+          },
+          {
+            "name": "waist",
+            "canvasRows": [
+              36,
+              38
+            ]
+          }
+        ],
+        "fixedFromCanvasRow": 38,
+        "offsetsPerFrame": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0
+          ]
+        ],
+        "droppedCanvasRowPerFrame": [
+          [],
+          [
+            37
+          ],
+          [
+            35
+          ],
+          [
+            28
+          ]
+        ]
+      },
+      "matchesMeasureOutput": [
+        true
+      ],
+      "output": "assets/characters/knight/idle.png",
+      "outputSha256": "01b33b40c86bb7e39e42776e3ecf1e7da9ebc416829bab513df2b549b3112a4b",
+      "frames": [
+        {
+          "frame": 1,
+          "bounds": [
+            5,
+            9,
+            60,
+            61
+          ],
+          "height": 52,
+          "lowestRow": 60,
+          "anchorX": 15
+        },
+        {
+          "frame": 2,
+          "bounds": [
+            5,
+            10,
+            60,
+            61
+          ],
+          "height": 51,
+          "lowestRow": 60,
+          "anchorX": 15
+        },
+        {
+          "frame": 3,
+          "bounds": [
+            5,
+            10,
+            60,
+            61
+          ],
+          "height": 51,
+          "lowestRow": 60,
+          "anchorX": 15
+        },
+        {
+          "frame": 4,
+          "bounds": [
+            5,
+            10,
+            60,
+            61
+          ],
+          "height": 51,
+          "lowestRow": 60,
+          "anchorX": 15
+        }
+      ],
+      "uniqueFrames": 4,
+      "eyePixelsPerFrame": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "fps": 4
+    },
+    "walk": {
+      "source": "art/prompt-lab/walk-p6-v1.png",
+      "sourceSha256": "29f350f756ca146e35a45a5b5d6316c6e7ba1c33f8ab98433ca963f7b879151e",
+      "sourceSize": [
+        1774,
+        887
+      ],
+      "grid": {
+        "blockSize": [
+          7.328,
+          7.074
+        ],
+        "offset": [
+          7.25,
+          2.25
+        ],
+        "fitScore": 0.7192,
+        "gridContrast": 0.0561,
+        "logicalSheetSize": [
+          243,
+          127
+        ]
+      },
+      "sheetLayout": [
+        4,
+        2
+      ],
+      "anchor": "helmetBack",
+      "logicalFrameSizes": [
+        [
+          53,
+          54
+        ],
+        [
+          53,
+          55
+        ],
+        [
+          55,
+          58
+        ],
+        [
+          52,
+          56
+        ],
+        [
+          53,
+          54
+        ],
+        [
+          53,
+          55
+        ],
+        [
+          53,
+          59
+        ],
+        [
+          52,
+          56
+        ]
+      ],
+      "anchorInCrop": [
+        10,
+        10,
+        11,
+        11,
+        10,
+        10,
+        10,
+        11
+      ],
+      "unionSize": [
+        55,
+        59
+      ],
+      "scaleFactor": 1.0,
+      "reduction": null,
+      "unionOrigin": [
+        4,
+        2
+      ],
+      "matchesMeasureOutput": null,
+      "output": "assets/characters/knight/walk.png",
+      "outputSha256": "cde971bd6260418e8956dd99fbcbe4b344299bad4f3612ef3cbd43e183ca2c73",
+      "frames": [
+        {
+          "frame": 1,
+          "bounds": [
+            5,
+            7,
+            58,
+            61
+          ],
+          "height": 54,
+          "lowestRow": 60,
+          "anchorX": 15
+        },
+        {
+          "frame": 2,
+          "bounds": [
+            5,
+            6,
+            58,
+            61
+          ],
+          "height": 55,
+          "lowestRow": 60,
+          "anchorX": 15
+        },
+        {
+          "frame": 3,
+          "bounds": [
+            4,
+            3,
+            59,
+            61
+          ],
+          "height": 58,
+          "lowestRow": 60,
+          "anchorX": 15
+        },
+        {
+          "frame": 4,
+          "bounds": [
+            4,
+            5,
+            56,
+            61
+          ],
+          "height": 56,
+          "lowestRow": 60,
+          "anchorX": 15
+        },
+        {
+          "frame": 5,
+          "bounds": [
+            5,
+            7,
+            58,
+            61
+          ],
+          "height": 54,
+          "lowestRow": 60,
+          "anchorX": 15
+        },
+        {
+          "frame": 6,
+          "bounds": [
+            5,
+            6,
+            58,
+            61
+          ],
+          "height": 55,
+          "lowestRow": 60,
+          "anchorX": 15
+        },
+        {
+          "frame": 7,
+          "bounds": [
+            5,
+            2,
+            58,
+            61
+          ],
+          "height": 59,
+          "lowestRow": 60,
+          "anchorX": 15
+        },
+        {
+          "frame": 8,
+          "bounds": [
+            4,
+            5,
+            56,
+            61
+          ],
+          "height": 56,
+          "lowestRow": 60,
+          "anchorX": 15
+        }
+      ],
+      "uniqueFrames": 8,
+      "eyePixelsPerFrame": [
+        3,
+        2,
+        5,
+        5,
+        5,
+        3,
+        3,
+        4
+      ],
+      "fps": 11
+    },
+    "attack": {
+      "source": "art/prompt-lab/attack-p6-v2.png",
+      "sourceSha256": "1d3125c49138ab15e433b53024a673672321c4df7c5da85c29cb19ba4fe1bfd6",
+      "sourceSize": [
+        1536,
+        1024
+      ],
+      "grid": {
+        "blockSize": [
+          8.197,
+          7.58
+        ],
+        "offset": [
+          3.5,
+          1.25
+        ],
+        "fitScore": 0.7486,
+        "gridContrast": 0.0597,
+        "logicalSheetSize": [
+          188,
+          136
+        ]
+      },
+      "sheetLayout": [
+        3,
+        2
+      ],
+      "anchor": "backToe",
+      "logicalFrameSizes": [
+        [
+          52,
+          52
+        ],
+        [
+          47,
+          51
+        ],
+        [
+          45,
+          61
+        ],
+        [
+          62,
+          51
+        ],
+        [
+          55,
+          46
+        ],
+        [
+          52,
+          52
+        ]
+      ],
+      "anchorInCrop": [
+        10,
+        20,
+        18,
+        8,
+        8,
+        12
+      ],
+      "unionSize": [
+        74,
+        61
+      ],
+      "scaleFactor": 0.8378,
+      "reduction": {
+        "factor": 0.8378,
+        "finalUnionSize": [
+          62,
+          51
+        ],
+        "method": "nearest, bottom-anchored, one sampling grid for the whole clip",
+        "why": "union 74x61 does not fit 62x60"
+      },
+      "unionOrigin": [
+        1,
+        10
+      ],
+      "helmetBackXVsIdle": 2,
+      "matchesMeasureOutput": null,
+      "output": "assets/characters/knight/attack.png",
+      "outputSha256": "70d6f5d4b092249fb44e585fb0c50de566c0b2cecfeecc8d62be6ede045402d4",
+      "frames": [
+        {
+          "frame": 1,
+          "bounds": [
+            9,
+            17,
+            53,
+            61
+          ],
+          "height": 44,
+          "lowestRow": 60,
+          "anchorX": 18
+        },
+        {
+          "frame": 2,
+          "bounds": [
+            1,
+            18,
+            40,
+            61
+          ],
+          "height": 43,
+          "lowestRow": 60,
+          "anchorX": 18
+        },
+        {
+          "frame": 3,
+          "bounds": [
+            3,
+            10,
+            40,
+            61
+          ],
+          "height": 51,
+          "lowestRow": 60,
+          "anchorX": 18
+        },
+        {
+          "frame": 4,
+          "bounds": [
+            11,
+            18,
+            63,
+            61
+          ],
+          "height": 43,
+          "lowestRow": 60,
+          "anchorX": 18
+        },
+        {
+          "frame": 5,
+          "bounds": [
+            11,
+            22,
+            57,
+            61
+          ],
+          "height": 39,
+          "lowestRow": 60,
+          "anchorX": 18
+        },
+        {
+          "frame": 6,
+          "bounds": [
+            8,
+            17,
+            51,
+            61
+          ],
+          "height": 44,
+          "lowestRow": 60,
+          "anchorX": 18
+        }
+      ],
+      "uniqueFrames": 6,
+      "eyePixelsPerFrame": [
+        2,
+        1,
+        3,
+        4,
+        4,
+        4
+      ],
+      "fps": 14
+    }
+  },
+  "review": [
+    "attack-1x-dark.png",
+    "attack-1x-light.png",
+    "attack-4x-dark.png",
+    "attack-4x-light.png",
+    "attack-4x.gif",
+    "attack-onion-4x.png",
+    "contact-4x.png",
+    "idle-1x-dark.png",
+    "idle-1x-light.png",
+    "idle-4x-dark.png",
+    "idle-4x-light.png",
+    "idle-4x.gif",
+    "idle-onion-4x.png",
+    "palette-compare-4x.png",
+    "walk-1x-dark.png",
+    "walk-1x-light.png",
+    "walk-4x-dark.png",
+    "walk-4x-light.png",
+    "walk-4x.gif",
+    "walk-onion-4x.png"
+  ]
+}

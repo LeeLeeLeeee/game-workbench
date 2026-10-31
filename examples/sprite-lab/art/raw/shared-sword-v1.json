@@ -1,0 +1,12 @@
+{
+  "asset": "shared-sword",
+  "version": 1,
+  "tool": "codex built-in image_gen",
+  "prompt": "Create one game-production pixel-art asset: a single short straight steel arming sword for the knight in the reference image, drawn as a 64px-class sprite with crisp deliberate nearest-neighbor pixel clusters. Lay the sword perfectly horizontal, hilt on the left and point on the right, blade edge-on in side view: dark leather-wrapped grip, small round brass pommel, straight brass crossguard, pale steel blade with a thin highlight line along its upper edge and a darker lower edge, a clean tapered point. Thin dark outer contour, consistent upper-left light. The whole sword about as long as the knight's legs (roughly 40 percent of his height in the reference), centered with generous transparent margin. Only the sword: no hand, no character, no scabbard, no slash effect, no background, no ground shadow, no text or labels. Truly transparent background.\n",
+  "references": [
+    "knight-ref-v1.png"
+  ],
+  "seconds": 48,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a1910c-1390-76f3-933a-8f3a69981e95/exec-24045653-ba92-458b-99a0-4b3e04ed6e39.png",
+  "raw": "shared-sword-v1.png"
+}

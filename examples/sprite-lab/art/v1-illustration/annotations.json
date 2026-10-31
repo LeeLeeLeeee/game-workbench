@@ -1,0 +1,78 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "groundY": 60,
+  "pivotX": 29,
+  "coordinateConvention": "All body coordinates are absolute pixels in the raw sheet named by the clip's source (not cell-local). cell = [x0, y0, x1, y1) taken from the alpha>=128 connected component of each pose plus a few px of transparent margin. exclude = raw-sheet rectangles whose alpha is cleared before sampling because a neighbouring pose's pixels fall inside this cell's rectangle. sourcePivot = [pelvis x, lowest row of the planted foot/feet]; it lands on [pivotX, groundY]. grip = centre of the front (sword) fist, where the hilt passes through. Weapon grip/guard/tip are absolute pixels in the raw sword image.",
+  "pelvisRule": "Pelvis x is the belt-buckle centre (the one pelvis-level mark visible in every pose). Idle is the exception: its feet must stay planted, so idle frames 2-4 use frame 1's buckle x plus that frame's measured shift of both boots in the sheet (+585, +8, +584 px).",
+  "angleConvention": "weaponAngle is in degrees, clockwise on screen (y grows downward): 0 = blade points forward (right), +90 = straight down, -90 = straight up, -135 = up and back.",
+  "alphaThreshold": 128,
+  "palette": {
+    "name": "sprite-lab",
+    "maxColors": 32,
+    "method": "median cut over the opaque RGB pixels of every frame of every clip (after alpha binarization), then nearest colour (squared RGB distance) mapping"
+  },
+  "helmet": {
+    "targetWidth": 12.5,
+    "measurement": "Helmet width = widest horizontal run through the helmet, from the back-brim tip to the front visor edge, on the alpha>=128 mask; measured on every frame (art/annotations.json is the record). Attack frame 5 is excluded from its median because the raised arm touches the helmet run."
+  },
+  "clips": {
+    "idle": {
+      "source": "raw/idle-body-v1.png",
+      "fps": 6,
+      "loop": true,
+      "helmetWidthPerFrame": [173, 172, 172, 171],
+      "helmetWidth": 172,
+      "scale": 0.0727,
+      "frames": [
+        {"cell": [130, 20, 560, 630], "exclude": [[355, 620, 400, 630]], "sourcePivot": [365, 629], "grip": [526, 362], "weaponAngle": 22.5, "weaponInFront": false},
+        {"cell": [712, 22, 1140, 634], "sourcePivot": [950, 630], "grip": [1105, 354], "weaponAngle": 22.5, "weaponInFront": false},
+        {"cell": [135, 627, 565, 1232], "exclude": [[135, 627, 250, 630], [400, 627, 565, 630]], "sourcePivot": [373, 1224], "grip": [528, 945], "weaponAngle": 22.5, "weaponInFront": false},
+        {"cell": [712, 634, 1140, 1232], "sourcePivot": [949, 1224], "grip": [1112, 964], "weaponAngle": 22.5, "weaponInFront": false}
+      ]
+    },
+    "walk": {
+      "source": "raw/walk-body-v1.png",
+      "fps": 11,
+      "loop": true,
+      "helmetWidthPerFrame": [121, 120, 121, 121, 119, 124, 122, 121],
+      "helmetWidth": 121,
+      "scale": 0.1033,
+      "frames": [
+        {"cell": [70, 12, 375, 432], "sourcePivot": [245, 427], "grip": [345, 247], "weaponAngle": 22.5, "weaponInFront": false},
+        {"cell": [488, 28, 748, 432], "sourcePivot": [643, 427], "grip": [723, 254], "weaponAngle": 22.5, "weaponInFront": false},
+        {"cell": [887, 12, 1172, 432], "sourcePivot": [1046, 426], "grip": [1148, 242], "weaponAngle": 22.5, "weaponInFront": false},
+        {"cell": [66, 435, 357, 850], "sourcePivot": [233, 843], "grip": [333, 632], "weaponAngle": 22.5, "weaponInFront": false},
+        {"cell": [478, 435, 770, 850], "sourcePivot": [641, 845], "grip": [744, 659], "weaponAngle": 22.5, "weaponInFront": false},
+        {"cell": [888, 435, 1166, 850], "sourcePivot": [1051, 845], "grip": [1142, 663], "weaponAngle": 22.5, "weaponInFront": false},
+        {"cell": [68, 851, 335, 1256], "sourcePivot": [227, 1248], "grip": [311, 1055], "weaponAngle": 22.5, "weaponInFront": false},
+        {"cell": [472, 851, 764, 1256], "sourcePivot": [635, 1249], "grip": [733, 1066], "weaponAngle": 22.5, "weaponInFront": false}
+      ]
+    },
+    "attack": {
+      "source": "raw/attack-body-v1.png",
+      "fps": 14,
+      "loop": false,
+      "helmetWidthPerFrame": [143, 139, 144, 146, null, 142],
+      "helmetWidth": 143,
+      "scale": 0.0874,
+      "frames": [
+        {"cell": [100, 20, 456, 512], "sourcePivot": [291, 502], "grip": [200, 142], "weaponAngle": -112.5, "weaponInFront": false},
+        {"cell": [582, 36, 980, 512], "sourcePivot": [789, 502], "grip": [688, 82], "weaponAngle": -135, "weaponInFront": false},
+        {"cell": [1062, 48, 1514, 512], "sourcePivot": [1293, 502], "grip": [1486, 206], "weaponAngle": 0, "weaponInFront": false},
+        {"cell": [50, 520, 607, 996], "sourcePivot": [357, 985], "grip": [581, 711], "weaponAngle": 45, "weaponInFront": false},
+        {"cell": [608, 520, 994, 996], "sourcePivot": [827, 985], "grip": [793, 688], "weaponAngle": -90, "weaponInFront": true, "fistRadius": 26},
+        {"cell": [1128, 520, 1480, 998], "sourcePivot": [1331, 988], "grip": [1441, 789], "weaponAngle": 22.5, "weaponInFront": false}
+      ]
+    }
+  },
+  "weapon": {
+    "source": "raw/shared-sword-v1.png",
+    "grip": [418, 456],
+    "guard": [545, 456],
+    "tip": [1568, 459],
+    "pommelEnd": [205, 456],
+    "scale": 0.0128,
+    "scaleRule": "pommel-to-tip length (1363 source px) x scale = about 40% of the idle knight height (603 source px x 0.0727 = 43.8 px)"
+  }
+}

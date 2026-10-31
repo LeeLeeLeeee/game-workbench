@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "assets": {},
+  "fps": {
+    "knight/idle": 4,
+    "knight/walk": 11,
+    "knight/attack": 14
+  },
+  "gym": {}
+}
