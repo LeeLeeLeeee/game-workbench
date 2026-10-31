@@ -1,0 +1,136 @@
+{
+ "frames": [
+  {
+   "frame": 1,
+   "headWorld": [
+    0.5,
+    0.0,
+    33.0
+   ],
+   "headPx": [
+    30.4567,
+    29.0173
+   ]
+  },
+  {
+   "frame": 2,
+   "headWorld": [
+    0.5,
+    0.0,
+    34.0
+   ],
+   "headPx": [
+    30.4567,
+    28.0173
+   ]
+  },
+  {
+   "frame": 3,
+   "headWorld": [
+    0.5,
+    0.0,
+    35.0
+   ],
+   "headPx": [
+    30.4567,
+    27.0173
+   ]
+  },
+  {
+   "frame": 4,
+   "headWorld": [
+    0.5,
+    0.0,
+    34.0
+   ],
+   "headPx": [
+    30.4567,
+    28.0173
+   ]
+  },
+  {
+   "frame": 5,
+   "headWorld": [
+    0.5,
+    0.0,
+    33.0
+   ],
+   "headPx": [
+    30.4567,
+    29.0173
+   ]
+  },
+  {
+   "frame": 6,
+   "headWorld": [
+    0.5,
+    0.0,
+    34.0
+   ],
+   "headPx": [
+    30.4567,
+    28.0173
+   ]
+  },
+  {
+   "frame": 7,
+   "headWorld": [
+    0.5,
+    0.0,
+    35.0
+   ],
+   "headPx": [
+    30.4567,
+    27.0173
+   ]
+  },
+  {
+   "frame": 8,
+   "headWorld": [
+    0.5,
+    0.0,
+    34.0
+   ],
+   "headPx": [
+    30.4567,
+    28.0173
+   ]
+  }
+ ],
+ "camera": {
+  "type": "ORTHO",
+  "orthoScale": 80,
+  "resolution": [
+   80,
+   64
+  ],
+  "yawDeg": 20.0,
+  "target": [
+   10.0,
+   30.0
+  ],
+  "eps": [
+   0.0131,
+   0.0173
+  ],
+  "engine": "CYCLES",
+  "samples": 1,
+  "filter": "BOX 0.01 px",
+  "light": [
+   -0.55,
+   0.65,
+   0.52
+  ],
+  "toonThresholds": [
+   0.2,
+   0.88
+  ]
+ },
+ "timingsSec": {
+  "toon": 0.16,
+  "albedo": 0.07,
+  "normal": 0.14,
+  "aux": 0.09
+ },
+ "totalSec": 0.47
+}

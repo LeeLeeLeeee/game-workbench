@@ -70,6 +70,17 @@ out-r3/<name>.png (assembled strips), blind-r3/<clip>-<LETTER>.png, blind-r3-map
 metrics-r3.json. Round-1/2 outputs are not touched. One deviation from the pipeline: when the grid
 picks a half-period harmonic (attack-p6-v1), the guarded grid (`spectral_periods_guarded`) is used
 and the as-is result is kept as out-r3/<name>.pipeline-grid.png and in metrics-r3.json.
+
+Round 4 (face consistency; p7 = p6 + the face close-up reference ref-face-8x.png + a FACE paragraph):
+
+    python3 art/prompt-lab/measure.py --face-r4     (~1 min; reads round 1's key frame for `identity`)
+
+Face metrics against the shipped idle key frame (assets/characters/knight/idle.png frame 1) for every
+frame of the shipped strips, the p6/p7 sheets assembled with ../pipeline.py's functions (`assemble_r4`,
+no walk row cuts and no patches: those are tuned to the shipped p6 frames) and "face-stamped" copies of
+the shipped walk/attack strips (`stamp_face`). The helmet is aligned to the key frame (`align_helmet`),
+then the face box below it is compared (`face_metrics`). Writes only face-r4/: <name>.png (assembled
+strips), walk-stamped.png, attack-stamped.png, face-crops-<clip>-8x.png and metrics-r4.json.
 """
 import hashlib
 import json
@@ -1274,8 +1285,388 @@ def main_round3():
         print(line, 'shipped=' + str(a['matchesShippedStrip']))
 
 
+# ------------------------------------------------------------------ round 4 ---
+# Face consistency. p7 = p6 + ref-face-8x.png (the shipped idle key-frame face at 8x) + a FACE paragraph
+# (and "the reference image" -> "Image 1" in SUBJECT). Post-processing alternative: stamp the key-frame face.
+
+ROUND4 = {'walk-p6-v1': (4, 2), 'walk-p6-v2': (4, 2), 'walk-p7-v1': (4, 2), 'walk-p7-v2': (4, 2),
+          'attack-p6-v1': (3, 2), 'attack-p6-v2': (3, 2), 'attack-p7-v1': (3, 2), 'attack-p7-v2': (3, 2)}
+FACE_DIR = LAB / 'face-r4'
+# Boxes [x0, y0, x1, y1) in the canvas of the idle key frame (shipped idle.png frame 1).
+HELMET_BOX = (19, 9, 42, 21)   # helmet dome, crest and brim row: the alignment template
+FACE_BOX = (20, 21, 41, 30)    # under the brim: back hair, ear, brow, lid, eye, skin, nose, chin
+FRONT_BOX = (32, 21, 41, 30)   # the front part of FACE_BOX: brow, lid, eye, cheek, nose, chin
+CROP_BOX = (17, 15, 43, 32)    # what face-crops-*.png shows (helmet lower half + face)
+STAMP_MIN_OUTSIDE = 1          # an armour-coloured part with >= 1 px outside FACE_BOX is never overwritten
+
+
+def rgb_key(f):
+    return np.where(f[..., 3] == 255, f[..., :3].astype(np.int64) @ np.array([65536, 256, 1]), -1)
+
+
+def colour_classes(P):
+    D = [int(h, 16) for h in P.DESIGN_24]
+    return {'outline': D[0:1], 'steel': D[1:5], 'green': D[5:9], 'trim': D[9:10], 'leather': D[10:14],
+            'brass': D[14:17], 'skin': D[17:20], 'hair': D[20:23], 'eye': D[23:24]}
+
+
+def window(a, x0, y0, x1, y1, fill):
+    """a[y0:y1, x0:x1], filled with `fill` outside a."""
+    h, w = a.shape[:2]
+    out = np.full((y1 - y0, x1 - x0) + a.shape[2:], fill, a.dtype)
+    sy0, sy1, sx0, sx1 = max(y0, 0), min(y1, h), max(x0, 0), min(x1, w)
+    if sy0 < sy1 and sx0 < sx1:
+        out[sy0 - y0:sy1 - y0, sx0 - x0:sx1 - x0] = a[sy0:sy1, sx0:sx1]
+    return out
+
+
+def helmet_classes(k, C):
+    c = np.full(k.shape, 4, np.int8)   # 4 = any other opaque colour
+    c[k == -1] = 0
+    c[np.isin(k, C['outline'])] = 1
+    c[np.isin(k, C['steel'])] = 2
+    c[np.isin(k, C['brass'])] = 3
+    return c
+
+
+def helmet_origin(P, f):
+    try:
+        b, hb = P.bounds(f), P.helmet_bbox(P.tight(f))
+    except ValueError:
+        return None
+    return b[0] + hb[0], b[1] + hb[1]
+
+
+def align_helmet(P, key_f, f, C):
+    """Translation (dx, dy) moving the key frame's HELMET_BOX onto f: the largest share of pixels whose
+    class (transparent / outline / steel / brass / other) agrees, over the box pixels opaque in either
+    frame; searched over every position that keeps the box on f's canvas (helmet_bbox alone is fooled by
+    a steel smear or blade), ties -> closest to the helmet_bbox estimate."""
+    kc, fc = helmet_classes(rgb_key(key_f), C), helmet_classes(rgb_key(f), C)
+    x0, y0, x1, y1 = HELMET_BOX
+    kw = kc[y0:y1, x0:x1]
+    hk, hf = helmet_origin(P, key_f), helmet_origin(P, f)
+    ex, ey = (0, 0) if hf is None else (hf[0] - hk[0], hf[1] - hk[1])
+    best = None
+    for dy in range(-y0, f.shape[0] - y1 + 1):
+        for dx in range(-x0, f.shape[1] - x1 + 1):
+            fw = window(fc, x0 + dx, y0 + dy, x1 + dx, y1 + dy, 0)
+            m = (kw > 0) | (fw > 0)
+            cand = (round(float((kw == fw)[m].mean()), 6), -abs(dx - ex) - abs(dy - ey), dx, dy)
+            if best is None or cand[:2] > best[:2]:
+                best = cand
+    return {'dx': best[2], 'dy': best[3], 'helmetMatch': best[0], 'helmetBboxEstimate': [int(ex), int(ey)]}
+
+
+def face_metrics(key_f, f, al, C):
+    """FACE_BOX of the key frame vs the same box moved by the helmet alignment in f.
+    faceDiff = share of box pixels whose RGBA differs (transparent counts as a colour); frontDiff = the
+    same on FRONT_BOX; skinEyeHairDiff = share differing among box pixels that are skin/eye/hair in either.
+    eye = #2a5a7a pixels (whole frame, and inside the box in key-frame coordinates)."""
+    dx, dy = al['dx'], al['dy']
+    x0, y0, x1, y1 = FACE_BOX
+    kb = rgb_key(key_f)[y0:y1, x0:x1]
+    fk = rgb_key(f)
+    fb = window(fk, x0 + dx, y0 + dy, x1 + dx, y1 + dy, -1)
+    diff = kb != fb
+    front = diff[:, FRONT_BOX[0] - x0:]
+    fset = C['skin'] + C['hair'] + C['eye']
+    fm = np.isin(kb, fset) | np.isin(fb, fset)
+    ey, ex = np.nonzero(fb == C['eye'][0])
+    kyy, kxx = np.nonzero(kb == C['eye'][0])
+    eye_xy = sorted([int(x + x0), int(y + y0)] for y, x in zip(ey, ex))
+    shift = None if not len(ey) else [round(float(ex.mean() - kxx.mean()), 2), round(float(ey.mean() - kyy.mean()), 2)]
+    return {'align': al, 'faceDiff': round(float(diff.mean()), 4), 'frontDiff': round(float(front.mean()), 4),
+            'skinEyeHairDiff': round(float(diff[fm].mean()), 4) if fm.any() else None,
+            'eyePixelsFrame': int((fk == C['eye'][0]).sum()), 'eyePixelsInBox': int(len(ey)),
+            'eyeXYKeyCoords': eye_xy, 'eyeCentroidShiftVsKey': shift,
+            'eyeSameAsKey': bool(np.array_equal(kb == C['eye'][0], fb == C['eye'][0]))}
+
+
+def face_summary(per):
+    d, fr, e = [p['faceDiff'] for p in per], [p['frontDiff'] for p in per], [p['eyePixelsFrame'] for p in per]
+    return {'faceDiffMean': round(float(np.mean(d)), 4), 'faceDiffMax': max(d),
+            'frontDiffMean': round(float(np.mean(fr)), 4), 'frontDiffMax': max(fr),
+            'eyePixelsRange': [min(e), max(e)], 'framesWithoutEyeColour': [i + 1 for i, v in enumerate(e) if v == 0],
+            'framesEyeSameAsKey': sum(p['eyeSameAsKey'] for p in per),
+            'distinctEyeShapes': len({json.dumps(p['eyeXYKeyCoords']) for p in per}),
+            'helmetMatchMin': min(p['align']['helmetMatch'] for p in per)}
+
+
+def components4(mask):
+    """4-connected components; list of (ys, xs)."""
+    h, w = mask.shape
+    seen = np.zeros_like(mask, bool)
+    out = []
+    for y0, x0 in zip(*np.nonzero(mask)):
+        if seen[y0, x0]:
+            continue
+        q, ys, xs = deque([(y0, x0)]), [], []
+        seen[y0, x0] = True
+        while q:
+            y, x = q.popleft()
+            ys.append(y); xs.append(x)
+            for v, u in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                if 0 <= v < h and 0 <= u < w and mask[v, u] and not seen[v, u]:
+                    seen[v, u] = True
+                    q.append((v, u))
+        out.append((np.array(ys), np.array(xs)))
+    return out
+
+
+def face_flicker(fs, per):
+    """Frame-to-frame change of the face inside the clip itself (independent of the idle key frame): share of
+    FACE_BOX pixels (each frame's box placed by its own helmet alignment) that differ between consecutive
+    frames, looping last -> first."""
+    x0, y0, x1, y1 = FACE_BOX
+    boxes = [window(rgb_key(f), x0 + p['align']['dx'], y0 + p['align']['dy'], x1 + p['align']['dx'],
+                    y1 + p['align']['dy'], -1) for f, p in zip(fs, per)]
+    d = [round(float((boxes[i] != boxes[(i + 1) % len(boxes)]).mean()), 4) for i in range(len(boxes))]
+    return {'consecutiveDiff': d, 'consecutiveDiffMean': round(float(np.mean(d)), 4), 'consecutiveDiffMax': max(d)}
+
+
+def stamp_face(P, key_f, f, al, C):
+    """Paste the key frame's FACE_BOX onto f at the helmet-aligned position. Rule: a pixel of the moved box
+    is overwritten with the key pixel (including transparent) unless it is protected:
+      (a) an armour-coloured pixel (steel, brass, green, trim, leather) of a 4-connected armour-coloured
+          part that reaches outside the box: helmet rim / cheek guard, sword, arm, buckler, pauldron.
+          Armour-coloured parts lying wholly inside the box (the eye-white speck, brow, leather-brown hair
+          strands) are face details and are overwritten. 4-connected, because with 8-connectivity the
+          eye-white/brass speck beside the eye touches the helmet steel diagonally and joins it;
+      (b) an outline pixel 4-adjacent to a protected part of (a) other than the helmet (the part with
+          the most pixels in the moved HELMET_BOX): the outline of a sword, arm or pauldron stays;
+          outline shared only with the helmet or the face (brim edge, lid, chin) is the face's.
+    Returns the new frame and counts."""
+    dx, dy = al['dx'], al['dy']
+    k = rgb_key(f)
+    h, w = k.shape
+    x0, y0, x1, y1 = FACE_BOX
+    inbox = np.zeros((h, w), bool)
+    inbox[max(y0 + dy, 0):max(y1 + dy, 0), max(x0 + dx, 0):max(x1 + dx, 0)] = True
+    hbox = np.zeros((h, w), bool)
+    hx0, hy0, hx1, hy1 = HELMET_BOX
+    hbox[max(hy0 + dy, 0):max(hy1 + dy, 0), max(hx0 + dx, 0):max(hx1 + dx, 0)] = True
+    armour = np.isin(k, C['steel'] + C['brass'] + C['green'] + C['trim'] + C['leather'])
+    parts = [c for c in components4(armour) if (~inbox[c[0], c[1]]).sum() >= STAMP_MIN_OUTSIDE]
+    prot = np.zeros((h, w), bool)
+    for ys, xs in parts:
+        prot[ys, xs] = True
+    helm = max(range(len(parts)), key=lambda i: int(hbox[parts[i][0], parts[i][1]].sum())) if parts else None
+    other = prot.copy()
+    if helm is not None:
+        other[parts[helm][0], parts[helm][1]] = False
+    po = np.pad(other, 1)
+    adj = np.zeros((h, w), bool)
+    for ddy, ddx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        adj |= po[1 + ddy:1 + ddy + h, 1 + ddx:1 + ddx + w]
+    prot_out = np.isin(k, C['outline']) & adj
+    prot |= prot_out
+    write = inbox & ~prot
+    g = f.copy()
+    ys, xs = np.nonzero(write)
+    g[ys, xs] = key_f[ys - dy, xs - dx]
+    changed = int((g != f).any(-1).sum())
+    keep = inbox & prot
+    kept_diff = int(sum(not np.array_equal(f[y, x], key_f[y - dy, x - dx]) for y, x in zip(*np.nonzero(keep))))
+    return g, {'pixelsChanged': changed, 'protectedInBox': int(keep.sum()),
+               'protectedOutlineInBox': int((inbox & prot_out).sum()),
+               'protectedDifferingFromKey': kept_diff}
+
+
+def assemble_r4(P, clip, crops, helmet_col):
+    """pipeline.build() placement for one clip at scale 1.0 when it fits: anchor (walk helmet back, attack
+    back toe), union canvas, frame 1's helmet back edge on the shared helmet column, ground y GROUND_Y,
+    binarize, design24 palette with the eye rule. No walk row cuts and no patches (tuned to the p6 frames).
+    If the union is too big it is reduced like round 3; if the shared column pushes it out of the 1 px ring
+    it is moved the least needed (both recorded)."""
+    unions, anchors = P.clip_unions(crops, P.CLIPS[clip]['anchor'])
+    uh, uw = unions[0].shape[:2]
+    factor = min(1.0, P.MAX_W / uw, P.MAX_H / uh)
+    if factor < 1:
+        unions = [P.shrink(u, factor) for u in unions]
+    nh, nw = unions[0].shape[:2]
+    x0 = helmet_col - P.helmet_back(unions[0])
+    xc = min(max(x0, 1), P.W - 1 - nw)
+    placed = [P.binarize(f) for f in P.place(unions, xc)]
+    final = P.apply_palette({clip: placed}, 'design24', [P.hex_rgb(h) for h in P.DESIGN_24])[clip]
+    return placed, final, {'anchor': P.CLIPS[clip]['anchor'], 'unionSize': [int(uw), int(uh)],
+                           'scaleFactor': round(factor, 4), 'finalUnionSize': [int(nw), int(nh)],
+                           'unionOrigin': [int(xc), int(P.GROUND_Y + 1 - nh)], 'shiftedFromHelmetColumn': int(xc - x0)}
+
+
+def up1(f):
+    """Ground y 61 -> 60 for the round-3 walk metrics (row 0 is the empty ring)."""
+    assert not f[0, :, 3].any()
+    return np.concatenate([f[1:], np.zeros_like(f[:1])])
+
+
+def crop_sheet(rows, title):
+    """rows: (label, [(frame, align, caption)]) -> 8x crops of CROP_BOX (key coordinates), light background."""
+    k, cw, ch = 8, CROP_BOX[2] - CROP_BOX[0], CROP_BOX[3] - CROP_BOX[1]
+    cell_w, cell_h, lab = cw * k + 8, ch * k + 14, 16
+    ncol = max(len(r[1]) for r in rows)
+    img = Image.new('RGB', (ncol * cell_w + 8, 22 + len(rows) * (cell_h + lab)), (0x80, 0x80, 0x80))
+    d = ImageDraw.Draw(img)
+    d.text((8, 5), title, fill=(255, 255, 255))
+    y = 22
+    for label, cells in rows:
+        d.text((8, y + 2), label, fill=(255, 255, 255))
+        y += lab
+        for i, (f, al, cap) in enumerate(cells):
+            x0, y0, x1, y1 = CROP_BOX
+            c = window(f, x0 + al['dx'], y0 + al['dy'], x1 + al['dx'], y1 + al['dy'], 0)
+            im = flatten(np.ascontiguousarray(c), LIGHT).resize((cw * k, ch * k), Image.Resampling.NEAREST)
+            px = 4 + i * cell_w
+            img.paste(im, (px, y))
+            fx0, fy0 = (FACE_BOX[0] - x0) * k, (FACE_BOX[1] - y0) * k
+            fx1, fy1 = (FACE_BOX[2] - x0) * k - 1, (FACE_BOX[3] - y0) * k - 1
+            d.rectangle([px + fx0, y + fy0, px + fx1, y + fy1], outline=(220, 30, 30))
+            d.text((px + 2, y + ch * k + 1), cap, fill=(255, 255, 255))
+        y += cell_h
+    return img
+
+
+def main_face_r4():
+    P = art_pipeline()
+    C = colour_classes(P)
+    FACE_DIR.mkdir(exist_ok=True)
+    shipped = {c: load(P.OUT_CHAR / f'{c}.png') for c in ('idle', 'walk', 'attack')}
+    frames = {c: [a[:, i * P.W:(i + 1) * P.W] for i in range(a.shape[1] // P.W)] for c, a in shipped.items()}
+    key_f = frames['idle'][0]
+    _, _, layout, _ = P.build()
+    helmet_col = layout['helmetBackX']
+    key, key_info = key_frame()
+    idle_key = P.snap_palette(P.split_frames_grid(P.detect_grid(load(ART / P.CLIPS['idle']['source']))[0],
+                                                  *P.CLIPS['idle']['layout']))[0]
+
+    def measure_frames(fs):
+        als = [align_helmet(P, key_f, f, C) for f in fs]
+        per = [face_metrics(key_f, f, al, C) for f, al in zip(fs, als)]
+        return per, als, {**face_summary(per), **face_flicker(fs, per)}
+
+    res, crops_rows = {}, {'walk': [], 'attack': []}
+
+    def row(clip, label, fs, per, als):
+        cap = lambda i, p: f"F{i + 1} {round(100 * p['faceDiff'])}% e{p['eyePixelsFrame']}"  # noqa: E731
+        crops_rows[clip].append((label, [(key_f, {'dx': 0, 'dy': 0}, 'idle key')] +
+                                 [(f, al, cap(i, p)) for i, (f, al, p) in enumerate(zip(fs, als, per))]))
+
+    for clip in ('idle', 'walk', 'attack'):
+        per, als, summ = measure_frames(frames[clip])
+        res[f'shipped-{clip}'] = {'source': f'assets/characters/knight/{clip}.png',
+                                  'sha256': sha(P.OUT_CHAR / f'{clip}.png'), 'perFrame': per, 'summary': summ}
+        if clip != 'idle':
+            row(clip, f'shipped {clip}', frames[clip], per, als)
+            stamped, stats = [], []
+            for f, al in zip(frames[clip], als):
+                g, s = stamp_face(P, key_f, f, al, C)
+                stamped.append(g); stats.append(s)
+            out = FACE_DIR / f'{clip}-stamped.png'
+            P.save_png(P.strip(stamped), out)
+            sp, sal, ssum = measure_frames(stamped)
+            pal = {int(h, 16) for h in P.DESIGN_24}
+            res[f'{clip}-stamped'] = {
+                'output': f'face-r4/{clip}-stamped.png', 'sha256': sha(out), 'from': f'shipped-{clip}',
+                'stamp': stats, 'perFrame': sp, 'summary': ssum,
+                'alignmentUnchanged': [a == b for a, b in zip(als, sal)],
+                'allColoursInPalette': bool(set(np.unique(rgb_key(P.strip(stamped)))) - {-1} <= pal),
+                'uniqueFrames': len({g.tobytes() for g in stamped}),
+                'outsideFaceBoxUnchanged': None}
+            row(clip, f'{clip} face-stamped', stamped, sp, sal)
+        else:
+            res['shipped-idle']['note'] = 'frames 2-4 are the key frame with bands moved 1 px: faceDiff must be 0'
+
+    for name, layout_ in ROUND4.items():
+        clip = name.split('-')[0]
+        a = load(LAB / f'{name}.png')
+        crops, grid = pipeline_crops(P, name, layout_)
+        guarded = detect_grid_guarded(a)[1]
+        guard = guarded['blockSize'] != grid['blockSize'] or guarded['offset'] != grid['offset']
+        if guard:
+            crops, _ = pipeline_crops(P, name, layout_, guarded=True)
+        placed, final, info = assemble_r4(P, clip, crops, helmet_col)
+        out = FACE_DIR / f'{name}.png'
+        P.save_png(P.strip(final), out)
+        per, als, summ = measure_frames(final)
+        if info['scaleFactor'] < 1:
+            big = P.apply_palette({clip: [P.binarize(u) for u in P.clip_unions(crops, P.CLIPS[clip]['anchor'])[0]]},
+                                  'design24', [P.hex_rgb(h) for h in P.DESIGN_24])[clip]
+            sp1, _, summ1 = measure_frames(big)
+        r = {'source': f'{name}.png', 'sourceSha256': sha(LAB / f'{name}.png'), 'grid': grid,
+             'gridGuard': {'changed': guard, 'guardedGrid': guarded if guard else None},
+             'assembly': {**info, 'output': f'face-r4/{name}.png', 'outputSha256': sha(out),
+                          'logicalFrameSizes': [[int(c.shape[1]), int(c.shape[0])] for c in crops]},
+             'perFrame': per, 'summary': summ}
+        if info['scaleFactor'] < 1:
+            r['faceAtScale1'] = {'note': 'the same face metrics on the unreduced union frames (design24 palette, '
+                                         'no 80x64 placement): the face as drawn, without the nearest-neighbour reduction',
+                                 'perFrame': sp1, 'summary': summ1}
+        ident = identity(crops, key, key_info)
+        r['identity'] = {k_: ident[k_] for k_ in ('helmetWidthRatio', 'heightRatio', 'proportionRatio',
+                                                   'colorHistDistanceMean', 'colorHistDistanceMax', 'helmetFoundFrames')}
+        r['standingHeights'] = {f'F{i}': P.standing_height(final[i - 1]) for i in P.STANDING[clip]}
+        r['heightsPerFrame'] = [P.standing_height(f) for f in final]
+        if clip == 'walk':
+            w3 = walk_r3(P, [up1(f) for f in placed])
+            try:
+                crest = [P.crest_y(f) for f in final]
+            except ValueError:
+                crest = None
+            r['walk'] = {'F1vsF5': w3['F1vsF5'], 'F3vsF7': w3['F3vsF7'], 'p6LegSpecPerFrame': w3['p6LegSpecPerFrame'],
+                         'bob': w3['bob'], 'helmetTopYPerFrame': [y + 1 for y in w3['helmetTopYPerFrame']],
+                         'crestYPerFrame': crest, 'note': 'round-3 walk_r3 on the frames moved up 1 row (ground 61 -> 60); '
+                                                          'helmetTopYPerFrame converted back to 80x64 canvas rows'}
+        else:
+            a3 = attack_r3(P, crops, final, idle_key, ident)
+            r['attack'] = {'backToeUnion': a3['backToeUnion'], 'bladeWindup': a3['bladeWindup'],
+                           'smearFrame': a3['smearFrame'], 'smearLogical': a3['smear']['logical'],
+                           'helmetWidth': a3['helmetWidth'], 'standHeightF1': a3['standHeightF1']}
+        res[name] = r
+        row(clip, f'{name} (assembled, scale {info["scaleFactor"]})', final, per, als)
+
+    for clip in ('walk', 'attack'):
+        crop_sheet(crops_rows[clip], f'{clip}: 8x crops, helmet-aligned to the idle key frame; red = face box; '
+                                     f'caption = face-box diff vs key, eye px (#2a5a7a) in frame').save(
+            FACE_DIR / f'face-crops-{clip}-8x.png', optimize=False)
+    # Stamping must not touch anything outside the moved face box.
+    for clip in ('walk', 'attack'):
+        st = load(FACE_DIR / f'{clip}-stamped.png')
+        ok = True
+        for i, (f, p) in enumerate(zip(frames[clip], res[f'shipped-{clip}']['perFrame'])):
+            g = st[:, i * P.W:(i + 1) * P.W]
+            al = p['align']
+            m = np.ones(f.shape[:2], bool)
+            x0, y0, x1, y1 = FACE_BOX
+            m[max(y0 + al['dy'], 0):y1 + al['dy'], max(x0 + al['dx'], 0):x1 + al['dx']] = False
+            ok &= bool((g[m] == f[m]).all())
+        res[f'{clip}-stamped']['outsideFaceBoxUnchanged'] = ok
+
+    prompts = {c: prompt_diff(f'{c}-p6-v1', f'{c}-p7-v1') for c in ('walk', 'attack')}
+    for c in ('walk', 'attack'):
+        prompts[c]['v1EqualsV2'] = (LAB / f'{c}-p7-v1.prompt.txt').read_bytes() == (LAB / f'{c}-p7-v2.prompt.txt').read_bytes()
+        prompts[c]['references'] = json.loads((LAB / f'{c}-p7-v1.json').read_text(encoding='utf-8'))['references']
+    settings = {'keyFrame': 'assets/characters/knight/idle.png frame 1 (sha256 %s)' % sha(P.OUT_CHAR / 'idle.png'),
+                'helmetBox': HELMET_BOX, 'faceBox': FACE_BOX, 'frontBox': FRONT_BOX, 'cropBox': CROP_BOX,
+                'boxesIn': 'key-frame canvas coordinates [x0, y0, x1, y1)',
+                'sharedHelmetColumn': helmet_col,
+                'methods': {'align': align_helmet.__doc__.strip(), 'face': face_metrics.__doc__.strip(),
+                            'stamp': stamp_face.__doc__.strip(), 'assemble': assemble_r4.__doc__.strip()}}
+    (FACE_DIR / 'metrics-r4.json').write_text(json.dumps(
+        {'settings': settings, 'promptDiff': prompts, 'candidates': res}, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    for name, r in res.items():
+        s = r['summary']
+        line = (f"{name:16s} diff mean/max={s['faceDiffMean']}/{s['faceDiffMax']} flicker={s['consecutiveDiffMean']}/{s['consecutiveDiffMax']} front={s['frontDiffMean']}/{s['frontDiffMax']} "
+                f"eye={s['eyePixelsRange']} noEye={s['framesWithoutEyeColour']} eyeSame={s['framesEyeSameAsKey']} "
+                f"shapes={s['distinctEyeShapes']} helm={s['helmetMatchMin']}")
+        if 'grid' in r:
+            line += f" grid={r['grid']['blockSize']}/{r['grid']['gridContrast']} guard={r['gridGuard']['changed']} scale={r['assembly']['scaleFactor']} stand={r['standingHeights']}"
+        print(line)
+
+
 if __name__ == '__main__':
-    if '--round3' in sys.argv[1:]:
+    if '--face-r4' in sys.argv[1:]:
+        main_face_r4()
+    elif '--round3' in sys.argv[1:]:
         main_round3()
     else:
         main_round2() if '--round2' in sys.argv[1:] else main()

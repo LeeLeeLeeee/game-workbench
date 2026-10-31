@@ -1,0 +1,5797 @@
+{
+  "settings": {
+    "keyFrame": "assets/characters/knight/idle.png frame 1 (sha256 ea531960e07c935453fca1c60212320ed60cfc34dfb081c3ce06a1fbbcd3096a)",
+    "helmetBox": [
+      19,
+      9,
+      42,
+      21
+    ],
+    "faceBox": [
+      20,
+      21,
+      41,
+      30
+    ],
+    "frontBox": [
+      32,
+      21,
+      41,
+      30
+    ],
+    "cropBox": [
+      17,
+      15,
+      43,
+      32
+    ],
+    "boxesIn": "key-frame canvas coordinates [x0, y0, x1, y1)",
+    "sharedHelmetColumn": 21,
+    "methods": {
+      "align": "Translation (dx, dy) moving the key frame's HELMET_BOX onto f: the largest share of pixels whose\nclass (transparent / outline / steel / brass / other) agrees, over the box pixels opaque in either\nframe; searched over every position that keeps the box on f's canvas (helmet_bbox alone is fooled by\na steel smear or blade), ties -> closest to the helmet_bbox estimate.",
+      "face": "FACE_BOX of the key frame vs the same box moved by the helmet alignment in f.\nfaceDiff = share of box pixels whose RGBA differs (transparent counts as a colour); frontDiff = the\nsame on FRONT_BOX; skinEyeHairDiff = share differing among box pixels that are skin/eye/hair in either.\neye = #2a5a7a pixels (whole frame, and inside the box in key-frame coordinates).",
+      "stamp": "Paste the key frame's FACE_BOX onto f at the helmet-aligned position. Rule: a pixel of the moved box\nis overwritten with the key pixel (including transparent) unless it is protected:\n  (a) an armour-coloured pixel (steel, brass, green, trim, leather) of a 4-connected armour-coloured\n      part that reaches outside the box: helmet rim / cheek guard, sword, arm, buckler, pauldron.\n      Armour-coloured parts lying wholly inside the box (the eye-white speck, brow, leather-brown hair\n      strands) are face details and are overwritten. 4-connected, because with 8-connectivity the\n      eye-white/brass speck beside the eye touches the helmet steel diagonally and joins it;\n  (b) an outline pixel 4-adjacent to a protected part of (a) other than the helmet (the part with\n      the most pixels in the moved HELMET_BOX): the outline of a sword, arm or pauldron stays;\n      outline shared only with the helmet or the face (brim edge, lid, chin) is the face's.\nReturns the new frame and counts.",
+      "assemble": "pipeline.build() placement for one clip at scale 1.0 when it fits: anchor (walk helmet back, attack\nback toe), union canvas, frame 1's helmet back edge on the shared helmet column, ground y GROUND_Y,\nbinarize, design24 palette with the eye rule. No walk row cuts and no patches (tuned to the p6 frames).\nIf the union is too big it is reduced like round 3; if the shared column pushes it out of the 1 px ring\nit is moved the least needed (both recorded)."
+    }
+  },
+  "promptDiff": {
+    "walk": {
+      "from": "walk-p6-v1.prompt.txt",
+      "to": "walk-p7-v1.prompt.txt",
+      "changedLines": [
+        2,
+        5,
+        6
+      ],
+      "changedParagraphs": [
+        "SUBJECT",
+        "FACE (Image 2 is a close-up of this knight's face and helmet at the same 8x pixel scale)",
+        "ANIMATION"
+      ],
+      "v1EqualsV2": true,
+      "references": [
+        "ref-p4v1-f0-8x.png",
+        "ref-face-8x.png"
+      ]
+    },
+    "attack": {
+      "from": "attack-p6-v1.prompt.txt",
+      "to": "attack-p7-v1.prompt.txt",
+      "changedLines": [
+        2,
+        5,
+        6
+      ],
+      "changedParagraphs": [
+        "SUBJECT",
+        "FACE (Image 2 is a close-up of this knight's face and helmet at the same 8x pixel scale)",
+        "ANIMATION"
+      ],
+      "v1EqualsV2": true,
+      "references": [
+        "ref-p4v1-f0-8x.png",
+        "ref-face-8x.png"
+      ]
+    }
+  },
+  "candidates": {
+    "shipped-idle": {
+      "source": "assets/characters/knight/idle.png",
+      "sha256": "ea531960e07c935453fca1c60212320ed60cfc34dfb081c3ce06a1fbbcd3096a",
+      "perFrame": [
+        {
+          "align": {
+            "dx": 0,
+            "dy": 0,
+            "helmetMatch": 1.0,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.0,
+          "frontDiff": 0.0,
+          "skinEyeHairDiff": 0.0,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 1,
+            "helmetMatch": 1.0,
+            "helmetBboxEstimate": [
+              0,
+              1
+            ]
+          },
+          "faceDiff": 0.0,
+          "frontDiff": 0.0,
+          "skinEyeHairDiff": 0.0,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 1,
+            "helmetMatch": 1.0,
+            "helmetBboxEstimate": [
+              0,
+              1
+            ]
+          },
+          "faceDiff": 0.0,
+          "frontDiff": 0.0,
+          "skinEyeHairDiff": 0.0,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 1,
+            "helmetMatch": 1.0,
+            "helmetBboxEstimate": [
+              0,
+              1
+            ]
+          },
+          "faceDiff": 0.0741,
+          "frontDiff": 0.0494,
+          "skinEyeHairDiff": 0.0,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.0185,
+        "faceDiffMax": 0.0741,
+        "frontDiffMean": 0.0123,
+        "frontDiffMax": 0.0494,
+        "eyePixelsRange": [
+          2,
+          2
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 4,
+        "distinctEyeShapes": 1,
+        "helmetMatchMin": 1.0,
+        "consecutiveDiff": [
+          0.0,
+          0.0,
+          0.0741,
+          0.0741
+        ],
+        "consecutiveDiffMean": 0.037,
+        "consecutiveDiffMax": 0.0741
+      },
+      "note": "frames 2-4 are the key frame with bands moved 1 px: faceDiff must be 0"
+    },
+    "shipped-walk": {
+      "source": "assets/characters/knight/walk.png",
+      "sha256": "a7a0771c0f453965797604602a520f54db1287e5f9c914b3a3605496a5fc00d9",
+      "perFrame": [
+        {
+          "align": {
+            "dx": 1,
+            "dy": 0,
+            "helmetMatch": 0.827225,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.6614,
+          "frontDiff": 0.5062,
+          "skinEyeHairDiff": 0.8,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              25
+            ],
+            [
+              35,
+              26
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.17,
+            1.33
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -1,
+            "helmetMatch": 0.858639,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.5079,
+          "frontDiff": 0.2716,
+          "skinEyeHairDiff": 0.6026,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.5,
+            0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -2,
+            "helmetMatch": 0.833333,
+            "helmetBboxEstimate": [
+              0,
+              -2
+            ]
+          },
+          "faceDiff": 0.3439,
+          "frontDiff": 0.4198,
+          "skinEyeHairDiff": 0.4675,
+          "eyePixelsFrame": 5,
+          "eyePixelsInBox": 5,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ],
+            [
+              37,
+              23
+            ],
+            [
+              37,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.7,
+            -0.6
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": 0,
+            "helmetMatch": 0.818182,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.5344,
+          "frontDiff": 0.321,
+          "skinEyeHairDiff": 0.6076,
+          "eyePixelsFrame": 5,
+          "eyePixelsInBox": 5,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.1,
+            -0.2
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": 0,
+            "helmetMatch": 0.789189,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.6878,
+          "frontDiff": 0.5679,
+          "skinEyeHairDiff": 0.8132,
+          "eyePixelsFrame": 5,
+          "eyePixelsInBox": 5,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ],
+            [
+              35,
+              26
+            ],
+            [
+              36,
+              25
+            ],
+            [
+              36,
+              26
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.1,
+            1.2
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -1,
+            "helmetMatch": 0.832461,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.6296,
+          "frontDiff": 0.4691,
+          "skinEyeHairDiff": 0.759,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              34,
+              25
+            ],
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.5,
+            1.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -2,
+            "helmetMatch": 0.858639,
+            "helmetBboxEstimate": [
+              0,
+              -2
+            ]
+          },
+          "faceDiff": 0.5132,
+          "frontDiff": 0.284,
+          "skinEyeHairDiff": 0.6145,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.17,
+            -0.33
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -1,
+            "helmetMatch": 0.826316,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.6349,
+          "frontDiff": 0.4691,
+          "skinEyeHairDiff": 0.7262,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              24
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.5
+          ],
+          "eyeSameAsKey": false
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.5641,
+        "faceDiffMax": 0.6878,
+        "frontDiffMean": 0.4136,
+        "frontDiffMax": 0.5679,
+        "eyePixelsRange": [
+          2,
+          5
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 0,
+        "distinctEyeShapes": 8,
+        "helmetMatchMin": 0.789189,
+        "consecutiveDiff": [
+          0.5397,
+          0.5503,
+          0.5132,
+          0.5873,
+          0.3651,
+          0.4444,
+          0.4815,
+          0.1746
+        ],
+        "consecutiveDiffMean": 0.457,
+        "consecutiveDiffMax": 0.5873
+      }
+    },
+    "walk-stamped": {
+      "output": "face-r4/walk-stamped.png",
+      "sha256": "f7423a98fa9e3bdbb2e2a9268b041fa7145bf9bda539b13ea226526ab5658135",
+      "from": "shipped-walk",
+      "stamp": [
+        {
+          "pixelsChanged": 85,
+          "protectedInBox": 58,
+          "protectedOutlineInBox": 5,
+          "protectedDifferingFromKey": 40
+        },
+        {
+          "pixelsChanged": 71,
+          "protectedInBox": 48,
+          "protectedOutlineInBox": 7,
+          "protectedDifferingFromKey": 25
+        },
+        {
+          "pixelsChanged": 47,
+          "protectedInBox": 54,
+          "protectedOutlineInBox": 11,
+          "protectedDifferingFromKey": 18
+        },
+        {
+          "pixelsChanged": 66,
+          "protectedInBox": 57,
+          "protectedOutlineInBox": 9,
+          "protectedDifferingFromKey": 35
+        },
+        {
+          "pixelsChanged": 87,
+          "protectedInBox": 59,
+          "protectedOutlineInBox": 5,
+          "protectedDifferingFromKey": 43
+        },
+        {
+          "pixelsChanged": 83,
+          "protectedInBox": 54,
+          "protectedOutlineInBox": 5,
+          "protectedDifferingFromKey": 36
+        },
+        {
+          "pixelsChanged": 73,
+          "protectedInBox": 44,
+          "protectedOutlineInBox": 6,
+          "protectedDifferingFromKey": 24
+        },
+        {
+          "pixelsChanged": 82,
+          "protectedInBox": 56,
+          "protectedOutlineInBox": 5,
+          "protectedDifferingFromKey": 38
+        }
+      ],
+      "perFrame": [
+        {
+          "align": {
+            "dx": 1,
+            "dy": 0,
+            "helmetMatch": 0.827225,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.2116,
+          "frontDiff": 0.0494,
+          "skinEyeHairDiff": 0.0476,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -1,
+            "helmetMatch": 0.858639,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.1323,
+          "frontDiff": 0.0,
+          "skinEyeHairDiff": 0.0159,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -2,
+            "helmetMatch": 0.833333,
+            "helmetBboxEstimate": [
+              0,
+              -2
+            ]
+          },
+          "faceDiff": 0.0952,
+          "frontDiff": 0.0741,
+          "skinEyeHairDiff": 0.0159,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": 0,
+            "helmetMatch": 0.818182,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.1852,
+          "frontDiff": 0.0123,
+          "skinEyeHairDiff": 0.0317,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": 0,
+            "helmetMatch": 0.789189,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.2275,
+          "frontDiff": 0.0494,
+          "skinEyeHairDiff": 0.0635,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -1,
+            "helmetMatch": 0.832461,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.1905,
+          "frontDiff": 0.0247,
+          "skinEyeHairDiff": 0.0159,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -2,
+            "helmetMatch": 0.858639,
+            "helmetBboxEstimate": [
+              0,
+              -2
+            ]
+          },
+          "faceDiff": 0.127,
+          "frontDiff": 0.0123,
+          "skinEyeHairDiff": 0.0,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -1,
+            "helmetMatch": 0.826316,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.2011,
+          "frontDiff": 0.0494,
+          "skinEyeHairDiff": 0.0317,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.1713,
+        "faceDiffMax": 0.2275,
+        "frontDiffMean": 0.034,
+        "frontDiffMax": 0.0741,
+        "eyePixelsRange": [
+          2,
+          2
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 8,
+        "distinctEyeShapes": 1,
+        "helmetMatchMin": 0.789189,
+        "consecutiveDiff": [
+          0.2381,
+          0.1958,
+          0.2275,
+          0.291,
+          0.1058,
+          0.1746,
+          0.1746,
+          0.0317
+        ],
+        "consecutiveDiffMean": 0.1799,
+        "consecutiveDiffMax": 0.291
+      },
+      "alignmentUnchanged": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "allColoursInPalette": true,
+      "uniqueFrames": 8,
+      "outsideFaceBoxUnchanged": true
+    },
+    "shipped-attack": {
+      "source": "assets/characters/knight/attack.png",
+      "sha256": "d425c9dcf7b1b1347d69cbf8346dec97132d8628bf74ed1d54f668f13481b3a7",
+      "perFrame": [
+        {
+          "align": {
+            "dx": 0,
+            "dy": 1,
+            "helmetMatch": 0.933702,
+            "helmetBboxEstimate": [
+              0,
+              1
+            ]
+          },
+          "faceDiff": 0.2116,
+          "frontDiff": 0.1728,
+          "skinEyeHairDiff": 0.3529,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": -6,
+            "dy": 2,
+            "helmetMatch": 0.767568,
+            "helmetBboxEstimate": [
+              -5,
+              2
+            ]
+          },
+          "faceDiff": 0.7196,
+          "frontDiff": 0.6173,
+          "skinEyeHairDiff": 0.7976,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              36,
+              22
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              37,
+              22
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.83,
+            -1.67
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": -2,
+            "dy": 1,
+            "helmetMatch": 0.542986,
+            "helmetBboxEstimate": [
+              3,
+              2
+            ]
+          },
+          "faceDiff": 0.7354,
+          "frontDiff": 0.6049,
+          "skinEyeHairDiff": 0.7465,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ],
+            [
+              37,
+              23
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.83,
+            -0.67
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 11,
+            "dy": 8,
+            "helmetMatch": 0.752294,
+            "helmetBboxEstimate": [
+              11,
+              8
+            ]
+          },
+          "faceDiff": 0.4709,
+          "frontDiff": 0.2716,
+          "skinEyeHairDiff": 0.5775,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 11,
+            "dy": 6,
+            "helmetMatch": 0.86631,
+            "helmetBboxEstimate": [
+              11,
+              6
+            ]
+          },
+          "faceDiff": 0.545,
+          "frontDiff": 0.4321,
+          "skinEyeHairDiff": 0.6582,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              34,
+              23
+            ],
+            [
+              34,
+              24
+            ],
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -1.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": -1,
+            "dy": 0,
+            "helmetMatch": 0.983425,
+            "helmetBboxEstimate": [
+              -1,
+              0
+            ]
+          },
+          "faceDiff": 0.2169,
+          "frontDiff": 0.1852,
+          "skinEyeHairDiff": 0.3382,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.4832,
+        "faceDiffMax": 0.7354,
+        "frontDiffMean": 0.3806,
+        "frontDiffMax": 0.6173,
+        "eyePixelsRange": [
+          3,
+          4
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 0,
+        "distinctEyeShapes": 4,
+        "helmetMatchMin": 0.542986,
+        "consecutiveDiff": [
+          0.709,
+          0.746,
+          0.7407,
+          0.4921,
+          0.5185,
+          0.1217
+        ],
+        "consecutiveDiffMean": 0.5547,
+        "consecutiveDiffMax": 0.746
+      }
+    },
+    "attack-stamped": {
+      "output": "face-r4/attack-stamped.png",
+      "sha256": "f7f3841b256f3578a0e84438afdbb42d3c4777974b195ae434974f27f3555119",
+      "from": "shipped-attack",
+      "stamp": [
+        {
+          "pixelsChanged": 34,
+          "protectedInBox": 46,
+          "protectedOutlineInBox": 9,
+          "protectedDifferingFromKey": 6
+        },
+        {
+          "pixelsChanged": 71,
+          "protectedInBox": 82,
+          "protectedOutlineInBox": 23,
+          "protectedDifferingFromKey": 65
+        },
+        {
+          "pixelsChanged": 46,
+          "protectedInBox": 107,
+          "protectedOutlineInBox": 31,
+          "protectedDifferingFromKey": 93
+        },
+        {
+          "pixelsChanged": 48,
+          "protectedInBox": 68,
+          "protectedOutlineInBox": 20,
+          "protectedDifferingFromKey": 41
+        },
+        {
+          "pixelsChanged": 72,
+          "protectedInBox": 51,
+          "protectedOutlineInBox": 13,
+          "protectedDifferingFromKey": 31
+        },
+        {
+          "pixelsChanged": 29,
+          "protectedInBox": 50,
+          "protectedOutlineInBox": 9,
+          "protectedDifferingFromKey": 12
+        }
+      ],
+      "perFrame": [
+        {
+          "align": {
+            "dx": 0,
+            "dy": 1,
+            "helmetMatch": 0.933702,
+            "helmetBboxEstimate": [
+              0,
+              1
+            ]
+          },
+          "faceDiff": 0.0317,
+          "frontDiff": 0.0,
+          "skinEyeHairDiff": 0.0,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": -6,
+            "dy": 2,
+            "helmetMatch": 0.767568,
+            "helmetBboxEstimate": [
+              -5,
+              2
+            ]
+          },
+          "faceDiff": 0.3439,
+          "frontDiff": 0.2222,
+          "skinEyeHairDiff": 0.1587,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": -2,
+            "dy": 1,
+            "helmetMatch": 0.542986,
+            "helmetBboxEstimate": [
+              3,
+              2
+            ]
+          },
+          "faceDiff": 0.4921,
+          "frontDiff": 0.1605,
+          "skinEyeHairDiff": 0.4127,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 11,
+            "dy": 8,
+            "helmetMatch": 0.752294,
+            "helmetBboxEstimate": [
+              11,
+              8
+            ]
+          },
+          "faceDiff": 0.2169,
+          "frontDiff": 0.037,
+          "skinEyeHairDiff": 0.127,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 11,
+            "dy": 6,
+            "helmetMatch": 0.86631,
+            "helmetBboxEstimate": [
+              11,
+              6
+            ]
+          },
+          "faceDiff": 0.164,
+          "frontDiff": 0.0247,
+          "skinEyeHairDiff": 0.0159,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": -1,
+            "dy": 0,
+            "helmetMatch": 0.983425,
+            "helmetBboxEstimate": [
+              -1,
+              0
+            ]
+          },
+          "faceDiff": 0.0635,
+          "frontDiff": 0.0247,
+          "skinEyeHairDiff": 0.0159,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.2187,
+        "faceDiffMax": 0.4921,
+        "frontDiffMean": 0.0782,
+        "frontDiffMax": 0.2222,
+        "eyePixelsRange": [
+          2,
+          2
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 6,
+        "distinctEyeShapes": 1,
+        "helmetMatchMin": 0.542986,
+        "consecutiveDiff": [
+          0.3545,
+          0.5661,
+          0.4921,
+          0.2381,
+          0.1799,
+          0.0317
+        ],
+        "consecutiveDiffMean": 0.3104,
+        "consecutiveDiffMax": 0.5661
+      },
+      "alignmentUnchanged": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "allColoursInPalette": true,
+      "uniqueFrames": 6,
+      "outsideFaceBoxUnchanged": true
+    },
+    "walk-p6-v1": {
+      "source": "walk-p6-v1.png",
+      "sourceSha256": "29f350f756ca146e35a45a5b5d6316c6e7ba1c33f8ab98433ca963f7b879151e",
+      "grid": {
+        "blockSize": [
+          7.328,
+          7.074
+        ],
+        "offset": [
+          7.25,
+          2.25
+        ],
+        "fitScore": 0.7192,
+        "gridContrast": 0.0561,
+        "logicalSheetSize": [
+          243,
+          127
+        ]
+      },
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "helmetBack",
+        "unionSize": [
+          55,
+          59
+        ],
+        "scaleFactor": 1.0,
+        "finalUnionSize": [
+          55,
+          59
+        ],
+        "unionOrigin": [
+          10,
+          3
+        ],
+        "shiftedFromHelmetColumn": 0,
+        "output": "face-r4/walk-p6-v1.png",
+        "outputSha256": "876624bc0006152fdf20b09def477360b16f4bcd625802c28311f1390a10fda3",
+        "logicalFrameSizes": [
+          [
+            53,
+            54
+          ],
+          [
+            53,
+            55
+          ],
+          [
+            55,
+            58
+          ],
+          [
+            52,
+            56
+          ],
+          [
+            53,
+            54
+          ],
+          [
+            53,
+            55
+          ],
+          [
+            53,
+            59
+          ],
+          [
+            52,
+            56
+          ]
+        ]
+      },
+      "perFrame": [
+        {
+          "align": {
+            "dx": 1,
+            "dy": -2,
+            "helmetMatch": 0.827225,
+            "helmetBboxEstimate": [
+              0,
+              -2
+            ]
+          },
+          "faceDiff": 0.6614,
+          "frontDiff": 0.5062,
+          "skinEyeHairDiff": 0.8,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              25
+            ],
+            [
+              35,
+              26
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.17,
+            1.33
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -2,
+            "helmetMatch": 0.832487,
+            "helmetBboxEstimate": [
+              0,
+              -2
+            ]
+          },
+          "faceDiff": 0.5079,
+          "frontDiff": 0.2716,
+          "skinEyeHairDiff": 0.6026,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.5,
+            0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -5,
+            "helmetMatch": 0.822335,
+            "helmetBboxEstimate": [
+              0,
+              -5
+            ]
+          },
+          "faceDiff": 0.3439,
+          "frontDiff": 0.4198,
+          "skinEyeHairDiff": 0.4675,
+          "eyePixelsFrame": 5,
+          "eyePixelsInBox": 5,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ],
+            [
+              37,
+              23
+            ],
+            [
+              37,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.7,
+            -0.6
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -3,
+            "helmetMatch": 0.818182,
+            "helmetBboxEstimate": [
+              0,
+              -3
+            ]
+          },
+          "faceDiff": 0.5344,
+          "frontDiff": 0.321,
+          "skinEyeHairDiff": 0.6076,
+          "eyePixelsFrame": 5,
+          "eyePixelsInBox": 5,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.1,
+            -0.2
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -2,
+            "helmetMatch": 0.789189,
+            "helmetBboxEstimate": [
+              0,
+              -2
+            ]
+          },
+          "faceDiff": 0.6878,
+          "frontDiff": 0.5679,
+          "skinEyeHairDiff": 0.8132,
+          "eyePixelsFrame": 5,
+          "eyePixelsInBox": 5,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ],
+            [
+              35,
+              26
+            ],
+            [
+              36,
+              25
+            ],
+            [
+              36,
+              26
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.1,
+            1.2
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -3,
+            "helmetMatch": 0.832461,
+            "helmetBboxEstimate": [
+              0,
+              -3
+            ]
+          },
+          "faceDiff": 0.6296,
+          "frontDiff": 0.4691,
+          "skinEyeHairDiff": 0.759,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              34,
+              25
+            ],
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.5,
+            1.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -6,
+            "helmetMatch": 0.832487,
+            "helmetBboxEstimate": [
+              0,
+              -6
+            ]
+          },
+          "faceDiff": 0.5132,
+          "frontDiff": 0.284,
+          "skinEyeHairDiff": 0.6145,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.17,
+            -0.33
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 1,
+            "dy": -4,
+            "helmetMatch": 0.826316,
+            "helmetBboxEstimate": [
+              0,
+              -4
+            ]
+          },
+          "faceDiff": 0.6349,
+          "frontDiff": 0.4691,
+          "skinEyeHairDiff": 0.7262,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              24
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.5
+          ],
+          "eyeSameAsKey": false
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.5641,
+        "faceDiffMax": 0.6878,
+        "frontDiffMean": 0.4136,
+        "frontDiffMax": 0.5679,
+        "eyePixelsRange": [
+          2,
+          5
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 0,
+        "distinctEyeShapes": 8,
+        "helmetMatchMin": 0.789189,
+        "consecutiveDiff": [
+          0.5397,
+          0.5503,
+          0.5132,
+          0.5873,
+          0.3651,
+          0.4444,
+          0.4815,
+          0.1746
+        ],
+        "consecutiveDiffMean": 0.457,
+        "consecutiveDiffMax": 0.5873
+      },
+      "identity": {
+        "helmetWidthRatio": 1.059,
+        "heightRatio": 1.06,
+        "proportionRatio": 0.999,
+        "colorHistDistanceMean": 0.0672,
+        "colorHistDistanceMax": 0.0761,
+        "helmetFoundFrames": 8
+      },
+      "standingHeights": {
+        "F1": 54,
+        "F5": 54
+      },
+      "heightsPerFrame": [
+        54,
+        55,
+        58,
+        56,
+        54,
+        55,
+        59,
+        56
+      ],
+      "walk": {
+        "F1vsF5": {
+          "frontLeg": [
+            "near",
+            "near"
+          ],
+          "oppositeLegForward": null,
+          "silhouette": {
+            "differentPixels": 138,
+            "unionPixels": 1347,
+            "share": 0.102
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 77,
+            "unionPixels": 327,
+            "share": 0.235
+          }
+        },
+        "F3vsF7": {
+          "liftedLeg": [
+            "far",
+            "far"
+          ],
+          "oppositeLegLifted": false,
+          "silhouette": {
+            "differentPixels": 185,
+            "unionPixels": 1354,
+            "share": 0.137
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 66,
+            "unionPixels": 204,
+            "share": 0.324
+          }
+        },
+        "p6LegSpecPerFrame": {
+          "F1": {
+            "asked": "frontLeg = near",
+            "got": "near",
+            "labelSure": false
+          },
+          "F5": {
+            "asked": "frontLeg = far",
+            "got": "near",
+            "labelSure": true
+          },
+          "F3": {
+            "asked": "liftedLeg = far",
+            "got": "far",
+            "labelSure": true
+          },
+          "F7": {
+            "asked": "liftedLeg = near",
+            "got": "far",
+            "labelSure": true
+          }
+        },
+        "bob": {
+          "rangePx": 4,
+          "lowestFrames": [
+            1,
+            2,
+            5
+          ],
+          "highestFrames": [
+            7
+          ],
+          "contactLowest": true,
+          "passingHighest": false
+        },
+        "helmetTopYPerFrame": [
+          10,
+          10,
+          7,
+          9,
+          10,
+          9,
+          6,
+          8
+        ],
+        "crestYPerFrame": [
+          9,
+          9,
+          6,
+          7,
+          9,
+          8,
+          5,
+          7
+        ],
+        "note": "round-3 walk_r3 on the frames moved up 1 row (ground 61 -> 60); helmetTopYPerFrame converted back to 80x64 canvas rows"
+      }
+    },
+    "walk-p6-v2": {
+      "source": "walk-p6-v2.png",
+      "sourceSha256": "15bbeabbb9efe46c09756ac8958f0f4c7131f65d1275c772b1bbd3c6d81dedd7",
+      "grid": {
+        "blockSize": [
+          7.426,
+          6.885
+        ],
+        "offset": [
+          4.25,
+          2.75
+        ],
+        "fitScore": 0.7254,
+        "gridContrast": 0.0794,
+        "logicalSheetSize": [
+          240,
+          130
+        ]
+      },
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "helmetBack",
+        "unionSize": [
+          53,
+          57
+        ],
+        "scaleFactor": 1.0,
+        "finalUnionSize": [
+          53,
+          57
+        ],
+        "unionOrigin": [
+          11,
+          5
+        ],
+        "shiftedFromHelmetColumn": 0,
+        "output": "face-r4/walk-p6-v2.png",
+        "outputSha256": "b520abfbd7c7162a946d0961e195df4a3d6cbf97c7949d71b5cb41e1f8160a0e",
+        "logicalFrameSizes": [
+          [
+            50,
+            53
+          ],
+          [
+            51,
+            53
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            50,
+            53
+          ],
+          [
+            52,
+            53
+          ],
+          [
+            51,
+            54
+          ],
+          [
+            51,
+            57
+          ],
+          [
+            51,
+            55
+          ]
+        ]
+      },
+      "perFrame": [
+        {
+          "align": {
+            "dx": 0,
+            "dy": -1,
+            "helmetMatch": 0.939227,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.2063,
+          "frontDiff": 0.1605,
+          "skinEyeHairDiff": 0.3134,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -1,
+            "helmetMatch": 0.929348,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.2328,
+          "frontDiff": 0.1852,
+          "skinEyeHairDiff": 0.3239,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -4,
+            "helmetMatch": 0.961326,
+            "helmetBboxEstimate": [
+              0,
+              -4
+            ]
+          },
+          "faceDiff": 0.164,
+          "frontDiff": 0.1358,
+          "skinEyeHairDiff": 0.2464,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -1,
+            "helmetMatch": 0.966851,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.1746,
+          "frontDiff": 0.1111,
+          "skinEyeHairDiff": 0.2353,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -1,
+            "helmetMatch": 0.955801,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.1852,
+          "frontDiff": 0.0988,
+          "skinEyeHairDiff": 0.2319,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": -1,
+            "dy": -2,
+            "helmetMatch": 0.972527,
+            "helmetBboxEstimate": [
+              0,
+              -2
+            ]
+          },
+          "faceDiff": 0.2063,
+          "frontDiff": 0.0741,
+          "skinEyeHairDiff": 0.25,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -5,
+            "helmetMatch": 0.889503,
+            "helmetBboxEstimate": [
+              0,
+              -5
+            ]
+          },
+          "faceDiff": 0.3492,
+          "frontDiff": 0.2593,
+          "skinEyeHairDiff": 0.4286,
+          "eyePixelsFrame": 5,
+          "eyePixelsInBox": 5,
+          "eyeXYKeyCoords": [
+            [
+              34,
+              23
+            ],
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.3,
+            -0.6
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -3,
+            "helmetMatch": 0.961326,
+            "helmetBboxEstimate": [
+              0,
+              -3
+            ]
+          },
+          "faceDiff": 0.1376,
+          "frontDiff": 0.0617,
+          "skinEyeHairDiff": 0.2174,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.207,
+        "faceDiffMax": 0.3492,
+        "frontDiffMean": 0.1358,
+        "frontDiffMax": 0.2593,
+        "eyePixelsRange": [
+          2,
+          5
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 3,
+        "distinctEyeShapes": 3,
+        "helmetMatchMin": 0.889503,
+        "consecutiveDiff": [
+          0.1799,
+          0.1852,
+          0.1481,
+          0.1217,
+          0.1323,
+          0.3069,
+          0.3069,
+          0.2011
+        ],
+        "consecutiveDiffMean": 0.1978,
+        "consecutiveDiffMax": 0.3069
+      },
+      "identity": {
+        "helmetWidthRatio": 1.0,
+        "heightRatio": 1.03,
+        "proportionRatio": 0.962,
+        "colorHistDistanceMean": 0.0858,
+        "colorHistDistanceMax": 0.0927,
+        "helmetFoundFrames": 8
+      },
+      "standingHeights": {
+        "F1": 53,
+        "F5": 53
+      },
+      "heightsPerFrame": [
+        53,
+        53,
+        56,
+        53,
+        53,
+        54,
+        57,
+        55
+      ],
+      "walk": {
+        "F1vsF5": {
+          "frontLeg": [
+            "near",
+            "far"
+          ],
+          "oppositeLegForward": true,
+          "silhouette": {
+            "differentPixels": 246,
+            "unionPixels": 1308,
+            "share": 0.188
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 139,
+            "unionPixels": 351,
+            "share": 0.396
+          }
+        },
+        "F3vsF7": {
+          "liftedLeg": [
+            "far",
+            "far"
+          ],
+          "oppositeLegLifted": false,
+          "silhouette": {
+            "differentPixels": 220,
+            "unionPixels": 1262,
+            "share": 0.174
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 99,
+            "unionPixels": 214,
+            "share": 0.463
+          }
+        },
+        "p6LegSpecPerFrame": {
+          "F1": {
+            "asked": "frontLeg = near",
+            "got": "near",
+            "labelSure": true
+          },
+          "F5": {
+            "asked": "frontLeg = far",
+            "got": "far",
+            "labelSure": true
+          },
+          "F3": {
+            "asked": "liftedLeg = far",
+            "got": "far",
+            "labelSure": true
+          },
+          "F7": {
+            "asked": "liftedLeg = near",
+            "got": "far",
+            "labelSure": true
+          }
+        },
+        "bob": {
+          "rangePx": 4,
+          "lowestFrames": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "highestFrames": [
+            7
+          ],
+          "contactLowest": true,
+          "passingHighest": false
+        },
+        "helmetTopYPerFrame": [
+          11,
+          11,
+          8,
+          11,
+          11,
+          10,
+          7,
+          9
+        ],
+        "crestYPerFrame": [
+          10,
+          10,
+          7,
+          10,
+          10,
+          9,
+          6,
+          8
+        ],
+        "note": "round-3 walk_r3 on the frames moved up 1 row (ground 61 -> 60); helmetTopYPerFrame converted back to 80x64 canvas rows"
+      }
+    },
+    "walk-p7-v1": {
+      "source": "walk-p7-v1.png",
+      "sourceSha256": "a12485cc7cee44ba2606d12c90b335ac4fe54eb52703e71bc8768dd5bc2277b4",
+      "grid": {
+        "blockSize": [
+          7.968,
+          7.238
+        ],
+        "offset": [
+          4.5,
+          0.0
+        ],
+        "fitScore": 0.7369,
+        "gridContrast": 0.1066,
+        "logicalSheetSize": [
+          224,
+          123
+        ]
+      },
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "helmetBack",
+        "unionSize": [
+          51,
+          55
+        ],
+        "scaleFactor": 1.0,
+        "finalUnionSize": [
+          51,
+          55
+        ],
+        "unionOrigin": [
+          12,
+          7
+        ],
+        "shiftedFromHelmetColumn": 0,
+        "output": "face-r4/walk-p7-v1.png",
+        "outputSha256": "b37d7486f53deb7fde340bd6f9c66582c88ea0f82dc97dd8719775b166748002",
+        "logicalFrameSizes": [
+          [
+            49,
+            52
+          ],
+          [
+            50,
+            53
+          ],
+          [
+            49,
+            55
+          ],
+          [
+            47,
+            53
+          ],
+          [
+            48,
+            52
+          ],
+          [
+            46,
+            53
+          ],
+          [
+            50,
+            55
+          ],
+          [
+            47,
+            53
+          ]
+        ]
+      },
+      "perFrame": [
+        {
+          "align": {
+            "dx": 0,
+            "dy": 0,
+            "helmetMatch": 0.945055,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.5979,
+          "frontDiff": 0.4568,
+          "skinEyeHairDiff": 0.7037,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            1.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -1,
+            "helmetMatch": 0.928177,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.6296,
+          "frontDiff": 0.4815,
+          "skinEyeHairDiff": 0.7284,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            1.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -2,
+            "helmetMatch": 0.9,
+            "helmetBboxEstimate": [
+              0,
+              -2
+            ]
+          },
+          "faceDiff": 0.3651,
+          "frontDiff": 0.2099,
+          "skinEyeHairDiff": 0.4938,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -1,
+            "helmetMatch": 0.878453,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.6349,
+          "frontDiff": 0.4568,
+          "skinEyeHairDiff": 0.75,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              24
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 0,
+            "helmetMatch": 0.906077,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.6138,
+          "frontDiff": 0.4568,
+          "skinEyeHairDiff": 0.6867,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              24
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 0,
+            "helmetMatch": 0.924731,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.5661,
+          "frontDiff": 0.4321,
+          "skinEyeHairDiff": 0.7439,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            1.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -3,
+            "helmetMatch": 0.867403,
+            "helmetBboxEstimate": [
+              0,
+              -3
+            ]
+          },
+          "faceDiff": 0.6402,
+          "frontDiff": 0.4938,
+          "skinEyeHairDiff": 0.7412,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              25
+            ],
+            [
+              36,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            1.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 0,
+            "helmetMatch": 0.835897,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.3439,
+          "frontDiff": 0.2222,
+          "skinEyeHairDiff": 0.4744,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.5489,
+        "faceDiffMax": 0.6402,
+        "frontDiffMean": 0.4012,
+        "frontDiffMax": 0.4938,
+        "eyePixelsRange": [
+          2,
+          4
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 1,
+        "distinctEyeShapes": 4,
+        "helmetMatchMin": 0.835897,
+        "consecutiveDiff": [
+          0.127,
+          0.381,
+          0.4868,
+          0.2063,
+          0.2011,
+          0.2593,
+          0.4497,
+          0.3439
+        ],
+        "consecutiveDiffMean": 0.3069,
+        "consecutiveDiffMax": 0.4868
+      },
+      "identity": {
+        "helmetWidthRatio": 1.0,
+        "heightRatio": 1.02,
+        "proportionRatio": 0.98,
+        "colorHistDistanceMean": 0.0885,
+        "colorHistDistanceMax": 0.1053,
+        "helmetFoundFrames": 8
+      },
+      "standingHeights": {
+        "F1": 52,
+        "F5": 52
+      },
+      "heightsPerFrame": [
+        52,
+        53,
+        55,
+        53,
+        52,
+        53,
+        55,
+        53
+      ],
+      "walk": {
+        "F1vsF5": {
+          "frontLeg": [
+            "near",
+            "near"
+          ],
+          "oppositeLegForward": null,
+          "silhouette": {
+            "differentPixels": 219,
+            "unionPixels": 1244,
+            "share": 0.176
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 108,
+            "unionPixels": 334,
+            "share": 0.323
+          }
+        },
+        "F3vsF7": {
+          "liftedLeg": [
+            "far",
+            "near"
+          ],
+          "oppositeLegLifted": null,
+          "silhouette": {
+            "differentPixels": 170,
+            "unionPixels": 1222,
+            "share": 0.139
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 46,
+            "unionPixels": 205,
+            "share": 0.224
+          }
+        },
+        "p6LegSpecPerFrame": {
+          "F1": {
+            "asked": "frontLeg = near",
+            "got": "near",
+            "labelSure": true
+          },
+          "F5": {
+            "asked": "frontLeg = far",
+            "got": "near",
+            "labelSure": false
+          },
+          "F3": {
+            "asked": "liftedLeg = far",
+            "got": "far",
+            "labelSure": true
+          },
+          "F7": {
+            "asked": "liftedLeg = near",
+            "got": "near",
+            "labelSure": false
+          }
+        },
+        "bob": {
+          "rangePx": 4,
+          "lowestFrames": [
+            6
+          ],
+          "highestFrames": [
+            7
+          ],
+          "contactLowest": false,
+          "passingHighest": false
+        },
+        "helmetTopYPerFrame": [
+          12,
+          11,
+          11,
+          11,
+          12,
+          13,
+          9,
+          11
+        ],
+        "crestYPerFrame": [
+          11,
+          10,
+          8,
+          10,
+          11,
+          11,
+          8,
+          10
+        ],
+        "note": "round-3 walk_r3 on the frames moved up 1 row (ground 61 -> 60); helmetTopYPerFrame converted back to 80x64 canvas rows"
+      }
+    },
+    "walk-p7-v2": {
+      "source": "walk-p7-v2.png",
+      "sourceSha256": "7b24ec08de324233aa447fd0dcc7cce1a2fc4b3b05bf43eca68844f7164c857d",
+      "grid": {
+        "blockSize": [
+          7.906,
+          7.516
+        ],
+        "offset": [
+          3.5,
+          5.75
+        ],
+        "fitScore": 0.725,
+        "gridContrast": 0.0703,
+        "logicalSheetSize": [
+          225,
+          119
+        ]
+      },
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "helmetBack",
+        "unionSize": [
+          53,
+          54
+        ],
+        "scaleFactor": 1.0,
+        "finalUnionSize": [
+          53,
+          54
+        ],
+        "unionOrigin": [
+          12,
+          8
+        ],
+        "shiftedFromHelmetColumn": 0,
+        "output": "face-r4/walk-p7-v2.png",
+        "outputSha256": "3cb2cc95495bb19831fba7fc95d8e79be358d8217dc563b301cefb0e687ca123",
+        "logicalFrameSizes": [
+          [
+            50,
+            48
+          ],
+          [
+            50,
+            51
+          ],
+          [
+            52,
+            53
+          ],
+          [
+            50,
+            51
+          ],
+          [
+            51,
+            49
+          ],
+          [
+            53,
+            52
+          ],
+          [
+            52,
+            54
+          ],
+          [
+            52,
+            51
+          ]
+        ]
+      },
+      "perFrame": [
+        {
+          "align": {
+            "dx": 0,
+            "dy": 4,
+            "helmetMatch": 0.955801,
+            "helmetBboxEstimate": [
+              0,
+              4
+            ]
+          },
+          "faceDiff": 0.1481,
+          "frontDiff": 0.1235,
+          "skinEyeHairDiff": 0.2381,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 1,
+            "helmetMatch": 0.939227,
+            "helmetBboxEstimate": [
+              0,
+              1
+            ]
+          },
+          "faceDiff": 0.1481,
+          "frontDiff": 0.1111,
+          "skinEyeHairDiff": 0.2424,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -1,
+            "helmetMatch": 0.961326,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.1852,
+          "frontDiff": 0.1852,
+          "skinEyeHairDiff": 0.3231,
+          "eyePixelsFrame": 1,
+          "eyePixelsInBox": 1,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.5,
+            0.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 1,
+            "helmetMatch": 0.950276,
+            "helmetBboxEstimate": [
+              0,
+              1
+            ]
+          },
+          "faceDiff": 0.1481,
+          "frontDiff": 0.1235,
+          "skinEyeHairDiff": 0.2031,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 3,
+            "helmetMatch": 0.895028,
+            "helmetBboxEstimate": [
+              0,
+              3
+            ]
+          },
+          "faceDiff": 0.381,
+          "frontDiff": 0.2963,
+          "skinEyeHairDiff": 0.5362,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              35,
+              25
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.5,
+            0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 0,
+            "helmetMatch": 0.950276,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.1481,
+          "frontDiff": 0.1358,
+          "skinEyeHairDiff": 0.2615,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": -2,
+            "helmetMatch": 0.955801,
+            "helmetBboxEstimate": [
+              0,
+              -2
+            ]
+          },
+          "faceDiff": 0.1429,
+          "frontDiff": 0.1358,
+          "skinEyeHairDiff": 0.2462,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 1,
+            "helmetMatch": 0.934783,
+            "helmetBboxEstimate": [
+              0,
+              1
+            ]
+          },
+          "faceDiff": 0.1693,
+          "frontDiff": 0.1605,
+          "skinEyeHairDiff": 0.2308,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.1839,
+        "faceDiffMax": 0.381,
+        "frontDiffMean": 0.159,
+        "frontDiffMax": 0.2963,
+        "eyePixelsRange": [
+          1,
+          2
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 6,
+        "distinctEyeShapes": 3,
+        "helmetMatchMin": 0.895028,
+        "consecutiveDiff": [
+          0.1164,
+          0.2169,
+          0.1905,
+          0.3439,
+          0.3439,
+          0.1005,
+          0.1376,
+          0.1323
+        ],
+        "consecutiveDiffMean": 0.1978,
+        "consecutiveDiffMax": 0.3439
+      },
+      "identity": {
+        "helmetWidthRatio": 1.0,
+        "heightRatio": 0.98,
+        "proportionRatio": 1.02,
+        "colorHistDistanceMean": 0.0769,
+        "colorHistDistanceMax": 0.0897,
+        "helmetFoundFrames": 8
+      },
+      "standingHeights": {
+        "F1": 48,
+        "F5": 49
+      },
+      "heightsPerFrame": [
+        48,
+        51,
+        53,
+        51,
+        49,
+        52,
+        54,
+        51
+      ],
+      "walk": {
+        "F1vsF5": {
+          "frontLeg": [
+            "far",
+            "far"
+          ],
+          "oppositeLegForward": null,
+          "silhouette": {
+            "differentPixels": 147,
+            "unionPixels": 1174,
+            "share": 0.125
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 67,
+            "unionPixels": 337,
+            "share": 0.199
+          }
+        },
+        "F3vsF7": {
+          "liftedLeg": [
+            "near",
+            "near"
+          ],
+          "oppositeLegLifted": false,
+          "silhouette": {
+            "differentPixels": 138,
+            "unionPixels": 1177,
+            "share": 0.117
+          },
+          "silhouetteLegBand": {
+            "differentPixels": 45,
+            "unionPixels": 198,
+            "share": 0.227
+          }
+        },
+        "p6LegSpecPerFrame": {
+          "F1": {
+            "asked": "frontLeg = near",
+            "got": "far",
+            "labelSure": false
+          },
+          "F5": {
+            "asked": "frontLeg = far",
+            "got": "far",
+            "labelSure": false
+          },
+          "F3": {
+            "asked": "liftedLeg = far",
+            "got": "near",
+            "labelSure": true
+          },
+          "F7": {
+            "asked": "liftedLeg = near",
+            "got": "near",
+            "labelSure": true
+          }
+        },
+        "bob": {
+          "rangePx": 6,
+          "lowestFrames": [
+            1
+          ],
+          "highestFrames": [
+            7
+          ],
+          "contactLowest": false,
+          "passingHighest": false
+        },
+        "helmetTopYPerFrame": [
+          16,
+          13,
+          11,
+          13,
+          15,
+          12,
+          10,
+          13
+        ],
+        "crestYPerFrame": [
+          16,
+          12,
+          10,
+          12,
+          14,
+          11,
+          9,
+          12
+        ],
+        "note": "round-3 walk_r3 on the frames moved up 1 row (ground 61 -> 60); helmetTopYPerFrame converted back to 80x64 canvas rows"
+      }
+    },
+    "attack-p6-v1": {
+      "source": "attack-p6-v1.png",
+      "sourceSha256": "6d6ca617f7e7bc64a6802d65c2536405fe69acba0fb85ca8a6cd89558395a08d",
+      "grid": {
+        "blockSize": [
+          4.034,
+          7.998
+        ],
+        "offset": [
+          1.5,
+          3.75
+        ],
+        "fitScore": 0.795,
+        "gridContrast": 0.0813,
+        "logicalSheetSize": [
+          382,
+          129
+        ]
+      },
+      "gridGuard": {
+        "changed": true,
+        "guardedGrid": {
+          "blockSize": [
+            8.018,
+            7.998
+          ],
+          "offset": [
+            4.0,
+            3.75
+          ],
+          "fitScore": 0.7589,
+          "fitScoreExact": 0.0806,
+          "halfShiftFit": 0.6658,
+          "gridContrast": 0.0932,
+          "periodCandidates": {
+            "x": [
+              8.018,
+              7.36
+            ],
+            "y": [
+              7.998,
+              7.279,
+              6.929
+            ]
+          },
+          "logicalSheetSize": [
+            193,
+            129
+          ]
+        }
+      },
+      "assembly": {
+        "anchor": "backToe",
+        "unionSize": [
+          76,
+          57
+        ],
+        "scaleFactor": 1.0,
+        "finalUnionSize": [
+          76,
+          57
+        ],
+        "unionOrigin": [
+          1,
+          5
+        ],
+        "shiftedFromHelmetColumn": 0,
+        "output": "face-r4/attack-p6-v1.png",
+        "outputSha256": "1ab5f6bd3490ba8404539eae8a1babdf7a8238755296dc45d19b378e9d0a4f0d",
+        "logicalFrameSizes": [
+          [
+            54,
+            52
+          ],
+          [
+            46,
+            50
+          ],
+          [
+            40,
+            57
+          ],
+          [
+            62,
+            50
+          ],
+          [
+            60,
+            43
+          ],
+          [
+            54,
+            49
+          ]
+        ]
+      },
+      "perFrame": [
+        {
+          "align": {
+            "dx": 0,
+            "dy": 0,
+            "helmetMatch": 0.961326,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.164,
+          "frontDiff": 0.0864,
+          "skinEyeHairDiff": 0.25,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": -2,
+            "dy": 4,
+            "helmetMatch": 0.812834,
+            "helmetBboxEstimate": [
+              -2,
+              4
+            ]
+          },
+          "faceDiff": 0.6825,
+          "frontDiff": 0.6543,
+          "skinEyeHairDiff": 0.8356,
+          "eyePixelsFrame": 0,
+          "eyePixelsInBox": 0,
+          "eyeXYKeyCoords": [],
+          "eyeCentroidShiftVsKey": null,
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 3,
+            "dy": 2,
+            "helmetMatch": 0.556604,
+            "helmetBboxEstimate": [
+              11,
+              2
+            ]
+          },
+          "faceDiff": 0.6984,
+          "frontDiff": 0.5062,
+          "skinEyeHairDiff": 0.7917,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              36,
+              23
+            ],
+            [
+              37,
+              23
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            1.0,
+            -1.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 11,
+            "dy": 7,
+            "helmetMatch": 0.790323,
+            "helmetBboxEstimate": [
+              40,
+              5
+            ]
+          },
+          "faceDiff": 0.4868,
+          "frontDiff": 0.1975,
+          "skinEyeHairDiff": 0.6104,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": 12,
+            "dy": 9,
+            "helmetMatch": 0.850267,
+            "helmetBboxEstimate": [
+              12,
+              9
+            ]
+          },
+          "faceDiff": 0.6614,
+          "frontDiff": 0.4444,
+          "skinEyeHairDiff": 0.7738,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              36,
+              23
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -1.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": -1,
+            "dy": 3,
+            "helmetMatch": 0.955801,
+            "helmetBboxEstimate": [
+              -1,
+              3
+            ]
+          },
+          "faceDiff": 0.3175,
+          "frontDiff": 0.1605,
+          "skinEyeHairDiff": 0.3636,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.5018,
+        "faceDiffMax": 0.6984,
+        "frontDiffMean": 0.3416,
+        "frontDiffMax": 0.6543,
+        "eyePixelsRange": [
+          0,
+          2
+        ],
+        "framesWithoutEyeColour": [
+          2
+        ],
+        "framesEyeSameAsKey": 3,
+        "distinctEyeShapes": 4,
+        "helmetMatchMin": 0.556604,
+        "consecutiveDiff": [
+          0.6614,
+          0.6402,
+          0.672,
+          0.5238,
+          0.5661,
+          0.2857
+        ],
+        "consecutiveDiffMean": 0.5582,
+        "consecutiveDiffMax": 0.672
+      },
+      "identity": {
+        "helmetWidthRatio": 0.971,
+        "heightRatio": 0.93,
+        "proportionRatio": 1.055,
+        "colorHistDistanceMean": 0.1273,
+        "colorHistDistanceMax": 0.2394,
+        "helmetFoundFrames": 6
+      },
+      "standingHeights": {
+        "F1": 52,
+        "F6": 49
+      },
+      "heightsPerFrame": [
+        52,
+        50,
+        57,
+        50,
+        43,
+        49
+      ],
+      "attack": {
+        "backToeUnion": {
+          "unionSize": [
+            76,
+            57
+          ],
+          "toeColumnInUnion": 22,
+          "behindToePerFrame": [
+            12,
+            22,
+            14,
+            8,
+            9,
+            13
+          ],
+          "aheadOfToePerFrame": [
+            41,
+            23,
+            25,
+            53,
+            50,
+            40
+          ],
+          "farthestBehindFrame": 2,
+          "farthestAheadFrame": 4,
+          "fits62x60": true,
+          "reductionToFit62x60": 1.0,
+          "fits60x60Prompt": false,
+          "reductionToFit60x60": 0.7895
+        },
+        "bladeWindup": {
+          "F2": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                38
+              ],
+              "pixels": 38,
+              "axisLength": 13.6,
+              "palePieces": 1,
+              "maxAxisGap": 0.62,
+              "bbox": [
+                0,
+                1,
+                12,
+                11
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 7,
+                "transparentBetween": true
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                38
+              ],
+              "pixels": 38,
+              "axisLength": 13.6,
+              "palePieces": 1,
+              "maxAxisGap": 0.62,
+              "bbox": [
+                0,
+                1,
+                12,
+                11
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 7,
+                "transparentBetween": true
+              }
+            }
+          },
+          "F3": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                31
+              ],
+              "pixels": 31,
+              "axisLength": 14.2,
+              "palePieces": 4,
+              "maxAxisGap": 1.09,
+              "bbox": [
+                9,
+                26,
+                17,
+                41
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 8,
+                "transparentBetween": false
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                30
+              ],
+              "pixels": 30,
+              "axisLength": 14.2,
+              "palePieces": 4,
+              "maxAxisGap": 1.09,
+              "bbox": [
+                9,
+                26,
+                17,
+                41
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 8,
+                "transparentBetween": false
+              }
+            }
+          }
+        },
+        "smearFrame": 4,
+        "smearLogical": {
+          "pixels": 345,
+          "pieces": 2,
+          "gaps": 1,
+          "pieceSizes": [
+            344,
+            1
+          ],
+          "enclosedHoles": 0,
+          "thicknessMedian": 7.0,
+          "thicknessP90": 10.0,
+          "thicknessMax": 11,
+          "bbox": [
+            17,
+            0,
+            62,
+            41
+          ],
+          "nearestPromptColours": {
+            "#a3abbb": 0.49,
+            "#dde3ec": 0.4,
+            "#6b7385": 0.11
+          }
+        },
+        "helmetWidth": {
+          "idleKeyFrame": 17,
+          "logicalPerFrame": [
+            17,
+            17,
+            10,
+            16,
+            16,
+            17
+          ],
+          "logicalRatioMedian": 0.971,
+          "assembledPerFrame": [
+            17,
+            17,
+            10,
+            16,
+            16,
+            17
+          ],
+          "assembledRatioMedian": 0.971
+        },
+        "standHeightF1": {
+          "assembled": 52,
+          "idleKeyFrame": 52,
+          "ratio": 1.0
+        }
+      }
+    },
+    "attack-p6-v2": {
+      "source": "attack-p6-v2.png",
+      "sourceSha256": "1d3125c49138ab15e433b53024a673672321c4df7c5da85c29cb19ba4fe1bfd6",
+      "grid": {
+        "blockSize": [
+          8.197,
+          7.58
+        ],
+        "offset": [
+          3.5,
+          1.25
+        ],
+        "fitScore": 0.7486,
+        "gridContrast": 0.0597,
+        "logicalSheetSize": [
+          188,
+          136
+        ]
+      },
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "backToe",
+        "unionSize": [
+          74,
+          61
+        ],
+        "scaleFactor": 1.0,
+        "finalUnionSize": [
+          74,
+          61
+        ],
+        "unionOrigin": [
+          3,
+          1
+        ],
+        "shiftedFromHelmetColumn": 0,
+        "output": "face-r4/attack-p6-v2.png",
+        "outputSha256": "404283b4268c97f141015f8353f9e452dedbbf2de049d188e1e3440afb9d3068",
+        "logicalFrameSizes": [
+          [
+            52,
+            52
+          ],
+          [
+            47,
+            51
+          ],
+          [
+            45,
+            61
+          ],
+          [
+            62,
+            51
+          ],
+          [
+            55,
+            46
+          ],
+          [
+            52,
+            52
+          ]
+        ]
+      },
+      "perFrame": [
+        {
+          "align": {
+            "dx": 0,
+            "dy": 0,
+            "helmetMatch": 0.933702,
+            "helmetBboxEstimate": [
+              0,
+              0
+            ]
+          },
+          "faceDiff": 0.2116,
+          "frontDiff": 0.1728,
+          "skinEyeHairDiff": 0.3529,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": -6,
+            "dy": 2,
+            "helmetMatch": 0.767568,
+            "helmetBboxEstimate": [
+              -5,
+              2
+            ]
+          },
+          "faceDiff": 0.7196,
+          "frontDiff": 0.6173,
+          "skinEyeHairDiff": 0.7976,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              36,
+              22
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              37,
+              22
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.83,
+            -1.67
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": -2,
+            "dy": 1,
+            "helmetMatch": 0.542986,
+            "helmetBboxEstimate": [
+              3,
+              2
+            ]
+          },
+          "faceDiff": 0.7354,
+          "frontDiff": 0.6049,
+          "skinEyeHairDiff": 0.7465,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ],
+            [
+              37,
+              23
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.83,
+            -0.67
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 11,
+            "dy": 8,
+            "helmetMatch": 0.752294,
+            "helmetBboxEstimate": [
+              11,
+              8
+            ]
+          },
+          "faceDiff": 0.4709,
+          "frontDiff": 0.2716,
+          "skinEyeHairDiff": 0.5775,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 11,
+            "dy": 6,
+            "helmetMatch": 0.86631,
+            "helmetBboxEstimate": [
+              11,
+              6
+            ]
+          },
+          "faceDiff": 0.545,
+          "frontDiff": 0.4321,
+          "skinEyeHairDiff": 0.6582,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              34,
+              23
+            ],
+            [
+              34,
+              24
+            ],
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -1.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": -1,
+            "dy": 0,
+            "helmetMatch": 0.983425,
+            "helmetBboxEstimate": [
+              -1,
+              0
+            ]
+          },
+          "faceDiff": 0.2169,
+          "frontDiff": 0.1852,
+          "skinEyeHairDiff": 0.3382,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -0.5
+          ],
+          "eyeSameAsKey": false
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.4832,
+        "faceDiffMax": 0.7354,
+        "frontDiffMean": 0.3806,
+        "frontDiffMax": 0.6173,
+        "eyePixelsRange": [
+          3,
+          4
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 0,
+        "distinctEyeShapes": 4,
+        "helmetMatchMin": 0.542986,
+        "consecutiveDiff": [
+          0.709,
+          0.746,
+          0.7407,
+          0.4921,
+          0.5185,
+          0.1217
+        ],
+        "consecutiveDiffMean": 0.5547,
+        "consecutiveDiffMax": 0.746
+      },
+      "identity": {
+        "helmetWidthRatio": 1.0,
+        "heightRatio": 0.96,
+        "proportionRatio": 1.0,
+        "colorHistDistanceMean": 0.133,
+        "colorHistDistanceMax": 0.2845,
+        "helmetFoundFrames": 6
+      },
+      "standingHeights": {
+        "F1": 52,
+        "F6": 52
+      },
+      "heightsPerFrame": [
+        52,
+        51,
+        61,
+        51,
+        46,
+        52
+      ],
+      "attack": {
+        "backToeUnion": {
+          "unionSize": [
+            74,
+            61
+          ],
+          "toeColumnInUnion": 20,
+          "behindToePerFrame": [
+            10,
+            20,
+            18,
+            8,
+            8,
+            12
+          ],
+          "aheadOfToePerFrame": [
+            41,
+            26,
+            26,
+            53,
+            46,
+            39
+          ],
+          "farthestBehindFrame": 2,
+          "farthestAheadFrame": 4,
+          "fits62x60": true,
+          "reductionToFit62x60": 1.0,
+          "fits60x60Prompt": false,
+          "reductionToFit60x60": 0.8108
+        },
+        "bladeWindup": {
+          "F2": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                25
+              ],
+              "pixels": 25,
+              "axisLength": 12.0,
+              "palePieces": 1,
+              "maxAxisGap": 0.72,
+              "bbox": [
+                1,
+                1,
+                10,
+                11
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 4,
+                "transparentBetween": false
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                25
+              ],
+              "pixels": 25,
+              "axisLength": 12.0,
+              "palePieces": 1,
+              "maxAxisGap": 0.72,
+              "bbox": [
+                1,
+                1,
+                10,
+                11
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 4,
+                "transparentBetween": false
+              }
+            }
+          },
+          "F3": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                37
+              ],
+              "pixels": 37,
+              "axisLength": 14.8,
+              "palePieces": 1,
+              "maxAxisGap": 0.63,
+              "bbox": [
+                1,
+                1,
+                14,
+                12
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 7,
+                "transparentBetween": false
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                37
+              ],
+              "pixels": 37,
+              "axisLength": 14.8,
+              "palePieces": 1,
+              "maxAxisGap": 0.63,
+              "bbox": [
+                1,
+                1,
+                14,
+                12
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 7,
+                "transparentBetween": false
+              }
+            }
+          }
+        },
+        "smearFrame": 4,
+        "smearLogical": {
+          "pixels": 459,
+          "pieces": 1,
+          "gaps": 0,
+          "pieceSizes": [
+            459
+          ],
+          "enclosedHoles": 1,
+          "thicknessMedian": 5.0,
+          "thicknessP90": 7.0,
+          "thicknessMax": 8,
+          "bbox": [
+            8,
+            0,
+            62,
+            41
+          ],
+          "nearestPromptColours": {
+            "#dde3ec": 0.608,
+            "#a3abbb": 0.392
+          }
+        },
+        "helmetWidth": {
+          "idleKeyFrame": 17,
+          "logicalPerFrame": [
+            17,
+            16,
+            12,
+            17,
+            17,
+            17
+          ],
+          "logicalRatioMedian": 1.0,
+          "assembledPerFrame": [
+            17,
+            16,
+            12,
+            17,
+            17,
+            17
+          ],
+          "assembledRatioMedian": 1.0
+        },
+        "standHeightF1": {
+          "assembled": 52,
+          "idleKeyFrame": 52,
+          "ratio": 1.0
+        }
+      }
+    },
+    "attack-p7-v1": {
+      "source": "attack-p7-v1.png",
+      "sourceSha256": "cbbd8b91b7e6ee84e5f7a60e50365caace34ec25e36d1b1ddbb1155b47167c99",
+      "grid": {
+        "blockSize": [
+          8.014,
+          7.226
+        ],
+        "offset": [
+          5.75,
+          1.25
+        ],
+        "fitScore": 0.7725,
+        "gridContrast": 0.1174,
+        "logicalSheetSize": [
+          192,
+          143
+        ]
+      },
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "backToe",
+        "unionSize": [
+          69,
+          65
+        ],
+        "scaleFactor": 0.9385,
+        "finalUnionSize": [
+          64,
+          61
+        ],
+        "unionOrigin": [
+          5,
+          1
+        ],
+        "shiftedFromHelmetColumn": 0,
+        "output": "face-r4/attack-p7-v1.png",
+        "outputSha256": "c2f8587e8abbdabc5cec98500890028ce5de8a98380b8218b4480cc9a9b2f2e3",
+        "logicalFrameSizes": [
+          [
+            53,
+            56
+          ],
+          [
+            42,
+            57
+          ],
+          [
+            43,
+            65
+          ],
+          [
+            58,
+            49
+          ],
+          [
+            56,
+            48
+          ],
+          [
+            52,
+            51
+          ]
+        ]
+      },
+      "perFrame": [
+        {
+          "align": {
+            "dx": -1,
+            "dy": -1,
+            "helmetMatch": 0.790055,
+            "helmetBboxEstimate": [
+              0,
+              -1
+            ]
+          },
+          "faceDiff": 0.545,
+          "frontDiff": 0.358,
+          "skinEyeHairDiff": 0.6234,
+          "eyePixelsFrame": 0,
+          "eyePixelsInBox": 0,
+          "eyeXYKeyCoords": [],
+          "eyeCentroidShiftVsKey": null,
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": -6,
+            "dy": 1,
+            "helmetMatch": 0.788043,
+            "helmetBboxEstimate": [
+              -4,
+              1
+            ]
+          },
+          "faceDiff": 0.6931,
+          "frontDiff": 0.4938,
+          "skinEyeHairDiff": 0.7349,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              36,
+              23
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -1.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": -7,
+            "dy": 1,
+            "helmetMatch": 0.631818,
+            "helmetBboxEstimate": [
+              -5,
+              1
+            ]
+          },
+          "faceDiff": 0.6667,
+          "frontDiff": 0.4444,
+          "skinEyeHairDiff": 0.7432,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ],
+            [
+              37,
+              23
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.83,
+            -0.67
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 8,
+            "dy": 6,
+            "helmetMatch": 0.774194,
+            "helmetBboxEstimate": [
+              32,
+              6
+            ]
+          },
+          "faceDiff": 0.5979,
+          "frontDiff": 0.4321,
+          "skinEyeHairDiff": 0.6923,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              36,
+              23
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.17,
+            -0.67
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 9,
+            "dy": 7,
+            "helmetMatch": 0.883978,
+            "helmetBboxEstimate": [
+              10,
+              7
+            ]
+          },
+          "faceDiff": 0.3915,
+          "frontDiff": 0.1481,
+          "skinEyeHairDiff": 0.4848,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        },
+        {
+          "align": {
+            "dx": -2,
+            "dy": 4,
+            "helmetMatch": 0.78453,
+            "helmetBboxEstimate": [
+              -1,
+              4
+            ]
+          },
+          "faceDiff": 0.3862,
+          "frontDiff": 0.0741,
+          "skinEyeHairDiff": 0.4058,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              24
+            ],
+            [
+              36,
+              24
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            0.0
+          ],
+          "eyeSameAsKey": true
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.5467,
+        "faceDiffMax": 0.6931,
+        "frontDiffMean": 0.3251,
+        "frontDiffMax": 0.4938,
+        "eyePixelsRange": [
+          0,
+          3
+        ],
+        "framesWithoutEyeColour": [
+          1
+        ],
+        "framesEyeSameAsKey": 2,
+        "distinctEyeShapes": 5,
+        "helmetMatchMin": 0.631818,
+        "consecutiveDiff": [
+          0.6349,
+          0.5079,
+          0.619,
+          0.4974,
+          0.4444,
+          0.4444
+        ],
+        "consecutiveDiffMean": 0.5247,
+        "consecutiveDiffMax": 0.6349
+      },
+      "faceAtScale1": {
+        "note": "the same face metrics on the unreduced union frames (design24 palette, no 80x64 placement): the face as drawn, without the nearest-neighbour reduction",
+        "perFrame": [
+          {
+            "align": {
+              "dx": -4,
+              "dy": -1,
+              "helmetMatch": 0.895028,
+              "helmetBboxEstimate": [
+                -4,
+                -1
+              ]
+            },
+            "faceDiff": 0.6402,
+            "frontDiff": 0.4815,
+            "skinEyeHairDiff": 0.7356,
+            "eyePixelsFrame": 1,
+            "eyePixelsInBox": 1,
+            "eyeXYKeyCoords": [
+              [
+                35,
+                25
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              -0.5,
+              1.0
+            ],
+            "eyeSameAsKey": false
+          },
+          {
+            "align": {
+              "dx": -9,
+              "dy": 1,
+              "helmetMatch": 0.84153,
+              "helmetBboxEstimate": [
+                -8,
+                1
+              ]
+            },
+            "faceDiff": 0.5397,
+            "frontDiff": 0.2469,
+            "skinEyeHairDiff": 0.5854,
+            "eyePixelsFrame": 2,
+            "eyePixelsInBox": 2,
+            "eyeXYKeyCoords": [
+              [
+                35,
+                24
+              ],
+              [
+                36,
+                24
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              0.0,
+              0.0
+            ],
+            "eyeSameAsKey": true
+          },
+          {
+            "align": {
+              "dx": -10,
+              "dy": 1,
+              "helmetMatch": 0.706977,
+              "helmetBboxEstimate": [
+                -9,
+                1
+              ]
+            },
+            "faceDiff": 0.6349,
+            "frontDiff": 0.4198,
+            "skinEyeHairDiff": 0.6842,
+            "eyePixelsFrame": 3,
+            "eyePixelsInBox": 3,
+            "eyeXYKeyCoords": [
+              [
+                36,
+                24
+              ],
+              [
+                36,
+                25
+              ],
+              [
+                37,
+                24
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              0.83,
+              0.33
+            ],
+            "eyeSameAsKey": false
+          },
+          {
+            "align": {
+              "dx": 6,
+              "dy": 6,
+              "helmetMatch": 0.894737,
+              "helmetBboxEstimate": [
+                6,
+                6
+              ]
+            },
+            "faceDiff": 0.3122,
+            "frontDiff": 0.1852,
+            "skinEyeHairDiff": 0.3944,
+            "eyePixelsFrame": 3,
+            "eyePixelsInBox": 3,
+            "eyeXYKeyCoords": [
+              [
+                35,
+                24
+              ],
+              [
+                36,
+                24
+              ],
+              [
+                36,
+                25
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              0.17,
+              0.33
+            ],
+            "eyeSameAsKey": false
+          },
+          {
+            "align": {
+              "dx": 7,
+              "dy": 7,
+              "helmetMatch": 0.840426,
+              "helmetBboxEstimate": [
+                7,
+                7
+              ]
+            },
+            "faceDiff": 0.5767,
+            "frontDiff": 0.4321,
+            "skinEyeHairDiff": 0.7368,
+            "eyePixelsFrame": 2,
+            "eyePixelsInBox": 2,
+            "eyeXYKeyCoords": [
+              [
+                35,
+                25
+              ],
+              [
+                36,
+                25
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              0.0,
+              1.0
+            ],
+            "eyeSameAsKey": false
+          },
+          {
+            "align": {
+              "dx": -5,
+              "dy": 4,
+              "helmetMatch": 0.856354,
+              "helmetBboxEstimate": [
+                -5,
+                4
+              ]
+            },
+            "faceDiff": 0.6032,
+            "frontDiff": 0.4444,
+            "skinEyeHairDiff": 0.6988,
+            "eyePixelsFrame": 2,
+            "eyePixelsInBox": 2,
+            "eyeXYKeyCoords": [
+              [
+                35,
+                25
+              ],
+              [
+                36,
+                25
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              0.0,
+              1.0
+            ],
+            "eyeSameAsKey": false
+          }
+        ],
+        "summary": {
+          "faceDiffMean": 0.5511,
+          "faceDiffMax": 0.6402,
+          "frontDiffMean": 0.3683,
+          "frontDiffMax": 0.4815,
+          "eyePixelsRange": [
+            1,
+            3
+          ],
+          "framesWithoutEyeColour": [],
+          "framesEyeSameAsKey": 1,
+          "distinctEyeShapes": 5,
+          "helmetMatchMin": 0.706977,
+          "consecutiveDiff": [
+            0.4815,
+            0.4286,
+            0.5661,
+            0.4974,
+            0.4709,
+            0.2222
+          ],
+          "consecutiveDiffMean": 0.4445,
+          "consecutiveDiffMax": 0.5661
+        }
+      },
+      "identity": {
+        "helmetWidthRatio": 1.0,
+        "heightRatio": 1.01,
+        "proportionRatio": 0.973,
+        "colorHistDistanceMean": 0.0959,
+        "colorHistDistanceMax": 0.1896,
+        "helmetFoundFrames": 6
+      },
+      "standingHeights": {
+        "F1": 53,
+        "F6": 48
+      },
+      "heightsPerFrame": [
+        53,
+        53,
+        61,
+        46,
+        45,
+        48
+      ],
+      "attack": {
+        "backToeUnion": {
+          "unionSize": [
+            69,
+            65
+          ],
+          "toeColumnInUnion": 19,
+          "behindToePerFrame": [
+            11,
+            19,
+            17,
+            8,
+            8,
+            12
+          ],
+          "aheadOfToePerFrame": [
+            41,
+            22,
+            25,
+            49,
+            47,
+            39
+          ],
+          "farthestBehindFrame": 2,
+          "farthestAheadFrame": 4,
+          "fits62x60": false,
+          "reductionToFit62x60": 0.9385,
+          "fits60x60Prompt": false,
+          "reductionToFit60x60": 0.8696
+        },
+        "bladeWindup": {
+          "F2": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                32
+              ],
+              "pixels": 32,
+              "axisLength": 13.9,
+              "palePieces": 1,
+              "maxAxisGap": 0.85,
+              "bbox": [
+                1,
+                1,
+                9,
+                14
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 5,
+                "transparentBetween": true
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                29
+              ],
+              "pixels": 29,
+              "axisLength": 13.4,
+              "palePieces": 1,
+              "maxAxisGap": 0.86,
+              "bbox": [
+                1,
+                0,
+                8,
+                13
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 5,
+                "transparentBetween": true
+              }
+            }
+          },
+          "F3": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                30
+              ],
+              "pixels": 30,
+              "axisLength": 10.7,
+              "palePieces": 1,
+              "maxAxisGap": 0.73,
+              "bbox": [
+                6,
+                6,
+                16,
+                15
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 3,
+                "transparentBetween": true
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                25
+              ],
+              "pixels": 25,
+              "axisLength": 9.3,
+              "palePieces": 1,
+              "maxAxisGap": 0.76,
+              "bbox": [
+                6,
+                6,
+                15,
+                14
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 3,
+                "transparentBetween": true
+              }
+            }
+          }
+        },
+        "smearFrame": 4,
+        "smearLogical": {
+          "pixels": 274,
+          "pieces": 1,
+          "gaps": 0,
+          "pieceSizes": [
+            274
+          ],
+          "enclosedHoles": 0,
+          "thicknessMedian": 5.5,
+          "thicknessP90": 8.0,
+          "thicknessMax": 9,
+          "bbox": [
+            34,
+            0,
+            58,
+            37
+          ],
+          "nearestPromptColours": {
+            "#dde3ec": 0.515,
+            "#a3abbb": 0.35,
+            "#6b7385": 0.135
+          }
+        },
+        "helmetWidth": {
+          "idleKeyFrame": 17,
+          "logicalPerFrame": [
+            17,
+            16,
+            15,
+            17,
+            17,
+            17
+          ],
+          "logicalRatioMedian": 1.0,
+          "assembledPerFrame": [
+            16,
+            15,
+            14,
+            16,
+            16,
+            16
+          ],
+          "assembledRatioMedian": 0.941
+        },
+        "standHeightF1": {
+          "assembled": 53,
+          "idleKeyFrame": 52,
+          "ratio": 1.019
+        }
+      }
+    },
+    "attack-p7-v2": {
+      "source": "attack-p7-v2.png",
+      "sourceSha256": "a46ff09c60d8cde92792a395763949a81b786c51ce4d2044aaafeaf11bb12ef8",
+      "grid": {
+        "blockSize": [
+          7.952,
+          7.851
+        ],
+        "offset": [
+          2.5,
+          7.0
+        ],
+        "fitScore": 0.7639,
+        "gridContrast": 0.0971,
+        "logicalSheetSize": [
+          194,
+          131
+        ]
+      },
+      "gridGuard": {
+        "changed": false,
+        "guardedGrid": null
+      },
+      "assembly": {
+        "anchor": "backToe",
+        "unionSize": [
+          89,
+          54
+        ],
+        "scaleFactor": 0.8764,
+        "finalUnionSize": [
+          78,
+          47
+        ],
+        "unionOrigin": [
+          1,
+          15
+        ],
+        "shiftedFromHelmetColumn": 5,
+        "output": "face-r4/attack-p7-v2.png",
+        "outputSha256": "e076c369f1bc61b8f0e16e901d94e0aa63099d15fb0a5b1a1211c6b386ca2ad9",
+        "logicalFrameSizes": [
+          [
+            56,
+            53
+          ],
+          [
+            54,
+            52
+          ],
+          [
+            47,
+            54
+          ],
+          [
+            68,
+            51
+          ],
+          [
+            64,
+            45
+          ],
+          [
+            55,
+            49
+          ]
+        ]
+      },
+      "perFrame": [
+        {
+          "align": {
+            "dx": 3,
+            "dy": 5,
+            "helmetMatch": 0.668508,
+            "helmetBboxEstimate": [
+              5,
+              5
+            ]
+          },
+          "faceDiff": 0.7302,
+          "frontDiff": 0.6296,
+          "skinEyeHairDiff": 0.8312,
+          "eyePixelsFrame": 4,
+          "eyePixelsInBox": 4,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              22
+            ],
+            [
+              35,
+              23
+            ],
+            [
+              36,
+              22
+            ],
+            [
+              36,
+              23
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -1.5
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 0,
+            "dy": 8,
+            "helmetMatch": 0.729282,
+            "helmetBboxEstimate": [
+              2,
+              8
+            ]
+          },
+          "faceDiff": 0.7778,
+          "frontDiff": 0.6914,
+          "skinEyeHairDiff": 0.869,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              22
+            ],
+            [
+              36,
+              22
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -2.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 6,
+            "dy": 10,
+            "helmetMatch": 0.550459,
+            "helmetBboxEstimate": [
+              13,
+              10
+            ]
+          },
+          "faceDiff": 0.7831,
+          "frontDiff": 0.679,
+          "skinEyeHairDiff": 0.8941,
+          "eyePixelsFrame": 1,
+          "eyePixelsInBox": 1,
+          "eyeXYKeyCoords": [
+            [
+              36,
+              22
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.5,
+            -2.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 12,
+            "dy": 11,
+            "helmetMatch": 0.771739,
+            "helmetBboxEstimate": [
+              14,
+              11
+            ]
+          },
+          "faceDiff": 0.8148,
+          "frontDiff": 0.6914,
+          "skinEyeHairDiff": 0.9341,
+          "eyePixelsFrame": 3,
+          "eyePixelsInBox": 3,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              21
+            ],
+            [
+              35,
+              22
+            ],
+            [
+              36,
+              22
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            -0.17,
+            -2.33
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 15,
+            "dy": 12,
+            "helmetMatch": 0.714286,
+            "helmetBboxEstimate": [
+              16,
+              12
+            ]
+          },
+          "faceDiff": 0.7407,
+          "frontDiff": 0.642,
+          "skinEyeHairDiff": 0.8784,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              23
+            ],
+            [
+              36,
+              23
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -1.0
+          ],
+          "eyeSameAsKey": false
+        },
+        {
+          "align": {
+            "dx": 3,
+            "dy": 9,
+            "helmetMatch": 0.723757,
+            "helmetBboxEstimate": [
+              5,
+              9
+            ]
+          },
+          "faceDiff": 0.8042,
+          "frontDiff": 0.679,
+          "skinEyeHairDiff": 0.8824,
+          "eyePixelsFrame": 2,
+          "eyePixelsInBox": 2,
+          "eyeXYKeyCoords": [
+            [
+              35,
+              22
+            ],
+            [
+              36,
+              22
+            ]
+          ],
+          "eyeCentroidShiftVsKey": [
+            0.0,
+            -2.0
+          ],
+          "eyeSameAsKey": false
+        }
+      ],
+      "summary": {
+        "faceDiffMean": 0.7751,
+        "faceDiffMax": 0.8148,
+        "frontDiffMean": 0.6687,
+        "frontDiffMax": 0.6914,
+        "eyePixelsRange": [
+          1,
+          4
+        ],
+        "framesWithoutEyeColour": [],
+        "framesEyeSameAsKey": 0,
+        "distinctEyeShapes": 5,
+        "helmetMatchMin": 0.550459,
+        "consecutiveDiff": [
+          0.4709,
+          0.619,
+          0.582,
+          0.6402,
+          0.6772,
+          0.4709
+        ],
+        "consecutiveDiffMean": 0.5767,
+        "consecutiveDiffMax": 0.6772
+      },
+      "faceAtScale1": {
+        "note": "the same face metrics on the unreduced union frames (design24 palette, no 80x64 placement): the face as drawn, without the nearest-neighbour reduction",
+        "perFrame": [
+          {
+            "align": {
+              "dx": 7,
+              "dy": -9,
+              "helmetMatch": 0.967033,
+              "helmetBboxEstimate": [
+                7,
+                -9
+              ]
+            },
+            "faceDiff": 0.1481,
+            "frontDiff": 0.0988,
+            "skinEyeHairDiff": 0.2319,
+            "eyePixelsFrame": 4,
+            "eyePixelsInBox": 4,
+            "eyeXYKeyCoords": [
+              [
+                35,
+                23
+              ],
+              [
+                35,
+                24
+              ],
+              [
+                36,
+                23
+              ],
+              [
+                36,
+                24
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              0.0,
+              -0.5
+            ],
+            "eyeSameAsKey": false
+          },
+          {
+            "align": {
+              "dx": 4,
+              "dy": -6,
+              "helmetMatch": 0.972376,
+              "helmetBboxEstimate": [
+                4,
+                -6
+              ]
+            },
+            "faceDiff": 0.1799,
+            "frontDiff": 0.0741,
+            "skinEyeHairDiff": 0.125,
+            "eyePixelsFrame": 2,
+            "eyePixelsInBox": 2,
+            "eyeXYKeyCoords": [
+              [
+                35,
+                24
+              ],
+              [
+                36,
+                24
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              0.0,
+              0.0
+            ],
+            "eyeSameAsKey": true
+          },
+          {
+            "align": {
+              "dx": 11,
+              "dy": -4,
+              "helmetMatch": 0.653153,
+              "helmetBboxEstimate": [
+                17,
+                -4
+              ]
+            },
+            "faceDiff": 0.4974,
+            "frontDiff": 0.2099,
+            "skinEyeHairDiff": 0.5224,
+            "eyePixelsFrame": 1,
+            "eyePixelsInBox": 1,
+            "eyeXYKeyCoords": [
+              [
+                36,
+                24
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              0.5,
+              0.0
+            ],
+            "eyeSameAsKey": false
+          },
+          {
+            "align": {
+              "dx": 18,
+              "dy": -3,
+              "helmetMatch": 0.863158,
+              "helmetBboxEstimate": [
+                17,
+                -3
+              ]
+            },
+            "faceDiff": 0.381,
+            "frontDiff": 0.1235,
+            "skinEyeHairDiff": 0.4865,
+            "eyePixelsFrame": 3,
+            "eyePixelsInBox": 3,
+            "eyeXYKeyCoords": [
+              [
+                35,
+                23
+              ],
+              [
+                35,
+                24
+              ],
+              [
+                36,
+                24
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              -0.17,
+              -0.33
+            ],
+            "eyeSameAsKey": false
+          },
+          {
+            "align": {
+              "dx": 21,
+              "dy": -1,
+              "helmetMatch": 0.858639,
+              "helmetBboxEstimate": [
+                20,
+                -1
+              ]
+            },
+            "faceDiff": 0.3175,
+            "frontDiff": 0.1605,
+            "skinEyeHairDiff": 0.3636,
+            "eyePixelsFrame": 2,
+            "eyePixelsInBox": 2,
+            "eyeXYKeyCoords": [
+              [
+                35,
+                24
+              ],
+              [
+                36,
+                24
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              0.0,
+              0.0
+            ],
+            "eyeSameAsKey": true
+          },
+          {
+            "align": {
+              "dx": 7,
+              "dy": -5,
+              "helmetMatch": 0.956284,
+              "helmetBboxEstimate": [
+                7,
+                -5
+              ]
+            },
+            "faceDiff": 0.1852,
+            "frontDiff": 0.1235,
+            "skinEyeHairDiff": 0.2424,
+            "eyePixelsFrame": 2,
+            "eyePixelsInBox": 2,
+            "eyeXYKeyCoords": [
+              [
+                35,
+                24
+              ],
+              [
+                36,
+                24
+              ]
+            ],
+            "eyeCentroidShiftVsKey": [
+              0.0,
+              0.0
+            ],
+            "eyeSameAsKey": true
+          }
+        ],
+        "summary": {
+          "faceDiffMean": 0.2848,
+          "faceDiffMax": 0.4974,
+          "frontDiffMean": 0.1317,
+          "frontDiffMax": 0.2099,
+          "eyePixelsRange": [
+            1,
+            4
+          ],
+          "framesWithoutEyeColour": [],
+          "framesEyeSameAsKey": 3,
+          "distinctEyeShapes": 4,
+          "helmetMatchMin": 0.653153,
+          "consecutiveDiff": [
+            0.1429,
+            0.4762,
+            0.4709,
+            0.3439,
+            0.3016,
+            0.1481
+          ],
+          "consecutiveDiffMean": 0.3139,
+          "consecutiveDiffMax": 0.4762
+        }
+      },
+      "identity": {
+        "helmetWidthRatio": 1.0,
+        "heightRatio": 0.92,
+        "proportionRatio": 1.064,
+        "colorHistDistanceMean": 0.1143,
+        "colorHistDistanceMax": 0.2198,
+        "helmetFoundFrames": 6
+      },
+      "standingHeights": {
+        "F1": 46,
+        "F6": 43
+      },
+      "heightsPerFrame": [
+        46,
+        46,
+        47,
+        45,
+        39,
+        43
+      ],
+      "attack": {
+        "backToeUnion": {
+          "unionSize": [
+            89,
+            54
+          ],
+          "toeColumnInUnion": 30,
+          "behindToePerFrame": [
+            12,
+            30,
+            22,
+            9,
+            9,
+            13
+          ],
+          "aheadOfToePerFrame": [
+            43,
+            23,
+            24,
+            58,
+            54,
+            41
+          ],
+          "farthestBehindFrame": 2,
+          "farthestAheadFrame": 4,
+          "fits62x60": false,
+          "reductionToFit62x60": 0.8764,
+          "fits60x60Prompt": false,
+          "reductionToFit60x60": 0.6742
+        },
+        "bladeWindup": {
+          "F2": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                45
+              ],
+              "pixels": 45,
+              "axisLength": 16.3,
+              "palePieces": 1,
+              "maxAxisGap": 0.71,
+              "bbox": [
+                1,
+                0,
+                14,
+                14
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 12,
+                "transparentBetween": true
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                34
+              ],
+              "pixels": 34,
+              "axisLength": 14.2,
+              "palePieces": 1,
+              "maxAxisGap": 0.72,
+              "bbox": [
+                1,
+                0,
+                12,
+                12
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 11,
+                "transparentBetween": true
+              }
+            }
+          },
+          "F3": {
+            "logical": {
+              "pieces": 1,
+              "pieceSizes": [
+                43
+              ],
+              "pixels": 43,
+              "axisLength": 17.7,
+              "palePieces": 1,
+              "maxAxisGap": 0.95,
+              "bbox": [
+                1,
+                1,
+                19,
+                8
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 12,
+                "transparentBetween": false
+              }
+            },
+            "assembled": {
+              "pieces": 1,
+              "pieceSizes": [
+                32
+              ],
+              "pixels": 32,
+              "axisLength": 13.6,
+              "palePieces": 2,
+              "maxAxisGap": 0.95,
+              "bbox": [
+                2,
+                1,
+                16,
+                7
+              ],
+              "bladeToHelmet": {
+                "chebyshev": 10,
+                "transparentBetween": false
+              }
+            }
+          }
+        },
+        "smearFrame": 4,
+        "smearLogical": {
+          "pixels": 301,
+          "pieces": 1,
+          "gaps": 0,
+          "pieceSizes": [
+            301
+          ],
+          "enclosedHoles": 0,
+          "thicknessMedian": 5.0,
+          "thicknessP90": 7.0,
+          "thicknessMax": 8,
+          "bbox": [
+            36,
+            0,
+            68,
+            42
+          ],
+          "nearestPromptColours": {
+            "#dde3ec": 0.561,
+            "#a3abbb": 0.435,
+            "#6b7385": 0.003
+          }
+        },
+        "helmetWidth": {
+          "idleKeyFrame": 17,
+          "logicalPerFrame": [
+            17,
+            17,
+            11,
+            18,
+            18,
+            17
+          ],
+          "logicalRatioMedian": 1.0,
+          "assembledPerFrame": [
+            14,
+            15,
+            10,
+            15,
+            16,
+            14
+          ],
+          "assembledRatioMedian": 0.853
+        },
+        "standHeightF1": {
+          "assembled": 46,
+          "idleKeyFrame": 52,
+          "ratio": 0.885
+        }
+      }
+    }
+  }
+}

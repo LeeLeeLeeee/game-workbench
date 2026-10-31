@@ -1,0 +1,458 @@
+{
+  "note": "Letter -> candidate. Sheets show only the letter. Face crops: prompt-lab/measure.py CROP_BOX [17, 15, 43, 32] moved by align_helmet against shipped idle frame 1.",
+  "idleReference": {
+    "file": "idle-reference.png",
+    "source": "assets/characters/knight/idle.png",
+    "sha256": "ea531960e07c935453fca1c60212320ed60cfc34dfb081c3ce06a1fbbcd3096a",
+    "helmetMatch": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "walk": {
+    "A": {
+      "candidate": "walk-3d-toon-face",
+      "source": "art/blender-lab/out/walk-3d-toon-face.png",
+      "sha256": "7360f5c0b4715283f2fcd7548ceacfbb1892374a9d9bbca3954bf0b52b101db6",
+      "frames": 8,
+      "helmetAlign": [
+        [
+          -1,
+          0,
+          0.701087
+        ],
+        [
+          -1,
+          -1,
+          0.701087
+        ],
+        [
+          -1,
+          -2,
+          0.701087
+        ],
+        [
+          -1,
+          -1,
+          0.701087
+        ],
+        [
+          -1,
+          0,
+          0.701087
+        ],
+        [
+          -1,
+          -1,
+          0.701087
+        ],
+        [
+          -1,
+          -2,
+          0.701087
+        ],
+        [
+          -1,
+          -1,
+          0.701087
+        ]
+      ]
+    },
+    "B": {
+      "candidate": "shipped-walk",
+      "source": "assets/characters/knight/walk.png",
+      "sha256": "a7a0771c0f453965797604602a520f54db1287e5f9c914b3a3605496a5fc00d9",
+      "frames": 8,
+      "helmetAlign": [
+        [
+          1,
+          0,
+          0.827225
+        ],
+        [
+          1,
+          -1,
+          0.858639
+        ],
+        [
+          0,
+          -2,
+          0.833333
+        ],
+        [
+          1,
+          0,
+          0.818182
+        ],
+        [
+          1,
+          0,
+          0.789189
+        ],
+        [
+          1,
+          -1,
+          0.832461
+        ],
+        [
+          1,
+          -2,
+          0.858639
+        ],
+        [
+          1,
+          -1,
+          0.826316
+        ]
+      ]
+    },
+    "C": {
+      "candidate": "walk-p7-v2",
+      "source": "art/prompt-lab/face-r4/walk-p7-v2.png",
+      "sha256": "3cb2cc95495bb19831fba7fc95d8e79be358d8217dc563b301cefb0e687ca123",
+      "frames": 8,
+      "helmetAlign": [
+        [
+          0,
+          4,
+          0.955801
+        ],
+        [
+          0,
+          1,
+          0.939227
+        ],
+        [
+          0,
+          -1,
+          0.961326
+        ],
+        [
+          0,
+          1,
+          0.950276
+        ],
+        [
+          0,
+          3,
+          0.895028
+        ],
+        [
+          0,
+          0,
+          0.950276
+        ],
+        [
+          0,
+          -2,
+          0.955801
+        ],
+        [
+          0,
+          1,
+          0.934783
+        ]
+      ]
+    },
+    "D": {
+      "candidate": "walk-stamped",
+      "source": "art/prompt-lab/face-r4/walk-stamped.png",
+      "sha256": "f7423a98fa9e3bdbb2e2a9268b041fa7145bf9bda539b13ea226526ab5658135",
+      "frames": 8,
+      "helmetAlign": [
+        [
+          1,
+          0,
+          0.827225
+        ],
+        [
+          1,
+          -1,
+          0.858639
+        ],
+        [
+          0,
+          -2,
+          0.833333
+        ],
+        [
+          1,
+          0,
+          0.818182
+        ],
+        [
+          1,
+          0,
+          0.789189
+        ],
+        [
+          1,
+          -1,
+          0.832461
+        ],
+        [
+          1,
+          -2,
+          0.858639
+        ],
+        [
+          1,
+          -1,
+          0.826316
+        ]
+      ]
+    },
+    "E": {
+      "candidate": "walk-3d-toon",
+      "source": "art/blender-lab/out/walk-3d-toon.png",
+      "sha256": "c8ad8cad8209c094dc81fa3442678fb9debdfb7d726016c39be2c49d4ea142be",
+      "frames": 8,
+      "helmetAlign": [
+        [
+          -1,
+          0,
+          0.701087
+        ],
+        [
+          -1,
+          -1,
+          0.701087
+        ],
+        [
+          -1,
+          -2,
+          0.701087
+        ],
+        [
+          -1,
+          -1,
+          0.701087
+        ],
+        [
+          -1,
+          0,
+          0.701087
+        ],
+        [
+          -1,
+          -1,
+          0.701087
+        ],
+        [
+          -1,
+          -2,
+          0.701087
+        ],
+        [
+          -1,
+          -1,
+          0.701087
+        ]
+      ]
+    },
+    "F": {
+      "candidate": "walk-p7-v1",
+      "source": "art/prompt-lab/face-r4/walk-p7-v1.png",
+      "sha256": "b37d7486f53deb7fde340bd6f9c66582c88ea0f82dc97dd8719775b166748002",
+      "frames": 8,
+      "helmetAlign": [
+        [
+          0,
+          0,
+          0.945055
+        ],
+        [
+          0,
+          -1,
+          0.928177
+        ],
+        [
+          0,
+          -2,
+          0.9
+        ],
+        [
+          0,
+          -1,
+          0.878453
+        ],
+        [
+          0,
+          0,
+          0.906077
+        ],
+        [
+          0,
+          0,
+          0.924731
+        ],
+        [
+          0,
+          -3,
+          0.867403
+        ],
+        [
+          0,
+          0,
+          0.835897
+        ]
+      ]
+    }
+  },
+  "attack": {
+    "A": {
+      "candidate": "attack-p7-v1",
+      "source": "art/prompt-lab/face-r4/attack-p7-v1.png",
+      "sha256": "c2f8587e8abbdabc5cec98500890028ce5de8a98380b8218b4480cc9a9b2f2e3",
+      "frames": 6,
+      "helmetAlign": [
+        [
+          -1,
+          -1,
+          0.790055
+        ],
+        [
+          -6,
+          1,
+          0.788043
+        ],
+        [
+          -7,
+          1,
+          0.631818
+        ],
+        [
+          8,
+          6,
+          0.774194
+        ],
+        [
+          9,
+          7,
+          0.883978
+        ],
+        [
+          -2,
+          4,
+          0.78453
+        ]
+      ]
+    },
+    "B": {
+      "candidate": "attack-stamped",
+      "source": "art/prompt-lab/face-r4/attack-stamped.png",
+      "sha256": "f7f3841b256f3578a0e84438afdbb42d3c4777974b195ae434974f27f3555119",
+      "frames": 6,
+      "helmetAlign": [
+        [
+          0,
+          1,
+          0.933702
+        ],
+        [
+          -6,
+          2,
+          0.767568
+        ],
+        [
+          -2,
+          1,
+          0.542986
+        ],
+        [
+          11,
+          8,
+          0.752294
+        ],
+        [
+          11,
+          6,
+          0.86631
+        ],
+        [
+          -1,
+          0,
+          0.983425
+        ]
+      ]
+    },
+    "C": {
+      "candidate": "shipped-attack",
+      "source": "assets/characters/knight/attack.png",
+      "sha256": "d425c9dcf7b1b1347d69cbf8346dec97132d8628bf74ed1d54f668f13481b3a7",
+      "frames": 6,
+      "helmetAlign": [
+        [
+          0,
+          1,
+          0.933702
+        ],
+        [
+          -6,
+          2,
+          0.767568
+        ],
+        [
+          -2,
+          1,
+          0.542986
+        ],
+        [
+          11,
+          8,
+          0.752294
+        ],
+        [
+          11,
+          6,
+          0.86631
+        ],
+        [
+          -1,
+          0,
+          0.983425
+        ]
+      ]
+    },
+    "D": {
+      "candidate": "attack-p7-v2",
+      "source": "art/prompt-lab/face-r4/attack-p7-v2.png",
+      "sha256": "e076c369f1bc61b8f0e16e901d94e0aa63099d15fb0a5b1a1211c6b386ca2ad9",
+      "frames": 6,
+      "helmetAlign": [
+        [
+          3,
+          5,
+          0.668508
+        ],
+        [
+          0,
+          8,
+          0.729282
+        ],
+        [
+          6,
+          10,
+          0.550459
+        ],
+        [
+          12,
+          11,
+          0.771739
+        ],
+        [
+          15,
+          12,
+          0.714286
+        ],
+        [
+          3,
+          9,
+          0.723757
+        ]
+      ]
+    }
+  }
+}
