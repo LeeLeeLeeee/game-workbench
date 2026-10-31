@@ -1,0 +1,17 @@
+[gd_scene load_steps=4 format=3 uid="uid://b3coyote"]
+
+[ext_resource type="Script" uid="uid://c1script" path="res://gym/coyote_time.gd" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://c2map" path="res://maps/ledge_small.tscn" id="2_map"]
+[ext_resource type="PackedScene" path="res://actors/hero.tscn" id="3_hero"]
+
+[node name="coyote_time" type="Node2D"]
+script = ExtResource("1_script")
+expect = "점프를 누르고 3프레임 안에 위로 뜬다 (떨어진 뒤 5프레임까지 허용)"
+max_frames = 300
+
+[node name="Map" parent="." instance=ExtResource("2_map")]
+
+[node name="hero_start" type="Marker2D" parent="."]
+position = Vector2(64, 480)
+
+[node name="Hero" parent="hero_start" instance=ExtResource("3_hero")]

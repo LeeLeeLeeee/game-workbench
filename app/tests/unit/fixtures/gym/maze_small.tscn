@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://actors/hero.tscn" id="1_h"]
+[ext_resource type="PackedScene" path="res://actors/enemy.tscn" id="2_e"]
+
+[node name="maze_small" type="Node2D"]
+editor_description = "벽이 있는 작은 미로"
+
+[node name="enemy_start" type="Marker2D" parent="."]
+
+[node name="Enemy" parent="enemy_start" instance=ExtResource("2_e")]
+
+[node name="Hero" parent="." instance=ExtResource("1_h")]

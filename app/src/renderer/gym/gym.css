@@ -1,0 +1,458 @@
+/* Gym tab layout (Gym / Attempts / Result artboards). Tokens and primitives come from styles.css. */
+
+.gym-list-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-bottom: 12px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--charcoal);
+}
+
+.gym-runall {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 0 12px;
+}
+
+.gym-list-row {
+  width: 100%;
+}
+
+.gym-list-row .gym-list-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gym-list-row .caption {
+  font-weight: 400;
+}
+
+.gym-new {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 12px 8px;
+}
+
+.gym-detail {
+  padding: 32px 40px;
+}
+
+/* ── Header ── */
+
+.gym-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.gym-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gym-expect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+/* ── Status card ── */
+
+.gym-status {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+
+.gym-status-text {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gym-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.gym-sentence {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.gym-sub {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fog);
+}
+
+.gym-actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── Cards ── */
+
+.gym-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.gym-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gym-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gym-muted {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--fog);
+}
+
+/* Saved input row */
+.gym-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+}
+
+.gym-input-row[aria-current='true'] {
+  background: var(--graphite);
+}
+
+.gym-input-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gym-input-name {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--white);
+}
+
+.gym-repro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gym-row-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Attempts table */
+.gym-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.gym-table th {
+  padding: 8px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fog);
+}
+
+.gym-table th:first-child,
+.gym-table td:first-child {
+  padding-left: 0;
+}
+
+.gym-table th:last-child,
+.gym-table td:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.gym-table tbody tr {
+  border-top: 1px solid var(--graphite);
+}
+
+.gym-table td {
+  height: 52px;
+  padding: 0 8px;
+}
+
+/* Judgment row */
+.gym-judge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.gym-judge-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gym-memo {
+  flex: 1 1 340px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gym-memo label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fog);
+}
+
+.gym-memo .input {
+  flex: 1 1 280px;
+  min-width: 0;
+  background: transparent;
+}
+
+/* Result card */
+.gym-reason {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--pearl);
+}
+
+.gym-log {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  background: var(--obsidian);
+  color: var(--pearl);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.gym-graph {
+  border-radius: var(--radius-card);
+  background: var(--midnight);
+  padding: 16px;
+}
+
+.gym-graph svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.gym-history {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gym-history-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  padding: 0 12px;
+  border-radius: var(--radius-card);
+  border: none;
+  background: transparent;
+  text-align: left;
+}
+
+button.gym-history-row {
+  cursor: pointer;
+}
+
+.gym-history-row[aria-current='true'] {
+  background: var(--graphite);
+}
+
+.gym-history-time {
+  flex: none;
+  width: 56px;
+}
+
+.gym-history-kind {
+  flex: none;
+  width: 112px;
+}
+
+.gym-history-detail {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Config card */
+.gym-config {
+  gap: 12px;
+}
+
+.gym-config-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--white);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.3px;
+  cursor: pointer;
+}
+
+.gym-config-collapsed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: var(--radius-card);
+  border: none;
+  background: var(--charcoal);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gym-config-collapsed svg {
+  color: var(--fog);
+}
+
+.gym-config-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.gym-config-table thead th {
+  padding: 8px 16px 8px 0;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fog);
+}
+
+.gym-config-table tbody th,
+.gym-config-table td {
+  vertical-align: top;
+  padding: 12px 16px 12px 0;
+  border-top: 1px solid var(--graphite);
+  text-align: left;
+}
+
+.gym-config-table tbody th {
+  font-weight: 400;
+  white-space: nowrap;
+  color: var(--fog);
+}
+
+.gym-config-table .mono {
+  font-size: 13px;
+}
+
+.gym-config-table td:last-child,
+.gym-config-table thead th:last-child {
+  width: 64px;
+  padding-right: 0;
+}
+
+.gym-chips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gym-status-text-plain {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  white-space: nowrap;
+}
+
+/* Empty states (no items / no add-on), Start artboard pattern */
+.gym-empty {
+  align-items: center;
+  justify-content: center;
+  padding: 28px 32px 88px;
+}
+
+.gym-empty-inner {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.gym-empty-inner .btn {
+  margin-top: 16px;
+}
+
+.gym-input-select:disabled {
+  cursor: default;
+}

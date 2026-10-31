@@ -1,0 +1,415 @@
+/* Asset tab, values from Main.dc.html. */
+
+.list-row-name {
+  flex: 1 1 auto;
+}
+
+.thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  background: var(--midnight);
+}
+
+.detail-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.detail-title {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.pair > * {
+  flex: 1 1 380px;
+  min-width: 0;
+}
+
+.side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ── Player ───────────────────────────────────────── */
+
+.player {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stage {
+  min-height: 320px;
+  border-radius: var(--radius-stage);
+  background: var(--checker);
+  overflow: hidden;
+  /* Rows and columns keep the overlays off the sprite: title row on top, 실제 크기 box beside the sprite's
+     lower part. Padding and column gap match STAGE_PAD / STAGE_GAP in AssetsTab.tsx. */
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  grid-template-rows: auto 1fr auto;
+  gap: 12px;
+  padding: 16px;
+}
+
+.stage-head {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stage-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.stage-motion {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.stage-meta {
+  font-size: 12px;
+  color: var(--fog);
+}
+
+.stage-sprite {
+  grid-column: 2;
+  grid-row: 2 / 4;
+  align-self: center;
+}
+
+.stage-actual {
+  grid-column: 3;
+  grid-row: 3;
+  justify-self: end;
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-card);
+  background: var(--obsidian);
+  white-space: nowrap;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.controls-sep {
+  width: 1px;
+  height: 24px;
+  margin: 0 8px;
+  background: var(--graphite);
+}
+
+.fps-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--fog);
+}
+
+.fps-input {
+  width: 72px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--iron);
+  background: var(--charcoal);
+  color: var(--white);
+  font-size: 14px;
+}
+
+.scales {
+  display: flex;
+  gap: 4px;
+}
+
+.frames {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+
+.frame-btn {
+  flex: 1 1 0;
+  min-width: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--graphite);
+  background: var(--midnight);
+  color: var(--fog);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.frame-btn[aria-pressed='true'] {
+  border-color: var(--white);
+  color: var(--white);
+  font-weight: 500;
+}
+
+.frame-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.frame-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+}
+
+.key-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--fog);
+}
+
+.key-hints > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── Motion table ─────────────────────────────────── */
+
+.motion-card {
+  background: var(--charcoal);
+  border-radius: var(--radius-card);
+  padding: 8px 0;
+}
+
+.motion-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.motion-table th {
+  text-align: left;
+  padding: 10px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fog);
+}
+
+.motion-table td {
+  padding: 11px 8px;
+  color: var(--fog);
+}
+
+.motion-table th:first-child,
+.motion-table td:first-child {
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+.motion-table th:last-child,
+.motion-table td:last-child {
+  padding-right: 20px;
+}
+
+.motion-table tbody tr {
+  cursor: pointer;
+}
+
+.motion-table tr[aria-selected='true'] {
+  background: var(--graphite);
+}
+
+.motion-table tr[aria-selected='true'] td {
+  color: var(--white);
+}
+
+.motion-table tr[aria-selected='true'] td:first-child {
+  font-weight: 500;
+}
+
+/* ── Cards: checks, palette, judgment ─────────────── */
+
+.panel {
+  background: var(--charcoal);
+  border-radius: var(--radius-card);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panel.checks {
+  gap: 4px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-head.center {
+  align-items: center;
+}
+
+.panel.checks .panel-head {
+  padding-bottom: 8px;
+}
+
+.check-row {
+  display: grid;
+  grid-template-columns: 88px 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.check-detail.with-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+}
+
+button.check-row {
+  width: 100%;
+  border-radius: var(--radius-card);
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.check-row[aria-pressed='true'] {
+  background: var(--graphite);
+}
+
+.check-row > .badge {
+  justify-self: start;
+}
+
+.check-label {
+  font-size: 14px;
+  color: var(--white);
+}
+
+.check-detail {
+  font-size: 14px;
+  color: var(--fog);
+}
+
+button.check-row[aria-pressed='true'] .check-detail {
+  color: var(--white);
+}
+
+.swatches,
+.off-colors,
+.judge-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swatch {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--iron);
+  cursor: pointer;
+}
+
+.swatch[aria-pressed='true'] {
+  border: 2px solid var(--white);
+}
+
+.off-color {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px 6px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--iron);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.off-color[aria-pressed='true'] {
+  border-color: var(--pearl);
+  background: var(--graphite);
+}
+
+.off-dot {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+}
+
+.off-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.2;
+}
+
+.off-hex {
+  font-size: 13px;
+  color: var(--white);
+}
+
+.memo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.memo-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fog);
+}
+
+.memo textarea {
+  width: 100%;
+}

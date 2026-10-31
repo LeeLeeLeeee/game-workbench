@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://actors/hero.gd" id="1_hero"]
+[ext_resource type="Texture2D" path="res://assets/characters/knight/idle.png" id="2_idle"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(10, 14)
+
+[node name="Hero" type="CharacterBody2D" groups=["gym_actor", "hero"]]
+script = ExtResource("1_hero")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_idle")
+offset = Vector2(0, -13)
+hframes = 4
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+position = Vector2(0, -7)
+shape = SubResource("RectangleShape2D_body")

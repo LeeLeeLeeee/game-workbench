@@ -1,0 +1,9 @@
+node_modules/
+app/out/
+app/dist/
+.DS_Store
+examples/**/.godot/
+test-results/
+playwright-report/
+__pycache__/
+*.codex.log

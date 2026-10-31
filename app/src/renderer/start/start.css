@@ -1,0 +1,77 @@
+/* Start.dc.html */
+
+.start {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 28px 32px 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.start-inner {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.start-title {
+  margin-top: 16px;
+}
+
+.start-lead {
+  margin-top: 16px;
+  max-width: 560px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--fog);
+}
+
+.start-lead > span {
+  display: block;
+}
+
+.start-file {
+  font-size: 15px;
+}
+
+.start-cta {
+  margin-top: 32px;
+}
+
+.start-steps {
+  list-style: none;
+  margin: 88px 0 0;
+  padding: 24px 0 0;
+  width: 100%;
+  border-top: 1px solid var(--charcoal);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 32px;
+}
+
+.start-steps > li {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.start-step-n {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--fog);
+}
+
+.start-step-title {
+  font-size: 14px;
+  font-weight: 500;
+}

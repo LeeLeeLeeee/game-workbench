@@ -1,0 +1,23 @@
+/* Shell bits not covered by styles.css (Start.dc.html sidebar and top bar). */
+
+.topbar-hint {
+  padding-right: 4px;
+  font-size: 12px;
+  color: var(--fog);
+}
+
+/* The top-bar gear is fog in Main/Start/Gym, unlike the pearl icon buttons inside the page. */
+.topbar-actions .btn-icon {
+  color: var(--fog);
+}
+
+.sidebar-empty {
+  padding: 0 12px 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--fog);
+}
+
+.side-note {
+  font-size: 12px;
+}

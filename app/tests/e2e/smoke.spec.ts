@@ -1,0 +1,204 @@
+// Electron smoke test of the plan-v1 completion criteria against the built app and real Godot:
+// asset tab checks + keyboard judgment, then the gym loop (play session → save → reproduced failure → fix → R → pass)
+// and a no-input item. A human cannot play in CI, so the play session is seeded on disk as the add-on writes it.
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AppConfig, Attempt, InputPress, Judgments, RunVerdict } from '../../src/shared/types'
+
+const GODOT = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+// Playwright compiles specs to CommonJS, so __dirname (not import.meta) is available.
+const APP_DIR = join(__dirname, '..', '..')
+const EXAMPLE = join(APP_DIR, '..', 'examples', 'pixel-knights')
+const SHOTS =
+  process.env.WB_SHOTS ?? '/private/tmp/claude-501/-Users-iyeonghyeon-agent-lab-game-workbench/8e88a918-dc5a-4d56-aa67-35f6e2036849/scratchpad/shots'
+
+test.skip(!existsSync(GODOT), 'Godot is not installed')
+test.describe.configure({ mode: 'serial' })
+
+let root = ''
+let game = ''
+let app: ElectronApplication
+let page: Page
+
+/** `yyyyMMdd-HHmmss` in local time, like the app's play session ids. */
+function sessionId(d: Date): string {
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
+
+function attempt(
+  session: string,
+  n: number,
+  frames: number,
+  presses: InputPress[],
+  verdict: RunVerdict,
+  judge: { when: number; at: number; velocityY: number } | null
+): Attempt {
+  return {
+    version: 1,
+    item: 'coyote_time',
+    fps: 60,
+    seed: 1234,
+    frames,
+    actions: ['move_left', 'move_right', 'jump'],
+    presses,
+    attempt: n,
+    session,
+    lengthSec: Math.round((frames / 60) * 10) / 10,
+    verdict,
+    judgeFrame: judge?.at ?? null,
+    reason: judge ? { whenFrame: judge.when, within: 3, judgeFrame: judge.at, values: { velocity_y: judge.velocityY } } : null
+  }
+}
+
+/** Screenshot at the artboard's size (1440 wide, 1x) so it can be laid next to the design. */
+async function shot(name: string, height: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height, deviceScaleFactor: 1, mobile: false })
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: join(SHOTS, name) })
+  await cdp.send('Emulation.clearDeviceMetricsOverride')
+  await cdp.detach()
+}
+
+function judgments(): Judgments {
+  return JSON.parse(readFileSync(join(game, '.workbench', 'judgments.json'), 'utf8')) as Judgments
+}
+
+test.beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wb-e2e-'))
+  game = join(root, 'pixel-knights')
+  cpSync(EXAMPLE, game, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, '.godot')) })
+  // A fresh copy needs one import for class_name scripts and textures.
+  const imported = spawnSync(GODOT, ['--headless', '--path', game, '--import'], { encoding: 'utf8', timeout: 120_000 })
+  expect(imported.status).toBe(0)
+
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = {
+    games: [{ id: 'pixel-knights', path: game, name: 'Pixel Knights', godotPath: null }],
+    godotPath: GODOT,
+    last: { gameId: 'pixel-knights', tab: 'assets', item: 'knight' }
+  }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
+  mkdirSync(SHOTS, { recursive: true })
+
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+})
+
+test.afterAll(async () => {
+  await app?.close()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+test('asset tab: checks, keyboard judgment, 확인 badge', async () => {
+  const list = page.getByRole('region', { name: '캐릭터 목록' })
+  const knight = list.getByRole('button', { name: /knight/ })
+  await expect(knight).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
+
+  // attack: 5 frames where 6 are expected → frame-count check fails.
+  const attackRow = page.getByRole('row', { name: /attack/ })
+  await expect(attackRow).toContainText('5 / 6')
+  await expect(attackRow).toContainText('실패 1')
+
+  // idle is selected first: G → 좋음 (keyboard only), stored in judgments.json.
+  await page.keyboard.press('KeyG')
+  await expect.poll(() => judgments().assets['knight/idle']?.verdict).toBe('good')
+  await expect(page.getByRole('row', { name: /idle/ })).toContainText('좋음')
+
+  // attack: ↓↓ then F → 수정 필요; the selection moves on to the next unjudged motion (walk).
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByText('5개 · 기대 6개')).toBeVisible()
+  await page.keyboard.press('KeyF')
+  await expect.poll(() => judgments().assets['knight/attack']?.verdict).toBe('fix')
+
+  // walk: the palette check names the two off-palette colors.
+  await expect(page.getByText('기준 밖 2색 · 3픽셀 (프레임 5, 6)')).toBeVisible()
+  await expect(knight).toContainText('확인 2')
+
+  // Frame 5 like the Main artboard (→ steps and pauses).
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await expect(page.getByText('프레임 5 / 8')).toBeVisible()
+  await shot('asset.png', 1080)
+})
+
+test('gym: play session → save → reproduced failure → fix → R → 통과', async () => {
+  await page.getByRole('button', { name: 'gym', exact: true }).click()
+  const item = page.getByRole('main', { name: 'coyote_time 항목' })
+  await expect(item).toBeVisible()
+  await expect(item.getByText('직접 해 보고, 실패한 시도를 저장합니다.')).toBeVisible()
+  await expect(item.getByRole('region', { name: '상태' }).getByText('미확인')).toBeVisible()
+  await expect(item.getByRole('button', { name: /자동 확인/ })).toBeDisabled()
+  await expect(item.getByText('시도를 저장하면 켜집니다')).toBeVisible()
+  await shot('gym-first.png', 1400)
+
+  // Seed the play session as the add-on writes it (Attempts artboard: 1 통과, 2 실패, 3 판정 없음).
+  const session = sessionId(new Date())
+  const dir = join(game, '.workbench', 'attempts', 'coyote_time', session)
+  mkdirSync(dir, { recursive: true })
+  const attempts = [
+    attempt(session, 1, 144, [['move_right', 0, 96], ['jump', 95, 98]], 'pass', { when: 95, at: 96, velocityY: -280 }),
+    // Walk off the ledge (frame 94), jump 5 frames later (98): COYOTE_FRAMES = 3 → fails at 101.
+    attempt(session, 2, 108, [['move_right', 0, 96], ['jump', 98, 101]], 'fail', { when: 98, at: 101, velocityY: 160 }),
+    attempt(session, 3, 186, [['move_right', 0, 120]], 'not_triggered', null)
+  ]
+  for (const a of attempts) writeFileSync(join(dir, `attempt-${a.attempt}.json`), JSON.stringify(a, null, 2))
+
+  // attempts/ is not watched (the play window's exit refreshes it); re-select the item to refresh.
+  const list = page.getByRole('region', { name: 'gym 항목 목록' })
+  await list.getByRole('button', { name: /enemy_chase/ }).click()
+  await list.getByRole('button', { name: /coyote_time/ }).click()
+  await expect(item.getByText(/직접 해 본 시도 · \d\d:\d\d · 3개/)).toBeVisible()
+  await expect(item.getByText('시도 2가 실패했습니다. 저장하면 이 입력으로 자동 확인합니다.')).toBeVisible()
+
+  // 판단 (선택) by keyboard: F, then M + memo.
+  await page.keyboard.press('KeyF')
+  await page.keyboard.press('KeyM')
+  await page.keyboard.type('떨어지고 5프레임 뒤 점프하면 뜨지 않음')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => judgments().gym.coyote_time?.[0]?.memo).toBe('떨어지고 5프레임 뒤 점프하면 뜨지 않음')
+
+  await item.getByRole('button', { name: '시도 2 저장' }).click()
+  const inputCard = item.getByRole('region', { name: '입력' })
+  await expect(inputCard.getByText('재현됨')).toBeVisible({ timeout: 60_000 })
+  await expect(item.getByText('실패를 재현했습니다. 코드를 고친 뒤 R을 누릅니다.')).toBeVisible()
+  const result = item.getByRole('region', { name: '결과' })
+  await expect(result.getByText('판정 프레임 101')).toBeVisible()
+  await expect(result).toContainText('프레임 98부터 3프레임 안에 기대 결과가 나오지 않았습니다. 프레임 101: velocity_y = +160')
+  await expect(inputCard.getByText('저장함 →')).toBeVisible()
+  await expect(list.getByRole('button', { name: /coyote_time/ })).toContainText('실패')
+  await shot('gym-failed.png', 1760)
+
+  // Fix the bug in the temp copy and press R.
+  const hero = join(game, 'actors', 'hero.gd')
+  const source = readFileSync(hero, 'utf8')
+  expect(source).toMatch(/COYOTE_FRAMES\s*:?=\s*3\b/)
+  writeFileSync(hero, source.replace(/(COYOTE_FRAMES\s*:?=\s*)3\b/, '$16'))
+  await page.keyboard.press('KeyR')
+  await expect(item.getByText('저장한 입력 1개가 모두 통과합니다.')).toBeVisible({ timeout: 60_000 })
+  await expect(result.getByText('판정 프레임 99')).toBeVisible()
+  await expect(result).toContainText('프레임 98부터 1프레임 만에 기대 결과가 나왔습니다. 프레임 99: velocity_y = −280')
+  await expect(list.getByRole('button', { name: /coyote_time/ })).toContainText('통과')
+  await shot('gym-passed.png', 1760)
+})
+
+test('gym: enemy_chase runs without input → 통과 with a distance_to_hero graph', async () => {
+  const list = page.getByRole('region', { name: 'gym 항목 목록' })
+  await list.getByRole('button', { name: /enemy_chase/ }).click()
+  const item = page.getByRole('main', { name: 'enemy_chase 항목' })
+  await expect(item.getByText('R을 누르면 입력 없이 시작 배치에서 그대로 돌립니다.')).toBeVisible()
+  await page.keyboard.press('KeyR')
+  await expect(item.getByText('입력 없이 돌려 통과했습니다.')).toBeVisible({ timeout: 60_000 })
+  const result = item.getByRole('region', { name: '결과' })
+  await expect(result.locator('svg')).toContainText('distance_to_hero')
+  await expect(list.getByRole('button', { name: /enemy_chase/ })).toContainText('통과')
+})

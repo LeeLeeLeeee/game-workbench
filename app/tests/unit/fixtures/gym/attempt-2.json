@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "item": "coyote_time",
+  "fps": 60,
+  "seed": 1234,
+  "frames": 108,
+  "actions": ["move_left", "move_right", "jump"],
+  "presses": [["move_right", 0, 96], ["jump", 98, 101]],
+  "attempt": 2,
+  "session": "20261031-140200",
+  "lengthSec": 1.8,
+  "verdict": "fail",
+  "judgeFrame": 101,
+  "reason": { "whenFrame": 98, "within": 3, "judgeFrame": 101, "values": { "velocity_y": 160 } }
+}

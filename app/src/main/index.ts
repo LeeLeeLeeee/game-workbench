@@ -1,0 +1,53 @@
+import { app, BrowserWindow } from 'electron'
+import { join } from 'node:path'
+import { registerAssetsIpc } from './assets/ipc'
+import { registerConfigIpc } from './config'
+import { createContext } from './context'
+import { registerGymIpc } from './gym/ipc'
+import { startWatchers } from './watch'
+
+// Tests point userData at a temp folder so they never touch the real config.
+if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA)
+
+let mainWindow: BrowserWindow | null = null
+const ctx = createContext(() => mainWindow)
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 960,
+    minWidth: 1100,
+    minHeight: 720,
+    backgroundColor: '#000000',
+    title: 'Workbench',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  })
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+
+  if (process.env.ELECTRON_RENDERER_URL) {
+    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
+    return
+  }
+  void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
+app.whenReady().then(() => {
+  registerConfigIpc(ctx)
+  registerAssetsIpc()
+  registerGymIpc(ctx)
+  startWatchers(ctx)
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})

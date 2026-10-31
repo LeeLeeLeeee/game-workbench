@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://maps/maze.gd" id="1_maze"]
+
+[node name="MazeSmall" type="Node2D" groups=["maze"]]
+script = ExtResource("1_maze")

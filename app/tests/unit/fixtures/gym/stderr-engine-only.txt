@@ -1,0 +1,3 @@
+ERROR: Condition "!windows.has(p_window)" is true. Returning: Rect2i()
+   at: window_get_popup_safe_rect (platform/macos/display_server_macos.mm:2671)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).

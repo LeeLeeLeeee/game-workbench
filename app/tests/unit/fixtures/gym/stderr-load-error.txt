@@ -1,0 +1,2 @@
+ERROR: Failed to load script "res://gym/coyote_time.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript.cpp:2936)

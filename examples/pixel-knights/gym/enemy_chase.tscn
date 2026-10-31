@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://gym/enemy_chase.gd" id="1_item"]
+[ext_resource type="PackedScene" path="res://maps/maze_small.tscn" id="2_map"]
+[ext_resource type="PackedScene" path="res://actors/hero.tscn" id="3_hero"]
+[ext_resource type="PackedScene" path="res://actors/enemy.tscn" id="4_enemy"]
+
+[node name="enemy_chase" type="Node2D"]
+script = ExtResource("1_item")
+expect = "10초 안에 적이 주인공 옆까지 온다"
+uses_input = false
+
+[node name="Map" parent="." instance=ExtResource("2_map")]
+
+[node name="hero_start" type="Marker2D" parent="."]
+position = Vector2(296, 160)
+
+[node name="Hero" parent="hero_start" instance=ExtResource("3_hero")]
+
+[node name="enemy_start" type="Marker2D" parent="."]
+position = Vector2(24, 24)
+
+[node name="Enemy" parent="enemy_start" instance=ExtResource("4_enemy")]

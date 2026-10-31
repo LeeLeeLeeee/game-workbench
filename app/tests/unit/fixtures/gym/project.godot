@@ -1,0 +1,15 @@
+config_version=5
+
+[application]
+
+config/name="Pixel Knights"
+
+[autoload]
+
+Gym="*res://addons/gym/gym.gd"
+
+[input]
+
+jump={
+"deadzone": 0.5
+}

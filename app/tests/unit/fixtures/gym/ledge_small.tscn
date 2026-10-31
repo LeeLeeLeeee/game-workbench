@@ -1,0 +1,4 @@
+[gd_scene format=3]
+
+[node name="ledge_small" type="Node2D"]
+editor_description = "발판 끝이 있는 작은 맵"

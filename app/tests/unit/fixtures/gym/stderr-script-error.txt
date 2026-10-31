@@ -1,0 +1,8 @@
+Godot Engine v4.7.stable.mono.official - https://godotengine.org
+WARNING: res://actors/hero.gd:10 - Unused variable "x".
+SCRIPT ERROR: Invalid get index 'velocity' (on base: 'Nil').
+          at: _physics_process (res://actors/hero.gd:42)
+          GDScript backtrace (most recent call first):
+              [0] _physics_process (res://actors/hero.gd:42)
+SCRIPT ERROR: Invalid get index 'velocity' (on base: 'Nil').
+          at: _physics_process (res://actors/hero.gd:42)

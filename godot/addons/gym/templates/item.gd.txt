@@ -1,0 +1,7 @@
+extends GymItem
+# gym 항목 {{NAME}}.
+# 장면에 채울 것: 자식 노드 Map (맵 장면 인스턴스), Marker2D 마커와 그 아래 액터, 루트의 expect 칸.
+# 확인 값은 그룹 gym_actor 액터의 gym_state()가 돌려줍니다.
+# 판정 코드 (선택): judge(g: GymJudge)를 덮어쓰고 g.expect_within(언제, 몇 프레임 안에, 무엇이 참)을 씁니다.
+#   예) 언제 = func(): return g.pressed("jump")
+#       무엇이 참 = func(): return g.value("velocity_y") < 0

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "item": "coyote_time",
+  "input": "coyote_time-1",
+  "seed": 1234,
+  "frames": 108,
+  "verdict": "fail",
+  "judgeFrame": 101,
+  "reason": { "whenFrame": 98, "within": 3, "judgeFrame": 101, "values": { "velocity_y": 160 } },
+  "series": {
+    "values": { "is_on_floor": [true, true, false], "velocity_y": [0, 0, 20], "frames_since_floor": [0, 0, 1] },
+    "presses": [["move_right", 0, 96], ["jump", 98, 101]]
+  }
+}

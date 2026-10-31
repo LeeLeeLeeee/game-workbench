@@ -1,0 +1,532 @@
+/* Design tokens from design-spec.md and Status.dc.html ("noir gallery at midnight"): fully achromatic UI.
+   The only color on screen is user content (sprites, palette swatches, the game). */
+:root {
+  --obsidian: #000000; /* page */
+  --midnight: #0b0f15; /* sprite / game stages, graph background */
+  --charcoal: #171717; /* cards, active rows, column dividers */
+  --graphite: #262626; /* selected row, done badge, count chips, card dividers */
+  --iron: #404040; /* input borders, icon button outline */
+  --slate: #525252; /* keycap borders */
+  --ash: #737373; /* disabled text, dashed borders only */
+  --fog: #a3a3a3; /* secondary text */
+  --pearl: #d4d4d5; /* ghost outlines */
+  --white: #ffffff; /* primary text, the single primary CTA */
+
+  --font-sans: Inter, 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-pill: 9999px;
+  --radius-card: 8px;
+  --radius-stage: 14px;
+  --radius-key: 4px;
+
+  --checker: repeating-conic-gradient(#161616 0% 25%, #0e0e0e 0% 50%) 0 0 / 24px 24px;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--obsidian);
+  color: var(--white);
+  font-family: var(--font-sans);
+  font-feature-settings: 'ss01' 1, 'tnum' 1, 'cv11' 1;
+  -webkit-font-smoothing: antialiased;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--fog);
+}
+
+a:hover {
+  color: var(--white);
+}
+
+:focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+/* ── Type ─────────────────────────────────────────── */
+
+.h-sheet {
+  font-size: 48px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -1.2px;
+}
+
+.h-page {
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.54px;
+}
+
+.h-section {
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.3px;
+}
+
+.h-card {
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.3px;
+}
+
+.eyebrow {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fog);
+}
+
+.caption {
+  font-size: 12px;
+  color: var(--fog);
+}
+
+.secondary {
+  color: var(--fog);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.divider {
+  height: 1px;
+  background: var(--graphite);
+}
+
+/* ── Inputs ───────────────────────────────────────── */
+
+.input {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--iron);
+  background: var(--obsidian);
+  color: var(--white);
+  font-size: 14px;
+}
+
+.input.mono {
+  font-size: 13px;
+}
+
+textarea.input {
+  height: auto;
+  padding: 12px 16px;
+  resize: none;
+  line-height: 1.5;
+}
+
+/* ── Badge ────────────────────────────────────────── */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.badge-attention {
+  border: 1px solid var(--white);
+  background: var(--white);
+  color: var(--obsidian);
+}
+
+.badge-review {
+  border: 1px solid var(--pearl);
+  background: transparent;
+  color: var(--white);
+}
+
+.badge-done {
+  border: 1px solid var(--graphite);
+  background: var(--graphite);
+  color: var(--fog);
+}
+
+.badge-notyet {
+  border: 1px dashed var(--ash);
+  background: transparent;
+  color: var(--pearl);
+}
+
+.badge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Keycap ───────────────────────────────────────── */
+
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--radius-key);
+  border: 1px solid var(--slate);
+  color: var(--pearl);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* ── Button ───────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn.has-key {
+  gap: 10px;
+  padding: 0 20px 0 12px;
+}
+
+.btn-primary {
+  border-color: var(--white);
+  background: var(--white);
+  color: var(--obsidian);
+  font-size: 15px;
+}
+
+.btn-primary .keycap {
+  color: var(--obsidian);
+}
+
+.btn-ghost {
+  border-color: var(--pearl);
+  color: var(--fog);
+}
+
+.btn-ghost.bright {
+  color: var(--white);
+  font-size: 15px;
+}
+
+.btn-ghost:not(:disabled):hover {
+  color: var(--white);
+}
+
+.btn[aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--graphite);
+  color: var(--white);
+}
+
+.btn-segment {
+  padding: 0 14px;
+  color: var(--fog);
+}
+
+.btn-text {
+  min-height: 44px;
+  height: auto;
+  padding: 0 12px;
+  border-radius: var(--radius-card);
+  color: var(--fog);
+  font-weight: 400;
+  text-align: left;
+}
+
+.btn-text:not(:disabled):hover {
+  color: var(--white);
+}
+
+.btn-icon {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+  border-color: var(--iron);
+  color: var(--pearl);
+}
+
+.btn-icon[aria-pressed='true'] {
+  border-color: var(--pearl);
+  background: transparent;
+  color: var(--white);
+}
+
+.btn:disabled {
+  border-color: var(--graphite);
+  background: transparent;
+  color: var(--ash);
+  cursor: default;
+}
+
+.btn-text:disabled {
+  border-color: transparent;
+}
+
+.btn:disabled .keycap {
+  border-color: var(--iron);
+  color: var(--ash);
+}
+
+.btn-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* ── Chip ─────────────────────────────────────────── */
+
+.chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--graphite);
+  color: var(--pearl);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.chip-value {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--graphite);
+  color: var(--pearl);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* ── Card ─────────────────────────────────────────── */
+
+.card {
+  background: var(--charcoal);
+  border-radius: var(--radius-card);
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ── App shell (Main.dc.html) ─────────────────────── */
+
+.app {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 32px;
+  min-height: 56px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--charcoal);
+}
+
+.wordmark {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.tab {
+  padding: 4px 0 2px;
+  border: none;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: var(--fog);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tab[aria-current='page'] {
+  color: var(--white);
+  border-bottom-color: var(--white);
+}
+
+.tab:disabled {
+  color: var(--ash);
+  cursor: default;
+}
+
+.topbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+
+.sidebar {
+  flex: 1 1 232px;
+  padding: 20px 12px;
+  border-right: 1px solid var(--charcoal);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar .eyebrow {
+  padding: 0 12px 8px;
+}
+
+.sidebar .eyebrow + .eyebrow,
+.sidebar .eyebrow.later {
+  padding-top: 24px;
+}
+
+.side-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-card);
+  border: none;
+  background: transparent;
+  color: var(--fog);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.side-row[aria-current='true'] {
+  background: var(--charcoal);
+  color: var(--white);
+  font-weight: 500;
+}
+
+.side-row:disabled,
+.side-row[aria-disabled='true'] {
+  color: var(--ash);
+  cursor: default;
+}
+
+/* List column + detail column, used by the tab components. */
+.list-col {
+  flex: 1 1 280px;
+  padding: 20px 12px;
+  border-right: 1px solid var(--charcoal);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 12px 8px;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-radius: var(--radius-card);
+  border: none;
+  background: transparent;
+  color: var(--fog);
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.list-row[aria-current='true'] {
+  background: var(--charcoal);
+  color: var(--white);
+  font-weight: 500;
+}
+
+.detail-col {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 28px 32px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.placeholder {
+  color: var(--fog);
+}
