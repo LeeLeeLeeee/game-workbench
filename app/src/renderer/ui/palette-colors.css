@@ -1,0 +1,26 @@
+.palette-colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.palette-colors li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.palette-color {
+  flex: 0 0 18px;
+  height: 18px;
+  border: 1px solid var(--iron);
+  border-radius: 3px;
+}
+
+.palette-colors code {
+  font-size: inherit;
+}

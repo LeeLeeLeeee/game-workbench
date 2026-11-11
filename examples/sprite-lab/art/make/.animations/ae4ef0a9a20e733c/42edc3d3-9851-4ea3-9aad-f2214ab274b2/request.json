@@ -1,0 +1,38 @@
+{
+  "sourceMotion": "기준그림",
+  "sourceFrame": 0,
+  "frameCount": 8,
+  "direction": "right (오른쪽을 봄)",
+  "route": "sheet",
+  "motion": "attack",
+  "durationMs": 90,
+  "loop": false,
+  "brief": "날개를 뒤로 당기고 머리를 숙여 예비 → 앞·대각선 아래로 급강하하며 입을 벌려 송곳니가 보이는 깨물기 → 타격 → 날개를 펴 제동 → 회복 → 같은 대기 호버 자세. 빔·투사체·이펙트 없음. 몸 부피를 유지하고 머리가 커지지 않음. 한 번 재생.",
+  "version": 1,
+  "id": "42edc3d3-9851-4ea3-9aad-f2214ab274b2",
+  "asset": "bat_cave",
+  "parent": null,
+  "createdAt": "2026-11-08T11:08:48.411Z",
+  "frameWidth": 92,
+  "frameHeight": 72,
+  "source": {
+    "file": "assets/characters/bat_cave/기준그림.png",
+    "sha256": "0c189bf3d30ca2678da7d2128378510f9192ac9789b9f12e88b77e85541854a4",
+    "layout": "[92,72,1]",
+    "palette": [
+      "#1e171e",
+      "#2a2233",
+      "#5c4e72",
+      "#3f3550",
+      "#65204a",
+      "#8d3a66",
+      "#b25f86",
+      "#3a1230",
+      "#f4e1a3",
+      "#eee6d2",
+      "#7f6f96",
+      "#c98aa0"
+    ],
+    "paletteSha256": "d0cff34a9c6dc7b83d50274d35806e9477fd71c8200209911095f822b533ad1c"
+  }
+}

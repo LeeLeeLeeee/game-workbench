@@ -1,0 +1,602 @@
+// Use cases on an in-memory MakeStore (architecture §6-2): which files each button writes, and that the app never
+// writes status.json.
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  confirmGate,
+  createCharacter,
+  getGameMake,
+  getMake,
+  listMakes,
+  listPoses,
+  listPresets,
+  pickCandidate,
+  requestRedo,
+  requestFix,
+  saveCriteria,
+  saveGameMake,
+  savePose,
+  savePreset,
+  saveSkeleton,
+  sendToAgent,
+  type MakeStore
+} from '../../src/main/maker/usecases'
+import {
+  emptyDecisions,
+  type CharacterSpecFile,
+  type Criteria,
+  type DecisionsFile,
+  type ManifestFile,
+  type PoseFile,
+  type PresetFile,
+  type SpecFile,
+  type StatusFile
+} from '../../src/shared/maker/files'
+import type { GameMakeFile } from '../../src/shared/maker/kinds'
+import { scaleHeight, type Bone, type Skeleton } from '../../src/shared/maker/skeleton3d'
+import type { Vec3 } from '../../src/shared/maker/vec3'
+import type { MakerActionResult } from '../../src/shared/types'
+import { newManifest, newStatus } from './fixtures/maker/v3'
+
+const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
+const CHAR = 'goblin_sword'
+const SENT_AT = '2026-11-03T05:10:00.000Z'
+const AT = '2026-11-03T08:00:00.000Z'
+
+const fixture = <T>(name: string): T => JSON.parse(readFileSync(join(FIXTURE, name), 'utf8')) as T
+const text = (spec: SpecFile): string => `${JSON.stringify(spec, null, 2)}\n`
+
+interface Memory {
+  store: MakeStore
+  /** Every write as `<char>/<file>` (or `_presets/<name>.json`), in order. */
+  writes: string[]
+  specs: Map<string, SpecFile>
+  statuses: Map<string, StatusFile>
+  decisions: Map<string, DecisionsFile>
+  files: Map<string, string>
+  /** A read that throws, e.g. `status.json` → an unreadable status; a palette file here cannot be read. */
+  broken: Set<string>
+}
+
+function memoryStore(): Memory {
+  const m: Omit<Memory, 'store'> = {
+    writes: [],
+    specs: new Map(),
+    statuses: new Map(),
+    decisions: new Map(),
+    files: new Map(),
+    broken: new Set()
+  }
+  const manifests = new Map<string, ManifestFile>()
+  const presets = new Map<string, PresetFile>()
+  const poses = new Map<string, PoseFile>()
+  let game: GameMakeFile | null = null
+  const wrote = (char: string, file: string) => m.writes.push(`${char}/${file}`)
+  const check = (name: string) => {
+    if (m.broken.has(name)) throw new Error(`${name}: 이 앱보다 새 형식입니다. 앱을 새로 받습니다.`)
+  }
+  const store: MakeStore = {
+    listChars: () => [...m.specs.keys()].sort(),
+    readSpec: (char) => m.specs.get(char) ?? null,
+    writeSpec: (char, spec) => {
+      wrote(char, 'spec.json')
+      m.specs.set(char, spec)
+    },
+    specSha256: (char) => createHash('sha256').update(text(m.specs.get(char)!)).digest('hex'),
+    writeSkeleton: (char, skeleton, _ref, scale) => {
+      wrote(char, 'skeleton.json')
+      wrote(char, 'skeleton-ref.png')
+      m.files.set(`${char}/skeleton.json`, JSON.stringify(skeleton))
+      m.files.set(`${char}/scale`, String(scale))
+    },
+    readManifest: (char) => manifests.get(char) ?? null,
+    writeRequests: (char, manifest, markdown) => {
+      for (const [file, md] of Object.entries(markdown)) {
+        wrote(char, file)
+        m.files.set(`${char}/${file}`, md)
+      }
+      wrote(char, 'requests/manifest.json')
+      manifests.set(char, manifest)
+    },
+    readMaterialTile: () => null,
+    writeTileReferences: () => {},
+    writeDirectionRefs: (char, refs, scale) => {
+      for (const { file } of refs) wrote(char, file)
+      m.files.set(`${char}/directions-scale`, String(scale))
+    },
+    readStatus: (char) => {
+      check('status.json')
+      return m.statuses.get(char) ?? null
+    },
+    readDecisions: (char) => m.decisions.get(char) ?? emptyDecisions(char),
+    writeDecisions: (char, file) => {
+      wrote(char, 'decisions.json')
+      m.decisions.set(char, file)
+    },
+    listPresets: () => [...presets.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    writePreset: (preset) => {
+      m.writes.push(`_presets/${preset.name}.json`)
+      presets.set(preset.name, preset)
+    },
+    readGame: () => game,
+    writeGame: (file) => {
+      m.writes.push('_game.json')
+      game = file
+    },
+    listPoses: () => [...poses.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    writePose: (pose) => {
+      m.writes.push(`_presets/poses/${pose.name}.json`)
+      poses.set(pose.name, pose)
+    },
+    readImage: () => null,
+    readJson: (char, file): unknown => JSON.parse(m.files.get(`${char}/${file}`) ?? 'null'),
+    readPalette: (file) => (m.broken.has(file) ? { ok: false, message: '파일을 찾을 수 없습니다.' } : { ok: true, colors: ['#000000', '#ffffff'] })
+  }
+  return { ...m, store }
+}
+
+let mem: Memory
+
+/** The goblin_sword fixture as sent; status / decisions as given. */
+function sent(status: string | null, decisions: number): void {
+  mem.specs.set(CHAR, fixture('spec.json'))
+  expect(sendToAgent(mem.store, CHAR, SENT_AT)).toEqual({ ok: true })
+  mem.store.writeRequests(CHAR, fixture('requests/manifest.json'), {})
+  const all = fixture<DecisionsFile>('decisions.json')
+  mem.decisions.set(CHAR, { ...all, decisions: all.decisions.slice(0, decisions) })
+  if (status !== null) mem.statuses.set(CHAR, fixture(`status.${status}.json`))
+  mem.writes.length = 0
+}
+
+const messages = (r: MakerActionResult): string[] => (r.ok ? [] : r.problems.map((p) => p.message))
+function characterSpec(char: string): CharacterSpecFile {
+  const spec = mem.specs.get(char)
+  if (!spec || !('skeleton' in spec)) throw new Error('character spec')
+  return spec
+}
+const goblinSkeleton = (): Skeleton => fixture<CharacterSpecFile>('spec.json').skeleton
+function taller(sk: Skeleton): Skeleton {
+  const r = scaleHeight(sk, 60 / 56)
+  if (!r.ok) throw new Error('scale')
+  return r.value
+}
+
+beforeEach(() => {
+  mem = memoryStore()
+})
+
+describe('createCharacter', () => {
+  it('writes spec.json from the template defaults', () => {
+    expect(createCharacter(mem.store, 'bat', { kind: 'template', template: 'human' }, AT)).toEqual({ ok: true })
+    expect(mem.writes).toEqual(['bat/spec.json'])
+    expect(characterSpec('bat').skeleton.from).toEqual({ template: 'human', preset: null })
+  })
+
+  it('refuses a taken or bad name', () => {
+    createCharacter(mem.store, 'bat', { kind: 'template', template: 'human' }, AT)
+    expect(messages(createCharacter(mem.store, 'bat', { kind: 'template', template: 'small' }, AT))).toEqual(['이미 있는 이름입니다.'])
+    expect(createCharacter(mem.store, 'Bat', { kind: 'template', template: 'human' }, AT).ok).toBe(false)
+    expect(mem.writes).toEqual(['bat/spec.json'])
+  })
+})
+
+describe('saveSkeleton / saveCriteria', () => {
+  it('save before the agent started', () => {
+    mem.specs.set(CHAR, fixture('spec.json'))
+    expect(saveSkeleton(mem.store, CHAR, taller(goblinSkeleton()))).toEqual({ ok: true })
+    expect(characterSpec(CHAR).skeleton).toEqual(taller(goblinSkeleton()))
+    expect(saveCriteria(mem.store, CHAR, { ...fixture<CharacterSpecFile>('spec.json').criteria, description: '  짧은 칼 고블린  ' })).toEqual({ ok: true })
+    expect(mem.specs.get(CHAR)?.criteria.description).toBe('짧은 칼 고블린')
+  })
+
+  it('saves a concept into spec.json and the requests, then clears it without changing the subject', () => {
+    const spec = fixture<CharacterSpecFile>('spec.json')
+    mem.specs.set(CHAR, spec)
+    expect(saveCriteria(mem.store, CHAR, { ...spec.criteria, artStyle: 'toon', artStyleOverrides: { shading: 'simple', mood: 'eerie' } })).toEqual({ ok: true })
+    expect(mem.specs.get(CHAR)?.criteria).toEqual({ ...spec.criteria, artStyle: 'toon', artStyleOverrides: { shading: 'simple', mood: 'eerie' } })
+    expect(sendToAgent(mem.store, CHAR, AT)).toEqual({ ok: true })
+    expect(mem.files.get(`${CHAR}/requests/01-design.md`)).toContain('STYLE CONCEPT: Cel-animation pixel art')
+    expect(mem.files.get(`${CHAR}/requests/directions.md`)?.match(/STYLE CONCEPT:/g)).toHaveLength(8)
+    expect(mem.files.get(`${CHAR}/requests/01-design.md`)).toContain('Hard-edged cel shading')
+    expect(mem.files.get(`${CHAR}/requests/01-design.md`)).not.toContain('Few broad light and shadow planes')
+    expect(mem.files.get(`${CHAR}/requests/directions.md`)?.match(/A lively, upbeat expression/g)).toHaveLength(8)
+    expect(mem.files.get(`${CHAR}/requests/directions.md`)).not.toContain('An eerie, uncanny expression')
+    expect(mem.files.get(`${CHAR}/requests/directions.md`)?.match(/Match the rendering of approved Image 2/g)).toHaveLength(8)
+    expect(saveCriteria(mem.store, CHAR, { ...spec.criteria, artStyle: null })).toEqual({ ok: true })
+    expect(sendToAgent(mem.store, CHAR, AT)).toEqual({ ok: true })
+    expect(mem.files.get(`${CHAR}/requests/01-design.md`)).not.toContain('STYLE CONCEPT:')
+    expect(mem.files.get(`${CHAR}/requests/directions.md`)).not.toContain('STYLE CONCEPT:')
+  })
+
+  it('are refused once status.json exists', () => {
+    sent('01-pick', 0)
+    const spec = fixture<CharacterSpecFile>('spec.json')
+    const locked = '에이전트가 시작한 뒤에는 뼈대와 기준을 바꿀 수 없습니다.'
+    expect(messages(saveSkeleton(mem.store, CHAR, taller(spec.skeleton)))).toEqual([locked])
+    expect(messages(saveCriteria(mem.store, CHAR, { ...spec.criteria, description: 'x' }))).toEqual([locked])
+    expect(mem.writes).toEqual([])
+  })
+
+  it('pass a broken skeleton problem through', () => {
+    mem.specs.set(CHAR, fixture('spec.json'))
+    const sk = goblinSkeleton()
+    expect(messages(saveSkeleton(mem.store, CHAR, { ...sk, bones: [...sk.bones, sk.bones[1]] }))).toContain(
+      `같은 이름의 뼈가 있습니다: ${sk.bones[1].name}`
+    )
+    expect(mem.writes).toEqual([])
+  })
+
+  it('keep flesh and part joins, and pass a bad join through', () => {
+    mem.specs.set(CHAR, fixture('spec.json'))
+    const sk = goblinSkeleton()
+    const join = (radius: number, partOf: string | null): Skeleton => ({
+      ...sk,
+      bones: sk.bones.map((b) => (b.name === 'arm_near_up' ? { ...b, radius, partOf } : b))
+    })
+    expect(saveSkeleton(mem.store, CHAR, join(3, 'arm_near_lo'))).toEqual({ ok: true })
+    expect(characterSpec(CHAR).skeleton.bones).toEqual(join(3, 'arm_near_lo').bones)
+    mem.writes.length = 0
+    expect(messages(saveSkeleton(mem.store, CHAR, join(3, 'arm_near_up')))).toEqual(['arm_near_up은 자기 부위에 붙을 수 없습니다.'])
+    expect(messages(saveSkeleton(mem.store, CHAR, join(65, null)))).toEqual(['arm_near_up 살 두께는 0–64px입니다.'])
+    expect(mem.writes).toEqual([])
+  })
+
+  it('refuse what spec.json could not read back', () => {
+    mem.specs.set(CHAR, fixture('spec.json'))
+    const sk = goblinSkeleton()
+    // A side the renderer's types would not allow, as if sent over IPC.
+    const bones = sk.bones.map((b, i) => (i === 0 ? { ...b, side: 'left' as unknown as Bone['side'] } : b))
+    expect(messages(saveSkeleton(mem.store, CHAR, { ...sk, bones }))).toEqual(['skeleton 값이 없거나 형식이 틀립니다.'])
+    // Parsed before the domain sees it: no engine TypeError.
+    expect(messages(saveSkeleton(mem.store, CHAR, { ...sk, bones: null as unknown as Bone[] }))).toEqual(['skeleton 값이 없거나 형식이 틀립니다.'])
+    const criteria = { ...fixture<CharacterSpecFile>('spec.json').criteria, light: 'left' as unknown as Criteria['light'] }
+    expect(messages(saveCriteria(mem.store, CHAR, criteria))).toEqual(['criteria 값이 없거나 형식이 틀립니다.'])
+    const invalidStyle = { ...fixture<CharacterSpecFile>('spec.json').criteria, artStyle: 'watercolor' as unknown as Criteria['artStyle'] }
+    expect(messages(saveCriteria(mem.store, CHAR, invalidStyle))).toEqual(['criteria 값이 없거나 형식이 틀립니다.'])
+    const invalidTraits = { ...fixture<CharacterSpecFile>('spec.json').criteria, artStyleOverrides: { mood: 'round' } as unknown as Criteria['artStyleOverrides'] }
+    expect(messages(saveCriteria(mem.store, CHAR, invalidTraits))).toEqual(['criteria 값이 없거나 형식이 틀립니다.'])
+    expect(mem.writes).toEqual([])
+  })
+})
+
+describe('sendToAgent', () => {
+  it('is refused while the spec has no description or palette', () => {
+    createCharacter(mem.store, 'bat', { kind: 'template', template: 'human' }, AT)
+    mem.writes.length = 0
+    expect(messages(sendToAgent(mem.store, 'bat', AT))).toEqual(['캐릭터 설명을 한 줄 이상 적습니다.', '팔레트를 정합니다.'])
+    expect(mem.writes).toEqual([])
+  })
+
+  it('is refused while the skeleton is not ready for a picture', () => {
+    const spec = fixture<CharacterSpecFile>('spec.json')
+    const lift = (v: Vec3): Vec3 => [v[0], v[1] + 5, v[2]]
+    const bones = spec.skeleton.bones.map((b) => ({ ...b, head: lift(b.head), tail: lift(b.tail) }))
+    mem.specs.set(CHAR, { ...spec, skeleton: { ...spec.skeleton, bones } })
+    expect(messages(sendToAgent(mem.store, CHAR, AT))).toEqual(['땅에 닿은 발이 없습니다.'])
+    expect(mem.writes).toEqual([])
+  })
+
+  it('writes only app files, manifest last, matching the fixture requests', () => {
+    mem.specs.set(CHAR, fixture('spec.json'))
+    expect(sendToAgent(mem.store, CHAR, SENT_AT)).toEqual({ ok: true })
+    expect(mem.writes).toEqual([
+      `${CHAR}/skeleton.json`,
+      `${CHAR}/skeleton-ref.png`,
+      `${CHAR}/decisions.json`,
+      // 8방향: a picture per direction and one markdown beside the steps, not in the manifest.
+      ...['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'].map((d) => `${CHAR}/requests/directions/${d}.png`),
+      ...['01-design', '02-pixel', '03-clean', '04-touch', '05-joints', '06-parts'].map((s) => `${CHAR}/requests/${s}.md`),
+      `${CHAR}/requests/directions.md`,
+      `${CHAR}/requests/manifest.json`
+    ])
+    expect(mem.files.get(`${CHAR}/directions-scale`)).toBe('16')
+    expect(mem.store.readManifest(CHAR)?.steps.map((s) => s.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch', '05-joints', '06-parts'])
+    expect(JSON.parse(mem.files.get(`${CHAR}/skeleton.json`)!)).toEqual(fixture('skeleton.json'))
+    expect(mem.files.get(`${CHAR}/requests/04-touch.md`)).toContain('픽셀 그림')
+    // 84×72 grid → 16× (the 01 prompt's magnification: about 1.57 MP).
+    expect(mem.files.get(`${CHAR}/scale`)).toBe('16')
+  })
+
+  it('is refused while 팔레트 파일 names a file it cannot read (the view says so too)', () => {
+    const spec = fixture<CharacterSpecFile>('spec.json')
+    const file = spec.criteria.palette.file as string
+    mem.specs.set(CHAR, spec)
+    mem.broken.add(file)
+    const problem = `팔레트 파일(${file}): 파일을 찾을 수 없습니다. 경로를 고치거나 비웁니다.`
+    expect(messages(sendToAgent(mem.store, CHAR, AT))).toEqual([problem])
+    expect(mem.writes).toEqual([])
+    expect(getMake(mem.store, CHAR, AT)?.sendProblems.map((p) => p.message)).toEqual([problem])
+  })
+
+  it('is refused once the agent started', () => {
+    sent('01-pick', 0)
+    expect(sendToAgent(mem.store, CHAR, AT).ok).toBe(false)
+    expect(mem.writes).toEqual([])
+  })
+})
+
+describe('decisions', () => {
+  it.each(['05-joints', '06-parts'] as const)('saves a %s fix without writing agent files', (step) => {
+    sent(null, 0)
+    mem.store.writeRequests(CHAR, newManifest(), {})
+    const status = newStatus(step)
+    mem.statuses.set(CHAR, status)
+    mem.files.set(`${CHAR}/06-parts/rig.json`, JSON.stringify({ slots: [{ part: 'head' }] }))
+    mem.writes.length = 0
+    const edits = step === '05-joints' ? { joints: { head: [30, 20] as [number, number] } } : { cells: [[30, 20] as [number, number]], part: 'head' }
+    expect(requestFix(mem.store, CHAR, step, edits, '  여기로  ', AT)).toEqual({ ok: true })
+    expect(mem.writes).toEqual([`${CHAR}/decisions.json`])
+    expect(mem.decisions.get(CHAR)?.decisions).toEqual([{ id: 'd1', step, kind: 'fix', edits, reason: '여기로', choice: null, at: AT }])
+    expect(mem.statuses.get(CHAR)).toEqual(status)
+    expect(getMake(mem.store, CHAR, AT)?.job.steps.find((s) => s.id === step)?.waiting?.kind).toBe('fix')
+  })
+
+  it.each(['arm_far.end', 'leg_far.end', 'head.tip', 'weapon.tip'])('saves an agent-editable end or tip: %s', (name) => {
+    sent(null, 0)
+    mem.store.writeRequests(CHAR, newManifest(), {})
+    mem.statuses.set(CHAR, newStatus())
+    mem.writes.length = 0
+    expect(requestFix(mem.store, CHAR, '05-joints', { joints: { [name]: [20, 20] } }, '', AT)).toEqual({ ok: true })
+    expect(mem.writes).toEqual([`${CHAR}/decisions.json`])
+  })
+
+  it('refuses out-of-picture joints and parts outside the rig, without writes', () => {
+    sent(null, 0)
+    mem.store.writeRequests(CHAR, newManifest(), {})
+    mem.statuses.set(CHAR, newStatus())
+    mem.writes.length = 0
+    expect(requestFix(mem.store, CHAR, '05-joints', { joints: { head: [-1, 20] } }, '', AT).ok).toBe(false)
+    expect(requestFix(mem.store, CHAR, '05-joints', { joints: { missing: [1, 20] } }, '', AT).ok).toBe(false)
+    mem.statuses.set(CHAR, newStatus('06-parts'))
+    mem.files.set(`${CHAR}/06-parts/rig.json`, JSON.stringify({ slots: [{ part: 'head' }] }))
+    expect(requestFix(mem.store, CHAR, '06-parts', { cells: [[1, 2]], part: 'missing' }, '', AT).ok).toBe(false)
+    expect(mem.writes).toEqual([])
+  })
+
+  it('confirmGate appends to decisions.json only', () => {
+    sent('gate1', 1)
+    expect(confirmGate(mem.store, CHAR, '04-touch', AT)).toEqual({ ok: true })
+    expect(mem.writes).toEqual([`${CHAR}/decisions.json`])
+    expect(mem.decisions.get(CHAR)?.decisions.at(-1)).toEqual({
+      id: 'd2',
+      step: '04-touch',
+      kind: 'confirm',
+      reason: null,
+      choice: null,
+      at: AT
+    })
+    expect(mem.statuses.get(CHAR)).toEqual(fixture('status.gate1.json'))
+  })
+
+  it('refuses a severe connection without a reason, then saves the reason without writing agent files', () => {
+    sent(null, 0)
+    mem.store.writeRequests(CHAR, newManifest(), {})
+    const status = newStatus('06-parts')
+    status.steps['06-parts'].checks = [{ id: 'joints', ok: false, severity: 'fail', detail: '큰 틈' }]
+    mem.statuses.set(CHAR, status)
+    mem.writes.length = 0
+    expect(confirmGate(mem.store, CHAR, '06-parts', AT).ok).toBe(false)
+    expect(mem.writes).toEqual([])
+    expect(confirmGate(mem.store, CHAR, '06-parts', AT, '  의도한 틈  ')).toEqual({ ok: true })
+    expect(mem.writes).toEqual([`${CHAR}/decisions.json`])
+    expect(mem.decisions.get(CHAR)?.decisions.at(-1)).toMatchObject({ step: '06-parts', kind: 'confirm', reason: '의도한 틈' })
+    expect(mem.statuses.get(CHAR)).toEqual(status)
+  })
+
+  it('refuses what the job rules refuse, writing nothing', () => {
+    sent('01-pick', 0)
+    expect(messages(confirmGate(mem.store, CHAR, '04-touch', AT))).toEqual(['내 확인 차례일 때만 확정할 수 있습니다.'])
+    expect(messages(requestRedo(mem.store, CHAR, '01-design', '  ', AT))).toEqual(['다시 할 이유를 한 줄 적습니다 (200자 이내).'])
+    expect(messages(pickCandidate(mem.store, CHAR, '01-design', '01-design/nope.png', AT))).toEqual(['후보 중에서 고릅니다.'])
+    expect(mem.writes).toEqual([])
+  })
+
+  it('pick and redo append in order', () => {
+    sent('01-pick', 0)
+    expect(pickCandidate(mem.store, CHAR, '01-design', '01-design/design-v2.png', AT)).toEqual({ ok: true })
+    expect(messages(requestRedo(mem.store, CHAR, '01-design', '눈을 키웁니다', AT))).toEqual([
+      '저장한 결정이 아직 처리되지 않았습니다. 실행하기에서 명령을 복사해 에이전트에게 이어서 하라고 하세요.'
+    ])
+    expect(mem.decisions.get(CHAR)?.decisions.map((d) => [d.id, d.kind])).toEqual([['d1', 'pick']])
+  })
+
+  it('an unreadable status.json is a problem, not a crash', () => {
+    sent('gate1', 1)
+    mem.broken.add('status.json')
+    expect(messages(confirmGate(mem.store, CHAR, '04-touch', AT))).toEqual(['status.json: 이 앱보다 새 형식입니다. 앱을 새로 받습니다.'])
+    expect(mem.writes).toEqual([])
+  })
+})
+
+describe('getMake / listMakes', () => {
+  it('returns null for a missing character', () => {
+    expect(getMake(mem.store, 'nobody', AT)).toBeNull()
+  })
+
+  it('merges the job for the stage screens', () => {
+    sent('gate1', 1)
+    const view = getMake(mem.store, CHAR, AT)!
+    expect([view.dir, view.locked, view.command, view.fileProblem]).toEqual(['art/make/goblin_sword', true, '/make goblin_sword', null])
+    expect(view.skeleton?.canvas).toEqual(fixture<{ canvas: number[] }>('skeleton.json').canvas)
+    expect(view.job.steps.find((s) => s.id === '04-touch')?.canConfirm).toBe(true)
+  })
+
+  it('says the sent request is out of date once the spec changes before the agent starts', () => {
+    sent(null, 0)
+    expect(getMake(mem.store, CHAR, AT)?.stale).toBe(false)
+    expect(saveCriteria(mem.store, CHAR, { ...fixture<CharacterSpecFile>('spec.json').criteria, description: '다른 고블린' })).toEqual({ ok: true })
+    const view = getMake(mem.store, CHAR, AT)!
+    expect([view.stale, view.job.hint]).toEqual([true, '저장한 뒤 뼈대나 기준이 바뀌었습니다. 요청을 다시 저장하세요.'])
+    expect(sendToAgent(mem.store, CHAR, AT)).toEqual({ ok: true })
+    expect(getMake(mem.store, CHAR, AT)?.stale).toBe(false)
+  })
+
+  it('shows an unreadable status.json and locks', () => {
+    sent('gate1', 1)
+    mem.broken.add('status.json')
+    const view = getMake(mem.store, CHAR, AT)!
+    expect([view.fileProblem, view.locked]).toEqual(['status.json: 이 앱보다 새 형식입니다. 앱을 새로 받습니다.', true])
+  })
+
+  it('lists rows by name with a badge and a sub line', () => {
+    createCharacter(mem.store, 'bat', { kind: 'template', template: 'quadruped' }, AT)
+    sent('gate1', 1)
+    expect(listMakes(mem.store, AT)).toEqual([
+      { char: 'bat', kind: 'character', state: 'draft', thumb: null, templateLabel: '캐릭터 · 네발 동물', badge: { text: '저장 전', tier: 'notyet' }, sub: '기준을 정하는 중' },
+      { char: CHAR, kind: 'character', state: 'review', thumb: null, templateLabel: '캐릭터 · 소인', badge: { text: '내 확인 차례', tier: 'attention' }, sub: '픽셀 그림 · 내 확인 차례' }
+    ])
+  })
+
+  it('a finished make uses the completion stage', () => {
+    sent('done', 5)
+    expect(listMakes(mem.store, AT)[0]).toMatchObject({ state: 'ready', badge: { text: '완료', tier: 'done' }, sub: '완성 · 완료' })
+  })
+
+  it('uses the latest readable result, skips review composites and bounds the thumbnail', () => {
+    sent('gate1', 1)
+    const png = new PNG({ width: 96, height: 84 })
+    png.data.fill(255)
+    const data = `data:image/png;base64,${PNG.sync.write(png).toString('base64')}`
+    const step = mem.statuses.get(CHAR)!.steps['04-touch']
+    step.outputs = [{ file: '04-touch/review/base-4x.png', label: '비교' }, { file: '04-touch/broken.png', label: '손상' }, { file: '04-touch/base.png', label: '그림' }]
+    const reads: string[] = []
+    mem.store.readImage = (_char, file) => {
+      reads.push(file)
+      if (file.endsWith('broken.png')) return 'data:image/png;base64,broken'
+      return file === '04-touch/base.png' ? data : null
+    }
+    const thumb = listMakes(mem.store, AT)[0].thumb!
+    expect([thumb.frameWidth, thumb.frameHeight, thumb.frameCount]).toEqual([64, 56, 1])
+    expect(reads).toEqual(['04-touch/broken.png', '04-touch/base.png'])
+    expect(PNG.sync.read(Buffer.from(thumb.image.split(',')[1], 'base64')).width).toBe(64)
+  })
+
+  it('provides a typed attention filter state for failed production', () => {
+    sent('04-failed', 2)
+    expect(listMakes(mem.store, AT)[0].state).toBe('attention')
+  })
+
+  it.each([
+    [null, 0, '디자인 · 실행 전', '실행 전'],
+    ['gate1', 2, '픽셀 그림 · 에이전트 차례', '에이전트 차례'],
+    ['gate2', 4, '관절·부위 · 내 확인 차례', '내 확인 차례'],
+    ['04-failed', 2, '픽셀 그림 · 실패', '실패']
+  ] as const)('uses the same stage and state words in the list for %s', (name, decisions, sub, badge) => {
+    sent(name, decisions)
+    const row = listMakes(mem.store, AT)[0]
+    expect(row.sub).toBe(sub)
+    expect(row.badge.text).toBe(badge)
+    expect(row.sub).not.toMatch(/\b0[1-5]\b|\.png|\.json/)
+  })
+
+  it('uses the injected clock for fresh pending and stale running rows', () => {
+    sent('gate1', 1)
+    const status = mem.statuses.get(CHAR)!
+    status.updatedAt = AT
+    status.steps['04-touch'].state = 'pending'
+    expect(listMakes(mem.store, AT)[0].sub).toBe('픽셀 그림 · 에이전트 작업 중')
+    expect(listMakes(mem.store, '2026-11-03T08:04:00.000Z')[0].sub).toBe('픽셀 그림 · 에이전트 차례')
+    status.steps['04-touch'].state = 'running'
+    expect(listMakes(mem.store, '2026-11-03T08:21:00.000Z')[0].sub).toBe('픽셀 그림 · 멈춘 것 같음')
+  })
+
+  it('keeps stale-request and unreadable-file details out of the list', () => {
+    sent(null, 0)
+    saveCriteria(mem.store, CHAR, { ...fixture<CharacterSpecFile>('spec.json').criteria, description: '다른 고블린' })
+    expect(listMakes(mem.store, AT)[0]).toMatchObject({ badge: { text: '기준 바뀜' }, sub: '요청을 다시 저장하세요' })
+    mem.broken.add('status.json')
+    expect(listMakes(mem.store, AT)[0]).toMatchObject({ badge: { text: '기록 이상' }, sub: '제작 화면에서 자세히를 확인하세요' })
+  })
+})
+
+describe('presets', () => {
+  const preset = { name: 'tall_goblin', label: ' 키 큰 고블린 ', skeleton: goblinSkeleton() }
+
+  it('saves, replaces a save of the same name, and lists the skeletons', () => {
+    expect(savePreset(mem.store, preset)).toEqual({ ok: true })
+    expect(savePreset(mem.store, { ...preset, skeleton: taller(preset.skeleton) })).toEqual({ ok: true })
+    expect(mem.writes).toEqual(['_presets/tall_goblin.json', '_presets/tall_goblin.json'])
+    expect(listPresets(mem.store)).toEqual([
+      { name: 'tall_goblin', label: '키 큰 고블린', body: 'biped', skeleton: taller(preset.skeleton), problems: [] }
+    ])
+  })
+
+  it('lists a broken preset with its problem, and it cannot start a character', () => {
+    mem.store.writePreset({ version: 1, name: 'broken', label: '깨짐', skeleton: { ...preset.skeleton, bones: [] } })
+    expect(listPresets(mem.store)[0].problems.map((p) => p.message)).toContain('맨 위 뼈(부모 없는 뼈)는 하나여야 합니다.')
+    expect(createCharacter(mem.store, 'from_broken', { kind: 'preset', name: 'broken' }, AT).ok).toBe(false)
+  })
+
+  it('starts a character from a saved skeleton', () => {
+    savePreset(mem.store, preset)
+    expect(createCharacter(mem.store, 'tall_one', { kind: 'preset', name: 'tall_goblin' }, AT)).toEqual({ ok: true })
+    expect(mem.specs.get('tall_one')).toMatchObject({ skeleton: { from: { template: 'small', preset: 'tall_goblin' } } })
+  })
+
+  it('refuses a bad name, an empty label or a broken skeleton', () => {
+    expect(savePreset(mem.store, { ...preset, name: '_x' }).ok).toBe(false)
+    expect(messages(savePreset(mem.store, { ...preset, label: ' ' }))).toEqual(['뼈대 이름을 적습니다.'])
+    expect(messages(savePreset(mem.store, { ...preset, skeleton: { ...preset.skeleton, bones: [] } }))).toContain(
+      '맨 위 뼈(부모 없는 뼈)는 하나여야 합니다.'
+    )
+    // Shape as well, as if sent over IPC.
+    const noPose = { ...preset.skeleton, pose: null as unknown as Skeleton['pose'] }
+    expect(messages(savePreset(mem.store, { ...preset, skeleton: noPose }))).toEqual(['skeleton 값이 없거나 형식이 틀립니다.'])
+    expect(mem.writes).toEqual([])
+  })
+})
+
+describe('game view (이 게임의 시점)', () => {
+  it('is the side view until set, then what was saved', () => {
+    expect(getGameMake(mem.store)).toEqual({ version: 1, view: 'side' })
+    expect(saveGameMake(mem.store, 'quarter')).toEqual({ ok: true })
+    expect(getGameMake(mem.store)).toEqual({ version: 1, view: 'quarter' })
+    expect(mem.writes).toEqual(['_game.json'])
+  })
+
+  it('refuses a view it does not know', () => {
+    expect(saveGameMake(mem.store, 'fisheye' as unknown as 'side').ok).toBe(false)
+    expect(mem.writes).toEqual([])
+  })
+})
+
+describe('poses (내 자세)', () => {
+  const pose = { label: ' 칼 들고 달리기 ', body: 'biped' as const, pose: goblinSkeleton().pose }
+
+  it('saves under a name from the label, replaces the same label, and lists them by label', () => {
+    expect(savePose(mem.store, pose)).toEqual({ ok: true })
+    expect(savePose(mem.store, { ...pose, label: '칼 들고 달리기' })).toEqual({ ok: true })
+    expect(savePose(mem.store, { ...pose, label: '가만히' })).toEqual({ ok: true })
+    expect(mem.writes).toHaveLength(3)
+    expect(mem.writes[0]).toMatch(/^_presets\/poses\/pose_[0-9a-f]{8}\.json$/)
+    expect(mem.writes[1]).toBe(mem.writes[0])
+    expect(mem.writes[2]).not.toBe(mem.writes[0])
+    expect(listPoses(mem.store).map((p) => [p.label, p.body])).toEqual([
+      ['가만히', 'biped'],
+      ['칼 들고 달리기', 'biped']
+    ])
+  })
+
+  it('keeps poses of another body or another label apart, also when a name is already taken', () => {
+    savePose(mem.store, pose)
+    savePose(mem.store, { ...pose, body: 'quadruped' })
+    expect(listPoses(mem.store).map((p) => p.body).sort()).toEqual(['biped', 'quadruped'])
+    // Another pose already holds the name this label would get: the save takes the next free name.
+    const held = listPoses(mem.store).find((p) => p.body === 'biped')!
+    mem.store.writePose({ ...held, label: '다른 자세' })
+    savePose(mem.store, pose)
+    const listed = listPoses(mem.store).map((p) => `${p.label} ${p.body} ${p.name === held.name ? 'held' : p.name === `${held.name}_2` ? 'next' : 'own'}`)
+    expect(listed.sort()).toEqual(['다른 자세 biped held', '칼 들고 달리기 biped next', '칼 들고 달리기 quadruped own'])
+  })
+
+  it('refuses an empty or long label and a pose of the wrong shape or a broken turn', () => {
+    expect(messages(savePose(mem.store, { ...pose, label: ' ' }))).toEqual(['자세 이름을 1–40자로 적습니다.'])
+    expect(messages(savePose(mem.store, { ...pose, label: 'x'.repeat(41) }))).toEqual(['자세 이름을 1–40자로 적습니다.'])
+    expect(savePose(mem.store, { ...pose, pose: { arm: [0, 0] } as unknown as PoseFile['pose'] }).ok).toBe(false)
+    expect(savePose(mem.store, { ...pose, pose: { head: [0, 0, 0, 0] } }).ok).toBe(false)
+    expect(mem.writes).toEqual([])
+  })
+})

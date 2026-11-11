@@ -1,0 +1,45 @@
+{
+ "part": "eye",
+ "variant": "open",
+ "tile_size": [
+  4,
+  3
+ ],
+ "ref": [
+  0,
+  0
+ ],
+ "anchors": {},
+ "open_region": [
+  [
+   0,
+   0,
+   4,
+   3
+  ]
+ ],
+ "budget": {
+  "dw": [
+   -1,
+   0
+  ],
+  "dh": [
+   -2,
+   0
+  ],
+  "dpx": [
+   -12,
+   0
+  ]
+ },
+ "ramps": [
+  "skin",
+  "leather",
+  "dark"
+ ],
+ "rows": [
+  "ffc1",
+  "f6f1",
+  "i666"
+ ]
+}

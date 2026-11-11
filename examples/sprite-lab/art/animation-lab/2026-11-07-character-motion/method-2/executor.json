@@ -1,0 +1,62 @@
+{
+  "executor": "Claude Code CLI",
+  "requestedModel": "claude-sonnet-5-5",
+  "effort": "max",
+  "observedResponseModel": "claude-sonnet-5-5",
+  "sessionId": "87de1ab7-5ae8-4c8d-8bba-b9d4e92194f1",
+  "scope": "Aseprite redrawing and in-between frames only; all reference images produced by root Codex image_gen",
+  "commandFlags": [
+    "--safe-mode",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "max",
+    "--print",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits"
+  ],
+  "log": "claude-run.jsonl",
+  "episodes": [
+    {
+      "scope": "shared scaffolds, all six drafts, initial zombie face patch",
+      "sessionId": "87de1ab7-5ae8-4c8d-8bba-b9d4e92194f1",
+      "log": "claude-run.jsonl",
+      "ended": "graceful interrupt to split independent character work"
+    },
+    {
+      "scope": "zombie idle/walk/attack redraw only",
+      "sessionId": "87de1ab7-5ae8-4c8d-8bba-b9d4e92194f1",
+      "observedResponseModel": "claude-sonnet-5-5",
+      "log": "zombie-run.jsonl",
+      "effort": "max",
+      "ended": "Art completed and replay checked; manager stopped further minor polish and took over final review/export"
+    },
+    {
+      "scope": "werewolf idle/walk/attack redraw only",
+      "sessionId": "d24655a7-c5cd-45ed-9084-baaba9a15570",
+      "observedResponseModel": "claude-sonnet-5-5",
+      "log": "werewolf-run.jsonl",
+      "effort": "max",
+      "ended": "graceful interrupt for concrete slash feedback and independent walk split"
+    },
+    {
+      "scope": "werewolf idle final export and attack slash revision only",
+      "sessionId": "d24655a7-c5cd-45ed-9084-baaba9a15570",
+      "observedResponseModel": "claude-sonnet-5-5",
+      "effort": "max",
+      "log": "werewolf-revision-run.jsonl",
+      "ended": "Completed idle and attack art, actual Aseprite review/export and summary; manager visually reviewed final outputs"
+    },
+    {
+      "scope": "werewolf walk only, private work-walk drawing tools",
+      "sessionId": "fbe6f1bf-d37d-4084-8308-23fb13ac4392",
+      "observedResponseModel": "claude-sonnet-5-5",
+      "effort": "max",
+      "log": "werewolf-walk-run.jsonl",
+      "ended": "Eight actual Aseprite patch stages completed; manager stopped further minor polish and took over final export, review and summary"
+    }
+  ]
+}

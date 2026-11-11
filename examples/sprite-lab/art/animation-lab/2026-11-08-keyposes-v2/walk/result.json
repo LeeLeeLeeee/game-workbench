@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "requestSha256": "1f341a604963ade715836fb836b100368adff8a1cadd03271bb8ebf772dffebd",
+  "pngSha256": "b26d66b742d6f5d4393fcc49be0478bf9ed39f981413558e0c47622e7eb469bf",
+  "asepriteSha256": "0989036a1c94f042827edd385c79153e2dbdd762580692c4b8b9123019d165bc",
+  "durations": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+  ],
+  "review": "# Walk gait revision: playback review\n\nEight 96×84 frames at 100 ms each; seven editable part layers. The previous draft, sheet, result and notes are preserved in `before-gait-revision/`.\n\nThe far swing toe's f2→f3 advance was reduced from 21 to 12 pixels, and the near swing toe's f6→f7 advance from 19 to 10 pixels. The preceding f1→f2 and f5→f6 advances are now 10 and 8 pixels, respectively. The support toes move backward during their stance. See `gait-trajectories.md` for both paws, ankle/hock landmarks and the f8→f1 seam.\n\nThe f2 far and f6 near swing legs were redrawn. With the far f2 paw at the exact midpoint of the original endpoints, the planted shin hid almost the entire paw. To retain two visible tips there and avoid a comparable crowding at f6, the passing f3 far and f7 near paws were each moved back three pixels and their hocks recontoured. The two contact keys f1/f5, support legs, f4/f8 and all arm, torso, tail and waist layers remain unchanged. The f2 far paw's third tip is occluded by the near shin; the complete paw and calf are shown in the isolated-leg comparison. In f6 the foreground swing paw partly covers the supporting far calf, which remains intact on its layer. At the loop seam the near paw descends from bottom y=80 to contact y=82.\n\nThe exported stills were examined on light and dark backgrounds against Original and corrected Base, including both hands and both leg layers. The far hand remains hidden in f1–f3 and attached with three tips where visible in f4–f8. `gait-before-after.png`, `gait-legs-before-after-light.png`, `gait-legs-before-after-dark.png`, `gait-isolated-legs-light.png`, `gait-isolated-legs-dark.png`, `parts-hands-{light,dark}.png` and `parts-legs-{light,dark}.png` show the comparisons. The cropped f2 far paw is compact and partly hidden, and f6 still has close overlap; leg readability at 1× and the revised cadence require playback review. No playback or browser playback was tested."
+}

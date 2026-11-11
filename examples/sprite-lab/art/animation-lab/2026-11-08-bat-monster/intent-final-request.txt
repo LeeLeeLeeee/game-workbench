@@ -1,0 +1,7 @@
+Small final preview labeling task ONLY. Continue using known player; no research, tests, reports, art changes, or app changes. Other Sonnet workers are producing pixel clips now. Ownership ONLY M/intent.json and matching INTENT default in M/build-preview.py. Finish within 60–90 seconds.
+M=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-bat-monster
+Root visually approved all actual source frames. Correct provisional labels to actual order below; Korean concise purpose + next-frame change. These are observed actual poses, don't invent a different order.
+idle: 1 raised ready, 2 rising wing, 3 highest spread, 4 horizontal downstroke, 5 lowest spread, 6 folded low, 7 fold/recover, 8 half-open rising -> 1 up. Loop.
+walk(display 비행): 1 up-ready, 2 wider level, 3 hard horizontal downstroke + forward lean, 4 lowest spread, 5 fold starts, 6 most folded upstroke, 7 reopening, 8 high half-ready ->1. Loop.
+attack: 1 ready raised, 2 wings pull back/head tuck, 3 start dive/mouth opening, 4 forward/down dive/open mouth, 5 furthest lowest open bite strike, 6 wide wing braking, 7 recover, 8 ready hold. One shot.
+Use same intent schema and no player layout/timing changes. Do not publish. Return two paths only when saved. Manager builds existing preview after all clips finish.

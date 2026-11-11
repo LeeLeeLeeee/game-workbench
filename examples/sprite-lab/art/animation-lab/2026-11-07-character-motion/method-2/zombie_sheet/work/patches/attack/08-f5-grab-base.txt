@@ -1,0 +1,5 @@
+# zombie attack - step 08: F5 follow-through base = impact pose, upper body dips 1px, arms drawn in 3px and down 1px (elbows start to pull in)
+@copy atk08-f5-base frame=5 src=4 rect=0,0,95,83 to=0,0 mode=all kind=transform reason="F5 starts from the impact pose (the hands are still at the target); scaffold copy discarded"
+@copy atk08-f5-upper-body frame=5 src=4 rect=44,21,63,45 to=0,1 mode=all kind=transform reason="follow-through: head, neck and shoulders dip 1px onto the target (source rect includes the empty row above so the old hair row is vacated); waist compresses 1 row"
+@clear atk08-f5-arms-clear frame=5 rect=64,30,82,52 kind=cleanup reason="vacate the arm/hand zone so the arms can be re-placed shorter"
+@copy atk08-f5-arms frame=5 src=4 rect=64,30,82,52 to=-3,1 mode=opaque kind=transform reason="elbows begin to pull in: arms 3px shorter and 1px lower; hands are redrawn as closing fists in the next step"

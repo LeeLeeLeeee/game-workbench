@@ -1,0 +1,7 @@
+{"tag": "idle", "loop": true, "length_ms": 900,
+ "frames": [{"t": 0, "ms": 250}, {"t": 250, "ms": 250, "note": "breathe out: upper body sinks 1 px"}, {"t": 500, "ms": 250, "note": "held"}, {"t": 750, "ms": 150, "note": "blink"}],
+ "keys": [
+  {"t": 0, "curve": "step", "world": {"head": 0, "foot_far": 0, "foot_near": 0}},
+  {"t": 250, "curve": "step", "world": {"head": 0, "foot_far": 0, "foot_near": 0}, "move": {"torso": [0, 1]}},
+  {"t": 750, "curve": "step", "world": {"head": 0, "foot_far": 0, "foot_near": 0}, "attach": {"eye": "eye_closed"}}
+ ]}

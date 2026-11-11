@@ -1,0 +1,21 @@
+{
+  "source": "raw-v1.png",
+  "sourceSha256": "7a58e9c068dc98a5484387c00b91a68bcb40e227190874bd81b37a4cffd49f79",
+  "sourceSize": [
+    2003,
+    785
+  ],
+  "cropBox": [
+    0,
+    0,
+    2000,
+    784
+  ],
+  "cropSize": [
+    2000,
+    784
+  ],
+  "derived": "raw-v1-crop2000x784.png",
+  "derivedSha256": "2f7f1b60d2b7d1a8d3964663d11ffeff924d36b20a79db9e61fe75fe470019c0",
+  "why": "right 3 columns and bottom row are transparent (max alpha < 128); one identical crop for every frame so the sheet divides into 4x2 cells of 500x392 (aspect 1.2755 vs 92:72 = 1.2778); one uniform nearest reduction to 92x72, no per-pose fitting"
+}

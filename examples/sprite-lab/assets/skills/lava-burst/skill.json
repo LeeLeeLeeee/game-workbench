@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "id": "lava-burst",
+  "name": "용암 폭발",
+  "description": "용암 주술사의 원거리 지정 위치에 범위 폭발. 대상마다 240ms 간격으로 최대 3회 타격.",
+  "character": "lava_shaman",
+  "motion": "attack",
+  "activeStart": 2,
+  "activeEnd": 4,
+  "hitFrame": 2,
+  "hitbox": {
+    "x": 4,
+    "y": -24,
+    "width": 16,
+    "height": 16
+  },
+  "damage": 8,
+  "cooldownMs": 1200,
+  "staging": {
+    "hitstop": 40,
+    "flash": 100,
+    "knockback": 4,
+    "shake": 1,
+    "shakeMs": 160,
+    "screenFlash": 0,
+    "soundOffset": 0,
+    "volume": 60
+  },
+  "effects": [
+    {
+      "effect": "lava-impact",
+      "at": "hit",
+      "frame": 2,
+      "when": "hit",
+      "attach": "contact",
+      "offsetX": 0,
+      "offsetY": 0,
+      "scale": 1,
+      "flip": false
+    }
+  ],
+  "combat": {
+    "dashDistance": 0,
+    "dashMs": 180,
+    "hitstopTarget": "both",
+    "stunMs": 240,
+    "recoveryMs": 160,
+    "knockMs": 220,
+    "knockEase": "out",
+    "knockDirection": "away",
+    "reaction": "light",
+    "flashColor": "#fff2ca",
+    "flashStrength": 60,
+    "delivery": {
+      "kind": "area",
+      "speed": 180,
+      "lifetimeMs": 900,
+      "radius": 48,
+      "pierce": false,
+      "intervalMs": 240,
+      "maxHits": 3
+    }
+  }
+}

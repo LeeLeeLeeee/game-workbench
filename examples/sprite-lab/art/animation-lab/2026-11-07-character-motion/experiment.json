@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "createdAt": "2026-11-07T14:51:27.534Z",
+  "sources": [
+    {
+      "asset": "zombie_sheet",
+      "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/assets/characters/zombie_sheet/기준그림.png",
+      "sha256": "ce581f7a81df11f7801d83aba0f3454282c5d82e3013b3b30c825c9271f2ae9e"
+    },
+    {
+      "asset": "werewolf_sheet",
+      "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/assets/characters/werewolf_sheet/기준그림.png",
+      "sha256": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10"
+    }
+  ],
+  "shared": {
+    "frameWidth": 96,
+    "frameHeight": 84,
+    "frameCount": 8,
+    "sourceRole": "identity, not production pose"
+  },
+  "methods": [
+    "Codex direct complete sheet",
+    "Codex key poses; Claude Sonnet 5.5 max Aseprite redraw/in-betweens",
+    "Codex natural idle anchor; Codex complete sheet from anchor"
+  ],
+  "clips": [
+    {
+      "asset": "zombie_sheet",
+      "method": 1,
+      "motion": "idle",
+      "id": "124393cc-62e1-42d3-ab57-9381dfb6882c",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/a5954ca628562e37/124393cc-62e1-42d3-ab57-9381dfb6882c"
+    },
+    {
+      "asset": "zombie_sheet",
+      "method": 1,
+      "motion": "walk",
+      "id": "38504f86-e5a9-4c4e-9cf7-0a36ed8d671e",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/a5954ca628562e37/38504f86-e5a9-4c4e-9cf7-0a36ed8d671e"
+    },
+    {
+      "asset": "zombie_sheet",
+      "method": 1,
+      "motion": "attack",
+      "id": "f3d4b943-ea6c-4b25-b868-1cd2991b6dd4",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/a5954ca628562e37/f3d4b943-ea6c-4b25-b868-1cd2991b6dd4"
+    },
+    {
+      "asset": "zombie_sheet",
+      "method": 2,
+      "motion": "idle",
+      "id": "63bdf89b-e285-45c2-a01e-059130644fcc",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/a5954ca628562e37/63bdf89b-e285-45c2-a01e-059130644fcc"
+    },
+    {
+      "asset": "zombie_sheet",
+      "method": 2,
+      "motion": "walk",
+      "id": "a1f90ecd-d5b4-4ce5-813e-c19684fabb39",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/a5954ca628562e37/a1f90ecd-d5b4-4ce5-813e-c19684fabb39"
+    },
+    {
+      "asset": "zombie_sheet",
+      "method": 2,
+      "motion": "attack",
+      "id": "e25ad01f-e522-4a85-9b20-4f5bef3f1371",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/a5954ca628562e37/e25ad01f-e522-4a85-9b20-4f5bef3f1371"
+    },
+    {
+      "asset": "zombie_sheet",
+      "method": 3,
+      "motion": "idle",
+      "id": "84ead715-d527-4055-b3f9-605c5435f302",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/a5954ca628562e37/84ead715-d527-4055-b3f9-605c5435f302"
+    },
+    {
+      "asset": "zombie_sheet",
+      "method": 3,
+      "motion": "walk",
+      "id": "0e6054e2-e498-4cb3-97cc-6570ab1dea78",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/a5954ca628562e37/0e6054e2-e498-4cb3-97cc-6570ab1dea78"
+    },
+    {
+      "asset": "zombie_sheet",
+      "method": 3,
+      "motion": "attack",
+      "id": "b1b368dc-306d-4f69-829b-f5686107b4f2",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/a5954ca628562e37/b1b368dc-306d-4f69-829b-f5686107b4f2"
+    },
+    {
+      "asset": "werewolf_sheet",
+      "method": 1,
+      "motion": "idle",
+      "id": "c2db183e-1326-4468-9435-df981f6c1ac7",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c0ee59683e84c838/c2db183e-1326-4468-9435-df981f6c1ac7"
+    },
+    {
+      "asset": "werewolf_sheet",
+      "method": 1,
+      "motion": "walk",
+      "id": "340f5088-d578-4237-adc2-4ff424e3beae",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c0ee59683e84c838/340f5088-d578-4237-adc2-4ff424e3beae"
+    },
+    {
+      "asset": "werewolf_sheet",
+      "method": 1,
+      "motion": "attack",
+      "id": "a9282156-763d-4289-a6b9-fa10f51c8c7e",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c0ee59683e84c838/a9282156-763d-4289-a6b9-fa10f51c8c7e"
+    },
+    {
+      "asset": "werewolf_sheet",
+      "method": 2,
+      "motion": "idle",
+      "id": "729ebd95-1a1d-41df-a4ff-194ace85b39c",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c0ee59683e84c838/729ebd95-1a1d-41df-a4ff-194ace85b39c"
+    },
+    {
+      "asset": "werewolf_sheet",
+      "method": 2,
+      "motion": "walk",
+      "id": "28755ee8-d012-4737-b2e8-55d8dfe576e5",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c0ee59683e84c838/28755ee8-d012-4737-b2e8-55d8dfe576e5"
+    },
+    {
+      "asset": "werewolf_sheet",
+      "method": 2,
+      "motion": "attack",
+      "id": "fc41b727-19a8-4bff-b63d-b92a88e52b20",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c0ee59683e84c838/fc41b727-19a8-4bff-b63d-b92a88e52b20"
+    },
+    {
+      "asset": "werewolf_sheet",
+      "method": 3,
+      "motion": "idle",
+      "id": "c998e050-f044-4e3b-ae14-229936bb92b3",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c0ee59683e84c838/c998e050-f044-4e3b-ae14-229936bb92b3"
+    },
+    {
+      "asset": "werewolf_sheet",
+      "method": 3,
+      "motion": "walk",
+      "id": "ff84fd24-96fb-4ddf-9c97-04867dfde60f",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c0ee59683e84c838/ff84fd24-96fb-4ddf-9c97-04867dfde60f"
+    },
+    {
+      "asset": "werewolf_sheet",
+      "method": 3,
+      "motion": "attack",
+      "id": "6a92d365-58e3-4fd8-a822-0323ee21bbfb",
+      "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c0ee59683e84c838/6a92d365-58e3-4fd8-a822-0323ee21bbfb"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+# zombie attack - step 09: F5 hands close into fists; stray tan fleck removed from the three impact-derived frames
+@px atk09-f5-upper-fist frame=5 kind=redraw reason="grab: finger-gap outlines inside the upper hand filled with skin greens so the claw closes into one fist with a continuous top surface; forearm and fist now read as one limb"
+71,39=g 73,39=e 72,38=g 73,38=g 70,40=e
+@end
+@px atk09-f5-lower-fist frame=5 kind=redraw reason="grab: lower hand knuckle gaps closed (outline pixels inside the hand recoloured) so the hand reads as a clenched fist, not spread fingers"
+69,44=g 69,45=g 70,45=e 66,46=g
+@end
+@px atk09-fleck-f5 frame=5 kind=redraw reason="tan fleck inside the lower forearm (copied from the impact key by the shear/shift) recoloured to skin light green"
+58,43=G
+@end
+@px atk09-fleck-f4 frame=4 kind=redraw reason="tan fleck inside the lower forearm of the impact key recoloured to skin light green"
+58,42=G
+@end
+@px atk09-fleck-f3 frame=3 kind=redraw reason="tan fleck (same fleck, sheared copy) inside the lower forearm of the snap frame recoloured to skin light green"
+52,42=G
+@end

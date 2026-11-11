@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "char": "draft_cave_stone",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "재질은 바닥 전체를 채우는 완전 불투명 이미지여야 합니다. 기존 생성 호출이 투명 배경을 요구해 실패했습니다. 프레임 전체를 알파 255로 채우고 투명·반투명 영역, 여백, 단독 바위 없이 회청색 동굴 돌바닥의 반복 무늬로 다시 생성하세요. 기존 후보와 기록은 보존하세요.",
+      "choice": null,
+      "at": "2026-11-10T13:56:34.322Z"
+    },
+    {
+      "id": "d2",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.png",
+      "at": "2026-11-10T14:17:51.046Z"
+    },
+    {
+      "id": "d3",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "32×32 논리 픽셀의 확대 견본으로 다시 생성. 각 논리 칸은 완전히 단색인 동일 크기 정사각형이며, 칸 내부에 작은 점·질감·명암·선·안티앨리어싱을 절대 넣지 않는다. 큰 회청색 돌 덩어리와 드문 주황색 한 칸만 사용한다. 16×16 타일 2×2 반복 견본, 전체 32×32 칸, 격자선은 그리지 않는다. 전체 직사각형 완전 불투명(transparent_",
+      "choice": null,
+      "at": "2026-11-10T14:19:18.672Z"
+    },
+    {
+      "id": "d4",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v1.png",
+      "at": "2026-11-10T14:22:46.589Z"
+    },
+    {
+      "id": "d5",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-10T14:24:47.338Z"
+    },
+    {
+      "id": "d6",
+      "step": "05-material",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-10T14:25:28.813Z"
+    }
+  ]
+}

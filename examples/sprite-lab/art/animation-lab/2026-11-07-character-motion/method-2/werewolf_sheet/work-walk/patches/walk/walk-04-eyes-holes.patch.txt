@@ -1,0 +1,18 @@
+# walk-04-eyes-holes: identity + hygiene fixes, each pixel typed.
+# Registered reference eye = ONE gold pixel (#d8b554) with dark outline above/right; the K4/K5 keys drew a 3-pixel L-shaped gold blob.
+@px eye-F3 frame=3 kind=redraw reason="F3: eye back to the single gold pixel of the registered reference (key drew a 3 px L-shaped blob); the two extra gold pixels become dark outline like the reference"
+67,34=K 67,35=K
+@end
+@px eye-F4 frame=4 kind=redraw reason="F4: eye back to the single gold pixel of the registered reference (key drew a 3 px L-shaped blob); the two extra gold pixels become dark outline"
+67,36=K 67,37=K
+@end
+@px eye-F5 frame=5 kind=redraw reason="F5: eye back to the single gold pixel of the registered reference (key drew a 3 px L-shaped blob); the two extra gold pixels become dark outline"
+67,34=K 67,35=K
+@end
+# enclosed 1-5 px transparent pockets (QA: holes) between the claws / between the thighs
+@px hole-F4 frame=4 kind=cleanup reason="F4: close the 1 px enclosed hole at (48,62) inside the near-hand/hip shadow (surrounded by K and b)"
+48,62=b
+@end
+@px hole-F6 frame=6 kind=cleanup reason="F6: close the 5 px enclosed pocket between the support leg and the lifted thigh (crotch shadow); fill with the dark fur colour, K at the bottom edge"
+50,63=b 51,63=b 50,64=b 49,65=b 49,66=K
+@end

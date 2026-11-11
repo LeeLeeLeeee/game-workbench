@@ -1,0 +1,149 @@
+{
+  "image_generation": "Root built-in image_gen; prompts and raw outputs in references/",
+  "aseprite_workers": [
+    {
+      "motion": "idle",
+      "thread": "01a1b948-aab1-7580-aca4-5fa438068d7f",
+      "session": "/Users/iyeonghyeon/.codex/sessions/2026/11/08/rollout-2026-11-08T12-51-49-01a1b948-aab1-7580-aca4-5fa438068d7f.jsonl",
+      "requested": {
+        "model": "gpt-6.1-terra",
+        "reasoning_effort": "max",
+        "service_tier": "fast"
+      },
+      "observed_turn_contexts": [
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        }
+      ],
+      "fast_verification": "Requested via CLI config; session logs do not expose actual service tier."
+    },
+    {
+      "motion": "walk",
+      "thread": "01a1b949-6cbe-7af2-b8dc-4189a94194f7",
+      "session": "/Users/iyeonghyeon/.codex/sessions/2026/11/08/rollout-2026-11-08T12-52-39-01a1b949-6cbe-7af2-b8dc-4189a94194f7.jsonl",
+      "requested": {
+        "model": "gpt-6.1-terra",
+        "reasoning_effort": "max",
+        "service_tier": "fast"
+      },
+      "observed_turn_contexts": [
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        }
+      ],
+      "fast_verification": "Requested via CLI config; session logs do not expose actual service tier."
+    },
+    {
+      "motion": "attack",
+      "thread": "01a1b948-819c-7362-a4b8-dc67a94c63c5",
+      "session": "/Users/iyeonghyeon/.codex/sessions/2026/11/08/rollout-2026-11-08T12-51-39-01a1b948-819c-7362-a4b8-dc67a94c63c5.jsonl",
+      "requested": {
+        "model": "gpt-6.1-terra",
+        "reasoning_effort": "max",
+        "service_tier": "fast"
+      },
+      "observed_turn_contexts": [
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        },
+        {
+          "model": "gpt-6.1-terra",
+          "effort": "max",
+          "service_tier": null
+        }
+      ],
+      "fast_verification": "Requested via CLI config; session logs do not expose actual service tier."
+    }
+  ]
+}

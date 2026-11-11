@@ -1,0 +1,29 @@
+{
+  "checkedAt": "2026-11-08T08:01:22.315324+00:00",
+  "productionModel": "claude-sonnet-5-5",
+  "productionEffort": "max",
+  "modelConfirmedFrom": "sonnet/claude-revision.jsonl system init",
+  "workerExitCode": 0,
+  "independentFileVerification": "manager-verification.json",
+  "oldInputsPreserved": 547,
+  "commonProductionFilesUnchanged": true,
+  "managerViewedStaticImages": [
+    "sonnet/representative-comparison.png",
+    "sonnet/review/walk-limbs.png",
+    "sonnet/review/walk-onion.png",
+    "sonnet/review/attack-limbs.png",
+    "sonnet/review/idle-4x-dark.png"
+  ],
+  "staticFindings": [
+    "Representative shoulder disconnection and thickened contour were rejected and corrected before full-frame production.",
+    "Current contact sheets show connected limbs and alternating near/far leg shading; this does not certify a natural gait.",
+    "Walk raised knees and feet remain conspicuous; body-key changes shift head/tail by 1-3 pixels. Support-leg volume varies among source poses.",
+    "Attack anticipation is weak and some shoulder contours are thick; the source character is reused rather than freshly hand-redrawn."
+  ],
+  "actualMovingPlaybackViewed": false,
+  "playbackBlocker": "Previous agent-owned browser task space no longer exists; only a user-owned task space is present. No browser takeover or replacement was attempted.",
+  "drawingMethod": "Existing source clusters transformed by integer translation, nearest rotation, row insertion/deletion, tone swaps and edge cleanup. Worker records 17 explicitly painted pixels; not a full fresh pixel redraw.",
+  "qualityDecision": "Not approved: static concerns remain and moving playback has not been reviewed.",
+  "userApproval": "pending",
+  "registration": "none"
+}

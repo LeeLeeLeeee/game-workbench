@@ -1,0 +1,60 @@
+[
+  {
+    "id": "recompose",
+    "ok": true,
+    "detail": "기준 그림과 차이 0px"
+  },
+  {
+    "id": "joints",
+    "ok": true,
+    "severity": "pass",
+    "angle": 15,
+    "detail": "±15° 연결 검사 0개, 실패 0개, 주의 0개",
+    "joints": [],
+    "offPicture": []
+  },
+  {
+    "id": "misassigned",
+    "ok": true,
+    "detail": "잘못 배정 의심: 없음",
+    "parts": {
+      "body": 0
+    },
+    "suspects": []
+  },
+  {
+    "id": "hidden",
+    "ok": true,
+    "detail": "가려진 곳 채움: 없음"
+  },
+  {
+    "id": "fit",
+    "ok": true,
+    "detail": "관절 1개를 그림에 맞춤, 가장 많이 옮긴 것 body 2칸"
+  },
+  {
+    "id": "crumbs",
+    "ok": true,
+    "detail": "부스러기 없음"
+  },
+  {
+    "id": "tinyParts",
+    "ok": true,
+    "detail": "부위 1개, 작은 조각 없음"
+  },
+  {
+    "id": "boneOnPart",
+    "ok": true,
+    "detail": "뼈 선이 모두 제 부위 위"
+  },
+  {
+    "id": "stand",
+    "ok": true,
+    "detail": "기본 자세 변환 점검: 조각 1개"
+  },
+  {
+    "id": "aseprite",
+    "ok": true,
+    "detail": "Aseprite 합친 그림과 기준 그림 차이 0px"
+  }
+]

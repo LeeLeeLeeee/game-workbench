@@ -1,0 +1,259 @@
+{
+ "char": "sk_sword",
+ "canvas": [
+  192,
+  160
+ ],
+ "ground_y": 151,
+ "base": "base.png",
+ "symbols": {
+  ".": null,
+  "1": "#1e0d0a",
+  "2": "#4b4220",
+  "3": "#67602e",
+  "4": "#86803e",
+  "5": "#a29c4f",
+  "6": "#beb669",
+  "7": "#4a1c1a",
+  "8": "#673129",
+  "9": "#803d31",
+  "a": "#9f503d",
+  "b": "#4e2e23",
+  "c": "#643c2c",
+  "d": "#794b35",
+  "e": "#965e40",
+  "f": "#b88d66",
+  "g": "#2f1a17",
+  "h": "#3d2f2c",
+  "i": "#554541",
+  "j": "#5b5358",
+  "k": "#776561",
+  "l": "#927f76",
+  "m": "#af9d91",
+  "n": "#dbccbe"
+ },
+ "bones": [
+  {
+   "name": "root",
+   "parent": null,
+   "pivot": [
+    67,
+    101
+   ]
+  },
+  {
+   "name": "torso",
+   "parent": "root",
+   "pivot": [
+    67,
+    100
+   ]
+  },
+  {
+   "name": "head",
+   "parent": "torso",
+   "pivot": [
+    70,
+    58
+   ]
+  },
+  {
+   "name": "arm_far_up",
+   "parent": "torso",
+   "pivot": [
+    55,
+    70
+   ]
+  },
+  {
+   "name": "arm_far_lo",
+   "parent": "arm_far_up",
+   "pivot": [
+    43,
+    94
+   ]
+  },
+  {
+   "name": "arm_near_up",
+   "parent": "torso",
+   "pivot": [
+    79,
+    77
+   ]
+  },
+  {
+   "name": "arm_near_lo",
+   "parent": "arm_near_up",
+   "pivot": [
+    83,
+    91
+   ]
+  },
+  {
+   "name": "sword",
+   "parent": "arm_near_lo",
+   "pivot": [
+    91,
+    110
+   ]
+  },
+  {
+   "name": "leg_far_up",
+   "parent": "root",
+   "pivot": [
+    59,
+    101
+   ]
+  },
+  {
+   "name": "leg_far_lo",
+   "parent": "leg_far_up",
+   "pivot": [
+    56,
+    120
+   ]
+  },
+  {
+   "name": "foot_far",
+   "parent": "leg_far_lo",
+   "pivot": [
+    49,
+    142
+   ]
+  },
+  {
+   "name": "leg_near_up",
+   "parent": "root",
+   "pivot": [
+    76,
+    101
+   ]
+  },
+  {
+   "name": "leg_near_lo",
+   "parent": "leg_near_up",
+   "pivot": [
+    76,
+    120
+   ]
+  },
+  {
+   "name": "foot_near",
+   "parent": "leg_near_lo",
+   "pivot": [
+    78,
+    142
+   ]
+  },
+  {
+   "name": "fx",
+   "parent": "root",
+   "pivot": [
+    67,
+    101
+   ]
+  }
+ ],
+ "slots": [
+  {
+   "name": "sword",
+   "bone": "sword",
+   "part": "sword"
+  },
+  {
+   "name": "arm_near_lo",
+   "bone": "arm_near_lo",
+   "part": "arm_near_lo"
+  },
+  {
+   "name": "arm_near_up",
+   "bone": "arm_near_up",
+   "part": "arm_near_up"
+  },
+  {
+   "name": "arm_far_lo",
+   "bone": "arm_far_lo",
+   "part": "arm_far_lo"
+  },
+  {
+   "name": "arm_far_up",
+   "bone": "arm_far_up",
+   "part": "arm_far_up"
+  },
+  {
+   "name": "foot_far",
+   "bone": "foot_far",
+   "part": "foot_far"
+  },
+  {
+   "name": "leg_far_lo",
+   "bone": "leg_far_lo",
+   "part": "leg_far_lo"
+  },
+  {
+   "name": "leg_far_up",
+   "bone": "leg_far_up",
+   "part": "leg_far_up"
+  },
+  {
+   "name": "foot_near",
+   "bone": "foot_near",
+   "part": "foot_near"
+  },
+  {
+   "name": "leg_near_lo",
+   "bone": "leg_near_lo",
+   "part": "leg_near_lo"
+  },
+  {
+   "name": "leg_near_up",
+   "bone": "leg_near_up",
+   "part": "leg_near_up"
+  },
+  {
+   "name": "torso",
+   "bone": "torso",
+   "part": "torso"
+  },
+  {
+   "name": "head",
+   "bone": "head",
+   "part": "head"
+  },
+  {
+   "name": "eye",
+   "bone": "head",
+   "part": "eye"
+  },
+  {
+   "name": "fx_slash",
+   "bone": "fx",
+   "part": null,
+   "fx": true
+  }
+ ],
+ "ik": {
+  "leg_far": {
+   "bones": [
+    "leg_far_up",
+    "leg_far_lo"
+   ],
+   "end": [
+    49,
+    142
+   ],
+   "bend": 1
+  },
+  "leg_near": {
+   "bones": [
+    "leg_near_up",
+    "leg_near_lo"
+   ],
+   "end": [
+    78,
+    142
+   ],
+   "bend": 1
+  }
+ }
+}

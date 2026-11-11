@@ -1,0 +1,56 @@
+{
+  "asset": "zombie_sheet",
+  "clip": "idle",
+  "ground": 81,
+  "slots": [
+    {
+      "frame": 0,
+      "key": 0,
+      "keyFile": "method-2/zombie_sheet/keys/00.png",
+      "dy": 0
+    },
+    {
+      "frame": 1,
+      "key": 0,
+      "keyFile": "method-2/zombie_sheet/keys/00.png",
+      "dy": 0
+    },
+    {
+      "frame": 2,
+      "key": 1,
+      "keyFile": "method-2/zombie_sheet/keys/01.png",
+      "dy": 0
+    },
+    {
+      "frame": 3,
+      "key": 1,
+      "keyFile": "method-2/zombie_sheet/keys/01.png",
+      "dy": 0
+    },
+    {
+      "frame": 4,
+      "key": 2,
+      "keyFile": "method-2/zombie_sheet/keys/02.png",
+      "dy": 0
+    },
+    {
+      "frame": 5,
+      "key": 2,
+      "keyFile": "method-2/zombie_sheet/keys/02.png",
+      "dy": 0
+    },
+    {
+      "frame": 6,
+      "key": 2,
+      "keyFile": "method-2/zombie_sheet/keys/02.png",
+      "dy": 0
+    },
+    {
+      "frame": 7,
+      "key": 3,
+      "keyFile": "method-2/zombie_sheet/keys/03.png",
+      "dy": 0
+    }
+  ],
+  "note": "scaffold = nearest-key copy + whole-frame vertical shift to the common ground; not drawing."
+}

@@ -1,0 +1,267 @@
+{
+ "tag": "attack",
+ "loop": false,
+ "length_ms": 800,
+ "frames": [
+  {
+   "t": 0,
+   "ms": 120,
+   "note": "anticipation: nock at the bow"
+  },
+  {
+   "t": 120,
+   "ms": 110,
+   "note": "wind-up: half draw"
+  },
+  {
+   "t": 230,
+   "ms": 200,
+   "note": "strike: full draw (held)"
+  },
+  {
+   "t": 430,
+   "ms": 70,
+   "note": "impact: release, draw hand flicks back to the ear"
+  },
+  {
+   "t": 500,
+   "ms": 140,
+   "note": "follow-through"
+  },
+  {
+   "t": 640,
+   "ms": 160,
+   "note": "recover = setup pose"
+  }
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "curve": "ease",
+   "move": {
+    "root": [
+     -1,
+     1
+    ]
+   },
+   "rot": {},
+   "world": {
+    "head": 0,
+    "foot_far": 0,
+    "foot_near": 0,
+    "bow": 8
+   },
+   "ik": {
+    "leg_far": [
+     63,
+     140
+    ],
+    "leg_near": [
+     87,
+     140
+    ],
+    "arm_far": [
+     115,
+     92
+    ],
+    "arm_near": [
+     99,
+     94
+    ]
+   },
+   "attach": {
+    "bow": "bow_bare",
+    "draw": "string_1"
+   }
+  },
+  {
+   "t": 120,
+   "curve": "ease",
+   "move": {
+    "root": [
+     -2,
+     1
+    ]
+   },
+   "rot": {},
+   "world": {
+    "head": 0,
+    "foot_far": 0,
+    "foot_near": 0,
+    "bow": 13
+   },
+   "ik": {
+    "leg_far": [
+     63,
+     140
+    ],
+    "leg_near": [
+     87,
+     140
+    ],
+    "arm_far": [
+     119,
+     84
+    ],
+    "arm_near": [
+     70,
+     84
+    ]
+   },
+   "attach": {
+    "bow": "bow_bare",
+    "draw": "string_2"
+   }
+  },
+  {
+   "t": 230,
+   "curve": "ease",
+   "move": {
+    "root": [
+     -1,
+     1
+    ]
+   },
+   "rot": {
+    "arm_near_up": -72
+   },
+   "world": {
+    "head": 0,
+    "foot_far": 0,
+    "foot_near": 0,
+    "bow": 15,
+    "arm_near_lo": 93
+   },
+   "ik": {
+    "leg_far": [
+     63,
+     140
+    ],
+    "leg_near": [
+     87,
+     140
+    ],
+    "arm_far": [
+     121,
+     79
+    ]
+   },
+   "attach": {
+    "bow": "bow_bare",
+    "draw": "string_3"
+   }
+  },
+  {
+   "t": 430,
+   "curve": "ease",
+   "move": {
+    "root": [
+     -1,
+     0
+    ]
+   },
+   "rot": {
+    "arm_near_up": -75
+   },
+   "world": {
+    "head": 0,
+    "foot_far": 0,
+    "foot_near": 0,
+    "bow": 15,
+    "arm_near_lo": 130
+   },
+   "ik": {
+    "leg_far": [
+     63,
+     140
+    ],
+    "leg_near": [
+     87,
+     140
+    ],
+    "arm_far": [
+     124,
+     79
+    ]
+   },
+   "attach": {
+    "bow": "bow_bare",
+    "draw": "string_4",
+    "fx_arrow": "fx_arrow_fly"
+   }
+  },
+  {
+   "t": 500,
+   "curve": "ease",
+   "move": {
+    "root": [
+     0,
+     0
+    ]
+   },
+   "rot": {
+    "arm_near_up": -60
+   },
+   "world": {
+    "head": 0,
+    "foot_far": 0,
+    "foot_near": 0,
+    "bow": 13,
+    "arm_near_lo": 75
+   },
+   "ik": {
+    "leg_far": [
+     63,
+     140
+    ],
+    "leg_near": [
+     87,
+     140
+    ],
+    "arm_far": [
+     122,
+     82
+    ]
+   },
+   "attach": {
+    "bow": "bow_bare",
+    "draw": "string_5"
+   }
+  },
+  {
+   "t": 640,
+   "curve": "ease",
+   "move": {
+    "root": [
+     0,
+     0
+    ]
+   },
+   "rot": {
+    "arm_near_up": 0
+   },
+   "world": {
+    "head": 0,
+    "foot_far": 0,
+    "foot_near": 0,
+    "bow": 0,
+    "arm_near_lo": 0
+   },
+   "ik": {
+    "leg_far": [
+     63,
+     140
+    ],
+    "leg_near": [
+     87,
+     140
+    ],
+    "arm_far": [
+     110,
+     101
+    ]
+   },
+   "attach": {}
+  }
+ ]
+}

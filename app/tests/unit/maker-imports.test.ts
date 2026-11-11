@@ -1,0 +1,39 @@
+// shared/maker is pure: it imports only its own files; only SkeletonViewport.tsx imports three (architecture §2-3).
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { expect, it } from 'vitest'
+
+const SRC = join(__dirname, '..', '..', 'src')
+const DIR = join(SRC, 'shared', 'maker')
+const specifiersOf = (file: string): string[] =>
+  [...readFileSync(file, 'utf8').matchAll(/(?:^|\s)(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/gm)].map((m) => m[1])
+
+it('shared/maker/*.ts import only ./ files', () => {
+  const files = readdirSync(DIR).filter((f) => f.endsWith('.ts'))
+  expect(files.length).toBeGreaterThan(0)
+  for (const f of files) {
+    for (const s of specifiersOf(join(DIR, f))) expect(`${f}: ${s}`).toMatch(/: \.\/[^/]+$/)
+  }
+})
+
+it('shared/maker has no runtime import cycle (type-only imports aside)', () => {
+  const uses = new Map(
+    readdirSync(DIR)
+      .filter((f) => f.endsWith('.ts'))
+      .map((f) => {
+        const runtime = [...readFileSync(join(DIR, f), 'utf8').matchAll(/^import (?!type )[^;]*?from '\.\/([^']+)'/gm)]
+        return [f.replace(/\.ts$/, ''), runtime.map((m) => m[1])] as const
+      })
+  )
+  const walk = (name: string, path: string[]): void => {
+    expect(path, [...path, name].join(' → ')).not.toContain(name)
+    for (const next of uses.get(name) ?? []) walk(next, [...path, name])
+  }
+  for (const name of uses.keys()) walk(name, [])
+})
+
+it('only renderer/assets/maker/SkeletonViewport.tsx imports three', () => {
+  const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f))
+  const users = files.filter((f) => specifiersOf(join(SRC, f)).some((s) => s === 'three' || s.startsWith('three/')))
+  expect(users.map((f) => relative(SRC, join(SRC, f)))).toEqual([join('renderer', 'assets', 'maker', 'SkeletonViewport.tsx')])
+})

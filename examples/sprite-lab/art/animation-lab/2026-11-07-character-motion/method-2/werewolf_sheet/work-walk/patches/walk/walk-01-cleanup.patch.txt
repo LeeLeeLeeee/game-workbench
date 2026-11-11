@@ -1,0 +1,9 @@
+# walk-01-cleanup: remove neighbour-cell debris only (ghost paws of the row above, y<=12). The wolf starts at y>=23.
+@clear cleanup-F0 frame=0 kind=cleanup rect=0,0,95,12 reason="F0: remove ghost paws bleeding in from the key-sheet row above (rows y0..12); not part of the wolf"
+@clear cleanup-F1 frame=1 kind=cleanup rect=0,0,95,12 reason="F1: remove ghost paws bleeding in from the key-sheet row above (rows y0..12); not part of the wolf"
+@clear cleanup-F2 frame=2 kind=cleanup rect=0,0,95,12 reason="F2: remove ghost paws bleeding in from the key-sheet row above (rows y0..12); not part of the wolf"
+@clear cleanup-F3 frame=3 kind=cleanup rect=0,0,95,12 reason="F3: remove ghost paws bleeding in from the key-sheet row above (rows y0..12); not part of the wolf"
+@clear cleanup-F4 frame=4 kind=cleanup rect=0,0,95,12 reason="F4: remove ghost paws bleeding in from the key-sheet row above (rows y0..12); not part of the wolf"
+@clear cleanup-F5 frame=5 kind=cleanup rect=0,0,95,12 reason="F5: remove ghost paws bleeding in from the key-sheet row above (rows y0..12); not part of the wolf"
+@clear cleanup-F6 frame=6 kind=cleanup rect=0,0,95,12 reason="F6: remove ghost paws bleeding in from the key-sheet row above (rows y0..12); not part of the wolf"
+@clear cleanup-F7 frame=7 kind=cleanup rect=0,0,95,12 reason="F7: remove ghost paws bleeding in from the key-sheet row above (rows y0..12); not part of the wolf"

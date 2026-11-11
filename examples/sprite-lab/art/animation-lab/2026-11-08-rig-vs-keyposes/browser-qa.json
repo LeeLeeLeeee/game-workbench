@@ -1,0 +1,52 @@
+{
+  "playbackObservedFrames": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "observationMs": 1200,
+  "nextWrap": {
+    "from": 7,
+    "to": 0
+  },
+  "previousWrap": {
+    "from": 0,
+    "to": 7
+  },
+  "controlsChecked": [
+    "pause/play",
+    "scrub End",
+    "speed 0.5 and 1",
+    "zoom 2 and 4",
+    "light and dark background",
+    "previous frame overlay",
+    "joint overlay"
+  ],
+  "actualSheets": [
+    [
+      768,
+      84
+    ],
+    [
+      768,
+      84
+    ]
+  ],
+  "jointOverlayReady": true,
+  "javascriptErrors": [],
+  "mobile": {
+    "viewport": 390,
+    "documentWidth": 375,
+    "overflowElements": []
+  },
+  "screenshots": [
+    "browser-final-light.png",
+    "browser-joints.png",
+    "browser-mobile.png"
+  ]
+}

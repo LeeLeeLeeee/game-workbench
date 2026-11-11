@@ -1,0 +1,12 @@
+{
+  "tool": "image_gen.imagegen",
+  "generatedAt": "2026-11-05",
+  "style": "console",
+  "image": "console.png",
+  "prompt": "console.prompt.txt",
+  "references": [
+    "classic-rpg.png"
+  ],
+  "transparentBackground": false,
+  "purpose": "Static UI style example; generated high-resolution illustration, not a validated logical-grid sprite or request attachment."
+}

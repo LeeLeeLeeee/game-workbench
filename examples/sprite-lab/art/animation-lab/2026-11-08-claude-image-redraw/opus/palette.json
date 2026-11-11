@@ -1,0 +1,742 @@
+{
+ "method": "OKLab bins of flat source pixels (all 12 cells) -> agglomerative centroid-linkage merge",
+ "bin": 0.008,
+ "minCountPerBin": 30,
+ "maxColours": 48,
+ "minDistanceOklab": 0.02,
+ "flatPixelsUsed": 740437,
+ "binsKept": 1964,
+ "colourCount": 48,
+ "meanOklabErrorPerFlatPixel": 0.0077,
+ "p99OklabErrorPerFlatPixel": 0.0187,
+ "meanLightnessSourceVsPalette": [
+  0.3925,
+  0.3925
+ ],
+ "meanChromaSourceVsPalette": [
+  0.0332,
+  0.033
+ ],
+ "colours": [
+  {
+   "hex": "#070508",
+   "rgb": [
+    7,
+    5,
+    8
+   ],
+   "oklab": [
+    0.1229,
+    0.0063,
+    -0.0046
+   ],
+   "flatPixels": 54,
+   "nearestOtherOklab": 0.0337
+  },
+  {
+   "hex": "#0f0b0f",
+   "rgb": [
+    15,
+    11,
+    15
+   ],
+   "oklab": [
+    0.1565,
+    0.0083,
+    -0.0071
+   ],
+   "flatPixels": 416,
+   "nearestOtherOklab": 0.0277
+  },
+  {
+   "hex": "#151116",
+   "rgb": [
+    21,
+    17,
+    22
+   ],
+   "oklab": [
+    0.1841,
+    0.0094,
+    -0.0074
+   ],
+   "flatPixels": 2156,
+   "nearestOtherOklab": 0.0247
+  },
+  {
+   "hex": "#1b161b",
+   "rgb": [
+    27,
+    22,
+    27
+   ],
+   "oklab": [
+    0.2088,
+    0.0111,
+    -0.0074
+   ],
+   "flatPixels": 33314,
+   "nearestOtherOklab": 0.0221
+  },
+  {
+   "hex": "#24190b",
+   "rgb": [
+    36,
+    25,
+    11
+   ],
+   "oklab": [
+    0.2225,
+    0.0106,
+    0.0284
+   ],
+   "flatPixels": 47,
+   "nearestOtherOklab": 0.0369
+  },
+  {
+   "hex": "#211b21",
+   "rgb": [
+    33,
+    27,
+    33
+   ],
+   "oklab": [
+    0.2309,
+    0.0125,
+    -0.0075
+   ],
+   "flatPixels": 114122,
+   "nearestOtherOklab": 0.0221
+  },
+  {
+   "hex": "#282026",
+   "rgb": [
+    40,
+    32,
+    38
+   ],
+   "oklab": [
+    0.2536,
+    0.0146,
+    -0.0069
+   ],
+   "flatPixels": 27182,
+   "nearestOtherOklab": 0.0228
+  },
+  {
+   "hex": "#302529",
+   "rgb": [
+    48,
+    37,
+    41
+   ],
+   "oklab": [
+    0.279,
+    0.0189,
+    -0.002
+   ],
+   "flatPixels": 4219,
+   "nearestOtherOklab": 0.0263
+  },
+  {
+   "hex": "#3a2b2b",
+   "rgb": [
+    58,
+    43,
+    43
+   ],
+   "oklab": [
+    0.306,
+    0.0226,
+    0.0064
+   ],
+   "flatPixels": 13312,
+   "nearestOtherOklab": 0.0237
+  },
+  {
+   "hex": "#42302f",
+   "rgb": [
+    66,
+    48,
+    47
+   ],
+   "oklab": [
+    0.3293,
+    0.0235,
+    0.0099
+   ],
+   "flatPixels": 107747,
+   "nearestOtherOklab": 0.0237
+  },
+  {
+   "hex": "#4a3638",
+   "rgb": [
+    74,
+    54,
+    56
+   ],
+   "oklab": [
+    0.3552,
+    0.0282,
+    0.0062
+   ],
+   "flatPixels": 31100,
+   "nearestOtherOklab": 0.0265
+  },
+  {
+   "hex": "#5d2f26",
+   "rgb": [
+    93,
+    47,
+    38
+   ],
+   "oklab": [
+    0.3635,
+    0.0596,
+    0.0365
+   ],
+   "flatPixels": 70,
+   "nearestOtherOklab": 0.0226
+  },
+  {
+   "hex": "#523b47",
+   "rgb": [
+    82,
+    59,
+    71
+   ],
+   "oklab": [
+    0.382,
+    0.0367,
+    -0.0092
+   ],
+   "flatPixels": 35602,
+   "nearestOtherOklab": 0.0247
+  },
+  {
+   "hex": "#61362d",
+   "rgb": [
+    97,
+    54,
+    45
+   ],
+   "oklab": [
+    0.3854,
+    0.054,
+    0.0347
+   ],
+   "flatPixels": 939,
+   "nearestOtherOklab": 0.0226
+  },
+  {
+   "hex": "#553e3c",
+   "rgb": [
+    85,
+    62,
+    60
+   ],
+   "oklab": [
+    0.3885,
+    0.0304,
+    0.0138
+   ],
+   "flatPixels": 8271,
+   "nearestOtherOklab": 0.0212
+  },
+  {
+   "hex": "#5d4340",
+   "rgb": [
+    93,
+    67,
+    64
+   ],
+   "oklab": [
+    0.4096,
+    0.0329,
+    0.0153
+   ],
+   "flatPixels": 31550,
+   "nearestOtherOklab": 0.0212
+  },
+  {
+   "hex": "#6a3c32",
+   "rgb": [
+    106,
+    60,
+    50
+   ],
+   "oklab": [
+    0.4101,
+    0.0559,
+    0.0376
+   ],
+   "flatPixels": 2606,
+   "nearestOtherOklab": 0.025
+  },
+  {
+   "hex": "#654941",
+   "rgb": [
+    101,
+    73,
+    65
+   ],
+   "oklab": [
+    0.4331,
+    0.0322,
+    0.0236
+   ],
+   "flatPixels": 154489,
+   "nearestOtherOklab": 0.0249
+  },
+  {
+   "hex": "#7b4234",
+   "rgb": [
+    123,
+    66,
+    52
+   ],
+   "oklab": [
+    0.4465,
+    0.0684,
+    0.047
+   ],
+   "flatPixels": 224,
+   "nearestOtherOklab": 0.0396
+  },
+  {
+   "hex": "#714a50",
+   "rgb": [
+    113,
+    74,
+    80
+   ],
+   "oklab": [
+    0.4555,
+    0.0527,
+    0.0091
+   ],
+   "flatPixels": 978,
+   "nearestOtherOklab": 0.0244
+  },
+  {
+   "hex": "#705249",
+   "rgb": [
+    112,
+    82,
+    73
+   ],
+   "oklab": [
+    0.4668,
+    0.0346,
+    0.0264
+   ],
+   "flatPixels": 14950,
+   "nearestOtherOklab": 0.0274
+  },
+  {
+   "hex": "#795057",
+   "rgb": [
+    121,
+    80,
+    87
+   ],
+   "oklab": [
+    0.4798,
+    0.0549,
+    0.0079
+   ],
+   "flatPixels": 3425,
+   "nearestOtherOklab": 0.0223
+  },
+  {
+   "hex": "#81565d",
+   "rgb": [
+    129,
+    86,
+    93
+   ],
+   "oklab": [
+    0.5019,
+    0.0579,
+    0.0088
+   ],
+   "flatPixels": 11118,
+   "nearestOtherOklab": 0.0223
+  },
+  {
+   "hex": "#7d5e52",
+   "rgb": [
+    125,
+    94,
+    82
+   ],
+   "oklab": [
+    0.5098,
+    0.0344,
+    0.0303
+   ],
+   "flatPixels": 12898,
+   "nearestOtherOklab": 0.0266
+  },
+  {
+   "hex": "#866557",
+   "rgb": [
+    134,
+    101,
+    87
+   ],
+   "oklab": [
+    0.5362,
+    0.0349,
+    0.0338
+   ],
+   "flatPixels": 50932,
+   "nearestOtherOklab": 0.0265
+  },
+  {
+   "hex": "#8d5f64",
+   "rgb": [
+    141,
+    95,
+    100
+   ],
+   "oklab": [
+    0.5362,
+    0.0579,
+    0.0132
+   ],
+   "flatPixels": 3855,
+   "nearestOtherOklab": 0.0308
+  },
+  {
+   "hex": "#8f6c5d",
+   "rgb": [
+    143,
+    108,
+    93
+   ],
+   "oklab": [
+    0.5626,
+    0.0365,
+    0.0356
+   ],
+   "flatPixels": 23811,
+   "nearestOtherOklab": 0.0259
+  },
+  {
+   "hex": "#97686c",
+   "rgb": [
+    151,
+    104,
+    108
+   ],
+   "oklab": [
+    0.5676,
+    0.0603,
+    0.0137
+   ],
+   "flatPixels": 1541,
+   "nearestOtherOklab": 0.0316
+  },
+  {
+   "hex": "#977365",
+   "rgb": [
+    151,
+    115,
+    101
+   ],
+   "oklab": [
+    0.5885,
+    0.0369,
+    0.035
+   ],
+   "flatPixels": 3034,
+   "nearestOtherOklab": 0.0234
+  },
+  {
+   "hex": "#a17279",
+   "rgb": [
+    161,
+    114,
+    121
+   ],
+   "oklab": [
+    0.6015,
+    0.06,
+    0.0094
+   ],
+   "flatPixels": 2800,
+   "nearestOtherOklab": 0.0258
+  },
+  {
+   "hex": "#9d7b69",
+   "rgb": [
+    157,
+    123,
+    105
+   ],
+   "oklab": [
+    0.6112,
+    0.0322,
+    0.0382
+   ],
+   "flatPixels": 622,
+   "nearestOtherOklab": 0.0222
+  },
+  {
+   "hex": "#a47a74",
+   "rgb": [
+    164,
+    122,
+    116
+   ],
+   "oklab": [
+    0.6187,
+    0.0477,
+    0.0242
+   ],
+   "flatPixels": 690,
+   "nearestOtherOklab": 0.0214
+  },
+  {
+   "hex": "#aa7b83",
+   "rgb": [
+    170,
+    123,
+    131
+   ],
+   "oklab": [
+    0.6317,
+    0.0586,
+    0.0082
+   ],
+   "flatPixels": 5209,
+   "nearestOtherOklab": 0.0221
+  },
+  {
+   "hex": "#a7817d",
+   "rgb": [
+    167,
+    129,
+    125
+   ],
+   "oklab": [
+    0.6393,
+    0.0426,
+    0.0214
+   ],
+   "flatPixels": 807,
+   "nearestOtherOklab": 0.0212
+  },
+  {
+   "hex": "#a48773",
+   "rgb": [
+    164,
+    135,
+    115
+   ],
+   "oklab": [
+    0.6454,
+    0.0258,
+    0.0383
+   ],
+   "flatPixels": 2769,
+   "nearestOtherOklab": 0.0229
+  },
+  {
+   "hex": "#b08586",
+   "rgb": [
+    176,
+    133,
+    134
+   ],
+   "oklab": [
+    0.6576,
+    0.0515,
+    0.0154
+   ],
+   "flatPixels": 2903,
+   "nearestOtherOklab": 0.0212
+  },
+  {
+   "hex": "#ab8e78",
+   "rgb": [
+    171,
+    142,
+    120
+   ],
+   "oklab": [
+    0.6682,
+    0.0244,
+    0.0409
+   ],
+   "flatPixels": 7042,
+   "nearestOtherOklab": 0.0229
+  },
+  {
+   "hex": "#bc8493",
+   "rgb": [
+    188,
+    132,
+    147
+   ],
+   "oklab": [
+    0.6738,
+    0.0714,
+    0.0028
+   ],
+   "flatPixels": 153,
+   "nearestOtherOklab": 0.0261
+  },
+  {
+   "hex": "#b98d8e",
+   "rgb": [
+    185,
+    141,
+    142
+   ],
+   "oklab": [
+    0.6849,
+    0.0513,
+    0.0151
+   ],
+   "flatPixels": 806,
+   "nearestOtherOklab": 0.0261
+  },
+  {
+   "hex": "#b3957d",
+   "rgb": [
+    179,
+    149,
+    125
+   ],
+   "oklab": [
+    0.6911,
+    0.0246,
+    0.0436
+   ],
+   "flatPixels": 10039,
+   "nearestOtherOklab": 0.0231
+  },
+  {
+   "hex": "#ba9d84",
+   "rgb": [
+    186,
+    157,
+    132
+   ],
+   "oklab": [
+    0.7149,
+    0.023,
+    0.0429
+   ],
+   "flatPixels": 2704,
+   "nearestOtherOklab": 0.0238
+  },
+  {
+   "hex": "#c4ab92",
+   "rgb": [
+    196,
+    171,
+    146
+   ],
+   "oklab": [
+    0.757,
+    0.0167,
+    0.0418
+   ],
+   "flatPixels": 256,
+   "nearestOtherOklab": 0.0426
+  },
+  {
+   "hex": "#d6b364",
+   "rgb": [
+    214,
+    179,
+    100
+   ],
+   "oklab": [
+    0.7819,
+    0.0075,
+    0.1064
+   ],
+   "flatPixels": 54,
+   "nearestOtherOklab": 0.0698
+  },
+  {
+   "hex": "#dfcdb2",
+   "rgb": [
+    223,
+    205,
+    178
+   ],
+   "oklab": [
+    0.8562,
+    0.0087,
+    0.0403
+   ],
+   "flatPixels": 95,
+   "nearestOtherOklab": 0.0625
+  },
+  {
+   "hex": "#eed489",
+   "rgb": [
+    238,
+    212,
+    137
+   ],
+   "oklab": [
+    0.8749,
+    -0.0026,
+    0.0988
+   ],
+   "flatPixels": 38,
+   "nearestOtherOklab": 0.053
+  },
+  {
+   "hex": "#efe4c5",
+   "rgb": [
+    239,
+    228,
+    197
+   ],
+   "oklab": [
+    0.919,
+    0.0006,
+    0.0417
+   ],
+   "flatPixels": 8875,
+   "nearestOtherOklab": 0.0304
+  },
+  {
+   "hex": "#f1e5af",
+   "rgb": [
+    241,
+    229,
+    175
+   ],
+   "oklab": [
+    0.9192,
+    -0.0091,
+    0.0705
+   ],
+   "flatPixels": 87,
+   "nearestOtherOklab": 0.0304
+  },
+  {
+   "hex": "#f6f2d8",
+   "rgb": [
+    246,
+    242,
+    216
+   ],
+   "oklab": [
+    0.9581,
+    -0.0064,
+    0.0341
+   ],
+   "flatPixels": 526,
+   "nearestOtherOklab": 0.0404
+  }
+ ]
+}

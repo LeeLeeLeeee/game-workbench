@@ -1,0 +1,223 @@
+{
+  "eightFrames": true,
+  "sheetSize768x84": true,
+  "framesEqualSheetSlices": true,
+  "commonCanvas96x84": true,
+  "frameRects": true,
+  "durationsMs": [
+    140,
+    140,
+    140,
+    140,
+    140,
+    140,
+    140,
+    140
+  ],
+  "durationsMatchRequest": true,
+  "tag": [
+    [
+      "idle",
+      0,
+      7
+    ]
+  ],
+  "tagIsMotion": true,
+  "tagRaw": [
+    {
+      "name": "idle",
+      "from": 0,
+      "to": 7,
+      "direction": "forward",
+      "color": "#000000ff"
+    }
+  ],
+  "requestLoop": true,
+  "binaryAlpha": true,
+  "transparentPerimeter": true,
+  "opaqueColourCount": 45,
+  "coloursOutsideRecoveredPalette": [],
+  "groundRowPerFrame": [
+    77,
+    77,
+    77,
+    77,
+    77,
+    77,
+    77,
+    77
+  ],
+  "singleConnectedBody": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ],
+  "distinctFrameHashes": 8,
+  "reexportSheetIdentical": true,
+  "reexportFramesIdentical": true,
+  "reexportJsonIdentical": true,
+  "luaReadbackFramesIdentical": true,
+  "luaReadbackMeta": {
+    "colorMode": "RGB",
+    "frames": 8,
+    "durations": [
+      140,
+      140,
+      140,
+      140,
+      140,
+      140,
+      140,
+      140
+    ],
+    "layers": [
+      {
+        "cels": 8,
+        "name": "pixels",
+        "visible": true
+      }
+    ]
+  },
+  "luaDurationsMatchRequest": true,
+  "comparisonToOldKeys": [
+    {
+      "role": 1,
+      "diffToOldKeys": [
+        0,
+        1252,
+        1314,
+        773
+      ],
+      "nearestOldKey": 1,
+      "minDiffPx": 0,
+      "verbatimOldKey": true
+    },
+    {
+      "role": 2,
+      "diffToOldKeys": [
+        459,
+        1209,
+        1254,
+        987
+      ],
+      "nearestOldKey": 1,
+      "minDiffPx": 459,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 3,
+      "diffToOldKeys": [
+        1170,
+        82,
+        895,
+        1227
+      ],
+      "nearestOldKey": 2,
+      "minDiffPx": 82,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 4,
+      "diffToOldKeys": [
+        1225,
+        888,
+        89,
+        1297
+      ],
+      "nearestOldKey": 3,
+      "minDiffPx": 89,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 5,
+      "diffToOldKeys": [
+        1146,
+        965,
+        592,
+        1205
+      ],
+      "nearestOldKey": 3,
+      "minDiffPx": 592,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 6,
+      "diffToOldKeys": [
+        671,
+        1207,
+        1284,
+        102
+      ],
+      "nearestOldKey": 4,
+      "minDiffPx": 102,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 7,
+      "diffToOldKeys": [
+        902,
+        1270,
+        1314,
+        616
+      ],
+      "nearestOldKey": 4,
+      "minDiffPx": 616,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 8,
+      "diffToOldKeys": [
+        689,
+        1194,
+        1272,
+        164
+      ],
+      "nearestOldKey": 4,
+      "minDiffPx": 164,
+      "verbatimOldKey": false
+    }
+  ],
+  "newOrEditedFrames": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "verbatimOldKeyFrames": [
+    1
+  ],
+  "adjacentFrameDiffPx_including_8to1": [
+    459,
+    1127,
+    806,
+    503,
+    1103,
+    514,
+    526,
+    689
+  ],
+  "minAdjacentDiffPx": 459,
+  "sha256": {
+    "draft.aseprite": "715a8d635950e798af022a9001f751ee276ede45f5289cba233a95b2262ddf65",
+    "sheet.png": "102f20a244db0bd1baf24ec3b109374af1c7b923518d972bd1cebc0ba5d337e8",
+    "export.json": "8386431cf1b4612c27eaa4b5cf63f73e44dc10df868699183ad2f0a2595b4d39",
+    "source-4pose.aseprite": "01c300f6cb4cdf88835f490ed0640fc3bc05ff2ad757af30691e6db8c6efc8fa",
+    "frames/00.png": "14f599fad765bc13fa86ec5780eaa052aef48be29879f3f0a2ed07bb2b44a94d",
+    "frames/01.png": "24361b80bcac4e74f6cf579fdeecd83497c90c762a1f3d8e2be5f78b53445ecd",
+    "frames/02.png": "4dc72d53e1359498c8c2d559c0e977442763a7633642517e05bdbcb01e36ea87",
+    "frames/03.png": "4b208ff49f4e6a96d4e0df9cf5729e275183d3f9b2797bac5c41bd1ed4c2519f",
+    "frames/04.png": "ab0a6176995d76fa4c141a617ff3ff73848d88dec6903ae94cedb33177341484",
+    "frames/05.png": "ed24c354116c920f480128d5d5a7025a8710ad8268f305086856f5292ca75e2c",
+    "frames/06.png": "7d5425dec7789eb9564d477a47c9f5a6445e68db923bf8de2a640a22906cd852",
+    "frames/07.png": "f73b47ee6affe8788f935e382e9929a288f4d576819e97879c75815f6d5779aa"
+  },
+  "allMachineChecksOk": true
+}

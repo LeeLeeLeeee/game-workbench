@@ -1,0 +1,757 @@
+{
+  "tag": "idle",
+  "frames": [
+    {
+      "label": "idle:1",
+      "ms": 250,
+      "note": "rest",
+      "parts": [
+        {
+          "part": "back_gear",
+          "variant": "stand",
+          "anchor": "torso.gear",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            31,
+            56
+          ]
+        },
+        {
+          "part": "arm_far",
+          "variant": "stand",
+          "anchor": "torso.far_shoulder",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            75,
+            76
+          ]
+        },
+        {
+          "part": "hand_far",
+          "variant": "stand",
+          "anchor": "arm_far.wrist",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            88,
+            92
+          ]
+        },
+        {
+          "part": "leg_far",
+          "variant": "stand",
+          "anchor": "torso.far_hip",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            44,
+            107
+          ]
+        },
+        {
+          "part": "leg_near",
+          "variant": "stand",
+          "anchor": "torso.near_hip",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            51,
+            107
+          ]
+        },
+        {
+          "part": "torso",
+          "variant": "stand",
+          "at": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            0,
+            0
+          ]
+        },
+        {
+          "part": "head",
+          "variant": "stand",
+          "anchor": "torso.head",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            31,
+            28
+          ]
+        },
+        {
+          "part": "eye",
+          "variant": "open",
+          "anchor": "head.eye",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            81,
+            45
+          ]
+        },
+        {
+          "part": "mouth",
+          "variant": "stand",
+          "anchor": "head.mouth",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            79,
+            55
+          ]
+        },
+        {
+          "part": "hair",
+          "variant": "stand",
+          "anchor": "head.crown",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            49,
+            23
+          ]
+        },
+        {
+          "part": "arm_near",
+          "variant": "stand",
+          "anchor": "torso.near_shoulder",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            14,
+            65
+          ]
+        },
+        {
+          "part": "hand_near",
+          "variant": "stand",
+          "anchor": "arm_near.wrist",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            20,
+            100
+          ]
+        },
+        {
+          "part": "sword",
+          "variant": "stand",
+          "anchor": "hand_far.grip",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            89,
+            51
+          ]
+        }
+      ]
+    },
+    {
+      "label": "idle:2",
+      "ms": 250,
+      "note": "breath down",
+      "parts": [
+        {
+          "part": "back_gear",
+          "variant": "stand",
+          "anchor": "torso.gear",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            31,
+            58
+          ]
+        },
+        {
+          "part": "arm_far",
+          "variant": "stand",
+          "anchor": "torso.far_shoulder",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            75,
+            78
+          ]
+        },
+        {
+          "part": "hand_far",
+          "variant": "stand",
+          "anchor": "arm_far.wrist",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            88,
+            94
+          ]
+        },
+        {
+          "part": "leg_far",
+          "variant": "stand",
+          "anchor": "torso.far_hip",
+          "offset": [
+            0,
+            -2
+          ],
+          "z": 0,
+          "pos": [
+            44,
+            107
+          ]
+        },
+        {
+          "part": "leg_near",
+          "variant": "stand",
+          "anchor": "torso.near_hip",
+          "offset": [
+            0,
+            -2
+          ],
+          "z": 0,
+          "pos": [
+            51,
+            107
+          ]
+        },
+        {
+          "part": "torso",
+          "variant": "stand",
+          "at": [
+            0,
+            2
+          ],
+          "z": 0,
+          "pos": [
+            0,
+            2
+          ]
+        },
+        {
+          "part": "head",
+          "variant": "stand",
+          "anchor": "torso.head",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            31,
+            30
+          ]
+        },
+        {
+          "part": "eye",
+          "variant": "open",
+          "anchor": "head.eye",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            81,
+            47
+          ]
+        },
+        {
+          "part": "mouth",
+          "variant": "stand",
+          "anchor": "head.mouth",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            79,
+            57
+          ]
+        },
+        {
+          "part": "hair",
+          "variant": "stand",
+          "anchor": "head.crown",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            49,
+            25
+          ]
+        },
+        {
+          "part": "arm_near",
+          "variant": "stand",
+          "anchor": "torso.near_shoulder",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            14,
+            67
+          ]
+        },
+        {
+          "part": "hand_near",
+          "variant": "stand",
+          "anchor": "arm_near.wrist",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            20,
+            102
+          ]
+        },
+        {
+          "part": "sword",
+          "variant": "stand",
+          "anchor": "hand_far.grip",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            89,
+            53
+          ]
+        }
+      ]
+    },
+    {
+      "label": "idle:3",
+      "ms": 250,
+      "note": "breath down",
+      "parts": [
+        {
+          "part": "back_gear",
+          "variant": "stand",
+          "anchor": "torso.gear",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            31,
+            58
+          ]
+        },
+        {
+          "part": "arm_far",
+          "variant": "stand",
+          "anchor": "torso.far_shoulder",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            75,
+            78
+          ]
+        },
+        {
+          "part": "hand_far",
+          "variant": "stand",
+          "anchor": "arm_far.wrist",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            88,
+            94
+          ]
+        },
+        {
+          "part": "leg_far",
+          "variant": "stand",
+          "anchor": "torso.far_hip",
+          "offset": [
+            0,
+            -2
+          ],
+          "z": 0,
+          "pos": [
+            44,
+            107
+          ]
+        },
+        {
+          "part": "leg_near",
+          "variant": "stand",
+          "anchor": "torso.near_hip",
+          "offset": [
+            0,
+            -2
+          ],
+          "z": 0,
+          "pos": [
+            51,
+            107
+          ]
+        },
+        {
+          "part": "torso",
+          "variant": "stand",
+          "at": [
+            0,
+            2
+          ],
+          "z": 0,
+          "pos": [
+            0,
+            2
+          ]
+        },
+        {
+          "part": "head",
+          "variant": "stand",
+          "anchor": "torso.head",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            31,
+            30
+          ]
+        },
+        {
+          "part": "eye",
+          "variant": "open",
+          "anchor": "head.eye",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            81,
+            47
+          ]
+        },
+        {
+          "part": "mouth",
+          "variant": "stand",
+          "anchor": "head.mouth",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            79,
+            57
+          ]
+        },
+        {
+          "part": "hair",
+          "variant": "stand",
+          "anchor": "head.crown",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            49,
+            25
+          ]
+        },
+        {
+          "part": "arm_near",
+          "variant": "stand",
+          "anchor": "torso.near_shoulder",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            14,
+            67
+          ]
+        },
+        {
+          "part": "hand_near",
+          "variant": "stand",
+          "anchor": "arm_near.wrist",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            20,
+            102
+          ]
+        },
+        {
+          "part": "sword",
+          "variant": "stand",
+          "anchor": "hand_far.grip",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            89,
+            53
+          ]
+        }
+      ]
+    },
+    {
+      "label": "idle:4",
+      "ms": 150,
+      "note": "blink",
+      "parts": [
+        {
+          "part": "back_gear",
+          "variant": "stand",
+          "anchor": "torso.gear",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            31,
+            56
+          ]
+        },
+        {
+          "part": "arm_far",
+          "variant": "stand",
+          "anchor": "torso.far_shoulder",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            75,
+            76
+          ]
+        },
+        {
+          "part": "hand_far",
+          "variant": "stand",
+          "anchor": "arm_far.wrist",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            88,
+            92
+          ]
+        },
+        {
+          "part": "leg_far",
+          "variant": "stand",
+          "anchor": "torso.far_hip",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            44,
+            107
+          ]
+        },
+        {
+          "part": "leg_near",
+          "variant": "stand",
+          "anchor": "torso.near_hip",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            51,
+            107
+          ]
+        },
+        {
+          "part": "torso",
+          "variant": "stand",
+          "at": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            0,
+            0
+          ]
+        },
+        {
+          "part": "head",
+          "variant": "stand",
+          "anchor": "torso.head",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            31,
+            28
+          ]
+        },
+        {
+          "part": "eye",
+          "variant": "closed",
+          "anchor": "head.eye",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            81,
+            45
+          ]
+        },
+        {
+          "part": "mouth",
+          "variant": "stand",
+          "anchor": "head.mouth",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            79,
+            55
+          ]
+        },
+        {
+          "part": "hair",
+          "variant": "stand",
+          "anchor": "head.crown",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            49,
+            23
+          ]
+        },
+        {
+          "part": "arm_near",
+          "variant": "stand",
+          "anchor": "torso.near_shoulder",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            14,
+            65
+          ]
+        },
+        {
+          "part": "hand_near",
+          "variant": "stand",
+          "anchor": "arm_near.wrist",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            20,
+            100
+          ]
+        },
+        {
+          "part": "sword",
+          "variant": "stand",
+          "anchor": "hand_far.grip",
+          "offset": [
+            0,
+            0
+          ],
+          "z": 0,
+          "pos": [
+            89,
+            51
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,814 @@
+{
+ "tag": "attack",
+ "direction": "forward",
+ "repeat": 0,
+ "formula": "pos = pos[parent] + parent.anchors[anchor] - ref + offset; root uses at",
+ "frames": [
+  {
+   "label": "attack:1",
+   "ms": 120,
+   "note": "anticipation: crouch 1 px, club drawn back, shield up",
+   "parts": [
+    {
+     "part": "club",
+     "variant": "cock",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      41,
+      80
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "cock",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      45,
+      48
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "stand",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      -1
+     ],
+     "z": 0,
+     "pos": [
+      45,
+      96
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "stand",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      -1
+     ],
+     "z": 0,
+     "pos": [
+      23,
+      96
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      35,
+      53
+     ],
+     "z": 0,
+     "pos": [
+      35,
+      53
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      45,
+      22
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      88,
+      49
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "guard",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      64
+     ]
+    },
+    {
+     "part": "shield",
+     "variant": "base",
+     "anchor": "arm_near.strap",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      38,
+      78
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:2",
+   "ms": 160,
+   "note": "key 1 wind-up: club raised behind the head, shield in front",
+   "parts": [
+    {
+     "part": "club",
+     "variant": "raise",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      17,
+      24
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "raise",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      44,
+      50
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "brace",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      44,
+      99
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "brace",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      22,
+      99
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      34,
+      55
+     ],
+     "z": 0,
+     "pos": [
+      34,
+      55
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      44,
+      24
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      87,
+      51
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "push1",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      66
+     ]
+    },
+    {
+     "part": "shield",
+     "variant": "base",
+     "anchor": "arm_near.strap",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      66,
+      66
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:3",
+   "ms": 70,
+   "note": "key 2 strike: lunge, shield bash forward, club swung back",
+   "parts": [
+    {
+     "part": "club",
+     "variant": "back",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      29,
+      68
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "low_back",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      56,
+      55
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "lunge",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      53,
+      103
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "lunge",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      31,
+      101
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "lean",
+     "at": [
+      43,
+      58
+     ],
+     "z": 0,
+     "pos": [
+      43,
+      58
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      57,
+      28
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      100,
+      55
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "bash",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      48,
+      68
+     ]
+    },
+    {
+     "part": "shield",
+     "variant": "base",
+     "anchor": "arm_near.strap",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      85,
+      58
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:4",
+   "ms": 90,
+   "note": "impact: shield 3 px further, fx_impact on the rim",
+   "parts": [
+    {
+     "part": "club",
+     "variant": "back",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      29,
+      68
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "low_back",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      56,
+      55
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "lunge",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      53,
+      103
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "lunge",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      31,
+      101
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "lean",
+     "at": [
+      43,
+      58
+     ],
+     "z": 0,
+     "pos": [
+      43,
+      58
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      57,
+      28
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      100,
+      55
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "bash_full",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      48,
+      68
+     ]
+    },
+    {
+     "part": "shield",
+     "variant": "base",
+     "anchor": "arm_near.strap",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      87,
+      53
+     ]
+    },
+    {
+     "part": "fx_impact",
+     "variant": "burst",
+     "anchor": "shield.rim",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      131,
+      76
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:5",
+   "ms": 140,
+   "note": "key 3 follow-through: club forward, shield back to the side",
+   "parts": [
+    {
+     "part": "club",
+     "variant": "follow",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      79,
+      74
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "follow",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      46,
+      48
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "stand",
+     "anchor": "torso.hip_far",
+     "offset": [
+      -1,
+      -1
+     ],
+     "z": 0,
+     "pos": [
+      45,
+      96
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "stand",
+     "anchor": "torso.hip_near",
+     "offset": [
+      -1,
+      -1
+     ],
+     "z": 0,
+     "pos": [
+      23,
+      96
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      36,
+      53
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      53
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      46,
+      22
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      89,
+      49
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "settle",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      38,
+      64
+     ]
+    },
+    {
+     "part": "shield",
+     "variant": "base",
+     "anchor": "arm_near.strap",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      40,
+      78
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:6",
+   "ms": 160,
+   "note": "recover: halfway back to idle",
+   "parts": [
+    {
+     "part": "club",
+     "variant": "base",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      71,
+      78
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "swing_fwd1",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      45,
+      48
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "stand",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      -1
+     ],
+     "z": 0,
+     "pos": [
+      45,
+      96
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "stand",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      -1
+     ],
+     "z": 0,
+     "pos": [
+      23,
+      96
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      35,
+      53
+     ],
+     "z": 0,
+     "pos": [
+      35,
+      53
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      45,
+      22
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      88,
+      49
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "swing_fwd1",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      64
+     ]
+    },
+    {
+     "part": "shield",
+     "variant": "base",
+     "anchor": "arm_near.strap",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      29,
+      77
+     ]
+    }
+   ]
+  }
+ ]
+}

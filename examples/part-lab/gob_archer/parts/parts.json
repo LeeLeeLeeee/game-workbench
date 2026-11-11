@@ -1,0 +1,802 @@
+{
+  "char": "gob_archer",
+  "canvas": [
+    64,
+    64
+  ],
+  "ground_y": 61,
+  "base_tag": "idle",
+  "airborne_tags": [],
+  "facing": "right",
+  "palette": "palettes/gob_archer.gpl",
+  "colors": "gob_archer/gob_archer.colors.json",
+  "symbols": {
+    ".": "transparent",
+    "1": "outline",
+    "2": "skin.0",
+    "3": "skin.1",
+    "4": "skin.2",
+    "5": "skin.3",
+    "6": "moss.0",
+    "7": "moss.1",
+    "8": "moss.2",
+    "9": "moss.3",
+    "a": "leather.0",
+    "b": "leather.1",
+    "c": "leather.2",
+    "d": "leather.3",
+    "e": "trousers.0",
+    "f": "trousers.1",
+    "g": "trousers.2",
+    "h": "gold.0",
+    "i": "gold.1",
+    "j": "gold.2"
+  },
+  "layers": [
+    {
+      "layer": 1,
+      "part": "quiver",
+      "tile_size": [
+        14,
+        23
+      ],
+      "parent": "torso",
+      "attach": "back",
+      "slack": 1,
+      "base_variant": "base",
+      "budget": null,
+      "kind": "body",
+      "variants": [
+        "base"
+      ]
+    },
+    {
+      "layer": 2,
+      "part": "cloak",
+      "tile_size": [
+        15,
+        21
+      ],
+      "parent": "torso",
+      "attach": "cape",
+      "slack": 1,
+      "base_variant": "base",
+      "budget": null,
+      "kind": "body",
+      "variants": [
+        "base"
+      ]
+    },
+    {
+      "layer": 3,
+      "part": "arm_far",
+      "tile_size": [
+        20,
+        15
+      ],
+      "parent": "torso",
+      "attach": "shoulder_far",
+      "slack": 1,
+      "base_variant": "down",
+      "budget": {
+        "dw": [
+          -4,
+          12
+        ],
+        "dh": [
+          -5,
+          1
+        ],
+        "dpx": [
+          -30,
+          35
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "down",
+        "fwd_half",
+        "fwd",
+        "back"
+      ]
+    },
+    {
+      "layer": 4,
+      "part": "leg_far",
+      "tile_size": [
+        26,
+        18
+      ],
+      "parent": "torso",
+      "attach": "hip_far",
+      "slack": 1,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -2,
+          9
+        ],
+        "dh": [
+          -4,
+          0
+        ],
+        "dpx": [
+          -30,
+          30
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand",
+        "reach",
+        "plant",
+        "push",
+        "back",
+        "trail",
+        "pass",
+        "swing"
+      ]
+    },
+    {
+      "layer": 5,
+      "part": "leg_near",
+      "tile_size": [
+        26,
+        18
+      ],
+      "parent": "torso",
+      "attach": "hip_near",
+      "slack": 1,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -2,
+          9
+        ],
+        "dh": [
+          -4,
+          0
+        ],
+        "dpx": [
+          -30,
+          30
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand",
+        "reach",
+        "plant",
+        "push",
+        "back",
+        "trail",
+        "pass",
+        "swing"
+      ]
+    },
+    {
+      "layer": 6,
+      "part": "torso",
+      "tile_size": [
+        18,
+        17
+      ],
+      "parent": null,
+      "attach": null,
+      "slack": 0,
+      "base_variant": "base",
+      "budget": null,
+      "kind": "body",
+      "variants": [
+        "base"
+      ]
+    },
+    {
+      "layer": 7,
+      "part": "head",
+      "tile_size": [
+        27,
+        16
+      ],
+      "parent": "torso",
+      "attach": "neck",
+      "slack": 1,
+      "base_variant": "side",
+      "budget": null,
+      "kind": "body",
+      "variants": [
+        "side"
+      ]
+    },
+    {
+      "layer": 8,
+      "part": "eye",
+      "tile_size": [
+        3,
+        3
+      ],
+      "parent": "head",
+      "attach": "eye",
+      "slack": 1,
+      "base_variant": "open",
+      "budget": {
+        "dw": [
+          -2,
+          1
+        ],
+        "dh": [
+          -2,
+          1
+        ],
+        "dpx": [
+          -8,
+          2
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "open",
+        "closed"
+      ]
+    },
+    {
+      "layer": 9,
+      "part": "mouth",
+      "tile_size": [
+        3,
+        2
+      ],
+      "parent": "head",
+      "attach": "mouth",
+      "slack": 1,
+      "base_variant": "closed",
+      "budget": null,
+      "kind": "body",
+      "variants": [
+        "closed"
+      ]
+    },
+    {
+      "layer": 10,
+      "part": "hood",
+      "tile_size": [
+        24,
+        18
+      ],
+      "parent": "head",
+      "attach": "crown",
+      "slack": 1,
+      "base_variant": "base",
+      "budget": null,
+      "kind": "body",
+      "variants": [
+        "base"
+      ]
+    },
+    {
+      "layer": 11,
+      "part": "arm_near",
+      "tile_size": [
+        14,
+        15
+      ],
+      "parent": "torso",
+      "attach": "shoulder_near",
+      "slack": 1,
+      "base_variant": "down",
+      "budget": {
+        "dw": [
+          -4,
+          12
+        ],
+        "dh": [
+          -5,
+          1
+        ],
+        "dpx": [
+          -30,
+          35
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "down",
+        "fwd",
+        "back_half",
+        "back"
+      ]
+    },
+    {
+      "layer": 12,
+      "part": "weapon",
+      "tile_size": [
+        19,
+        27
+      ],
+      "parent": "arm_near",
+      "attach": "wrist",
+      "slack": 1,
+      "base_variant": "bow",
+      "budget": null,
+      "kind": "equip",
+      "variants": [
+        "bow"
+      ]
+    },
+    {
+      "layer": 13,
+      "part": "hand_near",
+      "tile_size": [
+        5,
+        5
+      ],
+      "parent": "weapon",
+      "attach": "grip",
+      "slack": 1,
+      "base_variant": "fist",
+      "budget": null,
+      "kind": "body",
+      "variants": [
+        "fist"
+      ]
+    }
+  ],
+  "groups": {
+    "upper": [
+      "quiver",
+      "cloak",
+      "arm_far",
+      "torso",
+      "head",
+      "eye",
+      "mouth",
+      "hood",
+      "arm_near",
+      "weapon",
+      "hand_near"
+    ],
+    "legs": [
+      "leg_far",
+      "leg_near"
+    ]
+  },
+  "rules": [
+    {
+      "type": "one_variant",
+      "parts": [
+        "torso",
+        "head",
+        "mouth",
+        "hood",
+        "cloak",
+        "quiver",
+        "weapon",
+        "hand_near"
+      ]
+    },
+    {
+      "type": "variants",
+      "part": "eye",
+      "allow": [
+        "open",
+        "closed"
+      ]
+    },
+    {
+      "type": "inside",
+      "part": "eye",
+      "of": "head"
+    },
+    {
+      "type": "inside",
+      "part": "mouth",
+      "of": "head"
+    },
+    {
+      "type": "not_cover",
+      "part": "hood",
+      "target": "eye"
+    },
+    {
+      "type": "not_cover",
+      "part": "hood",
+      "target": "mouth"
+    },
+    {
+      "type": "hang",
+      "part": "hand_near",
+      "of": "arm_near",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "cloak",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "arm_far",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "arm_far",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "leg_far",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "leg_far",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "leg_far",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "leg_near",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "leg_near",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "leg_near",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "leg_near",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "hood",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "hood",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "hood",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "hood",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "hood",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "hood",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "hood",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "hood",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "hood",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "hood"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "hood"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "arm_near"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "quiver"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "cloak"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "hood"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "arm_near"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "weapon"
+    }
+  ]
+}

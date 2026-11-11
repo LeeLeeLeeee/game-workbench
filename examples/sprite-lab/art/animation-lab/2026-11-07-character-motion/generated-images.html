@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sprite Lab · 세 방식의 생성 원본</title>
+<style>
+:root{color-scheme:dark;--bg:#111316;--panel:#1a1d22;--line:#363c45;--text:#e8ebee;--muted:#a5aeb8;--accent:#b8e994;--tile-a:#262b32;--tile-b:#303640}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1260px;margin:auto;padding:20px 24px 28px}a{color:var(--accent);text-underline-offset:3px}h1{font-size:22px;line-height:1.3;margin:8px 0}h2{font-size:16px;line-height:1.4;margin:3px 0}p{margin:5px 0}.muted,small{color:var(--muted)}.top{display:flex;align-items:center;justify-content:space-between;gap:20px}.reference{display:flex;align-items:center;gap:12px;flex-shrink:0}.reference img{width:144px;height:126px;image-rendering:pixelated}.reference small{display:block}.controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:14px 0}.group{display:flex;gap:3px;background:var(--panel);border:1px solid var(--line);padding:3px;border-radius:7px}button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:5px;min-height:30px;padding:3px 10px;cursor:pointer}.group button{border-color:transparent;background:transparent}button[aria-pressed=true]{background:var(--accent);color:var(--bg);font-weight:700}button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.card{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}.head{padding:12px 14px 10px}.number{font-size:11px;color:var(--accent);font-weight:700}.process{font-size:12px;color:var(--muted);min-height:38px}.checker{background-color:var(--tile-a);background-image:conic-gradient(var(--tile-b) 25%,transparent 0 50%,var(--tile-b) 0 75%,transparent 0);background-size:20px 20px}.preview{display:flex;justify-content:center;align-items:center;height:385px;padding:8px}.preview img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}.bottom{padding:10px 14px 12px}.links{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0;font-size:12px}.anchor{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.anchor a{flex-shrink:0}.anchor img{display:block;width:128px;height:112px;object-fit:contain;image-rendering:pixelated}.anchor small{display:block}.tip{color:var(--muted);font-size:12px;margin-top:12px}body.light{color-scheme:light;--bg:#eeeae2;--panel:#faf8f3;--line:#d3cec2;--text:#282b30;--muted:#636973;--accent:#335d22;--tile-a:#e6e1d9;--tile-b:#d9d4ca}
+@media(max-width:850px){main{padding:16px}.grid{gap:8px}.head,.bottom{padding-left:10px;padding-right:10px}.reference img{width:96px;height:84px}.reference small{max-width:85px}.preview{height:320px}.anchor{gap:8px}.anchor img{width:96px;height:84px}}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.top{align-items:flex-start}.reference{display:block}.reference small{font-size:10px}.reference img{width:96px;height:84px}.process{min-height:0}.preview{height:410px}.controls small{flex-basis:100%}h1{font-size:20px}}
+</style>
+</head>
+<body>
+<main>
+ <div class="top">
+  <div><a href="comparison.html">← 완성 애니메이션 비교</a><h1>1·2·3번은 처음에 어떻게 생성됐나</h1><p class="muted">후처리와 Aseprite 보완 전, image_gen에서 받은 실제 PNG입니다.</p><p class="muted">이미지를 누르면 원본 파일을 크게 볼 수 있습니다.</p></div>
+  <div class="reference"><a id="reference-link" target="_blank" rel="noopener"><img id="reference" class="checker" alt="늑대인간 등록 원본"></a><small>공통 출발점<br><b>등록 원본</b><br>96 × 84</small></div>
+ </div>
+ <div class="controls">
+  <div class="group" aria-label="캐릭터"><button data-asset="werewolf_sheet" aria-pressed="true">늑대인간</button><button data-asset="zombie_sheet" aria-pressed="false">좀비</button></div>
+  <button id="theme">밝은 배경</button><small>이미지 생성: 모두 Codex image_gen · 2번의 아래 시트에는 Claude 수정이 아직 없습니다.</small>
+ </div>
+ <div class="grid">
+  <article class="card">
+   <div class="head"><div class="number">METHOD 01</div><h2>전체 프레임을 한 번에</h2><p class="process">등록 원본 → Codex가 전체 시트 생성</p></div>
+   <a id="raw-1" class="preview checker" target="_blank" rel="noopener"><img id="image-1" alt="1번 생성 원본: 대기·걷기·공격 전체 시트"></a>
+   <div class="bottom"><b>24프레임 · 4열 × 6행</b><p class="muted">위 2줄 대기 → 가운데 2줄 걷기 → 아래 2줄 공격.</p><p><small>생성 PNG: 894 × 1760</small></p><div class="links"><a id="file-1" target="_blank" rel="noopener">원본 PNG 열기 ↗</a><a id="prompt-1" target="_blank" rel="noopener">생성 프롬프트</a></div></div>
+  </article>
+  <article class="card">
+   <div class="head"><div class="number">METHOD 02</div><h2>핵심 자세만 먼저</h2><p class="process">등록 원본 → Codex가 핵심 자세 생성<br>이후 Claude가 이 그림을 바탕으로 Aseprite 보완</p></div>
+   <a id="raw-2" class="preview checker" target="_blank" rel="noopener"><img id="image-2" alt="2번 생성 원본: Claude 보완 전 핵심 자세 12장"></a>
+   <div class="bottom"><b>12자세 · 4열 × 3행</b><p class="muted">첫 줄 대기 → 둘째 줄 걷기 → 셋째 줄 공격.</p><p><small>생성 PNG: 1536 × 1024</small></p><div class="links"><a id="file-2" target="_blank" rel="noopener">원본 PNG 열기 ↗</a><a id="prompt-2" target="_blank" rel="noopener">생성 프롬프트</a></div><p class="muted">이 시트를 정리한 뒤 Claude Sonnet 5.5 · max가 동작마다 8프레임으로 보완했습니다.</p></div>
+  </article>
+  <article class="card">
+   <div class="head"><div class="number">METHOD 03</div><h2>자연 대기를 만든 뒤 전체 생성</h2><p class="process">등록 원본 → Codex 자연 대기 1장<br>→ 원본과 대기 그림을 함께 참조해 전체 시트 생성</p></div>
+   <a id="raw-3" class="preview checker" target="_blank" rel="noopener"><img id="image-3" alt="3번 생성 원본: 자연 대기 기준을 참조한 전체 시트"></a>
+   <div class="bottom"><b>24프레임 · 4열 × 6행</b><p class="muted">위 2줄 대기 → 가운데 2줄 걷기 → 아래 2줄 공격.</p><p><small>생성 PNG: 894 × 1760</small></p><div class="links"><a id="file-3" target="_blank" rel="noopener">원본 PNG 열기 ↗</a><a id="prompt-3" target="_blank" rel="noopener">시트 생성 프롬프트</a></div><div class="anchor"><a id="anchor-link" class="checker" target="_blank" rel="noopener"><img id="anchor" alt="3번에서 전체 시트보다 먼저 생성한 자연 대기 기준"></a><div><b>먼저 만든 자연 대기</b><small>1341 × 1173<br>이 그림도 Codex가 새로 생성했습니다.</small><a id="anchor-prompt" target="_blank" rel="noopener">기준 그림 프롬프트</a></div></div></div>
+  </article>
+ </div>
+ <p class="tip">원본 PNG의 해상도는 요청한 시트 크기와 달랐습니다. 위 그림에는 생성 당시의 칸 간격·반투명 배경·윤곽도 그대로 남아 있습니다. 최종 96 × 84 프레임은 별도 추출·정리 후 만들어졌습니다.</p>
+</main>
+<script>
+const assets={werewolf_sheet:'늑대인간',zombie_sheet:'좀비'};
+function showAsset(asset){
+ if(!Object.hasOwn(assets,asset))return;
+ document.querySelectorAll('[data-asset]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.asset===asset)));
+ const reference=`references/${asset}.png`;
+ document.getElementById('reference').src=reference;
+ document.getElementById('reference').alt=`${assets[asset]} 등록 원본`;
+ document.getElementById('reference-link').href=reference;
+ for(let method=1;method<=3;method++){
+  const base=`method-${method}/${asset}`;
+  document.getElementById(`image-${method}`).src=`${base}/raw-v1.png`;
+  document.getElementById(`image-${method}`).alt=`${assets[asset]} · ${method}번 생성 원본${method===2?' · Claude 보완 전':''}`;
+  for(const prefix of ['raw','file'])document.getElementById(`${prefix}-${method}`).href=`${base}/raw-v1.png`;
+  document.getElementById(`prompt-${method}`).href=`${base}/raw-v1.prompt.txt`;
+ }
+ const anchorBase=`method-3/${asset}`;
+ document.getElementById('anchor').src=`${anchorBase}/anchor-v1.png`;
+ document.getElementById('anchor-link').href=`${anchorBase}/anchor-v1.png`;
+ document.getElementById('anchor-prompt').href=`${anchorBase}/anchor-v1.prompt.txt`;
+ history.replaceState(null,'',`#${asset}`);
+}
+document.querySelectorAll('[data-asset]').forEach(button=>button.onclick=()=>showAsset(button.dataset.asset));
+document.getElementById('theme').onclick=()=>{document.body.classList.toggle('light');document.getElementById('theme').textContent=document.body.classList.contains('light')?'어두운 배경':'밝은 배경';};
+showAsset(location.hash.slice(1)||'werewolf_sheet');
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+// Asset kinds and the game's view (docs/asset-kinds-plan.md): 새 에셋 picks a kind first, and every kind follows the
+// same request → 01–04 steps with its own setup and last step.
+
+export type AssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'map'
+export const ITEM_SIZES = [16, 24, 32, 48] as const
+export type ItemSize = (typeof ITEM_SIZES)[number]
+
+export interface KindCard {
+  id: AssetKind
+  label: string
+  /** One line of examples under the card. */
+  examples: string
+  /** Can be made now; the others show 다음에 만듭니다. */
+  ready: boolean
+}
+
+export const ASSET_KINDS = [
+  { id: 'character', label: '캐릭터', examples: '고블린, 기사, 동물', ready: true },
+  { id: 'item', label: '아이템', examples: '칼, 물약, 열쇠', ready: true },
+  { id: 'prop', label: '프롭', examples: '나무, 돌, 상자, 집', ready: true },
+  { id: 'material', label: '재질', examples: '철판, 천, 풀, 돌바닥', ready: true },
+  { id: 'tileset', label: '타일셋', examples: '풀↔흙 경계, 벽', ready: true },
+  { id: 'map', label: '맵', examples: '마을, 숲', ready: true }
+] as const satisfies readonly KindCard[]
+
+export type ReadyAssetKind = Extract<(typeof ASSET_KINDS)[number], { ready: true }>['id']
+export const READY_ASSET_KINDS: readonly ReadyAssetKind[] = ASSET_KINDS.filter((k) => k.ready).map((k) => k.id)
+export const isReadyAssetKind = (value: unknown): value is ReadyAssetKind => READY_ASSET_KINDS.some((kind) => kind === value)
+
+/** Old specs without a kind are characters. */
+export const kindOf = (spec: { kind?: ReadyAssetKind }): ReadyAssetKind => spec.kind ?? 'character'
+
+export const ASSET_KIND_IDS: readonly AssetKind[] = ASSET_KINDS.map((k) => k.id)
+
+/** One view per game: its assets are drawn from the same camera. */
+export type CameraView = 'side' | 'top-down' | 'quarter'
+
+export const CAMERA_VIEWS: readonly { id: CameraView; label: string; note: string }[] = [
+  { id: 'side', label: '옆모습', note: '2D 횡스크롤' },
+  { id: 'top-down', label: '탑다운', note: '위에서 비스듬히 · 2D RPG' },
+  { id: 'quarter', label: '쿼터뷰', note: '2.5D · 아이소메트릭' }
+]
+
+export const CAMERA_VIEW_IDS: readonly CameraView[] = CAMERA_VIEWS.map((v) => v.id)
+
+/** <game>/art/make/_game.json — the app's; the agent reads the view from it. */
+export interface GameMakeFile {
+  version: 1
+  view: CameraView
+  tileSize?: number
+}
+
+export const DEFAULT_TILE_SIZE = 16
+export const validTileSize = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 8 && value <= 64
+
+/** A game without _game.json: the side view, which every character so far was drawn in. */
+export const DEFAULT_GAME_MAKE: GameMakeFile = { version: 1, view: 'side' }

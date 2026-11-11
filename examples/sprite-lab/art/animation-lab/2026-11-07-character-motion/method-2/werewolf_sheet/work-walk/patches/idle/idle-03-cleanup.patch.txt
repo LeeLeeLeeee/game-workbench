@@ -1,0 +1,7 @@
+# close the 1px enclosed transparent pocket between the two ears left by the ear lean (outline colour K = #1e171e)
+@px earhole-F2 frame=2 kind=redraw reason="fill enclosed 1px hole between the leaned-back ears (QA: holes)"
+59,29=K
+@end
+@px earhole-F3 frame=3 kind=redraw reason="fill enclosed 1px hole between the leaned-back ears (QA: holes)"
+59,29=K
+@end

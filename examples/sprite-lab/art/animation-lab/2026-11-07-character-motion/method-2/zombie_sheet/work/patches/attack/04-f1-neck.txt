@@ -1,0 +1,4 @@
+# zombie attack - step 04: F1 hand-drawn neck bridge after the banded lean (head band and shoulder band no longer touch)
+@px atk04-f1-neck-bridge frame=1 kind=redraw reason="anticipation lean: head and shoulder bands moved by different amounts, leaving a 1-row gap; neck redrawn one row longer and shifted 1px forward (neck follows the head), collar back-strip stretched, outline closed"
+43,34=K 44,34=u 45,34=u 46,34=u 47,34=K 48,34=e 49,34=e 50,34=K
+@end

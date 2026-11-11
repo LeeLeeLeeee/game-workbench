@@ -1,0 +1,97 @@
+{
+  "mobile": {
+    "viewport": 375,
+    "document": 360,
+    "overflow": false,
+    "images": [],
+    "canvasSizes": [
+      {
+        "width": 96,
+        "height": 84,
+        "cssWidth": 288
+      },
+      {
+        "width": 96,
+        "height": 84,
+        "cssWidth": 96
+      },
+      {
+        "width": 96,
+        "height": 84,
+        "cssWidth": 288
+      },
+      {
+        "width": 96,
+        "height": 84,
+        "cssWidth": 96
+      },
+      {
+        "width": 96,
+        "height": 84,
+        "cssWidth": 288
+      },
+      {
+        "width": 96,
+        "height": 84,
+        "cssWidth": 96
+      }
+    ]
+  },
+  "controls": {
+    "initial": {
+      "key": "walk",
+      "frame": 2,
+      "playing": false,
+      "draws": 7,
+      "loaded": true,
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ]
+    },
+    "next": {
+      "key": "walk",
+      "frame": 3,
+      "playing": false,
+      "draws": 8,
+      "loaded": true,
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ]
+    },
+    "prev": {
+      "key": "walk",
+      "frame": 2,
+      "playing": false,
+      "draws": 9,
+      "loaded": true,
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ]
+    }
+  },
+  "normalSpeed": "1x",
+  "slowSpeed": "0.25x",
+  "controllerEvidence": "manager-playback/controller-events.json",
+  "nativeRafLimitation": "~1 Hz in automation environment; not evidence of natural-speed playback perception"
+}

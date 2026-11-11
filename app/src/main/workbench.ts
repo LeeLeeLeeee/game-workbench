@@ -52,20 +52,11 @@ function positive(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 }
 
-/** Missing or wrongly typed fields become null / {} (→ the check reports no_baseline). */
+/** Frame layouts belong to asset.json; legacy game-wide frame fields are not used. */
 export function normalizeSettings(raw: unknown): GameSettings {
   const o = isRecord(raw) ? raw : {}
-  const counts = isRecord(o.frameCounts) ? o.frameCounts : {}
-  const frameCounts: Record<string, number> = {}
-  for (const [motion, count] of Object.entries(counts)) {
-    const n = positive(count)
-    if (n !== null) frameCounts[motion] = n
-  }
   return {
     characterDir: text(o.characterDir),
-    frameWidth: positive(o.frameWidth),
-    frameHeight: positive(o.frameHeight),
-    frameCounts,
     palette: text(o.palette),
     defaultFps: positive(o.defaultFps)
   }

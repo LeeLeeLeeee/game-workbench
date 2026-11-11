@@ -1,0 +1,2186 @@
+{
+ "ok": true,
+ "tool": "preview_data",
+ "char": "lia2",
+ "dir": "lia2",
+ "heights": {
+  "idle:1": 48,
+  "idle:2": 47,
+  "idle:3": 47,
+  "idle:4": 48,
+  "walk:1": 47,
+  "walk:2": 47,
+  "walk:3": 48,
+  "walk:4": 48,
+  "walk:5": 47,
+  "walk:6": 47,
+  "walk:7": 48,
+  "walk:8": 48
+ },
+ "checks": {
+  "fail": 43,
+  "warn": 10,
+  "findings": [
+   {
+    "check": "R2",
+    "level": "FAIL",
+    "frame": "idle:4",
+    "part": "eye",
+    "variant": "closed",
+    "at": [
+     36,
+     20
+    ],
+    "msg": "eye.closed is the same picture as eye.open (used in idle:4)",
+    "data": {
+     "same_as": "open",
+     "used_in": [
+      "idle:4"
+     ]
+    }
+   },
+   {
+    "check": "R5",
+    "level": "FAIL",
+    "frame": "walk:1",
+    "part": "arm_far",
+    "variant": "fwd",
+    "at": [
+     29,
+     28
+    ],
+    "msg": "arm_far.fwd dpx +14 (budget -10..6) (used in walk:1, walk:2)",
+    "data": {
+     "dw": 6,
+     "dh": 0,
+     "dpx": 14,
+     "budget": {
+      "dw": [
+       -2,
+       8
+      ],
+      "dh": [
+       -5,
+       0
+      ],
+      "dpx": [
+       -10,
+       6
+      ]
+     },
+     "used_in": [
+      "walk:1",
+      "walk:2"
+     ],
+     "bbox": [
+      3,
+      0,
+      15,
+      14
+     ],
+     "base_bbox": [
+      3,
+      0,
+      9,
+      14
+     ],
+     "pixels": 90,
+     "base_pixels": 76,
+     "base": "down"
+    }
+   },
+   {
+    "check": "R5",
+    "level": "FAIL",
+    "frame": "walk:4",
+    "part": "hair_back",
+    "variant": "sway_b",
+    "at": [
+     19,
+     14
+    ],
+    "msg": "hair_back.sway_b dpx -7 (budget -6..6) (used in walk:4, walk:5, walk:6)",
+    "data": {
+     "dw": 1,
+     "dh": -1,
+     "dpx": -7,
+     "budget": {
+      "dw": [
+       -2,
+       2
+      ],
+      "dh": [
+       -2,
+       1
+      ],
+      "dpx": [
+       -6,
+       6
+      ]
+     },
+     "used_in": [
+      "walk:4",
+      "walk:5",
+      "walk:6"
+     ],
+     "bbox": [
+      0,
+      1,
+      12,
+      18
+     ],
+     "base_bbox": [
+      1,
+      1,
+      11,
+      19
+     ],
+     "pixels": 140,
+     "base_pixels": 147,
+     "base": "base"
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "idle:1",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     20
+    ],
+    "msg": "idle:1 hair covers eye: 9 px (rule not_cover), first at (36,20)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       20
+      ],
+      [
+       37,
+       20
+      ],
+      [
+       38,
+       20
+      ],
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "idle:1",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     23
+    ],
+    "msg": "idle:1 hair covers mouth: 2 px (rule not_cover), first at (37,23)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       23
+      ],
+      [
+       37,
+       24
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "idle:2",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     21
+    ],
+    "msg": "idle:2 hair covers eye: 9 px (rule not_cover), first at (36,21)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ],
+      [
+       36,
+       23
+      ],
+      [
+       37,
+       23
+      ],
+      [
+       38,
+       23
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "idle:2",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     24
+    ],
+    "msg": "idle:2 hair covers mouth: 2 px (rule not_cover), first at (37,24)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       24
+      ],
+      [
+       37,
+       25
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "idle:3",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     21
+    ],
+    "msg": "idle:3 hair covers eye: 9 px (rule not_cover), first at (36,21)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ],
+      [
+       36,
+       23
+      ],
+      [
+       37,
+       23
+      ],
+      [
+       38,
+       23
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "idle:3",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     24
+    ],
+    "msg": "idle:3 hair covers mouth: 2 px (rule not_cover), first at (37,24)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       24
+      ],
+      [
+       37,
+       25
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "idle:4",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     20
+    ],
+    "msg": "idle:4 hair covers eye: 9 px (rule not_cover), first at (36,20)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       20
+      ],
+      [
+       37,
+       20
+      ],
+      [
+       38,
+       20
+      ],
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "idle:4",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     23
+    ],
+    "msg": "idle:4 hair covers mouth: 2 px (rule not_cover), first at (37,23)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       23
+      ],
+      [
+       37,
+       24
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:1",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     21
+    ],
+    "msg": "walk:1 hair covers eye: 9 px (rule not_cover), first at (36,21)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ],
+      [
+       36,
+       23
+      ],
+      [
+       37,
+       23
+      ],
+      [
+       38,
+       23
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:1",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     24
+    ],
+    "msg": "walk:1 hair covers mouth: 2 px (rule not_cover), first at (37,24)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       24
+      ],
+      [
+       37,
+       25
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:2",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     21
+    ],
+    "msg": "walk:2 hair covers eye: 9 px (rule not_cover), first at (36,21)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ],
+      [
+       36,
+       23
+      ],
+      [
+       37,
+       23
+      ],
+      [
+       38,
+       23
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:2",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     24
+    ],
+    "msg": "walk:2 hair covers mouth: 2 px (rule not_cover), first at (37,24)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       24
+      ],
+      [
+       37,
+       25
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:3",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     20
+    ],
+    "msg": "walk:3 hair covers eye: 9 px (rule not_cover), first at (36,20)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       20
+      ],
+      [
+       37,
+       20
+      ],
+      [
+       38,
+       20
+      ],
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:3",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     23
+    ],
+    "msg": "walk:3 hair covers mouth: 2 px (rule not_cover), first at (37,23)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       23
+      ],
+      [
+       37,
+       24
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:4",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     20
+    ],
+    "msg": "walk:4 hair covers eye: 9 px (rule not_cover), first at (36,20)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       20
+      ],
+      [
+       37,
+       20
+      ],
+      [
+       38,
+       20
+      ],
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:4",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     23
+    ],
+    "msg": "walk:4 hair covers mouth: 2 px (rule not_cover), first at (37,23)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       23
+      ],
+      [
+       37,
+       24
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:5",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     21
+    ],
+    "msg": "walk:5 hair covers eye: 9 px (rule not_cover), first at (36,21)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ],
+      [
+       36,
+       23
+      ],
+      [
+       37,
+       23
+      ],
+      [
+       38,
+       23
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:5",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     24
+    ],
+    "msg": "walk:5 hair covers mouth: 2 px (rule not_cover), first at (37,24)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       24
+      ],
+      [
+       37,
+       25
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:5",
+    "part": "hand_near",
+    "variant": "relaxed",
+    "at": [
+     38,
+     38
+    ],
+    "msg": "walk:5 hand_near lies on torso +7.5 px from the arm_near.fwd joint (rule hang, max 2): hang it under the joint or swing it clear of torso",
+    "data": {
+     "rule": 15,
+     "dx": 7.5,
+     "joint_x": 32,
+     "of_variant": "fwd"
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:6",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     21
+    ],
+    "msg": "walk:6 hair covers eye: 9 px (rule not_cover), first at (36,21)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ],
+      [
+       36,
+       23
+      ],
+      [
+       37,
+       23
+      ],
+      [
+       38,
+       23
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:6",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     24
+    ],
+    "msg": "walk:6 hair covers mouth: 2 px (rule not_cover), first at (37,24)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       24
+      ],
+      [
+       37,
+       25
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:6",
+    "part": "hand_near",
+    "variant": "relaxed",
+    "at": [
+     38,
+     38
+    ],
+    "msg": "walk:6 hand_near lies on torso +7.5 px from the arm_near.fwd joint (rule hang, max 2): hang it under the joint or swing it clear of torso",
+    "data": {
+     "rule": 15,
+     "dx": 7.5,
+     "joint_x": 32,
+     "of_variant": "fwd"
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:7",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     20
+    ],
+    "msg": "walk:7 hair covers eye: 9 px (rule not_cover), first at (36,20)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       20
+      ],
+      [
+       37,
+       20
+      ],
+      [
+       38,
+       20
+      ],
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:7",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     23
+    ],
+    "msg": "walk:7 hair covers mouth: 2 px (rule not_cover), first at (37,23)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       23
+      ],
+      [
+       37,
+       24
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:8",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     36,
+     20
+    ],
+    "msg": "walk:8 hair covers eye: 9 px (rule not_cover), first at (36,20)",
+    "data": {
+     "rule": 4,
+     "px": 9,
+     "pixels": [
+      [
+       36,
+       20
+      ],
+      [
+       37,
+       20
+      ],
+      [
+       38,
+       20
+      ],
+      [
+       36,
+       21
+      ],
+      [
+       37,
+       21
+      ],
+      [
+       38,
+       21
+      ],
+      [
+       36,
+       22
+      ],
+      [
+       37,
+       22
+      ],
+      [
+       38,
+       22
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R6",
+    "level": "FAIL",
+    "frame": "walk:8",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     37,
+     23
+    ],
+    "msg": "walk:8 hair covers mouth: 2 px (rule not_cover), first at (37,23)",
+    "data": {
+     "rule": 5,
+     "px": 2,
+     "pixels": [
+      [
+       37,
+       23
+      ],
+      [
+       37,
+       24
+      ]
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "idle:1",
+    "part": "hair_back",
+    "variant": "base",
+    "at": [
+     30,
+     15
+    ],
+    "msg": "hair_back.base: 4 edge px are not outline, first at tile (11,2) (used in idle:1, idle:2, idle:3, idle:4, walk:3, walk:7)",
+    "data": {
+     "px": 4,
+     "pixels": [
+      [
+       11,
+       2
+      ],
+      [
+       11,
+       3
+      ],
+      [
+       11,
+       4
+      ],
+      [
+       11,
+       5
+      ]
+     ],
+     "used_in": [
+      "idle:1",
+      "idle:2",
+      "idle:3",
+      "idle:4",
+      "walk:3",
+      "walk:7"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "idle:1",
+    "part": "arm_far",
+    "variant": "down",
+    "at": [
+     35,
+     32
+    ],
+    "msg": "arm_far.down: 1 edge px are not outline, first at tile (9,5) (used in idle:1, idle:2, idle:3, idle:4, walk:4, walk:7)",
+    "data": {
+     "px": 1,
+     "pixels": [
+      [
+       9,
+       5
+      ]
+     ],
+     "used_in": [
+      "idle:1",
+      "idle:2",
+      "idle:3",
+      "idle:4",
+      "walk:4",
+      "walk:7"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "idle:1",
+    "part": "torso",
+    "variant": "base",
+    "at": [
+     35,
+     25
+    ],
+    "msg": "torso.base: 3 edge px are not outline, first at tile (11,0) (used in idle:1, idle:2, idle:3, idle:4, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)",
+    "data": {
+     "px": 3,
+     "pixels": [
+      [
+       11,
+       0
+      ],
+      [
+       12,
+       0
+      ],
+      [
+       13,
+       0
+      ]
+     ],
+     "used_in": [
+      "idle:1",
+      "idle:2",
+      "idle:3",
+      "idle:4",
+      "walk:1",
+      "walk:2",
+      "walk:3",
+      "walk:4",
+      "walk:5",
+      "walk:6",
+      "walk:7",
+      "walk:8"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "idle:1",
+    "part": "arm_near",
+    "variant": "down",
+    "at": [
+     33,
+     32
+    ],
+    "msg": "arm_near.down: 1 edge px are not outline, first at tile (8,5) (used in idle:1, idle:2, idle:3, idle:4, walk:4, walk:7)",
+    "data": {
+     "px": 1,
+     "pixels": [
+      [
+       8,
+       5
+      ]
+     ],
+     "used_in": [
+      "idle:1",
+      "idle:2",
+      "idle:3",
+      "idle:4",
+      "walk:4",
+      "walk:7"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "idle:1",
+    "part": "hand_near",
+    "variant": "relaxed",
+    "at": [
+     30,
+     39
+    ],
+    "msg": "hand_near.relaxed: 2 edge px are not outline, first at tile (1,0) (used in idle:1, idle:2, idle:3, idle:4, walk:4, walk:5, walk:6, walk:7)",
+    "data": {
+     "px": 2,
+     "pixels": [
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ]
+     ],
+     "used_in": [
+      "idle:1",
+      "idle:2",
+      "idle:3",
+      "idle:4",
+      "walk:4",
+      "walk:5",
+      "walk:6",
+      "walk:7"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "walk:1",
+    "part": "hair_back",
+    "variant": "sway_a",
+    "at": [
+     30,
+     16
+    ],
+    "msg": "hair_back.sway_a: 4 edge px are not outline, first at tile (11,2) (used in walk:1, walk:2, walk:8)",
+    "data": {
+     "px": 4,
+     "pixels": [
+      [
+       11,
+       2
+      ],
+      [
+       11,
+       3
+      ],
+      [
+       11,
+       4
+      ],
+      [
+       11,
+       5
+      ]
+     ],
+     "used_in": [
+      "walk:1",
+      "walk:2",
+      "walk:8"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "walk:1",
+    "part": "arm_far",
+    "variant": "fwd",
+    "at": [
+     30,
+     32
+    ],
+    "msg": "arm_far.fwd: 3 edge px are not outline, first at tile (4,4) (used in walk:1, walk:2)",
+    "data": {
+     "px": 3,
+     "pixels": [
+      [
+       4,
+       4
+      ],
+      [
+       11,
+       5
+      ],
+      [
+       11,
+       7
+      ]
+     ],
+     "used_in": [
+      "walk:1",
+      "walk:2"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "walk:1",
+    "part": "arm_near",
+    "variant": "back",
+    "at": [
+     33,
+     32
+    ],
+    "msg": "arm_near.back: 5 edge px are not outline, first at tile (8,4) (used in walk:1, walk:2)",
+    "data": {
+     "px": 5,
+     "pixels": [
+      [
+       8,
+       4
+      ],
+      [
+       9,
+       4
+      ],
+      [
+       6,
+       6
+      ],
+      [
+       4,
+       8
+      ],
+      [
+       3,
+       9
+      ]
+     ],
+     "used_in": [
+      "walk:1",
+      "walk:2"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "walk:1",
+    "part": "hand_near",
+    "variant": "back",
+    "at": [
+     24,
+     38
+    ],
+    "msg": "hand_near.back: 2 edge px are not outline, first at tile (1,0) (used in walk:1, walk:2, walk:3, walk:8)",
+    "data": {
+     "px": 2,
+     "pixels": [
+      [
+       1,
+       0
+      ],
+      [
+       2,
+       0
+      ]
+     ],
+     "used_in": [
+      "walk:1",
+      "walk:2",
+      "walk:3",
+      "walk:8"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "walk:3",
+    "part": "arm_far",
+    "variant": "fwd_half",
+    "at": [
+     34,
+     36
+    ],
+    "msg": "arm_far.fwd_half: 2 edge px are not outline, first at tile (8,9) (used in walk:3, walk:8)",
+    "data": {
+     "px": 2,
+     "pixels": [
+      [
+       8,
+       9
+      ],
+      [
+       11,
+       9
+      ]
+     ],
+     "used_in": [
+      "walk:3",
+      "walk:8"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "walk:3",
+    "part": "arm_near",
+    "variant": "back_half",
+    "at": [
+     34,
+     31
+    ],
+    "msg": "arm_near.back_half: 5 edge px are not outline, first at tile (9,4) (used in walk:3, walk:8)",
+    "data": {
+     "px": 5,
+     "pixels": [
+      [
+       9,
+       4
+      ],
+      [
+       7,
+       5
+      ],
+      [
+       4,
+       10
+      ],
+      [
+       2,
+       11
+      ],
+      [
+       3,
+       11
+      ]
+     ],
+     "used_in": [
+      "walk:3",
+      "walk:8"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "walk:4",
+    "part": "hair_back",
+    "variant": "sway_b",
+    "at": [
+     30,
+     15
+    ],
+    "msg": "hair_back.sway_b: 5 edge px are not outline, first at tile (11,2) (used in walk:4, walk:5, walk:6)",
+    "data": {
+     "px": 5,
+     "pixels": [
+      [
+       11,
+       2
+      ],
+      [
+       11,
+       3
+      ],
+      [
+       11,
+       4
+      ],
+      [
+       11,
+       5
+      ],
+      [
+       7,
+       13
+      ]
+     ],
+     "used_in": [
+      "walk:4",
+      "walk:5",
+      "walk:6"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "walk:5",
+    "part": "arm_far",
+    "variant": "back",
+    "at": [
+     34,
+     33
+    ],
+    "msg": "arm_far.back: 1 edge px are not outline, first at tile (8,5) (used in walk:5, walk:6)",
+    "data": {
+     "px": 1,
+     "pixels": [
+      [
+       8,
+       5
+      ]
+     ],
+     "used_in": [
+      "walk:5",
+      "walk:6"
+     ]
+    }
+   },
+   {
+    "check": "R7",
+    "level": "FAIL",
+    "frame": "walk:5",
+    "part": "arm_near",
+    "variant": "fwd",
+    "at": [
+     28,
+     32
+    ],
+    "msg": "arm_near.fwd: 7 edge px are not outline, first at tile (3,4) (used in walk:5, walk:6)",
+    "data": {
+     "px": 7,
+     "pixels": [
+      [
+       3,
+       4
+      ],
+      [
+       10,
+       5
+      ],
+      [
+       13,
+       8
+      ],
+      [
+       12,
+       10
+      ],
+      [
+       13,
+       10
+      ],
+      [
+       14,
+       10
+      ],
+      [
+       15,
+       10
+      ]
+     ],
+     "used_in": [
+      "walk:5",
+      "walk:6"
+     ]
+    }
+   },
+   {
+    "check": "A8",
+    "level": "WARN",
+    "frame": null,
+    "part": null,
+    "variant": null,
+    "at": null,
+    "msg": "palette index 5 (skin.3) is not used by any pixel",
+    "data": {
+     "index": 5,
+     "name": "skin.3"
+    }
+   },
+   {
+    "check": "A8",
+    "level": "WARN",
+    "frame": null,
+    "part": null,
+    "variant": null,
+    "at": null,
+    "msg": "palette index 10 (eye.0) is not used by any pixel",
+    "data": {
+     "index": 10,
+     "name": "eye.0"
+    }
+   },
+   {
+    "check": "A8",
+    "level": "WARN",
+    "frame": null,
+    "part": null,
+    "variant": null,
+    "at": null,
+    "msg": "palette index 11 (eye.1) is not used by any pixel",
+    "data": {
+     "index": 11,
+     "name": "eye.1"
+    }
+   },
+   {
+    "check": "A8",
+    "level": "WARN",
+    "frame": null,
+    "part": null,
+    "variant": null,
+    "at": null,
+    "msg": "palette index 12 (lip.0) is not used by any pixel",
+    "data": {
+     "index": 12,
+     "name": "lip.0"
+    }
+   },
+   {
+    "check": "A8",
+    "level": "WARN",
+    "frame": null,
+    "part": null,
+    "variant": null,
+    "at": null,
+    "msg": "palette index 13 (lip.1) is not used by any pixel",
+    "data": {
+     "index": 13,
+     "name": "lip.1"
+    }
+   },
+   {
+    "check": "A8",
+    "level": "WARN",
+    "frame": null,
+    "part": null,
+    "variant": null,
+    "at": null,
+    "msg": "palette index 31 (ribbon.1) is not used by any pixel",
+    "data": {
+     "index": 31,
+     "name": "ribbon.1"
+    }
+   },
+   {
+    "check": "B6",
+    "level": "WARN",
+    "frame": "idle:1",
+    "part": "head",
+    "variant": "side",
+    "at": [
+     30,
+     25
+    ],
+    "msg": "head.side: 1 2x2 outline blocks (thick line), first at tile (3,12) (used in idle:1, idle:2, idle:3, idle:4, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)",
+    "data": {
+     "blocks": 1,
+     "pixels": [
+      [
+       3,
+       12
+      ]
+     ]
+    }
+   },
+   {
+    "check": "B6",
+    "level": "WARN",
+    "frame": "idle:1",
+    "part": "hair",
+    "variant": "base",
+    "at": [
+     30,
+     25
+    ],
+    "msg": "hair.base: 1 2x2 outline blocks (thick line), first at tile (6,13) (used in idle:1, idle:2, idle:3, idle:4, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)",
+    "data": {
+     "blocks": 1,
+     "pixels": [
+      [
+       6,
+       13
+      ]
+     ]
+    }
+   },
+   {
+    "check": "B7",
+    "level": "WARN",
+    "frame": "idle:1",
+    "part": "torso",
+    "variant": "base",
+    "at": [
+     36,
+     29
+    ],
+    "msg": "torso.base: 11 isolated pixels > 8 (used in idle:1, idle:2, idle:3, idle:4, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)",
+    "data": {
+     "px": 11,
+     "pixels": [
+      [
+       12,
+       4
+      ],
+      [
+       14,
+       6
+      ],
+      [
+       6,
+       7
+      ],
+      [
+       9,
+       7
+      ],
+      [
+       14,
+       7
+      ],
+      [
+       6,
+       9
+      ],
+      [
+       9,
+       10
+      ],
+      [
+       11,
+       10
+      ],
+      [
+       12,
+       12
+      ],
+      [
+       8,
+       13
+      ],
+      [
+       11,
+       13
+      ]
+     ]
+    }
+   },
+   {
+    "check": "B7",
+    "level": "WARN",
+    "frame": "idle:1",
+    "part": "head",
+    "variant": "side",
+    "at": [
+     28,
+     16
+    ],
+    "msg": "head.side: 10 isolated pixels > 8 (used in idle:1, idle:2, idle:3, idle:4, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)",
+    "data": {
+     "px": 10,
+     "pixels": [
+      [
+       1,
+       3
+      ],
+      [
+       8,
+       4
+      ],
+      [
+       1,
+       6
+      ],
+      [
+       10,
+       6
+      ],
+      [
+       9,
+       7
+      ],
+      [
+       11,
+       7
+      ],
+      [
+       5,
+       8
+      ],
+      [
+       8,
+       8
+      ],
+      [
+       10,
+       8
+      ],
+      [
+       6,
+       12
+      ]
+     ]
+    }
+   }
+  ]
+ },
+ "problems": [
+  {
+   "file": "lia2/parts/eye.closed.json",
+   "check": "R2",
+   "level": "FAIL",
+   "msg": "eye.closed is the same picture as eye.open (used in idle:4)"
+  },
+  {
+   "file": "lia2/parts/arm_far.fwd.json",
+   "check": "R5",
+   "level": "FAIL",
+   "msg": "arm_far.fwd dpx +14 (budget -10..6) (used in walk:1, walk:2)"
+  },
+  {
+   "file": "lia2/parts/hair_back.sway_b.json",
+   "check": "R5",
+   "level": "FAIL",
+   "msg": "hair_back.sway_b dpx -7 (budget -6..6) (used in walk:4, walk:5, walk:6)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "idle:1 hair covers eye: 9 px (rule not_cover), first at (36,20)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "idle:1 hair covers mouth: 2 px (rule not_cover), first at (37,23)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "idle:2 hair covers eye: 9 px (rule not_cover), first at (36,21)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "idle:2 hair covers mouth: 2 px (rule not_cover), first at (37,24)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "idle:3 hair covers eye: 9 px (rule not_cover), first at (36,21)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "idle:3 hair covers mouth: 2 px (rule not_cover), first at (37,24)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "idle:4 hair covers eye: 9 px (rule not_cover), first at (36,20)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "idle:4 hair covers mouth: 2 px (rule not_cover), first at (37,23)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:1 hair covers eye: 9 px (rule not_cover), first at (36,21)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:1 hair covers mouth: 2 px (rule not_cover), first at (37,24)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:2 hair covers eye: 9 px (rule not_cover), first at (36,21)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:2 hair covers mouth: 2 px (rule not_cover), first at (37,24)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:3 hair covers eye: 9 px (rule not_cover), first at (36,20)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:3 hair covers mouth: 2 px (rule not_cover), first at (37,23)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:4 hair covers eye: 9 px (rule not_cover), first at (36,20)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:4 hair covers mouth: 2 px (rule not_cover), first at (37,23)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:5 hair covers eye: 9 px (rule not_cover), first at (36,21)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:5 hair covers mouth: 2 px (rule not_cover), first at (37,24)"
+  },
+  {
+   "file": "lia2/parts/hand_near.relaxed.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:5 hand_near lies on torso +7.5 px from the arm_near.fwd joint (rule hang, max 2): hang it under the joint or swing it clear of torso"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:6 hair covers eye: 9 px (rule not_cover), first at (36,21)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:6 hair covers mouth: 2 px (rule not_cover), first at (37,24)"
+  },
+  {
+   "file": "lia2/parts/hand_near.relaxed.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:6 hand_near lies on torso +7.5 px from the arm_near.fwd joint (rule hang, max 2): hang it under the joint or swing it clear of torso"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:7 hair covers eye: 9 px (rule not_cover), first at (36,20)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:7 hair covers mouth: 2 px (rule not_cover), first at (37,23)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:8 hair covers eye: 9 px (rule not_cover), first at (36,20)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "R6",
+   "level": "FAIL",
+   "msg": "walk:8 hair covers mouth: 2 px (rule not_cover), first at (37,23)"
+  },
+  {
+   "file": "lia2/parts/hair_back.base.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "hair_back.base: 4 edge px are not outline, first at tile (11,2) (used in idle:1, idle:2, idle:3, idle:4, walk:3, walk:7)"
+  },
+  {
+   "file": "lia2/parts/arm_far.down.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "arm_far.down: 1 edge px are not outline, first at tile (9,5) (used in idle:1, idle:2, idle:3, idle:4, walk:4, walk:7)"
+  },
+  {
+   "file": "lia2/parts/torso.base.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "torso.base: 3 edge px are not outline, first at tile (11,0) (used in idle:1, idle:2, idle:3, idle:4, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)"
+  },
+  {
+   "file": "lia2/parts/arm_near.down.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "arm_near.down: 1 edge px are not outline, first at tile (8,5) (used in idle:1, idle:2, idle:3, idle:4, walk:4, walk:7)"
+  },
+  {
+   "file": "lia2/parts/hand_near.relaxed.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "hand_near.relaxed: 2 edge px are not outline, first at tile (1,0) (used in idle:1, idle:2, idle:3, idle:4, walk:4, walk:5, walk:6, walk:7)"
+  },
+  {
+   "file": "lia2/parts/hair_back.sway_a.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "hair_back.sway_a: 4 edge px are not outline, first at tile (11,2) (used in walk:1, walk:2, walk:8)"
+  },
+  {
+   "file": "lia2/parts/arm_far.fwd.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "arm_far.fwd: 3 edge px are not outline, first at tile (4,4) (used in walk:1, walk:2)"
+  },
+  {
+   "file": "lia2/parts/arm_near.back.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "arm_near.back: 5 edge px are not outline, first at tile (8,4) (used in walk:1, walk:2)"
+  },
+  {
+   "file": "lia2/parts/hand_near.back.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "hand_near.back: 2 edge px are not outline, first at tile (1,0) (used in walk:1, walk:2, walk:3, walk:8)"
+  },
+  {
+   "file": "lia2/parts/arm_far.fwd_half.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "arm_far.fwd_half: 2 edge px are not outline, first at tile (8,9) (used in walk:3, walk:8)"
+  },
+  {
+   "file": "lia2/parts/arm_near.back_half.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "arm_near.back_half: 5 edge px are not outline, first at tile (9,4) (used in walk:3, walk:8)"
+  },
+  {
+   "file": "lia2/parts/hair_back.sway_b.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "hair_back.sway_b: 5 edge px are not outline, first at tile (11,2) (used in walk:4, walk:5, walk:6)"
+  },
+  {
+   "file": "lia2/parts/arm_far.back.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "arm_far.back: 1 edge px are not outline, first at tile (8,5) (used in walk:5, walk:6)"
+  },
+  {
+   "file": "lia2/parts/arm_near.fwd.json",
+   "check": "R7",
+   "level": "FAIL",
+   "msg": "arm_near.fwd: 7 edge px are not outline, first at tile (3,4) (used in walk:5, walk:6)"
+  },
+  {
+   "file": "lia2/parts/head.side.json",
+   "check": "B6",
+   "level": "WARN",
+   "msg": "head.side: 1 2x2 outline blocks (thick line), first at tile (3,12) (used in idle:1, idle:2, idle:3, idle:4, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)"
+  },
+  {
+   "file": "lia2/parts/hair.base.json",
+   "check": "B6",
+   "level": "WARN",
+   "msg": "hair.base: 1 2x2 outline blocks (thick line), first at tile (6,13) (used in idle:1, idle:2, idle:3, idle:4, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)"
+  },
+  {
+   "file": "lia2/parts/torso.base.json",
+   "check": "B7",
+   "level": "WARN",
+   "msg": "torso.base: 11 isolated pixels > 8 (used in idle:1, idle:2, idle:3, idle:4, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)"
+  },
+  {
+   "file": "lia2/parts/head.side.json",
+   "check": "B7",
+   "level": "WARN",
+   "msg": "head.side: 10 isolated pixels > 8 (used in idle:1, idle:2, idle:3, idle:4, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)"
+  }
+ ],
+ "frames_dir": "lia2/build/pv_back/frames",
+ "rig": "lia2/build/pv_back/rig.json",
+ "paths": [
+  "lia2/build/pv_back/idle-1x-light.png",
+  "lia2/build/pv_back/walk-1x-light.png",
+  "lia2/build/pv_back/contact-1x-light.png",
+  "lia2/build/pv_back/idle-1x-dark.png",
+  "lia2/build/pv_back/walk-1x-dark.png",
+  "lia2/build/pv_back/contact-1x-dark.png",
+  "lia2/build/pv_back/idle-8x-light.png",
+  "lia2/build/pv_back/walk-8x-light.png",
+  "lia2/build/pv_back/contact-8x-light.png",
+  "lia2/build/pv_back/idle-8x-dark.png",
+  "lia2/build/pv_back/walk-8x-dark.png",
+  "lia2/build/pv_back/contact-8x-dark.png"
+ ],
+ "ms": 213
+}

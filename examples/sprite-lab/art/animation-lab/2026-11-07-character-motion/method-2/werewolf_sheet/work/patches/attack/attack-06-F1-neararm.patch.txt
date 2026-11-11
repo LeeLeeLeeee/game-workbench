@@ -1,0 +1,10 @@
+@px near-hand-lift-F1 frame=1 kind=transform reason="F1 anticipation: near wrist+claw block (x41..47,y60..65) lifted 2 px so the near elbow starts to fold (forearm foreshortened 2 rows)"
+42,58=p 46,58=r 47,58=r 42,59=B 46,59=b 47,59=r 41,60=b 42,60=K 43,60=q 44,60=K 45,60=W 46,60=K
+47,60=o 41,61=b 42,61=K 43,61=W 44,61=K 45,61=W 46,61=K 47,61=B 41,62=p 43,62=t 47,62=B 42,63=b
+43,63=K 44,63=p 45,63=t 47,63=b 41,64=. 42,64=. 43,64=. 44,64=. 45,64=. 46,64=. 47,64=. 41,65=.
+42,65=. 43,65=. 44,65=. 45,65=. 46,65=. 47,65=.
+@end
+@px near-haunch-refill-F1 frame=1 kind=redraw reason="F1: hand-drawn dark brown haunch fur (b, p accent, K) filling the pixels the lifted near hand uncovered (rows 64-65, x41..47)"
+41,64=p 42,64=b 43,64=b 44,64=b 45,64=b 46,64=K 47,64=B 41,65=b 42,65=b 43,65=b 44,65=b 45,65=b
+46,65=b 47,65=b
+@end

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "role": "ranged-caster",
+  "source": "slime_lava",
+  "note": "승인된 용암 슬라임 그림을 변경 없이 복제한 원거리 전투용 파생 캐릭터. 신규 그림 생성 아님.",
+  "files": {
+    "idle.png": "33524afdfa10fabe092b6aee1a23c5c0c745661f38ee6298f99de97c0ecc4ded",
+    "walk.png": "e279b4c2b4b33167cbc4aa3d2003d57929323280f92c7a007bb555fe473e2dfb",
+    "attack.png": "b30d3c66e61b9b288bc56e778faa780d81f89b2d9d3c2ff094a21bd2e4c281dd",
+    "기준그림.png": "96437bd88321f84cfe2899eafbcd67a91b0bea1f1ba939f0b7028e873b1c2cf5"
+  }
+}

@@ -1,0 +1,5 @@
+# zombie attack - step 02: identity heads on the two key poses (windup F2, impact F4)
+@clear atk02-f2-old-head frame=2 rect=33,17,52,31 kind=cleanup reason="windup: AI head (no eye pixel, hair mass swallowing the face) removed before the identity head is placed"
+@copy atk02-f2-identity-head frame=2 src=ref rect=41,18,58,35 to=-7,-1 mode=opaque kind=transform reason="identity restore on the windup key: registered zombie face/hair stamped so its neck lands on the AI neck (x43..46); seams hand-redrawn next"
+@clear atk02-f4-old-head frame=4 rect=48,22,66,33 kind=cleanup reason="impact: AI head removed before the identity head is placed"
+@copy atk02-f4-identity-head frame=4 src=ref rect=41,18,58,35 to=6,5 mode=opaque kind=transform reason="identity restore on the impact key: registered face stamped +6/+5 so the eye lands on the AI's own eye pixel (60,31); head thrust forward; seams hand-redrawn next"

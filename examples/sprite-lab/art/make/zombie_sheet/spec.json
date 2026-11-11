@@ -1,0 +1,489 @@
+{
+  "version": 1,
+  "kind": "character",
+  "char": "zombie_sheet",
+  "createdAt": "2026-11-06T14:45:05.461Z",
+  "skeleton": {
+    "body": "biped",
+    "from": {
+      "template": "human",
+      "preset": null
+    },
+    "bones": [
+      {
+        "name": "root",
+        "parent": null,
+        "head": [
+          0,
+          28.94,
+          0
+        ],
+        "tail": [
+          0,
+          34.18,
+          0
+        ],
+        "connected": false,
+        "side": "center",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "torso",
+        "parent": "root",
+        "head": [
+          0,
+          34.18,
+          0
+        ],
+        "tail": [
+          0,
+          48.87,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "torso",
+        "radius": 4.72,
+        "partOf": null
+      },
+      {
+        "name": "neck",
+        "parent": "torso",
+        "head": [
+          0,
+          48.87,
+          0
+        ],
+        "tail": [
+          1.05,
+          53.07,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "neck",
+        "radius": 2.1,
+        "partOf": "head"
+      },
+      {
+        "name": "head",
+        "parent": "neck",
+        "head": [
+          1.05,
+          53.07,
+          0
+        ],
+        "tail": [
+          1.05,
+          63.56,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "head",
+        "radius": 4.2,
+        "partOf": null
+      },
+      {
+        "name": "shoulder_far",
+        "parent": "torso",
+        "head": [
+          0,
+          48.87,
+          0
+        ],
+        "tail": [
+          0,
+          48.87,
+          -6.3
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "arm_far_up",
+        "parent": "shoulder_far",
+        "head": [
+          0,
+          48.87,
+          -6.3
+        ],
+        "tail": [
+          0,
+          37.33,
+          -6.3
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "arm",
+        "radius": 2.73,
+        "partOf": null
+      },
+      {
+        "name": "arm_far_lo",
+        "parent": "arm_far_up",
+        "head": [
+          0,
+          37.33,
+          -6.3
+        ],
+        "tail": [
+          0,
+          25.79,
+          -6.3
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "arm",
+        "radius": 2.2,
+        "partOf": null
+      },
+      {
+        "name": "hand_far",
+        "parent": "arm_far_lo",
+        "head": [
+          0,
+          25.79,
+          -6.3
+        ],
+        "tail": [
+          1.05,
+          20.54,
+          -6.3
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "other",
+        "radius": 1.89,
+        "partOf": null
+      },
+      {
+        "name": "hip_far",
+        "parent": "root",
+        "head": [
+          0,
+          28.94,
+          0
+        ],
+        "tail": [
+          0,
+          28.94,
+          -4.2
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "leg_far_up",
+        "parent": "hip_far",
+        "head": [
+          0,
+          28.94,
+          -4.2
+        ],
+        "tail": [
+          0,
+          16.35,
+          -4.2
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 3.15,
+        "partOf": null
+      },
+      {
+        "name": "leg_far_lo",
+        "parent": "leg_far_up",
+        "head": [
+          0,
+          16.35,
+          -4.2
+        ],
+        "tail": [
+          0,
+          1.66,
+          -4.2
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 2.31,
+        "partOf": null
+      },
+      {
+        "name": "foot_far",
+        "parent": "leg_far_lo",
+        "head": [
+          0,
+          1.66,
+          -4.2
+        ],
+        "tail": [
+          6.3,
+          -1.49,
+          -4.2
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "foot",
+        "radius": 2.1,
+        "partOf": null
+      },
+      {
+        "name": "shoulder_near",
+        "parent": "torso",
+        "head": [
+          0,
+          48.87,
+          0
+        ],
+        "tail": [
+          0,
+          48.87,
+          6.3
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "arm_near_up",
+        "parent": "shoulder_near",
+        "head": [
+          0,
+          48.87,
+          6.3
+        ],
+        "tail": [
+          0,
+          37.33,
+          6.3
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "arm",
+        "radius": 2.73,
+        "partOf": null
+      },
+      {
+        "name": "arm_near_lo",
+        "parent": "arm_near_up",
+        "head": [
+          0,
+          37.33,
+          6.3
+        ],
+        "tail": [
+          0,
+          25.79,
+          6.3
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "arm",
+        "radius": 2.2,
+        "partOf": null
+      },
+      {
+        "name": "hand_near",
+        "parent": "arm_near_lo",
+        "head": [
+          0,
+          25.79,
+          6.3
+        ],
+        "tail": [
+          1.05,
+          20.54,
+          6.3
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "other",
+        "radius": 1.89,
+        "partOf": null
+      },
+      {
+        "name": "hip_near",
+        "parent": "root",
+        "head": [
+          0,
+          28.94,
+          0
+        ],
+        "tail": [
+          0,
+          28.94,
+          4.2
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "leg_near_up",
+        "parent": "hip_near",
+        "head": [
+          0,
+          28.94,
+          4.2
+        ],
+        "tail": [
+          0,
+          16.35,
+          4.2
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 3.15,
+        "partOf": null
+      },
+      {
+        "name": "leg_near_lo",
+        "parent": "leg_near_up",
+        "head": [
+          0,
+          16.35,
+          4.2
+        ],
+        "tail": [
+          0,
+          1.66,
+          4.2
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 2.31,
+        "partOf": null
+      },
+      {
+        "name": "foot_near",
+        "parent": "leg_near_lo",
+        "head": [
+          0,
+          1.66,
+          4.2
+        ],
+        "tail": [
+          6.3,
+          -1.49,
+          4.2
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "foot",
+        "radius": 2.1,
+        "partOf": null
+      }
+    ],
+    "pose": {
+      "arm_far_up": [
+        0,
+        0,
+        -0.390731,
+        0.920505
+      ],
+      "arm_far_lo": [
+        0,
+        0,
+        0.087156,
+        0.996195
+      ],
+      "leg_far_up": [
+        0,
+        0,
+        -0.165048,
+        0.986286
+      ],
+      "foot_far": [
+        0,
+        0,
+        0.165048,
+        0.986286
+      ],
+      "arm_near_up": [
+        0,
+        0,
+        0.390731,
+        0.920505
+      ],
+      "arm_near_lo": [
+        0,
+        0,
+        0.130526,
+        0.991445
+      ],
+      "leg_near_up": [
+        0,
+        0,
+        0.165048,
+        0.986286
+      ],
+      "foot_near": [
+        0,
+        0,
+        -0.165048,
+        0.986286
+      ]
+    }
+  },
+  "criteria": {
+    "grid": {
+      "cols": 96,
+      "rows": 84
+    },
+    "palette": {
+      "file": null,
+      "colors": [
+        "#1e171e",
+        "#35323e",
+        "#51515e",
+        "#777784",
+        "#a6a9b2",
+        "#d8dce0",
+        "#294539",
+        "#3f6550",
+        "#65936a",
+        "#9fbd85",
+        "#d6dfaa",
+        "#3e2c29",
+        "#61453b",
+        "#876552",
+        "#b39778",
+        "#344c68",
+        "#4e7590",
+        "#7da5b9",
+        "#b55c50",
+        "#f0e3bd"
+      ]
+    },
+    "light": "top-left",
+    "outline": "darkest",
+    "artStyle": "classic-rpg",
+    "description": "A gaunt moss-green zombie for a 16-bit side-view action game. Asymmetric sunken pale eye, dark eye socket, exposed ivory teeth on one side, short dark hair in a single mass. Torn faded blue work shirt with short sleeves, brown trousers, worn dark boots, bare hands. Non-graphic undead design. Skin uses broad olive planes, cloth uses two or three angular folds. No all-over wounds or speckle texture. Supporting studies explain the eye socket, cheek and teeth, three grouped fingers, torn fabric edge and material ramps.",
+    "equipment": [],
+    "mustKeep": [
+      "one pale eye readable inside a dark socket",
+      "ivory teeth in a dark mouth cluster",
+      "short-sleeved torn blue shirt",
+      "separate bare hands with grouped fingers",
+      "brown trousers and dark boots",
+      "no extra equipment"
+    ]
+  }
+}

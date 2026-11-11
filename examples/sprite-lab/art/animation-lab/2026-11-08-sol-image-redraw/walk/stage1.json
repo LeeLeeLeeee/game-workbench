@@ -1,0 +1,158 @@
+{
+  "stage": 1,
+  "status": "awaiting-manager-keypose-review",
+  "motion": "walk",
+  "requestedExecution": {
+    "model": "gpt-6.1-sol",
+    "model_reasoning_effort": "high",
+    "service_tier": "fast"
+  },
+  "confirmedBillingTier": null,
+  "canvas": [
+    96,
+    84
+  ],
+  "colorMode": "RGB",
+  "aseColorDepth": 32,
+  "frameCount": 4,
+  "durationsMs": [
+    200,
+    200,
+    200,
+    200
+  ],
+  "representativeIndexOneBased": 4,
+  "floorLogicalY": 81,
+  "commonSourcePixelsPerLogicalPixel": 7.75,
+  "sourceHashes": {
+    "walk-v1.png": "4986d391510a02e08174ad6e32858c68d56e5851eba95d1b3ea77820c99b3d38",
+    "original.png": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+    "request.json": "cbc13121f5bb46298c0b952b0dc565ff923122f3eb2df67d627f2aba37fca774"
+  },
+  "sourceCropsManifest": "source-crops.json",
+  "artworkMethod": "Exact source raster crops, shared-scale palette-vote reduction; artist-authored pixel and occlusion edits applied to actual Aseprite RGB cels by Lua. Not a wholly hand-drawn original. No new image generation; no previous Terra builder/base rig used.",
+  "sourceOrderCaveat": "Cuts 1/3 repeat forward near-leg contact silhouette; cuts 2/4 repeat near-leg swing silhouette. Source cuts 3/4 are reinterpreted with far/near tone planes and redrawn thigh seams. Final order is source cuts 1,4,3,2: near contact, near support/far swing, far contact, far support/near swing. Raster source order is not chronological.",
+  "outputs": {
+    "keyposes.aseprite": {
+      "sha256": "f78830a0b871964ebf6d855894c0b6779d218590b5f996eb7d4f899821eb5b27"
+    },
+    "keyposes.png": {
+      "sha256": "8c60f8bf8bad0108743ead4e2af3aa7d771e1d03a2ac15d1c602139b2942c3eb"
+    },
+    "representative.aseprite": {
+      "sha256": "a53a00625a85434cc571392bea6c468a52c1af5485b59b37d27672da88628c00"
+    },
+    "representative.png": {
+      "sha256": "6b14baeb5ef8f7df9e53fb3534697031511449fa31f61a8566d0ccc25dbe1c30"
+    },
+    "independent-export.png": {
+      "sha256": "8c60f8bf8bad0108743ead4e2af3aa7d771e1d03a2ac15d1c602139b2942c3eb"
+    },
+    "keypose-comparison.png": {
+      "sha256": "d6f54796abed66191005d0167f4d7fe77c685f13c5f6fef4664476e78f83a974"
+    },
+    "keyposes-4x-dark.png": {
+      "sha256": "923baef385ecb3a2bb8737ec887455d93c94f35ee5495ad445f0213a5b8b7fee"
+    },
+    "keyposes-4x-light.png": {
+      "sha256": "17163da38cad963e9ab4a2ddd0430f6232838f62908e0825110c50c1936525ac"
+    }
+  },
+  "frames": [
+    {
+      "index": 1,
+      "role": "contact-near",
+      "sourceCut": 1,
+      "bbox": [
+        21,
+        19,
+        78,
+        82
+      ],
+      "durationMs": 200,
+      "png": "key-1-after.png",
+      "sha256": "1a9a31c71fbd09ee85015b205ed263bd9fb5ed4bba6d5528af752127348f234c"
+    },
+    {
+      "index": 2,
+      "role": "passing-near-support-far-swing",
+      "sourceCut": 4,
+      "bbox": [
+        22,
+        18,
+        76,
+        82
+      ],
+      "durationMs": 200,
+      "png": "key-2-after.png",
+      "sha256": "ae016f67381f166ebd037448beef3031a75632d85b3259fa0ad8c247a52ee3b7"
+    },
+    {
+      "index": 3,
+      "role": "contact-far",
+      "sourceCut": 3,
+      "bbox": [
+        21,
+        18,
+        80,
+        82
+      ],
+      "durationMs": 200,
+      "png": "key-3-after.png",
+      "sha256": "de7a24015fbdebf893ffc11130e3fe80ad53d8aa48a383ae622419dd7298cd8d"
+    },
+    {
+      "index": 4,
+      "role": "passing-far-support-near-swing",
+      "sourceCut": 2,
+      "bbox": [
+        21,
+        19,
+        76,
+        82
+      ],
+      "durationMs": 200,
+      "png": "key-4-after.png",
+      "sha256": "cebbd80d3ba902e3ba6be656151eca8048362014a4034ca477a950a44d95156e"
+    }
+  ],
+  "artifactChecks": {
+    "independentExportPixelMatch": true,
+    "representativeMatchesKey4": true,
+    "paletteAndBinaryAlpha": true,
+    "transparentPerimeter": true,
+    "exactLosslessCrops": true,
+    "editableImageCelTypes": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "layers": [
+      "art.source-redraw"
+    ],
+    "protectedInputHashesUnchanged": true
+  },
+  "aestheticVerdict": "See visual-review.md; metadata checks are not an aesthetic verdict.",
+  "notPerformed": [
+    "inbetweens",
+    "motion replay",
+    "loop seam evaluation",
+    "approval",
+    "registration"
+  ],
+  "phase2Target": {
+    "frameCount": 8,
+    "durationsMs": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+    ],
+    "created": false
+  }
+}

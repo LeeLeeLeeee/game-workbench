@@ -1,0 +1,10 @@
+{
+  "asset": "lia-ref",
+  "version": 1,
+  "tool": "codex built-in image_gen",
+  "prompt": "Create one polished game-production pixel-art asset, as an artist would draw it deliberately on a 64x64 logical canvas and magnify with crisp nearest-neighbor pixels. A finished, appealing 2D side-view action game sprite, not a geometric placeholder, not vector clipart, not smooth painting. Use readable grouped shadows and highlights (3-4 tones per material), clean contour rhythm, restrained small details, a thin dark outer contour and softer internal material edges drawn with darker tones of the material instead of black lines, consistent upper-left light. Whole subject visible, generous clear margin, no cropping, no background, no scenery, no ground shadow, no labels, text, watermark or UI. Truly transparent background. One asset only.\nSUBJECT: An original young woman traveler (not based on any existing game or franchise character), standing relaxed, side view facing right, compact proportions with the head about one third of the body height. Long dark auburn hair tied in a high ponytail that hangs down behind her head to her shoulder blades, side-swept bangs over the forehead, a small red ribbon at the ponytail. Visible ear, one clear eye with dark lashes, a dark iris and a white highlight, small nose, soft pink lips. A forest-green knee-length tunic dress with a cream collar and short puffed sleeves with cream cuffs, a reddish-brown leather belt with a small brass buckle and a small leather satchel on the hip, dark brown leggings, tan leather boots with a lighter cuff and a dark sole. Bare forearms and simple hands, both arms hanging naturally at the sides, the far arm partly visible behind the body. Two legs clearly separated, about 48 logical pixels tall, readable at native 64px.\n",
+  "references": [],
+  "seconds": 74,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a19bf2-e6ef-70b1-9631-2bdce466f467/exec-e5a34063-dbc5-453d-af4d-e2c6a5740f71.png",
+  "raw": "lia-ref-v1.png"
+}

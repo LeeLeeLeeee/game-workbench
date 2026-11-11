@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "raw": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/attack/authored-sheet.png",
+  "rawSha256": "62dd2be8dd7c81755a722e2b4b01b689261ee7e175f0b0d66dcc9ab0278299f3",
+  "columns": 8,
+  "box": null,
+  "pixelScale": 1,
+  "resize": false,
+  "durations": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+  ],
+  "mappedPixels": 0,
+  "thresholdedPixels": 0,
+  "alphaThreshold": 128
+}

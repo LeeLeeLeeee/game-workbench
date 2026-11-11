@@ -1,9 +1,10 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "jsx": "react-jsx",
     "types": ["node"],
     "strict": true,
     "noFallthroughCasesInSwitch": true,
@@ -19,8 +20,10 @@
     "vitest.godot.config.ts",
     "playwright.config.ts",
     "src/main/**/*",
+    "src/mcp/**/*",
     "src/preload/**/*",
     "src/shared/**/*",
+    "src/renderer/env.d.ts",
     "tests/**/*"
   ]
 }

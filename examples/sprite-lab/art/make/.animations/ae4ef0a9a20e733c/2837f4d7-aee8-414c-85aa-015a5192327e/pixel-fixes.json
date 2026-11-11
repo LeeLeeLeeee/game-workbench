@@ -1,0 +1,665 @@
+{
+ "note": "x,y are import coordinates (before the global shift); every pixel of every frame then moves by (dx,dy)",
+ "globalShift": {
+  "dx": 3,
+  "dy": 7
+ },
+ "anchor": "mean eye line of the 8 frames -> Base eye line (dx 3.0, dy 9.6); dy limited to 7 so the lowest wing tip (frame 4) keeps a 1px margin",
+ "fixes": [
+  {
+   "frame": 1,
+   "x": 60,
+   "y": 31,
+   "before": "LV",
+   "after": "WH",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "WH": 17,
+    "DK": 6,
+    "OUT": 6,
+    "LV": 6,
+    "EYE": 1
+   }
+  },
+  {
+   "frame": 1,
+   "x": 61,
+   "y": 31,
+   "before": "LV",
+   "after": "WH",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 14,
+    "WH": 9,
+    "DK": 8,
+    "LV": 6,
+    "EYE": 3
+   }
+  },
+  {
+   "frame": 1,
+   "x": 65,
+   "y": 31,
+   "before": "LV",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 17,
+    "EYE": 11,
+    "DK": 5,
+    "LV": 5,
+    "FL": 1
+   }
+  },
+  {
+   "frame": 1,
+   "x": 66,
+   "y": 31,
+   "before": "LV",
+   "after": "EYE",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "EYE": 18,
+    "OUT": 12,
+    "LV": 6
+   }
+  },
+  {
+   "frame": 1,
+   "x": 64,
+   "y": 38,
+   "before": "PK",
+   "after": "WH",
+   "why": "fang restored from source blob",
+   "sourceVotes": {
+    "FM": 16,
+    "WH": 9,
+    "DK": 4,
+    "PK": 4,
+    "LV": 3
+   }
+  },
+  {
+   "frame": 1,
+   "x": 64,
+   "y": 39,
+   "before": "LV",
+   "after": "WH",
+   "why": "fang restored from source blob",
+   "sourceVotes": {
+    "WH": 21,
+    "LV": 7,
+    "OUT": 6,
+    "DK": 5,
+    "FM": 3
+   }
+  },
+  {
+   "frame": 2,
+   "x": 67,
+   "y": 32,
+   "before": "PK",
+   "after": "EYE",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 17,
+    "EYE": 15,
+    "DK": 8,
+    "PK": 7,
+    "WH": 1
+   }
+  },
+  {
+   "frame": 2,
+   "x": 67,
+   "y": 34,
+   "before": "PK",
+   "after": "WH",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "WH": 21,
+    "EYE": 12,
+    "OUT": 8,
+    "PK": 4,
+    "FM": 3
+   }
+  },
+  {
+   "frame": 2,
+   "x": 58,
+   "y": 35,
+   "before": "LV",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 21,
+    "EYE": 6,
+    "LV": 4,
+    "WH": 2,
+    "FM": 1
+   }
+  },
+  {
+   "frame": 2,
+   "x": 60,
+   "y": 35,
+   "before": "LV",
+   "after": "EYE",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "EYE": 21,
+    "OUT": 7,
+    "LV": 4,
+    "DK": 2,
+    "FM": 1
+   }
+  },
+  {
+   "frame": 2,
+   "x": 61,
+   "y": 35,
+   "before": "PK",
+   "after": "EYE",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "DK": 10,
+    "EYE": 10,
+    "OUT": 10,
+    "PK": 5,
+    "WH": 3
+   }
+  },
+  {
+   "frame": 2,
+   "x": 67,
+   "y": 35,
+   "before": "PK",
+   "after": "WH",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "DK": 12,
+    "WH": 11,
+    "OUT": 9,
+    "PK": 7,
+    "EYE": 3
+   }
+  },
+  {
+   "frame": 2,
+   "x": 68,
+   "y": 35,
+   "before": "PK",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 18,
+    "DK": 9,
+    "WH": 4,
+    "PK": 3,
+    "EYE": 2
+   }
+  },
+  {
+   "frame": 2,
+   "x": 71,
+   "y": 35,
+   "before": "MM",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 15,
+    "ML": 11,
+    "MM": 7,
+    "DK": 3
+   }
+  },
+  {
+   "frame": 2,
+   "x": 68,
+   "y": 38,
+   "before": "LV",
+   "after": "FM",
+   "why": "mouth blend -> dark mouth colour",
+   "sourceVotes": {
+    "FM": 11,
+    "OUT": 7,
+    "WH": 6,
+    "LV": 5,
+    "DK": 5
+   }
+  },
+  {
+   "frame": 2,
+   "x": 68,
+   "y": 39,
+   "before": "LV",
+   "after": "OUT",
+   "why": "mouth blend -> dark mouth colour",
+   "sourceVotes": {
+    "OUT": 19,
+    "WH": 14,
+    "LV": 7,
+    "DK": 2
+   }
+  },
+  {
+   "frame": 3,
+   "x": 59,
+   "y": 31,
+   "before": "PK",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 14,
+    "PK": 7,
+    "WH": 6,
+    "EYE": 6,
+    "DK": 5
+   }
+  },
+  {
+   "frame": 3,
+   "x": 58,
+   "y": 32,
+   "before": "PK",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 18,
+    "EYE": 12,
+    "PK": 4,
+    "DK": 3,
+    "FL": 3
+   }
+  },
+  {
+   "frame": 3,
+   "x": 59,
+   "y": 35,
+   "before": "PK",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 16,
+    "EYE": 8,
+    "DK": 6,
+    "PK": 4,
+    "WH": 4
+   }
+  },
+  {
+   "frame": 3,
+   "x": 67,
+   "y": 39,
+   "before": "FL",
+   "after": "WH",
+   "why": "fang restored from source blob",
+   "sourceVotes": {
+    "OUT": 30,
+    "WH": 10,
+    "DK": 3,
+    "LV": 3,
+    "PK": 2
+   }
+  },
+  {
+   "frame": 4,
+   "x": 66,
+   "y": 31,
+   "before": "PK",
+   "after": "EYE",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "EYE": 16,
+    "OUT": 7,
+    "WH": 4,
+    "PK": 4,
+    "DK": 4
+   }
+  },
+  {
+   "frame": 4,
+   "x": 65,
+   "y": 33,
+   "before": "LV",
+   "after": "EYE",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "EYE": 14,
+    "DK": 13,
+    "OUT": 8,
+    "LV": 4,
+    "ML": 2
+   }
+  },
+  {
+   "frame": 4,
+   "x": 59,
+   "y": 34,
+   "before": "LV",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 21,
+    "EYE": 10,
+    "WH": 8,
+    "LV": 6,
+    "PK": 3
+   }
+  },
+  {
+   "frame": 4,
+   "x": 60,
+   "y": 34,
+   "before": "LV",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 22,
+    "EYE": 9,
+    "LV": 5,
+    "WH": 4,
+    "PK": 2
+   }
+  },
+  {
+   "frame": 4,
+   "x": 67,
+   "y": 38,
+   "before": "PK",
+   "after": "WH",
+   "why": "fang restored from source blob",
+   "sourceVotes": {
+    "WH": 22,
+    "OUT": 17,
+    "PK": 2,
+    "DK": 1
+   }
+  },
+  {
+   "frame": 5,
+   "x": 66,
+   "y": 31,
+   "before": "LV",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 15,
+    "EYE": 10,
+    "LV": 5,
+    "DK": 3,
+    "WH": 2
+   }
+  },
+  {
+   "frame": 5,
+   "x": 67,
+   "y": 31,
+   "before": "LV",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 18,
+    "WH": 11,
+    "LV": 7,
+    "DK": 4,
+    "FL": 1
+   }
+  },
+  {
+   "frame": 5,
+   "x": 66,
+   "y": 32,
+   "before": "PK",
+   "after": "WH",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "EYE": 11,
+    "WH": 11,
+    "OUT": 8,
+    "FL": 5,
+    "PK": 5
+   }
+  },
+  {
+   "frame": 5,
+   "x": 63,
+   "y": 36,
+   "before": "LV",
+   "after": "FM",
+   "why": "mouth blend -> dark mouth colour",
+   "sourceVotes": {
+    "FM": 13,
+    "WH": 12,
+    "DK": 8,
+    "LV": 6,
+    "FL": 2
+   }
+  },
+  {
+   "frame": 5,
+   "x": 63,
+   "y": 37,
+   "before": "LV",
+   "after": "OUT",
+   "why": "mouth blend -> dark mouth colour",
+   "sourceVotes": {
+    "WH": 18,
+    "OUT": 15,
+    "LV": 9,
+    "DK": 6,
+    "FM": 1
+   }
+  },
+  {
+   "frame": 7,
+   "x": 61,
+   "y": 30,
+   "before": "PK",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 14,
+    "EYE": 10,
+    "DK": 9,
+    "WH": 6,
+    "FM": 3
+   }
+  },
+  {
+   "frame": 7,
+   "x": 60,
+   "y": 32,
+   "before": "LV",
+   "after": "EYE",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "EYE": 19,
+    "OUT": 12,
+    "LV": 5,
+    "WH": 3,
+    "PK": 2
+   }
+  },
+  {
+   "frame": 7,
+   "x": 61,
+   "y": 32,
+   "before": "LV",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 17,
+    "EYE": 13,
+    "WH": 9,
+    "LV": 6,
+    "PK": 3
+   }
+  },
+  {
+   "frame": 7,
+   "x": 60,
+   "y": 33,
+   "before": "LV",
+   "after": "WH",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "WH": 13,
+    "EYE": 9,
+    "OUT": 7,
+    "LV": 3,
+    "PK": 2
+   }
+  },
+  {
+   "frame": 7,
+   "x": 61,
+   "y": 33,
+   "before": "LV",
+   "after": "WH",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "WH": 11,
+    "OUT": 9,
+    "EYE": 8,
+    "DK": 5,
+    "PK": 4
+   }
+  },
+  {
+   "frame": 7,
+   "x": 61,
+   "y": 34,
+   "before": "PK",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 21,
+    "WH": 12,
+    "PK": 3,
+    "DK": 3,
+    "EYE": 3
+   }
+  },
+  {
+   "frame": 7,
+   "x": 67,
+   "y": 37,
+   "before": "LV",
+   "after": "OUT",
+   "why": "mouth blend -> dark mouth colour",
+   "sourceVotes": {
+    "WH": 21,
+    "OUT": 11,
+    "DK": 10,
+    "FL": 4,
+    "LV": 3
+   }
+  },
+  {
+   "frame": 8,
+   "x": 61,
+   "y": 32,
+   "before": "PK",
+   "after": "EYE",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "EYE": 15,
+    "WH": 11,
+    "OUT": 9,
+    "PK": 8,
+    "DK": 3
+   }
+  },
+  {
+   "frame": 8,
+   "x": 69,
+   "y": 32,
+   "before": "PK",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 22,
+    "EYE": 12,
+    "FM": 4,
+    "PK": 2,
+    "ML": 2
+   }
+  },
+  {
+   "frame": 8,
+   "x": 60,
+   "y": 35,
+   "before": "LV",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 15,
+    "EYE": 9,
+    "DK": 6,
+    "LV": 5,
+    "WH": 1
+   }
+  },
+  {
+   "frame": 8,
+   "x": 61,
+   "y": 35,
+   "before": "PK",
+   "after": "OUT",
+   "why": "face blend (pink/lavender) -> face colour",
+   "sourceVotes": {
+    "OUT": 18,
+    "EYE": 12,
+    "PK": 5,
+    "DK": 3,
+    "ML": 2
+   }
+  },
+  {
+   "frame": 8,
+   "x": 65,
+   "y": 39,
+   "before": "FM",
+   "after": "WH",
+   "why": "fang restored from source blob",
+   "sourceVotes": {
+    "WH": 16,
+    "OUT": 14,
+    "DK": 11,
+    "FM": 6,
+    "EYE": 1
+   }
+  },
+  {
+   "frame": 8,
+   "x": 69,
+   "y": 39,
+   "before": "OUT",
+   "after": "WH",
+   "why": "fang restored from source blob",
+   "sourceVotes": {
+    "OUT": 23,
+    "WH": 8,
+    "LV": 4,
+    ".": 3,
+    "FM": 2
+   }
+  },
+  {
+   "frame": 8,
+   "x": 69,
+   "y": 37,
+   "before": "PK",
+   "after": "FM",
+   "why": "mouth blend -> dark mouth colour",
+   "sourceVotes": {
+    "FM": 16,
+    "WH": 12,
+    "OUT": 5,
+    "PK": 4,
+    "FL": 3
+   }
+  }
+ ]
+}

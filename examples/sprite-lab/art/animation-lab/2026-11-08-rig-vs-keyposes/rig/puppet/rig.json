@@ -1,0 +1,1178 @@
+{
+  "version": 1,
+  "char": "werewolf_sheet",
+  "body": "biped",
+  "canvas": [
+    96,
+    84
+  ],
+  "ground_y": 82,
+  "height": 64,
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "pivot": [
+        54,
+        52
+      ],
+      "radius": 0,
+      "part": "torso"
+    },
+    {
+      "name": "torso",
+      "parent": "root",
+      "pivot": [
+        55,
+        48
+      ],
+      "radius": 7,
+      "part": "torso"
+    },
+    {
+      "name": "neck",
+      "parent": "torso",
+      "pivot": [
+        57,
+        35
+      ],
+      "radius": 2,
+      "part": "head"
+    },
+    {
+      "name": "head",
+      "parent": "neck",
+      "pivot": [
+        58,
+        31
+      ],
+      "radius": 5,
+      "part": "head"
+    },
+    {
+      "name": "muzzle",
+      "parent": "head",
+      "pivot": [
+        63,
+        29
+      ],
+      "radius": 2,
+      "part": "head"
+    },
+    {
+      "name": "shoulder_far",
+      "parent": "torso",
+      "pivot": [
+        51,
+        35
+      ],
+      "radius": 0,
+      "part": "torso"
+    },
+    {
+      "name": "arm_far_up",
+      "parent": "shoulder_far",
+      "pivot": [
+        51,
+        35
+      ],
+      "radius": 4,
+      "part": "arm_far_up"
+    },
+    {
+      "name": "arm_far_lo",
+      "parent": "arm_far_up",
+      "pivot": [
+        38,
+        36
+      ],
+      "radius": 3,
+      "part": "arm_far_lo"
+    },
+    {
+      "name": "hand_far",
+      "parent": "arm_far_lo",
+      "pivot": [
+        31,
+        37
+      ],
+      "radius": 3,
+      "part": "hand_far"
+    },
+    {
+      "name": "hip_far",
+      "parent": "root",
+      "pivot": [
+        52,
+        55
+      ],
+      "radius": 0,
+      "part": "torso"
+    },
+    {
+      "name": "leg_far_up",
+      "parent": "hip_far",
+      "pivot": [
+        52,
+        55
+      ],
+      "radius": 4,
+      "part": "leg_far_up"
+    },
+    {
+      "name": "leg_far_lo",
+      "parent": "leg_far_up",
+      "pivot": [
+        50,
+        66
+      ],
+      "radius": 3,
+      "part": "leg_far_lo"
+    },
+    {
+      "name": "hock_far",
+      "parent": "leg_far_lo",
+      "pivot": [
+        40,
+        73
+      ],
+      "radius": 2,
+      "part": "leg_far_lo"
+    },
+    {
+      "name": "foot_far",
+      "parent": "hock_far",
+      "pivot": [
+        41,
+        79
+      ],
+      "radius": 3,
+      "part": "foot_far"
+    },
+    {
+      "name": "shoulder_near",
+      "parent": "torso",
+      "pivot": [
+        61,
+        38
+      ],
+      "radius": 0,
+      "part": "torso"
+    },
+    {
+      "name": "arm_near_up",
+      "parent": "shoulder_near",
+      "pivot": [
+        61,
+        38
+      ],
+      "radius": 4,
+      "part": "arm_near_up"
+    },
+    {
+      "name": "arm_near_lo",
+      "parent": "arm_near_up",
+      "pivot": [
+        67,
+        42
+      ],
+      "radius": 3,
+      "part": "arm_near_lo"
+    },
+    {
+      "name": "hand_near",
+      "parent": "arm_near_lo",
+      "pivot": [
+        79,
+        39
+      ],
+      "radius": 3,
+      "part": "hand_near"
+    },
+    {
+      "name": "hip_near",
+      "parent": "root",
+      "pivot": [
+        55,
+        55
+      ],
+      "radius": 0,
+      "part": "torso"
+    },
+    {
+      "name": "leg_near_up",
+      "parent": "hip_near",
+      "pivot": [
+        55,
+        55
+      ],
+      "radius": 4,
+      "part": "leg_near_up"
+    },
+    {
+      "name": "leg_near_lo",
+      "parent": "leg_near_up",
+      "pivot": [
+        63,
+        64
+      ],
+      "radius": 3,
+      "part": "leg_near_lo"
+    },
+    {
+      "name": "hock_near",
+      "parent": "leg_near_lo",
+      "pivot": [
+        59,
+        75
+      ],
+      "radius": 2,
+      "part": "leg_near_lo"
+    },
+    {
+      "name": "foot_near",
+      "parent": "hock_near",
+      "pivot": [
+        64,
+        79
+      ],
+      "radius": 3,
+      "part": "foot_near"
+    },
+    {
+      "name": "tail_base",
+      "parent": "root",
+      "pivot": [
+        46,
+        54
+      ],
+      "radius": 4,
+      "part": "tail_base"
+    },
+    {
+      "name": "tail_tip",
+      "parent": "tail_base",
+      "pivot": [
+        34,
+        60
+      ],
+      "radius": 3,
+      "part": "tail_tip"
+    }
+  ],
+  "ik": {
+    "arm_far": {
+      "bones": [
+        "arm_far_up",
+        "arm_far_lo"
+      ],
+      "end": [
+        31,
+        37
+      ],
+      "bend": -1
+    },
+    "leg_far": {
+      "bones": [
+        "leg_far_up",
+        "leg_far_lo"
+      ],
+      "end": [
+        40,
+        73
+      ],
+      "bend": 1
+    },
+    "arm_near": {
+      "bones": [
+        "arm_near_up",
+        "arm_near_lo"
+      ],
+      "end": [
+        79,
+        39
+      ],
+      "bend": 1
+    },
+    "leg_near": {
+      "bones": [
+        "leg_near_up",
+        "leg_near_lo"
+      ],
+      "end": [
+        59,
+        75
+      ],
+      "bend": 1
+    }
+  },
+  "slots": [
+    {
+      "name": "hand_far",
+      "bone": "hand_far",
+      "part": "hand_far",
+      "bones": [
+        "hand_far"
+      ]
+    },
+    {
+      "name": "arm_far_lo",
+      "bone": "arm_far_lo",
+      "part": "arm_far_lo",
+      "bones": [
+        "arm_far_lo"
+      ]
+    },
+    {
+      "name": "arm_far_up",
+      "bone": "arm_far_up",
+      "part": "arm_far_up",
+      "bones": [
+        "arm_far_up"
+      ]
+    },
+    {
+      "name": "foot_far",
+      "bone": "foot_far",
+      "part": "foot_far",
+      "bones": [
+        "foot_far"
+      ]
+    },
+    {
+      "name": "leg_far_lo",
+      "bone": "leg_far_lo",
+      "part": "leg_far_lo",
+      "bones": [
+        "leg_far_lo",
+        "hock_far"
+      ]
+    },
+    {
+      "name": "hock_far",
+      "bone": "hock_far",
+      "part": "hock_far",
+      "bones": [
+        "hock_far"
+      ]
+    },
+    {
+      "name": "leg_far_up",
+      "bone": "leg_far_up",
+      "part": "leg_far_up",
+      "bones": [
+        "leg_far_up"
+      ]
+    },
+    {
+      "name": "tail_tip",
+      "bone": "tail_tip",
+      "part": "tail_tip",
+      "bones": [
+        "tail_tip"
+      ]
+    },
+    {
+      "name": "tail_base",
+      "bone": "tail_base",
+      "part": "tail_base",
+      "bones": [
+        "tail_base"
+      ]
+    },
+    {
+      "name": "torso",
+      "bone": "torso",
+      "part": "torso",
+      "bones": [
+        "root",
+        "torso",
+        "shoulder_far",
+        "hip_far",
+        "shoulder_near",
+        "hip_near"
+      ]
+    },
+    {
+      "name": "head",
+      "bone": "head",
+      "part": "head",
+      "bones": [
+        "neck",
+        "head",
+        "muzzle"
+      ]
+    },
+    {
+      "name": "foot_near",
+      "bone": "foot_near",
+      "part": "foot_near",
+      "bones": [
+        "foot_near"
+      ]
+    },
+    {
+      "name": "leg_near_lo",
+      "bone": "leg_near_lo",
+      "part": "leg_near_lo",
+      "bones": [
+        "leg_near_lo",
+        "hock_near"
+      ]
+    },
+    {
+      "name": "hock_near",
+      "bone": "hock_near",
+      "part": "hock_near",
+      "bones": [
+        "hock_near"
+      ]
+    },
+    {
+      "name": "leg_near_up",
+      "bone": "leg_near_up",
+      "part": "leg_near_up",
+      "bones": [
+        "leg_near_up"
+      ]
+    },
+    {
+      "name": "arm_near_up",
+      "bone": "arm_near_up",
+      "part": "arm_near_up",
+      "bones": [
+        "arm_near_up"
+      ]
+    },
+    {
+      "name": "arm_near_lo",
+      "bone": "arm_near_lo",
+      "part": "arm_near_lo",
+      "bones": [
+        "arm_near_lo"
+      ]
+    },
+    {
+      "name": "hand_near",
+      "bone": "hand_near",
+      "part": "hand_near",
+      "bones": [
+        "hand_near"
+      ]
+    }
+  ],
+  "rest": {
+    "pivots": {
+      "root": [
+        48,
+        52
+      ],
+      "torso": [
+        48,
+        46
+      ],
+      "neck": [
+        50,
+        32
+      ],
+      "head": [
+        53,
+        27
+      ],
+      "muzzle": [
+        54,
+        24
+      ],
+      "shoulder_far": [
+        50,
+        32
+      ],
+      "arm_far_up": [
+        50,
+        32
+      ],
+      "arm_far_lo": [
+        48,
+        43
+      ],
+      "hand_far": [
+        48,
+        55
+      ],
+      "hip_far": [
+        48,
+        52
+      ],
+      "leg_far_up": [
+        48,
+        52
+      ],
+      "leg_far_lo": [
+        51,
+        64
+      ],
+      "hock_far": [
+        45,
+        74
+      ],
+      "foot_far": [
+        49,
+        80
+      ],
+      "shoulder_near": [
+        50,
+        32
+      ],
+      "arm_near_up": [
+        50,
+        32
+      ],
+      "arm_near_lo": [
+        48,
+        43
+      ],
+      "hand_near": [
+        48,
+        55
+      ],
+      "hip_near": [
+        48,
+        52
+      ],
+      "leg_near_up": [
+        48,
+        52
+      ],
+      "leg_near_lo": [
+        51,
+        64
+      ],
+      "hock_near": [
+        45,
+        74
+      ],
+      "foot_near": [
+        49,
+        80
+      ],
+      "tail_base": [
+        46,
+        49
+      ],
+      "tail_tip": [
+        33,
+        54
+      ]
+    },
+    "ends": {
+      "arm_far": [
+        48,
+        55
+      ],
+      "leg_far": [
+        45,
+        74
+      ],
+      "arm_near": [
+        48,
+        55
+      ],
+      "leg_near": [
+        45,
+        74
+      ]
+    }
+  },
+  "tips": {
+    "muzzle": [
+      69,
+      29
+    ],
+    "hand_far": [
+      25,
+      41
+    ],
+    "foot_far": [
+      48,
+      80
+    ],
+    "hand_near": [
+      87,
+      36
+    ],
+    "foot_near": [
+      71,
+      80
+    ],
+    "tail_tip": [
+      20,
+      63
+    ]
+  },
+  "edits": [
+    {
+      "part": "leg_far_lo",
+      "cells": [
+        [
+          39,
+          77
+        ],
+        [
+          40,
+          77
+        ],
+        [
+          38,
+          78
+        ],
+        [
+          39,
+          78
+        ],
+        [
+          40,
+          78
+        ],
+        [
+          38,
+          79
+        ],
+        [
+          39,
+          79
+        ],
+        [
+          38,
+          80
+        ],
+        [
+          39,
+          80
+        ]
+      ]
+    },
+    {
+      "part": "head",
+      "cells": [
+        [
+          51,
+          26
+        ],
+        [
+          52,
+          26
+        ],
+        [
+          50,
+          27
+        ],
+        [
+          51,
+          27
+        ],
+        [
+          52,
+          27
+        ],
+        [
+          53,
+          27
+        ],
+        [
+          54,
+          27
+        ],
+        [
+          55,
+          27
+        ],
+        [
+          51,
+          28
+        ],
+        [
+          52,
+          28
+        ],
+        [
+          53,
+          28
+        ],
+        [
+          54,
+          28
+        ],
+        [
+          55,
+          28
+        ],
+        [
+          56,
+          28
+        ],
+        [
+          50,
+          29
+        ],
+        [
+          51,
+          29
+        ],
+        [
+          52,
+          29
+        ],
+        [
+          53,
+          29
+        ],
+        [
+          54,
+          29
+        ],
+        [
+          55,
+          29
+        ],
+        [
+          56,
+          29
+        ]
+      ]
+    },
+    {
+      "part": "torso",
+      "cells": [
+        [
+          47,
+          40
+        ],
+        [
+          48,
+          40
+        ],
+        [
+          49,
+          40
+        ],
+        [
+          46,
+          41
+        ],
+        [
+          47,
+          41
+        ],
+        [
+          48,
+          41
+        ],
+        [
+          49,
+          41
+        ],
+        [
+          46,
+          42
+        ],
+        [
+          47,
+          42
+        ],
+        [
+          61,
+          35
+        ],
+        [
+          62,
+          36
+        ],
+        [
+          62,
+          37
+        ],
+        [
+          63,
+          37
+        ],
+        [
+          61,
+          38
+        ],
+        [
+          62,
+          38
+        ],
+        [
+          63,
+          38
+        ],
+        [
+          64,
+          38
+        ],
+        [
+          65,
+          38
+        ],
+        [
+          60,
+          39
+        ],
+        [
+          61,
+          39
+        ],
+        [
+          62,
+          39
+        ],
+        [
+          63,
+          39
+        ],
+        [
+          64,
+          39
+        ],
+        [
+          65,
+          39
+        ],
+        [
+          60,
+          40
+        ],
+        [
+          61,
+          40
+        ],
+        [
+          62,
+          40
+        ],
+        [
+          63,
+          40
+        ],
+        [
+          64,
+          40
+        ],
+        [
+          65,
+          40
+        ],
+        [
+          59,
+          41
+        ],
+        [
+          60,
+          41
+        ],
+        [
+          61,
+          41
+        ],
+        [
+          62,
+          41
+        ],
+        [
+          63,
+          41
+        ],
+        [
+          64,
+          41
+        ],
+        [
+          65,
+          41
+        ],
+        [
+          60,
+          42
+        ],
+        [
+          61,
+          42
+        ],
+        [
+          62,
+          42
+        ],
+        [
+          63,
+          42
+        ],
+        [
+          64,
+          42
+        ],
+        [
+          61,
+          43
+        ],
+        [
+          62,
+          43
+        ],
+        [
+          63,
+          43
+        ],
+        [
+          61,
+          44
+        ],
+        [
+          62,
+          44
+        ],
+        [
+          63,
+          44
+        ],
+        [
+          62,
+          45
+        ],
+        [
+          58,
+          52
+        ],
+        [
+          59,
+          52
+        ],
+        [
+          60,
+          52
+        ],
+        [
+          58,
+          53
+        ],
+        [
+          59,
+          53
+        ],
+        [
+          60,
+          53
+        ],
+        [
+          61,
+          53
+        ],
+        [
+          54,
+          54
+        ],
+        [
+          55,
+          54
+        ],
+        [
+          56,
+          54
+        ],
+        [
+          59,
+          54
+        ],
+        [
+          60,
+          54
+        ],
+        [
+          61,
+          54
+        ],
+        [
+          62,
+          54
+        ],
+        [
+          60,
+          55
+        ],
+        [
+          61,
+          55
+        ],
+        [
+          62,
+          55
+        ],
+        [
+          62,
+          56
+        ],
+        [
+          63,
+          56
+        ]
+      ]
+    },
+    {
+      "part": "arm_near_up",
+      "cells": [
+        [
+          61,
+          38
+        ],
+        [
+          62,
+          38
+        ],
+        [
+          62,
+          39
+        ],
+        [
+          63,
+          39
+        ],
+        [
+          63,
+          40
+        ],
+        [
+          64,
+          40
+        ],
+        [
+          64,
+          41
+        ],
+        [
+          65,
+          41
+        ],
+        [
+          65,
+          40
+        ],
+        [
+          65,
+          39
+        ],
+        [
+          66,
+          36
+        ],
+        [
+          67,
+          36
+        ],
+        [
+          65,
+          37
+        ],
+        [
+          66,
+          37
+        ],
+        [
+          67,
+          37
+        ],
+        [
+          68,
+          37
+        ],
+        [
+          66,
+          38
+        ],
+        [
+          67,
+          38
+        ],
+        [
+          68,
+          38
+        ],
+        [
+          69,
+          38
+        ],
+        [
+          66,
+          39
+        ],
+        [
+          67,
+          39
+        ],
+        [
+          68,
+          39
+        ],
+        [
+          69,
+          39
+        ],
+        [
+          66,
+          40
+        ],
+        [
+          67,
+          40
+        ],
+        [
+          68,
+          40
+        ],
+        [
+          69,
+          40
+        ],
+        [
+          66,
+          41
+        ],
+        [
+          67,
+          41
+        ],
+        [
+          68,
+          41
+        ],
+        [
+          69,
+          41
+        ]
+      ]
+    }
+  ],
+  "base": "../../shared/base.png",
+  "symbols": {
+    ".": null,
+    "1": "#1e171e",
+    "2": "#35323e",
+    "3": "#51515e",
+    "4": "#777784",
+    "5": "#a6a9b2",
+    "6": "#d8dce0",
+    "7": "#3e2c29",
+    "8": "#61453b",
+    "9": "#876552",
+    "a": "#b39778",
+    "b": "#6a372c",
+    "c": "#a15a34",
+    "d": "#cc8848",
+    "e": "#e5b76d",
+    "f": "#f2dba1",
+    "g": "#d8b554",
+    "h": "#f0e3bd",
+    "i": "#4e3545",
+    "j": "#81515d",
+    "k": "#b07e83"
+  }
+}

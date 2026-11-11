@@ -1,0 +1,1288 @@
+{
+ "tag": "walk",
+ "direction": "forward",
+ "repeat": 0,
+ "formula": "pos = pos[parent] + parent.anchors[anchor] - ref + offset; root uses at",
+ "frames": [
+  {
+   "label": "walk:1",
+   "ms": 100,
+   "note": "near contact: near heel forward, far toe back; ankles >= 12 apart",
+   "parts": [
+    {
+     "part": "hair_back",
+     "variant": "sway_a",
+     "anchor": "head.nape",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      14
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "fwd",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      26,
+      28
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "back",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      44
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "reach",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      20,
+      44
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      24,
+      26
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      26
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      27,
+      14
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      21
+     ]
+    },
+    {
+     "part": "mouth",
+     "variant": "closed",
+     "anchor": "head.mouth",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      24
+     ]
+    },
+    {
+     "part": "hair",
+     "variant": "base",
+     "anchor": "head.crown",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      13
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "back",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      25,
+      28
+     ]
+    },
+    {
+     "part": "hand_near",
+     "variant": "back",
+     "anchor": "arm_near.wrist",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      39
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:2",
+   "ms": 100,
+   "note": "near down: near foot flat, body lowest",
+   "parts": [
+    {
+     "part": "hair_back",
+     "variant": "sway_a",
+     "anchor": "head.nape",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      14
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "fwd",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      26,
+      28
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "trail",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      44
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "plant",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      20,
+      44
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      24,
+      26
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      26
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      27,
+      14
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      21
+     ]
+    },
+    {
+     "part": "mouth",
+     "variant": "closed",
+     "anchor": "head.mouth",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      24
+     ]
+    },
+    {
+     "part": "hair",
+     "variant": "base",
+     "anchor": "head.crown",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      13
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "back",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      25,
+      28
+     ]
+    },
+    {
+     "part": "hand_near",
+     "variant": "back",
+     "anchor": "arm_near.wrist",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      39
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:3",
+   "ms": 100,
+   "note": "near passing: far foot under hip ~3 px up",
+   "parts": [
+    {
+     "part": "hair_back",
+     "variant": "base",
+     "anchor": "head.nape",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      13
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "fwd_half",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      26,
+      27
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "pass",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      43
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "stand",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      20,
+      43
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      24,
+      25
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      25
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      27,
+      13
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      20
+     ]
+    },
+    {
+     "part": "mouth",
+     "variant": "closed",
+     "anchor": "head.mouth",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      23
+     ]
+    },
+    {
+     "part": "hair",
+     "variant": "base",
+     "anchor": "head.crown",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      12
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "back_half",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      25,
+      27
+     ]
+    },
+    {
+     "part": "hand_near",
+     "variant": "back",
+     "anchor": "arm_near.wrist",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      25,
+      38
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:4",
+   "ms": 100,
+   "note": "near up: near pushes on toe, far swings forward",
+   "parts": [
+    {
+     "part": "hair_back",
+     "variant": "sway_b",
+     "anchor": "head.nape",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      13
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "down",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      26,
+      27
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "swing",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      43
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "push",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      20,
+      43
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      24,
+      25
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      25
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      27,
+      13
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      20
+     ]
+    },
+    {
+     "part": "mouth",
+     "variant": "closed",
+     "anchor": "head.mouth",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      23
+     ]
+    },
+    {
+     "part": "hair",
+     "variant": "base",
+     "anchor": "head.crown",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      12
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "down",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      25,
+      27
+     ]
+    },
+    {
+     "part": "hand_near",
+     "variant": "relaxed",
+     "anchor": "arm_near.wrist",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      29,
+      39
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:5",
+   "ms": 100,
+   "note": "far contact: far heel forward, near toe back",
+   "parts": [
+    {
+     "part": "hair_back",
+     "variant": "sway_b",
+     "anchor": "head.nape",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      14
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "back",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      26,
+      28
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "reach",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      44
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "back",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      20,
+      44
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      24,
+      26
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      26
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      27,
+      14
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      21
+     ]
+    },
+    {
+     "part": "mouth",
+     "variant": "closed",
+     "anchor": "head.mouth",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      24
+     ]
+    },
+    {
+     "part": "hair",
+     "variant": "base",
+     "anchor": "head.crown",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      13
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "fwd",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      25,
+      28
+     ]
+    },
+    {
+     "part": "hand_near",
+     "variant": "relaxed",
+     "anchor": "arm_near.wrist",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      33,
+      39
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:6",
+   "ms": 100,
+   "note": "far down: body lowest",
+   "parts": [
+    {
+     "part": "hair_back",
+     "variant": "sway_b",
+     "anchor": "head.nape",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      14
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "back",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      26,
+      28
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "plant",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      44
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "trail",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      20,
+      44
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      24,
+      26
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      26
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      27,
+      14
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      21
+     ]
+    },
+    {
+     "part": "mouth",
+     "variant": "closed",
+     "anchor": "head.mouth",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      24
+     ]
+    },
+    {
+     "part": "hair",
+     "variant": "base",
+     "anchor": "head.crown",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      13
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "fwd",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      25,
+      28
+     ]
+    },
+    {
+     "part": "hand_near",
+     "variant": "relaxed",
+     "anchor": "arm_near.wrist",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      33,
+      39
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:7",
+   "ms": 100,
+   "note": "far passing: near foot under hip ~3 px up",
+   "parts": [
+    {
+     "part": "hair_back",
+     "variant": "base",
+     "anchor": "head.nape",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      13
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "down",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      26,
+      27
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "stand",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      43
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "pass",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      20,
+      43
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      24,
+      25
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      25
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      27,
+      13
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      20
+     ]
+    },
+    {
+     "part": "mouth",
+     "variant": "closed",
+     "anchor": "head.mouth",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      23
+     ]
+    },
+    {
+     "part": "hair",
+     "variant": "base",
+     "anchor": "head.crown",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      12
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "down",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      25,
+      27
+     ]
+    },
+    {
+     "part": "hand_near",
+     "variant": "relaxed",
+     "anchor": "arm_near.wrist",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      29,
+      39
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:8",
+   "ms": 100,
+   "note": "far up: far pushes on toe, near swings forward",
+   "parts": [
+    {
+     "part": "hair_back",
+     "variant": "sway_a",
+     "anchor": "head.nape",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      13
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "fwd_half",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      26,
+      27
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "push",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      19,
+      43
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "swing",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      20,
+      43
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      24,
+      25
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      25
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      27,
+      13
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      20
+     ]
+    },
+    {
+     "part": "mouth",
+     "variant": "closed",
+     "anchor": "head.mouth",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      23
+     ]
+    },
+    {
+     "part": "hair",
+     "variant": "base",
+     "anchor": "head.crown",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      24,
+      12
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "back_half",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      25,
+      27
+     ]
+    },
+    {
+     "part": "hand_near",
+     "variant": "back",
+     "anchor": "arm_near.wrist",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      25,
+      38
+     ]
+    }
+   ]
+  }
+ ]
+}

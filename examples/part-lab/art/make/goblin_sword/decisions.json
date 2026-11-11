@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "char": "goblin_sword",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v1.png",
+      "at": "2026-11-04T10:05:14.133Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-04T10:34:57.138Z"
+    },
+    {
+      "id": "d3",
+      "step": "05-split",
+      "kind": "redo",
+      "reason": "관절을 그림에 맞춰 다시 자릅니다(에이전트가 맞춤).",
+      "choice": null,
+      "at": "2026-11-04T10:44:29.305Z"
+    }
+  ]
+}

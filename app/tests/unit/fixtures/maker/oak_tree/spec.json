@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "kind": "prop",
+  "char": "oak_tree",
+  "createdAt": "2026-11-05T12:00:00.000Z",
+  "prop": {
+    "footprint": [
+      1,
+      1
+    ],
+    "tileSize": 16,
+    "heightAllowance": 2,
+    "shadow": false
+  },
+  "criteria": {
+    "grid": {
+      "cols": 16,
+      "rows": 48
+    },
+    "palette": {
+      "file": null,
+      "colors": [
+        "#101010",
+        "#a03030"
+      ]
+    },
+    "light": "top-left",
+    "outline": "darkest",
+    "artStyle": null,
+    "description": "A small oak tree",
+    "equipment": [],
+    "mustKeep": [
+      "red leaves"
+    ]
+  }
+}

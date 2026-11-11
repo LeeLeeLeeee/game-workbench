@@ -1,0 +1,40 @@
+{
+  "requestedModel": "gpt-6.1-sol",
+  "requestedReasoning": "high",
+  "requestedServiceTier": "fast",
+  "status": "review_ready",
+  "sourceExperiment": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2",
+  "registration": "none",
+  "configuredServiceTierPhase2": "priority",
+  "billedServiceTier": "not_independently_verified",
+  "userApproval": "pending",
+  "motions": {
+    "idle": {
+      "frames": 6,
+      "canvas": [
+        96,
+        84
+      ],
+      "loop": true
+    },
+    "walk": {
+      "frames": 8,
+      "canvas": [
+        96,
+        84
+      ],
+      "loop": true
+    },
+    "attack": {
+      "frames": 8,
+      "canvas": [
+        96,
+        84
+      ],
+      "loop": false
+    }
+  },
+  "managerReview": "manager-review.md",
+  "independentVerification": "manager-verification.json",
+  "preview": "preview.html"
+}

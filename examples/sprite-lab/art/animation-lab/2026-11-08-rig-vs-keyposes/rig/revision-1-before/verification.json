@@ -1,0 +1,89 @@
+{
+  "sourceFilesUnchanged": 37,
+  "baseManifestFilesUnchanged": 4,
+  "baseAsepriteExportMatches": true,
+  "walkAsepriteExportMatchesSheet": true,
+  "dimensions": [
+    96,
+    84
+  ],
+  "frameCount": 8,
+  "distinctFrames": 8,
+  "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+  ],
+  "tag": "walk",
+  "editableLayers": [
+    "rig render - trimmed",
+    "pixel cleanup"
+  ],
+  "palette": [
+    "#1e171e",
+    "#3e2c29",
+    "#4e3545",
+    "#61453b",
+    "#6a372c",
+    "#81515d",
+    "#876552",
+    "#b07e83",
+    "#b39778",
+    "#d8b554",
+    "#f0e3bd"
+  ],
+  "alphaValues": [
+    0,
+    255
+  ],
+  "groundY": [
+    82,
+    82,
+    82,
+    82,
+    82,
+    82,
+    82,
+    82
+  ],
+  "sourceHeadPixelsUnchangedWithIntegerBob": true,
+  "clippedRigPixels": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "nearStanceFootPivotX": [
+    64.0,
+    62.0,
+    58.0,
+    52.0
+  ],
+  "farStanceFootPivotX": [
+    63.0,
+    61.0,
+    57.0,
+    53.0,
+    49.0
+  ],
+  "cleanupChangedPixels": [
+    19,
+    20,
+    18,
+    25,
+    25,
+    26,
+    19,
+    19
+  ],
+  "clipStatus": "review"
+}

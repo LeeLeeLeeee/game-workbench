@@ -1,0 +1,204 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AppConfig, AssetManifest } from '../../src/shared/types'
+
+const APP_DIR = join(__dirname, '..', '..')
+const SOURCE = join(APP_DIR, '..', 'examples/sprite-lab/assets/characters')
+const SHOTS = '/tmp/wb-workbench-mcp-claude/screenshots'
+let root = ''
+let userData = ''
+let app: ElectronApplication | null = null
+let page: Page
+
+async function launch(config: AppConfig): Promise<void> {
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+}
+
+async function resize(width: number, height: number): Promise<void> {
+  await app?.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size.width, size.height), { width, height })
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+}
+
+/** The guide fits: no sideways scrolling in the topic, the dialog inside the window. */
+async function fits(): Promise<void> {
+  const content = page.locator('.guide-content')
+  await expect.poll(() => content.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const box = await page.locator('dialog.guide').boundingBox()
+  const size = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
+  if (!box) throw new Error('no guide')
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(size.width)
+  expect(box.y + box.height).toBeLessThanOrEqual(size.height)
+}
+
+test.describe.configure({ mode: 'serial' })
+
+test.beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), 'wb-guide-'))
+  userData = join(root, "user data's")
+  mkdirSync(userData)
+  mkdirSync(SHOTS, { recursive: true })
+})
+
+test.afterAll(async () => {
+  await app?.close()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+test('screen guide works without a game and preserves real MCP connection commands and status', async () => {
+  await launch({ games: [], godotPath: null, last: { gameId: null, tab: 'assets', item: null } })
+  await resize(1440, 960)
+  await page.getByRole('button', { name: '사용자 가이드', exact: true }).click()
+  const guide = page.getByRole('dialog', { name: '사용자 가이드' })
+  const toc = guide.getByRole('navigation', { name: '가이드 목차' })
+  await expect(toc.getByRole('button')).toHaveCount(7)
+  await expect(guide.locator('.guide-screen image')).toHaveCount(1)
+  await expect(guide.getByRole('button', { name: '작업할 게임 선택' })).toBeVisible()
+  const screen = guide.locator('.guide-screen > svg')
+  const full = await screen.getAttribute('viewBox')
+  await guide.getByRole('button', { name: '작업할 게임 선택' }).click()
+  await expect(screen).not.toHaveAttribute('viewBox', full ?? '')
+  await guide.getByRole('button', { name: '전체 화면', exact: true }).click()
+  await expect(screen).toHaveAttribute('viewBox', full ?? '')
+  await fits()
+  await page.screenshot({ path: join(SHOTS, '1440-guide-start.png') })
+
+  await toc.getByRole('button', { name: /AI와 연결하기/ }).click()
+  await guide.getByRole('button', { name: 'Claude Code 연결 명령 복사' }).click()
+  await expect(guide.getByRole('status').filter({ hasText: '복사했습니다' })).toBeVisible()
+  const copied = await app?.evaluate(({ clipboard }) => clipboard.readText()) ?? ''
+  expect(copied.startsWith('claude mcp add --scope user workbench -- ')).toBe(true)
+  // The copied command must preserve spaces and apostrophes in the actual user-data path.
+  const args = execFileSync('/bin/sh', ['-c', `printf '%s\\n' ${copied.slice(copied.indexOf(' -- ') + 4)}`], { encoding: 'utf8' }).trimEnd().split('\n')
+  expect(args).toEqual(['node', join(APP_DIR, 'out/main/mcp.js'), '--user-data', userData])
+  await guide.getByRole('group', { name: '연결할 AI' }).getByRole('button', { name: 'Codex', exact: true }).click()
+  await guide.getByRole('button', { name: 'Codex 연결 명령 복사' }).click()
+  await expect.poll(() => app?.evaluate(({ clipboard }) => clipboard.readText())).toContain('codex mcp add workbench -- node ')
+  await expect(guide.locator('.guide-status')).toContainText('AI 호출 기록이 아직 없습니다')
+  await expect(guide).not.toContainText(String(JSON.parse(readFileSync(join(userData, 'workbench-mcp.json'), 'utf8')).token))
+  const client = new Client({ name: 'guide-e2e', version: '1.0.0' })
+  try {
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(APP_DIR, 'out/main/mcp.js'), '--user-data', userData], cwd: tmpdir(), stderr: 'pipe' }))
+    const status = await client.callTool({ name: 'workbench_status', arguments: {} })
+    expect(status.isError).not.toBe(true)
+  } finally { await client.close() }
+  await expect(guide.locator('.guide-status')).toContainText('workbench_status · 성공')
+  await guide.getByLabel('예시 요청', { exact: true }).selectOption('2')
+  await guide.getByRole('button', { name: '타격감 개선 시도 복사' }).click()
+  await expect.poll(() => app?.evaluate(({ clipboard }) => clipboard.readText())).toContain('새 Gym 시도')
+  await guide.getByText('AI가 제어할 수 있는 범위 · 도구 16개', { exact: true }).click()
+  await expect(guide.locator('.guide-table tr')).toHaveCount(16)
+  await expect(guide).toContainText('채택·스킬 반영·에셋 등록: 앱에서 사용자가 합니다.')
+  await guide.getByText('연결이 안 될 때 · 빌드와 확인 명령', { exact: true }).click()
+  await expect(guide.getByRole('button', { name: '빌드 복사', exact: true })).toBeVisible()
+  for (const size of [{ width: 1440, height: 960 }, { width: 1100, height: 720 }]) {
+    await resize(size.width, size.height)
+    await guide.locator('.guide-content').evaluate((el) => { el.scrollTop = 0 })
+    await fits()
+    await page.screenshot({ path: join(SHOTS, `${size.width}-guide-ai.png`) })
+  }
+  await page.keyboard.press('Escape')
+  await expect(guide).toHaveCount(0)
+  await app?.close()
+  app = null
+})
+
+test('walkthroughs show loaded actual screens, zoom controls and action/result steps without losing the app', async () => {
+  const game = join(root, 'game')
+  const to = join(game, 'assets/characters/bat_cave')
+  mkdirSync(to, { recursive: true })
+  const manifest = JSON.parse(readFileSync(join(SOURCE, 'bat_cave', 'asset.json'), 'utf8')) as AssetManifest
+  for (const file of ['asset.json', ...Object.keys(manifest.motions).map((motion) => `${motion}.png`)]) copyFileSync(join(SOURCE, 'bat_cave', file), join(to, file))
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
+  await launch({ games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }], godotPath: null, last: { gameId: 'sprite-lab', tab: 'gym', item: null } })
+  await resize(1440, 960)
+  await page.getByRole('button', { name: '사용자 가이드', exact: true }).click()
+  const guide = page.getByRole('dialog', { name: '사용자 가이드' })
+  const toc = guide.getByRole('navigation', { name: '가이드 목차' })
+  const walkthrough = async (count: number, label: string): Promise<void> => {
+    const steps = guide.getByRole('group', { name: '따라 하기 단계' }).getByRole('button')
+    await expect(steps).toHaveCount(count)
+    for (let index = 0; index < count; index++) {
+      await steps.nth(index).click()
+      await expect(steps.nth(index)).toHaveAttribute('aria-pressed', 'true')
+      // Verify screenshot URLs emitted by Vite really resolve, rather than a blank SVG image.
+      const loaded = await guide.locator('.guide-screen image').evaluate((el) => new Promise<boolean>((resolve) => {
+        const image = new Image()
+        image.onload = () => resolve(image.naturalWidth > 0)
+        image.onerror = () => resolve(false)
+        image.src = el.getAttribute('href') ?? ''
+      }))
+      expect(loaded).toBe(true)
+      await expect(guide.locator('.guide-action b')).not.toBeEmpty()
+      await expect(guide.locator('.guide-action > span')).not.toBeEmpty()
+      await guide.locator('.guide-pins button').first().click()
+      await expect(guide.getByRole('button', { name: '전체 화면', exact: true })).toBeEnabled()
+      await fits()
+      if (index === count - 1) {
+        await guide.getByRole('button', { name: '전체 화면', exact: true }).click()
+        await guide.locator('.guide-content').evaluate((el) => { el.scrollTop = 0 })
+        await page.screenshot({ path: join(SHOTS, `1440-guide-${label}.png`) })
+      }
+    }
+    await expect(guide.getByRole('button', { name: '다음 →', exact: true })).toBeDisabled()
+    await guide.getByRole('button', { name: '← 이전', exact: true }).click()
+    await expect(steps.nth(count - 2)).toHaveAttribute('aria-pressed', 'true')
+    await expect(guide.getByRole('button', { name: '전체 화면', exact: true })).toBeDisabled()
+  }
+  for (const [topic, count] of [['그림 만들기', 4], ['동작 확인·추가', 2], ['이펙트와 스킬', 3]] as const) {
+    await toc.getByRole('button', { name: new RegExp(topic) }).click()
+    await walkthrough(count, topic)
+  }
+  await toc.getByRole('button', { name: /Gym에서 개선하기/ }).click()
+  const tasks = guide.getByRole('navigation', { name: 'Gym 가이드 작업' })
+  await expect(tasks.getByRole('button')).toHaveCount(5)
+  for (const [task, count] of [['처음 시험', 3], ['직접 조작·맵', 3], ['피격·연타', 3], ['비교·저장', 5], ['Godot에서 확인', 2]] as const) {
+    await tasks.getByRole('button', { name: new RegExp(task) }).click()
+    await expect(guide.getByRole('group', { name: '따라 하기 단계' }).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true')
+    await walkthrough(count, task)
+    if (task === '직접 조작·맵') await guide.locator('.guide-diagram').screenshot({ path: join(SHOTS, 'guide-gym-controls-diagram.png') })
+  }
+  await tasks.getByRole('button', { name: /피격·연타/ }).click()
+  await expect(guide.getByRole('img', { name: /피해량 8로 280/ })).toBeVisible()
+  await guide.locator('.guide-diagram').first().screenshot({ path: join(SHOTS, 'guide-gym-hit-diagram.png') })
+  await guide.getByText('공격·피격 설정의 뜻과 조절 순서', { exact: true }).click()
+  await expect(guide).toContainText('무적 시간은 장면 시작부터 계산')
+  await fits()
+  await tasks.getByRole('button', { name: /비교·저장/ }).click()
+  await expect(guide.getByLabel('저장과 반영의 차이')).toContainText('조건·입력·이전 시도 보관')
+  await guide.locator('.guide-diagram').screenshot({ path: join(SHOTS, 'guide-gym-adoption-diagram.png') })
+  await guide.getByText('실험을 다시 찾기 · 반영되는 범위', { exact: true }).click()
+  await expect(guide).toContainText('별도의 게임 개발 작업이 필요합니다')
+  for (const size of [{ width: 1100, height: 720 }]) {
+    await resize(size.width, size.height)
+    await fits()
+    await guide.locator('.guide-content').evaluate((el) => { el.scrollTop = 0 })
+    await page.screenshot({ path: join(SHOTS, `${size.width}-guide-gym-save.png`) })
+  }
+  await resize(1100, 800)
+  await toc.getByRole('button', { name: /AI와 연결하기/ }).click()
+  const content = guide.locator('.guide-content')
+  await guide.getByText('AI가 제어할 수 있는 범위 · 도구 16개', { exact: true }).click()
+  await content.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
+  await toc.getByRole('button', { name: /화면 둘러보기/ }).click()
+  expect(await guide.locator('.guide-content').evaluate((el) => el.scrollTop)).toBe(0)
+  await expect(guide.getByRole('heading', { name: '화면 둘러보기', exact: true })).toBeInViewport()
+  await fits()
+  await page.screenshot({ path: join(SHOTS, '1100-guide-start.png') })
+  await toc.getByRole('button', { name: /막혔을 때/ }).click()
+  await guide.getByText('작업 오류 · 기록 위치 · 보존 규칙', { exact: true }).click()
+  await expect(guide).toContainText('오류여도 파일이 이미 바뀌었을 수 있습니다')
+  await guide.getByRole('button', { name: '가이드 닫기' }).click()
+  await expect(page.getByRole('button', { name: '로직 검사', exact: true })).toBeVisible()
+})

@@ -1,0 +1,44 @@
+{
+  "part": "quiver",
+  "variant": "base",
+  "tile_size": [
+    14,
+    23
+  ],
+  "ref": [
+    8,
+    16
+  ],
+  "anchors": {},
+  "open_region": [],
+  "budget": null,
+  "ramps": [
+    "leather",
+    "gold"
+  ],
+  "rows": [
+    ".......111....",
+    "...1111bii1...",
+    "...1bjbbii1...",
+    "111bbjjbbi1...",
+    "1jjjbbjbbi1...",
+    ".1jjbb1jb1....",
+    ".1jjj1.1b1....",
+    "..1jb1.1b1.1..",
+    "..1bcc1ccc11..",
+    "...1ccccccd1..",
+    "...1cdddddd1..",
+    "...1cdccccc1..",
+    "...1caaaaaa1..",
+    "...1baaaaaab1.",
+    "...1baaaaaab1.",
+    "...1baaaaaab1.",
+    "...1baaaaaab1.",
+    "...1baaaaaab1.",
+    "...1baaaaaab1.",
+    "....1bbbbbb1..",
+    "....1bbbbb1...",
+    ".....11111....",
+    ".............."
+  ]
+}

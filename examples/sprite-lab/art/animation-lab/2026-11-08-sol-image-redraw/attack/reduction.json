@@ -1,0 +1,36 @@
+{
+  "method": "alpha-covered median RGB, nearest weighted request palette; explicit Aseprite pixel repairs afterward",
+  "scale_source_pixels_per_logical_pixel": 7.0,
+  "formula": "logical = source_cell / 7 + translation; no independent bbox fitting",
+  "floor_y": 82,
+  "cuts": [
+    {
+      "cut": 1,
+      "translation_logical_pixels": [
+        -5,
+        11
+      ]
+    },
+    {
+      "cut": 2,
+      "translation_logical_pixels": [
+        5,
+        11
+      ]
+    },
+    {
+      "cut": 3,
+      "translation_logical_pixels": [
+        -5,
+        10
+      ]
+    },
+    {
+      "cut": 4,
+      "translation_logical_pixels": [
+        0,
+        10
+      ]
+    }
+  ]
+}

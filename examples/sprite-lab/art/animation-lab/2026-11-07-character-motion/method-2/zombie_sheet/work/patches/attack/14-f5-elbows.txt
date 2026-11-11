@@ -1,0 +1,3 @@
+# zombie attack - step 14: F5 follow-through - forearms slope down as the elbows start to pull in (hands 1px lower than the arm line)
+@copy atk14-f5-upper-hand-down frame=5 src=5 rect=66,34,78,43 to=0,1 mode=all kind=transform reason="elbows start to draw in: the upper fist sags 1px below the forearm line (source rect includes the empty row above so the old top row is vacated)"
+@copy atk14-f5-lower-hand-down frame=5 src=5 rect=60,43,72,50 to=0,1 mode=all kind=transform reason="elbows start to draw in: the lower fist sags 1px as well"

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "char": "draft_cave_rock",
+  "createdAt": "2026-11-09T14:40:28.715Z",
+  "specSha256": "03402b3a8a90180b7bf2045ba801f431a577985fa53481b58d340483071dbe51",
+  "view": "quarter",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-prop",
+      "file": "requests/05-prop.md",
+      "gate": true,
+      "outDir": "05-prop"
+    }
+  ]
+}

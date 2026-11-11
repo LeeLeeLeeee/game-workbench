@@ -1,0 +1,10 @@
+{
+  "tool": "image_gen.imagegen",
+  "generatedAt": "2026-11-05",
+  "style": "dark-fantasy",
+  "image": "dark-fantasy.png",
+  "prompt": "dark-fantasy.prompt.txt",
+  "references": [],
+  "transparentBackground": false,
+  "purpose": "UI style preview only; not a rig-ready sprite or an image attached to character requests."
+}

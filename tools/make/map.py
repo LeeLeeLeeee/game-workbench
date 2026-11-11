@@ -1,0 +1,245 @@
+"""05-map: a picture and a draft tile/prop layout for the user to place in Godot.
+
+  python3 tools/make/map.py <asset_dir> [--prop NAME X Y]... [--no-props] [--terrain X Y TERRAIN]...
+
+The agent reads the concept and supplies prop positions. No semantic image recognition or engine import.
+Without flags the working layout is kept. Prop flags replace its prop list; terrain flags change cells.
+"""
+import argparse
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+from PIL import Image
+
+import status
+from map_geometry import classify, representative, render, valid_layout
+from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
+from tileset_geometry import RULES, entries as tile_entries, tile_size, valid_settings as valid_tileset_settings
+
+STEP = "05-map"
+
+
+def read_layout(path, label="배치 파일"):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ValueError(f"{label}을 읽을 수 없습니다. 앱에서 배치 초안을 다시 요청하세요.") from None
+
+
+def resources(d, s):
+    terrains, sets, props, inputs = {}, [], {}, []
+    def read(name, file):
+        path = d.parent / name / file
+        inputs.append(str(Path("..") / name / file))
+        if not path.is_file():
+            raise ValueError(f"{name}이 없어 이 맵을 이어 만들 수 없습니다. 같은 이름으로 다시 만들어 완성하거나 새 맵을 만드세요.")
+        return path
+    def approved(name, kind):
+        spec = read_layout(read(name, "spec.json"), name)
+        state = read_layout(read(name, "status.json"), name)
+        step = state.get("steps", {}).get(f"05-{kind}") if isinstance(state, dict) and isinstance(state.get("steps"), dict) else None
+        if not isinstance(spec, dict) or spec.get("kind") != kind or not isinstance(step, dict) or step.get("state") != "done":
+            raise ValueError(f"{name}을 다시 완성한 뒤 다시 요청하세요.")
+        return spec
+    for name in s["tilesets"]:
+        spec = approved(name, "tileset")
+        ts = spec.get("tileset")
+        if not valid_tileset_settings(ts) or ts["tileSize"] != s["tileSize"] or ts["view"] != s["view"]:
+            raise ValueError(f"{name}: 맵과 타일 크기·시점이 다릅니다.")
+        meta = read_layout(read(name, "tileset.json"), name)
+        if not isinstance(meta, dict):
+            raise ValueError(f"{name}: 타일 구성을 읽을 수 없습니다.")
+        w, h = tile_size(ts)
+        masks = RULES["layouts"][str(ts["layout"])]
+        entries = meta.get("tiles", [])
+        if (meta.get("version") != 1 or any(meta.get(k) != ts[k] for k in ("layout", "tileSize", "view"))
+                or meta.get("tileWidth") != w or meta.get("tileHeight") != h or meta.get("columns") != 8
+                or type(meta.get("pairs")) is not int or meta["pairs"] < 0 or not isinstance(meta.get("mismatches"), list)
+                or not isinstance(entries, list) or len(entries) != len(masks)
+                or any(not isinstance(e, dict) or any(e.get(k) != expected[k] for k in ("index", "bitmask", "atlas", "source")) for e, expected in zip(entries, tile_entries(ts)))):
+            raise ValueError(f"{name}: 타일 구성을 읽을 수 없습니다.")
+        atlas = Image.open(read(name, "tiles.png")).convert("RGBA")
+        if atlas.size != (w * 8, ((ts["layout"] + 7) // 8) * h):
+            raise ValueError(f"{name}: 타일 그림 크기가 다릅니다.")
+        tiles = {mask: atlas.crop((i % 8 * w, i // 8 * h, (i % 8 + 1) * w, (i // 8 + 1) * h)) for i, mask in enumerate(masks)}
+        lower = Image.open(read(name, "lower.png")).convert("RGBA") if ts["layout"] == 47 else tiles[0]
+        if lower.size != (w, h):
+            raise ValueError(f"{name}: 바탕 타일 크기가 다릅니다.")
+        ids = {}
+        for part, image in (("upper", tiles[masks[-1]]), ("lower", lower)):
+            choice = ts[part]
+            id = f"asset:{choice['name']}" if choice["source"] == "asset" else f"words:{choice['description'].strip()}"
+            label = choice["name"] if choice["source"] == "asset" else choice["description"].strip()
+            if not label:
+                raise ValueError(f"{name}: 재질 설명이 비어 있습니다.")
+            # Use the finished tileset's pure material tile: later material edits cannot silently change its colours.
+            terrains.setdefault(id, {"id": id, "name": label, "color": representative(image)})
+            ids[part] = id
+        if ids["upper"] == ids["lower"]:
+            raise ValueError(f"{name}: 서로 다른 두 재질이 필요합니다.")
+        sets.append({**ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower})
+    for name in s["props"]:
+        spec = approved(name, "prop")
+        prop = spec.get("prop")
+        meta = read_layout(read(name, "prop.json"), name)
+        if (not isinstance(meta, dict) or not valid_prop_settings(prop) or prop["tileSize"] != s["tileSize"] or prop.get("view", "side") != s["view"]
+                or meta.get("tileSize") != prop["tileSize"] or meta.get("footprint") != prop["footprint"]
+                or not valid_prop_fix(prop, {"anchor": meta.get("anchor"), "collision": meta.get("collision")})):
+            raise ValueError(f"{name}: 프롭의 크기·시점·기준점을 다시 확인하세요.")
+        image = Image.open(read(name, f"{name}.png")).convert("RGBA")
+        from prop_geometry import canvas
+        if image.size != tuple(canvas(prop)):
+            raise ValueError(f"{name}: 프롭 그림 크기가 다릅니다.")
+        props[name] = {"image": image, "anchor": meta["anchor"], "footprint": meta["footprint"]}
+    return list(terrains.values()), sets, props, inputs
+
+
+def palette_terrains(spec):
+    return [{"id": f"color:{c.lower()}", "name": f"색 {i + 1}", "color": c.lower()}
+            for i, c in enumerate(dict.fromkeys(spec["criteria"]["palette"]["colors"]))]
+
+
+def arguments(s, placements, no_props, cells, terrains, has_layout):
+    if placements is not None and no_props:
+        raise ValueError("--prop과 --no-props 중 하나만 쓰세요.")
+    if not has_layout and placements is None and not no_props:
+        raise ValueError("첫 배치에는 --prop 이름 X Y 또는 --no-props가 필요합니다.")
+    if placements is not None and len(placements) > 1024:
+        raise ValueError("프롭은 0–1024개까지 놓을 수 있습니다.")
+    def point(x, y, label):
+        w, h = s["size"]
+        try:
+            x = int(x) if isinstance(x, str) else x
+            y = int(y) if isinstance(y, str) else y
+        except ValueError:
+            pass
+        if type(x) is not int or type(y) is not int or not (0 <= x < w and 0 <= y < h):
+            raise ValueError(f"{label} ({x}, {y}): X는 0–{w - 1}, Y는 0–{h - 1}의 정수 칸이어야 합니다.")
+        return x, y
+    parsed = [] if placements is not None else None
+    for p in placements or []:
+        if p["name"] not in s["props"]:
+            raise ValueError(f"프롭 '{p['name']}': 쓸 수 있는 이름은 {', '.join(s['props']) or '없음'}입니다.")
+        x, y = point(p["x"], p["y"], p["name"])
+        parsed.append({"name": p["name"], "x": x, "y": y})
+    resolved = []
+    for x, y, name in cells or []:
+        x, y = point(x, y, f"지형 {name}")
+        terrain = next((t for t in terrains if t["id"] == name), None) or next((t for t in terrains if t["name"] == name), None)
+        if terrain is None:
+            allowed = ', '.join(f"{t['name']} ({t['id']})" for t in terrains)
+            raise ValueError(f"칸 ({x}, {y})의 지형 '{name}': 쓸 수 있는 지형은 {allowed}입니다.")
+        resolved.append((x, y, terrain["id"]))
+    return parsed, resolved
+
+
+def layout_problem(s, layout, terrains):
+    ids = {t["id"] for t in terrains}
+    if valid_layout(s, layout, ids):
+        return None
+    w, h = s["size"]
+    if not isinstance(layout, dict) or not isinstance(layout.get("terrain"), list) or len(layout["terrain"]) != h:
+        return f"배치의 칸 크기는 가로 {w}칸, 세로 {h}칸이어야 합니다."
+    for y, row in enumerate(layout["terrain"]):
+        if not isinstance(row, list) or len(row) != w:
+            return f"{y}번째 줄은 가로 {w}칸이어야 합니다."
+        for x, terrain in enumerate(row):
+            if not isinstance(terrain, str) or terrain not in ids:
+                return f"칸 ({x}, {y})의 지형 '{terrain}': 쓸 수 있는 지형은 {', '.join(sorted(ids))}입니다."
+    try:
+        arguments(s, layout.get("props"), False, None, terrains, True)
+    except (KeyError, TypeError):
+        return "프롭 목록에는 이름과 X·Y 칸 좌표가 필요합니다."
+    except ValueError as e:
+        return str(e)
+    return f"프롭 위치는 X 0–{w - 1}, Y 0–{h - 1}의 정수 칸이어야 합니다."
+
+
+def run(d, placements=None, no_props=False, cells=None):
+    d = Path(d)
+    _, spec, _, _, _ = status.load(d)
+    s = spec["map"]
+    working = d / STEP / "placement.json"
+    resource_error = None
+    try:
+        terrains, sets, props, inputs = resources(d, s)
+    except (ValueError, OSError) as e:
+        resource_error = str(e) if isinstance(e, ValueError) else "고른 에셋의 그림을 읽을 수 없습니다. 다시 완성한 뒤 다시 요청하세요."
+        terrains, sets, props, inputs = [], [], {}, []
+    terrains = terrains or palette_terrains(spec)
+    try:
+        placements, changes = arguments(s, placements, no_props, cells, terrains, working.exists() or (d / "map.json").exists())
+    except ValueError as e:
+        print(e)
+        return 1
+    prep = status.prepare(d)
+    if prep["stop"]:
+        print(prep["stop"])
+        return 1
+    if prep["next"] != STEP:
+        print("배치 초안 차례가 아닙니다.")
+        return 1
+    status.start(d, STEP)
+    try:
+        if resource_error:
+            raise ValueError(resource_error)
+        image = Image.open(d / "02-pixel/pixel.png").convert("RGBA")
+        if image.size != tuple(s["size"]) or image.getextrema()[3] != (255, 255):
+            raise ValueError("색상표는 타일 한 칸당 픽셀 하나이며 빈 칸 없이 채워야 합니다.")
+        if working.exists():
+            layout = read_layout(working)
+        else:
+            layout = {"terrain": classify(image, terrains), "props": []}
+        problem = layout_problem(s, layout, terrains)
+        if problem:
+            raise ValueError(problem)
+        old = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
+        if placements is not None or no_props:
+            layout["props"] = placements or []
+        changed_cells = set()
+        original = [row[:] for row in layout["terrain"]]
+        for x, y, terrain in changes:
+            layout["terrain"][y][x] = terrain
+            changed_cells.add((x, y))
+        count = sum(original[y][x] != layout["terrain"][y][x] for x, y in changed_cells)
+        new = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
+        summary = f"프롭 추가 {sum((new - old).values())}개 · 제거 {sum((old - new).values())}개 · 유지 {sum((new & old).values())}개 · 바꾼 칸 {count}개"
+        preview, geometry, missing, junctions = render(s, layout["terrain"], terrains, sets, layout["props"], props)
+        output = {"version": 1, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"], **layout,
+                  "terrains": terrains, "missingTilesets": missing, "junctions": junctions, "preview": geometry}
+        working.parent.mkdir(exist_ok=True)
+        status.write_json_atomic(working, output)
+        status.write_json_atomic(d / "map.json", output)
+        preview.save(d / "map-preview.png")
+        checks = [{"id": id, "ok": True, "detail": detail} for id, detail in (
+            ("fits", f"{s['size'][0]}×{s['size'][1]}칸 · 한 칸 {s['tileSize']}px"),
+            ("terrain", f"재질 {len(terrains)}종 · 모든 지형 칸 확인"), ("props", f"프롭 {len(layout['props'])}개 · 위치 확인"),
+            ("resources", "고른 완성 에셋의 크기·시점·그림 확인"), ("preview", f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록" if sets else "타일셋 없이 색 블록으로 그립니다."))]
+        status.finish(d, STEP, "needs_review", outputs=[{"file": "map.json", "label": "Godot용 배치 초안"}, {"file": "map-preview.png", "label": "배치 미리보기"}],
+                      checks=checks, message=summary + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
+        print(summary)
+        return 0
+    except (ValueError, OSError, KeyError, TypeError) as e:
+        message = str(e) if isinstance(e, ValueError) and not isinstance(e, json.JSONDecodeError) else "배치에 필요한 자료를 읽을 수 없습니다. 고른 에셋을 다시 완성한 뒤 다시 요청하세요."
+        status.finish(d, STEP, "failed", checks=[{"id": "layout", "ok": False, "detail": message}], message=message)
+        return 1
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("asset_dir", type=Path)
+    ap.add_argument("--prop", nargs=3, action="append", metavar=("NAME", "X", "Y"))
+    ap.add_argument("--no-props", action="store_true")
+    ap.add_argument("--terrain", nargs=3, action="append", metavar=("X", "Y", "TERRAIN"))
+    a = ap.parse_args()
+    if a.no_props and a.prop:
+        ap.error("--prop과 --no-props 중 하나만 쓰세요.")
+    placements = [{"name": name, "x": x, "y": y} for name, x, y in a.prop] if a.prop else None
+    cells = [(x, y, terrain) for x, y, terrain in a.terrain] if a.terrain else None
+    return run(a.asset_dir, placements, a.no_props, cells)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

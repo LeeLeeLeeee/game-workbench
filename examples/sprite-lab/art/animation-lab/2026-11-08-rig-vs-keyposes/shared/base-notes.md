@@ -1,0 +1,9 @@
+# Shared experimental Base
+
+This is an experiment working reference, not approval or registration of a source. Both source PNGs are identical (SHA-256 `2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10`); source size 96×84, inclusive opaque bounds (19,19)–(90,82), ground row 82. Base inclusive opaque bounds (19, 19)–(80, 82), ground row 82.
+
+The original head, gold eye, muzzle, fangs and ears are unchanged in source coordinates within x=48–71, y=19–32; two source neck pixels (61,33), (62,33) were restored. The torso/cream chest, loincloth, hocks, feet and tail are the source rig's setup pixels, with the arms reposed using its two-bone IK. Far target (45,50), near target (69,51); far and near bends -1/+1. The source left/right arm segments and claws were rotated as discrete pixels without scaling the canvas or smoothing.
+
+Aseprite Lua edited the posed render: removed stray elbow pixels, shortened the near shoulder's overlap and repainted its outline, restored the two neck pixels. 18 pixels differ from the pre-cleanup rig pose. The far arm is partly occluded by the body; the near hand retains the source's stylized claw shapes. These changes are not automatic proof of visual quality. `base.aseprite` has editable posed-render and pixel-cleanup layers; `base.png` is its actual Aseprite export; `base-4x.png` uses nearest neighbor. The other 8× files are viewing backgrounds.
+
+Executor: Codex (system identifies GPT-6; this session exposes no reliable model variant, inference-effort, or Fast-tier attestation, so Terra 6.1 max Fast cannot be confirmed). Art was edited by Aseprite Lua, not by claimed manual UI or image generation. The specified `/Applications/Aseprite.app` was absent; `/opt/homebrew/bin/aseprite` resolved to the local Aseprite 1.3.18.6-dev build, and the real `aseprite_io.py check` roundtrip succeeded.

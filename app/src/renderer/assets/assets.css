@@ -1,5 +1,82 @@
 /* Asset tab, values from Main.dc.html. */
 
+.registered-asset {
+  padding: 12px 16px 16px;
+  gap: 10px;
+}
+
+.registered-asset .h-page {
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+
+.registered-asset .detail-title {
+  min-width: 0;
+  gap: 4px;
+}
+
+.registered-asset .detail-head {
+  gap: 8px;
+}
+
+.registered-asset .btn {
+  height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.registered-asset .btn-icon {
+  width: 28px;
+  padding: 0;
+}
+
+.registered-asset .btn-segment {
+  height: 26px;
+  padding: 0 7px;
+}
+
+.registered-asset .keycap {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.registered-asset .badge {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+.registered-asset .panel {
+  padding: 10px;
+  gap: 8px;
+}
+
+.registered-asset .panel-head {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
+}
+
+.registered-asset .panel.checks {
+  gap: 2px;
+}
+
+.registered-asset .panel.checks .panel-head {
+  padding-bottom: 4px;
+}
+
+.registered-asset .memo {
+  gap: 6px;
+}
+
+.registered-asset .memo textarea {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
 .list-row-name {
   flex: 1 1 auto;
 }
@@ -9,8 +86,8 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   border-radius: 4px;
   background: var(--midnight);
 }
@@ -20,19 +97,33 @@
   align-items: flex-end;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
 }
 
 .detail-title {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+}
+
+.asset-file-actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.aseprite-open {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 280px;
 }
 
 .pair {
   display: flex;
   flex-wrap: wrap;
-  gap: 24px;
+  gap: 12px;
 }
 
 .pair > * {
@@ -40,10 +131,19 @@
   min-width: 0;
 }
 
+/* Light.dc.html: the judgment card keeps its height beside the taller light + palette column. */
+.pair.top {
+  align-items: flex-start;
+}
+
 .side-stack {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
+}
+
+.registered-asset .side-stack {
+  gap: 12px;
 }
 
 /* ── Player ───────────────────────────────────────── */
@@ -51,11 +151,12 @@
 .player {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+  container-type: inline-size;
 }
 
 .stage {
-  min-height: 320px;
+  min-height: 240px;
   border-radius: var(--radius-stage);
   background: var(--checker);
   overflow: hidden;
@@ -64,8 +165,10 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   grid-template-rows: auto 1fr auto;
-  gap: 12px;
-  padding: 16px;
+  gap: 8px;
+  padding: 12px;
+  /* A light drag never selects the title or meta text. */
+  user-select: none;
 }
 
 .stage-head {
@@ -74,17 +177,21 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 
 .stage-title {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
 }
 
 .stage-motion {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -94,9 +201,267 @@
 }
 
 .stage-sprite {
+  position: relative;
   grid-column: 2;
   grid-row: 2 / 4;
   align-self: center;
+}
+
+.stage.has-reference {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto 1fr;
+}
+
+.stage-comparison-labels {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  text-align: center;
+  align-items: center;
+}
+
+.stage-reference-heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.reference-modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+}
+
+.reference-modes .btn {
+  min-height: 24px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
+.stage.has-reference .stage-sprite {
+  grid-column: 1;
+  grid-row: 3;
+  justify-self: center;
+}
+
+.stage-reference {
+  grid-column: 2;
+  grid-row: 3;
+  place-self: center;
+}
+
+.stage.has-reference .stage-actual {
+  display: none;
+}
+
+.frame-intent {
+  padding: 8px 10px;
+  border-radius: var(--radius-card);
+  background: var(--charcoal);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.frame-intent-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.frame-intent-current strong {
+  font-weight: 500;
+}
+
+.frame-intent-next {
+  color: var(--fog);
+}
+
+/* ── Light preview (Light.dc.html) ────────────────── */
+
+.light-handle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Dark keylines keep the ring and dot visible over bright sprite pixels too. */
+.light-ring {
+  position: absolute;
+  inset: 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--white);
+  box-shadow:
+    0 0 0 1px var(--obsidian),
+    inset 0 0 0 1px var(--obsidian);
+}
+
+.light-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--fog);
+  box-shadow: 0 0 0 1px var(--obsidian);
+}
+
+.light-handle[aria-pressed='true'] .light-dot {
+  border: 2px solid var(--white);
+}
+
+.light-tag {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--obsidian);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.light-radius {
+  position: absolute;
+  border-radius: var(--radius-pill);
+  border: 1px dashed var(--ash);
+  pointer-events: none;
+}
+
+.light-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.light-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.light-views {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 4px;
+}
+
+.light-chips,
+.light-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 3개까지 wraps together with 빛 추가; the drag hint then takes its own line so the captions do not read as one. */
+.light-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.light-chips .own-line {
+  flex-basis: 100%;
+}
+
+.light-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--iron);
+  background: transparent;
+  color: var(--fog);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.light-chip[aria-pressed='true'] {
+  border-color: var(--pearl);
+  background: var(--graphite);
+  color: var(--white);
+}
+
+.light-chip-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--slate);
+}
+
+.light-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--graphite);
+}
+
+.light-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.light-name {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.light-pos {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fog);
+}
+
+.light-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.light-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Light.dc.html: iron outline while 좌우 뒤집기 is off. */
+.light-flip:not([aria-pressed='true']) {
+  border-color: var(--iron);
+}
+
+.light-label {
+  width: 40px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .stage-actual {
@@ -107,8 +472,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 6px 8px;
   border-radius: var(--radius-card);
   background: var(--obsidian);
   white-space: nowrap;
@@ -118,13 +483,13 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .controls-sep {
   width: 1px;
-  height: 24px;
-  margin: 0 8px;
+  height: 20px;
+  margin: 0 4px;
   background: var(--graphite);
 }
 
@@ -136,14 +501,14 @@
 }
 
 .fps-input {
-  width: 72px;
-  height: 44px;
-  padding: 0 12px;
+  width: 56px;
+  height: 28px;
+  padding: 0 6px;
   border-radius: var(--radius-card);
   border: 1px solid var(--iron);
   background: var(--charcoal);
   color: var(--white);
-  font-size: 14px;
+  font-size: 12px;
 }
 
 .scales {
@@ -158,18 +523,18 @@
 }
 
 .frame-btn {
-  flex: 1 1 0;
-  min-width: 44px;
+  flex: 0 0 auto;
+  min-width: 48px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 6px 0;
+  gap: 4px;
+  padding: 4px 6px;
   border-radius: var(--radius-card);
   border: 1px solid var(--graphite);
   background: var(--midnight);
   color: var(--fog);
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -177,6 +542,28 @@
   border-color: var(--white);
   color: var(--white);
   font-weight: 500;
+}
+
+.frames.has-intents {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow: visible;
+}
+
+.frames.has-intents .frame-btn {
+  min-width: 0;
+}
+
+@container (min-width: 680px) {
+  .frames.has-intents {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+.frame-intent-label {
+  width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 
 .frame-mark {
@@ -195,15 +582,15 @@
 .key-hints {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
-  font-size: 12px;
+  gap: 6px 12px;
+  font-size: 11px;
   color: var(--fog);
 }
 
 .key-hints > span {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 /* ── Motion table ─────────────────────────────────── */
@@ -211,19 +598,19 @@
 .motion-card {
   background: var(--charcoal);
   border-radius: var(--radius-card);
-  padding: 8px 0;
+  padding: 4px 0;
 }
 
 .motion-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .motion-table th {
   text-align: left;
-  padding: 10px 8px;
-  font-size: 12px;
+  padding: 6px 8px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -231,19 +618,20 @@
 }
 
 .motion-table td {
-  padding: 11px 8px;
+  padding: 6px 8px;
   color: var(--fog);
 }
 
 .motion-table th:first-child,
 .motion-table td:first-child {
-  padding-left: 20px;
-  padding-right: 20px;
+  padding-left: 12px;
+  padding-right: 12px;
+  overflow-wrap: anywhere;
 }
 
 .motion-table th:last-child,
 .motion-table td:last-child {
-  padding-right: 20px;
+  padding-right: 12px;
 }
 
 .motion-table tbody tr {
@@ -258,6 +646,10 @@
   color: var(--white);
 }
 
+.motion-table tr[aria-selected='true'] td.no-normal {
+  color: var(--fog);
+}
+
 .motion-table tr[aria-selected='true'] td:first-child {
   font-weight: 500;
 }
@@ -267,10 +659,10 @@
 .panel {
   background: var(--charcoal);
   border-radius: var(--radius-card);
-  padding: 20px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
 .panel.checks {
@@ -294,11 +686,11 @@
 
 .check-row {
   display: grid;
-  grid-template-columns: 88px 64px minmax(0, 1fr);
+  grid-template-columns: 72px 52px minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 0 12px;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 6px;
 }
 
 .check-detail.with-action {
@@ -326,13 +718,18 @@ button.check-row[aria-pressed='true'] {
 }
 
 .check-label {
-  font-size: 14px;
+  font-size: 13px;
   color: var(--white);
 }
 
 .check-detail {
-  font-size: 14px;
+  font-size: 12px;
   color: var(--fog);
+  word-break: keep-all;
+}
+
+.check-detail .nowrap {
+  white-space: nowrap;
 }
 
 button.check-row[aria-pressed='true'] .check-detail {
@@ -340,16 +737,36 @@ button.check-row[aria-pressed='true'] .check-detail {
 }
 
 .swatches,
-.off-colors,
 .judge-buttons {
   display: flex;
   flex-wrap: wrap;
+  gap: 6px;
+}
+
+.baseline-palette {
+  border-top: 1px solid var(--graphite);
+  padding-top: 8px;
+}
+
+.baseline-palette > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--fog);
+}
+
+.baseline-palette-body {
+  display: grid;
   gap: 8px;
+  margin-top: 8px;
+}
+
+.baseline-palette-body > .btn {
+  justify-self: start;
 }
 
 .swatch {
-  width: 44px;
-  height: 44px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--radius-card);
   border: 1px solid var(--iron);
   cursor: pointer;
@@ -359,40 +776,12 @@ button.check-row[aria-pressed='true'] .check-detail {
   border: 2px solid var(--white);
 }
 
-.off-color {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 16px 6px 6px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--iron);
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
+.swatch-off {
+  border: 1px dashed var(--fog);
 }
 
-.off-color[aria-pressed='true'] {
-  border-color: var(--pearl);
-  background: var(--graphite);
-}
-
-.off-dot {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-pill);
-}
-
-.off-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  line-height: 1.2;
-}
-
-.off-hex {
-  font-size: 13px;
-  color: var(--white);
+.swatch-off[aria-pressed='true'] {
+  border-style: dashed;
 }
 
 .memo {
@@ -413,3 +802,45 @@ button.check-row[aria-pressed='true'] .check-detail {
 .memo textarea {
   width: 100%;
 }
+
+.static-preview {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.static-preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.static-preview-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(240px, 40vh, 420px);
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: repeating-conic-gradient(#151719 0% 25%, #1c1e20 0% 50%) 0 0 / 16px 16px;
+}
+
+.static-preview-stage svg {
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.static-guide {
+  fill: none;
+  stroke: #c4d6dd;
+  stroke-opacity: 0.5;
+  stroke-width: 0.7px;
+  vector-effect: non-scaling-stroke;
+}
+
+.static-error { stroke: #ff5454; stroke-opacity: 1; }
+.static-anchor { fill: #a8e4cb; stroke: #a8e4cb; stroke-opacity: 1; }
+.static-collision { fill: #efb94b55; stroke: #efb94b; stroke-width: 0.5px; }
+.static-tile-label { fill: white; stroke: #151719; stroke-width: 0.5px; paint-order: stroke; font-size: 4px; }
+.static-props { display: flex; flex-wrap: wrap; gap: 4px 28px; padding-left: 20px; color: var(--fog); font-size: 12px; }

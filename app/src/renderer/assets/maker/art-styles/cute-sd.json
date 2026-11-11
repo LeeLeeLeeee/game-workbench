@@ -1,0 +1,10 @@
+{
+  "tool": "image_gen.imagegen",
+  "generatedAt": "2026-11-05",
+  "style": "cute-sd",
+  "image": "cute-sd.png",
+  "prompt": "cute-sd.prompt.txt",
+  "references": [],
+  "transparentBackground": false,
+  "purpose": "UI style preview only; not a rig-ready sprite or an image attached to character requests."
+}

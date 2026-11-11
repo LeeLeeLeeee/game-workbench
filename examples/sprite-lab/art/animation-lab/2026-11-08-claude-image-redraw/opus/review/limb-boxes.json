@@ -1,0 +1,15 @@
+{
+ "note": "Canvas boxes [x0, y0, x1, y1) used for the limb comparison sheets, chosen from the claw positions of each exported frame.",
+ "idle":   [[["near hand", 64, 44, 79, 58], ["far hand on hip", 30, 38, 46, 54], ["rear thigh/calf/foot", 30, 56, 50, 82]],
+            [["near hand", 63, 44, 78, 58], ["far hand on hip", 30, 38, 46, 54], ["rear thigh/calf/foot", 30, 56, 50, 82]],
+            [["near hand", 63, 43, 78, 57], ["far hand on hip", 30, 38, 46, 54], ["rear thigh/calf/foot", 30, 56, 50, 82]],
+            [["near hand", 64, 44, 79, 58], ["far hand on hip", 30, 38, 46, 54], ["rear thigh/calf/foot", 30, 56, 50, 82]]],
+ "walk":   [[["near hand", 64, 44, 79, 58], ["far hand", 30, 38, 46, 54], ["rear leg (back)", 24, 56, 44, 82]],
+            [["near hand", 61, 40, 76, 54], ["far hand", 33, 40, 48, 54], ["lifted far leg", 48, 54, 66, 76]],
+            [["near hand", 62, 38, 77, 52], ["far hand", 30, 36, 46, 52], ["rear leg (back)", 20, 56, 40, 82]],
+            [["near hand", 63, 39, 78, 53], ["far hand", 30, 38, 46, 54], ["lifted leg", 50, 54, 68, 76]]],
+ "attack": [[["near hand", 58, 46, 73, 60], ["far hand (pulled back)", 26, 38, 42, 54], ["rear thigh/calf/foot", 22, 56, 42, 82]],
+            [["near hand", 70, 30, 86, 47], ["far hand", 20, 38, 36, 52], ["rear thigh/calf/foot", 20, 54, 42, 82]],
+            [["near hand", 64, 48, 80, 62], ["far hand", 20, 36, 36, 52], ["rear thigh/calf/foot", 20, 56, 40, 82]],
+            [["near hand", 58, 44, 73, 58], ["far hand", 26, 40, 42, 55], ["rear thigh/calf/foot", 22, 56, 42, 82]]]
+}

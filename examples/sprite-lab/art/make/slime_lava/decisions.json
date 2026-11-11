@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "char": "slime_lava",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.main.png",
+      "at": "2026-11-08T10:19:12.190Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-08T10:23:14.535Z"
+    },
+    {
+      "id": "d3",
+      "step": "05-joints",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-08T10:23:35.586Z"
+    },
+    {
+      "id": "d4",
+      "step": "06-parts",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-08T10:23:50.973Z"
+    }
+  ]
+}

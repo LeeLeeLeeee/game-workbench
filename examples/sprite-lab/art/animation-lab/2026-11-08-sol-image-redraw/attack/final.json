@@ -1,0 +1,332 @@
+{
+  "stage": 2,
+  "status": "final_draft_for_review",
+  "motion": "attack",
+  "dimensions": {
+    "width": 96,
+    "height": 84,
+    "frames": 8
+  },
+  "color_mode": "RGB / 32-bit RGBA",
+  "loop": false,
+  "durations_ms": [
+    160,
+    120,
+    60,
+    60,
+    80,
+    140,
+    160,
+    220
+  ],
+  "total_duration_ms": 1000,
+  "frames": [
+    {
+      "frame": 1,
+      "role": "coil",
+      "kind": "key",
+      "duration_ms": 160,
+      "original_keypose_frame": 1,
+      "source_keypose_frame": 1,
+      "source_cut": 1,
+      "key_pixels_unchanged": true,
+      "altered_pixels_relative_to_source_key": 0,
+      "altered_bbox_xyxy_exclusive": null,
+      "regions": [],
+      "aseprite_local_cleanup_bbox_xyxy_exclusive": null,
+      "aseprite_pixel_patch_operations": 0,
+      "detailed_edits": "phase2-frames.json"
+    },
+    {
+      "frame": 2,
+      "role": "loaded windup",
+      "kind": "inbetween",
+      "duration_ms": 120,
+      "original_keypose_frame": null,
+      "source_keypose_frame": 1,
+      "source_cut": 1,
+      "key_pixels_unchanged": null,
+      "altered_pixels_relative_to_source_key": 1144,
+      "altered_bbox_xyxy_exclusive": [
+        9,
+        20,
+        76,
+        73
+      ],
+      "regions": [
+        "shoulder/chest/neck and pelvis weight shift",
+        "continuous near upper arm/elbow/forearm/wrist",
+        "far arm and tail response",
+        "thigh/hock transitions between source stances",
+        "head clusters translated coherently"
+      ],
+      "aseprite_local_cleanup_bbox_xyxy_exclusive": null,
+      "aseprite_pixel_patch_operations": 0,
+      "detailed_edits": "phase2-frames.json"
+    },
+    {
+      "frame": 3,
+      "role": "launch / elbow opening",
+      "kind": "inbetween",
+      "duration_ms": 60,
+      "original_keypose_frame": null,
+      "source_keypose_frame": 2,
+      "source_cut": 2,
+      "key_pixels_unchanged": null,
+      "altered_pixels_relative_to_source_key": 1232,
+      "altered_bbox_xyxy_exclusive": [
+        10,
+        18,
+        90,
+        83
+      ],
+      "regions": [
+        "shoulder/chest/neck and pelvis weight shift",
+        "continuous near upper arm/elbow/forearm/wrist",
+        "far arm and tail response",
+        "thigh/hock transitions between source stances",
+        "head clusters translated coherently"
+      ],
+      "aseprite_local_cleanup_bbox_xyxy_exclusive": [
+        75,
+        39,
+        85,
+        53
+      ],
+      "aseprite_pixel_patch_operations": 163,
+      "detailed_edits": "phase2-frames.json"
+    },
+    {
+      "frame": 4,
+      "role": "extended impact",
+      "kind": "key",
+      "duration_ms": 60,
+      "original_keypose_frame": 2,
+      "source_keypose_frame": 2,
+      "source_cut": 2,
+      "key_pixels_unchanged": true,
+      "altered_pixels_relative_to_source_key": 0,
+      "altered_bbox_xyxy_exclusive": null,
+      "regions": [],
+      "aseprite_local_cleanup_bbox_xyxy_exclusive": null,
+      "aseprite_pixel_patch_operations": 0,
+      "detailed_edits": "phase2-frames.json"
+    },
+    {
+      "frame": 5,
+      "role": "downward strike transition",
+      "kind": "inbetween",
+      "duration_ms": 80,
+      "original_keypose_frame": null,
+      "source_keypose_frame": 2,
+      "source_cut": 2,
+      "key_pixels_unchanged": null,
+      "altered_pixels_relative_to_source_key": 832,
+      "altered_bbox_xyxy_exclusive": [
+        10,
+        32,
+        90,
+        74
+      ],
+      "regions": [
+        "shoulder/chest/neck and pelvis weight shift",
+        "continuous near upper arm/elbow/forearm/wrist",
+        "far arm and tail response",
+        "thigh/hock transitions between source stances",
+        "head clusters translated coherently"
+      ],
+      "aseprite_local_cleanup_bbox_xyxy_exclusive": [
+        80,
+        43,
+        90,
+        55
+      ],
+      "aseprite_pixel_patch_operations": 136,
+      "detailed_edits": "phase2-frames.json"
+    },
+    {
+      "frame": 6,
+      "role": "descending followthrough",
+      "kind": "key",
+      "duration_ms": 140,
+      "original_keypose_frame": 3,
+      "source_keypose_frame": 3,
+      "source_cut": 3,
+      "key_pixels_unchanged": true,
+      "altered_pixels_relative_to_source_key": 0,
+      "altered_bbox_xyxy_exclusive": null,
+      "regions": [],
+      "aseprite_local_cleanup_bbox_xyxy_exclusive": null,
+      "aseprite_pixel_patch_operations": 0,
+      "detailed_edits": "phase2-frames.json"
+    },
+    {
+      "frame": 7,
+      "role": "recoil / guard approach",
+      "kind": "inbetween",
+      "duration_ms": 160,
+      "original_keypose_frame": null,
+      "source_keypose_frame": 3,
+      "source_cut": 3,
+      "key_pixels_unchanged": null,
+      "altered_pixels_relative_to_source_key": 1051,
+      "altered_bbox_xyxy_exclusive": [
+        9,
+        19,
+        82,
+        83
+      ],
+      "regions": [
+        "shoulder/chest/neck and pelvis weight shift",
+        "continuous near upper arm/elbow/forearm/wrist",
+        "far arm and tail response",
+        "thigh/hock transitions between source stances",
+        "head clusters translated coherently"
+      ],
+      "aseprite_local_cleanup_bbox_xyxy_exclusive": [
+        68,
+        52,
+        77,
+        58
+      ],
+      "aseprite_pixel_patch_operations": 79,
+      "detailed_edits": "phase2-frames.json"
+    },
+    {
+      "frame": 8,
+      "role": "lowguard settle",
+      "kind": "key",
+      "duration_ms": 220,
+      "original_keypose_frame": 4,
+      "source_keypose_frame": 4,
+      "source_cut": 4,
+      "key_pixels_unchanged": true,
+      "altered_pixels_relative_to_source_key": 0,
+      "altered_bbox_xyxy_exclusive": null,
+      "regions": [],
+      "aseprite_local_cleanup_bbox_xyxy_exclusive": null,
+      "aseprite_pixel_patch_operations": 0,
+      "detailed_edits": "phase2-frames.json"
+    }
+  ],
+  "original_keypose_frame_mapping": {
+    "1": 1,
+    "4": 2,
+    "6": 3,
+    "8": 4
+  },
+  "source": {
+    "actual_art_input": "keypose-1.png through keypose-4.png, exact matches to preserved phase-1 Aseprite export",
+    "keyposes_aseprite_sha256": "812425d28f7c5327f32d6f565e04a5d51a4a48b9bbb8f859f5bbda25f5a359ca",
+    "keyposes_png_sha256": "ba0a3722d0c083b185c3ca3ee3b4b9c63d33e00b22cbeb7758959101b044f365",
+    "pose_reference_sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/references/attack-v1.png",
+    "pose_reference_sha256": "85c278d9e66db937c19a27d792109ccfb0ee5df4ea84464c7ff501ad2c992cb5",
+    "crop_manifest": "source-crops.json",
+    "appearance_reference": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/shared/original.png",
+    "appearance_sha256": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+    "method": "Source-raster 7:1 reduction and palette cleanup from phase 1; dense raster landmark inbetweens, nearest palette samples, coherent head translation, then explicit Aseprite Lua pixel cleanup. Not wholly hand-drawn. No new image generation.",
+    "base_png_used": false
+  },
+  "original_keys_altered": false,
+  "preserved_stage1_hashes_verified": true,
+  "editable_art_layers": 1,
+  "editable_compressed_image_cels": 8,
+  "verification": {
+    "aseprite_binary_header_and_cels": true,
+    "actual_independent_export": "final-export.png",
+    "palette_only": true,
+    "binary_alpha": true,
+    "transparent_perimeter": true,
+    "exact_key_pixel_comparison": true,
+    "clip_review": {
+      "passed": true,
+      "actual_sheet_matches_independent_export": true,
+      "draft_and_sheet_hashes_match_result": true,
+      "result_file": "result.json",
+      "status": {
+        "version": 1,
+        "state": "review",
+        "message": "앱에서 재생 검토 후 등록하세요.",
+        "updatedAt": "2026-11-08T05:58:54.123744+00:00"
+      }
+    },
+    "local_gif_frames_scale_and_timings": true
+  },
+  "review_artifact": {
+    "file": "review-2x.gif",
+    "scale": 2,
+    "loop": true,
+    "durations_ms": [
+      160,
+      120,
+      60,
+      60,
+      80,
+      140,
+      160,
+      720
+    ],
+    "extra_end_pause_ms": 500,
+    "production_loop_unchanged": true
+  },
+  "visual_review": {
+    "evidence": [
+      "final-1x-light.png",
+      "final-1x-dark.png",
+      "final-4x-light.png",
+      "final-4x-dark.png",
+      "final-sequence-4x-light.png",
+      "final-sequence-4x-dark.png",
+      "final-details-4x.png",
+      "final-adjacent-overlays.png",
+      "phase2-before-after.png"
+    ],
+    "playback": "Native Aseprite play/stop with intermittent captures; continuous and separate slow playback not fully verified. Static all-frame order and adjacent overlays inspected.",
+    "remaining": [
+      "source-key muzzle/head-angle variation",
+      "small source stance-width/paw drift; not fully foot-locked",
+      "compact descending/recovery claw clefts at 1x",
+      "occluded palm/shoulder/thigh surfaces not independently verified",
+      "visible review-GIF reset; single shot ends at guard"
+    ]
+  },
+  "build_files": [
+    "phase2_build.py",
+    "cleanup.lua",
+    "phase2-frames.json",
+    "phase2-cleanup.json",
+    "phase2-before/"
+  ],
+  "requested_runtime": {
+    "model": "gpt-6.1-sol",
+    "model_reasoning_effort": "high",
+    "service_tier": "fast"
+  },
+  "confirmed_billing_tier": null,
+  "files": {
+    "draft.aseprite": {
+      "sha256": "f7e73bd34196a537987785beb82961760ea9bea882dcf95c5bf8bfb6a06ad535"
+    },
+    "final-export.png": {
+      "sha256": "224c3720a1103768ad6b8c43374aeeecb58449f2ef1bcc2dbbb3d517a632366d"
+    },
+    "final-4x-dark.png": {
+      "sha256": "201df1269607b03829cff7721c1ea26ca45e65b79967ba9431064e4417bd0323"
+    },
+    "final-4x-light.png": {
+      "sha256": "40f982dac5159a9c0ca675f863e6e32277e57f388d0181a2507e906f4aa2005f"
+    },
+    "review-2x.gif": {
+      "sha256": "e209113694c5bb4242485616e0612841d8ee2b8e328f0db1e4d6746d01b7557a"
+    },
+    "review.md": {
+      "sha256": "90b666b69f7388494218483ea85a65b9d459ebb7f6211dc5f17a763ed8a117ee"
+    },
+    "sheet.png": {
+      "sha256": "352d4c1e9d2c3e894e9c9692144c4bee3ea503e78f9c487ce929b3f7f798ead4"
+    },
+    "result.json": {
+      "sha256": "b68046c094d2aaaefd17e2789560b472b9fd99bdedb067a379555f67a125ebf7"
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+ "launch": {
+  "command": "python3",
+  "args": [
+   "-m",
+   "partrig.mcp"
+  ],
+  "env": {
+   "PYTHONPATH": "/Users/iyeonghyeon/agent-lab/game-workbench/tools/partrig",
+   "PARTRIG_ROOT": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/part-lab",
+   "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "cwd": "(a folder outside the repo)"
+ },
+ "initialize": {
+  "sent": "2025-06-18",
+  "got": "2025-06-18",
+  "serverInfo": {
+   "name": "partrig",
+   "version": "0.1.0"
+  }
+ },
+ "tools_list": {
+  "count": 27,
+  "all_have_inputSchema": true,
+  "names": [
+   "rig_read",
+   "variant_rows",
+   "pick",
+   "render",
+   "rig_check",
+   "color_check",
+   "cand_status",
+   "export",
+   "variant_new",
+   "variant_patch",
+   "variant_remove",
+   "variant_rename",
+   "anchor_set",
+   "meta_set",
+   "part_move",
+   "part_place",
+   "variant_swap",
+   "part_order",
+   "frame_add",
+   "frame_remove",
+   "frame_duration",
+   "ramp_set",
+   "palette_remap",
+   "palette_reorder",
+   "accept",
+   "cand_reset",
+   "rig_new"
+  ]
+ },
+ "broken_json": {
+  "code": -32700,
+  "message": "parse error: Expecting value: line 1 column 38 (char 37)"
+ },
+ "unknown_method": {
+  "code": -32601,
+  "message": "method not found: no/such_method"
+ },
+ "unknown_tool": {
+  "code": -32602,
+  "message": "unknown tool: no_such_tool"
+ },
+ "ping": {},
+ "stdout_lines": 6,
+ "stdout_non_jsonrpc": [],
+ "stderr_bytes": 0,
+ "pycache_before": [],
+ "pycache_after": []
+}

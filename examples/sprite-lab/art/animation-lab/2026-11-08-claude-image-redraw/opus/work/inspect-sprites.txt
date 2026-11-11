@@ -1,0 +1,21 @@
+file=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/draft.aseprite size=96x84 mode=RGB frames=4 layers=1 tags=1 palette=49
+  frame 0 duration=0.200s cel=96x84@(0,0)
+  frame 1 duration=0.200s cel=96x84@(0,0)
+  frame 2 duration=0.200s cel=96x84@(0,0)
+  frame 3 duration=0.200s cel=96x84@(0,0)
+  layer body visible=true
+  tag idle frames 0-3
+file=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/draft.aseprite size=96x84 mode=RGB frames=4 layers=1 tags=1 palette=49
+  frame 0 duration=0.200s cel=96x84@(0,0)
+  frame 1 duration=0.200s cel=96x84@(0,0)
+  frame 2 duration=0.200s cel=96x84@(0,0)
+  frame 3 duration=0.200s cel=96x84@(0,0)
+  layer body visible=true
+  tag walk-reference frames 0-3
+file=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/draft.aseprite size=96x84 mode=RGB frames=4 layers=1 tags=1 palette=49
+  frame 0 duration=0.200s cel=96x84@(0,0)
+  frame 1 duration=0.200s cel=96x84@(0,0)
+  frame 2 duration=0.200s cel=96x84@(0,0)
+  frame 3 duration=0.200s cel=96x84@(0,0)
+  layer body visible=true
+  tag attack-reference frames 0-3

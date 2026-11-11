@@ -1,0 +1,23 @@
+{
+  "asset": "werewolf_sheet",
+  "version": "rig-vs-keyposes-v1",
+  "tool": "Codex built-in image_gen",
+  "prompt": "Use case: identity-preserve.\nAsset type: six key-pose PNG reference sheet for an existing 96x84 pixel-art werewolf's walking animation. This is an edit/animation of the EXACT reference character, NOT a new character design.\nInput images: Image1 original enlarged production sprite, identity authority for face/fur/clothing; Image2 locked natural ready Base enlarged4x, authority for anatomy, low bent arms and the consistent character scale; Image3 exact source face crop enlarged12x, identity authority for its angular snout, gold eye, open fanged mouth and ear silhouette.\nPrimary request: depict six DISTINCT consecutive key poses of a continuous alert stalking WALK IN PLACE facing right in the same3/4 side view. Keep the SAME original angular brown werewolf, same original muzzle profile, gold eye in dark socket, two ivory fangs and open dark mouth, broad cream chest patch, dark-plum ragged waistcloth only, digitigrade raised hocks, clawed paws, long bushy tail. Preserve original pixel-cluster structure and original head, do not replace with a friendly dog head.\nComposition: exactly3 columns by2 rows, six identical invisible cells, reading left to right then next row. One complete werewolf in each cell, equal native scale, equal canvas dimensions, equal ground line and common body anchor. Transparent background, generous clear cell separation, no grid/borders/shadows/text/numbers, all paws, claws, ears and tail fully inside their own cell. Do not individually center or enlarge each pose by its bounding box.\nPoses: cell1 near/front leg forward heel/paw contact, far leg back on toes, chest steady; cell2 near leg taking weight and body compressed slightly, far leg beginning to lift; cell3 near leg supporting under torso, far knee passing forward in swing with raised paw; cell4 far/back leg now extended forward in contact and near leg behind on toes; cell5 far leg taking weight/compression and near leg beginning swing; cell6 far leg supporting under torso while near knee and raised paw pass forward. It must be an alternating walk, not six copies, a run, both feet airborne or increasingly crouching. Keep arm/elbow structure, near hand and far hand low and relaxed in claw-ready positions, modest opposing arm swing, no arms-spread T-pose or reaching zombie walk. Head remains the same angular shape and size, chest bob at most1–2native pixels, tail counter-motion slight.\nStyle/medium: original coarse16-bit action-RPG pixel sprite with deliberate single logical pixel clusters, few broad stepped fur locks, consistent dark outline, top-left light, flat pixel colors, no blur/antialiasing/dithering or high-resolution painted texture. Preserve same character proportions, tail mass, snout length and shoulder/chest width through all six poses. This must look like frames of the original sprite, not six new illustrations.\nColor palette: source colors only approximately #1e171e #61453b #3e2c29 #876552 #4e3545 #81515d #b39778 #b07e83 #f0e3bd #6a372c #d8b554. Cream fangs/chest and gold eye remain visible, no extra costume or weapons.\nConstraints: CHANGE ONLY limbs/body weight placement needed for this walk. Keep exact identity, coarse pixel style, original outfit, camera, anatomy scale, transparent background and cell alignment. No turnaround/front/back views, no contact shadows, no detached effect trails. The production pose is not the walk; use the ready Base for low arms.",
+  "references": [
+    "shared/original-4x.png",
+    "shared/base-4x.png",
+    "shared/face-reference-12x.png"
+  ],
+  "seconds": 37.062,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a1902e-85e0-72e3-90af-521fbb4b28f3/exec-8e5782ac-bb3b-4f73-9acd-3260eedb888f.png",
+  "raw": "keyposes/keyposes-v1.png",
+  "requestedRoute": "sheet",
+  "actualRoute": "sheet",
+  "fallbackReason": null,
+  "referenceGrid": {
+    "columns": 3,
+    "rows": 2,
+    "count": 6
+  },
+  "purpose": "Motion reference only; Base retains identity"
+}

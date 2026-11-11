@@ -1,0 +1,36 @@
+{
+  "sourceMotion": "기준그림",
+  "sourceFrame": 0,
+  "frameCount": 8,
+  "direction": "right (오른쪽을 봄)",
+  "route": "sheet",
+  "motion": "attack",
+  "durationMs": 90,
+  "loop": false,
+  "brief": "몸을 말아 뒤로 기울임 → 깊은 웅크림 → 앞으로 가속 → 오른쪽으로 몸통 박기 → 납작하게 눌린 충격 → 반동 → 회복 → 준비 자세. 홉·대기와 구별되는 수평 돌진 중심의 한 번 재생 동작이며 회복까지 읽혀야 한다. 불꽃·팔·파편·이펙트 없음.",
+  "version": 1,
+  "id": "ac3ad302-053e-4cf7-b41e-37f0d0e6eb00",
+  "asset": "slime_lava",
+  "parent": null,
+  "createdAt": "2026-11-08T10:25:38.470Z",
+  "frameWidth": 72,
+  "frameHeight": 64,
+  "source": {
+    "file": "assets/characters/slime_lava/기준그림.png",
+    "sha256": "96437bd88321f84cfe2899eafbcd67a91b0bea1f1ba939f0b7028e873b1c2cf5",
+    "layout": "[72,64,1]",
+    "palette": [
+      "#1e171e",
+      "#f5701c",
+      "#5a1b1f",
+      "#d43f1a",
+      "#51515e",
+      "#98281c",
+      "#35323e",
+      "#ffd04d",
+      "#777784",
+      "#fff0a8"
+    ],
+    "paletteSha256": "5c8910360d6aa0f22514b938eda78d0c4b2dd2e0652338807b9e6cbed06658b0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "startedAt": "2026-11-08T20:01:11.584255+09:00",
+  "budgetMinutes": 20,
+  "scope": "new bat monster + idle/walk(flight)/attack, 8 frames each",
+  "worker": "claude-sonnet-5-5",
+  "effort": "max",
+  "finishedAt": "2026-11-08T20:24:58.348982+09:00",
+  "elapsedSeconds": 1426.8,
+  "elapsedMinutes": 23.78,
+  "targetMet": false,
+  "overrunReasons": [
+    "Base creation, part ownership fixes and reference generation took approximately 11 minutes.",
+    "Parallel pixel conversion and face detail repairs took approximately 9 minutes on the slowest motion.",
+    "Manager playback review found a 6-pixel motion-switch height difference; a single global flight offset fix, re-export and publication added final time."
+  ]
+}

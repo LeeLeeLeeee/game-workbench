@@ -1,0 +1,44 @@
+{
+  "part": "eye",
+  "variant": "open",
+  "tile_size": [
+    3,
+    3
+  ],
+  "ref": [
+    0,
+    0
+  ],
+  "anchors": {},
+  "open_region": [
+    [
+      0,
+      0,
+      3,
+      3
+    ]
+  ],
+  "budget": {
+    "dw": [
+      -1,
+      0
+    ],
+    "dh": [
+      -2,
+      0
+    ],
+    "dpx": [
+      -5,
+      0
+    ]
+  },
+  "ramps": [
+    "hair",
+    "eye"
+  ],
+  "rows": [
+    "aaa",
+    ".ab",
+    ".a."
+  ]
+}

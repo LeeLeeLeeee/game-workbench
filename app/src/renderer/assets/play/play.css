@@ -1,0 +1,61 @@
+/* Effect / skill asset editors: settings | large preview | usage, files and references. Shares the Gym controls (fx-*). */
+.pa-page { overflow: auto; padding: 12px 16px 16px; gap: 10px; }
+.pa-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-bottom: 10px; border-bottom: 1px solid var(--charcoal); }
+.pa-head > .btn-text:first-child { padding: 0 6px; }
+.pa-title { display: grid; gap: 3px; min-width: 0; }
+.pa-title .h-section { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
+.pa-status { color: var(--fog); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pa-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.pa-grid { display: grid; grid-template-columns: 264px minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+.pa-settings, .pa-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pa-center { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pa-params { display: flex; flex-direction: column; gap: 6px; }
+.pa-params .fx-prm, .pa-side .fx-prm { grid-template-columns: 84px minmax(40px, 1fr) auto; }
+.pa-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pa-row .input { min-width: 0; }
+.pa-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pa-phases { display: flex; flex-direction: column; gap: 6px; }
+.pa-phases .xp-field { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; }
+.pa-ref-body select.input, .pa-phases select.input { font-size: 12px; padding: 0 24px 0 8px; background-position: right 6px center; }
+.pa-seed { display: inline-flex; align-items: center; gap: 6px; color: var(--pearl); font-size: 12px; }
+.pa-quad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-items: end; }
+.pa-trio .fx-num, .pa-quad .fx-num { width: 100%; }
+.xp-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.xp-field .input { width: 100%; }
+.pa-inline { flex-direction: row; align-items: center; gap: 8px; }
+.pa-inline .input { width: auto; min-width: 140px; }
+.pa-color { display: grid; grid-template-columns: 84px 32px auto; align-items: center; gap: 8px; }
+.pa-color input[type='color'], .pa-swatch input[type='color'] { width: 32px; height: 26px; padding: 0; border: 1px solid var(--iron); border-radius: 6px; background: none; }
+.pa-palette { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pa-swatch { position: relative; display: inline-flex; }
+.pa-x { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; padding: 0; border: 1px solid var(--iron); border-radius: 50%; background: var(--obsidian); color: var(--fog); font-size: 10px; line-height: 1; cursor: pointer; }
+.pa-durations { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.pa-durations .fx-lbl { width: 100%; }
+.pa-durations .fx-num { width: 58px; }
+.pa-box { margin: 0; padding: 8px; border: 1px solid var(--charcoal); border-radius: 8px; }
+.pa-problems { margin: 0; padding: 8px 8px 8px 22px; border: 1px solid var(--white); border-radius: 8px; color: var(--white); font-size: 12px; line-height: 1.5; }
+.pa-stage { display: flex; justify-content: center; padding: 8px 0; border: 1px solid var(--graphite); border-radius: 10px; background: #05070a; overflow: hidden; }
+.pa-stage canvas { display: block; image-rendering: pixelated; }
+.pa-transport { border: 1px solid var(--graphite); border-radius: 10px; background: var(--charcoal); }
+.pa-time { flex: 1 1 160px; min-width: 120px; accent-color: var(--white); }
+.pa-preview-notes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.pa-ref { min-width: 200px; }
+.pa-links { list-style: none; margin: 0; padding: 0; }
+.pa-links .btn-text { padding: 0 4px; }
+.pa-refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pa-ref { border: 1px solid var(--graphite); border-radius: 8px; }
+.pa-ref.open { border-color: var(--iron); }
+.pa-ref-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 6px 8px; border: 0; background: none; color: var(--white); text-align: left; cursor: pointer; }
+.pa-ref-head b { font-size: 13px; font-weight: 500; }
+.pa-ref-body { display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
+.pa-flip { align-self: end; height: 28px; }
+.pa-new { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
+.pa-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.pa-template { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px; border: 1px solid var(--graphite); border-radius: 8px; background: #0a0a0a; color: var(--white); text-align: left; cursor: pointer; }
+.pa-template[aria-checked='true'] { border-color: var(--white); }
+.pa-template b { font-weight: 500; font-size: 13px; }
+.pa-template-thumb { display: flex; align-items: center; justify-content: center; width: 100%; height: 64px; border-radius: 4px; background: #0b0f15; }
+.pa-name { max-width: 320px; }
+.al-thumb-dark { background: #0b0f15; }
+@media (max-width: 1279px) { .pa-grid { grid-template-columns: 232px minmax(0, 1fr) 268px; gap: 10px; } .pa-page { padding: 10px 12px; } }
+@media (max-width: 1023px) { .pa-grid { grid-template-columns: 220px minmax(0, 1fr); } .pa-side { grid-column: 1 / -1; } }

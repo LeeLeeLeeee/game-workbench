@@ -1,0 +1,15 @@
+{
+  "asset": "zombie_sheet",
+  "version": 1,
+  "tool": "Codex built-in image_gen",
+  "prompt": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-07-character-motion/method-3/zombie_sheet/anchor-v1.prompt.txt",
+  "references": [
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/assets/characters/zombie_sheet/기준그림.png"
+  ],
+  "seconds": 36.318,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a1902e-85e0-72e3-90af-521fbb4b28f3/exec-0fc63d03-83b4-4e57-b642-b5beda085661.png",
+  "raw": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-07-character-motion/method-3/zombie_sheet/anchor-v1.png",
+  "requestedRoute": "sheet",
+  "actualRoute": "sheet",
+  "fallbackReason": null
+}

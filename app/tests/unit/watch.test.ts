@@ -20,9 +20,6 @@ const ctx: MainContext = {
 
 const settings = (characterDir: string) => ({
   characterDir,
-  frameWidth: 32,
-  frameHeight: 32,
-  frameCounts: {},
   palette: null,
   defaultFps: null
 })
@@ -55,6 +52,31 @@ describe('watchers', () => {
     await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'assets' }), { timeout: 3000 })
     await settle()
     expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }])
+  })
+
+  it('emits an assets change when only a normal map (_n.png) changes', async () => {
+    await settle()
+    writeFileSync(join(game, 'assets/characters/knight/walk_n.png'), 'n')
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
+  })
+
+  it('emits an assets change when only the asset frame metadata changes', async () => {
+    await settle()
+    writeFileSync(join(game, 'assets/characters/knight/asset.json'), JSON.stringify({
+      version: 1,
+      motions: { idle: { frameWidth: 96, frameHeight: 84, frameCount: 1 } }
+    }))
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
+  })
+
+  it('emits a maker change for art/make/<char>/status.json and ignores its pictures', async () => {
+    mkdirSync(join(game, 'art/make/goblin/01-design'), { recursive: true })
+    await settle()
+    writeFileSync(join(game, 'art/make/goblin/01-design/design-v1.png'), 'x')
+    await settle()
+    expect(events).toEqual([])
+    writeFileSync(join(game, 'art/make/goblin/status.json'), '{}')
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]), { timeout: 3000 })
   })
 
   it('watches a characterDir outside the game folder', async () => {

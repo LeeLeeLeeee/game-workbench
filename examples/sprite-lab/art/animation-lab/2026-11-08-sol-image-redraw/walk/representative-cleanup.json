@@ -1,0 +1,839 @@
+{
+  "changes": [
+    {
+      "x": 70,
+      "y": 30,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "muzzle underside: separate mouth from brown upper lip"
+    },
+    {
+      "x": 68,
+      "y": 31,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "two visible separated tooth accents, not a white grin"
+    },
+    {
+      "x": 71,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 72,
+      "y": 49,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 73,
+      "y": 49,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 69,
+      "y": 50,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 70,
+      "y": 50,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 71,
+      "y": 50,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 72,
+      "y": 50,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 69,
+      "y": 51,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 70,
+      "y": 51,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 71,
+      "y": 51,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 72,
+      "y": 51,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 73,
+      "y": 51,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 74,
+      "y": 51,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 75,
+      "y": 51,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 69,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 70,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 71,
+      "y": 52,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 72,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 73,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 75,
+      "y": 52,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 72,
+      "y": 53,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 72,
+      "y": 54,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 73,
+      "y": 54,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "forward wrist into curled palm; three attached pale claw tips"
+    },
+    {
+      "x": 44,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "rear forearm/palm continuity and two exposed claw tips; remaining digit occluded"
+    },
+    {
+      "x": 46,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "rear forearm/palm continuity and two exposed claw tips; remaining digit occluded"
+    },
+    {
+      "x": 42,
+      "y": 48,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "rear forearm/palm continuity and two exposed claw tips; remaining digit occluded"
+    },
+    {
+      "x": 43,
+      "y": 48,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "rear forearm/palm continuity and two exposed claw tips; remaining digit occluded"
+    },
+    {
+      "x": 46,
+      "y": 48,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "rear forearm/palm continuity and two exposed claw tips; remaining digit occluded"
+    },
+    {
+      "x": 43,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "rear forearm/palm continuity and two exposed claw tips; remaining digit occluded"
+    },
+    {
+      "x": 45,
+      "y": 49,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "rear forearm/palm continuity and two exposed claw tips; remaining digit occluded"
+    },
+    {
+      "x": 46,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "rear forearm/palm continuity and two exposed claw tips; remaining digit occluded"
+    },
+    {
+      "x": 42,
+      "y": 50,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "rear forearm/palm continuity and two exposed claw tips; remaining digit occluded"
+    },
+    {
+      "x": 43,
+      "y": 50,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "rear forearm/palm continuity and two exposed claw tips; remaining digit occluded"
+    },
+    {
+      "x": 33,
+      "y": 66,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "tail edge: compact pointed contour instead of isolated dark pixels"
+    },
+    {
+      "x": 34,
+      "y": 66,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "tail edge: compact pointed contour instead of isolated dark pixels"
+    },
+    {
+      "x": 35,
+      "y": 66,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "tail edge: compact pointed contour instead of isolated dark pixels"
+    },
+    {
+      "x": 32,
+      "y": 67,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "tail edge: close tip"
+    },
+    {
+      "x": 48,
+      "y": 79,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "support paw: separated visible toes on continuous forefoot"
+    },
+    {
+      "x": 49,
+      "y": 79,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "support paw: separated visible toes on continuous forefoot"
+    },
+    {
+      "x": 50,
+      "y": 79,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "support paw: separated visible toes on continuous forefoot"
+    },
+    {
+      "x": 51,
+      "y": 79,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "support paw: separated visible toes on continuous forefoot"
+    },
+    {
+      "x": 46,
+      "y": 80,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "support paw: preserve shadowed toe bases"
+    },
+    {
+      "x": 47,
+      "y": 80,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "support paw: preserve shadowed toe bases"
+    },
+    {
+      "x": 48,
+      "y": 80,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "support paw: preserve shadowed toe bases"
+    },
+    {
+      "x": 49,
+      "y": 80,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "support paw: preserve shadowed toe bases"
+    },
+    {
+      "x": 50,
+      "y": 80,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "support paw: preserve shadowed toe bases"
+    },
+    {
+      "x": 63,
+      "y": 72,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "lifted paw: two visible toe/claw clusters"
+    }
+  ],
+  "sourceCut": 2,
+  "targetFrame": 4
+}

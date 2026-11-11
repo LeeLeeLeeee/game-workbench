@@ -1,0 +1,28 @@
+{
+  "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/b1698bb4-632c-4b90-95e2-c9ee8e605f96/output.aseprite",
+  "canvas": [
+    96,
+    84
+  ],
+  "palette": [
+    "#1e171e",
+    "#3e2c29",
+    "#4e3545",
+    "#61453b",
+    "#6a372c",
+    "#81515d",
+    "#876552",
+    "#a15a34",
+    "#b07e83",
+    "#b39778",
+    "#cc8848",
+    "#f0e3bd",
+    "#f2dba1"
+  ],
+  "layers": [
+    {
+      "name": "base",
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/b1698bb4-632c-4b90-95e2-c9ee8e605f96/layer-0.png"
+    }
+  ]
+}

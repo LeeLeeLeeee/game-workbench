@@ -1,0 +1,117 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { execFile } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { PNG } from 'pngjs'
+import type { AppConfig } from '../../src/shared/types'
+
+const APP = join(__dirname, '../..')
+const REPO = join(APP, '..')
+let root = '', game = ''
+let app: ElectronApplication
+let page: Page
+
+test.beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wb-animation-ui-'))
+  game = join(root, 'game')
+  const asset = join(game, 'assets/characters/hero')
+  mkdirSync(asset, { recursive: true })
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Animation Test"\n')
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
+  const png = new PNG({ width: 80, height: 96 })
+  for (let y=16;y<88;y++) for (let x=28;x<52;x++) png.data.set([48,64,80,255], (y*80+x)*4)
+  writeFileSync(join(asset, 'base.png'), PNG.sync.write(png))
+  writeFileSync(join(asset, 'asset.json'), JSON.stringify({ version: 1, displayName: '테스트 기사', motions: { base: { frameWidth: 80, frameHeight: 96, frameCount: 1 } } }))
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = { games: [{ id: 'animation', path: game, name: 'Animation Test', godotPath: null }], godotPath: null, last: { gameId: 'animation', tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const env: Record<string, string> = {}
+  for (const [key,value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
+  app = await electron.launch({ args: ['.'], cwd: APP, env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+})
+test.afterAll(async () => {
+  await app?.close()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+test('request → real Aseprite import/export → playback review → additive registration', async ({}, info) => {
+  await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: /테스트 기사/ }).click()
+  await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
+  const panel = page.getByRole('region', { name: '애니메이션 제작' })
+  await panel.getByRole('button', { name: '공격', exact: true }).click()
+  for (const width of [1100, 1440]) {
+    await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: 960 }), width)
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`request-${width}.png`) })
+  }
+  await panel.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
+  await expect(panel.getByText('실행 대기', { exact: true }).last()).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Codex 명령 복사' })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Claude 명령 복사' })).toBeVisible()
+  const animationRoot = join(game, 'art/make/.animations')
+  const assetRoot = join(animationRoot, readdirSync(animationRoot)[0])
+  const dir = join(assetRoot, readdirSync(assetRoot)[0])
+  const handoff = panel.getByRole('region', { name: '에이전트에게 전달' })
+  await expect(handoff).toContainText('아래 실행 방법 중 하나를 선택하세요.')
+  await handoff.getByRole('button', { name: '작업 지시 복사', exact: true }).click()
+  const requestText = readFileSync(join(dir, 'request.md'), 'utf8')
+  await expect.poll(() => app.evaluate(async ({ clipboard }, text) => (await clipboard.readText()) === text, requestText)).toBe(true)
+  for (const agent of ['Codex', 'Claude']) {
+    await handoff.getByRole('button', { name: `${agent} 명령 복사`, exact: true }).click()
+    await expect.poll(() => app.evaluate(async ({ clipboard }, expected) => {
+      const copied = await clipboard.readText()
+      return copied.includes(expected.command) && copied.includes(expected.directory)
+    }, { command: agent === 'Codex' ? 'codex exec' : 'claude', directory: dir })).toBe(true)
+  }
+  expect(existsSync(join(dir, 'draft.aseprite'))).toBe(false)
+  const original = readFileSync(join(game, 'assets/characters/hero/base.png'))
+  // Deliberately simple transport fixture: this checks real file/timing integrity, not AI art quality.
+  const png = new PNG({ width: 80*8, height: 96 })
+  for (let i=0;i<8;i++) for (let y=16;y<88;y++) for (let x=28+i;x<52+i;x++) png.data.set([48,64,80,255], (y*png.width+i*80+x)*4)
+  writeFileSync(join(dir, 'raw.png'), PNG.sync.write(png))
+  const cli = (args: string[]) => promisify(execFile)(process.env.WB_TEST_PYTHON ?? 'python3', [join(REPO, 'tools/animate/clip.py'), ...args], { cwd: REPO, timeout: 150_000 })
+  await cli(['import', dir, join(dir, 'raw.png'), '--columns', '8'])
+  expect(existsSync(join(dir, 'draft.aseprite'))).toBe(true)
+  writeFileSync(join(dir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
+  await cli(['review', dir, '--notes', 'review.md'])
+  await expect(panel.getByRole('button', { name: /attack 재생 검토/ })).toBeVisible()
+  await expect(panel.getByLabel('제작 동작 미리보기')).toBeVisible()
+  await expect(panel.getByRole('button', { name: '동작으로 등록', exact: true })).toBeDisabled()
+  await panel.getByRole('button', { name: '제작 프레임 4', exact: true }).click()
+  await expect(panel.getByText('4 / 8 · 90ms', { exact: true })).toBeVisible()
+  await panel.getByLabel('이전 프레임 겹쳐 보기').check()
+  for (const width of [1100, 1440]) {
+    await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: 960 }), width)
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    const stage = panel.locator('.animation-stage')
+    expect(await stage.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true)
+    const referenceBox = await panel.getByLabel('요청 당시 기준 그림').boundingBox()
+    const outputBox = await panel.getByLabel('제작 동작 미리보기').boundingBox()
+    expect(referenceBox).not.toBeNull()
+    expect(outputBox).not.toBeNull()
+    expect(Math.abs(referenceBox!.y - outputBox!.y)).toBeLessThan(1)
+    expect(referenceBox!.height).toBe(outputBox!.height)
+    await page.screenshot({ path: info.outputPath(`review-${width}.png`) })
+  }
+  await panel.getByRole('checkbox', { name: /얼굴·장비/ }).check()
+  await panel.getByRole('button', { name: '동작으로 등록', exact: true }).click()
+  await expect(page.getByRole('button', { name: '애니메이션 만들기', exact: true })).toBeVisible()
+  expect(readFileSync(join(game, 'assets/characters/hero/base.png'))).toEqual(original)
+  const layout: unknown = JSON.parse(readFileSync(join(game, 'assets/characters/hero/asset.json'), 'utf8'))
+  expect(layout).toMatchObject({ motions: { base: { frameCount: 1 }, attack: { frameWidth: 80, frameHeight: 96, frameCount: 8, durations: Array(8).fill(90), loop: false } } })
+  await expect(page.locator('.stage-meta')).toContainText('90ms')
+  const player = page.getByRole('region', { name: '재생', exact: true })
+  await expect(player.getByText('프레임 8 / 8', { exact: true })).toBeVisible()
+  await expect(player.getByRole('button', { name: '재생', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await player.getByRole('button', { name: '재생', exact: true }).click()
+  await expect(player.getByRole('button', { name: '재생', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(player.getByRole('button', { name: '재생', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await expect(player.getByText('프레임 8 / 8', { exact: true })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('registered.png') })
+})

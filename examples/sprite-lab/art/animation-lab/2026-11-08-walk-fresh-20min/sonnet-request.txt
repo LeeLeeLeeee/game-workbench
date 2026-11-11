@@ -1,0 +1,42 @@
+You are the artwork implementer. Create the final werewolf WALK pixel animation in Aseprite from our NEW generated source. Use Sonnet yourself; do not delegate. This is a time-boxed art task, not a codebase redesign.
+
+TIME: start immediately, finish actual saved artwork by 2026-11-08 08:51:00 UTC, ideally in 5-7 minutes. Manager needs remaining time for real visual review before total 20-minute deadline 08:57:36. Produce a working first saved result within 2 minutes, then improve it. Do not spend minutes writing analysis or mapping every pixel. Use tools directly.
+
+Read these focused instructions first:
+- /Users/iyeonghyeon/agent-lab/game-workbench/AGENTS.md (honor user mode triggers: NO superpowers)
+- /Users/iyeonghyeon/agent-lab/game-workbench/tools/animate/VISUAL_REVIEW.md
+- /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/intent-plan.md
+Do not traverse old animation folders or open any old ASE/PNG results as artwork references. Existing old Lua helpers may be reused as mechanics only.
+
+ART INPUTS:
+- /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/assets/characters/werewolf_sheet/기준그림.png (confirmed character identity; read with image-capable Read tool)
+- /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/source-v3.png (NEW 8 poses, 4 cols x 2 rows, corrected through two actual image-generation edits)
+- /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/import-board.png (current mechanical 96x84 import at 4x)
+- /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/draft.aseprite (fresh eight-frame Aseprite import, 110ms each; no previous animation used)
+- /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/import-01.png through import-08.png
+- /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/import.json (palette and uniform transformation)
+
+WORK:
+1. View the three images and use intent-plan.md. Each frame corresponds to actual new source pose, not generic labels.
+2. Modify the fresh Aseprite in place, save final as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/walk.aseprite. Keep source images and import draft unchanged (copy draft first). Edit pixels THROUGH Aseprite Lua Image:drawPixel or Aseprite editing, not PIL painting. Mechanical crop/preview/export scripts are allowed.
+3. Specific manager findings to fix, scoped artwork:
+   - F4 torso/hip sits ~8-10 logical pixels too far right compared to neighbors. Compare actual hip/chest positions; translate whole F4 left by the necessary integer amount (cel position) so hip doesn't jerk from F3→4→5. Preserve its far-leg-forward step and leading near arm. This is intentional correction of one misregistered source pose, NOT per-bbox centering of all frames.
+   - F2 needs visible but small weight absorption relative to F1, ~1px torso/hip lower with support foot still at floor; don't shift entire planted foot down.
+   - At 1x and 4x, repair lost gold eye, dark muzzle and TWO ivory fangs, three grouped claws on visible hands, dark plum waistcloth hem, attached shoulders/elbows/wrists. Each claw may be one pixel; do not make sprawling human hands. Keep the base's sharp wolf face, not a bear face.
+   - Preserve both near/far leg masses; darker far thigh/shin must not become a one-pixel stick. F4/8 airborne forward foot stays low before F5/1 contacts.
+   - No filling intentional armpit/leg negative space, no detached bright claw pixels, no extra equipment.
+   - Compare each adjacent phase including 8→1; only fix observed breaks. No huge procedural redrawing or generic rotations.
+4. Use actual pixel edits appropriate to the findings, not a fake metadata-only 'completed' output. Save an edits log with frame, purpose and coordinates or region, plus remaining limits. Do not claim visual pass from a Python assertion.
+5. Export final 8-frame horizontal sheet.png and frame-01.png...frame-08.png through Aseprite. Save contact-sheet.png at integer 4x (dark background) for manager review and a short artwork-notes.md. Preserve 96x84 canvas, 8 distinct frames and 110ms default unless you give a concrete motion reason to change timing.
+6. Only ONE final format validation, after visual corrections. Manager will do final review; do not repeatedly re-export/check frame count. Do not modify registered asset, production docs, app code, other folders, or user approvals.
+
+TOOLS known:
+Aseprite /opt/homebrew/bin/aseprite supports -b FILE --script-param job=PATH --script LUA.
+Python with Pillow/numpy: /tmp/game-workbench-make-venv/bin/python.
+Reusable helper in /Users/iyeonghyeon/agent-lab/game-workbench/tools/make/aseprite_io.py: export_animation(Path) returns PIL sheet + data. build_animation exists but don't rebuild over hand edits.
+Lua cel.position matters: cel image bounds may be local; use full-canvas 96x84 Image + image:drawImage(cel.image,cel.position), then cel.image=image; cel.position=Point(0,0) before coordinate edits.
+app.sprite.frames[i].duration = .110
+Sprite:saveAs(absfile).
+Source palette in import.json.
+
+FINAL RESPONSE terse: actual saved files, real edits by frame, remaining observed issues. Do not stop with a plan; execute.

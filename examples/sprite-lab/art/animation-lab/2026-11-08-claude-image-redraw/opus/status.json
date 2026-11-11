@@ -1,0 +1,23 @@
+{
+  "model": "claude-opus-5-5",
+  "state": "complete",
+  "updatedAt": "2026-11-08T15:52:49+09:00",
+  "note": "12 poses converted (grid recovery at 7.5 source px per logical px, 48-colour source palette), 20 recorded pixel edits applied inside Aseprite (19 automated small-light-feature normalization + 1 manual C1). idle / walk-reference / attack-reference .aseprite saved and exported; independent re-export matches delivered files. walk-reference is the four source poses only, not a validated walk cycle. Self-review only; no real-time playback review.",
+  "deliverables": [
+    "idle/",
+    "walk/",
+    "attack/",
+    "representative-source.png",
+    "representative-result.png",
+    "representative-comparison.png",
+    "visual-review.md",
+    "process.json",
+    "verify.json",
+    "stats.json",
+    "palette.json",
+    "corrections.json",
+    "review/"
+  ],
+  "registration": "none",
+  "userApproval": "pending"
+}

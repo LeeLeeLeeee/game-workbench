@@ -1,0 +1,183 @@
+{
+  "split": {
+    "x": 670,
+    "y": 586
+  },
+  "order": "1=top-left 2=top-right 3=bottom-left 4=bottom-right",
+  "motions": {
+    "idle": {
+      "sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/references/idle-v1.png",
+      "sheetSha256": "5302414aece4b1765cf8f04ffb3d1c533588d49443c585b8befb7840ed848098",
+      "size": [
+        1341,
+        1173
+      ],
+      "cells": [
+        {
+          "cell": 1,
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 670,
+            "height": 586
+          },
+          "file": "sources/idle/cell-1.png",
+          "sha256": "71790c8f45b1fed7da358038d373329aba5a9d6ac86b50921800ea96cfaeaebb",
+          "pixelSha256": "fc0843e3ce1a374d48bcba9b420643dd88e42fa467ada231b389bbdc5b6d6156"
+        },
+        {
+          "cell": 2,
+          "rect": {
+            "x": 670,
+            "y": 0,
+            "width": 671,
+            "height": 586
+          },
+          "file": "sources/idle/cell-2.png",
+          "sha256": "5aa61f33ac44dc60de171ccc761f9b6d36b8abfaa597143fbf2f658b0c5e53f7",
+          "pixelSha256": "e24d91cc178d2f2e54f3a032d9a819e65dabff8d5042599763b8ecfb7aaff2a4"
+        },
+        {
+          "cell": 3,
+          "rect": {
+            "x": 0,
+            "y": 586,
+            "width": 670,
+            "height": 587
+          },
+          "file": "sources/idle/cell-3.png",
+          "sha256": "68777956577488bfa0019afdb1cca6e0655feebd7ef2afb2dfe9167143a72a34",
+          "pixelSha256": "2273c8bd20363d9586762b3ef6ec21132920e2493207a41658b7f34e9c5f1874"
+        },
+        {
+          "cell": 4,
+          "rect": {
+            "x": 670,
+            "y": 586,
+            "width": 671,
+            "height": 587
+          },
+          "file": "sources/idle/cell-4.png",
+          "sha256": "b49f492ec94830aeaf8f1a5cb338d065eff14abeeeec6d601ba6e41542572bb1",
+          "pixelSha256": "26f03ab0d9f878e5169a6729480e87912de06c7bc254ea87174658b78e292271"
+        }
+      ]
+    },
+    "walk": {
+      "sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/references/walk-v1.png",
+      "sheetSha256": "4986d391510a02e08174ad6e32858c68d56e5851eba95d1b3ea77820c99b3d38",
+      "size": [
+        1341,
+        1173
+      ],
+      "cells": [
+        {
+          "cell": 1,
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 670,
+            "height": 586
+          },
+          "file": "sources/walk/cell-1.png",
+          "sha256": "81473f673d78536a41344815926db443f2de55a9d5dbc1f974997d5ccb405b20",
+          "pixelSha256": "45231e7f023c2d201ca4644c190f105110d09b2bf5b38d7e68c2ba69e440c565"
+        },
+        {
+          "cell": 2,
+          "rect": {
+            "x": 670,
+            "y": 0,
+            "width": 671,
+            "height": 586
+          },
+          "file": "sources/walk/cell-2.png",
+          "sha256": "73a515f2df753834d0d23f90252a110e5a328ffd9b2f345bf3bc4ae0e87a52ce",
+          "pixelSha256": "f615b134db31f5d60a683967b211bca9e486a989e0b1edcb095e00e6fcbd8de1"
+        },
+        {
+          "cell": 3,
+          "rect": {
+            "x": 0,
+            "y": 586,
+            "width": 670,
+            "height": 587
+          },
+          "file": "sources/walk/cell-3.png",
+          "sha256": "ddb98a0f0678da8f93ef72010c1185930333ba3811fbc682f7d156af396e5532",
+          "pixelSha256": "495bfde253132da0bc7dedc0b37d13f33c184500f80746b729975b0adb5aa735"
+        },
+        {
+          "cell": 4,
+          "rect": {
+            "x": 670,
+            "y": 586,
+            "width": 671,
+            "height": 587
+          },
+          "file": "sources/walk/cell-4.png",
+          "sha256": "1e2e2fbb9e828b13c7dbf90220b4096b6016eee68ccbd4429d4fa89d98dc81f1",
+          "pixelSha256": "40680906e1226b2fcd66ccff76d9914397a0392aa31f173576832ea35a02bdaa"
+        }
+      ]
+    },
+    "attack": {
+      "sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/references/attack-v1.png",
+      "sheetSha256": "85c278d9e66db937c19a27d792109ccfb0ee5df4ea84464c7ff501ad2c992cb5",
+      "size": [
+        1341,
+        1173
+      ],
+      "cells": [
+        {
+          "cell": 1,
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 670,
+            "height": 586
+          },
+          "file": "sources/attack/cell-1.png",
+          "sha256": "cfbe7af72733adb09e59f2507af1e884998795e7425da7310132bc10216bf9b8",
+          "pixelSha256": "8f34e79b186bbeae8807942697abd9ae0eed52a4d2ad61f549b1da885fe0b7e0"
+        },
+        {
+          "cell": 2,
+          "rect": {
+            "x": 670,
+            "y": 0,
+            "width": 671,
+            "height": 586
+          },
+          "file": "sources/attack/cell-2.png",
+          "sha256": "d7db9506224114077e3d0ee6d422152f0630bb5a1a9c327f646c6439fa336e3f",
+          "pixelSha256": "b55e44cbbe839ab7931531c410cce14a1bb067413a92885543e491c7ecf64440"
+        },
+        {
+          "cell": 3,
+          "rect": {
+            "x": 0,
+            "y": 586,
+            "width": 670,
+            "height": 587
+          },
+          "file": "sources/attack/cell-3.png",
+          "sha256": "5fca893befd8a6ed017047c44d04c2ae114ba347f833bbb06aec220dee376054",
+          "pixelSha256": "a058948a89c26fd3a6d2d2cc5c9937f8ac2b4f20733c1d68b1fd726b06cd50f6"
+        },
+        {
+          "cell": 4,
+          "rect": {
+            "x": 670,
+            "y": 586,
+            "width": 671,
+            "height": 587
+          },
+          "file": "sources/attack/cell-4.png",
+          "sha256": "345e553d45c9215eef1090a3cb10798fdd410b37ffd46b04a6b1c87e7660f3ad",
+          "pixelSha256": "b207c59dcc340cc067af1deba2fe9558af650c6146c951c04207bdc513f1272a"
+        }
+      ]
+    }
+  }
+}

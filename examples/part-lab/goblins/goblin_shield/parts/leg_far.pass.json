@@ -1,0 +1,50 @@
+{
+  "part": "leg_far",
+  "variant": "pass",
+  "tile_size": [
+    71,
+    44
+  ],
+  "ref": [
+    26,
+    7
+  ],
+  "anchors": {},
+  "open_region": [],
+  "ramps": [
+    "leather",
+    "cloth",
+    "steel"
+  ],
+  "from": "leg_near.pass",
+  "remap": [
+    {
+      "from": "leather.1",
+      "to": "leather.0"
+    },
+    {
+      "from": "leather.2",
+      "to": "leather.1"
+    },
+    {
+      "from": "leather.3",
+      "to": "leather.2"
+    },
+    {
+      "from": "cloth.1",
+      "to": "cloth.0"
+    },
+    {
+      "from": "cloth.2",
+      "to": "cloth.1"
+    },
+    {
+      "from": "steel.1",
+      "to": "steel.0"
+    },
+    {
+      "from": "steel.2",
+      "to": "steel.1"
+    }
+  ]
+}

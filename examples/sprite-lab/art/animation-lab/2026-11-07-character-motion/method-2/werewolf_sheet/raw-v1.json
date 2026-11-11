@@ -1,0 +1,15 @@
+{
+  "asset": "werewolf_sheet",
+  "version": 1,
+  "tool": "Codex built-in image_gen",
+  "prompt": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-07-character-motion/method-2/werewolf_sheet/raw-v1.prompt.txt",
+  "references": [
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/assets/characters/werewolf_sheet/기준그림.png"
+  ],
+  "seconds": 194.336,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a1902e-85e0-72e3-90af-521fbb4b28f3/exec-9fa47efd-6ae7-45e1-aceb-d755d83bb6e0.png",
+  "raw": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-07-character-motion/method-2/werewolf_sheet/raw-v1.png",
+  "requestedRoute": "sheet",
+  "actualRoute": "sheet",
+  "fallbackReason": null
+}

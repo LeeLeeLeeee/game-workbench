@@ -1,0 +1,126 @@
+{
+  "hints": [
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          80,
+          15
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          63,
+          23
+        ],
+        [
+          64,
+          23
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          105,
+          25
+        ],
+        [
+          106,
+          25
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          108,
+          26
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          156,
+          30
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          39,
+          35
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          174,
+          40
+        ],
+        [
+          175,
+          40
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          22,
+          43
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          199,
+          51
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          201,
+          52
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          149,
+          54
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    }
+  ]
+}

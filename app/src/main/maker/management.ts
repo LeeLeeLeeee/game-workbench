@@ -1,0 +1,56 @@
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { join, sep } from 'node:path'
+import { CHAR_NAME } from '../../shared/maker/spec'
+import type { MakerActionResult } from '../../shared/types'
+import { isRecord, writeJsonAtomic } from '../workbench'
+import { makeDir } from './store'
+
+function assetDirectory(gamePath: string, char: string): string {
+  if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
+  const dir = join(makeDir(gamePath), char)
+  if (!existsSync(dir)) throw new Error('없는 에셋입니다.')
+  const stat = lstatSync(dir)
+  if (stat.isSymbolicLink() || !stat.isDirectory() || !realpathSync(dir).startsWith(realpathSync(gamePath) + sep)) {
+    throw new Error('게임 폴더 안의 에셋만 관리할 수 있습니다.')
+  }
+  return dir
+}
+
+/** UI metadata is separate from spec.json, whose bytes fingerprint the saved production request. */
+export function makeDisplayName(gamePath: string, char: string): string {
+  try {
+    const file = join(assetDirectory(gamePath, char), '_display.json')
+    if (lstatSync(file).isSymbolicLink()) return char
+    const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    return isRecord(raw) && typeof raw.name === 'string' && raw.name.trim() !== '' ? raw.name : char
+  } catch {
+    return char
+  }
+}
+
+const failure = (e: unknown): MakerActionResult => ({ ok: false, problems: [{ field: 'name', message: e instanceof Error ? e.message : String(e) }] })
+
+export function renameMake(gamePath: string, char: string, name: string): MakerActionResult {
+  const trimmed = name.trim()
+  if (trimmed.length === 0 || trimmed.length > 80 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+    return failure(new Error('이름은 줄바꿈 없이 1–80자로 적으세요.'))
+  }
+  try {
+    const dir = assetDirectory(gamePath, char)
+    const file = join(dir, '_display.json')
+    if (existsSync(file) && lstatSync(file).isSymbolicLink()) throw new Error('이름 파일이 바로가기여서 수정할 수 없습니다.')
+    writeJsonAtomic(file, { name: trimmed })
+    return { ok: true }
+  } catch (e) {
+    return failure(e)
+  }
+}
+
+export async function deleteMake(gamePath: string, char: string, trash: (path: string) => Promise<void>): Promise<MakerActionResult> {
+  try {
+    await trash(assetDirectory(gamePath, char))
+    return { ok: true }
+  } catch (e) {
+    return failure(e)
+  }
+}

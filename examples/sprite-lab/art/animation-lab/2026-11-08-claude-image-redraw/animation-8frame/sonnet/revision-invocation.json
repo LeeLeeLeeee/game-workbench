@@ -1,0 +1,31 @@
+{
+  "modelRequested": "claude-sonnet-5-5",
+  "effort": "max",
+  "resumedSession": "e6b3e462-9a28-4608-8896-00a266db6af6",
+  "command": [
+    "claude",
+    "-p",
+    "--resume",
+    "e6b3e462-9a28-4608-8896-00a266db6af6",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "max",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits",
+    "--tools",
+    "Bash,Edit,Glob,Grep,Read,Write",
+    "--allowedTools",
+    "Bash,Edit,Glob,Grep,Read,Write",
+    "--disable-slash-commands",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "{\"mcpServers\":{}}",
+    "--no-chrome"
+  ],
+  "startedEpoch": 1794123436.384116,
+  "reason": "Representative-pose manager review"
+}

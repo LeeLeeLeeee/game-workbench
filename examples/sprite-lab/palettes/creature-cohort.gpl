@@ -1,0 +1,36 @@
+GIMP Palette
+Name: Sprite Lab Creature Cohort
+Columns: 8
+# Shared outline, lighting and value range for the six creatures.
+30 23 30	outline
+53 50 62	fur.shadow
+81 81 94	fur.dark
+119 119 132	fur.mid
+166 169 178	fur.light
+216 220 224	fur.ice
+62 44 41	fur.brown_shadow
+97 69 59	fur.brown_dark
+135 101 82	fur.brown_mid
+179 151 120	fur.brown_light
+41 69 57	slime.moss_shadow
+63 101 80	slime.moss_dark
+101 147 106	slime.moss_mid
+159 189 133	slime.moss_light
+214 223 170	slime.moss_glint
+106 55 44	slime.amber_shadow
+161 90 52	slime.amber_dark
+204 136 72	slime.amber_mid
+229 183 109	slime.amber_light
+242 219 161	slime.amber_glint
+52 76 104	slime.frost_shadow
+78 117 144	slime.frost_dark
+125 165 185	slime.frost_mid
+177 208 211	slime.frost_light
+225 237 225	slime.frost_glint
+216 181 84	eye.gold
+181 92 80	eye.red
+240 227 189	eye.light
+78 53 69	cloth.dark
+129 81 93	cloth.red
+176 126 131	cloth.light
+67 60 72	skin.nose

@@ -1,0 +1,51 @@
+#!/bin/zsh
+# Usage: tools/make/gen.sh <char_dir> [<step>/]<name> [reference.png ...]      e.g. gen.sh art/make/goblin_sword design-v1
+# Calls Codex built-in image_gen once in <char_dir>/<step>/ (default 01-design) with <name>.prompt.txt and
+# tileset references, prop-ref.png or skeleton-ref.png if present (then any other references), and records the request next to the PNG as <name>.json
+# (items have no skeleton reference, so their references may be empty).
+# (docs/asset-rules.md §1-2). Without <name>.prompt.txt, the text block of requests/01-design.md becomes it, verbatim.
+# Main session only: from a subagent the permission classifier blocks it (CLAUDE.md).
+set -u
+char_dir=${1:A}; name=$2; shift 2
+step=01-design
+if [[ $name == */* ]]; then step=${name%/*}; name=${name##*/}; fi
+out=$char_dir/$step
+refs=()
+background="request a transparent background"
+if [[ -f "$char_dir/tileset-ref.png" ]]; then
+  refs+=("$char_dir/tileset-ref.png")
+  for r in upper-ref.png lower-ref.png; do
+    if [[ -f "$char_dir/$r" ]]; then refs+=("$char_dir/$r"); fi
+  done
+  background="follow the prompt's tile footprint and opacity rules"
+elif [[ -f "$char_dir/prop-ref.png" ]]; then
+  refs+=("$char_dir/prop-ref.png")
+elif [[ -f "$char_dir/skeleton-ref.png" ]]; then
+  refs+=("$char_dir/skeleton-ref.png")
+fi
+for r in "$@"; do refs+=("${r:A}"); done
+mkdir -p "$out"
+cd "$out" || exit 1
+if [[ ! -f $name.prompt.txt ]]; then
+  awk '/^```text$/ {f = 1; next} /^```$/ {f = 0} f' "$char_dir/requests/01-design.md" > "$name.prompt.txt"
+fi
+iargs=()
+for r in "${refs[@]}"; do iargs+=(-i "$r"); done
+start=$(date +%s)
+codex exec --skip-git-repo-check -s workspace-write -C "$PWD" "${iargs[@]}" -- \
+  "Use your built-in image generation tool (image_gen) exactly once, with the prompt in the file $name.prompt.txt in the current directory (pass its full text verbatim as the image prompt; attach the provided reference image(s) as references; $background). Then copy the generated PNG into the current directory as $name.png. Do nothing else: do not draw or edit images with code, do not create other files." \
+  < /dev/null > "$name.codex.log" 2>&1
+code=$?
+secs=$(( $(date +%s) - start ))
+src=$(grep -oE '/Users/[^ ]*/\.codex/generated_images/[^ ]*\.png' "$name.codex.log" | tail -1)
+python3 - "$name" "$secs" "$src" "${refs[@]}" <<'PY'
+import json, sys, pathlib
+name, secs, src, *refs = sys.argv[1:]
+asset, _, ver = name.rpartition('-v')
+rec = {"asset": asset, "version": int(ver), "tool": "codex built-in image_gen",
+       "prompt": pathlib.Path(f"{name}.prompt.txt").read_text(), "references": refs,
+       "seconds": int(secs), "codexSource": src or None, "raw": f"{name}.png" if pathlib.Path(f"{name}.png").exists() else None}
+pathlib.Path(f"{name}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2) + "\n")
+PY
+echo "$name exit=$code seconds=$secs png=$( [ -f $name.png ] && echo yes || echo NO )"
+[[ -f $name.png ]]

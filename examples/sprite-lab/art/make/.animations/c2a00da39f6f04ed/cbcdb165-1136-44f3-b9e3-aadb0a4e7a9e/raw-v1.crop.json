@@ -1,0 +1,21 @@
+{
+  "note": "lossless common crop of raw-v1.png; removes the fully transparent right-edge column x=1880 so 4 columns divide exactly (470x418 cells). No resampling.",
+  "source": "raw-v1.png",
+  "sourceSha256": "d21bdaad1ca4eb94e7e17f90f489c789b35e24d709d9da414f1bea609af99643",
+  "sourceSize": [
+    1881,
+    836
+  ],
+  "box": [
+    0,
+    0,
+    1880,
+    836
+  ],
+  "derived": "raw-v1.crop1880.png",
+  "derivedSha256": "48bd2ae241df2c3533914084dba53e7cb4fa900a48228b4dd05f925a969cf8a7",
+  "derivedSize": [
+    1880,
+    836
+  ]
+}

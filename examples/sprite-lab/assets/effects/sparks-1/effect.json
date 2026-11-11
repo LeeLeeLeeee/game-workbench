@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "sparks-1",
+  "name": "draft_hit_sparks",
+  "description": "Six short orange and cool-gray particles at the contact point. A crisp burst for the knight hitting a lava slime; avoid hiding the monster silhouette.",
+  "style": "sparks",
+  "params": {
+    "colorSource": "fixed",
+    "colors": [
+      "#e8742c",
+      "#9aa5b8"
+    ],
+    "lifeMs": 240,
+    "count": 6,
+    "speed": 90,
+    "gravity": 300,
+    "spreadDeg": 160,
+    "size": 1,
+    "shape": "star"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "part": "mouth",
+  "variant": "base",
+  "tile_size": [
+    5,
+    2
+  ],
+  "ref": [
+    0,
+    0
+  ],
+  "anchors": {},
+  "open_region": [
+    [
+      0,
+      0,
+      5,
+      1
+    ],
+    [
+      0,
+      1,
+      5,
+      1
+    ]
+  ],
+  "budget": {
+    "dw": [
+      0,
+      0
+    ],
+    "dh": [
+      0,
+      0
+    ],
+    "dpx": [
+      0,
+      0
+    ]
+  },
+  "ramps": [
+    "skin",
+    "leather",
+    "linen"
+  ],
+  "rows": [
+    "66bb2",
+    "22222"
+  ]
+}

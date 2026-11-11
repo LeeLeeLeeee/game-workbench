@@ -99,20 +99,17 @@ test.afterAll(async () => {
 })
 
 test('asset tab: checks, keyboard judgment, 확인 badge', async () => {
-  const list = page.getByRole('region', { name: '캐릭터 목록' })
-  const knight = list.getByRole('button', { name: /knight/ })
-  await expect(knight).toBeVisible()
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
 
   // attack: 5 frames where 6 are expected → frame-count check fails.
-  const attackRow = page.getByRole('row', { name: /attack/ })
+  const attackRow = page.locator('.motion-rail').getByRole('button', { name: /^attack / })
   await expect(attackRow).toContainText('5 / 6')
   await expect(attackRow).toContainText('실패 1')
 
   // idle is selected first: G → 좋음 (keyboard only), stored in judgments.json.
   await page.keyboard.press('KeyG')
   await expect.poll(() => judgments().assets['knight/idle']?.verdict).toBe('good')
-  await expect(page.getByRole('row', { name: /idle/ })).toContainText('좋음')
+  await expect(page.locator('.motion-rail').getByRole('button', { name: /^idle / })).toContainText('좋음')
 
   // attack: ↓↓ then F → 수정 필요; the selection moves on to the next unjudged motion (walk).
   await page.keyboard.press('ArrowDown')
@@ -123,7 +120,8 @@ test('asset tab: checks, keyboard judgment, 확인 badge', async () => {
 
   // walk: the palette check names the two off-palette colors.
   await expect(page.getByText('기준 밖 2색 · 3픽셀 (프레임 5, 6)')).toBeVisible()
-  await expect(knight).toContainText('확인 2')
+  // The project badge also includes the other characters' current checks.
+  await expect(page.getByRole('combobox', { name: '게임', exact: true })).toContainText('확인 4')
 
   // Frame 5 like the Main artboard (→ steps and pauses).
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
@@ -132,7 +130,7 @@ test('asset tab: checks, keyboard judgment, 확인 badge', async () => {
 })
 
 test('gym: play session → save → reproduced failure → fix → R → 통과', async () => {
-  await page.getByRole('button', { name: 'gym', exact: true }).click()
+  await page.getByRole('button', { name: 'Gym', exact: true }).click()
   const item = page.getByRole('main', { name: 'coyote_time 항목' })
   await expect(item).toBeVisible()
   await expect(item.getByText('직접 해 보고, 실패한 시도를 저장합니다.')).toBeVisible()

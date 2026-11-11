@@ -25,7 +25,8 @@ import pipeline  # noqa: E402
 GAME = ART.parent
 SETTINGS = json.loads((GAME / '.workbench' / 'settings.json').read_text(encoding='utf-8'))
 EXPECTED = {'idle': 4, 'walk': 8, 'attack': 6}
-FW, FH = SETTINGS['frameWidth'], SETTINGS['frameHeight']
+LAYOUTS = json.loads((GAME / SETTINGS['characterDir'] / 'knight' / 'asset.json').read_text(encoding='utf-8'))['motions']
+FW, FH = LAYOUTS['idle']['frameWidth'], LAYOUTS['idle']['frameHeight']
 GROUND = pipeline.GROUND_Y
 
 
@@ -63,6 +64,7 @@ def read_gpl(path):
 def output_hashes():
     paths = [strip_path(m) for m in EXPECTED] + [GAME / SETTINGS['palette'], pipeline.RESULTS]
     paths += [pipeline.KNIGHT_ASE] + [pipeline.FRAMES_DIR / f'{m}.png' for m in EXPECTED]
+    paths += sorted((pipeline.OUT_CHAR / 'parts').rglob('*.png'))
     paths += sorted(pipeline.REVIEW.iterdir())
     return {str(p.relative_to(GAME)): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
@@ -77,7 +79,8 @@ class OutputTests(unittest.TestCase):
     def test_settings_match_contract(self):
         self.assertEqual((FW, FH), (80, 64))
         self.assertEqual((FW, FH, GROUND), (pipeline.W, pipeline.H, 61))
-        self.assertEqual(SETTINGS['frameCounts'], EXPECTED)
+        self.assertEqual({m: v['frameCount'] for m, v in LAYOUTS.items()}, EXPECTED)
+        self.assertTrue(all((v['frameWidth'], v['frameHeight']) == (FW, FH) for v in LAYOUTS.values()))
         self.assertEqual(SETTINGS['palette'], 'palettes/sprite-lab.gpl')
 
     def test_size_and_frame_count(self):
@@ -229,6 +232,64 @@ class OutputTests(unittest.TestCase):
                 self.assertEqual(fr['bounds'], pipeline.bounds(f))
 
 
+class PartsTests(unittest.TestCase):
+    """The part strips (art/aseprite/split_parts.lua + export-parts.sh) recombine into the knight strips."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.layers = pipeline.part_layers()
+
+    def test_one_layer_per_slot_in_order(self):
+        order = json.loads(pipeline.PARTS_JSON.read_text(encoding='utf-8'))['order']
+        self.assertEqual([layer.split('.')[0] for layer in self.layers], order)
+        on_disk = sorted(p.name for p in (pipeline.OUT_CHAR / 'parts').iterdir() if p.is_dir())
+        self.assertEqual(on_disk, sorted(self.layers))
+
+    def part_strips(self, m):
+        return [np.concatenate(frames(m, pipeline.OUT_CHAR / 'parts' / layer / f'{m}.png'), 1) for layer in self.layers]
+
+    def test_parts_restack_to_the_strip(self):
+        for m in EXPECTED:
+            want = np.concatenate(frames(m), 1)
+            acc = np.zeros_like(want)
+            for layer, p in zip(self.layers, self.part_strips(m)):
+                self.assertEqual(p.shape, want.shape, f'{layer} {m}')
+                acc[p[..., 3] > 0] = p[p[..., 3] > 0]
+            self.assertTrue((acc == want).all(), f'{m}: parts stacked in order differ from the strip')
+
+    def test_hidden_pixels_complete_the_head_and_shield(self):
+        """Under the helmet the body has the head; behind the body the shield goes on (fill_hidden.py)."""
+        idx = {layer.split('.')[0]: k for k, layer in enumerate(self.layers)}
+        for m in EXPECTED:
+            strips = self.part_strips(m)
+            for i in range(EXPECTED[m]):
+                cols = slice(i * FW, (i + 1) * FW)
+                op = {slot: strips[k][:, cols, 3] > 0 for slot, k in idx.items()}
+                self.assertGreater(int((op['body'] & op['helmet']).sum()), 100, f'{m} {i + 1}: head under the helmet')
+                self.assertGreater(int((op['shield'] & op['body']).sum()), 0, f'{m} {i + 1}: shield behind the body')
+
+    def test_every_part_appears_in_every_frame(self):
+        """Effects (fx.*) appear only in some frames: the swing trail only in attack frame 4."""
+        for m in EXPECTED:
+            for layer in self.layers:
+                drawn = [int((f[..., 3] > 0).sum()) > 0 for f in frames(m, pipeline.OUT_CHAR / 'parts' / layer / f'{m}.png')]
+                if layer == 'fx.slash':
+                    self.assertEqual(drawn, [m == 'attack' and i == 3 for i in range(EXPECTED[m])], f'{layer} {m}')
+                    continue
+                self.assertTrue(all(drawn), f'{layer} {m}: empty frame {drawn.index(False) + 1 if False in drawn else 0}')
+
+    def test_labels_cover_exactly_the_opaque_pixels(self):
+        for m in EXPECTED:
+            lab = np.array(Image.open(pipeline.LABELS_DIR / f'{m}.png').convert('RGBA'))
+            want = np.concatenate(frames(m), 1)
+            self.assertTrue(((lab[..., 3] > 0) == (want[..., 3] > 0)).all(), m)
+
+    def test_aseprite_layers_are_the_parts(self):
+        out = pipeline.subprocess.run([pipeline.aseprite_exe(), '-b', '--list-layers', str(pipeline.KNIGHT_ASE)],
+                                      check=True, capture_output=True, text=True).stdout.split()
+        self.assertEqual(out, self.layers)
+
+
 class PatchTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -307,7 +368,7 @@ class FaceStampTests(unittest.TestCase):
     def cases(self):
         for m in pipeline.FACE_STAMP_CLIPS:
             for i, (pre, st, al) in enumerate(zip(self.pre[m], self.strips[m], self.align[m])):
-                yield f'{m} frame {i + 1}', pre, st, al
+                yield f'{m} frame {i + 1}', pre, st, al, pipeline.face_box(m)
 
     def test_idle_is_the_source_and_unchanged(self):
         self.assertTrue((self.key == self.pre['idle'][0]).all())
@@ -315,9 +376,9 @@ class FaceStampTests(unittest.TestCase):
 
     def test_face_equals_key_except_protected(self):
         armour_or_outline = pipeline.ARMOUR + pipeline.FACE_CLASSES['outline']
-        x0, y0, x1, y1 = pipeline.FACE_BOX
-        for name, pre, st, al in self.cases():
-            inbox, prot, _ = pipeline.stamp_protection(pre, al)
+        for name, pre, st, al, box in self.cases():
+            x0, y0, x1, y1 = box
+            inbox, prot, _ = pipeline.stamp_protection(pre, al, box)
             ys, xs = np.nonzero(inbox)
             want = self.key[ys - al['dy'], xs - al['dx']]
             same = (st[ys, xs] == want).all(-1)
@@ -337,8 +398,8 @@ class FaceStampTests(unittest.TestCase):
         key_eye = {(int(x), int(y)) for y, x in zip(*np.nonzero(kb == eye))}
         self.assertTrue(key_eye and all(x0 <= x < x1 and y0 <= y < y1 for x, y in key_eye), key_eye)
         covered = []
-        for name, pre, st, al in self.cases():
-            _, prot, _ = pipeline.stamp_protection(pre, al)
+        for name, pre, st, al, box in self.cases():
+            _, prot, _ = pipeline.stamp_protection(pre, al, box)
             moved = {(x + al['dx'], y + al['dy']) for x, y in key_eye}
             if any(prot[y, x] for x, y in moved):
                 covered.append(name)
@@ -348,13 +409,14 @@ class FaceStampTests(unittest.TestCase):
         self.assertEqual(covered, [])   # no frame covers the eye today
 
     def test_nothing_outside_the_face_box_changes(self):
-        for name, pre, st, al in self.cases():
-            out = ~pipeline.face_box_mask(pre.shape[:2], al)
+        for name, pre, st, al, box in self.cases():
+            out = ~pipeline.face_box_mask(pre.shape[:2], al, box)
             self.assertTrue((st[out] == pre[out]).all(), name)
 
     def test_record_matches(self):
         self.assertEqual(self.rec['clips'], list(pipeline.FACE_STAMP_CLIPS))
         self.assertEqual(self.rec['faceBox'], list(pipeline.FACE_BOX))
+        self.assertEqual(self.rec['neckRows'], pipeline.NECK_ROWS)
         for m in pipeline.FACE_STAMP_CLIPS:
             per = self.rec[m]['perFrame']
             self.assertEqual(len(per), EXPECTED[m])

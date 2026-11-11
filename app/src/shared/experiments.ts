@@ -1,0 +1,199 @@
+/**
+ * Gym experiments (docs/design/gym-workbench/effect-skill-assets-implementation.md, claude-gym-authoring-request.md).
+ * request → agent work (tools/gym/gym.py) → review in the app → feedback → new attempt → user adoption.
+ * App-owned: experiment.json (verdicts, feedback, adoption) and each attempt's request/input. Agent-owned: agent.json,
+ * result.json inside one attempt folder. Pure helpers only.
+ */
+import { canonical, parseEffect, parseSkill, PLAY_ID, type PlayBundle } from './playAssets'
+import type { CombatScene } from './combat'
+
+export type ExperimentKind = 'staging' | 'logic'
+export const KIND_LABEL: Record<ExperimentKind, string> = { staging: '연출', logic: '로직' }
+
+export interface ExperimentRequest {
+  /** 원하는 느낌 / 결과. */
+  want: string
+  /** 현재 문제. */
+  problem: string
+  /** 유지할 부분. */
+  keep: string
+}
+
+/** Feedback tied to a moment of the replay (frame/time/phase), or general when those are null. */
+export interface Feedback {
+  id: string
+  text: string
+  at: string
+  frame: number | null
+  timeMs: number | null
+  phase: string | null
+  /** Who wrote it: the user in the app (default) or an AI through Workbench MCP. */
+  source?: 'user' | 'agent'
+}
+
+export interface ActorRef { name: string; motion: string; facesLeft: boolean }
+export interface FileRef { path: string; sha256: string }
+
+/** What a staging attempt replays besides the bundle: the same target, scene and seed for every attempt. */
+export interface StagingConditions { target: ActorRef; attackerFacesLeft: boolean; scene: 'hit' | 'miss'; seed: number; combat?: CombatScene }
+
+export interface StagingStart { bundle: PlayBundle; conditions: StagingConditions; files: FileRef[] }
+export interface LogicStart { scene: string; files: FileRef[] }
+
+export interface AttemptRecord {
+  id: string
+  n: number
+  createdAt: string
+  /** Attempt this one revises (its result and feedback were handed over); null for the first. */
+  from: string | null
+  /** First line of 원하는 느낌, for the attempt list. */
+  summary: string
+  /** User marked the result unusable (kept with the reason). */
+  rejected: { reason: string; at: string } | null
+  feedback: Feedback[]
+}
+
+export interface ExperimentFile {
+  version: 1
+  id: string
+  name: string
+  kind: ExperimentKind
+  /** Skill id (staging) or gym scene name (logic) the experiment is about; label for display. */
+  target: { skill: string | null; scene: string | null; label: string }
+  archived: boolean
+  createdAt: string
+  updatedAt: string
+  start: { staging: StagingStart | null; logic: LogicStart | null }
+  /** Attempt the user adopted; history keeps every adoption. */
+  adopted: string | null
+  adoptions: { attempt: string; at: string }[]
+  /** A free-lab local save this was imported from (the local entry is left untouched). */
+  importedFrom: { local: string; savedAt: string } | null
+  attempts: AttemptRecord[]
+}
+
+/** attempts/<aN>/input.json, fixed when the request is saved. */
+export interface AttemptInput {
+  version: 1
+  experiment: string
+  attempt: string
+  kind: ExperimentKind
+  request: ExperimentRequest
+  /** Feedback of the attempt being revised. */
+  feedback: Feedback[]
+  base: string | null
+  staging: StagingStart | null
+  logic: LogicStart | null
+  /** sha256 of canonical(input without inputHash). Results must carry the same hash. */
+  inputHash: string
+}
+
+/** attempts/<aN>/agent.json — written only by tools/gym/gym.py. */
+export interface AgentStatus { version: 1; experiment: string; attempt: string; inputHash: string; status: 'working' | 'failed' | 'done'; reason: string; at: string }
+
+/** attempts/<aN>/result.json — written only by tools/gym/gym.py. */
+export interface AttemptResult {
+  version: 1
+  experiment: string
+  attempt: string
+  inputHash: string
+  summary: string
+  /** Changes by moment: 1-based frame or null for the whole attempt. */
+  changes: { frame: number | null; text: string }[]
+  /** Staging: the proposed skill + effect definitions. */
+  bundle: PlayBundle | null
+  /** Staging: images the bundle draws, with hashes at result time. Logic: files the agent changed. */
+  files: FileRef[]
+  savedAt: string
+}
+
+export type AttemptState = 'waiting' | 'working' | 'failed' | 'review' | 'invalid' | 'rejected' | 'adopted'
+export const ATTEMPT_LABEL: Record<AttemptState, string> = {
+  waiting: '실행 대기', working: '에이전트 작업 중', failed: '에이전트 실패', review: '검토 대기', invalid: '결과 오류', rejected: '쓰지 않음', adopted: '채택'
+}
+
+export type ExperimentState = 'draft' | AttemptState
+export const EXPERIMENT_LABEL: Record<ExperimentState, string> = { draft: '요청 작성', ...ATTEMPT_LABEL }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+export const EXPERIMENT_ID = PLAY_ID
+export const ATTEMPT_ID = /^a[1-9][0-9]{0,3}$/
+
+/** Agent status/result of one attempt as the app reads it: wrong experiment, attempt or input = not this attempt's. */
+export function checkResult(input: AttemptInput, value: unknown): { result: AttemptResult } | { problem: string } {
+  if (!isRecord(value) || value.version !== 1) return { problem: 'result.json 형식(version 1)이 아닙니다.' }
+  if (value.experiment !== input.experiment || value.attempt !== input.attempt) return { problem: `다른 실험/시도(${String(value.experiment)}/${String(value.attempt)})의 결과라 이 시도에 붙이지 않았습니다.` }
+  if (value.inputHash !== input.inputHash) return { problem: '이 시도의 입력과 다른 입력으로 만든 결과입니다. 새 시도에서 다시 작업하세요.' }
+  if (typeof value.summary !== 'string' || !value.summary.trim()) return { problem: '결과 요약이 없습니다.' }
+  const changes = Array.isArray(value.changes) ? value.changes.flatMap((item) => isRecord(item) && typeof item.text === 'string'
+    ? [{ frame: typeof item.frame === 'number' && Number.isInteger(item.frame) && item.frame > 0 ? item.frame : null, text: item.text }] : []) : []
+  const files = Array.isArray(value.files) ? value.files.flatMap((item) => isRecord(item) && typeof item.path === 'string' && typeof item.sha256 === 'string' ? [{ path: item.path, sha256: item.sha256 }] : []) : []
+  let bundle: PlayBundle | null = null
+  if (input.kind === 'staging') {
+    const parsed = parseBundle(value.bundle)
+    if ('problem' in parsed) return { problem: `결과 묶음을 읽을 수 없습니다: ${parsed.problem}` }
+    bundle = parsed.bundle
+  }
+  return { result: { version: 1, experiment: input.experiment, attempt: input.attempt, inputHash: input.inputHash, summary: value.summary, changes, bundle, files,
+    savedAt: typeof value.savedAt === 'string' ? value.savedAt : '' } }
+}
+
+export function parseBundle(value: unknown): { bundle: PlayBundle } | { problem: string } {
+  if (!isRecord(value)) return { problem: 'skill·effects 묶음이 아닙니다' }
+  const skill = parseSkill(value.skill)
+  if (!skill.ok) return { problem: skill.problems.join(' · ') }
+  const effects = Array.isArray(value.effects) ? value.effects.map(parseEffect) : []
+  const bad = effects.find((item) => !item.ok)
+  if (bad && !bad.ok) return { problem: bad.problems.join(' · ') }
+  const list = effects.flatMap((item) => item.ok ? [item.value] : [])
+  const missing = skill.value.effects.map((item) => item.effect).filter((id) => !list.some((effect) => effect.id === id))
+  if (missing.length) return { problem: `묶음에 없는 이펙트를 참조합니다: ${[...new Set(missing)].join(', ')}` }
+  return { bundle: { skill: skill.value, effects: list } }
+}
+
+export function attemptState(experiment: ExperimentFile, record: AttemptRecord, agent: AgentStatus | null, result: AttemptResult | null, resultProblem: string | null): AttemptState {
+  if (experiment.adopted === record.id) return 'adopted'
+  if (record.rejected) return 'rejected'
+  if (resultProblem) return 'invalid'
+  if (result) return 'review'
+  if (agent?.status === 'failed') return 'failed'
+  if (agent?.status === 'working') return 'working'
+  return 'waiting'
+}
+
+/**
+ * Adoption is the user's: the attempt needs a valid result, unchanged inputs (staging images) and, for logic, a real
+ * Godot run after the result. Returns why it cannot be adopted, or null.
+ */
+export function adoptBlock(kind: ExperimentKind, result: AttemptResult | null, resultProblem: string | null, changedFiles: string[], runsAfter: number): string | null {
+  if (resultProblem) return resultProblem
+  if (!result) return '에이전트 결과가 아직 없습니다. 결과가 저장된 뒤 재생해 보고 채택하세요.'
+  if (kind === 'staging' && changedFiles.length) return `결과가 쓰는 그림이 바뀌어 재현할 수 없습니다: ${changedFiles.join(', ')}. 새 시도를 만드세요.`
+  if (kind === 'logic' && runsAfter === 0) return '결과 저장 뒤 실제 Godot 검사 기록이 없습니다. 로직 검사에서 실행한 뒤 채택하세요.'
+  return null
+}
+
+export function experimentState(states: AttemptState[]): ExperimentState {
+  return states.length === 0 ? 'draft' : states[states.length - 1]
+}
+
+/** Hash input excluding the hash field (callers compute sha256 of this string). */
+export function inputHashSource(input: Omit<AttemptInput, 'inputHash'>): string {
+  return canonical(input)
+}
+
+export function parseExperiment(value: unknown): { experiment: ExperimentFile } | { problem: string } {
+  if (!isRecord(value) || value.version !== 1) return { problem: 'experiment.json 형식(version 1)이 아닙니다.' }
+  if (typeof value.id !== 'string' || !EXPERIMENT_ID.test(value.id)) return { problem: 'id가 올바르지 않습니다.' }
+  if (typeof value.name !== 'string' || !value.name.trim()) return { problem: '이름이 없습니다.' }
+  if (value.kind !== 'staging' && value.kind !== 'logic') return { problem: '종류가 연출/로직이 아닙니다.' }
+  if (!Array.isArray(value.attempts) || !isRecord(value.target) || !isRecord(value.start)) return { problem: '시도·대상 정보가 없습니다.' }
+  // Structure was written by the app; the checks above guard against hand edits that would break the screens.
+  return { experiment: value as unknown as ExperimentFile }
+}
+
+export function attemptSummary(request: ExperimentRequest): string {
+  const line = (request.want || request.problem).split('\n')[0].trim()
+  return line.length > 60 ? `${line.slice(0, 59)}…` : line
+}

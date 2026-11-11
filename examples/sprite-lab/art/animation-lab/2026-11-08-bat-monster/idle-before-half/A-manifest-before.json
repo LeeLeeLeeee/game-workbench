@@ -1,0 +1,23 @@
+{
+  "06-parts/bat_cave.aseprite": "3d5537a508e5a2d987d90e94f44ee389168334347381b031de047be7359cf6ad",
+  "06-parts/checks.json": "1d452da8e77b8640c85a60b54d4339417fdb92b488353eaee973f67a545e57c4",
+  "06-parts/edits.json": "180dfcad7cd6a99347ea6bfb5ca4004de5a0d1a265e6c5d3ac62da877591441a",
+  "06-parts/layers/body.png": "dc6772542147ae47784792f4d5c36f0faad51f1d43d5c82e15e1177cd38c5d82",
+  "06-parts/layers/head.png": "3f6e4516a6ee177c105244c9effd9a131c1d97de8b11ba2478f6823b572454e0",
+  "06-parts/layers/wing_far_arm.png": "5489f6af4c5e28fab58ec2365a2498e03d1b4b4962fd082d22e3d7e5016e2dde",
+  "06-parts/layers/wing_near_arm.png": "aca0e5e8ed08a3d21a511269d69ad61215fa4fab0c1f4c0e41c81e9b7a7a9516",
+  "06-parts/parts/body.json": "abfde22eccb7dead3bfa2ab1eb01baa7b1f4d2b6de1946a526030bfaf30bae93",
+  "06-parts/parts/head.json": "546e8fc8ee87ede0f07642d9ab516c604bf70d4bfbbee86da58be60cd88325c5",
+  "06-parts/parts/wing_far_arm.json": "79991cd0595156a14e842a24138b3dc258592759ceb3e60cb795577243a44528",
+  "06-parts/parts/wing_near_arm.json": "62dd7117231e20287a0b532b932c2406d19540e3e017265df5584b80463d6599",
+  "06-parts/recompose.png": "0c189bf3d30ca2678da7d2128378510f9192ac9789b9f12e88b77e85541854a4",
+  "06-parts/rig.json": "9b49b7f4e3ed5e5d3a93dca333078b884995f2fc436092b5e1d78ae4a9820897",
+  "asset.json": "140bc04bac72388e7e0153c263c63a1d6bfa8d7f4269f7c720151c3df66daa34",
+  "attack.aseprite": "b9bd9d7e67e55a521bc22b5ca7796bd7340b7404848737053eda54cd63e44c65",
+  "attack.png": "a7dc4b9cbede9c3c4139fb7bdf539b428b8ae5768f01bbfc2706ec82c91a5ffc",
+  "idle.aseprite": "a224d9080688f7968a4645d746e52a01b21f8939a277cf06ecd083aa9c6ee653",
+  "idle.png": "c9fa9b758d4f9031cd867b23b28f38644c4245fc345017f5dd8e36133a0444f5",
+  "walk.aseprite": "363741cfed65d4195c7c5481f318322827c7f88e0def77aec46016b87181d86b",
+  "walk.png": "b1f0134bad5ac4bc383527f370be697117df3cc15a744c9396f393da5261b9ca",
+  "기준그림.png": "0c189bf3d30ca2678da7d2128378510f9192ac9789b9f12e88b77e85541854a4"
+}

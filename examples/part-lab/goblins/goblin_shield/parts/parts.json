@@ -1,0 +1,1094 @@
+{
+  "char": "goblin_shield",
+  "canvas": [
+    160,
+    160
+  ],
+  "ground_y": 150,
+  "base_tag": "idle",
+  "airborne_tags": [],
+  "facing": "right",
+  "palette": "palettes/goblins.gpl",
+  "colors": "goblins/goblin_shield/goblin_shield.colors.json",
+  "symbols": {
+    ".": "transparent",
+    "1": "outline",
+    "2": "skin.0",
+    "3": "skin.1",
+    "4": "skin.2",
+    "5": "skin.3",
+    "6": "leather.0",
+    "7": "leather.1",
+    "8": "leather.2",
+    "9": "leather.3",
+    "a": "cloth.0",
+    "b": "cloth.1",
+    "c": "cloth.2",
+    "d": "steel.0",
+    "e": "steel.1",
+    "f": "steel.2",
+    "g": "ivory.0",
+    "h": "ivory.1",
+    "i": "ivory.2"
+  },
+  "groups": {},
+  "rules": [
+    {
+      "type": "one_variant",
+      "parts": [
+        "back_gear",
+        "torso",
+        "head",
+        "mouth",
+        "helmet",
+        "shield",
+        "fx_impact"
+      ]
+    },
+    {
+      "type": "variants",
+      "part": "eye",
+      "allow": [
+        "open",
+        "closed"
+      ]
+    },
+    {
+      "type": "inside",
+      "part": "eye",
+      "of": "head"
+    },
+    {
+      "type": "inside",
+      "part": "mouth",
+      "of": "head"
+    },
+    {
+      "type": "not_cover",
+      "part": "helmet",
+      "target": "eye"
+    },
+    {
+      "type": "not_cover",
+      "part": "helmet",
+      "target": "mouth"
+    },
+    {
+      "type": "hang",
+      "part": "hand_near",
+      "of": "arm_near",
+      "target": "torso",
+      "max_dx": 7,
+      "tags": [
+        "idle",
+        "walk"
+      ]
+    },
+    {
+      "type": "above",
+      "part": "arm_far",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "hand_far",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "leg_far",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "leg_near",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "helmet",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "back_gear"
+    },
+    {
+      "type": "above",
+      "part": "hand_far",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "leg_far",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "leg_near",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "helmet",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "leg_far",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "leg_near",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "helmet",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "hand_far"
+    },
+    {
+      "type": "above",
+      "part": "leg_near",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "helmet",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "helmet",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "helmet",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "helmet",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "helmet",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "helmet",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "helmet"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "helmet"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "helmet"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "helmet"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "helmet"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "arm_near"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "arm_near"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "arm_near"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "arm_near"
+    },
+    {
+      "type": "above",
+      "part": "club",
+      "target": "hand_near"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "hand_near"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "hand_near"
+    },
+    {
+      "type": "above",
+      "part": "shield",
+      "target": "club"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "club"
+    },
+    {
+      "type": "above",
+      "part": "fx_impact",
+      "target": "shield"
+    }
+  ],
+  "layers": [
+    {
+      "layer": 0,
+      "part": "back_gear",
+      "tile_size": [
+        50,
+        27
+      ],
+      "parent": "torso",
+      "attach": "gear",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand"
+      ]
+    },
+    {
+      "layer": 1,
+      "part": "arm_far",
+      "tile_size": [
+        37,
+        39
+      ],
+      "parent": "torso",
+      "attach": "far_shoulder",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand",
+        "forward",
+        "back"
+      ]
+    },
+    {
+      "layer": 2,
+      "part": "hand_far",
+      "tile_size": [
+        27,
+        25
+      ],
+      "parent": "arm_far",
+      "attach": "wrist",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand",
+        "forward",
+        "back"
+      ]
+    },
+    {
+      "layer": 3,
+      "part": "leg_far",
+      "tile_size": [
+        71,
+        44
+      ],
+      "parent": "torso",
+      "attach": "far_hip",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand",
+        "reach",
+        "plant",
+        "push",
+        "back",
+        "recede",
+        "trail",
+        "pass",
+        "swing"
+      ]
+    },
+    {
+      "layer": 4,
+      "part": "leg_near",
+      "tile_size": [
+        71,
+        44
+      ],
+      "parent": "torso",
+      "attach": "near_hip",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand",
+        "reach",
+        "plant",
+        "push",
+        "back",
+        "recede",
+        "trail",
+        "pass",
+        "swing"
+      ]
+    },
+    {
+      "layer": 5,
+      "part": "torso",
+      "tile_size": [
+        103,
+        131
+      ],
+      "parent": null,
+      "attach": null,
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand"
+      ]
+    },
+    {
+      "layer": 6,
+      "part": "head",
+      "tile_size": [
+        70,
+        40
+      ],
+      "parent": "torso",
+      "attach": "head",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand"
+      ]
+    },
+    {
+      "layer": 7,
+      "part": "eye",
+      "tile_size": [
+        12,
+        10
+      ],
+      "parent": "head",
+      "attach": "eye",
+      "slack": 3,
+      "base_variant": "open",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "open",
+        "closed"
+      ]
+    },
+    {
+      "layer": 8,
+      "part": "mouth",
+      "tile_size": [
+        13,
+        10
+      ],
+      "parent": "head",
+      "attach": "mouth",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand"
+      ]
+    },
+    {
+      "layer": 9,
+      "part": "helmet",
+      "tile_size": [
+        75,
+        55
+      ],
+      "parent": "head",
+      "attach": "crown",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand"
+      ]
+    },
+    {
+      "layer": 10,
+      "part": "arm_near",
+      "tile_size": [
+        38,
+        42
+      ],
+      "parent": "torso",
+      "attach": "near_shoulder",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand",
+        "forward",
+        "back",
+        "strike"
+      ]
+    },
+    {
+      "layer": 11,
+      "part": "hand_near",
+      "tile_size": [
+        26,
+        26
+      ],
+      "parent": "arm_near",
+      "attach": "wrist",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand",
+        "forward",
+        "back",
+        "strike"
+      ]
+    },
+    {
+      "layer": 12,
+      "part": "club",
+      "tile_size": [
+        78,
+        57
+      ],
+      "parent": "hand_far",
+      "attach": "grip",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "equip",
+      "variants": [
+        "stand",
+        "forward",
+        "back"
+      ]
+    },
+    {
+      "layer": 13,
+      "part": "shield",
+      "tile_size": [
+        66,
+        76
+      ],
+      "parent": "hand_near",
+      "attach": "grip",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "equip",
+      "variants": [
+        "stand"
+      ]
+    },
+    {
+      "layer": 14,
+      "part": "fx_impact",
+      "tile_size": [
+        26,
+        25
+      ],
+      "parent": "shield",
+      "attach": "fx",
+      "slack": 3,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -40,
+          40
+        ],
+        "dh": [
+          -40,
+          40
+        ],
+        "dpx": [
+          -600,
+          600
+        ]
+      },
+      "kind": "fx",
+      "variants": [
+        "stand"
+      ]
+    }
+  ]
+}

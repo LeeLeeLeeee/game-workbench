@@ -1,0 +1,6487 @@
+{
+  "output": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/draft.aseprite",
+  "palette": [
+    "#1e171e",
+    "#61453b",
+    "#3e2c29",
+    "#876552",
+    "#4e3545",
+    "#81515d",
+    "#b39778",
+    "#b07e83",
+    "#f0e3bd",
+    "#6a372c",
+    "#d8b554"
+  ],
+  "frames": [
+    {
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/phase2-before/frame-1.png",
+      "duration": 160,
+      "patches": []
+    },
+    {
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/phase2-before/frame-2.png",
+      "duration": 120,
+      "patches": []
+    },
+    {
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/phase2-before/frame-3.png",
+      "duration": 60,
+      "patches": [
+        {
+          "x": 78,
+          "y": 39,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 79,
+          "y": 39,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 80,
+          "y": 39,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 39,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 40,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 40,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 40,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 79,
+          "y": 40,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 80,
+          "y": 40,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 40,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 41,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 41,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 41,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 79,
+          "y": 41,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 80,
+          "y": 41,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 41,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 75,
+          "y": 42,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 42,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 42,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 42,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 79,
+          "y": 42,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 42,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 75,
+          "y": 43,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 43,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 43,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 43,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 43,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 75,
+          "y": 44,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 44,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 44,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 44,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 79,
+          "y": 44,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 80,
+          "y": 44,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 44,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 82,
+          "y": 44,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 75,
+          "y": 45,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 45,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 45,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 45,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 79,
+          "y": 45,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 80,
+          "y": 45,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 45,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 82,
+          "y": 45,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 75,
+          "y": 46,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 46,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 46,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 46,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 79,
+          "y": 46,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 46,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 75,
+          "y": 47,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 47,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 47,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 47,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 79,
+          "y": 47,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 80,
+          "y": 47,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 47,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 75,
+          "y": 48,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 48,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 48,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 48,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 80,
+          "y": 48,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 48,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 75,
+          "y": 49,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 49,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 49,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 80,
+          "y": 49,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 81,
+          "y": 49,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 75,
+          "y": 50,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 50,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 50,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 50,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 75,
+          "y": 51,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 51,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 51,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 51,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 76,
+          "y": 52,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 77,
+          "y": 52,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Erase stretched source-hand sampling footprint before local redraw"
+        },
+        {
+          "x": 78,
+          "y": 40,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 40,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 80,
+          "y": 40,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 81,
+          "y": 40,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 82,
+          "y": 40,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 41,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 41,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 41,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 80,
+          "y": 41,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 81,
+          "y": 41,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 82,
+          "y": 41,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 83,
+          "y": 41,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 42,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 42,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 42,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 80,
+          "y": 42,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 81,
+          "y": 42,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 82,
+          "y": 42,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 84,
+          "y": 42,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 76,
+          "y": 43,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 43,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 43,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 43,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 80,
+          "y": 43,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 81,
+          "y": 43,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 84,
+          "y": 43,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 75,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 76,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 80,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 81,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 82,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 83,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 75,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 76,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 80,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 81,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 82,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 83,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 84,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 75,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 76,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 80,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 81,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 83,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 84,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 75,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 76,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 80,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 81,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 82,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 83,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 75,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 76,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 80,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 82,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 83,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 75,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 76,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 82,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 83,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 76,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 80,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 77,
+          "y": 51,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 78,
+          "y": 51,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        },
+        {
+          "x": 79,
+          "y": 51,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw launch palm and distinct claw clefts; remove doubled lower tip"
+        }
+      ]
+    },
+    {
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/phase2-before/frame-4.png",
+      "duration": 60,
+      "patches": []
+    },
+    {
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/phase2-before/frame-5.png",
+      "duration": 80,
+      "patches": [
+        {
+          "x": 83,
+          "y": 43,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 85,
+          "y": 43,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 86,
+          "y": 43,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 82,
+          "y": 44,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 83,
+          "y": 44,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 84,
+          "y": 44,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 85,
+          "y": 44,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 86,
+          "y": 44,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 87,
+          "y": 44,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 88,
+          "y": 44,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 80,
+          "y": 45,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 81,
+          "y": 45,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 82,
+          "y": 45,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 83,
+          "y": 45,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 84,
+          "y": 45,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 85,
+          "y": 45,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 86,
+          "y": 45,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 87,
+          "y": 45,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 88,
+          "y": 45,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 80,
+          "y": 46,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 81,
+          "y": 46,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 82,
+          "y": 46,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 83,
+          "y": 46,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 84,
+          "y": 46,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 85,
+          "y": 46,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 86,
+          "y": 46,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 87,
+          "y": 46,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 88,
+          "y": 46,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 89,
+          "y": 46,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 80,
+          "y": 47,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 81,
+          "y": 47,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 82,
+          "y": 47,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 83,
+          "y": 47,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 84,
+          "y": 47,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 85,
+          "y": 47,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 88,
+          "y": 47,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 89,
+          "y": 47,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 80,
+          "y": 48,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 81,
+          "y": 48,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 82,
+          "y": 48,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 83,
+          "y": 48,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 84,
+          "y": 48,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 85,
+          "y": 48,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 86,
+          "y": 48,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 88,
+          "y": 48,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 80,
+          "y": 49,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 81,
+          "y": 49,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 82,
+          "y": 49,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 83,
+          "y": 49,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 84,
+          "y": 49,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 85,
+          "y": 49,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 86,
+          "y": 49,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 87,
+          "y": 49,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 80,
+          "y": 50,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 81,
+          "y": 50,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 82,
+          "y": 50,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 83,
+          "y": 50,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 84,
+          "y": 50,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 86,
+          "y": 50,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 87,
+          "y": 50,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 80,
+          "y": 51,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 81,
+          "y": 51,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 82,
+          "y": 51,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 84,
+          "y": 51,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 85,
+          "y": 51,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 86,
+          "y": 51,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 87,
+          "y": 51,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 80,
+          "y": 52,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 83,
+          "y": 52,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 84,
+          "y": 52,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 85,
+          "y": 52,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 83,
+          "y": 53,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 84,
+          "y": 53,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove jagged remapped digit outline and detached source-edge spur"
+        },
+        {
+          "x": 82,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 83,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 85,
+          "y": 44,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 81,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 82,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 83,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 85,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 86,
+          "y": 45,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 80,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 81,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 82,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 83,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 85,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 86,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 87,
+          "y": 46,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 80,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 81,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 82,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 83,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 85,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 87,
+          "y": 47,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 80,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 81,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 82,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 83,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 85,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 86,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 87,
+          "y": 48,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 80,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 81,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 82,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 83,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 85,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 86,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 87,
+          "y": 49,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 80,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 81,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 82,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 83,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 85,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 87,
+          "y": 50,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 81,
+          "y": 51,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 82,
+          "y": 51,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 83,
+          "y": 51,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 51,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 85,
+          "y": 51,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 86,
+          "y": 51,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 82,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 83,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 86,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 83,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 85,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 84,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        },
+        {
+          "x": 85,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw turning palm with three hooked tips and lower thumb; wrist continues forearm plane"
+        }
+      ]
+    },
+    {
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/phase2-before/frame-6.png",
+      "duration": 140,
+      "patches": []
+    },
+    {
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/phase2-before/frame-7.png",
+      "duration": 160,
+      "patches": [
+        {
+          "x": 68,
+          "y": 52,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 69,
+          "y": 52,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 70,
+          "y": 52,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 71,
+          "y": 52,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 72,
+          "y": 52,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 73,
+          "y": 52,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 74,
+          "y": 52,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 75,
+          "y": 52,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 68,
+          "y": 53,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 69,
+          "y": 53,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 70,
+          "y": 53,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 71,
+          "y": 53,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 72,
+          "y": 53,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 73,
+          "y": 53,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 74,
+          "y": 53,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 75,
+          "y": 53,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 68,
+          "y": 54,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 69,
+          "y": 54,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 70,
+          "y": 54,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 71,
+          "y": 54,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 72,
+          "y": 54,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 73,
+          "y": 54,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 74,
+          "y": 54,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 75,
+          "y": 54,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 76,
+          "y": 54,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 68,
+          "y": 55,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 69,
+          "y": 55,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 70,
+          "y": 55,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 71,
+          "y": 55,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 72,
+          "y": 55,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 73,
+          "y": 55,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 74,
+          "y": 55,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 70,
+          "y": 56,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 71,
+          "y": 56,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 72,
+          "y": 56,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 73,
+          "y": 56,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 74,
+          "y": 56,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 73,
+          "y": 57,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 74,
+          "y": 57,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Replace compressed descending hand footprint"
+        },
+        {
+          "x": 68,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 69,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 70,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 71,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 72,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 73,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 74,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 75,
+          "y": 52,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 68,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 69,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 70,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 71,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 72,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 73,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 74,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 75,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 76,
+          "y": 53,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 68,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 69,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 70,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 71,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 72,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 73,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 74,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 75,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 76,
+          "y": 54,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 70,
+          "y": 55,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 71,
+          "y": 55,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 72,
+          "y": 55,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 73,
+          "y": 55,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 74,
+          "y": 55,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 75,
+          "y": 55,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 76,
+          "y": 55,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 70,
+          "y": 56,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 71,
+          "y": 56,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 72,
+          "y": 56,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 73,
+          "y": 56,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 74,
+          "y": 56,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 73,
+          "y": 57,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        },
+        {
+          "x": 74,
+          "y": 57,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw recovery hand at its diagonal angle with connected palm and downward claws"
+        }
+      ]
+    },
+    {
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/phase2-before/frame-8.png",
+      "duration": 220,
+      "patches": []
+    }
+  ]
+}

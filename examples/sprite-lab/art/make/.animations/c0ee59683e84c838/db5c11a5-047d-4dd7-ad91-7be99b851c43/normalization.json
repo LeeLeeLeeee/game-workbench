@@ -1,0 +1,36 @@
+{
+  "source": "raw-v1.png",
+  "sourceSha256": "a8bc460ca1971ebc9cabecfed2f86edca7caef54c44b692a34e90e8b8fa33f59",
+  "cell": [
+    443,
+    591
+  ],
+  "columns": 3,
+  "rows": 2,
+  "discardedRemainder": [
+    1,
+    0
+  ],
+  "commonTransform": {
+    "uniformScale": 0.154,
+    "offset": [
+      18,
+      2
+    ],
+    "filter": "nearest",
+    "outputCanvas": [
+      96,
+      84
+    ]
+  },
+  "alphaThreshold": 192,
+  "isolatedFringeRemovals": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    []
+  ],
+  "reason": "One uniform transform per clip calibrated against neutral reference head/foot scale, no per-frame fitting or centering."
+}

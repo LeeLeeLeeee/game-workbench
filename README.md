@@ -2,6 +2,10 @@
 
 여러 게임을 만들면서 에셋과 게임 로직을 확인하는 개인용 데스크톱 앱입니다.
 
+에셋 제작·수정과 제작 기능 개발은 [반복 방지 지침](docs/asset-production-guide.md)에서 시작합니다. 실제 실행은 [RUNBOOK](tools/make/RUNBOOK.md), 그림 검토는 [에셋 규칙](docs/asset-rules.md)을 따릅니다.
+
+등록 에셋의 **애니메이션 만들기**에서는 동작을 요청하고 Codex/Claude로 생성·Aseprite 손질한 뒤, 앱에서 재생 검토하여 새 동작으로 등록합니다. [생성 방식과 사용 순서](docs/animation-production.md), [애니메이션 실행 절차](tools/animate/RUNBOOK.md)를 따릅니다.
+
 ## 확인하는 것
 
 - **에셋**: 캐릭터별로 동작(애니메이션)과 컬러 팔레트를 봅니다. 나중에는 맵에 캐릭터를 배치해 전체가 어울리는지 직접 판단하고 기록합니다.

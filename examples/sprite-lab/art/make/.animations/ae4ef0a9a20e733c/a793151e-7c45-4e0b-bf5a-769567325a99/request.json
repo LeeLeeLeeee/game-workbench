@@ -1,0 +1,38 @@
+{
+  "sourceMotion": "기준그림",
+  "sourceFrame": 0,
+  "frameCount": 8,
+  "direction": "right (오른쪽을 봄)",
+  "route": "sheet",
+  "motion": "idle",
+  "durationMs": 160,
+  "loop": true,
+  "brief": "제자리에서 떠 있는 박쥐의 느리고 조용한 날갯짓. 올림 → 활짝 펼침 → 내림 → 접힘 → 다시 올림이 읽히고 가슴은 가볍게 위아래로 흔들린다(작은 진폭, 이동 없음). 양쪽 날개·두 귀·눈 한 쌍·작은 발 둘은 모든 컷에서 유지. 반복.",
+  "version": 1,
+  "id": "a793151e-7c45-4e0b-bf5a-769567325a99",
+  "asset": "bat_cave",
+  "parent": null,
+  "createdAt": "2026-11-08T11:08:48.391Z",
+  "frameWidth": 92,
+  "frameHeight": 72,
+  "source": {
+    "file": "assets/characters/bat_cave/기준그림.png",
+    "sha256": "0c189bf3d30ca2678da7d2128378510f9192ac9789b9f12e88b77e85541854a4",
+    "layout": "[92,72,1]",
+    "palette": [
+      "#1e171e",
+      "#2a2233",
+      "#5c4e72",
+      "#3f3550",
+      "#65204a",
+      "#8d3a66",
+      "#b25f86",
+      "#3a1230",
+      "#f4e1a3",
+      "#eee6d2",
+      "#7f6f96",
+      "#c98aa0"
+    ],
+    "paletteSha256": "d0cff34a9c6dc7b83d50274d35806e9477fd71c8200209911095f822b533ad1c"
+  }
+}

@@ -1,0 +1,177 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { createAnimation, listAnimations, publishAnimation, retryAnimation } from '../../src/main/assets/animation'
+import { readAssetLayout } from '../../src/main/assets/layout'
+import { getCharacter } from '../../src/main/assets/scan'
+import { writeSettings } from '../../src/main/workbench'
+import type { AnimationRequest } from '../../src/shared/animation'
+
+let game = ''
+const asset = 'hero'
+const base: AnimationRequest = { motion: 'attack', sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100,
+  loop: false, route: 'sheet', direction: '기준 방향', brief: '예비 → 타격 → 회수 동작' }
+const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+const registered = () => join(game, 'assets/characters', asset)
+const jobs = () => listAnimations(game, asset, '/repo')
+function make() {
+  const r = createAnimation(game, asset, base)
+  if (!r.ok) throw new Error(r.message)
+  return jobs().find((j) => j.spec.id === r.id)!
+}
+function result() {
+  const job = make()
+  const dir = join(game, job.dir)
+  const png = new PNG({ width: 8, height: 4 })
+  png.data.set([48, 64, 80, 255], 1*4)
+  png.data.set([48, 64, 80, 255], (4+2)*4)
+  writeFileSync(join(dir, 'sheet.png'), PNG.sync.write(png))
+  writeFileSync(join(dir, 'draft.aseprite'), 'fixture for hash validation; actual editor tested separately')
+  seal(dir)
+  return { ...job, dir }
+}
+function seal(dir: string) {
+  writeFileSync(join(dir, 'result.json'), JSON.stringify({ version: 1, requestSha256: sha(readFileSync(join(dir, 'request.json'))),
+    pngSha256: sha(readFileSync(join(dir, 'sheet.png'))), asepriteSha256: sha(readFileSync(join(dir, 'draft.aseprite'))),
+    durations: [80, 160], review: '두 프레임에서 얼굴과 손, 접지 및 회수 동작을 실제로 확인했습니다.' }))
+  writeFileSync(join(dir, 'status.json'), JSON.stringify({ version: 1, state: 'review' }))
+}
+beforeEach(() => {
+  game = mkdtempSync(join(tmpdir(), 'wb-animation-'))
+  mkdirSync(registered(), { recursive: true })
+  writeSettings(game, { characterDir: 'assets/characters', palette: null, defaultFps: 10 })
+  const png = new PNG({ width: 4, height: 4 })
+  png.data.set([48, 64, 80, 255], 4*4)
+  writeFileSync(join(registered(), 'base.png'), PNG.sync.write(png))
+  writeFileSync(join(registered(), 'asset.json'), JSON.stringify({ version: 1, displayName: '기사', custom: 'keep',
+    motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1 } } }))
+})
+afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+it('snapshots the exact reference and exposes both agent commands without starting production', () => {
+  const before = readFileSync(join(registered(), 'base.png'))
+  const j = make()
+  expect(j.state).toBe('requested')
+  expect(j.canPublish).toBe(false)
+  expect(readFileSync(join(game, j.dir, 'reference.png'))).toEqual(before)
+  expect(j.commands.codex).toContain('codex exec')
+  expect(j.commands.claude).toContain('claude --add-dir')
+  expect(j.commands.prompt).toContain('tools/animate/RUNBOOK.md')
+  expect(existsSync(join(game, j.dir, 'draft.aseprite'))).toBe(false)
+})
+
+it('uses PNG for new and retried requests while preserving readable legacy GIF history', () => {
+  const created = createAnimation(game, asset, { ...base, route: 'gif' })
+  if (!created.ok) throw new Error(created.message)
+  const job = jobs().find((j) => j.spec.id === created.id)!
+  expect(job.spec.route).toBe('sheet')
+  const file = join(game, job.dir, 'request.json')
+  const legacy = JSON.stringify({ ...job.spec, route: 'gif' })
+  writeFileSync(file, legacy)
+  expect(jobs()[0]).toMatchObject({ state: 'requested', spec: { route: 'gif' } })
+  const retried = retryAnimation(game, asset, created.id, 'PNG 시트로 이어서 제작해 주세요.')
+  if (!retried.ok) throw new Error(retried.message)
+  expect(jobs().find((j) => j.spec.id === retried.id)?.spec.route).toBe('sheet')
+  expect(readFileSync(file, 'utf8')).toBe(legacy)
+})
+
+it.each([
+  { motion: '../attack' }, { frameCount: 17 }, { durationMs: 0 }, { sourceFrame: 1 }, { brief: '' }, { motion: 'base' }, { motion: 'BASE' }, { motion: 'attack_n' }
+])('rejects invalid requests and reserved or existing motion names: %j', (patch) => {
+  expect(createAnimation(game, asset, { ...base, ...patch }).ok).toBe(false)
+})
+
+it('preserves original clips and unrelated metadata while registering frame timing and non-looping intent', () => {
+  const before = readFileSync(join(registered(), 'base.png'))
+  const j = result()
+  expect(jobs()[0].canPublish).toBe(true)
+  expect(publishAnimation(game, asset, j.spec.id, '/repo')).toEqual({ ok: true, id: j.spec.id })
+  expect(readFileSync(join(registered(), 'base.png'))).toEqual(before)
+  expect(readFileSync(join(registered(), 'attack.png'))).toEqual(readFileSync(join(j.dir, 'sheet.png')))
+  expect(JSON.parse(readFileSync(join(registered(), 'asset.json'), 'utf8'))).toMatchObject({ displayName: '기사', custom: 'keep', motions: {
+    base: { frameWidth: 4, frameHeight: 4, frameCount: 1 },
+    attack: { frameWidth: 4, frameHeight: 4, frameCount: 2, durations: [80, 160], loop: false }
+  } })
+  expect(getCharacter(game, asset)?.motions.find((m) => m.name === 'attack')).toMatchObject({ durations: [80, 160], loop: false })
+  expect(jobs()[0].state).toBe('published')
+  expect(publishAnimation(game, asset, j.spec.id, '/repo').ok).toBe(false)
+})
+
+it('blocks approval after any source, palette, or output edit', () => {
+  const j = result()
+  writeFileSync(join(j.dir, 'draft.aseprite'), 'new hand edits')
+  expect(jobs()[0]).toMatchObject({ state: 'failed', canPublish: false })
+  seal(j.dir)
+  writeFileSync(join(registered(), 'base.png'), PNG.sync.write(new PNG({ width: 4, height: 4 })))
+  expect(jobs()[0]).toMatchObject({ stale: true, canPublish: false })
+  expect(publishAnimation(game, asset, j.spec.id, '/repo').ok).toBe(false)
+  expect(existsSync(join(registered(), 'attack.png'))).toBe(false)
+})
+
+it('keeps retries separate and prevents publishing the superseded result', () => {
+  const j = result()
+  expect(retryAnimation(game, asset, j.spec.id, '').ok).toBe(false)
+  const next = retryAnimation(game, asset, j.spec.id, '두 번째 프레임의 칼을 고쳐 주세요.')
+  expect(next.ok).toBe(true)
+  expect(jobs()).toHaveLength(2)
+  expect(jobs().find((v) => v.spec.id === j.spec.id)).toMatchObject({ canPublish: false, stale: true })
+  expect(jobs().find((v) => v.spec.parent === j.spec.id)?.spec.brief).toContain('칼을 고쳐')
+  expect(readFileSync(join(j.dir, 'draft.aseprite'), 'utf8')).toContain('fixture')
+  const nextJob = jobs().find((v) => v.spec.parent === j.spec.id)!
+  expect(readFileSync(join(game, nextJob.dir, 'draft.aseprite'))).toEqual(readFileSync(join(j.dir, 'draft.aseprite')))
+  expect(existsSync(join(game, nextJob.dir, 'result.json'))).toBe(false)
+  expect(nextJob.canPublish).toBe(false)
+})
+
+it('starts a fresh retry when the approved source has changed', () => {
+  const j = result()
+  const png = PNG.sync.read(readFileSync(join(registered(), 'base.png')))
+  png.data.set([48,64,80,255], 8*4)
+  writeFileSync(join(registered(), 'base.png'), PNG.sync.write(png))
+  const next = retryAnimation(game, asset, j.spec.id, '새 기준 그림을 사용해 주세요.')
+  expect(next.ok).toBe(true)
+  const nextJob = jobs().find((v) => v.spec.parent === j.spec.id)!
+  expect(existsSync(join(game, nextJob.dir, 'draft.aseprite'))).toBe(false)
+})
+
+it.each(['same', 'empty', 'opaque', 'semi', 'off'])('refuses invalid exported pixels: %s', (kind) => {
+  const j = result()
+  const png = PNG.sync.read(readFileSync(join(j.dir, 'sheet.png')))
+  if (kind === 'same') { png.data.fill(0); png.data.set([48,64,80,255], 0); png.data.set([48,64,80,255], 16) }
+  if (kind === 'empty') png.data.fill(0)
+  if (kind === 'opaque') for (let i=0;i<png.data.length;i+=4) png.data.set([48,64,80,255], i)
+  if (kind === 'semi') png.data[7] = 128
+  if (kind === 'off') png.data[4] = 255
+  writeFileSync(join(j.dir, 'sheet.png'), PNG.sync.write(png)); seal(j.dir)
+  expect(jobs()[0]).toMatchObject({ state: 'failed', canPublish: false })
+})
+
+it('does not overwrite a motion added while an agent was working', () => {
+  const j = result()
+  writeFileSync(join(registered(), 'attack.png'), 'user file')
+  expect(publishAnimation(game, asset, j.spec.id, '/repo').ok).toBe(false)
+  expect(readFileSync(join(registered(), 'attack.png'), 'utf8')).toBe('user file')
+})
+
+it('rejects a work-folder symlink outside the game', () => {
+  const external = mkdtempSync(join(tmpdir(), 'wb-animation-external-'))
+  try {
+    mkdirSync(join(game, 'art'), { recursive: true })
+    symlinkSync(external, join(game, 'art/make'))
+    expect(createAnimation(game, asset, base).ok).toBe(false)
+  } finally { rmSync(external, { recursive: true, force: true }) }
+})
+
+it('rejects malformed frame timings instead of guessing FPS', () => {
+  writeFileSync(join(registered(), 'asset.json'), JSON.stringify({ version: 1, motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1, durations: [0], loop: false } } }))
+  expect(readAssetLayout(registered()).issue).toBeTruthy()
+})
+
+it('preserves source colors even when the game comparison palette differs', () => {
+  writeFileSync(join(game, 'compare.gpl'), 'GIMP Palette\n255 0 0 Red\n')
+  writeSettings(game, { characterDir: 'assets/characters', palette: 'compare.gpl', defaultFps: 10 })
+  expect(make().spec.source.palette).toEqual(['#304050'])
+})

@@ -1,0 +1,27 @@
+{
+  "modelRequested": "claude-sonnet-5-5",
+  "effort": "max",
+  "command": [
+    "claude",
+    "-p",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "max",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--permission-mode",
+    "acceptEdits",
+    "--tools",
+    "Bash,Edit,Glob,Grep,Read,Write",
+    "--allowedTools",
+    "Bash,Edit,Glob,Grep,Read,Write",
+    "--disable-slash-commands",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "{\"mcpServers\":{}}",
+    "--no-chrome"
+  ],
+  "startedEpoch": 1794118007.666233
+}

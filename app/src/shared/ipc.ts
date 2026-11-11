@@ -1,7 +1,7 @@
-import type { ChangedEvent, GymPlayEndedEvent, GymProgressEvent, WorkbenchApi } from './types'
+import type { AppControlRequest, ChangedEvent, GymPlayEndedEvent, GymProgressEvent, WorkbenchApi } from './types'
 
 /** Event methods of WorkbenchApi; every other method is an invoke channel. */
-type EventMethod = 'onChanged' | 'onGymProgress' | 'onGymPlayEnded'
+type EventMethod = 'onChanged' | 'onGymProgress' | 'onGymPlayEnded' | 'onAppControl'
 
 export type InvokeMethod = Exclude<keyof WorkbenchApi, EventMethod>
 
@@ -18,16 +18,24 @@ export const IPC = {
   saveSettings: 'wb:save-settings',
   openGodotEditor: 'wb:open-godot-editor',
   revealInFinder: 'wb:reveal-in-finder',
+  openAssetInAseprite: 'wb:open-asset-in-aseprite',
   revealAddon: 'wb:reveal-addon',
   listCharacters: 'wb:list-characters',
   getCharacter: 'wb:get-character',
   setAssetJudgment: 'wb:set-asset-judgment',
   setAssetMemo: 'wb:set-asset-memo',
   setFps: 'wb:set-fps',
+  animationList: 'wb:animation-list',
+  animationCreate: 'wb:animation-create',
+  animationRetry: 'wb:animation-retry',
+  animationPublish: 'wb:animation-publish',
+  animationOpen: 'wb:animation-open',
   listGymItems: 'wb:list-gym-items',
   getGymItem: 'wb:get-gym-item',
   gymPlay: 'wb:gym-play',
   gymSaveAttempt: 'wb:gym-save-attempt',
+  gymCombatRun: 'wb:gym-combat-run',
+  gymArenaPlay: 'wb:gym-arena-play',
   gymRun: 'wb:gym-run',
   gymRunAll: 'wb:gym-run-all',
   gymCancelRunAll: 'wb:gym-cancel-run-all',
@@ -35,20 +43,71 @@ export const IPC = {
   gymDeleteInput: 'wb:gym-delete-input',
   setGymJudgment: 'wb:set-gym-judgment',
   gymNewItem: 'wb:gym-new-item',
-  gymLog: 'wb:gym-log'
+  gymLog: 'wb:gym-log',
+  makerList: 'wb:maker-list',
+  makerMaterials: 'wb:maker-materials',
+  makerMapAssets: 'wb:maker-map-assets',
+  makerGet: 'wb:maker-get',
+  makerCreate: 'wb:maker-create',
+  makerRename: 'wb:maker-rename',
+  makerDelete: 'wb:maker-delete',
+  makerRegister: 'wb:maker-register',
+  makerSaveSetup: 'wb:maker-save-setup',
+  makerSaveSkeleton: 'wb:maker-save-skeleton',
+  makerSaveItem: 'wb:maker-save-item',
+  makerSaveCriteria: 'wb:maker-save-criteria',
+  makerPreviewRequests: 'wb:maker-preview-requests',
+  makerSend: 'wb:maker-send',
+  makerConfirm: 'wb:maker-confirm',
+  makerRedo: 'wb:maker-redo',
+  makerFix: 'wb:maker-fix',
+  makerPick: 'wb:maker-pick',
+  makerPresets: 'wb:maker-presets',
+  makerSavePreset: 'wb:maker-save-preset',
+  makerGameSettings: 'wb:maker-game-settings',
+  makerSaveGameSettings: 'wb:maker-save-game-settings',
+  makerPoses: 'wb:maker-poses',
+  makerSavePose: 'wb:maker-save-pose',
+  makerImage: 'wb:maker-image',
+  makerJson: 'wb:maker-json',
+  makerReadPalette: 'wb:maker-read-palette',
+  makerPickPalette: 'wb:maker-pick-palette',
+  listPlayAssets: 'wb:list-play-assets',
+  createEffect: 'wb:create-effect',
+  saveEffect: 'wb:save-effect',
+  importEffectSheet: 'wb:import-effect-sheet',
+  duplicateEffect: 'wb:duplicate-effect',
+  deleteEffect: 'wb:delete-effect',
+  openEffectAseprite: 'wb:open-effect-aseprite',
+  createSkill: 'wb:create-skill',
+  saveSkill: 'wb:save-skill',
+  deleteSkill: 'wb:delete-skill',
+  listExperiments: 'wb:list-experiments',
+  getExperiment: 'wb:get-experiment',
+  createExperiment: 'wb:create-experiment',
+  saveExperimentRequest: 'wb:save-experiment-request',
+  addExperimentFeedback: 'wb:add-experiment-feedback',
+  setExperimentVerdict: 'wb:set-experiment-verdict',
+  updateExperiment: 'wb:update-experiment',
+  duplicateExperiment: 'wb:duplicate-experiment',
+  applyExperimentAttempt: 'wb:apply-experiment-attempt',
+  getMcpInfo: 'wb:get-mcp-info',
+  appControlReply: 'wb:app-control-reply'
 } as const satisfies Record<InvokeMethod, string>
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */
 export const EVENTS = {
   changed: 'wb:changed',
   gymProgress: 'wb:gym-progress',
-  gymPlayEnded: 'wb:gym-play-ended'
+  gymPlayEnded: 'wb:gym-play-ended',
+  appControl: 'wb:app-control'
 } as const
 
 export interface EventPayloads {
   [EVENTS.changed]: ChangedEvent
   [EVENTS.gymProgress]: GymProgressEvent
   [EVENTS.gymPlayEnded]: GymPlayEndedEvent
+  [EVENTS.appControl]: AppControlRequest
 }
 
 export type EventChannel = keyof EventPayloads

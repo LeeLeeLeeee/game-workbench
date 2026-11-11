@@ -1,0 +1,37 @@
+{
+  "motion": "m1_idle",
+  "sourceMotion": "기준그림",
+  "sourceFrame": 0,
+  "frameCount": 8,
+  "durationMs": 160,
+  "loop": true,
+  "direction": "오른쪽 3/4, 제자리",
+  "brief": "세 공정 비교 실험 1: 원본은 외형만 참조. 제작용 팔 벌린 자세를 대기 자세로 사용하지 않음. 자연스러운 대기에서 시작해 캐릭터에 맞는 idle 후 같은 대기 자세로 연결. 방식 1 직접 시트 생성 / 방식 2 Codex 키 포즈와 Claude Sonnet 5.5 max Aseprite 재작화 / 방식 3 자연 대기 기준 확립 후 시트 생성.",
+  "route": "sheet",
+  "version": 1,
+  "id": "c2db183e-1326-4468-9435-df981f6c1ac7",
+  "asset": "werewolf_sheet",
+  "parent": null,
+  "createdAt": "2026-11-07T14:51:27.507Z",
+  "frameWidth": 96,
+  "frameHeight": 84,
+  "source": {
+    "file": "assets/characters/werewolf_sheet/기준그림.png",
+    "sha256": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+    "layout": "[96,84,1]",
+    "palette": [
+      "#1e171e",
+      "#61453b",
+      "#3e2c29",
+      "#876552",
+      "#4e3545",
+      "#81515d",
+      "#b39778",
+      "#b07e83",
+      "#f0e3bd",
+      "#6a372c",
+      "#d8b554"
+    ],
+    "paletteSha256": "db52454b4d694b6046c1e189685a25b305cad2289ae6882cdefea4b69b78a29e"
+  }
+}

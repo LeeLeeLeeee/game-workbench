@@ -1,0 +1,113 @@
+F1 (61,30) gold eye
+F1 (66,31) dark nose
+F1 (65,31) dark nose
+F1 (60,33) dark mouth line
+F1 (61,33) dark mouth line
+F1 (62,33) dark mouth line
+F1 (63,33) dark mouth line
+F1 (64,33) dark mouth line
+F1 (65,33) dark mouth line
+F1 (64,33) ivory fang 1
+F1 (64,34) ivory fang 1 tip
+F1 (61,33) ivory fang 2
+F1 (61,34) ivory fang 2 tip
+F1 muzzle tip x=67 row=32
+F2 (60,31) remove old stray gold before re-placing eye
+F2 (61,30) gold eye
+F2 (66,31) dark nose
+F2 (65,31) dark nose
+F2 (60,33) dark mouth line
+F2 (61,33) dark mouth line
+F2 (62,33) dark mouth line
+F2 (63,33) dark mouth line
+F2 (64,33) dark mouth line
+F2 (65,33) dark mouth line
+F2 (64,33) ivory fang 1
+F2 (64,34) ivory fang 1 tip
+F2 (61,33) ivory fang 2
+F2 (61,34) ivory fang 2 tip
+F2 muzzle tip x=67 row=32
+F3 (61,29) gold eye
+F3 (66,30) dark nose
+F3 (65,30) dark nose
+F3 (60,32) dark mouth line
+F3 (61,32) dark mouth line
+F3 (62,32) dark mouth line
+F3 (63,32) dark mouth line
+F3 (64,32) dark mouth line
+F3 (65,32) dark mouth line
+F3 (64,32) ivory fang 1
+F3 (64,33) ivory fang 1 tip
+F3 (61,32) ivory fang 2
+F3 (61,33) ivory fang 2 tip
+F3 muzzle tip x=67 row=31
+F4 (60,27) gold eye
+F4 (65,28) dark nose
+F4 (64,28) dark nose
+F4 (59,30) dark mouth line
+F4 (60,30) dark mouth line
+F4 (61,30) dark mouth line
+F4 (62,30) dark mouth line
+F4 (63,30) dark mouth line
+F4 (64,30) dark mouth line
+F4 (63,30) ivory fang 1
+F4 (63,31) ivory fang 1 tip
+F4 (60,30) ivory fang 2
+F4 (60,31) ivory fang 2 tip
+F4 muzzle tip x=66 row=29
+F5 (63,27) gold eye
+F5 (68,28) dark nose
+F5 (67,28) dark nose
+F5 (62,30) dark mouth line
+F5 (63,30) dark mouth line
+F5 (64,30) dark mouth line
+F5 (65,30) dark mouth line
+F5 (66,30) dark mouth line
+F5 (67,30) dark mouth line
+F5 (66,30) ivory fang 1
+F5 (66,31) ivory fang 1 tip
+F5 (63,30) ivory fang 2
+F5 (63,31) ivory fang 2 tip
+F5 muzzle tip x=69 row=29
+F6 (63,29) gold eye
+F6 (68,30) dark nose
+F6 (67,30) dark nose
+F6 (62,32) dark mouth line
+F6 (63,32) dark mouth line
+F6 (64,32) dark mouth line
+F6 (65,32) dark mouth line
+F6 (66,32) dark mouth line
+F6 (67,32) dark mouth line
+F6 (66,32) ivory fang 1
+F6 (66,33) ivory fang 1 tip
+F6 (63,32) ivory fang 2
+F6 (63,33) ivory fang 2 tip
+F6 muzzle tip x=69 row=31
+F7 (63,29) gold eye
+F7 (68,30) dark nose
+F7 (67,30) dark nose
+F7 (62,32) dark mouth line
+F7 (63,32) dark mouth line
+F7 (64,32) dark mouth line
+F7 (65,32) dark mouth line
+F7 (66,32) dark mouth line
+F7 (67,32) dark mouth line
+F7 (66,32) ivory fang 1
+F7 (66,33) ivory fang 1 tip
+F7 (63,32) ivory fang 2
+F7 (63,33) ivory fang 2 tip
+F7 muzzle tip x=69 row=31
+F8 (63,29) gold eye
+F8 (68,30) dark nose
+F8 (67,30) dark nose
+F8 (62,32) dark mouth line
+F8 (63,32) dark mouth line
+F8 (64,32) dark mouth line
+F8 (65,32) dark mouth line
+F8 (66,32) dark mouth line
+F8 (67,32) dark mouth line
+F8 (66,32) ivory fang 1
+F8 (66,33) ivory fang 1 tip
+F8 (63,32) ivory fang 2
+F8 (63,33) ivory fang 2 tip
+F8 muzzle tip x=69 row=31

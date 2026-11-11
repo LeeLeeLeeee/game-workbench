@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "kind": "prop",
+  "char": "draft_cave_rock",
+  "createdAt": "2026-11-09T14:39:41.565Z",
+  "prop": {
+    "footprint": [
+      1,
+      1
+    ],
+    "tileSize": 16,
+    "heightAllowance": 1,
+    "shadow": true,
+    "view": "quarter"
+  },
+  "criteria": {
+    "grid": {
+      "cols": 16,
+      "rows": 24
+    },
+    "palette": {
+      "file": "palettes/sprite-lab.gpl",
+      "colors": [
+        "#14121a",
+        "#3b4252",
+        "#6b7385",
+        "#a3abbb",
+        "#dde3ec",
+        "#22301c",
+        "#3d5230",
+        "#5f7a45",
+        "#8ea26a",
+        "#d9c99a",
+        "#2e1d14",
+        "#5a3622",
+        "#8a5a36",
+        "#b98454",
+        "#6e4f1e",
+        "#b58a2e",
+        "#e8c45a",
+        "#8a5040",
+        "#c98a6a",
+        "#f0c09a",
+        "#4a1f14",
+        "#8a3a20",
+        "#c0602e",
+        "#2a5a7a"
+      ]
+    },
+    "light": "top-left",
+    "outline": "darkest",
+    "artStyle": "classic-rpg",
+    "description": "A chunky blue-gray cave boulder, 16-bit RPG pixel art, cool low-saturation rock, clear top highlight and grounded contact shadow. Keep the play area silhouette simple.",
+    "equipment": [],
+    "mustKeep": [],
+    "artStyleOverrides": {}
+  }
+}

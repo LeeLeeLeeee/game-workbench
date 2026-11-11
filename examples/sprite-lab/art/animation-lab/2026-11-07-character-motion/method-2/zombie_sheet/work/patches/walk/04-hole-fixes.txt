@@ -1,0 +1,13 @@
+# zombie walk - step 04: enclosed-hole fixes found by QA (analysis listed the 1px walls / pinholes first)
+@px walk04-f4-window-open frame=4 kind=redraw reason="contact B key: the 15px window between the front arm and the hip was closed by a single outline pixel where hand and thigh outlines touch; that pixel is removed so the negative space is open to the background (arm now clearly hangs in front of the hip)"
+51,60=.
+@end
+@px walk04-f5-window-open frame=5 kind=redraw reason="drag B: same arm/hip window (inherited from the contact B pose) opened by removing the single touching outline pixel; pinhole (45,64) between the thighs filled with outline colour"
+51,60=. 45,64=K
+@end
+@px walk04-f1-pinhole frame=1 kind=redraw reason="drag A: 1px transparent pinhole between the crossing thighs filled with outline colour (dark shadow between the legs)"
+46,67=K
+@end
+@px walk04-f3-leg-gaps frame=3 kind=redraw reason="reach A->B: slivers enclosed between the planted rear boot and the swing boot / crossing thighs filled with outline colour so the legs overlap cleanly (dark gap = shadow between legs)"
+46,64=K 45,73=K 46,74=K 45,75=K 46,75=K 44,76=K 45,76=K 46,76=K 45,77=K 46,77=K 47,78=K
+@end

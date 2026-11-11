@@ -116,6 +116,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh }: Props) {
           <div className="caption">
             <RichText value={view.headerLine} />
           </div>
+          <p className="caption">직접 해 보기는 별도 Godot 창에서 진행합니다. 저장한 입력과 검사 결과는 이 화면에 모입니다.</p>
         </div>
         <Button icon={<Icon name="folder" />} onClick={() => void window.wb.revealInFinder(gameId, view.scenePath)}>
           파일 위치 열기
@@ -161,23 +162,27 @@ export function GymItemPage({ gameId, view, selectRun, refresh }: Props) {
         </div>
       </Card>
 
-      {view.showCards && (
-        <InputCard
-          gameId={gameId}
-          view={view}
-          saving={saving}
-          onSave={(s, n) => void save(s, n)}
-          selectRun={selectRun}
-          refresh={refresh}
-          judgment={judgment}
-          memoRef={memoRef}
-          onReplay={(name) => void replay(name)}
-        />
-      )}
-
-      {view.showCards && <ResultCard gameId={gameId} view={view} selectRun={selectRun} />}
-
-      <ConfigCard view={view} primary={statusLine.primary === 'open_editor'} onOpenEditor={() => void openEditor()} />
+      <div className="gym-check-workspace" data-has-cards={view.showCards}>
+        {view.showCards && (
+          <div className="gym-check-main">
+            <InputCard
+              gameId={gameId}
+              view={view}
+              saving={saving}
+              onSave={(s, n) => void save(s, n)}
+              selectRun={selectRun}
+              refresh={refresh}
+              judgment={judgment}
+              memoRef={memoRef}
+              onReplay={(name) => void replay(name)}
+            />
+            <ResultCard gameId={gameId} view={view} selectRun={selectRun} />
+          </div>
+        )}
+        <aside className="gym-check-inspector" aria-label="검사 구성">
+          <ConfigCard view={view} primary={statusLine.primary === 'open_editor'} onOpenEditor={() => void openEditor()} />
+        </aside>
+      </div>
     </main>
   )
 }

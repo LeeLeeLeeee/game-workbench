@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>동굴 박쥐 · 동작 검토</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#13161b;color:#e5e8ef;font-size:14px;--stage:#30343b}
+*{box-sizing:border-box}
+body{max-width:1080px;margin:auto;padding:12px 16px}
+body[data-bg=light]{--stage:#e6e2d8}
+h1{font-size:19px;margin:0}
+p{margin:3px 0;color:#aeb8c9;line-height:1.5;overflow-wrap:anywhere}
+a{color:#a1c6ff}
+button,select,a.link{font:inherit;font-size:13px;color:inherit;background:#252d39;border:1px solid #435064;border-radius:6px;padding:4px 10px;text-decoration:none;cursor:pointer;line-height:1.4}
+button:hover,select:hover,a.link:hover{border-color:#98b7dd}
+button[aria-pressed=true],button[aria-selected=true]{background:#325e51;border-color:#64b69a}
+button:disabled{opacity:.45;cursor:default}
+select{padding-right:22px}
+label{display:inline-flex;gap:4px;align-items:center;white-space:nowrap;font-size:13px}
+header,.controls,.links{display:flex;gap:6px 8px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between}
+.controls{margin:10px 0}
+.links{margin-top:10px}
+.tabs{display:flex;gap:6px}
+.tab small{opacity:.65;font-size:11px}
+.panel{background:#1c222c;border:1px solid #343e4f;border-radius:10px;padding:10px}
+.stage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.caption{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 8px;margin:0 0 6px;color:#b5c4d9;font-size:13px}
+.stage{background:var(--stage);border-radius:7px;padding:8px;display:flex;align-items:flex-end;justify-content:center;min-width:0}
+.cv{position:relative;line-height:0;min-width:0;max-width:100%}
+canvas{display:block;max-width:100%;height:auto;image-rendering:crisp-edges;image-rendering:pixelated}
+.floor{position:absolute;left:0;right:0;height:0;border-top:1px dashed #2ec4a6;pointer-events:none}
+.nofloor .floor{display:none}
+.intent{margin:10px 0;min-height:4.6em}
+.intent strong{font-size:15px;margin-left:6px}
+.tag{font-size:11px;padding:1px 6px;border-radius:4px;background:#26384a;color:#c9def6}
+.frames{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+.frame{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:3px;background:#1c222c;border-color:#343e4f}
+.frame canvas{background:var(--stage)}
+.frame.active{outline:2px solid #83d5b8}
+.frame span{font-size:11px;line-height:1.3;text-align:center;overflow-wrap:anywhere}
+.frame small{font-size:10px;color:#9fb0c7}
+.source{display:none;margin-top:10px}
+.source.show{display:block}
+.source img{display:block;max-width:100%;height:auto;margin:auto;border-radius:6px;background:var(--stage)}
+@media(max-width:760px){.frames{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:520px){body{padding:10px}.stage-grid{grid-template-columns:minmax(0,1fr)}.intent{min-height:6em}}
+</style>
+<header><div><h1>동굴 박쥐</h1><p id="meta"></p></div><div class="tabs" id="tabs" role="tablist"></div></header>
+<div class="controls"><button id="play">일시정지</button><button id="prev">이전</button><button id="next">다음</button><select id="speed" aria-label="재생 속도"><option value="1">원래 속도</option><option value="0.25">느리게</option></select><label><input id="onion" type="checkbox"> 이전 프레임 겹침</label><label><input id="floor" type="checkbox"> 기준선</label><select id="bg" aria-label="배경"><option value="dark">어두운 배경</option><option value="light">밝은 배경</option></select></div>
+<div class="stage-grid">
+<section class="panel"><div class="caption"><strong id="cap">움직임</strong><span id="counter">불러오는 중</span></div><div class="stage"><div class="cv" id="cv-anim"><canvas id="anim"></canvas><i class="floor"></i></div></div></section>
+<section class="panel"><div class="caption"><strong>기준 그림</strong><span id="base-size"></span></div><div class="stage"><div class="cv" id="cv-base"><canvas id="base"></canvas><i class="floor"></i></div></div></section>
+</div>
+<section class="panel intent"><div><span class="tag">의도</span><strong id="phase"></strong></div><p id="next-change"></p></section>
+<div id="frames" class="frames"></div>
+<div class="links"><button id="src-btn" aria-pressed="false">원본 시트</button><a class="link" id="ase" href="#">Aseprite</a><a class="link" id="base-ase" hidden>Base Aseprite</a><a class="link" id="plan" hidden>plan.md</a></div>
+<section id="source" class="panel source"><div class="caption"><strong>원본 생성 시트</strong><a id="src-link" target="_blank" rel="noopener">파일 열기</a></div><img id="src-img" alt="원본 생성 시트"></section>
+<script type="application/json" id="data">{"base":{"src":"../../make/bat_cave/04-touch/base.png","w":92,"h":72,"floor":71,"ase":"../../make/bat_cave/04-touch/base.aseprite"},"clips":[{"id":"idle","name":"대기","loop":true,"w":92,"h":72,"n":8,"ms":[85,70,100,55,95,85,75,65],"intent":[["날개 든 준비","날개가 더 위로 올라감"],["날개 상승","날개가 가장 높이 펼쳐짐"],["가장 높이 펼침","수평으로 내려치기 시작"],["수평 내려치기","날개가 가장 낮게 펼쳐짐"],["가장 낮게 펼침","낮게 접히기 시작"],["낮게 접음","접힌 날개가 풀리며 회복"],["접음·회복","반쯤 열리며 위로 올라감"],["반쯤 펴며 상승","1번 준비 자세로 이어짐(반복)"]],"sheet":"../../make/.animations/ae4ef0a9a20e733c/a793151e-7c45-4e0b-bf5a-769567325a99/sheet.png","ase":"../../make/.animations/ae4ef0a9a20e733c/a793151e-7c45-4e0b-bf5a-769567325a99/draft.aseprite","raw":"../../make/.animations/ae4ef0a9a20e733c/a793151e-7c45-4e0b-bf5a-769567325a99/raw-v1.native368x144.png","plan":"../../make/.animations/ae4ef0a9a20e733c/a793151e-7c45-4e0b-bf5a-769567325a99/plan.md","floor":71},{"id":"walk","name":"비행","loop":true,"w":92,"h":72,"n":8,"ms":[110,70,60,80,90,100,80,90],"intent":[["위로 든 준비","더 넓게 수평으로 펼쳐짐"],["넓게 수평 펼침","강하게 내려치며 몸이 앞으로 기욺"],["강한 내려치기·앞 기움","날개가 가장 낮게 펼쳐짐"],["가장 낮게 펼침","날개를 접기 시작"],["접기 시작","가장 많이 접으며 위로 올림"],["가장 접은 상승","날개가 다시 열리기 시작"],["다시 펼침","높이 든 반쯤 준비 자세로"],["높이 든 반준비","1번 준비 자세로 이어짐(반복)"]],"sheet":"../../make/.animations/ae4ef0a9a20e733c/2837f4d7-aee8-414c-85aa-015a5192327e/sheet.png","ase":"../../make/.animations/ae4ef0a9a20e733c/2837f4d7-aee8-414c-85aa-015a5192327e/draft.aseprite","raw":"../../make/.animations/ae4ef0a9a20e733c/2837f4d7-aee8-414c-85aa-015a5192327e/raw-v1.cells502x393.png","plan":"../../make/.animations/ae4ef0a9a20e733c/2837f4d7-aee8-414c-85aa-015a5192327e/plan.md","floor":71},{"id":"attack","name":"공격","loop":false,"w":92,"h":72,"n":8,"ms":[110,150,70,55,130,100,110,200],"intent":[["날개 든 준비","날개를 뒤로 당기고 머리를 숙임"],["날개 당김·머리 숙임","급강하 시작, 입이 열리기 시작"],["급강하 시작·입 열림","앞·아래로 더 내려가며 입 크게 벌림"],["급강하·입 벌림","가장 멀고 낮은 곳에서 물기"],["가장 낮은 물기 타격","날개를 넓게 펴 제동"],["날개 펴 제동","속도를 줄이며 자세 회복"],["회복","준비 자세로 정리"],["준비 유지","마지막 자세 유지"]],"sheet":"../../make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/sheet.png","ase":"../../make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/draft.aseprite","raw":"../../make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/raw-v1-crop2000x784.png","plan":"../../make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/plan.md","floor":71}]}</script>
+<script>
+const D=JSON.parse(document.getElementById('data').textContent),$=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
+const view=$('#anim'),vx=view.getContext('2d'),bview=$('#base'),bx=bview.getContext('2d');
+let cur=null,frame=0,playing=true,t0=0,speed=1;
+const load=src=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error(src));im.src=src});
+function floorLine(el,y,h){el.hidden=y==null;if(y!=null)el.style.top=y/h*100+'%'}
+function fit(){
+  if(!cur)return;
+  const w=Math.max(cur.w,D.base.w),h=Math.max(cur.h,D.base.h);
+  const z=Math.max(1,Math.min(8,Math.floor(($('.stage').clientWidth-16)/w),Math.floor(Math.max(192,innerHeight-440)/h)));
+  view.style.width=cur.w*z+'px';bview.style.width=D.base.w*z+'px';
+  $$('.stage').forEach(s=>s.style.height=h*z+16+'px');
+  const f=$('.frame');
+  if(!f)return;
+  const tz=Math.max(1,Math.min(3,Math.floor((f.clientWidth-8)/cur.w)));
+  $$('.frame canvas').forEach(c=>c.style.width=cur.w*tz+'px');
+}
+function draw(){
+  if(!cur)return;
+  const c=cur,w=c.w,h=c.h,end=!c.loop&&!playing&&frame===c.n-1;
+  vx.clearRect(0,0,w,h);
+  if($('#onion').checked){
+    const p=frame?frame-1:c.loop?c.n-1:-1;
+    if(p>=0){vx.globalAlpha=.35;vx.drawImage(c.img,p*w,0,w,h,0,0,w,h);vx.globalAlpha=1}
+  }
+  vx.drawImage(c.img,frame*w,0,w,h,0,0,w,h);
+  $('#counter').textContent=`${frame+1} / ${c.n} · ${c.ms[frame]}ms${end?' · 끝, 마지막 자세 유지':''}`;
+  $('#phase').textContent=`${frame+1}. ${c.intent[frame][0]}`;
+  $('#next-change').textContent=`다음 변화 · ${c.intent[frame][1]}`;
+  $('#play').textContent=playing?'일시정지':end?'다시 재생':'재생';
+  $$('.frame').forEach((b,i)=>b.classList.toggle('active',i===frame));
+}
+function showSource(){
+  const on=$('#src-btn').getAttribute('aria-pressed')==='true'&&!!cur.raw;
+  $('#source').classList.toggle('show',on);
+  if(on){$('#src-img').src=cur.raw;$('#src-link').href=cur.raw}
+}
+function pick(c){
+  cur=c;frame=0;playing=true;t0=performance.now();
+  view.width=c.w;view.height=c.h;vx.imageSmoothingEnabled=false;
+  $$('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.id===c.id));
+  const total=c.ms.reduce((a,b)=>a+b,0);
+  $('#meta').textContent=`${c.w} × ${c.h}px · ${c.n}프레임 · ${c.loop?'반복':'한 번 재생 후 마지막 자세 유지'} · ${total}ms`;
+  $('#cap').textContent=`${c.name} · ${c.id}`;
+  floorLine($('#cv-anim .floor'),c.floor,c.h);
+  const box=$('#frames');box.replaceChildren();
+  c.intent.forEach((t,i)=>{
+    const b=document.createElement('button'),cv=document.createElement('canvas'),s=document.createElement('span'),m=document.createElement('small');
+    b.className='frame';b.title=`${i+1}. ${t[0]} → ${t[1]}`;
+    cv.width=c.w;cv.height=c.h;const g=cv.getContext('2d');g.imageSmoothingEnabled=false;g.drawImage(c.img,i*c.w,0,c.w,c.h,0,0,c.w,c.h);
+    s.textContent=`${i+1} · ${t[0]}`;m.textContent=`${c.ms[i]}ms`;
+    b.append(cv,s,m);b.onclick=()=>{playing=false;frame=i;draw()};box.append(b);
+  });
+  $('#ase').href=c.ase;$('#ase').textContent=`Aseprite · ${c.name}`;
+  $('#plan').hidden=!c.plan;if(c.plan)$('#plan').href=c.plan;
+  $('#src-btn').disabled=!c.raw;showSource();
+  fit();draw();
+}
+function tick(){
+  const now=performance.now();
+  if(playing&&cur){
+    const ms=cur.ms[frame]/speed;
+    if(now-t0>=ms){
+      t0=now-t0>ms*2?now:t0+ms;
+      if(frame<cur.n-1)frame++;else if(cur.loop)frame=0;else playing=false;
+      draw();
+    }
+  }
+  setTimeout(tick,8);
+}
+$('#play').onclick=()=>{
+  if(playing)playing=false;
+  else{if(!cur.loop&&frame===cur.n-1)frame=0;playing=true;t0=performance.now()}
+  draw();
+};
+const step=d=>{playing=false;frame=(frame+cur.n+d)%cur.n;draw()};
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
+$('#speed').onchange=e=>{speed=Number(e.target.value);t0=performance.now()};
+$('#onion').onchange=draw;
+$('#floor').onchange=e=>document.body.classList.toggle('nofloor',!e.target.checked);
+document.body.classList.toggle('nofloor',!$('#floor').checked);
+$('#bg').onchange=e=>{document.body.dataset.bg=e.target.value};
+$('#src-btn').onclick=e=>{const b=e.currentTarget;b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');showSource()};
+addEventListener('resize',fit);
+Promise.all([load(D.base.src),...D.clips.map(c=>load(c.sheet))]).then(([b,...sheets])=>{
+  bview.width=D.base.w;bview.height=D.base.h;bx.imageSmoothingEnabled=false;bx.drawImage(b,0,0);
+  $('#base-size').textContent=`${D.base.w} × ${D.base.h}px`;
+  floorLine($('#cv-base .floor'),D.base.floor,D.base.h);
+  $('#base-ase').hidden=!D.base.ase;if(D.base.ase)$('#base-ase').href=D.base.ase;
+  D.clips.forEach((c,i)=>{
+    c.img=sheets[i];
+    const t=document.createElement('button');t.className='tab';t.dataset.id=c.id;t.setAttribute('role','tab');
+    t.innerHTML=`${c.name} <small>${c.id}</small>`;t.onclick=()=>pick(c);$('#tabs').append(t);
+  });
+  pick(D.clips[0]);tick();
+}).catch(e=>{$('#counter').textContent=`이미지를 불러오지 못함: ${e.message}`});
+</script>
+</html>

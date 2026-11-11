@@ -1,0 +1,4 @@
+# zombie idle - step 05: QA found an enclosed 2px hole (54,35)-(54,36) in F3 between collar outline and the extended chin outline
+@px idle05-f3-hole frame=3 kind=redraw reason="hole fix: the extended slack-jaw outline closed a 1px-wide transparent pocket under the cheek; filled with the outline colour (dark under-jaw shadow)"
+54,35=K 54,36=K
+@end

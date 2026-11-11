@@ -1,0 +1,203 @@
+{
+  "ok": true,
+  "tool": "rig_build",
+  "char": "goblin_shield",
+  "path": "goblins/goblin_shield/goblin_shield.aseprite",
+  "sha256": "745a2067898684a39d5e77c8048392069a471270c79203bd0c0c89e9d8eb83b3",
+  "colors": "goblins/goblin_shield/goblin_shield.colors.json",
+  "rig": "goblins/goblin_shield/build/goblin_shield.rig.json",
+  "variants": 44,
+  "frames": 18,
+  "ops": 302,
+  "heights": {
+    "idle:1": 134,
+    "idle:2": 132,
+    "idle:3": 132,
+    "idle:4": 134,
+    "attack:1": 134,
+    "attack:2": 134,
+    "attack:3": 134,
+    "attack:4": 134,
+    "attack:5": 134,
+    "attack:6": 134,
+    "walk:1": 134,
+    "walk:2": 132,
+    "walk:3": 133,
+    "walk:4": 134,
+    "walk:5": 134,
+    "walk:6": 132,
+    "walk:7": 133,
+    "walk:8": 134
+  },
+  "checks": {
+    "fail": 0,
+    "warn": 5,
+    "findings": [
+      {
+        "check": "B6",
+        "level": "WARN",
+        "frame": "idle:1",
+        "part": "arm_far",
+        "variant": "stand",
+        "at": [
+          101,
+          83
+        ],
+        "msg": "arm_far.stand: 1 2x2 outline blocks (thick line), first at tile (14,5) (used in idle:1, idle:2, idle:3, idle:4, attack:1, attack:2, attack:3, attack:4, attack:5, attack:6, walk:3, walk:7)",
+        "data": {
+          "blocks": 1,
+          "pixels": [
+            [
+              14,
+              5
+            ]
+          ]
+        }
+      },
+      {
+        "check": "B6",
+        "level": "WARN",
+        "frame": "idle:1",
+        "part": "eye",
+        "variant": "open",
+        "at": [
+          100,
+          49
+        ],
+        "msg": "eye.open: 2 2x2 outline blocks (thick line), first at tile (7,3) (used in idle:1, idle:2, idle:3, attack:1, attack:2, attack:3, attack:4, attack:5, attack:6, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)",
+        "data": {
+          "blocks": 2,
+          "pixels": [
+            [
+              7,
+              3
+            ],
+            [
+              7,
+              4
+            ]
+          ]
+        }
+      },
+      {
+        "check": "B6",
+        "level": "WARN",
+        "frame": "idle:1",
+        "part": "mouth",
+        "variant": "stand",
+        "at": [
+          94,
+          62
+        ],
+        "msg": "mouth.stand: 3 2x2 outline blocks (thick line), first at tile (3,3) (used in idle:1, idle:2, idle:3, idle:4, attack:1, attack:2, attack:3, attack:4, attack:5, attack:6, walk:1, walk:2, walk:3, walk:4, walk:5, walk:6, walk:7, walk:8)",
+        "data": {
+          "blocks": 3,
+          "pixels": [
+            [
+              3,
+              3
+            ],
+            [
+              4,
+              3
+            ],
+            [
+              5,
+              3
+            ]
+          ]
+        }
+      },
+      {
+        "check": "B6",
+        "level": "WARN",
+        "frame": "idle:4",
+        "part": "eye",
+        "variant": "closed",
+        "at": [
+          96,
+          50
+        ],
+        "msg": "eye.closed: 5 2x2 outline blocks (thick line), first at tile (3,4) (used in idle:4)",
+        "data": {
+          "blocks": 5,
+          "pixels": [
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              6,
+              4
+            ],
+            [
+              7,
+              4
+            ]
+          ]
+        }
+      },
+      {
+        "check": "B6",
+        "level": "WARN",
+        "frame": "walk:1",
+        "part": "hand_far",
+        "variant": "forward",
+        "at": [
+          118,
+          93
+        ],
+        "msg": "hand_far.forward: 1 2x2 outline blocks (thick line), first at tile (17,3) (used in walk:1, walk:2, walk:8)",
+        "data": {
+          "blocks": 1,
+          "pixels": [
+            [
+              17,
+              3
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  "paths": [
+    "assets/characters/goblin_shield/idle.png",
+    "assets/characters/goblin_shield/attack.png",
+    "assets/characters/goblin_shield/walk.png",
+    "goblins/goblin_shield/build/sheets/idle.png",
+    "goblins/goblin_shield/build/sheets/idle.json",
+    "goblins/goblin_shield/build/sheets/attack.png",
+    "goblins/goblin_shield/build/sheets/attack.json",
+    "goblins/goblin_shield/build/sheets/walk.png",
+    "goblins/goblin_shield/build/sheets/walk.json",
+    "goblins/goblin_shield/build/review/idle-4x.gif",
+    "goblins/goblin_shield/build/review/idle-1x-light.png",
+    "goblins/goblin_shield/build/review/idle-1x-dark.png",
+    "goblins/goblin_shield/build/review/idle-4x-light.png",
+    "goblins/goblin_shield/build/review/idle-4x-dark.png",
+    "goblins/goblin_shield/build/review/idle-onion-4x.png",
+    "goblins/goblin_shield/build/review/attack-4x.gif",
+    "goblins/goblin_shield/build/review/attack-1x-light.png",
+    "goblins/goblin_shield/build/review/attack-1x-dark.png",
+    "goblins/goblin_shield/build/review/attack-4x-light.png",
+    "goblins/goblin_shield/build/review/attack-4x-dark.png",
+    "goblins/goblin_shield/build/review/attack-onion-4x.png",
+    "goblins/goblin_shield/build/review/walk-4x.gif",
+    "goblins/goblin_shield/build/review/walk-1x-light.png",
+    "goblins/goblin_shield/build/review/walk-1x-dark.png",
+    "goblins/goblin_shield/build/review/walk-4x-light.png",
+    "goblins/goblin_shield/build/review/walk-4x-dark.png",
+    "goblins/goblin_shield/build/review/walk-onion-4x.png",
+    "goblins/goblin_shield/build/review/render-8x-light.png",
+    "goblins/goblin_shield/build/review/render-8x-dark.png"
+  ],
+  "ms": 2327
+}

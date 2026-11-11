@@ -1,0 +1,889 @@
+{
+  "frame": 4,
+  "changes": [
+    {
+      "x": 52,
+      "y": 66,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove source thigh boundary that warped into an isolated filament"
+    },
+    {
+      "x": 53,
+      "y": 66,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove source thigh boundary that warped into an isolated filament"
+    },
+    {
+      "x": 52,
+      "y": 67,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove source thigh boundary that warped into an isolated filament"
+    },
+    {
+      "x": 53,
+      "y": 67,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove source thigh boundary that warped into an isolated filament"
+    },
+    {
+      "x": 52,
+      "y": 68,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove source thigh boundary that warped into an isolated filament"
+    },
+    {
+      "x": 53,
+      "y": 68,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove source thigh boundary that warped into an isolated filament"
+    },
+    {
+      "x": 52,
+      "y": 69,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove source thigh boundary that warped into an isolated filament"
+    },
+    {
+      "x": 32,
+      "y": 65,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove isolated tail/leg selection nib"
+    },
+    {
+      "x": 36,
+      "y": 68,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove isolated calf contour nib"
+    },
+    {
+      "x": 36,
+      "y": 69,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "clean outer calf stair"
+    },
+    {
+      "x": 39,
+      "y": 74,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "fill false hock pinhole, preserve digitigrade notch"
+    },
+    {
+      "x": 39,
+      "y": 75,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "hock volume above planted paw"
+    },
+    {
+      "x": 40,
+      "y": 76,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "hock/ankle continuity"
+    },
+    {
+      "x": 67,
+      "y": 75,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far forward swing paw retains broad toes"
+    },
+    {
+      "x": 68,
+      "y": 75,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far forward swing paw retains broad toes"
+    },
+    {
+      "x": 69,
+      "y": 75,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far forward swing paw retains broad toes"
+    },
+    {
+      "x": 70,
+      "y": 75,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "far forward swing paw retains broad toes"
+    },
+    {
+      "x": 71,
+      "y": 75,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far forward swing paw retains broad toes"
+    },
+    {
+      "x": 68,
+      "y": 76,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "far swing underside turns down before contact"
+    },
+    {
+      "x": 70,
+      "y": 76,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far swing underside turns down before contact"
+    },
+    {
+      "x": 71,
+      "y": 76,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "far swing underside turns down before contact"
+    },
+    {
+      "x": 72,
+      "y": 76,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far swing underside turns down before contact"
+    },
+    {
+      "x": 73,
+      "y": 76,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "far swing underside turns down before contact"
+    },
+    {
+      "x": 74,
+      "y": 76,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "far swing underside turns down before contact"
+    },
+    {
+      "x": 68,
+      "y": 44,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 44,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 44,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 69,
+      "y": 45,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 70,
+      "y": 45,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 45,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 45,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 45,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 68,
+      "y": 46,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 69,
+      "y": 46,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 46,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 46,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 46,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 68,
+      "y": 47,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 69,
+      "y": 47,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 47,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 47,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 69,
+      "y": 48,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 70,
+      "y": 48,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 48,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 48,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 70,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 49,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 49,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 50,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 50,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove old claw outline after hand redraw"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "part": "eye",
+  "variant": "open",
+  "tile_size": [
+    3,
+    3
+  ],
+  "ref": [
+    0,
+    0
+  ],
+  "anchors": {},
+  "open_region": [
+    [
+      0,
+      1,
+      3,
+      2
+    ]
+  ],
+  "budget": null,
+  "ramps": [
+    "eye",
+    "skin"
+  ],
+  "rows": [
+    "111",
+    "ba4",
+    "aa4"
+  ]
+}

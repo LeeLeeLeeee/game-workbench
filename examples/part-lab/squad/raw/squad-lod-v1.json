@@ -1,0 +1,12 @@
+{
+  "asset": "squad-lod",
+  "version": 1,
+  "tool": "codex built-in image_gen",
+  "prompt": "Redraw the EXACT three goblin soldiers in the reference image (left to right: archer, swordsman, shield-bearer) as production pixel art on a COARSER pixel grid: each soldier drawn deliberately on its own 96x96 logical-pixel grid, about 88 logical pixels tall (the reference is about 129 tall), so the whole image is 288x96 logical pixels, magnified with crisp nearest-neighbor pixels: every logical pixel is one solid square block of identical screen pixels, no anti-aliasing, no blur, no sub-pixel detail.\nThis is a hand redraw by a pixel artist, not a downscale: keep every design detail that makes each soldier readable, re-drawn with fewer, larger pixels and intentional clusters. Keep: the small fierce orange eyes with a dark pupil, brow line, big hooked nose, mouth and tusk, long pointed ears with inner shading, spiky dark hair; the archer's red hood, quiver with fletched arrows, crossed straps with metal studs, bow and string; the swordsman's riveted metal shoulder plates, chest plate, belt with buckle, red loincloth, sword with crossguard; the shield-bearer's iron helmet with nose guard, fur collar, strap buckles, round wooden shield with plank lines, iron rim, rivets and central boss, spiked club. Remove only noisy texture speckle: no scattered single pixels, shading drawn in clean bands and clusters.\nUse ONLY these colours and keep their full ramps (do not merge shades; every material keeps a shadow, mid and highlight): #1e0d0a, #4b4220, #67602e, #86803e, #a29c4f, #beb669, #4a1c1a, #673129, #803d31, #9f503d, #4e2e23, #643c2c, #794b35, #965e40, #b88d66, #2f1a17, #3d2f2c, #554541, #5b5358, #776561, #927f76, #af9d91, #dbccbe. Thin dark outer contour (#1e0d0a), softer internal edges in darker material tones, upper-left light.\nSame relaxed standing pose and proportions as the reference, true side view facing right, full body, all feet on one ground line, clear transparent space between the soldiers. Truly transparent background, no scenery, no ground shadow, no text, labels, numbers, grid lines or watermark.\n",
+  "references": [
+    "squad-ref-6x.png"
+  ],
+  "seconds": 78,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a1a154-6401-7f60-a223-6e09518a3596/exec-742c083a-8e6b-4543-ad66-062c3c706057.png",
+  "raw": "squad-lod-v1.png"
+}

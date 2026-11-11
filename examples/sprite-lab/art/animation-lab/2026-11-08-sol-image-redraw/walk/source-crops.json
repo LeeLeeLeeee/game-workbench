@@ -1,0 +1,81 @@
+{
+  "source": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/references/walk-v1.png",
+  "sha256": "4986d391510a02e08174ad6e32858c68d56e5851eba95d1b3ea77820c99b3d38",
+  "sourceSize": [
+    1341,
+    1173
+  ],
+  "rectConvention": "x,y,width,height; half-open",
+  "commonSourcePixelsPerLogicalPixel": 7.75,
+  "floorLogicalY": 81,
+  "cuts": [
+    {
+      "index": 1,
+      "rect": [
+        0,
+        0,
+        670,
+        586
+      ],
+      "sha256": "81473f673d78536a41344815926db443f2de55a9d5dbc1f974997d5ccb405b20",
+      "sourceOriginForLogical00": [
+        -42.5,
+        -124.75
+      ],
+      "scale": 0.12903225806451613,
+      "alphaMaskThreshold": 128,
+      "occupiedAreaThreshold": 0.48
+    },
+    {
+      "index": 2,
+      "rect": [
+        670,
+        0,
+        671,
+        586
+      ],
+      "sha256": "73a515f2df753834d0d23f90252a110e5a328ffd9b2f345bf3bc4ae0e87a52ce",
+      "sourceOriginForLogical00": [
+        -103.5,
+        -124.75
+      ],
+      "scale": 0.12903225806451613,
+      "alphaMaskThreshold": 128,
+      "occupiedAreaThreshold": 0.48
+    },
+    {
+      "index": 3,
+      "rect": [
+        0,
+        586,
+        670,
+        587
+      ],
+      "sha256": "ddb98a0f0678da8f93ef72010c1185930333ba3811fbc682f7d156af396e5532",
+      "sourceOriginForLogical00": [
+        -44.5,
+        -130.75
+      ],
+      "scale": 0.12903225806451613,
+      "alphaMaskThreshold": 128,
+      "occupiedAreaThreshold": 0.48
+    },
+    {
+      "index": 4,
+      "rect": [
+        670,
+        586,
+        671,
+        587
+      ],
+      "sha256": "1e2e2fbb9e828b13c7dbf90220b4096b6016eee68ccbd4429d4fa89d98dc81f1",
+      "sourceOriginForLogical00": [
+        -99.5,
+        -130.75
+      ],
+      "scale": 0.12903225806451613,
+      "alphaMaskThreshold": 128,
+      "occupiedAreaThreshold": 0.48
+    }
+  ]
+}

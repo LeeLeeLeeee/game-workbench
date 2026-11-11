@@ -1,0 +1,12 @@
+Continue the same Sonnet-only task and preserve all existing work. The manager interrupted you to give concrete review feedback; this is not a cancellation. Do not delegate or switch models. All original scope/output restrictions remain.
+
+You have spent roughly half an hour preparing cutouts without exporting the required representative. Stop expanding the rig/toolbox and diagnostic framework. Reuse the scripts you already wrote. Prioritize producing saved, inspectable artwork.
+
+Manager inspected work/f5-full-proto.png and work/f5-v2.png. The new near arm loses its shoulder attachment and looks pasted onto the torso; the far shoulder has an exposed cut edge and an isolated dark pixel beside the chest. Do not extend these defects into the full cycle. Repair the actual exposed shoulder/torso and wrist pixels and verify both wrists/ankles are attached. The source head and chest identity are good and should remain stable. The earlier rotated-foot prototypes also showed broken ankle gaps; reject those versions.
+
+NEXT ACTIONS, in this order:
+1. Finish ONE opposite-leg representative from your existing prototype. Keep modest arm swing if larger rotations damage the shoulder. Save it in an actual Aseprite copy and export it now. Produce representative-result.png and representative-comparison.png from that saved export, not from an uncommitted numpy prototype. Inspect the result. Update status.json to representative-ready.
+2. Complete the 8-frame walk using your already-written 8-role plan. Then idle and attack. Keep source clusters, no whole-body mirror; actual local contour/joint repairs, not duplicate/ping-pong. Idle feet fixed; attack uses the same hand and returns to held guard. Use the exact requested timing and 96x84 canvas.
+3. Independently re-export all three ASEs, write the requested sheets/frames/review evidence and process/verify files, and inspect those images. Honest limitations, no fabricated playback review. The manager will handle browser playback. Update status.json at meaningful boundaries so review can begin before your entire response.
+
+Avoid further exploratory ASCII maps, scanning many angle variants, new general abstractions, or lengthy reports. A short explicit pixel patch is preferable to another rigging subsystem. Do not lower the art checks to finish faster. If a pose is not acceptable, record that exact limitation rather than silently approving it.

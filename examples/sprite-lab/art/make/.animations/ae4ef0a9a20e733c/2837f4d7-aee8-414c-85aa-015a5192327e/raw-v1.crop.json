@@ -1,0 +1,39 @@
+{
+  "note": "lossless common crop + common integer padding of raw-v1.png; no resampling, no per-pose fitting",
+  "source": "raw-v1.png",
+  "sourceSha256": "85aa1d458d6362bcd415bfb3f3c193271379e3432c7fa0c9e96792e130df6bad",
+  "sourceSize": [
+    2002,
+    786
+  ],
+  "crop": [
+    0,
+    0,
+    2000,
+    786
+  ],
+  "cropReason": "right 2 columns fully transparent; 2000 = 4 x 500, 786 = 2 x 393",
+  "cellSource": [
+    500,
+    393
+  ],
+  "padPerCellLeftRight": [
+    1,
+    1
+  ],
+  "cellPadded": [
+    502,
+    393
+  ],
+  "derived": "raw-v1.cells502x393.png",
+  "derivedSha256": "85c8ebd457eb27a977232437338d772b6b52d3f6d7297364bacbd85b850b6bb3",
+  "derivedSize": [
+    2008,
+    786
+  ],
+  "importScale": {
+    "x": "502/92=5.4565",
+    "y": "393/72=5.4583",
+    "note": "one common nearest-neighbour reduction for all 8 cells via clip.py import --columns 4 --resize"
+  }
+}

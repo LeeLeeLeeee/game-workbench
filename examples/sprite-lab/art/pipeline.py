@@ -17,12 +17,15 @@ and writes:
   art/knight.aseprite                               built from those by aseprite/build_knight.lua
   assets/characters/knight/{idle,walk,attack}.png   final strips, exported from knight.aseprite by
                                                     aseprite/export.sh (checked pixel-identical)
+  assets/characters/knight/parts/<slot>.<variant>/  one strip per part layer and motion, exported by
+                                                    aseprite/export-parts.sh (checked: stacked in
+                                                    parts.json order they equal the strips above)
   palettes/sprite-lab.gpl                           the one shared palette
   art/results.json                                  hashes, grids, anchors, bounds, scale factors
   art/review/                                       review images (not read by the game)
 
-After knight.aseprite has been edited by hand, run only aseprite/export.sh. This script refuses to
-run while knight.aseprite exists, unless --force (it would rebuild it from the sources).
+After knight.aseprite has been edited by hand, run only aseprite/export.sh and export-parts.sh. This
+script refuses to run while knight.aseprite exists, unless --force (it would rebuild it from the sources).
 
 Steps
  1. Logical pixels: the grid detection and block-mode sampling are copied from
@@ -59,6 +62,11 @@ Steps
     sword, arm, buckler, pauldron) and the outline next to non-helmet ones are protected (stamp_face).
  8. aseprite/build_knight.lua builds art/knight.aseprite from art/aseprite/frames/ (tags, fps from
     .workbench/judgments.json, the .gpl as palette); aseprite/export.sh writes the strips.
+ 9. aseprite/split_parts.lua splits that single layer into shield.round / body.base / helmet.iron /
+    sword.long using parts/labels/ (made by parts/label_parts.py from hand-written per-frame specs and
+    reviewed) and adds parts/hidden/ (parts/fill_hidden.py: the head under the helmet, the shield behind
+    the body, all under a front layer); export-parts.sh writes the part strips. parts/labels/sources.json holds the sha256 of the
+    frames the labels were made from: if the frames change, the run stops until the labels are redone.
 """
 import hashlib
 import json
@@ -81,16 +89,20 @@ PALETTE_PATH = GAME / 'palettes' / 'sprite-lab.gpl'
 REVIEW = ART / 'review'
 RESULTS = ART / 'results.json'
 JUDGMENTS = GAME / '.workbench' / 'judgments.json'
-SETTINGS = GAME / '.workbench' / 'settings.json'
+ASSET_MANIFEST = OUT_CHAR / 'asset.json'
 ASE_DIR = ART / 'aseprite'
 FRAMES_DIR = ASE_DIR / 'frames'
 KNIGHT_ASE = ART / 'knight.aseprite'
 BUILD_LUA = ASE_DIR / 'build_knight.lua'
 EXPORT_SH = ASE_DIR / 'export.sh'
+SPLIT_LUA = ASE_DIR / 'split_parts.lua'
+EXPORT_PARTS_SH = ASE_DIR / 'export-parts.sh'
+LABELS_DIR = ART / 'parts' / 'labels'
+PARTS_JSON = OUT_CHAR / 'parts.json'
 
 # Frame and ground line: the smallest width in FRAME_WIDTHS and the ground line nearest to y = 60
 # (moved down only as far as needed) that hold every clip at scale 1.0 with the shared placement and a transparent 1 px ring.
-# build() recomputes both and refuses to run if these constants (or settings.json) disagree.
+# build() recomputes both and refuses to run if these constants (or knight/asset.json) disagree.
 FRAME_WIDTHS = (80, 96)
 W, H = 80, 64
 GROUND_Y = 61
@@ -698,12 +710,13 @@ def build(patches=None):
     fits = {w: span_w <= w - 2 for w in FRAME_WIDTHS}
     need_w = next((w for w in FRAME_WIDTHS if fits[w]), None)
     need_ground = max(60, span_h)
-    settings = json.loads(SETTINGS.read_text(encoding='utf-8'))
+    layouts = json.loads(ASSET_MANIFEST.read_text(encoding='utf-8'))['motions']
     if (need_w, need_ground) != (W, GROUND_Y) or need_ground > H - 2:
         raise ValueError(f'joint union {span_w}x{span_h} needs frame width {need_w} and ground y {need_ground}; '
                          f'constants are W={W}, GROUND_Y={GROUND_Y}')
-    if (settings['frameWidth'], settings['frameHeight']) != (W, H):
-        raise ValueError(f'.workbench/settings.json frame size must be {W}x{H}')
+    for motion, count in FRAME_COUNTS.items():
+        if layouts.get(motion) != {'frameWidth': W, 'frameHeight': H, 'frameCount': count}:
+            raise ValueError(f'knight/asset.json {motion} must be {count} frames of {W}x{H}')
     helmet_col = 1 + (MAX_W - span_w) // 2 - lo
     layout = {'frameSize': [W, H], 'groundY': GROUND_Y, 'helmetBackX': int(helmet_col),
               'jointUnionSize': [int(span_w), int(span_h)],
@@ -775,6 +788,9 @@ def build(patches=None):
 FACE_STAMP_CLIPS = ('walk', 'attack')
 HELMET_BOX = (19, 9, 42, 21)   # helmet dome, crest and brim row: the alignment template
 FACE_BOX = (20, 21, 41, 30)    # under the brim: back hair, ear, brow, lid, eye, skin, nose, chin
+NECK_ROWS = {'walk': 2}        # extra rows below FACE_BOX per clip: walk heads are drawn 1-2 px longer than idle, so a
+                               # box ending at the idle chin (y 29) left the walk chin row under it, which read as a
+                               # scarf (prompt-lab 5차). Not attack: in attack 3 the raised arm sits in those rows
 FACE_KEY_HELMET = (21, 12)
 STAMP_MIN_OUTSIDE = 1          # an armour-coloured part with >= 1 px outside FACE_BOX is never overwritten
 _D = [int(h, 16) for h in DESIGN_24]
@@ -864,11 +880,17 @@ def face_box_mask(shape, al, box=FACE_BOX):
     return m
 
 
-def stamp_protection(f, al):
+def face_box(clip):
+    """FACE_BOX with the clip's NECK_ROWS added at the bottom."""
+    x0, y0, x1, y1 = FACE_BOX
+    return x0, y0, x1, y1 + NECK_ROWS.get(clip, 0)
+
+
+def stamp_protection(f, al, box=FACE_BOX):
     """(moved face box, protected pixels, protected outline pixels) for stamp_face."""
     k = rgb_key(f)
     h, w = k.shape
-    inbox, hbox = face_box_mask((h, w), al), face_box_mask((h, w), al, HELMET_BOX)
+    inbox, hbox = face_box_mask((h, w), al, box), face_box_mask((h, w), al, HELMET_BOX)
     parts = [c for c in components4(np.isin(k, ARMOUR)) if (~inbox[c[0], c[1]]).sum() >= STAMP_MIN_OUTSIDE]
     prot = np.zeros((h, w), bool)
     for ys, xs in parts:
@@ -885,8 +907,8 @@ def stamp_protection(f, al):
     return inbox, prot | prot_out, prot_out
 
 
-def stamp_face(key_f, f, al):
-    """Paste the key frame's FACE_BOX onto f at the helmet-aligned position. Rule: a pixel of the moved box
+def stamp_face(key_f, f, al, box=FACE_BOX):
+    """Paste the key frame's `box` (FACE_BOX, or face_box(clip)) onto f at the helmet-aligned position. Rule: a pixel of the moved box
     is overwritten with the key pixel (including transparent) unless it is protected:
       (a) an armour-coloured pixel (steel, brass, green, trim, leather) of a 4-connected armour-coloured
           part that reaches outside the box: helmet rim / cheek guard, sword, arm, buckler, pauldron.
@@ -898,7 +920,7 @@ def stamp_face(key_f, f, al):
           outline shared only with the helmet or the face (brim edge, lid, chin) is the face's.
     Returns the new frame and counts."""
     dx, dy = al['dx'], al['dy']
-    inbox, prot, prot_out = stamp_protection(f, al)
+    inbox, prot, prot_out = stamp_protection(f, al, box)
     g = f.copy()
     ys, xs = np.nonzero(inbox & ~prot)
     g[ys, xs] = key_f[ys - dy, xs - dx]
@@ -921,7 +943,7 @@ def stamp_faces(final):
         frames, per = [], []
         for i, f in enumerate(final[clip]):
             al = align_helmet(key_f, f)
-            g, s = stamp_face(key_f, f, al)
+            g, s = stamp_face(key_f, f, al, face_box(clip))
             frames.append(g)
             per.append({'frame': i + 1, 'offset': [al['dx'], al['dy']], 'helmetMatch': al['helmetMatch'],
                         'helmetBboxEstimate': al['helmetBboxEstimate'], **s,
@@ -1099,20 +1121,65 @@ def aseprite_exe():
 
 
 def build_and_export(force):
-    """aseprite/build_knight.lua: frames -> knight.aseprite; aseprite/export.sh: -> strips."""
+    """aseprite/build_knight.lua: frames -> knight.aseprite; split_parts.lua: one layer per part;
+    export.sh: -> strips; export-parts.sh: -> part strips."""
+    sources = json.loads((LABELS_DIR / 'sources.json').read_text(encoding='utf-8'))
+    for name in FRAME_COUNTS:
+        if sources.get(name) != sha(FRAMES_DIR / f'{name}.png'):
+            raise SystemExit(f'art/parts/labels/{name}.png was made from other {name} frames; re-run '
+                             f'art/parts/label_parts.py and check its review images. Nothing was built')
     exe = aseprite_exe()
     if force and KNIGHT_ASE.exists():
         KNIGHT_ASE.unlink()
     subprocess.run([exe, '-b', '--script', str(BUILD_LUA)], check=True)
     if not KNIGHT_ASE.exists():
         raise SystemExit(f'{BUILD_LUA.name} did not write {KNIGHT_ASE}')
-    subprocess.run(['sh', str(EXPORT_SH)], check=True, env=os.environ | {'ASEPRITE': exe})
+    subprocess.run([exe, '-b', '--script', str(SPLIT_LUA)], check=True)
+    env = os.environ | {'ASEPRITE': exe}
+    subprocess.run(['sh', str(EXPORT_SH)], check=True, env=env)
+    subprocess.run(['sh', str(EXPORT_PARTS_SH)], check=True, env=env)
+
+
+def part_layers():
+    """Part folders in parts.json order (back to front): one <slot>.<variant> folder per slot."""
+    order = json.loads(PARTS_JSON.read_text(encoding='utf-8'))['order']
+    out = []
+    for slot in order:
+        found = sorted(p.name for p in (OUT_CHAR / 'parts').glob(f'{slot}.*') if p.is_dir())
+        if len(found) != 1:
+            raise SystemExit(f'parts/{slot}.*: expected one variant folder, found {found}')
+        out.append(found[0])
+    return out
+
+
+def check_parts(final):
+    """The exported part strips, stacked back to front, equal the pipeline frames. A part's hidden pixels
+    (parts/fill_hidden.py) are the ones a part in front of it covers."""
+    rec = {}
+    for name, fr in final.items():
+        want = strip(fr)
+        acc = np.zeros_like(want)
+        layers = [(layer, OUT_CHAR / 'parts' / layer / f'{name}.png') for layer in part_layers()]
+        strips = [load(path) for _, path in layers]
+        for (layer, path), p in zip(layers, strips):
+            if p.shape != want.shape:
+                raise SystemExit(f'{path.relative_to(GAME)}: {p.shape[1]}x{p.shape[0]}, expected {want.shape[1]}x{want.shape[0]}')
+            acc[p[..., 3] > 0] = p[p[..., 3] > 0]
+        if not (acc == want).all():
+            raise SystemExit(f'the {name} part strips stacked in parts.json order differ from the pipeline frames')
+        for k, ((layer, path), p) in enumerate(zip(layers, strips)):
+            front = np.zeros(want.shape[:2], bool)
+            for q in strips[k + 1:]:
+                front |= q[..., 3] > 0
+            rec.setdefault(layer, {})[name] = {'sha256': sha(path), 'pixels': int((p[..., 3] > 0).sum()),
+                                               'hiddenPixels': int(((p[..., 3] > 0) & front).sum())}
+    return rec
 
 
 def run(force=False):
     if KNIGHT_ASE.exists() and not force:
         raise SystemExit(f'{KNIGHT_ASE.relative_to(GAME)} exists and may hold hand edits; nothing was written.\n'
-                         f'After editing it, run only art/aseprite/export.sh. To rebuild it from the '
+                         f'After editing it, run only art/aseprite/export.sh and export-parts.sh. To rebuild it from the '
                          f'sources (hand edits are lost) run: python3 art/pipeline.py --force')
     placed, rec, layout, walk_variants = build()
     rec['idle']['matchesMeasureOutput'] = measured_match('idle', [tight(placed['idle'][0])])
@@ -1161,6 +1228,7 @@ def run(force=False):
         r['eyePixelsPerFrame'] = [int(eye_mask(f[f[..., 3] == 255][:, :3]).sum()) for f in placed[name]]
         r['fps'] = fps[name]
         r['frameDurationMs'] = int(round(1000 / fps[name]))
+    parts_rec = check_parts(final)
     rec['walk']['heightFit']['standingHeights'] = {
         v: [standing_height(fs[i - 1]) for i in STANDING['walk']] for v, fs in walk_final.items()}
     rec['walk']['heightFit']['helmetWidth'] = {
@@ -1182,8 +1250,12 @@ def run(force=False):
                      'tags': {n: [sum(FRAME_COUNTS[m] for m in list(FRAME_COUNTS)[:k]) + 1,
                                   sum(FRAME_COUNTS[m] for m in list(FRAME_COUNTS)[:k + 1])]
                               for k, n in enumerate(FRAME_COUNTS)},
+                     'split': 'art/aseprite/split_parts.lua', 'exportParts': 'art/aseprite/export-parts.sh',
                      'note': 'sha256 of knight.aseprite as built by the pipeline; a different hash means it was '
-                             'edited by hand (then run only export.sh)'},
+                             'edited by hand (then run only export.sh and export-parts.sh)'},
+        'parts': {'labels': 'art/parts/labels/', 'specs': 'art/parts/specs/', 'tool': 'art/parts/label_parts.py',
+                  'hidden': 'art/parts/hidden/ (art/parts/fill_hidden.py)',
+                  'order': part_layers(), 'restackEqualsStrips': True, 'layers': parts_rec},
         'palette': {'file': 'palettes/sprite-lab.gpl', 'sha256': sha(PALETTE_PATH), 'choice': PALETTE_CHOICE,
                     'colors': len(palette), 'reason': PALETTE_REASON, 'sourceUniqueColors': n_src,
                     'candidates': stats, 'comparison': 'art/review/palette-compare-4x.png'},
@@ -1196,7 +1268,8 @@ def run(force=False):
             'source': 'idle key frame (assets/characters/knight/idle.png frame 1)', 'clips': list(FACE_STAMP_CLIPS),
             'appliedTo': 'palette-mapped frames, after the walk cuts, patches and palette, before the Aseprite build',
             'origin': 'round-4 experiment: art/prompt-lab/report.md (4차), prompt-lab/measure.py --face-r4',
-            'helmetBox': list(HELMET_BOX), 'faceBox': list(FACE_BOX), 'keyHelmetOrigin': list(FACE_KEY_HELMET),
+            'helmetBox': list(HELMET_BOX), 'faceBox': list(FACE_BOX), 'neckRows': NECK_ROWS,
+            'keyHelmetOrigin': list(FACE_KEY_HELMET),
             'boxesIn': 'key-frame canvas coordinates [x0, y0, x1, y1); offset = (dx, dy) moving them onto the frame',
             'align': ' '.join(align_helmet.__doc__.split()), 'rule': ' '.join(stamp_face.__doc__.split()),
             **stamp_rec},

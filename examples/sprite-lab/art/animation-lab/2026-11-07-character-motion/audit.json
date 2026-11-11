@@ -1,0 +1,1413 @@
+{
+  "sourceHashesUnchanged": true,
+  "clips": [
+    {
+      "clip": "1/zombie_sheet/idle",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          34,
+          18,
+          65,
+          81
+        ],
+        [
+          34,
+          19,
+          67,
+          81
+        ],
+        [
+          35,
+          22,
+          67,
+          81
+        ],
+        [
+          36,
+          23,
+          67,
+          81
+        ],
+        [
+          35,
+          22,
+          67,
+          81
+        ],
+        [
+          35,
+          18,
+          65,
+          81
+        ],
+        [
+          35,
+          17,
+          65,
+          81
+        ],
+        [
+          34,
+          18,
+          66,
+          81
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160
+      ]
+    },
+    {
+      "clip": "1/zombie_sheet/walk",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          32,
+          17,
+          65,
+          81
+        ],
+        [
+          31,
+          19,
+          66,
+          81
+        ],
+        [
+          34,
+          19,
+          66,
+          81
+        ],
+        [
+          34,
+          18,
+          66,
+          81
+        ],
+        [
+          35,
+          20,
+          67,
+          80
+        ],
+        [
+          33,
+          20,
+          67,
+          81
+        ],
+        [
+          35,
+          18,
+          66,
+          80
+        ],
+        [
+          33,
+          18,
+          66,
+          81
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ]
+    },
+    {
+      "clip": "1/zombie_sheet/attack",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          34,
+          18,
+          65,
+          81
+        ],
+        [
+          31,
+          16,
+          63,
+          81
+        ],
+        [
+          30,
+          15,
+          63,
+          81
+        ],
+        [
+          25,
+          19,
+          76,
+          81
+        ],
+        [
+          26,
+          19,
+          76,
+          81
+        ],
+        [
+          29,
+          19,
+          64,
+          82
+        ],
+        [
+          31,
+          19,
+          65,
+          81
+        ],
+        [
+          34,
+          18,
+          66,
+          81
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        100,
+        100,
+        140,
+        45,
+        100,
+        65,
+        110,
+        160
+      ]
+    },
+    {
+      "clip": "2/zombie_sheet/idle",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          35,
+          20,
+          60,
+          82
+        ],
+        [
+          35,
+          20,
+          60,
+          82
+        ],
+        [
+          35,
+          21,
+          60,
+          82
+        ],
+        [
+          35,
+          21,
+          60,
+          82
+        ],
+        [
+          35,
+          21,
+          60,
+          82
+        ],
+        [
+          35,
+          20,
+          60,
+          82
+        ],
+        [
+          35,
+          19,
+          60,
+          82
+        ],
+        [
+          35,
+          19,
+          60,
+          82
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160
+      ]
+    },
+    {
+      "clip": "2/zombie_sheet/walk",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          32,
+          22,
+          65,
+          82
+        ],
+        [
+          32,
+          23,
+          61,
+          82
+        ],
+        [
+          33,
+          23,
+          62,
+          82
+        ],
+        [
+          33,
+          22,
+          63,
+          82
+        ],
+        [
+          30,
+          22,
+          63,
+          82
+        ],
+        [
+          31,
+          23,
+          61,
+          82
+        ],
+        [
+          34,
+          22,
+          61,
+          82
+        ],
+        [
+          34,
+          21,
+          64,
+          82
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ]
+    },
+    {
+      "clip": "2/zombie_sheet/attack",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 7,
+      "bounds": [
+        [
+          35,
+          20,
+          60,
+          82
+        ],
+        [
+          35,
+          19,
+          59,
+          82
+        ],
+        [
+          32,
+          18,
+          62,
+          82
+        ],
+        [
+          26,
+          23,
+          71,
+          82
+        ],
+        [
+          22,
+          24,
+          79,
+          82
+        ],
+        [
+          22,
+          25,
+          76,
+          82
+        ],
+        [
+          33,
+          19,
+          63,
+          82
+        ],
+        [
+          35,
+          20,
+          60,
+          82
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        100,
+        100,
+        140,
+        45,
+        100,
+        65,
+        110,
+        160
+      ]
+    },
+    {
+      "clip": "3/zombie_sheet/idle",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          32,
+          12,
+          62,
+          83
+        ],
+        [
+          32,
+          15,
+          64,
+          83
+        ],
+        [
+          32,
+          19,
+          64,
+          83
+        ],
+        [
+          32,
+          20,
+          64,
+          83
+        ],
+        [
+          32,
+          18,
+          64,
+          83
+        ],
+        [
+          32,
+          15,
+          62,
+          83
+        ],
+        [
+          32,
+          13,
+          62,
+          83
+        ],
+        [
+          32,
+          13,
+          62,
+          83
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160
+      ]
+    },
+    {
+      "clip": "3/zombie_sheet/walk",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          30,
+          13,
+          63,
+          83
+        ],
+        [
+          29,
+          13,
+          63,
+          83
+        ],
+        [
+          31,
+          15,
+          63,
+          83
+        ],
+        [
+          34,
+          16,
+          64,
+          83
+        ],
+        [
+          34,
+          15,
+          65,
+          83
+        ],
+        [
+          33,
+          14,
+          65,
+          83
+        ],
+        [
+          32,
+          14,
+          64,
+          83
+        ],
+        [
+          31,
+          14,
+          64,
+          83
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ]
+    },
+    {
+      "clip": "3/zombie_sheet/attack",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          32,
+          13,
+          62,
+          83
+        ],
+        [
+          31,
+          17,
+          64,
+          83
+        ],
+        [
+          29,
+          16,
+          66,
+          83
+        ],
+        [
+          24,
+          15,
+          76,
+          83
+        ],
+        [
+          24,
+          16,
+          74,
+          83
+        ],
+        [
+          29,
+          16,
+          64,
+          83
+        ],
+        [
+          30,
+          16,
+          63,
+          83
+        ],
+        [
+          32,
+          13,
+          62,
+          83
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        100,
+        100,
+        140,
+        45,
+        100,
+        65,
+        110,
+        160
+      ]
+    },
+    {
+      "clip": "1/werewolf_sheet/idle",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          23,
+          24,
+          74,
+          81
+        ],
+        [
+          23,
+          23,
+          74,
+          81
+        ],
+        [
+          23,
+          21,
+          74,
+          81
+        ],
+        [
+          23,
+          24,
+          74,
+          81
+        ],
+        [
+          23,
+          25,
+          74,
+          81
+        ],
+        [
+          22,
+          26,
+          74,
+          81
+        ],
+        [
+          23,
+          25,
+          74,
+          81
+        ],
+        [
+          23,
+          25,
+          74,
+          81
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160
+      ]
+    },
+    {
+      "clip": "1/werewolf_sheet/walk",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          21,
+          22,
+          75,
+          81
+        ],
+        [
+          20,
+          25,
+          75,
+          81
+        ],
+        [
+          21,
+          22,
+          74,
+          81
+        ],
+        [
+          20,
+          24,
+          75,
+          81
+        ],
+        [
+          21,
+          25,
+          76,
+          82
+        ],
+        [
+          20,
+          22,
+          75,
+          81
+        ],
+        [
+          20,
+          22,
+          74,
+          81
+        ],
+        [
+          20,
+          23,
+          74,
+          82
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ]
+    },
+    {
+      "clip": "1/werewolf_sheet/attack",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          23,
+          25,
+          74,
+          81
+        ],
+        [
+          18,
+          22,
+          70,
+          81
+        ],
+        [
+          22,
+          29,
+          71,
+          81
+        ],
+        [
+          21,
+          24,
+          77,
+          81
+        ],
+        [
+          21,
+          25,
+          85,
+          81
+        ],
+        [
+          21,
+          25,
+          75,
+          81
+        ],
+        [
+          23,
+          25,
+          74,
+          81
+        ],
+        [
+          23,
+          25,
+          74,
+          81
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        100,
+        100,
+        140,
+        45,
+        100,
+        65,
+        110,
+        160
+      ]
+    },
+    {
+      "clip": "2/werewolf_sheet/idle",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          18,
+          25,
+          72,
+          82
+        ],
+        [
+          18,
+          25,
+          72,
+          82
+        ],
+        [
+          18,
+          26,
+          72,
+          82
+        ],
+        [
+          18,
+          26,
+          72,
+          82
+        ],
+        [
+          18,
+          26,
+          72,
+          82
+        ],
+        [
+          18,
+          25,
+          72,
+          82
+        ],
+        [
+          18,
+          23,
+          72,
+          82
+        ],
+        [
+          18,
+          24,
+          72,
+          82
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160
+      ]
+    },
+    {
+      "clip": "2/werewolf_sheet/walk",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          15,
+          27,
+          76,
+          82
+        ],
+        [
+          15,
+          26,
+          76,
+          82
+        ],
+        [
+          18,
+          25,
+          74,
+          82
+        ],
+        [
+          15,
+          27,
+          76,
+          82
+        ],
+        [
+          15,
+          28,
+          76,
+          82
+        ],
+        [
+          15,
+          27,
+          76,
+          82
+        ],
+        [
+          17,
+          25,
+          75,
+          82
+        ],
+        [
+          15,
+          26,
+          76,
+          82
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ]
+    },
+    {
+      "clip": "2/werewolf_sheet/attack",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 7,
+      "bounds": [
+        [
+          18,
+          25,
+          72,
+          82
+        ],
+        [
+          18,
+          26,
+          70,
+          82
+        ],
+        [
+          15,
+          24,
+          70,
+          82
+        ],
+        [
+          9,
+          24,
+          81,
+          82
+        ],
+        [
+          9,
+          27,
+          81,
+          82
+        ],
+        [
+          9,
+          29,
+          77,
+          82
+        ],
+        [
+          18,
+          27,
+          74,
+          82
+        ],
+        [
+          18,
+          25,
+          72,
+          82
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        100,
+        100,
+        140,
+        45,
+        100,
+        65,
+        110,
+        160
+      ]
+    },
+    {
+      "clip": "3/werewolf_sheet/idle",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          18,
+          22,
+          78,
+          82
+        ],
+        [
+          19,
+          22,
+          77,
+          82
+        ],
+        [
+          20,
+          19,
+          77,
+          82
+        ],
+        [
+          19,
+          22,
+          78,
+          82
+        ],
+        [
+          18,
+          23,
+          78,
+          82
+        ],
+        [
+          19,
+          24,
+          78,
+          82
+        ],
+        [
+          19,
+          22,
+          78,
+          82
+        ],
+        [
+          19,
+          22,
+          78,
+          82
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160,
+        160
+      ]
+    },
+    {
+      "clip": "3/werewolf_sheet/walk",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          18,
+          23,
+          78,
+          83
+        ],
+        [
+          20,
+          24,
+          78,
+          83
+        ],
+        [
+          19,
+          23,
+          78,
+          80
+        ],
+        [
+          19,
+          23,
+          78,
+          83
+        ],
+        [
+          21,
+          24,
+          78,
+          82
+        ],
+        [
+          20,
+          23,
+          78,
+          82
+        ],
+        [
+          18,
+          23,
+          78,
+          82
+        ],
+        [
+          18,
+          23,
+          78,
+          82
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ]
+    },
+    {
+      "clip": "3/werewolf_sheet/attack",
+      "checks": {
+        "reviewState": true,
+        "durationMatches": true,
+        "asepriteMatchesReview": true,
+        "comparisonAsepriteMatches": true,
+        "sourceUnpublished": true,
+        "comparisonPixelsMatch": true,
+        "canvasMatches": true,
+        "binaryAlpha": true,
+        "sourcePaletteOnly": true,
+        "allFramesNonempty": true,
+        "actualMotion": true
+      },
+      "uniqueFrames": 8,
+      "bounds": [
+        [
+          18,
+          23,
+          78,
+          82
+        ],
+        [
+          20,
+          18,
+          74,
+          82
+        ],
+        [
+          18,
+          23,
+          78,
+          82
+        ],
+        [
+          15,
+          25,
+          79,
+          82
+        ],
+        [
+          17,
+          25,
+          84,
+          82
+        ],
+        [
+          19,
+          24,
+          78,
+          82
+        ],
+        [
+          19,
+          23,
+          77,
+          82
+        ],
+        [
+          19,
+          23,
+          78,
+          82
+        ]
+      ],
+      "edgePixelFrames": [],
+      "durations": [
+        100,
+        100,
+        140,
+        45,
+        100,
+        65,
+        110,
+        160
+      ]
+    }
+  ],
+  "expectedClips": 18,
+  "reviewedClips": 18,
+  "errors": [],
+  "scope": "File validity, provenance, timing and preserved sources. Artistic judgment is in report.md."
+}

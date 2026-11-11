@@ -1,0 +1,190 @@
+{
+  "framesNumberedFrom": 1,
+  "units": "native pixels and rotation relative to setup orientation",
+  "frames": [
+    {
+      "frame": 1,
+      "nearForearmRotationDeg": -104.886,
+      "nearHandRotationDeg": 0.0,
+      "nearFootRotationDeg": 0.0,
+      "farFootRotationDeg": 0.0,
+      "nearFootPivot": [
+        64.0,
+        79.0
+      ],
+      "farFootPivot": [
+        49.0,
+        79.0
+      ],
+      "nextNearFootDelta": [
+        -2.0,
+        0.0
+      ],
+      "nextFarFootDelta": [
+        1.0,
+        -2.0
+      ]
+    },
+    {
+      "frame": 2,
+      "nearForearmRotationDeg": -100.24,
+      "nearHandRotationDeg": 0.0,
+      "nearFootRotationDeg": 0.0,
+      "farFootRotationDeg": 0.0,
+      "nearFootPivot": [
+        62.0,
+        79.0
+      ],
+      "farFootPivot": [
+        50.0,
+        77.0
+      ],
+      "nextNearFootDelta": [
+        -4.0,
+        0.0
+      ],
+      "nextFarFootDelta": [
+        4.0,
+        -2.0
+      ]
+    },
+    {
+      "frame": 3,
+      "nearForearmRotationDeg": -95.529,
+      "nearHandRotationDeg": 0.0,
+      "nearFootRotationDeg": 0.0,
+      "farFootRotationDeg": 0.0,
+      "nearFootPivot": [
+        58.0,
+        79.0
+      ],
+      "farFootPivot": [
+        54.0,
+        75.0
+      ],
+      "nextNearFootDelta": [
+        -6.0,
+        -1.0
+      ],
+      "nextFarFootDelta": [
+        5.0,
+        4.0
+      ]
+    },
+    {
+      "frame": 4,
+      "nearForearmRotationDeg": -95.529,
+      "nearHandRotationDeg": 0.0,
+      "nearFootRotationDeg": 0.0,
+      "farFootRotationDeg": 0.0,
+      "nearFootPivot": [
+        52.0,
+        78.0
+      ],
+      "farFootPivot": [
+        59.0,
+        79.0
+      ],
+      "nextNearFootDelta": [
+        -2.0,
+        -2.0
+      ],
+      "nextFarFootDelta": [
+        4.0,
+        0.0
+      ]
+    },
+    {
+      "frame": 5,
+      "nearForearmRotationDeg": -95.529,
+      "nearHandRotationDeg": 0.0,
+      "nearFootRotationDeg": 0.0,
+      "farFootRotationDeg": 0.0,
+      "nearFootPivot": [
+        50.0,
+        76.0
+      ],
+      "farFootPivot": [
+        63.0,
+        79.0
+      ],
+      "nextNearFootDelta": [
+        2.0,
+        -2.0
+      ],
+      "nextFarFootDelta": [
+        -2.0,
+        0.0
+      ]
+    },
+    {
+      "frame": 6,
+      "nearForearmRotationDeg": -100.24,
+      "nearHandRotationDeg": 0.0,
+      "nearFootRotationDeg": 0.0,
+      "farFootRotationDeg": 0.0,
+      "nearFootPivot": [
+        52.0,
+        74.0
+      ],
+      "farFootPivot": [
+        61.0,
+        79.0
+      ],
+      "nextNearFootDelta": [
+        4.0,
+        -1.0
+      ],
+      "nextFarFootDelta": [
+        -4.0,
+        0.0
+      ]
+    },
+    {
+      "frame": 7,
+      "nearForearmRotationDeg": -104.886,
+      "nearHandRotationDeg": 0.0,
+      "nearFootRotationDeg": 0.0,
+      "farFootRotationDeg": 0.0,
+      "nearFootPivot": [
+        56.0,
+        73.0
+      ],
+      "farFootPivot": [
+        57.0,
+        79.0
+      ],
+      "nextNearFootDelta": [
+        4.0,
+        6.0
+      ],
+      "nextFarFootDelta": [
+        -4.0,
+        -1.0
+      ]
+    },
+    {
+      "frame": 8,
+      "nearForearmRotationDeg": -104.886,
+      "nearHandRotationDeg": 0.0,
+      "nearFootRotationDeg": 0.0,
+      "farFootRotationDeg": 0.0,
+      "nearFootPivot": [
+        60.0,
+        79.0
+      ],
+      "farFootPivot": [
+        53.0,
+        78.0
+      ],
+      "nextNearFootDelta": [
+        4.0,
+        0.0
+      ],
+      "nextFarFootDelta": [
+        -4.0,
+        1.0
+      ]
+    }
+  ]
+}

@@ -1,0 +1,256 @@
+{
+  "version": 1,
+  "char": "goblin_sword",
+  "body": "biped",
+  "canvas": [
+    128,
+    108
+  ],
+  "ground_y": 106,
+  "height": 84,
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "pivot": [
+        60,
+        81
+      ]
+    },
+    {
+      "name": "torso",
+      "parent": "root",
+      "pivot": [
+        60,
+        77
+      ]
+    },
+    {
+      "name": "neck",
+      "parent": "torso",
+      "pivot": [
+        60,
+        49
+      ]
+    },
+    {
+      "name": "head",
+      "parent": "neck",
+      "pivot": [
+        60,
+        47
+      ]
+    },
+    {
+      "name": "arm_far_up",
+      "parent": "torso",
+      "pivot": [
+        60,
+        49
+      ]
+    },
+    {
+      "name": "arm_far_lo",
+      "parent": "arm_far_up",
+      "pivot": [
+        57,
+        65
+      ]
+    },
+    {
+      "name": "arm_near_up",
+      "parent": "torso",
+      "pivot": [
+        60,
+        49
+      ]
+    },
+    {
+      "name": "arm_near_lo",
+      "parent": "arm_near_up",
+      "pivot": [
+        63,
+        65
+      ]
+    },
+    {
+      "name": "weapon",
+      "parent": "arm_near_lo",
+      "pivot": [
+        65,
+        80
+      ]
+    },
+    {
+      "name": "leg_far_up",
+      "parent": "root",
+      "pivot": [
+        60,
+        81
+      ]
+    },
+    {
+      "name": "leg_far_lo",
+      "parent": "leg_far_up",
+      "pivot": [
+        58,
+        93
+      ]
+    },
+    {
+      "name": "foot_far",
+      "parent": "leg_far_lo",
+      "pivot": [
+        57,
+        102
+      ]
+    },
+    {
+      "name": "leg_near_up",
+      "parent": "root",
+      "pivot": [
+        60,
+        81
+      ]
+    },
+    {
+      "name": "leg_near_lo",
+      "parent": "leg_near_up",
+      "pivot": [
+        62,
+        93
+      ]
+    },
+    {
+      "name": "foot_near",
+      "parent": "leg_near_lo",
+      "pivot": [
+        63,
+        102
+      ]
+    }
+  ],
+  "ik": {
+    "arm_far": {
+      "bones": [
+        "arm_far_up",
+        "arm_far_lo"
+      ],
+      "end": [
+        55,
+        80
+      ],
+      "bend": -1
+    },
+    "arm_near": {
+      "bones": [
+        "arm_near_up",
+        "arm_near_lo"
+      ],
+      "end": [
+        65,
+        80
+      ],
+      "bend": -1
+    },
+    "leg_far": {
+      "bones": [
+        "leg_far_up",
+        "leg_far_lo"
+      ],
+      "end": [
+        57,
+        102
+      ],
+      "bend": 1
+    },
+    "leg_near": {
+      "bones": [
+        "leg_near_up",
+        "leg_near_lo"
+      ],
+      "end": [
+        63,
+        102
+      ],
+      "bend": 1
+    }
+  },
+  "slots": [
+    {
+      "name": "arm_far_lo",
+      "bone": "arm_far_lo",
+      "part": "arm_far_lo"
+    },
+    {
+      "name": "arm_far_up",
+      "bone": "arm_far_up",
+      "part": "arm_far_up"
+    },
+    {
+      "name": "foot_far",
+      "bone": "foot_far",
+      "part": "foot_far"
+    },
+    {
+      "name": "leg_far_lo",
+      "bone": "leg_far_lo",
+      "part": "leg_far_lo"
+    },
+    {
+      "name": "leg_far_up",
+      "bone": "leg_far_up",
+      "part": "leg_far_up"
+    },
+    {
+      "name": "root",
+      "bone": "root",
+      "part": "root"
+    },
+    {
+      "name": "torso",
+      "bone": "torso",
+      "part": "torso"
+    },
+    {
+      "name": "neck",
+      "bone": "neck",
+      "part": "neck"
+    },
+    {
+      "name": "head",
+      "bone": "head",
+      "part": "head"
+    },
+    {
+      "name": "foot_near",
+      "bone": "foot_near",
+      "part": "foot_near"
+    },
+    {
+      "name": "leg_near_lo",
+      "bone": "leg_near_lo",
+      "part": "leg_near_lo"
+    },
+    {
+      "name": "leg_near_up",
+      "bone": "leg_near_up",
+      "part": "leg_near_up"
+    },
+    {
+      "name": "arm_near_up",
+      "bone": "arm_near_up",
+      "part": "arm_near_up"
+    },
+    {
+      "name": "arm_near_lo",
+      "bone": "arm_near_lo",
+      "part": "arm_near_lo"
+    },
+    {
+      "name": "weapon",
+      "bone": "weapon",
+      "part": "weapon"
+    }
+  ]
+}

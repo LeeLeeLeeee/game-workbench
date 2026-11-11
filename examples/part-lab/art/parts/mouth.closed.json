@@ -1,0 +1,14 @@
+{
+  "part": "mouth",
+  "variant": "closed",
+  "tile_size": [3, 2],
+  "ref": [0, 0],
+  "anchors": {},
+  "open_region": [[0, 0, 3, 2]],
+  "budget": null,
+  "ramps": ["skin"],
+  "rows": [
+    "22.",
+    "..."
+  ]
+}

@@ -1,22 +1,76 @@
+import type { MapAssets } from './maker/map'
+import type { MapOutput } from './maker/map'
+import type { MaterialOutput } from './maker/material'
+import type { TilesetOutput } from './maker/tileset'
+import type { PropPlacement } from './maker/prop'
+import type { AnimationRequest, AnimationResult, AnimationView } from './animation'
+import type { FinishedMaterial } from './maker/tileset'
 // Single source of truth for every type that crosses a process boundary.
 // Sections: game-folder files, app config, view models (what the renderer renders), WorkbenchApi.
 // Rule: the main process computes every status, badge, sentence and sub-line (src/shared/status.ts)
 // and sends ready-to-render view models. The renderer only lays them out.
+import type { CharacterSpecFile, Criteria, FixEdits, ItemSettings, PoseFile, PresetFile, SpecByKind, SpecFile } from './maker/files'
+import type { CameraView, GameMakeFile, ReadyAssetKind } from './maker/kinds'
+import type { MakeJob } from './maker/job'
+import type { RequestSet } from './maker/requests'
+import type { Problem } from './maker/result'
+import type { EffectFile, SkillFile, PlayBundle } from './playAssets'
+import type { AgentStatus, AttemptInput, AttemptResult, AttemptState, ExperimentFile, ExperimentKind, ExperimentRequest, ExperimentState, Feedback, StagingConditions } from './experiments'
+import type { SideSkeleton } from './maker/projection'
+import type { BodyKind, Skeleton } from './maker/skeleton3d'
+import type { AssetSetup, SpecStart } from './maker/spec'
+import type { StepId } from './maker/steps'
 
 // ───────────────────────── Game folder files (spec §2) ─────────────────────────
 
-/** `<game>/.workbench/settings.json`, normalized: a missing field is `null` / `{}` (→ check reports `no_baseline`). */
+/** `<game>/.workbench/settings.json`, normalized: a missing field is `null`. */
 export interface GameSettings {
   /** Relative to the game folder, e.g. `assets/characters`. */
   characterDir: string | null
-  frameWidth: number | null
-  frameHeight: number | null
-  /** Expected frame count per motion name, e.g. `{ idle: 4, walk: 8, attack: 6 }`. */
-  frameCounts: Record<string, number>
   /** Relative path to a GIMP `.gpl` palette, e.g. `palettes/pixel-knights-24.gpl`. */
   palette: string | null
   defaultFps: number | null
 }
+
+/** What this frame should show and how it should lead into the next pose. */
+export interface FrameIntent {
+  intent: string
+  next: string
+}
+
+/** Generated poses in reading order; frames maps each cell to a 1-based animation frame. */
+export interface KeyPoseLayout {
+  file: string
+  columns: number
+  frames: number[]
+}
+
+/** One horizontal animation strip's own frame layout, never inherited from game settings. */
+export interface SheetLayout {
+  frameWidth: number | null
+  frameHeight: number | null
+  frameCount: number | null
+  durations?: number[]
+  loop?: boolean
+  frameIntents?: FrameIntent[]
+  keyPoses?: KeyPoseLayout
+}
+
+/** `<characterDir>/<asset>/asset.json`; each motion can have a different canvas and frame count. */
+export interface AssetManifest {
+  version: 1
+  kind?: ReadyAssetKind
+  displayName?: string
+  /** Snapshot of the palette actually used in production, independent of game settings. */
+  palette?: { file: string | null; colors: string[] }
+  motions: Record<string, SheetLayout>
+}
+
+export type AssetPresentation =
+  | { kind: 'material'; data: MaterialOutput }
+  | { kind: 'tileset'; data: TilesetOutput }
+  | { kind: 'map'; data: MapOutput }
+  | { kind: 'prop'; data: PropPlacement }
 
 /** Human verdict. UI: good → 좋음, fix → 수정 필요. */
 export type Verdict = 'good' | 'fix'
@@ -25,7 +79,10 @@ export type Verdict = 'good' | 'fix'
 export interface AssetJudgment {
   verdict: Verdict | null
   memo: string
-  /** sha1 of the PNG bytes at judgment time. Differs from the current file → changed (바뀜). */
+  /**
+   * sha1 of the PNG bytes at judgment time when there is no `<motion>_n.png`; with one, sha1 of the PNG bytes
+   * followed by the `_n.png` bytes. Differs from the current file(s) → changed (바뀜).
+   */
   fileHash: string
   /** ISO timestamp. */
   at: string
@@ -207,6 +264,9 @@ export type NewItemResult = { created: true; message: string | null } | { create
 
 // ───────────────────────── View models: app shell ─────────────────────────
 
+/** addGame: null = the dialog was cancelled. */
+export type AddGameResult = { game: GameView } | { problem: string } | null
+
 export interface GameView {
   id: string
   name: string
@@ -238,14 +298,18 @@ export interface SettingsView {
   godotPathExists: boolean
   addonVersion: string | null
   settings: GameSettings
+  /** Colors from the same baseline file used by the asset checks. */
+  paletteSwatches: string[]
+  paletteIssue: string | null
 }
 
 // ───────────────────────── View models: assets tab ─────────────────────────
 
-export type CheckId = 'size' | 'frameCount' | 'palette' | 'transparency'
-export type CheckStatus = 'pass' | 'fail' | 'no_baseline'
+export type CheckId = 'size' | 'frameCount' | 'palette' | 'transparency' | 'normal'
+/** warn → 다시 확인 (REVIEW). Not counted in 실패 n. */
+export type CheckStatus = 'pass' | 'fail' | 'warn' | 'no_baseline'
 
-/** One automatic check row: label 크기 / 프레임 수 / 팔레트 / 투명 배경. */
+/** One automatic check row: label 크기 / 프레임 수 / 팔레트 / 투명 배경 / 노멀맵 (only with a `_n.png`). */
 export interface AutoCheck {
   id: CheckId
   label: string
@@ -289,7 +353,9 @@ export interface SpriteSheet {
 }
 
 export interface CharacterRow {
+  displayName?: string
   name: string
+  kind: ReadyAssetKind
   badge: BadgeView
   /** First motion's sheet for the 40×40 thumbnail (renderer shows frame 1); null when no readable PNG. */
   thumb: SpriteSheet | null
@@ -300,6 +366,8 @@ export interface CharacterListView {
   characterDir: string | null
   dirExists: boolean
   characters: CharacterRow[]
+  /** Some motion of the game has a `<motion>_n.png`. false → no 노멀맵 column, light card or L hint. */
+  normalMaps: boolean
 }
 
 export interface MotionView {
@@ -312,6 +380,10 @@ export interface MotionView {
   framesLabel: string
   /** Remembered FPS, else settings.defaultFps, else 12. */
   fps: number
+  durations?: number[]
+  loop?: boolean
+  frameIntents?: FrameIntent[]
+  keyPoses?: KeyPoseLayout & { image: string }
   checks: AutoCheck[]
   /** 자동 검사 cell: 통과 / 실패 n / 기준 없음. */
   autoBadge: BadgeView
@@ -325,9 +397,20 @@ export interface MotionView {
   offPixels: PixelPos[]
   /** `기준 밖 2색 · 3픽셀`, or null when none / no palette. */
   offSummary: string | null
+  /** Comparison only; these differences do not fail production validation. */
+  gamePaletteDifference?: { colors: number; pixels: number }
+  /** null without a `<motion>_n.png`. `normal` is its data URL, filled by getCharacter only (empty elsewhere). */
+  light: { normal: string; normalFile: string } | null
+  /** Pixels to outline when the 노멀맵 row fails or says 다시 확인 (like offPixels). */
+  normalIssuePixels: PixelPos[]
+  /** No `_n.png` for this motion while the game has normal maps: `attack_n.png가 없습니다.`; null otherwise. */
+  noNormalNote: string | null
 }
 
 export interface CharacterView {
+  kind?: ReadyAssetKind
+  presentation?: AssetPresentation
+  displayName?: string
   name: string
   /** Relative folder, e.g. `assets/characters/knight` (for 파일 위치 열기). */
   dir: string
@@ -339,6 +422,9 @@ export interface CharacterView {
   paletteIssue: string | null
   /** Palette colors as lowercase `#rrggbb`. */
   paletteSwatches: string[]
+  paletteSource?: 'production' | 'game'
+  paletteOrigin?: string
+  gamePalette?: { name: string | null; issue: string | null; swatches: string[] }
   motions: MotionView[]
   badge: BadgeView
 }
@@ -563,9 +649,246 @@ export interface GymItemView {
   running: GymRunningView | null
 }
 
+// ───────────────────────── Effect / skill assets and Gym experiments ─────────────────────────
+
+export interface EffectEntry {
+  id: string
+  /** `assets/effects/<id>`. */
+  dir: string
+  effect: EffectFile | null
+  /** Why the file cannot be used (unreadable JSON, out-of-range value, sheet size); shown, never auto-fixed. */
+  problem: string | null
+  sheetImage: string | null
+  /** `assets/effects/<id>/sheet.aseprite` when such a source exists. */
+  aseprite: string | null
+  usedBy: { id: string; name: string }[]
+}
+
+export interface SkillEntry {
+  id: string
+  dir: string
+  skill: SkillFile | null
+  problem: string | null
+  /** Referenced effect ids without an effect asset. */
+  missing: string[]
+}
+
+export interface PlayAssetList { effects: EffectEntry[]; skills: SkillEntry[] }
+export type PlaySaveResult = { ok: true; id: string; message?: string } | { ok: false; message: string }
+export type SheetImport = { ok: true; width: number; height: number; image: string } | { ok: false; message: string }
+
+export interface RunAfter { runId: string; at: string; outcome: string; input: string | null }
+
+export interface AttemptView {
+  record: ExperimentFile['attempts'][number]
+  input: AttemptInput | null
+  agent: AgentStatus | null
+  result: AttemptResult | null
+  resultProblem: string | null
+  /** Images the result draws that changed since (staging): the replay would not be the reviewed one. */
+  changedFiles: string[]
+  /** Real Godot runs of the target scene after the result (logic). */
+  runsAfter: RunAfter[]
+  state: AttemptState
+  /** Why 채택 is refused; null when allowed. */
+  adoptBlock: string | null
+  dir: string
+  commands: { codex: string; claude: string; prompt: string }
+}
+
+export interface ExperimentView { experiment: ExperimentFile; attempts: AttemptView[] }
+
+export interface ExperimentRow {
+  id: string
+  name: string
+  kind: ExperimentKind
+  target: string
+  archived: boolean
+  state: ExperimentState
+  attempts: number
+  /** Attempt number of the adopted attempt. */
+  adopted: number | null
+  updatedAt: string
+  problem: string | null
+}
+
+export interface NewExperiment {
+  name: string
+  kind: ExperimentKind
+  targetLabel: string
+  /** Logic: gym scene name. */
+  scene: string | null
+  staging: { bundle: PlayBundle; conditions: StagingConditions } | null
+  importedFrom: { local: string; savedAt: string } | null
+}
+
+export type ExperimentVerdict = { kind: 'adopt' } | { kind: 'reject'; reason: string } | { kind: 'clear' }
+
+// ───────────────────────── Workbench MCP: app control and the in-app guide ─────────────────────────
+
+export type StageShow = 'result' | 'input' | 'attempt'
+
+/** Which experiment attempt (and which bundle of it) a Gym stage shows. */
+export interface StageTarget {
+  gameId: string
+  experimentId: string
+  attemptId: string
+  /** result = this attempt's result, input = its start bundle, attempt = compareAttempt's result. */
+  show: StageShow
+  compareAttempt: string | null
+}
+
+export type CaptureMoment = 'start' | 'before-contact' | 'contact' | 'after-hitstop' | 'end'
+
+/** The stage as actually drawn: time line position, phase, effects and the frame's intent. */
+export interface StageState {
+  target: StageTarget
+  /** e.g. `시도 2 결과`, `시작 입력`. */
+  showing: string
+  playing: boolean
+  loop: boolean
+  speed: number
+  timeMs: number
+  totalMs: number
+  /** 1-based, as the app shows (애니 n). */
+  animFrame: number
+  frames: number
+  phase: string
+  frozen: boolean
+  intent: string | null
+  next: string | null
+  /** Effects and staging active at timeMs. */
+  events: string[]
+  scene: 'hit' | 'miss'
+}
+
+export interface StageTimeline {
+  contactMs: number
+  hitstopMs: number
+  totalMs: number
+  frames: { animFrame: number; startMs: number; endMs: number; phase: string; intent: string | null }[]
+  effects: { name: string; effect: string; at: string; when: string; attach: string; startMs: number; endMs: number }[]
+}
+
+export interface ScreenState {
+  tab: TabId | null
+  gameId: string | null
+  gymMode: 'experiments' | 'effects' | 'combat' | 'logic' | null
+  /** The experiment stage on screen (null when none is shown). */
+  stage: StageTarget | null
+  /** Edits the user has not saved; the app refuses to change screens over them. */
+  unsaved: string[]
+  /** Title of an open dialog (사용자 가이드, 게임 설정, 에셋 이름 변경 …). Only the guide is ever closed for an attempt. */
+  modal: string | null
+}
+
+export type AppControlCommand =
+  | { kind: 'state' }
+  | { kind: 'open'; target: StageTarget }
+  | { kind: 'playback'; action: 'play' | 'pause' | null; loop: boolean | null; speed: number | null; timeMs: number | null; animFrame: number | null }
+  | { kind: 'capture'; target: StageTarget; timeMs: number | null; animFrame: number | null; moment: CaptureMoment | null; area: 'stage' | 'window' }
+
+export type AppControlReply =
+  | { ok: true; screen: ScreenState; stage: StageState | null; timeline: StageTimeline | null; png: string | null }
+  | { ok: false; code: string; message: string; hint?: string }
+
+export interface AppControlRequest {
+  id: string
+  command: AppControlCommand
+}
+
+/** What the guide shows about the bridge; never the token. */
+export interface McpInfo {
+  bridge: { state: 'starting' | 'listening' | 'failed'; startedAt: string | null; problem: string | null }
+  discoveryFile: string
+  userData: string
+  appDir: string
+  server: { script: string; built: boolean }
+  /** Last call that reached this app (a tool call proves a client is connected; nothing else does). */
+  lastCall: { at: string; tool: string; ok: boolean } | null
+  calls: number
+  commands: { claude: string; codex: string; claudeCheck: string; codexCheck: string; build: string; start: string }
+}
+
+// ───────────────────────── View models: asset maker (새 에셋, art/make/<char>/) ─────────────────────────
+// Domain types (spec, skeleton, job, requests) come from shared/maker; the renderer also calls the skeleton3d edits,
+// projectSide, referencePixels and buildRequests directly for live previews. Everything that touches files goes over IPC.
+
+/** A maker action: ok, or problems with the field to mark and a Korean sentence to show. */
+export type MakerActionResult = { ok: true } | { ok: false; problems: Problem[] }
+
+export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready'
+
+/** A compact asset-library entry, with a bounded first-frame thumbnail. */
+export interface MakeListRow {
+  char: string
+  displayName?: string
+  kind: ReadyAssetKind
+  state: MakeListState
+  thumb: SpriteSheet | null
+  /** Kind and setup, e.g. `캐릭터 · 소인`, `아이템 · 32px`. */
+  templateLabel: string
+  /** User stage state, or 저장 전 / 기준 바뀜 / 기록 이상. */
+  badge: BadgeView
+  /** 12px line, e.g. `관절·부위 · 내 확인 차례`. */
+  sub: string
+}
+
+export type MakerViewOf<K extends ReadyAssetKind> = Omit<MakerView, 'spec'> & { spec: SpecByKind[K] }
+
+/** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
+export interface MakerView {
+  char: string
+  displayName?: string
+  /** Relative to the game folder, e.g. `art/make/goblin_sword` (for 파일 위치 열기). */
+  dir: string
+  /** The 3D skeleton is spec.skeleton. */
+  spec: SpecFile
+  /** Side view of the saved skeleton (projectSide); null when it cannot be projected (the reason is in sendProblems). */
+  skeleton: SideSkeleton | null
+  /** status.json exists: the agent started, so skeleton and criteria can no longer change. */
+  locked: boolean
+  /** Saved, and spec.json changed since (its sha256 is not the manifest's): save requests again. */
+  stale: boolean
+  /** What blocks 요청 저장 (sendProblems); empty = can save. */
+  sendProblems: Problem[]
+  /** `/make goblin_sword`. */
+  command: string
+  /** Commands to run manually after saving a request or a decision. Saving never launches an agent. */
+  runCommands: { claude: string; codex: string; prompt?: string }
+  /** status.json + decisions.json merged: step states, outputs, checks, waiting decisions, can* flags, hint. */
+  job: MakeJob
+  /** A file the app could not read, e.g. `status.json: 이 앱보다 새 형식입니다. …`; null when all read. Buttons are off when set. */
+  fileProblem: string | null
+}
+
+export type CharacterMakerView = MakerView & { spec: CharacterSpecFile }
+
+/** A saved skeleton card (내 뼈대). */
+export interface PresetView {
+  name: string
+  label: string
+  body: BodyKind
+  /** The whole 3D skeleton; a new character copies it. */
+  skeleton: Skeleton
+  /** validateSkeleton's broken problems; the card cannot be picked while not empty. */
+  problems: Problem[]
+}
+
+export interface MakerRequestsView {
+  requests: RequestSet
+  /** Same as MakerView.sendProblems. */
+  problems: Problem[]
+}
+
+/** 기준 › 팔레트 파일: the colours read from it (lowercase `#rrggbb`), or why they could not be read. */
+export type PaletteReadResult = { ok: true; colors: string[] } | { ok: false; message: string }
+/** 파일 고르기: the file the spec will name (relative to the game folder), its colours, and whether it was copied in. */
+export type PalettePickResult = { ok: true; file: string; colors: string[]; copied: boolean } | { ok: false; message: string }
+
 // ───────────────────────── Events (main → renderer) ─────────────────────────
 
-export type ChangeScope = 'games' | 'assets' | 'gym' | 'settings'
+export type ChangeScope = 'games' | 'assets' | 'gym' | 'settings' | 'maker' | 'effects'
 
 export interface ChangedEvent {
   /** null for app-wide changes (scope `games`). */
@@ -595,8 +918,8 @@ export interface GymPlayEndedEvent {
 export interface WorkbenchApi {
   // App shell
   getState(): Promise<AppStateView>
-  /** Folder dialog; returns the added game, or null when cancelled / not a Godot project. */
-  addGame(): Promise<GameView | null>
+  /** Folder dialog; the added game, a problem to show (`Godot 게임 폴더가 아닙니다 (project.godot 없음).`), or null when cancelled. */
+  addGame(): Promise<AddGameResult>
   removeGame(gameId: string): Promise<void>
   setLast(last: LastLocation): Promise<void>
   /** File dialog for the Godot executable. gameId null → global path; else per-game override. Returns the chosen path or null. */
@@ -615,6 +938,7 @@ export interface WorkbenchApi {
   openGodotEditor(gameId: string, resPath?: string): Promise<ActionResult>
   /** Reveal a path relative to the game folder in Finder. */
   revealInFinder(gameId: string, relPath: string): Promise<void>
+  openAssetInAseprite(gameId: string, name: string, source: 'maker' | 'registered', motion?: string): Promise<ActionResult>
   /** Reveal the add-on folder bundled with the app (gym 애드온이 없는 게임). */
   revealAddon(): Promise<void>
 
@@ -626,6 +950,11 @@ export interface WorkbenchApi {
   /** Memo typing: keeps the verdict and the judged PNG hash (a 바뀜 motion stays 바뀜). */
   setAssetMemo(gameId: string, character: string, motion: string, memo: string): Promise<void>
   setFps(gameId: string, character: string, motion: string, fps: number): Promise<void>
+  animationList(gameId: string, asset: string): Promise<AnimationView[]>
+  animationCreate(gameId: string, asset: string, request: AnimationRequest): Promise<AnimationResult>
+  animationRetry(gameId: string, asset: string, id: string, reason: string): Promise<AnimationResult>
+  animationPublish(gameId: string, asset: string, id: string): Promise<AnimationResult>
+  animationOpen(gameId: string, asset: string, id: string): Promise<ActionResult>
 
   // Gym
   listGymItems(gameId: string): Promise<GymListView>
@@ -636,6 +965,8 @@ export interface WorkbenchApi {
   /** Saves an attempt as gym/inputs/<item>-<n>.json, then runs it headless twice (저장할 때 확인). Resolves when both runs finished. */
   gymSaveAttempt(gameId: string, item: string, session: string, attempt: number): Promise<ActionResult>
   /** R: runs every saved input (or one no-input run). Resolves when finished. */
+  gymArenaPlay(gameId: string, input: import('./combat').CombatRunInput): Promise<import('./arena').ArenaPlayResult>
+  gymCombatRun(gameId: string, input: import('./combat').CombatRunInput): Promise<import('./combat').CombatRunResult>
   gymRun(gameId: string, item: string): Promise<ActionResult>
   /** Shift+R: every item with R enabled, sequentially. Resolves when finished or cancelled. */
   gymRunAll(gameId: string): Promise<ActionResult>
@@ -650,8 +981,97 @@ export interface WorkbenchApi {
   /** Last 20 stderr lines of a run (로그 보기). */
   gymLog(gameId: string, item: string, runId: string): Promise<string[]>
 
+  // Character maker (새 캐릭터). Characters live in <game>/art/make/<char>/; the agent writes status.json and the step folders.
+  /** The 만드는 중 group, sorted by name. */
+  makerMapAssets(gameId: string): Promise<MapAssets>
+  makerMaterials(gameId: string): Promise<FinishedMaterial[]>
+  makerList(gameId: string): Promise<MakeListRow[]>
+  /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */
+  makerGet(gameId: string, char: string): Promise<MakerView | null>
+  /** newSpec → spec.json. Fails with `이미 있는 이름입니다.` or a name / template / preset problem. */
+  makerCreate(gameId: string, char: string, start: SpecStart): Promise<MakerActionResult>
+  /** Display name only; production identifiers and saved request fingerprints stay stable. */
+  makerRename(gameId: string, char: string, name: string): Promise<MakerActionResult>
+  /** Moves art/make/<char>, including its requests and generated images, to the OS trash. */
+  makerDelete(gameId: string, char: string): Promise<MakerActionResult>
+  makerRegister(gameId: string, char: string): Promise<ActionResult>
+  /** Kind-specific setup through one channel. Refused once the agent started. */
+  makerSaveSetup(gameId: string, char: string, setup: AssetSetup): Promise<MakerActionResult>
+  /** The whole 3D skeleton: parse + validateSkeleton (broken) again, replaceSkeleton → spec.json. Refused once the agent started. */
+  makerSaveSkeleton(gameId: string, char: string, skeleton: Skeleton): Promise<MakerActionResult>
+  makerSaveItem(gameId: string, char: string, item: ItemSettings): Promise<MakerActionResult>
+  /** setCriteria → spec.json. Refused once the agent started. */
+  makerSaveCriteria(gameId: string, char: string, criteria: Criteria): Promise<MakerActionResult>
+  /** Request markdown from the saved spec, nothing written; null when the character does not exist. */
+  makerPreviewRequests(gameId: string, char: string): Promise<MakerRequestsView | null>
+  /** 요청 저장: skeleton.json, skeleton-ref.png, requests/*.md, requests/manifest.json. Refused while sendProblems is not empty. */
+  makerSend(gameId: string, char: string): Promise<MakerActionResult>
+  /** confirmGate → decisions.json. */
+  makerConfirm(gameId: string, char: string, step: StepId, reason?: string): Promise<MakerActionResult>
+  /** requestRedo → decisions.json. */
+  makerRedo(gameId: string, char: string, step: StepId, reason: string): Promise<MakerActionResult>
+  /** Joint moves or painted cells → append-only decisions.json. */
+  makerFix(gameId: string, char: string, step: StepId, edits: FixEdits, reason: string): Promise<MakerActionResult>
+  /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */
+  makerPick(gameId: string, char: string, step: StepId, choice: string): Promise<MakerActionResult>
+  /** art/make/_presets/*.json, sorted by name. */
+  makerPresets(gameId: string): Promise<PresetView[]>
+  /** 뼈대로 저장 (the whole 3D skeleton) → art/make/_presets/<name>.json. */
+  makerSavePreset(gameId: string, preset: Omit<PresetFile, 'version'>): Promise<MakerActionResult>
+  /** art/make/_game.json: the game's view (side when missing). */
+  makerGameSettings(gameId: string): Promise<GameMakeFile>
+  /** 이 게임의 시점 → art/make/_game.json. */
+  makerSaveGameSettings(gameId: string, view: CameraView, tileSize?: number): Promise<MakerActionResult>
+  /** art/make/_presets/poses/*.json (내 자세), sorted by label. */
+  makerPoses(gameId: string): Promise<PoseFile[]>
+  /** 내 자세로 저장 → art/make/_presets/poses/pose_<hash of the label>.json (the same label replaces it). */
+  makerSavePose(gameId: string, pose: Omit<PoseFile, 'version' | 'name'>): Promise<MakerActionResult>
+  /** A file under art/make/<char>/ (step output, skeleton-ref.png) as a data URL; null when missing. */
+  makerImage(gameId: string, char: string, relPath: string): Promise<string | null>
+  /** A path-checked .json inside this character folder; the caller validates its shape. */
+  makerJson(gameId: string, char: string, relPath: string): Promise<unknown>
+  /** A .gpl (a row named `transparent` skipped) or a text file of #rrggbb, relative to the game folder; never outside it. */
+  makerReadPalette(gameId: string, file: string): Promise<PaletteReadResult>
+  /** 팔레트 파일 고르기: an open dialog (.gpl, .hex, .txt) from <game>/palettes/; null when cancelled (importPaletteFile). */
+  makerPickPalette(gameId: string): Promise<PalettePickResult | null>
+
+  // Effect / skill assets (assets/effects, assets/skills)
+  listPlayAssets(gameId: string): Promise<PlayAssetList>
+  /** New ID from the style; the draft's id is ignored. */
+  createEffect(gameId: string, draft: EffectFile): Promise<PlaySaveResult>
+  /** `useImported` moves the sheet picked by importEffectSheet into place (checked against the frame fields first). */
+  saveEffect(gameId: string, effect: EffectFile, useImported: boolean): Promise<PlaySaveResult>
+  /** PNG open dialog; copies the file as the effect's pending sheet. null when cancelled. */
+  importEffectSheet(gameId: string, id: string): Promise<SheetImport | null>
+  duplicateEffect(gameId: string, id: string): Promise<PlaySaveResult>
+  /** Refused while a skill references it. */
+  deleteEffect(gameId: string, id: string): Promise<PlaySaveResult>
+  openEffectAseprite(gameId: string, id: string): Promise<ActionResult>
+  createSkill(gameId: string, draft: SkillFile): Promise<PlaySaveResult>
+  saveSkill(gameId: string, skill: SkillFile): Promise<PlaySaveResult>
+  deleteSkill(gameId: string, id: string): Promise<PlaySaveResult>
+
+  // Gym experiments (gym/experiments)
+  listExperiments(gameId: string): Promise<ExperimentRow[]>
+  getExperiment(gameId: string, id: string): Promise<ExperimentView>
+  createExperiment(gameId: string, draft: NewExperiment): Promise<PlaySaveResult>
+  /** Saves a request as a new attempt; never runs an agent or Godot. `from` revises that attempt. */
+  saveExperimentRequest(gameId: string, id: string, request: ExperimentRequest, from: string | null): Promise<PlaySaveResult>
+  addExperimentFeedback(gameId: string, id: string, attempt: string, item: Omit<Feedback, 'id' | 'at'>): Promise<PlaySaveResult>
+  setExperimentVerdict(gameId: string, id: string, attempt: string, verdict: ExperimentVerdict): Promise<PlaySaveResult>
+  updateExperiment(gameId: string, id: string, patch: { name?: string; archived?: boolean }): Promise<PlaySaveResult>
+  duplicateExperiment(gameId: string, id: string): Promise<PlaySaveResult>
+  /** Writes the attempt's proposed skill to the target skill or a new skill (`name`); never changes shared effects. */
+  applyExperimentAttempt(gameId: string, id: string, attempt: string, mode: 'skill' | 'new', name: string): Promise<PlaySaveResult>
+
+  // Workbench MCP (app control for an external Codex/Claude; see the in-app guide)
+  getMcpInfo(): Promise<McpInfo>
+  /** The renderer's answer to one app-control request (matched by id; late answers are dropped). */
+  appControlReply(id: string, reply: AppControlReply): Promise<void>
+
   // Events — each returns an unsubscribe function
   onChanged(listener: (event: ChangedEvent) => void): () => void
   onGymProgress(listener: (event: GymProgressEvent) => void): () => void
   onGymPlayEnded(listener: (event: GymPlayEndedEvent) => void): () => void
+  onAppControl(listener: (request: AppControlRequest) => void): () => void
 }

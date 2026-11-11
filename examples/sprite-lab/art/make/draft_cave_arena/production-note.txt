@@ -1,0 +1,13 @@
+draft_cave_arena 01-design -> 02-pixel (production note)
+
+Chosen path (manager decision): no new generation and no interior redraw. The colour map is sampled from the central opaque
+floor of design-v3 with the official --box argument. Real boulder placement is done later as finished props in 05-map.
+
+design-v3.png = design-v1.png with only a vertical 2:1 resample (01-design/design-v3.patch.lua); v1 and v2 are untouched.
+Transparent areas were not filled.
+
+colour_map box (original pixels, X Y W H): 169 212 1198 599   (80% centre diamond, exactly 2:1)
+Diagnostic: map_geometry.colour_map(design-v3.png, spec.map, palette, box) -> PASS, 16x12 colour map, first try.
+
+After the manager selects design-v3 in the app, run 02 with the same box:
+  /Users/iyeonghyeon/.pyenv/shims/python3 tools/make/pixel.py examples/sprite-lab/art/make/draft_cave_arena --box 169 212 1198 599

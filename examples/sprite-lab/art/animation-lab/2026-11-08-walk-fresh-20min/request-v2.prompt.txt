@@ -1,0 +1,7 @@
+Edit the FIRST attached image, the 8-pose werewolf walk sheet. The SECOND attachment is the confirmed identity reference. Preserve exactly the same character, framing, 4x2 grid layout, transparent background, scale, palette, tail, head and all other poses. This is a targeted continuity correction, not a redesign.
+
+Fix TOP ROW FOURTH CELL (pose 4): it currently repeats the bright near leg swinging forward, like pose 8. Pose 4 must instead prepare for BOTTOM ROW FIRST CELL (pose 5): the DARKER FAR leg extends forward toward screen right, foot LOW just above the common ground line, about to land; the BRIGHTER NEAR leg is the planted support leg stretched behind toward screen left. The viewer-near arm should now swing FORWARD (continuous with pose 5); the darker far arm swings BACK. Show two complete connected legs and hands with plausible occlusion, keeping the far shin substantial, not a thin dark line. Keep the torso/head stable; no camera rotation. Pose 3 → 4 → 5 must read as the FAR foot swinging forward and making contact.
+
+Also clarify the darker far arm in poses 5 and 6 as an attached arm trailing behind the torso, with at least a small readable hand/claw silhouette beside the rear hip. Avoid merging both forearms into one chest shape. Keep the existing near forearm/hand and cream chest intact.
+
+Do not change the eight-cell count or ordering; do not add labels. Preserve full tail, ears, chest patch, jaw, both limbs and consistent pixel-art style. No detached hand, wrist gap, extra limb or change to any other pose.

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "raw": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/phase2/authored-sheet.png",
+  "rawSha256": "e6a6499c2b87367a690802fa9741eff64debdabacf6206eb3ff25524eed97ed1",
+  "columns": 6,
+  "box": null,
+  "pixelScale": 1,
+  "resize": false,
+  "durations": [
+    140,
+    140,
+    140,
+    140,
+    140,
+    140
+  ],
+  "mappedPixels": 0,
+  "thresholdedPixels": 0,
+  "alphaThreshold": 128
+}

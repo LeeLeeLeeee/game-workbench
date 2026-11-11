@@ -1,0 +1,15 @@
+{
+  "part": "eye",
+  "variant": "closed",
+  "tile_size": [6, 3],
+  "ref": [0, 0],
+  "anchors": {},
+  "open_region": [[0, 0, 6, 3]],
+  "budget": null,
+  "ramps": ["skin"],
+  "rows": [
+    "333333",
+    "111111",
+    "333322"
+  ]
+}

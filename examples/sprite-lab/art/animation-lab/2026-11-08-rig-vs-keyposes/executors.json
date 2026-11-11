@@ -1,0 +1,34 @@
+{
+  "rig": {
+    "driver": "codex exec",
+    "thread_id": "01a1b8eb-8498-72c0-b521-2a5abe183937",
+    "requested": {
+      "model": "gpt-6.1-terra",
+      "model_reasoning_effort": "max",
+      "service_tier": "fast"
+    },
+    "observedTurnContext": {
+      "model": "gpt-6.1-terra",
+      "reasoning_effort": "max",
+      "service_tier": null
+    },
+    "sessionLog": "/Users/iyeonghyeon/.codex/sessions/2026/11/08/rollout-2026-11-08T11-10-05-01a1b8eb-8498-72c0-b521-2a5abe183937.jsonl",
+    "note": "CLI explicitly configured Terra max Fast; session turn_context confirms model/effort but does not expose served service tier."
+  },
+  "keyposes": {
+    "driver": "codex exec",
+    "thread_id": "01a1b8ef-6f7d-79c2-9920-34d7ee592e08",
+    "requested": {
+      "model": "gpt-6.1-terra",
+      "model_reasoning_effort": "max",
+      "service_tier": "fast"
+    },
+    "observedTurnContext": {
+      "model": "gpt-6.1-terra",
+      "reasoning_effort": "max",
+      "service_tier": null
+    },
+    "sessionLog": "/Users/iyeonghyeon/.codex/sessions/2026/11/08/rollout-2026-11-08T11-14-22-01a1b8ef-6f7d-79c2-9920-34d7ee592e08.jsonl",
+    "note": "CLI explicitly configured Terra max Fast; session turn_context confirms model/effort but does not expose served service tier."
+  }
+}

@@ -1,0 +1,2783 @@
+{
+  "output": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/keyposes.aseprite",
+  "palette": [
+    "#1e171e",
+    "#61453b",
+    "#3e2c29",
+    "#876552",
+    "#4e3545",
+    "#81515d",
+    "#b39778",
+    "#b07e83",
+    "#f0e3bd",
+    "#6a372c",
+    "#d8b554"
+  ],
+  "frames": [
+    {
+      "cut": 1,
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/before/cut-1.png",
+      "duration": 240,
+      "patches": [
+        {
+          "x": 29,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 30,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 31,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 32,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 33,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 34,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 35,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 36,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 37,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 66,
+          "y": 29,
+          "before": [
+            106,
+            55,
+            44,
+            255
+          ],
+          "after": [
+            216,
+            181,
+            84,
+            255
+          ],
+          "reason": "Restore single yellow eye; source sampling turned it brown"
+        },
+        {
+          "x": 67,
+          "y": 33,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Restore rear visible fang while retaining front source tooth"
+        },
+        {
+          "x": 32,
+          "y": 81,
+          "before": [
+            129,
+            81,
+            93,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Three far-foot claws matching registered foot"
+        },
+        {
+          "x": 33,
+          "y": 81,
+          "before": [
+            176,
+            126,
+            131,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three far-foot claws matching registered foot"
+        },
+        {
+          "x": 34,
+          "y": 81,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three far-foot claws matching registered foot"
+        },
+        {
+          "x": 36,
+          "y": 81,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three far-foot claws matching registered foot"
+        },
+        {
+          "x": 37,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three far-foot claws matching registered foot"
+        },
+        {
+          "x": 60,
+          "y": 80,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Remove off-row generated toe highlights before cleaning toe row"
+        },
+        {
+          "x": 62,
+          "y": 80,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Remove off-row generated toe highlights before cleaning toe row"
+        },
+        {
+          "x": 64,
+          "y": 80,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Remove off-row generated toe highlights before cleaning toe row"
+        },
+        {
+          "x": 65,
+          "y": 80,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Remove off-row generated toe highlights before cleaning toe row"
+        },
+        {
+          "x": 56,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toes at shared floor, not extra generated tips"
+        },
+        {
+          "x": 57,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toes at shared floor, not extra generated tips"
+        },
+        {
+          "x": 58,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Three near-foot toes at shared floor, not extra generated tips"
+        },
+        {
+          "x": 59,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toes at shared floor, not extra generated tips"
+        },
+        {
+          "x": 60,
+          "y": 81,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toes at shared floor, not extra generated tips"
+        },
+        {
+          "x": 61,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Three near-foot toes at shared floor, not extra generated tips"
+        },
+        {
+          "x": 62,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toes at shared floor, not extra generated tips"
+        },
+        {
+          "x": 63,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toes at shared floor, not extra generated tips"
+        },
+        {
+          "x": 64,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toes at shared floor, not extra generated tips"
+        },
+        {
+          "x": 65,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Three near-foot toes at shared floor, not extra generated tips"
+        },
+        {
+          "x": 72,
+          "y": 56,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Reveal tucked middle claw on curled near hand"
+        },
+        {
+          "x": 34,
+          "y": 49,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Restore far curled-hand claw lost during source reduction"
+        }
+      ]
+    },
+    {
+      "cut": 2,
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/before/cut-2.png",
+      "duration": 80,
+      "patches": [
+        {
+          "x": 27,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 28,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 29,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 30,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 31,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 32,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 33,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 34,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 35,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 64,
+          "y": 27,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            216,
+            181,
+            84,
+            255
+          ],
+          "reason": "Restore registered yellow eye lost during median reduction"
+        },
+        {
+          "x": 63,
+          "y": 28,
+          "before": [
+            176,
+            126,
+            131,
+            255
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Separate eye from pale muzzle and rose nose"
+        },
+        {
+          "x": 64,
+          "y": 29,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "reason": "Join muzzle bridge and dark nose, preserving original long muzzle"
+        },
+        {
+          "x": 30,
+          "y": 47,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Restore far-hand claw highlight lost to dark median"
+        },
+        {
+          "x": 28,
+          "y": 46,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Keep third far-hand digit separate from wrist shadow"
+        },
+        {
+          "x": 56,
+          "y": 81,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toe tips, no fourth generated toe"
+        },
+        {
+          "x": 58,
+          "y": 81,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Three near-foot toe tips, no fourth generated toe"
+        },
+        {
+          "x": 59,
+          "y": 81,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toe tips, no fourth generated toe"
+        },
+        {
+          "x": 60,
+          "y": 81,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toe tips, no fourth generated toe"
+        },
+        {
+          "x": 61,
+          "y": 81,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Three near-foot toe tips, no fourth generated toe"
+        },
+        {
+          "x": 62,
+          "y": 81,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toe tips, no fourth generated toe"
+        },
+        {
+          "x": 63,
+          "y": 81,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toe tips, no fourth generated toe"
+        },
+        {
+          "x": 64,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Three near-foot toe tips, no fourth generated toe"
+        },
+        {
+          "x": 88,
+          "y": 32,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 84,
+          "y": 33,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 85,
+          "y": 33,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 86,
+          "y": 33,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 87,
+          "y": 33,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 89,
+          "y": 33,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 84,
+          "y": 34,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 85,
+          "y": 34,
+          "before": [
+            129,
+            81,
+            93,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 86,
+          "y": 34,
+          "before": [
+            129,
+            81,
+            93,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 87,
+          "y": 34,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 88,
+          "y": 34,
+          "before": [
+            78,
+            53,
+            69,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 82,
+          "y": 35,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 83,
+          "y": 35,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 85,
+          "y": 35,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 87,
+          "y": 35,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 88,
+          "y": 35,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 81,
+          "y": 36,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 82,
+          "y": 36,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 83,
+          "y": 36,
+          "before": [
+            129,
+            81,
+            93,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 84,
+          "y": 36,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 85,
+          "y": 36,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 88,
+          "y": 36,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 81,
+          "y": 37,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 82,
+          "y": 37,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 84,
+          "y": 37,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 86,
+          "y": 37,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 87,
+          "y": 37,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 88,
+          "y": 37,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 89,
+          "y": 37,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 80,
+          "y": 38,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 81,
+          "y": 38,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 83,
+          "y": 38,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 85,
+          "y": 38,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 86,
+          "y": 38,
+          "before": [
+            78,
+            53,
+            69,
+            255
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 87,
+          "y": 38,
+          "before": [
+            78,
+            53,
+            69,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 88,
+          "y": 38,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 80,
+          "y": 39,
+          "before": [
+            129,
+            81,
+            93,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 82,
+          "y": 39,
+          "before": [
+            78,
+            53,
+            69,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 83,
+          "y": 39,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 84,
+          "y": 39,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 85,
+          "y": 39,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 86,
+          "y": 39,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 87,
+          "y": 39,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 89,
+          "y": 39,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 82,
+          "y": 40,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 83,
+          "y": 40,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 85,
+          "y": 40,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 87,
+          "y": 40,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 89,
+          "y": 40,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 80,
+          "y": 41,
+          "before": [
+            78,
+            53,
+            69,
+            255
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 83,
+          "y": 41,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 87,
+          "y": 41,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 88,
+          "y": 41,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 80,
+          "y": 42,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        },
+        {
+          "x": 84,
+          "y": 42,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Local pixel redraw of source palm and digit clefts; registered three hooked fingers plus thumb"
+        }
+      ]
+    },
+    {
+      "cut": 3,
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/before/cut-3.png",
+      "duration": 200,
+      "patches": [
+        {
+          "x": 25,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 26,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 27,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 28,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 29,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 30,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 31,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 32,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 33,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 34,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 66,
+          "y": 29,
+          "before": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "after": [
+            216,
+            181,
+            84,
+            255
+          ],
+          "reason": "Restore registered yellow eye instead of ivory median highlight"
+        },
+        {
+          "x": 28,
+          "y": 46,
+          "before": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Restore partially overlapped far-hand claw highlight"
+        },
+        {
+          "x": 61,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Clean three near-foot claw accents, no extra toes"
+        },
+        {
+          "x": 62,
+          "y": 81,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Clean three near-foot claw accents, no extra toes"
+        },
+        {
+          "x": 63,
+          "y": 81,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Clean three near-foot claw accents, no extra toes"
+        },
+        {
+          "x": 64,
+          "y": 81,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Clean three near-foot claw accents, no extra toes"
+        },
+        {
+          "x": 60,
+          "y": 82,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Connect near sole to shared floor y=82"
+        },
+        {
+          "x": 79,
+          "y": 56,
+          "before": [
+            129,
+            81,
+            93,
+            255
+          ],
+          "after": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 74,
+          "y": 57,
+          "before": [
+            179,
+            151,
+            120,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 75,
+          "y": 57,
+          "before": [
+            135,
+            101,
+            82,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 76,
+          "y": 57,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 80,
+          "y": 57,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 81,
+          "y": 57,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 76,
+          "y": 58,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 79,
+          "y": 58,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 80,
+          "y": 58,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 81,
+          "y": 58,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 75,
+          "y": 59,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 76,
+          "y": 59,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 77,
+          "y": 59,
+          "before": [
+            176,
+            126,
+            131,
+            255
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 78,
+          "y": 59,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            97,
+            69,
+            59,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 80,
+          "y": 59,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 81,
+          "y": 59,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 75,
+          "y": 60,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 78,
+          "y": 60,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 79,
+          "y": 60,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 78,
+          "y": 61,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        },
+        {
+          "x": 79,
+          "y": 61,
+          "before": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "after": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "reason": "Redraw descending source hand locally: diagonal palm and three downward fingers plus thumb, not a rotated idle hand"
+        }
+      ]
+    },
+    {
+      "cut": 4,
+      "underlay": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/before/cut-4.png",
+      "duration": 280,
+      "patches": [
+        {
+          "x": 28,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 29,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 30,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 31,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 32,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 33,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 34,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 35,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 36,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 37,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 38,
+          "y": 83,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "reason": "Remove source fringe below shared floor y=82; transparent perimeter"
+        },
+        {
+          "x": 72,
+          "y": 54,
+          "before": [
+            62,
+            44,
+            41,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Restore partly curled middle claw without opening the lowguard palm"
+        },
+        {
+          "x": 71,
+          "y": 55,
+          "before": [
+            176,
+            126,
+            131,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Restore lowguard lower claw, retain foreshortened palm"
+        },
+        {
+          "x": 37,
+          "y": 49,
+          "before": [
+            30,
+            23,
+            30,
+            255
+          ],
+          "after": [
+            240,
+            227,
+            189,
+            255
+          ],
+          "reason": "Far-hand tucked claw highlight, partly occluded by waist"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,173 @@
+{
+  "part": "torso",
+  "variant": "base",
+  "tile_size": [
+    18,
+    17
+  ],
+  "ref": [
+    0,
+    0
+  ],
+  "anchors": {
+    "back": [
+      2,
+      7
+    ],
+    "cape": [
+      2,
+      3
+    ],
+    "shoulder_far": [
+      8,
+      4
+    ],
+    "shoulder_near": [
+      8,
+      4
+    ],
+    "hip_far": [
+      7,
+      13
+    ],
+    "hip_near": [
+      7,
+      13
+    ],
+    "neck": [
+      9,
+      0
+    ]
+  },
+  "open_region": [
+    [
+      4,
+      0,
+      2,
+      1
+    ],
+    [
+      3,
+      1,
+      1,
+      1
+    ],
+    [
+      3,
+      2,
+      1,
+      1
+    ],
+    [
+      2,
+      3,
+      1,
+      1
+    ],
+    [
+      2,
+      4,
+      1,
+      1
+    ],
+    [
+      1,
+      5,
+      1,
+      1
+    ],
+    [
+      1,
+      6,
+      1,
+      1
+    ],
+    [
+      1,
+      7,
+      1,
+      1
+    ],
+    [
+      1,
+      8,
+      1,
+      1
+    ],
+    [
+      1,
+      9,
+      1,
+      1
+    ],
+    [
+      1,
+      10,
+      1,
+      1
+    ],
+    [
+      1,
+      11,
+      1,
+      1
+    ],
+    [
+      1,
+      12,
+      1,
+      1
+    ],
+    [
+      1,
+      13,
+      1,
+      1
+    ],
+    [
+      2,
+      14,
+      1,
+      1
+    ],
+    [
+      2,
+      15,
+      1,
+      1
+    ],
+    [
+      3,
+      16,
+      8,
+      1
+    ]
+  ],
+  "budget": null,
+  "ramps": [
+    "skin",
+    "moss",
+    "leather",
+    "trousers",
+    "gold"
+  ],
+  "rows": [
+    "....a61111111.....",
+    "...ab7777ccbb1....",
+    "...a77877ccbbb1...",
+    "..677888ccbabbb1..",
+    "..688887ccaadbb1..",
+    ".688877ccaadbbb1..",
+    ".6c87cccaadbbbbb1.",
+    ".6c7ccaaddbbbbbb1.",
+    ".6cccaadcbbbbbbb1.",
+    ".6ccaadcbbbbbbbb1.",
+    ".6caadbbbbhiiibb1.",
+    ".6caaaaaaahijja1..",
+    ".6baaaaaaahijja1..",
+    ".6bbbddddbhiiib1..",
+    "..abbbbbbbbbbbb1..",
+    "..abbbbbbbbbbb1...",
+    "...aaaaaaaa111...."
+  ]
+}

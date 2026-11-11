@@ -1,0 +1,18 @@
+Use case: identity-preserve
+Asset type: production 2D pixel-art animation sprite sheet for an existing registered game character.
+Input image: reference-6x.png is ONLY a nearest-neighbor enlarged view of the approved 96x84 logical-pixel reference. Treat it as the exact identity and pixel-art style reference, not as a pose sheet.
+Primary request: animate this EXACT character performing a restrained six-frame breathing idle loop. Keep the SAME right-facing three-quarter side view throughout; never mirror or turn around.
+Subject: a brown werewolf with long pointed wolf muzzle, two pointed ears, pale cream throat/chest tuft, muscular brown-furred arms, clawed hands and feet, bent hind legs, and a large tail sweeping behind to the left; no clothing or equipment.
+Identity constraints: preserve the exact head size, face/muzzle shape, hair/fur silhouette, garment cuts, skin/fur colors, material shading clusters, body scale and limb thickness from the reference. Redraw poses only. Do not redesign, beautify, add details, create a new outfit, or add accessories. Preserve recognizable tiny eye/teeth accents.
+Canvas/layout: exactly 3 columns by 2 rows, 6 frames, read left to right then top to bottom. Output 1152x672 pixels; each cell exactly 384x336 rendered pixels, representing 96x84 logical pixels magnified exactly 4x. Cells touch with zero gutters, zero outer padding, no borders. Every logical pixel is one flat 4x4 square block. Align the pelvis and the shared ground line consistently in all cells; baseline is logical y=82. Keep the character the same scale as the reference, with its reference head near y=20 in neutral poses. Do NOT enlarge each pose to fill its cell. All limbs, ears and tail must stay inside the same 96x84 canvas, with transparent outermost pixels. No camera/zoom movement and no root travel.
+Style: crisp authored low-resolution pixel art with coherent connected color clusters, sparse highlights and dark broken outlines, matching the provided reference. No anti-aliasing, soft brush, gradients, dithering, blur, 3D rendering or subpixel pixels.
+Palette: use only the source colors: #1e171e, #61453b, #3e2c29, #876552, #4e3545, #81515d, #b39778, #b07e83, #f0e3bd, #6a372c, #d8b554. Transparent background, real alpha. No background, ground, contact shadow, grid lines, letters, labels, numbers, frame decorations or watermark. No attack trails or detached effects.
+Frame-by-frame motion plan:
+1. neutral relaxed stance.
+2. slow inhale begins; ribs rise subtly, feet fixed.
+3. peak inhale; shoulders one logical pixel higher, feet fixed.
+4. exhale starts; hands follow the chest subtly.
+5. low relaxed breath; shoulders settle.
+6. return almost to the first stance for a seamless loop.
+Timing/readability: the last frame should lead smoothly into the first without a foot or head pop. Maintain body mass and readable anatomy. Legs must not fuse into a blob. Hands stay connected to forearms, head stays connected to neck. Retain a consistent face rather than randomly changing the eye or mouth.
+Saved request brief: 갈색 털과 밝은 목·가슴 털, 긴 주둥이와 송곳니, 꼬리를 유지한 경계 호흡. 1 중립, 2 들숨 시작, 3 가슴 최대 상승(1px), 4 날숨 시작, 5 가슴 내려감, 6 중립 복귀. 양발 접지 위치 고정, 손·귀·꼬리는 1px 이내 후행. 얼굴과 털 명암 덩어리가 깜빡이지 않게.

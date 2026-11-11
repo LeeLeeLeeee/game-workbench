@@ -1,0 +1,91 @@
+{
+  "canvas": [
+    96,
+    84
+  ],
+  "durationMs": 100,
+  "groundY": 82,
+  "motionReference": "keyposes-v1.png: 3x2, cells 1–6 in reading order; use only pose intent, not image pixels",
+  "identityReference": "../shared/base.png; exact translated x48..71,y19..32 face/ears/eye/fangs; original source governs details",
+  "rejected": [
+    "Generated scale, face, denser fur, glow and background are not pixel authority.",
+    "Cells 4–6 repeat the first half leg arrangement; explicitly swap the near and far supporting legs.",
+    "No standing/reset pose at the loop seam."
+  ],
+  "authoredTransitions": [
+    3,
+    7
+  ],
+  "drawingApproach": "Fixed canvas; extract original upper/face and waist/tail masses; draw distinct leg contours and shade masses on palette in eight keyed drawings; preserve original claw pixel selections where practicable; correct joins and cloth overlap locally. No skeleton or imported gait data.",
+  "reviewTargets": [
+    "Face pixel crop identical up to integer vertical body offset.",
+    "Grounded support travels backward over each half-cycle; swing paw lifts and advances.",
+    "Check wrist, knee/hock, paw, tail root, cloth at native and 4x on dark and light."
+  ],
+  "frames": [
+    {
+      "frame": 0,
+      "phase": "near contact",
+      "referenceCell": 1,
+      "near": "forward, planted",
+      "far": "back, toes planted",
+      "bodyY": 0
+    },
+    {
+      "frame": 1,
+      "phase": "near down / compression",
+      "referenceCell": 2,
+      "near": "planted, travelling backward",
+      "far": "heel lifts into swing",
+      "bodyY": 1
+    },
+    {
+      "frame": 2,
+      "phase": "far passing",
+      "referenceCell": 3,
+      "near": "planted under body, travelling backward",
+      "far": "lifted and passing forward",
+      "bodyY": 0
+    },
+    {
+      "frame": 3,
+      "phase": "near up / toe-off",
+      "referenceCell": null,
+      "near": "rear toe still near ground",
+      "far": "advancing toward contact",
+      "bodyY": -1
+    },
+    {
+      "frame": 4,
+      "phase": "far contact",
+      "referenceCell": 4,
+      "near": "back, toes planted",
+      "far": "forward, planted",
+      "bodyY": 0
+    },
+    {
+      "frame": 5,
+      "phase": "far down / compression",
+      "referenceCell": 5,
+      "near": "heel lifts into swing",
+      "far": "planted, travelling backward",
+      "bodyY": 1
+    },
+    {
+      "frame": 6,
+      "phase": "near passing",
+      "referenceCell": 6,
+      "near": "lifted and passing forward",
+      "far": "planted under body, travelling backward",
+      "bodyY": 0
+    },
+    {
+      "frame": 7,
+      "phase": "far up / toe-off",
+      "referenceCell": null,
+      "near": "advancing toward contact",
+      "far": "rear toe still near ground",
+      "bodyY": -1
+    }
+  ]
+}

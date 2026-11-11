@@ -1,0 +1,53 @@
+{
+  "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/9bdccdc2-29e9-4cf6-8dc4-4e362d719f64/output.aseprite",
+  "canvas": [
+    72,
+    64
+  ],
+  "palette": [
+    "#1e171e",
+    "#f5701c",
+    "#5a1b1f",
+    "#d43f1a",
+    "#51515e",
+    "#98281c",
+    "#35323e",
+    "#ffd04d",
+    "#777784",
+    "#fff0a8"
+  ],
+  "frames": [
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/9bdccdc2-29e9-4cf6-8dc4-4e362d719f64/frame-0.png",
+      "duration": 200
+    },
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/9bdccdc2-29e9-4cf6-8dc4-4e362d719f64/frame-1.png",
+      "duration": 160
+    },
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/9bdccdc2-29e9-4cf6-8dc4-4e362d719f64/frame-2.png",
+      "duration": 150
+    },
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/9bdccdc2-29e9-4cf6-8dc4-4e362d719f64/frame-3.png",
+      "duration": 240
+    },
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/9bdccdc2-29e9-4cf6-8dc4-4e362d719f64/frame-4.png",
+      "duration": 170
+    },
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/9bdccdc2-29e9-4cf6-8dc4-4e362d719f64/frame-5.png",
+      "duration": 150
+    },
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/9bdccdc2-29e9-4cf6-8dc4-4e362d719f64/frame-6.png",
+      "duration": 260
+    },
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/9bdccdc2-29e9-4cf6-8dc4-4e362d719f64/frame-7.png",
+      "duration": 180
+    }
+  ]
+}

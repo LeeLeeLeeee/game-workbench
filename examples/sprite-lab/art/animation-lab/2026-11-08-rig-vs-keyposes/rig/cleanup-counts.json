@@ -1,0 +1,58 @@
+[
+  {
+    "frame": 0,
+    "changedPixels": 19,
+    "erased": 11,
+    "added": 0,
+    "recolored": 8
+  },
+  {
+    "frame": 1,
+    "changedPixels": 20,
+    "erased": 12,
+    "added": 0,
+    "recolored": 8
+  },
+  {
+    "frame": 2,
+    "changedPixels": 18,
+    "erased": 11,
+    "added": 0,
+    "recolored": 7
+  },
+  {
+    "frame": 3,
+    "changedPixels": 25,
+    "erased": 16,
+    "added": 0,
+    "recolored": 9
+  },
+  {
+    "frame": 4,
+    "changedPixels": 36,
+    "erased": 19,
+    "added": 0,
+    "recolored": 17
+  },
+  {
+    "frame": 5,
+    "changedPixels": 36,
+    "erased": 18,
+    "added": 0,
+    "recolored": 18
+  },
+  {
+    "frame": 6,
+    "changedPixels": 19,
+    "erased": 11,
+    "added": 0,
+    "recolored": 8
+  },
+  {
+    "frame": 7,
+    "changedPixels": 19,
+    "erased": 11,
+    "added": 0,
+    "recolored": 8
+  }
+]

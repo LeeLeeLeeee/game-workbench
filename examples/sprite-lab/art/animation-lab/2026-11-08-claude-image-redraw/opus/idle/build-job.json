@@ -1,0 +1,97 @@
+{
+ "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/draft.aseprite",
+ "canvas": [
+  96,
+  84
+ ],
+ "palette": [
+  "#070508",
+  "#0f0b0f",
+  "#151116",
+  "#1b161b",
+  "#24190b",
+  "#211b21",
+  "#282026",
+  "#302529",
+  "#3a2b2b",
+  "#42302f",
+  "#4a3638",
+  "#5d2f26",
+  "#523b47",
+  "#61362d",
+  "#553e3c",
+  "#5d4340",
+  "#6a3c32",
+  "#654941",
+  "#7b4234",
+  "#714a50",
+  "#705249",
+  "#795057",
+  "#81565d",
+  "#7d5e52",
+  "#866557",
+  "#8d5f64",
+  "#8f6c5d",
+  "#97686c",
+  "#977365",
+  "#a17279",
+  "#9d7b69",
+  "#a47a74",
+  "#aa7b83",
+  "#a7817d",
+  "#a48773",
+  "#b08586",
+  "#ab8e78",
+  "#bc8493",
+  "#b98d8e",
+  "#b3957d",
+  "#ba9d84",
+  "#c4ab92",
+  "#d6b364",
+  "#dfcdb2",
+  "#eed489",
+  "#efe4c5",
+  "#f1e5af",
+  "#f6f2d8"
+ ],
+ "frames": [
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/idle/00.png",
+   "duration_ms": 200
+  },
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/idle/01.png",
+   "duration_ms": 200
+  },
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/idle/02.png",
+   "duration_ms": 200
+  },
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/idle/03.png",
+   "duration_ms": 200
+  }
+ ],
+ "tag": "idle",
+ "corrections": [
+  {
+   "frame": 2,
+   "x": 62,
+   "y": 24,
+   "before": [
+    241,
+    229,
+    175,
+    255
+   ],
+   "after": [
+    125,
+    94,
+    82,
+    255
+   ],
+   "reason": "idle-3: SLFN light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  }
+ ],
+ "log": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/build.log"
+}

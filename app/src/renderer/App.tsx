@@ -1,21 +1,34 @@
-import { useCallback, useEffect, useId, useState } from 'react'
-import type { AppStateView, TabId } from '../shared/types'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { AddGameResult, AppStateView, StageTarget, TabId } from '../shared/types'
 import { AssetsTab } from './assets/AssetsTab'
 import { GymTab } from './gym/GymTab'
+import type { ExperimentFocus } from './gym/ExperimentsPanel'
+import { installAppControl, registerNavigator, type Navigator } from './control/appControl'
+import { GuideDialog } from './guide/GuideDialog'
+import type { PlayLocation } from './gym/EffectsLab'
 import { errorText } from './input'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { StartScreen } from './start/StartScreen'
-import { Button, Chip, Icon } from './ui'
+import { Button, Icon } from './ui'
 import './shell.css'
 
-/** Shell from Main.dc.html / Start.dc.html: top bar + game sidebar + the active tab (which renders its own list and detail columns). */
+/** Shared project navigation; each workspace owns its task navigation. */
 export function App() {
   const [state, setState] = useState<AppStateView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [gameId, setGameId] = useState<string | null>(null)
+  const [assetLocation, setAssetLocation] = useState<{ name: string; motion: string; frame: number } | null>(null)
+  /** An effect/skill asset the Gym was opened from (and returns to). */
+  const [playLocation, setPlayLocation] = useState<PlayLocation | null>(null)
+  const [assetVisit, setAssetVisit] = useState(0)
   const [savedTab, setTab] = useState<TabId | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
+  /** Workbench MCP asked to show an experiment attempt. */
+  const [experimentFocus, setExperimentFocus] = useState<ExperimentFocus | null>(null)
   const [godotMessage, setGodotMessage] = useState<string | null>(null)
+  /** Why the folder picked in 게임 추가 was not added. */
+  const [addProblem, setAddProblem] = useState<string | null>(null)
   const hintId = useId()
 
   const refresh = useCallback(async () => {
@@ -41,7 +54,8 @@ export function App() {
   const game = games.find((g) => g.id === gameId) ?? games[0] ?? null
 
   const go = (nextGameId: string, nextTab: TabId): void => {
-    if (nextGameId === game?.id && nextTab === tab) return
+    if (nextGameId !== game?.id || nextTab === 'assets') { setAssetLocation(null); setPlayLocation(null) }
+    if (nextTab === 'assets') setAssetVisit((value) => value + 1)
     setGameId(nextGameId)
     setTab(nextTab)
     setGodotMessage(null)
@@ -50,10 +64,21 @@ export function App() {
 
   // A new game opens its settings right away (Start.dc.html → Settings.dc.html): only the folder is required.
   const addGame = async (): Promise<void> => {
-    const added = await window.wb.addGame()
-    if (!added) return
+    setAddProblem(null)
+    let added: AddGameResult
+    try {
+      added = await window.wb.addGame()
+    } catch (e) {
+      setAddProblem(errorText(e))
+      return
+    }
+    if (added === null) return
+    if ('problem' in added) {
+      setAddProblem(added.problem)
+      return
+    }
     await refresh()
-    go(added.id, tab)
+    go(added.game.id, tab)
     setSettingsOpen(true)
   }
 
@@ -64,6 +89,21 @@ export function App() {
   }
 
   const initialCharacter = game && state?.last.gameId === game.id && state.last.tab === 'assets' ? state.last.item : null
+
+  // Workbench MCP: app-control commands reach the same navigation a person uses (see control/appControl.ts).
+  const screen = (): ReturnType<Navigator['screen']> =>
+    ({ tab: game ? tab : null, gameId: game?.id ?? null })
+  const navigation = useRef<Navigator>({ screen, open: () => undefined, closeGuide: () => undefined })
+  navigation.current = {
+    screen,
+    open: (target: StageTarget) => {
+      if (game?.id !== target.gameId || tab !== 'gym') go(target.gameId, 'gym')
+      setExperimentFocus({ ...target, nonce: Date.now() })
+    },
+    closeGuide: () => setGuideOpen(false)
+  }
+  useEffect(() => registerNavigator({ screen: () => navigation.current.screen(), open: (target) => navigation.current.open(target), closeGuide: () => navigation.current.closeGuide() }), [])
+  useEffect(() => installAppControl(), [])
 
   return (
     <div className="app">
@@ -86,12 +126,16 @@ export function App() {
             disabled={!game}
             onClick={() => game && go(game.id, 'gym')}
           >
-            gym
-          </button>
-          <button type="button" className="tab" disabled>
-            어울림 (나중)
+            Gym
           </button>
         </nav>
+        {game && <div className="project-switcher">
+          <label htmlFor="project-select" className="caption">게임</label>
+          <select id="project-select" className="input" value={game.id} onChange={(event) => go(event.target.value, tab)}>
+            {games.map((project) => <option key={project.id} value={project.id}>{project.name}{project.attention > 0 ? ` · 확인 ${project.attention}` : ''}</option>)}
+          </select>
+          <Button variant="icon" aria-label="게임 추가" icon={<Icon name="plus" />} onClick={() => void addGame()} />
+        </div>}
         <div className="topbar-actions">
           {!game && (
             <span id={hintId} className="topbar-hint">
@@ -111,6 +155,7 @@ export function App() {
           >
             Godot에서 열기
           </Button>
+          <Button icon={<Icon name="help" />} onClick={() => setGuideOpen(true)}>사용자 가이드</Button>
           <Button
             variant="icon"
             aria-label="게임 설정"
@@ -121,45 +166,29 @@ export function App() {
       </header>
 
       <div className="body">
-        <aside aria-label="게임 목록" className="sidebar">
-          <div className="eyebrow">게임</div>
-          {state && games.length === 0 && <p className="sidebar-empty">아직 게임이 없습니다.</p>}
-          {games.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              className="side-row"
-              aria-current={g.id === game?.id ? 'true' : undefined}
-              onClick={() => go(g.id, tab)}
-            >
-              {g.name}
-              {g.attention > 0 && <Chip count={g.attention} label={`남은 일 ${g.attention}개`} />}
-            </button>
-          ))}
-          <Button variant="text" icon={<Icon name="plus" />} onClick={() => void addGame()}>
-            게임 추가
-          </Button>
-          <div className="eyebrow later">공통 함수</div>
-          <div className="side-row" aria-disabled="true">
-            platform-core<span className="side-note">나중</span>
-          </div>
-        </aside>
-
+        {game && addProblem && <p role="alert" className="shell-notice">{addProblem}</p>}
         {error && <main className="detail-col placeholder">{error}</main>}
-        {!error && state && !game && <StartScreen onAdd={() => void addGame()} />}
+        {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
         {!error && game && tab === 'assets' && (
           <AssetsTab
-            key={game.id}
+            key={`${game.id}-${assetVisit}`}
             gameId={game.id}
             gameName={game.name}
-            initialCharacter={initialCharacter}
+            initialCharacter={assetLocation?.name ?? (assetVisit === 0 ? initialCharacter : null)}
+            initialLocation={assetLocation}
+            onGym={(location) => { setAssetLocation(location); setPlayLocation(null); setTab('gym') }}
+            initialPlay={playLocation}
+            onGymPlay={(location) => { setPlayLocation(location); setAssetLocation(null); setTab('gym') }}
             onOpenSettings={() => setSettingsOpen(true)}
             onJudged={() => void refresh()}
           />
         )}
-        {!error && game && tab === 'gym' && <GymTab key={game.id} gameId={game.id} />}
+        {!error && game && tab === 'gym' && <GymTab key={game.id} gameId={game.id} assetLocation={assetLocation} playLocation={playLocation} experimentFocus={experimentFocus}
+          onAsset={(location) => { setAssetLocation(location); setPlayLocation(null); setTab('assets'); setAssetVisit((value) => value + 1) }}
+          onPlayAsset={(location) => { setPlayLocation(location); setAssetLocation(null); setTab('assets'); setAssetVisit((value) => value + 1) }} />}
       </div>
 
+      {guideOpen && <GuideDialog onClose={() => setGuideOpen(false)} />}
       {settingsOpen && game && (
         <SettingsDialog gameId={game.id} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} />
       )}

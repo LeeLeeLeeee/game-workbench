@@ -1,0 +1,252 @@
+{
+  "clips": [
+    {
+      "model": "sonnet",
+      "motion": "idle",
+      "canvas": [
+        96,
+        84
+      ],
+      "colors": 45,
+      "checks": {
+        "asepriteHeader": true,
+        "fourFrames": true,
+        "rgbaDepth": true,
+        "allowedCanvas": true,
+        "stripSize": true,
+        "sheetMatchesIndependentExport": true,
+        "framePngsMatchExport": true,
+        "transparentOuterBorders": true,
+        "binaryAlpha": true,
+        "fourDurations200ms": true
+      },
+      "asepriteSha256": "01c300f6cb4cdf88835f490ed0640fc3bc05ff2ad757af30691e6db8c6efc8fa",
+      "command": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/draft.aseprite",
+        "--sheet-type",
+        "horizontal",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/sonnet/idle/sheet.png",
+        "--format",
+        "json-array",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/sonnet/idle/export.json"
+      ],
+      "exitCode": 0
+    },
+    {
+      "model": "sonnet",
+      "motion": "walk",
+      "canvas": [
+        96,
+        84
+      ],
+      "colors": 41,
+      "checks": {
+        "asepriteHeader": true,
+        "fourFrames": true,
+        "rgbaDepth": true,
+        "allowedCanvas": true,
+        "stripSize": true,
+        "sheetMatchesIndependentExport": true,
+        "framePngsMatchExport": true,
+        "transparentOuterBorders": true,
+        "binaryAlpha": true,
+        "fourDurations200ms": true
+      },
+      "asepriteSha256": "d2c188529b10d4d20f1f4ca61725fd5696ffec1b3def3c4274d8728e6b96b3dc",
+      "command": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/draft.aseprite",
+        "--sheet-type",
+        "horizontal",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/sonnet/walk/sheet.png",
+        "--format",
+        "json-array",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/sonnet/walk/export.json"
+      ],
+      "exitCode": 0
+    },
+    {
+      "model": "sonnet",
+      "motion": "attack",
+      "canvas": [
+        96,
+        84
+      ],
+      "colors": 41,
+      "checks": {
+        "asepriteHeader": true,
+        "fourFrames": true,
+        "rgbaDepth": true,
+        "allowedCanvas": true,
+        "stripSize": true,
+        "sheetMatchesIndependentExport": true,
+        "framePngsMatchExport": true,
+        "transparentOuterBorders": true,
+        "binaryAlpha": true,
+        "fourDurations200ms": true
+      },
+      "asepriteSha256": "43559fd4f048721767da5969a1d7326661d1b74c4161eb7550c4dd6e77bce87d",
+      "command": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/draft.aseprite",
+        "--sheet-type",
+        "horizontal",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/sonnet/attack/sheet.png",
+        "--format",
+        "json-array",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/sonnet/attack/export.json"
+      ],
+      "exitCode": 0
+    },
+    {
+      "model": "opus",
+      "motion": "idle",
+      "canvas": [
+        96,
+        84
+      ],
+      "colors": 42,
+      "checks": {
+        "asepriteHeader": true,
+        "fourFrames": true,
+        "rgbaDepth": true,
+        "allowedCanvas": true,
+        "stripSize": true,
+        "sheetMatchesIndependentExport": true,
+        "framePngsMatchExport": true,
+        "transparentOuterBorders": true,
+        "binaryAlpha": true,
+        "fourDurations200ms": true
+      },
+      "asepriteSha256": "04abc767d43724b33d1b3e95fe1db6d504b5702617ea36e794c21ba1d789a9ef",
+      "command": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/draft.aseprite",
+        "--sheet-type",
+        "horizontal",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/opus/idle/sheet.png",
+        "--format",
+        "json-array",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/opus/idle/export.json"
+      ],
+      "exitCode": 0
+    },
+    {
+      "model": "opus",
+      "motion": "walk",
+      "canvas": [
+        96,
+        84
+      ],
+      "colors": 43,
+      "checks": {
+        "asepriteHeader": true,
+        "fourFrames": true,
+        "rgbaDepth": true,
+        "allowedCanvas": true,
+        "stripSize": true,
+        "sheetMatchesIndependentExport": true,
+        "framePngsMatchExport": true,
+        "transparentOuterBorders": true,
+        "binaryAlpha": true,
+        "fourDurations200ms": true
+      },
+      "asepriteSha256": "ce3b542696fe1dabac3f41ab488c5795f11b707c44b5c418994660bea76cd95c",
+      "command": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/draft.aseprite",
+        "--sheet-type",
+        "horizontal",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/opus/walk/sheet.png",
+        "--format",
+        "json-array",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/opus/walk/export.json"
+      ],
+      "exitCode": 0
+    },
+    {
+      "model": "opus",
+      "motion": "attack",
+      "canvas": [
+        96,
+        84
+      ],
+      "colors": 44,
+      "checks": {
+        "asepriteHeader": true,
+        "fourFrames": true,
+        "rgbaDepth": true,
+        "allowedCanvas": true,
+        "stripSize": true,
+        "sheetMatchesIndependentExport": true,
+        "framePngsMatchExport": true,
+        "transparentOuterBorders": true,
+        "binaryAlpha": true,
+        "fourDurations200ms": true
+      },
+      "asepriteSha256": "0b3c213b4696890eec594d7b70d5e6bfdfdbe16202813574826288173cc5819a",
+      "command": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/draft.aseprite",
+        "--sheet-type",
+        "horizontal",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/opus/attack/sheet.png",
+        "--format",
+        "json-array",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/manager/independent-exports/opus/attack/export.json"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "preservedInputs": {
+    "count": 1310,
+    "changed": []
+  },
+  "models": {
+    "sonnet": {
+      "actualModel": "claude-sonnet-5-5",
+      "sessionId": "7822d1d4-e326-4544-be65-ce7535640e7c"
+    },
+    "opus": {
+      "actualModel": "claude-opus-5-5",
+      "sessionId": "22352dd8-6846-4939-a0ae-feb2ee63bfc0"
+    }
+  },
+  "modelChecks": {
+    "sonnet": {
+      "commonCanvas": true,
+      "combinedPaletteAtMost48": true,
+      "combinedColorCount": 48
+    },
+    "opus": {
+      "commonCanvas": true,
+      "combinedPaletteAtMost48": true,
+      "combinedColorCount": 48
+    }
+  },
+  "scope": "File/export checks only; appearance is reviewed separately.",
+  "sourceCopies": {
+    "count": 9,
+    "changed": []
+  },
+  "passed": true
+}

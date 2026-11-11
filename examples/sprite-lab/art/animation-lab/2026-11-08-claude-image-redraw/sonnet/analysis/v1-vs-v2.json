@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "cells": {
+    "idle-0": {
+      "clawRowSourceXRangePx": [
+        276,
+        503
+      ],
+      "sourceDistanceRearToFrontClawPx": 227,
+      "v1": {
+        "blocksBetweenRearAndFrontClaw": 29,
+        "logicalGrid": [
+          84,
+          74
+        ],
+        "meanPitchPx": 7.738
+      },
+      "v2": {
+        "blocksBetweenRearAndFrontClaw": 30,
+        "logicalGrid": [
+          89,
+          78
+        ],
+        "pitchPx": 7.45
+      }
+    },
+    "idle-1": {
+      "clawRowSourceXRangePx": [
+        248,
+        475
+      ],
+      "sourceDistanceRearToFrontClawPx": 227,
+      "v1": {
+        "blocksBetweenRearAndFrontClaw": 31,
+        "logicalGrid": [
+          88,
+          75
+        ],
+        "meanPitchPx": 7.398
+      },
+      "v2": {
+        "blocksBetweenRearAndFrontClaw": 30,
+        "logicalGrid": [
+          89,
+          78
+        ],
+        "pitchPx": 7.45
+      }
+    },
+    "idle-2": {
+      "clawRowSourceXRangePx": [
+        276,
+        503
+      ],
+      "sourceDistanceRearToFrontClawPx": 227,
+      "v1": {
+        "blocksBetweenRearAndFrontClaw": 31,
+        "logicalGrid": [
+          86,
+          76
+        ],
+        "meanPitchPx": 7.558
+      },
+      "v2": {
+        "blocksBetweenRearAndFrontClaw": 30,
+        "logicalGrid": [
+          89,
+          78
+        ],
+        "pitchPx": 7.45
+      }
+    },
+    "idle-3": {
+      "clawRowSourceXRangePx": [
+        249,
+        475
+      ],
+      "sourceDistanceRearToFrontClawPx": 226,
+      "v1": {
+        "blocksBetweenRearAndFrontClaw": 30,
+        "logicalGrid": [
+          85,
+          75
+        ],
+        "meanPitchPx": 7.659
+      },
+      "v2": {
+        "blocksBetweenRearAndFrontClaw": 30,
+        "logicalGrid": [
+          89,
+          78
+        ],
+        "pitchPx": 7.45
+      }
+    }
+  },
+  "reading": "identical planted feet (same source distance rear->front claw) came out as a different number of logical px in v1 depending on the cell; v2 gives the same count everywhere"
+}

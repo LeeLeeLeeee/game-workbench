@@ -1,0 +1,78 @@
+{
+  "source": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/references/attack-v1.png",
+  "sha256": "85c278d9e66db937c19a27d792109ccfb0ee5df4ea84464c7ff501ad2c992cb5",
+  "dimensions": [
+    1341,
+    1173
+  ],
+  "cuts": [
+    {
+      "cut": 1,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 670,
+        "height": 586
+      },
+      "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/source-crops/cut-1.png",
+      "sha256": "cfbe7af72733adb09e59f2507af1e884998795e7425da7310132bc10216bf9b8",
+      "alpha128_bbox": [
+        105,
+        63,
+        564,
+        508
+      ]
+    },
+    {
+      "cut": 2,
+      "rectangle": {
+        "x": 670,
+        "y": 0,
+        "width": 671,
+        "height": 586
+      },
+      "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/source-crops/cut-2.png",
+      "sha256": "d7db9506224114077e3d0ee6d422152f0630bb5a1a9c327f646c6439fa336e3f",
+      "alpha128_bbox": [
+        40,
+        52,
+        595,
+        508
+      ]
+    },
+    {
+      "cut": 3,
+      "rectangle": {
+        "x": 0,
+        "y": 586,
+        "width": 670,
+        "height": 587
+      },
+      "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/source-crops/cut-3.png",
+      "sha256": "5fca893befd8a6ed017047c44d04c2ae114ba347f833bbb06aec220dee376054",
+      "alpha128_bbox": [
+        98,
+        65,
+        604,
+        516
+      ]
+    },
+    {
+      "cut": 4,
+      "rectangle": {
+        "x": 670,
+        "y": 586,
+        "width": 671,
+        "height": 587
+      },
+      "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/source-crops/cut-4.png",
+      "sha256": "345e553d45c9215eef1090a3cb10798fdd410b37ffd46b04a6b1c87e7660f3ad",
+      "alpha128_bbox": [
+        72,
+        58,
+        531,
+        516
+      ]
+    }
+  ]
+}

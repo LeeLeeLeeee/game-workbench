@@ -1,0 +1,134 @@
+{
+ "part": "torso",
+ "variant": "lean",
+ "tile_size": [
+  60,
+  76
+ ],
+ "ref": [
+  39,
+  54
+ ],
+ "anchors": {
+  "neck": [
+   49,
+   17
+  ],
+  "shoulder_near": [
+   29,
+   21
+  ],
+  "shoulder_far": [
+   56,
+   24
+  ],
+  "hip_near": [
+   28,
+   53
+  ],
+  "hip_far": [
+   50,
+   55
+  ]
+ },
+ "open_region": [],
+ "budget": {
+  "dw": [
+   -3,
+   0
+  ],
+  "dh": [
+   -1,
+   0
+  ],
+  "dpx": [
+   0,
+   38
+  ]
+ },
+ "ramps": [
+  "skin",
+  "red",
+  "leather",
+  "dark",
+  "steel"
+ ],
+ "rows": [
+  "............................................................",
+  "..............................................11111.........",
+  ".......................1111..................1233331........",
+  ".....................11ccdd1................122333341.......",
+  "...................11eeeeeee111............12223333441......",
+  ".................1111bbdeeefdcd1111........12223333441......",
+  "...............111eeeeeeeeffffeddd11.......12223333441......",
+  ".............11eeeeeeeeefffffffeeed11......12223333441......",
+  "...........11ceeeefffeefffffffffeedd1......12223333441......",
+  "..........11dddddeeefffffffffffffeedd1.....12223333441......",
+  "..........111cdddeeeffffffffffeffffffd1....12223333441......",
+  "...........11cddefefffffffffffeefffffeb11..12223333441......",
+  "..........1deddefffffffffffffffeeeffffeed112223333441.......",
+  "........11dddddeeeeeeefffffffffffeefffeed122223333441.......",
+  ".......11ddddeeebbc11fffffffffffffeeeeeeed12223333441.......",
+  "......11dddcdedd7111effeed1eeffffffeeeeeeed1223333441.1.....",
+  ".....11dddccdcb11111eedc1111eeffffffeeeddeeg223333441.1.....",
+  ".....1dddccccbggbbbbdd11bbb11eeefffeeehhhced1b333344411.....",
+  "....1cdcdccc11hbbbcccgbccccb11eeeffeebnnngee1bb333444171....",
+  "...11cccccc1bbbccdddcdddddccb11beeeee1nkkgee11bc13444171....",
+  "...1111ccc117bbcdddddddddddccb11deeee1kkkjhe1b1ccc111.1.....",
+  "...1g11ccbcbbhbbdddddddcddddcchg11deeeiigdd1bc17cccc1.......",
+  "...1gcbccccbbggbbddccddcddddccccg11eeeeheee1bcdd11111.......",
+  "....1cbccccc7bccbbccgbccdddccccch111eeeeee1bbcdd1nmm1.1.....",
+  "....1cbcccccbdd7dbddddddddcdcccbbh111cccb111cddgnmghl1b11...",
+  "....11bbddddcedbdddeedcccccdccc1bb11hb111hb11711nhcchlbcb1..",
+  "......11ddddeeeeeddeffebbbccbbccbb11bb77bccbb11mm1ddb1m11...",
+  "........11111111eebdfffcddbbbccbbb77bc8cccdcc11mlgddb1l171..",
+  "................1eeefffedddbcchgbb777cccddddcc1jlm1cgmj1b1..",
+  ".................111fffffedceebghh7h7cccddddc111jlmbglg1c1..",
+  "....................11ffffeeeeddb77bccccddcc1edb1lmmm11b1...",
+  "......................1ffffffeedb7777bccccc1eddcb1jj11cc1...",
+  "......................1dddfffefeb7hbccccb11eddddb111bbcc1...",
+  "......................1cddccdddcddddc1c1ceedddddbb1g1cddc1..",
+  "......................1ccddccddccdddcc1ddcdddddc11cb71cdc1..",
+  "......................1cccddccbddccddcccccddddc1bcdcb11ccb1.",
+  "......................1gbcccccccccccddc1ccddd11bdddccb1ccc1.",
+  "......................1ddbcbgbccbgbcccccccc111bdddddcbb1771.",
+  "......................1cbb7ddbb7ddbbcbgb1b1gbcddddccddd7781.",
+  ".....................1ccbbcccbbcccbb7ddd11bbdddddcccddd7171.",
+  ".....................1ccchccccbcccbbcccbbbbccddccccccccc11..",
+  ".....................1bb7hcccchccccbcccbbbbccccccdccdcc71...",
+  ".....................1nnnnbbb7hbbb7hcccchhccccdccccbcc7711..",
+  ".....................1mdddnnnnnnnnnhbbb7hh7bbccbbbbb7777131.",
+  ".....................1lgcccmdddcmddnnnnnnn111b1111111177131.",
+  ".....................1lcccclgccclgcccmdddccdd11nnnnnn111131.",
+  ".....................1hcccclcccclcccclcccccccdmnkkjjjj11121.",
+  ".....................1ggcbbhhcbbhcccclcccccccclm1ddjb1ngc1..",
+  ".....................1kbcbbggcbbggcbbhccbbbcccll1dddcglhb1..",
+  "....................1lmki7kbcc7kbccbbggcbbbbchhh1ccccglhc11.",
+  "....................17i77llmkillmki7kbcc77ccggl1ccccgllgb171",
+  "....................1777777i7777i77llmkil111bkk1hgb11lg71.1.",
+  "....................17877777778777777i77711111imllllkhg71...",
+  "....................188887788777777877778177711iiiiii1111...",
+  "....................1888978888788877788777788771111111gg1...",
+  "....................18888888897888978888778888777777777711..",
+  "....................18898888888888888889779888888788881771..",
+  "....................18999889988888888888888888888888881b811.",
+  "...................199979899998899988998889888888888881cc11.",
+  "...................199889999799997989998899988899888881b871.",
+  "...................199889998899987999877899988998888811cc1..",
+  "...................189989999899988999887899998998889811181..",
+  "...................19978988989899899998889999899899991h181..",
+  "...................1987889878999789889189989999989999177171.",
+  "...................1997899978898788987789989999999999178771.",
+  "...................1998899988999789981789889999999899178811.",
+  "...................1998889988999889991799989999999889178871.",
+  "...................199888998889988891189988899799988917b871.",
+  "..................188gggg998gg99888111899888881999888178871.",
+  "...................1888888gggg8ggggg1889889871199988811cc81.",
+  "...................188888888888881g1118999981119998871ccb1..",
+  "....................1887788887888111118888811g11999811gbb1..",
+  ".....................11178877788811111888811gg1199881.11bg1.",
+  "........................111111111111.178811.11.178771...11..",
+  "......................................181.1.....1811........",
+  "......................................11.........1.........."
+ ]
+}

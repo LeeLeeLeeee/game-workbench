@@ -3,10 +3,13 @@ import { resolve, sep } from 'node:path'
 import { EVENTS } from '../shared/ipc'
 import type { ChangeScope, GameEntry } from '../shared/types'
 import type { MainContext } from './context'
+import { makeDir } from './maker/store'
+import { syncAsepriteHosts } from './maker/asepriteBridge'
 import { readSettings, settingsPath } from './workbench'
 
-// chokidar on each game's <characterDir>, gym/ and .workbench/settings.json (spec §3 File watching):
-// debounce 200 ms, then ctx.emit(EVENTS.changed, { gameId, scope }).
+// chokidar on each game's <characterDir>, gym/, art/make/ and .workbench/settings.json (spec §3 File watching):
+// debounce 200 ms, then ctx.emit(EVENTS.changed, { gameId, scope }). In art/make only .json changes signal: the agent
+// writes status.json after a step's pictures (character-maker-architecture §4-3).
 
 const DEBOUNCE_MS = 200
 
@@ -37,7 +40,11 @@ function targets(game: GameEntry): Target[] {
   const root = resolve(game.path)
   const list: Target[] = [
     { path: resolve(root, 'gym'), scope: 'gym' },
-    { path: settingsPath(root), scope: 'settings' }
+    { path: settingsPath(root), scope: 'settings' },
+    { path: makeDir(root), scope: 'maker' },
+    // Before the character folder: with characterDir `assets`, these stay effect/skill changes.
+    { path: resolve(root, 'assets', 'effects'), scope: 'effects' },
+    { path: resolve(root, 'assets', 'skills'), scope: 'effects' }
   ]
   let characterDir: string | null = null
   try {
@@ -78,13 +85,16 @@ function arm(game: GameEntry): void {
   if (current?.key === key) return
   void current?.watcher.close()
 
+  const bridge = resolve(makeDir(root), '.aseprite-bridge')
   const ignored = (path: string): boolean =>
-    path !== root && !list.some((t) => path === t.path || isInside(t.path, path) || isInside(path, t.path))
+    path === bridge || isInside(path, bridge) ||
+    (path !== root && !list.some((t) => path === t.path || isInside(t.path, path) || isInside(path, t.path)))
   const outside = list.filter((t) => !isInside(t.path, root)).map((t) => t.path)
   const watcher = watch([root, ...outside], { ignoreInitial: true, ignored })
   watcher.on('all', (_event, path) => {
     const scope = scopeOf(resolve(path), list)
     if (scope === null) return
+    if (scope === 'maker' && !path.endsWith('.json')) return
     // settings.json may move characterDir: re-arm once the debounce fires.
     schedule(game.id, scope, () => {
       if (scope === 'settings' && watches.has(game.id)) arm(game)
@@ -97,6 +107,7 @@ function arm(game: GameEntry): void {
 
 /** Arms watchers for the current games, closes the ones of removed games, re-arms moved folders. */
 export function syncWatchers(games: GameEntry[]): void {
+  syncAsepriteHosts(games)
   const ids = new Set(games.map((g) => g.id))
   for (const [id, current] of watches) {
     if (ids.has(id)) continue

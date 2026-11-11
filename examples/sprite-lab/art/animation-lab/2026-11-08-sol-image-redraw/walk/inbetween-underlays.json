@@ -1,0 +1,214 @@
+[
+  {
+    "frame": 2,
+    "key": 1,
+    "role": "down-near-support",
+    "dy": 1,
+    "front": [
+      [
+        58,
+        66
+      ],
+      [
+        55,
+        75
+      ],
+      [
+        61,
+        79
+      ]
+    ],
+    "back": [
+      [
+        46,
+        66
+      ],
+      [
+        39,
+        72
+      ],
+      [
+        44,
+        75
+      ]
+    ],
+    "hand": [
+      71,
+      52
+    ],
+    "elbow": [
+      63,
+      49
+    ],
+    "rearhand": [
+      45,
+      51
+    ],
+    "rearelbow": [
+      40,
+      46
+    ],
+    "source": "key-1-after.png",
+    "underlay": "inbetween-2-underlay.png",
+    "method": "source-raster region sampling via inverse thin-plate landmark interpolation; no alpha blend; subsequent cel pixel cleanup"
+  },
+  {
+    "frame": 4,
+    "key": 2,
+    "role": "up-near-toe-off-far-forward",
+    "dy": -1,
+    "front": [
+      [
+        64,
+        61
+      ],
+      [
+        66,
+        70
+      ],
+      [
+        72,
+        75
+      ]
+    ],
+    "back": [
+      [
+        46,
+        67
+      ],
+      [
+        37,
+        76
+      ],
+      [
+        42,
+        79
+      ]
+    ],
+    "hand": [
+      72,
+      47
+    ],
+    "elbow": [
+      64,
+      44
+    ],
+    "rearhand": [
+      43,
+      47
+    ],
+    "rearelbow": [
+      40,
+      42
+    ],
+    "source": "key-2-after.png",
+    "underlay": "inbetween-4-underlay.png",
+    "method": "source-raster region sampling via inverse thin-plate landmark interpolation; no alpha blend; subsequent cel pixel cleanup"
+  },
+  {
+    "frame": 6,
+    "key": 3,
+    "role": "down-far-support",
+    "dy": 1,
+    "front": [
+      [
+        59,
+        66
+      ],
+      [
+        56,
+        75
+      ],
+      [
+        62,
+        79
+      ]
+    ],
+    "back": [
+      [
+        46,
+        66
+      ],
+      [
+        37,
+        71
+      ],
+      [
+        42,
+        75
+      ]
+    ],
+    "hand": [
+      74,
+      50
+    ],
+    "elbow": [
+      65,
+      47
+    ],
+    "rearhand": [
+      42,
+      50
+    ],
+    "rearelbow": [
+      39,
+      45
+    ],
+    "source": "key-3-after.png",
+    "underlay": "inbetween-6-underlay.png",
+    "method": "source-raster region sampling via inverse thin-plate landmark interpolation; no alpha blend; subsequent cel pixel cleanup"
+  },
+  {
+    "frame": 8,
+    "key": 4,
+    "role": "up-far-toe-off-near-forward",
+    "dy": -1,
+    "front": [
+      [
+        63,
+        62
+      ],
+      [
+        65,
+        71
+      ],
+      [
+        70,
+        77
+      ]
+    ],
+    "back": [
+      [
+        45,
+        67
+      ],
+      [
+        36,
+        76
+      ],
+      [
+        41,
+        79
+      ]
+    ],
+    "hand": [
+      74,
+      53
+    ],
+    "elbow": [
+      65,
+      47
+    ],
+    "rearhand": [
+      43,
+      50
+    ],
+    "rearelbow": [
+      39,
+      44
+    ],
+    "source": "key-4-after.png",
+    "underlay": "inbetween-8-underlay.png",
+    "method": "source-raster region sampling via inverse thin-plate landmark interpolation; no alpha blend; subsequent cel pixel cleanup"
+  }
+]

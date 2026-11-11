@@ -1,0 +1,607 @@
+{
+ "idleKey": {
+  "eye": [
+   35,
+   24
+  ],
+  "chin": 28,
+  "band": 1
+ },
+ "sheets": {
+  "walk-p8a-v2": {
+   "frames": 8,
+   "perFrame": [
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 2
+    },
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      24,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      24,
+      14
+     ],
+     "chin": 18,
+     "band": 2
+    },
+    null,
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    }
+   ],
+   "bandFrames": 2
+  },
+  "walk-p6-v1": {
+   "frames": 8,
+   "perFrame": [
+    {
+     "eye": [
+      25,
+      15
+     ],
+     "chin": 20,
+     "band": 1
+    },
+    null,
+    {
+     "eye": [
+      21,
+      17
+     ],
+     "chin": 20,
+     "band": 1
+    },
+    {
+     "eye": [
+      26,
+      16
+     ],
+     "chin": 20,
+     "band": 1
+    },
+    {
+     "eye": [
+      25,
+      15
+     ],
+     "chin": 20,
+     "band": 0
+    },
+    {
+     "eye": [
+      18,
+      27
+     ],
+     "chin": 38,
+     "band": 2
+    },
+    {
+     "eye": [
+      25,
+      15
+     ],
+     "chin": 20,
+     "band": 1
+    },
+    {
+     "eye": [
+      26,
+      15
+     ],
+     "chin": 20,
+     "band": 1
+    }
+   ],
+   "bandFrames": 1
+  },
+  "walk-p8b-v2": {
+   "frames": 8,
+   "perFrame": [
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      23,
+      15
+     ],
+     "chin": 19,
+     "band": 1
+    },
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    null,
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 19,
+     "band": 0
+    },
+    {
+     "eye": [
+      24,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    }
+   ],
+   "bandFrames": 0
+  },
+  "walk-p7-v1": {
+   "frames": 8,
+   "perFrame": [
+    {
+     "eye": [
+      22,
+      15
+     ],
+     "chin": 19,
+     "band": 1
+    },
+    {
+     "eye": [
+      23,
+      15
+     ],
+     "chin": 20,
+     "band": 1
+    },
+    {
+     "eye": [
+      22,
+      15
+     ],
+     "chin": 20,
+     "band": 1
+    },
+    {
+     "eye": [
+      21,
+      15
+     ],
+     "chin": 20,
+     "band": 1
+    },
+    {
+     "eye": [
+      21,
+      15
+     ],
+     "chin": 19,
+     "band": 1
+    },
+    {
+     "eye": [
+      20,
+      16
+     ],
+     "chin": 20,
+     "band": 1
+    },
+    {
+     "eye": [
+      23,
+      15
+     ],
+     "chin": 20,
+     "band": 1
+    },
+    {
+     "eye": [
+      22,
+      15
+     ],
+     "chin": 20,
+     "band": 1
+    }
+   ],
+   "bandFrames": 0
+  },
+  "walk-p5-v1": {
+   "frames": 8,
+   "perFrame": [
+    {
+     "eye": [
+      24,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      25,
+      14
+     ],
+     "chin": 19,
+     "band": 0
+    },
+    {
+     "eye": [
+      25,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    null,
+    null,
+    null,
+    {
+     "eye": [
+      24,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      24,
+      14
+     ],
+     "chin": 18,
+     "band": 0
+    }
+   ],
+   "bandFrames": 0
+  },
+  "walk-p8b-v1": {
+   "frames": 8,
+   "perFrame": [
+    {
+     "eye": [
+      23,
+      15
+     ],
+     "chin": 19,
+     "band": 2
+    },
+    {
+     "eye": [
+      23,
+      15
+     ],
+     "chin": 19,
+     "band": 1
+    },
+    {
+     "eye": [
+      23,
+      15
+     ],
+     "chin": 19,
+     "band": 1
+    },
+    null,
+    {
+     "eye": [
+      24,
+      15
+     ],
+     "chin": 19,
+     "band": 0
+    },
+    {
+     "eye": [
+      23,
+      15
+     ],
+     "chin": 19,
+     "band": 1
+    },
+    {
+     "eye": [
+      23,
+      15
+     ],
+     "chin": 19,
+     "band": 1
+    },
+    null
+   ],
+   "bandFrames": 1
+  },
+  "walk-p7-v2": {
+   "frames": 8,
+   "perFrame": [
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 2
+    },
+    null,
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      22,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    null,
+    {
+     "eye": [
+      24,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    null,
+    {
+     "eye": [
+      24,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    }
+   ],
+   "bandFrames": 1
+  },
+  "walk-p5-v2": {
+   "frames": 8,
+   "perFrame": [
+    {
+     "eye": [
+      24,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    null,
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 2
+    },
+    null,
+    {
+     "eye": [
+      24,
+      15
+     ],
+     "chin": 19,
+     "band": 1
+    },
+    null,
+    {
+     "eye": [
+      7,
+      28
+     ],
+     "chin": null,
+     "band": null
+    },
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    }
+   ],
+   "bandFrames": 1
+  },
+  "walk-p8a-v1": {
+   "frames": 8,
+   "perFrame": [
+    {
+     "eye": [
+      16,
+      4
+     ],
+     "chin": 15,
+     "band": 2
+    },
+    {
+     "eye": [
+      15,
+      9
+     ],
+     "chin": 18,
+     "band": 2
+    },
+    {
+     "eye": [
+      13,
+      9
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      17,
+      8
+     ],
+     "chin": 19,
+     "band": 0
+    },
+    {
+     "eye": [
+      27,
+      9
+     ],
+     "chin": 19,
+     "band": 0
+    },
+    {
+     "eye": [
+      33,
+      9
+     ],
+     "chin": 18,
+     "band": 0
+    },
+    {
+     "eye": [
+      26,
+      22
+     ],
+     "chin": 25,
+     "band": 0
+    },
+    {
+     "eye": [
+      33,
+      6
+     ],
+     "chin": 16,
+     "band": 2
+    }
+   ],
+   "bandFrames": 3
+  },
+  "walk-p6-v2": {
+   "frames": 8,
+   "perFrame": [
+    {
+     "eye": [
+      20,
+      16
+     ],
+     "chin": 18,
+     "band": 0
+    },
+    {
+     "eye": [
+      25,
+      14
+     ],
+     "chin": 19,
+     "band": 0
+    },
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    null,
+    {
+     "eye": [
+      23,
+      14
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      19,
+      16
+     ],
+     "chin": 18,
+     "band": 1
+    },
+    {
+     "eye": [
+      20,
+      16
+     ],
+     "chin": 19,
+     "band": 0
+    },
+    {
+     "eye": [
+      24,
+      14
+     ],
+     "chin": 19,
+     "band": 2
+    }
+   ],
+   "bandFrames": 1
+  }
+ }
+}

@@ -1,0 +1,2104 @@
+{
+  "idle-0": {
+    "blobCount": 7,
+    "top": [
+      {
+        "areaSrcPx": 47,
+        "centreCanvas": [
+          40,
+          26
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          28,
+          23,
+          30
+        ],
+        "exportRgb": [
+          134,
+          101,
+          87
+        ]
+      },
+      {
+        "areaSrcPx": 43,
+        "centreCanvas": [
+          54,
+          16
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          138,
+          108,
+          93
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 37,
+        "centreCanvas": [
+          50,
+          44
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          163,
+          121,
+          131
+        ],
+        "exportRgb": [
+          36,
+          29,
+          35
+        ]
+      },
+      {
+        "areaSrcPx": 34,
+        "centreCanvas": [
+          59,
+          26
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          28,
+          23,
+          26
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 32,
+        "centreCanvas": [
+          54,
+          40
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          37,
+          29,
+          35
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 29,
+        "centreCanvas": [
+          63,
+          44
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          37,
+          28,
+          34
+        ],
+        "exportRgb": [
+          134,
+          101,
+          87
+        ]
+      },
+      {
+        "areaSrcPx": 24,
+        "centreCanvas": [
+          18,
+          62
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          30,
+          25,
+          30
+        ],
+        "exportRgb": null
+      }
+    ],
+    "totalBadAreaSrcPx": 1726,
+    "badFractionOfOpaque": 0.0181
+  },
+  "idle-1": {
+    "blobCount": 14,
+    "top": [
+      {
+        "areaSrcPx": 89,
+        "centreCanvas": [
+          66,
+          51
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          34,
+          27,
+          33
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 62,
+        "centreCanvas": [
+          50,
+          28
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          108,
+          82,
+          72
+        ],
+        "exportRgb": [
+          233,
+          207,
+          193
+        ]
+      },
+      {
+        "areaSrcPx": 48,
+        "centreCanvas": [
+          61,
+          22
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 44,
+        "centreCanvas": [
+          51,
+          31
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          241,
+          229,
+          201
+        ],
+        "exportRgb": [
+          178,
+          148,
+          123
+        ]
+      },
+      {
+        "areaSrcPx": 35,
+        "centreCanvas": [
+          48,
+          32
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          169,
+          124,
+          134
+        ],
+        "exportRgb": [
+          64,
+          47,
+          46
+        ]
+      },
+      {
+        "areaSrcPx": 32,
+        "centreCanvas": [
+          17,
+          57
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          101,
+          75,
+          66
+        ],
+        "exportRgb": [
+          31,
+          25,
+          30
+        ]
+      },
+      {
+        "areaSrcPx": 31,
+        "centreCanvas": [
+          53,
+          39
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          29,
+          22,
+          26
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 30,
+        "centreCanvas": [
+          55,
+          69
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          31,
+          26,
+          31
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 28,
+        "centreCanvas": [
+          49,
+          34
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          66,
+          49,
+          48
+        ],
+        "exportRgb": [
+          171,
+          125,
+          131
+        ]
+      },
+      {
+        "areaSrcPx": 28,
+        "centreCanvas": [
+          21,
+          62
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 27,
+        "centreCanvas": [
+          54,
+          40
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          42,
+          25,
+          36
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 27,
+        "centreCanvas": [
+          68,
+          48
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          221,
+          210,
+          184
+        ],
+        "exportRgb": [
+          24,
+          19,
+          23
+        ]
+      }
+    ],
+    "totalBadAreaSrcPx": 2065,
+    "badFractionOfOpaque": 0.0217
+  },
+  "idle-2": {
+    "blobCount": 9,
+    "top": [
+      {
+        "areaSrcPx": 71,
+        "centreCanvas": [
+          18,
+          55
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          31,
+          24,
+          29
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 67,
+        "centreCanvas": [
+          59,
+          60
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          27,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 44,
+        "centreCanvas": [
+          51,
+          41
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          168,
+          132,
+          126
+        ],
+        "exportRgb": [
+          45,
+          35,
+          40
+        ]
+      },
+      {
+        "areaSrcPx": 38,
+        "centreCanvas": [
+          49,
+          42
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          30,
+          26,
+          29
+        ],
+        "exportRgb": [
+          167,
+          120,
+          129
+        ]
+      },
+      {
+        "areaSrcPx": 31,
+        "centreCanvas": [
+          46,
+          54
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          30,
+          24,
+          31
+        ],
+        "exportRgb": [
+          99,
+          73,
+          65
+        ]
+      },
+      {
+        "areaSrcPx": 29,
+        "centreCanvas": [
+          55,
+          17
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          27,
+          30
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 29,
+        "centreCanvas": [
+          24,
+          60
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          32,
+          26,
+          31
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 27,
+        "centreCanvas": [
+          38,
+          25
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          32,
+          26,
+          31
+        ],
+        "exportRgb": [
+          134,
+          101,
+          87
+        ]
+      },
+      {
+        "areaSrcPx": 26,
+        "centreCanvas": [
+          57,
+          18
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          29,
+          23,
+          28
+        ],
+        "exportRgb": null
+      }
+    ],
+    "totalBadAreaSrcPx": 1462,
+    "badFractionOfOpaque": 0.0154
+  },
+  "idle-3": {
+    "blobCount": 5,
+    "top": [
+      {
+        "areaSrcPx": 36,
+        "centreCanvas": [
+          42,
+          21
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          56,
+          39,
+          40
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 30,
+        "centreCanvas": [
+          50,
+          44
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          171,
+          128,
+          136
+        ],
+        "exportRgb": [
+          31,
+          25,
+          30
+        ]
+      },
+      {
+        "areaSrcPx": 28,
+        "centreCanvas": [
+          62,
+          24
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          29,
+          23,
+          28
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 26,
+        "centreCanvas": [
+          36,
+          39
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          30,
+          25,
+          29
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 26,
+        "centreCanvas": [
+          56,
+          69
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          42,
+          1,
+          1
+        ],
+        "exportRgb": null
+      }
+    ],
+    "totalBadAreaSrcPx": 1090,
+    "badFractionOfOpaque": 0.0114
+  },
+  "walk-0": {
+    "blobCount": 14,
+    "top": [
+      {
+        "areaSrcPx": 70,
+        "centreCanvas": [
+          61,
+          64
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 52,
+        "centreCanvas": [
+          50,
+          17
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          27,
+          33
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 51,
+        "centreCanvas": [
+          37,
+          42
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          32,
+          26,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 49,
+        "centreCanvas": [
+          31,
+          37
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          32,
+          26,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 43,
+        "centreCanvas": [
+          57,
+          54
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          31,
+          25,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 40,
+        "centreCanvas": [
+          64,
+          23
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          108,
+          78,
+          69
+        ],
+        "exportRgb": [
+          15,
+          12,
+          15
+        ]
+      },
+      {
+        "areaSrcPx": 34,
+        "centreCanvas": [
+          59,
+          61
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          31,
+          25,
+          31
+        ],
+        "exportRgb": [
+          106,
+          76,
+          68
+        ]
+      },
+      {
+        "areaSrcPx": 32,
+        "centreCanvas": [
+          54,
+          41
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          83,
+          60,
+          59
+        ],
+        "exportRgb": [
+          178,
+          148,
+          123
+        ]
+      },
+      {
+        "areaSrcPx": 31,
+        "centreCanvas": [
+          24,
+          72
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          51,
+          41,
+          47
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 28,
+        "centreCanvas": [
+          59,
+          57
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          31,
+          25,
+          31
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 27,
+        "centreCanvas": [
+          59,
+          64
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          34,
+          27,
+          32
+        ],
+        "exportRgb": [
+          96,
+          69,
+          64
+        ]
+      },
+      {
+        "areaSrcPx": 26,
+        "centreCanvas": [
+          56,
+          54
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          157,
+          118,
+          104
+        ],
+        "exportRgb": [
+          31,
+          25,
+          30
+        ]
+      }
+    ],
+    "totalBadAreaSrcPx": 1966,
+    "badFractionOfOpaque": 0.0214
+  },
+  "walk-1": {
+    "blobCount": 17,
+    "top": [
+      {
+        "areaSrcPx": 90,
+        "centreCanvas": [
+          44,
+          20
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          30,
+          23,
+          28
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 51,
+        "centreCanvas": [
+          17,
+          51
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          24,
+          19,
+          26
+        ],
+        "exportRgb": [
+          144,
+          108,
+          93
+        ]
+      },
+      {
+        "areaSrcPx": 43,
+        "centreCanvas": [
+          36,
+          27
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          32,
+          25,
+          31
+        ],
+        "exportRgb": [
+          140,
+          98,
+          95
+        ]
+      },
+      {
+        "areaSrcPx": 39,
+        "centreCanvas": [
+          57,
+          45
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          31,
+          26,
+          31
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 39,
+        "centreCanvas": [
+          40,
+          74
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          34,
+          27,
+          34
+        ],
+        "exportRgb": [
+          96,
+          69,
+          64
+        ]
+      },
+      {
+        "areaSrcPx": 37,
+        "centreCanvas": [
+          14,
+          56
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          30,
+          24,
+          30
+        ],
+        "exportRgb": [
+          114,
+          84,
+          74
+        ]
+      },
+      {
+        "areaSrcPx": 37,
+        "centreCanvas": [
+          18,
+          63
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          27,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 32,
+        "centreCanvas": [
+          50,
+          62
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 32,
+        "centreCanvas": [
+          52,
+          65
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          101,
+          70,
+          67
+        ],
+        "exportRgb": [
+          31,
+          25,
+          30
+        ]
+      },
+      {
+        "areaSrcPx": 30,
+        "centreCanvas": [
+          14,
+          61
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 29,
+        "centreCanvas": [
+          38,
+          26
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          152,
+          107,
+          106
+        ],
+        "exportRgb": [
+          31,
+          25,
+          30
+        ]
+      },
+      {
+        "areaSrcPx": 29,
+        "centreCanvas": [
+          31,
+          32
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          40,
+          31,
+          38
+        ],
+        "exportRgb": null
+      }
+    ],
+    "totalBadAreaSrcPx": 1935,
+    "badFractionOfOpaque": 0.0233
+  },
+  "walk-2": {
+    "blobCount": 19,
+    "top": [
+      {
+        "areaSrcPx": 66,
+        "centreCanvas": [
+          26,
+          77
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          27,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 63,
+        "centreCanvas": [
+          54,
+          46
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          34,
+          27,
+          33
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 49,
+        "centreCanvas": [
+          54,
+          22
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          167,
+          123,
+          116
+        ],
+        "exportRgb": [
+          70,
+          51,
+          50
+        ]
+      },
+      {
+        "areaSrcPx": 48,
+        "centreCanvas": [
+          37,
+          66
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          27,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 46,
+        "centreCanvas": [
+          57,
+          69
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          30,
+          23,
+          30
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 43,
+        "centreCanvas": [
+          54,
+          42
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          51,
+          36,
+          36
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 41,
+        "centreCanvas": [
+          54,
+          29
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          58,
+          42,
+          49
+        ],
+        "exportRgb": [
+          241,
+          232,
+          205
+        ]
+      },
+      {
+        "areaSrcPx": 41,
+        "centreCanvas": [
+          52,
+          41
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          178,
+          148,
+          122
+        ],
+        "exportRgb": [
+          36,
+          29,
+          35
+        ]
+      },
+      {
+        "areaSrcPx": 35,
+        "centreCanvas": [
+          24,
+          67
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 33,
+        "centreCanvas": [
+          57,
+          32
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          241,
+          231,
+          203
+        ],
+        "exportRgb": [
+          178,
+          148,
+          123
+        ]
+      },
+      {
+        "areaSrcPx": 30,
+        "centreCanvas": [
+          42,
+          25
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          152,
+          113,
+          99
+        ],
+        "exportRgb": [
+          31,
+          25,
+          30
+        ]
+      },
+      {
+        "areaSrcPx": 29,
+        "centreCanvas": [
+          60,
+          18
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          130,
+          107,
+          91
+        ],
+        "exportRgb": [
+          31,
+          25,
+          30
+        ]
+      }
+    ],
+    "totalBadAreaSrcPx": 2154,
+    "badFractionOfOpaque": 0.0233
+  },
+  "walk-3": {
+    "blobCount": 14,
+    "top": [
+      {
+        "areaSrcPx": 76,
+        "centreCanvas": [
+          57,
+          51
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          27,
+          33
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 68,
+        "centreCanvas": [
+          55,
+          18
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          141,
+          107,
+          92
+        ],
+        "exportRgb": [
+          78,
+          57,
+          55
+        ]
+      },
+      {
+        "areaSrcPx": 53,
+        "centreCanvas": [
+          27,
+          35
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 52,
+        "centreCanvas": [
+          38,
+          73
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          34,
+          27,
+          33
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 47,
+        "centreCanvas": [
+          51,
+          21
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          162,
+          116,
+          115
+        ],
+        "exportRgb": [
+          99,
+          73,
+          65
+        ]
+      },
+      {
+        "areaSrcPx": 45,
+        "centreCanvas": [
+          57,
+          44
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          27,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 43,
+        "centreCanvas": [
+          57,
+          68
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 39,
+        "centreCanvas": [
+          50,
+          13
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          150,
+          118,
+          101
+        ],
+        "exportRgb": [
+          31,
+          25,
+          30
+        ]
+      },
+      {
+        "areaSrcPx": 35,
+        "centreCanvas": [
+          51,
+          12
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          35,
+          28,
+          34
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 35,
+        "centreCanvas": [
+          58,
+          26
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          32,
+          26,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 34,
+        "centreCanvas": [
+          58,
+          66
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          32,
+          26,
+          33
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 28,
+        "centreCanvas": [
+          28,
+          36
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          34,
+          28,
+          34
+        ],
+        "exportRgb": [
+          96,
+          69,
+          64
+        ]
+      }
+    ],
+    "totalBadAreaSrcPx": 1750,
+    "badFractionOfOpaque": 0.0204
+  },
+  "attack-0": {
+    "blobCount": 19,
+    "top": [
+      {
+        "areaSrcPx": 62,
+        "centreCanvas": [
+          24,
+          49
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          42,
+          36,
+          40
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 53,
+        "centreCanvas": [
+          44,
+          29
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          34,
+          25,
+          33
+        ],
+        "exportRgb": [
+          134,
+          101,
+          87
+        ]
+      },
+      {
+        "areaSrcPx": 45,
+        "centreCanvas": [
+          57,
+          21
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          31,
+          24,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 39,
+        "centreCanvas": [
+          59,
+          71
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          85,
+          85,
+          85
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 38,
+        "centreCanvas": [
+          35,
+          31
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          29,
+          23,
+          29
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 38,
+        "centreCanvas": [
+          48,
+          67
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          32,
+          26,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 36,
+        "centreCanvas": [
+          57,
+          43
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          32,
+          26,
+          33
+        ],
+        "exportRgb": [
+          144,
+          108,
+          93
+        ]
+      },
+      {
+        "areaSrcPx": 32,
+        "centreCanvas": [
+          39,
+          29
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          51,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 32,
+        "centreCanvas": [
+          71,
+          49
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          241,
+          234,
+          202
+        ],
+        "exportRgb": [
+          45,
+          35,
+          40
+        ]
+      },
+      {
+        "areaSrcPx": 32,
+        "centreCanvas": [
+          59,
+          72
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          33,
+          26,
+          33
+        ],
+        "exportRgb": [
+          106,
+          76,
+          68
+        ]
+      },
+      {
+        "areaSrcPx": 30,
+        "centreCanvas": [
+          52,
+          40
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          168,
+          115,
+          120
+        ],
+        "exportRgb": [
+          55,
+          41,
+          43
+        ]
+      },
+      {
+        "areaSrcPx": 29,
+        "centreCanvas": [
+          64,
+          59
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          28,
+          34
+        ],
+        "exportRgb": null
+      }
+    ],
+    "totalBadAreaSrcPx": 2260,
+    "badFractionOfOpaque": 0.024
+  },
+  "attack-1": {
+    "blobCount": 17,
+    "top": [
+      {
+        "areaSrcPx": 75,
+        "centreCanvas": [
+          53,
+          51
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          36,
+          28,
+          34
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 54,
+        "centreCanvas": [
+          60,
+          18
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 49,
+        "centreCanvas": [
+          80,
+          40
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          51,
+          51,
+          51
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 47,
+        "centreCanvas": [
+          83,
+          31
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          96,
+          70,
+          66
+        ],
+        "exportRgb": [
+          188,
+          160,
+          135
+        ]
+      },
+      {
+        "areaSrcPx": 43,
+        "centreCanvas": [
+          60,
+          59
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          32,
+          26,
+          33
+        ],
+        "exportRgb": [
+          99,
+          73,
+          65
+        ]
+      },
+      {
+        "areaSrcPx": 36,
+        "centreCanvas": [
+          64,
+          29
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          31,
+          25,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 35,
+        "centreCanvas": [
+          49,
+          35
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          187,
+          143,
+          146
+        ],
+        "exportRgb": [
+          72,
+          52,
+          63
+        ]
+      },
+      {
+        "areaSrcPx": 34,
+        "centreCanvas": [
+          56,
+          20
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          146,
+          108,
+          90
+        ],
+        "exportRgb": [
+          36,
+          29,
+          35
+        ]
+      },
+      {
+        "areaSrcPx": 33,
+        "centreCanvas": [
+          56,
+          40
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          85,
+          63,
+          51
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 33,
+        "centreCanvas": [
+          37,
+          74
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          27,
+          22,
+          29
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 32,
+        "centreCanvas": [
+          61,
+          59
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 30,
+        "centreCanvas": [
+          83,
+          29
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          85,
+          102,
+          63
+        ],
+        "exportRgb": null
+      }
+    ],
+    "totalBadAreaSrcPx": 2138,
+    "badFractionOfOpaque": 0.023
+  },
+  "attack-2": {
+    "blobCount": 16,
+    "top": [
+      {
+        "areaSrcPx": 49,
+        "centreCanvas": [
+          32,
+          72
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          31,
+          25,
+          31
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 44,
+        "centreCanvas": [
+          59,
+          76
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          236,
+          232,
+          206
+        ],
+        "exportRgb": [
+          70,
+          51,
+          50
+        ]
+      },
+      {
+        "areaSrcPx": 43,
+        "centreCanvas": [
+          78,
+          53
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          51,
+          51,
+          46
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 43,
+        "centreCanvas": [
+          56,
+          77
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 40,
+        "centreCanvas": [
+          65,
+          31
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          27,
+          33
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 40,
+        "centreCanvas": [
+          60,
+          75
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          221,
+          209,
+          187
+        ],
+        "exportRgb": [
+          31,
+          25,
+          30
+        ]
+      },
+      {
+        "areaSrcPx": 33,
+        "centreCanvas": [
+          26,
+          41
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          236,
+          230,
+          197
+        ],
+        "exportRgb": [
+          45,
+          35,
+          40
+        ]
+      },
+      {
+        "areaSrcPx": 31,
+        "centreCanvas": [
+          56,
+          19
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          27,
+          33
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 30,
+        "centreCanvas": [
+          64,
+          75
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          30,
+          24,
+          31
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 29,
+        "centreCanvas": [
+          60,
+          19
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          41,
+          34,
+          37
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 29,
+        "centreCanvas": [
+          24,
+          49
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          85,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 28,
+        "centreCanvas": [
+          52,
+          42
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          35,
+          28,
+          35
+        ],
+        "exportRgb": [
+          178,
+          148,
+          123
+        ]
+      }
+    ],
+    "totalBadAreaSrcPx": 2037,
+    "badFractionOfOpaque": 0.021
+  },
+  "attack-3": {
+    "blobCount": 18,
+    "top": [
+      {
+        "areaSrcPx": 66,
+        "centreCanvas": [
+          27,
+          47
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          33,
+          26,
+          32
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 42,
+        "centreCanvas": [
+          33,
+          77
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          25,
+          12,
+          11
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 39,
+        "centreCanvas": [
+          55,
+          40
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          30,
+          24,
+          33
+        ],
+        "exportRgb": [
+          144,
+          108,
+          93
+        ]
+      },
+      {
+        "areaSrcPx": 37,
+        "centreCanvas": [
+          63,
+          44
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          30,
+          23,
+          30
+        ],
+        "exportRgb": [
+          125,
+          94,
+          82
+        ]
+      },
+      {
+        "areaSrcPx": 35,
+        "centreCanvas": [
+          41,
+          29
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          32,
+          26,
+          33
+        ],
+        "exportRgb": [
+          134,
+          101,
+          87
+        ]
+      },
+      {
+        "areaSrcPx": 34,
+        "centreCanvas": [
+          50,
+          27
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          60,
+          43,
+          44
+        ],
+        "exportRgb": [
+          134,
+          101,
+          87
+        ]
+      },
+      {
+        "areaSrcPx": 34,
+        "centreCanvas": [
+          68,
+          52
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          30,
+          24,
+          31
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 33,
+        "centreCanvas": [
+          45,
+          24
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          63,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 32,
+        "centreCanvas": [
+          38,
+          67
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          0,
+          0,
+          0
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 28,
+        "centreCanvas": [
+          26,
+          74
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          30,
+          25,
+          31
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 27,
+        "centreCanvas": [
+          53,
+          21
+        ],
+        "kind": "silhouette",
+        "srcRgb": [
+          135,
+          99,
+          85
+        ],
+        "exportRgb": null
+      },
+      {
+        "areaSrcPx": 26,
+        "centreCanvas": [
+          57,
+          17
+        ],
+        "kind": "colour",
+        "srcRgb": [
+          24,
+          19,
+          26
+        ],
+        "exportRgb": [
+          134,
+          101,
+          87
+        ]
+      }
+    ],
+    "totalBadAreaSrcPx": 2404,
+    "badFractionOfOpaque": 0.0261
+  }
+}

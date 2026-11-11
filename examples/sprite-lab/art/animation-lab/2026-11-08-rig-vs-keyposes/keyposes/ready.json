@@ -1,0 +1,224 @@
+{
+  "readyForPlaybackReview": true,
+  "status": "review",
+  "canvas": [
+    96,
+    84
+  ],
+  "sheet": [
+    768,
+    84
+  ],
+  "frameCount": 8,
+  "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+  ],
+  "tag": {
+    "name": "walk",
+    "from": 0,
+    "to": 7,
+    "direction": "forward",
+    "color": "#000000ff"
+  },
+  "layers": [
+    "tail",
+    "far-leg",
+    "torso",
+    "far-wrist",
+    "near-leg",
+    "cloth",
+    "near-wrist"
+  ],
+  "binaryAlpha": true,
+  "distinctFrames": 8,
+  "visiblePaletteColors": 11,
+  "sourceFaceCropIdenticalAtIntegerBob": true,
+  "uncroppedCanvas": true,
+  "asepriteRoundtrip": {
+    "ok": true,
+    "route": "direct",
+    "detail": "PNG → Aseprite → PNG 픽셀 일치"
+  },
+  "freshAsepriteExportMatchesSheetAndResultSha256": true,
+  "frames": [
+    {
+      "frame": 0,
+      "bbox": [
+        19,
+        19,
+        81,
+        83
+      ],
+      "alphaComponents8Connected": [
+        1601
+      ],
+      "pixelsChangedFromPrevious": 1123,
+      "pixelsChangedFromPreCleanup": 0,
+      "faceCropMatchesBase": true,
+      "frameRgbaSha256": "b5bc24a14b74aa99875f64ac17bdd11e865073adbddcc5d6e321a0d3d8ed98d5"
+    },
+    {
+      "frame": 1,
+      "bbox": [
+        19,
+        20,
+        80,
+        83
+      ],
+      "alphaComponents8Connected": [
+        1546
+      ],
+      "pixelsChangedFromPrevious": 1118,
+      "pixelsChangedFromPreCleanup": 0,
+      "faceCropMatchesBase": true,
+      "frameRgbaSha256": "fbf83fc2e4cf68a13c68788de9f429288bdc9ef76c6100d82c3613ee61c52880"
+    },
+    {
+      "frame": 2,
+      "bbox": [
+        19,
+        19,
+        80,
+        83
+      ],
+      "alphaComponents8Connected": [
+        1519
+      ],
+      "pixelsChangedFromPrevious": 1185,
+      "pixelsChangedFromPreCleanup": 176,
+      "faceCropMatchesBase": true,
+      "frameRgbaSha256": "67837a329cd50dfbd5f73082b60744614276f0c5482fa76e01120592f5e5a264"
+    },
+    {
+      "frame": 3,
+      "bbox": [
+        19,
+        18,
+        81,
+        83
+      ],
+      "alphaComponents8Connected": [
+        1532
+      ],
+      "pixelsChangedFromPrevious": 1180,
+      "pixelsChangedFromPreCleanup": 157,
+      "faceCropMatchesBase": true,
+      "frameRgbaSha256": "2311902845383a17006f303a76ec8d3cccfecd16fe355ce06da612d900ee8c45"
+    },
+    {
+      "frame": 4,
+      "bbox": [
+        19,
+        19,
+        81,
+        83
+      ],
+      "alphaComponents8Connected": [
+        1604
+      ],
+      "pixelsChangedFromPrevious": 1203,
+      "pixelsChangedFromPreCleanup": 0,
+      "faceCropMatchesBase": true,
+      "frameRgbaSha256": "f69f4e83a1b47dba6c0bedd1765cbb6c7f55832ecbc220bfea70b92d54dfd6e7"
+    },
+    {
+      "frame": 5,
+      "bbox": [
+        19,
+        20,
+        82,
+        83
+      ],
+      "alphaComponents8Connected": [
+        1568
+      ],
+      "pixelsChangedFromPrevious": 1146,
+      "pixelsChangedFromPreCleanup": 11,
+      "faceCropMatchesBase": true,
+      "frameRgbaSha256": "adcbd827321d28e12153f37fe1ffb598b6339c776864cf75f5a4cd09d99f205a"
+    },
+    {
+      "frame": 6,
+      "bbox": [
+        19,
+        19,
+        82,
+        83
+      ],
+      "alphaComponents8Connected": [
+        1539
+      ],
+      "pixelsChangedFromPrevious": 1124,
+      "pixelsChangedFromPreCleanup": 287,
+      "faceCropMatchesBase": true,
+      "frameRgbaSha256": "3e32f5a2a7f82aaf5f313754786b378a0b08af0772b44bbb4492564968a135cb"
+    },
+    {
+      "frame": 7,
+      "bbox": [
+        19,
+        18,
+        81,
+        83
+      ],
+      "alphaComponents8Connected": [
+        1544
+      ],
+      "pixelsChangedFromPrevious": 1193,
+      "pixelsChangedFromPreCleanup": 158,
+      "faceCropMatchesBase": true,
+      "frameRgbaSha256": "ba774f6420347d174f81ae6dc03dd6ed8fc67311a243caed5ef2d6964cce936b"
+    }
+  ],
+  "unchangedInputSha256": {
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/shared/base.png": "3d156969b07bc7858f738e850bd3a8fa7d62d176a26a19c5050871690d0d2b61",
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/shared/base.aseprite": "7fed174d6732116053594636fdbdf7a2eaf8e71cbe04ed118a9274fb3f2a1d24",
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/shared/original.png": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/assets/characters/werewolf_sheet/기준그림.png": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/keyposes/keyposes-v1.png": "78fb8090d6aaee7d6ce21003f6e9c2f5904c716086be3ff4b904e1c2147cf7bb"
+  },
+  "outputSha256": {
+    "walk/draft.aseprite": "89a78f8232a3dccf293a016c4759f7384569172d0b0e73bca5121b1619b0a506",
+    "walk/sheet.png": "77a826518ee1e0824ae599d0d195693f0a277316cc58f933af0a3a5bc7704530",
+    "walk/result.json": "6c7481632b4e26462bd2021d6c7bbd7ca30eb865044f2cd20c0716f48085cdfa",
+    "walk/status.json": "1111231886a22e883bcbd1b16e217b7abcaba0658f46d71b8d33dddfe40411cb",
+    "walk/review.md": "39a687116639703612aa051187c67f438f1285d14fc5e014197b0f464732e125",
+    "walk/import.json": "b6d1c725c62260bbfa52e11677130844b63cd87f20145ff7b144abeecbe97183",
+    "frame-plan.json": "e91a3129e9efaba8eeabc073d545ee2ee7f6d1d1f21eddbc8464218be66ab8b2",
+    "pre-cleanup.png": "d255ef6dc3135ce52fd110f5f402b5a0b424b5b73905f874b6bb076f81592921",
+    "process.md": "fdbb1ccb4f11e7f376db902d68b0158c22e3b840bfe660650495726d20bcde68",
+    "final-dark-1x.png": "a614fa2fc3f3ffcc3cdf9541fa005c3ca997c1982afd022ba9622e887032fca5",
+    "final-dark-4x.png": "1cf0b00b88e30da6570e8475763045773b2cede5361941fc05d30d695e95c5e9",
+    "final-light-1x.png": "e4864e62ca5786674c2b477661df71528584cce07d1830e6b21f90fe93b87c62",
+    "final-light-4x.png": "17045311653c95a1fc63599f45d3472b44cc22ed8fcef787642ab0fcb9983557",
+    "loop-dark.gif": "4e289b9067e5b95f22dc1f4934e31d0c7f60e81b02c03a85ba8f9e6a08fee7a7",
+    "loop-light.gif": "8fbf305be6eb7112c10625d469516d8c03064a9ddc737fa532644d5190bfa276",
+    "onion-4x.png": "2c78c952fd430e9ceae731edded5ac44ceac274ebca4738be312db12b6ea6f8e",
+    "actual-export.png": "77a826518ee1e0824ae599d0d195693f0a277316cc58f933af0a3a5bc7704530",
+    "actual-export.json": "c23fba8e4a28df91896e87339433d026eddf79388530d1d23151d5fb33b4d155",
+    "verification-export.png": "77a826518ee1e0824ae599d0d195693f0a277316cc58f933af0a3a5bc7704530",
+    "verification-export.json": "b9e4ea02cf80f83f305d08d4efbebac797d2b522933fc22d71edad5f52647a87",
+    "draw-keyposes.py": "de0f74b59943743e9a31508cf95f4f166237ed3bc70a96769e8d6429ec45edf7",
+    "assemble-pass1.lua": "af33705ed57dd7f9e875e13f6a355e4f592972761703d6fda5e4714fc89c8d05",
+    "cleanup-pass2.lua": "26f75eedb461480b50d98da27d1d554d43a6618f462dde040fc1f992e111abf7",
+    "pass1-passing.py": "7827969b4b057b2e5f93ef13434a75b518ce8fb15f7b17b38d02e41d3eca8df1",
+    "pass2-legs.py": "1a29a44b42dcfd67c90bde2ab373e7f7daf51d82363b1b847104994bf05faadb",
+    "pass1-edits.json": "8005924e8af6447dc5d8c535337c6a0997a7e7063882586cb15657e69d4e1891",
+    "pass2-edits.json": "d59e8e79bbad64f1c28a3f86536933ca2db1fa8becd0e57409258175f05aa979",
+    "review-raw-export.py": "80e874fdeff0043478a7531ab4e428c723c9de6301fea9a01906251eeb22064c"
+  },
+  "remainingVisualLimits": [
+    "Passing legs overlap and the far shin has limited contrast on dark backgrounds.",
+    "Arm counter-swing and distal tail lag are one-pixel movements; head and shoulders do not deform.",
+    "Raised-heel claw clusters are simplified redrawn pixels.",
+    "Timed playback is supplied for human review; no registration or approval was performed."
+  ],
+  "runtimeModelVerification": "The execution environment does not expose a verifiable model, effort or service-tier identifier."
+}

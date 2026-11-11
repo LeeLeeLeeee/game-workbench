@@ -1,0 +1,40 @@
+[
+  {
+    "tool": "builtin image_gen",
+    "output": "examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/source-v1.png",
+    "original": "/Users/iyeonghyeon/.codex/generated_images/01a1902e-85e0-72e3-90af-521fbb4b28f3/exec-5243293c-1d5a-4ef5-ad56-95e34498be68.png",
+    "prompt": "request-v1.prompt.txt",
+    "references": [
+      "examples/sprite-lab/assets/characters/werewolf_sheet/기준그림.png"
+    ],
+    "transparent_background": true,
+    "sha256": "82ce125d9ab4cc59f21306348465b803a155e168eff5a38b7296cb9749277ef2",
+    "decision": "reject: F4 depth/order; distant arm overlap"
+  },
+  {
+    "tool": "builtin image_gen",
+    "output": "examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/source-v2.png",
+    "original": "/Users/iyeonghyeon/.codex/generated_images/01a1902e-85e0-72e3-90af-521fbb4b28f3/exec-baf7d7f2-9b57-4e24-bb68-3a4f1d319ad5.png",
+    "prompt": "request-v2.prompt.txt",
+    "references": [
+      "examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/source-v1.png",
+      "examples/sprite-lab/assets/characters/werewolf_sheet/기준그림.png"
+    ],
+    "transparent_background": true,
+    "sha256": "88337c4871a9ee07e37b8f8bc1ef7aa3c8f3e68379794f75e48b2ae6ac19558c",
+    "decision": "reject: missing plum waistcloth"
+  },
+  {
+    "tool": "builtin image_gen",
+    "output": "examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/source-v3.png",
+    "original": "/Users/iyeonghyeon/.codex/generated_images/01a1902e-85e0-72e3-90af-521fbb4b28f3/exec-573e9db5-a485-445c-b271-10caeec5b834.png",
+    "prompt": "request-v3.prompt.txt",
+    "references": [
+      "examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/source-v2.png",
+      "examples/sprite-lab/assets/characters/werewolf_sheet/기준그림.png"
+    ],
+    "transparent_background": true,
+    "sha256": "0276a8a895518d765153300ad1ab678710cd827b9d74b71a407793859bfbc6d0",
+    "decision": "accepted as pose source; pixel cleanup follows"
+  }
+]

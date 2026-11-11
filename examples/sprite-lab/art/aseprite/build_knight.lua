@@ -3,7 +3,7 @@
 --   aseprite -b --script art/aseprite/build_knight.lua                          (from examples/sprite-lab)
 --   aseprite -b --script-param force=1 --script art/aseprite/build_knight.lua   (overwrite = hand edits lost)
 --
--- One sprite of frameWidth x frameHeight (.workbench/settings.json), RGB color mode, one layer
+-- One sprite of frameWidth x frameHeight (knight/asset.json), RGB color mode, one layer
 -- "knight", frames idle (4) + walk (8) + attack (6) with tags idle / walk / attack, frame durations
 -- round(1000 / fps) ms from .workbench/judgments.json, palettes/sprite-lab.gpl loaded as the palette.
 -- RGB, not indexed: in indexed mode palette index 0 is the transparent color, which would turn the
@@ -29,7 +29,8 @@ end
 
 local settings = readJson(app.fs.joinPath(game, ".workbench", "settings.json"))
 local judgments = readJson(app.fs.joinPath(game, ".workbench", "judgments.json"))
-local fw, fh = settings.frameWidth, settings.frameHeight
+local layouts = readJson(app.fs.joinPath(game, settings.characterDir, "knight", "asset.json")).motions
+local fw, fh = layouts.idle.frameWidth, layouts.idle.frameHeight
 
 local sprite = Sprite(fw, fh, ColorMode.RGB)
 sprite:setPalette(Palette{ fromFile = app.fs.joinPath(game, settings.palette) })
@@ -38,12 +39,14 @@ layer.name = "knight"
 
 -- All frames first, tags after: a frame added at the end of a tag would extend that tag.
 local total = 0
-for _, motion in ipairs(MOTIONS) do total = total + settings.frameCounts[motion] end
+for _, motion in ipairs(MOTIONS) do total = total + layouts[motion].frameCount end
 for _ = 2, total do sprite:newEmptyFrame() end
 
 local index = 1
 for _, motion in ipairs(MOTIONS) do
-  local n = settings.frameCounts[motion]
+  local layout = layouts[motion]
+  assert(layout.frameWidth == fw and layout.frameHeight == fh, "knight Aseprite frames must share one canvas")
+  local n = layout.frameCount
   local fps = judgments.fps["knight/" .. motion] or settings.defaultFps
   local src = Image{ fromFile = app.fs.joinPath(here, "frames", motion .. ".png") }
   assert(src.width == n * fw and src.height == fh,

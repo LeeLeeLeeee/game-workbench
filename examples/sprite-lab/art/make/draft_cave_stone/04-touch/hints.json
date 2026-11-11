@@ -1,0 +1,24 @@
+{
+  "hints": [
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          6,
+          3
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          12,
+          12
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    }
+  ]
+}

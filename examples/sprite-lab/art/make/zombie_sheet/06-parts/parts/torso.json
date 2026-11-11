@@ -1,0 +1,34 @@
+{
+ "at": [
+  40,
+  31
+ ],
+ "rows": [
+  ".......hi....",
+  ".....1hhiii..",
+  "....1hhhiii..",
+  "...11hhhiii..",
+  "......1hhhhh.",
+  "......11hhhh.",
+  "......g21hhh.",
+  "......gghhhh.",
+  ".....1ggggggg",
+  ".....1ggggggg",
+  "....12gghgg..",
+  "..1h1ggghgg1.",
+  "..112gghhgg1.",
+  ".122gghhgh11.",
+  ".12gghhgg1...",
+  ".12ghhggh1...",
+  ".1ghhgghh1...",
+  "..1ggghhh1...",
+  ".1ggghhh21...",
+  ".1gghhhh1....",
+  ".1ghhhhh21...",
+  "1ghhhhhhhh1..",
+  "1hhh1hhhhh1..",
+  ".1hhhhhhhh1..",
+  ".hhhhhhhhh...",
+  ".hhhh...hh..."
+ ]
+}

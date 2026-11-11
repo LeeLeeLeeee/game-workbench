@@ -1,0 +1,15 @@
+{
+ "description": "Purposeful pixel corrections applied INSIDE Aseprite (scripts/build_sprite.lua) after inspecting the source. Coordinates are the source cell's logical grid (canvas = logical + frame translation). Each entry is checked against its 'before' pixel; a mismatch aborts the build. Everything not listed here is unedited grid recovery + palette quantization.",
+ "corrections": [
+  {
+   "id": "C1",
+   "sourceKey": "attack-2",
+   "logical": [77, 21],
+   "before": "#282026",
+   "after": "#c4ab92",
+   "sourceBox": [578, 163, 591, 171],
+   "reason": "near-hand top claw: the source draws a tan claw-side block right of the cream claw tip, offset ~0.4 enlarged pixel lower than the claw; grid sampling split it between two logical cells and both went to the dark outline. Restored at the cell holding its centroid (nearest palette colour to source mean 197,179,151); outline to its right kept.",
+   "foundBy": "scripts/loss_check.py + visual check of review/representative-stage/before-comparison.png"
+  }
+ ]
+}

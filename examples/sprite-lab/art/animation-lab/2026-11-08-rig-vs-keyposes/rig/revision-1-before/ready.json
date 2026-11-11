@@ -1,0 +1,364 @@
+{
+  "ready": true,
+  "forReview": true,
+  "variant": "rig",
+  "canvas": [
+    96,
+    84
+  ],
+  "frameCount": 8,
+  "durationMs": 100,
+  "sourceFilesUnchanged": true,
+  "sharedBase": {
+    "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/shared/base.png",
+    "sha256": "3d156969b07bc7858f738e850bd3a8fa7d62d176a26a19c5050871690d0d2b61"
+  },
+  "sharedBaseReady": {
+    "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/shared/base-ready.json",
+    "sha256": "34db1f45dd7b4110fb63d44fe137087f6a84e8736b646c3ebe46dbd7f386f34b"
+  },
+  "files": {
+    "walk/request.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/request.json",
+      "sha256": "eee2e1e0c63119e2c3e9cae86ab9a53f7581a15859927b679ec6b729906e37a8"
+    },
+    "walk/draft.aseprite": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/draft.aseprite",
+      "sha256": "34ca8d4b7a0f2db9393f8c76e567a753740129b666f5c051dd60f39446f03f41"
+    },
+    "walk/sheet.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/sheet.png",
+      "sha256": "f92c2926478c424a1124f98181e4b2c88679aad487cdb89601c9893965b1d8fb"
+    },
+    "walk/result.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/result.json",
+      "sha256": "e9c255b853573d103d1c32d29155a7be61c4359ce4d8124174646e06b99d66d8"
+    },
+    "walk/status.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/status.json",
+      "sha256": "a494a1cd3f3712e2fb8e73e0468e5669501609f14d9fa4f0c8862ee70dcbb299"
+    },
+    "walk/review.md": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/review.md",
+      "sha256": "47178bb2f546e1e61e3c9ec3b3116f98eec39a65c1ef878af7d407f51a0bdf05"
+    },
+    "walk/plan.md": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/plan.md",
+      "sha256": "df018d470811dca15a27e7c0ec5136c994ce896b227aef2b6b1c14551d68c4ae"
+    },
+    "walk/aseprite-inspection.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/aseprite-inspection.json",
+      "sha256": "10118750c1a75534dd31a1f0dbf401eca2669c494b1f320cff9ed7772113b87b"
+    },
+    "walk/cleanup.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/cleanup.json",
+      "sha256": "f36591c9fbbbb27a0a513752a8ea4c941226941b0527e20b250da2adb30135cf"
+    },
+    "walk/pre-cleanup.aseprite": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/pre-cleanup.aseprite",
+      "sha256": "592b2ae2bbf4a8fdcd794fad35daafb32799565871ed0898b88df3c79ce971bd"
+    },
+    "walk/contact-dark-1x.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/contact-dark-1x.png",
+      "sha256": "b7b7cbe5707bd055306cc9cdf19cfd09178e3c6789e6456127e1666eb36a9515"
+    },
+    "walk/contact-light-1x.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/contact-light-1x.png",
+      "sha256": "959ccf10937edac18379fc6eb4b66a8e7fab45cb6132ed079e009ee343757cad"
+    },
+    "walk/contact-dark-4x.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/contact-dark-4x.png",
+      "sha256": "7eed4d35878f295858fe1efd1332cdb274a115ebf2e31e39a76c96d3776b6809"
+    },
+    "walk/contact-light-4x.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/contact-light-4x.png",
+      "sha256": "82f3cc056c5f730f9678dc51f67adc2d3c5f65dac18092950ba315b6cfdf63fe"
+    },
+    "walk/loop-boundary-dark-4x.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/loop-boundary-dark-4x.png",
+      "sha256": "e70a730d609bb8c7335d4dc554f283d06fb32b13a12de165d7f38c2ab84c034f"
+    },
+    "walk/loop-boundary-light-4x.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/loop-boundary-light-4x.png",
+      "sha256": "047f5f2302e175dc4389a7c7ce52a063ff248c940daa1d902dbb5e281d249851"
+    },
+    "walk/walk-preview-dark.gif": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/walk-preview-dark.gif",
+      "sha256": "8f060b03eb4ad1f79fc811a53fe27de2b708f6909ec31e993ea96dca5512f84e"
+    },
+    "walk/walk-preview-light.gif": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk/walk-preview-light.gif",
+      "sha256": "65a1f2fe3aee1f68ba8b21e868a428b210a146b8df72dfeabf58f57b476f652e"
+    },
+    "pre-cleanup.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/pre-cleanup.png",
+      "sha256": "b5ab3fda4dd115eb254622e2ed854a3eb3d0c0d4a2769a5efd719cc789ccf99c"
+    },
+    "pre-post-4x.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/pre-post-4x.png",
+      "sha256": "aeb899e560fb972d9a410135ee79578a43aa3eede98961eda424a96c60f796eb"
+    },
+    "joints.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/joints.json",
+      "sha256": "6795d0a9de81568a70cbac7ed09dfad57dbaac61dbf8d1f9be6dfda63a6ea38d"
+    },
+    "joints.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/joints.png",
+      "sha256": "ca1772bad007e2a28291e434ef49f6bcfd78f8ddbd5d9dafd44d11b01d83f445"
+    },
+    "process.md": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/process.md",
+      "sha256": "f7dbade89ff48bd10c47a59ccfa18958350033a9df0ca7ad97abd4ac3fb16f77"
+    },
+    "verification.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/verification.json",
+      "sha256": "ce8ba063c8abd5a77f6100bb4794cb66113cd8bacb44ddda7b8777310977e277"
+    },
+    "cleanup-counts.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/cleanup-counts.json",
+      "sha256": "e9b52cc9e171f914599f37b8689b13c9795f8eed97bce325c68197b0f1e6c9fc"
+    },
+    "source-hashes.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/source-hashes.json",
+      "sha256": "7ed90cf64f1924469763a00313106b313116c1cd7b7c6ca3c78e85b9b13f852d"
+    },
+    "render_walk.py": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/render_walk.py",
+      "sha256": "65bbeb21209294e6118e77ce01adec5d49b2a19c3cb934f305f8e4355bbf7f18"
+    },
+    "split_hocks.py": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/split_hocks.py",
+      "sha256": "f1e5547f715199234d0044f2d0e227c0cc00b0fe6f5556758644799ef8e56657"
+    },
+    "walk_cleanup.lua": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/walk_cleanup.lua",
+      "sha256": "d89403dd6453f5b27b507405d26db91c726288e41627b6b91acccb5343ef930d"
+    },
+    "verify.py": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/verify.py",
+      "sha256": "88aba6ea698d4c5f7eb794c709ce068555cf37336d566545a7689bdb1b23fc6e"
+    }
+  },
+  "puppetFiles": {
+    "puppet/anims/walk.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/anims/walk.json",
+      "sha256": "da2168cd49e08a4cd5e0584db16be61d760ddb9ecb52bb5e2045a944ca5dc67c"
+    },
+    "puppet/layers/arm_far_lo.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/arm_far_lo.png",
+      "sha256": "c5d4d29e3f5c3ae9e529069082375ea6cecb80da4e1af79d20baefeba8b74576"
+    },
+    "puppet/layers/arm_far_up.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/arm_far_up.png",
+      "sha256": "3f2dfc3beff28bc79d38335ecaa0bafcdb8be72ede36ee8632c57672ff690ff2"
+    },
+    "puppet/layers/arm_near_lo.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/arm_near_lo.png",
+      "sha256": "f53d68b476a9e3bdd03c122d87f77ce7c0d03e644d2919b3a270722c344aae16"
+    },
+    "puppet/layers/arm_near_up.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/arm_near_up.png",
+      "sha256": "c3d3f44843a750af3ec64e3e7b9ebfc1e20fb305b53c16801c5f867e0d602ccc"
+    },
+    "puppet/layers/foot_far.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/foot_far.png",
+      "sha256": "6b65ea54c5a0b24042cc963f0f35765655abd40c58d5921c4103694ce502c538"
+    },
+    "puppet/layers/foot_near.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/foot_near.png",
+      "sha256": "32520bbc4096d965e9d74f7ff7a75e309fd4b7e270849344fd8317a6205a1470"
+    },
+    "puppet/layers/hand_far.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/hand_far.png",
+      "sha256": "f4c2c072715ca2140abc14896280c5717f17319c82dae7276745882e5cf6276f"
+    },
+    "puppet/layers/hand_near.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/hand_near.png",
+      "sha256": "cc6e08b9f6d031ea9db5d17b98fa8b26e7b016752e12a159d9c7a9f0a0f09860"
+    },
+    "puppet/layers/head.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/head.png",
+      "sha256": "2613b05a78b4fc1d9b6d9af28fef99be0c8d846a51838d276728c2e3faeb496d"
+    },
+    "puppet/layers/leg_far_lo.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/leg_far_lo.png",
+      "sha256": "f29fce940286a56f69881afd8a6598c8a9c12972f4528e97f539c9a3dcf1d4b9"
+    },
+    "puppet/layers/leg_far_up.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/leg_far_up.png",
+      "sha256": "779e68575a0b6f7fe2af9cd4c945e11177ab5ef2149372fd88baf61ccdefaae4"
+    },
+    "puppet/layers/leg_near_lo.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/leg_near_lo.png",
+      "sha256": "96f12f6aec8a412c79073fd5cc487822571841694b41847a6a5c0da45eb924b8"
+    },
+    "puppet/layers/leg_near_up.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/leg_near_up.png",
+      "sha256": "4b80387c09af63bc84d875905ea5836d31cca8f9ab5ff3ad2b907746364c311a"
+    },
+    "puppet/layers/tail_base.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/tail_base.png",
+      "sha256": "e936052f4406b7e179c0d3d9af0069815011578300318c60772206b39b5ef264"
+    },
+    "puppet/layers/tail_tip.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/tail_tip.png",
+      "sha256": "210863a5a57d88390ca098d0e3fe78ba0d7252ec6a16bf666c732a77be72c338"
+    },
+    "puppet/layers/torso.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/layers/torso.png",
+      "sha256": "82fdaa433e1fb54292cb25baa28f25809b8bb466f785f2a7cc30003ad475330b"
+    },
+    "puppet/parts/arm_far_lo.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/arm_far_lo.json",
+      "sha256": "73c4750c30157b5ba8bab4becf0c5b4705f376d036585a9608b4cb956f217c4e"
+    },
+    "puppet/parts/arm_far_up.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/arm_far_up.json",
+      "sha256": "4f99ca45307f9c39ad06770d32bb397de8fa25fe0b31169b28211e481df0e3a0"
+    },
+    "puppet/parts/arm_near_lo.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/arm_near_lo.json",
+      "sha256": "4524d12f6e67cedf35aaddba4ffda5b67ff1fbfa45cf30b624148d9df0aa9aec"
+    },
+    "puppet/parts/arm_near_up.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/arm_near_up.json",
+      "sha256": "ecd220673f38a8e51a758c81709043f28625ac700205ac27d714642669024963"
+    },
+    "puppet/parts/foot_far.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/foot_far.json",
+      "sha256": "5594a72419e0cfbe9934f611144aa3e5ef70281d710aa8d9160506ebbb2ec797"
+    },
+    "puppet/parts/foot_near.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/foot_near.json",
+      "sha256": "6169e8a83dd98e95d5107898d92c12c0c8444846b8bad075e417645a170b6317"
+    },
+    "puppet/parts/hand_far.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/hand_far.json",
+      "sha256": "d33f1ce51b0abe98f585ce6afd806222ced83dddc78e3cf24f74332ee0cf27bf"
+    },
+    "puppet/parts/hand_near.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/hand_near.json",
+      "sha256": "8df0cce4f35c685970de5515aff16d4bf62c31cea98a5d8996f1a4374f513e1a"
+    },
+    "puppet/parts/head.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/head.json",
+      "sha256": "db0380465558bdc851a85151bd01d2931a96e0d3625d5f2c3d6437c2cd95eb9c"
+    },
+    "puppet/parts/hock_far.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/hock_far.json",
+      "sha256": "babea1e74be812f3cacb3a52fd41c560a48b249b235af3332395621f86755847"
+    },
+    "puppet/parts/hock_near.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/hock_near.json",
+      "sha256": "25ccfa9ec229e39fcd7f9a7597e8c2ca4a84583e8d5f858f1c3613b8e9d84463"
+    },
+    "puppet/parts/leg_far_lo.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/leg_far_lo.json",
+      "sha256": "c05a1b66f60e95ab2fb2e69b2bc3c820d9ad12142664e3fe27681963645f8518"
+    },
+    "puppet/parts/leg_far_up.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/leg_far_up.json",
+      "sha256": "17a63d5523f9ce337f79e014538875ad1c3ef3cdfaf2ff7f223d97f5ad9184b9"
+    },
+    "puppet/parts/leg_near_lo.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/leg_near_lo.json",
+      "sha256": "a5866c18773ef03bb1919d116292d578fb17e7836c70a18dff8016d46a9e1719"
+    },
+    "puppet/parts/leg_near_up.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/leg_near_up.json",
+      "sha256": "532e7dce86c58dbfdac2060ed6ac9d0a49ead31330c9ab0cba59b24d29dd3538"
+    },
+    "puppet/parts/tail_base.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/tail_base.json",
+      "sha256": "f77813fb88b1bbe7c168430aca975a65f1ba449e79c087d409769b30d797989f"
+    },
+    "puppet/parts/tail_tip.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/tail_tip.json",
+      "sha256": "9a823c3662cd4c77e0827d95112ce3b2e505bb3bd4dfa8a3ef101b5cc93c6d42"
+    },
+    "puppet/parts/torso.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/parts/torso.json",
+      "sha256": "33f5b348f69ab80f128a98f5fa4ae734f82cf1c56d9c14b8b9eab4347e0a33b0"
+    },
+    "puppet/rig.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/rig.json",
+      "sha256": "a04c65c9a20ff5c7bd04c277c4c50058e19db784bc78cb25be62b240426776fa"
+    },
+    "puppet/source/parts/arm_far_lo.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/arm_far_lo.json",
+      "sha256": "73c4750c30157b5ba8bab4becf0c5b4705f376d036585a9608b4cb956f217c4e"
+    },
+    "puppet/source/parts/arm_far_up.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/arm_far_up.json",
+      "sha256": "4f99ca45307f9c39ad06770d32bb397de8fa25fe0b31169b28211e481df0e3a0"
+    },
+    "puppet/source/parts/arm_near_lo.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/arm_near_lo.json",
+      "sha256": "4524d12f6e67cedf35aaddba4ffda5b67ff1fbfa45cf30b624148d9df0aa9aec"
+    },
+    "puppet/source/parts/arm_near_up.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/arm_near_up.json",
+      "sha256": "ecd220673f38a8e51a758c81709043f28625ac700205ac27d714642669024963"
+    },
+    "puppet/source/parts/foot_far.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/foot_far.json",
+      "sha256": "5594a72419e0cfbe9934f611144aa3e5ef70281d710aa8d9160506ebbb2ec797"
+    },
+    "puppet/source/parts/foot_near.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/foot_near.json",
+      "sha256": "6169e8a83dd98e95d5107898d92c12c0c8444846b8bad075e417645a170b6317"
+    },
+    "puppet/source/parts/hand_far.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/hand_far.json",
+      "sha256": "d33f1ce51b0abe98f585ce6afd806222ced83dddc78e3cf24f74332ee0cf27bf"
+    },
+    "puppet/source/parts/hand_near.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/hand_near.json",
+      "sha256": "8df0cce4f35c685970de5515aff16d4bf62c31cea98a5d8996f1a4374f513e1a"
+    },
+    "puppet/source/parts/head.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/head.json",
+      "sha256": "db0380465558bdc851a85151bd01d2931a96e0d3625d5f2c3d6437c2cd95eb9c"
+    },
+    "puppet/source/parts/leg_far_lo.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/leg_far_lo.json",
+      "sha256": "491ebb44e243ea8a1297e32f7958416c8075a50ec1f3e6291dac98a8d01b7bce"
+    },
+    "puppet/source/parts/leg_far_up.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/leg_far_up.json",
+      "sha256": "17a63d5523f9ce337f79e014538875ad1c3ef3cdfaf2ff7f223d97f5ad9184b9"
+    },
+    "puppet/source/parts/leg_near_lo.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/leg_near_lo.json",
+      "sha256": "596648fb7a6e123882824264e6a9cd7e4be160a01901e89a5cbced0326dd6fae"
+    },
+    "puppet/source/parts/leg_near_up.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/leg_near_up.json",
+      "sha256": "532e7dce86c58dbfdac2060ed6ac9d0a49ead31330c9ab0cba59b24d29dd3538"
+    },
+    "puppet/source/parts/tail_base.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/tail_base.json",
+      "sha256": "f77813fb88b1bbe7c168430aca975a65f1ba449e79c087d409769b30d797989f"
+    },
+    "puppet/source/parts/tail_tip.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/tail_tip.json",
+      "sha256": "9a823c3662cd4c77e0827d95112ce3b2e505bb3bd4dfa8a3ef101b5cc93c6d42"
+    },
+    "puppet/source/parts/torso.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/parts/torso.json",
+      "sha256": "33f5b348f69ab80f128a98f5fa4ae734f82cf1c56d9c14b8b9eab4347e0a33b0"
+    },
+    "puppet/source/rig.json": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/rig/puppet/source/rig.json",
+      "sha256": "15e939890aaf5d6754f8297cdbbf57c8ff6ab4348541e9260485507bf276c0a3"
+    }
+  },
+  "executor": "OpenAI Codex, session identified as GPT-6; Terra 6.1 max Fast variant/settings not independently verifiable.",
+  "aseprite": "1.3.18.6-dev, installed /opt/homebrew/bin/aseprite; requested /Applications path was absent.",
+  "review": "Static 1x/4x light/dark sheets and 7-to-0 boundary inspected; GIF previews provided, real-time playback not verified.",
+  "limitations": [
+    "Far shin stiff in frames 4–5.",
+    "Passing feet overlap in frames 2 and 6.",
+    "Far hand is subdued against the torso."
+  ]
+}

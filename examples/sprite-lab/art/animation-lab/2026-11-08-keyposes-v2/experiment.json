@@ -1,0 +1,24 @@
+{
+  "asset": "werewolf_sheet",
+  "route": "keyposes",
+  "motions": [
+    "idle",
+    "walk",
+    "attack"
+  ],
+  "status": "ready_for_user_review",
+  "registration": "none",
+  "requestedExecutor": {
+    "model": "gpt-6.1-terra",
+    "reasoning_effort": "max",
+    "service_tier": "fast"
+  },
+  "imageGeneration": "manager built-in image_gen",
+  "review": "original/Base comparison of joint continuity, near/far hands and limb volume before propagation; manager final visual and playback review",
+  "reviewArtifacts": [
+    "manager-review.md",
+    "manager-verification.json",
+    "manager-playback/controller-events.json",
+    "manager-playback/ui-check.json"
+  ]
+}

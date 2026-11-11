@@ -1,0 +1,68 @@
+{
+  "frame": {
+    "motion": "attack",
+    "pose": 2,
+    "poseIndex0": 1,
+    "readOrder": "top-right"
+  },
+  "sourceCrop": "crops/attack-1.png",
+  "sourceCropSha256": "d7db9506224114077e3d0ee6d422152f0630bb5a1a9c327f646c6439fa336e3f",
+  "resultExport": "representative/export-00.png",
+  "resultExportSha256": "305ac0ff762f5c6758081e398827a438869348407a740c5aefe9543fc1a9a6d1",
+  "detailScale": {
+    "source": 4,
+    "result": 30,
+    "note": "1 logical px = 7.45 source px; 7.45*4 = 29.8, drawn as 30"
+  },
+  "detailBoxes": {
+    "muzzle / eye": {
+      "canvas": [
+        46,
+        14,
+        68,
+        30
+      ],
+      "sourceBox": [
+        294,
+        36,
+        457,
+        155
+      ]
+    },
+    "near hand / wrist (extended arm)": {
+      "canvas": [
+        66,
+        24,
+        88,
+        46
+      ],
+      "sourceBox": [
+        443,
+        110,
+        606,
+        274
+      ]
+    },
+    "rear thigh / calf (far leg)": {
+      "canvas": [
+        22,
+        52,
+        46,
+        78
+      ],
+      "sourceBox": [
+        115,
+        319,
+        294,
+        513
+      ]
+    }
+  },
+  "files": {
+    "representative-source.png": "d7db9506224114077e3d0ee6d422152f0630bb5a1a9c327f646c6439fa336e3f",
+    "representative-result.png": "305ac0ff762f5c6758081e398827a438869348407a740c5aefe9543fc1a9a6d1",
+    "representative-result-8x.png": "803a9b0a1fa302e31a2dc971d7f643597f1ff3f578b9775810151befe1e76017",
+    "representative-comparison.png": "ea2a1c3e9eb63c85e454375c747131ae2286a14fdb5168f448b64d7f47d3970d",
+    "representative-overlay.png": "5959b1614b2232735fb4acc73bc510bd01e77d6f2bebc46a3ffee13aa18764e3"
+  }
+}

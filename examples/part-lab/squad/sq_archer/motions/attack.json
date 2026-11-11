@@ -1,0 +1,842 @@
+{
+ "tag": "attack",
+ "direction": "forward",
+ "repeat": 0,
+ "formula": "pos = pos[parent] + parent.anchors[anchor] - ref + offset; root uses at",
+ "frames": [
+  {
+   "label": "attack:1",
+   "ms": 120,
+   "note": "anticipation: bow arm comes up, string hand reaches forward",
+   "parts": [
+    {
+     "part": "quiver",
+     "variant": "base",
+     "anchor": "torso.back",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      50
+     ]
+    },
+    {
+     "part": "bow",
+     "variant": "raise",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      100,
+      48
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "raise",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      83,
+      70
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "straight",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      44,
+      102
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "straight",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      50,
+      102
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      57,
+      65
+     ],
+     "z": 0,
+     "pos": [
+      57,
+      65
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      48,
+      23
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      90,
+      46
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "reach",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      61
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:2",
+   "ms": 160,
+   "note": "key 1 wind-up: bow upright, arrow nocked, string half drawn",
+   "parts": [
+    {
+     "part": "quiver",
+     "variant": "base",
+     "anchor": "torso.back",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      50
+     ]
+    },
+    {
+     "part": "bow",
+     "variant": "braced",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      102,
+      41
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "aim_low",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      83,
+      70
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "straight",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      44,
+      102
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "straight",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      50,
+      102
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      57,
+      65
+     ],
+     "z": 0,
+     "pos": [
+      57,
+      65
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      48,
+      23
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      90,
+      46
+     ]
+    },
+    {
+     "part": "arrow",
+     "variant": "half",
+     "anchor": "arm_near.nock",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      91,
+      58
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "nock",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      61
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:3",
+   "ms": 70,
+   "note": "key 2 strike: full draw, nock at the chin",
+   "parts": [
+    {
+     "part": "quiver",
+     "variant": "base",
+     "anchor": "torso.back",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      50
+     ]
+    },
+    {
+     "part": "bow",
+     "variant": "braced",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      104,
+      34
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "aim",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      83,
+      70
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "straight",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      44,
+      102
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "straight",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      50,
+      102
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      57,
+      65
+     ],
+     "z": 0,
+     "pos": [
+      57,
+      65
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      48,
+      23
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      90,
+      46
+     ]
+    },
+    {
+     "part": "arrow",
+     "variant": "drawn",
+     "anchor": "arm_near.nock",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      67,
+      51
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "draw",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      61
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:4",
+   "ms": 90,
+   "note": "impact: string snaps straight, arrow flies off (fx_arrow)",
+   "parts": [
+    {
+     "part": "quiver",
+     "variant": "base",
+     "anchor": "torso.back",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      50
+     ]
+    },
+    {
+     "part": "bow",
+     "variant": "loose",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      104,
+      34
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "aim",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      83,
+      70
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "straight",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      44,
+      102
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "straight",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      50,
+      102
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      57,
+      65
+     ],
+     "z": 0,
+     "pos": [
+      57,
+      65
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      48,
+      23
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      90,
+      46
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "draw",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      61
+     ]
+    },
+    {
+     "part": "fx_arrow",
+     "variant": "fly",
+     "anchor": "bow.fx",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      110,
+      71
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:5",
+   "ms": 140,
+   "note": "key 3 follow-through: string hand pulls back to the shoulder",
+   "parts": [
+    {
+     "part": "quiver",
+     "variant": "base",
+     "anchor": "torso.back",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      50
+     ]
+    },
+    {
+     "part": "bow",
+     "variant": "loose",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      104,
+      34
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "aim",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      83,
+      70
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "straight",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      44,
+      102
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "straight",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      50,
+      102
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      57,
+      65
+     ],
+     "z": 0,
+     "pos": [
+      57,
+      65
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      48,
+      23
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      90,
+      46
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "follow",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      61
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:6",
+   "ms": 160,
+   "note": "recover: bow arm lowers, string hand drops",
+   "parts": [
+    {
+     "part": "quiver",
+     "variant": "base",
+     "anchor": "torso.back",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      50
+     ]
+    },
+    {
+     "part": "bow",
+     "variant": "raise",
+     "anchor": "arm_far.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      100,
+      48
+     ]
+    },
+    {
+     "part": "arm_far",
+     "variant": "raise",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      83,
+      70
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "straight",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      44,
+      102
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "straight",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      50,
+      102
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      57,
+      65
+     ],
+     "z": 0,
+     "pos": [
+      57,
+      65
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      48,
+      23
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      90,
+      46
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "swing_f2",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      39,
+      61
+     ]
+    }
+   ]
+  }
+ ]
+}

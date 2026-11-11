@@ -5,7 +5,7 @@ import { app, dialog, shell, type OpenDialogOptions } from 'electron'
 import { EVENTS } from '../shared/ipc'
 import { gameAttentionCount } from '../shared/status'
 import type { ActionResult, AppConfig, GameEntry, GameView } from '../shared/types'
-import { assetMotionFacts } from './assets/scan'
+import { assetMotionFacts, readPalette } from './assets/scan'
 import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
@@ -174,14 +174,14 @@ export function registerConfigIpc(ctx: MainContext): void {
     const folder = await pick({ properties: ['openDirectory'] })
     if (folder === null) return null
     const project = readProject(folder)
-    if (project === null) return null
+    if (project === null) return { problem: 'Godot 게임 폴더가 아닙니다 (project.godot 없음).' }
     const existing = loadConfig().games.find((g) => g.path === folder)
-    if (existing) return gameView(existing)
+    if (existing) return { game: await gameView(existing) }
     const game: GameEntry = { id: randomUUID(), path: folder, name: gameName(folder, project), godotPath: null }
     loadConfig().games.push(game)
     saveConfig()
     gamesChanged()
-    return gameView(game)
+    return { game: await gameView(game) }
   })
 
   handle('removeGame', (gameId) => {
@@ -227,6 +227,8 @@ export function registerConfigIpc(ctx: MainContext): void {
   handle('getSettings', async (gameId) => {
     const game = getGame(gameId)
     const godotPath = godotPathFor(game)
+    const settings = readSettings(game.path)
+    const palette = readPalette(game.path, settings.palette)
     return {
       gameId,
       name: game.name,
@@ -234,7 +236,9 @@ export function registerConfigIpc(ctx: MainContext): void {
       godotPath,
       godotPathExists: godotPath !== null && existsSync(godotPath),
       addonVersion: (await readAddonInfo(game.path)).version,
-      settings: readSettings(game.path)
+      settings,
+      paletteSwatches: palette.palette ?? [],
+      paletteIssue: palette.paletteIssue
     }
   })
 

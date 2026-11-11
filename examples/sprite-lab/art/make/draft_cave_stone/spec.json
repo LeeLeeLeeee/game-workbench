@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "kind": "material",
+  "char": "draft_cave_stone",
+  "createdAt": "2026-11-09T14:37:39.789Z",
+  "material": {
+    "tileSize": 16,
+    "repeat": "both",
+    "variants": 1,
+    "view": "quarter"
+  },
+  "criteria": {
+    "grid": {
+      "cols": 32,
+      "rows": 32
+    },
+    "palette": {
+      "file": null,
+      "colors": [
+        "#253040",
+        "#49586a",
+        "#9aa5b8",
+        "#e8742c"
+      ]
+    },
+    "light": "top-left",
+    "outline": "none",
+    "artStyle": "classic-rpg",
+    "description": "Seamless cool blue-gray cave stone floor, low saturation, broad readable rock clusters and fine cracks. Flat even lighting, no outline, no empty areas; very sparse warm lava reflections.",
+    "equipment": [],
+    "mustKeep": [],
+    "artStyleOverrides": {}
+  }
+}

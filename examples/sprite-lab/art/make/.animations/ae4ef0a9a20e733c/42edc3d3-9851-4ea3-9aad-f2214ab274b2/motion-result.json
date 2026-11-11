@@ -1,0 +1,37 @@
+{
+ "motion": "attack",
+ "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2",
+ "aseprite": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/draft.aseprite",
+ "sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/sheet.png",
+ "contact": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/contact.png",
+ "frameDurationsMs": [
+  110,
+  150,
+  70,
+  55,
+  130,
+  100,
+  110,
+  200
+ ],
+ "visualFixes": [
+  "raw-v1 2003x785 -> identical crop 2000x784 (right 3 cols and bottom row verified transparent) -> clip.py import --columns 4 --resize: 500x392 cells to 92x72 by one uniform nearest transform, alpha 128, the request 12 colours; no move, scale, recentre or per-pose fitting, chest anchor and the source dive travel 3->5 left as drawn",
+  "eye clean-up only: pink/plum membrane-ear colours that the reduction left inside the eyes recoloured to eye white or pupil, 29 cells in frames 2-8; ears, wings, fangs, feet, mouth and wing roots untouched",
+  "Aseprite rebuilt draft.aseprite from the fixed frames with per-frame timing 110/150/70/55/130/100/110/200 ms (pull-back and bite held, dive fast, ready held); export equals fixed/ for all 8 frames; clip.py review run once on the final file"
+ ],
+ "remainingLimitations": [
+  "5->6 brake is abrupt: wings go from swept back to fully spread and the body rises in one frame",
+  "frames 7 and 8 are nearly identical, and frame 8 sits about 6-8 px higher and about 7 px narrower than the Base/idle rest: root to judge the idle seam",
+  "head looks about 15% larger in frames 4-5 and the frame 5 muzzle is 2 rows above the bottom edge (source as drawn)",
+  "fang pair is pink-tinted in frames 2, 6, 8 and tiny mauve cells remain beside the far eye; no timed playback was possible here, only ordered and onion inspection of the Aseprite export"
+ ],
+ "elapsedSeconds": 211,
+ "status": "review (clip.py review ok); not published, registered asset untouched",
+ "plan": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/plan.md",
+ "visualReview": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/visual-review.md",
+ "review": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/review.md",
+ "otherPictures": [
+  "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2/contact-onion.png"
+ ],
+ "sheetMatchesFixedFrames": true
+}

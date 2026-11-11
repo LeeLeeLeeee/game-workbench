@@ -1,0 +1,236 @@
+{
+  "idle": {
+    "asepriteSha256": "715a8d635950e798af022a9001f751ee276ede45f5289cba233a95b2262ddf65",
+    "count": 8,
+    "durations": [
+      140,
+      140,
+      140,
+      140,
+      140,
+      140,
+      140,
+      140
+    ],
+    "distinctFrames": 8,
+    "frameHashes": [
+      "85dd711344a83ec4e67bd6623036b4c7823a72a4e6c040e15e4a7df97f602f8b",
+      "3b9a5884ade9da4c1069c0bc4896b24ea803678fcc101bdd1c0f4fe25560afb5",
+      "84f830fc355bf4dab882bfbd83e8d0335100202a1b3a15e074c2e4b69f5d79c8",
+      "f195728436be810d050c040e77421557049da10bb3e78bb34b687843baf97498",
+      "1f5e30c23db855d4e868a4b95469e3f032ab900f241282e0903fe53612fc5e48",
+      "f27302f927017358e8b888de142adee3f2317d941ae34adfe85e7a0a6f8b54ec",
+      "d21373c5b0b0609f1c52981a025e7770a56727836b107baa641b668d9f776e9d",
+      "4a4e017af86e1c23ca9a20184b72110b7749df7ac53522aa8566a383e3036b7b"
+    ],
+    "bounds": [
+      [
+        12,
+        13,
+        71,
+        78
+      ],
+      [
+        12,
+        12,
+        71,
+        78
+      ],
+      [
+        13,
+        12,
+        71,
+        78
+      ],
+      [
+        13,
+        12,
+        71,
+        78
+      ],
+      [
+        13,
+        13,
+        71,
+        78
+      ],
+      [
+        12,
+        13,
+        71,
+        78
+      ],
+      [
+        13,
+        14,
+        71,
+        78
+      ],
+      [
+        13,
+        13,
+        71,
+        78
+      ]
+    ],
+    "savedFilesMatchActualExport": true,
+    "alphaPalettePerimeter": true,
+    "visualReview": "separate manager review required"
+  },
+  "walk": {
+    "asepriteSha256": "b811a0379a9a801a927b42ebc3cf68fcb5a1077acc2321bcd7e9f19b3fb5329d",
+    "count": 8,
+    "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+    ],
+    "distinctFrames": 8,
+    "frameHashes": [
+      "0846c8c186a3d332b64d3a681aed196d8c8eb9081465f10a97d75699a4537779",
+      "73ee92b8f73e9d8105c517265dcbca084845096807f6d0966031816398c64041",
+      "3c21e1744a1afd424071e4ca7918b411019699cade210a7a7fb69b18c8736b9d",
+      "1d84fc09043defb3b9cc7acf57f6f26cd4af72fed26899b298210dc80e33fb00",
+      "e12435ba16887cef3b0ab735c8c429ae3e443c0f16a6a458142c09ef2ecceaee",
+      "2112dd1bca7d00fa1f40e1a0f7113915959d7d3567bac0e3d423f4c422897bce",
+      "353eec356f46cf097d9665d10a34e18cf5a082d77e3dcbf4f9fed410c709574a",
+      "4418cabdd9c7c4664619f9e0cb29b86b9147d9da04f61311ec5ff754f193b06e"
+    ],
+    "bounds": [
+      [
+        14,
+        13,
+        73,
+        78
+      ],
+      [
+        14,
+        14,
+        72,
+        78
+      ],
+      [
+        12,
+        13,
+        67,
+        78
+      ],
+      [
+        12,
+        13,
+        65,
+        78
+      ],
+      [
+        14,
+        13,
+        72,
+        78
+      ],
+      [
+        14,
+        14,
+        71,
+        78
+      ],
+      [
+        14,
+        12,
+        68,
+        78
+      ],
+      [
+        14,
+        12,
+        69,
+        78
+      ]
+    ],
+    "savedFilesMatchActualExport": true,
+    "alphaPalettePerimeter": true,
+    "visualReview": "separate manager review required"
+  },
+  "attack": {
+    "asepriteSha256": "a203fad4c01b7603c32ff91106f4c0df69f01fed9c4019e8f914929123dc011f",
+    "count": 8,
+    "durations": [
+      160,
+      120,
+      60,
+      60,
+      80,
+      140,
+      160,
+      220
+    ],
+    "distinctFrames": 8,
+    "frameHashes": [
+      "2e9bcd49f06088567069ef360ef8fda23face0c503e44262d27d26db78ae8583",
+      "0efb9d9164704caa573c1f8cbfbfd2a9942819bd3d45fe2a64870082a206bb84",
+      "0aad66319c2e9b28a7371ddeebf360fb1d880c5cc0eca36b91fe2cb4c11612d5",
+      "968f41902ff721cacc29c1502dd09b5f1dfd5b056abfea028c5d5ca7f976e6ff",
+      "44b6f6ec53178ea93de0a64916fb553e975baf7f059392acfccb6363b1e35413",
+      "5cf07ff502580d0e4355047bb8aa9d489425d9d1fc111aff11732857b2b6761b",
+      "1f763701be20c37666bff7d7a2bd8bde0ab9bb2d9079ce02da0688ccea60fc4b",
+      "654ded6b8a08581594a99a3a785992dc9399de2e029ff87ca1010473f6dca11b"
+    ],
+    "bounds": [
+      [
+        12,
+        18,
+        74,
+        78
+      ],
+      [
+        12,
+        20,
+        70,
+        78
+      ],
+      [
+        12,
+        17,
+        85,
+        78
+      ],
+      [
+        12,
+        16,
+        86,
+        78
+      ],
+      [
+        11,
+        17,
+        79,
+        78
+      ],
+      [
+        11,
+        16,
+        73,
+        78
+      ],
+      [
+        11,
+        16,
+        73,
+        78
+      ],
+      [
+        11,
+        17,
+        70,
+        78
+      ]
+    ],
+    "savedFilesMatchActualExport": true,
+    "alphaPalettePerimeter": true,
+    "visualReview": "separate manager review required"
+  }
+}

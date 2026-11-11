@@ -1,0 +1,26 @@
+{
+ "idle-1": {
+  "impliedX": 7.329,
+  "impliedY": 7.277,
+  "meanAbsSnap": 0.66,
+  "atLimit": 0.065
+ },
+ "walk-2": {
+  "impliedX": 7.311,
+  "impliedY": 7.281,
+  "meanAbsSnap": 0.59,
+  "atLimit": 0.045
+ },
+ "attack-2": {
+  "impliedX": 7.283,
+  "impliedY": 7.335,
+  "meanAbsSnap": 0.63,
+  "atLimit": 0.05
+ },
+ "idle-4": {
+  "impliedX": 7.319,
+  "impliedY": 7.28,
+  "meanAbsSnap": 0.68,
+  "atLimit": 0.064
+ }
+}

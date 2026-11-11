@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "map",
+  "displayName": "draft_cave_arena",
+  "motions": {
+    "map-preview": {
+      "frameWidth": 224,
+      "frameHeight": 120,
+      "frameCount": 1
+    }
+  }
+}

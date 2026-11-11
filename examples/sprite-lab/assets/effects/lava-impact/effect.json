@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "lava-impact",
+  "name": "용암 접촉 파편",
+  "description": "용암탄·범위 폭발의 명중 시 짧은 주황 파편.",
+  "style": "sparks",
+  "params": {
+    "colorSource": "fixed",
+    "colors": [
+      "#ffb74f",
+      "#e8742c"
+    ],
+    "lifeMs": 240,
+    "count": 8,
+    "speed": 70,
+    "gravity": 240,
+    "spreadDeg": 180,
+    "size": 2,
+    "shape": "star"
+  }
+}

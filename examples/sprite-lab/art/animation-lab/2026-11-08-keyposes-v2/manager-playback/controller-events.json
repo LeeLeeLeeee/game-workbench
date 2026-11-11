@@ -1,0 +1,1643 @@
+{
+  "method": "Actual preview controller advanced synchronously in 20ms steps; browser native RAF measured ~1Hz, not a realtime playback measurement",
+  "results": [
+    {
+      "speed": "1",
+      "events": [
+        {
+          "t": 0,
+          "key": "idle",
+          "frame": 0,
+          "playing": true,
+          "draws": 6,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 0,
+          "key": "walk",
+          "frame": 0,
+          "playing": true,
+          "draws": 6,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 0,
+          "key": "attack",
+          "frame": 0,
+          "playing": true,
+          "draws": 6,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 100,
+          "key": "walk",
+          "frame": 1,
+          "playing": true,
+          "draws": 7,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 120,
+          "key": "attack",
+          "frame": 1,
+          "playing": true,
+          "draws": 7,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 140,
+          "key": "idle",
+          "frame": 1,
+          "playing": true,
+          "draws": 7,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 200,
+          "key": "walk",
+          "frame": 2,
+          "playing": true,
+          "draws": 8,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 240,
+          "key": "attack",
+          "frame": 2,
+          "playing": true,
+          "draws": 8,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 280,
+          "key": "idle",
+          "frame": 2,
+          "playing": true,
+          "draws": 8,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 300,
+          "key": "walk",
+          "frame": 3,
+          "playing": true,
+          "draws": 9,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 400,
+          "key": "walk",
+          "frame": 4,
+          "playing": true,
+          "draws": 10,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 400,
+          "key": "attack",
+          "frame": 3,
+          "playing": true,
+          "draws": 9,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 420,
+          "key": "idle",
+          "frame": 3,
+          "playing": true,
+          "draws": 9,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 460,
+          "key": "attack",
+          "frame": 4,
+          "playing": true,
+          "draws": 10,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 500,
+          "key": "walk",
+          "frame": 5,
+          "playing": true,
+          "draws": 11,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 540,
+          "key": "attack",
+          "frame": 5,
+          "playing": true,
+          "draws": 11,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 560,
+          "key": "idle",
+          "frame": 4,
+          "playing": true,
+          "draws": 10,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 600,
+          "key": "walk",
+          "frame": 6,
+          "playing": true,
+          "draws": 12,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 680,
+          "key": "attack",
+          "frame": 6,
+          "playing": true,
+          "draws": 12,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 700,
+          "key": "idle",
+          "frame": 5,
+          "playing": true,
+          "draws": 11,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 700,
+          "key": "walk",
+          "frame": 7,
+          "playing": true,
+          "draws": 13,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 800,
+          "key": "walk",
+          "frame": 0,
+          "playing": true,
+          "draws": 14,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 820,
+          "key": "attack",
+          "frame": 7,
+          "playing": true,
+          "draws": 13,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 840,
+          "key": "idle",
+          "frame": 0,
+          "playing": true,
+          "draws": 12,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 900,
+          "key": "walk",
+          "frame": 1,
+          "playing": true,
+          "draws": 15,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 960,
+          "key": "attack",
+          "frame": 7,
+          "playing": false,
+          "draws": 14,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 980,
+          "key": "idle",
+          "frame": 1,
+          "playing": true,
+          "draws": 13,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 1000,
+          "key": "walk",
+          "frame": 2,
+          "playing": true,
+          "draws": 16,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1100,
+          "key": "walk",
+          "frame": 3,
+          "playing": true,
+          "draws": 17,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1120,
+          "key": "idle",
+          "frame": 2,
+          "playing": true,
+          "draws": 14,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 1200,
+          "key": "walk",
+          "frame": 4,
+          "playing": true,
+          "draws": 18,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1260,
+          "key": "idle",
+          "frame": 3,
+          "playing": true,
+          "draws": 15,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 1300,
+          "key": "walk",
+          "frame": 5,
+          "playing": true,
+          "draws": 19,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1400,
+          "key": "idle",
+          "frame": 4,
+          "playing": true,
+          "draws": 16,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 1400,
+          "key": "walk",
+          "frame": 6,
+          "playing": true,
+          "draws": 20,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1500,
+          "key": "walk",
+          "frame": 7,
+          "playing": true,
+          "draws": 21,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1540,
+          "key": "idle",
+          "frame": 5,
+          "playing": true,
+          "draws": 17,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 1600,
+          "key": "walk",
+          "frame": 0,
+          "playing": true,
+          "draws": 22,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1680,
+          "key": "idle",
+          "frame": 0,
+          "playing": true,
+          "draws": 18,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 1700,
+          "key": "walk",
+          "frame": 1,
+          "playing": true,
+          "draws": 23,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1800,
+          "key": "walk",
+          "frame": 2,
+          "playing": true,
+          "draws": 24,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1820,
+          "key": "idle",
+          "frame": 1,
+          "playing": true,
+          "draws": 19,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 1900,
+          "key": "walk",
+          "frame": 3,
+          "playing": true,
+          "draws": 25,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1960,
+          "key": "idle",
+          "frame": 2,
+          "playing": true,
+          "draws": 20,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 2000,
+          "key": "walk",
+          "frame": 4,
+          "playing": true,
+          "draws": 26,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 2100,
+          "key": "idle",
+          "frame": 3,
+          "playing": true,
+          "draws": 21,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 2100,
+          "key": "walk",
+          "frame": 5,
+          "playing": true,
+          "draws": 27,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        }
+      ],
+      "end": [
+        {
+          "key": "idle",
+          "frame": 3,
+          "playing": true,
+          "draws": 21,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "key": "walk",
+          "frame": 5,
+          "playing": true,
+          "draws": 27,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "key": "attack",
+          "frame": 7,
+          "playing": false,
+          "draws": 14,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        }
+      ]
+    },
+    {
+      "speed": "0.25",
+      "events": [
+        {
+          "t": 0,
+          "key": "idle",
+          "frame": 0,
+          "playing": true,
+          "draws": 24,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 0,
+          "key": "walk",
+          "frame": 0,
+          "playing": true,
+          "draws": 30,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 0,
+          "key": "attack",
+          "frame": 0,
+          "playing": true,
+          "draws": 17,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 400,
+          "key": "walk",
+          "frame": 1,
+          "playing": true,
+          "draws": 31,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 480,
+          "key": "attack",
+          "frame": 1,
+          "playing": true,
+          "draws": 18,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 560,
+          "key": "idle",
+          "frame": 1,
+          "playing": true,
+          "draws": 25,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 800,
+          "key": "walk",
+          "frame": 2,
+          "playing": true,
+          "draws": 32,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 920,
+          "key": "attack",
+          "frame": 2,
+          "playing": true,
+          "draws": 19,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 1120,
+          "key": "idle",
+          "frame": 2,
+          "playing": true,
+          "draws": 26,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 1200,
+          "key": "walk",
+          "frame": 3,
+          "playing": true,
+          "draws": 33,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1560,
+          "key": "attack",
+          "frame": 3,
+          "playing": true,
+          "draws": 20,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 1600,
+          "key": "walk",
+          "frame": 4,
+          "playing": true,
+          "draws": 34,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 1680,
+          "key": "idle",
+          "frame": 3,
+          "playing": true,
+          "draws": 27,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 1800,
+          "key": "attack",
+          "frame": 4,
+          "playing": true,
+          "draws": 21,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 2000,
+          "key": "walk",
+          "frame": 5,
+          "playing": true,
+          "draws": 35,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 2160,
+          "key": "attack",
+          "frame": 5,
+          "playing": true,
+          "draws": 22,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 2240,
+          "key": "idle",
+          "frame": 4,
+          "playing": true,
+          "draws": 28,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 2400,
+          "key": "walk",
+          "frame": 6,
+          "playing": true,
+          "draws": 36,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 2720,
+          "key": "attack",
+          "frame": 6,
+          "playing": true,
+          "draws": 23,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 2800,
+          "key": "idle",
+          "frame": 5,
+          "playing": true,
+          "draws": 29,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 2800,
+          "key": "walk",
+          "frame": 7,
+          "playing": true,
+          "draws": 37,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 3200,
+          "key": "walk",
+          "frame": 0,
+          "playing": true,
+          "draws": 38,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 3240,
+          "key": "attack",
+          "frame": 7,
+          "playing": true,
+          "draws": 24,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 3360,
+          "key": "idle",
+          "frame": 0,
+          "playing": true,
+          "draws": 30,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 3600,
+          "key": "walk",
+          "frame": 1,
+          "playing": true,
+          "draws": 39,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 3840,
+          "key": "attack",
+          "frame": 7,
+          "playing": false,
+          "draws": 25,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        },
+        {
+          "t": 3920,
+          "key": "idle",
+          "frame": 1,
+          "playing": true,
+          "draws": 31,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 4000,
+          "key": "walk",
+          "frame": 2,
+          "playing": true,
+          "draws": 40,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 4400,
+          "key": "walk",
+          "frame": 3,
+          "playing": true,
+          "draws": 41,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 4480,
+          "key": "idle",
+          "frame": 2,
+          "playing": true,
+          "draws": 32,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 4800,
+          "key": "walk",
+          "frame": 4,
+          "playing": true,
+          "draws": 42,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 5040,
+          "key": "idle",
+          "frame": 3,
+          "playing": true,
+          "draws": 33,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 5200,
+          "key": "walk",
+          "frame": 5,
+          "playing": true,
+          "draws": 43,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 5600,
+          "key": "idle",
+          "frame": 4,
+          "playing": true,
+          "draws": 34,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 5600,
+          "key": "walk",
+          "frame": 6,
+          "playing": true,
+          "draws": 44,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 6000,
+          "key": "walk",
+          "frame": 7,
+          "playing": true,
+          "draws": 45,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 6160,
+          "key": "idle",
+          "frame": 5,
+          "playing": true,
+          "draws": 35,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 6400,
+          "key": "walk",
+          "frame": 0,
+          "playing": true,
+          "draws": 46,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 6720,
+          "key": "idle",
+          "frame": 0,
+          "playing": true,
+          "draws": 36,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "t": 6800,
+          "key": "walk",
+          "frame": 1,
+          "playing": true,
+          "draws": 47,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "t": 7200,
+          "key": "walk",
+          "frame": 2,
+          "playing": true,
+          "draws": 48,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        }
+      ],
+      "end": [
+        {
+          "key": "idle",
+          "frame": 0,
+          "playing": true,
+          "draws": 36,
+          "loaded": true,
+          "durations": [
+            140,
+            140,
+            140,
+            140,
+            140,
+            140
+          ]
+        },
+        {
+          "key": "walk",
+          "frame": 2,
+          "playing": true,
+          "draws": 48,
+          "loaded": true,
+          "durations": [
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100,
+            100
+          ]
+        },
+        {
+          "key": "attack",
+          "frame": 7,
+          "playing": false,
+          "draws": 25,
+          "loaded": true,
+          "durations": [
+            120,
+            110,
+            160,
+            60,
+            90,
+            140,
+            130,
+            150
+          ]
+        }
+      ]
+    }
+  ]
+}

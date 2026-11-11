@@ -1,0 +1,99 @@
+{
+  "outline": "#3b3430",
+  "ramps": {
+    "skin": [
+      "#50592a",
+      "#8b9540",
+      "#b3bc62",
+      "#d8dc91"
+    ],
+    "moss": [
+      "#415737",
+      "#60794a",
+      "#829e61",
+      "#aebc80"
+    ],
+    "leather": [
+      "#614535",
+      "#8b6044",
+      "#b5875d",
+      "#d8ad7a"
+    ],
+    "trousers": [
+      "#4d4c58",
+      "#6e6c79",
+      "#96939c"
+    ],
+    "gold": [
+      "#89652b",
+      "#c79d4d",
+      "#f3d993"
+    ]
+  },
+  "material_order": [
+    "skin",
+    "moss",
+    "leather",
+    "trousers",
+    "gold"
+  ],
+  "parts": {
+    "quiver": [
+      "leather",
+      "gold"
+    ],
+    "cloak": [
+      "moss"
+    ],
+    "arm_far": [
+      "skin",
+      "moss",
+      "leather"
+    ],
+    "leg_far": [
+      "trousers",
+      "leather"
+    ],
+    "leg_near": [
+      "trousers",
+      "leather"
+    ],
+    "torso": [
+      "skin",
+      "moss",
+      "leather",
+      "trousers",
+      "gold"
+    ],
+    "head": [
+      "skin"
+    ],
+    "eye": [
+      "skin",
+      "gold"
+    ],
+    "mouth": [
+      "skin",
+      "gold"
+    ],
+    "hood": [
+      "moss"
+    ],
+    "arm_near": [
+      "skin",
+      "moss",
+      "leather"
+    ],
+    "weapon": [
+      "leather",
+      "gold"
+    ],
+    "hand_near": [
+      "skin"
+    ]
+  },
+  "grey_ramps": [
+    "trousers"
+  ],
+  "fx_parts": []
+}

@@ -1,0 +1,1814 @@
+{
+ "model": "claude-opus-5-5",
+ "effortRequested": "max",
+ "writtenAt": "2026-11-08T06:52:50+00:00",
+ "registration": "none",
+ "userApproval": "pending",
+ "task": "standalone image-to-pixel-art fidelity experiment; 3 motions x 4 existing source poses; no app job, no registration, no inbetweens, no redesign",
+ "sources": {
+  "idle": {
+   "sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/references/idle-v1.png",
+   "sheetSha256": "5302414aece4b1765cf8f04ffb3d1c533588d49443c585b8befb7840ed848098",
+   "sheetSize": [
+    1341,
+    1173
+   ],
+   "split": {
+    "x": 670,
+    "y": 586
+   },
+   "cells": [
+    {
+     "cell": 1,
+     "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 670,
+      "height": 586
+     },
+     "file": "sources/idle/cell-1.png",
+     "sha256": "71790c8f45b1fed7da358038d373329aba5a9d6ac86b50921800ea96cfaeaebb",
+     "pixelSha256": "fc0843e3ce1a374d48bcba9b420643dd88e42fa467ada231b389bbdc5b6d6156"
+    },
+    {
+     "cell": 2,
+     "rect": {
+      "x": 670,
+      "y": 0,
+      "width": 671,
+      "height": 586
+     },
+     "file": "sources/idle/cell-2.png",
+     "sha256": "5aa61f33ac44dc60de171ccc761f9b6d36b8abfaa597143fbf2f658b0c5e53f7",
+     "pixelSha256": "e24d91cc178d2f2e54f3a032d9a819e65dabff8d5042599763b8ecfb7aaff2a4"
+    },
+    {
+     "cell": 3,
+     "rect": {
+      "x": 0,
+      "y": 586,
+      "width": 670,
+      "height": 587
+     },
+     "file": "sources/idle/cell-3.png",
+     "sha256": "68777956577488bfa0019afdb1cca6e0655feebd7ef2afb2dfe9167143a72a34",
+     "pixelSha256": "2273c8bd20363d9586762b3ef6ec21132920e2493207a41658b7f34e9c5f1874"
+    },
+    {
+     "cell": 4,
+     "rect": {
+      "x": 670,
+      "y": 586,
+      "width": 671,
+      "height": 587
+     },
+     "file": "sources/idle/cell-4.png",
+     "sha256": "b49f492ec94830aeaf8f1a5cb338d065eff14abeeeec6d601ba6e41542572bb1",
+     "pixelSha256": "26f03ab0d9f878e5169a6729480e87912de06c7bc254ea87174658b78e292271"
+    }
+   ]
+  },
+  "walk": {
+   "sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/references/walk-v1.png",
+   "sheetSha256": "4986d391510a02e08174ad6e32858c68d56e5851eba95d1b3ea77820c99b3d38",
+   "sheetSize": [
+    1341,
+    1173
+   ],
+   "split": {
+    "x": 670,
+    "y": 586
+   },
+   "cells": [
+    {
+     "cell": 1,
+     "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 670,
+      "height": 586
+     },
+     "file": "sources/walk/cell-1.png",
+     "sha256": "81473f673d78536a41344815926db443f2de55a9d5dbc1f974997d5ccb405b20",
+     "pixelSha256": "45231e7f023c2d201ca4644c190f105110d09b2bf5b38d7e68c2ba69e440c565"
+    },
+    {
+     "cell": 2,
+     "rect": {
+      "x": 670,
+      "y": 0,
+      "width": 671,
+      "height": 586
+     },
+     "file": "sources/walk/cell-2.png",
+     "sha256": "73a515f2df753834d0d23f90252a110e5a328ffd9b2f345bf3bc4ae0e87a52ce",
+     "pixelSha256": "f615b134db31f5d60a683967b211bca9e486a989e0b1edcb095e00e6fcbd8de1"
+    },
+    {
+     "cell": 3,
+     "rect": {
+      "x": 0,
+      "y": 586,
+      "width": 670,
+      "height": 587
+     },
+     "file": "sources/walk/cell-3.png",
+     "sha256": "ddb98a0f0678da8f93ef72010c1185930333ba3811fbc682f7d156af396e5532",
+     "pixelSha256": "495bfde253132da0bc7dedc0b37d13f33c184500f80746b729975b0adb5aa735"
+    },
+    {
+     "cell": 4,
+     "rect": {
+      "x": 670,
+      "y": 586,
+      "width": 671,
+      "height": 587
+     },
+     "file": "sources/walk/cell-4.png",
+     "sha256": "1e2e2fbb9e828b13c7dbf90220b4096b6016eee68ccbd4429d4fa89d98dc81f1",
+     "pixelSha256": "40680906e1226b2fcd66ccff76d9914397a0392aa31f173576832ea35a02bdaa"
+    }
+   ]
+  },
+  "attack": {
+   "sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/references/attack-v1.png",
+   "sheetSha256": "85c278d9e66db937c19a27d792109ccfb0ee5df4ea84464c7ff501ad2c992cb5",
+   "sheetSize": [
+    1341,
+    1173
+   ],
+   "split": {
+    "x": 670,
+    "y": 586
+   },
+   "cells": [
+    {
+     "cell": 1,
+     "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 670,
+      "height": 586
+     },
+     "file": "sources/attack/cell-1.png",
+     "sha256": "cfbe7af72733adb09e59f2507af1e884998795e7425da7310132bc10216bf9b8",
+     "pixelSha256": "8f34e79b186bbeae8807942697abd9ae0eed52a4d2ad61f549b1da885fe0b7e0"
+    },
+    {
+     "cell": 2,
+     "rect": {
+      "x": 670,
+      "y": 0,
+      "width": 671,
+      "height": 586
+     },
+     "file": "sources/attack/cell-2.png",
+     "sha256": "d7db9506224114077e3d0ee6d422152f0630bb5a1a9c327f646c6439fa336e3f",
+     "pixelSha256": "b55e44cbbe839ab7931531c410cce14a1bb067413a92885543e491c7ecf64440"
+    },
+    {
+     "cell": 3,
+     "rect": {
+      "x": 0,
+      "y": 586,
+      "width": 670,
+      "height": 587
+     },
+     "file": "sources/attack/cell-3.png",
+     "sha256": "5fca893befd8a6ed017047c44d04c2ae114ba347f833bbb06aec220dee376054",
+     "pixelSha256": "a058948a89c26fd3a6d2d2cc5c9937f8ac2b4f20733c1d68b1fd726b06cd50f6"
+    },
+    {
+     "cell": 4,
+     "rect": {
+      "x": 670,
+      "y": 586,
+      "width": 671,
+      "height": 587
+     },
+     "file": "sources/attack/cell-4.png",
+     "sha256": "345e553d45c9215eef1090a3cb10798fdd410b37ffd46b04a6b1c87e7660f3ad",
+     "pixelSha256": "b207c59dcc340cc067af1deba2fe9558af650c6146c951c04207bdc513f1272a"
+    }
+   ]
+  }
+ },
+ "canvas": {
+  "size": [
+   96,
+   84
+  ],
+  "groundRow": 81,
+  "why": "the source's enlarged pixels are ~7.5 px (single claw/tooth squares measured 7.5 x 7.7 px on average, 138 samples); at 7.5 source px per logical px the figure is 65-66 px tall (idle/walk) and 60-61 px (attack crouch) and fits 96x84 with every source block mapping to about one logical pixel. 128x112 would need ~5.6 source px per logical px, i.e. duplicated pixels and no extra source detail, so it was not used."
+ },
+ "scale": {
+  "sourcePxPerLogicalPx": 7.5,
+  "isotropic": true,
+  "commonToAll12Poses": true,
+  "perFrame": "grid phase (sub-pixel source offset) + integer translation only; no per-frame scaling",
+  "lineSnapping": {
+   "R": 3,
+   "SPACE": [
+    5,
+    10
+   ],
+   "LAMBDA": 0.06,
+   "MU": 0.04,
+   "SIGMA": null,
+   "NEIGH": 0.5
+  },
+  "lineSnappingNote": "R = max snap from the nominal 7.5 px lattice (source px), SPACE = allowed source px between neighbouring lines; smoother settings were measured (work/param_sweep.json) and rejected because silhouette and colour error rose."
+ },
+ "palette": {
+  "method": "OKLab bins of flat source pixels (all 12 cells) -> agglomerative centroid-linkage merge",
+  "colourCount": 48,
+  "maxAllowed": 48,
+  "minDistanceOklab": 0.02,
+  "hex": [
+   "#070508",
+   "#0f0b0f",
+   "#151116",
+   "#1b161b",
+   "#24190b",
+   "#211b21",
+   "#282026",
+   "#302529",
+   "#3a2b2b",
+   "#42302f",
+   "#4a3638",
+   "#5d2f26",
+   "#523b47",
+   "#61362d",
+   "#553e3c",
+   "#5d4340",
+   "#6a3c32",
+   "#654941",
+   "#7b4234",
+   "#714a50",
+   "#705249",
+   "#795057",
+   "#81565d",
+   "#7d5e52",
+   "#866557",
+   "#8d5f64",
+   "#8f6c5d",
+   "#97686c",
+   "#977365",
+   "#a17279",
+   "#9d7b69",
+   "#a47a74",
+   "#aa7b83",
+   "#a7817d",
+   "#a48773",
+   "#b08586",
+   "#ab8e78",
+   "#bc8493",
+   "#b98d8e",
+   "#b3957d",
+   "#ba9d84",
+   "#c4ab92",
+   "#d6b364",
+   "#dfcdb2",
+   "#eed489",
+   "#efe4c5",
+   "#f1e5af",
+   "#f6f2d8"
+  ],
+  "file": "palette.json / palette.gpl",
+  "opaqueColoursUsedAcrossAllExports": 48,
+  "meanOklabErrorPerFlatSourcePixel": 0.0077,
+  "lightnessSourceVsPalette": [
+   0.3925,
+   0.3925
+  ],
+  "chromaSourceVsPalette": [
+   0.0332,
+   0.033
+  ],
+  "note": "derived from the three generated sheets only; the registered 11-colour Base palette was NOT used (documented experimental departure; the Base is untouched)."
+ },
+ "method": {
+  "conversion (automatic, deterministic)": [
+   "lossless 2x2 crop of each sheet (scripts/crop.py)",
+   "grid recovery at one common scale 7.5 with per-cell phase; lattice lines snapped by dynamic programming to the source's own block edges within 3 source px (scripts/recover.py)",
+   "binary alpha: a logical pixel is opaque iff >= 50 % of its source rectangle has alpha >= 128 (removes the source's 1-16 alpha halo and soft rim)",
+   "colour = dominant flat colour of the rectangle without its 1 px antialiasing rim, then nearest palette colour in OKLab (quantization, not repainting)",
+   "per-frame integer translation: soles on row 81; x by best overlap of feet (idle, attack) or head+torso (walk) (scripts/align.py, frames.py)",
+   "small light feature normalization (scripts/features.py): claws/teeth/eye highlights keep round(size/7.5) px at the cell nearest the source centroid; claws/teeth of one row share a row and keep the source spacing; extra cells get the colour beyond the feature. 19 pixel edits, computed in Python, APPLIED INSIDE ASEPRITE by build_sprite.lua with before-checks."
+  ],
+  "manual drawing edits (after looking at the source)": [
+   {
+    "id": "C1",
+    "sourceKey": "attack-2",
+    "logical": [
+     77,
+     21
+    ],
+    "before": "#282026",
+    "after": "#c4ab92",
+    "reason": "near-hand top claw: the source draws a tan claw-side block right of the cream claw tip, offset ~0.4 enlarged pixel lower than the claw; grid sampling split it between two logical cells and both went to the dark outline. Restored at the cell holding its centroid (nearest palette colour to source mean 197,179,151); outline to its right kept."
+   }
+  ],
+  "notRedrawn": "No polygon redraw, no new outline, no erosion/dilation, no smoothing, no inbetweens. Everything not listed above is grid recovery + palette quantization of the source.",
+  "aseprite": "Aseprite 1.3.18.6-dev; build_sprite.lua creates the RGB sprite, one 'body' layer, one full RGBA cel per frame, 200 ms per frame, one tag, the 48-colour palette, applies the listed edits after checking each 'before' pixel, saves draft.aseprite; sheet/json/frames are exported by separate CLI runs from the SAVED file."
+ },
+ "motions": {
+  "idle": {
+   "tag": "idle",
+   "frameCount": 4,
+   "durationsMs": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "canvas": [
+    96,
+    84
+   ],
+   "layers": [
+    "body (one full RGBA cel per frame)"
+   ],
+   "files": {
+    "draft.aseprite": "04abc767d43724b33d1b3e95fe1db6d504b5702617ea36e794c21ba1d789a9ef",
+    "sheet.png": "6d4ce09f727c1d6f958219ca83c57f05a81eaf5a17e17e4afc6b57f2b444c172",
+    "export.json": "a28ca1c9ef7aaa74e6851a9bf43db1b931e5bbec32afac8bc6c6419c9aa5f043",
+    "frames/00.png": "155ecdd200e993054ffb8aaa496277a28320144794461376600cbbbaef58c81e",
+    "frames/01.png": "da99f9a929b43763339582ebaf8aa885f320d5f86797f463430c400be52de809",
+    "frames/02.png": "1a5582d220ddcbf8dfc5ed4e988cd2235be018dae87d970df8571055afa15232",
+    "frames/03.png": "63c8d4bcd4cbc01016a6ccbf52775f62c37c91cdf64257ce1331638bd199e140"
+   },
+   "opaqueColoursUsed": 42,
+   "frames": [
+    {
+     "frame": 0,
+     "durationMs": 200,
+     "sourceCell": 1,
+     "sourceKey": "idle-1",
+     "sourceCellRect": {
+      "x": 0,
+      "y": 0,
+      "width": 670,
+      "height": 586
+     },
+     "gridPhaseSourcePx": [
+      6.0,
+      4.5
+     ],
+     "translationLogicalPx": [
+      5,
+      12
+     ],
+     "mapping": "canvas_x = (source_x - 6.0) / 7.5 + 5, canvas_y = (source_y - 4.5) / 7.5 + 12 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.611,
+     "bboxCanvas": [
+      18,
+      17,
+      77,
+      82
+     ],
+     "bodyHeightPx": 65,
+     "opaquePx": 1684,
+     "editsInsideAseprite": 0,
+     "stats": {
+      "sourceKey": "idle-1",
+      "meanL": {
+       "source": 0.3751,
+       "export": 0.3748
+      },
+      "meanChroma": {
+       "source": 0.0292,
+       "export": 0.0309
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 4.45,
+        "exportPct": 4.93
+       },
+       "paleCream": {
+        "sourcePct": 1.34,
+        "exportPct": 1.54
+       },
+       "outlineDark": {
+        "sourcePct": 32.35,
+        "exportPct": 32.13
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0076,
+       "p95": 0.0139
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.43,
+      "flatColourErrorMeanRGBsum": 7.41,
+      "bodyHeightPx": 65,
+      "opaquePx": 1684
+     }
+    },
+    {
+     "frame": 1,
+     "durationMs": 200,
+     "sourceCell": 2,
+     "sourceKey": "idle-2",
+     "sourceCellRect": {
+      "x": 670,
+      "y": 0,
+      "width": 671,
+      "height": 586
+     },
+     "gridPhaseSourcePx": [
+      0.0,
+      2.5
+     ],
+     "translationLogicalPx": [
+      8,
+      12
+     ],
+     "mapping": "canvas_x = (source_x - 0.0) / 7.5 + 8, canvas_y = (source_y - 2.5) / 7.5 + 12 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.603,
+     "bboxCanvas": [
+      20,
+      17,
+      76,
+      82
+     ],
+     "bodyHeightPx": 65,
+     "opaquePx": 1678,
+     "editsInsideAseprite": 0,
+     "stats": {
+      "sourceKey": "idle-2",
+      "meanL": {
+       "source": 0.3742,
+       "export": 0.3733
+      },
+      "meanChroma": {
+       "source": 0.0293,
+       "export": 0.0307
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 4.37,
+        "exportPct": 4.77
+       },
+       "paleCream": {
+        "sourcePct": 1.41,
+        "exportPct": 1.79
+       },
+       "outlineDark": {
+        "sourcePct": 32.02,
+        "exportPct": 32.24
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0075,
+       "p95": 0.0134
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.67,
+      "flatColourErrorMeanRGBsum": 7.79,
+      "bodyHeightPx": 65,
+      "opaquePx": 1678
+     }
+    },
+    {
+     "frame": 2,
+     "durationMs": 200,
+     "sourceCell": 3,
+     "sourceKey": "idle-3",
+     "sourceCellRect": {
+      "x": 0,
+      "y": 586,
+      "width": 670,
+      "height": 587
+     },
+     "gridPhaseSourcePx": [
+      5.5,
+      6.0
+     ],
+     "translationLogicalPx": [
+      5,
+      12
+     ],
+     "mapping": "canvas_x = (source_x - 5.5) / 7.5 + 5, canvas_y = (source_y - 6.0) / 7.5 + 12 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.607,
+     "bboxCanvas": [
+      19,
+      16,
+      76,
+      82
+     ],
+     "bodyHeightPx": 66,
+     "opaquePx": 1656,
+     "editsInsideAseprite": 1,
+     "stats": {
+      "sourceKey": "idle-3",
+      "meanL": {
+       "source": 0.3732,
+       "export": 0.3761
+      },
+      "meanChroma": {
+       "source": 0.0291,
+       "export": 0.031
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 4.24,
+        "exportPct": 4.59
+       },
+       "paleCream": {
+        "sourcePct": 1.44,
+        "exportPct": 1.63
+       },
+       "outlineDark": {
+        "sourcePct": 32.71,
+        "exportPct": 31.46
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0077,
+       "p95": 0.0134
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.58,
+      "flatColourErrorMeanRGBsum": 7.87,
+      "bodyHeightPx": 66,
+      "opaquePx": 1656
+     }
+    },
+    {
+     "frame": 3,
+     "durationMs": 200,
+     "sourceCell": 4,
+     "sourceKey": "idle-4",
+     "sourceCellRect": {
+      "x": 670,
+      "y": 586,
+      "width": 671,
+      "height": 587
+     },
+     "gridPhaseSourcePx": [
+      0.0,
+      5.5
+     ],
+     "translationLogicalPx": [
+      8,
+      12
+     ],
+     "mapping": "canvas_x = (source_x - 0.0) / 7.5 + 8, canvas_y = (source_y - 5.5) / 7.5 + 12 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.574,
+     "bboxCanvas": [
+      19,
+      17,
+      77,
+      82
+     ],
+     "bodyHeightPx": 65,
+     "opaquePx": 1697,
+     "editsInsideAseprite": 0,
+     "stats": {
+      "sourceKey": "idle-4",
+      "meanL": {
+       "source": 0.3729,
+       "export": 0.372
+      },
+      "meanChroma": {
+       "source": 0.029,
+       "export": 0.0307
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 4.45,
+        "exportPct": 5.07
+       },
+       "paleCream": {
+        "sourcePct": 1.39,
+        "exportPct": 1.53
+       },
+       "outlineDark": {
+        "sourcePct": 32.92,
+        "exportPct": 33.18
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0077,
+       "p95": 0.0137
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.43,
+      "flatColourErrorMeanRGBsum": 7.6,
+      "bodyHeightPx": 65,
+      "opaquePx": 1697
+     }
+    }
+   ],
+   "normalizationEdits": [
+    {
+     "frame": 2,
+     "sourceKey": "idle-3",
+     "x": 62,
+     "y": 24,
+     "logical": [
+      57,
+      12
+     ],
+     "before": [
+      241,
+      229,
+      175,
+      255
+     ],
+     "after": [
+      125,
+      94,
+      82,
+      255
+     ],
+     "reason": "SLFN light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    }
+   ],
+   "asepriteCommands": {
+    "build": [
+     "/opt/homebrew/bin/aseprite -b --script-param in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/build-job.json --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/scripts/build_sprite.lua"
+    ],
+    "exportSheetJson": [
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/export.json --format json-array --list-tags --list-layers"
+    ],
+    "exportFrames": [
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/frames/{frame00}.png"
+    ],
+    "independentReexport": [
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/verify/idle/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/verify/idle/export.json --format json-array --list-tags --list-layers",
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/verify/idle/frames/{frame00}.png"
+    ]
+   },
+   "checks": {
+    "asepriteHeaderMagicA5E0": true,
+    "asepriteHeaderFrames4": true,
+    "asepriteHeaderCanvas96x84": true,
+    "asepriteHeaderRGBA32bpp": true,
+    "independentReexportSheetEqualsDelivered": true,
+    "independentReexportFramesEqualDelivered": true,
+    "sheetEqualsDeliveredFramesSideBySide": true,
+    "sheetSize384x84": true,
+    "exportJson4Frames96x84": true,
+    "exportJsonDurations200ms": true,
+    "exportJsonTag": true,
+    "exportJsonLayerBodyOnly": true,
+    "reexportJsonSameFrames": true,
+    "framesEqualInputPlusListedEditsOnly": true,
+    "binaryAlpha": true,
+    "allOpaqueColoursInPalette": true
+   },
+   "pixelsChangedInsideAsepritePerFrame": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "honestyNote": "idle = the four source poses; feet overlap 97-99 % after translation. Small head/back changes between frames are the source's own variation."
+  },
+  "walk": {
+   "tag": "walk-reference",
+   "frameCount": 4,
+   "durationsMs": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "canvas": [
+    96,
+    84
+   ],
+   "layers": [
+    "body (one full RGBA cel per frame)"
+   ],
+   "files": {
+    "draft.aseprite": "ce3b542696fe1dabac3f41ab488c5795f11b707c44b5c418994660bea76cd95c",
+    "sheet.png": "c6552792f092a7e4725cfb9d7a5fe165331d1160f2e38ab9f0f9e2067ef36c5b",
+    "export.json": "acb0cd227c60bc793aa66e2e3b4a2bdacfae4f949d38637892f5cd8a8af137a6",
+    "frames/00.png": "6b46f81e1ec555a3521a3431bef8c92584ec4a0180b3f76b192f6a8fd48670ec",
+    "frames/01.png": "a9916a9f091c344f3a1beaee0dbe100b1c637ae68929d67e5875a3e4038bc70b",
+    "frames/02.png": "53cd7843076dd52129ccd122e8d449046af7f03f0307cee0f118bf4480fd73c7",
+    "frames/03.png": "e53fe803dd7bf5d5d296cefef5555ef74643c7343cc00926b0cd6f6387fa1d61"
+   },
+   "opaqueColoursUsed": 43,
+   "frames": [
+    {
+     "frame": 0,
+     "durationMs": 200,
+     "sourceCell": 1,
+     "sourceKey": "walk-1",
+     "sourceCellRect": {
+      "x": 0,
+      "y": 0,
+      "width": 670,
+      "height": 586
+     },
+     "gridPhaseSourcePx": [
+      0.5,
+      2.0
+     ],
+     "translationLogicalPx": [
+      2,
+      14
+     ],
+     "mapping": "canvas_x = (source_x - 0.5) / 7.5 + 2, canvas_y = (source_y - 2.0) / 7.5 + 14 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.601,
+     "bboxCanvas": [
+      18,
+      17,
+      77,
+      82
+     ],
+     "bodyHeightPx": 65,
+     "opaquePx": 1628,
+     "editsInsideAseprite": 2,
+     "stats": {
+      "sourceKey": "walk-1",
+      "meanL": {
+       "source": 0.3932,
+       "export": 0.3905
+      },
+      "meanChroma": {
+       "source": 0.0333,
+       "export": 0.0324
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 5.27,
+        "exportPct": 5.41
+       },
+       "paleCream": {
+        "sourcePct": 1.63,
+        "exportPct": 1.72
+       },
+       "outlineDark": {
+        "sourcePct": 30.29,
+        "exportPct": 30.28
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0086,
+       "p95": 0.0155
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.07,
+      "flatColourErrorMeanRGBsum": 8.65,
+      "bodyHeightPx": 65,
+      "opaquePx": 1628
+     }
+    },
+    {
+     "frame": 1,
+     "durationMs": 200,
+     "sourceCell": 2,
+     "sourceKey": "walk-2",
+     "sourceCellRect": {
+      "x": 670,
+      "y": 0,
+      "width": 671,
+      "height": 586
+     },
+     "gridPhaseSourcePx": [
+      5.5,
+      2.5
+     ],
+     "translationLogicalPx": [
+      10,
+      14
+     ],
+     "mapping": "canvas_x = (source_x - 5.5) / 7.5 + 10, canvas_y = (source_y - 2.5) / 7.5 + 14 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.589,
+     "bboxCanvas": [
+      18,
+      17,
+      74,
+      82
+     ],
+     "bodyHeightPx": 65,
+     "opaquePx": 1468,
+     "editsInsideAseprite": 2,
+     "stats": {
+      "sourceKey": "walk-2",
+      "meanL": {
+       "source": 0.3896,
+       "export": 0.3847
+      },
+      "meanChroma": {
+       "source": 0.0331,
+       "export": 0.0318
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 4.79,
+        "exportPct": 4.56
+       },
+       "paleCream": {
+        "sourcePct": 1.71,
+        "exportPct": 1.63
+       },
+       "outlineDark": {
+        "sourcePct": 31.45,
+        "exportPct": 32.22
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0089,
+       "p95": 0.0157
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.12,
+      "flatColourErrorMeanRGBsum": 9.54,
+      "bodyHeightPx": 65,
+      "opaquePx": 1468
+     }
+    },
+    {
+     "frame": 2,
+     "durationMs": 200,
+     "sourceCell": 3,
+     "sourceKey": "walk-3",
+     "sourceCellRect": {
+      "x": 0,
+      "y": 586,
+      "width": 670,
+      "height": 587
+     },
+     "gridPhaseSourcePx": [
+      2.0,
+      3.5
+     ],
+     "translationLogicalPx": [
+      2,
+      15
+     ],
+     "mapping": "canvas_x = (source_x - 2.0) / 7.5 + 2, canvas_y = (source_y - 3.5) / 7.5 + 15 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.58,
+     "bboxCanvas": [
+      17,
+      16,
+      79,
+      82
+     ],
+     "bodyHeightPx": 66,
+     "opaquePx": 1634,
+     "editsInsideAseprite": 2,
+     "stats": {
+      "sourceKey": "walk-3",
+      "meanL": {
+       "source": 0.3877,
+       "export": 0.3856
+      },
+      "meanChroma": {
+       "source": 0.0328,
+       "export": 0.032
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 4.35,
+        "exportPct": 4.16
+       },
+       "paleCream": {
+        "sourcePct": 1.55,
+        "exportPct": 1.47
+       },
+       "outlineDark": {
+        "sourcePct": 30.51,
+        "exportPct": 30.66
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0083,
+       "p95": 0.0155
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.02,
+      "flatColourErrorMeanRGBsum": 8.67,
+      "bodyHeightPx": 66,
+      "opaquePx": 1634
+     }
+    },
+    {
+     "frame": 3,
+     "durationMs": 200,
+     "sourceCell": 4,
+     "sourceKey": "walk-4",
+     "sourceCellRect": {
+      "x": 670,
+      "y": 586,
+      "width": 671,
+      "height": 587
+     },
+     "gridPhaseSourcePx": [
+      3.5,
+      7.0
+     ],
+     "translationLogicalPx": [
+      10,
+      16
+     ],
+     "mapping": "canvas_x = (source_x - 3.5) / 7.5 + 10, canvas_y = (source_y - 7.0) / 7.5 + 16 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.623,
+     "bboxCanvas": [
+      19,
+      16,
+      76,
+      82
+     ],
+     "bodyHeightPx": 66,
+     "opaquePx": 1532,
+     "editsInsideAseprite": 4,
+     "stats": {
+      "sourceKey": "walk-4",
+      "meanL": {
+       "source": 0.3874,
+       "export": 0.3858
+      },
+      "meanChroma": {
+       "source": 0.0325,
+       "export": 0.0318
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 4.36,
+        "exportPct": 4.77
+       },
+       "paleCream": {
+        "sourcePct": 1.86,
+        "exportPct": 1.63
+       },
+       "outlineDark": {
+        "sourcePct": 31.09,
+        "exportPct": 31.27
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0093,
+       "p95": 0.0151
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.04,
+      "flatColourErrorMeanRGBsum": 8.66,
+      "bodyHeightPx": 66,
+      "opaquePx": 1532
+     }
+    }
+   ],
+   "normalizationEdits": [
+    {
+     "frame": 0,
+     "sourceKey": "walk-1",
+     "x": 74,
+     "y": 79,
+     "logical": [
+      72,
+      65
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      40,
+      32,
+      38,
+      255
+     ],
+     "reason": "SLFN light feature 7x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 0,
+     "sourceKey": "walk-1",
+     "x": 72,
+     "y": 79,
+     "logical": [
+      70,
+      65
+     ],
+     "before": [
+      246,
+      242,
+      216,
+      255
+     ],
+     "after": [
+      101,
+      73,
+      65,
+      255
+     ],
+     "reason": "SLFN light feature 8x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 1,
+     "sourceKey": "walk-2",
+     "x": 45,
+     "y": 79,
+     "logical": [
+      35,
+      65
+     ],
+     "before": [
+      85,
+      62,
+      60,
+      255
+     ],
+     "after": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "reason": "SLFN light feature 9x8 src px -> 1x1 px: target cell (row shared with neighbouring claws/teeth)"
+    },
+    {
+     "frame": 1,
+     "sourceKey": "walk-2",
+     "x": 45,
+     "y": 80,
+     "logical": [
+      35,
+      66
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      27,
+      22,
+      27,
+      255
+     ],
+     "reason": "SLFN light feature 9x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 2,
+     "sourceKey": "walk-3",
+     "x": 74,
+     "y": 79,
+     "logical": [
+      72,
+      64
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      134,
+      101,
+      87,
+      255
+     ],
+     "reason": "SLFN light feature 8x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 2,
+     "sourceKey": "walk-3",
+     "x": 77,
+     "y": 79,
+     "logical": [
+      75,
+      64
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      101,
+      73,
+      65,
+      255
+     ],
+     "reason": "SLFN light feature 8x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 3,
+     "sourceKey": "walk-4",
+     "x": 65,
+     "y": 29,
+     "logical": [
+      55,
+      13
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      112,
+      82,
+      73,
+      255
+     ],
+     "reason": "SLFN light feature 10x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 3,
+     "sourceKey": "walk-4",
+     "x": 72,
+     "y": 50,
+     "logical": [
+      62,
+      34
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      33,
+      27,
+      33,
+      255
+     ],
+     "reason": "SLFN light feature 8x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 3,
+     "sourceKey": "walk-4",
+     "x": 64,
+     "y": 71,
+     "logical": [
+      54,
+      55
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      33,
+      27,
+      33,
+      255
+     ],
+     "reason": "SLFN light feature 8x11 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 3,
+     "sourceKey": "walk-4",
+     "x": 62,
+     "y": 72,
+     "logical": [
+      52,
+      56
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      33,
+      27,
+      33,
+      255
+     ],
+     "reason": "SLFN light feature 8x17 src px drawn 1x2 px: extra cell -> colour of the next cell on the side away from the target"
+    }
+   ],
+   "asepriteCommands": {
+    "build": [
+     "/opt/homebrew/bin/aseprite -b --script-param in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/build-job.json --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/scripts/build_sprite.lua"
+    ],
+    "exportSheetJson": [
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/export.json --format json-array --list-tags --list-layers"
+    ],
+    "exportFrames": [
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/frames/{frame00}.png"
+    ],
+    "independentReexport": [
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/verify/walk/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/verify/walk/export.json --format json-array --list-tags --list-layers",
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/verify/walk/frames/{frame00}.png"
+    ]
+   },
+   "checks": {
+    "asepriteHeaderMagicA5E0": true,
+    "asepriteHeaderFrames4": true,
+    "asepriteHeaderCanvas96x84": true,
+    "asepriteHeaderRGBA32bpp": true,
+    "independentReexportSheetEqualsDelivered": true,
+    "independentReexportFramesEqualDelivered": true,
+    "sheetEqualsDeliveredFramesSideBySide": true,
+    "sheetSize384x84": true,
+    "exportJson4Frames96x84": true,
+    "exportJsonDurations200ms": true,
+    "exportJsonTag": true,
+    "exportJsonLayerBodyOnly": true,
+    "reexportJsonSameFrames": true,
+    "framesEqualInputPlusListedEditsOnly": true,
+    "binaryAlpha": true,
+    "allOpaqueColoursInPalette": true
+   },
+   "pixelsChangedInsideAsepritePerFrame": [
+    2,
+    2,
+    2,
+    4
+   ],
+   "honestyNote": "walk-reference = the four generated source poses only, in source order, translated so head/torso overlap (in-place). It is NOT a validated walk cycle: source poses 1 and 3 show the same leg leading, so near/far leg alternation cannot be read from the pictures; nothing was redrawn to fix that."
+  },
+  "attack": {
+   "tag": "attack-reference",
+   "frameCount": 4,
+   "durationsMs": [
+    200,
+    200,
+    200,
+    200
+   ],
+   "canvas": [
+    96,
+    84
+   ],
+   "layers": [
+    "body (one full RGBA cel per frame)"
+   ],
+   "files": {
+    "draft.aseprite": "0b3c213b4696890eec594d7b70d5e6bfdfdbe16202813574826288173cc5819a",
+    "sheet.png": "151be26be290033658e725771575c771372e04258fb5ec2217cdbced4b9d5c5d",
+    "export.json": "f8af163965c68b252df0b04851dc9f1b7f1c29f9406bc664594af5372bfe7732",
+    "frames/00.png": "ebbd60f2aa5f5fc1abd1c2708522d54f151bc8c93d56fd9e5e3c78627a3f2c52",
+    "frames/01.png": "746c4f8ad7a97d400fc06e1be0c309a2b506276586369e437595d741c33e944c",
+    "frames/02.png": "4849e7d73944dee95d31b739cdc0fba96f067cd57d505acdddd0c1f6eb4f8df0",
+    "frames/03.png": "e81b63566f608dfa60cf8ae03d16a953fd400c438fbc21284c553a0453e0eb7c"
+   },
+   "opaqueColoursUsed": 44,
+   "frames": [
+    {
+     "frame": 0,
+     "durationMs": 200,
+     "sourceCell": 1,
+     "sourceKey": "attack-1",
+     "sourceCellRect": {
+      "x": 0,
+      "y": 0,
+      "width": 670,
+      "height": 586
+     },
+     "gridPhaseSourcePx": [
+      2.5,
+      0.95
+     ],
+     "translationLogicalPx": [
+      -4,
+      14
+     ],
+     "mapping": "canvas_x = (source_x - 2.5) / 7.5 + -4, canvas_y = (source_y - 0.95) / 7.5 + 14 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.625,
+     "bboxCanvas": [
+      10,
+      22,
+      71,
+      82
+     ],
+     "bodyHeightPx": 60,
+     "opaquePx": 1684,
+     "editsInsideAseprite": 1,
+     "stats": {
+      "sourceKey": "attack-1",
+      "meanL": {
+       "source": 0.3824,
+       "export": 0.3812
+      },
+      "meanChroma": {
+       "source": 0.0323,
+       "export": 0.0315
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 3.75,
+        "exportPct": 3.74
+       },
+       "paleCream": {
+        "sourcePct": 1.59,
+        "exportPct": 1.48
+       },
+       "outlineDark": {
+        "sourcePct": 31.58,
+        "exportPct": 31.41
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0079,
+       "p95": 0.0141
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.32,
+      "flatColourErrorMeanRGBsum": 8.39,
+      "bodyHeightPx": 60,
+      "opaquePx": 1684
+     }
+    },
+    {
+     "frame": 1,
+     "durationMs": 200,
+     "sourceCell": 2,
+     "sourceKey": "attack-2",
+     "sourceCellRect": {
+      "x": 670,
+      "y": 0,
+      "width": 671,
+      "height": 586
+     },
+     "gridPhaseSourcePx": [
+      1.5,
+      4.0
+     ],
+     "translationLogicalPx": [
+      6,
+      15
+     ],
+     "mapping": "canvas_x = (source_x - 1.5) / 7.5 + 6, canvas_y = (source_y - 4.0) / 7.5 + 15 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.611,
+     "bboxCanvas": [
+      11,
+      21,
+      85,
+      82
+     ],
+     "bodyHeightPx": 61,
+     "opaquePx": 1660,
+     "editsInsideAseprite": 4,
+     "stats": {
+      "sourceKey": "attack-2",
+      "meanL": {
+       "source": 0.384,
+       "export": 0.3827
+      },
+      "meanChroma": {
+       "source": 0.0324,
+       "export": 0.0314
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 3.94,
+        "exportPct": 4.1
+       },
+       "paleCream": {
+        "sourcePct": 1.72,
+        "exportPct": 1.81
+       },
+       "outlineDark": {
+        "sourcePct": 32.17,
+        "exportPct": 32.29
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.009,
+       "p95": 0.0142
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.56,
+      "flatColourErrorMeanRGBsum": 8.43,
+      "bodyHeightPx": 61,
+      "opaquePx": 1660
+     }
+    },
+    {
+     "frame": 2,
+     "durationMs": 200,
+     "sourceCell": 3,
+     "sourceKey": "attack-3",
+     "sourceCellRect": {
+      "x": 0,
+      "y": 586,
+      "width": 670,
+      "height": 587
+     },
+     "gridPhaseSourcePx": [
+      0.95,
+      1.05
+     ],
+     "translationLogicalPx": [
+      -2,
+      13
+     ],
+     "mapping": "canvas_x = (source_x - 0.95) / 7.5 + -2, canvas_y = (source_y - 1.05) / 7.5 + 13 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.662,
+     "bboxCanvas": [
+      11,
+      22,
+      79,
+      82
+     ],
+     "bodyHeightPx": 60,
+     "opaquePx": 1737,
+     "editsInsideAseprite": 0,
+     "stats": {
+      "sourceKey": "attack-3",
+      "meanL": {
+       "source": 0.3801,
+       "export": 0.38
+      },
+      "meanChroma": {
+       "source": 0.0321,
+       "export": 0.0313
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 3.72,
+        "exportPct": 4.09
+       },
+       "paleCream": {
+        "sourcePct": 1.46,
+        "exportPct": 1.73
+       },
+       "outlineDark": {
+        "sourcePct": 32.12,
+        "exportPct": 32.99
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0073,
+       "p95": 0.0142
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.37,
+      "flatColourErrorMeanRGBsum": 7.69,
+      "bodyHeightPx": 60,
+      "opaquePx": 1737
+     }
+    },
+    {
+     "frame": 3,
+     "durationMs": 200,
+     "sourceCell": 4,
+     "sourceKey": "attack-4",
+     "sourceCellRect": {
+      "x": 670,
+      "y": 586,
+      "width": 671,
+      "height": 587
+     },
+     "gridPhaseSourcePx": [
+      1.5,
+      4.5
+     ],
+     "translationLogicalPx": [
+      1,
+      14
+     ],
+     "mapping": "canvas_x = (source_x - 1.5) / 7.5 + 1, canvas_y = (source_y - 4.5) / 7.5 + 14 (lines locally snapped <= 3 source px to the source's own block edges)",
+     "meanAbsLineSnapSourcePx": 0.671,
+     "bboxCanvas": [
+      10,
+      21,
+      72,
+      82
+     ],
+     "bodyHeightPx": 61,
+     "opaquePx": 1630,
+     "editsInsideAseprite": 4,
+     "stats": {
+      "sourceKey": "attack-4",
+      "meanL": {
+       "source": 0.3779,
+       "export": 0.378
+      },
+      "meanChroma": {
+       "source": 0.0319,
+       "export": 0.0309
+      },
+      "families": {
+       "pinkViolet": {
+        "sourcePct": 3.93,
+        "exportPct": 4.29
+       },
+       "paleCream": {
+        "sourcePct": 1.68,
+        "exportPct": 1.78
+       },
+       "outlineDark": {
+        "sourcePct": 32.37,
+        "exportPct": 33.13
+       }
+      },
+      "paletteQuantizationOklab": {
+       "mean": 0.0092,
+       "p95": 0.0141
+      },
+      "silhouetteMismatchPctOfSourceOpaque": 1.29,
+      "flatColourErrorMeanRGBsum": 8.58,
+      "bodyHeightPx": 61,
+      "opaquePx": 1630
+     }
+    }
+   ],
+   "normalizationEdits": [
+    {
+     "frame": 0,
+     "sourceKey": "attack-1",
+     "x": 67,
+     "y": 57,
+     "logical": [
+      71,
+      43
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      33,
+      27,
+      33,
+      255
+     ],
+     "reason": "SLFN light feature 10x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 1,
+     "sourceKey": "attack-2",
+     "x": 60,
+     "y": 80,
+     "logical": [
+      54,
+      65
+     ],
+     "before": [
+      246,
+      242,
+      216,
+      255
+     ],
+     "after": [
+      40,
+      32,
+      38,
+      255
+     ],
+     "reason": "SLFN light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 1,
+     "sourceKey": "attack-2",
+     "x": 36,
+     "y": 79,
+     "logical": [
+      30,
+      64
+     ],
+     "before": [
+      33,
+      27,
+      33,
+      255
+     ],
+     "after": [
+      246,
+      242,
+      216,
+      255
+     ],
+     "reason": "SLFN light feature 8x7 src px -> 1x1 px: target cell (row shared with neighbouring claws/teeth)"
+    },
+    {
+     "frame": 1,
+     "sourceKey": "attack-2",
+     "x": 36,
+     "y": 80,
+     "logical": [
+      30,
+      65
+     ],
+     "before": [
+      246,
+      242,
+      216,
+      255
+     ],
+     "after": [
+      33,
+      27,
+      33,
+      255
+     ],
+     "reason": "SLFN light feature 8x7 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 3,
+     "sourceKey": "attack-4",
+     "x": 61,
+     "y": 33,
+     "logical": [
+      60,
+      19
+     ],
+     "before": [
+      246,
+      242,
+      216,
+      255
+     ],
+     "after": [
+      82,
+      59,
+      71,
+      255
+     ],
+     "reason": "SLFN light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 3,
+     "sourceKey": "attack-4",
+     "x": 36,
+     "y": 51,
+     "logical": [
+      35,
+      37
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      33,
+      27,
+      33,
+      255
+     ],
+     "reason": "SLFN light feature 8x7 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 3,
+     "sourceKey": "attack-4",
+     "x": 70,
+     "y": 52,
+     "logical": [
+      69,
+      38
+     ],
+     "before": [
+      239,
+      228,
+      197,
+      255
+     ],
+     "after": [
+      33,
+      27,
+      33,
+      255
+     ],
+     "reason": "SLFN light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    },
+    {
+     "frame": 3,
+     "sourceKey": "attack-4",
+     "x": 68,
+     "y": 55,
+     "logical": [
+      67,
+      41
+     ],
+     "before": [
+      246,
+      242,
+      216,
+      255
+     ],
+     "after": [
+      33,
+      27,
+      33,
+      255
+     ],
+     "reason": "SLFN light feature 10x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+    }
+   ],
+   "asepriteCommands": {
+    "build": [
+     "/opt/homebrew/bin/aseprite -b --script-param in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/build-job.json --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/scripts/build_sprite.lua"
+    ],
+    "exportSheetJson": [
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/export.json --format json-array --list-tags --list-layers"
+    ],
+    "exportFrames": [
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/frames/{frame00}.png"
+    ],
+    "independentReexport": [
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/verify/attack/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/verify/attack/export.json --format json-array --list-tags --list-layers",
+     "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/verify/attack/frames/{frame00}.png"
+    ]
+   },
+   "checks": {
+    "asepriteHeaderMagicA5E0": true,
+    "asepriteHeaderFrames4": true,
+    "asepriteHeaderCanvas96x84": true,
+    "asepriteHeaderRGBA32bpp": true,
+    "independentReexportSheetEqualsDelivered": true,
+    "independentReexportFramesEqualDelivered": true,
+    "sheetEqualsDeliveredFramesSideBySide": true,
+    "sheetSize384x84": true,
+    "exportJson4Frames96x84": true,
+    "exportJsonDurations200ms": true,
+    "exportJsonTag": true,
+    "exportJsonLayerBodyOnly": true,
+    "reexportJsonSameFrames": true,
+    "framesEqualInputPlusListedEditsOnly": true,
+    "binaryAlpha": true,
+    "allOpaqueColoursInPalette": true
+   },
+   "pixelsChangedInsideAsepritePerFrame": [
+    1,
+    4,
+    0,
+    4
+   ],
+   "honestyNote": "attack-reference = the four source poses only. The source stance width differs per pose (front-to-rear foot start 25/25/29/23 logical px); frames are aligned by best foot overlap, so the rear foot stays within +-1 px and the front foot moves up to 3-4 px. No stretching or redrawing."
+  }
+ },
+ "checks": {
+  "allOk": true,
+  "checkedAt": "2026-11-08T06:42:36+00:00",
+  "meaning": "file integrity only: independent re-export from the saved .aseprite equals the delivered sheet and frames, Aseprite changed exactly the listed pixels, binary alpha, colours in palette, real Aseprite header. These checks do NOT judge appearance; see visual-review.md."
+ },
+ "representative": {
+  "sourceKey": "attack-2",
+  "frame": "attack frame 01 (0-based) = source cell 2",
+  "files": {
+   "representative-source.png": "d7db9506224114077e3d0ee6d422152f0630bb5a1a9c327f646c6439fa336e3f",
+   "representative-result.png": "746c4f8ad7a97d400fc06e1be0c309a2b506276586369e437595d741c33e944c",
+   "representative-result-8x.png": "58906b8578ae09fce7f4ca4bf0f9ee5302702d3d7250c391c8f91256fe383efe",
+   "representative-comparison.png": "85710266ba51636ba7d4f9835a990af6f5fd83950cb872e4e76003d622ab0c10"
+  },
+  "resultIsByteIdenticalTo": "attack/frames/01.png",
+  "sourceIsByteIdenticalTo": "sources/attack/cell-2.png"
+ },
+ "savedFileInspection": {
+  "file": "work/inspect-sprites.txt",
+  "how": "aseprite -b <motion>/draft.aseprite --script scripts/inspect_sprite.lua (read-only)",
+  "output": [
+   "file=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/idle/draft.aseprite size=96x84 mode=RGB frames=4 layers=1 tags=1 palette=49",
+   "  frame 0 duration=0.200s cel=96x84@(0,0)",
+   "  frame 1 duration=0.200s cel=96x84@(0,0)",
+   "  frame 2 duration=0.200s cel=96x84@(0,0)",
+   "  frame 3 duration=0.200s cel=96x84@(0,0)",
+   "  layer body visible=true",
+   "  tag idle frames 0-3",
+   "file=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/draft.aseprite size=96x84 mode=RGB frames=4 layers=1 tags=1 palette=49",
+   "  frame 0 duration=0.200s cel=96x84@(0,0)",
+   "  frame 1 duration=0.200s cel=96x84@(0,0)",
+   "  frame 2 duration=0.200s cel=96x84@(0,0)",
+   "  frame 3 duration=0.200s cel=96x84@(0,0)",
+   "  layer body visible=true",
+   "  tag walk-reference frames 0-3",
+   "file=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/draft.aseprite size=96x84 mode=RGB frames=4 layers=1 tags=1 palette=49",
+   "  frame 0 duration=0.200s cel=96x84@(0,0)",
+   "  frame 1 duration=0.200s cel=96x84@(0,0)",
+   "  frame 2 duration=0.200s cel=96x84@(0,0)",
+   "  frame 3 duration=0.200s cel=96x84@(0,0)",
+   "  layer body visible=true",
+   "  tag attack-reference frames 0-3"
+  ]
+ },
+ "scripts": [
+  "align.py",
+  "before_after.py",
+  "block_size.py",
+  "build_sprite.lua",
+  "compare.py",
+  "crop.py",
+  "drift.py",
+  "edge_lines.py",
+  "edit_sheet.py",
+  "faces.py",
+  "feature_eval.py",
+  "feature_sheet.py",
+  "features.py",
+  "feet.py",
+  "fidelity.py",
+  "frames.py",
+  "grid_probe.py",
+  "inspect_sprite.lua",
+  "limb_sheet.py",
+  "local_lattice.py",
+  "loss_check.py",
+  "make_sprite.py",
+  "motion_sheets.py",
+  "palette.py",
+  "param_sweep.py",
+  "pooled_scale.py",
+  "recover.py",
+  "small_features.py",
+  "stats.py",
+  "verify.py",
+  "whole_lattice.py",
+  "write_process.py"
+ ],
+ "commandLog": "command-log.txt (every command of this run in order, including exploratory analysis)"
+}

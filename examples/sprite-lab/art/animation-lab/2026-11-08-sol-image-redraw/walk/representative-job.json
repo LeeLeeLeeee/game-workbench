@@ -1,0 +1,22 @@
+{
+  "palette": [
+    "#1e171e",
+    "#61453b",
+    "#3e2c29",
+    "#876552",
+    "#4e3545",
+    "#81515d",
+    "#b39778",
+    "#b07e83",
+    "#f0e3bd",
+    "#6a372c",
+    "#d8b554"
+  ],
+  "frames": [
+    {
+      "underlay": "underlays/cut-2-reduced.png",
+      "cleanup": "representative-cleanup.json"
+    }
+  ],
+  "output": "representative.aseprite"
+}

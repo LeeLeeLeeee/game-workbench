@@ -1,0 +1,72 @@
+{
+  "source": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/references/idle-v1.png",
+  "sha256": "5302414aece4b1765cf8f04ffb3d1c533588d49443c585b8befb7840ed848098",
+  "size": [
+    1341,
+    1173
+  ],
+  "cuts": [
+    {
+      "cut": 1,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 670,
+        "height": 586
+      },
+      "sha256": "71790c8f45b1fed7da358038d373329aba5a9d6ac86b50921800ea96cfaeaebb",
+      "sourcePixelTranslation": [
+        0,
+        0
+      ]
+    },
+    {
+      "cut": 2,
+      "rectangle": {
+        "x": 670,
+        "y": 0,
+        "width": 671,
+        "height": 586
+      },
+      "sha256": "5aa61f33ac44dc60de171ccc761f9b6d36b8abfaa597143fbf2f658b0c5e53f7",
+      "sourcePixelTranslation": [
+        30,
+        0
+      ]
+    },
+    {
+      "cut": 3,
+      "rectangle": {
+        "x": 0,
+        "y": 586,
+        "width": 670,
+        "height": 587
+      },
+      "sha256": "68777956577488bfa0019afdb1cca6e0655feebd7ef2afb2dfe9167143a72a34",
+      "sourcePixelTranslation": [
+        -1,
+        -1
+      ]
+    },
+    {
+      "cut": 4,
+      "rectangle": {
+        "x": 670,
+        "y": 586,
+        "width": 671,
+        "height": 587
+      },
+      "sha256": "b49f492ec94830aeaf8f1a5cb338d065eff14abeeeec6d601ba6e41542572bb1",
+      "sourcePixelTranslation": [
+        30,
+        -1
+      ]
+    }
+  ],
+  "commonReductionFactor": 7.75,
+  "targetOffset": [
+    6.4,
+    14.2
+  ],
+  "method": "central-window median over opaque source pixels; binary coverage; nearest request palette; Aseprite pixel cleanup follows"
+}

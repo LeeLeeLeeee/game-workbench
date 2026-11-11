@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "char": "werewolf_sheet",
+  "createdAt": "2026-11-06T14:45:05.461Z",
+  "specSha256": "be3b713d1865311d217cd65ee1bdcf8f047410e7e21c93970fa09403001e1e92",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-joints",
+      "file": "requests/05-joints.md",
+      "gate": true,
+      "outDir": "05-joints"
+    },
+    {
+      "id": "06-parts",
+      "file": "requests/06-parts.md",
+      "gate": true,
+      "outDir": "06-parts"
+    }
+  ]
+}

@@ -1,0 +1,592 @@
+"""Mask lookup, synthetic atlas assembly and exhaustive neighbour checks, without image generation."""
+import shutil
+import subprocess
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import clean
+import material_tile
+import pixel
+import status
+import tileset
+import touch
+from conftest import MAKE, PROP_FIXTURE, read
+from tileset_samples import paint, reference_harmonize
+from tileset_geometry import ISLAND, RULES, alpha_check, canvas, entries, island_size, mask_at, neighbour_pairs, normalize_blob, position, sample_mask, tile_mask, tile_size, valid_fix, valid_settings
+
+NOW = "2026-11-05T12:00:00.000Z"
+SETTINGS = {"tileSize": 16, "layout": 16, "view": "side", "upper": {"source": "words", "description": "grass"}, "lower": {"source": "words", "description": "dirt"}}
+COLORS = ["#101010", "#a03030"]
+STEPS = status.KIND_STEPS["tileset"][0]
+
+
+def save_spec(d, settings):
+    spec = read(d / "spec.json")
+    spec["tileset"] = settings
+    w, h = canvas(settings)
+    spec["criteria"].update(grid={"cols": w, "rows": h}, outline="none", palette={"file": None, "colors": COLORS})
+    status.write_json_atomic(d / "spec.json", spec)
+    manifest = read(d / "requests/manifest.json")
+    manifest["specSha256"] = status.sha256(d / "spec.json")
+    manifest["view"] = settings["view"]
+    status.write_json_atomic(d / "requests/manifest.json", manifest)
+
+
+@pytest.fixture
+def tileset_dir(tmp_path, monkeypatch):
+    d = tmp_path / "art/make/grass_dirt"
+    shutil.copytree(PROP_FIXTURE, d)
+    (d / "prop-ref.png").unlink()
+    spec = read(d / "spec.json")
+    del spec["prop"]
+    spec.update(kind="tileset", char="grass_dirt")
+    status.write_json_atomic(d / "spec.json", spec)
+    manifest = read(d / "requests/manifest.json")
+    manifest["char"] = "grass_dirt"
+    manifest["steps"][-1] = {"id": "05-tileset", "file": "requests/05-tileset.md", "gate": True, "outDir": "05-tileset"}
+    (d / "requests/05-prop.md").rename(d / "requests/05-tileset.md")
+    status.write_json_atomic(d / "requests/manifest.json", manifest)
+    save_spec(d, SETTINGS.copy())
+    status.write_json_atomic(d / "decisions.json", {"version": 1, "char": "grass_dirt", "decisions": []})
+    # The real Aseprite command is covered by touch tests. Keep these geometry tests independent of the app runtime.
+    monkeypatch.setattr(touch, "build", lambda path, img, colors: Image.fromarray(img).save(path, format="PNG"))
+    monkeypatch.setattr(touch, "export", pixel.load_rgba)
+    return d
+
+
+def sample(settings):
+    return paint(settings, (16, 16, 16, 255), (160, 48, 48, 255))
+
+
+def flat_sample(settings):
+    mask = sample_mask(settings)
+    img = np.zeros((*mask.shape, 4), np.uint8)
+    img[mask] = (16, 16, 16, 255)
+    return img
+
+
+def base(d, settings=SETTINGS):
+    save_spec(d, settings)
+    status.prepare(d, now=NOW)
+    (d / "04-touch").mkdir(exist_ok=True)
+    Image.fromarray(sample(settings)).save(d / "04-touch/base.png")
+    for step in STEPS[:-1]:
+        status.finish(d, step, "done", now=NOW)
+
+
+def decide(d, kind, edits=None, step="05-tileset", reason="경계를 확인했습니다"):
+    data = read(d / "decisions.json")
+    dec = {"id": f"d{len(data['decisions']) + 1}", "step": step, "kind": kind, "reason": reason, "choice": None, "at": NOW}
+    if edits is not None:
+        dec["edits"] = edits
+    data["decisions"].append(dec)
+    status.write_json_atomic(d / "decisions.json", data)
+
+
+def checks(d):
+    return {c["id"]: c for c in status.read_status(d)["steps"]["05-tileset"]["checks"]}
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+def test_order_is_ascending_and_island_has_every_required_mask(layout):
+    s = {**SETTINGS, "layout": layout}
+    masks = RULES["layouts"][str(layout)]
+    assert masks == sorted(set(masks)) and len(masks) == layout
+    if layout == 47:
+        assert masks == sorted({normalize_blob(i) for i in range(256)})
+        assert normalize_blob(170) == 0 and normalize_blob(7) == 7
+    else:
+        assert masks == list(range(16))
+    assert [e["bitmask"] for e in entries(s)] == masks
+    for i, entry in enumerate(entries(s)):
+        assert entry["index"] == i and entry["atlas"] == [i % 8, i // 8]
+        assert mask_at(layout, *entry["source"]) == entry["bitmask"]
+    assert all(len(row) == len(ISLAND[0]) for row in ISLAND)
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+@pytest.mark.parametrize("view", ["side", "top-down", "quarter"])
+def test_extraction_uses_first_mask_occurrence_and_assembly_uses_the_lookup(layout, view):
+    s = {**SETTINGS, "layout": layout, "view": view}
+    img = sample(s)
+    tw, th = tile_size(s)
+    # Different interiors make an incorrect index/source lookup observable.
+    for entry in entries(s):
+        x, y = position(s, *entry["source"])
+        img[y + th // 2, x + tw // 2] = (entry["index"] + 1, 40, 70, 255)
+    tiles, lower = tileset.extract(img, s)
+    assert len(tiles) == layout
+    for entry, tile in zip(entries(s), tiles):
+        x, y = position(s, *entry["source"])
+        expected = img[y:y + th, x:x + tw].copy()
+        expected[~tile_mask(s)] = 0
+        assert np.array_equal(tile, expected)
+    atlas = tileset.sheet(tiles)
+    assert atlas.shape == ((layout + 7) // 8 * th, tw * 8, 4)
+    assert all(np.array_equal(a, b) for a, b in zip(tiles, tileset.split(atlas, s)))
+    review = tileset.assemble(tiles, lower, s)
+    assert alpha_check(review, s)["ok"]
+    for entry in entries(s):
+        # Same mask at a second location must reuse the extracted tile, not recrop the sample.
+        for y in range(island_size(s)[1]):
+            for x in range(island_size(s)[0]):
+                if mask_at(layout, x, y) != entry["bitmask"]:
+                    continue
+                px, py = position(s, x, y)
+                assert np.array_equal(review[py + th // 2, px + tw // 2], tiles[entry["index"]][th // 2, tw // 2])
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+@pytest.mark.parametrize("direction", ["right", "bottom"])
+def test_neighbour_pairs_cover_real_maps_and_exclude_impossible_contacts(layout, direction):
+    pairs = set(neighbour_pairs(layout, direction))
+    assert len(pairs) > layout and pairs == set(neighbour_pairs(layout, direction))
+    masks = RULES["layouts"][str(layout)]
+    if layout == 16:
+        for a, b in pairs:
+            if direction == "right":
+                assert bool(masks[a] & 2) == bool(masks[b] & 1)
+                assert bool(masks[a] & 4) == bool(masks[b] & 8)
+            else:
+                assert bool(masks[a] & 8) == bool(masks[b] & 1)
+                assert bool(masks[a] & 4) == bool(masks[b] & 2)
+        assert len(pairs) == 64
+        return
+    side, opposite = (4, 64) if direction == "right" else (16, 1)
+    for a, b in pairs:
+        if a >= 0:
+            assert bool(masks[a] & side) == (b >= 0)
+        if b >= 0:
+            assert bool(masks[b] & opposite) == (a >= 0)
+    assert (-1, -1) in pairs and (0, 0) not in pairs
+    # Independently sample maps, including raw diagonals suppressed in the blob mask.
+    rng = np.random.default_rng(4)
+    for _ in range(100):
+        rows = [''.join(str(n) for n in row) for row in rng.integers(0, 2, (5, 5))]
+        dx, dy = (1, 0) if direction == "right" else (0, 1)
+        at = lambda x, y: -1 if mask_at(47, x, y, rows) is None else masks.index(mask_at(47, x, y, rows))
+        assert (at(2, 2), at(2 + dx, 2 + dy)) in pairs
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+def test_semantic_borders_match_all_compatible_neighbours(layout):
+    s = {**SETTINGS, "layout": layout}
+    tiles, lower = tileset.extract(flat_sample(s), s)
+    for entry, tile in zip(entries(s), tiles):
+        mask = entry["bitmask"]
+        if layout == 16:
+            corners = [bool(mask & bit) for bit in (1, 2, 4, 8)]
+            def border(a, b):
+                return np.array([(160, 48, 48, 255) if (a if i < 8 else b) else (16, 16, 16, 255) for i in range(16)], np.uint8)
+            tile[0], tile[:, -1], tile[-1], tile[:, 0] = border(corners[0], corners[1]), border(corners[1], corners[2]), border(corners[3], corners[2]), border(corners[0], corners[3])
+        else:
+            for bit, ys, xs in [(1, 0, slice(1, -1)), (4, slice(1, -1), -1), (16, -1, slice(1, -1)), (64, slice(1, -1), 0)]:
+                if mask & bit:
+                    tile[ys, xs] = (160, 48, 48, 255)
+    if layout == 16:
+        lower = tiles[0]
+    mismatches, count = tileset.check_neighbours(tiles, lower, s)
+    assert count == len(neighbour_pairs(layout, "right")) + len(neighbour_pairs(layout, "bottom"))
+    assert mismatches == []
+    tiles[0][7, -1] = (255, 255, 255, 255)
+    mismatches, _ = tileset.check_neighbours(tiles, lower, s)
+    assert any(m["a"] == 0 and m["direction"] == "right" and m["pixels"] == 1 for m in mismatches)
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+@pytest.mark.parametrize("size", [8, 16, 32])
+def test_quarter_neighbours_check_diamond_edges_not_transparent_rectangle_edges(layout, size):
+    s = {**SETTINGS, "layout": layout, "view": "quarter", "tileSize": size}
+    tiles, lower = tileset.extract(flat_sample(s), s)
+    assert tileset.check_neighbours(tiles, lower, s)[0] == []
+    h = tile_size(s)[1]
+    y = int((.5 + .5 / (int(np.ceil(h / 2))) / 2) * h)
+    x = np.flatnonzero(tile_mask(s)[y])[-1]
+    tiles[0][y, x] = (160, 48, 48, 255)
+    mismatch = tileset.check_neighbours(tiles, lower, s)[0]
+    assert any(m["a"] == 0 and m["direction"] == "right" for m in mismatch)
+
+
+def test_quarter_neighbours_check_every_pixel_of_the_stair_step():
+    s = {**SETTINGS, "layout": 47, "view": "quarter"}
+    tiles, lower = tileset.extract(flat_sample(s), s)
+    mask = tile_mask(s)
+    bx, by = position(s, 1, 0)
+    ax, ay = position(s, 0, 0)
+    checked = 0
+    for y, x in np.argwhere(mask):
+        # Independently find opaque pixels touching the next tile by a horizontal or vertical step.
+        touches = any(0 <= y + ay - by + dy < mask.shape[0] and 0 <= x + ax - bx + dx < mask.shape[1] and mask[y + ay - by + dy, x + ax - bx + dx]
+                      for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)))
+        if not touches:
+            continue
+        tiles[0][y, x] = (160, 48, 48, 255)
+        assert any(m["a"] == 0 and m["direction"] == "right" for m in tileset.check_neighbours(tiles, lower, s)[0])
+        tiles[0][y, x] = (16, 16, 16, 255)
+        checked += 1
+    assert checked > tile_size(s)[1] // 2
+
+
+@pytest.mark.parametrize("layout,view", [(16, "side"), (47, "top-down"), (47, "quarter")])
+def test_finish_exports_lookup_review_and_editable_file_then_waits_for_confirmation(tileset_dir, layout, view):
+    s = {**SETTINGS, "layout": layout, "view": view}
+    base(tileset_dir, s)
+    before = (tileset_dir / "04-touch/base.png").read_bytes()
+    assert tileset.run(tileset_dir) == 0
+    assert all(c["ok"] for c in checks(tileset_dir).values())
+    meta = read(tileset_dir / "tileset.json")
+    assert meta["tiles"] == entries(s) and meta["mismatches"] == []
+    assert meta["godot"]["mode"] == ("MATCH_CORNERS" if layout == 16 else "MATCH_CORNERS_AND_SIDES")
+    assert meta["godot"]["shape"] == ("ISOMETRIC" if view == "quarter" else "SQUARE")
+    assert meta["godot"]["usage"] == ("dual-grid" if layout == 16 else "per-cell-terrain")
+    assert meta["godot"]["layerOffset"] == ([-tile_size(s)[0] / 2, -tile_size(s)[1] / 2] if layout == 16 else [0, 0])
+    expected_bits = (["TOP_CORNER", "RIGHT_CORNER", "BOTTOM_CORNER", "LEFT_CORNER"] if layout == 16 else
+                     ["TOP_RIGHT_SIDE", "RIGHT_CORNER", "BOTTOM_RIGHT_SIDE", "BOTTOM_CORNER", "BOTTOM_LEFT_SIDE", "LEFT_CORNER", "TOP_LEFT_SIDE", "TOP_CORNER"])
+    if view == "quarter":
+        assert meta["godot"]["layout"] == "DIAMOND_DOWN"
+        assert [b["name"] for b in meta["godot"]["peeringBits"]] == expected_bits
+    assert meta["lower"] == ("lower.png" if layout == 47 else None)
+    assert (tileset_dir / "tiles.aseprite").exists()
+    assert alpha_check(pixel.load_rgba(tileset_dir / "05-tileset/review/island.png"), s)["ok"]
+    waiting = status.prepare(tileset_dir)
+    assert waiting["next"] is None and "확인" in waiting["stop"]
+    decide(tileset_dir, "confirm")
+    assert status.prepare(tileset_dir)["handled"] == ["d1"]
+    assert status.read_status(tileset_dir)["steps"]["05-tileset"]["state"] == "done"
+    assert (tileset_dir / "04-touch/base.png").read_bytes() == before
+
+
+def test_local_tile_fix_keeps_both_working_images_and_does_not_touch_the_confirmed_sample(tileset_dir):
+    base(tileset_dir, {**SETTINGS, "layout": 47})
+    assert tileset.run(tileset_dir) == 0
+    before = (tileset_dir / "04-touch/base.png").read_bytes()
+    working, lower = tileset_dir / "05-tileset/tiles.png", tileset_dir / "05-tileset/lower.png"
+    img = pixel.load_rgba(working)
+    img[7, 7] = (160, 48, 48, 255)
+    Image.fromarray(img).save(working)
+    painted, lower_bytes = working.read_bytes(), lower.read_bytes()
+    decide(tileset_dir, "fix", {"tiles": [0, 46]})
+    assert status.prepare(tileset_dir)["handled"] == ["d1"]
+    assert read(tileset_dir / "05-tileset/edits.json") == {"tiles": [0, 46], "source": "app"}
+    assert working.read_bytes() == painted and lower.read_bytes() == lower_bytes
+    assert (tileset_dir / "05-tileset/_attempt-1/tileset.json").exists()
+    assert tileset.run(tileset_dir) == 0
+    assert (tileset_dir / "tiles.png").read_bytes() == painted
+    decide(tileset_dir, "redo")
+    assert status.prepare(tileset_dir)["next"] == "05-tileset"
+    assert working.read_bytes() == painted and lower.read_bytes() == lower_bytes
+    assert (tileset_dir / "04-touch/base.png").read_bytes() == before
+    assert not (tileset_dir / "05-tileset/edits.json").exists()
+
+
+@pytest.mark.parametrize("check", ["fits", "palette", "alpha", "masks", "aseprite"])
+def test_no_failed_final_check_can_be_overridden_by_a_reason(tileset_dir, check):
+    base(tileset_dir)
+    tileset.run(tileset_dir)
+    st = status.read_status(tileset_dir)
+    st["steps"]["05-tileset"]["checks"] = [{"id": check, "ok": False, "detail": "실패"}]
+    status.write_json_atomic(tileset_dir / "status.json", st)
+    decide(tileset_dir, "confirm")
+    assert status.prepare(tileset_dir)["handled"] == []
+
+
+@pytest.mark.parametrize("edits", [{}, {"tiles": []}, {"tiles": [0, 0]}, {"tiles": [16]}, {"tiles": [True]}, {"tiles": [0], "extra": 1}])
+def test_invalid_fixes_do_not_archive_work(tileset_dir, edits):
+    base(tileset_dir)
+    tileset.run(tileset_dir)
+    assert not valid_fix(SETTINGS, edits)
+    decide(tileset_dir, "fix", edits)
+    assert status.prepare(tileset_dir)["next"] is None
+    assert not (tileset_dir / "05-tileset/_attempt-1").exists()
+
+
+def test_invalid_sample_and_working_tiles_offer_the_correct_retry(tileset_dir):
+    base(tileset_dir)
+    tileset.run(tileset_dir)
+    working = tileset_dir / "05-tileset/tiles.png"
+    img = pixel.load_rgba(working)
+    img[4, 4, 3] = 0
+    Image.fromarray(img).save(working)
+    assert tileset.run(tileset_dir) == 1
+    assert checks(tileset_dir)["confirmedPicture"]["ok"] and not checks(tileset_dir)["alpha"]["ok"]
+    assert "마무리의 '다시 요청'" in status.prepare(tileset_dir)["stop"]
+    Image.fromarray(sample(SETTINGS)[:-1]).save(tileset_dir / "04-touch/base.png")
+    assert tileset.run(tileset_dir) == 1
+    assert not checks(tileset_dir)["confirmedPicture"]["ok"]
+    assert "픽셀 그림의 '다시 요청'" in status.prepare(tileset_dir)["stop"]
+
+
+def test_pixel_recovers_full_grid_and_clean_keeps_grain_without_figure_detection(tileset_dir, monkeypatch):
+    s = {**SETTINGS, "layout": 47, "view": "quarter"}
+    save_spec(tileset_dir, s)
+    status.prepare(tileset_dir)
+    (tileset_dir / "01-design").mkdir()
+    img = sample(s)
+    img[100, 100] = (160, 48, 48, 255)
+    source = np.repeat(np.repeat(img, 3, axis=0), 3, axis=1)
+    Image.fromarray(source).save(tileset_dir / "01-design/picked.png")
+    status.finish(tileset_dir, "01-design", "done", [{"file": "01-design/picked.png", "label": "디자인"}])
+    monkeypatch.setattr(pixel, "detect_grid", lambda _: pytest.fail("tileset grid is fixed"))
+    assert pixel.run(tileset_dir) == 0
+    saved = pixel.load_rgba(tileset_dir / "02-pixel/pixel.png")
+    assert np.array_equal(saved, img)
+    assert all(c["ok"] for c in status.read_status(tileset_dir)["steps"]["02-pixel"]["checks"])
+    assert clean.run(tileset_dir) == 0
+    assert np.array_equal(pixel.load_rgba(tileset_dir / "03-clean/clean.png"), img)
+
+
+def test_saved_view_is_stable_and_material_sources_are_validated(tileset_dir):
+    assert valid_settings(SETTINGS)
+    assert valid_settings({**SETTINGS, "upper": {"source": "asset", "name": "grass"}})
+    for change in [{"tileSize": True}, {"layout": 17}, {"view": None}, {"lower": {"source": "asset", "name": "../bad"}}]:
+        assert not valid_settings({**SETTINGS, **change})
+    status.write_json_atomic(tileset_dir.parent / "_game.json", {"version": 1, "view": "quarter", "tileSize": 32})
+    assert status.load(tileset_dir)[0]["view"] == "side"
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+@pytest.mark.parametrize("view", ["side", "quarter"])
+@pytest.mark.parametrize("grain", [.05, .25])
+def test_harmonize_matches_review_probe_changes_only_edges_and_preserves_grain(layout, view, grain):
+    s = {**SETTINGS, "layout": layout, "view": view}
+    rng = np.random.default_rng(17)
+    def colour(mask, x, y, w, h, upper, gx, gy):
+        accent = rng.random() < grain
+        return (48 if accent else 16, 16, 16, 255) if upper else (160, 80 if accent else 48, 48, 255)
+    tiles, lower = tileset.extract(paint(s, None, None, colour), s)
+    before = [t.copy() for t in tiles]
+    expected, expected_lower = [t.copy() for t in tiles], lower.copy()
+    changed, _ = reference_harmonize(expected, expected_lower, s)
+    assert tileset.check_neighbours(tiles, lower, s)[0]
+    audit = tileset.harmonize(tiles, lower, s)
+    assert audit["changedPixels"] == changed > 0
+    assert all(np.array_equal(a, b) for a, b in zip(tiles, expected))
+    assert np.array_equal(lower, expected_lower)
+    edge = np.zeros(tile_mask(s).shape, bool)
+    for direction in ("right", "bottom"):
+        ay, ax, by, bx = tileset.edge_pairs(s, direction)
+        edge[ay, ax] = edge[by, bx] = True
+    for original, tile in zip(before, tiles):
+        assert np.array_equal(original[~edge], tile[~edge])
+    for p in audit["pixels"]:
+        assert edge[p["y"], p["x"]] and p["before"] != p["after"]
+    assert tileset.check_neighbours(tiles, lower, s)[0] == []
+    assert tileset.harmonize(tiles, lower, s)["changedPixels"] == 0
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+@pytest.mark.parametrize("size", [8, 16, 24, 32])
+def test_harmonize_flat_quarter_transitions_at_supported_sizes(tileset_dir, layout, size):
+    s = {**SETTINGS, "layout": layout, "view": "quarter", "tileSize": size}
+    base(tileset_dir, s)
+    assert tileset.run(tileset_dir) == 0
+    audit = read(tileset_dir / "05-tileset/harmonize.json")
+    meta = read(tileset_dir / "tileset.json")
+    assert meta["mismatches"] == [] and meta["harmonized"] == audit
+    assert audit["changedPixels"] > 0
+    assert (tileset_dir / "05-tileset/review/harmonized.png").exists()
+
+
+def test_a_p5_seamless_material_with_unequal_opposite_edges_is_harmonized(tileset_dir):
+    # The P5 seam gate accepts a small colour difference; it does not require copied edges.
+    yy, xx = np.indices((16, 16))
+    texture = np.full((16, 16, 4), (16, 16, 16, 255), np.uint8)
+    texture[(xx + yy) % 4 == 0, :3] = (20, 16, 16)
+    assert all(s["ok"] for s in material_tile.seam_scores(texture))
+    assert not np.array_equal(texture[:, 0], texture[:, -1])
+    material_dir = tileset_dir.parent / "grass"
+    material_dir.mkdir()
+    Image.fromarray(texture).save(material_dir / "tiles.png")
+    s = {**SETTINGS, "upper": {"source": "asset", "name": "grass"}}
+    base(tileset_dir, s)
+    spec = read(tileset_dir / "spec.json")
+    spec["criteria"]["palette"]["colors"].append("#141010")
+    status.write_json_atomic(tileset_dir / "spec.json", spec)
+    manifest = read(tileset_dir / "requests/manifest.json")
+    manifest["specSha256"] = status.sha256(tileset_dir / "spec.json")
+    status.write_json_atomic(tileset_dir / "requests/manifest.json", manifest)
+    st = status.read_status(tileset_dir)
+    st["manifestSha256"] = status.sha256(tileset_dir / "requests/manifest.json")
+    status.write_json_atomic(tileset_dir / "status.json", st)
+    img = paint(s, None, None, lambda mask, x, y, w, h, up, gx, gy: texture[y, x] if up else (160, 48, 48, 255))
+    Image.fromarray(img).save(tileset_dir / "04-touch/base.png")
+    assert tileset.run(tileset_dir) == 0
+    assert read(tileset_dir / "tileset.json")["harmonized"]["changedPixels"] > 0
+
+
+@pytest.mark.parametrize("reason,accepted", [(None, False), ("  ", False), ("가" * 201, False), ("직접 확인했습니다", True), ("가" * 200, True)])
+def test_hand_edit_is_not_reharmonized_and_only_neighbours_may_use_a_reason(tileset_dir, reason, accepted):
+    base(tileset_dir)
+    assert tileset.run(tileset_dir) == 0
+    audit = read(tileset_dir / "05-tileset/harmonize.json")
+    working = tileset_dir / "05-tileset/tiles.png"
+    img = pixel.load_rgba(working)
+    img[7, 15] = (16, 16, 16, 255)
+    Image.fromarray(img).save(working)
+    assert tileset.run(tileset_dir) == 1
+    assert [c["id"] for c in checks(tileset_dir).values() if not c["ok"]] == ["neighbours"]
+    assert np.array_equal(pixel.load_rgba(working), img)
+    assert read(tileset_dir / "05-tileset/harmonize.json") == audit
+    decide(tileset_dir, "confirm", reason=reason)
+    assert status.prepare(tileset_dir)["handled"] == (["d1"] if accepted else [])
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+@pytest.mark.parametrize("size", [9, 15, 17, 63])
+def test_odd_quarter_tileset_is_refused_with_a_game_setting_remedy(tileset_dir, layout, size):
+    s = {**SETTINGS, "view": "quarter", "layout": layout, "tileSize": size}
+    assert not valid_settings(s)
+    assert valid_settings({**s, "view": "side"})
+    save_spec(tileset_dir, s)
+    result = status.prepare(tileset_dir)
+    assert result["next"] is None and "짝수" in result["stop"] and "게임 시점" in result["stop"]
+
+
+@pytest.mark.parametrize("size", [(1024, 1024), (1536, 1024), (1024, 1536)])
+@pytest.mark.parametrize("view", ["side", "quarter"])
+def test_pixel_finds_bounded_sample_on_standard_canvases(size, view):
+    s = {**SETTINGS, "layout": 47, "view": view}
+    img = sample(s)
+    w, h = size
+    scale = min((w - 64) // img.shape[1], (h - 64) // img.shape[0])
+    large = np.repeat(np.repeat(img, scale, 0), scale, 1)
+    source = np.zeros((h, w, 4), np.uint8)
+    x, y = (w - large.shape[1]) // 2, (h - large.shape[0]) // 2
+    source[y:y + large.shape[0], x:x + large.shape[1]] = large
+    logical, grid = pixel.tileset_grid(source, s)
+    assert grid["ok"], grid
+    assert np.array_equal(logical, img)
+
+
+@pytest.mark.parametrize("size", [(1024, 1024), (1536, 1024), (1024, 1536)])
+def test_pixel_finds_a_quarter_frame_on_a_distinct_opaque_background(size):
+    s = {**SETTINGS, "view": "quarter"}
+    img = sample(s)
+    w, h = size
+    scale = min((w - 64) // img.shape[1], (h - 64) // img.shape[0])
+    large = Image.fromarray(img).resize((img.shape[1] * scale, img.shape[0] * scale), Image.NEAREST)
+    source = Image.new("RGBA", size, "white")
+    source.alpha_composite(large, ((w - large.width) // 2, (h - large.height) // 2))
+    logical, grid = pixel.tileset_grid(np.array(source), s)
+    assert grid["ok"], grid
+    assert np.array_equal(logical, img)
+
+
+@pytest.mark.parametrize("alpha,cause", [(0, "빈 칸"), (128, "반투명 칸이 1개")])
+def test_pixel_reports_the_alpha_cause_and_a_design_remedy(tileset_dir, alpha, cause):
+    status.prepare(tileset_dir)
+    (tileset_dir / "01-design").mkdir()
+    img = sample(SETTINGS)
+    img[100, 100, 3] = alpha
+    Image.fromarray(img).save(tileset_dir / "01-design/picked.png")
+    status.finish(tileset_dir, "01-design", "done", [{"file": "01-design/picked.png", "label": "디자인"}])
+    assert pixel.run(tileset_dir) == 1
+    step = status.read_status(tileset_dir)["steps"]["02-pixel"]
+    assert cause in step["message"] and "디자인을 다시 요청" in step["message"]
+    assert any(c["id"] == "alpha" and not c["ok"] and cause in c["detail"] for c in step["checks"])
+
+
+def test_pixel_explains_empty_and_wrong_shape_samples():
+    s = {**SETTINGS, "view": "quarter"}
+    for source, message in [(np.zeros((1024, 1024, 4), np.uint8), "영역을 찾지"),
+                            (np.full((1024, 1024, 4), (16, 16, 16, 255), np.uint8), "영역을 찾지")]:
+        _, grid = pixel.tileset_grid(source, s)
+        assert not grid["ok"] and message in grid["problem"] and "다시 요청" in grid["problem"]
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+@pytest.mark.parametrize("view", ["side", "quarter"])
+def test_masks_reject_a_one_colour_sample_and_wrong_corner_or_side(tileset_dir, layout, view):
+    s = {**SETTINGS, "layout": layout, "view": view}
+    tiles, lower = tileset.extract(flat_sample(s), s)
+    assert not tileset.masks_check(tiles, lower, s, tileset_dir)["ok"]
+    tiles, lower = tileset.extract(sample(s), s)
+    tileset.harmonize(tiles, lower, s)
+    assert tileset.masks_check(tiles, lower, s, tileset_dir)["ok"]
+    # Replace a mixed tile's interior by lower material; keep its edges intact.
+    edge = tile_mask(s).copy()
+    for direction in ("right", "bottom"):
+        ay, ax, by, bx = tileset.edge_pairs(s, direction)
+        edge[ay, ax] = edge[by, bx] = False
+    tiles[1][edge] = (160, 48, 48, 255)
+    assert not tileset.masks_check(tiles, lower, s, tileset_dir)["ok"]
+
+
+@pytest.mark.parametrize("view", ["side", "quarter"])
+def test_masks_check_the_separate_lower_tile_interior(tileset_dir, view):
+    s = {**SETTINGS, "layout": 47, "view": view}
+    base(tileset_dir, s)
+    tiles, lower = tileset.extract(sample(s), s)
+    tileset.harmonize(tiles, lower, s)
+    interior = tile_mask(s).copy()
+    for direction in ("right", "bottom"):
+        ay, ax, by, bx = tileset.edge_pairs(s, direction)
+        interior[ay, ax] = interior[by, bx] = False
+    lower[interior] = (16, 16, 16, 255)
+    assert tileset.check_neighbours(tiles, lower, s)[0] == []
+    check = tileset.masks_check(tiles, lower, s, tileset_dir)
+    assert not check["ok"] and "아래 바탕" in check["detail"]
+
+
+def test_aseprite_only_failure_has_its_own_message_and_nonzero_exit(tileset_dir, monkeypatch):
+    base(tileset_dir)
+    assert tileset.run(tileset_dir) == 0
+    passed = checks(tileset_dir)["aseprite"]["detail"]
+    def missing(*args):
+        raise FileNotFoundError("aseprite")
+    monkeypatch.setattr(touch, "build", missing)
+    assert tileset.run(tileset_dir) == 1
+    assert [c["id"] for c in checks(tileset_dir).values() if not c["ok"]] == ["aseprite"]
+    assert checks(tileset_dir)["aseprite"]["detail"] != passed
+    stop = status.prepare(tileset_dir)["stop"]
+    assert "편집" in stop and "타일을" not in stop and "경계" not in stop
+
+
+def test_sixteen_lower_is_derived_from_the_current_working_tile_on_every_run(tileset_dir):
+    base(tileset_dir)
+    assert tileset.run(tileset_dir) == 0
+    working = tileset_dir / "05-tileset/tiles.png"
+    img = pixel.load_rgba(working)
+    img[7, 7] = (16, 16, 16, 255)
+    Image.fromarray(img).save(working)
+    assert tileset.run(tileset_dir) == 0
+    assert np.array_equal(pixel.load_rgba(tileset_dir / "lower.png"), img[:16, :16])
+
+
+def test_fortyseven_lower_can_be_marked_for_a_fix(tileset_dir):
+    s = {**SETTINGS, "layout": 47}
+    base(tileset_dir, s)
+    assert tileset.run(tileset_dir) == 0
+    assert valid_fix(s, {"tiles": [-1]}) and not valid_fix(SETTINGS, {"tiles": [-1]})
+    decide(tileset_dir, "fix", {"tiles": [-1]})
+    assert status.prepare(tileset_dir)["handled"] == ["d1"]
+    assert read(tileset_dir / "05-tileset/edits.json")["tiles"] == [-1]
+
+
+@pytest.mark.skipif(not shutil.which("zsh"), reason="gen.sh is a zsh script")
+def test_generation_wrapper_attaches_the_island_and_both_material_tiles(tileset_dir, tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    # A stub captures the invocation; this test never calls an image generator.
+    (bin_dir / "codex").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$GEN_ARGS"\ncp "$GEN_IMAGE" design-v1.png\n')
+    (bin_dir / "codex").chmod(0o755)
+    img = tmp_path / "generated.png"
+    Image.fromarray(sample(SETTINGS)).save(img)
+    references = ["tileset-ref.png", "upper-ref.png", "lower-ref.png"]
+    for name in references:
+        shutil.copy(img, tileset_dir / name)
+    prompt = "Create ONE island sample. Fill square tiles completely; keep diamond corners transparent.\n"
+    (tileset_dir / "requests/01-design.md").write_text(f"```text\n{prompt}```\n")
+    args = tmp_path / "args.txt"
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "GEN_IMAGE": str(img), "GEN_ARGS": str(args)}
+    out = subprocess.run(["zsh", str(MAKE / "gen.sh"), str(tileset_dir), "design-v1"], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    rec = read(tileset_dir / "01-design/design-v1.json")
+    assert rec["prompt"] == prompt
+    assert rec["references"] == [str(tileset_dir / name) for name in references]
+    invocation = args.read_text()
+    assert invocation.splitlines().count("-i") == 3
+    assert "follow the prompt's tile footprint and opacity rules" in invocation
+    assert "request a transparent background" not in invocation

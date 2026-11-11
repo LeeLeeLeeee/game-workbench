@@ -1,0 +1,94 @@
+{
+  "changes": [
+    {
+      "frame": 1,
+      "x": 77,
+      "y": 53,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove three-pixel outer-hand contour spur; claw-bearing paw remains unchanged"
+    },
+    {
+      "frame": 1,
+      "x": 77,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove three-pixel outer-hand contour spur; claw-bearing paw remains unchanged"
+    },
+    {
+      "frame": 1,
+      "x": 77,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove three-pixel outer-hand contour spur; claw-bearing paw remains unchanged"
+    },
+    {
+      "frame": 8,
+      "x": 25,
+      "y": 67,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove diagonal two-pixel tail-edge nib introduced by raster warp"
+    },
+    {
+      "frame": 8,
+      "x": 26,
+      "y": 67,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove diagonal two-pixel tail-edge nib introduced by raster warp"
+    }
+  ]
+}

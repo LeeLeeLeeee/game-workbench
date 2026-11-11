@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "char": "goblin_sword",
+  "createdAt": "2026-11-04T10:01:06.688Z",
+  "specSha256": "8dd351498174efcd939c35cc6908ab251258722ab52f842db4b87ad6799159be",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-split",
+      "file": "requests/05-split.md",
+      "gate": true,
+      "outDir": "05-split"
+    }
+  ]
+}

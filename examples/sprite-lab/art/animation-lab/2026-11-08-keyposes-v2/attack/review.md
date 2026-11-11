@@ -1,0 +1,5 @@
+# Attack draft for playback review
+
+Eight 96 × 84 frames, 120 / 110 / 160 / 60 / 90 / 140 / 130 / 150 ms, single shot. The actual Aseprite export was visually compared to Original and corrected Base at 1× and enlarged on light and dark backgrounds. Approved f1/f3/f4/f6 are unchanged; f8 equals f1 and Base. The near arm, wrist and palm were redrawn for f2, f5 and f7. F5's tips were shortened and f5/f7 finger stems recolored with existing palette midtones so they remain connected visually on dark backgrounds. Both thigh–knee–hock–forefoot paths were compared in every frame; the far hand is exposed in f4/f5, but partly hidden at the waist in f1–f3 and f6–f8.
+
+Remaining review points: the f2/f3 near hands overlap the dark torso; the crouch is modest; the approved f4/f6 thin dark outlines lose contrast on a dark background. Both feet stay mostly planted, so the perceived weight transfer is limited. The 60 ms f4 impulse, f4→f5 transition, anticipation, follow-through and return require playback review. Only still frames and contact sheets were viewed; browser/app playback has not been tested. Details, crop coordinates and hashes are in `visual-review.md`.

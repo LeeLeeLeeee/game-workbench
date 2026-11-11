@@ -1,0 +1,1229 @@
+{
+  "frame": 8,
+  "changes": [
+    {
+      "x": 50,
+      "y": 64,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 51,
+      "y": 64,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 53,
+      "y": 64,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 53,
+      "y": 65,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 54,
+      "y": 65,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 51,
+      "y": 66,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 52,
+      "y": 66,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 53,
+      "y": 66,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 51,
+      "y": 67,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 52,
+      "y": 67,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 53,
+      "y": 67,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 52,
+      "y": 68,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 53,
+      "y": 68,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 52,
+      "y": 69,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 53,
+      "y": 70,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 54,
+      "y": 71,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 53,
+      "y": 72,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 53,
+      "y": 73,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 54,
+      "y": 73,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove warped crossing contour filament from empty space between legs"
+    },
+    {
+      "x": 44,
+      "y": 63,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "far trailing thigh joins calf with filled shadow plane"
+    },
+    {
+      "x": 45,
+      "y": 63,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far trailing thigh joins calf with filled shadow plane"
+    },
+    {
+      "x": 50,
+      "y": 63,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "far trailing thigh joins calf with filled shadow plane"
+    },
+    {
+      "x": 49,
+      "y": 64,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "far trailing knee width and continuous contour"
+    },
+    {
+      "x": 50,
+      "y": 64,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "far trailing knee width and continuous contour"
+    },
+    {
+      "x": 65,
+      "y": 76,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "near forward paw fills heel before landing"
+    },
+    {
+      "x": 66,
+      "y": 76,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward paw fills heel before landing"
+    },
+    {
+      "x": 68,
+      "y": 76,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward paw fills heel before landing"
+    },
+    {
+      "x": 71,
+      "y": 76,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward paw fills heel before landing"
+    },
+    {
+      "x": 66,
+      "y": 77,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward paw: three attached toe tips"
+    },
+    {
+      "x": 68,
+      "y": 77,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near forward paw: three attached toe tips"
+    },
+    {
+      "x": 69,
+      "y": 77,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward paw: three attached toe tips"
+    },
+    {
+      "x": 70,
+      "y": 77,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near forward paw: three attached toe tips"
+    },
+    {
+      "x": 71,
+      "y": 77,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward paw: three attached toe tips"
+    },
+    {
+      "x": 72,
+      "y": 77,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near forward paw: three attached toe tips"
+    },
+    {
+      "x": 73,
+      "y": 77,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward paw: three attached toe tips"
+    },
+    {
+      "x": 68,
+      "y": 78,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward paw angled sole"
+    },
+    {
+      "x": 69,
+      "y": 78,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "near forward paw angled sole"
+    },
+    {
+      "x": 70,
+      "y": 78,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near forward paw angled sole"
+    },
+    {
+      "x": 71,
+      "y": 78,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "near forward paw angled sole"
+    },
+    {
+      "x": 72,
+      "y": 78,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near forward paw angled sole"
+    },
+    {
+      "x": 73,
+      "y": 78,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward paw angled sole"
+    },
+    {
+      "x": 74,
+      "y": 78,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward paw angled sole"
+    },
+    {
+      "x": 70,
+      "y": 79,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward sole ends above floor before next contact"
+    },
+    {
+      "x": 71,
+      "y": 79,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward sole ends above floor before next contact"
+    },
+    {
+      "x": 72,
+      "y": 79,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward sole ends above floor before next contact"
+    },
+    {
+      "x": 73,
+      "y": 79,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward sole ends above floor before next contact"
+    },
+    {
+      "x": 73,
+      "y": 50,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 50,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 50,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 51,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 51,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 51,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 51,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 76,
+      "y": 51,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 52,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 52,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 52,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 52,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 70,
+      "y": 53,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 53,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 53,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 53,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 54,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 54,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 76,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 56,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    }
+  ]
+}

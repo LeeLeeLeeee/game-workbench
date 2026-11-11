@@ -1,0 +1,21 @@
+# zombie idle - step 02: anchor (F0) body cleanup decided from the ASCII dump + 12x view
+@px idle02-f0-shirt-upper frame=0 kind=redraw reason="shirt chest: removed the AI's vertical K 'barcode' lines and grey/charcoal specks inside the blue cloth; shadow side (x=47-48) given dark-blue n so the torso reads as one lit cloth mass"
+46,39=u 48,39=c 46,40=u
+45,41=u 46,41=u 48,41=n
+45,42=u 46,42=u 48,42=n
+44,43=u 45,43=u 46,43=u 47,43=n
+44,44=u 45,44=n
+43,45=u 45,45=n
+43,46=u 45,46=n 49,46=c
+@end
+@px idle02-f0-torso-lower frame=0 kind=redraw reason="waist/hem: stray K/s/b specks inside the lower shirt replaced by shirt colours so the hem reads as torn cloth, not noise"
+46,49=n 45,51=u 47,51=n 46,52=u 46,53=u
+@end
+@px idle02-f0-arms-clean frame=0 kind=redraw reason="rear forearm and front arm: grey/tan/charcoal specks inside the green skin recoloured to skin tones; keeps the 2px band silhouette"
+43,50=g 42,52=G
+50,50=K 49,51=g 49,52=g 51,55=G 53,56=g 53,57=G
+@end
+@px idle02-f0-hands frame=0 kind=redraw reason="limp hands: palm/finger clusters made of skin colours only (no grey/brown/tan noise); fingertip row at y62 kept green; crotch speck removed"
+44,56=G 45,58=G 44,64=K
+53,60=g 54,60=g 53,62=g 54,62=g
+@end

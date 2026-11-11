@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "char": "goblin_sword",
+  "manifestSha256": "662a42e369ffb67e80486a8f27a8ebbefd9c214bb839d97b32ec8feaa3b52a90",
+  "updatedAt": "2026-11-03T05:20:00.000Z",
+  "steps": {
+    "01-design": {
+      "state": "needs_review",
+      "attempt": 1,
+      "startedAt": "2026-11-03T05:12:00.000Z",
+      "endedAt": "2026-11-03T05:20:00.000Z",
+      "handled": [],
+      "outputs": [],
+      "candidates": [
+        "01-design/design-v1.png",
+        "01-design/design-v2.png"
+      ],
+      "checks": [],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "pending",
+      "attempt": 1,
+      "startedAt": null,
+      "endedAt": null,
+      "handled": [],
+      "outputs": [],
+      "candidates": [],
+      "checks": [],
+      "message": null
+    },
+    "03-clean": {
+      "state": "pending",
+      "attempt": 1,
+      "startedAt": null,
+      "endedAt": null,
+      "handled": [],
+      "outputs": [],
+      "candidates": [],
+      "checks": [],
+      "message": null
+    },
+    "04-touch": {
+      "state": "pending",
+      "attempt": 1,
+      "startedAt": null,
+      "endedAt": null,
+      "handled": [],
+      "outputs": [],
+      "candidates": [],
+      "checks": [],
+      "message": null
+    },
+    "05-split": {
+      "state": "pending",
+      "attempt": 1,
+      "startedAt": null,
+      "endedAt": null,
+      "handled": [],
+      "outputs": [],
+      "candidates": [],
+      "checks": [],
+      "message": null
+    }
+  }
+}

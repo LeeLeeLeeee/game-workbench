@@ -1,0 +1,23 @@
+{
+  "_note": "Light x/y are sprite-local pixels (frame top-left = 0,0), screen-fixed (not mirrored by flip_h). Shared by gym.gd and reference.py.",
+  "panel_width": 200,
+  "panel_height": 160,
+  "sprite_offset": [60, 48],
+  "region": [0, 0, 80, 64],
+  "panels": ["normal", "normal_flip", "plain", "ct_no_normal", "normal_b128", "normal_flagged"],
+  "setups": [
+    {"name": "ambient_only", "ambient": 0.73, "lights": []},
+    {"name": "left", "ambient": 0.3, "lights": [{"x": -20, "y": 36, "height": 22, "energy": 1.0, "color": [1, 1, 1], "radius": 240}]},
+    {"name": "right", "ambient": 0.3, "lights": [{"x": 100, "y": 36, "height": 22, "energy": 1.0, "color": [1, 1, 1], "radius": 240}]},
+    {"name": "above", "ambient": 0.3, "lights": [{"x": 36, "y": -20, "height": 22, "energy": 1.0, "color": [1, 1, 1], "radius": 240}]},
+    {"name": "below", "ambient": 0.3, "lights": [{"x": 36, "y": 90, "height": 22, "energy": 1.0, "color": [1, 1, 1], "radius": 240}]},
+    {"name": "close", "ambient": 0.3, "lights": [{"x": 36, "y": 30, "height": 8, "energy": 1.0, "color": [1, 1, 1], "radius": 48}]},
+    {"name": "far", "ambient": 0.3, "lights": [{"x": -120, "y": -80, "height": 60, "energy": 1.5, "color": [1, 1, 1], "radius": 400}]},
+    {"name": "two_lights", "ambient": 0.3, "lights": [
+      {"x": -10, "y": 20, "height": 16, "energy": 0.8, "color": [1, 1, 1], "radius": 160},
+      {"x": 95, "y": 50, "height": 30, "energy": 0.6, "color": [0.5, 0.7, 1.0], "radius": 200}]},
+    {"name": "warm", "ambient": 0.5, "lights": [{"x": 9, "y": 6, "height": 22, "energy": 1.0, "color": [1.0, 0.78, 0.5], "radius": 240}]},
+    {"name": "spec_default", "ambient": 0.73, "lights": [{"x": 9, "y": 6, "height": 22, "energy": 0.57, "color": [1, 1, 1], "radius": 240}]},
+    {"name": "overbright", "ambient": 0.73, "lights": [{"x": 36, "y": 20, "height": 30, "energy": 2.0, "color": [1, 1, 1], "radius": 240}]}
+  ]
+}

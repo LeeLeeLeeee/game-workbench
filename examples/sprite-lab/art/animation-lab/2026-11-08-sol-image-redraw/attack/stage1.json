@@ -1,0 +1,101 @@
+{
+  "stage": 1,
+  "status": "keyposes_saved_for_manager_review",
+  "motion": "attack",
+  "dimensions": {
+    "width": 96,
+    "height": 84,
+    "frames": 4,
+    "strip_width": 384
+  },
+  "color_mode": "RGB / 32-bit RGBA",
+  "representative_index_1based": 2,
+  "durations_ms": [
+    240,
+    80,
+    200,
+    280
+  ],
+  "loop": false,
+  "source_hashes": {
+    "reference_sheet": "85c278d9e66db937c19a27d792109ccfb0ee5df4ea84464c7ff501ad2c992cb5",
+    "registered_original": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+    "request": "ac46ebe2522e9fa5e2fb095988f86b0ed372fce62958a29ddfd7944ec7938b0b",
+    "crop_manifest": "6e2d425f195015bb68cb157adf6fa1d61559dedf9cfcc5210a6f7b4039800a10"
+  },
+  "files": {
+    "keyposes.aseprite": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/keyposes.aseprite",
+      "sha256": "812425d28f7c5327f32d6f565e04a5d51a4a48b9bbb8f859f5bbda25f5a359ca"
+    },
+    "keyposes.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/keyposes.png",
+      "sha256": "ba0a3722d0c083b185c3ca3ee3b4b9c63d33e00b22cbeb7758959101b044f365"
+    },
+    "keyposes-independent.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/keyposes-independent.png",
+      "sha256": "ba0a3722d0c083b185c3ca3ee3b4b9c63d33e00b22cbeb7758959101b044f365"
+    },
+    "representative.aseprite": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/representative.aseprite",
+      "sha256": "efb762fa422ab80d3affd6ebfe6befd9f3c266b9c09846619cec5776e4ef9e90"
+    },
+    "representative.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/attack/representative.png",
+      "sha256": "4174be69b4e598dfa63e5c46e9c497873d1693ff6f79a6c758b2a663ef5e5736"
+    }
+  },
+  "source_method": "Raster-derived common 7:1 median reduction, request-palette mapping, explicit local pixel redraw applied inside Aseprite Lua. Not wholly hand-drawn and no image generation in this session.",
+  "requested_runtime": {
+    "model": "gpt-6.1-sol",
+    "model_reasoning_effort": "high",
+    "service_tier": "fast"
+  },
+  "confirmed_billing_tier": null,
+  "bounds_xyxy_exclusive": [
+    [
+      10,
+      20,
+      76,
+      83
+    ],
+    [
+      11,
+      18,
+      90,
+      83
+    ],
+    [
+      9,
+      19,
+      82,
+      83
+    ],
+    [
+      10,
+      18,
+      76,
+      83
+    ]
+  ],
+  "floor_y": 82,
+  "verification": {
+    "real_aseprite_save": true,
+    "independent_export_pixels_equal": true,
+    "representative_equals_frame2": true,
+    "editable_image_cels": 4,
+    "art_layers": 1,
+    "palette_only": true,
+    "binary_alpha": true,
+    "transparent_perimeter": true
+  },
+  "motion_review": "Not performed: four key poses only; no inbetweens or replay verdict.",
+  "provenance_files": [
+    "reduce_source.py",
+    "reduction.json",
+    "author_cleanup.py",
+    "cleanup.lua",
+    "keyposes-cleanup.json",
+    "before-after.png"
+  ]
+}

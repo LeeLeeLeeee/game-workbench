@@ -1,0 +1,4 @@
+Only edit versus the app-generated text block of requests/01-design.md (which is untouched):
+- SHEET LAYOUT study list: 'face, hand and foot, material shading clusters, and shadow/base/highlight colour swatches.'
+  became: 'face (the two eyes), material shading clusters (molten body and charcoal crust), and shadow/base/highlight colour swatches. This creature has no hands or feet: draw no hand, foot or limb study.'
+Reason: the creature is limbless; the stock list would ask for hand/foot studies that contradict SUBJECT.

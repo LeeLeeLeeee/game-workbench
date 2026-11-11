@@ -1,0 +1,43 @@
+{
+  "ready": true,
+  "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/shared/base.png",
+  "sha256": "3d156969b07bc7858f738e850bd3a8fa7d62d176a26a19c5050871690d0d2b61",
+  "dimensions": [
+    96,
+    84
+  ],
+  "palette": [
+    "#1e171e",
+    "#3e2c29",
+    "#4e3545",
+    "#61453b",
+    "#6a372c",
+    "#81515d",
+    "#876552",
+    "#b07e83",
+    "#b39778",
+    "#d8b554",
+    "#f0e3bd"
+  ],
+  "groundY": 82,
+  "files": {
+    "base.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/shared/base.png",
+      "sha256": "3d156969b07bc7858f738e850bd3a8fa7d62d176a26a19c5050871690d0d2b61"
+    },
+    "base.aseprite": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/shared/base.aseprite",
+      "sha256": "7fed174d6732116053594636fdbdf7a2eaf8e71cbe04ed118a9274fb3f2a1d24"
+    },
+    "base-4x.png": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/shared/base-4x.png",
+      "sha256": "de43ee037f28184b676635f1f3ffa75cec2820194ba0eabe1da368bb9a582095"
+    },
+    "base-notes.md": {
+      "path": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/shared/base-notes.md",
+      "sha256": "239722bb23f30ddedfe717f6bea1f0ed688ab41034ce73ad07a765de9316f05f"
+    }
+  },
+  "sourceSha256": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+  "note": "Experimental shared Base; not registration or source approval."
+}

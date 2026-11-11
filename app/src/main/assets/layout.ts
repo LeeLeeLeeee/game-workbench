@@ -1,0 +1,86 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { AssetManifest, FrameIntent, KeyPoseLayout, SheetLayout } from '../../shared/types'
+import { ASSET_KINDS, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { isRecord } from '../workbench'
+
+export const UNKNOWN_LAYOUT: SheetLayout = { frameWidth: null, frameHeight: null, frameCount: null }
+
+export function readAssetInfo(dir: string): { displayName?: string; kind?: ReadyAssetKind; palette?: AssetManifest['palette'] } {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))
+    if (!isRecord(raw) || raw.version !== 1) return {}
+    const kind = ASSET_KINDS.find((entry) => entry.id === raw.kind)?.id
+    const palette = raw.palette
+    const validPalette = isRecord(palette) && (palette.file === null || typeof palette.file === 'string') &&
+      Array.isArray(palette.colors) && palette.colors.length >= 2 && palette.colors.length <= 256 &&
+      palette.colors.every((color: unknown) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))
+    return { kind, displayName: typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName : undefined,
+      ...(validPalette ? { palette: { file: palette.file as string | null, colors: (palette.colors as string[]).map((color) => color.toLowerCase()) } } : {}) }
+  } catch {
+    return {}
+  }
+}
+
+interface LayoutFile {
+  motions: AssetManifest['motions']
+  issue: string | null
+}
+
+function positiveInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+/** Optional notes must match the strip; invalid notes never discard valid image geometry. */
+function frameIntents(value: unknown, count: number): FrameIntent[] | undefined {
+  if (!Array.isArray(value) || value.length !== count) return undefined
+  const notes: FrameIntent[] = []
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.intent !== 'string' || !entry.intent.trim() ||
+        typeof entry.next !== 'string' || !entry.next.trim()) return undefined
+    notes.push({ intent: entry.intent.trim(), next: entry.next.trim() })
+  }
+  return notes
+}
+
+function keyPoses(value: unknown, count: number): KeyPoseLayout | undefined {
+  if (!isRecord(value) || typeof value.file !== 'string' || !value.file.toLowerCase().endsWith('.png') ||
+      value.file.split(/[\\/]/).some((part) => !part || part === '..' || part === '.') ||
+      !positiveInt(value.columns) || !Array.isArray(value.frames) || !value.frames.length ||
+      value.columns > value.frames.length) return undefined
+  const frames: number[] = []
+  for (const frame of value.frames) {
+    if (!positiveInt(frame) || frame > count || frame <= (frames.at(-1) ?? 0)) return undefined
+    frames.push(frame)
+  }
+  return { file: value.file, columns: value.columns, frames }
+}
+
+/** Missing metadata keeps the whole PNG visible; malformed metadata is reported, never guessed. */
+export function readAssetLayout(dir: string): LayoutFile {
+  const file = join(dir, 'asset.json')
+  if (!existsSync(file)) return { motions: {}, issue: null }
+  try {
+    const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions)) throw new Error('invalid manifest')
+    const motions: AssetManifest['motions'] = Object.create(null)
+    for (const [name, value] of Object.entries(raw.motions)) {
+      if (!isRecord(value) || !positiveInt(value.frameWidth) || !positiveInt(value.frameHeight) || !positiveInt(value.frameCount)) {
+        throw new Error('invalid frame layout')
+      }
+      if (value.durations !== undefined && (!Array.isArray(value.durations) || value.durations.length !== value.frameCount ||
+          !value.durations.every((ms: unknown) => positiveInt(ms) && ms >= 20 && ms <= 60000))) throw new Error('invalid frame timing')
+      if (value.loop !== undefined && typeof value.loop !== 'boolean') throw new Error('invalid loop')
+      const notes = frameIntents(value.frameIntents, value.frameCount)
+      const poses = keyPoses(value.keyPoses, value.frameCount)
+      motions[name] = { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
+        ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),
+        ...(value.loop === undefined ? {} : { loop: value.loop }),
+        ...(notes === undefined ? {} : { frameIntents: notes }),
+        ...(poses === undefined ? {} : { keyPoses: poses }) }
+    }
+    return { motions, issue: null }
+  } catch {
+    return { motions: {}, issue: '프레임 정보를 읽을 수 없어 PNG 전체를 한 장으로 표시합니다. asset.json의 크기·프레임 수·시간·반복 여부를 확인해 주세요.' }
+  }
+}

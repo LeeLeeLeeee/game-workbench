@@ -1,0 +1,50 @@
+{
+  "source": "../shared/original.png",
+  "base": "../shared/base.png",
+  "actualExport": "sheet.png",
+  "exportSha256": "a8d52c5deae5a6a172468c7300675362a6e5cb445d09c583cc64d7bc43ec76ac",
+  "frameNumbers": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "crops": {
+    "full": {
+      "boxXYXY": [
+        0,
+        0,
+        96,
+        84
+      ],
+      "scale": 3
+    },
+    "hands": {
+      "boxXYXY": [
+        28,
+        25,
+        96,
+        64
+      ],
+      "scale": 4
+    },
+    "legs": {
+      "boxXYXY": [
+        28,
+        48,
+        86,
+        84
+      ],
+      "scale": 5
+    }
+  },
+  "backgrounds": [
+    "#272e35",
+    "#e5e2d9"
+  ],
+  "note": "Same-canvas crops are visual evidence, not an automatic anatomical verdict."
+}

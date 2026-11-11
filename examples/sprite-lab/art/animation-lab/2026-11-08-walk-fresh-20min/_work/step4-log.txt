@@ -1,0 +1,63 @@
+F2 (40,58) 8 palm/knuckle row
+F2 (41,58) 8 palm/knuckle row
+F2 (42,58) 8 palm/knuckle row
+F2 (43,58) 8 palm/knuckle row
+F2 (44,58) 8 palm/knuckle row
+F2 (42,58) 9 knuckle highlight
+F2 (40,59) g claw
+F2 (40,60) g claw
+F2 (42,59) g claw
+F2 (42,60) g claw
+F2 (44,59) g claw
+F2 (44,60) g claw
+F2 (41,59) 0 claw gap
+F2 (41,60) 0 claw gap
+F2 (43,59) 0 claw gap
+F2 (43,60) 0 claw gap
+F2 (45,59) 0 gray stray -> outline
+F2 (45,60) 0 detached ivory -> outline
+F2 (45,56) 8 palm width fill
+F2 (45,57) 8 palm width fill
+F2 (46,56) 0 detached ivory -> outline
+F2 (46,57) 0 detached ivory -> outline
+F4 (65,47) 8 palm
+F4 (66,47) 8 palm
+F4 (67,47) 8 palm
+F4 (68,47) 8 palm
+F4 (69,47) 8 palm
+F4 (65,48) 8 palm
+F4 (66,48) 8 palm
+F4 (67,48) 8 palm
+F4 (68,48) 8 palm
+F4 (69,48) 8 palm
+F4 (65,49) 8 palm
+F4 (66,49) 8 palm
+F4 (67,49) 8 palm
+F4 (68,49) 8 palm
+F4 (69,49) 8 palm
+F4 (65,50) 8 palm
+F4 (66,50) 8 palm
+F4 (67,50) 8 palm
+F4 (68,50) 8 palm
+F4 (69,50) 8 palm
+F4 (67,48) 9 knuckle highlight
+F4 (65,51) g claw
+F4 (67,51) g claw
+F4 (69,51) g claw
+F4 (67,52) g claw tip
+F4 (66,51) 0 claw gap
+F4 (68,51) 0 claw gap
+F4 (66,52) 0 claw gap
+F4 (69,52) 0 outline
+F6 (66,49) 8 palm
+F6 (67,49) 8 palm
+F6 (66,50) 8 palm
+F6 (67,50) 8 palm
+F6 (65,50) 8 palm
+F6 (65,51) 8 palm
+F6 (66,51) 8 palm
+F6 (67,51) 8 palm
+F6 (64,51) 8 palm
+F6 (66,50) 9 knuckle highlight
+F6 (65,52) 0 claw gap
+F4 whole frame shifted +1px (net -2px)

@@ -1,0 +1,1569 @@
+{
+  "frame": 6,
+  "changes": [
+    {
+      "x": 44,
+      "y": 51,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 45,
+      "y": 51,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 46,
+      "y": 51,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 44,
+      "y": 52,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 45,
+      "y": 52,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 46,
+      "y": 52,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 47,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 45,
+      "y": 53,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 46,
+      "y": 53,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 47,
+      "y": 53,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 44,
+      "y": 54,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 45,
+      "y": 54,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 46,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 47,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 44,
+      "y": 55,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 45,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 46,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 45,
+      "y": 56,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 44,
+      "y": 57,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 45,
+      "y": 57,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 44,
+      "y": 58,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 46,
+      "y": 58,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 47,
+      "y": 58,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 44,
+      "y": 59,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 47,
+      "y": 59,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "connect pelvis side behind far closed hand; remove selection slit"
+    },
+    {
+      "x": 41,
+      "y": 50,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far wrist: attached pale tip on dark palm"
+    },
+    {
+      "x": 43,
+      "y": 50,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far wrist: attached pale tip on dark palm"
+    },
+    {
+      "x": 44,
+      "y": 50,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "far wrist: attached pale tip on dark palm"
+    },
+    {
+      "x": 45,
+      "y": 50,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "far wrist: attached pale tip on dark palm"
+    },
+    {
+      "x": 41,
+      "y": 51,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "close far palm outline"
+    },
+    {
+      "x": 42,
+      "y": 51,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "close far palm outline"
+    },
+    {
+      "x": 43,
+      "y": 51,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "close far palm outline"
+    },
+    {
+      "x": 45,
+      "y": 51,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "close far palm outline"
+    },
+    {
+      "x": 37,
+      "y": 68,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near lifted calf: join fur plane to thigh without a notch"
+    },
+    {
+      "x": 41,
+      "y": 68,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near lifted calf: join fur plane to thigh without a notch"
+    },
+    {
+      "x": 44,
+      "y": 68,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "near lifted calf: join fur plane to thigh without a notch"
+    },
+    {
+      "x": 45,
+      "y": 68,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near lifted calf: join fur plane to thigh without a notch"
+    },
+    {
+      "x": 36,
+      "y": 69,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "near calf: continuous taper into raised hock"
+    },
+    {
+      "x": 37,
+      "y": 69,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near calf: continuous taper into raised hock"
+    },
+    {
+      "x": 39,
+      "y": 69,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near calf: continuous taper into raised hock"
+    },
+    {
+      "x": 43,
+      "y": 69,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near calf: continuous taper into raised hock"
+    },
+    {
+      "x": 44,
+      "y": 69,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near calf: continuous taper into raised hock"
+    },
+    {
+      "x": 36,
+      "y": 70,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "near calf broad enough to carry source volume"
+    },
+    {
+      "x": 37,
+      "y": 70,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near calf broad enough to carry source volume"
+    },
+    {
+      "x": 39,
+      "y": 70,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near calf broad enough to carry source volume"
+    },
+    {
+      "x": 40,
+      "y": 70,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near calf broad enough to carry source volume"
+    },
+    {
+      "x": 42,
+      "y": 70,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near calf broad enough to carry source volume"
+    },
+    {
+      "x": 35,
+      "y": 71,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "near hock turn"
+    },
+    {
+      "x": 36,
+      "y": 71,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near hock turn"
+    },
+    {
+      "x": 38,
+      "y": 71,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near hock turn"
+    },
+    {
+      "x": 36,
+      "y": 75,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near lifted paw: restore separated bright tips"
+    },
+    {
+      "x": 37,
+      "y": 75,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near lifted paw: restore separated bright tips"
+    },
+    {
+      "x": 39,
+      "y": 75,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near lifted paw: restore separated bright tips"
+    },
+    {
+      "x": 40,
+      "y": 75,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near lifted paw: restore separated bright tips"
+    },
+    {
+      "x": 41,
+      "y": 75,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near lifted paw: restore separated bright tips"
+    },
+    {
+      "x": 42,
+      "y": 75,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near lifted paw: restore separated bright tips"
+    },
+    {
+      "x": 43,
+      "y": 75,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near lifted paw: restore separated bright tips"
+    },
+    {
+      "x": 44,
+      "y": 75,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near lifted paw: restore separated bright tips"
+    },
+    {
+      "x": 36,
+      "y": 76,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "near lifted paw toe bases"
+    },
+    {
+      "x": 38,
+      "y": 76,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near lifted paw toe bases"
+    },
+    {
+      "x": 39,
+      "y": 76,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "near lifted paw toe bases"
+    },
+    {
+      "x": 40,
+      "y": 76,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near lifted paw toe bases"
+    },
+    {
+      "x": 41,
+      "y": 76,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "near lifted paw toe bases"
+    },
+    {
+      "x": 42,
+      "y": 76,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near lifted paw toe bases"
+    },
+    {
+      "x": 43,
+      "y": 76,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near lifted paw toe bases"
+    },
+    {
+      "x": 70,
+      "y": 47,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 47,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 76,
+      "y": 47,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 48,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 48,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 48,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 48,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 76,
+      "y": 48,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 70,
+      "y": 49,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 49,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 49,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 49,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 49,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 70,
+      "y": 50,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 50,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 50,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 50,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 71,
+      "y": 51,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 51,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 51,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 51,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 72,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 52,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 74,
+      "y": 52,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 75,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 76,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    },
+    {
+      "x": 73,
+      "y": 53,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw diagonal wrist/palm/claws after source-raster interpolation"
+    }
+  ]
+}

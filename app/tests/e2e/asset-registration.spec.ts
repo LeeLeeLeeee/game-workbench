@@ -1,0 +1,102 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { newSpec } from '../../src/shared/maker/spec'
+import type { AppConfig } from '../../src/shared/types'
+import { newManifest, newStatus } from '../unit/fixtures/maker/v3'
+
+const APP_DIR = join(__dirname, '..', '..')
+const CHAR = 'test_hero'
+let root = ''
+let game = ''
+let app: ElectronApplication
+let page: Page
+
+test.beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wb-registration-'))
+  game = join(root, 'game')
+  const maker = join(game, 'art/make', CHAR)
+  mkdirSync(join(maker, 'requests'), { recursive: true })
+  mkdirSync(join(maker, '06-parts/layers'), { recursive: true })
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Asset Registration"\n')
+  const result = newSpec(CHAR, { kind: 'template', template: 'human' }, new Date().toISOString(), [])
+  if (!result.ok) throw new Error('Invalid registration fixture')
+  const spec = JSON.stringify(result.value)
+  writeFileSync(join(maker, 'spec.json'), spec)
+  const manifest = JSON.stringify({ ...newManifest(), char: CHAR, specSha256: createHash('sha256').update(spec).digest('hex') })
+  writeFileSync(join(maker, 'requests/manifest.json'), manifest)
+  const status = newStatus()
+  status.char = CHAR
+  status.manifestSha256 = createHash('sha256').update(manifest).digest('hex')
+  for (const step of Object.values(status.steps)) step.state = 'done'
+  status.steps['06-parts'].outputs = [
+    { file: '06-parts/recompose.png', label: '다시 합친 그림' },
+    { file: `06-parts/${CHAR}.aseprite`, label: '작업 파일' }
+  ]
+  writeFileSync(join(maker, 'status.json'), JSON.stringify(status))
+  writeFileSync(join(maker, 'decisions.json'), JSON.stringify({ version: 1, char: CHAR, decisions: [] }))
+  writeFileSync(join(maker, '_display.json'), JSON.stringify({ name: '숲의 기사' }))
+  const png = new PNG({ width: 80, height: 96 })
+  for (let y = 8; y < 88; y++) for (let x = 24; x < 56; x++) png.data.set([82, 150, 77, 255], (y * 80 + x) * 4)
+  writeFileSync(join(maker, '06-parts/recompose.png'), PNG.sync.write(png))
+  writeFileSync(join(maker, '06-parts/layers/body.png'), PNG.sync.write(png))
+  writeFileSync(join(maker, `06-parts/${CHAR}.aseprite`), 'layered source')
+
+  // Use a disposable launcher to exercise the real IPC without opening the user's editor.
+  mkdirSync(join(root, 'bin'))
+  writeFileSync(join(root, 'bin/aseprite'), '#!/bin/sh\nprintf \'%s\\n\' "$1" >> "$WB_ASEPRITE_LOG"\n', { mode: 0o755 })
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = { games: [{ id: 'registration', path: game, name: 'Asset Registration', godotPath: null }], godotPath: null, last: { gameId: 'registration', tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData, PATH: `${join(root, 'bin')}:${env.PATH ?? ''}`, WB_ASEPRITE_LOG: join(root, 'opened.txt') } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+})
+
+test.afterAll(async () => {
+  await app?.close()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+test('opens both sources in Aseprite and registers the completed result without deleting production', async ({}, testInfo) => {
+  const list = page.getByRole('main', { name: '캐릭터 목록' })
+  const destination = join(game, 'assets/characters', CHAR)
+  const maker = join(game, 'art/make', CHAR)
+  const opened = (): string[] => existsSync(join(root, 'opened.txt')) ? readFileSync(join(root, 'opened.txt'), 'utf8').trim().split('\n') : []
+  await list.getByRole('button', { name: /숲의 기사/ }).click()
+  await expect(page.getByRole('heading', { name: '새 캐릭터 · 숲의 기사', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Aseprite로 열기', exact: true }).click()
+  await expect.poll(opened).toEqual([join(maker, `06-parts/${CHAR}.aseprite`)])
+  for (const width of [1100, 1440]) {
+    await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setBounds({ width, height: 960 }), width)
+    const header = page.locator('.mk-head')
+    expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await expect(page.getByRole('button', { name: '등록 에셋으로 추가', exact: true })).toBeInViewport()
+    await page.screenshot({ path: testInfo.outputPath(`maker-register-${width}.png`) })
+  }
+  await page.getByRole('button', { name: '등록 에셋으로 추가', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '숲의 기사', exact: true })).toBeVisible()
+  await expect(page.getByText('80×96', { exact: false }).first()).toBeVisible()
+  expect(existsSync(join(maker, 'status.json'))).toBe(true)
+  expect(existsSync(join(destination, '06-parts/layers/body.png'))).toBe(true)
+  const layout: unknown = JSON.parse(readFileSync(join(destination, 'asset.json'), 'utf8'))
+  expect(layout).toMatchObject({ displayName: '숲의 기사', motions: { 기준그림: { frameWidth: 80, frameHeight: 96, frameCount: 1 } } })
+  await page.getByRole('button', { name: 'Aseprite로 열기', exact: true }).click()
+  await expect.poll(opened).toEqual([join(maker, `06-parts/${CHAR}.aseprite`), join(destination, `06-parts/${CHAR}.aseprite`)])
+  await page.screenshot({ path: testInfo.outputPath('registered-asset.png') })
+
+  // Returning to production offers navigation instead of overwriting the registered copy.
+  writeFileSync(join(destination, `06-parts/${CHAR}.aseprite`), 'edited after registration')
+  await page.getByRole('button', { name: '에셋 목록', exact: true }).click()
+  await expect(list.locator('.al-card').filter({ hasText: '등록된 에셋' })).toHaveCount(1)
+  await list.getByRole('button', { name: /숲의 기사/ }).first().click()
+  await page.getByRole('button', { name: '등록 에셋 보기', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '숲의 기사', exact: true })).toBeVisible()
+  expect(readFileSync(join(destination, `06-parts/${CHAR}.aseprite`), 'utf8')).toBe('edited after registration')
+})

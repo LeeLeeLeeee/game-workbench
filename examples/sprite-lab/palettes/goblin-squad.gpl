@@ -1,0 +1,28 @@
+GIMP Palette
+Name: squad
+Columns: 0
+#
+  0   0   0	transparent
+ 30  13  10	outline
+ 75  66  32	skin.0
+103  96  46	skin.1
+134 128  62	skin.2
+162 156  79	skin.3
+190 182 105	skin.4
+ 74  28  26	red.0
+103  49  41	red.1
+128  61  49	red.2
+159  80  61	red.3
+ 78  46  35	leather.0
+100  60  44	leather.1
+121  75  53	leather.2
+150  94  64	leather.3
+184 141 102	leather.4
+ 47  26  23	dark.0
+ 61  47  44	dark.1
+ 85  69  65	dark.2
+ 91  83  88	steel.0
+119 101  97	steel.1
+146 127 118	steel.2
+175 157 145	steel.3
+219 204 190	steel.4

@@ -3,11 +3,52 @@ import type { GymItemView, GymListView } from '../../shared/types'
 import { errorText } from '../input'
 import { Badge, Button, Icon, Keycap, RichText } from '../ui'
 import { GymItemPage, ignoreKey } from './GymItemPage'
+import type { AssetLocation } from '../assets/AssetsTab'
+import { EffectsLab, type ExperimentStart, type PlayLocation } from './EffectsLab'
+import { ExperimentsPanel, type ExperimentFocus } from './ExperimentsPanel'
+import { reportGymMode } from '../control/appControl'
+import { CombatLab } from './CombatLab'
 import './gym.css'
 
-/** Gym / Attempts / Result artboards: item list column + one item page. */
-export function GymTab(props: { gameId: string }) {
-  const { gameId } = props
+/** 실험 (file-backed requests and attempts), 자유 실험 (local sprite preview) and 로직 검사 (Godot). */
+export function GymTab({ gameId, assetLocation, onAsset, playLocation, onPlayAsset, experimentFocus }: {
+  gameId: string; assetLocation: AssetLocation | null; onAsset: (location: AssetLocation) => void
+  playLocation: PlayLocation | null; onPlayAsset: (location: PlayLocation) => void
+  /** Workbench MCP asked to show an attempt: open 실험 on it. */
+  experimentFocus: ExperimentFocus | null
+}) {
+  const [mode, setMode] = useState<'experiments' | 'effects' | 'combat' | 'logic'>(experimentFocus ? 'experiments' : assetLocation || playLocation ? 'effects' : 'logic')
+  const focusNonce = experimentFocus?.nonce
+  useEffect(() => { if (focusNonce !== undefined) setMode('experiments') }, [focusNonce])
+  useEffect(() => {
+    reportGymMode(mode)
+    return () => reportGymMode(null)
+  }, [mode])
+  const [start, setStart] = useState<ExperimentStart | null>(null)
+  const [logicFocus, setLogicFocus] = useState<string | null>(null)
+  return <main className="gym-workspace">
+    <header className="gym-workspace-head"><div><div className="eyebrow">GYM</div><h1 className="h-page">움직임과 손맛을 확인하기</h1></div>
+      <nav aria-label="Gym 종류" className="gym-modes">
+        <Button variant="segment" pressed={mode === 'experiments'} onClick={() => setMode('experiments')}>실험</Button>
+        <Button variant="segment" pressed={mode === 'effects'} onClick={() => setMode('effects')}>자유 실험</Button>
+        <Button variant="segment" pressed={mode === 'combat'} onClick={() => setMode('combat')}>스킬·피격</Button>
+        <Button variant="segment" pressed={mode === 'logic'} onClick={() => setMode('logic')}>로직 검사</Button>
+      </nav>
+      {playLocation && <Button onClick={() => onPlayAsset(playLocation)}>{playLocation.kind === 'skill' ? '스킬로 돌아가기' : '이펙트로 돌아가기'}</Button>}
+      {!playLocation && assetLocation && <Button onClick={() => onAsset(assetLocation)}>에셋으로 돌아가기</Button>}
+    </header>
+    {mode === 'logic' && <div className="gym-logic"><LogicGym key={logicFocus ?? ''} gameId={gameId} focus={logicFocus} /></div>}
+    {mode === 'effects' && <EffectsLab gameId={gameId} assetLocation={assetLocation} onAsset={onAsset} playLocation={playLocation} onPlayAsset={onPlayAsset}
+      onExperiment={(next) => { setStart(next); setMode('experiments') }} />}
+    {mode === 'combat' && <CombatLab gameId={gameId} playLocation={playLocation} onPlayAsset={onPlayAsset} onExperiment={(next) => { setStart(next); setMode('experiments') }} />}
+    {mode === 'experiments' && <ExperimentsPanel gameId={gameId} start={start} onStartUsed={() => setStart(null)} onPlayAsset={onPlayAsset}
+      onLogic={(scene) => { setLogicFocus(scene); setMode('logic') }} focus={experimentFocus && experimentFocus.gameId === gameId ? experimentFocus : null} />}
+  </main>
+}
+
+/** Real gym items, captured inputs and Godot run results. */
+function LogicGym(props: { gameId: string; focus: string | null }) {
+  const { gameId, focus } = props
   const [list, setList] = useState<GymListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [runId, setRunId] = useState<string | null>(null)
@@ -63,7 +104,8 @@ export function GymTab(props: { gameId: string }) {
       .then(([state, next]) => {
         if (!alive) return
         const { last } = state
-        const restored = last.gameId === gameId && last.tab === 'gym' && next.items.some((i) => i.name === last.item) ? last.item : null
+        const focused = focus && next.items.some((i) => i.name === focus) ? focus : null
+        const restored = focused ?? (last.gameId === gameId && last.tab === 'gym' && next.items.some((i) => i.name === last.item) ? last.item : null)
         setList(next)
         setSelected(restored ?? next.items[0]?.name ?? null)
       })
@@ -153,11 +195,11 @@ export function GymTab(props: { gameId: string }) {
     return (
       <main className="detail-col gym-empty">
         <div className="gym-empty-inner">
-          <h1 className="h-sheet">이 게임에는 gym 애드온이 없습니다.</h1>
-          <p className="secondary" style={{ fontSize: 16 }}>
-            <span className="mono">addons/gym/</span>을 게임 폴더에 복사하면 시작합니다.
+          <h1 className="h-sheet">게임의 로직을 연결하세요</h1>
+          <p className="secondary">
+            <span className="mono">addons/gym/</span>을 연결하면 Godot에서 입력을 기록하고 같은 조건으로 다시 검사할 수 있습니다.
           </p>
-          <Button variant="primary" icon={<Icon name="folder" />} onClick={() => void window.wb.revealAddon()}>
+          <ol className="gym-connect-steps"><li><strong>01 · 애드온 복사</strong><span>아래 폴더의 gym을 게임의 addons/ 안에 넣으세요.</span></li><li><strong>02 · 검사 장면 만들기</strong><span>Godot에서 확인할 상황을 gym/ 장면으로 만드세요.</span></li><li><strong>03 · 입력 기록 → 자동 확인</strong><span>직접 조작한 기록으로 같은 상황을 두 번 실행합니다.</span></li></ol><Button variant="primary" icon={<Icon name="folder" />} onClick={() => void window.wb.revealAddon()}>
             파일 위치 열기
           </Button>
         </div>

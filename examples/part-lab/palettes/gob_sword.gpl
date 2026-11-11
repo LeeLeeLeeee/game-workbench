@@ -1,0 +1,31 @@
+GIMP Palette
+Name: gob_sword
+Columns: 8
+#
+0 0 0 transparent
+56 50 62 outline
+80 90 53 skin.0
+120 131 72 skin.1
+164 170 98 skin.2
+201 199 138 skin.3
+104 72 56 leather.0
+145 99 69 leather.1
+184 138 92 leather.2
+212 173 120 leather.3
+133 119 94 linen.0
+181 165 138 linen.1
+216 201 170 linen.2
+238 229 206 linen.3
+69 79 93 cloth.0
+101 112 123 cloth.1
+141 144 128 cloth.2
+84 93 104 iron.0
+136 152 165 iron.1
+189 203 208 iron.2
+229 239 240 iron.3
+75 65 70 hair.0
+108 87 92 hair.1
+149 123 128 hair.2
+164 123 50 gold.0
+213 182 90 gold.1
+241 223 160 gold.2

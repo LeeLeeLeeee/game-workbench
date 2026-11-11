@@ -1,0 +1,127 @@
+[
+ {
+  "canvas": [
+   83,
+   36
+  ],
+  "sourceBox": [
+   580,
+   165,
+   586,
+   170
+  ],
+  "areaSourcePx": 22,
+  "sourceColour": [
+   197,
+   179,
+   151
+  ],
+  "nowAtCanvas": [
+   40,
+   32,
+   38,
+   255
+  ],
+  "nearestMatchOklab": 0.185
+ },
+ {
+  "canvas": [
+   61,
+   37
+  ],
+  "sourceBox": [
+   399,
+   171,
+   426,
+   172
+  ],
+  "areaSourcePx": 27,
+  "sourceColour": [
+   101,
+   75,
+   68
+  ],
+  "nowAtCanvas": [
+   134,
+   101,
+   87,
+   255
+  ],
+  "nearestMatchOklab": 0.099
+ },
+ {
+  "canvas": [
+   48,
+   48
+  ],
+  "sourceBox": [
+   316,
+   252,
+   322,
+   261
+  ],
+  "areaSourcePx": 24,
+  "sourceColour": [
+   153,
+   121,
+   100
+  ],
+  "nowAtCanvas": [
+   179,
+   149,
+   125,
+   255
+  ],
+  "nearestMatchOklab": 0.055
+ },
+ {
+  "canvas": [
+   17,
+   58
+  ],
+  "sourceBox": [
+   71,
+   333,
+   100,
+   334
+  ],
+  "areaSourcePx": 29,
+  "sourceColour": [
+   75,
+   55,
+   54
+  ],
+  "nowAtCanvas": [
+   27,
+   22,
+   27,
+   255
+  ],
+  "nearestMatchOklab": 0.13
+ },
+ {
+  "canvas": [
+   32,
+   77
+  ],
+  "sourceBox": [
+   183,
+   478,
+   212,
+   479
+  ],
+  "areaSourcePx": 29,
+  "sourceColour": [
+   59,
+   46,
+   47
+  ],
+  "nowAtCanvas": [
+   27,
+   22,
+   27,
+   255
+  ],
+  "nearestMatchOklab": 0.075
+ }
+]

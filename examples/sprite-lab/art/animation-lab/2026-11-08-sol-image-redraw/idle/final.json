@@ -1,0 +1,337 @@
+{
+  "stage": "final-draft-for-review",
+  "canvas": [
+    96,
+    84
+  ],
+  "colorMode": "RGB",
+  "frameCount": 6,
+  "loop": true,
+  "durationsMs": [
+    140,
+    140,
+    140,
+    140,
+    140,
+    140
+  ],
+  "requestedExecution": {
+    "model": "gpt-6.1-sol",
+    "reasoningEffort": "high",
+    "serviceTier": "fast",
+    "runtimeBillingTierConfirmed": false
+  },
+  "sourceProvenance": {
+    "method": "Phase-1 raster reduction of exact supplied generated sheet, palette mapping and Aseprite pixel cleanup; phase-2 source-key cluster reuse and pixel redraw in Lua. Not a wholly hand-drawn original. No new generation.",
+    "reference": {
+      "path": "../references/idle-v1.png",
+      "sha256": "5302414aece4b1765cf8f04ffb3d1c533588d49443c585b8befb7840ed848098"
+    },
+    "appearancePalette": {
+      "path": "../shared/original.png",
+      "sha256": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10"
+    },
+    "workingArt": {
+      "path": "keyposes.aseprite",
+      "sha256": "b9a37978414d84140844fabeb795bd118cc2cd9a89383e5affb97e6df866175b"
+    },
+    "sourceCuts": "source-crops.json",
+    "phase1Details": "stage1.json",
+    "basePngUsed": false
+  },
+  "preservedPhase1": {
+    "keyposes.aseprite": "b9a37978414d84140844fabeb795bd118cc2cd9a89383e5affb97e6df866175b",
+    "keyposes.png": "8d7fde812e51ddcde41abd981fb8b57d12dca7b4e932b7cdb19b841eb05ead15",
+    "representative.aseprite": "0678c16fa8f26df0ed1cff726b1f207b9377e44df1868486139f2a3d744521ed",
+    "representative.png": "8f942373e549e610f8b59ac6ea685f4486790f2ab851d4103c0fa1b187974d6c"
+  },
+  "frames": [
+    {
+      "frame": 1,
+      "role": "key",
+      "durationMs": 140,
+      "originalKeyposeFrame": 1,
+      "baseKeyposeFrame": 1,
+      "description": "Exhale; unchanged representative",
+      "alteredPixelCount": 0,
+      "alteredPixelBoundsXYWH": null,
+      "alteredRegions": [],
+      "exactPixelBeforeAfter": "final-build.json: frames[0].edits"
+    },
+    {
+      "frame": 2,
+      "role": "key",
+      "durationMs": 140,
+      "originalKeyposeFrame": 2,
+      "baseKeyposeFrame": 2,
+      "description": "Chest rising",
+      "alteredPixelCount": 116,
+      "alteredPixelBoundsXYWH": [
+        37,
+        61,
+        36,
+        20
+      ],
+      "alteredRegions": [
+        {
+          "donorKey": 1,
+          "region": "y61:83, left edge 45\u219235, right edge75",
+          "reason": "Stable planted paws, heel/calf and knee contour. No body translation."
+        }
+      ],
+      "exactPixelBeforeAfter": "final-build.json: frames[1].edits"
+    },
+    {
+      "frame": 3,
+      "role": "key",
+      "durationMs": 140,
+      "originalKeyposeFrame": 3,
+      "baseKeyposeFrame": 3,
+      "description": "Inhalation peak",
+      "alteredPixelCount": 130,
+      "alteredPixelBoundsXYWH": [
+        36,
+        61,
+        37,
+        22
+      ],
+      "alteredRegions": [
+        {
+          "donorKey": 1,
+          "region": "y61:83, left edge 45\u219235, right edge75",
+          "reason": "Stable planted paws, heel/calf and knee contour. No body translation."
+        }
+      ],
+      "exactPixelBeforeAfter": "final-build.json: frames[2].edits"
+    },
+    {
+      "frame": 4,
+      "role": "in-between",
+      "durationMs": 140,
+      "originalKeyposeFrame": null,
+      "baseKeyposeFrame": 3,
+      "description": "Settling chest/head; tail and near arm delayed",
+      "alteredPixelCount": 272,
+      "alteredPixelBoundsXYWH": [
+        36,
+        19,
+        37,
+        64
+      ],
+      "alteredRegions": [
+        {
+          "donorKey": 2,
+          "boxXYXY": [
+            48,
+            18,
+            72,
+            34
+          ],
+          "reason": "Middle-height source face/muzzle clusters; shoulders and tail retain key 3 timing."
+        },
+        {
+          "donorKey": 2,
+          "boxXYXY": [
+            56,
+            34,
+            64,
+            47
+          ],
+          "reason": "Sternum and chest fur settle one logical pixel before the near arm."
+        },
+        {
+          "donorKey": 1,
+          "region": "y61:83, left edge 45\u219235, right edge75",
+          "reason": "Stable planted paws, heel/calf and knee contour. No body translation."
+        },
+        {
+          "manualRow": [
+            56,
+            34,
+            "dswwhhms"
+          ]
+        },
+        {
+          "manualRow": [
+            56,
+            35,
+            "phwwwwhh"
+          ]
+        },
+        {
+          "manualRow": [
+            56,
+            36,
+            "ppwwwwhh"
+          ]
+        },
+        {
+          "manualRow": [
+            56,
+            37,
+            "pphwwwhh"
+          ]
+        },
+        {
+          "manualRow": [
+            56,
+            38,
+            "pphwwwhh"
+          ]
+        },
+        {
+          "manualRow": [
+            56,
+            39,
+            "pdmpwhhh"
+          ]
+        },
+        {
+          "manualRow": [
+            56,
+            40,
+            "sdddmmms"
+          ]
+        }
+      ],
+      "exactPixelBeforeAfter": "final-build.json: frames[3].edits"
+    },
+    {
+      "frame": 5,
+      "role": "key",
+      "durationMs": 140,
+      "originalKeyposeFrame": 4,
+      "baseKeyposeFrame": 4,
+      "description": "Release",
+      "alteredPixelCount": 104,
+      "alteredPixelBoundsXYWH": [
+        36,
+        61,
+        37,
+        20
+      ],
+      "alteredRegions": [
+        {
+          "donorKey": 1,
+          "region": "y61:83, left edge 45\u219235, right edge75",
+          "reason": "Stable planted paws, heel/calf and knee contour. No body translation."
+        }
+      ],
+      "exactPixelBeforeAfter": "final-build.json: frames[4].edits"
+    },
+    {
+      "frame": 6,
+      "role": "in-between",
+      "durationMs": 140,
+      "originalKeyposeFrame": null,
+      "baseKeyposeFrame": 4,
+      "description": "Head and upper chest return; lower chest/tail lag",
+      "alteredPixelCount": 233,
+      "alteredPixelBoundsXYWH": [
+        36,
+        19,
+        37,
+        62
+      ],
+      "alteredRegions": [
+        {
+          "donorKey": 1,
+          "boxXYXY": [
+            48,
+            18,
+            72,
+            36
+          ],
+          "reason": "Head returns to exhaled height while lower chest and tail still lag at key 4."
+        },
+        {
+          "donorKey": 1,
+          "boxXYXY": [
+            56,
+            36,
+            65,
+            41
+          ],
+          "reason": "Upper pale chest fur returns before the lower sternum."
+        },
+        {
+          "donorKey": 1,
+          "region": "y61:83, left edge 45\u219235, right edge75",
+          "reason": "Stable planted paws, heel/calf and knee contour. No body translation."
+        },
+        {
+          "manualRow": [
+            56,
+            36,
+            "mhhppsOs"
+          ]
+        },
+        {
+          "manualRow": [
+            56,
+            37,
+            "dwwwhhOO"
+          ]
+        },
+        {
+          "manualRow": [
+            56,
+            38,
+            "pwwwwhhO"
+          ]
+        },
+        {
+          "manualRow": [
+            56,
+            39,
+            "phwwwhhm"
+          ]
+        },
+        {
+          "manualRow": [
+            56,
+            40,
+            "pdhhwhhm"
+          ]
+        }
+      ],
+      "exactPixelBeforeAfter": "final-build.json: frames[5].edits"
+    }
+  ],
+  "artworkEditScript": "final-build.lua",
+  "pixelProposalScript": "prepare-final.py",
+  "keyCorrectionReason": "Generated cuts varied knee contour and front toe length despite planted idle. Final keys 2,3,4 use key1 lower-leg/contact raster; old keyposes and representative preserved. Upper body remains source key artwork.",
+  "beforeAfter": "final-key-corrections.png (old top, final bottom; key1,2,3,4 order)",
+  "asepriteSha256": "dc5f149367dac4134cb061f7c1953f60d84507c1afd3e5fa0f32e914fab541dc",
+  "independentExportSha256": "da26c51ab8a2ac6c62844affc019fc31dd961caa5a00b608ae020c5b1b3547ca",
+  "playbackReview": {
+    "method": "Actual Aseprite 140ms loop started and stopped; changing frame4 and frame1 observed in UI screenshots. All six phases and 6\u21921 seam also examined in ordered actual exports at1x/4x/8x.",
+    "limitation": "Tool supplies discrete screenshots, not continuous video perception; no claim of uninterrupted normal/slow playback observation. Slow 420ms GIF supplied for human review."
+  },
+  "remainingVisualLimitations": [
+    "Far hand digits remain partly occluded by waist/tail in all source views; full hidden palm is not verified.",
+    "Source-derived ear and fur shading vary by about one pixel across original keys; retained rather than replacing source poses."
+  ],
+  "approval": "not user-approved; not registered",
+  "sheetSha256": "59fb751e6e7ee25344e0273a1139bac76247bf50601768e2dcaff721256d0db5",
+  "resultSha256": "cc1dbf7fdf884fe82f10b617131f2b98b8a6ab82f23de151ce62d593341f1857",
+  "validation": {
+    "clipReview": "passed; actual Aseprite export",
+    "independentExportPixelMatch": true,
+    "editableRGBFullCanvasCels": 6,
+    "durationsMs": [
+      140,
+      140,
+      140,
+      140,
+      140,
+      140
+    ],
+    "paletteAndBinaryAlpha": true,
+    "transparentPerimeter": true,
+    "phase1HashesPreserved": true,
+    "localGifFrames": 6,
+    "localGifScale": 2,
+    "numericChecksAreNotAestheticApproval": true
+  }
+}

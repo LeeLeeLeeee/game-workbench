@@ -1,0 +1,14 @@
+{
+  "idle": {
+    "id": "a793151e-7c45-4e0b-bf5a-769567325a99",
+    "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/a793151e-7c45-4e0b-bf5a-769567325a99"
+  },
+  "walk": {
+    "id": "2837f4d7-aee8-414c-85aa-015a5192327e",
+    "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/2837f4d7-aee8-414c-85aa-015a5192327e"
+  },
+  "attack": {
+    "id": "42edc3d3-9851-4ea3-9aad-f2214ab274b2",
+    "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/42edc3d3-9851-4ea3-9aad-f2214ab274b2"
+  }
+}

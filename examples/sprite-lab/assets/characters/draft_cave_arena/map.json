@@ -1,0 +1,273 @@
+{
+  "version": 1,
+  "size": [
+    16,
+    12
+  ],
+  "tileSize": 16,
+  "view": "quarter",
+  "terrain": [
+    [
+      "words:Dark cooled lava crust with sparse warm orange fissures.",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "words:Dark cooled lava crust with sparse warm orange fissures.",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "words:Dark cooled lava crust with sparse warm orange fissures.",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone"
+    ],
+    [
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "asset:draft_cave_stone",
+      "words:Dark cooled lava crust with sparse warm orange fissures."
+    ]
+  ],
+  "props": [
+    {
+      "name": "draft_cave_rock",
+      "x": 1,
+      "y": 1
+    },
+    {
+      "name": "draft_cave_rock",
+      "x": 14,
+      "y": 1
+    },
+    {
+      "name": "draft_cave_rock",
+      "x": 1,
+      "y": 10
+    },
+    {
+      "name": "draft_cave_rock",
+      "x": 14,
+      "y": 10
+    }
+  ],
+  "terrains": [
+    {
+      "id": "asset:draft_cave_stone",
+      "name": "draft_cave_stone",
+      "color": "#2f3644"
+    },
+    {
+      "id": "words:Dark cooled lava crust with sparse warm orange fissures.",
+      "name": "Dark cooled lava crust with sparse warm orange fissures.",
+      "color": "#321f15"
+    }
+  ],
+  "missingTilesets": [],
+  "junctions": 0,
+  "preview": {
+    "size": [
+      224,
+      120
+    ],
+    "origin": [
+      0,
+      8
+    ]
+  }
+}

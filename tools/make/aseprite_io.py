@@ -1,0 +1,203 @@
+"""Fixed Aseprite build/export operations, through Workbench when its file bridge is alive.
+
+python3 tools/make/aseprite_io.py check <asset_dir> performs a real PNG -> Aseprite -> PNG round trip.
+No shell, arbitrary command, or agent-supplied Lua crosses the bridge.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import uuid
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+TIMEOUT = 125
+
+
+def host(file):
+    for parent in Path(file).resolve().parents:
+        marker = parent / ".aseprite-bridge" / "host.json"
+        if not marker.is_file():
+            continue
+        try:
+            data = json.loads(marker.read_text())
+            if data["version"] == 1 and 0 <= time.time() - marker.stat().st_mtime < 35:
+                return marker.parent, data["session"]
+        except (OSError, ValueError, KeyError):
+            continue
+    return None
+
+
+def binary():
+    found = shutil.which("aseprite")
+    if found:
+        return found
+    for path in (Path("/opt/homebrew/bin/aseprite"), Path("/usr/local/bin/aseprite"),
+                 Path.home() / "Applications/Aseprite.app/Contents/MacOS/aseprite",
+                 Path("/Applications/Aseprite.app/Contents/MacOS/aseprite")):
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path)
+    return None
+
+
+def available(file):
+    return host(file) is not None or binary() is not None
+
+
+def run(args):
+    cli = binary()
+    if not cli:
+        raise OSError("Aseprite가 없습니다. Workbench와 Aseprite 설치를 확인하세요.")
+    try:
+        result = subprocess.run([cli, *args], capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired as e:
+        raise OSError(f"Aseprite 실행 시간 초과 (120초): {e.stderr or ''}") from e
+    if result.returncode == 0:
+        return
+    abort = result.returncode in (-6, 134)
+    hint = (" macOS 앱 초기화가 차단됐을 수 있습니다. Workbench를 켠 뒤 같은 저장 단계를 재시도하세요."
+            if abort else "")
+    raise OSError(f"Aseprite exit={result.returncode}.{hint}\nstdout: {result.stdout[-8000:]}\nstderr: {result.stderr[-8000:]}")
+
+
+def request(file, operation, fill):
+    connection = host(file)
+    if connection is None:
+        return None
+    root, session = connection
+    job = root / str(uuid.uuid4())
+    job.mkdir()
+    payload = {"version": 1, "session": session, "operation": operation, **fill(job)}
+    pending = job / "request.tmp"
+    pending.write_text(json.dumps(payload), encoding="utf-8")
+    pending.replace(job / "request.json")
+    deadline = time.monotonic() + TIMEOUT
+    while time.monotonic() < deadline:
+        result = job / "result.json"
+        if result.exists():
+            data = json.loads(result.read_text())
+            if not data.get("ok"):
+                raise OSError(f"Workbench Aseprite: {data.get('error')}\nstdout: {data.get('stdout', '')}\nstderr: {data.get('stderr', '')}\n진단: {result}")
+            return job
+        if host(file) != connection:
+            raise OSError(f"Workbench 연결이 끊겼습니다. 앱을 켜고 저장만 재시도하세요. 진단: {job}")
+        time.sleep(.1)
+    raise OSError(f"Workbench Aseprite 응답 시간 초과. 앱을 확인하고 저장만 재시도하세요. 진단: {job}")
+
+
+def copy_atomic(source, target):
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=target.parent, suffix=target.suffix, delete=False) as f:
+        temp = Path(f.name)
+    try:
+        shutil.copyfile(source, temp)
+        temp.replace(target)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def build_layers(file, canvas, colors, layers):
+    def fill(job):
+        names = []
+        for i, (name, png) in enumerate(layers):
+            shutil.copyfile(png, job / f"layer-{i}.png")
+            names.append(name)
+        return {"canvas": list(canvas), "palette": colors, "layers": names}
+    remote = request(file, "build", fill)
+    if remote:
+        copy_atomic(remote / "output.aseprite", file)
+        return
+    # Save to a temporary file first: a failed launch must not destroy a hand-edited .aseprite.
+    with tempfile.TemporaryDirectory() as tmp:
+        output, job = Path(tmp) / "output.aseprite", Path(tmp) / "in.json"
+        job.write_text(json.dumps({"file": str(output), "canvas": list(canvas), "palette": colors,
+                                   "layers": [{"name": name, "png": str(Path(png).resolve())} for name, png in layers]}))
+        run(["-b", "--script-param", f"in={job}", "--script", str(HERE / "parts.lua")])
+        copy_atomic(output, file)
+
+
+def build(file, image, colors):
+    with tempfile.TemporaryDirectory() as tmp:
+        png = Path(tmp) / "base.png"
+        Image.fromarray(image).save(png)
+        build_layers(file, [image.shape[1], image.shape[0]], colors, [("base", png)])
+
+
+def export(file):
+    def fill(job):
+        shutil.copyfile(file, job / "source.aseprite")
+        return {}
+    remote = request(file, "export", fill)
+    if remote:
+        image = np.array(Image.open(remote / "output.png").convert("RGBA"))
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            flat = Path(tmp) / "output.png"
+            run(["-b", str(Path(file).resolve()), "--save-as", str(flat)])
+            image = np.array(Image.open(flat).convert("RGBA"))
+    image[image[..., 3] == 0] = 0
+    return image
+
+
+def build_animation(file, frames, colors, durations):
+    """Fixed animation operation; the same script is used locally and through Workbench."""
+    canvas = list(Image.open(frames[0]).size)
+    def fill(job):
+        for i, frame in enumerate(frames):
+            shutil.copyfile(frame, job / f"frame-{i}.png")
+        return {"canvas": canvas, "palette": colors, "durations": durations}
+    remote = request(file, "animation", fill)
+    if remote:
+        copy_atomic(remote / "output.aseprite", file)
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        output, job = Path(tmp) / "output.aseprite", Path(tmp) / "in.json"
+        job.write_text(json.dumps({"file": str(output), "canvas": canvas, "palette": colors,
+            "frames": [{"png": str(Path(p).resolve()), "duration": ms} for p, ms in zip(frames, durations)]}))
+        run(["-b", "--script-param", f"in={job}", "--script", str(HERE / "parts.lua")])
+        copy_atomic(output, file)
+
+
+def export_animation(file):
+    def fill(job):
+        shutil.copyfile(file, job / "source.aseprite")
+        return {}
+    remote = request(file, "animation-export", fill)
+    if remote:
+        return Image.open(remote / "output.png").convert("RGBA"), json.loads((remote / "output.json").read_text())
+    with tempfile.TemporaryDirectory() as tmp:
+        png, data = Path(tmp) / "output.png", Path(tmp) / "output.json"
+        run(["-b", str(Path(file).resolve()), "--sheet-type", "horizontal", "--format", "json-array",
+             "--sheet", str(png), "--data", str(data)])
+        return Image.open(png).convert("RGBA"), json.loads(data.read_text())
+
+
+def check(asset):
+    # Inside the asset folder so sandboxed agents use exactly the same bridge route as production.
+    with tempfile.TemporaryDirectory(prefix=".aseprite-check-", dir=asset) as tmp:
+        file = Path(tmp) / "probe.aseprite"
+        image = np.array([[[23, 47, 89, 255], [0, 0, 0, 0]]], np.uint8)
+        route = "workbench" if host(file) else "direct"
+        build(file, image, ["#172f59"])
+        if not np.array_equal(export(file), image):
+            raise OSError("Aseprite 왕복 검사에서 픽셀이 바뀌었습니다.")
+        return {"ok": True, "route": route, "detail": "PNG → Aseprite → PNG 픽셀 일치"}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["check"])
+    parser.add_argument("asset", type=Path)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(check(args.asset), ensure_ascii=False))
+    except OSError as error:
+        print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
+        raise SystemExit(1)

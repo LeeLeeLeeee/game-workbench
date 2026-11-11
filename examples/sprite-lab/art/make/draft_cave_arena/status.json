@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "char": "draft_cave_arena",
+  "manifestSha256": "85aca12e4d157e9ccef08ef4307d2ba72b6ae37bc079296fa825c9f979ecf943",
+  "updatedAt": "2026-11-10T15:06:19.905Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 2,
+      "startedAt": "2026-11-10T15:02:18.457Z",
+      "endedAt": "2026-11-10T15:02:29.356Z",
+      "handled": [
+        "d1",
+        "d2"
+      ],
+      "outputs": [
+        {
+          "file": "01-design/design-v3.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": [
+        "01-design/design-v1.png",
+        "01-design/design-v2.png",
+        "01-design/design-v3.png"
+      ],
+      "checks": [],
+      "message": "design-v3 고르면 02는 --box 169 212 1198 599"
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-10T15:04:26.567Z",
+      "endedAt": "2026-11-10T15:04:26.609Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "칸 색상표"
+        },
+        {
+          "file": "02-pixel/pixel-4x.png",
+          "label": "칸 색상표 4배"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "16×12 · 타일 한 칸당 색 하나"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 색으로 변환 · 빈 칸 없음"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "01-design/design-v3.png": "74c864a46089bdc88631681bd345ecda3cec66bb092273290ab256d18f17ff55"
+      }
+    },
+    "05-map": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-10T15:04:39.876Z",
+      "endedAt": "2026-11-10T15:04:39.885Z",
+      "handled": [
+        "d3"
+      ],
+      "outputs": [
+        {
+          "file": "map.json",
+          "label": "Godot용 배치 초안"
+        },
+        {
+          "file": "map-preview.png",
+          "label": "배치 미리보기"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "16×12칸 · 한 칸 16px"
+        },
+        {
+          "id": "terrain",
+          "ok": true,
+          "detail": "재질 2종 · 모든 지형 칸 확인"
+        },
+        {
+          "id": "props",
+          "ok": true,
+          "detail": "프롭 4개 · 위치 확인"
+        },
+        {
+          "id": "resources",
+          "ok": true,
+          "detail": "고른 완성 에셋의 크기·시점·그림 확인"
+        },
+        {
+          "id": "preview",
+          "ok": true,
+          "detail": "이어 줄 타일셋 없음 0쌍 · 세 재질 이상 만나는 곳 0곳은 색 블록"
+        }
+      ],
+      "message": "프롭 추가 4개 · 제거 0개 · 유지 0개 · 바꾼 칸 0개. 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.",
+      "inputs": {
+        "02-pixel/pixel.png": "1161f8e4a4e593d188a4fefcd41358810399c5d9cdd499dd1d20c9188495e1af",
+        "../draft_cave_tiles/spec.json": "3234d12d80343e3e7e5eb6742779ea2339c6aaa049eadc8bdecef08e7899c8e7",
+        "../draft_cave_tiles/status.json": "a7fc48f809b0a2213a68e60ef9fdcb28e31b61c1f5cc06c7d833f4d7f4a5507c",
+        "../draft_cave_tiles/tileset.json": "dc8a97370a9af61ba6f1f014e8289f8e436f700d98f1f8907a3937c97dd75a61",
+        "../draft_cave_tiles/tiles.png": "5e4e371a2b173ea3725149cd58b6c744e607c0e8efce6be49ebfa83b305ab50d",
+        "../draft_cave_rock/spec.json": "03402b3a8a90180b7bf2045ba801f431a577985fa53481b58d340483071dbe51",
+        "../draft_cave_rock/status.json": "11c4fe66bd95ab28426f5a23cd745a1f6d0570a839274ee5c85d1a7e26f10760",
+        "../draft_cave_rock/prop.json": "c82395a701b801f92ffee34218c4b2bef3bc33618138f220c9c362362869d155",
+        "../draft_cave_rock/draft_cave_rock.png": "7deef835be829c9affdb79770e70692f08c1c233563ba85ad3472d76873533e0"
+      }
+    }
+  }
+}

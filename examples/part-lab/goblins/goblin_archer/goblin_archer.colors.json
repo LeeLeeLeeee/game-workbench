@@ -1,0 +1,124 @@
+{
+  "outline": "#333333",
+  "ramps": {
+    "skin": [
+      "#535d29",
+      "#7f8c40",
+      "#b5bd62",
+      "#d5d98e"
+    ],
+    "leather": [
+      "#523729",
+      "#80543b",
+      "#ae7550",
+      "#d1a174"
+    ],
+    "cloth": [
+      "#5d3737",
+      "#8b4e43",
+      "#b76a50"
+    ],
+    "steel": [
+      "#53505a",
+      "#89848c",
+      "#c9bfc0"
+    ],
+    "ivory": [
+      "#8b725b",
+      "#bb9b7d",
+      "#ebd4b0"
+    ]
+  },
+  "material_order": [
+    "skin",
+    "leather",
+    "cloth",
+    "steel",
+    "ivory"
+  ],
+  "parts": {
+    "back_gear": [
+      "leather",
+      "cloth",
+      "steel",
+      "ivory"
+    ],
+    "arm_far": [
+      "skin",
+      "leather",
+      "cloth",
+      "steel"
+    ],
+    "hand_far": [
+      "skin",
+      "leather",
+      "steel"
+    ],
+    "leg_far": [
+      "leather",
+      "cloth",
+      "steel"
+    ],
+    "leg_near": [
+      "leather",
+      "cloth",
+      "steel"
+    ],
+    "torso": [
+      "skin",
+      "leather",
+      "cloth",
+      "steel",
+      "ivory"
+    ],
+    "head": [
+      "skin",
+      "leather",
+      "ivory"
+    ],
+    "eye": [
+      "skin",
+      "ivory"
+    ],
+    "mouth": [
+      "skin",
+      "ivory"
+    ],
+    "hood": [
+      "leather",
+      "cloth",
+      "steel",
+      "ivory"
+    ],
+    "arm_near": [
+      "skin",
+      "leather",
+      "cloth",
+      "steel"
+    ],
+    "hand_near": [
+      "skin",
+      "leather",
+      "steel"
+    ],
+    "bow": [
+      "leather",
+      "steel",
+      "ivory"
+    ],
+    "arrow": [
+      "steel",
+      "ivory"
+    ],
+    "fx_arrow": [
+      "steel",
+      "ivory"
+    ]
+  },
+  "grey_ramps": [
+    "steel"
+  ],
+  "fx_parts": [
+    "fx_arrow"
+  ]
+}

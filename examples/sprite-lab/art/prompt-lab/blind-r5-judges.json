@@ -1,0 +1,271 @@
+{
+ "map": {
+  "A": "walk-p8a-v2",
+  "B": "walk-p6-v1",
+  "C": "walk-p8b-v2",
+  "D": "walk-p7-v1",
+  "E": "walk-p5-v1",
+  "F": "walk-p8b-v1",
+  "G": "walk-p7-v2",
+  "H": "walk-p5-v2",
+  "I": "walk-p8a-v1",
+  "J": "walk-p6-v2"
+ },
+ "judges": [
+  {
+   "A": {
+    "count": 0,
+    "differences": []
+   },
+   "B": {
+    "count": 2,
+    "differences": [
+     "Added helmet apex knob: a dark raised cap sits on top of the dome in f2, f3 and f7, and a raised gold block or stud sits at the apex in f4 and f5. The reference dome is smooth, with only the gold crest band.",
+     "Tunic hem trim restyled: gold edging segments are mixed into the peach hem and slit trim. It is most visible in f1, f2, f3, f4 and f7. The reference trim is peach with a cream highlight and has almost no gold."
+    ]
+   },
+   "C": {
+    "count": 2,
+    "differences": [
+     "Added helmet apex knob: a gold tuft sticks up through the top outline in f4. In f6 there is a smaller peach-coloured bump at the apex.",
+     "Tunic hem and slit trim recoloured gold or yellow instead of peach. This shows in all frames and is strongest in f2, f4, f5, f7 and f8."
+    ]
+   },
+   "D": {
+    "count": 1,
+    "differences": [
+     "Added helmet apex bump: a dark raised cap on top of the dome in f6, and a peach or skin-coloured bump poking above the top outline in f3. In f1 the top of the crest band is peach instead of gold."
+    ]
+   },
+   "E": {
+    "count": 1,
+    "differences": [
+     "Tunic hem and front-slit trim recoloured pale beige or cream instead of the reference peach, in all 8 frames. Peach is almost entirely gone."
+    ]
+   },
+   "F": {
+    "count": 1,
+    "differences": [
+     "Added helmet apex bump: a dark raised cap on top of the dome in f4, and an enlarged raised gold block at the apex in f1."
+    ]
+   },
+   "G": {
+    "count": 0,
+    "differences": []
+   },
+   "H": {
+    "count": 1,
+    "differences": [
+     "Tunic hem trim paler: beige or cream outweighs the reference peach in f3, f5, f6 and f7. The other frames match the reference."
+    ]
+   },
+   "I": {
+    "count": 1,
+    "differences": [
+     "Added helmet apex knob: a dark spike or cap sits on top of the dome in f3 and f8. In f7 the top of the crest is notched or crown-like."
+    ]
+   },
+   "J": {
+    "count": 1,
+    "differences": [
+     "Restyled helmet front edge in f7: a black visor-like block hangs down over the eye and sticks out past the face outline. It replaces the reference's thin steel front rim and reads like a dark fringe or visor."
+    ]
+   }
+  },
+  {
+   "A": {
+    "count": 1,
+    "differences": [
+     "Missing: the tan diagonal trim across the chest (the tunic's wrap edge) is gone in A1"
+    ]
+   },
+   "B": {
+    "count": 4,
+    "differences": [
+     "Added: a black knob or stub on the helmet crown above the gold crest in B2, B3 and B7",
+     "Restyled: the gold crest at the top of the helmet is raised into a taller 2-row bump in B4 and B5",
+     "Restyled: the tunic hem trim is partly gold-yellow instead of peach in B1, B2, B3, B4 and B7",
+     "Missing: the tan diagonal chest trim in B6"
+    ]
+   },
+   "C": {
+    "count": 2,
+    "differences": [
+     "Restyled: the tunic hem trim is recoloured gold-yellow instead of peach in every frame (C1-C8)",
+     "Restyled: the gold crest at the top of the helmet is raised into a bump in C4"
+    ]
+   },
+   "D": {
+    "count": 2,
+    "differences": [
+     "Added: a black knob or stub on the helmet crown in D6",
+     "Missing: the tan diagonal chest trim in D5, D6 and D8"
+    ]
+   },
+   "E": {
+    "count": 1,
+    "differences": [
+     "Restyled: the tunic hem trim is pale cream instead of peach and drawn as a thicker band, with a cream centre seam, in every frame (E1-E8). It is most visible in E4, E7 and E8"
+    ]
+   },
+   "F": {
+    "count": 3,
+    "differences": [
+     "Added: a black knob or stub on the helmet crown in F4",
+     "Restyled: the gold crest at the top of the helmet is a thicker, raised 2-row block in F1",
+     "Missing: the tan diagonal chest trim in F3"
+    ]
+   },
+   "G": {
+    "count": 1,
+    "differences": [
+     "Missing: the tan diagonal chest trim in G3"
+    ]
+   },
+   "H": {
+    "count": 3,
+    "differences": [
+     "Restyled: the front of the helmet comes down over the face like a nasal or cheek guard, covering the eye, in H2",
+     "Restyled: the tunic hem trim is pale cream instead of peach in H3, H5, H6 and H7",
+     "Missing: the tan diagonal chest trim in H2 and H8"
+    ]
+   },
+   "I": {
+    "count": 3,
+    "differences": [
+     "Restyled carry: frames I5-I8 are mirrored, so the sword is in the other hand and the shield on the other arm compared with the reference and I1-I4",
+     "Added: a black knob or stub on the helmet crown above the gold crest in I8",
+     "Missing: the tan diagonal chest trim in I1 and I3"
+    ]
+   },
+   "J": {
+    "count": 2,
+    "differences": [
+     "Restyled: the front edge of the helmet sticks out as a dark visor or cheek-guard wedge beside the eyes in J7 and J8",
+     "Missing: the tan diagonal chest trim in J2, J3, J7 and J8"
+    ]
+   }
+  },
+  {
+   "A": {
+    "count": 2,
+    "differences": [
+     "Helmet crown restyled: a black knob sticks up from the top of the dome and the gold crest band is broken by peach and black pixels (frame 6)",
+     "Eye-guard restyled: a black visor bar runs across the eye area in place of the grey spectacle ring (frame 6)"
+    ]
+   },
+   "B": {
+    "count": 2,
+    "differences": [
+     "Knob added on the helmet crown: black in frames 2, 3 and 7, gold in frame 4; the reference crown is flat with a gold band",
+     "Tunic hem and front-opening trim recoloured bright gold-yellow instead of the reference cream/tan trim (frames 1, 2, 3, 4, 7)"
+    ]
+   },
+   "C": {
+    "count": 2,
+    "differences": [
+     "Raised gold knob added on top of the helmet crest (frame 4)",
+     "Tunic hem trim recoloured bright gold-yellow instead of cream/tan, with less of the peach slit showing (frames 1-8)"
+    ]
+   },
+   "D": {
+    "count": 2,
+    "differences": [
+     "Protrusion added on the helmet crown: a peach tuft split by a dark notch in frame 3, a black knob in frame 6",
+     "Eye-guard restyled into black goggle-like blocks over the eyes instead of the grey spectacle ring (frame 6)"
+    ]
+   },
+   "E": {
+    "count": 1,
+    "differences": [
+     "Hem and slit lining recoloured from peach-cream to khaki/tan, so the bottom of the tunic reads as a wider khaki underskirt band (frames 1-8)"
+    ]
+   },
+   "F": {
+    "count": 1,
+    "differences": [
+     "Knob added on the helmet crown: a raised gold block in frame 1, a black knob in frame 4"
+    ]
+   },
+   "G": {
+    "count": 0,
+    "differences": []
+   },
+   "H": {
+    "count": 0,
+    "differences": []
+   },
+   "I": {
+    "count": 3,
+    "differences": [
+     "Helmet crown restyled: a black knob on top in frames 3 and 8, and a black V-notch splitting the crest band in frame 7",
+     "Helmet steel recoloured: the dome is mottled with blue/teal speckles instead of clean grey steel (frames 1-8)",
+     "Diagonal tan chest strap missing or reduced to a single dot (frames 1, 2, 3, 5, 8)"
+    ]
+   },
+   "J": {
+    "count": 1,
+    "differences": [
+     "Black visor band added across the eyes and the side of the helmet, edged with gold pixels (frame 7)"
+    ]
+   }
+  }
+ ],
+ "perSheet": {
+  "walk-p8a-v2": [
+   0,
+   1,
+   2
+  ],
+  "walk-p6-v1": [
+   2,
+   4,
+   2
+  ],
+  "walk-p8b-v2": [
+   2,
+   2,
+   2
+  ],
+  "walk-p7-v1": [
+   1,
+   2,
+   2
+  ],
+  "walk-p5-v1": [
+   1,
+   1,
+   1
+  ],
+  "walk-p8b-v1": [
+   1,
+   3,
+   1
+  ],
+  "walk-p7-v2": [
+   0,
+   1,
+   0
+  ],
+  "walk-p5-v2": [
+   1,
+   3,
+   0
+  ],
+  "walk-p8a-v1": [
+   1,
+   3,
+   3
+  ],
+  "walk-p6-v2": [
+   1,
+   2,
+   1
+  ]
+ },
+ "perCondition": {
+  "p8a (OUTFIT LOCK)": 1.67,
+  "p5-p7 (규칙 없음)": 1.39,
+  "p8b (LOCK+NECK)": 1.83
+ }
+}

@@ -1,0 +1,23 @@
+GIMP Palette
+Name: Goblins
+Columns: 0
+#
+  0   0   0	transparent
+ 51  51  51	outline
+ 83  93  41	skin.0
+127 140  64	skin.1
+181 189  98	skin.2
+213 217 142	skin.3
+ 82  55  41	leather.0
+128  84  59	leather.1
+174 117  80	leather.2
+209 161 116	leather.3
+ 93  55  55	cloth.0
+139  78  67	cloth.1
+183 106  80	cloth.2
+ 83  80  90	steel.0
+137 132 140	steel.1
+201 191 192	steel.2
+139 114  91	ivory.0
+187 155 125	ivory.1
+235 212 176	ivory.2

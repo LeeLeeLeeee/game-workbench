@@ -1,0 +1,98 @@
+{
+  "idle": {
+    "label": "대기",
+    "frames": [
+      "animation-8frame/manager-exports/idle-0.png",
+      "animation-8frame/manager-exports/idle-1.png",
+      "animation-8frame/manager-exports/idle-2.png",
+      "animation-8frame/manager-exports/idle-3.png",
+      "animation-8frame/manager-exports/idle-4.png",
+      "animation-8frame/manager-exports/idle-5.png",
+      "animation-8frame/manager-exports/idle-6.png",
+      "animation-8frame/manager-exports/idle-7.png"
+    ],
+    "reference": [
+      "sonnet/idle/frames/00.png",
+      "sonnet/idle/frames/01.png",
+      "sonnet/idle/frames/02.png",
+      "sonnet/idle/frames/03.png"
+    ],
+    "source": "references/idle-v1.png",
+    "durations": [
+      140,
+      140,
+      140,
+      140,
+      140,
+      140,
+      140,
+      140
+    ],
+    "loop": true,
+    "aseprite": "animation-8frame/sonnet/idle/draft.aseprite"
+  },
+  "walk": {
+    "label": "걷기",
+    "frames": [
+      "animation-8frame/manager-exports/walk-0.png",
+      "animation-8frame/manager-exports/walk-1.png",
+      "animation-8frame/manager-exports/walk-2.png",
+      "animation-8frame/manager-exports/walk-3.png",
+      "animation-8frame/manager-exports/walk-4.png",
+      "animation-8frame/manager-exports/walk-5.png",
+      "animation-8frame/manager-exports/walk-6.png",
+      "animation-8frame/manager-exports/walk-7.png"
+    ],
+    "reference": [
+      "sonnet/walk/frames/00.png",
+      "sonnet/walk/frames/01.png",
+      "sonnet/walk/frames/02.png",
+      "sonnet/walk/frames/03.png"
+    ],
+    "source": "references/walk-v1.png",
+    "durations": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+    ],
+    "loop": true,
+    "aseprite": "animation-8frame/sonnet/walk/draft.aseprite"
+  },
+  "attack": {
+    "label": "공격",
+    "frames": [
+      "animation-8frame/manager-exports/attack-0.png",
+      "animation-8frame/manager-exports/attack-1.png",
+      "animation-8frame/manager-exports/attack-2.png",
+      "animation-8frame/manager-exports/attack-3.png",
+      "animation-8frame/manager-exports/attack-4.png",
+      "animation-8frame/manager-exports/attack-5.png",
+      "animation-8frame/manager-exports/attack-6.png",
+      "animation-8frame/manager-exports/attack-7.png"
+    ],
+    "reference": [
+      "sonnet/attack/frames/00.png",
+      "sonnet/attack/frames/01.png",
+      "sonnet/attack/frames/02.png",
+      "sonnet/attack/frames/03.png"
+    ],
+    "source": "references/attack-v1.png",
+    "durations": [
+      160,
+      120,
+      60,
+      60,
+      80,
+      140,
+      160,
+      220
+    ],
+    "loop": false,
+    "aseprite": "animation-8frame/sonnet/attack/draft.aseprite"
+  }
+}

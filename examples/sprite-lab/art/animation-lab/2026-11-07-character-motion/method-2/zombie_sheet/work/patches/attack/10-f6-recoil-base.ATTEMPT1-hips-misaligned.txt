@@ -1,0 +1,5 @@
+# zombie attack - step 10: F6 recoil base = snap-frame hips/legs (mid stance, rear foot returning) + folded-arm upper body placed forward of the windup
+@copy atk10-f6-base frame=6 src=3 rect=0,0,95,83 to=0,0 mode=all kind=transform reason="F6 legs/hips start from the mid-stance of the snap frame: the rear foot is already coming back toward the idle stance; scaffold copy of key 11 discarded"
+@clear atk10-f6-upper-clear frame=6 rect=0,0,95,53 kind=cleanup reason="vacate head, torso and the extended arms of the snap frame; the recoil upper body (elbows pulled in) is placed next"
+@copy atk10-f6-torso-arms frame=6 src=2 rect=24,38,66,53 to=5,1 mode=opaque kind=transform reason="recoil: torso with elbows folded in and hands at chest height (windup arm structure) placed 5px forward/1px lower than the windup so the weight is between coil and idle"
+@copy atk10-f6-head frame=6 src=2 rect=30,16,56,37 to=7,2 mode=opaque kind=transform reason="head follows 2px further forward and 1px lower than the torso shift: the hunch returns before the arms drop"

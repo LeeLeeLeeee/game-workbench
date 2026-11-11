@@ -1,0 +1,20 @@
+{ "frames": [
+   {
+    "filename": "representative.aseprite",
+    "frame": { "x": 0, "y": 0, "w": 96, "h": 84 },
+    "rotated": false,
+    "trimmed": false,
+    "spriteSourceSize": { "x": 0, "y": 0, "w": 96, "h": 84 },
+    "sourceSize": { "w": 96, "h": 84 },
+    "duration": 80
+   }
+ ],
+ "meta": {
+  "app": "https://www.aseprite.org/",
+  "version": "1.3.18.6-dev",
+  "image": "representative.png",
+  "format": "RGBA8888",
+  "size": { "w": 96, "h": 84 },
+  "scale": "1"
+ }
+}

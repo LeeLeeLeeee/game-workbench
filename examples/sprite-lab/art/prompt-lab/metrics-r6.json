@@ -1,0 +1,488 @@
+{
+ "idleKey": {
+  "kneeSteel": 34,
+  "bootsLeatherShare": 0.311
+ },
+ "sheets": {
+  "walk-p5-v1": {
+   "perFrame": [
+    {
+     "kneeSteel": 33,
+     "bootsLeatherShare": 0.593
+    },
+    {
+     "kneeSteel": 31,
+     "bootsLeatherShare": 0.386
+    },
+    {
+     "kneeSteel": 22,
+     "bootsLeatherShare": 0.486
+    },
+    {
+     "kneeSteel": 20,
+     "bootsLeatherShare": 0.488
+    },
+    {
+     "kneeSteel": 33,
+     "bootsLeatherShare": 0.527
+    },
+    {
+     "kneeSteel": 23,
+     "bootsLeatherShare": 0.49
+    },
+    {
+     "kneeSteel": 23,
+     "bootsLeatherShare": 0.615
+    },
+    {
+     "kneeSteel": 26,
+     "bootsLeatherShare": 0.519
+    }
+   ],
+   "mean": {
+    "kneeSteel": 26.375,
+    "bootsLeatherShare": 0.513
+   }
+  },
+  "walk-p5-v2": {
+   "perFrame": [
+    {
+     "kneeSteel": 42,
+     "bootsLeatherShare": 0.463
+    },
+    {
+     "kneeSteel": 37,
+     "bootsLeatherShare": 0.25
+    },
+    {
+     "kneeSteel": 20,
+     "bootsLeatherShare": 0.406
+    },
+    {
+     "kneeSteel": 31,
+     "bootsLeatherShare": 0.318
+    },
+    {
+     "kneeSteel": 35,
+     "bootsLeatherShare": 0.368
+    },
+    {
+     "kneeSteel": 34,
+     "bootsLeatherShare": 0.278
+    },
+    {
+     "kneeSteel": 20,
+     "bootsLeatherShare": 0.424
+    },
+    {
+     "kneeSteel": 28,
+     "bootsLeatherShare": 0.243
+    }
+   ],
+   "mean": {
+    "kneeSteel": 30.875,
+    "bootsLeatherShare": 0.344
+   }
+  },
+  "walk-p6-v1": {
+   "perFrame": [
+    {
+     "kneeSteel": 34,
+     "bootsLeatherShare": 0.5
+    },
+    {
+     "kneeSteel": 20,
+     "bootsLeatherShare": 0.474
+    },
+    {
+     "kneeSteel": 11,
+     "bootsLeatherShare": 0.6
+    },
+    {
+     "kneeSteel": 25,
+     "bootsLeatherShare": 0.54
+    },
+    {
+     "kneeSteel": 28,
+     "bootsLeatherShare": 0.457
+    },
+    {
+     "kneeSteel": 17,
+     "bootsLeatherShare": 0.75
+    },
+    {
+     "kneeSteel": 10,
+     "bootsLeatherShare": 0.692
+    },
+    {
+     "kneeSteel": 24,
+     "bootsLeatherShare": 0.632
+    }
+   ],
+   "mean": {
+    "kneeSteel": 21.125,
+    "bootsLeatherShare": 0.581
+   }
+  },
+  "walk-p6-v2": {
+   "perFrame": [
+    {
+     "kneeSteel": 35,
+     "bootsLeatherShare": 0.286
+    },
+    {
+     "kneeSteel": 26,
+     "bootsLeatherShare": 0.263
+    },
+    {
+     "kneeSteel": 15,
+     "bootsLeatherShare": 0.343
+    },
+    {
+     "kneeSteel": 29,
+     "bootsLeatherShare": 0.273
+    },
+    {
+     "kneeSteel": 27,
+     "bootsLeatherShare": 0.297
+    },
+    {
+     "kneeSteel": 20,
+     "bootsLeatherShare": 0.286
+    },
+    {
+     "kneeSteel": 15,
+     "bootsLeatherShare": 0.467
+    },
+    {
+     "kneeSteel": 24,
+     "bootsLeatherShare": 0.213
+    }
+   ],
+   "mean": {
+    "kneeSteel": 23.875,
+    "bootsLeatherShare": 0.303
+   }
+  },
+  "walk-p7-v1": {
+   "perFrame": [
+    {
+     "kneeSteel": 32,
+     "bootsLeatherShare": 0.358
+    },
+    {
+     "kneeSteel": 20,
+     "bootsLeatherShare": 0.552
+    },
+    {
+     "kneeSteel": 12,
+     "bootsLeatherShare": 0.562
+    },
+    {
+     "kneeSteel": 25,
+     "bootsLeatherShare": 0.596
+    },
+    {
+     "kneeSteel": 20,
+     "bootsLeatherShare": 0.5
+    },
+    {
+     "kneeSteel": 18,
+     "bootsLeatherShare": 0.577
+    },
+    {
+     "kneeSteel": 12,
+     "bootsLeatherShare": 0.72
+    },
+    {
+     "kneeSteel": 22,
+     "bootsLeatherShare": 0.49
+    }
+   ],
+   "mean": {
+    "kneeSteel": 20.125,
+    "bootsLeatherShare": 0.544
+   }
+  },
+  "walk-p7-v2": {
+   "perFrame": [
+    {
+     "kneeSteel": 32,
+     "bootsLeatherShare": 0.564
+    },
+    {
+     "kneeSteel": 25,
+     "bootsLeatherShare": 0.675
+    },
+    {
+     "kneeSteel": 8,
+     "bootsLeatherShare": 0.407
+    },
+    {
+     "kneeSteel": 27,
+     "bootsLeatherShare": 0.469
+    },
+    {
+     "kneeSteel": 17,
+     "bootsLeatherShare": 0.48
+    },
+    {
+     "kneeSteel": 24,
+     "bootsLeatherShare": 0.529
+    },
+    {
+     "kneeSteel": 11,
+     "bootsLeatherShare": 0.5
+    },
+    {
+     "kneeSteel": 21,
+     "bootsLeatherShare": 0.538
+    }
+   ],
+   "mean": {
+    "kneeSteel": 20.625,
+    "bootsLeatherShare": 0.52
+   }
+  },
+  "walk-p8a-v1": {
+   "perFrame": [
+    {
+     "kneeSteel": 29,
+     "bootsLeatherShare": 0.554
+    },
+    {
+     "kneeSteel": 19,
+     "bootsLeatherShare": 0.421
+    },
+    {
+     "kneeSteel": 14,
+     "bootsLeatherShare": 0.5
+    },
+    {
+     "kneeSteel": 25,
+     "bootsLeatherShare": 0.411
+    },
+    {
+     "kneeSteel": 24,
+     "bootsLeatherShare": 0.588
+    },
+    {
+     "kneeSteel": 22,
+     "bootsLeatherShare": 0.425
+    },
+    {
+     "kneeSteel": 12,
+     "bootsLeatherShare": 0.485
+    },
+    {
+     "kneeSteel": 25,
+     "bootsLeatherShare": 0.442
+    }
+   ],
+   "mean": {
+    "kneeSteel": 21.25,
+    "bootsLeatherShare": 0.478
+   }
+  },
+  "walk-p8a-v2": {
+   "perFrame": [
+    {
+     "kneeSteel": 41,
+     "bootsLeatherShare": 0.377
+    },
+    {
+     "kneeSteel": 25,
+     "bootsLeatherShare": 0.548
+    },
+    {
+     "kneeSteel": 16,
+     "bootsLeatherShare": 0.447
+    },
+    {
+     "kneeSteel": 30,
+     "bootsLeatherShare": 0.419
+    },
+    {
+     "kneeSteel": 29,
+     "bootsLeatherShare": 0.617
+    },
+    {
+     "kneeSteel": 18,
+     "bootsLeatherShare": 0.439
+    },
+    {
+     "kneeSteel": 17,
+     "bootsLeatherShare": 0.471
+    },
+    {
+     "kneeSteel": 23,
+     "bootsLeatherShare": 0.457
+    }
+   ],
+   "mean": {
+    "kneeSteel": 24.875,
+    "bootsLeatherShare": 0.472
+   }
+  },
+  "walk-p8b-v1": {
+   "perFrame": [
+    {
+     "kneeSteel": 31,
+     "bootsLeatherShare": 0.423
+    },
+    {
+     "kneeSteel": 15,
+     "bootsLeatherShare": 0.562
+    },
+    {
+     "kneeSteel": 16,
+     "bootsLeatherShare": 0.5
+    },
+    {
+     "kneeSteel": 28,
+     "bootsLeatherShare": 0.579
+    },
+    {
+     "kneeSteel": 33,
+     "bootsLeatherShare": 0.5
+    },
+    {
+     "kneeSteel": 19,
+     "bootsLeatherShare": 0.562
+    },
+    {
+     "kneeSteel": 16,
+     "bootsLeatherShare": 0.429
+    },
+    {
+     "kneeSteel": 29,
+     "bootsLeatherShare": 0.431
+    }
+   ],
+   "mean": {
+    "kneeSteel": 23.375,
+    "bootsLeatherShare": 0.498
+   }
+  },
+  "walk-p8b-v2": {
+   "perFrame": [
+    {
+     "kneeSteel": 31,
+     "bootsLeatherShare": 0.525
+    },
+    {
+     "kneeSteel": 27,
+     "bootsLeatherShare": 0.465
+    },
+    {
+     "kneeSteel": 15,
+     "bootsLeatherShare": 0.323
+    },
+    {
+     "kneeSteel": 22,
+     "bootsLeatherShare": 0.517
+    },
+    {
+     "kneeSteel": 28,
+     "bootsLeatherShare": 0.477
+    },
+    {
+     "kneeSteel": 20,
+     "bootsLeatherShare": 0.585
+    },
+    {
+     "kneeSteel": 13,
+     "bootsLeatherShare": 0.296
+    },
+    {
+     "kneeSteel": 27,
+     "bootsLeatherShare": 0.352
+    }
+   ],
+   "mean": {
+    "kneeSteel": 22.875,
+    "bootsLeatherShare": 0.443
+   }
+  },
+  "walk-p9-v1": {
+   "perFrame": [
+    {
+     "kneeSteel": 21,
+     "bootsLeatherShare": 0.552
+    },
+    {
+     "kneeSteel": 14,
+     "bootsLeatherShare": 0.511
+    },
+    {
+     "kneeSteel": 4,
+     "bootsLeatherShare": 0.486
+    },
+    {
+     "kneeSteel": 18,
+     "bootsLeatherShare": 0.642
+    },
+    {
+     "kneeSteel": 13,
+     "bootsLeatherShare": 0.631
+    },
+    {
+     "kneeSteel": 10,
+     "bootsLeatherShare": 0.521
+    },
+    {
+     "kneeSteel": 0,
+     "bootsLeatherShare": 0.629
+    },
+    {
+     "kneeSteel": 16,
+     "bootsLeatherShare": 0.6
+    }
+   ],
+   "mean": {
+    "kneeSteel": 12.0,
+    "bootsLeatherShare": 0.572
+   }
+  },
+  "walk-p9-v2": {
+   "perFrame": [
+    {
+     "kneeSteel": 23,
+     "bootsLeatherShare": 0.542
+    },
+    {
+     "kneeSteel": 19,
+     "bootsLeatherShare": 0.565
+    },
+    {
+     "kneeSteel": 10,
+     "bootsLeatherShare": 0.676
+    },
+    {
+     "kneeSteel": 24,
+     "bootsLeatherShare": 0.519
+    },
+    {
+     "kneeSteel": 22,
+     "bootsLeatherShare": 0.615
+    },
+    {
+     "kneeSteel": 16,
+     "bootsLeatherShare": 0.659
+    },
+    {
+     "kneeSteel": 10,
+     "bootsLeatherShare": 0.786
+    },
+    {
+     "kneeSteel": 23,
+     "bootsLeatherShare": 0.518
+    }
+   ],
+   "mean": {
+    "kneeSteel": 18.375,
+    "bootsLeatherShare": 0.61
+   }
+  }
+ }
+}

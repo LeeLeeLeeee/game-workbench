@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "char": "draft_cave_arena",
+  "createdAt": "2026-11-10T14:48:31.199Z",
+  "specSha256": "c863cc401c520b4e072c5d99eb9da6de0c3776468609360bb27fb45a6d6c929d",
+  "view": "quarter",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "05-map",
+      "file": "requests/05-map.md",
+      "gate": true,
+      "outDir": "05-map"
+    }
+  ]
+}

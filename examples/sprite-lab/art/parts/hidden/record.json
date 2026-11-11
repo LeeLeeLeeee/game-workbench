@@ -1,0 +1,456 @@
+{
+ "head": {
+  "source": "art/parts/head/head-nohelmet-v2.png",
+  "grid": [
+   17.77,
+   17.775
+  ],
+  "offset": [
+   -1,
+   -1
+  ],
+  "bodyPixelsEqual": 807,
+  "bodyPixels": 856,
+  "patchPixels": 170
+ },
+ "frames": {
+  "idle": [
+   {
+    "frame": 1,
+    "shield": {
+     "centre": [
+      20.74,
+      38.5
+     ],
+     "radius": [
+      9.18,
+      8.5
+     ],
+     "rightEdge": 29.9,
+     "filled": 141
+    },
+    "head": {
+     "offset": [
+      0,
+      0
+     ],
+     "helmetMatch": 1.0,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 73
+    }
+   },
+   {
+    "frame": 2,
+    "shield": {
+     "centre": [
+      20.86,
+      39.0
+     ],
+     "radius": [
+      9.17,
+      8.0
+     ],
+     "rightEdge": 30.0,
+     "filled": 136
+    },
+    "head": {
+     "offset": [
+      0,
+      1
+     ],
+     "helmetMatch": 1.0,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 73
+    }
+   },
+   {
+    "frame": 3,
+    "shield": {
+     "centre": [
+      20.86,
+      39.0
+     ],
+     "radius": [
+      9.17,
+      8.0
+     ],
+     "rightEdge": 30.0,
+     "filled": 137
+    },
+    "head": {
+     "offset": [
+      0,
+      1
+     ],
+     "helmetMatch": 1.0,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 73
+    }
+   },
+   {
+    "frame": 4,
+    "shield": {
+     "centre": [
+      20.74,
+      38.5
+     ],
+     "radius": [
+      9.18,
+      8.5
+     ],
+     "rightEdge": 29.9,
+     "filled": 141
+    },
+    "head": {
+     "offset": [
+      0,
+      1
+     ],
+     "helmetMatch": 1.0,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 73
+    }
+   }
+  ],
+  "walk": [
+   {
+    "frame": 1,
+    "shield": {
+     "centre": [
+      20.31,
+      39.5
+     ],
+     "radius": [
+      8.79,
+      8.5
+     ],
+     "rightEdge": 29.1,
+     "filled": 145
+    },
+    "head": {
+     "offset": [
+      1,
+      0
+     ],
+     "helmetMatch": 0.827225,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 91
+    }
+   },
+   {
+    "frame": 2,
+    "shield": {
+     "centre": [
+      20.74,
+      37.5
+     ],
+     "radius": [
+      9.18,
+      8.5
+     ],
+     "rightEdge": 29.9,
+     "filled": 139
+    },
+    "head": {
+     "offset": [
+      1,
+      -1
+     ],
+     "helmetMatch": 0.858639,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 85
+    }
+   },
+   {
+    "frame": 3,
+    "shield": {
+     "centre": [
+      20.67,
+      36.0
+     ],
+     "radius": [
+      9.58,
+      9.0
+     ],
+     "rightEdge": 30.2,
+     "filled": 164
+    },
+    "head": {
+     "offset": [
+      0,
+      -2
+     ],
+     "helmetMatch": 0.833333,
+     "filled": 166,
+     "helmetPixelsLeftEmpty": 86
+    }
+   },
+   {
+    "frame": 4,
+    "shield": {
+     "centre": [
+      19.96,
+      39.0
+     ],
+     "radius": [
+      9.25,
+      9.0
+     ],
+     "rightEdge": 29.2,
+     "filled": 147
+    },
+    "head": {
+     "offset": [
+      1,
+      0
+     ],
+     "helmetMatch": 0.818182,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 93
+    }
+   },
+   {
+    "frame": 5,
+    "shield": {
+     "centre": [
+      20.74,
+      39.5
+     ],
+     "radius": [
+      9.18,
+      8.5
+     ],
+     "rightEdge": 29.9,
+     "filled": 148
+    },
+    "head": {
+     "offset": [
+      1,
+      0
+     ],
+     "helmetMatch": 0.789189,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 83
+    }
+   },
+   {
+    "frame": 6,
+    "shield": {
+     "centre": [
+      20.31,
+      37.5
+     ],
+     "radius": [
+      8.79,
+      8.5
+     ],
+     "rightEdge": 29.1,
+     "filled": 143
+    },
+    "head": {
+     "offset": [
+      1,
+      -1
+     ],
+     "helmetMatch": 0.832461,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 89
+    }
+   },
+   {
+    "frame": 7,
+    "shield": {
+     "centre": [
+      20.6,
+      37.0
+     ],
+     "radius": [
+      9.15,
+      9.0
+     ],
+     "rightEdge": 29.8,
+     "filled": 144
+    },
+    "head": {
+     "offset": [
+      1,
+      -2
+     ],
+     "helmetMatch": 0.858639,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 85
+    }
+   },
+   {
+    "frame": 8,
+    "shield": {
+     "centre": [
+      19.74,
+      38.5
+     ],
+     "radius": [
+      9.18,
+      8.5
+     ],
+     "rightEdge": 28.9,
+     "filled": 138
+    },
+    "head": {
+     "offset": [
+      1,
+      -1
+     ],
+     "helmetMatch": 0.826316,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 89
+    }
+   }
+  ],
+  "attack": [
+   {
+    "frame": 1,
+    "shield": {
+     "centre": [
+      21.39,
+      39.5
+     ],
+     "radius": [
+      8.06,
+      8.5
+     ],
+     "rightEdge": 29.4,
+     "filled": 121
+    },
+    "head": {
+     "offset": [
+      0,
+      1
+     ],
+     "helmetMatch": 0.933702,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 72
+    }
+   },
+   {
+    "frame": 2,
+    "shield": {
+     "centre": [
+      19.13,
+      42.0
+     ],
+     "radius": [
+      3.75,
+      6.0
+     ],
+     "rightEdge": 22.9,
+     "filled": 8
+    },
+    "head": {
+     "offset": [
+      -6,
+      2
+     ],
+     "helmetMatch": 0.767568,
+     "filled": 166,
+     "helmetPixelsLeftEmpty": 55
+    }
+   },
+   {
+    "frame": 3,
+    "shield": {
+     "centre": [
+      23.79,
+      38.5
+     ],
+     "radius": [
+      6.11,
+      7.5
+     ],
+     "rightEdge": 29.9,
+     "filled": 39
+    },
+    "head": {
+     "offset": [
+      -2,
+      1
+     ],
+     "helmetMatch": 0.542986,
+     "filled": 144,
+     "helmetPixelsLeftEmpty": 43
+    }
+   },
+   {
+    "frame": 4,
+    "shield": {
+     "centre": [
+      31.23,
+      37.0
+     ],
+     "radius": [
+      8.36,
+      8.0
+     ],
+     "rightEdge": 39.6,
+     "filled": 107
+    },
+    "head": {
+     "offset": [
+      11,
+      8
+     ],
+     "helmetMatch": 0.752294,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 74
+    }
+   },
+   {
+    "frame": 5,
+    "shield": {
+     "centre": [
+      28.97,
+      36.5
+     ],
+     "radius": [
+      8.35,
+      8.5
+     ],
+     "rightEdge": 37.3,
+     "filled": 99
+    },
+    "head": {
+     "offset": [
+      11,
+      6
+     ],
+     "helmetMatch": 0.86631,
+     "filled": 169,
+     "helmetPixelsLeftEmpty": 76
+    }
+   },
+   {
+    "frame": 6,
+    "shield": {
+     "centre": [
+      20.22,
+      38.5
+     ],
+     "radius": [
+      8.6,
+      8.5
+     ],
+     "rightEdge": 28.8,
+     "filled": 128
+    },
+    "head": {
+     "offset": [
+      -1,
+      0
+     ],
+     "helmetMatch": 0.983425,
+     "filled": 170,
+     "helmetPixelsLeftEmpty": 72
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,436 @@
+{
+ "char": "sq_archer",
+ "canvas": [
+  192,
+  160
+ ],
+ "ground_y": 151,
+ "base_tag": "idle",
+ "airborne_tags": [],
+ "facing": "right",
+ "palette": "palettes/squad.gpl",
+ "colors": "squad/sq_archer/sq_archer.colors.json",
+ "symbols": {
+  ".": "transparent",
+  "1": "outline",
+  "2": "skin.0",
+  "3": "skin.1",
+  "4": "skin.2",
+  "5": "skin.3",
+  "6": "skin.4",
+  "7": "red.0",
+  "8": "red.1",
+  "9": "red.2",
+  "a": "red.3",
+  "b": "leather.0",
+  "c": "leather.1",
+  "d": "leather.2",
+  "e": "leather.3",
+  "f": "leather.4",
+  "g": "dark.0",
+  "h": "dark.1",
+  "i": "dark.2",
+  "j": "steel.0",
+  "k": "steel.1",
+  "l": "steel.2",
+  "m": "steel.3",
+  "n": "steel.4"
+ },
+ "groups": {
+  "upper": [
+   "quiver",
+   "bow",
+   "arm_far",
+   "torso",
+   "head",
+   "eye",
+   "arm_near"
+  ],
+  "legs": [
+   "leg_far",
+   "leg_near"
+  ]
+ },
+ "rules": [
+  {
+   "type": "one_variant",
+   "parts": [
+    "torso",
+    "head"
+   ]
+  },
+  {
+   "type": "variants",
+   "part": "eye",
+   "allow": [
+    "open",
+    "closed"
+   ]
+  },
+  {
+   "type": "inside",
+   "part": "eye",
+   "of": "head"
+  },
+  {
+   "type": "above",
+   "part": "arm_far",
+   "target": "bow"
+  },
+  {
+   "type": "above",
+   "part": "leg_far",
+   "target": "bow"
+  },
+  {
+   "type": "above",
+   "part": "leg_near",
+   "target": "bow"
+  },
+  {
+   "type": "above",
+   "part": "leg_near",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "leg_near",
+   "target": "leg_far"
+  },
+  {
+   "type": "above",
+   "part": "torso",
+   "target": "quiver"
+  },
+  {
+   "type": "above",
+   "part": "torso",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "torso",
+   "target": "leg_far"
+  },
+  {
+   "type": "above",
+   "part": "torso",
+   "target": "leg_near"
+  },
+  {
+   "type": "above",
+   "part": "head",
+   "target": "quiver"
+  },
+  {
+   "type": "above",
+   "part": "head",
+   "target": "bow"
+  },
+  {
+   "type": "above",
+   "part": "head",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "head",
+   "target": "torso"
+  },
+  {
+   "type": "above",
+   "part": "eye",
+   "target": "head"
+  },
+  {
+   "type": "above",
+   "part": "arrow",
+   "target": "bow"
+  },
+  {
+   "type": "above",
+   "part": "arrow",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "arrow",
+   "target": "torso"
+  },
+  {
+   "type": "above",
+   "part": "arrow",
+   "target": "head"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "quiver"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "leg_far"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "leg_near"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "torso"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "head"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "arrow"
+  },
+  {
+   "type": "above",
+   "part": "fx_arrow",
+   "target": "bow"
+  },
+  {
+   "type": "above",
+   "part": "fx_arrow",
+   "target": "arm_far"
+  }
+ ],
+ "layers": [
+  {
+   "layer": 1,
+   "part": "quiver",
+   "tile_size": [
+    22,
+    48
+   ],
+   "parent": "torso",
+   "attach": "back",
+   "slack": 0,
+   "base_variant": "base",
+   "budget": null,
+   "kind": "equip",
+   "variants": [
+    "base"
+   ]
+  },
+  {
+   "layer": 2,
+   "part": "bow",
+   "tile_size": [
+    32,
+    85
+   ],
+   "parent": "arm_far",
+   "attach": "grip",
+   "slack": 0,
+   "base_variant": "base",
+   "budget": null,
+   "kind": "equip",
+   "variants": [
+    "base",
+    "swing_f",
+    "swing_b",
+    "raise",
+    "braced",
+    "loose"
+   ]
+  },
+  {
+   "layer": 3,
+   "part": "arm_far",
+   "tile_size": [
+    46,
+    41
+   ],
+   "parent": "torso",
+   "attach": "shoulder_far",
+   "slack": 0,
+   "base_variant": "hold",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "hold",
+    "swing_f",
+    "swing_b",
+    "raise",
+    "aim",
+    "aim_low"
+   ]
+  },
+  {
+   "layer": 4,
+   "part": "leg_far",
+   "tile_size": [
+    61,
+    50
+   ],
+   "parent": "torso",
+   "attach": "hip_far",
+   "slack": 1,
+   "base_variant": "straight",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "straight",
+    "back",
+    "lift",
+    "pass",
+    "reach",
+    "fwd",
+    "bend",
+    "mid",
+    "push"
+   ]
+  },
+  {
+   "layer": 5,
+   "part": "leg_near",
+   "tile_size": [
+    65,
+    49
+   ],
+   "parent": "torso",
+   "attach": "hip_near",
+   "slack": 1,
+   "base_variant": "straight",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "straight",
+    "fwd",
+    "bend",
+    "mid",
+    "push",
+    "back",
+    "lift",
+    "pass",
+    "reach"
+   ]
+  },
+  {
+   "layer": 6,
+   "part": "torso",
+   "tile_size": [
+    38,
+    60
+   ],
+   "parent": null,
+   "attach": null,
+   "slack": 0,
+   "base_variant": "base",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "base"
+   ]
+  },
+  {
+   "layer": 7,
+   "part": "head",
+   "tile_size": [
+    63,
+    55
+   ],
+   "parent": "torso",
+   "attach": "neck",
+   "slack": 0,
+   "base_variant": "side",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "side"
+   ]
+  },
+  {
+   "layer": 8,
+   "part": "eye",
+   "tile_size": [
+    6,
+    3
+   ],
+   "parent": "head",
+   "attach": "eye",
+   "slack": 0,
+   "base_variant": "open",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "open",
+    "closed"
+   ]
+  },
+  {
+   "part": "arrow",
+   "parent": "arm_near",
+   "attach": "nock",
+   "slack": 0,
+   "base_variant": "drawn",
+   "budget": null,
+   "kind": "equip",
+   "layer": 9,
+   "tile_size": [
+    61,
+    55
+   ],
+   "variants": [
+    "drawn",
+    "half"
+   ]
+  },
+  {
+   "layer": 10,
+   "part": "arm_near",
+   "tile_size": [
+    61,
+    67
+   ],
+   "parent": "torso",
+   "attach": "shoulder_near",
+   "slack": 0,
+   "base_variant": "down",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "down",
+    "swing_b2",
+    "swing_b1",
+    "swing_f1",
+    "swing_f2",
+    "reach",
+    "nock",
+    "draw",
+    "follow"
+   ]
+  },
+  {
+   "part": "fx_arrow",
+   "parent": "bow",
+   "attach": "fx",
+   "slack": 0,
+   "base_variant": "fly",
+   "budget": null,
+   "kind": "fx",
+   "layer": 11,
+   "tile_size": [
+    76,
+    7
+   ],
+   "variants": [
+    "fly"
+   ]
+  }
+ ]
+}

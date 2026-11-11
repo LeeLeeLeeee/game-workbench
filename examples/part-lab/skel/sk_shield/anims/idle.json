@@ -1,0 +1,97 @@
+{
+ "tag": "idle",
+ "loop": true,
+ "length_ms": 900,
+ "frames": [
+  {
+   "t": 0,
+   "ms": 250
+  },
+  {
+   "t": 250,
+   "ms": 250
+  },
+  {
+   "t": 500,
+   "ms": 250
+  },
+  {
+   "t": 750,
+   "ms": 150,
+   "note": "blink"
+  }
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "world": {
+    "head": 0,
+    "shield": 0
+   },
+   "curve": "step"
+  },
+  {
+   "t": 250,
+   "world": {
+    "head": 0,
+    "shield": 0,
+    "foot_far": 0,
+    "foot_near": 0
+   },
+   "move": {
+    "root": [
+     0,
+     1
+    ]
+   },
+   "ik": {
+    "leg_far": [
+     85,
+     132
+    ],
+    "leg_near": [
+     59,
+     132
+    ]
+   },
+   "curve": "step"
+  },
+  {
+   "t": 500,
+   "world": {
+    "head": 0,
+    "shield": 0,
+    "foot_far": 0,
+    "foot_near": 0
+   },
+   "move": {
+    "root": [
+     0,
+     1
+    ]
+   },
+   "ik": {
+    "leg_far": [
+     85,
+     132
+    ],
+    "leg_near": [
+     59,
+     132
+    ]
+   },
+   "curve": "step"
+  },
+  {
+   "t": 750,
+   "world": {
+    "head": 0,
+    "shield": 0
+   },
+   "attach": {
+    "eye": "eye_closed"
+   },
+   "curve": "step"
+  }
+ ]
+}

@@ -1,0 +1,940 @@
+{
+ "note": "import-coordinate pixel fixes (before the shift); then every pixel of frame N moves down by dy",
+ "globalDy": 4,
+ "extraDy": {
+  "8": 1
+ },
+ "paleBias": 1.4,
+ "fixes": [
+  {
+   "frame": 1,
+   "x": 48,
+   "y": 40,
+   "before": "L",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 24,
+    "O": 1,
+    "d": 1,
+    "r": 2,
+    "o": 3,
+    "y": 3,
+    "p": 15
+   }
+  },
+  {
+   "frame": 1,
+   "x": 49,
+   "y": 40,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 21,
+    "O": 3,
+    "o": 1,
+    "y": 7,
+    "p": 24
+   }
+  },
+  {
+   "frame": 1,
+   "x": 50,
+   "y": 40,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 21,
+    "y": 7,
+    "p": 21
+   }
+  },
+  {
+   "frame": 1,
+   "x": 51,
+   "y": 40,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 24,
+    "y": 8,
+    "p": 24
+   }
+  },
+  {
+   "frame": 1,
+   "x": 52,
+   "y": 40,
+   "before": "L",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 33,
+    "y": 3,
+    "o": 1,
+    "p": 12
+   }
+  },
+  {
+   "frame": 1,
+   "x": 59,
+   "y": 40,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 21,
+    "d": 2,
+    "y": 1,
+    "o": 5,
+    "r": 2,
+    "p": 18
+   }
+  },
+  {
+   "frame": 1,
+   "x": 60,
+   "y": 40,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 23,
+    "O": 1,
+    "o": 8,
+    "p": 24
+   }
+  },
+  {
+   "frame": 1,
+   "x": 61,
+   "y": 40,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 21,
+    "o": 6,
+    "y": 1,
+    "p": 21
+   }
+  },
+  {
+   "frame": 1,
+   "x": 47,
+   "y": 41,
+   "before": "y",
+   "after": "m",
+   "why": "yellow blend on eye edge",
+   "sourceVotes": {
+    "m": 36,
+    "o": 1,
+    "y": 6,
+    "p": 21
+   }
+  },
+  {
+   "frame": 1,
+   "x": 61,
+   "y": 42,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 29,
+    "y": 5,
+    "m": 3,
+    "O": 12
+   }
+  },
+  {
+   "frame": 1,
+   "x": 61,
+   "y": 43,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 24,
+    "y": 8,
+    "O": 24
+   }
+  },
+  {
+   "frame": 1,
+   "x": 61,
+   "y": 44,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 21,
+    "y": 7,
+    "O": 21
+   }
+  },
+  {
+   "frame": 1,
+   "x": 52,
+   "y": 45,
+   "before": "g",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "O": 29,
+    "m": 6,
+    "p": 21
+   }
+  },
+  {
+   "frame": 1,
+   "x": 53,
+   "y": 45,
+   "before": "g",
+   "after": "O",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "O": 28,
+    "m": 18,
+    "p": 15,
+    "y": 3
+   }
+  },
+  {
+   "frame": 2,
+   "x": 47,
+   "y": 34,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 22,
+    "m": 26,
+    "y": 4,
+    "o": 1,
+    "d": 3
+   }
+  },
+  {
+   "frame": 2,
+   "x": 55,
+   "y": 38,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 26,
+    "y": 8,
+    "O": 15
+   }
+  },
+  {
+   "frame": 2,
+   "x": 56,
+   "y": 38,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "O": 21,
+    "m": 7,
+    "y": 3,
+    "o": 3,
+    "d": 2,
+    "p": 20
+   }
+  },
+  {
+   "frame": 2,
+   "x": 46,
+   "y": 39,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "y": 9,
+    "O": 18,
+    "p": 29
+   }
+  },
+  {
+   "frame": 2,
+   "x": 47,
+   "y": 39,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "O": 21,
+    "m": 8,
+    "y": 6,
+    "d": 3,
+    "p": 24,
+    "r": 2
+   }
+  },
+  {
+   "frame": 3,
+   "x": 51,
+   "y": 31,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 28,
+    "y": 7,
+    "p": 21
+   }
+  },
+  {
+   "frame": 3,
+   "x": 51,
+   "y": 32,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 28,
+    "y": 7,
+    "p": 21
+   }
+  },
+  {
+   "frame": 3,
+   "x": 51,
+   "y": 33,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 32,
+    "y": 8,
+    "p": 24
+   }
+  },
+  {
+   "frame": 3,
+   "x": 51,
+   "y": 34,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 28,
+    "y": 7,
+    "p": 21
+   }
+  },
+  {
+   "frame": 3,
+   "x": 51,
+   "y": 35,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 32,
+    "y": 8,
+    "p": 24
+   }
+  },
+  {
+   "frame": 3,
+   "x": 51,
+   "y": 36,
+   "before": "L",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 32,
+    "y": 5,
+    "p": 15,
+    "d": 1,
+    "r": 2,
+    "o": 1
+   }
+  },
+  {
+   "frame": 4,
+   "x": 28,
+   "y": 12,
+   "before": "g",
+   "after": "O",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    ".": 17,
+    "O": 39
+   }
+  },
+  {
+   "frame": 4,
+   "x": 56,
+   "y": 27,
+   "before": "L",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 40,
+    "p": 12,
+    "r": 4
+   }
+  },
+  {
+   "frame": 4,
+   "x": 42,
+   "y": 28,
+   "before": "L",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 32,
+    "d": 3,
+    "r": 3,
+    "p": 18
+   }
+  },
+  {
+   "frame": 4,
+   "x": 46,
+   "y": 30,
+   "before": "G",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 24,
+    "m": 8,
+    "O": 24
+   }
+  },
+  {
+   "frame": 4,
+   "x": 46,
+   "y": 31,
+   "before": "G",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 21,
+    "m": 7,
+    "O": 21
+   }
+  },
+  {
+   "frame": 4,
+   "x": 46,
+   "y": 32,
+   "before": "G",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 21,
+    "m": 7,
+    "O": 21
+   }
+  },
+  {
+   "frame": 4,
+   "x": 56,
+   "y": 34,
+   "before": "y",
+   "after": "p",
+   "why": "yellow blend on eye edge",
+   "sourceVotes": {
+    "p": 22,
+    "d": 4,
+    "y": 6,
+    "m": 24
+   }
+  },
+  {
+   "frame": 5,
+   "x": 34,
+   "y": 26,
+   "before": "L",
+   "after": "O",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 4,
+    "O": 28,
+    "o": 1,
+    "r": 7,
+    "y": 24
+   }
+  },
+  {
+   "frame": 5,
+   "x": 42,
+   "y": 31,
+   "before": "y",
+   "after": "p",
+   "why": "yellow blend on eye edge",
+   "sourceVotes": {
+    "m": 21,
+    "d": 4,
+    "y": 6,
+    "p": 18
+   }
+  },
+  {
+   "frame": 5,
+   "x": 42,
+   "y": 37,
+   "before": "G",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "d": 4,
+    "p": 18,
+    "r": 1,
+    "m": 33
+   }
+  },
+  {
+   "frame": 5,
+   "x": 47,
+   "y": 37,
+   "before": "G",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 26,
+    "y": 4,
+    "d": 5,
+    "m": 25,
+    "o": 4
+   }
+  },
+  {
+   "frame": 5,
+   "x": 52,
+   "y": 37,
+   "before": "G",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 26,
+    "d": 9,
+    "r": 1,
+    "m": 20
+   }
+  },
+  {
+   "frame": 5,
+   "x": 43,
+   "y": 38,
+   "before": "L",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 29,
+    "d": 3,
+    "p": 18,
+    "o": 2,
+    "y": 4
+   }
+  },
+  {
+   "frame": 5,
+   "x": 44,
+   "y": 38,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 21,
+    "y": 7,
+    "m": 21
+   }
+  },
+  {
+   "frame": 5,
+   "x": 45,
+   "y": 38,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 24,
+    "y": 8,
+    "m": 24
+   }
+  },
+  {
+   "frame": 5,
+   "x": 46,
+   "y": 38,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 21,
+    "y": 6,
+    "o": 1,
+    "m": 21
+   }
+  },
+  {
+   "frame": 5,
+   "x": 53,
+   "y": 38,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 24,
+    "y": 8,
+    "m": 24
+   }
+  },
+  {
+   "frame": 5,
+   "x": 54,
+   "y": 38,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 24,
+    "y": 8,
+    "m": 24
+   }
+  },
+  {
+   "frame": 5,
+   "x": 55,
+   "y": 38,
+   "before": "L",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 12,
+    "m": 31,
+    "y": 3,
+    "r": 1,
+    "d": 2
+   }
+  },
+  {
+   "frame": 5,
+   "x": 54,
+   "y": 50,
+   "before": "m",
+   "after": "O",
+   "why": "outline hole (boundary pixel not outline colour) [manual override]",
+   "sourceVotes": {
+    "O": 36,
+    ".": 27,
+    "m": 1
+   }
+  },
+  {
+   "frame": 6,
+   "x": 47,
+   "y": 43,
+   "before": "G",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 48,
+    "d": 3,
+    "p": 11,
+    "y": 1,
+    "r": 1
+   }
+  },
+  {
+   "frame": 6,
+   "x": 53,
+   "y": 43,
+   "before": "y",
+   "after": "p",
+   "why": "yellow blend on eye edge",
+   "sourceVotes": {
+    "p": 25,
+    "d": 2,
+    "m": 30,
+    "y": 4,
+    "o": 3
+   }
+  },
+  {
+   "frame": 6,
+   "x": 27,
+   "y": 44,
+   "before": "g",
+   "after": "O",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "O": 22,
+    "m": 6,
+    "r": 7,
+    "o": 14
+   }
+  },
+  {
+   "frame": 6,
+   "x": 47,
+   "y": 44,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 28,
+    "d": 4,
+    "p": 21,
+    "r": 3
+   }
+  },
+  {
+   "frame": 6,
+   "x": 52,
+   "y": 44,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 29,
+    "y": 5,
+    "O": 15
+   }
+  },
+  {
+   "frame": 6,
+   "x": 53,
+   "y": 44,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 18,
+    "o": 2,
+    "m": 3,
+    "y": 7,
+    "d": 1,
+    "O": 25
+   }
+  },
+  {
+   "frame": 6,
+   "x": 62,
+   "y": 44,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 28,
+    "y": 7,
+    "O": 21
+   }
+  },
+  {
+   "frame": 6,
+   "x": 63,
+   "y": 44,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 15,
+    "o": 1,
+    "m": 4,
+    "y": 7,
+    "d": 1,
+    "O": 21
+   }
+  },
+  {
+   "frame": 6,
+   "x": 47,
+   "y": 45,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 32,
+    "d": 8,
+    "p": 24
+   }
+  },
+  {
+   "frame": 6,
+   "x": 47,
+   "y": 46,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 28,
+    "d": 7,
+    "p": 21
+   }
+  },
+  {
+   "frame": 6,
+   "x": 47,
+   "y": 47,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 32,
+    "d": 8,
+    "p": 24
+   }
+  },
+  {
+   "frame": 6,
+   "x": 47,
+   "y": 48,
+   "before": "L",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 45,
+    "d": 7,
+    "p": 12
+   }
+  },
+  {
+   "frame": 6,
+   "x": 62,
+   "y": 49,
+   "before": "y",
+   "after": "p",
+   "why": "yellow blend on eye edge",
+   "sourceVotes": {
+    "p": 25,
+    "d": 1,
+    "m": 27,
+    "y": 3
+   }
+  },
+  {
+   "frame": 7,
+   "x": 48,
+   "y": 36,
+   "before": "L",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 29,
+    "o": 3,
+    "r": 2,
+    "d": 2,
+    "p": 12,
+    "y": 1
+   }
+  },
+  {
+   "frame": 7,
+   "x": 48,
+   "y": 37,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 15,
+    "r": 2,
+    "m": 16,
+    "d": 2,
+    "o": 1,
+    "O": 20
+   }
+  },
+  {
+   "frame": 7,
+   "x": 42,
+   "y": 41,
+   "before": "y",
+   "after": "p",
+   "why": "yellow blend on eye edge",
+   "sourceVotes": {
+    "m": 24,
+    "p": 28,
+    "y": 4
+   }
+  },
+  {
+   "frame": 8,
+   "x": 52,
+   "y": 25,
+   "before": "g",
+   "after": "O",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "O": 32,
+    ".": 17
+   }
+  },
+  {
+   "frame": 8,
+   "x": 49,
+   "y": 36,
+   "before": "G",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 27,
+    "d": 9,
+    "p": 20
+   }
+  },
+  {
+   "frame": 8,
+   "x": 55,
+   "y": 36,
+   "before": "G",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 29,
+    "d": 5,
+    "p": 15
+   }
+  },
+  {
+   "frame": 8,
+   "x": 44,
+   "y": 37,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "m": 21,
+    "d": 1,
+    "y": 10,
+    "p": 24
+   }
+  },
+  {
+   "frame": 8,
+   "x": 59,
+   "y": 41,
+   "before": "G",
+   "after": "m",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "O": 8,
+    "m": 25,
+    "d": 8,
+    "p": 15
+   }
+  },
+  {
+   "frame": 8,
+   "x": 50,
+   "y": 42,
+   "before": "L",
+   "after": "p",
+   "why": "stray gray (reduction blend)",
+   "sourceVotes": {
+    "p": 18,
+    "d": 6,
+    "m": 25
+   }
+  }
+ ]
+}

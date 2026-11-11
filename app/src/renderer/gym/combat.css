@@ -1,0 +1,37 @@
+.combat-lab { overflow: auto; min-height: 0; padding: 18px 22px; }
+.combat-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.combat-head p { margin: 5px 0 0; }
+.combat-layout { display: grid; grid-template-columns: 210px minmax(320px, 1fr) 240px; align-items: start; gap: 12px; }
+.combat-panel { padding: 12px; background: var(--bg-panel, #171c24); border: 1px solid var(--border, #303743); border-radius: 9px; min-width: 0; }
+.combat-panel h3 { font-size: 12px; margin: 4px 0 10px; }
+.combat-panel h3:not(:first-child) { margin-top: 18px; }
+.combat-panel label { display: grid; gap: 5px; font-size: 11px; margin-bottom: 9px; min-width: 0; }
+.combat-panel select { width: 100%; font-size: 11px; min-height: 29px; padding-right: 26px; }
+.combat-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 9px; }
+.combat-fields input[type=number] { width: 100%; min-width: 0; height: 28px; padding: 4px 7px; font-size: 12px; }
+.combat-fields input[type=color] { height: 28px; width: 100%; }
+.combat-center { min-width: 0; display: grid; gap: 12px; }
+.combat-stage { overflow: hidden; background: #111722; border: 1px solid #303743; border-radius: 8px; }
+.combat-stage canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.combat-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 9px 0; }
+.combat-replay > input[type=range] { width: 100%; accent-color: #92c9b5; }
+.combat-events { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
+.combat-events button { border: 1px solid #354150; background: #1d2630; color: inherit; border-radius: 5px; padding: 5px 7px; font-size: 10px; cursor: pointer; }
+.combat-events small { display: block; color: #a0adbc; margin-top: 3px; }
+.combat-readout { display: flex; flex-wrap: wrap; gap: 7px 14px; font-size: 11px; margin-top: 12px; }
+.combat-intent { display: grid; gap: 5px; padding: 10px; margin-top: 8px; border-left: 2px solid #8dbba8; background: #19222a; font-size: 11px; }
+.combat-intent span { color: #aeb8c6; }
+.combat-poses { margin-top: 10px; font-size: 11px; }
+.combat-poses img { display: block; max-width: 100%; max-height: 280px; object-fit: contain; margin-top: 8px; }
+.combat-replay .caption { font-size: 11px; line-height: 1.6; }
+@media (max-width: 1250px) { .combat-layout { grid-template-columns: 185px minmax(300px, 1fr); } .combat-layout > aside:last-child { grid-column: 1 / -1; } .combat-layout > aside:last-child .combat-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 800px) { .combat-layout { grid-template-columns: minmax(0, 1fr); } .combat-head { align-items: flex-start; flex-direction: column; } }
+.combat-mode, .arena-presets { display: flex; gap: 6px; margin-bottom: 12px; }
+.arena-target { margin: 0 0 12px; padding: 8px; border: 1px solid #354150; border-radius: 6px; }
+.arena-target legend { font-size: 11px; color: #accac2; padding: 0 5px; }
+.arena-log { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; font-size: 10px; color: #a8b6c7; margin-top: 10px; }
+.arena-replay canvas:focus { outline: 2px solid #97cbb6; outline-offset: -2px; }
+.combat-panel .arena-check { display: flex; align-items: center; gap: 7px; }
+
+.arena-replay .combat-stage { display: flex; justify-content: center; }
+.arena-replay .combat-stage canvas { width: min(100%, 640px); }

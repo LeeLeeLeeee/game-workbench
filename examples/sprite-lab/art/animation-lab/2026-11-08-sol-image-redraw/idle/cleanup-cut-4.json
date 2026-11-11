@@ -1,0 +1,1023 @@
+{
+  "input": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/before/cut-4.png",
+  "output": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/clean/cut-4.aseprite",
+  "export": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/clean/cut-4.png",
+  "palette": [
+    "#1e171e",
+    "#61453b",
+    "#3e2c29",
+    "#876552",
+    "#4e3545",
+    "#81515d",
+    "#b39778",
+    "#b07e83",
+    "#f0e3bd",
+    "#6a372c",
+    "#d8b554"
+  ],
+  "edits": [
+    {
+      "x": 63,
+      "y": 27,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        216,
+        181,
+        84,
+        255
+      ],
+      "reason": "Restore source cut 4 yellow eye at its actual higher row"
+    },
+    {
+      "x": 61,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Rebuild broad muzzle/cheek separation lost in raster sampling"
+    },
+    {
+      "x": 62,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Rebuild broad muzzle/cheek separation lost in raster sampling"
+    },
+    {
+      "x": 65,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Rebuild broad muzzle/cheek separation lost in raster sampling"
+    },
+    {
+      "x": 61,
+      "y": 29,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Reconnect broad muzzle and dark mouth plane"
+    },
+    {
+      "x": 62,
+      "y": 29,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Reconnect broad muzzle and dark mouth plane"
+    },
+    {
+      "x": 63,
+      "y": 29,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Reconnect broad muzzle and dark mouth plane"
+    },
+    {
+      "x": 62,
+      "y": 30,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Restore the same two visible teeth without morphing face identity"
+    },
+    {
+      "x": 63,
+      "y": 30,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Restore the same two visible teeth without morphing face identity"
+    },
+    {
+      "x": 64,
+      "y": 30,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Restore the same two visible teeth without morphing face identity"
+    },
+    {
+      "x": 66,
+      "y": 30,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Restore the same two visible teeth without morphing face identity"
+    },
+    {
+      "x": 67,
+      "y": 30,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Restore the same two visible teeth without morphing face identity"
+    },
+    {
+      "x": 71,
+      "y": 52,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 72,
+      "y": 52,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 73,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 73,
+      "y": 53,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 74,
+      "y": 53,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 75,
+      "y": 53,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 71,
+      "y": 54,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 73,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 74,
+      "y": 54,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 75,
+      "y": 54,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 71,
+      "y": 55,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 72,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 73,
+      "y": 55,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 74,
+      "y": 55,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 75,
+      "y": 55,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 71,
+      "y": 56,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 72,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 73,
+      "y": 56,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 74,
+      "y": 56,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 75,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 72,
+      "y": 57,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 75,
+      "y": 57,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Resolve cut 4 low near fist from source: brown palm, attached wrist, three ivory tips"
+    },
+    {
+      "x": 42,
+      "y": 50,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Connect far wrist/knuckle planes without outlining hidden digits"
+    },
+    {
+      "x": 43,
+      "y": 50,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Connect far wrist/knuckle planes without outlining hidden digits"
+    },
+    {
+      "x": 44,
+      "y": 50,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Connect far wrist/knuckle planes without outlining hidden digits"
+    },
+    {
+      "x": 42,
+      "y": 51,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Connect far wrist/knuckle planes without outlining hidden digits"
+    },
+    {
+      "x": 39,
+      "y": 80,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 42,
+      "y": 80,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 43,
+      "y": 80,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 45,
+      "y": 80,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 46,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 47,
+      "y": 80,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 48,
+      "y": 80,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 49,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 39,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 43,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 45,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 46,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 48,
+      "y": 81,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 49,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 49,
+      "y": 82,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Clean far foot shadow and three claw tips; remove sampled outline noise"
+    },
+    {
+      "x": 64,
+      "y": 81,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Keep all near claw highlights attached inside the foot silhouette"
+    },
+    {
+      "x": 65,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Keep all near claw highlights attached inside the foot silhouette"
+    },
+    {
+      "x": 66,
+      "y": 81,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Keep all near claw highlights attached inside the foot silhouette"
+    },
+    {
+      "x": 68,
+      "y": 81,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Keep all near claw highlights attached inside the foot silhouette"
+    },
+    {
+      "x": 70,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Keep all near claw highlights attached inside the foot silhouette"
+    },
+    {
+      "x": 71,
+      "y": 81,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Keep all near claw highlights attached inside the foot silhouette"
+    }
+  ]
+}

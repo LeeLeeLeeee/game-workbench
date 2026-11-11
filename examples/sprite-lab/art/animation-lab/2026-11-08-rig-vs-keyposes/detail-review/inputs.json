@@ -1,0 +1,12 @@
+{
+  "shared/original.png": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+  "shared/base.png": "3d156969b07bc7858f738e850bd3a8fa7d62d176a26a19c5050871690d0d2b61",
+  "keyposes/keyposes-v1.png": "78fb8090d6aaee7d6ce21003f6e9c2f5904c716086be3ff4b904e1c2147cf7bb",
+  "rig/walk/sheet.png": "b8ec29424c96dac0ef6d909963704d1631a348cd940946089c694a81b6aaea71",
+  "rig/walk/draft.aseprite": "c6317c8760adae54901da9a80c98e5417abbfc4d496a3b460451c7450e50771d",
+  "rig/puppet/anims/walk.json": "da2168cd49e08a4cd5e0584db16be61d760ddb9ecb52bb5e2045a944ca5dc67c",
+  "rig/joints.json": "6795d0a9de81568a70cbac7ed09dfad57dbaac61dbf8d1f9be6dfda63a6ea38d",
+  "detail-review/generated-pose-1.png": "4a59b2e0eec918a04381bc4c2adac6f68df39f9c65e9efd239d56143c75c2d09",
+  "detail-review/hand-comparison.png": "269dde93801a29ec91fb1151b743b391247c12b4be2dabe089a93a6baac0d0b9",
+  "detail-review/feet-all-frames.png": "15fa707390c4c0a5a2cc517aed0c708ace54a19f7ab96ed97683ec07b12934ff"
+}

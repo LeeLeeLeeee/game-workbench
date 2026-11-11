@@ -1,0 +1,1135 @@
+{
+  "model": {
+    "actual": "claude-sonnet-5-5",
+    "effort": "max",
+    "invocation": {
+      "modelRequested": "claude-sonnet-5-5",
+      "effort": "max",
+      "command": [
+        "claude",
+        "-p",
+        "--model",
+        "claude-sonnet-5-5",
+        "--effort",
+        "max",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--permission-mode",
+        "acceptEdits",
+        "--tools",
+        "Bash,Edit,Glob,Grep,Read,Write",
+        "--allowedTools",
+        "Bash,Edit,Glob,Grep,Read,Write",
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--no-chrome"
+      ],
+      "startedEpoch": 1794121596.133343
+    }
+  },
+  "executedTools": [
+    "Aseprite 1.3.18.6-dev: CLI batch (--script, --sheet, --data, --save-as) and Lua API (Sprite:newFrame, Cel.image, Image:drawPixel, tags, durations)",
+    "Python 3.13 with Pillow + numpy: planning, cut/rotate/shift/tone-swap of reused clusters, review images, verification",
+    "no image generation, no other model, no subagent, no external service"
+  ],
+  "honestyNote": "Most edits are code-assisted transforms of reused clusters (rotate/shift/row insert-delete/shear/tone swap + automatic silhouette edge clean-up). Only the pixels listed under paintedPixelsByHand were placed by explicit painting. Nothing here is hand-drawn pixel art beyond that.",
+  "sources": {
+    "old4PoseDraft(readOnly)": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/draft.aseprite",
+    "old4PoseDraftSha256": "01c300f6cb4cdf88835f490ed0640fc3bc05ff2ad757af30691e6db8c6efc8fa",
+    "copyInThisFolder": "idle/source-4pose.aseprite",
+    "copySha256": "01c300f6cb4cdf88835f490ed0640fc3bc05ff2ad757af30691e6db8c6efc8fa",
+    "referenceSheet": "references/idle-v1.png"
+  },
+  "output": {
+    "draft": "idle/draft.aseprite",
+    "draftSha256": "715a8d635950e798af022a9001f751ee276ede45f5289cba233a95b2262ddf65",
+    "sheet": "idle/sheet.png",
+    "exportJson": "idle/export.json"
+  },
+  "canvas": [
+    96,
+    84
+  ],
+  "colorMode": "RGB (RGBA export), binary alpha, transparent 1-px perimeter, ground row 77",
+  "durationsMs": [
+    140,
+    140,
+    140,
+    140,
+    140,
+    140,
+    140,
+    140
+  ],
+  "requestedDurationsMs": [
+    140,
+    140,
+    140,
+    140,
+    140,
+    140,
+    140,
+    140
+  ],
+  "loop": true,
+  "tag": {
+    "name": "idle",
+    "from": 0,
+    "to": 7,
+    "aseTagRaw": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 7,
+        "direction": "forward",
+        "color": "#000000ff"
+      }
+    ]
+  },
+  "palette": {
+    "source": "my recovered 48-colour palette (not the registered 11-colour Base)",
+    "colours": [
+      "#181317",
+      "#21180a",
+      "#1f191e",
+      "#241d23",
+      "#2e1e02",
+      "#2d2328",
+      "#37292b",
+      "#402f2e",
+      "#423034",
+      "#463332",
+      "#48343f",
+      "#4e3937",
+      "#503a3f",
+      "#513a47",
+      "#563d48",
+      "#633b32",
+      "#58403c",
+      "#6c3c30",
+      "#604347",
+      "#604540",
+      "#634941",
+      "#6a4c44",
+      "#72544a",
+      "#825245",
+      "#7d5555",
+      "#7e545c",
+      "#7d5e52",
+      "#8a5a62",
+      "#866557",
+      "#8c625f",
+      "#906c5d",
+      "#9c6c72",
+      "#9b7b69",
+      "#a77881",
+      "#af8086",
+      "#ad8582",
+      "#a68a75",
+      "#cb8419",
+      "#b49080",
+      "#b2947b",
+      "#bca087",
+      "#d9b567",
+      "#e9cfc1",
+      "#eed474",
+      "#efdb8e",
+      "#ede1c1",
+      "#eee4a8",
+      "#f1e8cd"
+    ],
+    "opaqueColoursUsed": 45,
+    "coloursOutsidePalette": []
+  },
+  "frames": [
+    {
+      "index": 1,
+      "role": "exhaled rest",
+      "reusedKey": "idle old pose 1 (frame 1 of idle/source-4pose.aseprite)",
+      "whatWasReusedTransformedDrawn": "old idle pose 1 verbatim (0 pixels edited); rows >= 66 are the reference for the fixed shins/feet",
+      "paintedPixelsByHand": 0,
+      "pixelsDifferentFromStartingKeyCel": 0,
+      "durationMs": 140,
+      "png": "frames/00.png",
+      "sha256": "14f599fad765bc13fa86ec5780eaa052aef48be29879f3f0a2ed07bb2b44a94d"
+    },
+    {
+      "index": 2,
+      "role": "inhale begins",
+      "reusedKey": "idle old pose 1 (frame 1 of idle/source-4pose.aseprite)",
+      "whatWasReusedTransformedDrawn": "old idle pose 1; ONE pixel row inserted at y=40 (code): head+shoulders+chest rise 1 px, hands/legs/tail stay; shins/feet identical to role 1",
+      "paintedPixelsByHand": 0,
+      "pixelsDifferentFromStartingKeyCel": 459,
+      "durationMs": 140,
+      "png": "frames/01.png",
+      "sha256": "24361b80bcac4e74f6cf579fdeecd83497c90c762a1f3d8e2be5f78b53445ecd"
+    },
+    {
+      "index": 3,
+      "role": "inhale",
+      "reusedKey": "idle old pose 2 (frame 2 of idle/source-4pose.aseprite)",
+      "whatWasReusedTransformedDrawn": "old idle pose 2 (high); rows >= 66 (shins/feet) copied from pose 1 so planted legs cannot flicker",
+      "paintedPixelsByHand": 0,
+      "pixelsDifferentFromStartingKeyCel": 82,
+      "durationMs": 140,
+      "png": "frames/02.png",
+      "sha256": "4dc72d53e1359498c8c2d559c0e977442763a7633642517e05bdbcb01e36ea87"
+    },
+    {
+      "index": 4,
+      "role": "peak",
+      "reusedKey": "idle old pose 3 (frame 3 of idle/source-4pose.aseprite)",
+      "whatWasReusedTransformedDrawn": "old idle pose 3 (peak) verbatim (0 px edited)",
+      "paintedPixelsByHand": 0,
+      "pixelsDifferentFromStartingKeyCel": 89,
+      "durationMs": 140,
+      "png": "frames/03.png",
+      "sha256": "4b208ff49f4e6a96d4e0df9cf5729e275183d3f9b2797bac5c41bd1ed4c2519f"
+    },
+    {
+      "index": 5,
+      "role": "exhale begins",
+      "reusedKey": "idle old pose 3 (frame 3 of idle/source-4pose.aseprite)",
+      "whatWasReusedTransformedDrawn": "old idle pose 3; far (right) arm cut out and re-posed -3 deg about the shoulder (hand drifts forward with delay), ONE row deleted at y=39 (upper body sinks 1 px), shins/feet copied from pose 1",
+      "paintedPixelsByHand": 0,
+      "pixelsDifferentFromStartingKeyCel": 592,
+      "durationMs": 140,
+      "png": "frames/04.png",
+      "sha256": "ab0a6176995d76fa4c141a617ff3ff73848d88dec6903ae94cedb33177341484"
+    },
+    {
+      "index": 6,
+      "role": "exhale",
+      "reusedKey": "idle old pose 4 (frame 4 of idle/source-4pose.aseprite)",
+      "whatWasReusedTransformedDrawn": "old idle pose 4 (low); shins/feet copied from pose 1",
+      "paintedPixelsByHand": 0,
+      "pixelsDifferentFromStartingKeyCel": 102,
+      "durationMs": 140,
+      "png": "frames/05.png",
+      "sha256": "ed24c354116c920f480128d5d5a7025a8710ad8268f305086856f5292ca75e2c"
+    },
+    {
+      "index": 7,
+      "role": "settle undershoot",
+      "reusedKey": "idle old pose 4 (frame 4 of idle/source-4pose.aseprite)",
+      "whatWasReusedTransformedDrawn": "old idle pose 4; ONE row deleted at y=41 (upper body 1 px below rest = undershoot), tail sheared +1 (tip down), right arm +2 deg; feet unified",
+      "paintedPixelsByHand": 0,
+      "pixelsDifferentFromStartingKeyCel": 616,
+      "durationMs": 140,
+      "png": "frames/06.png",
+      "sha256": "7d5425dec7789eb9564d477a47c9f5a6445e68db923bf8de2a640a22906cd852"
+    },
+    {
+      "index": 8,
+      "role": "follow-through return",
+      "reusedKey": "idle old pose 4 (frame 4 of idle/source-4pose.aseprite)",
+      "whatWasReusedTransformedDrawn": "old idle pose 4; tail sheared -1 (tip lifts late), right arm -2 deg; feet unified",
+      "paintedPixelsByHand": 0,
+      "pixelsDifferentFromStartingKeyCel": 164,
+      "durationMs": 140,
+      "png": "frames/07.png",
+      "sha256": "f73b47ee6affe8788f935e382e9929a288f4d576819e97879c75815f6d5779aa"
+    }
+  ],
+  "asepriteBuildEdits": [
+    {
+      "index": 1,
+      "copyOf": 1,
+      "editedPixels": 0
+    },
+    {
+      "index": 2,
+      "copyOf": 1,
+      "editedPixels": 459
+    },
+    {
+      "index": 3,
+      "copyOf": 2,
+      "editedPixels": 82
+    },
+    {
+      "index": 4,
+      "copyOf": 3,
+      "editedPixels": 89
+    },
+    {
+      "index": 5,
+      "copyOf": 3,
+      "editedPixels": 592
+    },
+    {
+      "index": 6,
+      "copyOf": 4,
+      "editedPixels": 102
+    },
+    {
+      "index": 7,
+      "copyOf": 4,
+      "editedPixels": 616
+    },
+    {
+      "index": 8,
+      "copyOf": 4,
+      "editedPixels": 164
+    }
+  ],
+  "asepriteCommands": [
+    {
+      "note": "read key frame 1 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "0,0",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-1.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 0,0 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-1.png",
+      "returncode": 0,
+      "seconds": 0.14
+    },
+    {
+      "note": "read key frame 2 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "1,1",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-2.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 1,1 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-2.png",
+      "returncode": 0,
+      "seconds": 0.07
+    },
+    {
+      "note": "read key frame 3 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "2,2",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-3.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 2,2 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-3.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "read key frame 4 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "3,3",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-4.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 3,3 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-4.png",
+      "returncode": 0,
+      "seconds": 0.07
+    },
+    {
+      "note": "export horizontal sheet + json of idle",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/sheet.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/export.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/export.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "export per-frame PNGs of idle",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/frames/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/frames/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "verify idle: fresh sheet+json export of a copy of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/copy.aseprite",
+        "--sheet",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/sheet2.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/data2.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/copy.aseprite --sheet /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/sheet2.png --sheet-type horizontal --data /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/data2.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.14
+    },
+    {
+      "note": "verify idle: fresh per-frame export",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/copy.aseprite",
+        "--save-as",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/f/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/copy.aseprite --save-as /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/f/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: Lua read-back (flatten) of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/copy.aseprite",
+        "--script-param",
+        "out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/rb",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/copy.aseprite --script-param out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-9knefrlx/rb --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: fresh sheet+json export of a copy of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/copy.aseprite",
+        "--sheet",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/sheet2.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/data2.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/copy.aseprite --sheet /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/sheet2.png --sheet-type horizontal --data /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/data2.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "verify idle: fresh per-frame export",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/copy.aseprite",
+        "--save-as",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/f/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/copy.aseprite --save-as /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/f/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: Lua read-back (flatten) of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/copy.aseprite",
+        "--script-param",
+        "out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/rb",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/copy.aseprite --script-param out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-m5bk34_r/rb --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: fresh sheet+json export of a copy of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/copy.aseprite",
+        "--sheet",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/sheet2.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/data2.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/copy.aseprite --sheet /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/sheet2.png --sheet-type horizontal --data /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/data2.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.13
+    },
+    {
+      "note": "verify idle: fresh per-frame export",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/copy.aseprite",
+        "--save-as",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/f/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/copy.aseprite --save-as /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/f/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "verify idle: Lua read-back (flatten) of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/copy.aseprite",
+        "--script-param",
+        "out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/rb",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/copy.aseprite --script-param out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-tvnrna33/rb --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "read key frame 1 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "0,0",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-1.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 0,0 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-1.png",
+      "returncode": 0,
+      "seconds": 0.12
+    },
+    {
+      "note": "read key frame 2 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "1,1",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-2.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 1,1 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-2.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "read key frame 3 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "2,2",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-3.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 2,2 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-3.png",
+      "returncode": 0,
+      "seconds": 0.07
+    },
+    {
+      "note": "read key frame 4 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "3,3",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-4.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 3,3 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-4.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "export horizontal sheet + json of idle",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/sheet.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/export.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/export.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "export per-frame PNGs of idle",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/frames/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/frames/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: fresh sheet+json export of a copy of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/copy.aseprite",
+        "--sheet",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/sheet2.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/data2.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/copy.aseprite --sheet /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/sheet2.png --sheet-type horizontal --data /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/data2.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: fresh per-frame export",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/copy.aseprite",
+        "--save-as",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/f/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/copy.aseprite --save-as /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/f/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.07
+    },
+    {
+      "note": "verify idle: Lua read-back (flatten) of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/copy.aseprite",
+        "--script-param",
+        "out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/rb",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/copy.aseprite --script-param out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-e251b30k/rb --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "read key frame 1 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "0,0",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-1.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 0,0 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-1.png",
+      "returncode": 0,
+      "seconds": 0.12
+    },
+    {
+      "note": "read key frame 2 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "1,1",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-2.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 1,1 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-2.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "read key frame 3 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "2,2",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-3.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 2,2 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-3.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "read key frame 4 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "3,3",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-4.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 3,3 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-4.png",
+      "returncode": 0,
+      "seconds": 0.07
+    },
+    {
+      "note": "export horizontal sheet + json of idle",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/sheet.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/export.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/export.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "export per-frame PNGs of idle",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/frames/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/frames/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "verify idle: fresh sheet+json export of a copy of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/copy.aseprite",
+        "--sheet",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/sheet2.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/data2.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/copy.aseprite --sheet /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/sheet2.png --sheet-type horizontal --data /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/data2.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "verify idle: fresh per-frame export",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/copy.aseprite",
+        "--save-as",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/f/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/copy.aseprite --save-as /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/f/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: Lua read-back (flatten) of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/copy.aseprite",
+        "--script-param",
+        "out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/rb",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/copy.aseprite --script-param out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-n8jsod10/rb --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "read key frame 1 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "0,0",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-1.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 0,0 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-1.png",
+      "returncode": 0,
+      "seconds": 0.15
+    },
+    {
+      "note": "read key frame 2 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "1,1",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-2.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 1,1 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-2.png",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "read key frame 3 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "2,2",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-3.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 2,2 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-3.png",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "read key frame 4 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "3,3",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-4.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 3,3 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-4.png",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "export horizontal sheet + json of idle",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/sheet.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/export.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/export.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "export per-frame PNGs of idle",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/frames/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/frames/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "read key frame 1 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "0,0",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-1.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 0,0 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-1.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "read key frame 2 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "1,1",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-2.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 1,1 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-2.png",
+      "returncode": 0,
+      "seconds": 0.07
+    },
+    {
+      "note": "read key frame 3 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "2,2",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-3.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 2,2 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-3.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "read key frame 4 of idle/source-4pose.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite",
+        "--frame-range",
+        "3,3",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-4.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/source-4pose.aseprite --frame-range 3,3 --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/work/key-idle-4.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "export horizontal sheet + json of idle",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/sheet.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/export.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/export.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "export per-frame PNGs of idle",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/frames/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/idle/frames/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: fresh sheet+json export of a copy of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/copy.aseprite",
+        "--sheet",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/sheet2.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/data2.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/copy.aseprite --sheet /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/sheet2.png --sheet-type horizontal --data /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/data2.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: fresh per-frame export",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/copy.aseprite",
+        "--save-as",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/f/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/copy.aseprite --save-as /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/f/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: Lua read-back (flatten) of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/copy.aseprite",
+        "--script-param",
+        "out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/rb",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/copy.aseprite --script-param out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-kfg5xulp/rb --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua",
+      "returncode": 0,
+      "seconds": 0.09
+    },
+    {
+      "note": "verify idle: fresh sheet+json export of a copy of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/copy.aseprite",
+        "--sheet",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/sheet2.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/data2.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/copy.aseprite --sheet /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/sheet2.png --sheet-type horizontal --data /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/data2.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0,
+      "seconds": 0.17
+    },
+    {
+      "note": "verify idle: fresh per-frame export",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/copy.aseprite",
+        "--save-as",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/f/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/copy.aseprite --save-as /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/f/{frame00}.png",
+      "returncode": 0,
+      "seconds": 0.08
+    },
+    {
+      "note": "verify idle: Lua read-back (flatten) of the saved draft.aseprite",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/copy.aseprite",
+        "--script-param",
+        "out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/rb",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/copy.aseprite --script-param out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet8-verify-5t4s8a1e/rb --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/animation-8frame/sonnet/scripts/readback.lua",
+      "returncode": 0,
+      "seconds": 0.08
+    }
+  ],
+  "machineChecks": {
+    "allMachineChecksOk": true,
+    "distinctFrameHashes": 8
+  },
+  "scripts": [
+    "scripts/alk_parts.py",
+    "scripts/arm_polys.py",
+    "scripts/ase_apply.lua",
+    "scripts/ase_tools.py",
+    "scripts/build_all.py",
+    "scripts/build_attack.py",
+    "scripts/build_idle.py",
+    "scripts/build_walk.py",
+    "scripts/finalize_rep.py",
+    "scripts/gridview.py",
+    "scripts/lib.py",
+    "scripts/limbs.py",
+    "scripts/preview.py",
+    "scripts/readback.lua",
+    "scripts/rep_compare.py",
+    "scripts/rep_walk.py",
+    "scripts/review_images.py",
+    "scripts/rig.py",
+    "scripts/status.py",
+    "scripts/verify_all.py",
+    "scripts/walk_frames.py",
+    "scripts/walk_parts.py",
+    "scripts/write_process.py"
+  ]
+}

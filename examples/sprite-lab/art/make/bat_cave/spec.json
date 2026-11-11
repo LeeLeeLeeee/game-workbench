@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "kind": "character",
+  "char": "bat_cave",
+  "createdAt": "2026-11-08T11:04:17.944Z",
+  "skeleton": {
+    "body": "custom",
+    "from": {
+      "template": "empty",
+      "preset": null
+    },
+    "bones": [
+      {
+        "name": "body",
+        "parent": null,
+        "head": [
+          0,
+          14,
+          0
+        ],
+        "tail": [
+          0,
+          30,
+          0
+        ],
+        "connected": false,
+        "side": "center",
+        "group": "torso",
+        "radius": 10,
+        "partOf": null
+      },
+      {
+        "name": "head",
+        "parent": "body",
+        "head": [
+          4,
+          31,
+          0
+        ],
+        "tail": [
+          9,
+          37,
+          0
+        ],
+        "connected": false,
+        "side": "center",
+        "group": "head",
+        "radius": 8,
+        "partOf": null
+      },
+      {
+        "name": "ear_near",
+        "parent": "head",
+        "head": [
+          4,
+          40,
+          2
+        ],
+        "tail": [
+          1,
+          56,
+          2
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "other",
+        "radius": 2.5,
+        "partOf": "head"
+      },
+      {
+        "name": "ear_far",
+        "parent": "head",
+        "head": [
+          10,
+          40,
+          -2
+        ],
+        "tail": [
+          13,
+          55,
+          -2
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "other",
+        "radius": 2,
+        "partOf": "head"
+      },
+      {
+        "name": "foot_near",
+        "parent": "body",
+        "head": [
+          -3,
+          14,
+          3
+        ],
+        "tail": [
+          -5,
+          2,
+          3
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "foot",
+        "radius": 2.2,
+        "partOf": "body"
+      },
+      {
+        "name": "foot_far",
+        "parent": "body",
+        "head": [
+          3,
+          14,
+          -3
+        ],
+        "tail": [
+          2,
+          0,
+          -3
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "foot",
+        "radius": 2,
+        "partOf": "body"
+      },
+      {
+        "name": "wing_near_arm",
+        "parent": "body",
+        "head": [
+          -4,
+          30,
+          5
+        ],
+        "tail": [
+          -18,
+          42,
+          5
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "other",
+        "radius": 4,
+        "partOf": null
+      },
+      {
+        "name": "wing_near_hand",
+        "parent": "wing_near_arm",
+        "head": [
+          -18,
+          42,
+          5
+        ],
+        "tail": [
+          -30,
+          48,
+          5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "other",
+        "radius": 3,
+        "partOf": "wing_near_arm"
+      },
+      {
+        "name": "wing_near_f1",
+        "parent": "wing_near_hand",
+        "head": [
+          -30,
+          48,
+          5
+        ],
+        "tail": [
+          -34,
+          34,
+          5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "other",
+        "radius": 2.5,
+        "partOf": "wing_near_arm"
+      },
+      {
+        "name": "wing_near_f2",
+        "parent": "wing_near_hand",
+        "head": [
+          -30,
+          48,
+          5
+        ],
+        "tail": [
+          -22,
+          18,
+          5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "other",
+        "radius": 2.5,
+        "partOf": "wing_near_arm"
+      },
+      {
+        "name": "wing_far_arm",
+        "parent": "body",
+        "head": [
+          6,
+          31,
+          -5
+        ],
+        "tail": [
+          16,
+          44,
+          -5
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "other",
+        "radius": 3.5,
+        "partOf": null
+      },
+      {
+        "name": "wing_far_hand",
+        "parent": "wing_far_arm",
+        "head": [
+          16,
+          44,
+          -5
+        ],
+        "tail": [
+          26,
+          50,
+          -5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "other",
+        "radius": 2.5,
+        "partOf": "wing_far_arm"
+      },
+      {
+        "name": "wing_far_f1",
+        "parent": "wing_far_hand",
+        "head": [
+          26,
+          50,
+          -5
+        ],
+        "tail": [
+          30,
+          38,
+          -5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "other",
+        "radius": 2.2,
+        "partOf": "wing_far_arm"
+      },
+      {
+        "name": "wing_far_f2",
+        "parent": "wing_far_hand",
+        "head": [
+          26,
+          50,
+          -5
+        ],
+        "tail": [
+          20,
+          24,
+          -5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "other",
+        "radius": 2.2,
+        "partOf": "wing_far_arm"
+      }
+    ],
+    "pose": {}
+  },
+  "criteria": {
+    "grid": {
+      "cols": 92,
+      "rows": 72
+    },
+    "palette": {
+      "file": "palettes/bat-cave.gpl",
+      "colors": [
+        "#1e171e",
+        "#2a2233",
+        "#3f3550",
+        "#5c4e72",
+        "#7f6f96",
+        "#3a1230",
+        "#65204a",
+        "#8d3a66",
+        "#b25f86",
+        "#f4e1a3",
+        "#eee6d2",
+        "#c98aa0"
+      ]
+    },
+    "light": "top-left",
+    "outline": "darkest",
+    "artStyle": "classic-rpg",
+    "description": "Cave bat monster, a compact chunky furry bat seen from the right in a three-quarter hovering pose: a small round charcoal and deep-violet furry body and head, TWO tall pointed ears with plum inner ears, two large pale warm yellow eyes with dark pupils, a small muzzle with a pair of tiny white fangs, and two small clawed feet tucked under the body. TWO fully attached bat wings spread in a shallow V: the larger near wing sweeps up and back to the left of the body, the slightly smaller far wing sits behind and to the right; each has a wine and plum membrane, three or four dark finger struts radiating from the wrist and a scalloped rear edge, and thick wing roots joined to the shoulders. Both wings stay visible; no thin neck and no detached hands. It is a bat, not humanoid, not a dragon, not a butterfly. Strong simple flat opaque colour clusters, no floating particles or stray specks, no shadow or floor.",
+    "equipment": [],
+    "mustKeep": [
+      "two tall pointed ears with plum inner ears",
+      "two pale warm eyes with dark pupils and a small muzzle with two tiny white fangs",
+      "two fully attached bat wings, near and far both visible, wine and plum membranes with dark finger struts and scalloped rear edges",
+      "two small clawed feet under the compact charcoal and violet furry body",
+      "bat silhouette: not humanoid, not a dragon, not a butterfly"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "prop",
+  "displayName": "draft_cave_rock",
+  "motions": {
+    "draft_cave_rock": {
+      "frameWidth": 16,
+      "frameHeight": 24,
+      "frameCount": 1
+    }
+  }
+}

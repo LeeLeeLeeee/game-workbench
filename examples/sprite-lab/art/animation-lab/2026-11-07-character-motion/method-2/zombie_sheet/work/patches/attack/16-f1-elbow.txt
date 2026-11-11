@@ -1,0 +1,4 @@
+# zombie attack - step 16: F1 anticipation - rear elbow begins to flare back
+@px atk16-f1-rear-elbow frame=1 kind=redraw reason="anticipation: as the shoulders pull back the rear elbow starts to point out behind the body - the arm band row y52 is extended two pixels left into a pointed elbow with its bottom outline closed (previously a straight hanging band)"
+38,52=G 39,52=G 38,53=K
+@end

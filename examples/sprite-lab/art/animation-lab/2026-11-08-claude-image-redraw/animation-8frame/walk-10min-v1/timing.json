@@ -1,0 +1,12 @@
+{
+  "scope": "local repair of existing 8-frame walk; not new animation production",
+  "firstRecordedWorkflowEpoch": 1794125818,
+  "recordedAtUtc": "2026-11-08T08:29:59.395965+00:00",
+  "elapsedFromFirstRecordedTimestampSeconds": 781.4,
+  "sonnetShoulderRepairSeconds": 280.28,
+  "sonnetTransitionAttemptSeconds": 282.21,
+  "sonnetCallsTotalSeconds": 562.49,
+  "transitionStatus": "interrupted by manager; no saved pixel changes; aborted_streaming despite process exit code 0",
+  "tenMinuteTargetMet": false,
+  "visualVerdict": "not approved; pre-contact leg extension/lowering unresolved"
+}

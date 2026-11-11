@@ -1,0 +1,40 @@
+{
+  "palette": [
+    "#1e171e",
+    "#61453b",
+    "#3e2c29",
+    "#876552",
+    "#4e3545",
+    "#81515d",
+    "#b39778",
+    "#b07e83",
+    "#f0e3bd",
+    "#6a372c",
+    "#d8b554"
+  ],
+  "sourceCutOrder": [
+    1,
+    4,
+    3,
+    2
+  ],
+  "frames": [
+    {
+      "underlay": "underlays/cut-1-reduced.png",
+      "cleanup": "key-1-cleanup.json"
+    },
+    {
+      "underlay": "underlays/cut-4-reduced.png",
+      "cleanup": "key-4-cleanup.json"
+    },
+    {
+      "underlay": "underlays/cut-3-reduced.png",
+      "cleanup": "key-3-cleanup.json"
+    },
+    {
+      "underlay": "underlays/cut-2-reduced.png",
+      "cleanup": "representative-cleanup.json"
+    }
+  ],
+  "output": "keyposes.aseprite"
+}

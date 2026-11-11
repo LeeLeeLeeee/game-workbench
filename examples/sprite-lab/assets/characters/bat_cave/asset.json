@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "kind": "character",
+  "displayName": "동굴 박쥐",
+  "motions": {
+    "기준그림": {
+      "frameWidth": 92,
+      "frameHeight": 72,
+      "frameCount": 1
+    },
+    "idle": {
+      "frameWidth": 92,
+      "frameHeight": 72,
+      "frameCount": 8,
+      "durations": [
+        85,
+        70,
+        100,
+        55,
+        95,
+        85,
+        75,
+        65
+      ],
+      "loop": true,
+      "frameIntents": [
+        {
+          "intent": "날개 든 준비",
+          "next": "날개가 더 위로 올라감"
+        },
+        {
+          "intent": "날개 상승",
+          "next": "날개가 가장 높이 펼쳐짐"
+        },
+        {
+          "intent": "가장 높이 펼침",
+          "next": "수평으로 내려치기 시작"
+        },
+        {
+          "intent": "수평 내려치기",
+          "next": "날개가 가장 낮게 펼쳐짐"
+        },
+        {
+          "intent": "가장 낮게 펼침",
+          "next": "낮게 접히기 시작"
+        },
+        {
+          "intent": "낮게 접음",
+          "next": "접힌 날개가 풀리며 회복"
+        },
+        {
+          "intent": "접음·회복",
+          "next": "반쯤 열리며 위로 올라감"
+        },
+        {
+          "intent": "반쯤 펴며 상승",
+          "next": "1번 준비 자세로 이어짐(반복)"
+        }
+      ],
+      "keyPoses": {
+        "file": "references/idle.png",
+        "columns": 4,
+        "frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    "walk": {
+      "frameWidth": 92,
+      "frameHeight": 72,
+      "frameCount": 8,
+      "durations": [
+        110,
+        70,
+        60,
+        80,
+        90,
+        100,
+        80,
+        90
+      ],
+      "loop": true,
+      "frameIntents": [
+        {
+          "intent": "위로 든 준비",
+          "next": "더 넓게 수평으로 펼쳐짐"
+        },
+        {
+          "intent": "넓게 수평 펼침",
+          "next": "강하게 내려치며 몸이 앞으로 기욺"
+        },
+        {
+          "intent": "강한 내려치기·앞 기움",
+          "next": "날개가 가장 낮게 펼쳐짐"
+        },
+        {
+          "intent": "가장 낮게 펼침",
+          "next": "날개를 접기 시작"
+        },
+        {
+          "intent": "접기 시작",
+          "next": "가장 많이 접으며 위로 올림"
+        },
+        {
+          "intent": "가장 접은 상승",
+          "next": "날개가 다시 열리기 시작"
+        },
+        {
+          "intent": "다시 펼침",
+          "next": "높이 든 반쯤 준비 자세로"
+        },
+        {
+          "intent": "높이 든 반준비",
+          "next": "1번 준비 자세로 이어짐(반복)"
+        }
+      ],
+      "keyPoses": {
+        "file": "references/walk.png",
+        "columns": 4,
+        "frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    },
+    "attack": {
+      "frameWidth": 92,
+      "frameHeight": 72,
+      "frameCount": 8,
+      "durations": [
+        110,
+        150,
+        70,
+        55,
+        130,
+        100,
+        110,
+        200
+      ],
+      "loop": false,
+      "frameIntents": [
+        {
+          "intent": "날개 든 준비",
+          "next": "날개를 뒤로 당기고 머리를 숙임"
+        },
+        {
+          "intent": "날개 당김·머리 숙임",
+          "next": "급강하 시작, 입이 열리기 시작"
+        },
+        {
+          "intent": "급강하 시작·입 열림",
+          "next": "앞·아래로 더 내려가며 입 크게 벌림"
+        },
+        {
+          "intent": "급강하·입 벌림",
+          "next": "가장 멀고 낮은 곳에서 물기"
+        },
+        {
+          "intent": "가장 낮은 물기 타격",
+          "next": "날개를 넓게 펴 제동"
+        },
+        {
+          "intent": "날개 펴 제동",
+          "next": "속도를 줄이며 자세 회복"
+        },
+        {
+          "intent": "회복",
+          "next": "준비 자세로 정리"
+        },
+        {
+          "intent": "준비 유지",
+          "next": "마지막 자세 유지"
+        }
+      ],
+      "keyPoses": {
+        "file": "references/attack.png",
+        "columns": 4,
+        "frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      }
+    }
+  }
+}

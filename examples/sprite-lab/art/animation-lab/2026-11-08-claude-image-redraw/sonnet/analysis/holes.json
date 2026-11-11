@@ -1,0 +1,196 @@
+{
+  "idle-0": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 37,
+        "y": 38,
+        "px": 15
+      }
+    ]
+  },
+  "idle-1": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 36,
+        "y": 36,
+        "px": 24
+      }
+    ]
+  },
+  "idle-2": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 35,
+        "y": 36,
+        "px": 33
+      }
+    ]
+  },
+  "idle-3": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 36,
+        "y": 38,
+        "px": 20
+      }
+    ]
+  },
+  "walk-0": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 37,
+        "y": 37,
+        "px": 24
+      }
+    ]
+  },
+  "walk-1": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 36,
+        "y": 36,
+        "px": 18
+      },
+      {
+        "x": 45,
+        "y": 56,
+        "px": 3
+      }
+    ]
+  },
+  "walk-2": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 40,
+        "y": 38,
+        "px": 8
+      }
+    ]
+  },
+  "walk-3": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 55,
+        "y": 28,
+        "px": 1
+      },
+      {
+        "x": 34,
+        "y": 35,
+        "px": 21
+      }
+    ]
+  },
+  "attack-0": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 36,
+        "y": 37,
+        "px": 31
+      },
+      {
+        "x": 34,
+        "y": 56,
+        "px": 10
+      }
+    ]
+  },
+  "attack-1": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 33,
+        "y": 56,
+        "px": 8
+      }
+    ]
+  },
+  "attack-2": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": []
+  },
+  "attack-3": {
+    "components4": 1,
+    "components8": 1,
+    "alphaValues": [
+      0,
+      255
+    ],
+    "enclosedTransparentRegions": [
+      {
+        "x": 36,
+        "y": 39,
+        "px": 14
+      },
+      {
+        "x": 31,
+        "y": 56,
+        "px": 15
+      }
+    ]
+  }
+}

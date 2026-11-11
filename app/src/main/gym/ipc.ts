@@ -1,4 +1,8 @@
-import { shell } from 'electron'
+import { app, shell } from 'electron'
+import { runArena } from './arena'
+import { runCombat } from './combat'
+import { dirname } from 'node:path'
+import { addFeedback, applyAttempt, createExperiment, duplicateExperiment, getExperiment, listExperiments, saveRequest, setVerdict, updateExperiment } from './experiments'
 import { getGame, godotPathFor } from '../config'
 import type { MainContext } from '../context'
 import { handle } from '../context'
@@ -32,4 +36,18 @@ export function registerGymIpc(ctx: MainContext): void {
   )
   handle('gymNewItem', (gameId, name) => gym.newItem(resolveGame(gameId), name))
   handle('gymLog', (gameId, item, runId) => gym.log(resolveGame(gameId), item, runId))
+
+  const repo = dirname(app.getAppPath())
+  const game = (gameId: string): string => getGame(gameId).path
+  handle('gymArenaPlay', (gameId, input) => runArena(resolveGame(gameId), repo, input, true))
+  handle('gymCombatRun', (gameId, input) => runCombat(resolveGame(gameId), repo, input))
+  handle('listExperiments', (gameId) => listExperiments(game(gameId)))
+  handle('getExperiment', (gameId, id) => getExperiment(game(gameId), repo, id))
+  handle('createExperiment', (gameId, draft) => createExperiment(game(gameId), draft))
+  handle('saveExperimentRequest', (gameId, id, request, from) => saveRequest(game(gameId), repo, id, request, from))
+  handle('addExperimentFeedback', (gameId, id, attempt, item) => addFeedback(game(gameId), id, attempt, item))
+  handle('setExperimentVerdict', (gameId, id, attempt, verdict) => setVerdict(game(gameId), repo, id, attempt, verdict))
+  handle('updateExperiment', (gameId, id, patch) => updateExperiment(game(gameId), id, patch))
+  handle('duplicateExperiment', (gameId, id) => duplicateExperiment(game(gameId), id))
+  handle('applyExperimentAttempt', (gameId, id, attempt, mode, name) => applyAttempt(game(gameId), repo, id, attempt, mode, name))
 }

@@ -1,0 +1,235 @@
+{
+ "rule": "scripts/features.py (small light feature normalization)",
+ "edits": [
+  {
+   "frame": 0,
+   "sourceKey": "walk-1",
+   "x": 74,
+   "y": 79,
+   "logical": [
+    72,
+    65
+   ],
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    40,
+    32,
+    38,
+    255
+   ],
+   "reason": "SLFN light feature 7x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 0,
+   "sourceKey": "walk-1",
+   "x": 72,
+   "y": 79,
+   "logical": [
+    70,
+    65
+   ],
+   "before": [
+    246,
+    242,
+    216,
+    255
+   ],
+   "after": [
+    101,
+    73,
+    65,
+    255
+   ],
+   "reason": "SLFN light feature 8x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 1,
+   "sourceKey": "walk-2",
+   "x": 45,
+   "y": 79,
+   "logical": [
+    35,
+    65
+   ],
+   "before": [
+    85,
+    62,
+    60,
+    255
+   ],
+   "after": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "reason": "SLFN light feature 9x8 src px -> 1x1 px: target cell (row shared with neighbouring claws/teeth)"
+  },
+  {
+   "frame": 1,
+   "sourceKey": "walk-2",
+   "x": 45,
+   "y": 80,
+   "logical": [
+    35,
+    66
+   ],
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    27,
+    22,
+    27,
+    255
+   ],
+   "reason": "SLFN light feature 9x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 2,
+   "sourceKey": "walk-3",
+   "x": 74,
+   "y": 79,
+   "logical": [
+    72,
+    64
+   ],
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    134,
+    101,
+    87,
+    255
+   ],
+   "reason": "SLFN light feature 8x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 2,
+   "sourceKey": "walk-3",
+   "x": 77,
+   "y": 79,
+   "logical": [
+    75,
+    64
+   ],
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    101,
+    73,
+    65,
+    255
+   ],
+   "reason": "SLFN light feature 8x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "sourceKey": "walk-4",
+   "x": 65,
+   "y": 29,
+   "logical": [
+    55,
+    13
+   ],
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    112,
+    82,
+    73,
+    255
+   ],
+   "reason": "SLFN light feature 10x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "sourceKey": "walk-4",
+   "x": 72,
+   "y": 50,
+   "logical": [
+    62,
+    34
+   ],
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "SLFN light feature 8x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "sourceKey": "walk-4",
+   "x": 64,
+   "y": 71,
+   "logical": [
+    54,
+    55
+   ],
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "SLFN light feature 8x11 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "sourceKey": "walk-4",
+   "x": 62,
+   "y": 72,
+   "logical": [
+    52,
+    56
+   ],
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "SLFN light feature 8x17 src px drawn 1x2 px: extra cell -> colour of the next cell on the side away from the target"
+  }
+ ]
+}

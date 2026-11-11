@@ -1,0 +1,1023 @@
+{
+  "input": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/before/cut-2.png",
+  "output": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/clean/cut-2.aseprite",
+  "export": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/clean/cut-2.png",
+  "palette": [
+    "#1e171e",
+    "#61453b",
+    "#3e2c29",
+    "#876552",
+    "#4e3545",
+    "#81515d",
+    "#b39778",
+    "#b07e83",
+    "#f0e3bd",
+    "#6a372c",
+    "#d8b554"
+  ],
+  "edits": [
+    {
+      "x": 62,
+      "y": 27,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        216,
+        181,
+        84,
+        255
+      ],
+      "reason": "Restore yellow eye at source cut 2 eye position"
+    },
+    {
+      "x": 60,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Keep broad muzzle and pink cheek at source cut 2 position"
+    },
+    {
+      "x": 61,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Keep broad muzzle and pink cheek at source cut 2 position"
+    },
+    {
+      "x": 64,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Keep broad muzzle and pink cheek at source cut 2 position"
+    },
+    {
+      "x": 64,
+      "y": 29,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Connect muzzle into continuous dark mouth"
+    },
+    {
+      "x": 66,
+      "y": 29,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Connect muzzle into continuous dark mouth"
+    },
+    {
+      "x": 61,
+      "y": 30,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Resolve the two ivory teeth at the source mouth height"
+    },
+    {
+      "x": 62,
+      "y": 30,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve the two ivory teeth at the source mouth height"
+    },
+    {
+      "x": 64,
+      "y": 30,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve the two ivory teeth at the source mouth height"
+    },
+    {
+      "x": 67,
+      "y": 30,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Resolve the two ivory teeth at the source mouth height"
+    },
+    {
+      "x": 73,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 71,
+      "y": 53,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 72,
+      "y": 53,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 73,
+      "y": 53,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 74,
+      "y": 53,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 75,
+      "y": 53,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 71,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 73,
+      "y": 54,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 74,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 75,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 71,
+      "y": 55,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 72,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 73,
+      "y": 55,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 74,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 75,
+      "y": 55,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 71,
+      "y": 56,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 72,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 73,
+      "y": 56,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 74,
+      "y": 56,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 76,
+      "y": 56,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 72,
+      "y": 57,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 74,
+      "y": 57,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 75,
+      "y": 57,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Rebuild reduced low fist clusters: continuous brown wrist, solid palm, three ivory tips"
+    },
+    {
+      "x": 40,
+      "y": 49,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Join source far wrist into fist"
+    },
+    {
+      "x": 41,
+      "y": 49,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Join source far wrist into fist"
+    },
+    {
+      "x": 42,
+      "y": 49,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Join source far wrist into fist"
+    },
+    {
+      "x": 41,
+      "y": 50,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Connect far knuckle midtone plane"
+    },
+    {
+      "x": 42,
+      "y": 50,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Connect far knuckle midtone plane"
+    },
+    {
+      "x": 43,
+      "y": 50,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Connect far knuckle midtone plane"
+    },
+    {
+      "x": 42,
+      "y": 51,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Keep far fist volume attached to wrist"
+    },
+    {
+      "x": 39,
+      "y": 80,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 43,
+      "y": 80,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 45,
+      "y": 80,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 46,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 47,
+      "y": 80,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 48,
+      "y": 80,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 49,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 41,
+      "y": 81,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 43,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 45,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 46,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 48,
+      "y": 81,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 49,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Resolve far toe highlights as three connected tips"
+    },
+    {
+      "x": 64,
+      "y": 81,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve near toes inside foot outline, remove false outline holes"
+    },
+    {
+      "x": 65,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Resolve near toes inside foot outline, remove false outline holes"
+    },
+    {
+      "x": 66,
+      "y": 81,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Resolve near toes inside foot outline, remove false outline holes"
+    },
+    {
+      "x": 68,
+      "y": 81,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Resolve near toes inside foot outline, remove false outline holes"
+    },
+    {
+      "x": 70,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Resolve near toes inside foot outline, remove false outline holes"
+    },
+    {
+      "x": 71,
+      "y": 81,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Resolve near toes inside foot outline, remove false outline holes"
+    }
+  ]
+}

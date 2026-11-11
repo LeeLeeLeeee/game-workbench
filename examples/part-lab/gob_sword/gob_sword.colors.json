@@ -1,0 +1,108 @@
+{
+  "outline": "#38323e",
+  "ramps": {
+    "skin": [
+      "#505a35",
+      "#788348",
+      "#a4aa62",
+      "#c9c78a"
+    ],
+    "leather": [
+      "#684838",
+      "#916345",
+      "#b88a5c",
+      "#d4ad78"
+    ],
+    "linen": [
+      "#85775e",
+      "#b5a58a",
+      "#d8c9aa",
+      "#eee5ce"
+    ],
+    "cloth": [
+      "#454f5d",
+      "#65707b",
+      "#8d9080"
+    ],
+    "iron": [
+      "#545d68",
+      "#8898a5",
+      "#bdcbd0",
+      "#e5eff0"
+    ],
+    "hair": [
+      "#4b4146",
+      "#6c575c",
+      "#957b80"
+    ],
+    "gold": [
+      "#a47b32",
+      "#d5b65a",
+      "#f1dfa0"
+    ]
+  },
+  "material_order": [
+    "skin",
+    "leather",
+    "linen",
+    "cloth",
+    "iron",
+    "hair",
+    "gold"
+  ],
+  "parts": {
+    "arm_far": [
+      "skin",
+      "linen"
+    ],
+    "leg_far": [
+      "skin",
+      "cloth",
+      "leather"
+    ],
+    "leg_near": [
+      "skin",
+      "cloth",
+      "leather"
+    ],
+    "torso": [
+      "skin",
+      "leather",
+      "linen",
+      "gold"
+    ],
+    "head": [
+      "skin",
+      "leather"
+    ],
+    "eye": [
+      "skin",
+      "hair",
+      "gold"
+    ],
+    "mouth": [
+      "skin",
+      "leather",
+      "linen"
+    ],
+    "hair": [
+      "hair"
+    ],
+    "arm_near": [
+      "skin",
+      "linen"
+    ],
+    "hand_near": [
+      "skin"
+    ],
+    "weapon": [
+      "iron",
+      "leather"
+    ]
+  },
+  "grey_ramps": [
+    "cloth",
+    "iron"
+  ],
+  "fx_parts": []
+}

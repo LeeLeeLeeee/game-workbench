@@ -1,0 +1,77 @@
+[
+ {
+  "canvas": [
+   62,
+   24
+  ],
+  "sourceBox": [
+   430,
+   96,
+   439,
+   104
+  ],
+  "areaSourcePx": 22,
+  "sourceColour": [
+   202,
+   180,
+   146
+  ],
+  "nowAtCanvas": [
+   241,
+   229,
+   175,
+   255
+  ],
+  "nearestMatchOklab": 0.142
+ },
+ {
+  "canvas": [
+   62,
+   30
+  ],
+  "sourceBox": [
+   427,
+   148,
+   440,
+   152
+  ],
+  "areaSourcePx": 27,
+  "sourceColour": [
+   65,
+   48,
+   50
+  ],
+  "nowAtCanvas": [
+   27,
+   22,
+   27,
+   255
+  ],
+  "nearestMatchOklab": 0.099
+ },
+ {
+  "canvas": [
+   56,
+   68
+  ],
+  "sourceBox": [
+   394,
+   415,
+   403,
+   446
+  ],
+  "areaSourcePx": 39,
+  "sourceColour": [
+   61,
+   47,
+   47
+  ],
+  "nowAtCanvas": [
+   27,
+   22,
+   27,
+   255
+  ],
+  "nearestMatchOklab": 0.09
+ }
+]

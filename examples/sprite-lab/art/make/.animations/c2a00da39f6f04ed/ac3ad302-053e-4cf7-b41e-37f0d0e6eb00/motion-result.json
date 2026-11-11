@@ -1,0 +1,41 @@
+{
+ "motion": "attack",
+ "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/ac3ad302-053e-4cf7-b41e-37f0d0e6eb00",
+ "aseprite": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/ac3ad302-053e-4cf7-b41e-37f0d0e6eb00/draft.aseprite",
+ "sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/ac3ad302-053e-4cf7-b41e-37f0d0e6eb00/sheet.png",
+ "contact": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/ac3ad302-053e-4cf7-b41e-37f0d0e6eb00/contact.png",
+ "frameDurationsMs": [
+  100,
+  180,
+  60,
+  50,
+  150,
+  90,
+  120,
+  200
+ ],
+ "visualFixes": [
+  "common crop 1881->1880 (right transparent column, all frames) then clip.py import --columns 4 --resize (one nearest transform, alpha 128, 10 request colours); import frames and draft kept as frame-*.png / draft-import.aseprite",
+  "row-aware integer floor: frames 1-4 +4, frames 5-6 +3 (source floors 58/59) so every frame rests on row 62; no per-frame bbox centring; F4 rear lift kept",
+  "F3 rear tip: column 0 cleared (rows 51-56), column 1 re-outlined, 1px transparent margin; F4 spans cols 1-70 (0 and 71 transparent); nothing shrunk",
+  "ready F8 = exact registered Base (0 px diff); recovery F7 = Base squashed by deleting rows 18/34/50/55 (58x44, silhouette XOR 187) instead of the 91%-scale AI copy; F1-F6 silhouettes untouched",
+  "eye/pupil sampling noise cleaned in F1-F6 (43 cells, two stray yellow cells at the eye edge) and 8 lone cells merged; plates (3), both eyes with right pupils, fissures kept in all 8 frames",
+  "Aseprite rebuilt draft.aseprite from fixed frames with timings 100/180/60/50/150/90/120/200 ms; the export equals fixed/ (8/8), 8 distinct frames; clip.py review run once on the final file"
+ ],
+ "remainingLimitations": [
+  "F1-F6 eye whites are about 55-77% of the Base eye area (Base 84 cells), so the eyes grow at F6->F7 and F1 differs from the Base",
+  "F7 is Base-derived (squash) so plate/fissure shapes differ slightly from the hand-drawn F6",
+  "about 40-60 lone boundary cells per generated frame remain (Base 12); only 3-of-4 specks merged to avoid eating fissures",
+  "F4 uses 70 of 72 columns, no room to extend; no timed playback was possible here, only ordered/onion inspection of the Aseprite export (contact-onion.png)"
+ ],
+ "elapsedSeconds": 585,
+ "status": "review (clip.py review ok); not published, registered asset untouched",
+ "plan": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/ac3ad302-053e-4cf7-b41e-37f0d0e6eb00/plan.md",
+ "visualReview": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/ac3ad302-053e-4cf7-b41e-37f0d0e6eb00/visual-review.md",
+ "review": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/ac3ad302-053e-4cf7-b41e-37f0d0e6eb00/review.md",
+ "otherPictures": [
+  "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/ac3ad302-053e-4cf7-b41e-37f0d0e6eb00/contact-f4-compare.png",
+  "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/ac3ad302-053e-4cf7-b41e-37f0d0e6eb00/contact-onion.png"
+ ],
+ "sheetMatchesFixedFrames": true
+}

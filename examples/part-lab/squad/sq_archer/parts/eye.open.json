@@ -1,0 +1,15 @@
+{
+  "part": "eye",
+  "variant": "open",
+  "tile_size": [6, 3],
+  "ref": [0, 0],
+  "anchors": {},
+  "open_region": [[0, 0, 6, 3]],
+  "budget": null,
+  "ramps": ["skin", "leather", "dark"],
+  "rows": [
+    "fff111",
+    "f66111",
+    "g66ffb"
+  ]
+}

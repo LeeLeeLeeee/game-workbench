@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "state": "complete",
+  "message": "12 poses (idle/walk/attack x4) delivered as editable 4-frame Aseprite files, exported and independently re-verified; self-review only, no playback viewed, nothing registered or approved",
+  "model": "claude-sonnet-5-5",
+  "registration": "none",
+  "userApproval": "pending",
+  "updatedAt": "2026-11-08T15:55:21+09:00",
+  "deliverables": {
+    "motions": {
+      "idle": {
+        "draft": "idle/draft.aseprite",
+        "sheet": "idle/sheet.png",
+        "exportJson": "idle/export.json",
+        "frames": [
+          "idle/frames/00.png",
+          "idle/frames/01.png",
+          "idle/frames/02.png",
+          "idle/frames/03.png"
+        ],
+        "tag": "idle",
+        "durationsMs": [
+          200,
+          200,
+          200,
+          200
+        ]
+      },
+      "walk": {
+        "draft": "walk/draft.aseprite",
+        "sheet": "walk/sheet.png",
+        "exportJson": "walk/export.json",
+        "frames": [
+          "walk/frames/00.png",
+          "walk/frames/01.png",
+          "walk/frames/02.png",
+          "walk/frames/03.png"
+        ],
+        "tag": "walk-reference",
+        "durationsMs": [
+          200,
+          200,
+          200,
+          200
+        ]
+      },
+      "attack": {
+        "draft": "attack/draft.aseprite",
+        "sheet": "attack/sheet.png",
+        "exportJson": "attack/export.json",
+        "frames": [
+          "attack/frames/00.png",
+          "attack/frames/01.png",
+          "attack/frames/02.png",
+          "attack/frames/03.png"
+        ],
+        "tag": "attack-reference",
+        "durationsMs": [
+          200,
+          200,
+          200,
+          200
+        ]
+      }
+    },
+    "representative": [
+      "representative-source.png",
+      "representative-result.png",
+      "representative-comparison.png",
+      "representative-result-8x.png",
+      "representative-overlay.png"
+    ],
+    "documents": [
+      "visual-review.md",
+      "process.json",
+      "status.json",
+      "commands.log"
+    ]
+  },
+  "canvas": [
+    96,
+    84
+  ],
+  "paletteColours": 48,
+  "sourcePxPerLogicalPx": 7.45,
+  "handDrawnPixelEdits": 0,
+  "independentExportChecksAllOk": true,
+  "limitations": [
+    "walk is a reference sequence of four source poses, not a validated walk cycle (pose 3 repeats pose 1's leading leg, pose 4 repeats pose 2's raised leg)",
+    "self-review only; the animation was not played back",
+    "sub-5px source details (orange half of the eye, part of the muzzle notches) are not representable at 1 cluster = 1 pixel",
+    "horizontal registration of poses is a documented choice (planted front foot for idle/attack, sheet-layout offset for walk)"
+  ]
+}

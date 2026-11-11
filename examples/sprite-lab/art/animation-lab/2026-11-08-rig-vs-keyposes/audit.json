@@ -1,0 +1,250 @@
+{
+  "originalUnchanged": true,
+  "commonBaseUnchanged": true,
+  "routes": {
+    "rig": {
+      "actualAsepriteExportMatches": true,
+      "uniqueFrames": 8,
+      "durationMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "paletteAndAlphaPass": true,
+      "asepriteSha256": "c6317c8760adae54901da9a80c98e5417abbfc4d496a3b460451c7450e50771d",
+      "frames": [
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            19,
+            79,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            0
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            20,
+            80,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            1
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            19,
+            81,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            0
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            18,
+            81,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            -1
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            19,
+            81,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            0
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            20,
+            80,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            1
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            19,
+            79,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            0
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            18,
+            79,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            -1
+          ]
+        }
+      ]
+    },
+    "keyposes": {
+      "actualAsepriteExportMatches": true,
+      "uniqueFrames": 8,
+      "durationMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "paletteAndAlphaPass": true,
+      "asepriteSha256": "89a78f8232a3dccf293a016c4759f7384569172d0b0e73bca5121b1619b0a506",
+      "frames": [
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            19,
+            80,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            0
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            20,
+            79,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            1
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            19,
+            79,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            0
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            18,
+            80,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            -1
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            19,
+            80,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            0
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            20,
+            81,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            1
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            19,
+            81,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            0
+          ]
+        },
+        {
+          "opaqueBoundsInclusive": [
+            19,
+            18,
+            80,
+            82
+          ],
+          "sourceHeadPixelMatch": 1.0,
+          "headOffset": [
+            0,
+            -1
+          ]
+        }
+      ]
+    }
+  }
+}

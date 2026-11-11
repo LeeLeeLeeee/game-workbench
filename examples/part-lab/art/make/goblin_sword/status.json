@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "char": "goblin_sword",
+  "manifestSha256": "e45c33c8b8d0b8a69780986d910e67dcf4a5ab7cfef47017363ee3e531a8f676",
+  "updatedAt": "2026-11-04T10:44:49.160Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-04T10:01:23.185Z",
+      "endedAt": "2026-11-04T10:04:15.169Z",
+      "handled": [
+        "d1"
+      ],
+      "outputs": [
+        {
+          "file": "01-design/design-v1.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": [
+        "01-design/design-v1.png",
+        "01-design/design-v2.png"
+      ],
+      "checks": [],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-04T10:10:31.935Z",
+      "endedAt": "2026-11-04T10:10:39.412Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "픽셀 그림"
+        },
+        {
+          "file": "02-pixel/redraw-v1.png",
+          "label": "기준 격자로 다시 그린 디자인"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "size",
+          "ok": true,
+          "detail": "128×108"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "반투명 픽셀 0개"
+        },
+        {
+          "id": "height",
+          "ok": true,
+          "detail": "키 84px (기준 84px), 그린 키 98칸에서 줄을 빼 맞춤"
+        },
+        {
+          "id": "grid",
+          "ok": true,
+          "detail": "격자 9.513×9.513px, 맞음 0.83 (정사각 격자로 다시 찾음)"
+        }
+      ],
+      "message": null
+    },
+    "03-clean": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-04T10:13:10.749Z",
+      "endedAt": "2026-11-04T10:13:10.904Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "03-clean/clean.png",
+          "label": "정리한 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "2px 외곽선 1곳 남음, 04에서 고침: (48,46) (고친 칸 73, 계단 8)"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개 남음 (지운 점 0)"
+        },
+        {
+          "id": "specks",
+          "ok": true,
+          "detail": "잡티 197칸 정리, 강조색 129칸 되살림"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        }
+      ],
+      "message": null
+    },
+    "04-touch": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-04T10:13:27.314Z",
+      "endedAt": "2026-11-04T10:28:41.054Z",
+      "handled": [
+        "d2"
+      ],
+      "outputs": [
+        {
+          "file": "04-touch/base.png",
+          "label": "기준 그림"
+        },
+        {
+          "file": "04-touch/patches.json",
+          "label": "고친 칸 목록"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "2px 외곽선 0곳"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "외곽선 빠진 곳 0칸"
+        },
+        {
+          "id": "patches",
+          "ok": true,
+          "detail": "고친 칸 51개"
+        },
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "독립 검토 1회: 남은 결함 39칸을 고침(외곽선 빈 곳, 칼 색, 리벳 대비, 발바닥), 꼭 남길 디테일 1배에서 모두 보임"
+        }
+      ],
+      "message": null
+    },
+    "05-split": {
+      "state": "needs_review",
+      "attempt": 2,
+      "startedAt": "2026-11-04T10:44:37.897Z",
+      "endedAt": "2026-11-04T10:44:49.160Z",
+      "handled": [
+        "d3"
+      ],
+      "outputs": [
+        {
+          "file": "05-split/review/joints-4x.png",
+          "label": "그림에 맞춘 관절"
+        },
+        {
+          "file": "05-split/recompose.png",
+          "label": "다시 합친 그림"
+        },
+        {
+          "file": "goblin_sword.aseprite",
+          "label": "Aseprite 파일"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "recompose",
+          "ok": true,
+          "detail": "기준 그림과 차이 0px"
+        },
+        {
+          "id": "joints",
+          "ok": true,
+          "detail": "관절이 모두 그림 위"
+        },
+        {
+          "id": "hidden",
+          "ok": true,
+          "detail": "가려진 곳 채움: arm_far_lo, arm_far_up, foot_far, leg_far_lo, leg_far_up, root, torso, neck, foot_near, leg_near_lo, arm_near_up, arm_near_lo"
+        },
+        {
+          "id": "fit",
+          "ok": true,
+          "detail": "관절 19개를 그림에 맞춤, 가장 많이 옮긴 것 arm_far_up 11칸"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "Aseprite 합친 그림과 기준 그림 차이 0px"
+        },
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "관절 19개를 그림에 맞추고, 잘못 잘린 109칸(가슴판·벨트·허리천·칼 코등이·주먹 끝)을 제 부위로 옮김. 그림은 칼을 먼 손에 들어서 칼 든 팔을 arm_near로 맞춤"
+        }
+      ],
+      "message": null
+    }
+  }
+}

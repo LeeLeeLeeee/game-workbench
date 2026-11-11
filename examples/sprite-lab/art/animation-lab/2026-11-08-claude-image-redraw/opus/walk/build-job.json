@@ -1,0 +1,259 @@
+{
+ "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/draft.aseprite",
+ "canvas": [
+  96,
+  84
+ ],
+ "palette": [
+  "#070508",
+  "#0f0b0f",
+  "#151116",
+  "#1b161b",
+  "#24190b",
+  "#211b21",
+  "#282026",
+  "#302529",
+  "#3a2b2b",
+  "#42302f",
+  "#4a3638",
+  "#5d2f26",
+  "#523b47",
+  "#61362d",
+  "#553e3c",
+  "#5d4340",
+  "#6a3c32",
+  "#654941",
+  "#7b4234",
+  "#714a50",
+  "#705249",
+  "#795057",
+  "#81565d",
+  "#7d5e52",
+  "#866557",
+  "#8d5f64",
+  "#8f6c5d",
+  "#97686c",
+  "#977365",
+  "#a17279",
+  "#9d7b69",
+  "#a47a74",
+  "#aa7b83",
+  "#a7817d",
+  "#a48773",
+  "#b08586",
+  "#ab8e78",
+  "#bc8493",
+  "#b98d8e",
+  "#b3957d",
+  "#ba9d84",
+  "#c4ab92",
+  "#d6b364",
+  "#dfcdb2",
+  "#eed489",
+  "#efe4c5",
+  "#f1e5af",
+  "#f6f2d8"
+ ],
+ "frames": [
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/walk/00.png",
+   "duration_ms": 200
+  },
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/walk/01.png",
+   "duration_ms": 200
+  },
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/walk/02.png",
+   "duration_ms": 200
+  },
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/walk/03.png",
+   "duration_ms": 200
+  }
+ ],
+ "tag": "walk-reference",
+ "corrections": [
+  {
+   "frame": 0,
+   "x": 74,
+   "y": 79,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    40,
+    32,
+    38,
+    255
+   ],
+   "reason": "walk-1: SLFN light feature 7x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 0,
+   "x": 72,
+   "y": 79,
+   "before": [
+    246,
+    242,
+    216,
+    255
+   ],
+   "after": [
+    101,
+    73,
+    65,
+    255
+   ],
+   "reason": "walk-1: SLFN light feature 8x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 1,
+   "x": 45,
+   "y": 79,
+   "before": [
+    85,
+    62,
+    60,
+    255
+   ],
+   "after": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "reason": "walk-2: SLFN light feature 9x8 src px -> 1x1 px: target cell (row shared with neighbouring claws/teeth)"
+  },
+  {
+   "frame": 1,
+   "x": 45,
+   "y": 80,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    27,
+    22,
+    27,
+    255
+   ],
+   "reason": "walk-2: SLFN light feature 9x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 2,
+   "x": 74,
+   "y": 79,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    134,
+    101,
+    87,
+    255
+   ],
+   "reason": "walk-3: SLFN light feature 8x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 2,
+   "x": 77,
+   "y": 79,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    101,
+    73,
+    65,
+    255
+   ],
+   "reason": "walk-3: SLFN light feature 8x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "x": 65,
+   "y": 29,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    112,
+    82,
+    73,
+    255
+   ],
+   "reason": "walk-4: SLFN light feature 10x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "x": 72,
+   "y": 50,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "walk-4: SLFN light feature 8x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "x": 64,
+   "y": 71,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "walk-4: SLFN light feature 8x11 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "x": 62,
+   "y": 72,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "walk-4: SLFN light feature 8x17 src px drawn 1x2 px: extra cell -> colour of the next cell on the side away from the target"
+  }
+ ],
+ "log": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/walk/build.log"
+}

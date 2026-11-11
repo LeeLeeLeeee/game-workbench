@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "createdAt": "2026-11-08T02:10:04.631748+00:00",
+  "asset": "werewolf_sheet",
+  "motion": "walk",
+  "frameWidth": 96,
+  "frameHeight": 84,
+  "frameCount": 8,
+  "durationMs": 100,
+  "loop": true,
+  "source": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/assets/characters/werewolf_sheet/기준그림.png",
+  "sourceSha256": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+  "executorRequested": {
+    "model": "gpt-6.1-terra",
+    "reasoning_effort": "max",
+    "service_tier": "fast"
+  },
+  "routes": {
+    "rig": "persistent joints and IK -> raster -> Aseprite cleanup",
+    "keyposes": "locked common Base -> Codex image_gen key poses -> Terra Aseprite redraw/inbetweens"
+  },
+  "status": "review",
+  "registration": "none; user review only",
+  "outputs": {
+    "rig": {
+      "aseprite": "rig/walk/draft.aseprite",
+      "sheet": "rig/walk/sheet.png",
+      "asepriteSha256": "c6317c8760adae54901da9a80c98e5417abbfc4d496a3b460451c7450e50771d"
+    },
+    "keyposes": {
+      "aseprite": "keyposes/walk/draft.aseprite",
+      "sheet": "keyposes/walk/sheet.png",
+      "asepriteSha256": "89a78f8232a3dccf293a016c4759f7384569172d0b0e73bca5121b1619b0a506"
+    }
+  },
+  "comparison": "comparison.html",
+  "managerReview": "review.md",
+  "audit": "audit.json",
+  "browserQA": "browser-qa.json"
+}

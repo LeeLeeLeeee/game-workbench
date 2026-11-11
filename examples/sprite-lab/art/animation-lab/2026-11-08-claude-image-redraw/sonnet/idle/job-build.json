@@ -1,0 +1,83 @@
+{
+  "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/draft.aseprite",
+  "canvas": [
+    96,
+    84
+  ],
+  "palette": [
+    "#181317",
+    "#21180a",
+    "#1f191e",
+    "#241d23",
+    "#2e1e02",
+    "#2d2328",
+    "#37292b",
+    "#402f2e",
+    "#423034",
+    "#463332",
+    "#48343f",
+    "#4e3937",
+    "#503a3f",
+    "#513a47",
+    "#563d48",
+    "#633b32",
+    "#58403c",
+    "#6c3c30",
+    "#604347",
+    "#604540",
+    "#634941",
+    "#6a4c44",
+    "#72544a",
+    "#825245",
+    "#7d5555",
+    "#7e545c",
+    "#7d5e52",
+    "#8a5a62",
+    "#866557",
+    "#8c625f",
+    "#906c5d",
+    "#9c6c72",
+    "#9b7b69",
+    "#a77881",
+    "#af8086",
+    "#ad8582",
+    "#a68a75",
+    "#cb8419",
+    "#b49080",
+    "#b2947b",
+    "#bca087",
+    "#d9b567",
+    "#e9cfc1",
+    "#eed474",
+    "#efdb8e",
+    "#ede1c1",
+    "#eee4a8",
+    "#f1e8cd"
+  ],
+  "layer": "pixels",
+  "frames": [
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/analysis/placed/idle-0.png",
+      "duration_ms": 200
+    },
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/analysis/placed/idle-1.png",
+      "duration_ms": 200
+    },
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/analysis/placed/idle-2.png",
+      "duration_ms": 200
+    },
+    {
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/analysis/placed/idle-3.png",
+      "duration_ms": 200
+    }
+  ],
+  "tags": [
+    {
+      "name": "idle",
+      "from": 1,
+      "to": 4
+    }
+  ]
+}

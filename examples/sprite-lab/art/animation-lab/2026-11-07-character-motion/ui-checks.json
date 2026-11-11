@@ -1,0 +1,30 @@
+{
+  "page": "comparison.html",
+  "controlChecks": {
+    "phase": "Earlier actual ego-browser session with methods 1 and 3 loaded; method 2 was still being drawn",
+    "passed": [
+      "idle advances frames",
+      "attack stops on frame 8",
+      "transition plays idle/walk/attack/idle once then stops",
+      "character and motion selection",
+      "frame 6 selection, 4x zoom, 0.5 speed, light background, onion and original overlay",
+      "1920x878 and 390x844 have no horizontal page overflow"
+    ],
+    "proof": [
+      "ui-proof/motion-zombie-idle.png",
+      "ui-proof/motion-wolf-walk-review.png",
+      "ui-proof/motion-wolf-attack-comparison.png"
+    ]
+  },
+  "finalAll18BrowserPass": false,
+  "reason": "Existing ego-browser TaskSpace disappeared. A request to create a new TaskSpace is pending; no replacement browser session has been created.",
+  "staticJavascriptSyntax": "node --check passed for comparison inline script and review-data.js",
+  "scope": "Control behavior was tested earlier. Final exports are checked by audit.py; final method-2 art is inspected as actual Aseprite exports, separately from browser playback.",
+  "finalArtifactChecks": {
+    "reviewedClips": 18,
+    "fileAuditErrors": 0,
+    "exactPixelJournalReplays": 6,
+    "completeReviewNotes": 18,
+    "staticLocalLinks": "passed"
+  }
+}

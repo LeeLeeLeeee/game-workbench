@@ -1,0 +1,18 @@
+{
+  "source": "raw-v1.png",
+  "sourceSha256": "8b43e77043f18630ee480051fa96303e0f035762b760cdd2966214a2a63cc571",
+  "sourceSize": [
+    1881,
+    836
+  ],
+  "box": [
+    0,
+    0,
+    1880,
+    836
+  ],
+  "removed": "last column x=1880 (max alpha 0, fully transparent)",
+  "reason": "1881 is not divisible by 4 columns (cell 470.25); common crop to 1880x836 -> cells 470x418, one uniform nearest map to 72x64",
+  "derived": "raw-v1.crop1880x836.png",
+  "derivedSha256": "d6735210f7fc56cbe019fa8b2c5a09132d6a99002ccdbdc11446f3c0b5cc27cb"
+}

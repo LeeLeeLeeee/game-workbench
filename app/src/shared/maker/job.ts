@@ -1,0 +1,196 @@
+// MakeJob aggregate = status.json (agent) + decisions.json (app) read together (architecture §1-4, §4-3).
+// The app only ever appends a decision; every rule about when it may is here.
+import { isFixEdits } from './files'
+import type { FixEdits, Decision, DecisionKind, DecisionsFile, ManifestFile, SpecFile, StatusFile, StepCheck, StepOutput } from './files'
+import { fail, ok, type Result } from './result'
+import { kindOf, type ReadyAssetKind } from './kinds'
+import { KIND_STEPS, stepById, type StepId, type StepState } from './steps'
+
+export interface JobStep {
+  id: StepId
+  label: string
+  gate: string | null
+  pick: boolean
+  state: StepState
+  /** 0 before status.json has the step. */
+  attempt: number
+  endedAt?: string | null
+  outputs: StepOutput[]
+  candidates: string[]
+  checks: StepCheck[]
+  message: string | null
+  /** A saved decision for this step that the agent has not handled yet. */
+  waiting: Decision | null
+  canConfirm: boolean
+  canRedo: boolean
+  canPick: boolean
+  canFix: boolean
+  fixable: boolean
+}
+
+export interface MakeJob {
+  kind: ReadyAssetKind
+  char: string
+  /** requests/manifest.json exists. */
+  sent: boolean
+  /** status.json exists. */
+  started: boolean
+  updatedAt: string | null
+  steps: JobStep[]
+  decisions: Decision[]
+  /** `기록이 이상합니다: …` when the agent broke the step order; every button is off. */
+  broken: string | null
+  /** A step is running and status.json has not changed for more than 20 minutes. */
+  stalled: boolean
+  /** First step that is not done; null when all are. */
+  current: StepId | null
+  /** One line: what the user does next. */
+  hint: string
+}
+
+type BaseStep = Omit<JobStep, 'canConfirm' | 'canRedo' | 'canPick' | 'canFix'>
+
+export const STALL_MS = 20 * 60 * 1000
+const REDOABLE: readonly StepState[] = ['needs_review', 'done', 'failed']
+const REASON_MAX = 200
+
+export const makeCommand = (char: string): string => `/make ${char}`
+
+/**
+ * Why a decision of this kind cannot be added to this step now; null = it can. One waiting decision for the whole job:
+ * /make handles a batch in id order without re-checking it, so a redo then a confirm could confirm a reset step.
+ */
+function refusal(job: Pick<MakeJob, 'kind' | 'char' | 'broken'> & { steps: readonly BaseStep[] }, s: BaseStep, kind: DecisionKind): string | null {
+  const def = stepById(s.id, job.kind)
+  if (job.broken !== null) return job.broken
+  if (job.steps.some((x) => x.waiting !== null)) return '저장한 결정이 아직 처리되지 않았습니다. 실행하기에서 명령을 복사해 에이전트에게 이어서 하라고 하세요.'
+  if (def.localRedo && kind !== 'redo' && job.steps.slice(0, job.steps.indexOf(s)).some((x) => x.state !== 'done')) return '앞 단계가 끝난 뒤 확인할 수 있습니다.'
+  if (kind === 'confirm' && s.gate === null) return '이 단계는 확정하는 단계가 아닙니다.'
+  if (kind === 'confirm' && s.state !== 'needs_review') return '내 확인 차례일 때만 확정할 수 있습니다.'
+  if (kind === 'confirm' && s.checks.some((c) => c.id === 'inputs' && !c.ok)) return '제작 뒤 기준이 바뀌었습니다. 다시 요청하세요.'
+  const gates = def.confirmChecks ?? ['fits']
+  if (kind === 'confirm' && s.checks.some((c) => !c.ok && c.id !== def.confirmReason?.check && (gates === 'all' || gates.includes(c.id)))) return def.confirmMessage ?? '그림이 칸에 맞지 않습니다. 픽셀 그림을 다시 요청하세요.'
+  if (kind === 'pick' && (!s.pick || s.state !== 'needs_review' || s.candidates.length === 0)) return '고를 후보가 없습니다.'
+  if (kind === 'fix' && (def.fix === null || s.state !== 'needs_review' || !s.fixable)) return '내 확인 차례에만 위치를 고칠 수 있습니다.'
+  if (kind === 'redo' && !REDOABLE.includes(s.state)) return '내 확인 차례·완료·실패일 때만 다시 할 수 있습니다.'
+  return null
+}
+
+function orderProblem(steps: BaseStep[]): string | null {
+  for (let i = 0; i < steps.length; i++) {
+    if (steps[i].state === 'pending') continue
+    const early = steps.slice(0, i).find((s) => s.state !== 'done')
+    if (early === undefined) continue
+    return `기록이 이상합니다: ${steps[i].label} 단계가 ${early.label} 단계보다 먼저 진행됐습니다.`
+  }
+  return null
+}
+
+export function mergeJob(manifest: ManifestFile | null, status: StatusFile | null, decisions: DecisionsFile, now: string, asset?: ReadyAssetKind | SpecFile): MakeJob {
+  const kind = typeof asset === 'object' ? kindOf(asset) : asset ?? (manifest?.steps.some((s) => s.id === '05-item') ? 'item' : manifest?.steps.some((s) => s.id === '05-prop') ? 'prop' : manifest?.steps.some((s) => s.id === '05-material') ? 'material' : manifest?.steps.some((s) => s.id === '05-tileset') ? 'tileset' : manifest?.steps.some((s) => s.id === '05-map') ? 'map' : 'character')
+  const definitions = manifest?.steps.map((s) => ({ ...stepById(s.id, kind), gate: s.gate ? stepById(s.id, kind).gate : null })) ?? KIND_STEPS[kind]
+  const handled = new Set(status === null ? [] : definitions.flatMap((s) => status.steps[s.id]?.handled ?? []))
+  const base: BaseStep[] = definitions.map((def) => {
+    const r = status?.steps[def.id]
+    return {
+      id: def.id,
+      label: def.label,
+      gate: def.gate,
+      pick: def.pick,
+      fixable: def.fix !== 'grip' || (typeof asset === 'object' && asset.kind === 'item' ? asset.item.held : true),
+      state: r?.state ?? 'pending',
+      attempt: r?.attempt ?? 0,
+      endedAt: r?.endedAt ?? null,
+      outputs: r?.outputs ?? [],
+      candidates: r?.candidates ?? [],
+      checks: r?.checks ?? [],
+      message: r?.message ?? null,
+      waiting: decisions.decisions.find((d) => d.step === def.id && !handled.has(d.id)) ?? null
+    }
+  })
+  const missing = status !== null && definitions.some((s) => status.steps[s.id] === undefined)
+  const broken = missing ? '기록이 이상합니다: 요청에 있는 단계가 빠졌습니다.' : orderProblem(base)
+  const char = decisions.char
+  const steps = base.map((s) => ({
+    ...s,
+    canConfirm: refusal({ kind, char, broken, steps: base }, s, 'confirm') === null,
+    canRedo: refusal({ kind, char, broken, steps: base }, s, 'redo') === null,
+    canPick: refusal({ kind, char, broken, steps: base }, s, 'pick') === null,
+    canFix: refusal({ kind, char, broken, steps: base }, s, 'fix') === null
+  }))
+  const job: Omit<MakeJob, 'hint'> = {
+    kind,
+    char,
+    sent: manifest !== null,
+    started: status !== null,
+    updatedAt: status?.updatedAt ?? null,
+    steps,
+    decisions: decisions.decisions,
+    broken,
+    stalled: status !== null && steps.some((s) => s.state === 'running') && Date.parse(now) - Date.parse(status.updatedAt) > STALL_MS,
+    current: steps.find((s) => s.state !== 'done')?.id ?? null
+  }
+  return { ...job, hint: nextHint(job) }
+}
+
+export function nextHint(job: Omit<MakeJob, 'hint'>): string {
+  if (job.broken !== null) return job.broken
+  if (!job.sent) return '기준을 정하고 요청을 저장하세요.'
+  if (job.steps.some((s) => s.waiting !== null)) return '실행하기에서 명령을 복사해 에이전트에게 이어서 하라고 하세요.'
+  if (job.stalled) return '오래 걸리는 작업일 수 있습니다. 에이전트가 멈췄는지 확인하세요.'
+  const cur = job.steps.find((s) => s.id === job.current)
+  if (cur === undefined) return '제작이 끝났습니다. 완성한 그림을 확인하세요.'
+  if (cur.state === 'running') return '에이전트가 제작하고 있습니다.'
+  if (cur.state === 'needs_review' && cur.canPick) return cur.candidates.length === 1 ? '견본을 확인하고 고르세요.' : '디자인 후보 중 하나를 고르세요.'
+  if (cur.state === 'needs_review') return '결과를 확인하고 확정하거나 다시 요청하세요.'
+  if (cur.state === 'failed') return '제작이 실패했습니다. 이유를 보고 다시 요청하세요.'
+  return '실행하기에서 명령을 복사해 에이전트에게 제작을 시작하거나 이어서 하라고 하세요.'
+}
+
+/** Append only; ids are d1, d2, … in order. */
+export function appendDecision(file: DecisionsFile, d: Omit<Decision, 'id'>): DecisionsFile {
+  return { ...file, decisions: [...file.decisions, { id: `d${file.decisions.length + 1}`, ...d }] }
+}
+
+function decide(job: MakeJob, step: StepId, kind: DecisionKind, d: Omit<Decision, 'id' | 'step' | 'kind'>): Result<DecisionsFile> {
+  const s = job.steps.find((x) => x.id === step)
+  if (s === undefined) return fail([{ field: 'step', message: '모르는 단계입니다.' }])
+  const why = refusal(job, s, kind)
+  if (why !== null) return fail([{ field: 'step', message: why }])
+  return ok(appendDecision({ version: 1, char: job.char, decisions: job.decisions }, { step, kind, ...d }))
+}
+
+export function confirmationReason(step: JobStep | null, kind?: ReadyAssetKind) {
+  if (step === null) return null
+  const policy = stepById(step.id, kind).confirmReason
+  if (!policy || !step.checks.some((c) => c.id === policy.check && (c.severity === 'fail' || (policy.legacyFail && !c.ok)))) return null
+  return policy
+}
+
+export function confirmGate(job: MakeJob, step: StepId, at: string, reason = ''): Result<DecisionsFile> {
+  const required = confirmationReason(job.steps.find((s) => s.id === step) ?? null, job.kind)
+  const trimmed = reason.trim()
+  if (required && (trimmed.length === 0 || trimmed.length > REASON_MAX)) return fail([{ field: 'reason', message: required.message }])
+  return decide(job, step, 'confirm', { reason: required ? trimmed : null, choice: null, at })
+}
+
+export function requestRedo(job: MakeJob, step: StepId, reason: string, at: string): Result<DecisionsFile> {
+  const trimmed = reason.trim()
+  if (trimmed.length === 0 || trimmed.length > REASON_MAX) {
+    return fail([{ field: 'reason', message: `다시 할 이유를 한 줄 적습니다 (${REASON_MAX}자 이내).` }])
+  }
+  return decide(job, step, 'redo', { reason: trimmed, choice: null, at })
+}
+
+export function pickCandidate(job: MakeJob, step: StepId, choice: string, at: string): Result<DecisionsFile> {
+  const s = job.steps.find((x) => x.id === step)
+  if (s !== undefined && !s.candidates.includes(choice)) return fail([{ field: 'choice', message: '후보 중에서 고릅니다.' }])
+  return decide(job, step, 'pick', { reason: null, choice, at })
+}
+
+export function requestFix(job: MakeJob, step: StepId, edits: FixEdits, reason: string, at: string): Result<DecisionsFile> {
+  if (!isFixEdits(step, edits)) return fail([{ field: 'edits', message: '고칠 위치를 먼저 표시하세요.' }])
+  const trimmed = reason.trim()
+  if (trimmed.length > REASON_MAX) return fail([{ field: 'reason', message: `이유는 ${REASON_MAX}자 이내로 적습니다.` }])
+  return decide(job, step, 'fix', { edits, reason: trimmed || null, choice: null, at })
+}

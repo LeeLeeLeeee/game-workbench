@@ -1,0 +1,28 @@
+{
+ "outline": "#432c38",
+ "ramps": {
+  "skin":     ["#a85040", "#dc8762", "#f6c093", "#ffe3bd"],
+  "hair":     ["#5a2e28", "#764034", "#975c3e", "#bd8256"],
+  "eye":      ["#603010", "#ffffff"],
+  "cloth":    ["#36457c", "#43629e", "#5780bc", "#7fa8d8"],
+  "trim":     ["#927a6a", "#cab59a", "#f3e9d2"],
+  "leather":  ["#523830", "#76503a", "#9a7048", "#bf9662"],
+  "brass":    ["#ac7c28", "#eeca5e"],
+  "trousers": ["#4a4252", "#5e5668", "#787082"]
+ },
+ "material_order": ["skin", "hair", "eye", "cloth", "trim", "leather", "brass", "trousers"],
+ "parts": {
+  "arm_far": ["skin", "cloth", "trim"],
+  "leg_far": ["trim", "leather", "trousers"],
+  "leg_near": ["trim", "leather", "trousers"],
+  "torso": ["skin", "cloth", "trim", "leather", "brass"],
+  "head": ["skin", "hair"],
+  "eye": ["hair", "eye"],
+  "mouth": ["skin"],
+  "hair": ["hair"],
+  "arm_near": ["skin", "cloth", "trim"],
+  "hand_near": ["skin"]
+ },
+ "grey_ramps": ["trousers"],
+ "fx_parts": []
+}

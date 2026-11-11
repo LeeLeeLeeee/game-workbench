@@ -1,0 +1,462 @@
+{
+  "version": 1,
+  "motion": "walk",
+  "stage": 2,
+  "status": "manager-review",
+  "canvas": [
+    96,
+    84
+  ],
+  "colorMode": "RGB",
+  "aseColorDepth": 32,
+  "frameCount": 8,
+  "durationsMs": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+  ],
+  "loop": true,
+  "floorLogicalY": 81,
+  "sourceCutOrderForKeys": [
+    1,
+    4,
+    3,
+    2
+  ],
+  "requestedExecution": {
+    "model": "gpt-6.1-sol",
+    "model_reasoning_effort": "high",
+    "service_tier": "fast"
+  },
+  "confirmedBillingTier": null,
+  "artworkMethod": "Actual phase-1 source-derived raster shapes, nonrigid landmark sampling underlays and artist-authored opaque pixel corrections applied inside Aseprite RGB cels by Lua. Not wholly hand-drawn original; no new image generation.",
+  "buildOrder": [
+    "phase2_build.py",
+    "phase2_cleanup.py",
+    "phase2_final_patch.py",
+    "phase2_aseprite.lua",
+    "independent Aseprite CLI export",
+    "phase2_panels.py",
+    "clip.py review --notes review.md",
+    "verify_final.py"
+  ],
+  "sourceHashes": {
+    "walk-v1.png": "4986d391510a02e08174ad6e32858c68d56e5851eba95d1b3ea77820c99b3d38",
+    "original.png": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+    "request.json": "cbc13121f5bb46298c0b952b0dc565ff923122f3eb2df67d627f2aba37fca774"
+  },
+  "preservedPhase1Hashes": {
+    "keyposes.aseprite": "f78830a0b871964ebf6d855894c0b6779d218590b5f996eb7d4f899821eb5b27",
+    "keyposes.png": "8c60f8bf8bad0108743ead4e2af3aa7d771e1d03a2ac15d1c602139b2942c3eb",
+    "representative.aseprite": "a53a00625a85434cc571392bea6c468a52c1af5485b59b37d27672da88628c00",
+    "representative.png": "6b14baeb5ef8f7df9e53fb3534697031511449fa31f61a8566d0ccc25dbe1c30"
+  },
+  "frames": [
+    {
+      "index": 1,
+      "role": "contact-near",
+      "kind": "key",
+      "durationMs": 100,
+      "originalKeyposeFrame": 1,
+      "sourceCut": 1,
+      "actualSource": "keyposes.aseprite cel 1",
+      "keyDeltaPixelCount": 3,
+      "sourceToFinalChangedPixelCount": 3,
+      "sourceToFinalChangedBoundsExclusive": [
+        77,
+        53,
+        78,
+        56
+      ],
+      "alteredPixelRegions": "Only x=77,y=53..55 outer hand spur deleted.",
+      "cleanupPixelWrites": 3,
+      "cleanupReasons": [
+        "remove three-pixel outer-hand contour spur; claw-bearing paw remains unchanged"
+      ],
+      "cleanupRecord": "final-corrections.json",
+      "landmarkRecord": null
+    },
+    {
+      "index": 2,
+      "role": "down-near-support",
+      "kind": "inbetween",
+      "durationMs": 100,
+      "originalKeyposeFrame": 1,
+      "sourceCut": 1,
+      "actualSource": "key-1-after.png",
+      "keyDeltaPixelCount": null,
+      "sourceToFinalChangedPixelCount": 1130,
+      "sourceToFinalChangedBoundsExclusive": [
+        21,
+        19,
+        78,
+        82
+      ],
+      "alteredPixelRegions": "Source raster region sampling for thigh/calf/hock/paw and forearm/rear arm; torso/head/tail shift by one logical pixel; artist cel cleanup. No per-frame scale or alpha blending.",
+      "cleanupPixelWrites": 77,
+      "cleanupReasons": [
+        "connect far thigh shadow to pelvis",
+        "far calf taper without an outline spur",
+        "lifted far paw underside",
+        "lifted far paw: two separated tips and substantial toe bases",
+        "lifted far sole angled after heel lift",
+        "pelvis side continuity behind bent wrist",
+        "redraw bent near wrist into closed palm with two attached claw tips",
+        "redraw diagonal wrist/palm/claws after source-raster interpolation",
+        "remove detached old hand outline after wrist redraw",
+        "remove warped source crossing-contour filament outside actual calf"
+      ],
+      "cleanupRecord": "inbetween-2-cleanup.json",
+      "landmarkRecord": "inbetween-underlays.json"
+    },
+    {
+      "index": 3,
+      "role": "passing-near-support-far-swing",
+      "kind": "key",
+      "durationMs": 100,
+      "originalKeyposeFrame": 2,
+      "sourceCut": 4,
+      "actualSource": "keyposes.aseprite cel 2",
+      "keyDeltaPixelCount": 0,
+      "sourceToFinalChangedPixelCount": 0,
+      "sourceToFinalChangedBoundsExclusive": null,
+      "alteredPixelRegions": "Exact phase-1 key pixels.",
+      "cleanupPixelWrites": 0,
+      "cleanupReasons": [],
+      "cleanupRecord": null,
+      "landmarkRecord": null
+    },
+    {
+      "index": 4,
+      "role": "up-near-toe-off-far-forward",
+      "kind": "inbetween",
+      "durationMs": 100,
+      "originalKeyposeFrame": 2,
+      "sourceCut": 4,
+      "actualSource": "key-2-after.png",
+      "keyDeltaPixelCount": null,
+      "sourceToFinalChangedPixelCount": 1074,
+      "sourceToFinalChangedBoundsExclusive": [
+        22,
+        17,
+        76,
+        82
+      ],
+      "alteredPixelRegions": "Source raster region sampling for thigh/calf/hock/paw and forearm/rear arm; torso/head/tail shift by one logical pixel; artist cel cleanup. No per-frame scale or alpha blending.",
+      "cleanupPixelWrites": 52,
+      "cleanupReasons": [
+        "clean outer calf stair",
+        "far forward swing paw retains broad toes",
+        "far swing underside turns down before contact",
+        "fill false hock pinhole, preserve digitigrade notch",
+        "hock volume above planted paw",
+        "hock/ankle continuity",
+        "redraw diagonal wrist/palm/claws after source-raster interpolation",
+        "remove isolated calf contour nib",
+        "remove isolated tail/leg selection nib",
+        "remove old claw outline after hand redraw",
+        "remove source thigh boundary that warped into an isolated filament"
+      ],
+      "cleanupRecord": "inbetween-4-cleanup.json",
+      "landmarkRecord": "inbetween-underlays.json"
+    },
+    {
+      "index": 5,
+      "role": "contact-far",
+      "kind": "key",
+      "durationMs": 100,
+      "originalKeyposeFrame": 3,
+      "sourceCut": 3,
+      "actualSource": "keyposes.aseprite cel 3",
+      "keyDeltaPixelCount": 0,
+      "sourceToFinalChangedPixelCount": 0,
+      "sourceToFinalChangedBoundsExclusive": null,
+      "alteredPixelRegions": "Exact phase-1 key pixels.",
+      "cleanupPixelWrites": 0,
+      "cleanupReasons": [],
+      "cleanupRecord": null,
+      "landmarkRecord": null
+    },
+    {
+      "index": 6,
+      "role": "down-far-support",
+      "kind": "inbetween",
+      "durationMs": 100,
+      "originalKeyposeFrame": 3,
+      "sourceCut": 3,
+      "actualSource": "key-3-after.png",
+      "keyDeltaPixelCount": null,
+      "sourceToFinalChangedPixelCount": 1230,
+      "sourceToFinalChangedBoundsExclusive": [
+        21,
+        18,
+        80,
+        82
+      ],
+      "alteredPixelRegions": "Source raster region sampling for thigh/calf/hock/paw and forearm/rear arm; torso/head/tail shift by one logical pixel; artist cel cleanup. No per-frame scale or alpha blending.",
+      "cleanupPixelWrites": 92,
+      "cleanupReasons": [
+        "close far palm outline",
+        "connect pelvis side behind far closed hand; remove selection slit",
+        "far wrist: attached pale tip on dark palm",
+        "near calf broad enough to carry source volume",
+        "near calf: continuous taper into raised hock",
+        "near hock turn",
+        "near lifted calf: join fur plane to thigh without a notch",
+        "near lifted paw toe bases",
+        "near lifted paw: restore separated bright tips",
+        "redraw diagonal wrist/palm/claws after source-raster interpolation"
+      ],
+      "cleanupRecord": "inbetween-6-cleanup.json",
+      "landmarkRecord": "inbetween-underlays.json"
+    },
+    {
+      "index": 7,
+      "role": "passing-far-support-near-swing",
+      "kind": "key",
+      "durationMs": 100,
+      "originalKeyposeFrame": 4,
+      "sourceCut": 2,
+      "actualSource": "keyposes.aseprite cel 4",
+      "keyDeltaPixelCount": 0,
+      "sourceToFinalChangedPixelCount": 0,
+      "sourceToFinalChangedBoundsExclusive": null,
+      "alteredPixelRegions": "Exact phase-1 key pixels.",
+      "cleanupPixelWrites": 0,
+      "cleanupReasons": [],
+      "cleanupRecord": null,
+      "landmarkRecord": null
+    },
+    {
+      "index": 8,
+      "role": "up-far-toe-off-near-forward",
+      "kind": "inbetween",
+      "durationMs": 100,
+      "originalKeyposeFrame": 4,
+      "sourceCut": 2,
+      "actualSource": "key-4-after.png",
+      "keyDeltaPixelCount": null,
+      "sourceToFinalChangedPixelCount": 1144,
+      "sourceToFinalChangedBoundsExclusive": [
+        21,
+        18,
+        77,
+        82
+      ],
+      "alteredPixelRegions": "Source raster region sampling for thigh/calf/hock/paw and forearm/rear arm; torso/head/tail shift by one logical pixel; artist cel cleanup. No per-frame scale or alpha blending.",
+      "cleanupPixelWrites": 74,
+      "cleanupReasons": [
+        "far trailing knee width and continuous contour",
+        "far trailing thigh joins calf with filled shadow plane",
+        "near forward paw angled sole",
+        "near forward paw fills heel before landing",
+        "near forward paw: three attached toe tips",
+        "near forward sole ends above floor before next contact",
+        "redraw diagonal wrist/palm/claws after source-raster interpolation",
+        "remove diagonal two-pixel tail-edge nib introduced by raster warp",
+        "remove warped crossing contour filament from empty space between legs"
+      ],
+      "cleanupRecord": "inbetween-8-cleanup.json",
+      "landmarkRecord": "inbetween-underlays.json"
+    }
+  ],
+  "finalCorrections": [
+    {
+      "frame": 1,
+      "x": 77,
+      "y": 53,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove three-pixel outer-hand contour spur; claw-bearing paw remains unchanged"
+    },
+    {
+      "frame": 1,
+      "x": 77,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove three-pixel outer-hand contour spur; claw-bearing paw remains unchanged"
+    },
+    {
+      "frame": 1,
+      "x": 77,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove three-pixel outer-hand contour spur; claw-bearing paw remains unchanged"
+    },
+    {
+      "frame": 8,
+      "x": 25,
+      "y": 67,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove diagonal two-pixel tail-edge nib introduced by raster warp"
+    },
+    {
+      "frame": 8,
+      "x": 26,
+      "y": 67,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove diagonal two-pixel tail-edge nib introduced by raster warp"
+    }
+  ],
+  "checks": {
+    "independentExportPixelMatch": true,
+    "clipReviewSucceeded": true,
+    "sourcePaletteAndBinaryAlpha": true,
+    "transparentPerimeter": true,
+    "editableCompressedImageCelTypes": [
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ]
+    ],
+    "phase1HashesUnchanged": {
+      "keyposes.aseprite": true,
+      "keyposes.png": true,
+      "representative.aseprite": true,
+      "representative.png": true,
+      "independent-export.png": true,
+      "keypose-comparison.png": true,
+      "keyposes-4x-dark.png": true,
+      "keyposes-4x-light.png": true
+    },
+    "protectedSourceHashesUnchanged": {
+      "walk-v1.png": true,
+      "original.png": true,
+      "request.json": true
+    },
+    "localGifDimensions": [
+      192,
+      168
+    ],
+    "localGifDurationsMs": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+    ]
+  },
+  "visualReview": {
+    "observed": "Actual independent ASE export: all phases on light/dark at 1x and 4x; feet and upper body enlargements; 7,8,1,2 seam sequence.",
+    "realtimePlaybackObserved": false,
+    "playbackLimitation": "Shared Aseprite UI was in use by another motion worker; did not interfere. Static full sequence reviewed. Local 100ms and 300ms GIF artifacts saved; motion-speed toe skating and subtle popping remain unverified.",
+    "remainingLimitations": [
+      "Low far-leg contrast on dark background",
+      "Small source-key face/chest and rear-hand shape differences",
+      "Small arm counter-swing",
+      "Hidden joints cannot be verified"
+    ],
+    "notes": "review.md"
+  },
+  "outputs": {
+    "draft.aseprite": {
+      "sha256": "b4e3fd13fec7ebc1f2ec3106363537458c8fc8c2047419fc4795abe8e0bebac7"
+    },
+    "sheet.png": {
+      "sha256": "ecee72ffee22dfbad0f64fdc4841c864603b8f2d6baf31cc7b48675e92dcb009"
+    },
+    "result.json": {
+      "sha256": "9dd78c69d95fdaedd0705c0c79b2c0f88e1580198d3cada127497ab145dc177a"
+    },
+    "review.md": {
+      "sha256": "82abb5abb870d504aa633d4c6d6c8050a56bdec3a3755b0b488bfcee54ebf94c"
+    },
+    "final-4x-dark.png": {
+      "sha256": "7b93c5b188b924e84cfd5b8ba4dd457c1a0935b04aae9d6ee926a5a24b1d8479"
+    },
+    "final-4x-light.png": {
+      "sha256": "39e84192de43bcdd59307d2578edd65cb9fa85f91795a11eb7dc79a3559e4ebf"
+    },
+    "review-loop-2x.gif": {
+      "sha256": "33c1420a7d4db558a914c27f65dc3a3ba8399aff63d661f0dcb3e8de202c39a1"
+    },
+    "review-loop-slow-2x.gif": {
+      "sha256": "f7c2267c1e088daae0836755e96a3d6baf3842da789b9f78609f53ae668ab7a1"
+    },
+    "draft-inspection.png": {
+      "sha256": "ed5b3fd7b1167ada16d0d6838ade52b10d6d49fdba667d8edebc4d945da0b379"
+    }
+  }
+}

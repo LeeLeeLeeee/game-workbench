@@ -1,0 +1,24 @@
+GIMP Palette
+Name: gob_archer
+Columns: 8
+#
+  0   0   0	transparent
+ 59  52  48	outline
+ 80  89  42	skin.0
+139 149  64	skin.1
+179 188  98	skin.2
+216 220 145	skin.3
+ 65  87  55	moss.0
+ 96 121  74	moss.1
+130 158  97	moss.2
+174 188 128	moss.3
+ 97  69  53	leather.0
+139  96  68	leather.1
+181 135  93	leather.2
+216 173 122	leather.3
+ 77  76  88	trousers.0
+110 108 121	trousers.1
+150 147 156	trousers.2
+137 101  43	gold.0
+199 157  77	gold.1
+243 217 147	gold.2

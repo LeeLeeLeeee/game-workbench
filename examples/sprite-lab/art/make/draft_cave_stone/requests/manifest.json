@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "char": "draft_cave_stone",
+  "createdAt": "2026-11-09T14:39:05.010Z",
+  "specSha256": "6c34adff7dc6cecece03e44a3ee2375032c64770fb83a9fa9e9c2d1007522274",
+  "view": "quarter",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-material",
+      "file": "requests/05-material.md",
+      "gate": true,
+      "outDir": "05-material"
+    }
+  ]
+}

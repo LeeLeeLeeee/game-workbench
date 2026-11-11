@@ -1,0 +1,68 @@
+{
+  "source": "sheet.png",
+  "sourceSha256": "650bdc70c90d8810f108b7965b4e3326c90091bf71693cbeff2939d3dcfbd024",
+  "frames": 6,
+  "distinctFrames": 6,
+  "logicalCanvas": [
+    96,
+    84
+  ],
+  "floorRow": 82,
+  "approvedKeysExact": [
+    1,
+    3,
+    5
+  ],
+  "fixedBaseCrops": [
+    [
+      51,
+      0,
+      96,
+      32
+    ],
+    [
+      36,
+      54,
+      79,
+      84
+    ],
+    [
+      65,
+      38,
+      83,
+      59
+    ],
+    [
+      37,
+      37,
+      48,
+      54
+    ]
+  ],
+  "chestJawBox": [
+    52,
+    31,
+    70,
+    44
+  ],
+  "singleFrameColorExcursionsInChestJaw": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    []
+  ],
+  "baseTransparentSeamPixel": [
+    65,
+    40
+  ],
+  "changedPixelsToNextFrame": [
+    51,
+    10,
+    27,
+    61,
+    8,
+    21
+  ]
+}

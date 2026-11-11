@@ -1,0 +1,454 @@
+{
+ "char": "sq_shield",
+ "canvas": [
+  192,
+  160
+ ],
+ "ground_y": 151,
+ "base_tag": "idle",
+ "airborne_tags": [],
+ "facing": "right",
+ "palette": "palettes/squad.gpl",
+ "colors": "squad/sq_shield/sq_shield.colors.json",
+ "symbols": {
+  ".": "transparent",
+  "1": "outline",
+  "2": "skin.0",
+  "3": "skin.1",
+  "4": "skin.2",
+  "5": "skin.3",
+  "6": "skin.4",
+  "7": "red.0",
+  "8": "red.1",
+  "9": "red.2",
+  "a": "red.3",
+  "b": "leather.0",
+  "c": "leather.1",
+  "d": "leather.2",
+  "e": "leather.3",
+  "f": "leather.4",
+  "g": "dark.0",
+  "h": "dark.1",
+  "i": "dark.2",
+  "j": "steel.0",
+  "k": "steel.1",
+  "l": "steel.2",
+  "m": "steel.3",
+  "n": "steel.4"
+ },
+ "groups": {
+  "upper": [
+   "arm_far",
+   "torso",
+   "head",
+   "eye",
+   "arm_near",
+   "shield",
+   "club",
+   "fx_impact"
+  ],
+  "legs": [
+   "leg_far",
+   "leg_near"
+  ]
+ },
+ "rules": [
+  {
+   "type": "one_variant",
+   "parts": [
+    "head"
+   ],
+   "tags": [
+    "idle",
+    "walk",
+    "attack"
+   ]
+  },
+  {
+   "type": "one_variant",
+   "parts": [
+    "torso"
+   ],
+   "tags": [
+    "idle",
+    "walk"
+   ]
+  },
+  {
+   "type": "variants",
+   "part": "eye",
+   "allow": [
+    "open",
+    "closed"
+   ]
+  },
+  {
+   "type": "inside",
+   "part": "eye",
+   "of": "head"
+  },
+  {
+   "type": "above",
+   "part": "arm_far",
+   "target": "club"
+  },
+  {
+   "type": "above",
+   "part": "leg_far",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "torso",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "torso",
+   "target": "leg_far"
+  },
+  {
+   "type": "above",
+   "part": "torso",
+   "target": "leg_near"
+  },
+  {
+   "type": "above",
+   "part": "head",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "head",
+   "target": "torso"
+  },
+  {
+   "type": "above",
+   "part": "eye",
+   "target": "head"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "leg_near"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "torso"
+  },
+  {
+   "type": "above",
+   "part": "shield",
+   "target": "leg_near"
+  },
+  {
+   "type": "above",
+   "part": "shield",
+   "target": "torso"
+  },
+  {
+   "type": "above",
+   "part": "shield",
+   "target": "arm_near"
+  },
+  {
+   "type": "above",
+   "part": "head",
+   "target": "club"
+  },
+  {
+   "type": "above",
+   "part": "shield",
+   "target": "head"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "head"
+  },
+  {
+   "type": "above",
+   "part": "fx_impact",
+   "target": "shield"
+  },
+  {
+   "type": "above",
+   "part": "leg_near",
+   "target": "leg_far"
+  },
+  {
+   "type": "above",
+   "part": "torso",
+   "target": "club"
+  },
+  {
+   "type": "above",
+   "part": "leg_far",
+   "target": "club"
+  },
+  {
+   "type": "above",
+   "part": "leg_near",
+   "target": "club"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "shield",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "shield",
+   "target": "club"
+  },
+  {
+   "type": "above",
+   "part": "leg_near",
+   "target": "arm_far"
+  },
+  {
+   "type": "above",
+   "part": "shield",
+   "target": "leg_far"
+  },
+  {
+   "type": "above",
+   "part": "arm_near",
+   "target": "leg_far"
+  }
+ ],
+ "layers": [
+  {
+   "layer": 1,
+   "part": "club",
+   "tile_size": [
+    70,
+    53
+   ],
+   "parent": "arm_far",
+   "attach": "grip",
+   "slack": 0,
+   "base_variant": "base",
+   "budget": null,
+   "kind": "equip",
+   "variants": [
+    "base",
+    "cock",
+    "raise",
+    "back",
+    "follow"
+   ]
+  },
+  {
+   "layer": 2,
+   "part": "arm_far",
+   "tile_size": [
+    73,
+    76
+   ],
+   "parent": "torso",
+   "attach": "shoulder_far",
+   "slack": 0,
+   "base_variant": "down",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "down",
+    "swing_fwd2",
+    "swing_fwd1",
+    "swing_back1",
+    "swing_back2",
+    "cock",
+    "raise",
+    "low_back",
+    "follow"
+   ]
+  },
+  {
+   "layer": 3,
+   "part": "leg_far",
+   "tile_size": [
+    70,
+    56
+   ],
+   "parent": "torso",
+   "attach": "hip_far",
+   "slack": 1,
+   "base_variant": "stand",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "stand",
+    "walk1",
+    "walk2",
+    "walk3",
+    "walk4",
+    "walk5",
+    "walk6",
+    "walk7",
+    "walk8",
+    "brace",
+    "lunge"
+   ]
+  },
+  {
+   "layer": 4,
+   "part": "leg_near",
+   "tile_size": [
+    84,
+    56
+   ],
+   "parent": "torso",
+   "attach": "hip_near",
+   "slack": 1,
+   "base_variant": "stand",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "stand",
+    "walk1",
+    "walk2",
+    "walk3",
+    "walk4",
+    "walk5",
+    "walk6",
+    "walk7",
+    "walk8",
+    "brace",
+    "lunge"
+   ]
+  },
+  {
+   "layer": 5,
+   "part": "torso",
+   "tile_size": [
+    60,
+    76
+   ],
+   "parent": null,
+   "attach": null,
+   "slack": 0,
+   "base_variant": "base",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "base",
+    "lean"
+   ]
+  },
+  {
+   "layer": 6,
+   "part": "head",
+   "tile_size": [
+    65,
+    50
+   ],
+   "parent": "torso",
+   "attach": "neck",
+   "slack": 0,
+   "base_variant": "side",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "side"
+   ]
+  },
+  {
+   "layer": 7,
+   "part": "eye",
+   "tile_size": [
+    4,
+    3
+   ],
+   "parent": "head",
+   "attach": "eye",
+   "slack": 0,
+   "base_variant": "open",
+   "budget": {
+    "dw": [
+     -1,
+     0
+    ],
+    "dh": [
+     -2,
+     0
+    ],
+    "dpx": [
+     -12,
+     0
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "open",
+    "closed"
+   ]
+  },
+  {
+   "layer": 8,
+   "part": "arm_near",
+   "tile_size": [
+    71,
+    60
+   ],
+   "parent": "torso",
+   "attach": "shoulder_near",
+   "slack": 0,
+   "base_variant": "down",
+   "budget": null,
+   "kind": "body",
+   "variants": [
+    "down",
+    "swing_back2",
+    "swing_back1",
+    "swing_fwd1",
+    "swing_fwd2",
+    "guard",
+    "push1",
+    "bash",
+    "bash_full",
+    "settle"
+   ]
+  },
+  {
+   "layer": 9,
+   "part": "shield",
+   "tile_size": [
+    51,
+    59
+   ],
+   "parent": "arm_near",
+   "attach": "strap",
+   "slack": 0,
+   "base_variant": "base",
+   "budget": null,
+   "kind": "equip",
+   "variants": [
+    "base"
+   ]
+  },
+  {
+   "layer": 10,
+   "part": "fx_impact",
+   "tile_size": [
+    13,
+    13
+   ],
+   "parent": "shield",
+   "attach": "rim",
+   "slack": 0,
+   "base_variant": "burst",
+   "budget": null,
+   "kind": "fx",
+   "variants": [
+    "burst"
+   ]
+  }
+ ]
+}

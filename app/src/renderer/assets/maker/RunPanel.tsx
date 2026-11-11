@@ -1,0 +1,29 @@
+import { useState } from 'react'
+import type { MakerView } from '../../../shared/types'
+import { Button, Icon } from '../../ui'
+import { AgentHandoff } from '../../ui/AgentHandoff'
+
+/** Clipboard write; the caller shows 복사했습니다 only when it worked. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function CopyCommandButton({ command, label }: { command: string; label: string }) {
+  const [copied, setCopied] = useState<boolean | null>(null)
+  return (
+    <>
+      <Button icon={copied ? <Icon name="check" /> : undefined} onClick={() => void copyText(command).then(setCopied)}>{label}</Button>
+      {copied !== null && <span role="status" className="caption">{copied ? '복사했습니다' : '복사하지 못했습니다'}</span>}
+    </>
+  )
+}
+
+/** Saving requests or decisions never starts either agent. Both screens use the same manual entry points. */
+export function RunPanel({ commands }: { commands: MakerView['runCommands'] }) {
+  return <AgentHandoff commands={commands} returnTo="후보 선택·확정이 필요해지면 이 제작 화면에서 이어서 확인하세요. 결과는 자동으로 갱신됩니다." />
+}

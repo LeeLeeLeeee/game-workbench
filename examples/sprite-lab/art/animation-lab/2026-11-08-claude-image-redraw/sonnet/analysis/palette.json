@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "method": {
+    "blockColour": "channel-wise median of central region (shrink 0.25 per side), opaque blocks of all 12 cells",
+    "clustering": "weighted k-means (k-means++ seeds, best of 8, chosen seed 6) in CIE Lab, weights = sqrt(count), k=42",
+    "snap": "every centre replaced by the nearest colour that actually occurs in the source blocks",
+    "rescue": "greedy farthest-first: up to 6 source colours that were more than 6.0 dE76 from the palette were added",
+    "mapping": "per logical pixel: vote of nearest palette colour over its central source pixels"
+  },
+  "paletteSize": 48,
+  "palette": [
+    "#181317",
+    "#21180a",
+    "#1f191e",
+    "#241d23",
+    "#2e1e02",
+    "#2d2328",
+    "#37292b",
+    "#402f2e",
+    "#423034",
+    "#463332",
+    "#48343f",
+    "#4e3937",
+    "#503a3f",
+    "#513a47",
+    "#563d48",
+    "#633b32",
+    "#58403c",
+    "#6c3c30",
+    "#604347",
+    "#604540",
+    "#634941",
+    "#6a4c44",
+    "#72544a",
+    "#825245",
+    "#7d5555",
+    "#7e545c",
+    "#7d5e52",
+    "#8a5a62",
+    "#866557",
+    "#8c625f",
+    "#906c5d",
+    "#9c6c72",
+    "#9b7b69",
+    "#a77881",
+    "#af8086",
+    "#ad8582",
+    "#a68a75",
+    "#cb8419",
+    "#b49080",
+    "#b2947b",
+    "#bca087",
+    "#d9b567",
+    "#e9cfc1",
+    "#eed474",
+    "#efdb8e",
+    "#ede1c1",
+    "#eee4a8",
+    "#f1e8cd"
+  ],
+  "usageLogicalPixels": {
+    "#181317": 335,
+    "#21180a": 2,
+    "#1f191e": 3530,
+    "#241d23": 2199,
+    "#2e1e02": 2,
+    "#2d2328": 259,
+    "#37292b": 197,
+    "#402f2e": 1803,
+    "#423034": 127,
+    "#463332": 1210,
+    "#48343f": 141,
+    "#4e3937": 299,
+    "#503a3f": 106,
+    "#513a47": 589,
+    "#563d48": 211,
+    "#633b32": 38,
+    "#58403c": 241,
+    "#6c3c30": 56,
+    "#604347": 69,
+    "#604540": 889,
+    "#634941": 2130,
+    "#6a4c44": 1242,
+    "#72544a": 176,
+    "#825245": 1,
+    "#7d5555": 60,
+    "#7e545c": 260,
+    "#7d5e52": 338,
+    "#8a5a62": 130,
+    "#866557": 1217,
+    "#8c625f": 65,
+    "#906c5d": 634,
+    "#9c6c72": 69,
+    "#9b7b69": 47,
+    "#a77881": 170,
+    "#af8086": 121,
+    "#ad8582": 63,
+    "#a68a75": 177,
+    "#cb8419": 1,
+    "#b49080": 38,
+    "#b2947b": 309,
+    "#bca087": 70,
+    "#d9b567": 4,
+    "#e9cfc1": 2,
+    "#eed474": 2,
+    "#efdb8e": 2,
+    "#ede1c1": 207,
+    "#eee4a8": 4,
+    "#f1e8cd": 113
+  },
+  "rescuedFrom": [
+    "#2e1e02",
+    "#eed474",
+    "#e9cfc1",
+    "#efdb8e",
+    "#21180a",
+    "#825245"
+  ],
+  "quantisationDeltaE76": {
+    "mean": 1.416,
+    "p95": 3.02,
+    "max": 17.18,
+    "fractionOver6": 0.0056
+  },
+  "perCell": {
+    "idle-0": {
+      "opaqueLogicalPixels": 1716,
+      "meanDeltaE76": 1.386,
+      "maxDeltaE76": 9.02
+    },
+    "idle-1": {
+      "opaqueLogicalPixels": 1719,
+      "meanDeltaE76": 1.437,
+      "maxDeltaE76": 12.09
+    },
+    "idle-2": {
+      "opaqueLogicalPixels": 1685,
+      "meanDeltaE76": 1.411,
+      "maxDeltaE76": 10.17
+    },
+    "idle-3": {
+      "opaqueLogicalPixels": 1712,
+      "meanDeltaE76": 1.364,
+      "maxDeltaE76": 7.31
+    },
+    "walk-0": {
+      "opaqueLogicalPixels": 1637,
+      "meanDeltaE76": 1.368,
+      "maxDeltaE76": 12.28
+    },
+    "walk-1": {
+      "opaqueLogicalPixels": 1508,
+      "meanDeltaE76": 1.468,
+      "maxDeltaE76": 17.18
+    },
+    "walk-2": {
+      "opaqueLogicalPixels": 1646,
+      "meanDeltaE76": 1.415,
+      "maxDeltaE76": 14.47
+    },
+    "walk-3": {
+      "opaqueLogicalPixels": 1541,
+      "meanDeltaE76": 1.378,
+      "maxDeltaE76": 11.83
+    },
+    "attack-0": {
+      "opaqueLogicalPixels": 1706,
+      "meanDeltaE76": 1.472,
+      "maxDeltaE76": 11.81
+    },
+    "attack-1": {
+      "opaqueLogicalPixels": 1679,
+      "meanDeltaE76": 1.431,
+      "maxDeltaE76": 8.26
+    },
+    "attack-2": {
+      "opaqueLogicalPixels": 1746,
+      "meanDeltaE76": 1.415,
+      "maxDeltaE76": 14.86
+    },
+    "attack-3": {
+      "opaqueLogicalPixels": 1660,
+      "meanDeltaE76": 1.446,
+      "maxDeltaE76": 9.29
+    }
+  }
+}

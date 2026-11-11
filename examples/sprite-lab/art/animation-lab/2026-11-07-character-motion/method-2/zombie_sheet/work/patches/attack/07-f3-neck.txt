@@ -1,0 +1,4 @@
+# zombie attack - step 07: F3 hand-drawn neck/jaw bridge (the shear split the face between the head band and the shoulder band)
+@px atk07-f3-neck-jaw-bridge frame=3 kind=redraw reason="snap: head (dx-7,dy-1) and shoulder band (dx-6) left a 1-row gap through the neck and jaw; redrawn one row of neck (E/e shading, outlines) and the dark mouth line under the cheek so the head reads attached, with the slack jaw stretched by the fast lunge"
+48,34=K 49,34=e 50,34=e 51,34=e 52,34=K 53,34=K 54,34=K 55,34=K
+@end

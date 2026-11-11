@@ -1,0 +1,9 @@
+{
+  "model": "claude-opus-5-5",
+  "effort": "max",
+  "state": "planning",
+  "updatedAt": "2026-11-08T16:10:00+09:00",
+  "note": "Copied the three read-only 4-pose draft.aseprite files into source-ase/ (hash-checked). Inspecting existing frames and writing plan.md.",
+  "registration": "none",
+  "userApproval": "pending"
+}

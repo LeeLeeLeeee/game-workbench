@@ -1,16 +1,18 @@
 # Sprite Lab 기사: 그림을 만든 방법
 
+늑대인간·좀비의 생성 원본과 이전 애니메이션 실험은 [이미지 보관함](animation-lab/index.html)에서 찾습니다. 현재 사용 원본을 먼저 표시하고, 중복 원본과 과거 제작 결과는 묶어 보관합니다.
+
 기사 한 명을 **80×64** 프레임으로 만들었습니다(처음엔 64×64였고, 바꾼 이유는 아래 "이번에 바뀐 것"). idle 4, walk 8, attack 6프레임이고, 동작마다 가로 스트립 하나입니다. 최종 스트립은 `knight.aseprite`에서 Aseprite로 내보냅니다. 캐릭터 설정은 `brief.md`에 있습니다. 단, brief의 "Following game-technique-atlas" 절(검을 따로 붙이는 방식)은 버린 v1 방식을 설명합니다.
 
 ## 이번에 바뀐 것 (얼굴 덮어쓰기)
 
 **무엇:** walk 8프레임과 attack 6프레임의 얼굴을 idle 기준 프레임(idle 1번)의 얼굴로 덮어씁니다. idle은 원본이라 바뀌지 않습니다.
 
-**왜:** image_gen은 프레임마다 얼굴을 새로 그려서, 출시본 walk/attack의 얼굴 상자는 idle 얼굴과 평균 56% / 48% 달랐고 눈 모양도 프레임마다 바뀌었습니다. 4차 실험(`prompt-lab/report.md`의 "4차: 얼굴 일관성")에서 프롬프트로 얼굴을 맞추는 방법(p7)은 효과가 확실하지 않았고, 이 덮어쓰기가 walk·attack 모두 블라인드 1위(유일한 usable)였습니다. 사용자가 `prompt-lab/face-r4/walk-stamped.png`, `attack-stamped.png`를 보고 채택했습니다. 새 스트립은 그 두 파일과 **픽셀 단위로 같습니다**(`results.json` → `faceStamp.<clip>.equalsExperimentOutput`). PNG 파일 해시는 저장 방식 차이로 다릅니다.
+**왜:** image_gen은 프레임마다 얼굴을 새로 그려서, 출시본 walk/attack의 얼굴 상자는 idle 얼굴과 평균 56% / 48% 달랐고 눈 모양도 프레임마다 바뀌었습니다. 4차 실험(`prompt-lab/report.md`의 "4차: 얼굴 일관성")에서 프롬프트로 얼굴을 맞추는 방법(p7)은 효과가 확실하지 않았고, 이 덮어쓰기가 walk·attack 모두 블라인드 1위(유일한 usable)였습니다. 사용자가 `prompt-lab/face-r4/walk-stamped.png`, `attack-stamped.png`를 보고 채택했습니다. 채택 당시 스트립은 그 두 파일과 픽셀 단위로 같았습니다. 그 뒤 walk의 상자를 목까지 2줄 늘렸기 때문에(아래 2번) 지금 walk는 목 부분이 다르고, `results.json` → `faceStamp.walk.equalsExperimentOutput`은 false입니다. attack은 여전히 같습니다.
 
 **어떻게:** 코드는 `prompt-lab/measure.py --face-r4`의 `align_helmet`, `stamp_face`를 `pipeline.py`로 복사했습니다(`pipeline.py`는 `measure.py`를 import하지 않음). 순서상 walk 줄 빼기 → 배치 → 패치 → idle 숨쉬기 → 팔레트 **다음**, Aseprite 빌드 **전**입니다.
 1. **헬멧 맞추기.** idle 기준 프레임의 헬멧 상자(x 19–41, y 9–20)를 각 프레임 위에서 옮겨 보며, 색 종류(투명/외곽선/강철/금색/기타)가 가장 많이 일치하는 위치를 찾습니다. 그 이동량이 그 프레임의 오프셋(dx, dy)입니다.
-2. **얼굴 상자 붙이기.** 기준 프레임의 얼굴 상자(x 20–40, y 21–29, 21×9칸: 뒷머리, 귀, 눈썹, 눈꺼풀, 눈, 피부, 코, 턱)를 그 오프셋만큼 옮긴 자리에 붙입니다. 투명 픽셀도 그대로 옮깁니다.
+2. **얼굴 상자 붙이기.** 기준 프레임의 얼굴 상자(x 20–40, y 21–29, 21×9칸: 뒷머리, 귀, 눈썹, 눈꺼풀, 눈, 피부, 코, 턱)를 그 오프셋만큼 옮긴 자리에 붙입니다. **walk는 아래로 2줄(y 30–31, 목) 더 덮습니다**(`NECK_ROWS`). walk 얼굴이 idle보다 1–2px 길게 그려져 있어서, 턱까지만 덮으면 그 아래에 walk의 원래 턱 한 줄이 남았습니다. 그 줄이 목도리처럼 보였습니다(walk 1·4·5·8, `prompt-lab/report.md` 5차). attack에는 늘리지 않습니다. attack은 띠가 없었고, attack 3번은 들어 올린 팔의 어깨 갑옷이 그 두 줄에 있어서 늘리면 그 자리에 머리카락이 붙습니다. 투명 픽셀도 그대로 옮깁니다.
 3. **보호 규칙.** 상자 안이라도 다음 픽셀은 덮어쓰지 않습니다.
    - (a) 갑옷 색(강철, 금색, 초록, 트림, 가죽)이고, 4방향으로 이어진 같은 덩어리가 **상자 밖까지 나가는** 픽셀: 헬멧 테두리·볼 가리개, 칼, 팔, 방패, 견갑. 상자 안에만 있는 갑옷 색 덩어리(눈 옆 흰 점, 눈썹, 가죽색 머리카락)는 얼굴의 일부라 덮어씁니다.
    - (b) (a)로 보호된 덩어리 중 **헬멧이 아닌 것**(칼, 팔, 견갑 등)에 4방향으로 붙은 외곽선 픽셀. 헬멧이나 얼굴하고만 닿은 외곽선(챙 끝, 눈꺼풀, 턱)은 얼굴 쪽이라 덮어씁니다.
@@ -46,7 +48,7 @@
 
 전에는 클립마다 기사 키가 달랐습니다. 서 있는 자세 기준으로 idle 52px, walk 54px(image_gen이 조금 크게 그림), attack 44px(휘두르기가 64칸에 안 들어가서 클립 전체를 0.8378배로 줄였음).
 
-1. **프레임을 80×64로 넓혔습니다.** 세 클립을 같은 기준(헬멧 뒤쪽 끝)으로 겹치면 74×61입니다. 64는 안 들어가고, {80, 96} 중 들어가는 가장 작은 폭이 80입니다. 높이 61은 바닥 y = 60에 안 들어가서 **바닥을 모든 클립에서 y = 61로 1줄 내렸습니다.** 이제 attack도 **원래 크기(배율 1.0)** 입니다. `.workbench/settings.json`의 `frameWidth`를 80으로 바꿨습니다(`frameCounts`는 4/8/6 그대로).
+1. **프레임을 80×64로 넓혔습니다.** 세 클립을 같은 기준(헬멧 뒤쪽 끝)으로 겹치면 74×61입니다. 64는 안 들어가고, {80, 96} 중 들어가는 가장 작은 폭이 80입니다. 높이 61은 바닥 y = 60에 안 들어가서 **바닥을 모든 클립에서 y = 61로 1줄 내렸습니다.** 이제 attack도 **원래 크기(배율 1.0)** 입니다. 기사 전용 `assets/characters/knight/asset.json`에 80×64와 동작별 4/8/6프레임을 기록합니다. 다른 에셋의 크기에는 적용하지 않습니다.
 2. **동작을 바꿔도 몸이 튀지 않게** 세 클립의 1번 프레임 헬멧 뒤쪽 끝을 같은 x(21)에 놓았습니다. 몸통(초록 튜닉 평균 x)도 idle 30.4, walk 30.0, attack 30.7로 1px 안에 있습니다. attack 6번 프레임(휘두른 뒤 자세)은 헬멧이 1px 왼쪽(x 20)입니다. 클립 안 고정점(walk = 헬멧, attack = 뒷발)은 전과 같습니다. 값은 `results.json` → `layout`, `clips.*.clipSwitch`.
 3. **walk 키를 idle에 맞췄습니다.** 두 방법을 만들어 `review/walk-height-compare-4x.png`에 idle 옆에 4배로 나란히 그렸습니다(밝은/어두운 배경, 빨간 선 = idle 머리 꼭대기).
    - (a) walk 클립 전체를 0.963배로 한 번 줄이기(nearest)
@@ -121,6 +123,20 @@ p5는 p4 문장에 "참조 그림 속 그 기사"를 더한 것입니다. p6은 
 
 24색 중 23색이 쓰입니다. 피부 어두운 색 #8a5040은 쓰이지 않지만(p5 원본 때는 가장 밝은 초록 #8ea26a가 빠졌음), 디자인 목록이므로 `.gpl`에는 24색을 모두 남깁니다.
 
+## 부위 레이어 (투구·방패·칼)
+
+`knight.aseprite`는 레이어 5개로 나뉘어 있습니다. 뒤에서 앞 순서로 `shield.round`(방패), `body.base`(몸), `helmet.iron`(투구), `fx.slash`(attack 4번의 휘두른 궤적), `sword.long`(칼)입니다. 이름은 `<자리>.<변형>` 규칙을 따릅니다(`docs/asset-tab-v2-plan.md` 4장). 보이는 픽셀은 정확히 한 레이어에 있고, 가려진 곳(투구 밑 머리, 몸 뒤 방패)은 뒤 레이어에 새로 채웠습니다. 새로 채운 픽셀은 모두 앞 레이어 밑에 있으므로, 레이어를 합친 그림은 나누기 전과 픽셀 단위로 같습니다. 그래서 `assets/characters/knight/<동작>.png`와 `review/`는 나누기 전과 바이트까지 같습니다.
+
+- **어떻게 나눴나.** `parts/specs/<동작>/<번호>.json`에 프레임마다 투구·방패·칼 영역(다각형 + 색 종류)을 손으로 적었습니다. `parts/label_parts.py`가 이것으로 픽셀마다 부위를 정해 `parts/labels/<동작>.png`(회색 몸, 빨강 투구, 파랑 방패, 노랑 칼, 자홍 이펙트)를 씁니다. 외곽선 픽셀은 가장 가까운 색 픽셀의 부위를 따르고, 두 부위 사이면 앞 레이어가 가집니다(투구/얼굴 선은 투구, 방패/몸 선은 몸, 칼/손 선과 칼/궤적 선은 칼). idle 2–4는 idle 1에서 띠를 옮긴 것이라 줄 단위로 idle 1의 부위를 그대로 씁니다. walk·attack 14장은 프레임마다 한 명이 나누고 다른 한 명이 따로 검토했습니다(walk 8번에서 눈 위 외곽선 1픽셀을 투구 → 몸으로 고침).
+- **어디에 들어갔나.** `pipeline.py`가 `build_knight.lua` 다음에 `aseprite/split_parts.lua`로 레이어를 나누고, `export.sh` 다음에 `aseprite/export-parts.sh`로 부위마다 스트립을 내보냅니다: `assets/characters/knight/parts/<자리>.<변형>/<동작>.png`(합본과 같은 80n×64, 그 부위가 없는 칸은 투명). 겹치는 순서는 `assets/characters/knight/parts.json`의 `order`입니다. 파이프라인은 부위 스트립을 순서대로 쌓은 그림이 프레임과 같은지 확인하고, 다르면 멈춥니다.
+- **프레임이 바뀌면.** `parts/labels/sources.json`에 라벨을 만든 프레임의 sha256이 있습니다. 프레임이 바뀌면 `pipeline.py`가 멈춥니다. 영역이 다른 픽셀을 가리킬 수 있기 때문입니다. 이때는 `python3 art/parts/label_parts.py frame <동작> <번호>`로 라벨 격자와 `parts/review/<동작>-<번호>.png`를 보며 spec을 고친 뒤 `python3 art/parts/label_parts.py`로 라벨을 다시 쓰고, `python3 art/parts/fill_hidden.py`로 가려진 곳도 다시 채웁니다. 색 격자는 `python3 art/parts/label_parts.py colors <동작> <번호>`입니다.
+- **가려진 곳 채우기 (`parts/fill_hidden.py`).** 원래 그림은 투구를 쓴 완성 그림이라 투구 밑 머리와 몸 뒤 방패가 그려진 적이 없었습니다. 둘 다 채워서 `parts/hidden/<레이어>/<동작>.png`에 두고, `split_parts.lua`가 그 레이어의 빈 픽셀에만 더합니다.
+  - **투구 밑 머리 (`body.base`).** Codex image_gen에 idle 1번을 참조로 주고 "투구만 벗긴 같은 그림"을 두 장 받았습니다(`parts/head/head-nohelmet-v{1,2}.*`, 요청 기록 포함). v1은 눈 옆에 투구 조각 같은 회색 픽셀이 남아 v2를 골랐습니다. 격자를 복원하고(`pipeline.detect_grid`) 팔레트로 맞춘 뒤, 머리 아래 몸이 idle 1과 가장 많이 겹치는 자리에 놓았습니다(856픽셀 중 807 일치). idle 1의 투구 자리 안에 들어오는 픽셀 170개가 머리 조각입니다. 프레임마다 얼굴 덮어쓰기와 같은 오프셋(`align_helmet`)으로 옮겨, 그 프레임의 투구 자리에만 씁니다. 그래서 얼굴과 머리가 18프레임 모두 같은 자리에서 이어집니다.
+  - **몸 뒤 방패 (`shield.round`).** 프레임마다 보이는 왼쪽 테두리 곡선에 타원을 맞추고(최소제곱), 그 타원 안에서 몸·투구·칼에 가려진 자리를 채웁니다. 테두리는 반대쪽 테두리를 뒤집어 쓰고, 나무판은 뒤집은 나무 픽셀(없으면 같은 줄 왼쪽의 나무 픽셀)을 쓰고, 가운데 징은 2×2로 그립니다. 보이는 쪽의 쇠 장식은 안쪽으로 복사하지 않습니다(뒤집으면 대칭 한 쌍이 생겨 얼굴처럼 보였음).
+  - 프레임별 수치(타원, 오프셋, 채운 픽셀 수)는 `parts/hidden/record.json`, 전후 비교 그림은 `parts/review/hidden-<동작>.png`입니다.
+- **이펙트 (`fx.slash`).** 궤적은 칼이라는 물건이 아니라 휘두르는 동작의 효과라서 칼과 따로 둡니다. 칼을 바꿔도 궤적은 그대로이고, 궤적만 바꾸거나 끌 수도 있습니다. attack 4번에만 있고 나머지 17프레임은 비어 있습니다. 궤적은 외곽선 없이 쇠 색으로만 그려져 있고 칼날과는 외곽선으로 떨어져 있어서, spec에서 궤적 한 점(40, 11)부터 이어진 쇠 색 픽셀을 모으는 방식(`flood`)으로 골랐습니다. 이펙트가 늘면(타격 불꽃, 먼지, 다른 무기 궤적) `assets/effects/`처럼 캐릭터 밖의 에셋으로 옮길 수 있습니다. 그때는 이 레이어를 내보내고, 캐릭터 기준 위치와 시작 프레임을 함께 적으면 됩니다.
+- **새 변형.** 새 투구(예: `helmet.gold`)는 `helmet.iron` 레이어를 복사해 색을 바꾸고 숨겨 두면 `export-parts.sh`가 함께 내보냅니다(숨긴 레이어는 합본에 들어가지 않음). 앱은 아직 `parts/`를 읽지 않습니다(부위 탭은 기획 단계).
+
 ## Aseprite로 손보기
 
 순서는 두 단계입니다.
@@ -128,8 +144,10 @@ p5는 p4 문장에 "참조 그림 속 그 기사"를 더한 것입니다. p6은 
 1. **`python3 art/pipeline.py`** (원본 → 프레임 → `knight.aseprite` → 스트립). 내부에서 차례로:
    - 프레임을 `art/aseprite/frames/{idle,walk,attack}.png`에 씀
    - `aseprite -b --script art/aseprite/build_knight.lua`로 `art/knight.aseprite`를 만듦: 80×64 한 장, RGB 모드, 레이어 `knight` 하나, 프레임 idle 4 + walk 8 + attack 6, 태그 `idle`/`walk`/`attack`, 프레임 시간은 `.workbench/judgments.json`의 fps로 계산(idle 250ms, walk 91ms, attack 71ms), 팔레트는 `palettes/sprite-lab.gpl`의 24색
+   - `aseprite -b --script art/aseprite/split_parts.lua`로 레이어 `knight`를 부위 레이어 4개로 나눔(위 "부위 레이어")
    - `sh art/aseprite/export.sh`로 스트립을 내보내고, 내보낸 스트립이 1단계 프레임과 픽셀 단위로 같은지 확인
-2. **손으로 고친 뒤에는 `sh art/aseprite/export.sh`만 실행합니다.** `knight.aseprite`를 Aseprite(GUI)에서 열어 고치고 저장한 다음 이것만 돌리면 `assets/characters/knight/<동작>.png`가 다시 써집니다(태그별 가로 한 줄, 여백·잘라내기 없음).
+   - `sh art/aseprite/export-parts.sh`로 부위 스트립을 내보내고, 순서대로 쌓은 그림이 프레임과 같은지 확인
+2. **손으로 고친 뒤에는 `sh art/aseprite/export.sh`와 `sh art/aseprite/export-parts.sh`만 실행합니다.** `knight.aseprite`를 Aseprite(GUI)에서 열어 고치고 저장한 다음 이것만 돌리면 `assets/characters/knight/<동작>.png`가 다시 써집니다(태그별 가로 한 줄, 여백·잘라내기 없음).
 
 **주의: 손으로 고친 뒤 `pipeline.py`를 다시 돌리면 `knight.aseprite`를 원본에서 새로 만들기 때문에 고친 내용이 사라집니다.** 그래서 `pipeline.py`는 `knight.aseprite`가 이미 있으면 아무것도 쓰지 않고 멈춥니다. 정말 새로 만들려면 `python3 art/pipeline.py --force`를 씁니다. `build_knight.lua`를 직접 돌릴 때도 같은 보호가 있습니다(`--script-param force=1`이 없으면 덮어쓰지 않음).
 
@@ -143,13 +161,14 @@ RGB 모드를 쓴 이유: 인덱스 모드에서는 팔레트 0번이 투명색�
 
 ```sh
 python3 art/pipeline.py --force   # knight.aseprite가 있으면 --force 필요. 프레임, knight.aseprite, 스트립, 팔레트, results.json, review/ 를 다시 씀 (약 25초)
-sh art/aseprite/export.sh         # knight.aseprite → 스트립만 (손으로 고친 뒤에는 이것만)
-python3 art/test_pipeline.py      # 기계적 검사 26개(약 70초). 패치 검사는 패치 전 프레임을, 얼굴 검사는 덮어쓰기 전 프레임을 한 번씩 다시 만들고, 마지막 검사는 --force로 재실행 후 해시가 같은지 봄
+sh art/aseprite/export.sh         # knight.aseprite → 스트립만 (손으로 고친 뒤에는 이것과 아래 줄만)
+sh art/aseprite/export-parts.sh   # knight.aseprite → 부위 스트립
+python3 art/test_pipeline.py      # 기계적 검사 32개(약 70초). 패치 검사는 패치 전 프레임을, 얼굴 검사는 덮어쓰기 전 프레임을 한 번씩 다시 만들고, 마지막 검사는 --force로 재실행 후 해시가 같은지 봄
 ```
 
 세 명령 모두 Codex를 부르지 않고 `raw/`와 `prompt-lab/`의 PNG를 바꾸지 않습니다. 같은 입력이면 `knight.aseprite`와 스트립도 바이트 단위로 같게 다시 만들어집니다.
 
-테스트가 보는 것: 프레임 수와 80n×64 크기(`settings.json`), 알파 0/255, 모든 색이 `.gpl`에 있음, 1px 투명 테두리, 프레임마다 가장 아래 픽셀이 y = 61 ±1, walk 헬멧과 attack 뒷발의 x 고정, 세 클립 1번 프레임의 헬멧 x가 같음, 서 있는 프레임 키가 클립 사이에서 1px 안, walk/idle 헬멧 폭 1px 안, idle·attack·walk 배율 1.0(패치 전 프레임 크기 = 논리 프레임 크기, walk는 그 프레임에서 뺀 줄만큼), walk 크레스트 y = `[11, 10, 9, 10, 11, 10, 9, 10]`이고 3 = 7, 4 = 8, 2 = 6(크레스트와 머리 꼭대기 모두), 뺀 줄이 발바닥 위·칼 아래, 모든 프레임의 가장 아래 줄이 정확히 y 61이고 attack 1번은 두 발바닥이 그 줄에 있음, 패치의 `before`가 패치 전 프레임과 모두 같고 목록에 없는 픽셀은 바뀌지 않음, 스트립에 모든 `after`가 있음, `before`가 틀리거나 같은 픽셀을 두 번 고치면 거부, Aseprite로 내보낸 스트립 = 파이프라인 프레임, 클립 안 프레임이 모두 다름, idle은 옮긴 띠만 기준 프레임과 다름, walk/attack 얼굴 상자는 보호 픽셀을 빼면 idle 기준 얼굴과 같고 보호 픽셀은 덮어쓰기 전 그대로(갑옷 색·외곽선만), 눈이 가려지지 않은 모든 프레임에서 #2a5a7a 픽셀 = 기준 눈 픽셀을 옮긴 자리, 얼굴 상자 밖은 덮어쓰기 전과 같음, `faceStamp` 기록(오프셋, 바뀐 픽셀 수) = 다시 계산한 값, 재실행 해시 동일. 그림이 좋은지는 판단하지 않습니다.
+테스트가 보는 것: 프레임 수와 80n×64 크기(`assets/characters/knight/asset.json`), 알파 0/255, 모든 색이 `.gpl`에 있음, 1px 투명 테두리, 프레임마다 가장 아래 픽셀이 y = 61 ±1, walk 헬멧과 attack 뒷발의 x 고정, 세 클립 1번 프레임의 헬멧 x가 같음, 서 있는 프레임 키가 클립 사이에서 1px 안, walk/idle 헬멧 폭 1px 안, idle·attack·walk 배율 1.0(패치 전 프레임 크기 = 논리 프레임 크기, walk는 그 프레임에서 뺀 줄만큼), walk 크레스트 y = `[11, 10, 9, 10, 11, 10, 9, 10]`이고 3 = 7, 4 = 8, 2 = 6(크레스트와 머리 꼭대기 모두), 뺀 줄이 발바닥 위·칼 아래, 모든 프레임의 가장 아래 줄이 정확히 y 61이고 attack 1번은 두 발바닥이 그 줄에 있음, 패치의 `before`가 패치 전 프레임과 모두 같고 목록에 없는 픽셀은 바뀌지 않음, 스트립에 모든 `after`가 있음, `before`가 틀리거나 같은 픽셀을 두 번 고치면 거부, Aseprite로 내보낸 스트립 = 파이프라인 프레임, 클립 안 프레임이 모두 다름, idle은 옮긴 띠만 기준 프레임과 다름, walk/attack 얼굴 상자는 보호 픽셀을 빼면 idle 기준 얼굴과 같고 보호 픽셀은 덮어쓰기 전 그대로(갑옷 색·외곽선만), 눈이 가려지지 않은 모든 프레임에서 #2a5a7a 픽셀 = 기준 눈 픽셀을 옮긴 자리, 얼굴 상자 밖은 덮어쓰기 전과 같음, `faceStamp` 기록(오프셋, 바뀐 픽셀 수) = 다시 계산한 값, 부위 스트립을 `parts.json` 순서로 쌓으면 스트립과 같음, 모든 프레임에서 투구 밑에 머리(100픽셀 넘게)와 몸 뒤에 방패가 있음, 모든 프레임에 네 부위가 있고 이펙트는 attack 4번에만 있음, 라벨이 불투명 픽셀과 정확히 겹침, `knight.aseprite` 레이어 = 부위 이름, 재실행 해시 동일(부위 스트립 포함). 그림이 좋은지는 판단하지 않습니다.
 
 ## 파일 지도
 
@@ -157,10 +176,14 @@ python3 art/test_pipeline.py      # 기계적 검사 26개(약 70초). 패치 �
 |---|---|
 | `brief.md` | 캐릭터 설정 |
 | `prompt-lab/` | 프롬프트 실험. 생성 원본(`*.png`)과 기록, `measure.py`, 보고서, 측정값 |
+| `review-2026-11-01.md` | 에셋 전체 검토(28개 항목)와 개선 목록, 규칙으로 고칠 수 있는지 시험한 결과. 저장소 공통 규칙은 `../../../docs/asset-rules.md` |
 | `pipeline.py` | 격자 복원 → 프레임 분리 → walk 다리 줄 빼기(키·오르내림) → 공통 헬멧 x로 배치 → 픽셀 패치 → idle 숨쉬기 → 알파 → 공통 팔레트 → walk/attack 얼굴 덮어쓰기 → 프레임 출력 → Aseprite 빌드·내보내기 |
-| `knight.aseprite` | **손으로 고칠 때의 원본.** 80×64, 태그 idle/walk/attack, fps별 프레임 시간, 24색 팔레트 |
+| `knight.aseprite` | **손으로 고칠 때의 원본.** 80×64, 레이어 shield.round/body.base/helmet.iron/fx.slash/sword.long, 태그 idle/walk/attack, fps별 프레임 시간, 24색 팔레트 |
 | `aseprite/build_knight.lua` | `aseprite/frames/` → `knight.aseprite` (`aseprite -b --script`). 있으면 덮어쓰지 않음 |
 | `aseprite/export.sh` | `knight.aseprite` → `../assets/characters/knight/<동작>.png` |
+| `aseprite/split_parts.lua` | 레이어 `knight` 하나 → 부위 레이어 4개(`parts/labels/` 사용). 레이어가 `knight` 하나가 아니면 아무것도 바꾸지 않음 |
+| `aseprite/export-parts.sh` | `knight.aseprite`의 `<자리>.<변형>` 레이어 → `../assets/characters/knight/parts/<자리>.<변형>/<동작>.png` (숨긴 레이어 포함) |
+| `parts/` | 부위 나누기: `label_parts.py`, 프레임별 영역 `specs/`, 라벨 스트립 `labels/`(+ `sources.json`), 가려진 곳 채우기 `fill_hidden.py` → `hidden/`(+ `record.json`), 투구 없는 머리 생성 원본과 요청 기록 `head/`, 검토 그림 `review/`(프레임별 6칸: 원본, 부위 표시, 몸만, 투구만, 방패만, 칼만; `hidden-<동작>.png`: 채우기 전후) |
 | `aseprite/frames/` | 파이프라인이 만든 프레임 스트립(`knight.aseprite`의 재료, 테스트의 비교 기준) |
 | `patches.json` | 픽셀 패치 목록(클립, 프레임, 이유, `{x, y, before, after}`, attack 1번의 `shiftDown`) |
 | `test_pipeline.py` | 위의 기계적 검사 |

@@ -1,0 +1,11 @@
+{
+  "change": "Materialize Aseprite JSON userdata to Lua tables before journal append/encode",
+  "proof": {
+    "priorSteps": 1,
+    "preservedRecords": 40,
+    "newSteps": 2,
+    "actualOnePixelPatchOnTemporaryCopy": "Verified nested patch list, before/after RGBA and cumulative record append"
+  },
+  "visualPixelsChangedByRoot": false,
+  "earlierLogRecovery": "Actual history/*.pixel-edits.json will be merged after Claude finishes."
+}

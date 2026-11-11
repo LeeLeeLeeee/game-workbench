@@ -1,0 +1,14 @@
+{
+  "startedAt": "2026-11-08T08:37:36Z",
+  "deadline": "2026-11-08T08:57:36Z",
+  "subject": "werewolf walk 8 frames",
+  "oldAnimationInputs": [],
+  "base": "examples/sprite-lab/assets/characters/werewolf_sheet/기준그림.png",
+  "finishedAt": "2026-11-08T08:55:19+00:00",
+  "elapsedSeconds": 1063.3,
+  "within20Minutes": true,
+  "imageGenerationCalls": 3,
+  "asepriteArtist": "Claude Sonnet 5.5",
+  "result": "preview.html",
+  "registered": false
+}

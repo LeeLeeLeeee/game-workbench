@@ -1,0 +1,124 @@
+{
+  "clips": [
+    {
+      "clip": "zombie_sheet/idle",
+      "exactReplay": true,
+      "recoveredSteps": [],
+      "recordsByKind": {
+        "cleanup": 1318,
+        "transform": 5391,
+        "redraw": 136
+      },
+      "editedCoordinatesPerFrame": [
+        265,
+        339,
+        664,
+        664,
+        723,
+        731,
+        733,
+        366
+      ]
+    },
+    {
+      "clip": "zombie_sheet/walk",
+      "exactReplay": true,
+      "recoveredSteps": [],
+      "recordsByKind": {
+        "cleanup": 2433,
+        "transform": 3790,
+        "redraw": 1106
+      },
+      "editedCoordinatesPerFrame": [
+        288,
+        979,
+        283,
+        942,
+        289,
+        948,
+        296,
+        926
+      ]
+    },
+    {
+      "clip": "zombie_sheet/attack",
+      "exactReplay": true,
+      "recoveredSteps": [],
+      "recordsByKind": {
+        "cleanup": 3328,
+        "transform": 5335,
+        "redraw": 101
+      },
+      "editedCoordinatesPerFrame": [
+        496,
+        830,
+        295,
+        1616,
+        319,
+        539,
+        1383,
+        444
+      ]
+    },
+    {
+      "clip": "werewolf_sheet/idle",
+      "exactReplay": true,
+      "recoveredSteps": [],
+      "recordsByKind": {
+        "transform": 6292,
+        "redraw": 86
+      },
+      "editedCoordinatesPerFrame": [
+        0,
+        195,
+        1097,
+        1097,
+        1162,
+        1136,
+        1132,
+        500
+      ]
+    },
+    {
+      "clip": "werewolf_sheet/walk",
+      "exactReplay": true,
+      "recoveredSteps": [],
+      "recordsByKind": {
+        "cleanup": 803,
+        "transform": 6606,
+        "redraw": 183
+      },
+      "editedCoordinatesPerFrame": [
+        326,
+        922,
+        679,
+        1622,
+        433,
+        1118,
+        761,
+        1392
+      ]
+    },
+    {
+      "clip": "werewolf_sheet/attack",
+      "exactReplay": true,
+      "recoveredSteps": [],
+      "recordsByKind": {
+        "transform": 6403,
+        "recolor": 528,
+        "redraw": 77
+      },
+      "editedCoordinatesPerFrame": [
+        653,
+        996,
+        239,
+        1769,
+        393,
+        1098,
+        935,
+        655
+      ]
+    }
+  ],
+  "errors": []
+}

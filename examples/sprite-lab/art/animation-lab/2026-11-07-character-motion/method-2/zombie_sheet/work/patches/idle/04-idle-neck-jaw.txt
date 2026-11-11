@@ -1,0 +1,22 @@
+# zombie idle - step 04: hand-drawn neck bridges, chin outlines and slack-jaw drop (decided from the 13x seam close-ups)
+@px idle04-f1-neck-bridge frame=1 kind=redraw reason="exhale start: chest drops 1px but the head has not followed yet, so the neck is stretched by one drawn row (collar back strip, neck, chin-bottom outline) instead of leaving a gap"
+47,34=K 48,34=u 49,34=u 50,34=K 51,34=e 52,34=e 53,34=K 56,34=K 57,34=K
+@end
+@px idle04-f2-jaw frame=2 kind=redraw reason="deepest exhale: slack jaw starts to open - dark mouth-corner pixel under the tooth, chin-bottom outline closed one row lower after the head sank"
+57,33=K 56,35=K 57,35=K
+@end
+@px idle04-f3-jaw-open frame=3 kind=redraw reason="low hold: jaw fully slack - dark mouth gap under the tooth, chin re-drawn one row lower (G block + outline), so the face is visibly longer than in F0"
+56,33=K 57,33=K 55,35=K 56,35=G 57,35=G 58,35=K 55,36=K 56,36=K 57,36=K
+@end
+@px idle04-f4-chin frame=4 kind=redraw reason="rise: jaw closed again; chin-bottom outline drawn under the lowered head, head overlaps the collar by 1px so the neck is compressed"
+56,35=K 57,35=K
+@end
+@px idle04-f5-chin frame=5 kind=redraw reason="inhale: head 1px above F4 relative to the shoulders; chin-bottom outline drawn"
+56,34=K 57,34=K
+@end
+@px idle04-f6-chin frame=6 kind=redraw reason="full inhale: head highest (-1px), chin-bottom outline drawn; neck keeps full length"
+56,33=K 57,33=K
+@end
+@px idle04-f7-neck-bridge frame=7 kind=redraw reason="settle: chest has eased down but the head still trails 1px high, so a two-row neck + collar top is drawn to connect them (no gap), chin outline drawn"
+56,33=K 57,33=K 50,33=K 51,33=e 52,33=e 53,33=K 47,34=K 48,34=u 49,34=u 50,34=K 51,34=e 52,34=e 53,34=K
+@end

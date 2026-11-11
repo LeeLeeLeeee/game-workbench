@@ -1,0 +1,9 @@
+# zombie walk - step 02: identity heads on the four key poses (contact A F0, passing A F2, contact B F4, passing B F6)
+@clear walk02-f0-old-head frame=0 rect=46,20,65,32 kind=cleanup reason="contact A: AI head (face lost in hair mass) removed before the identity head is placed"
+@copy walk02-f0-identity-head frame=0 src=ref rect=41,18,58,35 to=4,3 mode=opaque kind=transform reason="identity restore: registered zombie face stamped so its eye lands on the AI's own eye pixel (58,29); neck/collar seam redrawn next"
+@clear walk02-f2-old-head frame=2 rect=48,22,66,33 kind=cleanup reason="passing A: AI head (no eye pixel at all) removed before the identity head is placed"
+@copy walk02-f2-identity-head frame=2 src=ref rect=41,18,58,35 to=5,4 mode=opaque kind=transform reason="identity restore: registered face stamped on the lowered passing-pose head (+5/+4, head lower because the body sinks at passing)"
+@clear walk02-f4-old-head frame=4 rect=46,20,65,33 kind=cleanup reason="contact B: AI head removed before the identity head is placed"
+@copy walk02-f4-identity-head frame=4 src=ref rect=41,18,58,35 to=4,3 mode=opaque kind=transform reason="identity restore: registered face stamped (+4/+3) next to the AI eye pixel (58,30)"
+@clear walk02-f6-old-head frame=6 rect=45,20,65,33 kind=cleanup reason="passing B: AI head (no eye pixel) removed before the identity head is placed"
+@copy walk02-f6-identity-head frame=6 src=ref rect=41,18,58,35 to=4,3 mode=opaque kind=transform reason="identity restore: registered face stamped (+4/+3) on the passing B head"

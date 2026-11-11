@@ -1,0 +1,5956 @@
+{
+  "changes": [
+    {
+      "x": 57,
+      "y": 53,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 58,
+      "y": 53,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 53,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 53,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 53,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 53,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 56,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 57,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 58,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 54,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 54,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 54,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 63,
+      "y": 54,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 64,
+      "y": 54,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 56,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 57,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 58,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 63,
+      "y": 55,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 64,
+      "y": 55,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 56,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 57,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 58,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 63,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 64,
+      "y": 56,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 65,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 57,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 57,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 63,
+      "y": 57,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 64,
+      "y": 57,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 65,
+      "y": 57,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 63,
+      "y": 58,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 64,
+      "y": 58,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 65,
+      "y": 58,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 59,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 59,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 59,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 59,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 63,
+      "y": 59,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 64,
+      "y": 59,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 65,
+      "y": 59,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 60,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 60,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 60,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 60,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 63,
+      "y": 60,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 61,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 61,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 61,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 61,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 58,
+      "y": 62,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 62,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 58,
+      "y": 63,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 63,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 57,
+      "y": 64,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 58,
+      "y": 64,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 57,
+      "y": 65,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 58,
+      "y": 65,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 65,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 57,
+      "y": 66,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 58,
+      "y": 66,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 66,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 66,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 58,
+      "y": 67,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 67,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 67,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 67,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 59,
+      "y": 68,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 68,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 68,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 68,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 63,
+      "y": 68,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 64,
+      "y": 68,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 60,
+      "y": 69,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 69,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 69,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 63,
+      "y": 69,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 64,
+      "y": 69,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 65,
+      "y": 69,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 70,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 70,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 61,
+      "y": 71,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 62,
+      "y": 71,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "second half: source forward leg becomes far leg, retain full raster silhouette and shadow planes"
+    },
+    {
+      "x": 47,
+      "y": 60,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 48,
+      "y": 60,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 47,
+      "y": 61,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 48,
+      "y": 61,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 49,
+      "y": 61,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 50,
+      "y": 61,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 51,
+      "y": 61,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 62,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 47,
+      "y": 62,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 48,
+      "y": 62,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 49,
+      "y": 62,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 50,
+      "y": 62,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 51,
+      "y": 62,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 52,
+      "y": 62,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 63,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 47,
+      "y": 63,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 48,
+      "y": 63,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 49,
+      "y": 63,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 50,
+      "y": 63,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 51,
+      "y": 63,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 64,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 64,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 47,
+      "y": 64,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 48,
+      "y": 64,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 49,
+      "y": 64,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 50,
+      "y": 64,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 65,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 65,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 65,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 47,
+      "y": 65,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 48,
+      "y": 65,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 49,
+      "y": 65,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 50,
+      "y": 65,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 66,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 66,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 66,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 66,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 47,
+      "y": 66,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 48,
+      "y": 66,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 49,
+      "y": 66,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 67,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 67,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 67,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 67,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 47,
+      "y": 67,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 48,
+      "y": 67,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 68,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 68,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 68,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 68,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 47,
+      "y": 68,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 42,
+      "y": 69,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 69,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 69,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 69,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 69,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 42,
+      "y": 70,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 70,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 70,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 70,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 70,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 42,
+      "y": 71,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 71,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 71,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 71,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 41,
+      "y": 72,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 42,
+      "y": 72,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 72,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 72,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 41,
+      "y": 73,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 42,
+      "y": 73,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 73,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 41,
+      "y": 74,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 42,
+      "y": 74,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 74,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 42,
+      "y": 75,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 75,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 42,
+      "y": 76,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 76,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 76,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 42,
+      "y": 77,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 77,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 77,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 77,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 43,
+      "y": 78,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 78,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 78,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 78,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 47,
+      "y": 78,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 48,
+      "y": 78,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 44,
+      "y": 79,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 79,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 79,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 47,
+      "y": 79,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 48,
+      "y": 79,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 50,
+      "y": 79,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 45,
+      "y": 80,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 46,
+      "y": 80,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "second half: source rear support leg brought forward with warm fur plane; no silhouette resizing"
+    },
+    {
+      "x": 55,
+      "y": 57,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 56,
+      "y": 57,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 51,
+      "y": 58,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 52,
+      "y": 58,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 53,
+      "y": 58,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 54,
+      "y": 58,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 55,
+      "y": 58,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 49,
+      "y": 59,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 50,
+      "y": 59,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 51,
+      "y": 59,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 52,
+      "y": 59,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 53,
+      "y": 59,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 48,
+      "y": 60,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 49,
+      "y": 60,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 50,
+      "y": 60,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 51,
+      "y": 60,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 52,
+      "y": 60,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 46,
+      "y": 61,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 47,
+      "y": 61,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 48,
+      "y": 61,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 51,
+      "y": 61,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "redraw crossing hip/thigh seam: near support leg emerges in front of far raised leg"
+    },
+    {
+      "x": 41,
+      "y": 38,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 38,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 43,
+      "y": 38,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 45,
+      "y": 38,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 46,
+      "y": 38,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 40,
+      "y": 39,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 41,
+      "y": 39,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 39,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 43,
+      "y": 39,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 39,
+      "y": 40,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 40,
+      "y": 40,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 41,
+      "y": 40,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 40,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 43,
+      "y": 40,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 39,
+      "y": 41,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 40,
+      "y": 41,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 41,
+      "y": 41,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 41,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 39,
+      "y": 42,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 40,
+      "y": 42,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 41,
+      "y": 42,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 42,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 39,
+      "y": 43,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 40,
+      "y": 43,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 41,
+      "y": 43,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 43,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 39,
+      "y": 44,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 40,
+      "y": 44,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 41,
+      "y": 44,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 44,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 41,
+      "y": 45,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 45,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 41,
+      "y": 46,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 46,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 43,
+      "y": 46,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 40,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 41,
+      "y": 47,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 43,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 44,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 40,
+      "y": 48,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 41,
+      "y": 48,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 48,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 43,
+      "y": 48,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 44,
+      "y": 48,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 42,
+      "y": 49,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far bent arm: source shape retained, shadow planes behind torso"
+    },
+    {
+      "x": 65,
+      "y": 42,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 64,
+      "y": 43,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 63,
+      "y": 44,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 64,
+      "y": 44,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 63,
+      "y": 45,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 64,
+      "y": 45,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 65,
+      "y": 45,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 64,
+      "y": 46,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 65,
+      "y": 46,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 66,
+      "y": 46,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 71,
+      "y": 46,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 72,
+      "y": 46,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 73,
+      "y": 46,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 74,
+      "y": 46,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 65,
+      "y": 47,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 66,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 67,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 68,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 69,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 71,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 72,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 73,
+      "y": 47,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 74,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 71,
+      "y": 48,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 72,
+      "y": 48,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 73,
+      "y": 48,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 71,
+      "y": 49,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 72,
+      "y": 49,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 73,
+      "y": 49,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward arm: restore warmer full forearm plane without changing source wrist angle"
+    },
+    {
+      "x": 66,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "short muzzle mouth shadow"
+    },
+    {
+      "x": 67,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "short muzzle mouth shadow"
+    },
+    {
+      "x": 68,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "short muzzle mouth shadow"
+    },
+    {
+      "x": 69,
+      "y": 28,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "short muzzle mouth shadow"
+    },
+    {
+      "x": 66,
+      "y": 29,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "separated visible fang accents"
+    },
+    {
+      "x": 67,
+      "y": 29,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "separated visible fang accents"
+    },
+    {
+      "x": 68,
+      "y": 29,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "separated visible fang accents"
+    },
+    {
+      "x": 69,
+      "y": 29,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "separated visible fang accents"
+    },
+    {
+      "x": 70,
+      "y": 29,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "separated visible fang accents"
+    },
+    {
+      "x": 66,
+      "y": 30,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "lower jaw continuity"
+    },
+    {
+      "x": 67,
+      "y": 30,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "lower jaw continuity"
+    },
+    {
+      "x": 68,
+      "y": 30,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "lower jaw continuity"
+    },
+    {
+      "x": 69,
+      "y": 30,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "lower jaw continuity"
+    },
+    {
+      "x": 69,
+      "y": 46,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 73,
+      "y": 46,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 74,
+      "y": 46,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 75,
+      "y": 46,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 69,
+      "y": 47,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 70,
+      "y": 47,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 71,
+      "y": 47,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 73,
+      "y": 47,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 74,
+      "y": 47,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 75,
+      "y": 47,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 76,
+      "y": 47,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 71,
+      "y": 48,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 72,
+      "y": 48,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 73,
+      "y": 48,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 76,
+      "y": 48,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 72,
+      "y": 49,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 73,
+      "y": 49,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 74,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 75,
+      "y": 49,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 76,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 70,
+      "y": 50,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 72,
+      "y": 50,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 73,
+      "y": 50,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 72,
+      "y": 51,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 72,
+      "y": 52,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 73,
+      "y": 52,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near forward hand: attached palm/finger/claw sequence"
+    },
+    {
+      "x": 44,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far closed hand: preserve attached pale tip"
+    },
+    {
+      "x": 45,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "far closed hand: preserve attached pale tip"
+    },
+    {
+      "x": 61,
+      "y": 70,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far raised paw: preserve full toe width and separated highlights"
+    },
+    {
+      "x": 62,
+      "y": 70,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far raised paw: preserve full toe width and separated highlights"
+    },
+    {
+      "x": 63,
+      "y": 70,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far raised paw: preserve full toe width and separated highlights"
+    },
+    {
+      "x": 64,
+      "y": 70,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "far raised paw: preserve full toe width and separated highlights"
+    },
+    {
+      "x": 65,
+      "y": 70,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far raised paw: preserve full toe width and separated highlights"
+    },
+    {
+      "x": 61,
+      "y": 71,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "far raised paw: angled sole"
+    },
+    {
+      "x": 62,
+      "y": 71,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "far raised paw: angled sole"
+    },
+    {
+      "x": 63,
+      "y": 71,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far raised paw: angled sole"
+    },
+    {
+      "x": 65,
+      "y": 71,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "far raised paw: angled sole"
+    },
+    {
+      "x": 66,
+      "y": 71,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "far raised paw: angled sole"
+    },
+    {
+      "x": 67,
+      "y": 71,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "far raised paw: angled sole"
+    },
+    {
+      "x": 47,
+      "y": 79,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near support paw: three toe accents"
+    },
+    {
+      "x": 48,
+      "y": 79,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near support paw: three toe accents"
+    },
+    {
+      "x": 49,
+      "y": 79,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near support paw: three toe accents"
+    },
+    {
+      "x": 50,
+      "y": 79,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near support paw: three toe accents"
+    },
+    {
+      "x": 51,
+      "y": 79,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near support paw: three toe accents"
+    },
+    {
+      "x": 52,
+      "y": 79,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "near support paw: three toe accents"
+    },
+    {
+      "x": 53,
+      "y": 79,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near support paw: three toe accents"
+    },
+    {
+      "x": 45,
+      "y": 80,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "near support paw: toe bases"
+    },
+    {
+      "x": 46,
+      "y": 80,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "near support paw: toe bases"
+    },
+    {
+      "x": 47,
+      "y": 80,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "near support paw: toe bases"
+    },
+    {
+      "x": 48,
+      "y": 80,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "near support paw: toe bases"
+    },
+    {
+      "x": 50,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "near support paw: toe bases"
+    },
+    {
+      "x": 53,
+      "y": 80,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "near support paw: toe bases"
+    }
+  ],
+  "sourceCut": 4,
+  "targetFrame": 2
+}

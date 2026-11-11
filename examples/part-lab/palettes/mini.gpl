@@ -1,0 +1,33 @@
+GIMP Palette
+Name: mini
+Columns: 4
+Channels: RGBA
+#
+  0   0   0   0	transparent
+ 67  44  56 255	outline
+168  80  64 255	skin.0
+220 135  98 255	skin.1
+246 192 147 255	skin.2
+255 227 189 255	skin.3
+ 90  46  40 255	hair.0
+118  64  52 255	hair.1
+151  92  62 255	hair.2
+189 130  86 255	hair.3
+ 96  48  16 255	eye.0
+255 255 255 255	eye.1
+ 54  69 124 255	cloth.0
+ 67  98 158 255	cloth.1
+ 87 128 188 255	cloth.2
+127 168 216 255	cloth.3
+146 122 106 255	trim.0
+202 181 154 255	trim.1
+243 233 210 255	trim.2
+ 82  56  48 255	leather.0
+118  80  58 255	leather.1
+154 112  72 255	leather.2
+191 150  98 255	leather.3
+172 124  40 255	brass.0
+238 202  94 255	brass.1
+ 74  66  82 255	trousers.0
+ 94  86 104 255	trousers.1
+120 112 130 255	trousers.2

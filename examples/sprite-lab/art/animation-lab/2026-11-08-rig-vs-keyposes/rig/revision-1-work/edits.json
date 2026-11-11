@@ -1,0 +1,15 @@
+{
+  "description": "Narrow the exposed far-shin contour toward the hock in frames 4–5 and add a compact source-palette midtone cluster; preserve the partly covered paw.",
+  "frames": [
+    {
+      "frame": 4,
+      "erase": [[64, 70], [64, 71], [64, 72]],
+      "paint": [[63, 70, "#1e171e"], [63, 71, "#1e171e"], [63, 72, "#1e171e"], [63, 63, "#61453b"], [62, 64, "#61453b"], [63, 64, "#61453b"], [62, 65, "#61453b"], [63, 65, "#61453b"], [63, 66, "#61453b"]]
+    },
+    {
+      "frame": 5,
+      "erase": [[64, 66], [64, 67]],
+      "paint": [[63, 66, "#1e171e"], [63, 67, "#1e171e"], [63, 62, "#61453b"], [63, 63, "#61453b"], [62, 64, "#61453b"], [63, 64, "#61453b"], [62, 65, "#61453b"], [63, 65, "#61453b"]]
+    }
+  ]
+}

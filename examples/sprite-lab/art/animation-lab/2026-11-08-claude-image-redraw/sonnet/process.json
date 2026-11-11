@@ -1,0 +1,2735 @@
+{
+  "version": 1,
+  "generatedAt": "2026-11-08T15:54:52+09:00",
+  "model": {
+    "actual": "claude-sonnet-5-5",
+    "effort": "max",
+    "invocation": {
+      "modelRequested": "claude-sonnet-5-5",
+      "effort": "max",
+      "command": [
+        "claude",
+        "-p",
+        "--model",
+        "claude-sonnet-5-5",
+        "--effort",
+        "max",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--permission-mode",
+        "acceptEdits",
+        "--tools",
+        "Bash,Edit,Glob,Grep,Read,Write",
+        "--allowedTools",
+        "Bash,Edit,Glob,Grep,Read,Write",
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--no-chrome"
+      ],
+      "startedEpoch": 1794118007.666233
+    }
+  },
+  "registration": "none",
+  "userApproval": "pending",
+  "scope": "standalone fidelity experiment; no app jobs/decisions/registration; no registered asset, old experiment or app code touched",
+  "sources": {
+    "idle": {
+      "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/references/idle-v1.png",
+      "sha256": "5302414aece4b1765cf8f04ffb3d1c533588d49443c585b8befb7840ed848098",
+      "size": [
+        1341,
+        1173
+      ],
+      "mode": "RGBA",
+      "split": {
+        "x": 670,
+        "y": 586
+      },
+      "losslessReassemblyVerified": true,
+      "cells": [
+        {
+          "pose": 0,
+          "readOrder": "top-left",
+          "cutRect": {
+            "x": 0,
+            "y": 0,
+            "w": 670,
+            "h": 586
+          },
+          "file": "crops/idle-0.png",
+          "pngSha256": "71790c8f45b1fed7da358038d373329aba5a9d6ac86b50921800ea96cfaeaebb",
+          "rgbaSha256": "fc0843e3ce1a374d48bcba9b420643dd88e42fa467ada231b389bbdc5b6d6156"
+        },
+        {
+          "pose": 1,
+          "readOrder": "top-right",
+          "cutRect": {
+            "x": 670,
+            "y": 0,
+            "w": 671,
+            "h": 586
+          },
+          "file": "crops/idle-1.png",
+          "pngSha256": "5aa61f33ac44dc60de171ccc761f9b6d36b8abfaa597143fbf2f658b0c5e53f7",
+          "rgbaSha256": "e24d91cc178d2f2e54f3a032d9a819e65dabff8d5042599763b8ecfb7aaff2a4"
+        },
+        {
+          "pose": 2,
+          "readOrder": "bottom-left",
+          "cutRect": {
+            "x": 0,
+            "y": 586,
+            "w": 670,
+            "h": 587
+          },
+          "file": "crops/idle-2.png",
+          "pngSha256": "68777956577488bfa0019afdb1cca6e0655feebd7ef2afb2dfe9167143a72a34",
+          "rgbaSha256": "2273c8bd20363d9586762b3ef6ec21132920e2493207a41658b7f34e9c5f1874"
+        },
+        {
+          "pose": 3,
+          "readOrder": "bottom-right",
+          "cutRect": {
+            "x": 670,
+            "y": 586,
+            "w": 671,
+            "h": 587
+          },
+          "file": "crops/idle-3.png",
+          "pngSha256": "b49f492ec94830aeaf8f1a5cb338d065eff14abeeeec6d601ba6e41542572bb1",
+          "rgbaSha256": "26f03ab0d9f878e5169a6729480e87912de06c7bc254ea87174658b78e292271"
+        }
+      ]
+    },
+    "walk": {
+      "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/references/walk-v1.png",
+      "sha256": "4986d391510a02e08174ad6e32858c68d56e5851eba95d1b3ea77820c99b3d38",
+      "size": [
+        1341,
+        1173
+      ],
+      "mode": "RGBA",
+      "split": {
+        "x": 670,
+        "y": 586
+      },
+      "losslessReassemblyVerified": true,
+      "cells": [
+        {
+          "pose": 0,
+          "readOrder": "top-left",
+          "cutRect": {
+            "x": 0,
+            "y": 0,
+            "w": 670,
+            "h": 586
+          },
+          "file": "crops/walk-0.png",
+          "pngSha256": "81473f673d78536a41344815926db443f2de55a9d5dbc1f974997d5ccb405b20",
+          "rgbaSha256": "45231e7f023c2d201ca4644c190f105110d09b2bf5b38d7e68c2ba69e440c565"
+        },
+        {
+          "pose": 1,
+          "readOrder": "top-right",
+          "cutRect": {
+            "x": 670,
+            "y": 0,
+            "w": 671,
+            "h": 586
+          },
+          "file": "crops/walk-1.png",
+          "pngSha256": "73a515f2df753834d0d23f90252a110e5a328ffd9b2f345bf3bc4ae0e87a52ce",
+          "rgbaSha256": "f615b134db31f5d60a683967b211bca9e486a989e0b1edcb095e00e6fcbd8de1"
+        },
+        {
+          "pose": 2,
+          "readOrder": "bottom-left",
+          "cutRect": {
+            "x": 0,
+            "y": 586,
+            "w": 670,
+            "h": 587
+          },
+          "file": "crops/walk-2.png",
+          "pngSha256": "ddb98a0f0678da8f93ef72010c1185930333ba3811fbc682f7d156af396e5532",
+          "rgbaSha256": "495bfde253132da0bc7dedc0b37d13f33c184500f80746b729975b0adb5aa735"
+        },
+        {
+          "pose": 3,
+          "readOrder": "bottom-right",
+          "cutRect": {
+            "x": 670,
+            "y": 586,
+            "w": 671,
+            "h": 587
+          },
+          "file": "crops/walk-3.png",
+          "pngSha256": "1e2e2fbb9e828b13c7dbf90220b4096b6016eee68ccbd4429d4fa89d98dc81f1",
+          "rgbaSha256": "40680906e1226b2fcd66ccff76d9914397a0392aa31f173576832ea35a02bdaa"
+        }
+      ]
+    },
+    "attack": {
+      "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/references/attack-v1.png",
+      "sha256": "85c278d9e66db937c19a27d792109ccfb0ee5df4ea84464c7ff501ad2c992cb5",
+      "size": [
+        1341,
+        1173
+      ],
+      "mode": "RGBA",
+      "split": {
+        "x": 670,
+        "y": 586
+      },
+      "losslessReassemblyVerified": true,
+      "cells": [
+        {
+          "pose": 0,
+          "readOrder": "top-left",
+          "cutRect": {
+            "x": 0,
+            "y": 0,
+            "w": 670,
+            "h": 586
+          },
+          "file": "crops/attack-0.png",
+          "pngSha256": "cfbe7af72733adb09e59f2507af1e884998795e7425da7310132bc10216bf9b8",
+          "rgbaSha256": "8f34e79b186bbeae8807942697abd9ae0eed52a4d2ad61f549b1da885fe0b7e0"
+        },
+        {
+          "pose": 1,
+          "readOrder": "top-right",
+          "cutRect": {
+            "x": 670,
+            "y": 0,
+            "w": 671,
+            "h": 586
+          },
+          "file": "crops/attack-1.png",
+          "pngSha256": "d7db9506224114077e3d0ee6d422152f0630bb5a1a9c327f646c6439fa336e3f",
+          "rgbaSha256": "b55e44cbbe839ab7931531c410cce14a1bb067413a92885543e491c7ecf64440"
+        },
+        {
+          "pose": 2,
+          "readOrder": "bottom-left",
+          "cutRect": {
+            "x": 0,
+            "y": 586,
+            "w": 670,
+            "h": 587
+          },
+          "file": "crops/attack-2.png",
+          "pngSha256": "5fca893befd8a6ed017047c44d04c2ae114ba347f833bbb06aec220dee376054",
+          "rgbaSha256": "a058948a89c26fd3a6d2d2cc5c9937f8ac2b4f20733c1d68b1fd726b06cd50f6"
+        },
+        {
+          "pose": 3,
+          "readOrder": "bottom-right",
+          "cutRect": {
+            "x": 670,
+            "y": 586,
+            "w": 671,
+            "h": 587
+          },
+          "file": "crops/attack-3.png",
+          "pngSha256": "345e553d45c9215eef1090a3cb10798fdd410b37ffd46b04a6b1c87e7660f3ad",
+          "rgbaSha256": "b207c59dcc340cc067af1deba2fe9558af650c6146c951c04207bdc513f1272a"
+        }
+      ]
+    }
+  },
+  "canvas": {
+    "width": 96,
+    "height": 84,
+    "colourMode": "RGB",
+    "alpha": "binary (0 or 255)",
+    "choice": "96x84 kept for all three motions. One recovered source cluster = one logical pixel, so the body is 60-66 logical px tall (idle 65-66, walk 65-66, attack 60-62), inside the preferred ~64-72 px except the crouched attack poses that are shorter in the source itself. 128x112 was not needed: at 1 cluster = 1 pixel 127 of 134 small ivory source features (teeth, claws) map to exactly one exported pixel (the rest are elongated/wide source claws exported 2 px long/wide), the small-ivory cluster count equals the source in all 12 poses, the yellow eye is kept in all 12 poses, and a 128x112 canvas could only be reached by resampling clusters by a non-integer 1.33, which would break the cluster structure the task asks to recover."
+  },
+  "scale": {
+    "sourcePxPerLogicalPx": 7.45,
+    "common": true,
+    "evidence": {
+      "pitchScan": {
+        "version": 1,
+        "metric": "sum over 12 cells of per-line block SSE, regular lattice, best phase per cell (step 0.5)",
+        "results": {
+          "7.30": {
+            "rowsY": 927394362.8035716,
+            "colsX": 844394043.875
+          },
+          "7.40": {
+            "rowsY": 930226679.7857144,
+            "colsX": 831918344.4107143
+          },
+          "7.45": {
+            "rowsY": 902471098.5535715,
+            "colsX": 832686736.1428573
+          },
+          "7.50": {
+            "rowsY": 906188318.8035712,
+            "colsX": 853782126.9821428
+          },
+          "7.55": {
+            "rowsY": 936951984.5892857,
+            "colsX": 869645681.5000001
+          },
+          "7.60": {
+            "rowsY": 927311686.4107143,
+            "colsX": 862530553.9464285
+          },
+          "7.70": {
+            "rowsY": 944505557.8035713,
+            "colsX": 900124347.5357141
+          }
+        },
+        "bestPitch": {
+          "rowsY": "7.45",
+          "colsX": "7.40"
+        }
+      },
+      "note": "regular-lattice SSE over all 12 cells is lowest at 7.45 (rows) / 7.40-7.45 (cols); elastic-fit reconstruction error is flat for 7.40-7.50; 1341 px / 180 columns = 7.45; identical planted-foot claws are 15 and 30 px apart (2 and 4 pitches)"
+    },
+    "firstAttempt": "an adaptive per-cell partition (block widths free 5..10 px) was built first and rejected after the representative review: the same planted feet came out 29/31/31/30 blocks apart in the four idle cells (30/30/30/30 after correction) although the source geometry was identical. Its output is archived in representative/v1-adaptive-dp-lattice/",
+    "firstAttemptEvidence": {
+      "version": 1,
+      "cells": {
+        "idle-0": {
+          "clawRowSourceXRangePx": [
+            276,
+            503
+          ],
+          "sourceDistanceRearToFrontClawPx": 227,
+          "v1": {
+            "blocksBetweenRearAndFrontClaw": 29,
+            "logicalGrid": [
+              84,
+              74
+            ],
+            "meanPitchPx": 7.738
+          },
+          "v2": {
+            "blocksBetweenRearAndFrontClaw": 30,
+            "logicalGrid": [
+              89,
+              78
+            ],
+            "pitchPx": 7.45
+          }
+        },
+        "idle-1": {
+          "clawRowSourceXRangePx": [
+            248,
+            475
+          ],
+          "sourceDistanceRearToFrontClawPx": 227,
+          "v1": {
+            "blocksBetweenRearAndFrontClaw": 31,
+            "logicalGrid": [
+              88,
+              75
+            ],
+            "meanPitchPx": 7.398
+          },
+          "v2": {
+            "blocksBetweenRearAndFrontClaw": 30,
+            "logicalGrid": [
+              89,
+              78
+            ],
+            "pitchPx": 7.45
+          }
+        },
+        "idle-2": {
+          "clawRowSourceXRangePx": [
+            276,
+            503
+          ],
+          "sourceDistanceRearToFrontClawPx": 227,
+          "v1": {
+            "blocksBetweenRearAndFrontClaw": 31,
+            "logicalGrid": [
+              86,
+              76
+            ],
+            "meanPitchPx": 7.558
+          },
+          "v2": {
+            "blocksBetweenRearAndFrontClaw": 30,
+            "logicalGrid": [
+              89,
+              78
+            ],
+            "pitchPx": 7.45
+          }
+        },
+        "idle-3": {
+          "clawRowSourceXRangePx": [
+            249,
+            475
+          ],
+          "sourceDistanceRearToFrontClawPx": 226,
+          "v1": {
+            "blocksBetweenRearAndFrontClaw": 30,
+            "logicalGrid": [
+              85,
+              75
+            ],
+            "meanPitchPx": 7.659
+          },
+          "v2": {
+            "blocksBetweenRearAndFrontClaw": 30,
+            "logicalGrid": [
+              89,
+              78
+            ],
+            "pitchPx": 7.45
+          }
+        }
+      },
+      "reading": "identical planted feet (same source distance rear->front claw) came out as a different number of logical px in v1 depending on the cell; v2 gives the same count everywhere"
+    },
+    "perCellLatticePhaseSrcPx": {
+      "idle-0": {
+        "x": 0.25,
+        "y": 0.5
+      },
+      "idle-1": {
+        "x": 1.75,
+        "y": 1.0
+      },
+      "idle-2": {
+        "x": 0.5,
+        "y": 1.25
+      },
+      "idle-3": {
+        "x": 2.25,
+        "y": 0.5
+      },
+      "walk-0": {
+        "x": 3.75,
+        "y": 4.25
+      },
+      "walk-1": {
+        "x": 2.0,
+        "y": 2.5
+      },
+      "walk-2": {
+        "x": 5.25,
+        "y": 4.25
+      },
+      "walk-3": {
+        "x": 4.25,
+        "y": 3.5
+      },
+      "attack-0": {
+        "x": 0.75,
+        "y": 2.75
+      },
+      "attack-1": {
+        "x": 3.25,
+        "y": 5.75
+      },
+      "attack-2": {
+        "x": 4.25,
+        "y": 3.25
+      },
+      "attack-3": {
+        "x": 4.0,
+        "y": 6.0
+      }
+    },
+    "elasticShifts": {
+      "T": 4,
+      "lam_s": 2500.0,
+      "lam_w": 2000.0,
+      "iterations": 2
+    }
+  },
+  "translation": {
+    "rule": [
+      "vertical: lowest opaque logical row of every pose -> canvas row 77 (6 empty rows below)",
+      "horizontal idle/attack: planted-foot registration, the front-foot toe tip of pose k is moved onto pose 1's toe tip",
+      "horizontal walk: only the sheet-layout offset measured on idle (right column laid out 4 logical px left of the left column) is removed",
+      "one common integer x offset (-2) centres the union of all 12 placed boxes, identical for the three motions",
+      "translation only: no pose or part is scaled, stretched, mirrored, or re-posed"
+    ],
+    "perCell": {
+      "idle-0": {
+        "registrationShiftLogicalPx": 0,
+        "translationLogicalPx": [
+          -2,
+          7
+        ],
+        "placedBox": {
+          "x": [
+            12,
+            71
+          ],
+          "y": [
+            13,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 65,
+        "rearClawOnCanvas": 35
+      },
+      "idle-1": {
+        "registrationShiftLogicalPx": 4,
+        "translationLogicalPx": [
+          2,
+          7
+        ],
+        "placedBox": {
+          "x": [
+            13,
+            71
+          ],
+          "y": [
+            12,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 65,
+        "rearClawOnCanvas": 35
+      },
+      "idle-2": {
+        "registrationShiftLogicalPx": 0,
+        "translationLogicalPx": [
+          -2,
+          7
+        ],
+        "placedBox": {
+          "x": [
+            13,
+            71
+          ],
+          "y": [
+            12,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 65,
+        "rearClawOnCanvas": 35
+      },
+      "idle-3": {
+        "registrationShiftLogicalPx": 4,
+        "translationLogicalPx": [
+          2,
+          7
+        ],
+        "placedBox": {
+          "x": [
+            12,
+            71
+          ],
+          "y": [
+            13,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 65,
+        "rearClawOnCanvas": 35
+      },
+      "walk-0": {
+        "registrationShiftLogicalPx": 0,
+        "translationLogicalPx": [
+          -2,
+          10
+        ],
+        "placedBox": {
+          "x": [
+            14,
+            73
+          ],
+          "y": [
+            13,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 70,
+        "rearClawOnCanvas": 30
+      },
+      "walk-1": {
+        "registrationShiftLogicalPx": 4,
+        "translationLogicalPx": [
+          2,
+          10
+        ],
+        "placedBox": {
+          "x": [
+            10,
+            67
+          ],
+          "y": [
+            13,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 40,
+        "rearClawOnCanvas": 37
+      },
+      "walk-2": {
+        "registrationShiftLogicalPx": 0,
+        "translationLogicalPx": [
+          -2,
+          11
+        ],
+        "placedBox": {
+          "x": [
+            13,
+            75
+          ],
+          "y": [
+            12,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 73,
+        "rearClawOnCanvas": 26
+      },
+      "walk-3": {
+        "registrationShiftLogicalPx": 4,
+        "translationLogicalPx": [
+          2,
+          11
+        ],
+        "placedBox": {
+          "x": [
+            11,
+            68
+          ],
+          "y": [
+            12,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 41,
+        "rearClawOnCanvas": 37
+      },
+      "attack-0": {
+        "registrationShiftLogicalPx": 0,
+        "translationLogicalPx": [
+          -2,
+          10
+        ],
+        "placedBox": {
+          "x": [
+            12,
+            74
+          ],
+          "y": [
+            18,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 63,
+        "rearClawOnCanvas": 33
+      },
+      "attack-1": {
+        "registrationShiftLogicalPx": 9,
+        "translationLogicalPx": [
+          7,
+          10
+        ],
+        "placedBox": {
+          "x": [
+            12,
+            86
+          ],
+          "y": [
+            16,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 63,
+        "rearClawOnCanvas": 31
+      },
+      "attack-2": {
+        "registrationShiftLogicalPx": 0,
+        "translationLogicalPx": [
+          -2,
+          9
+        ],
+        "placedBox": {
+          "x": [
+            11,
+            79
+          ],
+          "y": [
+            17,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 63,
+        "rearClawOnCanvas": 29
+      },
+      "attack-3": {
+        "registrationShiftLogicalPx": 4,
+        "translationLogicalPx": [
+          2,
+          9
+        ],
+        "placedBox": {
+          "x": [
+            11,
+            73
+          ],
+          "y": [
+            16,
+            78
+          ]
+        },
+        "toeTipOnCanvas": 63,
+        "rearClawOnCanvas": 32
+      }
+    }
+  },
+  "palette": {
+    "size": 48,
+    "colours": [
+      "#181317",
+      "#21180a",
+      "#1f191e",
+      "#241d23",
+      "#2e1e02",
+      "#2d2328",
+      "#37292b",
+      "#402f2e",
+      "#423034",
+      "#463332",
+      "#48343f",
+      "#4e3937",
+      "#503a3f",
+      "#513a47",
+      "#563d48",
+      "#633b32",
+      "#58403c",
+      "#6c3c30",
+      "#604347",
+      "#604540",
+      "#634941",
+      "#6a4c44",
+      "#72544a",
+      "#825245",
+      "#7d5555",
+      "#7e545c",
+      "#7d5e52",
+      "#8a5a62",
+      "#866557",
+      "#8c625f",
+      "#906c5d",
+      "#9c6c72",
+      "#9b7b69",
+      "#a77881",
+      "#af8086",
+      "#ad8582",
+      "#a68a75",
+      "#cb8419",
+      "#b49080",
+      "#b2947b",
+      "#bca087",
+      "#d9b567",
+      "#e9cfc1",
+      "#eed474",
+      "#efdb8e",
+      "#ede1c1",
+      "#eee4a8",
+      "#f1e8cd"
+    ],
+    "usedByAnyFrame": 48,
+    "usageLogicalPixels": {
+      "#181317": 335,
+      "#21180a": 2,
+      "#1f191e": 3530,
+      "#241d23": 2199,
+      "#2e1e02": 2,
+      "#2d2328": 259,
+      "#37292b": 197,
+      "#402f2e": 1803,
+      "#423034": 127,
+      "#463332": 1210,
+      "#48343f": 141,
+      "#4e3937": 299,
+      "#503a3f": 106,
+      "#513a47": 589,
+      "#563d48": 211,
+      "#633b32": 38,
+      "#58403c": 241,
+      "#6c3c30": 56,
+      "#604347": 69,
+      "#604540": 889,
+      "#634941": 2130,
+      "#6a4c44": 1242,
+      "#72544a": 176,
+      "#825245": 1,
+      "#7d5555": 60,
+      "#7e545c": 260,
+      "#7d5e52": 338,
+      "#8a5a62": 130,
+      "#866557": 1217,
+      "#8c625f": 65,
+      "#906c5d": 634,
+      "#9c6c72": 69,
+      "#9b7b69": 47,
+      "#a77881": 170,
+      "#af8086": 121,
+      "#ad8582": 63,
+      "#a68a75": 177,
+      "#cb8419": 1,
+      "#b49080": 38,
+      "#b2947b": 309,
+      "#bca087": 70,
+      "#d9b567": 4,
+      "#e9cfc1": 2,
+      "#eed474": 2,
+      "#efdb8e": 2,
+      "#ede1c1": 207,
+      "#eee4a8": 4,
+      "#f1e8cd": 113
+    },
+    "derivation": {
+      "blockColour": "channel-wise median of central region (shrink 0.25 per side), opaque blocks of all 12 cells",
+      "clustering": "weighted k-means (k-means++ seeds, best of 8, chosen seed 6) in CIE Lab, weights = sqrt(count), k=42",
+      "snap": "every centre replaced by the nearest colour that actually occurs in the source blocks",
+      "rescue": "greedy farthest-first: up to 6 source colours that were more than 6.0 dE76 from the palette were added",
+      "mapping": "per logical pixel: vote of nearest palette colour over its central source pixels"
+    },
+    "rescuedFrom": [
+      "#2e1e02",
+      "#eed474",
+      "#e9cfc1",
+      "#efdb8e",
+      "#21180a",
+      "#825245"
+    ],
+    "quantisationDeltaE76": {
+      "mean": 1.416,
+      "p95": 3.02,
+      "max": 17.18,
+      "fractionOver6": 0.0056
+    },
+    "note": "NOT the registered 11-colour Base palette: that was an explicit experiment departure. Every entry is a colour that occurs in the source."
+  },
+  "method": {
+    "summary": "Conversion, not redraw. The grid of the AI-generated enlarged pixels was recovered, one colour per recovered cluster was sampled, colours were quantised to a source-derived palette, and the result was placed on a common canvas. No shape was drawn, smoothed, eroded or dilated; no pixel was hand-edited.",
+    "steps": [
+      {
+        "id": "crop",
+        "type": "lossless copy",
+        "script": "scripts/01_crop.py"
+      },
+      {
+        "id": "pitch",
+        "type": "analysis",
+        "script": "scripts/01b_pitch_scan.py"
+      },
+      {
+        "id": "grid",
+        "type": "conversion (grid recovery)",
+        "script": "scripts/02_grid.py + gridlib.py + elastic.py",
+        "detail": {
+          "lattice": "regular, pitch 7.45 source px per logical px for every cell, phase fitted per cell by summed per-line block SSE (step 0.25)",
+          "pitchEvidence": "run-length histogram peaks at 7 and 8 px; data-only SSE of lattices over all 12 cells is lowest at 7.45 for rows and 7.40 for columns (see analysis/pitch-scan.json); planted-foot claws are 15 and 30 px apart (2 and 4 pitches) in identical idle feet",
+          "maskAlphaThreshold": 128,
+          "maskWeight": 100.0,
+          "elastic": {
+            "T": 4,
+            "lam_s": 2500.0,
+            "lam_w": 2000.0,
+            "iterations": 2
+          },
+          "blockSampling": "central region, each block shrunk by 0.25 of its size per side"
+        }
+      },
+      {
+        "id": "sample+palette",
+        "type": "conversion (colour quantisation)",
+        "script": "scripts/03_palette.py",
+        "detail": {
+          "blockColour": "channel-wise median of central region (shrink 0.25 per side), opaque blocks of all 12 cells",
+          "clustering": "weighted k-means (k-means++ seeds, best of 8, chosen seed 6) in CIE Lab, weights = sqrt(count), k=42",
+          "snap": "every centre replaced by the nearest colour that actually occurs in the source blocks",
+          "rescue": "greedy farthest-first: up to 6 source colours that were more than 6.0 dE76 from the palette were added",
+          "mapping": "per logical pixel: vote of nearest palette colour over its central source pixels"
+        }
+      },
+      {
+        "id": "place",
+        "type": "translation only",
+        "script": "scripts/04_place.py"
+      },
+      {
+        "id": "aseprite",
+        "type": "real Aseprite batch (Lua)",
+        "script": "scripts/build_sprite.lua, scripts/asepipe.py",
+        "detail": "RGB sprite, one layer 'pixels', one full-canvas cel per frame, 200 ms, one tag; palette entries 1..48 = source-derived colours; saved as .aseprite and exported by the Aseprite CLI"
+      },
+      {
+        "id": "verify",
+        "type": "independent re-export",
+        "script": "scripts/asepipe.py verify + scripts/readback.lua"
+      }
+    ],
+    "alphaHaloHandling": "pixels with source alpha < 128 are background; the soft alpha ramp (1..250) and the faint halo (alpha 1..18) around the silhouette therefore never reach the sprite; every logical pixel is fully opaque or fully transparent",
+    "handDrawnEdits": {
+      "count": 0,
+      "patchesFile": "none (analysis/patches.json absent)",
+      "why": "no confirmed defect justified a hand edit; faithful grid/colour recovery was enough. The patch mechanism (scripts/apply_patches.lua: before/after verified inside Aseprite) exists and was self-tested on a temp copy only",
+      "selfTest": {
+        "appliedRc": 0,
+        "exportRc": 0,
+        "onlyTargetPixelChanged": true,
+        "wrongBeforeAbortsRc": 255,
+        "wrongBeforeNoOutput": true,
+        "ok": true
+      }
+    },
+    "knownResidualDifferences": [
+      "sub-cluster details narrower than ~5 px are not representable: the orange half of the source eye (an orange+yellow block in some idle and attack poses) becomes one gold pixel beside a dark pixel; part of the muzzle's notched tan edge is simplified",
+      "a claw that straddles two lattice cells is exported 2 px wide when it is ~1.3 px wide in the source (attack pose 4 near hand lower claw); elongated source claws (walk lifted foot) become 1x2 px",
+      "contour steps differ by up to one logical pixel where the source clusters are not on a perfectly regular lattice (about 1.1-2.6 % of the opaque source area after erosion, largest blob 90 source px = 1.6 logical px)"
+    ]
+  },
+  "representative": {
+    "frame": {
+      "motion": "attack",
+      "pose": 2,
+      "poseIndex0": 1,
+      "readOrder": "top-right"
+    },
+    "sourceCrop": "crops/attack-1.png",
+    "sourceCropSha256": "d7db9506224114077e3d0ee6d422152f0630bb5a1a9c327f646c6439fa336e3f",
+    "resultExport": "representative/export-00.png",
+    "resultExportSha256": "305ac0ff762f5c6758081e398827a438869348407a740c5aefe9543fc1a9a6d1",
+    "detailScale": {
+      "source": 4,
+      "result": 30,
+      "note": "1 logical px = 7.45 source px; 7.45*4 = 29.8, drawn as 30"
+    },
+    "detailBoxes": {
+      "muzzle / eye": {
+        "canvas": [
+          46,
+          14,
+          68,
+          30
+        ],
+        "sourceBox": [
+          294,
+          36,
+          457,
+          155
+        ]
+      },
+      "near hand / wrist (extended arm)": {
+        "canvas": [
+          66,
+          24,
+          88,
+          46
+        ],
+        "sourceBox": [
+          443,
+          110,
+          606,
+          274
+        ]
+      },
+      "rear thigh / calf (far leg)": {
+        "canvas": [
+          22,
+          52,
+          46,
+          78
+        ],
+        "sourceBox": [
+          115,
+          319,
+          294,
+          513
+        ]
+      }
+    },
+    "files": {
+      "representative-source.png": "d7db9506224114077e3d0ee6d422152f0630bb5a1a9c327f646c6439fa336e3f",
+      "representative-result.png": "305ac0ff762f5c6758081e398827a438869348407a740c5aefe9543fc1a9a6d1",
+      "representative-result-8x.png": "803a9b0a1fa302e31a2dc971d7f643597f1ff3f578b9775810151befe1e76017",
+      "representative-comparison.png": "ea2a1c3e9eb63c85e454375c747131ae2286a14fdb5168f448b64d7f47d3970d",
+      "representative-overlay.png": "5959b1614b2232735fb4acc73bc510bd01e77d6f2bebc46a3ffee13aa18764e3"
+    }
+  },
+  "asepriteExecutable": "/opt/homebrew/bin/aseprite",
+  "asepriteCommands": [
+    {
+      "note": "build representative frame (attack pose 2)",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "--script-param",
+        "in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/job-build.json",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/build_sprite.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b --script-param in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/job-build.json --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/build_sprite.lua",
+      "returncode": 0
+    },
+    {
+      "note": "export representative 1x",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/draft-representative.aseprite",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/export-{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/draft-representative.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/export-{frame00}.png",
+      "returncode": 0
+    },
+    {
+      "note": "export representative sheet+json",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/draft-representative.aseprite",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/export-sheet.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/export.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/draft-representative.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/export-sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/representative/export.json --format json-array --list-tags --list-layers",
+      "returncode": 0
+    },
+    {
+      "note": "attack: build 4-frame RGB sprite from planned logical pixels",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "--script-param",
+        "in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/job-build.json",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/build_sprite.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b --script-param in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/job-build.json --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/build_sprite.lua",
+      "returncode": 0
+    },
+    {
+      "note": "attack: export horizontal sheet + json",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/draft.aseprite",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/sheet.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/export.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/export.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0
+    },
+    {
+      "note": "attack: export frames 00..03",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/draft.aseprite",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/frames/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/attack/frames/{frame00}.png",
+      "returncode": 0
+    },
+    {
+      "note": "attack: independent re-export of a copy of the saved .aseprite (verification)",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-p1w8ril4/copy.aseprite",
+        "--sheet",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-p1w8ril4/sheet2.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-p1w8ril4/data2.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-p1w8ril4/copy.aseprite --sheet /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-p1w8ril4/sheet2.png --sheet-type horizontal --data /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-p1w8ril4/data2.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0
+    },
+    {
+      "note": "attack: Lua read-back of the saved .aseprite (verification)",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-p1w8ril4/copy.aseprite",
+        "--script-param",
+        "out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-p1w8ril4/rb",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/readback.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-p1w8ril4/copy.aseprite --script-param out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-p1w8ril4/rb --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/readback.lua",
+      "returncode": 0
+    },
+    {
+      "note": "idle: build 4-frame RGB sprite from planned logical pixels",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "--script-param",
+        "in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/job-build.json",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/build_sprite.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b --script-param in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/job-build.json --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/build_sprite.lua",
+      "returncode": 0
+    },
+    {
+      "note": "idle: export horizontal sheet + json",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/draft.aseprite",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/sheet.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/export.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/export.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0
+    },
+    {
+      "note": "idle: export frames 00..03",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/draft.aseprite",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/frames/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/idle/frames/{frame00}.png",
+      "returncode": 0
+    },
+    {
+      "note": "idle: independent re-export of a copy of the saved .aseprite (verification)",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-r6t49qnc/copy.aseprite",
+        "--sheet",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-r6t49qnc/sheet2.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-r6t49qnc/data2.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-r6t49qnc/copy.aseprite --sheet /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-r6t49qnc/sheet2.png --sheet-type horizontal --data /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-r6t49qnc/data2.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0
+    },
+    {
+      "note": "idle: Lua read-back of the saved .aseprite (verification)",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-r6t49qnc/copy.aseprite",
+        "--script-param",
+        "out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-r6t49qnc/rb",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/readback.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-r6t49qnc/copy.aseprite --script-param out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-r6t49qnc/rb --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/readback.lua",
+      "returncode": 0
+    },
+    {
+      "note": "walk: build 4-frame RGB sprite from planned logical pixels",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "--script-param",
+        "in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/job-build.json",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/build_sprite.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b --script-param in=/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/job-build.json --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/build_sprite.lua",
+      "returncode": 0
+    },
+    {
+      "note": "walk: export horizontal sheet + json",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/draft.aseprite",
+        "--sheet",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/sheet.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/export.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/draft.aseprite --sheet /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/sheet.png --sheet-type horizontal --data /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/export.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0
+    },
+    {
+      "note": "walk: export frames 00..03",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/draft.aseprite",
+        "--save-as",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/frames/{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/draft.aseprite --save-as /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/walk/frames/{frame00}.png",
+      "returncode": 0
+    },
+    {
+      "note": "walk: independent re-export of a copy of the saved .aseprite (verification)",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-mqrs_ylu/copy.aseprite",
+        "--sheet",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-mqrs_ylu/sheet2.png",
+        "--sheet-type",
+        "horizontal",
+        "--data",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-mqrs_ylu/data2.json",
+        "--format",
+        "json-array",
+        "--list-tags",
+        "--list-layers",
+        "--list-slices"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-mqrs_ylu/copy.aseprite --sheet /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-mqrs_ylu/sheet2.png --sheet-type horizontal --data /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-mqrs_ylu/data2.json --format json-array --list-tags --list-layers --list-slices",
+      "returncode": 0
+    },
+    {
+      "note": "walk: Lua read-back of the saved .aseprite (verification)",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-mqrs_ylu/copy.aseprite",
+        "--script-param",
+        "out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-mqrs_ylu/rb",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/readback.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-mqrs_ylu/copy.aseprite --script-param out=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-verify-mqrs_ylu/rb --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/readback.lua",
+      "returncode": 0
+    },
+    {
+      "note": "patch self-test (temp copy)",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/copy.aseprite",
+        "--script-param",
+        "in=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/job.json",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/apply_patches.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/copy.aseprite --script-param in=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/job.json --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/apply_patches.lua",
+      "returncode": 0
+    },
+    {
+      "note": "patch self-test export (temp copy)",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/patched.aseprite",
+        "--save-as",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/p-{frame00}.png"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/patched.aseprite --save-as /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/p-{frame00}.png",
+      "returncode": 0
+    },
+    {
+      "note": "patch self-test with wrong before (must fail)",
+      "argv": [
+        "/opt/homebrew/bin/aseprite",
+        "-b",
+        "/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/copy.aseprite",
+        "--script-param",
+        "in=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/bad.json",
+        "--script",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/apply_patches.lua"
+      ],
+      "command": "/opt/homebrew/bin/aseprite -b /var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/copy.aseprite --script-param in=/var/folders/bq/5xsrl9995_9cfyn2gg8nwgzc0000gn/T/sonnet-patchtest-q5i24gc3/bad.json --script /Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/sonnet/scripts/apply_patches.lua",
+      "returncode": 255
+    }
+  ],
+  "motions": {
+    "idle": {
+      "draft": "idle/draft.aseprite",
+      "sheet": "idle/sheet.png",
+      "exportJson": "idle/export.json",
+      "frames": [
+        "idle/frames/00.png",
+        "idle/frames/01.png",
+        "idle/frames/02.png",
+        "idle/frames/03.png"
+      ],
+      "frameCount": 4,
+      "frameSize": [
+        96,
+        84
+      ],
+      "durationsMs": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "tag": [
+        {
+          "name": "idle",
+          "from": 0,
+          "to": 3,
+          "direction": "forward",
+          "color": "#000000ff"
+        }
+      ],
+      "layers": [
+        {
+          "name": "pixels",
+          "opacity": 255,
+          "blendMode": "normal"
+        }
+      ],
+      "label": "idle: four source poses of the generated 'breath' sheet, 200 ms each (reference comparison, not a tuned loop)",
+      "opaqueColoursUsed": 45,
+      "opaqueColours": [
+        "#181317",
+        "#1f191e",
+        "#21180a",
+        "#241d23",
+        "#2d2328",
+        "#2e1e02",
+        "#37292b",
+        "#402f2e",
+        "#423034",
+        "#463332",
+        "#48343f",
+        "#4e3937",
+        "#503a3f",
+        "#513a47",
+        "#563d48",
+        "#58403c",
+        "#604347",
+        "#604540",
+        "#633b32",
+        "#634941",
+        "#6a4c44",
+        "#6c3c30",
+        "#72544a",
+        "#7d5555",
+        "#7d5e52",
+        "#7e545c",
+        "#825245",
+        "#866557",
+        "#8a5a62",
+        "#8c625f",
+        "#906c5d",
+        "#9b7b69",
+        "#9c6c72",
+        "#a68a75",
+        "#a77881",
+        "#ad8582",
+        "#af8086",
+        "#b2947b",
+        "#b49080",
+        "#bca087",
+        "#cb8419",
+        "#e9cfc1",
+        "#ede1c1",
+        "#eee4a8",
+        "#f1e8cd"
+      ],
+      "bodySizeLogicalPx": {
+        "pose1": [
+          59,
+          65
+        ],
+        "pose2": [
+          58,
+          66
+        ],
+        "pose3": [
+          58,
+          66
+        ],
+        "pose4": [
+          59,
+          65
+        ]
+      },
+      "sha256": {
+        "draft.aseprite": "01c300f6cb4cdf88835f490ed0640fc3bc05ff2ad757af30691e6db8c6efc8fa",
+        "sheet.png": "4755c8dc19d871b0ee125de46df878d020afbcf777da0bc38e593b17f8b50517",
+        "export.json": "7a42bfc04de53e409c1613528db01af3ae63bd4f2320537574a7ff99d50cfa08",
+        "frames/00.png": "14f599fad765bc13fa86ec5780eaa052aef48be29879f3f0a2ed07bb2b44a94d",
+        "frames/01.png": "2c9ca3638a2ec3c873c9133f15a825b36cabbcf2f9caa0f58d7bce04fc2fd7e4",
+        "frames/02.png": "965e68dd41e4d8168a775fb46f299c3d978a3869fb00b1e4b70e880a99b804c6",
+        "frames/03.png": "e9a3d47e23bf7fb88c2b53ae31b22a9d13a698f29b0e800e8958d21e9fd5b694"
+      },
+      "independentExportChecks": {
+        "sheetSize": true,
+        "framesEqualSheetCrops": true,
+        "frameRectsAndDurations": true,
+        "tag": true,
+        "binaryAlpha": true,
+        "opaqueColoursInPalette": true,
+        "opaqueColourCount": 45,
+        "reexportRc": 0,
+        "reexportSheetIdentical": true,
+        "reexportJsonIdentical": true,
+        "readbackRc": 0,
+        "readbackFramesIdentical": true,
+        "readbackMeta": true,
+        "exportEqualsPlanPlusPatches": true,
+        "patchedPixelsDiffering": 0,
+        "patchCount": 0,
+        "allOk": true
+      }
+    },
+    "walk": {
+      "draft": "walk/draft.aseprite",
+      "sheet": "walk/sheet.png",
+      "exportJson": "walk/export.json",
+      "frames": [
+        "walk/frames/00.png",
+        "walk/frames/01.png",
+        "walk/frames/02.png",
+        "walk/frames/03.png"
+      ],
+      "frameCount": 4,
+      "frameSize": [
+        96,
+        84
+      ],
+      "durationsMs": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "tag": [
+        {
+          "name": "walk-reference",
+          "from": 0,
+          "to": 3,
+          "direction": "forward",
+          "color": "#000000ff"
+        }
+      ],
+      "layers": [
+        {
+          "name": "pixels",
+          "opacity": 255,
+          "blendMode": "normal"
+        }
+      ],
+      "label": "walk-reference: the four generated key poses in source order, 200 ms each. NOT a validated walk cycle: pose 3 repeats pose 1's leading-leg shape and pose 4 repeats pose 2's raised-leg shape (silhouette IoU 1v3 0.76, 2v4 0.82; lower body 0.74 / 0.78) instead of swapping legs, and this was not fixed",
+      "opaqueColoursUsed": 41,
+      "opaqueColours": [
+        "#181317",
+        "#1f191e",
+        "#241d23",
+        "#2d2328",
+        "#37292b",
+        "#402f2e",
+        "#423034",
+        "#463332",
+        "#48343f",
+        "#4e3937",
+        "#503a3f",
+        "#513a47",
+        "#563d48",
+        "#58403c",
+        "#604347",
+        "#604540",
+        "#633b32",
+        "#634941",
+        "#6a4c44",
+        "#6c3c30",
+        "#72544a",
+        "#7d5555",
+        "#7d5e52",
+        "#7e545c",
+        "#866557",
+        "#8a5a62",
+        "#8c625f",
+        "#906c5d",
+        "#9b7b69",
+        "#9c6c72",
+        "#a68a75",
+        "#a77881",
+        "#ad8582",
+        "#af8086",
+        "#b2947b",
+        "#b49080",
+        "#bca087",
+        "#d9b567",
+        "#e9cfc1",
+        "#ede1c1",
+        "#f1e8cd"
+      ],
+      "bodySizeLogicalPx": {
+        "pose1": [
+          59,
+          65
+        ],
+        "pose2": [
+          57,
+          65
+        ],
+        "pose3": [
+          62,
+          66
+        ],
+        "pose4": [
+          57,
+          66
+        ]
+      },
+      "sha256": {
+        "draft.aseprite": "d2c188529b10d4d20f1f4ca61725fd5696ffec1b3def3c4274d8728e6b96b3dc",
+        "sheet.png": "5f040c9527503cb2a184e185b61fd742b19a36e0c57cdb732877f177864f1055",
+        "export.json": "a35d9d87b041d33705279b6e2188f90a941a94937cb46a206f3f8ce9e09898a0",
+        "frames/00.png": "3187801aca4e5a81f73a0df9ba0f3fd4328461dc750c6ecb0a0e2e675f193b2a",
+        "frames/01.png": "0cec4ecdd7dc2ca331badf3c0072a98183265eaccba5d9abee0d313c5ad097e8",
+        "frames/02.png": "e7fa093fae68f83ed811154974c9a057a77501b172aefca14d6f80501fb8dd91",
+        "frames/03.png": "99f86ec8b300e9a85c75abd662c1b13ebcb35f8aa2e5bcf94901850ebf7246bb"
+      },
+      "independentExportChecks": {
+        "sheetSize": true,
+        "framesEqualSheetCrops": true,
+        "frameRectsAndDurations": true,
+        "tag": true,
+        "binaryAlpha": true,
+        "opaqueColoursInPalette": true,
+        "opaqueColourCount": 41,
+        "reexportRc": 0,
+        "reexportSheetIdentical": true,
+        "reexportJsonIdentical": true,
+        "readbackRc": 0,
+        "readbackFramesIdentical": true,
+        "readbackMeta": true,
+        "exportEqualsPlanPlusPatches": true,
+        "patchedPixelsDiffering": 0,
+        "patchCount": 0,
+        "allOk": true
+      }
+    },
+    "attack": {
+      "draft": "attack/draft.aseprite",
+      "sheet": "attack/sheet.png",
+      "exportJson": "attack/export.json",
+      "frames": [
+        "attack/frames/00.png",
+        "attack/frames/01.png",
+        "attack/frames/02.png",
+        "attack/frames/03.png"
+      ],
+      "frameCount": 4,
+      "frameSize": [
+        96,
+        84
+      ],
+      "durationsMs": [
+        200,
+        200,
+        200,
+        200
+      ],
+      "tag": [
+        {
+          "name": "attack-reference",
+          "from": 0,
+          "to": 3,
+          "direction": "forward",
+          "color": "#000000ff"
+        }
+      ],
+      "layers": [
+        {
+          "name": "pixels",
+          "opacity": 255,
+          "blendMode": "normal"
+        }
+      ],
+      "label": "attack-reference: the four generated key poses (anticipation, impact, follow-through, recovery), 200 ms each. Reference sequence, not a finished game animation",
+      "opaqueColoursUsed": 41,
+      "opaqueColours": [
+        "#181317",
+        "#1f191e",
+        "#241d23",
+        "#2d2328",
+        "#37292b",
+        "#402f2e",
+        "#423034",
+        "#463332",
+        "#48343f",
+        "#4e3937",
+        "#503a3f",
+        "#513a47",
+        "#563d48",
+        "#58403c",
+        "#604347",
+        "#604540",
+        "#633b32",
+        "#634941",
+        "#6a4c44",
+        "#6c3c30",
+        "#72544a",
+        "#7d5555",
+        "#7d5e52",
+        "#7e545c",
+        "#866557",
+        "#8a5a62",
+        "#8c625f",
+        "#906c5d",
+        "#9b7b69",
+        "#9c6c72",
+        "#a68a75",
+        "#a77881",
+        "#ad8582",
+        "#af8086",
+        "#b2947b",
+        "#b49080",
+        "#bca087",
+        "#ede1c1",
+        "#eed474",
+        "#efdb8e",
+        "#f1e8cd"
+      ],
+      "bodySizeLogicalPx": {
+        "pose1": [
+          62,
+          60
+        ],
+        "pose2": [
+          74,
+          62
+        ],
+        "pose3": [
+          68,
+          61
+        ],
+        "pose4": [
+          62,
+          62
+        ]
+      },
+      "sha256": {
+        "draft.aseprite": "43559fd4f048721767da5969a1d7326661d1b74c4161eb7550c4dd6e77bce87d",
+        "sheet.png": "1ebc8461f5107602379a91c9814be40ef83a6804e5bd55194f4a76d16d4ff8f4",
+        "export.json": "d948ace4c268b31cffd028fd084d1aa4a6918aff95ba2b35fd276e12476bb9f7",
+        "frames/00.png": "6caf8503dcbdc801c5841e7884585ddfa4f709fee7e8114cd52f8d0659b404b7",
+        "frames/01.png": "305ac0ff762f5c6758081e398827a438869348407a740c5aefe9543fc1a9a6d1",
+        "frames/02.png": "784ab42d3a9dcb4d3df7cf427c14222550a3b593f60c5c38739d5a56ab767613",
+        "frames/03.png": "aaa0e4319f2ac20a96b0757416668f2088bd884ec7d9e54a5176f33951f3449c"
+      },
+      "independentExportChecks": {
+        "sheetSize": true,
+        "framesEqualSheetCrops": true,
+        "frameRectsAndDurations": true,
+        "tag": true,
+        "binaryAlpha": true,
+        "opaqueColoursInPalette": true,
+        "opaqueColourCount": 41,
+        "reexportRc": 0,
+        "reexportSheetIdentical": true,
+        "reexportJsonIdentical": true,
+        "readbackRc": 0,
+        "readbackFramesIdentical": true,
+        "readbackMeta": true,
+        "exportEqualsPlanPlusPatches": true,
+        "patchedPixelsDiffering": 0,
+        "patchCount": 0,
+        "allOk": true
+      }
+    }
+  },
+  "fidelityMeasures": {
+    "eyeAudit": {
+      "idle-0": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 43,
+        "exportEyePixels": 1
+      },
+      "idle-1": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 46,
+        "exportEyePixels": 1
+      },
+      "idle-2": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 58,
+        "exportEyePixels": 1
+      },
+      "idle-3": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 44,
+        "exportEyePixels": 1
+      },
+      "walk-0": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 61,
+        "exportEyePixels": 1
+      },
+      "walk-1": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 64,
+        "exportEyePixels": 1
+      },
+      "walk-2": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 51,
+        "exportEyePixels": 1
+      },
+      "walk-3": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 49,
+        "exportEyePixels": 1
+      },
+      "attack-0": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 43,
+        "exportEyePixels": 1
+      },
+      "attack-1": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 47,
+        "exportEyePixels": 1
+      },
+      "attack-2": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 68,
+        "exportEyePixels": 1
+      },
+      "attack-3": {
+        "sourceEyeClusters": 1,
+        "sourceEyeAreaPx2": 55,
+        "exportEyePixels": 1
+      }
+    },
+    "sequenceStats": {
+      "idle": {
+        "silhouetteIoU": [
+          [
+            1.0,
+            0.882,
+            0.861,
+            0.961
+          ],
+          [
+            0.882,
+            1.0,
+            0.935,
+            0.892
+          ],
+          [
+            0.861,
+            0.935,
+            1.0,
+            0.868
+          ],
+          [
+            0.961,
+            0.892,
+            0.868,
+            1.0
+          ]
+        ],
+        "lowerBodyIoU_rows50plus": [
+          [
+            1.0,
+            0.907,
+            0.88,
+            0.969
+          ],
+          [
+            0.907,
+            1.0,
+            0.929,
+            0.915
+          ],
+          [
+            0.88,
+            0.929,
+            1.0,
+            0.884
+          ],
+          [
+            0.969,
+            0.915,
+            0.884,
+            1.0
+          ]
+        ],
+        "lowestOpaqueRow": [
+          77,
+          77,
+          77,
+          77
+        ],
+        "frontToeTipOnCanvas": [
+          65,
+          65,
+          65,
+          65
+        ],
+        "rearClawOnCanvas": [
+          35,
+          35,
+          35,
+          35
+        ]
+      },
+      "walk": {
+        "silhouetteIoU": [
+          [
+            1.0,
+            0.584,
+            0.761,
+            0.587
+          ],
+          [
+            0.584,
+            1.0,
+            0.559,
+            0.817
+          ],
+          [
+            0.761,
+            0.559,
+            1.0,
+            0.59
+          ],
+          [
+            0.587,
+            0.817,
+            0.59,
+            1.0
+          ]
+        ],
+        "lowerBodyIoU_rows50plus": [
+          [
+            1.0,
+            0.465,
+            0.736,
+            0.512
+          ],
+          [
+            0.465,
+            1.0,
+            0.438,
+            0.782
+          ],
+          [
+            0.736,
+            0.438,
+            1.0,
+            0.48
+          ],
+          [
+            0.512,
+            0.782,
+            0.48,
+            1.0
+          ]
+        ],
+        "lowestOpaqueRow": [
+          77,
+          77,
+          77,
+          77
+        ],
+        "frontToeTipOnCanvas": [
+          70,
+          40,
+          73,
+          41
+        ],
+        "rearClawOnCanvas": [
+          30,
+          37,
+          26,
+          37
+        ]
+      },
+      "attack": {
+        "silhouetteIoU": [
+          [
+            1.0,
+            0.645,
+            0.694,
+            0.762
+          ],
+          [
+            0.645,
+            1.0,
+            0.696,
+            0.701
+          ],
+          [
+            0.694,
+            0.696,
+            1.0,
+            0.724
+          ],
+          [
+            0.762,
+            0.701,
+            0.724,
+            1.0
+          ]
+        ],
+        "lowerBodyIoU_rows50plus": [
+          [
+            1.0,
+            0.754,
+            0.705,
+            0.772
+          ],
+          [
+            0.754,
+            1.0,
+            0.806,
+            0.861
+          ],
+          [
+            0.705,
+            0.806,
+            1.0,
+            0.777
+          ],
+          [
+            0.772,
+            0.861,
+            0.777,
+            1.0
+          ]
+        ],
+        "lowestOpaqueRow": [
+          77,
+          77,
+          77,
+          77
+        ],
+        "frontToeTipOnCanvas": [
+          63,
+          63,
+          63,
+          63
+        ],
+        "rearClawOnCanvas": [
+          33,
+          31,
+          29,
+          32
+        ]
+      }
+    },
+    "featureInventory": {
+      "idle-0": {
+        "eyeSourceColourPx": 43,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 780,
+        "chestTuftExportLogicalPx": 14,
+        "chestTuftAreaRatioExportOverSource": 1.0,
+        "smallIvorySourceClusters": 11,
+        "smallIvoryExportClusters": 11,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 6,
+        "opaqueLogicalPx": 1716,
+        "bodyHeightLogicalPx": 65
+      },
+      "idle-1": {
+        "eyeSourceColourPx": 46,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 861,
+        "chestTuftExportLogicalPx": 15,
+        "chestTuftAreaRatioExportOverSource": 0.97,
+        "smallIvorySourceClusters": 11,
+        "smallIvoryExportClusters": 11,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 6,
+        "opaqueLogicalPx": 1719,
+        "bodyHeightLogicalPx": 66
+      },
+      "idle-2": {
+        "eyeSourceColourPx": 58,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 851,
+        "chestTuftExportLogicalPx": 13,
+        "chestTuftAreaRatioExportOverSource": 0.85,
+        "smallIvorySourceClusters": 11,
+        "smallIvoryExportClusters": 11,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 6,
+        "opaqueLogicalPx": 1685,
+        "bodyHeightLogicalPx": 66
+      },
+      "idle-3": {
+        "eyeSourceColourPx": 44,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 811,
+        "chestTuftExportLogicalPx": 14,
+        "chestTuftAreaRatioExportOverSource": 0.96,
+        "smallIvorySourceClusters": 11,
+        "smallIvoryExportClusters": 11,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 6,
+        "opaqueLogicalPx": 1712,
+        "bodyHeightLogicalPx": 65
+      },
+      "walk-0": {
+        "eyeSourceColourPx": 61,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 902,
+        "chestTuftExportLogicalPx": 18,
+        "chestTuftAreaRatioExportOverSource": 1.11,
+        "smallIvorySourceClusters": 10,
+        "smallIvoryExportClusters": 10,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 5,
+        "opaqueLogicalPx": 1637,
+        "bodyHeightLogicalPx": 65
+      },
+      "walk-1": {
+        "eyeSourceColourPx": 64,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 817,
+        "chestTuftExportLogicalPx": 14,
+        "chestTuftAreaRatioExportOverSource": 0.95,
+        "smallIvorySourceClusters": 9,
+        "smallIvoryExportClusters": 9,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 2,
+        "opaqueLogicalPx": 1508,
+        "bodyHeightLogicalPx": 65
+      },
+      "walk-2": {
+        "eyeSourceColourPx": 51,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 838,
+        "chestTuftExportLogicalPx": 14,
+        "chestTuftAreaRatioExportOverSource": 0.93,
+        "smallIvorySourceClusters": 10,
+        "smallIvoryExportClusters": 10,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 5,
+        "opaqueLogicalPx": 1646,
+        "bodyHeightLogicalPx": 66
+      },
+      "walk-3": {
+        "eyeSourceColourPx": 49,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 897,
+        "chestTuftExportLogicalPx": 15,
+        "chestTuftAreaRatioExportOverSource": 0.93,
+        "smallIvorySourceClusters": 10,
+        "smallIvoryExportClusters": 10,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 3,
+        "opaqueLogicalPx": 1541,
+        "bodyHeightLogicalPx": 66
+      },
+      "attack-0": {
+        "eyeSourceColourPx": 43,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 800,
+        "chestTuftExportLogicalPx": 16,
+        "chestTuftAreaRatioExportOverSource": 1.11,
+        "smallIvorySourceClusters": 12,
+        "smallIvoryExportClusters": 12,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 6,
+        "opaqueLogicalPx": 1706,
+        "bodyHeightLogicalPx": 60
+      },
+      "attack-1": {
+        "eyeSourceColourPx": 47,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 911,
+        "chestTuftExportLogicalPx": 17,
+        "chestTuftAreaRatioExportOverSource": 1.04,
+        "smallIvorySourceClusters": 13,
+        "smallIvoryExportClusters": 13,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 6,
+        "opaqueLogicalPx": 1679,
+        "bodyHeightLogicalPx": 62
+      },
+      "attack-2": {
+        "eyeSourceColourPx": 68,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 686,
+        "chestTuftExportLogicalPx": 15,
+        "chestTuftAreaRatioExportOverSource": 1.21,
+        "smallIvorySourceClusters": 14,
+        "smallIvoryExportClusters": 14,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 6,
+        "opaqueLogicalPx": 1746,
+        "bodyHeightLogicalPx": 61
+      },
+      "attack-3": {
+        "eyeSourceColourPx": 55,
+        "eyeExportLogicalPx": 1,
+        "chestTuftAreaSrcPx2": 852,
+        "chestTuftExportLogicalPx": 16,
+        "chestTuftAreaRatioExportOverSource": 1.04,
+        "smallIvorySourceClusters": 12,
+        "smallIvoryExportClusters": 12,
+        "teethExportClusters": 2,
+        "footClawExportClusters": 6,
+        "opaqueLogicalPx": 1660,
+        "bodyHeightLogicalPx": 62
+      }
+    },
+    "clawAudit": {
+      "sourceSmallIvoryClusters": 134,
+      "withExactlyOneExportPixel": 127
+    },
+    "clawAuditFlagged": [
+      {
+        "cell": "walk-0",
+        "centreCanvas": [
+          70.7,
+          75.9
+        ],
+        "sourceSizeLogical": [
+          0.94,
+          1.34
+        ],
+        "sourceAreaPx2": 64,
+        "exportIvoryPx": 2
+      },
+      {
+        "cell": "walk-0",
+        "centreCanvas": [
+          68.5,
+          76.0
+        ],
+        "sourceSizeLogical": [
+          1.07,
+          1.34
+        ],
+        "sourceAreaPx2": 80,
+        "exportIvoryPx": 2
+      },
+      {
+        "cell": "walk-1",
+        "centreCanvas": [
+          52.5,
+          69.0
+        ],
+        "sourceSizeLogical": [
+          1.07,
+          1.74
+        ],
+        "sourceAreaPx2": 97,
+        "exportIvoryPx": 2
+      },
+      {
+        "cell": "walk-1",
+        "centreCanvas": [
+          40.3,
+          76.3
+        ],
+        "sourceSizeLogical": [
+          1.21,
+          1.34
+        ],
+        "sourceAreaPx2": 81,
+        "exportIvoryPx": 2
+      },
+      {
+        "cell": "walk-3",
+        "centreCanvas": [
+          56.9,
+          66.6
+        ],
+        "sourceSizeLogical": [
+          1.07,
+          1.48
+        ],
+        "sourceAreaPx2": 77,
+        "exportIvoryPx": 2
+      },
+      {
+        "cell": "walk-3",
+        "centreCanvas": [
+          54.5,
+          67.2
+        ],
+        "sourceSizeLogical": [
+          1.07,
+          2.28
+        ],
+        "sourceAreaPx2": 136,
+        "exportIvoryPx": 2
+      },
+      {
+        "cell": "attack-3",
+        "centreCanvas": [
+          69.1,
+          50.5
+        ],
+        "sourceSizeLogical": [
+          1.34,
+          1.07
+        ],
+        "sourceAreaPx2": 73,
+        "exportIvoryPx": 2
+      }
+    ],
+    "colourCompareMeanOverFrames": {
+      "source": {
+        "meanL": 27.888,
+        "meanChroma": 11.007,
+        "meanA": 8.414,
+        "meanB": 4.288,
+        "outline (L<19)": 0.322,
+        "dark fur (19-38)": 0.468,
+        "mid fur (38-55)": 0.15,
+        "light fur / muzzle tan (55-80)": 0.045,
+        "cream / ivory (>=80)": 0.016
+      },
+      "export": {
+        "meanL": 27.81,
+        "meanChroma": 10.958,
+        "meanA": 8.455,
+        "meanB": 4.332,
+        "outline (L<19)": 0.327,
+        "dark fur (19-38)": 0.459,
+        "mid fur (38-55)": 0.15,
+        "light fur / muzzle tan (55-80)": 0.048,
+        "cream / ivory (>=80)": 0.017
+      }
+    },
+    "colourCompareDeltaPerFrame": {
+      "idle-0": {
+        "dL": -0.24,
+        "dChroma": 0.4
+      },
+      "idle-1": {
+        "dL": -0.05,
+        "dChroma": 0.36
+      },
+      "idle-2": {
+        "dL": 0.09,
+        "dChroma": 0.5
+      },
+      "idle-3": {
+        "dL": -0.19,
+        "dChroma": 0.41
+      },
+      "walk-0": {
+        "dL": 0.09,
+        "dChroma": -0.12
+      },
+      "walk-1": {
+        "dL": -0.38,
+        "dChroma": -0.33
+      },
+      "walk-2": {
+        "dL": -0.17,
+        "dChroma": -0.14
+      },
+      "walk-3": {
+        "dL": -0.54,
+        "dChroma": -0.29
+      },
+      "attack-0": {
+        "dL": 0.07,
+        "dChroma": -0.33
+      },
+      "attack-1": {
+        "dL": -0.21,
+        "dChroma": -0.47
+      },
+      "attack-2": {
+        "dL": 0.24,
+        "dChroma": -0.31
+      },
+      "attack-3": {
+        "dL": 0.35,
+        "dChroma": -0.28
+      }
+    },
+    "holesAndComponents": {
+      "idle-0": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 37,
+            "y": 38,
+            "px": 15
+          }
+        ]
+      },
+      "idle-1": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 36,
+            "y": 36,
+            "px": 24
+          }
+        ]
+      },
+      "idle-2": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 35,
+            "y": 36,
+            "px": 33
+          }
+        ]
+      },
+      "idle-3": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 36,
+            "y": 38,
+            "px": 20
+          }
+        ]
+      },
+      "walk-0": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 37,
+            "y": 37,
+            "px": 24
+          }
+        ]
+      },
+      "walk-1": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 36,
+            "y": 36,
+            "px": 18
+          },
+          {
+            "x": 45,
+            "y": 56,
+            "px": 3
+          }
+        ]
+      },
+      "walk-2": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 40,
+            "y": 38,
+            "px": 8
+          }
+        ]
+      },
+      "walk-3": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 55,
+            "y": 28,
+            "px": 1
+          },
+          {
+            "x": 34,
+            "y": 35,
+            "px": 21
+          }
+        ]
+      },
+      "attack-0": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 36,
+            "y": 37,
+            "px": 31
+          },
+          {
+            "x": 34,
+            "y": 56,
+            "px": 10
+          }
+        ]
+      },
+      "attack-1": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 33,
+            "y": 56,
+            "px": 8
+          }
+        ]
+      },
+      "attack-2": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": []
+      },
+      "attack-3": {
+        "components4": 1,
+        "components8": 1,
+        "alphaValues": [
+          0,
+          255
+        ],
+        "enclosedTransparentRegions": [
+          {
+            "x": 36,
+            "y": 39,
+            "px": 14
+          },
+          {
+            "x": 31,
+            "y": 56,
+            "px": 15
+          }
+        ]
+      }
+    },
+    "discrepancyBlobs": {
+      "idle-0": {
+        "blobCount": 7,
+        "badFractionOfOpaque": 0.0181,
+        "largestAreaSrcPx": 47
+      },
+      "idle-1": {
+        "blobCount": 14,
+        "badFractionOfOpaque": 0.0217,
+        "largestAreaSrcPx": 89
+      },
+      "idle-2": {
+        "blobCount": 9,
+        "badFractionOfOpaque": 0.0154,
+        "largestAreaSrcPx": 71
+      },
+      "idle-3": {
+        "blobCount": 5,
+        "badFractionOfOpaque": 0.0114,
+        "largestAreaSrcPx": 36
+      },
+      "walk-0": {
+        "blobCount": 14,
+        "badFractionOfOpaque": 0.0214,
+        "largestAreaSrcPx": 70
+      },
+      "walk-1": {
+        "blobCount": 17,
+        "badFractionOfOpaque": 0.0233,
+        "largestAreaSrcPx": 90
+      },
+      "walk-2": {
+        "blobCount": 19,
+        "badFractionOfOpaque": 0.0233,
+        "largestAreaSrcPx": 66
+      },
+      "walk-3": {
+        "blobCount": 14,
+        "badFractionOfOpaque": 0.0204,
+        "largestAreaSrcPx": 76
+      },
+      "attack-0": {
+        "blobCount": 19,
+        "badFractionOfOpaque": 0.024,
+        "largestAreaSrcPx": 62
+      },
+      "attack-1": {
+        "blobCount": 17,
+        "badFractionOfOpaque": 0.023,
+        "largestAreaSrcPx": 75
+      },
+      "attack-2": {
+        "blobCount": 16,
+        "badFractionOfOpaque": 0.021,
+        "largestAreaSrcPx": 49
+      },
+      "attack-3": {
+        "blobCount": 18,
+        "badFractionOfOpaque": 0.0261,
+        "largestAreaSrcPx": 66
+      }
+    },
+    "reconstructionError": {
+      "idle-0": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 23.9,
+          "pixelsDiffOver90": 6462,
+          "silhouetteMismatchPx": 4962,
+          "sourceOpaquePx": 95453
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 11.39,
+          "pixelsDiffOver90": 1090,
+          "silhouetteMismatchPx": 1255,
+          "sourceOpaquePx": 95453
+        }
+      },
+      "idle-1": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 26.11,
+          "pixelsDiffOver90": 7295,
+          "silhouetteMismatchPx": 4650,
+          "sourceOpaquePx": 95058
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.54,
+          "pixelsDiffOver90": 1424,
+          "silhouetteMismatchPx": 1482,
+          "sourceOpaquePx": 95058
+        }
+      },
+      "idle-2": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 21.78,
+          "pixelsDiffOver90": 5517,
+          "silhouetteMismatchPx": 4595,
+          "sourceOpaquePx": 94820
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 11.37,
+          "pixelsDiffOver90": 1111,
+          "silhouetteMismatchPx": 1243,
+          "sourceOpaquePx": 94820
+        }
+      },
+      "idle-3": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 20.43,
+          "pixelsDiffOver90": 5060,
+          "silhouetteMismatchPx": 4327,
+          "sourceOpaquePx": 95979
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 10.94,
+          "pixelsDiffOver90": 990,
+          "silhouetteMismatchPx": 1104,
+          "sourceOpaquePx": 95979
+        }
+      },
+      "walk-0": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 25.37,
+          "pixelsDiffOver90": 6508,
+          "silhouetteMismatchPx": 5285,
+          "sourceOpaquePx": 91918
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.44,
+          "pixelsDiffOver90": 1510,
+          "silhouetteMismatchPx": 839,
+          "sourceOpaquePx": 91918
+        }
+      },
+      "walk-1": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 26.89,
+          "pixelsDiffOver90": 6535,
+          "silhouetteMismatchPx": 4537,
+          "sourceOpaquePx": 82910
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.93,
+          "pixelsDiffOver90": 1250,
+          "silhouetteMismatchPx": 866,
+          "sourceOpaquePx": 82910
+        }
+      },
+      "walk-2": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 26.02,
+          "pixelsDiffOver90": 7134,
+          "silhouetteMismatchPx": 4839,
+          "sourceOpaquePx": 92278
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.58,
+          "pixelsDiffOver90": 1624,
+          "silhouetteMismatchPx": 1003,
+          "sourceOpaquePx": 92278
+        }
+      },
+      "walk-3": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 25.31,
+          "pixelsDiffOver90": 6086,
+          "silhouetteMismatchPx": 4802,
+          "sourceOpaquePx": 85674
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.47,
+          "pixelsDiffOver90": 1437,
+          "silhouetteMismatchPx": 750,
+          "sourceOpaquePx": 85674
+        }
+      },
+      "attack-0": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 26.1,
+          "pixelsDiffOver90": 6779,
+          "silhouetteMismatchPx": 5067,
+          "sourceOpaquePx": 94363
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.68,
+          "pixelsDiffOver90": 1374,
+          "silhouetteMismatchPx": 1294,
+          "sourceOpaquePx": 94363
+        }
+      },
+      "attack-1": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 24.06,
+          "pixelsDiffOver90": 6035,
+          "silhouetteMismatchPx": 5640,
+          "sourceOpaquePx": 92982
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 11.62,
+          "pixelsDiffOver90": 1094,
+          "silhouetteMismatchPx": 1222,
+          "sourceOpaquePx": 92982
+        }
+      },
+      "attack-2": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 23.45,
+          "pixelsDiffOver90": 5991,
+          "silhouetteMismatchPx": 5823,
+          "sourceOpaquePx": 96973
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 11.75,
+          "pixelsDiffOver90": 1295,
+          "silhouetteMismatchPx": 1260,
+          "sourceOpaquePx": 96973
+        }
+      },
+      "attack-3": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 26.67,
+          "pixelsDiffOver90": 6963,
+          "silhouetteMismatchPx": 5446,
+          "sourceOpaquePx": 92204
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.98,
+          "pixelsDiffOver90": 1355,
+          "silhouetteMismatchPx": 1152,
+          "sourceOpaquePx": 92204
+        }
+      }
+    }
+  },
+  "limitations": [
+    "walk is a reference sequence of four source poses, not a validated walk cycle; pose 3 repeats pose 1's leading leg and pose 4 repeats pose 2's raised leg (see analysis/sequence-stats.json) and this was not corrected",
+    "idle shows the source's four subtle breathing poses; it is not a tuned loop",
+    "attack is four key poses only; no inbetweens, no swipe trail",
+    "hidden anatomy is not invented: the far hand is hidden or only claw tips show in several poses, the far leg is partly behind the near leg and tail, the chest under the near arm is not visible",
+    "per-pose horizontal registration (planted front foot for idle/attack, layout offset for walk) is a choice: without it the right-column poses sit 4 logical px left and attack pose 2 sits 9 px left of pose 1",
+    "one 96x84 canvas for all motions; the attack impact arm leaves a 10 px right margin, idle/walk have 21-29 px at the right (common x anchor)"
+  ]
+}

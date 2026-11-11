@@ -1,0 +1,1 @@
+v1 = adaptive per-cell DP lattice (block widths free 5..10). Reviewed first as the representative frame; replaced because the same planted feet came out 24 vs 26 blocks apart in different cells (see visual-review.md).

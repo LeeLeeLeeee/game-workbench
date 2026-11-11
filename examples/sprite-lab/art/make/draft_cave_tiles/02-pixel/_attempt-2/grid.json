@@ -1,0 +1,21 @@
+{
+  "blockSize": [
+    7.3173076923076925,
+    7.461538461538462
+  ],
+  "squareSearch": false,
+  "fitScore": 0.8915,
+  "gridContrast": 0,
+  "logicalSize": [
+    208,
+    104
+  ],
+  "sourceBounds": [
+    7,
+    159,
+    1529,
+    935
+  ],
+  "ok": true,
+  "problem": null
+}

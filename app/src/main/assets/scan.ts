@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { basename, join, relative, resolve } from 'node:path'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import {
   assetAutoBadge,
   assetJudgmentBadge,
   characterBadge,
+  noNormalNote,
   type MotionFacts
 } from '../../shared/status'
 import type {
@@ -14,12 +15,18 @@ import type {
   GameSettings,
   Judgments,
   MotionView,
+  SheetLayout,
   Verdict
 } from '../../shared/types'
 import { readJudgments, readSettings, updateJudgments } from '../workbench'
-import { analyzeSheet, decodePng, parseGpl, type Rgba } from './checks'
+import { parseSpec } from '../../shared/maker/files'
+import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { analyzeNormal, analyzeSheet, decodePng, parseGpl, unreadableNormal, type Rgba } from './checks'
+import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
+import { readPresentation, readProductionPalette, type ProductionPalette } from './metadata'
 
-// Asset discovery and view models (spec §3): <characterDir>/<char>/<motion>.png.
+// Asset discovery and view models (spec §3): <characterDir>/<char>/<motion>.png, plus an optional normal map
+// <motion>_n.png beside it (docs/asset-light-preview.md).
 
 const DEFAULT_FPS = 12
 
@@ -33,21 +40,32 @@ interface AssetContext {
   palette: string[] | null
   /** Why a set palette cannot be used (`파일을 찾을 수 없음`, …); null otherwise. */
   paletteIssue: string | null
+  /** Some character has a `<motion>_n.png` beside its `<motion>.png`. */
+  normalMaps: boolean
 }
 
 function loadContext(gamePath: string): AssetContext {
   const settings = readSettings(gamePath)
+  const charRoot = settings.characterDir === null ? null : resolve(gamePath, settings.characterDir)
   return {
     gamePath,
     settings,
     judgments: readJudgments(gamePath),
-    charRoot: settings.characterDir === null ? null : resolve(gamePath, settings.characterDir),
-    ...readPalette(gamePath, settings.palette)
+    charRoot,
+    ...readPalette(gamePath, settings.palette),
+    normalMaps: hasNormalMaps(charRoot)
   }
 }
 
+function hasNormalMaps(charRoot: string | null): boolean {
+  return characterNames(charRoot).some((character) => {
+    const names = pngNames(charRoot, character)
+    return names.some((name) => isCompanion(name, names, '_n'))
+  })
+}
+
 /** A set palette that is missing, unreadable or without `R G B` lines is reported, not checked against. */
-function readPalette(gamePath: string, palette: string | null): Pick<AssetContext, 'palette' | 'paletteIssue'> {
+export function readPalette(gamePath: string, palette: string | null): Pick<AssetContext, 'palette' | 'paletteIssue'> {
   if (palette === null) return { palette: null, paletteIssue: null }
   const file = resolve(gamePath, palette)
   if (!existsSync(file)) return { palette: null, paletteIssue: '파일을 찾을 수 없음' }
@@ -72,6 +90,11 @@ export function sha1(bytes: Buffer): string {
   return createHash('sha1').update(bytes).digest('hex')
 }
 
+/** Judgment hash: sha1 of the PNG, or of the PNG bytes followed by the `_n.png` bytes when there is one. */
+export function motionHash(png: Buffer, normal: Buffer | null): string {
+  return sha1(normal === null ? png : Buffer.concat([png, normal]))
+}
+
 function judgmentKey(character: string, motion: string): string {
   return `${character}/${motion}`
 }
@@ -81,23 +104,44 @@ function isPlainName(name: string): boolean {
   return name !== '' && name !== '.' && name !== '..' && !/[\\/]/.test(name)
 }
 
+/** `assets/effects` and `assets/skills` hold effect/skill assets, never characters (even with characterDir `assets`). */
+function isPlayFolder(charRoot: string, name: string): boolean {
+  return (name === 'effects' || name === 'skills') && basename(charRoot) === 'assets'
+}
+
 function characterNames(charRoot: string | null): string[] {
   if (charRoot === null || !existsSync(charRoot)) return []
   return readdirSync(charRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && !isPlayFolder(charRoot, entry.name))
     .map((entry) => entry.name)
     .sort((a, b) => a.localeCompare(b))
 }
 
-/** Motion names in settings.frameCounts order first (idle, walk, attack), then the rest by name. */
-function motionNames(ctx: AssetContext, character: string): string[] {
-  if (ctx.charRoot === null) return []
-  const dir = join(ctx.charRoot, character)
+/** File names without `.png` of the PNGs in a character folder. */
+function pngNames(charRoot: string | null, character: string): string[] {
+  if (charRoot === null) return []
+  const dir = join(charRoot, character)
   if (!existsSync(dir)) return []
-  const names = readdirSync(dir, { withFileTypes: true })
+  return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.png'))
     .map((entry) => entry.name.slice(0, -'.png'.length))
-  const order = Object.keys(ctx.settings.frameCounts)
+}
+
+/** `<m><suffix>` with a `<m>` among `names`, compared without case like motionFile. */
+function isCompanion(name: string, names: string[], suffix: string): boolean {
+  const lower = name.toLowerCase()
+  if (!lower.endsWith(suffix)) return false
+  const base = lower.slice(0, -suffix.length)
+  return names.some((other) => other.toLowerCase() === base)
+}
+
+/**
+ * Motion names in this asset's manifest order first, then the rest by name.
+ * `<m>_n` (normal map) and `<m>_albedo` (reserved) are not motions when `<m>.png` is there.
+ */
+function motionNames(ctx: AssetContext, character: string, order: string[]): string[] {
+  const all = pngNames(ctx.charRoot, character)
+  const names = all.filter((name) => !isCompanion(name, all, '_n') && !isCompanion(name, all, '_albedo'))
   const rank = (name: string): number => {
     const i = order.indexOf(name)
     return i === -1 ? order.length : i
@@ -117,27 +161,63 @@ function toPosix(path: string): string {
   return path.split('\\').join('/')
 }
 
-/** PNG bytes + pixels; null when the file cannot be read or decoded (e.g. mid-save). */
-function readPng(file: string): { bytes: Buffer; image: Rgba } | null {
+/** PNG bytes + pixels; null when the file cannot be read, image null when it cannot be decoded (e.g. mid-save). */
+function readPng(file: string): { bytes: Buffer; image: Rgba | null } | null {
+  let bytes: Buffer
   try {
-    const bytes = readFileSync(file)
-    return { bytes, image: decodePng(bytes) }
+    bytes = readFileSync(file)
   } catch {
     return null
   }
+  try {
+    return { bytes, image: decodePng(bytes) }
+  } catch {
+    return { bytes, image: null }
+  }
 }
 
-function readMotion(ctx: AssetContext, character: string, motion: string): MotionView | null {
+/** `<motion>_n.png` of a motion, or null. */
+function normalFile(ctx: AssetContext, character: string, motion: string): string | null {
+  return motionFile(ctx, character, `${motion}_n`)
+}
+
+function readKeyPoses(dir: string, layout: SheetLayout): MotionView['keyPoses'] {
+  const poses = layout.keyPoses
+  if (!poses) return undefined
+  const file = resolve(dir, poses.file)
+  try {
+    if (!realpathSync(file).startsWith(realpathSync(dir) + sep)) return undefined
+    const png = readPng(file)
+    if (!png?.image || png.image.width < poses.columns || png.image.height < Math.ceil(poses.frames.length / poses.columns)) return undefined
+    return { ...poses, image: `data:image/png;base64,${png.bytes.toString('base64')}` }
+  } catch {
+    return undefined
+  }
+}
+
+/** `normalImage`: fill light.normal with the normal map's data URL (getCharacter only). */
+function readMotion(ctx: AssetContext, character: string, motion: string, normalImage: boolean, layout: SheetLayout, layoutIssue: string | null, production: ProductionPalette | null): MotionView | null {
   const file = motionFile(ctx, character, motion)
   if (file === null) return null
   const png = readPng(file)
-  if (png === null) return null
-  const { bytes, image } = png
-  const analysis = analyzeSheet(image, motion, ctx.settings, ctx.palette, ctx.paletteIssue === null ? null : paletteLabel(ctx))
+  if (png === null || png.image === null) return null
+  const [bytes, image] = [png.bytes, png.image]
+  const nFile = normalFile(ctx, character, motion)
+  const normal = nFile === null ? null : readPng(nFile)
+  const nImage = normal?.image ?? null
+  const analysis = analyzeSheet(image, layout, production?.palette.colors ?? ctx.palette,
+    production || ctx.paletteIssue === null ? null : paletteLabel(ctx), layoutIssue)
+  const paletteCheck = analysis.checks.find((check) => check.id === 'palette')
+  if (paletteCheck) paletteCheck.label = production ? '제작 팔레트' : '게임 팔레트'
+  const gameColors = ctx.palette === null ? null : new Set(ctx.palette)
+  const different = production && gameColors ? analysis.colors.filter((color) => !gameColors.has(color.hex)) : null
+  // An _n.png that cannot be read or decoded fails the 노멀맵 row; the motion stays.
+  const normalResult = nFile === null ? null : nImage === null ? unreadableNormal() : analyzeNormal(image, nImage, analysis.frameWidth)
+  const checks = normalResult === null ? analysis.checks : [...analysis.checks, normalResult.check]
   const key = judgmentKey(character, motion)
   const judgment = ctx.judgments.assets[key]
   const verdict = judgment?.verdict ?? null
-  const changed = verdict !== null && judgment?.fileHash !== sha1(bytes)
+  const changed = verdict !== null && judgment?.fileHash !== motionHash(bytes, normal?.bytes ?? null)
   return {
     name: motion,
     file: toPosix(relative(ctx.gamePath, file)),
@@ -152,14 +232,28 @@ function readMotion(ctx: AssetContext, character: string, motion: string): Motio
     expectedFrames: analysis.expectedFrames,
     framesLabel: analysis.framesLabel,
     fps: ctx.judgments.fps[key] ?? ctx.settings.defaultFps ?? DEFAULT_FPS,
-    checks: analysis.checks,
-    autoBadge: assetAutoBadge(analysis.checks.map((c) => c.status)),
+    durations: layout.durations,
+    loop: layout.loop,
+    frameIntents: layout.frameIntents?.length === analysis.frameCount ? layout.frameIntents : undefined,
+    keyPoses: normalImage && layout.frameCount === analysis.frameCount ? readKeyPoses(dirname(file), layout) : undefined,
+    checks,
+    autoBadge: assetAutoBadge(checks.map((c) => c.status)),
     judgmentBadge: assetJudgmentBadge(verdict, changed),
     judgment: { verdict, memo: judgment?.memo ?? '', changed },
     colors: analysis.colors,
     offPalette: analysis.offPalette,
     offPixels: analysis.offPixels,
-    offSummary: analysis.offSummary
+    offSummary: analysis.offSummary,
+    gamePaletteDifference: different ? { colors: different.length, pixels: different.reduce((sum, color) => sum + color.count, 0) } : undefined,
+    light:
+      nFile === null || normal === null || nImage === null
+        ? null
+        : {
+            normal: normalImage ? `data:image/png;base64,${normal.bytes.toString('base64')}` : '',
+            normalFile: toPosix(relative(ctx.gamePath, nFile))
+          },
+    normalIssuePixels: normalResult?.issuePixels ?? [],
+    noNormalNote: nFile === null && ctx.normalMaps ? noNormalNote(motion) : null
   }
 }
 
@@ -171,20 +265,39 @@ function motionFacts(motion: MotionView): MotionFacts {
   }
 }
 
-function readMotions(ctx: AssetContext, character: string): MotionView[] {
-  return motionNames(ctx, character).flatMap((motion) => readMotion(ctx, character, motion) ?? [])
+function readMotions(ctx: AssetContext, character: string, normalImage = false): MotionView[] {
+  if (ctx.charRoot === null) return []
+  const layout = readAssetLayout(join(ctx.charRoot, character))
+  const production = readProductionPalette(ctx.gamePath, join(ctx.charRoot, character), character)
+  return motionNames(ctx, character, Object.keys(layout.motions)).flatMap((motion) => {
+    const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
+    return readMotion(ctx, character, motion, normalImage, sheet, layout.issue, production) ?? []
+  })
 }
 
 export function listCharacters(gamePath: string): CharacterListView {
   const ctx = loadContext(gamePath)
   const characters: CharacterRow[] = characterNames(ctx.charRoot).map((name) => {
     const motions = readMotions(ctx, name)
-    return { name, badge: characterBadge(motions.map(motionFacts)), thumb: motions[0]?.sheet ?? null }
+    const info = readAssetInfo(join(ctx.charRoot!, name))
+    return { name, displayName: info.displayName, kind: info.kind ?? assetKind(gamePath, name), badge: characterBadge(motions.map(motionFacts)), thumb: motions[0]?.sheet ?? null }
   })
   return {
     characterDir: ctx.settings.characterDir,
     dirExists: ctx.charRoot !== null && existsSync(ctx.charRoot),
-    characters
+    characters,
+    normalMaps: ctx.normalMaps
+  }
+}
+
+/** Imported assets without a maker spec keep the original character kind. */
+function assetKind(gamePath: string, name: string): ReadyAssetKind {
+  try {
+    const value: unknown = JSON.parse(readFileSync(join(gamePath, 'art/make', name, 'spec.json'), 'utf8'))
+    const parsed = parseSpec(value)
+    return parsed.ok ? kindOf(parsed.value) : 'character'
+  } catch {
+    return 'character'
   }
 }
 
@@ -194,23 +307,35 @@ export function getCharacter(gamePath: string, character: string): CharacterView
   if (ctx.charRoot === null) return null
   const dir = join(ctx.charRoot, character)
   if (!existsSync(dir)) return null
-  const motions = readMotions(ctx, character)
-  const { frameWidth, frameHeight, palette } = ctx.settings
-  const paletteName = palette === null ? null : basename(palette)
+  const motions = readMotions(ctx, character, true)
+  const info = readAssetInfo(dir)
+  const kind = info.kind ?? assetKind(gamePath, character)
+  const production = readProductionPalette(gamePath, dir, character)
+  const { palette } = ctx.settings
+  const paletteFile = production ? production.palette.file : palette
+  const paletteName = paletteFile === null ? null : basename(paletteFile)
+  const sizes = [...new Set(motions.map(({ sheet }) => kind === 'character'
+    ? `${sheet.frameWidth}×${sheet.frameHeight}` : `${sheet.sheetWidth}×${sheet.sheetHeight}`))]
   const summary = [
-    frameWidth !== null && frameHeight !== null ? `${frameWidth}×${frameHeight}` : null,
-    `동작 ${motions.length}개`,
-    paletteLabel(ctx)
+    sizes.length === 1 ? sizes[0] : sizes.length > 1 ? `${kind === 'character' ? '동작' : '파일'}별 크기 ${sizes.join(' / ')}` : null,
+    `${kind === 'character' ? '동작' : '이미지'} ${motions.length}개`,
+    production ? `제작 팔레트 ${paletteName ?? `${production.palette.colors.length}색`}` : paletteLabel(ctx)
   ]
     .filter((part) => part !== null)
     .join(' · ')
   return {
     name: character,
+    displayName: info.displayName,
+    kind,
+    presentation: readPresentation(dir, kind),
     dir: toPosix(relative(gamePath, dir)),
     summary,
     paletteName,
-    paletteIssue: ctx.paletteIssue,
-    paletteSwatches: ctx.palette ?? [],
+    paletteIssue: production ? null : ctx.paletteIssue,
+    paletteSwatches: production?.palette.colors ?? ctx.palette ?? [],
+    paletteSource: production ? 'production' : 'game',
+    paletteOrigin: production?.origin,
+    gamePalette: { name: palette === null ? null : basename(palette), issue: ctx.paletteIssue, swatches: ctx.palette ?? [] },
     motions,
     badge: characterBadge(motions.map(motionFacts))
   }
@@ -222,13 +347,14 @@ export function assetMotionFacts(gamePath: string): MotionFacts[] {
   return characterNames(ctx.charRoot).flatMap((name) => readMotions(ctx, name).map(motionFacts))
 }
 
-/** G/F: stores the verdict and memo with the PNG's current sha1 (clears 바뀜). verdict null + empty memo removes the entry. */
+/** G/F: stores the verdict and memo with the current motionHash (clears 바뀜). verdict null + empty memo removes the entry. */
 export function setAssetJudgment(gamePath: string, character: string, motion: string, verdict: Verdict | null, memo: string): void {
   if (!isPlainName(character) || !isPlainName(motion)) return
   const ctx = loadContext(gamePath)
   const file = motionFile(ctx, character, motion)
   if (file === null) return
-  const fileHash = sha1(readFileSync(file))
+  const nFile = normalFile(ctx, character, motion)
+  const fileHash = motionHash(readFileSync(file), nFile === null ? null : readFileSync(nFile))
   updateJudgments(gamePath, (judgments) => {
     const key = judgmentKey(character, motion)
     if (verdict === null && memo === '') {

@@ -1,0 +1,587 @@
+{
+ "partrig_root": "<tmp>/mini (copy of the real mini)",
+ "session": [
+  {
+   "sent": {
+    "jsonrpc": "2.0",
+    "method": "initialize",
+    "params": {
+     "protocolVersion": "2025-06-18",
+     "capabilities": {},
+     "clientInfo": {
+      "name": "validation",
+      "version": "0"
+     }
+    },
+    "id": 1
+   },
+   "got": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "protocolVersion": "2025-06-18",
+     "capabilities": {
+      "tools": {
+       "listChanged": false
+      }
+     },
+     "serverInfo": {
+      "name": "partrig",
+      "version": "0.1.0"
+     },
+     "instructions": "Call rig_read first. One edit per request. Check the result's checks and compare.png, then accept. Ask the user before any edit that changes check criteria (criteria_change)."
+    }
+   },
+   "ms": 103
+  },
+  {
+   "sent": {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   }
+  },
+  {
+   "sent": {
+    "jsonrpc": "2.0",
+    "method": "tools/call",
+    "params": {
+     "name": "rig_read",
+     "arguments": {
+      "char": "mini"
+     }
+    },
+    "id": 2
+   },
+   "got": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"ok\": true, \"tool\": \"rig_read\", \"char\": \"mini\", \"path\": \"mini/build/mini.rig.json\", \"sha256\": \"e04358f42bb669dfc063318005e67e575f9bfcdc2a145ae4415f572165e96625\", \"summary\": {\"parts\": 10, \"variants\": 32, \"frames\": 12, \"tags\": [\"idle\", \"walk\"]}, \"warnings\": 0}"
+      }
+     ],
+     "isError": false,
+     "structuredContent": {
+      "ok": true,
+      "tool": "rig_read",
+      "char": "mini",
+      "path": "mini/build/mini.rig.json",
+      "sha256": "e04358f42bb669dfc063318005e67e575f9bfcdc2a145ae4415f572165e96625",
+      "summary": {
+       "parts": 10,
+       "variants": 32,
+       "frames": 12,
+       "tags": [
+        "idle",
+        "walk"
+       ]
+      },
+      "warnings": 0
+     }
+    }
+   },
+   "ms": 3
+  },
+  {
+   "sent": {
+    "jsonrpc": "2.0",
+    "method": "tools/call",
+    "params": {
+     "name": "rig_check",
+     "arguments": {
+      "char": "mini"
+     }
+    },
+    "id": 3
+   },
+   "got": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "result": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"ok\": true, \"tool\": \"rig_check\", \"char\": \"mini\", \"fail\": 0, \"warn\": 0, \"findings\": []}"
+      }
+     ],
+     "isError": false,
+     "structuredContent": {
+      "ok": true,
+      "tool": "rig_check",
+      "char": "mini",
+      "fail": 0,
+      "warn": 0,
+      "findings": []
+     }
+    }
+   },
+   "ms": 32
+  },
+  {
+   "sent": {
+    "jsonrpc": "2.0",
+    "method": "tools/call",
+    "params": {
+     "name": "part_move",
+     "arguments": {
+      "char": "mini",
+      "base_sha256": "e04358f42bb669dfc063318005e67e575f9bfcdc2a145ae4415f572165e96625",
+      "part": "head",
+      "frames": [
+       "walk:3"
+      ],
+      "dx": 0,
+      "dy": 1
+     }
+    },
+    "id": 4
+   },
+   "got": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "result": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"ok\": true, \"tool\": \"part_move\", \"char\": \"mini\", \"candidate\": \"c0001\", \"parent\": \"original\", \"sha256\": \"9e00878ce1f889b3df3afd1831b1bf18dc55b2cf55a3bec62fc8413924da1e6b\", \"verified\": [{\"what\": \"#7 head pos\", \"want\": [26, 19], \"got\": [26, 19]}, {\"what\": \"#7 eye pos\", \"want\": [32, 25], \"got\": [32, 25]}, {\"what\": \"#7 mouth pos\", \"want\": [35, 29], \"got\": [35, 29]}, {\"what\": \"#7 hair pos\", \"want\": [20, 14], \"got\": [20, 14]}], \"changed\": {\"frames\": [\"walk:3\"], \"unchanged_frames\": [], \"px\": 156, \"by_frame\": {\"walk:3\": {\"px\": 156, \"bbox\": [20, 14, 21, 18]}}}, \"checks\": {\"fail\": 0, \"warn\": 0, \"findings\": []}, \"criteria_change\": false, \"preview\": \"mini/cand/c0001/compare.png\", \"warnings\": []}"
+      },
+      {
+       "type": "image",
+       "mimeType": "image/png",
+       "data": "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"
+      }
+     ],
+     "isError": false,
+     "structuredContent": {
+      "ok": true,
+      "tool": "part_move",
+      "char": "mini",
+      "candidate": "c0001",
+      "parent": "original",
+      "sha256": "9e00878ce1f889b3df3afd1831b1bf18dc55b2cf55a3bec62fc8413924da1e6b",
+      "verified": [
+       {
+        "what": "#7 head pos",
+        "want": [
+         26,
+         19
+        ],
+        "got": [
+         26,
+         19
+        ]
+       },
+       {
+        "what": "#7 eye pos",
+        "want": [
+         32,
+         25
+        ],
+        "got": [
+         32,
+         25
+        ]
+       },
+       {
+        "what": "#7 mouth pos",
+        "want": [
+         35,
+         29
+        ],
+        "got": [
+         35,
+         29
+        ]
+       },
+       {
+        "what": "#7 hair pos",
+        "want": [
+         20,
+         14
+        ],
+        "got": [
+         20,
+         14
+        ]
+       }
+      ],
+      "changed": {
+       "frames": [
+        "walk:3"
+       ],
+       "unchanged_frames": [],
+       "px": 156,
+       "by_frame": {
+        "walk:3": {
+         "px": 156,
+         "bbox": [
+          20,
+          14,
+          21,
+          18
+         ]
+        }
+       }
+      },
+      "checks": {
+       "fail": 0,
+       "warn": 0,
+       "findings": []
+      },
+      "criteria_change": false,
+      "preview": "mini/cand/c0001/compare.png",
+      "warnings": []
+     }
+    }
+   },
+   "ms": 282
+  },
+  {
+   "sent": {
+    "jsonrpc": "2.0",
+    "method": "tools/call",
+    "params": {
+     "name": "rig_check",
+     "arguments": {
+      "char": "mini",
+      "target": "head"
+     }
+    },
+    "id": 5
+   },
+   "got": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "result": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"ok\": true, \"tool\": \"rig_check\", \"char\": \"mini\", \"fail\": 0, \"warn\": 0, \"findings\": []}"
+      }
+     ],
+     "isError": false,
+     "structuredContent": {
+      "ok": true,
+      "tool": "rig_check",
+      "char": "mini",
+      "fail": 0,
+      "warn": 0,
+      "findings": []
+     }
+    }
+   },
+   "ms": 14
+  },
+  {
+   "sent": {
+    "jsonrpc": "2.0",
+    "method": "tools/call",
+    "params": {
+     "name": "render",
+     "arguments": {
+      "char": "mini",
+      "frames": [
+       "walk:3"
+      ],
+      "scale": 8,
+      "bg": "light",
+      "target": "head"
+     }
+    },
+    "id": 6
+   },
+   "got": {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "result": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"ok\": true, \"tool\": \"render\", \"char\": \"mini\", \"path\": \"mini/cand/c0001/review/render-8x-light.png\", \"frames\": [\"walk:3\"]}"
+      },
+      {
+       "type": "image",
+       "mimeType": "image/png",
+       "data": "iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAAOiklEQVR4nO3dwYtd5R3H4TMytLY1bRqC2hhDm7qwWWjCKBhLN2UotJAyoC3ILYIiSGkQl62ULqQgLgpS4iI1y166URiTRYsMxU3qxCYaWrASYxQN4zEMoRqbVgmZ/gPNe+i8OTn3zvd5tu+cc9/cQfj4wvubmbZt1xoAIMp1Q28AALj2BAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQaHboDcCQRvMLxfXx0uI128s08v3B9HICAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEMgcAKLvqT/x4x1TPSeg7/1t9O8PkjkBAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACDTTtu3a0JuAvtTeYz91qi2uP3/ys6ZG1z34rv3fv/tzve6v6/21uvZnTgD0xwkAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAoNmhNwDTrPaefN9zCua2Xiqunz3/SXG9aW5sarxz9mJxfW5r3fdjTgCsnxMAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQDNt264NvQlY7z3wLrX36Gvvudfquqf/nTv6vac/9Od3ObFaN8rEHAGSOQEAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAIZA4AE33Pv+vv2Xf5xvYvTvQ9/0nXNQdg+5YbBv38Ll3765ojYE4AG5kTAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEDmABA9J2Da78F3fX7tPfpaQ+/vw8ubi+vu+ZPMCQAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAECg8h/DhoF13dOunRMw9D35WkPv/9Bvf1b1/COPPXvV9gL8f5wAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABDIHgInWdc9/6L9X37Ve+/5aTz5wb3H9V3/4S9X+u+7x184J6PLh5c1VcyQgmRMAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQDNt264NvQlydd3zn9t6qZlkfd/jr9X3Pfy+7ds/Lq675w/r5wQAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAg0OzQGyBb1z3urjkBXbrmCHTd49++5YZmku/pP/LYs73es6915MCo1/cD6+cEAAACCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJA5AEy02r/33jVH4KaBE3jlldeL68ePnWmGtPT3V4rrozu/dc32AlxdTgAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACmQPAVOu65z+39VJx/ez58vvPnv+k6dO2vXuK63d1PP/Dx++r+vwjB0bF9Yf2fLXjDTc3fera376O33/tHAnYyJwAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABJpp23Zt6E3AUHMCbrrunxP95T/5wL1VcwSm3b794+K6e/6wfk4AACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAs0OvQHoU9c98aHnBHx4eXNx/dHxG8X1gx3vH3pOwOFnXhj084ErcwIAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQaKZt27WhNwGTqmtOQN8OjnZVPT/0HIAu+/aPq+Y4AOvnBAAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACDQ7NAbAK7s/B33FL+eLX9brrpnPzT3/GE4TgAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACzbRtuzb0JmAoo/mF4vrW+39dXL/99u3F9TffPFtcf+foy8X1A4/vaGp0zQnomjPwm7/urPr81ed/WfW8OQHQHycAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgcwBYEOrvedfa/W996qev/D+meL6plvL9/Sfuu9Sv/f8u/59r/6uuHzha/PF9U0fLBXXzQmA9XMCAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEGh26A3AJKu9xz/pep9TUPV2oE9OAAAgkAAAgEACAAACCQAACCQAACCQAACAQAIAAAKZA0C0Qz+9seMnyuv/OL7c9Gn56Pni+ovtzmaa/eTujn/f4Wu2FYjjBAAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQOQBEq73Hv3z0ZDPJfvFC3X/iF94/c9X2AkwWJwAAEEgAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBZtq2XRt6EzCU0fxCcf3gaFevn3/8WPme/XNbHuz18/u+57/pg6Vev99Hx28U18dLi1Xvh43MCQAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAECguj8WDhvctr17qp5feeX1q7aXxO/X9wf9cQIAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAAAQyBwANrTR/EJx/ciBUdX7u+6pHz92prj+WvNZcX3u/KGmV18qL//8iduqXv+jh6seB3rkBAAAAgkAAAgkAAAgkAAAgEACAAACCQAACCQAACCQOQAwoO9/7/aq5986tVJc/9NyW/X+Px9+ter5ptlcNUcB6I8TAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEDmAMAEu/OuS8X1t07Vvf+jXY8V13fsLX/+/mfeK65vapaaPh0c7Squj+YXiuvjpcWrvCOYHk4AACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAApkDwFTruud95MCo6v1df6/++LEzxfXntjxYXJ976VBx/Y8vNRNt0607i+sXmvni+qPjparfX9fvx5wAuDInAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIHMAWBD+8I3y38v/t9vv9EM6cSWR4rrc+fLcwJOtxebZNv27qmaEwDJnAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEMgcAJtjL//pucX3Trp1V77/w/pmOn9jRDKnrHn/XHADgypwAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABDIHgA3t7d+Pm0nWdQ9/06119/w3uq45AcePdc05gFxOAAAgkAAAgEACAAACCQAACCQAACCQAACAQAIAAALNtG27NvQmoC+j+YVev9ynnn64SbZ89GTV8y8efq0Z0nhpcdDPhyE5AQCAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAhkDgAMOEcgnXv4MBwnAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIHMAYAJnjNw9/wPiusrKyvF9dXVc8X1T8+Vn//8jduqnnfPHyaXEwAACCQAACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAs0NvAJhc7vnDxuUEAAACCQAACCQAACCQAACAQAIAAAIJAAAIJAAAIJA5AMAVjZcWfTuwQTkBAIBAAgAAAgkAAAgkAAAgkAAAgEACAAACCQAACDTTtu3a0JuAjWo0v1D1/C27dlc9v7p6rrj+6bmVqvebEwDTywkAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAoNmhNwBc2bZt24pfz8pK3T1+IJcTAAAIJAAAIJAAAIBAAgAAAgkAAAgkAAAgkAAAgEAzbduuDb0JSDWaXyiu37Jrd9X7V1fPFdc/PVeeIzBeWqz6fGByOQEAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAINDv0BiD5nv9TTz/c6+cvHz3Z8RM3V+3fnACYXk4AACCQAACAQAIAAAIJAAAIJAAAIJAAAIBAAgAAApkDAAPquqd/z7d3Vz3fN3MCYHo5AQCAQAIAAAIJAAAIJAAAIJAAAIBAAgAAAgkAAAhkDgD0aLy0WHWP/vqLZ8rrHZ9/+t2Pi+snTl8urn/lhv8U1z/6pGsHwKRyAgAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABDIHACYYl33/LvM3Vb+f4ATp93zh43KCQAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgcwAg2G1f/3LHT5TnDJw4ffmq7ge4dpwAAEAgAQAAgQQAAAQSAAAQSAAAQCABAACBBAAABDIHACbY6Xc/nur3A5PLCQAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgcwBggp1uLzaT7fqhNwCskxMAAAgkAAAgkAAAgEACAAACCQAACCQAACCQAACAQDNt264NvQngfxvNL0z0VzNeWhx6C8A6OQEAgEACAAACCQAACCQAACCQAACAQAIAAAIJAAAIZA4AAARyAgAAgQQAAAQSAAAQSAAAQCABAACBBAAABBIAABBIAABAIAEAAIEEAAAEEgAAEEgAAEAgAQAAgQQAAAQSAADQ5PkviNA6op8lpxgAAAAASUVORK5CYII="
+      }
+     ],
+     "isError": false,
+     "structuredContent": {
+      "ok": true,
+      "tool": "render",
+      "char": "mini",
+      "path": "mini/cand/c0001/review/render-8x-light.png",
+      "frames": [
+       "walk:3"
+      ]
+     }
+    }
+   },
+   "ms": 5
+  },
+  {
+   "sent": {
+    "jsonrpc": "2.0",
+    "method": "tools/call",
+    "params": {
+     "name": "accept",
+     "arguments": {
+      "char": "mini",
+      "candidate": "c0001",
+      "base_sha256": "e04358f42bb669dfc063318005e67e575f9bfcdc2a145ae4415f572165e96625",
+      "request": "walk 3번 머리 1px 아래로 (10절 6단계 1)",
+      "review": {
+       "by": "ai",
+       "verdict": "not_worse",
+       "note": "walk:3만 바뀜, rig_check FAIL 0. 사용자 검토 전"
+      }
+     }
+    },
+    "id": 7
+   },
+   "got": {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "result": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"ok\": true, \"tool\": \"accept\", \"char\": \"mini\", \"sha256\": \"9e00878ce1f889b3df3afd1831b1bf18dc55b2cf55a3bec62fc8413924da1e6b\", \"log\": \"mini/edits/log.jsonl\", \"line\": 166, \"review_dir\": \"mini/edits/review/2\", \"criteria_change\": false, \"warnings\": []}"
+      }
+     ],
+     "isError": false,
+     "structuredContent": {
+      "ok": true,
+      "tool": "accept",
+      "char": "mini",
+      "sha256": "9e00878ce1f889b3df3afd1831b1bf18dc55b2cf55a3bec62fc8413924da1e6b",
+      "log": "mini/edits/log.jsonl",
+      "line": 166,
+      "review_dir": "mini/edits/review/2",
+      "criteria_change": false,
+      "warnings": []
+     }
+    }
+   },
+   "ms": 173
+  },
+  {
+   "sent": {
+    "jsonrpc": "2.0",
+    "method": "tools/call",
+    "params": {
+     "name": "rig_check",
+     "arguments": {
+      "char": "mini",
+      "phase": "accept"
+     }
+    },
+    "id": 8
+   },
+   "got": {
+    "jsonrpc": "2.0",
+    "id": 8,
+    "result": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"ok\": true, \"tool\": \"rig_check\", \"char\": \"mini\", \"fail\": 0, \"warn\": 0, \"findings\": []}"
+      }
+     ],
+     "isError": false,
+     "structuredContent": {
+      "ok": true,
+      "tool": "rig_check",
+      "char": "mini",
+      "fail": 0,
+      "warn": 0,
+      "findings": []
+     }
+    }
+   },
+   "ms": 15
+  },
+  {
+   "sent": {
+    "jsonrpc": "2.0",
+    "method": "tools/call",
+    "params": {
+     "name": "rig_read",
+     "arguments": {
+      "char": "mini",
+      "inline": true
+     }
+    },
+    "id": 9
+   },
+   "got": {
+    "jsonrpc": "2.0",
+    "id": 9,
+    "result": {
+     "content": [
+      {
+       "type": "text",
+       "text": "{\"ok\": true, \"tool\": \"rig_read\", \"char\": \"mini\", \"path\": \"mini/build/mini.rig.json\", \"sha256\": \"9e00878ce1f889b3df3afd1831b1bf18dc55b2cf55a3bec62fc8413924da1e6b\", \"summary\": {\"parts\": 10, \"variants\": 32, \"frames\": 12, \"tags\": [\"idle\", \"walk\"]}, \"warnings\": 0, \"rig\": \"<rig body omitted>\"}"
+      }
+     ],
+     "isError": false,
+     "structuredContent": {
+      "ok": true,
+      "tool": "rig_read",
+      "char": "mini",
+      "path": "mini/build/mini.rig.json",
+      "sha256": "9e00878ce1f889b3df3afd1831b1bf18dc55b2cf55a3bec62fc8413924da1e6b",
+      "summary": {
+       "parts": 10,
+       "variants": 32,
+       "frames": 12,
+       "tags": [
+        "idle",
+        "walk"
+       ]
+      },
+      "warnings": 0,
+      "rig": "<rig body omitted>"
+     }
+    }
+   },
+   "ms": 6
+  }
+ ],
+ "result": {
+  "changed_px_per_frame": {
+   "idle-1": 0,
+   "idle-2": 0,
+   "idle-3": 0,
+   "idle-4": 0,
+   "walk-1": 0,
+   "walk-2": 0,
+   "walk-3": 156,
+   "walk-4": 0,
+   "walk-5": 0,
+   "walk-6": 0,
+   "walk-7": 0,
+   "walk-8": 0
+  },
+  "changed_outside_face_boxes": 0,
+  "moved_parts": {
+   "head": [
+    [
+     26,
+     18
+    ],
+    [
+     26,
+     19
+    ]
+   ],
+   "eye": [
+    [
+     32,
+     24
+    ],
+    [
+     32,
+     25
+    ]
+   ],
+   "mouth": [
+    [
+     35,
+     28
+    ],
+    [
+     35,
+     29
+    ]
+   ],
+   "hair": [
+    [
+     20,
+     13
+    ],
+    [
+     20,
+     14
+    ]
+   ]
+  },
+  "neck_joint": {
+   "to": "torso.neck",
+   "off": [
+    0,
+    1
+   ],
+   "dist": 1,
+   "ok": true
+  },
+  "rig_check_before": [
+   0,
+   0
+  ],
+  "rig_check_candidate": [
+   0,
+   0
+  ],
+  "rig_check_after": [
+   0,
+   0
+  ],
+  "r5_warns": [],
+  "heights_after": [
+   48,
+   47,
+   47,
+   48,
+   47,
+   47,
+   47,
+   48,
+   47,
+   47,
+   48,
+   48
+  ],
+  "candidate": "c0001",
+  "changed": {
+   "frames": [
+    "walk:3"
+   ],
+   "unchanged_frames": [],
+   "px": 156,
+   "by_frame": {
+    "walk:3": {
+     "px": 156,
+     "bbox": [
+      20,
+      14,
+      21,
+      18
+     ]
+    }
+   }
+  },
+  "preview": "mini/cand/c0001/compare.png",
+  "accept": {
+   "ok": true,
+   "log": "mini/edits/log.jsonl",
+   "line": 166,
+   "criteria_change": false,
+   "sha256": "9e00878ce1f889b3df3afd1831b1bf18dc55b2cf55a3bec62fc8413924da1e6b"
+  },
+  "mcp_stderr_bytes": 0,
+  "ms": [
+   103,
+   3,
+   32,
+   282,
+   14,
+   5,
+   173,
+   15,
+   6
+  ]
+ }
+}

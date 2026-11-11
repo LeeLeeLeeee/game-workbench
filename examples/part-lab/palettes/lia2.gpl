@@ -1,0 +1,37 @@
+GIMP Palette
+Name: lia2
+Columns: 4
+Channels: RGBA
+#
+  0   0   0   0	transparent
+ 74  48  64 255	outline
+184 100  78 255	skin.0
+224 148 112 255	skin.1
+245 191 152 255	skin.2
+255 224 196 255	skin.3
+108  42  38 255	hair.0
+140  60  46 255	hair.1
+170  84  60 255	hair.2
+198 114  78 255	hair.3
+100  56  26 255	eye.0
+255 255 255 255	eye.1
+196  90 106 255	lip.0
+236 143 154 255	lip.1
+ 46  90  60 255	dress.0
+ 60 114  68 255	dress.1
+ 84 142  78 255	dress.2
+118 168  98 255	dress.3
+184 160 126 255	trim.0
+224 205 166 255	trim.1
+248 239 214 255	trim.2
+116  54  40 255	leather.0
+148  85  58 255	leather.1
+187 125  79 255	leather.2
+217 166 108 255	leather.3
+176 124  42 255	brass.0
+240 200  96 255	brass.1
+ 94  62  58 255	leggings.0
+116  80  74 255	leggings.1
+140 102  86 255	leggings.2
+176  42  48 255	ribbon.0
+226  80  74 255	ribbon.1

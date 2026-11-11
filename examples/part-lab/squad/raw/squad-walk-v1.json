@@ -1,0 +1,12 @@
+{
+  "asset": "squad-walk",
+  "version": 1,
+  "tool": "codex built-in image_gen",
+  "prompt": "Create a production pixel-art sprite sheet of the EXACT three goblin soldiers in the reference image: same faces, ears, noses, eyes, hood, hair, helmet, armour, belts, weapons, shield, proportions and colours. Use ONLY these colours: #1e0d0a, #4b4220, #67602e, #86803e, #a29c4f, #beb669, #4a1c1a, #673129, #803d31, #9f503d, #4e2e23, #643c2c, #794b35, #965e40, #b88d66, #2f1a17, #3d2f2c, #554541, #5b5358, #776561, #927f76, #af9d91, #dbccbe. Draw at exactly the same pixel scale as the reference (each soldier keeps its height of about 129 logical pixels; every logical pixel is one solid square block, the same block size as in the reference, crisp nearest-neighbor, no anti-aliasing, no blur). True side view facing right. Layout: a strictly regular 3x3 grid, one soldier per row (top: archer, middle: swordsman, bottom: shield-bearer), three key poses per row from left to right. Every cell is large enough for the whole pose, nothing overlaps between cells, feet on one ground line per row. No motion trails, no speed lines, no slash arcs, no impact flashes, no effects of any kind (effects are added later). Truly transparent background, no scenery, no ground shadow, no text, labels, numbers or grid lines.\nANIMATION: three key poses of one walking step to the right. Column 1 CONTACT: near (viewer-side) leg forward with the heel touching down, far leg back on its toes, arms swinging opposite to the legs. Column 2 PASSING: weight on the near leg straight under the hip, the far leg lifted and bent passing under the body, body at its highest, arms close to the body. Column 3 CONTACT with the legs swapped: far leg forward heel down, near leg back on its toes, arms swinging the other way. A clear stride: at contact the feet are well apart. Weapons and shield are carried the same way as in the reference and move with their hands.\n",
+  "references": [
+    "squad-ref-6x.png"
+  ],
+  "seconds": 82,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a19cc7-ce45-7601-a372-c0499e63382f/exec-c252ead5-c0b3-4127-ab0c-da2987b78009.png",
+  "raw": "squad-walk-v1.png"
+}

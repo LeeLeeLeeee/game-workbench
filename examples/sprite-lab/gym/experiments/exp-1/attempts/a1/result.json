@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "experiment": "exp-1",
+  "attempt": "a1",
+  "inputHash": "5e29f43be92d09327eeeaf83537b3acef207e5b652f5a5a2dbe2f5509b839615",
+  "summary": "잔상 수명만 240→200ms로 줄여 접촉 프레임(4)과 타격 정지에 잔상이 남지 않게 했다. 접촉 프레임 4·정지 70·번쩍임 90·밀림 8·파편과 색은 그대로이며, 앱 재생과 Godot는 확인하지 않았다.",
+  "changes": [
+    {
+      "frame": 4,
+      "text": "접촉 프레임(애니 4, 접촉 시작 213ms)에 회청색 잔상이 약 37% 농도로 남아 정지 70ms 동안 얼어붙던 것을 수명 200ms로 줄여 접촉 전에 모두 사라지게 함"
+    }
+  ],
+  "bundle": {
+    "skill": {
+      "version": 1,
+      "id": "skill-1",
+      "name": "draft_knight_lunge",
+      "description": "Knight attack with short cool-gray afterimages during the windup and a crisp orange-gray particle burst on contact. Visual timing draft against the lava slime; movement and Godot collision are not implemented by this preview.",
+      "character": "knight",
+      "motion": "attack",
+      "activeStart": 3,
+      "activeEnd": 3,
+      "hitFrame": 3,
+      "hitbox": {
+        "x": 8,
+        "y": -40,
+        "width": 24,
+        "height": 28
+      },
+      "damage": 10,
+      "cooldownMs": 1200,
+      "staging": {
+        "hitstop": 70,
+        "flash": 90,
+        "knockback": 8,
+        "shake": 2,
+        "shakeMs": 160,
+        "screenFlash": 0,
+        "soundOffset": 0,
+        "volume": 60
+      },
+      "effects": [
+        {
+          "effect": "sparks-1",
+          "at": "hit",
+          "frame": 2,
+          "when": "hit",
+          "attach": "contact",
+          "offsetX": 0,
+          "offsetY": 0,
+          "scale": 1,
+          "flip": false
+        },
+        {
+          "effect": "trail-1",
+          "at": "start",
+          "frame": 2,
+          "when": "always",
+          "attach": "attacker",
+          "offsetX": 0,
+          "offsetY": 0,
+          "scale": 1,
+          "flip": false
+        }
+      ]
+    },
+    "effects": [
+      {
+        "version": 1,
+        "id": "sparks-1",
+        "name": "draft_hit_sparks",
+        "description": "Six short orange and cool-gray particles at the contact point. A crisp burst for the knight hitting a lava slime; avoid hiding the monster silhouette.",
+        "style": "sparks",
+        "params": {
+          "colorSource": "fixed",
+          "colors": [
+            "#e8742c",
+            "#9aa5b8"
+          ],
+          "lifeMs": 240,
+          "count": 6,
+          "speed": 90,
+          "gravity": 300,
+          "spreadDeg": 160,
+          "size": 1,
+          "shape": "star"
+        }
+      },
+      {
+        "version": 1,
+        "id": "trail-1",
+        "name": "draft_lunge_trail",
+        "description": "Short cool-gray afterimages behind the knight during a forward strike; fade quickly so the contact frame stays readable.",
+        "style": "trail",
+        "params": {
+          "lifeMs": 200,
+          "count": 3,
+          "gapMs": 40,
+          "alpha": 70,
+          "tint": "#9aa5b8",
+          "tintAmount": 30
+        }
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "assets/characters/knight/attack.png",
+      "sha256": "569da73f3be2ae2b0af37285ea8cd43245a8ee6d502dfe80fa2d7b2e7f6294ba"
+    },
+    {
+      "path": "assets/characters/slime_lava/idle.png",
+      "sha256": "33524afdfa10fabe092b6aee1a23c5c0c745661f38ee6298f99de97c0ecc4ded"
+    },
+    {
+      "path": "assets/characters/knight/asset.json",
+      "sha256": "94b10afed53a8331a67784e616923edc28fec9125f285f1c8254eadf894e21ec"
+    },
+    {
+      "path": "assets/characters/slime_lava/asset.json",
+      "sha256": "f5bbadb4da982ef85bea23de3aa0c502b35dd33249dab5ed86486870724904f8"
+    }
+  ],
+  "savedAt": "2026-11-10T13:55:27.440405Z"
+}

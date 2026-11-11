@@ -1,0 +1,167 @@
+{
+ "checkedAt": "2026-11-08T06:42:36+00:00",
+ "motions": {
+  "idle": {
+   "tag": "idle",
+   "ok": true,
+   "checks": {
+    "asepriteHeaderMagicA5E0": true,
+    "asepriteHeaderFrames4": true,
+    "asepriteHeaderCanvas96x84": true,
+    "asepriteHeaderRGBA32bpp": true,
+    "independentReexportSheetEqualsDelivered": true,
+    "independentReexportFramesEqualDelivered": true,
+    "sheetEqualsDeliveredFramesSideBySide": true,
+    "sheetSize384x84": true,
+    "exportJson4Frames96x84": true,
+    "exportJsonDurations200ms": true,
+    "exportJsonTag": true,
+    "exportJsonLayerBodyOnly": true,
+    "reexportJsonSameFrames": true,
+    "framesEqualInputPlusListedEditsOnly": true,
+    "binaryAlpha": true,
+    "allOpaqueColoursInPalette": true
+   },
+   "pixelsChangedInsideAsepritePerFrame": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "listedEditsPerFrame": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "opaqueColoursUsed": 42,
+   "opaquePixelsPerFrame": [
+    1684,
+    1678,
+    1656,
+    1697
+   ],
+   "files": {
+    "draft.aseprite": "04abc767d43724b33d1b3e95fe1db6d504b5702617ea36e794c21ba1d789a9ef",
+    "sheet.png": "6d4ce09f727c1d6f958219ca83c57f05a81eaf5a17e17e4afc6b57f2b444c172",
+    "export.json": "a28ca1c9ef7aaa74e6851a9bf43db1b931e5bbec32afac8bc6c6419c9aa5f043",
+    "frames/00.png": "155ecdd200e993054ffb8aaa496277a28320144794461376600cbbbaef58c81e",
+    "frames/01.png": "da99f9a929b43763339582ebaf8aa885f320d5f86797f463430c400be52de809",
+    "frames/02.png": "1a5582d220ddcbf8dfc5ed4e988cd2235be018dae87d970df8571055afa15232",
+    "frames/03.png": "63c8d4bcd4cbc01016a6ccbf52775f62c37c91cdf64257ce1331638bd199e140"
+   },
+   "reexportFiles": {
+    "sheet.png": "6d4ce09f727c1d6f958219ca83c57f05a81eaf5a17e17e4afc6b57f2b444c172"
+   }
+  },
+  "walk": {
+   "tag": "walk-reference",
+   "ok": true,
+   "checks": {
+    "asepriteHeaderMagicA5E0": true,
+    "asepriteHeaderFrames4": true,
+    "asepriteHeaderCanvas96x84": true,
+    "asepriteHeaderRGBA32bpp": true,
+    "independentReexportSheetEqualsDelivered": true,
+    "independentReexportFramesEqualDelivered": true,
+    "sheetEqualsDeliveredFramesSideBySide": true,
+    "sheetSize384x84": true,
+    "exportJson4Frames96x84": true,
+    "exportJsonDurations200ms": true,
+    "exportJsonTag": true,
+    "exportJsonLayerBodyOnly": true,
+    "reexportJsonSameFrames": true,
+    "framesEqualInputPlusListedEditsOnly": true,
+    "binaryAlpha": true,
+    "allOpaqueColoursInPalette": true
+   },
+   "pixelsChangedInsideAsepritePerFrame": [
+    2,
+    2,
+    2,
+    4
+   ],
+   "listedEditsPerFrame": [
+    2,
+    2,
+    2,
+    4
+   ],
+   "opaqueColoursUsed": 43,
+   "opaquePixelsPerFrame": [
+    1628,
+    1468,
+    1634,
+    1532
+   ],
+   "files": {
+    "draft.aseprite": "ce3b542696fe1dabac3f41ab488c5795f11b707c44b5c418994660bea76cd95c",
+    "sheet.png": "c6552792f092a7e4725cfb9d7a5fe165331d1160f2e38ab9f0f9e2067ef36c5b",
+    "export.json": "acb0cd227c60bc793aa66e2e3b4a2bdacfae4f949d38637892f5cd8a8af137a6",
+    "frames/00.png": "6b46f81e1ec555a3521a3431bef8c92584ec4a0180b3f76b192f6a8fd48670ec",
+    "frames/01.png": "a9916a9f091c344f3a1beaee0dbe100b1c637ae68929d67e5875a3e4038bc70b",
+    "frames/02.png": "53cd7843076dd52129ccd122e8d449046af7f03f0307cee0f118bf4480fd73c7",
+    "frames/03.png": "e53fe803dd7bf5d5d296cefef5555ef74643c7343cc00926b0cd6f6387fa1d61"
+   },
+   "reexportFiles": {
+    "sheet.png": "c6552792f092a7e4725cfb9d7a5fe165331d1160f2e38ab9f0f9e2067ef36c5b"
+   }
+  },
+  "attack": {
+   "tag": "attack-reference",
+   "ok": true,
+   "checks": {
+    "asepriteHeaderMagicA5E0": true,
+    "asepriteHeaderFrames4": true,
+    "asepriteHeaderCanvas96x84": true,
+    "asepriteHeaderRGBA32bpp": true,
+    "independentReexportSheetEqualsDelivered": true,
+    "independentReexportFramesEqualDelivered": true,
+    "sheetEqualsDeliveredFramesSideBySide": true,
+    "sheetSize384x84": true,
+    "exportJson4Frames96x84": true,
+    "exportJsonDurations200ms": true,
+    "exportJsonTag": true,
+    "exportJsonLayerBodyOnly": true,
+    "reexportJsonSameFrames": true,
+    "framesEqualInputPlusListedEditsOnly": true,
+    "binaryAlpha": true,
+    "allOpaqueColoursInPalette": true
+   },
+   "pixelsChangedInsideAsepritePerFrame": [
+    1,
+    4,
+    0,
+    4
+   ],
+   "listedEditsPerFrame": [
+    1,
+    4,
+    0,
+    4
+   ],
+   "opaqueColoursUsed": 44,
+   "opaquePixelsPerFrame": [
+    1684,
+    1660,
+    1737,
+    1630
+   ],
+   "files": {
+    "draft.aseprite": "0b3c213b4696890eec594d7b70d5e6bfdfdbe16202813574826288173cc5819a",
+    "sheet.png": "151be26be290033658e725771575c771372e04258fb5ec2217cdbced4b9d5c5d",
+    "export.json": "f8af163965c68b252df0b04851dc9f1b7f1c29f9406bc664594af5372bfe7732",
+    "frames/00.png": "ebbd60f2aa5f5fc1abd1c2708522d54f151bc8c93d56fd9e5e3c78627a3f2c52",
+    "frames/01.png": "746c4f8ad7a97d400fc06e1be0c309a2b506276586369e437595d741c33e944c",
+    "frames/02.png": "4849e7d73944dee95d31b739cdc0fba96f067cd57d505acdddd0c1f6eb4f8df0",
+    "frames/03.png": "e81b63566f608dfa60cf8ae03d16a953fd400c438fbc21284c553a0453e0eb7c"
+   },
+   "reexportFiles": {
+    "sheet.png": "151be26be290033658e725771575c771372e04258fb5ec2217cdbced4b9d5c5d"
+   }
+  }
+ },
+ "allOk": true,
+ "opaqueColoursUsedAllMotions": 48,
+ "paletteSize": 48
+}

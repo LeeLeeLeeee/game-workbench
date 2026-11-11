@@ -1,0 +1,48 @@
+{
+ "tag": "idle",
+ "direction": "forward",
+ "repeat": 0,
+ "formula": "pos = pos[parent] + parent.anchors[anchor] - ref + offset; root uses at",
+ "frames": [
+  {"label": "idle:1", "ms": 250, "note": "source pose (sword arm and sword sit behind the torso: z)", "parts": [
+   {"part": "arm_far", "variant": "down", "anchor": "torso.shoulder_far", "offset": [0, 0], "z": 0, "pos": [35, 61]},
+   {"part": "leg_far", "variant": "stand", "anchor": "torso.hip_far", "offset": [0, 0], "z": 0, "pos": [40, 98]},
+   {"part": "leg_near", "variant": "stand", "anchor": "torso.hip_near", "offset": [0, 0], "z": 0, "pos": [70, 98]},
+   {"part": "torso", "variant": "base", "at": [50, 49], "z": 0, "pos": [50, 49]},
+   {"part": "head", "variant": "side", "anchor": "torso.neck", "offset": [0, 0], "z": 0, "pos": [41, 23]},
+   {"part": "eye", "variant": "open", "anchor": "head.eye", "offset": [0, 0], "z": 0, "pos": [82, 46]},
+   {"part": "arm_near", "variant": "down", "anchor": "torso.shoulder_near", "offset": [0, 0], "z": -4, "pos": [75, 73]},
+   {"part": "sword", "variant": "base", "anchor": "arm_near.grip", "offset": [0, 0], "z": -5, "pos": [81, 105]}
+  ]},
+  {"label": "idle:2", "ms": 250, "note": "breathe out: upper body 1 px down, legs fixed", "parts": [
+   {"part": "arm_far", "variant": "down", "anchor": "torso.shoulder_far", "offset": [0, 0], "z": 0, "pos": [35, 62]},
+   {"part": "leg_far", "variant": "stand", "anchor": "torso.hip_far", "offset": [0, -1], "z": 0, "pos": [40, 98]},
+   {"part": "leg_near", "variant": "stand", "anchor": "torso.hip_near", "offset": [0, -1], "z": 0, "pos": [70, 98]},
+   {"part": "torso", "variant": "base", "at": [50, 50], "z": 0, "pos": [50, 50]},
+   {"part": "head", "variant": "side", "anchor": "torso.neck", "offset": [0, 0], "z": 0, "pos": [41, 24]},
+   {"part": "eye", "variant": "open", "anchor": "head.eye", "offset": [0, 0], "z": 0, "pos": [82, 47]},
+   {"part": "arm_near", "variant": "down", "anchor": "torso.shoulder_near", "offset": [0, 0], "z": -4, "pos": [75, 74]},
+   {"part": "sword", "variant": "base", "anchor": "arm_near.grip", "offset": [0, 0], "z": -5, "pos": [81, 106]}
+  ]},
+  {"label": "idle:3", "ms": 250, "note": "hold low", "parts": [
+   {"part": "arm_far", "variant": "down", "anchor": "torso.shoulder_far", "offset": [0, 0], "z": 0, "pos": [35, 62]},
+   {"part": "leg_far", "variant": "stand", "anchor": "torso.hip_far", "offset": [0, -1], "z": 0, "pos": [40, 98]},
+   {"part": "leg_near", "variant": "stand", "anchor": "torso.hip_near", "offset": [0, -1], "z": 0, "pos": [70, 98]},
+   {"part": "torso", "variant": "base", "at": [50, 50], "z": 0, "pos": [50, 50]},
+   {"part": "head", "variant": "side", "anchor": "torso.neck", "offset": [0, 0], "z": 0, "pos": [41, 24]},
+   {"part": "eye", "variant": "open", "anchor": "head.eye", "offset": [0, 0], "z": 0, "pos": [82, 47]},
+   {"part": "arm_near", "variant": "down", "anchor": "torso.shoulder_near", "offset": [0, 0], "z": -4, "pos": [75, 74]},
+   {"part": "sword", "variant": "base", "anchor": "arm_near.grip", "offset": [0, 0], "z": -5, "pos": [81, 106]}
+  ]},
+  {"label": "idle:4", "ms": 150, "note": "blink: idle:1 with the eye closed", "parts": [
+   {"part": "arm_far", "variant": "down", "anchor": "torso.shoulder_far", "offset": [0, 0], "z": 0, "pos": [35, 61]},
+   {"part": "leg_far", "variant": "stand", "anchor": "torso.hip_far", "offset": [0, 0], "z": 0, "pos": [40, 98]},
+   {"part": "leg_near", "variant": "stand", "anchor": "torso.hip_near", "offset": [0, 0], "z": 0, "pos": [70, 98]},
+   {"part": "torso", "variant": "base", "at": [50, 49], "z": 0, "pos": [50, 49]},
+   {"part": "head", "variant": "side", "anchor": "torso.neck", "offset": [0, 0], "z": 0, "pos": [41, 23]},
+   {"part": "eye", "variant": "closed", "anchor": "head.eye", "offset": [0, 0], "z": 0, "pos": [82, 46]},
+   {"part": "arm_near", "variant": "down", "anchor": "torso.shoulder_near", "offset": [0, 0], "z": -4, "pos": [75, 73]},
+   {"part": "sword", "variant": "base", "anchor": "arm_near.grip", "offset": [0, 0], "z": -5, "pos": [81, 105]}
+  ]}
+ ]
+}

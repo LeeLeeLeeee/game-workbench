@@ -1,0 +1,4 @@
+# zombie attack - step 15: F5 stray pixels left behind by the hand sag
+@px atk15-f5-strays frame=5 kind=redraw reason="after the fists sagged 1px, a skin speckle (65,39) sat inside the forearm's top outline and two charcoal pixels (65,43)-(65,44) floated where the old hand edge was; outline restored / strays removed so the forearms are clean 1px bands"
+65,39=K 65,43=. 65,44=.
+@end

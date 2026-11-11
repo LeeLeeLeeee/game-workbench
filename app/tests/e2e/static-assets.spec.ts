@@ -1,0 +1,67 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AppConfig } from '../../src/shared/types'
+
+const APP_DIR = join(__dirname, '../..')
+let root = ''
+let app: ElectronApplication
+let page: Page
+
+test.beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wb-static-'))
+  const game = join(root, 'game')
+  const assets = join(game, 'assets/characters')
+  mkdirSync(assets, { recursive: true })
+  for (const name of ['draft_cave_stone', 'draft_cave_tiles', 'draft_cave_arena', 'draft_cave_rock']) {
+    cpSync(join(APP_DIR, '../examples/sprite-lab/assets/characters', name), join(assets, name), { recursive: true })
+  }
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Static Assets"\n')
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = { games: [{ id: 'static', path: game, name: 'Static Assets', godotPath: null }], godotPath: null, last: { gameId: 'static', tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+})
+
+test.afterAll(async () => {
+  await app?.close()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+test('shows repeated materials, tile indices, map placements and prop collision without animation controls', async ({}, testInfo) => {
+  const cases = [
+    ['draft_cave_stone', '재질', '반복 보기'],
+    ['draft_cave_tiles', '타일셋', '타일 16개'],
+    ['draft_cave_arena', '맵', '프롭 4개'],
+    ['draft_cave_rock', '프롭', '부딪히는 범위']
+  ] as const
+  for (const [name, kind, expected] of cases) {
+    await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: new RegExp(name) }).click()
+    const preview = page.getByRole('region', { name: `${kind} 미리보기` })
+    await expect(preview).toBeVisible()
+    await expect(preview.getByText(expected, { exact: false }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: '애니메이션 만들기', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Gym에서 테스트', exact: true })).toHaveCount(0)
+    for (const width of [1100, 1440]) {
+      await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setBounds({ width, height: 960 }), width)
+      await expect.poll(() => preview.locator('.static-preview-stage').evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight))).toBeLessThanOrEqual(1)
+      await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`) })
+    }
+    if (kind === '맵') await expect(preview.locator('.static-props li')).toHaveCount(4)
+    if (kind === '프롭') await expect(preview.locator('.static-collision')).toHaveCount(1)
+    if (kind === '재질') {
+      await expect(preview.locator('pattern')).toHaveCount(1)
+      await preview.getByRole('button', { name: '반복 보기', exact: true }).click()
+      await expect(preview.locator('pattern')).toHaveCount(0)
+    }
+    await page.getByRole('button', { name: '에셋 목록', exact: true }).click()
+  }
+})

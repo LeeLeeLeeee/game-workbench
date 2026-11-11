@@ -1,0 +1,158 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AppConfig } from '../../src/shared/types'
+import type { PlayBundle } from '../../src/shared/playAssets'
+
+const APP = join(__dirname, '../..')
+const REPO = join(APP, '..')
+const SHOTS = '/tmp/wb-combat-review'
+let root = '', game = '', userData = ''
+let app: ElectronApplication
+let page: Page
+
+async function launch(): Promise<void> {
+  const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && e[0] !== 'ELECTRON_RENDERER_URL'))
+  app = await electron.launch({ cwd: APP, args: ['.'], env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  await resize(1440, 960)
+}
+async function resize(width: number, height: number): Promise<void> {
+  await app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0].setContentSize(s.width, s.height), { width, height })
+}
+async function number(scope: Locator, name: string, value: number): Promise<void> {
+  const input = scope.getByRole('spinbutton', { name, exact: true })
+  await input.fill(String(value)); await input.press('Enter')
+}
+async function seek(scope: Locator, time: number): Promise<void> {
+  await scope.getByRole('slider', { name: '스킬 시점' }).evaluate((el: HTMLInputElement, value) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, String(value))
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }, time)
+}
+const shot = (name: string): Promise<Buffer> => page.screenshot({ path: join(SHOTS, `${name}.png`), scale: 'css' })
+const painted = async (scope: Locator): Promise<void> => {
+  await expect.poll(() => scope.locator('canvas').evaluate((el: HTMLCanvasElement) => {
+    const pixels = el.getContext('2d')?.getImageData(0, 0, el.width, el.height).data
+    const colors = new Set<number>()
+    if (!pixels) return 0
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3]) colors.add((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2])
+    return colors.size
+  })).toBeGreaterThan(12)
+}
+const noOverflow = async (): Promise<void> => { expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true) }
+
+test.beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wb-combat-'))
+  game = join(root, 'game'); userData = join(root, 'userData')
+  const source = join(REPO, 'examples/sprite-lab/assets')
+  for (const name of ['knight', 'slime_lava', 'draft_cave_arena', 'draft_cave_rock']) cpSync(join(source, 'characters', name), join(game, 'assets/characters', name), { recursive: true })
+  for (const kind of ['effects', 'skills']) cpSync(join(source, kind), join(game, 'assets', kind), { recursive: true })
+  const file = join(game, 'assets/skills/skill-1/skill.json')
+  const skill = JSON.parse(readFileSync(file, 'utf8')) as PlayBundle['skill']
+  writeFileSync(file, JSON.stringify({ ...skill, name: '기사 돌진', activeStart: 1, activeEnd: 3, hitFrame: 2, hitbox: { x: 4, y: -30, width: 28, height: 28 } }))
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
+  mkdirSync(userData)
+  const godot = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+  const config: AppConfig = { games: [{ id: 'sprite-lab', name: 'Sprite Lab', path: game, godotPath: godot }], godotPath: godot, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  mkdirSync(SHOTS, { recursive: true })
+  await launch()
+})
+test.afterAll(async () => { await app?.close(); if (root) rmSync(root, { recursive: true, force: true }) })
+
+test('real contact, miss, collision, death and an immutable replay survive request/result/restart', async () => {
+  const original = readFileSync(join(game, 'assets/skills/skill-1/skill.json'), 'utf8')
+  await page.getByRole('button', { name: 'Gym', exact: true }).click()
+  await page.getByRole('button', { name: '스킬·피격', exact: true }).click()
+  const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
+  await expect(lab.getByLabel('판정 스킬')).toHaveValue('skill-1')
+  const replay = lab.getByRole('region', { name: '스킬 판정 재생' })
+  await expect(replay).toContainText('단발 명중')
+  await painted(replay)
+  await seek(replay, 1200)
+  await expect(replay.locator('.combat-readout')).toContainText('HP 20/30')
+  await number(lab, '피격자 위치 (px)', 240)
+  await seek(replay, 1200)
+  await expect(replay).toContainText('빗나감 · 피해와 밀림 없음')
+  await expect(replay.locator('.combat-readout')).toContainText('HP 30/30')
+  await number(lab, '피격자 위치 (px)', 140)
+  await number(lab, '돌진 거리 (px)', 60)
+  await number(lab, '밀림 거리 (px)', 40)
+  await lab.getByLabel('등록 맵', { exact: true }).selectOption('draft_cave_arena')
+  await lab.getByLabel('충돌 프롭', { exact: true }).selectOption('draft_cave_rock')
+  await number(lab, '프롭 위치 (px)', 175)
+  await seek(replay, 650)
+  await expect(replay).toContainText('벽/프롭 정지')
+  await painted(replay)
+  await page.evaluate(() => { document.scrollingElement?.scrollTo(0, 0); document.querySelector('.combat-lab')?.scrollTo(0, 0) })
+  await shot('1440-contact-prop')
+  const points = []
+  for (const [locator, label] of [
+    [lab.getByLabel('등록 맵', { exact: true }), '등록 맵과 충돌 프롭 선택'],
+    [replay.locator('.combat-intent'), '지금 단계와 다음 변화'],
+    [lab.getByLabel('피격 경직 (ms)', { exact: true }), '경직·회복·밀림 따로 조정'],
+    [lab.getByRole('button', { name: '실험으로 남기기' }), '같은 장면으로 요청·비교 시작']
+  ] as const) {
+    const box = await locator.boundingBox()
+    if (!box) throw new Error(`missing guide control: ${label}`)
+    points.push({ ...box, label })
+  }
+  writeFileSync(join(SHOTS, 'combat-screen.json'), JSON.stringify({ width: 1440, height: 960, points }, null, 2))
+  await resize(1100, 800); await noOverflow(); await shot('1100-contact-prop')
+  await resize(1440, 960)
+  await number(lab, '피격자 위치 (px)', 175)
+  await expect(lab.getByRole('alert')).toContainText('시작 위치가 충돌 프롭 안')
+  await expect(lab.getByRole('button', { name: '실험으로 남기기' })).toBeDisabled()
+  await number(lab, '피격자 위치 (px)', 140)
+  await number(lab, '대상 HP', 5)
+  await seek(replay, 1200)
+  await expect(replay.locator('.combat-readout')).toContainText('사망 · 행동 불가')
+  await expect(replay).toContainText('피격 동작 미연결')
+  await number(lab, '대상 HP', 30)
+  await lab.getByRole('button', { name: 'Godot에서 판정 검사' }).click()
+  await expect(lab.getByRole('status')).toContainText('Godot 검사 통과')
+  // Toggling looping during playback must keep it running.
+  await replay.getByRole('button', { name: '재생', exact: true }).click()
+  await replay.getByRole('button', { name: '반복', exact: true }).click()
+  await expect(replay.getByRole('button', { name: '일시정지', exact: true })).toBeVisible()
+  await replay.getByRole('button', { name: '처음', exact: true }).click()
+  await lab.getByRole('button', { name: '실험으로 남기기' }).click()
+  const work = page.getByRole('region', { name: '실험 작업' })
+  await work.getByLabel('실험 이름').fill('돌진 피격 조정')
+  await work.getByLabel('원하는 결과').fill('경직을 500ms로 늘려 비교')
+  await work.getByRole('button', { name: /실험 만들기/ }).click()
+  await expect(work).toContainText('에이전트에 전달하세요')
+  const id = readdirSync(join(game, 'gym/experiments')).find((n) => !n.startsWith('.'))
+  if (!id) throw new Error('experiment not created')
+  const dir = join(game, 'gym/experiments', id, 'attempts/a1')
+  const input = JSON.parse(readFileSync(join(dir, 'input.json'), 'utf8')) as { staging: { bundle: PlayBundle; conditions: { combat: { prop: string } } } }
+  expect(input.staging.conditions.combat.prop).toBe('draft_cave_rock')
+  const bundle = input.staging.bundle
+  if (!bundle.skill.combat) throw new Error('combat settings lost')
+  bundle.skill.combat.stunMs = 500
+  mkdirSync(join(dir, 'work'), { recursive: true })
+  writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(bundle))
+  for (const args of [['start', dir], ['result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', '경직 500ms', '--change', '3:경직만 연장']]) execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args])
+  const review = work.getByRole('region', { name: '결과 재생' })
+  await expect(work.locator('.xp-request .xp-state')).toHaveText('검토 대기')
+  await expect(review.getByLabel('바뀐 점')).toContainText('320→500')
+  await seek(review, 650)
+  await expect(review.locator('.combat-readout')).toContainText('경직 · 행동 불가')
+  await review.getByRole('button', { name: '비교 대상', exact: true }).click()
+  await seek(review, 650)
+  await expect(review.locator('.combat-readout')).toContainText('대상 행동 가능')
+  await review.getByRole('button', { name: '시도 1 결과', exact: true }).click()
+  await seek(review, 650); await painted(review); await shot('1440-experiment-compare')
+  expect(readFileSync(join(game, 'assets/skills/skill-1/skill.json'), 'utf8')).toBe(original)
+  await app.close(); await launch()
+  await page.getByRole('button', { name: 'Gym', exact: true }).click()
+  await page.getByRole('button', { name: '실험', exact: true }).click()
+  await page.getByRole('complementary', { name: '실험 목록' }).getByRole('button', { name: /돌진 피격 조정/ }).click()
+  await expect(page.getByRole('region', { name: '결과 재생' }).getByRole('region', { name: '스킬 판정 재생' })).toBeVisible()
+  await noOverflow()
+})

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "raw": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-07-character-motion/method-3/zombie_sheet/walk-input.png",
+  "rawSha256": "28fc3090bb7ec8ab410e7056013ac867ddaab913b75804b9bc98adc356b76a69",
+  "columns": 8,
+  "box": null,
+  "pixelScale": 1,
+  "resize": false,
+  "durations": [
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120,
+    120
+  ],
+  "mappedPixels": 0,
+  "thresholdedPixels": 0,
+  "alphaThreshold": 128
+}

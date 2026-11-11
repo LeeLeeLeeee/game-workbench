@@ -1,0 +1,38 @@
+{
+ "part": "hand_near",
+ "variant": "relaxed",
+ "tile_size": [
+  4,
+  5
+ ],
+ "ref": [
+  2,
+  0
+ ],
+ "anchors": {},
+ "open_region": [
+  [
+   0,
+   0,
+   4,
+   1
+  ],
+  [
+   0,
+   0,
+   1,
+   4
+  ]
+ ],
+ "budget": null,
+ "ramps": [
+  "skin"
+ ],
+ "rows": [
+  "2441",
+  "2431",
+  "2331",
+  "2321",
+  ".11."
+ ]
+}

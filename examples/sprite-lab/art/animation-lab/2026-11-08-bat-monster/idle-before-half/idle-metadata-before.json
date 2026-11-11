@@ -1,0 +1,23 @@
+{
+  "capturedAt": "2026-11-08",
+  "motion": "idle",
+  "metadata": {
+    "frameWidth": 92,
+    "frameHeight": 72,
+    "frameCount": 8,
+    "durations": [
+      170,
+      140,
+      200,
+      110,
+      190,
+      170,
+      150,
+      130
+    ],
+    "loop": true
+  },
+  "totalMs": 1260,
+  "draftSha256": "a224d9080688f7968a4645d746e52a01b21f8939a277cf06ecd083aa9c6ee653",
+  "registeredSha256": "a224d9080688f7968a4645d746e52a01b21f8939a277cf06ecd083aa9c6ee653"
+}

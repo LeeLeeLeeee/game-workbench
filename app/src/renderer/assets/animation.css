@@ -1,0 +1,54 @@
+.animation-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; font-size: 12px; }
+.animation-panel .btn { min-height: 28px; padding: 5px 10px; font-size: 12px; }
+.animation-toolbar, .animation-actions, .animation-tabs, .animation-presets, .animation-field-row, .animation-job-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.animation-toolbar { justify-content: space-between; align-items: flex-start; }
+.animation-tabs { flex: 1; min-width: 0; }
+.animation-tabs .btn { gap: 6px; }
+.animation-steps { display: flex; flex-wrap: wrap; gap: 8px 18px; list-style: none; padding: 10px 0; margin: 0; border-bottom: 1px solid #292929; color: var(--text-muted, #929292); }
+.animation-steps li { display: flex; align-items: center; gap: 6px; }
+.animation-steps li[aria-current] { color: var(--text-primary, #eee); }
+.animation-steps b { border: 1px solid #444; border-radius: 50%; width: 20px; height: 20px; display: grid; place-items: center; font-size: 10px; }
+.animation-request { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 20px; }
+.animation-source, .animation-fields, .animation-job, .animation-approval { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.animation-source { align-items: center; }
+.animation-source > label { align-self: stretch; }
+.animation-panel label { display: flex; flex-direction: column; gap: 5px; color: #bcbcbc; min-width: 0; }
+.animation-panel input:not([type=checkbox]), .animation-panel select, .animation-panel textarea { box-sizing: border-box; width: 100%; min-height: 30px; padding: 5px 8px; font: inherit; color: #eee; background: #171717; border: 1px solid #393939; border-radius: 6px; }
+.animation-panel select { padding-right: 30px; }
+.animation-panel textarea { resize: vertical; line-height: 1.6; }
+.animation-panel .animation-check { flex-direction: row; align-items: center; gap: 6px; }
+.animation-panel input[type=checkbox] { width: 14px; height: 14px; min-height: 0; margin: 0; flex: 0 0 auto; }
+.animation-field-row > label { width: 90px; }
+.animation-field-row > .animation-name { flex: 1; min-width: 100px; }
+.animation-field-row > .animation-check { width: auto; padding-top: 20px; }
+.animation-panel p { margin: 0; overflow-wrap: anywhere; }
+.animation-panel .caption { font-size: 11px; line-height: 1.6; }
+.animation-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.7; max-height: 220px; overflow-y: auto; }
+.animation-execution { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: #161616; border: 1px solid #303030; border-radius: 8px; }
+.animation-job-heading > span:not(.caption) { font-size: 11px; border: 1px solid #414141; border-radius: 4px; padding: 2px 6px; }
+.animation-stage { min-height: 220px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 28px; background: repeating-conic-gradient(#1b1b1b 0 25%, #222 0 50%) 0 / 16px 16px; border: 1px solid #303030; border-radius: 8px; padding: 12px; overflow: hidden; }
+.animation-canvas-stack { position: relative; }
+.animation-onion { position: absolute; inset: 0; opacity: .25; }
+.animation-actual, .animation-reference, .animation-output { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.animation-review-notes p { white-space: pre-wrap; padding-top: 8px; }
+.animation-preview { display: flex; flex-direction: column; gap: 10px; }
+.animation-thumbnails { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.animation-thumbnails button { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 72px; border: 1px solid #333; background: #171717; border-radius: 6px; color: #aaa; font-size: 10px; cursor: pointer; }
+.animation-thumbnails button[aria-pressed=true] { border-color: #ccc; color: #fff; background: #292929; }
+.animation-approval, .animation-retry { padding-top: 12px; border-top: 1px solid #303030; }
+.animation-approval > .btn { align-self: flex-start; }
+.animation-retry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.animation-retry label { width: 100%; }
+.animation-error { color: #f1a09b; }
+@media (max-width: 1000px) { .animation-request { grid-template-columns: 120px minmax(0, 1fr); gap: 12px; } .animation-source canvas { max-width: 100%; height: auto !important; } }
+/* Approved workspace: persistent task steps, bounded form, generous art area. */
+.registered-asset > .animation-panel { padding: 16px 20px 24px; }
+.animation-request { grid-template-columns: 204px minmax(0, 680px); align-items: start; gap: 24px; }
+.animation-source { border: 1px solid var(--graphite); background: #101010; border-radius: 8px; padding: 14px; }
+.animation-fields { border: 1px solid var(--graphite); background: #101010; border-radius: 8px; padding: 16px; gap: 14px; }
+.animation-panel select { appearance: none; padding-right: 30px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%23a3a3a3' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
+.animation-execution { padding: 0; border: 0; background: transparent; }
+.animation-execution > .btn { align-self: flex-start; }
+.animation-job { max-width: 1200px; }
+.animation-stage { background: var(--checker); min-height: 300px; }
+.animation-panel .agent-handoff .caption { font-size: 12px; }

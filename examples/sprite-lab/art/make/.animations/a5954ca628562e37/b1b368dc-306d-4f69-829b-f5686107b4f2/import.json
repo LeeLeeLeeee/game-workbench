@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "raw": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-07-character-motion/method-3/zombie_sheet/attack-input.png",
+  "rawSha256": "8d1bfed6e3335f9004b43f6bb5fa1175418b8bff1d9167ea6c82e6d69ab21f52",
+  "columns": 8,
+  "box": null,
+  "pixelScale": 1,
+  "resize": false,
+  "durations": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+  ],
+  "mappedPixels": 0,
+  "thresholdedPixels": 0,
+  "alphaThreshold": 128
+}

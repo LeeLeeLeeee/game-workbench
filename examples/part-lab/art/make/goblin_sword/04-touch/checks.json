@@ -1,0 +1,27 @@
+[
+  {
+    "id": "palette",
+    "ok": true,
+    "detail": "팔레트 밖 색 0개"
+  },
+  {
+    "id": "outline2px",
+    "ok": true,
+    "detail": "2px 외곽선 0곳"
+  },
+  {
+    "id": "orphans",
+    "ok": true,
+    "detail": "외톨이 점 0개"
+  },
+  {
+    "id": "outlineGaps",
+    "ok": true,
+    "detail": "외곽선 빠진 곳 0칸"
+  },
+  {
+    "id": "patches",
+    "ok": true,
+    "detail": "고친 칸 51개"
+  }
+]

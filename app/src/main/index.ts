@@ -4,7 +4,10 @@ import { registerAssetsIpc } from './assets/ipc'
 import { registerConfigIpc } from './config'
 import { createContext } from './context'
 import { registerGymIpc } from './gym/ipc'
+import { registerMakerIpc } from './maker/ipc'
+import { configureAsepriteBridge } from './maker/asepriteBridge'
 import { startWatchers } from './watch'
+import { startWorkbenchMcp } from './mcp'
 
 // Tests point userData at a temp folder so they never touch the real config.
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA)
@@ -38,10 +41,13 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  configureAsepriteBridge(join(app.getAppPath(), '..'))
   registerConfigIpc(ctx)
   registerAssetsIpc()
   registerGymIpc(ctx)
+  registerMakerIpc()
   startWatchers(ctx)
+  startWorkbenchMcp(ctx)
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

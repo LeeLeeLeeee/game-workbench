@@ -1,0 +1,52 @@
+{
+  "frameCount": 8,
+  "canvas": [
+    96,
+    84
+  ],
+  "motions": {
+    "idle": {
+      "durations": [
+        140,
+        140,
+        140,
+        140,
+        140,
+        140,
+        140,
+        140
+      ],
+      "loop": true
+    },
+    "walk": {
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "loop": true
+    },
+    "attack": {
+      "durations": [
+        160,
+        120,
+        60,
+        60,
+        80,
+        140,
+        160,
+        220
+      ],
+      "loop": false
+    }
+  },
+  "source": "existing model-specific 4-pose Aseprite drafts",
+  "reason": "Manager incorrectly restricted previous tasks to four reference poses; user requested finished eight-frame animation.",
+  "registration": "none",
+  "userApproval": "pending"
+}

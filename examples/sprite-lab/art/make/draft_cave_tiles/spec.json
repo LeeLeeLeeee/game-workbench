@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "kind": "tileset",
+  "char": "draft_cave_tiles",
+  "createdAt": "2026-11-09T14:40:48.404Z",
+  "tileset": {
+    "tileSize": 16,
+    "view": "quarter",
+    "layout": 16,
+    "upper": {
+      "source": "asset",
+      "name": "draft_cave_stone"
+    },
+    "lower": {
+      "source": "words",
+      "description": "Dark cooled lava crust with sparse warm orange fissures."
+    }
+  },
+  "criteria": {
+    "grid": {
+      "cols": 208,
+      "rows": 104
+    },
+    "palette": {
+      "file": "palettes/sprite-lab.gpl",
+      "colors": [
+        "#14121a",
+        "#3b4252",
+        "#6b7385",
+        "#a3abbb",
+        "#dde3ec",
+        "#22301c",
+        "#3d5230",
+        "#5f7a45",
+        "#8ea26a",
+        "#d9c99a",
+        "#2e1d14",
+        "#5a3622",
+        "#8a5a36",
+        "#b98454",
+        "#6e4f1e",
+        "#b58a2e",
+        "#e8c45a",
+        "#8a5040",
+        "#c98a6a",
+        "#f0c09a",
+        "#4a1f14",
+        "#8a3a20",
+        "#c0602e",
+        "#2a5a7a",
+        "#253040",
+        "#49586a",
+        "#9aa5b8",
+        "#e8742c"
+      ]
+    },
+    "light": "top-left",
+    "outline": "none",
+    "artStyle": "classic-rpg",
+    "description": "16-bit RPG cave boundary tiles: cool blue-gray stone islands over cooled lava, subtle warm orange seams, readable borders, even lighting and seamless 16px diamond tile joins.",
+    "equipment": [],
+    "mustKeep": [],
+    "artStyleOverrides": {}
+  }
+}

@@ -1,0 +1,117 @@
+{
+ "outline": "#4c2c32",
+ "ramps": {
+  "skin": [
+   "#b0604c",
+   "#d98a68",
+   "#f0b48e",
+   "#ffd9b8"
+  ],
+  "hair": [
+   "#6a2428",
+   "#7e2c2a",
+   "#a2402e",
+   "#c4643e"
+  ],
+  "eye": [
+   "#583040",
+   "#ffffff"
+  ],
+  "dress": [
+   "#2e4a2c",
+   "#3e6234",
+   "#557c3e",
+   "#74984e"
+  ],
+  "trim": [
+   "#b8a07e",
+   "#dccaa2",
+   "#f6ecd0"
+  ],
+  "leather": [
+   "#663020",
+   "#7c3c26",
+   "#9c5632",
+   "#c08048"
+  ],
+  "brass": [
+   "#a8782a",
+   "#e8c460"
+  ],
+  "leggings": [
+   "#573a2e",
+   "#6e4a38",
+   "#885e46"
+  ],
+  "ribbon": [
+   "#a82830",
+   "#d84840"
+  ]
+ },
+ "material_order": [
+  "skin",
+  "hair",
+  "eye",
+  "dress",
+  "trim",
+  "leather",
+  "brass",
+  "leggings",
+  "ribbon"
+ ],
+ "parts": {
+  "hair_back": [
+   "hair"
+  ],
+  "arm_far": [
+   "skin",
+   "dress",
+   "trim"
+  ],
+  "leg_far": [
+   "trim",
+   "leather",
+   "leggings"
+  ],
+  "leg_near": [
+   "trim",
+   "leather",
+   "leggings"
+  ],
+  "torso": [
+   "skin",
+   "dress",
+   "trim",
+   "leather",
+   "brass"
+  ],
+  "head": [
+   "skin",
+   "hair"
+  ],
+  "eye": [
+   "hair",
+   "eye"
+  ],
+  "mouth": [
+   "skin",
+   "ribbon"
+  ],
+  "hair": [
+   "hair",
+   "ribbon"
+  ],
+  "arm_near": [
+   "skin",
+   "dress",
+   "trim"
+  ],
+  "hand_near": [
+   "skin"
+  ]
+ },
+ "grey_ramps": [
+  "leggings"
+ ],
+ "fx_parts": []
+}

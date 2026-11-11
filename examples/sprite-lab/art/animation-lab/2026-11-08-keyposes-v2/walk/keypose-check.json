@@ -1,0 +1,52 @@
+{
+  "canvas": [
+    96,
+    84
+  ],
+  "sheet": [
+    384,
+    84
+  ],
+  "duration_ms": 100,
+  "frame_order": [
+    "f1",
+    "f3",
+    "f5",
+    "f7"
+  ],
+  "checks": [
+    {
+      "pose": "f1",
+      "face_bob_y": 0,
+      "visible_colors": 11,
+      "floor_row": 82,
+      "alpha_connected_8way": true,
+      "layer_composite_matches_aseprite_export": true
+    },
+    {
+      "pose": "f3",
+      "face_bob_y": -1,
+      "visible_colors": 11,
+      "floor_row": 82,
+      "alpha_connected_8way": true,
+      "layer_composite_matches_aseprite_export": true
+    },
+    {
+      "pose": "f5",
+      "face_bob_y": 0,
+      "visible_colors": 11,
+      "floor_row": 82,
+      "alpha_connected_8way": true,
+      "layer_composite_matches_aseprite_export": true
+    },
+    {
+      "pose": "f7",
+      "face_bob_y": -1,
+      "visible_colors": 11,
+      "floor_row": 82,
+      "alpha_connected_8way": true,
+      "layer_composite_matches_aseprite_export": true
+    }
+  ],
+  "keyposes_png_sha256": "fdc18e784fa8959b2242023dd32bbed98dddcd40795a1407fe8d65902df377a1"
+}

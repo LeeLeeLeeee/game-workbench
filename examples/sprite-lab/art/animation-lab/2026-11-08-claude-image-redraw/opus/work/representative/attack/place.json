@@ -1,0 +1,40 @@
+{
+ "scale": 7.5,
+ "canvas": [
+  96,
+  84
+ ],
+ "groundY": 81,
+ "baseX": 6,
+ "frames": [
+  {
+   "frame": 0,
+   "sourceCell": 2,
+   "sourceKey": "attack-2",
+   "gridPhaseSourcePx": [
+    1.5,
+    4.0
+   ],
+   "logicalGrid": [
+    89,
+    77
+   ],
+   "meanAbsSnapSourcePx": 0.611,
+   "translationLogicalPx": [
+    6,
+    15
+   ],
+   "sourceToCanvas": "canvas = (source - phase) / 7.5 + translation, lines locally snapped <= 3 src px",
+   "bboxCanvas": [
+    11,
+    21,
+    85,
+    82
+   ],
+   "bodyHeightPx": 61,
+   "opaquePx": 1660,
+   "coloursUsed": 42,
+   "specksUpTo2px": []
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+  "tool": "builtin image_gen",
+  "output": "examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/source-v3.png",
+  "original": "/Users/iyeonghyeon/.codex/generated_images/01a1902e-85e0-72e3-90af-521fbb4b28f3/exec-573e9db5-a485-445c-b271-10caeec5b834.png",
+  "prompt": "request-v3.prompt.txt",
+  "references": [
+    "examples/sprite-lab/art/animation-lab/2026-11-08-walk-fresh-20min/source-v2.png",
+    "examples/sprite-lab/assets/characters/werewolf_sheet/기준그림.png"
+  ],
+  "transparent_background": true,
+  "sha256": "0276a8a895518d765153300ad1ab678710cd827b9d74b71a407793859bfbc6d0",
+  "decision": "accepted as pose source; pixel cleanup follows"
+}

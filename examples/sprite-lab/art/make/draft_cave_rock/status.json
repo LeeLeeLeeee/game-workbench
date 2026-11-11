@@ -1,0 +1,276 @@
+{
+  "version": 1,
+  "char": "draft_cave_rock",
+  "manifestSha256": "ccb432bf0b8611687da728450376f194c54ef9eefb09c68911d075c120cb7bbe",
+  "updatedAt": "2026-11-10T14:22:24.788Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-10T13:52:20.563Z",
+      "endedAt": "2026-11-10T13:55:28.492Z",
+      "handled": [
+        "d1"
+      ],
+      "outputs": [
+        {
+          "file": "01-design/design-v2.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": [
+        "01-design/design-v1.png",
+        "01-design/design-v2.png"
+      ],
+      "checks": [],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-10T14:18:37.145Z",
+      "endedAt": "2026-11-10T14:18:42.155Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "픽셀 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "size",
+          "ok": true,
+          "detail": "16×24"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "반투명 픽셀 0개"
+        },
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "16×24, 바닥선에 놓임, 위·양옆 1px 여백"
+        },
+        {
+          "id": "grid",
+          "ok": true,
+          "detail": "격자 32.0×32.063px, 맞음 0.9935"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "01-design/design-v2.png": "a07ab4a5eb1343f8dbcfbd26202c2b32881f537265966982aeabfe8e5252cd17"
+      }
+    },
+    "03-clean": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-10T14:18:54.431Z",
+      "endedAt": "2026-11-10T14:18:54.460Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "03-clean/clean.png",
+          "label": "정리한 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "2px 외곽선 0곳 남음 (고친 칸 0, 계단 0)"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개 남음 (지운 점 0)"
+        },
+        {
+          "id": "specks",
+          "ok": true,
+          "detail": "잡티 6칸 정리, 강조색 0칸 되살림"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "외곽선 빈 곳 0칸 남음 (바깥에 칠한 칸 9, 안쪽을 칠한 칸 0)"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "02-pixel/pixel.png": "28214dbed594de513b67e3d78470633bb3e0aa0a5d3215a164b961e9a1802729"
+      }
+    },
+    "04-touch": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-10T14:18:58.254Z",
+      "endedAt": "2026-11-10T14:19:47.550Z",
+      "handled": [
+        "d2"
+      ],
+      "outputs": [
+        {
+          "file": "04-touch/base.png",
+          "label": "픽셀 그림"
+        },
+        {
+          "file": "04-touch/patches.json",
+          "label": "고친 칸 목록"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "2px 외곽선 0곳"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "외곽선 빠진 곳 0칸"
+        },
+        {
+          "id": "patches",
+          "ok": true,
+          "detail": "고친 칸 2개"
+        },
+        {
+          "id": "hints",
+          "ok": true,
+          "detail": "살펴볼 곳 0곳 (04-touch/hints.json)"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "base.aseprite에서 base.png를 내보냄, 03 + 패치와 차이 0px"
+        },
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "16×24, 바닥선에 놓임, 위·양옆 1px 여백"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "알파 0 또는 255"
+        },
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "자체 검토(하위 에이전트 없음): 힌트 0곳, 초록 잡티 2칸 패치. 푸른 회색 바위 한 개가 1배·4배·14배의 밝은·어두운 바탕에서 둥근 바위로 읽힘. 한계: 접지 그림자 없음, 2면 아이소 형태 약함, 밑면 좁음(defects.md)"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "03-clean/clean.png": "da01b43a686da034abb0e52372317c457468053f6e2c4f535baa638b52e68534"
+      }
+    },
+    "05-prop": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-10T14:21:50.329Z",
+      "endedAt": "2026-11-10T14:21:50.775Z",
+      "handled": [
+        "d3"
+      ],
+      "outputs": [
+        {
+          "file": "draft_cave_rock.png",
+          "label": "프롭"
+        },
+        {
+          "file": "prop.json",
+          "label": "프롭 정보"
+        },
+        {
+          "file": "draft_cave_rock.aseprite",
+          "label": "편집할 그림"
+        },
+        {
+          "file": "05-prop/review/placement-1x-light.png",
+          "label": "1배 · 밝은 바탕 · 기준점과 영역"
+        },
+        {
+          "file": "05-prop/review/placement-1x-dark.png",
+          "label": "1배 · 어두운 바탕 · 기준점과 영역"
+        },
+        {
+          "file": "05-prop/review/placement-4x-light.png",
+          "label": "4배 · 밝은 바탕 · 기준점과 영역"
+        },
+        {
+          "file": "05-prop/review/placement-4x-dark.png",
+          "label": "4배 · 어두운 바탕 · 기준점과 영역"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "16×24, 바닥선에 놓임, 위·양옆 1px 여백"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "알파 0 또는 255"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "외곽선 빠진 곳 0칸"
+        },
+        {
+          "id": "anchor",
+          "ok": true,
+          "detail": "바닥 기준점 [8, 24]"
+        },
+        {
+          "id": "collision",
+          "ok": true,
+          "detail": "부딪히는 영역을 저장함"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "한 레이어로 저장, 원본과 0px 차이"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "04-touch/base.png": "7deef835be829c9affdb79770e70692f08c1c233563ba85ad3472d76873533e0"
+      }
+    }
+  }
+}

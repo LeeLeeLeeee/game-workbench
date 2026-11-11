@@ -1,0 +1,3 @@
+# zombie idle - step 01: restore the face identity on the anchor (F0)
+@clear idle01-f0-old-head frame=0 rect=41,17,63,36 kind=cleanup reason="AI key head (hair mass swallowing the face, no eye pixel) removed before the identity head is placed"
+@copy idle01-f0-identity-head frame=0 src=ref rect=41,18,58,35 to=3,1 mode=opaque kind=transform reason="identity restore: registered zombie head (charcoal hair, pale eye, tan brow/nose, tooth, pointed jaw) stamped onto the hunched anchor, +3px forward / +1px down for the hunch; seams redrawn in step 02"

@@ -1,0 +1,354 @@
+{
+  "version": 1,
+  "char": "goblin_sword",
+  "createdAt": "2026-11-04T10:00:04.407Z",
+  "skeleton": {
+    "body": "biped",
+    "from": {
+      "template": "small",
+      "preset": null
+    },
+    "bones": [
+      {
+        "name": "root",
+        "parent": null,
+        "head": [
+          0,
+          25.13,
+          0
+        ],
+        "tail": [
+          0,
+          29.33,
+          0
+        ],
+        "connected": false,
+        "side": "center",
+        "group": "torso"
+      },
+      {
+        "name": "torso",
+        "parent": "root",
+        "head": [
+          0,
+          29.33,
+          0
+        ],
+        "tail": [
+          0,
+          56.98,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "torso"
+      },
+      {
+        "name": "neck",
+        "parent": "torso",
+        "head": [
+          0,
+          56.98,
+          0
+        ],
+        "tail": [
+          0,
+          58.73,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "neck"
+      },
+      {
+        "name": "head",
+        "parent": "neck",
+        "head": [
+          0,
+          58.73,
+          0
+        ],
+        "tail": [
+          0,
+          83.93,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "head"
+      },
+      {
+        "name": "arm_far_up",
+        "parent": "torso",
+        "head": [
+          0,
+          56.98,
+          -10.5
+        ],
+        "tail": [
+          0,
+          40.18,
+          -10.5
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "arm"
+      },
+      {
+        "name": "arm_far_lo",
+        "parent": "arm_far_up",
+        "head": [
+          0,
+          40.18,
+          -10.5
+        ],
+        "tail": [
+          0,
+          25.06,
+          -10.5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "arm"
+      },
+      {
+        "name": "arm_near_up",
+        "parent": "torso",
+        "head": [
+          0,
+          56.98,
+          10.5
+        ],
+        "tail": [
+          0,
+          40.18,
+          10.5
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "arm"
+      },
+      {
+        "name": "arm_near_lo",
+        "parent": "arm_near_up",
+        "head": [
+          0,
+          40.18,
+          10.5
+        ],
+        "tail": [
+          0,
+          25.06,
+          10.5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "arm"
+      },
+      {
+        "name": "weapon",
+        "parent": "arm_near_lo",
+        "head": [
+          0,
+          25.06,
+          10.5
+        ],
+        "tail": [
+          8.4,
+          25.06,
+          14
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "weapon"
+      },
+      {
+        "name": "leg_far_up",
+        "parent": "root",
+        "head": [
+          0,
+          25.13,
+          -7
+        ],
+        "tail": [
+          0,
+          12.53,
+          -7
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "leg"
+      },
+      {
+        "name": "leg_far_lo",
+        "parent": "leg_far_up",
+        "head": [
+          0,
+          12.53,
+          -7
+        ],
+        "tail": [
+          0,
+          3.95,
+          -7
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg"
+      },
+      {
+        "name": "foot_far",
+        "parent": "leg_far_lo",
+        "head": [
+          0,
+          3.95,
+          -7
+        ],
+        "tail": [
+          10.08,
+          -0.07,
+          -7
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "foot"
+      },
+      {
+        "name": "leg_near_up",
+        "parent": "root",
+        "head": [
+          0,
+          25.13,
+          7
+        ],
+        "tail": [
+          0,
+          12.53,
+          7
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "leg"
+      },
+      {
+        "name": "leg_near_lo",
+        "parent": "leg_near_up",
+        "head": [
+          0,
+          12.53,
+          7
+        ],
+        "tail": [
+          0,
+          3.95,
+          7
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg"
+      },
+      {
+        "name": "foot_near",
+        "parent": "leg_near_lo",
+        "head": [
+          0,
+          3.95,
+          7
+        ],
+        "tail": [
+          10.08,
+          -0.07,
+          7
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "foot"
+      }
+    ],
+    "pose": {
+      "arm_far_up": [
+        0.069491,
+        -0.00608,
+        -0.086943,
+        0.993768
+      ],
+      "arm_near_up": [
+        -0.069491,
+        -0.00608,
+        0.086943,
+        0.993768
+      ],
+      "leg_far_up": [
+        0,
+        0,
+        -0.061049,
+        0.998135
+      ],
+      "foot_far": [
+        0,
+        0,
+        0.061049,
+        0.998135
+      ],
+      "leg_near_up": [
+        0,
+        0,
+        0.061049,
+        0.998135
+      ],
+      "foot_near": [
+        0,
+        0,
+        -0.061049,
+        0.998135
+      ]
+    }
+  },
+  "criteria": {
+    "grid": {
+      "cols": 128,
+      "rows": 108
+    },
+    "palette": {
+      "file": "palettes/squad.gpl",
+      "colors": [
+        "#1e0d0a",
+        "#4b4220",
+        "#67602e",
+        "#86803e",
+        "#a29c4f",
+        "#beb669",
+        "#4a1c1a",
+        "#673129",
+        "#803d31",
+        "#9f503d",
+        "#4e2e23",
+        "#643c2c",
+        "#794b35",
+        "#965e40",
+        "#b88d66",
+        "#2f1a17",
+        "#3d2f2c",
+        "#554541",
+        "#5b5358",
+        "#776561",
+        "#927f76",
+        "#af9d91",
+        "#dbccbe"
+      ]
+    },
+    "light": "top-left",
+    "outline": "darkest",
+    "description": "Goblin swordsman soldier: olive-green skin, small fierce orange eyes with a dark pupil, brow line, big hooked nose, mouth with one tusk, long pointed ears with inner shading, spiky dark hair; riveted metal shoulder plates, metal chest plate, leather belt with a buckle, red loincloth, bare legs and feet.",
+    "equipment": [
+      "short sword with a crossguard in the near hand"
+    ],
+    "mustKeep": [
+      "orange eyes with a dark pupil",
+      "tusk",
+      "long pointed ears with inner shading",
+      "rivets on the shoulder plates",
+      "belt buckle"
+    ]
+  }
+}

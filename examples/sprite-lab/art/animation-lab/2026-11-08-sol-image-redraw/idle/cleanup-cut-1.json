@@ -1,0 +1,1057 @@
+{
+  "input": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/before/cut-1.png",
+  "output": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/representative.aseprite",
+  "export": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/representative.png",
+  "palette": [
+    "#1e171e",
+    "#61453b",
+    "#3e2c29",
+    "#876552",
+    "#4e3545",
+    "#81515d",
+    "#b39778",
+    "#b07e83",
+    "#f0e3bd",
+    "#6a372c",
+    "#d8b554"
+  ],
+  "edits": [
+    {
+      "x": 63,
+      "y": 28,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        216,
+        181,
+        84,
+        255
+      ],
+      "reason": "Restore registered yellow eye lost during reduction"
+    },
+    {
+      "x": 61,
+      "y": 29,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Separate broad pale muzzle plane from pink cheek; source-based face cleanup"
+    },
+    {
+      "x": 62,
+      "y": 29,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Separate broad pale muzzle plane from pink cheek; source-based face cleanup"
+    },
+    {
+      "x": 65,
+      "y": 29,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Separate broad pale muzzle plane from pink cheek; source-based face cleanup"
+    },
+    {
+      "x": 61,
+      "y": 30,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Keep wolf nose and continuous dark mouth under broad muzzle"
+    },
+    {
+      "x": 63,
+      "y": 30,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Keep wolf nose and continuous dark mouth under broad muzzle"
+    },
+    {
+      "x": 64,
+      "y": 30,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Keep wolf nose and continuous dark mouth under broad muzzle"
+    },
+    {
+      "x": 62,
+      "y": 31,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Restore two distinct visible ivory teeth; avoid beige speckled mouth"
+    },
+    {
+      "x": 63,
+      "y": 31,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Restore two distinct visible ivory teeth; avoid beige speckled mouth"
+    },
+    {
+      "x": 64,
+      "y": 31,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Restore two distinct visible ivory teeth; avoid beige speckled mouth"
+    },
+    {
+      "x": 65,
+      "y": 31,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Restore two distinct visible ivory teeth; avoid beige speckled mouth"
+    },
+    {
+      "x": 66,
+      "y": 31,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Restore two distinct visible ivory teeth; avoid beige speckled mouth"
+    },
+    {
+      "x": 67,
+      "y": 31,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Restore two distinct visible ivory teeth; avoid beige speckled mouth"
+    },
+    {
+      "x": 72,
+      "y": 52,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 73,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 75,
+      "y": 52,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 73,
+      "y": 53,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 74,
+      "y": 53,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 75,
+      "y": 53,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 76,
+      "y": 53,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 71,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 73,
+      "y": 54,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 74,
+      "y": 54,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 75,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 71,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 72,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 73,
+      "y": 55,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 74,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 75,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 71,
+      "y": 56,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 72,
+      "y": 56,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 73,
+      "y": 56,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 74,
+      "y": 56,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 75,
+      "y": 56,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 76,
+      "y": 56,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 71,
+      "y": 57,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 72,
+      "y": 57,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 73,
+      "y": 57,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 75,
+      "y": 57,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Redraw source low near fist at logical resolution: solid palm, continuous wrist and three separated claw tips"
+    },
+    {
+      "x": 42,
+      "y": 50,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Clarify far fist knuckle plane against dark waist"
+    },
+    {
+      "x": 43,
+      "y": 50,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Clarify far fist knuckle plane against dark waist"
+    },
+    {
+      "x": 42,
+      "y": 51,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Keep far palm attached to inward forearm, no invented hidden fingers"
+    },
+    {
+      "x": 43,
+      "y": 80,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 45,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 46,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 47,
+      "y": 80,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 49,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 41,
+      "y": 81,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 43,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 44,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 45,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 46,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 48,
+      "y": 81,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 49,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Clean far toes into three distinct ivory tips embedded in the foot contour"
+    },
+    {
+      "x": 63,
+      "y": 81,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Keep three near toe claws inside the continuous foot contour; remove detached highlight"
+    },
+    {
+      "x": 64,
+      "y": 81,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Keep three near toe claws inside the continuous foot contour; remove detached highlight"
+    },
+    {
+      "x": 65,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Keep three near toe claws inside the continuous foot contour; remove detached highlight"
+    },
+    {
+      "x": 70,
+      "y": 81,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Keep three near toe claws inside the continuous foot contour; remove detached highlight"
+    },
+    {
+      "x": 48,
+      "y": 65,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Break false two-pixel outline wedge inside far upper thigh"
+    },
+    {
+      "x": 52,
+      "y": 40,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Join shoulder fur plane where reduction created dark internal dither"
+    },
+    {
+      "x": 53,
+      "y": 40,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Join shoulder fur plane where reduction created dark internal dither"
+    }
+  ]
+}

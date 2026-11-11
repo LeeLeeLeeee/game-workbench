@@ -1,0 +1,3 @@
+# zombie attack - step 11: F6 front fist drops 3px (arms sagging from the coil toward the idle hang); connection and jaw drawn by hand in step 12
+@clear atk11-f6-old-fist frame=6 rect=54,36,64,44 kind=cleanup reason="vacate the front fist at coil height before it is re-placed lower"
+@copy atk11-f6-fist-lowered frame=6 src=2 rect=52,36,62,44 to=1,3 mode=opaque kind=transform reason="recoil: the front fist sags 3px and comes 1px closer to the body (hands dropping toward chest/hip); forearm connection is redrawn by hand next"

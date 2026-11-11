@@ -1,0 +1,8 @@
+The editable walk is ready for playback review:
+
+- [Aseprite file](</Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/keyposes/walk/draft.aseprite>) · [Sprite sheet](</Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/keyposes/walk/sheet.png>) · [Loop preview](</Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/keyposes/loop-light.gif>) · [Onion preview](</Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/keyposes/onion-4x.png>)
+- [Process and limitations](</Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/keyposes/process.md>) · [Verification and hashes](</Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-rig-vs-keyposes/keyposes/ready.json>)
+
+The file has seven editable layers and eight distinct 96×84 frames at 100 ms each. A genuine Aseprite roundtrip passed; a fresh Aseprite export matches the sheet’s SHA-256. The original face crop, 11-color palette, binary alpha and source hashes were verified. Edits were made with scripts and Aseprite Lua.
+
+The passing legs remain difficult to distinguish on dark backgrounds, and the arm and tail motion is subtle. Registration remains pending user playback review. The runtime did not expose a verifiable model or service tier, so Terra 6.1 max Fast cannot be attested.

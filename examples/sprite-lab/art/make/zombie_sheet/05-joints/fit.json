@@ -1,0 +1,37 @@
+{
+ "pivots": {
+  "root": [45, 54],
+  "torso": [45, 50],
+  "neck": [49, 34],
+  "head": [49, 30],
+  "shoulder_far": [43, 37],
+  "arm_far_up": [43, 37],
+  "arm_far_lo": [38, 44],
+  "hand_far": [33, 51],
+  "hip_far": [44, 54],
+  "leg_far_up": [44, 54],
+  "leg_far_lo": [41, 65],
+  "foot_far": [35, 78],
+  "shoulder_near": [50, 37],
+  "arm_near_up": [50, 37],
+  "arm_near_lo": [55, 45],
+  "hand_near": [62, 48],
+  "hip_near": [46, 54],
+  "leg_near_up": [46, 54],
+  "leg_near_lo": [50, 65],
+  "foot_near": [54, 78]
+ },
+ "ends": {
+  "arm_far": [33, 51],
+  "leg_far": [35, 78],
+  "arm_near": [62, 48],
+  "leg_near": [54, 78]
+ },
+ "tips": {
+  "head": [50, 20],
+  "hand_far": [31, 57],
+  "foot_far": [40, 81],
+  "hand_near": [69, 49],
+  "foot_near": [60, 80]
+ }
+}

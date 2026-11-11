@@ -1,0 +1,28 @@
+{
+ "rule": "scripts/features.py (small light feature normalization)",
+ "edits": [
+  {
+   "frame": 2,
+   "sourceKey": "idle-3",
+   "x": 62,
+   "y": 24,
+   "logical": [
+    57,
+    12
+   ],
+   "before": [
+    241,
+    229,
+    175,
+    255
+   ],
+   "after": [
+    125,
+    94,
+    82,
+    255
+   ],
+   "reason": "SLFN light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  }
+ ]
+}

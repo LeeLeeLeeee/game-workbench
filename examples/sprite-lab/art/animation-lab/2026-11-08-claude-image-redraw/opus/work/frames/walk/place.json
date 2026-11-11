@@ -1,0 +1,127 @@
+{
+ "scale": 7.5,
+ "canvas": [
+  96,
+  84
+ ],
+ "groundY": 81,
+ "baseX": 0,
+ "frames": [
+  {
+   "frame": 0,
+   "sourceCell": 1,
+   "sourceKey": "walk-1",
+   "gridPhaseSourcePx": [
+    0.5,
+    2.0
+   ],
+   "logicalGrid": [
+    89,
+    77
+   ],
+   "meanAbsSnapSourcePx": 0.601,
+   "translationLogicalPx": [
+    2,
+    14
+   ],
+   "sourceToCanvas": "canvas = (source - phase) / 7.5 + translation, lines locally snapped <= 3 src px",
+   "bboxCanvas": [
+    18,
+    17,
+    77,
+    82
+   ],
+   "bodyHeightPx": 65,
+   "opaquePx": 1628,
+   "coloursUsed": 42,
+   "specksUpTo2px": []
+  },
+  {
+   "frame": 1,
+   "sourceCell": 2,
+   "sourceKey": "walk-2",
+   "gridPhaseSourcePx": [
+    5.5,
+    2.5
+   ],
+   "logicalGrid": [
+    88,
+    77
+   ],
+   "meanAbsSnapSourcePx": 0.589,
+   "translationLogicalPx": [
+    10,
+    14
+   ],
+   "sourceToCanvas": "canvas = (source - phase) / 7.5 + translation, lines locally snapped <= 3 src px",
+   "bboxCanvas": [
+    18,
+    17,
+    74,
+    82
+   ],
+   "bodyHeightPx": 65,
+   "opaquePx": 1468,
+   "coloursUsed": 40,
+   "specksUpTo2px": []
+  },
+  {
+   "frame": 2,
+   "sourceCell": 3,
+   "sourceKey": "walk-3",
+   "gridPhaseSourcePx": [
+    2.0,
+    3.5
+   ],
+   "logicalGrid": [
+    89,
+    77
+   ],
+   "meanAbsSnapSourcePx": 0.58,
+   "translationLogicalPx": [
+    2,
+    15
+   ],
+   "sourceToCanvas": "canvas = (source - phase) / 7.5 + translation, lines locally snapped <= 3 src px",
+   "bboxCanvas": [
+    17,
+    16,
+    79,
+    82
+   ],
+   "bodyHeightPx": 66,
+   "opaquePx": 1634,
+   "coloursUsed": 37,
+   "specksUpTo2px": []
+  },
+  {
+   "frame": 3,
+   "sourceCell": 4,
+   "sourceKey": "walk-4",
+   "gridPhaseSourcePx": [
+    3.5,
+    7.0
+   ],
+   "logicalGrid": [
+    89,
+    77
+   ],
+   "meanAbsSnapSourcePx": 0.623,
+   "translationLogicalPx": [
+    10,
+    16
+   ],
+   "sourceToCanvas": "canvas = (source - phase) / 7.5 + translation, lines locally snapped <= 3 src px",
+   "bboxCanvas": [
+    19,
+    16,
+    76,
+    82
+   ],
+   "bodyHeightPx": 66,
+   "opaquePx": 1532,
+   "coloursUsed": 40,
+   "specksUpTo2px": []
+  }
+ ]
+}

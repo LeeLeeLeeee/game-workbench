@@ -1,0 +1,29 @@
+# attack-03: hand-authored pixels (REDRAW) on top of the transform + recolour steps.  Palette chars: K outline #1e171e, B #61453b, b #3e2c29, p plum, W cream, t tan.
+@px ear-gap-F1 frame=1 kind=redraw reason="close the 1px enclosed gap between the two ears created by the rock-back shear (QA hole)"
+56,29=K
+@end
+@px tail-crease-F3 frame=3 kind=redraw reason="fill the 3px see-through pocket where the shifted upper block meets the tail root (QA holes) with dark fur"
+31,58=b 32,58=b 33,58=b
+@end
+@px strike-outline-F3 frame=3 kind=redraw reason="F3 high-forward claw: close notches in the top outline of the forearm (65,40) and above the hand back (68,39)"
+65,40=K 68,39=K
+@end
+@px strike-forearm-F4 frame=4 kind=redraw reason="F4 contact: draw a real forearm between the elbow and the hand (top outline sloping down from the elbow, fur fill B/b, old thin wrist outline opened up) instead of the thin source wrist"
+68,45=K 69,45=K 70,46=K 71,46=K
+68,46=B 69,46=B 69,47=B 70,47=b 71,47=b 70,48=B
+@end
+@px strike-arm-F5 frame=5 kind=redraw reason="F5 follow-through: widen the thin diagonal upper arm to 4-5 px, add the missing right-hand outline, bring the elbow bulge into the wrist and open the notch between forearm and palm"
+63,47=B 64,47=K
+64,48=B 65,48=K
+64,49=B 65,49=K
+64,50=B 65,50=B 66,50=K
+65,51=B 66,51=b 67,51=K
+65,52=B 66,52=B 67,52=K
+65,53=B 66,53=B 67,53=b 68,53=K
+66,54=B 67,54=b
+66,55=b
+@end
+@px toe-repair-F6 frame=6 kind=redraw reason="repair: the rear-foot shear tore the front toes (41..42,79..81) off the foot; re-drew them 2 px left so claw/outline pattern W-K-W is restored"
+41,79=. 41,80=. 42,80=. 41,81=. 42,81=.
+39,79=K 39,80=W 40,80=K 39,81=p 40,81=K
+@end

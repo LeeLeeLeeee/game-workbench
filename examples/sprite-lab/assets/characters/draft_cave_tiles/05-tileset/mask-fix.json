@@ -1,0 +1,145 @@
+{
+  "reason": "masks check failed for tiles 4, 5, 15 (1-based): confident interior pixels painted with the wrong material",
+  "patches": [
+    {
+      "tile": 3,
+      "tileXY": [
+        8,
+        5
+      ],
+      "sheetXY": [
+        56,
+        5
+      ],
+      "material": "lower",
+      "before": [
+        37,
+        48,
+        64,
+        255
+      ],
+      "after": [
+        46,
+        29,
+        20,
+        255
+      ],
+      "from": [
+        7,
+        5
+      ]
+    },
+    {
+      "tile": 4,
+      "tileXY": [
+        7,
+        6
+      ],
+      "sheetXY": [
+        71,
+        6
+      ],
+      "material": "upper",
+      "before": [
+        46,
+        29,
+        20,
+        255
+      ],
+      "after": [
+        37,
+        48,
+        64,
+        255
+      ],
+      "from": [
+        6,
+        6
+      ]
+    },
+    {
+      "tile": 4,
+      "tileXY": [
+        8,
+        6
+      ],
+      "sheetXY": [
+        72,
+        6
+      ],
+      "material": "upper",
+      "before": [
+        46,
+        29,
+        20,
+        255
+      ],
+      "after": [
+        37,
+        48,
+        64,
+        255
+      ],
+      "from": [
+        6,
+        6
+      ]
+    },
+    {
+      "tile": 14,
+      "tileXY": [
+        7,
+        1
+      ],
+      "sheetXY": [
+        103,
+        9
+      ],
+      "material": "lower",
+      "before": [
+        107,
+        115,
+        133,
+        255
+      ],
+      "after": [
+        46,
+        29,
+        20,
+        255
+      ],
+      "from": [
+        7,
+        0
+      ]
+    },
+    {
+      "tile": 14,
+      "tileXY": [
+        8,
+        1
+      ],
+      "sheetXY": [
+        104,
+        9
+      ],
+      "material": "lower",
+      "before": [
+        107,
+        115,
+        133,
+        255
+      ],
+      "after": [
+        46,
+        29,
+        20,
+        255
+      ],
+      "from": [
+        8,
+        0
+      ]
+    }
+  ]
+}

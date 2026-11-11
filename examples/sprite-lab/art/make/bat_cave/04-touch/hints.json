@@ -1,0 +1,130 @@
+{
+  "hints": [
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          78,
+          37
+        ]
+      ],
+      "detail": "fur 칸 둘레에 membrane만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          10,
+          39
+        ],
+        [
+          11,
+          39
+        ]
+      ],
+      "detail": "fur 칸 둘레에 membrane만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          63,
+          41
+        ]
+      ],
+      "detail": "fang 칸 둘레에 eye만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          69,
+          41
+        ]
+      ],
+      "detail": "fang 칸 둘레에 eye, fur만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          70,
+          42
+        ]
+      ],
+      "detail": "fur 칸 둘레에 eye, fang만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          63,
+          43
+        ]
+      ],
+      "detail": "fur 칸 둘레에 eye만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          67,
+          47
+        ],
+        [
+          67,
+          48
+        ]
+      ],
+      "detail": "fang 칸 둘레에 fur만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          71,
+          47
+        ],
+        [
+          71,
+          48
+        ]
+      ],
+      "detail": "fang 칸 둘레에 fur만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          43,
+          67
+        ]
+      ],
+      "detail": "membrane 칸 둘레에 ear, fur만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          43,
+          68
+        ]
+      ],
+      "detail": "ear 칸 둘레에 fur, membrane만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          52,
+          68
+        ],
+        [
+          51,
+          69
+        ]
+      ],
+      "detail": "membrane 칸 둘레에 fur만 있음: 잡티인지, 남길 디테일인지 봄"
+    }
+  ]
+}

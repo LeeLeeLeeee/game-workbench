@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "material",
+  "displayName": "draft_cave_stone",
+  "motions": {
+    "tiles": {
+      "frameWidth": 16,
+      "frameHeight": 16,
+      "frameCount": 1
+    }
+  }
+}

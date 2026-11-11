@@ -24,7 +24,7 @@
   },
   "aseprite": {
     "file": "art/knight.aseprite",
-    "sha256": "4f4145d4428ff4ac89cb215c4228a1856d0795c52adc7e5fd4e09f1494999f86",
+    "sha256": "ca5d837a8065061c936403e631ecc03ddb0a74b0c3bde54702351bc5b27069ff",
     "build": "art/aseprite/build_knight.lua",
     "export": "art/aseprite/export.sh",
     "colorMode": "RGB (sprite-lab.gpl loaded as the palette)",
@@ -42,7 +42,110 @@
         18
       ]
     },
-    "note": "sha256 of knight.aseprite as built by the pipeline; a different hash means it was edited by hand (then run only export.sh)"
+    "split": "art/aseprite/split_parts.lua",
+    "exportParts": "art/aseprite/export-parts.sh",
+    "note": "sha256 of knight.aseprite as built by the pipeline; a different hash means it was edited by hand (then run only export.sh and export-parts.sh)"
+  },
+  "parts": {
+    "labels": "art/parts/labels/",
+    "specs": "art/parts/specs/",
+    "tool": "art/parts/label_parts.py",
+    "hidden": "art/parts/hidden/ (art/parts/fill_hidden.py)",
+    "order": [
+      "shield.round",
+      "body.base",
+      "helmet.iron",
+      "fx.slash",
+      "sword.long"
+    ],
+    "restackEqualsStrips": true,
+    "layers": {
+      "shield.round": {
+        "idle": {
+          "sha256": "de8d7dadeeac42662a7374c605c07fe59209fea96f6e41b781a4a73d85609d2d",
+          "pixels": 1018,
+          "hiddenPixels": 555
+        },
+        "walk": {
+          "sha256": "17530bdd9fe8b7765c149d4ea505a6acd20caa7c9350dd41e95e2b1d7fec4836",
+          "pixels": 2126,
+          "hiddenPixels": 1168
+        },
+        "attack": {
+          "sha256": "54add9d3f85c1362f81bccf91f40a822c8a9030de5b7a643c0d8c0317f699f38",
+          "pixels": 1206,
+          "hiddenPixels": 502
+        }
+      },
+      "body.base": {
+        "idle": {
+          "sha256": "d0cde5b57eeaf33cbb3d1171b097750501468d104643340e33b6681a754d3d99",
+          "pixels": 3645,
+          "hiddenPixels": 680
+        },
+        "walk": {
+          "sha256": "ec4bbc945c96bd223c8f37cce2a0976dbad679de87c04d19a0da1a035fcc54c6",
+          "pixels": 7423,
+          "hiddenPixels": 1356
+        },
+        "attack": {
+          "sha256": "94128de5adfe1f45decf43e38a6725746d8d9d20eff9f7a9090c41bba8277716",
+          "pixels": 5146,
+          "hiddenPixels": 989
+        }
+      },
+      "helmet.iron": {
+        "idle": {
+          "sha256": "3b2faa61c60ad80b5ea98ed8a570c9698895b0565b131b7e9cbef53c23b3eb75",
+          "pixels": 972,
+          "hiddenPixels": 0
+        },
+        "walk": {
+          "sha256": "54387b2a79583a199f230a582d924de6d56424fc16dd29d1d1be47af5970d3ff",
+          "pixels": 2057,
+          "hiddenPixels": 0
+        },
+        "attack": {
+          "sha256": "1d5e832d04cad758bb2e098bf68823e047b4d879a2e36f578ce6a85065883873",
+          "pixels": 1381,
+          "hiddenPixels": 0
+        }
+      },
+      "fx.slash": {
+        "idle": {
+          "sha256": "5d085e306c12658217f25ce6144e318a2ace96045d472d13284be7649f7a7d73",
+          "pixels": 0,
+          "hiddenPixels": 0
+        },
+        "walk": {
+          "sha256": "c8e4e4418cb139f7e05c91b2f9f107eac22dd85a59c01e55646aa060dd40549c",
+          "pixels": 0,
+          "hiddenPixels": 0
+        },
+        "attack": {
+          "sha256": "bf78adefd83f5cc1fef7463d4d0956bdb7384f80f7571af80240694a32ef4f79",
+          "pixels": 483,
+          "hiddenPixels": 0
+        }
+      },
+      "sword.long": {
+        "idle": {
+          "sha256": "061db0a05b8f09bd7ce04b8f2a0ed64a8c87d311921841cdfabc1a69092a507b",
+          "pixels": 348,
+          "hiddenPixels": 0
+        },
+        "walk": {
+          "sha256": "3c6f9f65c4199b6dece3918d16852a8e530a3211502f42d2ef0ca5c6e08794a8",
+          "pixels": 732,
+          "hiddenPixels": 0
+        },
+        "attack": {
+          "sha256": "3e6f8fd192490bc34a231b2091322ecb3846f4b8f9c5bfd52abe8b735fdc787d",
+          "pixels": 542,
+          "hiddenPixels": 0
+        }
+      }
+    }
   },
   "palette": {
     "file": "palettes/sprite-lab.gpl",
@@ -166,13 +269,16 @@
       41,
       30
     ],
+    "neckRows": {
+      "walk": 2
+    },
     "keyHelmetOrigin": [
       21,
       12
     ],
     "boxesIn": "key-frame canvas coordinates [x0, y0, x1, y1); offset = (dx, dy) moving them onto the frame",
     "align": "Translation (dx, dy) moving the key frame's HELMET_BOX onto f: the largest share of pixels whose class (transparent / outline / steel / brass / other) agrees, over the box pixels opaque in either frame; searched over every position that keeps the box on f's canvas (helmet_bbox alone is fooled by a steel smear or blade), ties -> closest to the helmet_bbox estimate.",
-    "rule": "Paste the key frame's FACE_BOX onto f at the helmet-aligned position. Rule: a pixel of the moved box is overwritten with the key pixel (including transparent) unless it is protected: (a) an armour-coloured pixel (steel, brass, green, trim, leather) of a 4-connected armour-coloured part that reaches outside the box: helmet rim / cheek guard, sword, arm, buckler, pauldron. Armour-coloured parts lying wholly inside the box (the eye-white speck, brow, leather-brown hair strands) are face details and are overwritten. 4-connected, because with 8-connectivity the eye-white/brass speck beside the eye touches the helmet steel diagonally and joins it; (b) an outline pixel 4-adjacent to a protected part of (a) other than the helmet (the part with the most pixels in the moved HELMET_BOX): the outline of a sword, arm or pauldron stays; outline shared only with the helmet or the face (brim edge, lid, chin) is the face's. Returns the new frame and counts.",
+    "rule": "Paste the key frame's `box` (FACE_BOX, or face_box(clip)) onto f at the helmet-aligned position. Rule: a pixel of the moved box is overwritten with the key pixel (including transparent) unless it is protected: (a) an armour-coloured pixel (steel, brass, green, trim, leather) of a 4-connected armour-coloured part that reaches outside the box: helmet rim / cheek guard, sword, arm, buckler, pauldron. Armour-coloured parts lying wholly inside the box (the eye-white speck, brow, leather-brown hair strands) are face details and are overwritten. 4-connected, because with 8-connectivity the eye-white/brass speck beside the eye touches the helmet steel diagonally and joins it; (b) an outline pixel 4-adjacent to a protected part of (a) other than the helmet (the part with the most pixels in the moved HELMET_BOX): the outline of a sword, arm or pauldron stays; outline shared only with the helmet or the face (brim edge, lid, chin) is the face's. Returns the new frame and counts.",
     "walk": {
       "perFrame": [
         {
@@ -186,10 +292,10 @@
             0,
             0
           ],
-          "pixelsChanged": 85,
-          "protectedInBox": 58,
-          "protectedOutlineInBox": 5,
-          "protectedDifferingFromKey": 40,
+          "pixelsChanged": 97,
+          "protectedInBox": 79,
+          "protectedOutlineInBox": 13,
+          "protectedDifferingFromKey": 50,
           "eyePixels": 2
         },
         {
@@ -203,10 +309,10 @@
             0,
             -1
           ],
-          "pixelsChanged": 71,
-          "protectedInBox": 48,
-          "protectedOutlineInBox": 7,
-          "protectedDifferingFromKey": 25,
+          "pixelsChanged": 78,
+          "protectedInBox": 74,
+          "protectedOutlineInBox": 17,
+          "protectedDifferingFromKey": 42,
           "eyePixels": 2
         },
         {
@@ -221,9 +327,9 @@
             -2
           ],
           "pixelsChanged": 47,
-          "protectedInBox": 54,
-          "protectedOutlineInBox": 11,
-          "protectedDifferingFromKey": 18,
+          "protectedInBox": 84,
+          "protectedOutlineInBox": 23,
+          "protectedDifferingFromKey": 36,
           "eyePixels": 2
         },
         {
@@ -237,10 +343,10 @@
             0,
             0
           ],
-          "pixelsChanged": 66,
-          "protectedInBox": 57,
-          "protectedOutlineInBox": 9,
-          "protectedDifferingFromKey": 35,
+          "pixelsChanged": 79,
+          "protectedInBox": 78,
+          "protectedOutlineInBox": 18,
+          "protectedDifferingFromKey": 50,
           "eyePixels": 2
         },
         {
@@ -254,10 +360,10 @@
             0,
             0
           ],
-          "pixelsChanged": 87,
-          "protectedInBox": 59,
-          "protectedOutlineInBox": 5,
-          "protectedDifferingFromKey": 43,
+          "pixelsChanged": 99,
+          "protectedInBox": 79,
+          "protectedOutlineInBox": 11,
+          "protectedDifferingFromKey": 54,
           "eyePixels": 2
         },
         {
@@ -271,10 +377,10 @@
             0,
             -1
           ],
-          "pixelsChanged": 83,
-          "protectedInBox": 54,
-          "protectedOutlineInBox": 5,
-          "protectedDifferingFromKey": 36,
+          "pixelsChanged": 91,
+          "protectedInBox": 79,
+          "protectedOutlineInBox": 16,
+          "protectedDifferingFromKey": 50,
           "eyePixels": 2
         },
         {
@@ -288,10 +394,10 @@
             0,
             -2
           ],
-          "pixelsChanged": 73,
-          "protectedInBox": 44,
-          "protectedOutlineInBox": 6,
-          "protectedDifferingFromKey": 24,
+          "pixelsChanged": 84,
+          "protectedInBox": 66,
+          "protectedOutlineInBox": 15,
+          "protectedDifferingFromKey": 34,
           "eyePixels": 2
         },
         {
@@ -305,16 +411,16 @@
             0,
             -1
           ],
-          "pixelsChanged": 82,
-          "protectedInBox": 56,
-          "protectedOutlineInBox": 5,
-          "protectedDifferingFromKey": 38,
+          "pixelsChanged": 97,
+          "protectedInBox": 73,
+          "protectedOutlineInBox": 10,
+          "protectedDifferingFromKey": 46,
           "eyePixels": 2
         }
       ],
-      "pixelsChanged": 594,
+      "pixelsChanged": 672,
       "experimentOutput": "art/prompt-lab/face-r4/walk-stamped.png",
-      "equalsExperimentOutput": true
+      "equalsExperimentOutput": false
     },
     "attack": {
       "perFrame": [
@@ -825,9 +931,9 @@
       ],
       "matchesMeasureOutput": null,
       "pipelineFrames": "art/aseprite/frames/walk.png",
-      "pipelineFramesSha256": "f7423a98fa9e3bdbb2e2a9268b041fa7145bf9bda539b13ea226526ab5658135",
+      "pipelineFramesSha256": "0c60418b77475a27c3bd0b92ba17a605132bed3691e6086355978bbebd861fa2",
       "output": "assets/characters/knight/walk.png",
-      "outputSha256": "0dc1b03c025026b08df5df0559e9ddae68db0b4424d818a9db3a95873bfb2426",
+      "outputSha256": "95c4eec6a96e199e652188721b0c37b75656e3d682db9c937c4d994b608dfa16",
       "exportMatchesPipelineFrames": true,
       "frames": [
         {
@@ -940,13 +1046,13 @@
           "frame": 1,
           "helmetBackX": 21,
           "helmetWidth": 18,
-          "torsoMeanX": 30.02
+          "torsoMeanX": 30.04
         },
         {
           "frame": 5,
           "helmetBackX": 21,
           "helmetWidth": 18,
-          "torsoMeanX": 30.0
+          "torsoMeanX": 30.03
         }
       ],
       "uniqueFrames": 8,

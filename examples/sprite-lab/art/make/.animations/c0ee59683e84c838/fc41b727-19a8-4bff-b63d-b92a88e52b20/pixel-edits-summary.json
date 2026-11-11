@@ -1,0 +1,395 @@
+{
+  "asset": "werewolf_sheet",
+  "clip": "attack",
+  "requestId": "fc41b727-19a8-4bff-b63d-b92a88e52b20",
+  "model": "claude-sonnet-5-5 (Claude Sonnet 5.5, effort max)",
+  "tool": "Aseprite Lua batch: Image:drawPixel via lua/apply_patch.lua",
+  "steps": [
+    {
+      "step": "attack-01-bases.patch",
+      "patches": 8,
+      "aseprite": "1.3.18.6-dev"
+    },
+    {
+      "step": "attack-02-harmonize.patch",
+      "patches": 4,
+      "aseprite": "1.3.18.6-dev"
+    },
+    {
+      "step": "attack-03-redraw.patch",
+      "patches": 6,
+      "aseprite": "1.3.18.6-dev"
+    },
+    {
+      "step": "attack-04-F3-arc.patch",
+      "patches": 1,
+      "aseprite": "1.3.18.6-dev"
+    },
+    {
+      "step": "attack-05-redraw.patch",
+      "patches": 1,
+      "aseprite": "1.3.18.6-dev"
+    },
+    {
+      "step": "attack-06-F1-neararm.patch",
+      "patches": 2,
+      "aseprite": "1.3.18.6-dev"
+    }
+  ],
+  "totalRecords": 7008,
+  "byKind": {
+    "transform": 6403,
+    "recolor": 528,
+    "redraw": 77
+  },
+  "byFrameAndKind": {
+    "F0": {
+      "transform": 653
+    },
+    "F1": {
+      "transform": 1018,
+      "redraw": 15
+    },
+    "F2": {
+      "transform": 128,
+      "recolor": 111
+    },
+    "F3": {
+      "transform": 1789,
+      "recolor": 141,
+      "redraw": 20
+    },
+    "F4": {
+      "transform": 256,
+      "recolor": 137,
+      "redraw": 10
+    },
+    "F5": {
+      "transform": 971,
+      "recolor": 139,
+      "redraw": 22
+    },
+    "F6": {
+      "transform": 933,
+      "redraw": 10
+    },
+    "F7": {
+      "transform": 655
+    }
+  },
+  "kindMeaning": {
+    "transform": "TRANSFORMED: existing pixels moved/copied/sheared/rebuilt by a rule (block shifts, seam repeat/drop, column compress, shear, anchor copy, debris clear). Not hand drawing.",
+    "recolor": "RECOLOURED: pixels kept in place but re-mapped to another palette colour inside a stated region (colour consistency with the idle anchor).",
+    "redraw": "REDRAWN: pixels whose new value was authored by hand (ASCII patch / explicit pixel list) as a drawing decision (ears, chest patch, joints, outline notches, refills, repairs)."
+  },
+  "patches": [
+    {
+      "step": "attack-01-bases.patch",
+      "patch": "base-F0",
+      "frame": 0,
+      "kind": "transform",
+      "pixels": 653,
+      "bbox": [
+        18,
+        4,
+        73,
+        81
+      ],
+      "reason": "F0 = exact copy of the natural idle frame 0 (shared anchor); scaffold key 8 had lost the gold eye pixel"
+    },
+    {
+      "step": "attack-01-bases.patch",
+      "patch": "base-F1",
+      "frame": 1,
+      "kind": "transform",
+      "pixels": 976,
+      "bbox": [
+        18,
+        4,
+        73,
+        81
+      ],
+      "reason": "F1 anticipation base: idle anchor, chest+head crouch +1, torso rock-back shear (head -4 px, chest -1), tail tip raised 1-2 px, far arm lifted/tucked (-2,-4) behind the torso; neighbour-key ghost paws removed"
+    },
+    {
+      "step": "attack-01-bases.patch",
+      "patch": "base-F2",
+      "frame": 2,
+      "kind": "transform",
+      "pixels": 128,
+      "bbox": [
+        46,
+        4,
+        95,
+        65
+      ],
+      "reason": "F2 windup (key 9): neighbour-cell debris removed; far forearm+claw sheared up 3 px so the claw sits near the shoulder"
+    },
+    {
+      "step": "attack-01-bases.patch",
+      "patch": "base-F3",
+      "frame": 3,
+      "kind": "transform",
+      "pixels": 1661,
+      "bbox": [
+        9,
+        4,
+        95,
+        81
+      ],
+      "reason": "F3 snap base from key 10: upper body shifted (-3,-1), head reared up 2 px, strike arm split off, shortened 6 columns and bent so the claw is HIGH-FORWARD (~y43); rear foot sheared +4"
+    },
+    {
+      "step": "attack-01-bases.patch",
+      "patch": "base-F4",
+      "frame": 4,
+      "kind": "transform",
+      "pixels": 256,
+      "bbox": [
+        24,
+        4,
+        86,
+        56
+      ],
+      "reason": "F4 impact (key 10): debris removed; strike arm split off, shortened 6 columns, bent at the elbow with the forearm sloping down so the claw lands at MID height (~y51) instead of the straight horizontal source arm"
+    },
+    {
+      "step": "attack-01-bases.patch",
+      "patch": "base-F5",
+      "frame": 5,
+      "kind": "transform",
+      "pixels": 971,
+      "bbox": [
+        19,
+        4,
+        86,
+        81
+      ],
+      "reason": "F5 follow-through base from key 10: head +2 / chest +1 squash, strike arm shortened 9 columns with a steep inward-down forearm, claw ~y58; rear foot sheared +4"
+    },
+    {
+      "step": "attack-01-bases.patch",
+      "patch": "base-F6",
+      "frame": 6,
+      "kind": "transform",
+      "pixels": 933,
+      "bbox": [
+        0,
+        4,
+        73,
+        81
+      ],
+      "reason": "F6 recoil base: idle anchor crouched (head +2, chest +1), forward-lean shear (head +3), tail tip +1, rear foot 2 px toward the lunge stance"
+    },
+    {
+      "step": "attack-01-bases.patch",
+      "patch": "base-F7",
+      "frame": 7,
+      "kind": "transform",
+      "pixels": 655,
+      "bbox": [
+        0,
+        4,
+        71,
+        81
+      ],
+      "reason": "F7 = exact copy of the natural idle frame 0 (same anchor as F0)"
+    },
+    {
+      "step": "attack-02-harmonize.patch",
+      "patch": "harmonize-F2",
+      "frame": 2,
+      "kind": "recolor",
+      "pixels": 111,
+      "bbox": [
+        19,
+        43,
+        60,
+        69
+      ],
+      "reason": "F2: colour consistency with the idle anchor: rose o->r on near arm and tail, o->B on thighs (key 9/10 over-used o; anchor r~14 %, o~6 %)"
+    },
+    {
+      "step": "attack-02-harmonize.patch",
+      "patch": "harmonize-F3",
+      "frame": 3,
+      "kind": "recolor",
+      "pixels": 141,
+      "bbox": [
+        13,
+        43,
+        47,
+        70
+      ],
+      "reason": "F3: colour consistency with the idle anchor: rose o->r on near arm and tail, o->B on thighs (key 9/10 over-used o; anchor r~14 %, o~6 %)"
+    },
+    {
+      "step": "attack-02-harmonize.patch",
+      "patch": "harmonize-F4",
+      "frame": 4,
+      "kind": "recolor",
+      "pixels": 137,
+      "bbox": [
+        13,
+        43,
+        47,
+        70
+      ],
+      "reason": "F4: colour consistency with the idle anchor: rose o->r on near arm and tail, o->B on thighs (key 9/10 over-used o; anchor r~14 %, o~6 %)"
+    },
+    {
+      "step": "attack-02-harmonize.patch",
+      "patch": "harmonize-F5",
+      "frame": 5,
+      "kind": "recolor",
+      "pixels": 139,
+      "bbox": [
+        13,
+        43,
+        47,
+        70
+      ],
+      "reason": "F5: colour consistency with the idle anchor: rose o->r on near arm and tail, o->B on thighs (key 9/10 over-used o; anchor r~14 %, o~6 %)"
+    },
+    {
+      "step": "attack-03-redraw.patch",
+      "patch": "ear-gap-F1",
+      "frame": 1,
+      "kind": "redraw",
+      "pixels": 1,
+      "bbox": [
+        56,
+        29,
+        56,
+        29
+      ],
+      "reason": "close the 1px enclosed gap between the two ears created by the rock-back shear (QA hole)"
+    },
+    {
+      "step": "attack-03-redraw.patch",
+      "patch": "strike-outline-F3",
+      "frame": 3,
+      "kind": "redraw",
+      "pixels": 2,
+      "bbox": [
+        65,
+        39,
+        68,
+        40
+      ],
+      "reason": "F3 high-forward claw: close notches in the top outline of the forearm (65,40) and above the hand back (68,39)"
+    },
+    {
+      "step": "attack-03-redraw.patch",
+      "patch": "tail-crease-F3",
+      "frame": 3,
+      "kind": "redraw",
+      "pixels": 3,
+      "bbox": [
+        31,
+        58,
+        33,
+        58
+      ],
+      "reason": "fill the 3px see-through pocket where the shifted upper block meets the tail root (QA holes) with dark fur"
+    },
+    {
+      "step": "attack-03-redraw.patch",
+      "patch": "strike-forearm-F4",
+      "frame": 4,
+      "kind": "redraw",
+      "pixels": 10,
+      "bbox": [
+        68,
+        45,
+        71,
+        48
+      ],
+      "reason": "F4 contact: draw a real forearm between the elbow and the hand (top outline sloping down from the elbow, fur fill B/b, old thin wrist outline opened up) instead of the thin source wrist"
+    },
+    {
+      "step": "attack-03-redraw.patch",
+      "patch": "strike-arm-F5",
+      "frame": 5,
+      "kind": "redraw",
+      "pixels": 22,
+      "bbox": [
+        63,
+        47,
+        68,
+        55
+      ],
+      "reason": "F5 follow-through: widen the thin diagonal upper arm to 4-5 px, add the missing right-hand outline, bring the elbow bulge into the wrist and open the notch between forearm and palm"
+    },
+    {
+      "step": "attack-03-redraw.patch",
+      "patch": "toe-repair-F6",
+      "frame": 6,
+      "kind": "redraw",
+      "pixels": 10,
+      "bbox": [
+        39,
+        79,
+        42,
+        81
+      ],
+      "reason": "repair: the rear-foot shear tore the front toes (41..42,79..81) off the foot; re-drew them 2 px left so claw/outline pattern W-K-W is restored"
+    },
+    {
+      "step": "attack-04-F3-arc.patch",
+      "patch": "F3-arc-revision",
+      "frame": 3,
+      "kind": "transform",
+      "pixels": 128,
+      "bbox": [
+        60,
+        37,
+        80,
+        49
+      ],
+      "reason": "F3 revision 2 after reviewing the measured claw path: strike arm re-split from key 10 with only 3 columns removed and a long low-slope forearm (shoulder->elbow -0.4 px/col, elbow->wrist -0.6 px/col, hand rigid) so the claw centroid rises from y47 (F2) to y42.5 (F3) and then drops to y52.5 (F4); replaces the revision-1 arm"
+    },
+    {
+      "step": "attack-05-redraw.patch",
+      "patch": "throat-shadow-F3",
+      "frame": 3,
+      "kind": "redraw",
+      "pixels": 15,
+      "bbox": [
+        60,
+        38,
+        66,
+        41
+      ],
+      "reason": "fill the 15px enclosed see-through pocket between jaw, chest and raised arm with dark fur (throat shadow) - QA holes"
+    },
+    {
+      "step": "attack-06-F1-neararm.patch",
+      "patch": "near-hand-lift-F1",
+      "frame": 1,
+      "kind": "transform",
+      "pixels": 42,
+      "bbox": [
+        41,
+        58,
+        47,
+        65
+      ],
+      "reason": "F1 anticipation: near wrist+claw block (x41..47,y60..65) lifted 2 px so the near elbow starts to fold (forearm foreshortened 2 rows)"
+    },
+    {
+      "step": "attack-06-F1-neararm.patch",
+      "patch": "near-haunch-refill-F1",
+      "frame": 1,
+      "kind": "redraw",
+      "pixels": 14,
+      "bbox": [
+        41,
+        64,
+        47,
+        65
+      ],
+      "reason": "F1: hand-drawn dark brown haunch fur (b, p accent, K) filling the pixels the lifted near hand uncovered (rows 64-65, x41..47)"
+    }
+  ]
+}

@@ -1,0 +1,972 @@
+{
+  "input": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/before/cut-3.png",
+  "output": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/clean/cut-3.aseprite",
+  "export": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-sol-image-redraw/idle/clean/cut-3.png",
+  "palette": [
+    "#1e171e",
+    "#61453b",
+    "#3e2c29",
+    "#876552",
+    "#4e3545",
+    "#81515d",
+    "#b39778",
+    "#b07e83",
+    "#f0e3bd",
+    "#6a372c",
+    "#d8b554"
+  ],
+  "edits": [
+    {
+      "x": 62,
+      "y": 26,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        216,
+        181,
+        84,
+        255
+      ],
+      "reason": "Restore source cut 3 yellow eye without moving the head"
+    },
+    {
+      "x": 60,
+      "y": 27,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Preserve cut 3 raised broad muzzle and cheek"
+    },
+    {
+      "x": 61,
+      "y": 27,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Preserve cut 3 raised broad muzzle and cheek"
+    },
+    {
+      "x": 60,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Keep nose and broad muzzle continuous"
+    },
+    {
+      "x": 61,
+      "y": 28,
+      "before": [
+        176,
+        126,
+        131,
+        255
+      ],
+      "after": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "reason": "Keep nose and broad muzzle continuous"
+    },
+    {
+      "x": 62,
+      "y": 28,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Keep nose and broad muzzle continuous"
+    },
+    {
+      "x": 66,
+      "y": 28,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Keep nose and broad muzzle continuous"
+    },
+    {
+      "x": 61,
+      "y": 29,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Preserve two teeth at cut 3 mouth height"
+    },
+    {
+      "x": 62,
+      "y": 29,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Preserve two teeth at cut 3 mouth height"
+    },
+    {
+      "x": 64,
+      "y": 29,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Preserve two teeth at cut 3 mouth height"
+    },
+    {
+      "x": 70,
+      "y": 52,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 72,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 70,
+      "y": 53,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 71,
+      "y": 53,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 72,
+      "y": 53,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 70,
+      "y": 54,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 72,
+      "y": 54,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 73,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 74,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 70,
+      "y": 55,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 71,
+      "y": 55,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 72,
+      "y": 55,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 73,
+      "y": 55,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 70,
+      "y": 56,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 71,
+      "y": 56,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 72,
+      "y": 56,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 73,
+      "y": 56,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 75,
+      "y": 56,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 71,
+      "y": 57,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 74,
+      "y": 57,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Repair cut 3 fist at its own inward silhouette; attached wrist and distinct claws"
+    },
+    {
+      "x": 41,
+      "y": 49,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Connect cut 3 bent far wrist through the knuckle plane"
+    },
+    {
+      "x": 42,
+      "y": 49,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Connect cut 3 bent far wrist through the knuckle plane"
+    },
+    {
+      "x": 41,
+      "y": 50,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Clarify cut 3 far hand volume"
+    },
+    {
+      "x": 42,
+      "y": 50,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Clarify cut 3 far hand volume"
+    },
+    {
+      "x": 43,
+      "y": 50,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "Clarify cut 3 far hand volume"
+    },
+    {
+      "x": 39,
+      "y": 51,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Remove false internal outline notch inside far hand"
+    },
+    {
+      "x": 38,
+      "y": 80,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 43,
+      "y": 80,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 45,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 46,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 47,
+      "y": 80,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 37,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 41,
+      "y": 81,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 43,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 44,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 45,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 46,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 48,
+      "y": 81,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 49,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "Restore three far toe tips on the common floor"
+    },
+    {
+      "x": 64,
+      "y": 81,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "Restore three near toe tips within cut 3 narrower foot contour"
+    },
+    {
+      "x": 65,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Restore three near toe tips within cut 3 narrower foot contour"
+    },
+    {
+      "x": 66,
+      "y": 81,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Restore three near toe tips within cut 3 narrower foot contour"
+    },
+    {
+      "x": 67,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Restore three near toe tips within cut 3 narrower foot contour"
+    },
+    {
+      "x": 68,
+      "y": 81,
+      "before": [
+        179,
+        151,
+        120,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Restore three near toe tips within cut 3 narrower foot contour"
+    },
+    {
+      "x": 69,
+      "y": 81,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "Restore three near toe tips within cut 3 narrower foot contour"
+    },
+    {
+      "x": 70,
+      "y": 81,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "Restore three near toe tips within cut 3 narrower foot contour"
+    }
+  ]
+}

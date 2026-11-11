@@ -1,0 +1,485 @@
+{
+  "version": 1,
+  "canvas": [
+    96,
+    84
+  ],
+  "groundRow": 77,
+  "pitchSrcPxPerLogicalPx": 7.45,
+  "layoutOffsetLogicalPx": 4,
+  "unionBoxBeforeCentring": [
+    12,
+    88
+  ],
+  "commonXOffsetAdded": -2,
+  "cells": {
+    "idle-0": {
+      "sourceLatticeOriginSrcPx": [
+        0,
+        0
+      ],
+      "registrationShiftLogicalPx": 0,
+      "translationLogicalPx": [
+        -2,
+        7
+      ],
+      "toeTipLogicalInCell": 67,
+      "toeTipOnCanvas": 65,
+      "rearClawLogicalInCell": 37,
+      "rearClawOnCanvas": 35,
+      "contentBoxInCellLattice": {
+        "x": [
+          14,
+          73
+        ],
+        "y": [
+          6,
+          71
+        ]
+      },
+      "placedBox": {
+        "x": [
+          12,
+          71
+        ],
+        "y": [
+          13,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        59,
+        65
+      ]
+    },
+    "idle-1": {
+      "sourceLatticeOriginSrcPx": [
+        2,
+        1
+      ],
+      "registrationShiftLogicalPx": 4,
+      "translationLogicalPx": [
+        2,
+        7
+      ],
+      "toeTipLogicalInCell": 63,
+      "toeTipOnCanvas": 65,
+      "rearClawLogicalInCell": 33,
+      "rearClawOnCanvas": 35,
+      "contentBoxInCellLattice": {
+        "x": [
+          11,
+          69
+        ],
+        "y": [
+          5,
+          71
+        ]
+      },
+      "placedBox": {
+        "x": [
+          13,
+          71
+        ],
+        "y": [
+          12,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        58,
+        66
+      ]
+    },
+    "idle-2": {
+      "sourceLatticeOriginSrcPx": [
+        0,
+        1
+      ],
+      "registrationShiftLogicalPx": 0,
+      "translationLogicalPx": [
+        -2,
+        7
+      ],
+      "toeTipLogicalInCell": 67,
+      "toeTipOnCanvas": 65,
+      "rearClawLogicalInCell": 37,
+      "rearClawOnCanvas": 35,
+      "contentBoxInCellLattice": {
+        "x": [
+          15,
+          73
+        ],
+        "y": [
+          5,
+          71
+        ]
+      },
+      "placedBox": {
+        "x": [
+          13,
+          71
+        ],
+        "y": [
+          12,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        58,
+        66
+      ]
+    },
+    "idle-3": {
+      "sourceLatticeOriginSrcPx": [
+        2,
+        0
+      ],
+      "registrationShiftLogicalPx": 4,
+      "translationLogicalPx": [
+        2,
+        7
+      ],
+      "toeTipLogicalInCell": 63,
+      "toeTipOnCanvas": 65,
+      "rearClawLogicalInCell": 33,
+      "rearClawOnCanvas": 35,
+      "contentBoxInCellLattice": {
+        "x": [
+          10,
+          69
+        ],
+        "y": [
+          6,
+          71
+        ]
+      },
+      "placedBox": {
+        "x": [
+          12,
+          71
+        ],
+        "y": [
+          13,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        59,
+        65
+      ]
+    },
+    "walk-0": {
+      "sourceLatticeOriginSrcPx": [
+        4,
+        4
+      ],
+      "registrationShiftLogicalPx": 0,
+      "translationLogicalPx": [
+        -2,
+        10
+      ],
+      "toeTipLogicalInCell": 72,
+      "toeTipOnCanvas": 70,
+      "rearClawLogicalInCell": 32,
+      "rearClawOnCanvas": 30,
+      "contentBoxInCellLattice": {
+        "x": [
+          16,
+          75
+        ],
+        "y": [
+          3,
+          68
+        ]
+      },
+      "placedBox": {
+        "x": [
+          14,
+          73
+        ],
+        "y": [
+          13,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        59,
+        65
+      ]
+    },
+    "walk-1": {
+      "sourceLatticeOriginSrcPx": [
+        2,
+        2
+      ],
+      "registrationShiftLogicalPx": 4,
+      "translationLogicalPx": [
+        2,
+        10
+      ],
+      "toeTipLogicalInCell": 38,
+      "toeTipOnCanvas": 40,
+      "rearClawLogicalInCell": 35,
+      "rearClawOnCanvas": 37,
+      "contentBoxInCellLattice": {
+        "x": [
+          8,
+          65
+        ],
+        "y": [
+          3,
+          68
+        ]
+      },
+      "placedBox": {
+        "x": [
+          10,
+          67
+        ],
+        "y": [
+          13,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        57,
+        65
+      ]
+    },
+    "walk-2": {
+      "sourceLatticeOriginSrcPx": [
+        5,
+        4
+      ],
+      "registrationShiftLogicalPx": 0,
+      "translationLogicalPx": [
+        -2,
+        11
+      ],
+      "toeTipLogicalInCell": 75,
+      "toeTipOnCanvas": 73,
+      "rearClawLogicalInCell": 28,
+      "rearClawOnCanvas": 26,
+      "contentBoxInCellLattice": {
+        "x": [
+          15,
+          77
+        ],
+        "y": [
+          1,
+          67
+        ]
+      },
+      "placedBox": {
+        "x": [
+          13,
+          75
+        ],
+        "y": [
+          12,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        62,
+        66
+      ]
+    },
+    "walk-3": {
+      "sourceLatticeOriginSrcPx": [
+        4,
+        4
+      ],
+      "registrationShiftLogicalPx": 4,
+      "translationLogicalPx": [
+        2,
+        11
+      ],
+      "toeTipLogicalInCell": 39,
+      "toeTipOnCanvas": 41,
+      "rearClawLogicalInCell": 35,
+      "rearClawOnCanvas": 37,
+      "contentBoxInCellLattice": {
+        "x": [
+          9,
+          66
+        ],
+        "y": [
+          1,
+          67
+        ]
+      },
+      "placedBox": {
+        "x": [
+          11,
+          68
+        ],
+        "y": [
+          12,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        57,
+        66
+      ]
+    },
+    "attack-0": {
+      "sourceLatticeOriginSrcPx": [
+        1,
+        3
+      ],
+      "registrationShiftLogicalPx": 0,
+      "translationLogicalPx": [
+        -2,
+        10
+      ],
+      "toeTipLogicalInCell": 65,
+      "toeTipOnCanvas": 63,
+      "rearClawLogicalInCell": 35,
+      "rearClawOnCanvas": 33,
+      "contentBoxInCellLattice": {
+        "x": [
+          14,
+          76
+        ],
+        "y": [
+          8,
+          68
+        ]
+      },
+      "placedBox": {
+        "x": [
+          12,
+          74
+        ],
+        "y": [
+          18,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        62,
+        60
+      ]
+    },
+    "attack-1": {
+      "sourceLatticeOriginSrcPx": [
+        3,
+        6
+      ],
+      "registrationShiftLogicalPx": 9,
+      "translationLogicalPx": [
+        7,
+        10
+      ],
+      "toeTipLogicalInCell": 56,
+      "toeTipOnCanvas": 63,
+      "rearClawLogicalInCell": 24,
+      "rearClawOnCanvas": 31,
+      "contentBoxInCellLattice": {
+        "x": [
+          5,
+          79
+        ],
+        "y": [
+          6,
+          68
+        ]
+      },
+      "placedBox": {
+        "x": [
+          12,
+          86
+        ],
+        "y": [
+          16,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        74,
+        62
+      ]
+    },
+    "attack-2": {
+      "sourceLatticeOriginSrcPx": [
+        4,
+        3
+      ],
+      "registrationShiftLogicalPx": 0,
+      "translationLogicalPx": [
+        -2,
+        9
+      ],
+      "toeTipLogicalInCell": 65,
+      "toeTipOnCanvas": 63,
+      "rearClawLogicalInCell": 31,
+      "rearClawOnCanvas": 29,
+      "contentBoxInCellLattice": {
+        "x": [
+          13,
+          81
+        ],
+        "y": [
+          8,
+          69
+        ]
+      },
+      "placedBox": {
+        "x": [
+          11,
+          79
+        ],
+        "y": [
+          17,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        68,
+        61
+      ]
+    },
+    "attack-3": {
+      "sourceLatticeOriginSrcPx": [
+        4,
+        6
+      ],
+      "registrationShiftLogicalPx": 4,
+      "translationLogicalPx": [
+        2,
+        9
+      ],
+      "toeTipLogicalInCell": 61,
+      "toeTipOnCanvas": 63,
+      "rearClawLogicalInCell": 30,
+      "rearClawOnCanvas": 32,
+      "contentBoxInCellLattice": {
+        "x": [
+          9,
+          71
+        ],
+        "y": [
+          7,
+          69
+        ]
+      },
+      "placedBox": {
+        "x": [
+          11,
+          73
+        ],
+        "y": [
+          16,
+          78
+        ]
+      },
+      "bodySizeLogicalPx": [
+        62,
+        62
+      ]
+    }
+  }
+}

@@ -1,0 +1,24 @@
+# walk-06-near-hand: near-hand claw clusters moved to the in-between positions of the arm swing (TRANSFORM of key pixels); touch-ups follow in walk-07.
+@px nearhand-F1 frame=1 kind=transform reason="F1: near hand cluster (claws+fingers x44..50,y61..65) moved +1,-2 (F0 claws centre x47,y62 -> F2 x49.5,y58); vacated pixels refilled with the dark hip fur behind it"
+45,59=K 47,59=K 49,59=K 50,59=W 51,59=K 45,60=K 46,60=W 47,60=K 48,60=W 49,60=K 50,60=W 51,60=K
+44,61=b 45,61=K 46,61=t 47,61=K 48,61=W 49,61=K 50,61=r 51,61=K 44,62=b 45,62=K 46,62=t 47,62=K
+48,62=W 49,62=b 51,62=K 44,63=b 45,63=b 47,63=r 49,63=b 44,64=b 45,64=b 46,64=b 47,64=b 49,64=b
+50,64=b 45,65=b 46,65=b 47,65=b 49,65=b
+@end
+@px nearhand-F3 frame=3 kind=transform reason="F3: near hand cluster (x49..54,y62..66 + the claw tip at x56) moved -2,-3 (F2 claws x49.5,y58 -> F4 x53,y63.5: halfway); the vacated pixels were open space between arm and thigh"
+48,59=K 49,59=t 50,59=K 51,59=q 52,59=t 54,59=W 47,60=K 48,60=K 49,60=W 50,60=K 51,60=t 52,60=W
+54,60=t 48,61=K 49,61=W 50,61=K 51,61=t 52,61=W 48,62=o 49,62=K 51,62=W 53,62=. 54,62=. 56,62=.
+49,63=r 50,63=p 51,63=b 53,63=. 54,63=. 56,63=. 50,64=. 51,64=. 52,64=. 53,64=. 54,64=. 50,65=.
+51,65=. 52,65=. 53,65=. 54,65=. 51,66=. 52,66=. 53,66=. 54,66=.
+@end
+@px nearhand-F5 frame=5 kind=transform reason="F5: near hand cluster moved -4,-2 (F4 claws x53 -> F6 x44: halfway) so the near hand swings back smoothly instead of jumping 9 px at F6"
+46,60=K 47,60=t 48,60=K 49,60=q 50,60=t 52,60=W 45,61=K 46,61=K 47,61=W 48,61=K 49,61=t 50,61=W
+52,61=t 47,62=W 49,62=t 50,62=W 51,62=. 52,62=. 53,62=. 54,62=. 56,62=. 46,63=o 47,63=K 48,63=K
+49,63=W 51,63=. 52,63=. 53,63=. 54,63=. 56,63=. 48,64=r 49,64=p 50,64=b 51,64=. 52,64=. 53,64=.
+54,64=. 50,65=. 51,65=. 52,65=. 53,65=. 54,65=. 52,66=. 53,66=. 54,66=.
+@end
+@px nearhand-F7 frame=7 kind=transform reason="F7: near hand cluster moved -2,-1 (F6 claws centre x44 -> F0 x47: halfway); vacated pixels refilled with the dark hip fur"
+43,60=r 44,60=K 46,60=K 47,60=W 48,60=K 43,61=W 45,61=W 47,61=W 49,61=b 50,61=b 42,62=K 43,62=t
+47,62=r 49,62=b 50,62=b 42,63=K 43,63=t 45,63=W 46,63=b 47,63=K 49,63=b 50,63=b 43,64=K 44,64=r
+45,64=K 46,64=b 47,64=K 49,64=b 50,64=b 45,65=b 46,65=b 47,65=b 49,65=b
+@end

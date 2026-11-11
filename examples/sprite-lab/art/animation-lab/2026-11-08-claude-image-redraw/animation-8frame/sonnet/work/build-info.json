@@ -1,0 +1,128 @@
+{
+  "idle": [
+    {
+      "index": 1,
+      "copyOf": 1,
+      "editedPixels": 0
+    },
+    {
+      "index": 2,
+      "copyOf": 1,
+      "editedPixels": 459
+    },
+    {
+      "index": 3,
+      "copyOf": 2,
+      "editedPixels": 82
+    },
+    {
+      "index": 4,
+      "copyOf": 3,
+      "editedPixels": 89
+    },
+    {
+      "index": 5,
+      "copyOf": 3,
+      "editedPixels": 592
+    },
+    {
+      "index": 6,
+      "copyOf": 4,
+      "editedPixels": 102
+    },
+    {
+      "index": 7,
+      "copyOf": 4,
+      "editedPixels": 616
+    },
+    {
+      "index": 8,
+      "copyOf": 4,
+      "editedPixels": 164
+    }
+  ],
+  "walk": [
+    {
+      "index": 1,
+      "copyOf": 1,
+      "editedPixels": 162
+    },
+    {
+      "index": 2,
+      "copyOf": 1,
+      "editedPixels": 1455
+    },
+    {
+      "index": 3,
+      "copyOf": 2,
+      "editedPixels": 1524
+    },
+    {
+      "index": 4,
+      "copyOf": 2,
+      "editedPixels": 1321
+    },
+    {
+      "index": 5,
+      "copyOf": 1,
+      "editedPixels": 678
+    },
+    {
+      "index": 6,
+      "copyOf": 1,
+      "editedPixels": 1544
+    },
+    {
+      "index": 7,
+      "copyOf": 4,
+      "editedPixels": 1698
+    },
+    {
+      "index": 8,
+      "copyOf": 4,
+      "editedPixels": 1311
+    }
+  ],
+  "attack": [
+    {
+      "index": 1,
+      "copyOf": 1,
+      "editedPixels": 0
+    },
+    {
+      "index": 2,
+      "copyOf": 1,
+      "editedPixels": 842
+    },
+    {
+      "index": 3,
+      "copyOf": 2,
+      "editedPixels": 930
+    },
+    {
+      "index": 4,
+      "copyOf": 2,
+      "editedPixels": 151
+    },
+    {
+      "index": 5,
+      "copyOf": 3,
+      "editedPixels": 201
+    },
+    {
+      "index": 6,
+      "copyOf": 4,
+      "editedPixels": 786
+    },
+    {
+      "index": 7,
+      "copyOf": 4,
+      "editedPixels": 126
+    },
+    {
+      "index": 8,
+      "copyOf": 4,
+      "editedPixels": 761
+    }
+  ]
+}

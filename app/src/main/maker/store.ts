@@ -1,0 +1,166 @@
+// MakeStore on files (architecture §4-1): <game>/art/make/<char>/ and _presets/. The app writes only its own files
+// (spec.json, skeleton.json, skeleton-ref.png, requests/, decisions.json, _presets/); status.json and the step folders
+// are the agent's and are only read here.
+import { PNG } from 'pngjs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
+import {
+  emptyDecisions,
+  parseDecisions,
+  parseManifest,
+  parseGameMake,
+  parsePose,
+  parsePresetShape,
+  parseSpec,
+  parseStatus,
+  type PresetFile
+} from '../../shared/maker/files'
+import type { Result } from '../../shared/maker/result'
+import { CHAR_NAME } from '../../shared/maker/spec'
+import { writeJsonAtomic } from '../workbench'
+import { readPaletteFile } from './palette'
+import { stickFigurePng } from './stickFigurePng'
+import type { MakeStore } from './usecases'
+
+export function makeDir(gamePath: string): string {
+  return resolve(gamePath, 'art', 'make')
+}
+
+/** Parsed file, null when missing. Unreadable JSON or a wrong shape throws with `<name>: <reason>`. */
+function readFile<T>(file: string, name: string, parse: (v: unknown) => Result<T>): T | null {
+  if (!existsSync(file)) return null
+  let raw: unknown
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    throw new Error(`${name}: JSON으로 읽을 수 없습니다.`)
+  }
+  const r = parse(raw)
+  if (!r.ok) throw new Error(`${name}: ${r.problems.map((p) => p.message).join(' ')}`)
+  return r.value
+}
+
+function subfolders(dir: string): string[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && CHAR_NAME.test(entry.name))
+    .map((entry) => entry.name)
+    .sort()
+}
+
+export function createMakeStore(gamePath: string): MakeStore {
+  const root = makeDir(gamePath)
+  const presets = join(root, '_presets')
+  /** Only a valid name becomes a path, so nothing can leave art/make. */
+  const dir = (char: string): string => {
+    if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
+    return join(root, char)
+  }
+
+  const store: MakeStore = {
+    listChars: () => subfolders(root),
+    readSpec: (char) => readFile(join(dir(char), 'spec.json'), 'spec.json', parseSpec),
+    writeSpec: (char, spec) => writeJsonAtomic(join(dir(char), 'spec.json'), spec),
+    specSha256: (char) => createHash('sha256').update(readFileSync(join(dir(char), 'spec.json'))).digest('hex'),
+    writeSkeleton(char, skeleton, ref, scale) {
+      writeJsonAtomic(join(dir(char), 'skeleton.json'), skeleton)
+      writeFileSync(join(dir(char), 'skeleton-ref.png'), stickFigurePng(ref, scale))
+    },
+    readManifest: (char) => readFile(join(dir(char), 'requests', 'manifest.json'), 'requests/manifest.json', parseManifest),
+    writeRequests(char, manifest, markdown) {
+      mkdirSync(join(dir(char), 'requests'), { recursive: true })
+      for (const [file, text] of Object.entries(markdown)) writeFileSync(join(dir(char), file), text, 'utf8')
+      writeJsonAtomic(join(dir(char), 'requests', 'manifest.json'), manifest)
+    },
+    writeDirectionRefs(char, refs, scale) {
+      for (const { file, ref } of refs) {
+        mkdirSync(dirname(join(dir(char), file)), { recursive: true })
+        writeFileSync(join(dir(char), file), stickFigurePng(ref, scale))
+      }
+    },
+    readMaterialTile(char, tileSize) {
+      const image = store.readImage(char, 'tiles.png')
+      if (!image) return null
+      try {
+        const source = PNG.sync.read(Buffer.from(image.split(',')[1], 'base64'))
+        if (source.height !== tileSize || source.width < tileSize || source.width % tileSize !== 0) return null
+        const tile = new PNG({ width: tileSize, height: tileSize })
+        PNG.bitblt(source, tile, 0, 0, tileSize, tileSize, 0, 0)
+        return `data:image/png;base64,${PNG.sync.write(tile).toString('base64')}`
+      } catch { return null }
+    },
+    writeTileReferences(char, refs, scale) {
+      for (const file of ['upper-ref.png', 'lower-ref.png']) {
+        if (!refs.some((ref) => ref.file === file)) rmSync(join(dir(char), file), { force: true })
+      }
+      for (const { file, image } of refs) {
+        const source = PNG.sync.read(Buffer.from(image.split(',')[1], 'base64'))
+        const result = new PNG({ width: source.width * scale, height: source.height * scale })
+        for (let y = 0; y < result.height; y++) {
+          for (let x = 0; x < result.width; x++) {
+            const from = (Math.floor(y / scale) * source.width + Math.floor(x / scale)) * 4
+            source.data.copy(result.data, (y * result.width + x) * 4, from, from + 4)
+          }
+        }
+        writeFileSync(join(dir(char), file), PNG.sync.write(result))
+      }
+    },
+    readStatus: (char) => readFile(join(dir(char), 'status.json'), 'status.json', parseStatus),
+    readDecisions: (char) => readFile(join(dir(char), 'decisions.json'), 'decisions.json', parseDecisions) ?? emptyDecisions(char),
+    writeDecisions: (char, file) => writeJsonAtomic(join(dir(char), 'decisions.json'), file),
+    listPresets(): PresetFile[] {
+      if (!existsSync(presets)) return []
+      return readdirSync(presets)
+        .filter((f) => f.endsWith('.json'))
+        .sort()
+        .flatMap((f) => {
+          try {
+            const preset = readFile(join(presets, f), f, parsePresetShape)
+            return preset === null ? [] : [preset]
+          } catch {
+            return []
+          }
+        })
+    },
+    writePreset: (preset) => writeJsonAtomic(join(presets, `${preset.name}.json`), preset),
+    readGame: () => readFile(join(root, '_game.json'), '_game.json', parseGameMake),
+    writeGame: (file) => writeJsonAtomic(join(root, '_game.json'), file),
+    listPoses() {
+      const dir = join(presets, 'poses')
+      if (!existsSync(dir)) return []
+      return readdirSync(dir)
+        .filter((f) => f.endsWith('.json'))
+        .sort()
+        .flatMap((f) => {
+          try {
+            const pose = readFile(join(dir, f), f, parsePose)
+            return pose === null ? [] : [pose]
+          } catch {
+            return []
+          }
+        })
+    },
+    writePose: (pose) => writeJsonAtomic(join(presets, 'poses', `${pose.name}.json`), pose),
+    readImage(char, relPath) {
+      const base = dir(char)
+      const file = resolve(base, relPath)
+      if (!file.startsWith(base + sep) || !file.toLowerCase().endsWith('.png') || !existsSync(file)) return null
+      if (!realpathSync(file).startsWith(realpathSync(base) + sep)) return null
+      return `data:image/png;base64,${readFileSync(file).toString('base64')}`
+    },
+    readJson(char, relPath) {
+      const base = dir(char)
+      const file = resolve(base, relPath)
+      if (!file.startsWith(base + sep) || !file.toLowerCase().endsWith('.json') || !existsSync(file)) return null
+      if (!realpathSync(file).startsWith(realpathSync(base) + sep)) return null
+      try {
+        return JSON.parse(readFileSync(file, 'utf8')) as unknown
+      } catch {
+        return null
+      }
+    },
+    readPalette: (file) => readPaletteFile(gamePath, file)
+  }
+  return store
+}

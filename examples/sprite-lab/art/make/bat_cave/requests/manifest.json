@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "char": "bat_cave",
+  "createdAt": "2026-11-08T11:04:17.956Z",
+  "specSha256": "9627f1b80e75b35ac51d39fb5d0d332bba9e8018c92240fc7a98c34e18fda63e",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-joints",
+      "file": "requests/05-joints.md",
+      "gate": true,
+      "outDir": "05-joints"
+    },
+    {
+      "id": "06-parts",
+      "file": "requests/06-parts.md",
+      "gate": true,
+      "outDir": "06-parts"
+    }
+  ]
+}

@@ -2,7 +2,14 @@ import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  main: {},
+  main: {
+    build: {
+      rollupOptions: {
+        // The Workbench MCP stdio server ships next to the app's main process: out/main/mcp.js.
+        input: { index: 'src/main/index.ts', mcp: 'src/mcp/server.ts' }
+      }
+    }
+  },
   preload: {},
   renderer: {
     plugins: [react()]

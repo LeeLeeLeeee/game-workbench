@@ -1,0 +1,113 @@
+{
+ "outline": "#1e0d0a",
+ "ramps": {
+  "skin": [
+   "#4b4220",
+   "#67602e",
+   "#86803e",
+   "#a29c4f",
+   "#beb669"
+  ],
+  "red": [
+   "#4a1c1a",
+   "#673129",
+   "#803d31",
+   "#9f503d"
+  ],
+  "leather": [
+   "#4e2e23",
+   "#643c2c",
+   "#794b35",
+   "#965e40",
+   "#b88d66"
+  ],
+  "dark": [
+   "#2f1a17",
+   "#3d2f2c",
+   "#554541"
+  ],
+  "steel": [
+   "#5b5358",
+   "#776561",
+   "#927f76",
+   "#af9d91",
+   "#dbccbe"
+  ]
+ },
+ "material_order": [
+  "skin",
+  "red",
+  "leather",
+  "dark",
+  "steel"
+ ],
+ "parts": {
+  "club": [
+   "red",
+   "leather",
+   "dark",
+   "steel"
+  ],
+  "arm_far": [
+   "skin",
+   "red",
+   "leather",
+   "dark"
+  ],
+  "leg_far": [
+   "skin",
+   "red",
+   "leather",
+   "dark"
+  ],
+  "leg_near": [
+   "skin",
+   "red",
+   "leather",
+   "dark"
+  ],
+  "torso": [
+   "skin",
+   "red",
+   "leather",
+   "dark",
+   "steel"
+  ],
+  "head": [
+   "skin",
+   "red",
+   "leather",
+   "dark",
+   "steel"
+  ],
+  "eye": [
+   "skin",
+   "leather",
+   "dark"
+  ],
+  "arm_near": [
+   "skin",
+   "red",
+   "leather",
+   "dark",
+   "steel"
+  ],
+  "shield": [
+   "red",
+   "leather",
+   "dark",
+   "steel"
+  ],
+  "fx_impact": [
+   "leather",
+   "steel"
+  ]
+ },
+ "grey_ramps": [
+  "dark",
+  "steel"
+ ],
+ "fx_parts": [
+  "fx_impact"
+ ]
+}

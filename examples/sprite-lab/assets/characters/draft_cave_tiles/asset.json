@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "kind": "tileset",
+  "displayName": "draft_cave_tiles",
+  "motions": {
+    "lower": {
+      "frameWidth": 16,
+      "frameHeight": 8,
+      "frameCount": 1
+    },
+    "tiles": {
+      "frameWidth": 128,
+      "frameHeight": 16,
+      "frameCount": 1
+    }
+  }
+}

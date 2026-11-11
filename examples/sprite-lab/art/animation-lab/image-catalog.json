@@ -1,0 +1,171 @@
+{
+  "scope": "animation-lab generated PNG originals with prompt sidecars",
+  "organization": "content-deduplicated catalogue; existing files preserved in place",
+  "archivePolicy": "User selected: keep originals and archive previous results. Preserve existing paths and group older experiments in the archive view.",
+  "uniqueOriginals": 12,
+  "originalFileCopies": 18,
+  "images": [
+    {
+      "sha256": "85c278d9e66db937c19a27d792109ccfb0ee5df4ea84464c7ff501ad2c992cb5",
+      "file": "2026-11-08-claude-image-redraw/references/attack-v1.png",
+      "character": "늑대인간",
+      "title": "공격 참고 · 네 자세",
+      "experiment": "이번 비교에 사용하는 원본",
+      "current": true,
+      "prompt": "2026-11-08-claude-image-redraw/references/attack-v1.prompt.txt",
+      "metadata": "2026-11-08-claude-image-redraw/references/attack-v1.json",
+      "copies": [
+        "2026-11-08-claude-image-redraw/references/attack-v1.png",
+        "2026-11-08-keyposes-v2/references/attack-v1.png",
+        "2026-11-08-sol-image-redraw/references/attack-v1.png"
+      ]
+    },
+    {
+      "sha256": "5302414aece4b1765cf8f04ffb3d1c533588d49443c585b8befb7840ed848098",
+      "file": "2026-11-08-claude-image-redraw/references/idle-v1.png",
+      "character": "늑대인간",
+      "title": "대기 · 네 자세",
+      "experiment": "이번 비교에 사용하는 원본",
+      "current": true,
+      "prompt": "2026-11-08-claude-image-redraw/references/idle-v1.prompt.txt",
+      "metadata": "2026-11-08-claude-image-redraw/references/idle-v1.json",
+      "copies": [
+        "2026-11-08-claude-image-redraw/references/idle-v1.png",
+        "2026-11-08-keyposes-v2/references/idle-v1.png",
+        "2026-11-08-sol-image-redraw/references/idle-v1.png"
+      ]
+    },
+    {
+      "sha256": "4986d391510a02e08174ad6e32858c68d56e5851eba95d1b3ea77820c99b3d38",
+      "file": "2026-11-08-claude-image-redraw/references/walk-v1.png",
+      "character": "늑대인간",
+      "title": "걷기 참고 · 네 자세",
+      "experiment": "이번 비교에 사용하는 원본",
+      "current": true,
+      "prompt": "2026-11-08-claude-image-redraw/references/walk-v1.prompt.txt",
+      "metadata": "2026-11-08-claude-image-redraw/references/walk-v1.json",
+      "copies": [
+        "2026-11-08-claude-image-redraw/references/walk-v1.png",
+        "2026-11-08-keyposes-v2/references/walk-v1.png",
+        "2026-11-08-sol-image-redraw/references/walk-v1.png"
+      ]
+    },
+    {
+      "sha256": "06cc34755fdffd65651ea6bf40cae400e9f1ebac862b17ee1931f4580f795e5e",
+      "file": "2026-11-07-character-motion/method-1/werewolf_sheet/raw-v1.png",
+      "character": "늑대인간",
+      "title": "동작 생성 시트",
+      "experiment": "1차 · 전체 동작 시트 생성",
+      "current": false,
+      "prompt": "2026-11-07-character-motion/method-1/werewolf_sheet/raw-v1.prompt.txt",
+      "metadata": "2026-11-07-character-motion/method-1/werewolf_sheet/raw-v1.json",
+      "copies": [
+        "2026-11-07-character-motion/method-1/werewolf_sheet/raw-v1.png"
+      ]
+    },
+    {
+      "sha256": "67b5a04edabd19715765a4fbf02767e0fa3ec674b75cbf6d7b264506c48e000f",
+      "file": "2026-11-07-character-motion/method-2/werewolf_sheet/raw-v1.png",
+      "character": "늑대인간",
+      "title": "동작 생성 시트",
+      "experiment": "1차 · 핵심 자세 생성",
+      "current": false,
+      "prompt": "2026-11-07-character-motion/method-2/werewolf_sheet/raw-v1.prompt.txt",
+      "metadata": "2026-11-07-character-motion/method-2/werewolf_sheet/raw-v1.json",
+      "copies": [
+        "2026-11-07-character-motion/method-2/werewolf_sheet/raw-v1.png"
+      ]
+    },
+    {
+      "sha256": "ecc4bf165a25ae3b1de819a6bbee19c048b9e593cbbb30dcbe59ab5e1617d966",
+      "file": "2026-11-07-character-motion/method-3/werewolf_sheet/anchor-v1.png",
+      "character": "늑대인간",
+      "title": "기준 자세",
+      "experiment": "1차 · 기준 자세를 먼저 생성",
+      "current": false,
+      "prompt": "2026-11-07-character-motion/method-3/werewolf_sheet/anchor-v1.prompt.txt",
+      "metadata": "2026-11-07-character-motion/method-3/werewolf_sheet/anchor-v1.json",
+      "copies": [
+        "2026-11-07-character-motion/method-3/werewolf_sheet/anchor-v1.png"
+      ]
+    },
+    {
+      "sha256": "18d8219e0323a24fa173254192a4dedf2cfe4b3bf12e1ba28227568cc9a14783",
+      "file": "2026-11-07-character-motion/method-3/werewolf_sheet/raw-v1.png",
+      "character": "늑대인간",
+      "title": "동작 생성 시트",
+      "experiment": "1차 · 기준 자세를 먼저 생성",
+      "current": false,
+      "prompt": "2026-11-07-character-motion/method-3/werewolf_sheet/raw-v1.prompt.txt",
+      "metadata": "2026-11-07-character-motion/method-3/werewolf_sheet/raw-v1.json",
+      "copies": [
+        "2026-11-07-character-motion/method-3/werewolf_sheet/raw-v1.png"
+      ]
+    },
+    {
+      "sha256": "78fb8090d6aaee7d6ce21003f6e9c2f5904c716086be3ff4b904e1c2147cf7bb",
+      "file": "2026-11-08-rig-vs-keyposes/keyposes/keyposes-v1.png",
+      "character": "늑대인간",
+      "title": "걷기 핵심 자세",
+      "experiment": "2차 · 관절과 핵심 자세 비교",
+      "current": false,
+      "prompt": "2026-11-08-rig-vs-keyposes/keyposes/keyposes-v1.prompt.txt",
+      "metadata": "2026-11-08-rig-vs-keyposes/keyposes/keyposes-v1.json",
+      "copies": [
+        "2026-11-08-rig-vs-keyposes/keyposes/keyposes-v1.png"
+      ]
+    },
+    {
+      "sha256": "90c6345c8ffd9adbd4a945b020e413158bb62e52c514acbfe9528707b477d770",
+      "file": "2026-11-07-character-motion/method-1/zombie_sheet/raw-v1.png",
+      "character": "좀비",
+      "title": "동작 생성 시트",
+      "experiment": "1차 · 전체 동작 시트 생성",
+      "current": false,
+      "prompt": "2026-11-07-character-motion/method-1/zombie_sheet/raw-v1.prompt.txt",
+      "metadata": "2026-11-07-character-motion/method-1/zombie_sheet/raw-v1.json",
+      "copies": [
+        "2026-11-07-character-motion/method-1/zombie_sheet/raw-v1.png"
+      ]
+    },
+    {
+      "sha256": "b9145a81a6894a549a410cd1d4e9041c991223070f14d4689d35a5d45599492b",
+      "file": "2026-11-07-character-motion/method-2/zombie_sheet/raw-v1.png",
+      "character": "좀비",
+      "title": "동작 생성 시트",
+      "experiment": "1차 · 핵심 자세 생성",
+      "current": false,
+      "prompt": "2026-11-07-character-motion/method-2/zombie_sheet/raw-v1.prompt.txt",
+      "metadata": "2026-11-07-character-motion/method-2/zombie_sheet/raw-v1.json",
+      "copies": [
+        "2026-11-07-character-motion/method-2/zombie_sheet/raw-v1.png"
+      ]
+    },
+    {
+      "sha256": "e53adf1da6db917d8cddddc48401a3c5d644083051421bf20f145b5324e208f5",
+      "file": "2026-11-07-character-motion/method-3/zombie_sheet/anchor-v1.png",
+      "character": "좀비",
+      "title": "기준 자세",
+      "experiment": "1차 · 기준 자세를 먼저 생성",
+      "current": false,
+      "prompt": "2026-11-07-character-motion/method-3/zombie_sheet/anchor-v1.prompt.txt",
+      "metadata": "2026-11-07-character-motion/method-3/zombie_sheet/anchor-v1.json",
+      "copies": [
+        "2026-11-07-character-motion/method-3/zombie_sheet/anchor-v1.png"
+      ]
+    },
+    {
+      "sha256": "29d1714563b2af9c090b6684755e3a7c26e31e3daec4cf51472af0ff80ef0a02",
+      "file": "2026-11-07-character-motion/method-3/zombie_sheet/raw-v1.png",
+      "character": "좀비",
+      "title": "동작 생성 시트",
+      "experiment": "1차 · 기준 자세를 먼저 생성",
+      "current": false,
+      "prompt": "2026-11-07-character-motion/method-3/zombie_sheet/raw-v1.prompt.txt",
+      "metadata": "2026-11-07-character-motion/method-3/zombie_sheet/raw-v1.json",
+      "copies": [
+        "2026-11-07-character-motion/method-3/zombie_sheet/raw-v1.png"
+      ]
+    }
+  ]
+}

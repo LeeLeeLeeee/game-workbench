@@ -1,0 +1,16 @@
+{
+  "status": "running",
+  "sourceAuthority": "existing generated PNGs; standalone fidelity experiment",
+  "models": [
+    "claude-sonnet-5-5",
+    "claude-opus-5-5"
+  ],
+  "registration": "none",
+  "userApproval": "pending",
+  "motions": [
+    "idle",
+    "walk",
+    "attack"
+  ],
+  "sourcePosesPerMotion": 4
+}

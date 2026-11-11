@@ -1,0 +1,46 @@
+{
+ "durationsMs": [
+  110,
+  150,
+  70,
+  55,
+  130,
+  100,
+  110,
+  200
+ ],
+ "steps": [
+  {
+   "frame": 1,
+   "eyeCellsFixed": 0
+  },
+  {
+   "frame": 2,
+   "eyeCellsFixed": 5
+  },
+  {
+   "frame": 3,
+   "eyeCellsFixed": 8
+  },
+  {
+   "frame": 4,
+   "eyeCellsFixed": 2
+  },
+  {
+   "frame": 5,
+   "eyeCellsFixed": 4
+  },
+  {
+   "frame": 6,
+   "eyeCellsFixed": 1
+  },
+  {
+   "frame": 7,
+   "eyeCellsFixed": 3
+  },
+  {
+   "frame": 8,
+   "eyeCellsFixed": 6
+  }
+ ]
+}

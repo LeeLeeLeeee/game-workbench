@@ -1,0 +1,11 @@
+# zombie attack - step 01: remove the row-above ghost boots, then put the finished idle anchor into F0 and F7
+@clear atk01-f0-debris frame=0 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris: ghost boots of the row above the key sheet at y1..6 (x35..43, x47..58); body starts at y>=17"
+@clear atk01-f1-debris frame=1 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris (ghost boots of the row above) at y1..6"
+@clear atk01-f2-debris frame=2 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris (ghost boots of the row above) at y1..6"
+@clear atk01-f3-debris frame=3 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris (ghost boots of the row above) at y1..6"
+@clear atk01-f4-debris frame=4 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris (ghost boots of the row above) at y1..6"
+@clear atk01-f5-debris frame=5 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris (ghost boots of the row above) at y1..6"
+@clear atk01-f6-debris frame=6 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris (ghost boots of the row above) at y1..6"
+@clear atk01-f7-debris frame=7 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris (ghost boots of the row above) at y1..6"
+@copy atk01-f0-idle-anchor frame=0 src=clip:idle:0 rect=0,0,95,83 to=0,0 mode=all kind=transform reason="attack F0 = the natural idle anchor (idle F0) so the clip starts from the same pose the idle loop returns to"
+@copy atk01-f7-idle-anchor frame=7 src=clip:idle:0 rect=0,0,95,83 to=0,0 mode=all kind=transform reason="attack F7 = the natural idle anchor again (identical to F0); the strike returns to idle"

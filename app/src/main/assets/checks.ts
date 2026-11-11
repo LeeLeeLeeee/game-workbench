@@ -1,8 +1,9 @@
 import { PNG } from 'pngjs'
-import { checkBadge } from '../../shared/status'
-import type { AutoCheck, CheckId, CheckStatus, ColorUse, GameSettings, OffPaletteColor, PixelPos } from '../../shared/types'
+import { checkBadge, normalCheck, type NormalFacts } from '../../shared/status'
+import type { AutoCheck, CheckId, CheckStatus, ColorUse, OffPaletteColor, PixelPos, SheetLayout } from '../../shared/types'
 
-// Pure asset checks (spec §3): size, frame count, palette, transparency, colors used. No file I/O.
+// Pure asset checks (spec §3): size, frame count, palette, transparency, colors used, normal map
+// (docs/asset-light-preview.md). No file I/O.
 
 /** 8-bit RGBA pixels, row-major (pngjs output). */
 export interface Rgba {
@@ -12,7 +13,7 @@ export interface Rgba {
 }
 
 export interface SheetAnalysis {
-  /** Frame size used to slice the sheet: frameWidth (else sheet height) × sheet height. */
+  /** This motion's frame width (or the whole PNG when unknown) × sheet height. */
   frameWidth: number
   frameHeight: number
   /** Frames to play (at least 1). */
@@ -27,7 +28,13 @@ export interface SheetAnalysis {
   offSummary: string | null
 }
 
-const LABELS: Record<CheckId, string> = { size: '크기', frameCount: '프레임 수', palette: '팔레트', transparency: '투명 배경' }
+const LABELS: Record<CheckId, string> = {
+  size: '크기',
+  frameCount: '프레임 수',
+  palette: '팔레트',
+  transparency: '투명 배경',
+  normal: '노멀맵'
+}
 
 export function decodePng(bytes: Buffer): Rgba {
   const png = PNG.sync.read(bytes)
@@ -71,16 +78,15 @@ interface OffColorAcc {
  */
 export function analyzeSheet(
   image: Rgba,
-  motion: string,
-  settings: GameSettings,
+  layout: SheetLayout,
   palette: string[] | null,
-  paletteIssue: string | null
+  paletteIssue: string | null,
+  layoutIssue: string | null = null
 ): SheetAnalysis {
   const { width, height, data } = image
-  const frameWidth = settings.frameWidth ?? height
+  const frameWidth = layout.frameWidth === null || layout.frameWidth > width ? width : layout.frameWidth
   const actualFrames = Math.floor(width / frameWidth)
-  // Own keys only: a motion named `constructor` must not read Object.prototype.
-  const expectedFrames = Object.hasOwn(settings.frameCounts, motion) ? settings.frameCounts[motion] : null
+  const expectedFrames = layout.frameCount
   // Columns right of the last whole frame belong to no frame the player can show.
   const framedWidth = Math.max(1, actualFrames) * frameWidth
 
@@ -127,7 +133,7 @@ export function analyzeSheet(
     expectedFrames,
     framesLabel: expectedFrames === null ? `${actualFrames}` : `${actualFrames} / ${expectedFrames}`,
     checks: [
-      sizeCheck(width, height, settings),
+      sizeCheck(width, height, layout, layoutIssue),
       frameCountCheck(actualFrames, expectedFrames),
       paletteCheck(paletteSet !== null, paletteIssue, offSummary, offFrames),
       check('transparency', semiTransparent > 0 ? 'fail' : 'pass', `반투명 픽셀 ${semiTransparent}개`)
@@ -139,10 +145,11 @@ export function analyzeSheet(
   }
 }
 
-function sizeCheck(width: number, height: number, settings: GameSettings): AutoCheck {
+function sizeCheck(width: number, height: number, layout: SheetLayout, issue: string | null): AutoCheck {
   const sheet = `시트 ${width}×${height}`
-  const { frameWidth, frameHeight } = settings
-  if (frameWidth === null || frameHeight === null) return check('size', 'no_baseline', sheet)
+  if (issue !== null) return check('size', 'fail', issue)
+  const { frameWidth, frameHeight } = layout
+  if (frameWidth === null || frameHeight === null) return check('size', 'no_baseline', `${sheet} · 프레임 정보 없음 · 원본 전체 표시`)
   const ok = height === frameHeight && width % frameWidth === 0
   return check('size', ok ? 'pass' : 'fail', `프레임 ${frameWidth}×${frameHeight} · ${sheet}`)
 }
@@ -156,4 +163,112 @@ function paletteCheck(hasPalette: boolean, issue: string | null, offSummary: str
   if (!hasPalette) return check('palette', 'no_baseline', issue ?? '기준 팔레트 없음')
   if (offSummary === null) return check('palette', 'pass', '기준 밖 색 없음')
   return check('palette', 'fail', `${offSummary} (${frameList(offFrames)})`)
+}
+
+/** Transparent 4-neighbours → outward direction (+y up), as normal_lab.py rim_stats. */
+const NEIGHBOURS = [
+  { dx: 0, dy: -1, ox: 0, oy: 1 },
+  { dx: 0, dy: 1, ox: 0, oy: -1 },
+  { dx: -1, dy: 0, ox: -1, oy: 0 },
+  { dx: 1, dy: 0, ox: 1, oy: 0 }
+] as const
+
+/** x, y (green up, B unused; normalized when longer than 1, as Godot does) and the raw x² + y². */
+function normalXY(data: Uint8Array, i: number): [number, number, number] {
+  const x = (data[i] / 255) * 2 - 1
+  const y = (data[i + 1] / 255) * 2 - 1
+  const length2 = x * x + y * y
+  if (length2 <= 1) return [x, y, length2]
+  const length = Math.sqrt(length2)
+  return [x / length, y / length, length2]
+}
+
+/** Sum of the outward directions of transparent 4-neighbours; outside the frame counts as transparent. */
+function outwardAt(inFrameOpaque: (x: number, y: number) => boolean, x: number, y: number): [number, number] {
+  let [ox, oy] = [0, 0]
+  for (const n of NEIGHBOURS) {
+    if (inFrameOpaque(x + n.dx, y + n.dy)) continue
+    ox += n.ox
+    oy += n.oy
+  }
+  return [ox, oy]
+}
+
+function noProblems(): NormalFacts {
+  return {
+    sizes: null,
+    silhouette: { pixels: 0, frames: [] },
+    direction: { pixels: 0, frames: [] },
+    greenDownFrames: [],
+    rimOutward: 1,
+    rimInward: 0,
+    rimFrames: []
+  }
+}
+
+/** The 노멀맵 row for an `_n.png` that cannot be read or decoded. */
+export function unreadableNormal(): { check: AutoCheck; issuePixels: PixelPos[] } {
+  return { check: check('normal', 'fail', '파일을 읽을 수 없음'), issuePixels: [] }
+}
+
+/**
+ * The 노멀맵 row for a motion sheet and its `_n.png` (docs/asset-light-preview.md "자동 검사: 노멀맵 줄").
+ * Normals as Godot reads them: x = R, y = G (green up), B unused; an xy longer than 1 is normalized.
+ * Rim pixels are opaque pixels (color alpha 255) with a transparent 4-neighbour inside their frame.
+ * issuePixels: silhouette mismatches, invalid directions and inward-facing rim pixels.
+ */
+export function analyzeNormal(color: Rgba, normal: Rgba, frameWidth: number): { check: AutoCheck; issuePixels: PixelPos[] } {
+  const { width, height } = color
+  if (normal.width !== width || normal.height !== height) {
+    const { status, detail } = normalCheck({ ...noProblems(), sizes: { color: [width, height], normal: [normal.width, normal.height] } })
+    return { check: check('normal', status, detail), issuePixels: [] }
+  }
+  const opaque = (data: Uint8Array, x: number, y: number): boolean => data[(y * width + x) * 4 + 3] === 255
+  const facts = noProblems()
+  const issuePixels: PixelPos[] = []
+  const frames = Math.max(1, Math.floor(width / frameWidth))
+  for (let f = 0; f < frames; f++) {
+    const x0 = f * frameWidth
+    const x1 = Math.min(x0 + frameWidth, width)
+    const inFrameOpaque = (x: number, y: number): boolean => x >= x0 && x < x1 && y >= 0 && y < height && opaque(color.data, x, y)
+    let [silhouette, direction, rim, outward, inward, top, topY] = [0, 0, 0, 0, 0, 0, 0]
+    for (let y = 0; y < height; y++) {
+      for (let x = x0; x < x1; x++) {
+        const pos = { frame: f + 1, x: x - x0, y }
+        const colorOpaque = opaque(color.data, x, y)
+        const normalOpaque = opaque(normal.data, x, y)
+        if (colorOpaque !== normalOpaque) {
+          silhouette++
+          issuePixels.push(pos)
+        }
+        if (!colorOpaque) continue
+        const [nx, ny, length2] = normalXY(normal.data, (y * width + x) * 4)
+        const invalid = normalOpaque && length2 > 1.02
+        if (invalid) direction++
+        const [ox, oy] = outwardAt(inFrameOpaque, x, y)
+        const length = Math.hypot(ox, oy)
+        const dot = length > 0 ? (nx * ox + ny * oy) / length : 0
+        const facesIn = length > 0 && dot < -0.25
+        if ((invalid || facesIn) && normalOpaque) issuePixels.push(pos)
+        if (length === 0) continue
+        rim++
+        if (dot > 0.25) outward++
+        if (facesIn) inward++
+        if (oy <= 0) continue
+        top++
+        topY += ny
+      }
+    }
+    if (silhouette > 0) facts.silhouette.frames.push(f + 1)
+    if (direction > 0) facts.direction.frames.push(f + 1)
+    facts.silhouette.pixels += silhouette
+    facts.direction.pixels += direction
+    if (top > 0 && topY / top <= 0) facts.greenDownFrames.push(f + 1)
+    if (rim === 0) continue
+    facts.rimOutward = Math.min(facts.rimOutward, outward / rim)
+    facts.rimInward = Math.max(facts.rimInward, inward / rim)
+    if (outward / rim < 0.9 || inward / rim > 0.05) facts.rimFrames.push(f + 1)
+  }
+  const { status, detail } = normalCheck(facts)
+  return { check: check('normal', status, detail), issuePixels }
 }

@@ -1,12 +1,5 @@
 {
   "characterDir": "assets/characters",
-  "frameWidth": 32,
-  "frameHeight": 32,
-  "frameCounts": {
-    "idle": 4,
-    "walk": 8,
-    "attack": 6
-  },
   "palette": "palettes/pixel-knights-24.gpl",
   "defaultFps": 12
 }

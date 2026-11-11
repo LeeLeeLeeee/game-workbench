@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "raw": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/e9b70d20-a988-468f-853a-e5504bdcdba9/raw-v1.crop1880x836.png",
+  "rawSha256": "d6735210f7fc56cbe019fa8b2c5a09132d6a99002ccdbdc11446f3c0b5cc27cb",
+  "columns": 4,
+  "box": null,
+  "pixelScale": 1,
+  "resize": true,
+  "durations": [
+    160,
+    160,
+    160,
+    160,
+    160,
+    160,
+    160,
+    160
+  ],
+  "mappedPixels": 17773,
+  "thresholdedPixels": 19375,
+  "alphaThreshold": 128
+}

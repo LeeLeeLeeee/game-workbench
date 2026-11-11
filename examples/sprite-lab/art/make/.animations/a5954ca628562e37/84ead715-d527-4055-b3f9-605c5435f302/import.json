@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "raw": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-07-character-motion/method-3/zombie_sheet/idle-input.png",
+  "rawSha256": "578d34aed1488332e188317c6bf3b1e4aed568e9c3b2778a468224cd3ced6bc0",
+  "columns": 8,
+  "box": null,
+  "pixelScale": 1,
+  "resize": false,
+  "durations": [
+    160,
+    160,
+    160,
+    160,
+    160,
+    160,
+    160,
+    160
+  ],
+  "mappedPixels": 0,
+  "thresholdedPixels": 0,
+  "alphaThreshold": 128
+}

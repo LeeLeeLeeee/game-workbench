@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "kind": "item",
+  "char": "iron_sword",
+  "createdAt": "2026-11-05T12:00:00.000Z",
+  "item": {
+    "size": 16,
+    "held": true
+  },
+  "criteria": {
+    "grid": {
+      "cols": 16,
+      "rows": 16
+    },
+    "palette": {
+      "file": null,
+      "colors": [
+        "#101010",
+        "#a03030"
+      ]
+    },
+    "light": "top-left",
+    "outline": "darkest",
+    "artStyle": null,
+    "description": "A short iron sword",
+    "equipment": [],
+    "mustKeep": [
+      "red gem"
+    ]
+  }
+}

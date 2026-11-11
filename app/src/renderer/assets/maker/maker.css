@@ -1,0 +1,2087 @@
+/* 새 캐릭터 screens (MakeSkeleton / MakeTune / MakeSpec / MakeRequests / MakeProgress / MakeFinal .dc.html). Tokens from styles.css. */
+
+/* ── Workspace and step navigation ───────────────── */
+
+.mk-workspace {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr);
+  gap: 20px;
+  min-width: 0;
+}
+
+.mk-workarea {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.mk-workspace-progress { grid-template-columns: minmax(0, 1fr); }
+
+.mk-list > .mk-steps {
+  border-right: 0;
+  border-bottom: 1px solid var(--charcoal);
+  padding: 0 0 12px;
+  margin-bottom: 12px;
+}
+
+.mk-steps {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 12px;
+  border-right: 1px solid var(--charcoal);
+  padding: 12px 12px 12px 0;
+}
+
+.mk-steps ol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-step {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  color: var(--fog);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mk-step[aria-current='step'] {
+  background: var(--charcoal);
+  color: var(--white);
+}
+
+.mk-step:disabled {
+  color: var(--ash);
+  cursor: default;
+}
+
+@media (max-width: 900px) {
+  .mk-workspace { grid-template-columns: 128px minmax(0, 1fr); gap: 12px; }
+}
+
+/* ── Status line + the screen's action ────────────── */
+
+.mk-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.mk-bar > p {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.mk-problems,
+.mk-message {
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--pearl);
+  color: var(--white);
+  margin: 0;
+}
+
+.mk-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ── Two columns that stack when narrow ───────────── */
+
+.mk-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.mk-split > * {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.mk-split.mk-requests > .mk-list {
+  flex: 0 1 240px;
+}
+
+/* ── Stick figure ─────────────────────────────────── */
+
+.mk-stick {
+  display: block;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.mk-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-stage);
+  background: var(--checker);
+}
+
+.mk-stage > .caption {
+  align-self: stretch;
+}
+
+/* ── Fields ───────────────────────────────────────── */
+
+.mk-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.mk-fieldset legend {
+  padding: 0 0 12px;
+}
+
+.mk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mk-field > label,
+.mk-field > span:first-child {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mk-name {
+  max-width: 420px;
+}
+
+.mk-fieldset:disabled .input,
+.mk-fieldset:disabled .mk-option {
+  color: var(--ash);
+  cursor: default;
+}
+
+.mk-field .input[aria-invalid='true'] {
+  border-color: var(--white);
+}
+
+.mk-grid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mk-grid .input {
+  width: 96px;
+}
+
+.mk-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mk-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--graphite);
+  color: var(--fog);
+  cursor: pointer;
+}
+
+.mk-option:has(input:checked) {
+  border-color: var(--pearl);
+  background: var(--graphite);
+  color: var(--white);
+}
+
+.mk-option:has(input:focus-visible) {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
+}
+
+.mk-option input {
+  margin: 0;
+  accent-color: var(--white);
+}
+
+/* ── Art-style concepts ──────────────────────────── */
+
+.mk-art-style { gap: 12px; container-type: inline-size; }
+.mk-style-browser { display: flex; flex-wrap: wrap; gap: 16px; }
+.mk-style-tree { flex: 1 1 180px; display: flex; flex-direction: column; gap: 8px; }
+.mk-style-tree > .eyebrow { margin-bottom: 4px; }
+.mk-style-tree button { display: flex; flex-direction: column; gap: 5px; padding: 10px; text-align: left; }
+.mk-style-tree button > span { display: flex; justify-content: space-between; gap: 12px; }
+.mk-style-tree small { font-size: 12px; color: var(--fog); }
+.mk-style-tree .mk-style-current { color: var(--white); }
+.mk-style-catalog { flex: 4 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+
+.mk-art-style-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mk-art-style-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  padding-bottom: 14px;
+  border: 1px solid var(--iron);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+}
+
+.mk-art-style-card img {
+  display: block;
+  width: 100%;
+  height: 184px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #fff;
+}
+
+.mk-art-style-choice,
+.mk-art-style-card > .caption {
+  padding: 0 14px;
+}
+
+.mk-art-style-choice,
+.mk-art-style-none {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mk-art-style-choice {
+  font-weight: 500;
+}
+
+.mk-art-style input {
+  margin: 0;
+  accent-color: var(--white);
+}
+
+.mk-art-style-card:has(input:checked) {
+  border-color: var(--white);
+  background: var(--graphite);
+}
+
+.mk-art-style-card:has(input:focus-visible) {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
+}
+
+.mk-art-style-none {
+  align-self: flex-start;
+  min-height: 32px;
+  color: var(--fog);
+  cursor: pointer;
+}
+
+.mk-art-style-prompt {
+  padding: 14px 16px;
+  background: var(--obsidian);
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+
+.mk-art-style-prompt > p { margin-top: 12px; }
+.mk-style-details { border-top: 1px solid var(--iron); padding-top: 16px; }
+.mk-style-details > summary { cursor: pointer; font-weight: 500; min-height: 28px; }
+.mk-style-details > summary > .caption { margin-left: 12px; font-weight: 400; }
+.mk-style-tree button { border: 1px solid var(--iron); border-radius: var(--radius-card); background: transparent; color: var(--pearl); cursor: pointer; font: inherit; }
+.mk-style-tree button:hover:enabled { background: var(--graphite); }
+.mk-style-tree button[aria-pressed='true'] { border-color: var(--white); background: var(--graphite); }
+.mk-style-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.mk-style-links > .caption:last-child { flex-basis: 100%; }
+.mk-style-links button { border: 0; background: transparent; color: var(--pearl); font: inherit; font-size: 13px; text-align: left; padding: 6px 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.mk-art-style button:disabled, .mk-art-style:disabled button { color: var(--ash); cursor: default; }
+.mk-art-style:disabled label { cursor: default; }
+.mk-style-inspect { display: flex; flex-wrap: wrap; gap: 20px; padding-top: 20px; }
+.mk-style-inspect figure { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 0; flex: 1 1 160px; }
+.mk-style-inspect figcaption { color: var(--fog); font-size: 12px; }
+.mk-style-whole, .mk-style-crop { display: block; width: 160px; height: 160px; background: #fff; border-radius: 6px; }
+.mk-style-whole { object-fit: contain; image-rendering: pixelated; }
+.mk-style-crop { overflow: hidden; position: relative; }
+.mk-style-crop img { position: absolute; width: 480px; height: 480px; max-width: none; left: -160px; top: 0; image-rendering: pixelated; }
+.mk-style-crop-cloth img { top: -160px; }
+.mk-style-inspect > p { flex-basis: 100%; }
+.mk-style-details.mk-art-style-prompt { padding: 14px 16px; border: 0; }
+
+@container (max-width: 740px) {
+  .mk-style-tree { flex-basis: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mk-style-tree > .eyebrow { grid-column: 1 / -1; }
+  .mk-style-catalog { flex-basis: 100%; }
+  .mk-art-style-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+  .mk-style-details > summary > .caption { display: block; margin: 6px 0 0 18px; }
+}
+
+.mk-art-style-prompt .mono {
+  font-size: 12px;
+  color: var(--pearl);
+}
+
+.mk-art-style:disabled .mk-art-style-card,
+.mk-art-style:disabled .mk-art-style-none {
+  cursor: default;
+}
+
+.mk-option-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.mk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-chips li {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding-left: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--graphite);
+  color: var(--white);
+}
+
+.mk-chips button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--fog);
+  cursor: pointer;
+}
+
+.mk-chips button:hover {
+  color: var(--white);
+}
+
+.mk-add {
+  display: flex;
+  gap: 8px;
+}
+
+.mk-add .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mk-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mk-swatches span {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: 1px solid var(--iron);
+}
+
+/* ── 뼈대 편집 (MakeTune.dc.html) ──────────────────── */
+
+.mk-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mk-toolbar-sep {
+  width: 1px;
+  height: 24px;
+  margin: 0 4px;
+  background: var(--graphite);
+}
+
+.mk-pose-pick {
+  min-width: 150px;
+}
+
+.mk-pose-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mk-pose-save .input {
+  width: 160px;
+}
+
+.mk-toolbar-end {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.mk-segments {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--charcoal);
+}
+
+.mk-editor {
+  /* The window height left under the editor's top (SkeletonEditor measures it; this is the first paint's guess). */
+  --mk-work-h: clamp(440px, calc(100vh - 460px), 900px);
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.mk-stage3d {
+  flex: 1 1 480px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The 3D screen, then 앞 / 옆 / 뒤 previews in a column of squares. */
+.mk-stage-row {
+  display: flex;
+  gap: 8px;
+  height: var(--mk-work-h);
+}
+
+.mk-stage-row > .mk-pane {
+  flex: 1 1 auto;
+}
+
+.mk-previews {
+  flex: none;
+  display: grid;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: calc((var(--mk-work-h) - 16px) / 3);
+}
+
+.mk-pane {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--radius-stage);
+  background: var(--midnight);
+  overflow: hidden;
+}
+
+.mk-pane-label {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--obsidian);
+  font-size: 12px;
+  color: var(--white);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mk-pane-label .caption {
+  white-space: pre;
+}
+
+/* A preview draws under its name, never behind it (a raised arm or a head reaches the top). */
+.mk-viewport-gl.mk-preview-gl {
+  top: 34px;
+}
+
+.mk-preview-gl ~ .mk-pane-label {
+  top: 6px;
+}
+
+.mk-viewport,
+.mk-viewport-gl {
+  position: absolute;
+  inset: 0;
+}
+
+.mk-viewport-gl canvas {
+  display: block;
+}
+
+.mk-viewport-gl:focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: -2px;
+  border-radius: var(--radius-stage);
+}
+
+.mk-views {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: var(--obsidian);
+}
+
+/* Under the view buttons, not beside them: a narrow 3D screen has no room for both on one line. */
+.mk-view-side {
+  position: absolute;
+  top: 48px;
+  left: 8px;
+}
+
+.mk-view-chip {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--obsidian);
+  font-size: 12px;
+  color: var(--fog);
+  white-space: nowrap;
+}
+
+.mk-nudges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mk-nudges .btn {
+  background: var(--obsidian);
+}
+
+/* Controls over the 3D screen stay smaller than the main toolbar. */
+.mk-compact .btn {
+  height: 32px;
+}
+
+.mk-compact .btn-icon {
+  width: 32px;
+}
+
+.mk-compact .btn-segment {
+  padding: 0 10px;
+}
+
+.mk-viewport-failed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--fog);
+}
+
+.mk-stage-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+/* Two lines at most (the whole message is its title and is read out), so a long one cannot push the page into scrolling. */
+.mk-note {
+  flex: 1 1 auto;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  color: var(--fog);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.mk-note[data-told='true'] {
+  color: var(--white);
+}
+
+.mk-inspector {
+  flex: 0 0 296px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: var(--mk-work-h);
+}
+
+/* Too narrow for both side by side: the tabs go under the panes, full width. */
+@container (max-width: 800px) {
+  .mk-inspector {
+    flex-basis: 100%;
+  }
+}
+
+.mk-tabs {
+  align-self: stretch;
+}
+
+.mk-tabs .btn {
+  flex: 1 1 0;
+  justify-content: center;
+  min-width: 0;
+}
+
+.mk-head .detail-title {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mk-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mk-register {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mk-manage-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px;
+  border: 1px solid var(--iron);
+  border-radius: var(--radius-stage);
+  background: var(--charcoal);
+  color: var(--white);
+}
+
+.mk-manage-dialog::backdrop {
+  background: rgb(0 0 0 / 72%);
+}
+
+.mk-manage-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mk-manage-dialog code {
+  overflow-wrap: anywhere;
+}
+
+.mk-manage-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* One tab at a time; a long one scrolls inside, not the page. */
+.mk-tab-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.mk-tab-panel[hidden] {
+  display: none;
+}
+
+.mk-tab-panel .mk-tree {
+  max-height: none;
+}
+
+.mk-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-stage);
+  background: var(--midnight);
+}
+
+.mk-side .mk-stick {
+  align-self: center;
+}
+
+.mk-group-box,
+.mk-plain {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.mk-plain legend {
+  padding: 0 0 4px;
+}
+
+.mk-inspect {
+  gap: 12px;
+}
+
+.mk-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mk-picking {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-card);
+  border: 1px dotted var(--ash);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.mk-parent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mk-parent > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mk-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 232px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--charcoal);
+  background: var(--obsidian);
+}
+
+.mk-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding-right: 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pearl);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mk-tree-row[aria-pressed='true'] {
+  background: var(--graphite);
+  color: var(--white);
+}
+
+.mk-tree-row .mono {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.mk-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--fog);
+}
+
+.mk-dot[data-side='near'] {
+  background: var(--pearl);
+}
+
+.mk-dot[data-side='far'] {
+  background: var(--ash);
+}
+
+.mk-row2,
+.mk-row3 {
+  display: grid;
+  gap: 8px;
+}
+
+.mk-row2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mk-row3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mk-num {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mk-num > label {
+  font-size: 12px;
+  color: var(--pearl);
+}
+
+.mk-num .input {
+  width: 100%;
+  min-width: 0;
+}
+
+.mk-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.mk-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--white);
+}
+
+.mk-fieldset:disabled .mk-check,
+.mk-check:has(input:disabled) {
+  color: var(--ash);
+  cursor: default;
+}
+
+.mk-body-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mk-slider {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 8px;
+}
+
+.mk-slider > label {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.mk-slider input[type='range'] {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--white);
+}
+
+.mk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 기준 › 팔레트: a file button, then the colours as pickers. */
+.mk-file-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mk-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.mk-palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mk-palette-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-palette-list li {
+  position: relative;
+}
+
+.mk-swatch {
+  display: block;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--iron);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.mk-swatch[aria-expanded='true'] {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
+}
+
+/* The in-app colour picker (ColorPopover) under its swatch, or to its left near the window's right edge. */
+.mk-color-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 224px;
+  padding: 12px;
+  border: 1px solid var(--iron);
+  border-radius: var(--radius-card);
+  background: var(--charcoal);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+}
+
+.mk-color-pop[data-align='right'] {
+  left: auto;
+  right: 0;
+}
+
+.mk-color-area {
+  position: relative;
+  height: 140px;
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.mk-color-area::before,
+.mk-color-area::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.mk-color-area::before {
+  background: linear-gradient(to right, #fff, rgb(255 255 255 / 0));
+}
+
+.mk-color-area::after {
+  background: linear-gradient(to top, #000, rgb(0 0 0 / 0));
+}
+
+.mk-color-thumb {
+  position: absolute;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid #fff;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+}
+
+.mk-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fog);
+}
+
+.mk-color-row > span {
+  flex: none;
+  width: 28px;
+}
+
+.mk-color-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 12px;
+  margin: 0;
+  border-radius: 6px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.mk-color-bar:focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: 3px;
+}
+
+.mk-color-hue {
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+.mk-color-bar::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6);
+  appearance: none;
+}
+
+.mk-color-code {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mk-color-chip {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--iron);
+  border-radius: 6px;
+}
+
+.mk-color-code .input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+}
+
+/* × shows on the swatch under the pointer or with focus, and stays in the tab order. */
+.mk-swatch-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--iron);
+  border-radius: var(--radius-pill);
+  background: var(--obsidian);
+  color: var(--white);
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+}
+
+/* An unseen × takes no clicks; on a screen without hover (touch) it is always shown. */
+.mk-palette-list li:hover .mk-swatch-remove,
+.mk-palette-list li:focus-within .mk-swatch-remove {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .mk-swatch-remove {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* 8방향: the reference pictures four to a row. */
+.mk-directions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mk-directions figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+/* ── Facts (캔버스, 바닥선, 키 …) ─────────────────── */
+
+.mk-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.mk-facts dt {
+  font-size: 12px;
+  color: var(--fog);
+}
+
+.mk-facts dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.mk-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ── 새 에셋: 종류 ──────────────────────────────────── */
+
+.mk-kind:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mk-kind-later {
+  margin-top: auto;
+}
+
+/* ── 뼈대 고르기 ──────────────────────────────────── */
+
+.mk-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.mk-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--charcoal);
+  background: var(--charcoal);
+  color: var(--fog);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mk-card[aria-pressed='true'] {
+  border-color: var(--white);
+  background: var(--graphite);
+  color: var(--white);
+}
+
+.mk-card-figure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  height: 136px;
+  border-radius: 4px;
+  background: var(--midnight);
+}
+
+.mk-card-name {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.mk-preset {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mk-preset-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 요청 ─────────────────────────────────────────── */
+
+.mk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mk-command {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mk-command code {
+  min-width: 0;
+  padding: 10px 16px;
+  border-radius: var(--radius-card);
+  background: var(--obsidian);
+  border: 1px solid var(--iron);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.mk-run,
+.mk-run-option {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mk-attach {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mk-attach-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.mk-attach-row figure,
+.mk-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.mk-attach-row .mk-swatches {
+  max-width: 240px;
+}
+
+.mk-pre {
+  max-height: 480px;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  border-radius: var(--radius-card);
+  background: var(--obsidian);
+  color: var(--pearl);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ── 제작 ─────────────────────────────────────────── */
+
+.mk-next-label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.mk-page {
+  container: maker-page / inline-size;
+}
+
+.mk-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.mk-progress > .mk-list {
+  flex: 0 1 160px;
+}
+
+.mk-result {
+  flex: 1 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.light-views.mk-view-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.mk-part-views {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mk-review-sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--charcoal);
+}
+
+.mk-review-sections .btn,
+.mk-part-views .mk-view-tabs .btn {
+  min-width: 0;
+  height: auto;
+  min-height: 28px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.mk-part-views .mk-view-tabs .btn[aria-pressed='true'] {
+  box-shadow: inset 0 -2px var(--pearl);
+}
+
+.mk-view-purpose {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.mk-view-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mk-page .light-views .btn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border-color: transparent;
+  font-size: 12px;
+}
+
+.mk-view-switch .btn {
+  min-width: 0;
+  padding-inline: 6px;
+}
+
+.mk-view-switch select {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+}
+
+.mk-result-body,
+.mk-picture,
+.mk-result .mk-side,
+.mk-review-notes,
+.mk-request-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mk-result .mk-side {
+  padding: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+
+.mk-work-notes {
+  font-size: 12px;
+}
+
+.mk-work-notes[open] > p {
+  margin-top: 8px;
+}
+
+.mk-picture .mk-img-stage {
+  height: 372px;
+  overflow: auto;
+}
+
+.mk-canvas-tools,
+.mk-request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mk-details:not([open]) {
+  padding-block: 10px;
+}
+
+.mk-request {
+  padding: 12px;
+  gap: 10px;
+}
+
+.mk-request-actions .btn {
+  max-width: 100%;
+  min-height: 32px;
+  height: auto;
+  white-space: normal;
+}
+
+.mk-request > .panel-head,
+.mk-request-actions {
+  flex-shrink: 0;
+}
+
+.mk-request textarea {
+  min-height: 56px;
+}
+
+@media (min-width: 1100px) {
+  .mk-page {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: var(--mk-page-height);
+    min-height: 0;
+  }
+
+  .mk-page > .mk-bar {
+    flex-shrink: 0;
+  }
+
+  .mk-criteria,
+  .mk-page > .mk-progress,
+  .mk-page > .mk-requests {
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  .mk-criteria {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: 16px;
+  }
+
+  .mk-criteria > .panel,
+  .mk-criteria-fields,
+  .mk-request-preview,
+  .mk-page .mk-list {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .mk-criteria-fields,
+  .mk-request-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .mk-criteria-fields > *,
+  .mk-request-preview > .mk-run {
+    flex-shrink: 0;
+  }
+
+  .mk-request-preview > .panel:not(.mk-run) { min-height: 0; overflow-y: auto; flex: 1 1 240px; }
+  /* .panel is a flex column: without this a closed details shrinks to 0 px and hides its summary. */
+  .mk-request-preview > .panel:not(.mk-run) > * { flex-shrink: 0; }
+  .mk-request-preview details { min-height: 0; overflow-y: auto; }
+  .mk-request-preview > .panel:not(.mk-run) > details[open] { flex: 1 1 auto; min-height: 160px; }
+
+  .mk-page .mk-progress {
+    flex-wrap: nowrap;
+  }
+
+  .mk-result {
+    min-height: 0;
+  }
+
+  .mk-result > .panel-head {
+    flex-shrink: 0;
+  }
+
+  .mk-result > .mk-result-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 12px;
+    overflow-y: auto;
+  }
+
+  .mk-result > .mk-result-body[data-editing='true'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    align-items: start;
+  }
+
+  .mk-result .mk-side,
+  .mk-result .mk-picture {
+    gap: 8px;
+    flex-shrink: 0;
+    overflow: visible;
+  }
+
+  .mk-result .mk-review-notes,
+  .mk-result .mk-side > * {
+    flex-shrink: 0;
+  }
+
+  .mk-result .mk-request {
+    max-height: none;
+  }
+
+  .mk-result .mk-request-fields {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .mk-result .mk-picture .mk-img-stage,
+  .mk-result .mk-part-order {
+    height: clamp(240px, calc(100vh - 660px), 332px);
+  }
+}
+
+@container maker-page (max-width: 800px) {
+  .mk-page .mk-progress {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .mk-progress > .mk-list {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex: none;
+    gap: 4px;
+    overflow: visible;
+  }
+
+  .mk-progress > .mk-list > .list-head {
+    display: none;
+  }
+
+  .mk-progress .mk-step-row {
+    min-height: 32px;
+    padding: 4px 8px;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .mk-progress > .mk-result {
+    flex: 1;
+    width: 100%;
+  }
+}
+
+@container maker-page (max-width: 620px) {
+  .mk-result > .mk-result-body {
+    display: flex;
+    overflow-y: auto;
+  }
+
+  .mk-result .mk-side,
+  .mk-result .mk-picture {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .mk-result > .panel-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.mk-result .mk-figure {
+  margin: 0;
+}
+
+.mk-review-canvas .mk-img-stage {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.mk-review-canvas svg {
+  flex: none;
+  margin: auto;
+  touch-action: none;
+}
+
+.mk-review-canvas [role='button'] {
+  cursor: grab;
+}
+
+.mk-review-canvas [role='button']:focus {
+  outline: none;
+  stroke: #ffe870;
+  stroke-width: 0.8;
+}
+
+.mk-review-canvas [role='application']:focus {
+  outline: 2px solid var(--pearl);
+}
+
+.mk-step-row {
+  justify-content: space-between;
+}
+
+.mk-step-row[data-waiting='true'] {
+  opacity: 0.5;
+}
+
+.mk-details summary {
+  cursor: pointer;
+}
+
+.mk-step-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.mk-compare,
+.mk-candidates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.mk-candidate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mk-candidate > .mk-figure {
+  align-self: stretch;
+}
+
+.mk-image-fit {
+  height: var(--mk-preview-height);
+}
+
+.mk-img-stage.mk-image-fit {
+  overflow: hidden;
+}
+
+.mk-img-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 160px;
+  min-height: 160px;
+  padding: 16px;
+  border-radius: var(--radius-stage);
+  background: var(--midnight);
+}
+
+.mk-img-stage[data-backdrop='light'] {
+  background: #e8e8e8;
+}
+
+.mk-px {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.mk-diagnostic-overlay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+.mk-diagnostic {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mk-diagnostic p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mk-actual {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-card);
+  background: var(--midnight);
+}
+
+.mk-actual[data-backdrop='light'] {
+  background: #e8e8e8;
+}
+
+.mk-actual[data-backdrop='light'] .caption {
+  color: var(--obsidian);
+}
+
+.mk-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px;
+  border-radius: var(--radius-card);
+  border: 1px dashed var(--ash);
+  color: var(--fog);
+}
+
+.mk-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-checks li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.mk-checks .check-detail {
+  grid-column: 1 / -1;
+}
+
+.mk-same {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mk-review {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mk-review-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* A review sheet fills the column (up to its 640px box) and shrinks with it, never wider. */
+.mk-review-sheet .mk-figure {
+  align-self: stretch;
+}
+
+.mk-review-sheet .mk-px {
+  max-width: 100%;
+  height: auto;
+}
+
+.mk-parts-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mk-parts-grid .mk-img-stage {
+  min-width: 96px;
+  min-height: 96px;
+  padding: 8px;
+}
+
+.mk-layers ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.mk-files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mk-file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* ── 만드는 중 group in the asset list (AssetsTab.tsx) ─ */
+
+.mk-group {
+  padding-top: 24px;
+}
+
+.mk-row-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.mk-part-picture svg {
+  flex: none;
+  margin: auto;
+  overflow: hidden;
+  image-rendering: pixelated;
+}
+
+.mk-part-picture [role='button'] {
+  cursor: pointer;
+}
+
+.mk-part-picture [role='button']:focus {
+  outline: none;
+  stroke: #ffe870;
+  stroke-width: 0.9;
+}
+
+.mk-img-stage[data-checker='true'] {
+  background-color: #e8e8e8;
+  background-image: conic-gradient(#c7c7c7 25%, transparent 0 50%, #c7c7c7 0 75%, transparent 0);
+  background-size: 16px 16px;
+}
+
+.mk-part-controls,
+.mk-part-controls section,
+.mk-quality-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mk-part-controls {
+  gap: 16px;
+  min-width: 0;
+}
+
+.mk-part-controls p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.mk-joint-finding.btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  height: auto;
+  min-width: 0;
+  width: 100%;
+  padding: 8px;
+  border-radius: 7px;
+  text-align: left;
+  white-space: normal;
+}
+
+.mk-joint-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mk-finding-status {
+  color: #efb44a;
+  font-size: 11px;
+}
+
+.mk-finding-status[data-severity='fail'] {
+  color: #ff889a;
+}
+
+.mk-joint-details {
+  padding: 8px;
+  border: 1px solid var(--graphite);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.mk-joint-details[open] p {
+  margin-top: 6px;
+}
+
+.mk-part-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mk-part-legend .btn {
+  width: 100%;
+  justify-content: flex-start;
+  padding-inline: 6px;
+}
+
+.mk-part-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.mk-quality-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.mk-part-order {
+  max-height: 372px;
+  overflow-y: auto;
+}
+
+.mk-part-order ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-part-order li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.mk-item-output { display: grid; gap: 8px; width: 100%; min-width: 0; }
+.mk-item-output svg { overflow: visible; flex-shrink: 0; }
+.mk-item-output [role="button"]:focus { outline: 1px solid currentColor; }
+
+.panel.mk-material-setup { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+.mk-material-setup .mk-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mk-material-setup .mk-fieldset > :first-child { grid-column: 1 / -1; }
+.mk-material-sample { align-self: center; text-align: center; }
+.mk-material-sample-grid { display: grid; grid-template-columns: repeat(3, 64px); justify-content: center; }
+.mk-material-sample-grid span { height: 64px; background: repeating-linear-gradient(45deg, #596471 0 8px, #657384 8px 16px); border: 1px solid #8794a5; }
+.mk-material-setup input[readonly] { background: transparent; border-color: transparent; color: var(--fog); cursor: default; }
+.mk-material-output { display: flex; flex-direction: column; flex: 1; gap: 8px; min-width: 0; min-height: 0; width: 100%; }
+.mk-material-output > :not(.mk-material-canvas) { flex-shrink: 0; }
+.mk-material-output > details { max-height: 120px; overflow-y: auto; }
+.mk-material-output .mk-view-switch { display: flex; justify-content: center; }
+.mk-material-choice { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.mk-material-choice .input { width: auto; min-width: 160px; }
+.mk-material-canvas { display: flex; flex: none; min-height: 160px; align-items: center; justify-content: center; height: clamp(180px, calc(100vh - 680px), 332px); }
+.mk-material-canvas > svg { width: 100%; height: 100%; image-rendering: pixelated; }
+.mk-material-marker { stroke-width: 3px; }
+.mk-material-canvas [role="button"]:focus { outline: none; }
+.mk-material-canvas [role="button"]:focus .mk-material-marker { stroke: #fff; stroke-width: 5px; stroke-dasharray: 2 2; }
+.mk-material-selection { display: flex; align-items: center; justify-content: space-between; min-height: 32px; gap: 8px; }
+.mk-result[data-kind="material"] .mk-side { justify-content: flex-start; padding-top: 2px; }
+
+.mk-prop-zoom { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* .panel (assets.css) loads after this file, so the grid needs the extra class to win. */
+.panel.mk-prop-setup { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+.mk-prop-fields, .mk-prop-preview { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.mk-prop-setup .mk-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mk-prop-setup .mk-fieldset > :first-child, .mk-prop-setup .mk-fieldset > .mk-options { grid-column: 1 / -1; }
+.mk-prop-preview svg { align-self: center; max-width: 100%; }
+@media (max-width: 1099px) {
+  .panel.mk-material-setup { grid-template-columns: 1fr; }
+  .panel.mk-prop-setup { grid-template-columns: 1fr; }
+  .mk-criteria-fields, .mk-request-preview { display: flex; flex-direction: column; gap: 16px; }
+}
+
+.panel.mk-tileset-setup { display: grid; grid-template-columns: minmax(400px, 520px) minmax(0, 1fr); gap: 16px; min-height: 0; max-height: calc(100vh - 370px); }
+.mk-tileset-setup .mk-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; overflow-y: auto; min-height: 0; padding-right: 8px; }
+.mk-tileset-wide { grid-column: 1 / -1; }
+.mk-tileset-guide { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; min-height: 0; min-width: 0; }
+.mk-tileset-guide svg { width: 100%; height: 100%; min-height: 0; max-height: 420px; }
+.mk-tileset-facts .mk-tileset-guide { min-height: 160px; }
+.mk-tileset-problems { min-height: 24px; max-height: 48px; overflow-y: auto; color: var(--danger); }
+.mk-tileset-material { image-rendering: pixelated; width: 48px; height: 48px; object-fit: contain; }
+.mk-tileset-attachment > svg, .mk-tileset-attachment > img { width: 120px; height: 100px; object-fit: contain; image-rendering: pixelated; }
+.mk-tileset-output { display: flex; flex: 1; flex-direction: column; gap: 8px; width: 100%; min-height: 0; min-width: 0; }
+.mk-tileset-output > :not(.mk-tileset-canvas) { flex-shrink: 0; }
+.mk-tileset-output > details { max-height: 120px; overflow-y: auto; }
+.mk-tileset-output .mk-view-switch { display: flex; justify-content: center; }
+.mk-tileset-canvas { flex: none; min-height: 220px; height: clamp(240px, calc(100vh - 620px), 400px); }
+.mk-tileset-canvas > svg { width: 100%; height: 100%; image-rendering: pixelated; }
+.mk-tileset-canvas [role="button"]:focus { outline: none; stroke: white; stroke-width: 3px; stroke-dasharray: 3 2; }
+.mk-result[data-kind="tileset"] .mk-side { justify-content: flex-start; }
+.panel.mk-map-setup { display: grid; grid-template-columns: minmax(400px, 520px) minmax(0, 1fr); gap: 16px; min-height: 0; max-height: calc(100vh - 400px); }
+.mk-map-setup .mk-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; overflow-y: auto; min-height: 0; padding-right: 8px; gap: 10px 16px; }
+.mk-map-assets { display: flex; flex-direction: column; gap: 4px; max-height: 84px; overflow-y: auto; }
+.mk-map-wide { grid-column: 1 / -1; }
+.mk-map-guide { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 0; min-width: 0; }
+.mk-map-guide svg { width: 100%; height: 100%; min-height: 0; max-height: 400px; }
+.mk-map-output { display: flex; flex: 1; flex-direction: column; gap: 8px; width: 100%; min-height: 0; min-width: 0; }
+.mk-map-output > :not(.mk-map-picture) { flex-shrink: 0; }
+.mk-map-output .mk-view-switch, .mk-map-tools { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.mk-map-tools .input { width: auto; min-width: 120px; max-width: 240px; }
+.mk-map-picture { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 180px; flex: 1; margin: 0; }
+.mk-result .mk-picture .mk-map-stage { display: block; flex: none; height: clamp(240px, calc(100vh - 660px), 332px); min-height: 160px; padding: 0; overflow: auto; }
+.mk-map-stage > svg { display: block; max-width: none; margin: auto; image-rendering: pixelated; }
+.mk-map-concept { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.mk-map-stage [role="button"]:focus { outline: none; stroke: #fff; stroke-dasharray: 2 1; }
+.mk-map-swatch { flex-shrink: 0; width: 20px; height: 20px; border: 1px solid var(--pearl); border-radius: 4px; }
+.mk-map-output > details { max-height: 100px; overflow-y: auto; }
+.mk-result[data-kind="map"] .mk-side { justify-content: flex-start; }
+@media (min-width: 1100px) {
+  .mk-result[data-kind="tileset"][data-review="true"] > .mk-result-body { grid-template-columns: minmax(0, 1fr) 240px; }
+  .mk-result[data-kind="map"][data-review="true"] > .mk-result-body { grid-template-columns: minmax(0, 1fr) 240px; }
+}

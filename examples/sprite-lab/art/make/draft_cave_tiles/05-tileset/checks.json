@@ -1,0 +1,37 @@
+[
+  {
+    "id": "confirmedPicture",
+    "ok": true,
+    "detail": "확정한 견본의 크기·색·빈 칸 검사"
+  },
+  {
+    "id": "fits",
+    "ok": true,
+    "detail": "타일 모음과 아래 재질의 크기"
+  },
+  {
+    "id": "alpha",
+    "ok": true,
+    "detail": "면은 불투명, 타일 밖은 투명"
+  },
+  {
+    "id": "palette",
+    "ok": true,
+    "detail": "팔레트 밖 색 0개"
+  },
+  {
+    "id": "masks",
+    "ok": true,
+    "detail": "타일의 모서리·변 재질이 연결값과 맞음"
+  },
+  {
+    "id": "neighbours",
+    "ok": true,
+    "detail": "이웃 128쌍 중 경계가 다른 0쌍"
+  },
+  {
+    "id": "aseprite",
+    "ok": true,
+    "detail": "편집 파일과 타일 그림이 같음"
+  }
+]

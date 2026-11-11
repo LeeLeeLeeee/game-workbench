@@ -1,0 +1,8 @@
+# zombie attack - step 03 (attempt 2): F1 anticipation base = anchor with an emulated lean-back about the hips.
+# Measured from the keys: head F0->F2 travels ~-10px, shoulders ~-4.5px, hips ~0, so the halfway pose uses head -4, shoulders -3, chest -2, hem -1.
+@copy atk03-f1-base frame=1 src=0 rect=0,0,95,83 to=0,0 mode=all kind=transform reason="F1 starts from the idle anchor (weight begins to move back from the same neutral pose); the scaffold copy of key 8 is discarded"
+@clear atk03-f1-upper-clear frame=1 rect=28,17,64,58 kind=cleanup reason="vacate the upper body so the row bands can be re-placed at different offsets (a lean is a shear about the hips, not a slide)"
+@copy atk03-f1-head frame=1 src=0 rect=44,19,61,34 to=-4,-1 mode=opaque kind=transform reason="head lifts 1px and goes back 4px: eyes come up before the windup"
+@copy atk03-f1-shoulders frame=1 src=0 rect=36,35,55,43 to=-3,0 mode=opaque kind=transform reason="shoulders pull back 3px (shear band 1)"
+@copy atk03-f1-chest frame=1 src=0 rect=36,44,55,53 to=-2,0 mode=opaque kind=transform reason="chest 2px back (shear band 2)"
+@copy atk03-f1-hem frame=1 src=0 rect=36,54,55,58 to=-1,0 mode=opaque kind=transform reason="hem/hip band 1px back (shear band 3); trousers below row 58 and legs stay planted, so the lean pivots at the hips"

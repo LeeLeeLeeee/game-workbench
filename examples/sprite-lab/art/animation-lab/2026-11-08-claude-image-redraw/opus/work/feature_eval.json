@@ -1,0 +1,733 @@
+{
+ "idle-1": {
+  "features": 12,
+  "edits": [],
+  "before": {
+   "small": 12,
+   "multi": [],
+   "heightGap": 2
+  },
+  "after": {
+   "small": 12,
+   "multi": [],
+   "heightGap": 2
+  }
+ },
+ "idle-2": {
+  "features": 12,
+  "edits": [],
+  "before": {
+   "small": 12,
+   "multi": [],
+   "heightGap": 2
+  },
+  "after": {
+   "small": 12,
+   "multi": [],
+   "heightGap": 2
+  }
+ },
+ "idle-3": {
+  "features": 12,
+  "edits": [
+   {
+    "logical": [
+     57,
+     12
+    ],
+    "before": [
+     241,
+     229,
+     175,
+     255
+    ],
+    "after": [
+     125,
+     94,
+     82,
+     255
+    ],
+    "reason": "light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   }
+  ],
+  "before": {
+   "small": 12,
+   "multi": [
+    [
+     [
+      56,
+      12
+     ],
+     [
+      57,
+      12
+     ]
+    ]
+   ],
+   "heightGap": 2
+  },
+  "after": {
+   "small": 12,
+   "multi": [],
+   "heightGap": 2
+  }
+ },
+ "idle-4": {
+  "features": 12,
+  "edits": [],
+  "before": {
+   "small": 12,
+   "multi": [],
+   "heightGap": 2
+  },
+  "after": {
+   "small": 12,
+   "multi": [],
+   "heightGap": 2
+  }
+ },
+ "walk-1": {
+  "features": 11,
+  "edits": [
+   {
+    "logical": [
+     72,
+     65
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     40,
+     32,
+     38,
+     255
+    ],
+    "reason": "light feature 7x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   },
+   {
+    "logical": [
+     70,
+     65
+    ],
+    "before": [
+     246,
+     242,
+     216,
+     255
+    ],
+    "after": [
+     101,
+     73,
+     65,
+     255
+    ],
+    "reason": "light feature 8x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   }
+  ],
+  "before": {
+   "small": 10,
+   "multi": [
+    [
+     [
+      70,
+      65
+     ],
+     [
+      70,
+      66
+     ]
+    ],
+    [
+     [
+      72,
+      65
+     ],
+     [
+      72,
+      66
+     ]
+    ]
+   ],
+   "heightGap": 0
+  },
+  "after": {
+   "small": 10,
+   "multi": [],
+   "heightGap": 0
+  }
+ },
+ "walk-2": {
+  "features": 9,
+  "edits": [
+   {
+    "logical": [
+     35,
+     65
+    ],
+    "before": [
+     85,
+     62,
+     60,
+     255
+    ],
+    "after": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "reason": "light feature 9x8 src px -> 1x1 px: target cell (row shared with neighbouring claws/teeth)"
+   },
+   {
+    "logical": [
+     35,
+     66
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     27,
+     22,
+     27,
+     255
+    ],
+    "reason": "light feature 9x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   }
+  ],
+  "before": {
+   "small": 9,
+   "multi": [
+    [
+     [
+      49,
+      57
+     ],
+     [
+      49,
+      58
+     ]
+    ]
+   ],
+   "heightGap": 1
+  },
+  "after": {
+   "small": 9,
+   "multi": [
+    [
+     [
+      49,
+      57
+     ],
+     [
+      49,
+      58
+     ]
+    ]
+   ],
+   "heightGap": 0
+  }
+ },
+ "walk-3": {
+  "features": 10,
+  "edits": [
+   {
+    "logical": [
+     72,
+     64
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     134,
+     101,
+     87,
+     255
+    ],
+    "reason": "light feature 8x10 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   },
+   {
+    "logical": [
+     75,
+     64
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     101,
+     73,
+     65,
+     255
+    ],
+    "reason": "light feature 8x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   }
+  ],
+  "before": {
+   "small": 10,
+   "multi": [
+    [
+     [
+      72,
+      64
+     ],
+     [
+      72,
+      65
+     ]
+    ],
+    [
+     [
+      75,
+      64
+     ],
+     [
+      75,
+      65
+     ]
+    ]
+   ],
+   "heightGap": 0
+  },
+  "after": {
+   "small": 10,
+   "multi": [],
+   "heightGap": 0
+  }
+ },
+ "walk-4": {
+  "features": 10,
+  "edits": [
+   {
+    "logical": [
+     55,
+     13
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     112,
+     82,
+     73,
+     255
+    ],
+    "reason": "light feature 10x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   },
+   {
+    "logical": [
+     62,
+     34
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     33,
+     27,
+     33,
+     255
+    ],
+    "reason": "light feature 8x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   },
+   {
+    "logical": [
+     54,
+     55
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     33,
+     27,
+     33,
+     255
+    ],
+    "reason": "light feature 8x11 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   },
+   {
+    "logical": [
+     52,
+     56
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     33,
+     27,
+     33,
+     255
+    ],
+    "reason": "light feature 8x17 src px drawn 1x2 px: extra cell -> colour of the next cell on the side away from the target"
+   }
+  ],
+  "before": {
+   "small": 10,
+   "multi": [
+    [
+     [
+      55,
+      13
+     ],
+     [
+      56,
+      13
+     ]
+    ],
+    [
+     [
+      62,
+      33
+     ],
+     [
+      62,
+      34
+     ]
+    ],
+    [
+     [
+      52,
+      54
+     ],
+     [
+      52,
+      55
+     ],
+     [
+      52,
+      56
+     ]
+    ],
+    [
+     [
+      54,
+      54
+     ],
+     [
+      54,
+      55
+     ]
+    ]
+   ],
+   "heightGap": 0
+  },
+  "after": {
+   "small": 10,
+   "multi": [
+    [
+     [
+      52,
+      54
+     ],
+     [
+      52,
+      55
+     ]
+    ]
+   ],
+   "heightGap": 0
+  }
+ },
+ "attack-1": {
+  "features": 13,
+  "edits": [
+   {
+    "logical": [
+     71,
+     43
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     33,
+     27,
+     33,
+     255
+    ],
+    "reason": "light feature 10x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   }
+  ],
+  "before": {
+   "small": 13,
+   "multi": [
+    [
+     [
+      70,
+      43
+     ],
+     [
+      71,
+      43
+     ]
+    ]
+   ],
+   "heightGap": 0
+  },
+  "after": {
+   "small": 13,
+   "multi": [],
+   "heightGap": 0
+  }
+ },
+ "attack-2": {
+  "features": 14,
+  "edits": [
+   {
+    "logical": [
+     54,
+     65
+    ],
+    "before": [
+     246,
+     242,
+     216,
+     255
+    ],
+    "after": [
+     40,
+     32,
+     38,
+     255
+    ],
+    "reason": "light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   },
+   {
+    "logical": [
+     30,
+     64
+    ],
+    "before": [
+     33,
+     27,
+     33,
+     255
+    ],
+    "after": [
+     246,
+     242,
+     216,
+     255
+    ],
+    "reason": "light feature 8x7 src px -> 1x1 px: target cell (row shared with neighbouring claws/teeth)"
+   },
+   {
+    "logical": [
+     30,
+     65
+    ],
+    "before": [
+     246,
+     242,
+     216,
+     255
+    ],
+    "after": [
+     33,
+     27,
+     33,
+     255
+    ],
+    "reason": "light feature 8x7 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   }
+  ],
+  "before": {
+   "small": 14,
+   "multi": [
+    [
+     [
+      53,
+      65
+     ],
+     [
+      54,
+      65
+     ]
+    ]
+   ],
+   "heightGap": 2
+  },
+  "after": {
+   "small": 14,
+   "multi": [],
+   "heightGap": 0
+  }
+ },
+ "attack-3": {
+  "features": 15,
+  "edits": [],
+  "before": {
+   "small": 15,
+   "multi": [],
+   "heightGap": 0
+  },
+  "after": {
+   "small": 15,
+   "multi": [],
+   "heightGap": 0
+  }
+ },
+ "attack-4": {
+  "features": 13,
+  "edits": [
+   {
+    "logical": [
+     60,
+     19
+    ],
+    "before": [
+     246,
+     242,
+     216,
+     255
+    ],
+    "after": [
+     82,
+     59,
+     71,
+     255
+    ],
+    "reason": "light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   },
+   {
+    "logical": [
+     35,
+     37
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     33,
+     27,
+     33,
+     255
+    ],
+    "reason": "light feature 8x7 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   },
+   {
+    "logical": [
+     69,
+     38
+    ],
+    "before": [
+     239,
+     228,
+     197,
+     255
+    ],
+    "after": [
+     33,
+     27,
+     33,
+     255
+    ],
+    "reason": "light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   },
+   {
+    "logical": [
+     67,
+     41
+    ],
+    "before": [
+     246,
+     242,
+     216,
+     255
+    ],
+    "after": [
+     33,
+     27,
+     33,
+     255
+    ],
+    "reason": "light feature 10x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+   }
+  ],
+  "before": {
+   "small": 13,
+   "multi": [
+    [
+     [
+      60,
+      19
+     ],
+     [
+      61,
+      19
+     ]
+    ],
+    [
+     [
+      34,
+      37
+     ],
+     [
+      35,
+      37
+     ]
+    ],
+    [
+     [
+      68,
+      38
+     ],
+     [
+      69,
+      38
+     ]
+    ],
+    [
+     [
+      66,
+      41
+     ],
+     [
+      67,
+      41
+     ]
+    ]
+   ],
+   "heightGap": 0
+  },
+  "after": {
+   "small": 13,
+   "multi": [],
+   "heightGap": 0
+  }
+ }
+}

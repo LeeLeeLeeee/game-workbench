@@ -1,0 +1,17 @@
+{
+  "part": "hand_near",
+  "variant": "fist_back",
+  "tile_size": [5, 5],
+  "ref": [2, 0],
+  "anchors": {},
+  "open_region": [[1, 0, 3, 1], [4, 0, 1, 4]],
+  "budget": null,
+  "ramps": ["skin"],
+  "rows": [
+    "14432",
+    "15432",
+    "15432",
+    "13332",
+    ".111."
+  ]
+}

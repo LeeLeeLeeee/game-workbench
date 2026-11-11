@@ -1,0 +1,35 @@
+{
+  "game": "sprite-lab",
+  "asset": "bat_cave",
+  "startedAt": "2026-11-08T11:24:31.941Z",
+  "finishedAt": "2026-11-08T11:24:32.114Z",
+  "results": [
+    {
+      "motion": "idle",
+      "id": "a793151e-7c45-4e0b-bf5a-769567325a99",
+      "result": {
+        "ok": true,
+        "id": "a793151e-7c45-4e0b-bf5a-769567325a99"
+      },
+      "at": "2026-11-08T11:24:31.989Z"
+    },
+    {
+      "motion": "walk",
+      "id": "2837f4d7-aee8-414c-85aa-015a5192327e",
+      "result": {
+        "ok": true,
+        "id": "2837f4d7-aee8-414c-85aa-015a5192327e"
+      },
+      "at": "2026-11-08T11:24:32.045Z"
+    },
+    {
+      "motion": "attack",
+      "id": "42edc3d3-9851-4ea3-9aad-f2214ab274b2",
+      "result": {
+        "ok": true,
+        "id": "42edc3d3-9851-4ea3-9aad-f2214ab274b2"
+      },
+      "at": "2026-11-08T11:24:32.114Z"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+# walk-05-far-hand: far (forward-held) hand block moved up 2 px in the four in-betweens (TRANSFORM of the key pixels; forearm shortens by 2 rows).
+@px farhand-F1 frame=1 kind=transform reason="F1: far hand block (x63..76,y56..68) up 2 px so the held-forward claws rise smoothly between the contact and passing keys (forearm shortens 2 rows)"
+63,54=K 64,54=b 66,54=B 67,54=B 68,54=B 69,54=B 70,54=b 63,55=p 64,55=K 66,55=p 67,55=b 70,55=o
+71,55=K 63,56=. 64,56=. 65,56=p 66,56=p 67,56=K 68,56=b 69,56=p 70,56=o 71,56=b 72,56=K 63,57=.
+64,57=. 65,57=t 66,57=K 67,57=K 68,57=K 69,57=b 70,57=B 71,57=o 72,57=K 65,58=t 66,58=K 67,58=b
+68,58=K 69,58=K 70,58=t 71,58=t 65,59=q 67,59=. 68,59=. 69,59=K 70,59=b 71,59=W 65,60=K 66,60=.
+67,60=. 68,60=. 70,60=K 71,60=r 72,60=p 65,61=. 66,61=. 70,61=B 71,61=o 72,61=. 65,62=. 68,62=K
+70,62=t 71,62=K 72,62=. 68,63=K 69,63=b 70,63=. 71,63=. 68,64=. 69,64=. 70,64=. 71,64=. 68,65=.
+69,65=.
+@end
+@px farhand-F3 frame=3 kind=transform reason="F3: far hand block (x63..76,y56..68) up 2 px so the held-forward claws rise smoothly between the contact and passing keys (forearm shortens 2 rows)"
+65,55=p 68,55=K 69,55=b 70,55=o 71,55=o 64,56=. 65,56=. 66,56=t 67,56=K 68,56=K 69,56=K 70,56=p
+72,56=o 73,56=K 65,57=. 66,57=t 67,57=K 68,57=. 69,57=K 70,57=b 71,57=t 72,57=t 73,57=K 66,58=r
+68,58=. 69,58=b 70,58=K 71,58=t 72,58=t 66,59=K 67,59=. 69,59=p 70,59=K 72,59=r 66,60=. 67,60=.
+70,60=r 71,60=b 72,60=K 73,60=. 66,61=. 69,61=K 70,61=t 71,61=K 72,61=. 73,61=. 63,62=K 68,62=K
+69,62=K 70,62=K 71,62=. 72,62=. 63,63=K 69,63=. 70,63=. 71,63=. 68,64=. 69,64=. 70,64=. 63,66=.
+63,67=.
+@end
+@px farhand-F5 frame=5 kind=transform reason="F5: far hand block (x63..76,y56..68) up 2 px so the held-forward claws rise smoothly between the contact and passing keys (forearm shortens 2 rows)"
+64,54=p 65,54=K 66,54=p 71,54=B 72,54=K 65,55=p 68,55=K 69,55=b 70,55=o 71,55=o 64,56=. 65,56=.
+66,56=t 67,56=K 68,56=K 69,56=K 70,56=p 72,56=o 73,56=K 65,57=. 66,57=t 67,57=K 68,57=. 69,57=K
+70,57=b 71,57=t 72,57=t 73,57=K 66,58=r 68,58=. 69,58=b 70,58=K 71,58=t 72,58=t 66,59=K 67,59=.
+69,59=p 70,59=K 72,59=r 66,60=. 67,60=. 70,60=r 71,60=b 72,60=K 73,60=. 66,61=. 69,61=K 70,61=t
+71,61=K 72,61=. 73,61=. 63,62=K 68,62=K 69,62=K 70,62=K 71,62=. 72,62=. 63,63=K 69,63=. 70,63=.
+71,63=. 63,64=o 64,64=K 68,64=. 69,64=. 70,64=. 63,66=. 64,66=. 63,67=.
+@end
+@px farhand-F7 frame=7 kind=transform reason="F7: far hand block (x63..76,y56..68) up 2 px so the held-forward claws rise smoothly between the contact and passing keys (forearm shortens 2 rows)"
+63,54=K 64,54=b 66,54=B 67,54=B 68,54=B 69,54=B 70,54=b 63,55=p 64,55=K 66,55=p 67,55=b 70,55=o
+71,55=K 63,56=. 64,56=. 65,56=p 66,56=p 67,56=K 68,56=b 69,56=p 70,56=o 71,56=b 72,56=K 63,57=.
+64,57=. 65,57=t 66,57=K 67,57=K 68,57=K 69,57=b 70,57=B 71,57=o 72,57=K 65,58=t 66,58=K 67,58=b
+68,58=K 69,58=K 70,58=t 71,58=t 65,59=q 67,59=. 68,59=. 69,59=K 70,59=b 71,59=W 65,60=K 66,60=.
+67,60=. 68,60=. 70,60=K 71,60=r 72,60=p 65,61=. 66,61=. 70,61=B 71,61=o 72,61=. 65,62=. 68,62=K
+70,62=t 71,62=K 72,62=. 68,63=K 69,63=b 70,63=. 71,63=. 68,64=. 69,64=. 70,64=. 71,64=. 68,65=.
+69,65=.
+@end

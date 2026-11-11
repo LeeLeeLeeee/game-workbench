@@ -1,0 +1,74 @@
+{
+ "idle-1": {
+  "impliedX": 7.491,
+  "impliedY": 7.501,
+  "meanAbsSnap": 0.61,
+  "atLimit": 0.051
+ },
+ "idle-2": {
+  "impliedX": 7.5,
+  "impliedY": 7.536,
+  "meanAbsSnap": 0.6,
+  "atLimit": 0.044
+ },
+ "idle-3": {
+  "impliedX": 7.494,
+  "impliedY": 7.471,
+  "meanAbsSnap": 0.61,
+  "atLimit": 0.042
+ },
+ "idle-4": {
+  "impliedX": 7.484,
+  "impliedY": 7.463,
+  "meanAbsSnap": 0.57,
+  "atLimit": 0.041
+ },
+ "walk-1": {
+  "impliedX": 7.503,
+  "impliedY": 7.485,
+  "meanAbsSnap": 0.6,
+  "atLimit": 0.05
+ },
+ "walk-2": {
+  "impliedX": 7.514,
+  "impliedY": 7.489,
+  "meanAbsSnap": 0.59,
+  "atLimit": 0.047
+ },
+ "walk-3": {
+  "impliedX": 7.493,
+  "impliedY": 7.504,
+  "meanAbsSnap": 0.58,
+  "atLimit": 0.045
+ },
+ "walk-4": {
+  "impliedX": 7.496,
+  "impliedY": 7.492,
+  "meanAbsSnap": 0.62,
+  "atLimit": 0.064
+ },
+ "attack-1": {
+  "impliedX": 7.506,
+  "impliedY": 7.5,
+  "meanAbsSnap": 0.62,
+  "atLimit": 0.056
+ },
+ "attack-2": {
+  "impliedX": 7.491,
+  "impliedY": 7.485,
+  "meanAbsSnap": 0.61,
+  "atLimit": 0.053
+ },
+ "attack-3": {
+  "impliedX": 7.506,
+  "impliedY": 7.473,
+  "meanAbsSnap": 0.66,
+  "atLimit": 0.057
+ },
+ "attack-4": {
+  "impliedX": 7.482,
+  "impliedY": 7.517,
+  "meanAbsSnap": 0.67,
+  "atLimit": 0.077
+ }
+}

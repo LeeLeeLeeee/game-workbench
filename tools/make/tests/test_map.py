@@ -1,0 +1,513 @@
+"""Synthetic maps: colour classification, P6 tile conventions, prop placement and local fixes."""
+import shutil
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw, ImageFilter
+
+import clean
+import map as map_tool
+import pixel
+import status
+import touch
+from conftest import PROP_FIXTURE, read
+from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render, valid_fix, valid_settings
+from tileset_geometry import RULES, entries, tile_mask, tile_size
+
+NOW = "2026-11-05T12:00:00.000Z"
+SETTINGS = {"size": [8, 8], "tileSize": 16, "view": "side", "tilesets": [], "props": [], "description": "마을 숲길"}
+TERRAINS = [{"id": "grass", "name": "풀", "color": "#205020"}, {"id": "dirt", "name": "흙", "color": "#805030"}]
+
+
+@pytest.fixture
+def map_dir(tmp_path):
+    d = tmp_path / "art/make/village"
+    shutil.copytree(PROP_FIXTURE, d)
+    (d / "prop-ref.png").unlink()
+    spec = read(d / "spec.json")
+    del spec["prop"]
+    spec.update(kind="map", char="village", map=SETTINGS.copy())
+    spec["criteria"].update(grid={"cols": 8, "rows": 8}, outline="none", palette={"file": None, "colors": [t["color"] for t in TERRAINS]})
+    status.write_json_atomic(d / "spec.json", spec)
+    manifest = read(d / "requests/manifest.json")
+    manifest.update(char="village", specSha256=status.sha256(d / "spec.json"), view="side")
+    manifest["steps"] = [{"id": step, "file": f"requests/{step}.md", "outDir": step, "gate": step != "02-pixel"} for step in status.KIND_STEPS["map"][0]]
+    status.write_json_atomic(d / "requests/manifest.json", manifest)
+    status.write_json_atomic(d / "decisions.json", {"version": 1, "char": "village", "decisions": []})
+    return d
+
+
+def settings(d, s):
+    spec = read(d / "spec.json")
+    spec["map"] = s
+    spec["criteria"]["grid"] = dict(zip(("cols", "rows"), s["size"]))
+    status.write_json_atomic(d / "spec.json", spec)
+    manifest = read(d / "requests/manifest.json")
+    manifest.update(specSha256=status.sha256(d / "spec.json"), view=s["view"])
+    status.write_json_atomic(d / "requests/manifest.json", manifest)
+
+
+def base(d):
+    status.prepare(d, now=NOW)
+    (d / "02-pixel").mkdir(exist_ok=True)
+    Image.new("RGBA", (8, 8), "#205020").save(d / "02-pixel/pixel.png")
+    for step in ("01-design", "02-pixel"):
+        status.finish(d, step, "done", now=NOW)
+
+
+def decide(d, kind, edits=None):
+    decisions = read(d / "decisions.json")
+    dec = {"id": f"d{len(decisions['decisions']) + 1}", "step": "05-map", "kind": kind, "reason": "길과 나무를 수정", "choice": None, "at": NOW}
+    if edits is not None:
+        dec["edits"] = edits
+    decisions["decisions"].append(dec)
+    status.write_json_atomic(d / "decisions.json", decisions)
+
+
+def synthetic_set(layout=16, view="side", upper="grass", lower="dirt", size=16):
+    s = {**SETTINGS, "view": view, "tileSize": size}
+    w, h = tile_size(s)
+    mask = tile_mask(s)
+    tiles = {}
+    for i, bits in enumerate(RULES["layouts"][str(layout)]):
+        a = np.zeros((h, w, 4), np.uint8)
+        a[mask] = (i + 20, 100, 40, 255)
+        tiles[bits] = Image.fromarray(a)
+    lower_img = Image.new("RGBA", (w, h), "#805030") if layout == 47 else tiles[0]
+    return {"layout": layout, "upper": upper, "lower": lower, "tiles": tiles, "lowerImage": lower_img}
+
+
+def finished_tileset(d, name, layout=16, upper="grass", lower="dirt"):
+    path = d.parent / name
+    path.mkdir()
+    ts = {"tileSize": 16, "view": "side", "layout": layout, "upper": {"source": "asset", "name": upper}, "lower": {"source": "asset", "name": lower}}
+    status.write_json_atomic(path / "spec.json", {"kind": "tileset", "tileset": ts})
+    status.write_json_atomic(path / "status.json", {"steps": {"05-tileset": {"state": "done"}}})
+    status.write_json_atomic(path / "tileset.json", {"version": 1, **ts, "tileWidth": 16, "tileHeight": 16, "columns": 8, "tiles": entries(ts), "pairs": 128, "mismatches": []})
+    resource = synthetic_set(layout, upper=upper, lower=lower)
+    atlas = Image.new("RGBA", (128, ((layout + 7) // 8) * 16))
+    for i, image in enumerate(resource["tiles"].values()):
+        atlas.alpha_composite(image, (i % 8 * 16, i // 8 * 16))
+    atlas.save(path / "tiles.png")
+    resource["lowerImage"].save(path / "lower.png")
+
+
+def finished_prop(d):
+    path = d.parent / "tree"
+    path.mkdir()
+    prop = {"footprint": [1, 1], "heightAllowance": 1, "tileSize": 16, "view": "side", "shadow": False}
+    status.write_json_atomic(path / "spec.json", {"kind": "prop", "prop": prop})
+    status.write_json_atomic(path / "status.json", {"steps": {"05-prop": {"state": "done"}}})
+    status.write_json_atomic(path / "prop.json", {"tileSize": 16, "footprint": [1, 1], "anchor": [8, 32], "collision": {"x": 0, "y": 16, "width": 16, "height": 16}})
+    Image.new("RGBA", (16, 32), "red").save(path / "tree.png")
+
+
+def test_classification_uses_nearest_rgb_and_stable_ties():
+    source = Image.fromarray(np.array([[(33, 79, 33), (130, 81, 48), (80, 80, 40)]], np.uint8))
+    assert classify(source, TERRAINS) == [["grass", "dirt", "grass"]]
+
+
+@pytest.mark.parametrize("view", ["side", "top-down", "quarter"])
+def test_colour_map_has_exactly_one_opaque_palette_pixel_per_tile(view):
+    s = {**SETTINGS, "view": view}
+    image = Image.new("RGBA", canvas(s))
+    tile = np.zeros((*tile_mask(s).shape, 4), np.uint8)
+    tile[tile_mask(s)] = (33, 79, 33, 255)
+    for y in range(8):
+        for x in range(8):
+            image.alpha_composite(Image.fromarray(tile), position(s, x, y))
+    result = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
+    assert result.size == (8, 8) and result.getextrema()[3] == (255, 255)
+    assert result.getpixel((0, 0)) == (32, 80, 32, 255)
+
+
+@pytest.mark.parametrize("s", [{**SETTINGS, "size": [7, 8]}, {**SETTINGS, "size": [8, 129]}, {**SETTINGS, "size": [True, 8]}, {**SETTINGS, "view": "quarter", "tileSize": 15}, {**SETTINGS, "tilesets": ["../bad"]}, {**SETTINGS, "props": ["tree", "tree"]}])
+def test_invalid_settings_are_refused(s):
+    assert not valid_settings(s)
+
+
+def test_blob_and_dual_grid_masks_follow_p6():
+    terrain = [["dirt"] * 3 for _ in range(3)]
+    terrain[1][1] = terrain[0][1] = terrain[1][2] = "grass"
+    assert blob_mask(terrain, 1, 1) == 5  # N + E; NE is lower, so no diagonal.
+    terrain[0][2] = "grass"
+    assert blob_mask(terrain, 1, 1) == 7
+    assert corner_mask([["grass", "dirt"], ["dirt", "grass"]], 1, 1, "grass") == 5
+    assert corner_position(SETTINGS, 1, 1) == (8, 8)
+    assert corner_position({**SETTINGS, "view": "quarter"}, 1, 1) == (56, 4)
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+@pytest.mark.parametrize("view", ["side", "quarter"])
+def test_preview_uses_real_tile_at_the_p6_position(layout, view):
+    s = {**SETTINGS, "view": view}
+    terrain = [["grass"] * 4 + ["dirt"] * 4 for _ in range(8)]
+    ts = synthetic_set(layout, view)
+    preview, geometry, missing, junctions = render(s, terrain, TERRAINS, [ts], [], {})
+    assert geometry == {"size": list(canvas(s)), "origin": [0, 0]} and not missing and junctions == 0
+    if layout == 16:
+        x, y = corner_position(s, 4, 4)
+        mask = corner_mask(terrain, 4, 4, "grass")
+    else:
+        x, y = position(s, 3, 4)
+        mask = blob_mask(terrain, 3, 4)
+    w, h = tile_size(s)
+    assert preview.getpixel((x + w // 2, y + h // 2)) == ts["tiles"][mask].getpixel((w // 2, h // 2))
+
+
+def test_missing_pair_is_a_colour_block_edge_and_is_reported():
+    terrain = [["grass"] * 4 + ["dirt"] * 4 for _ in range(8)]
+    ts = synthetic_set(16, upper="grass", lower="water")
+    preview, _, missing, _ = render(SETTINGS, terrain, TERRAINS, [ts], [], {})
+    assert missing == [{"a": "dirt", "b": "grass"}]
+    assert preview.getpixel((3 * 16 + 8, 4 * 16 + 8)) == (32, 80, 32, 255)
+    assert preview.getpixel((4 * 16 + 8, 4 * 16 + 8)) == (128, 80, 48, 255)
+
+
+def test_prop_anchor_is_at_the_cell_bottom_and_overhang_is_not_clipped():
+    terrain = [["grass"] * 8 for _ in range(8)]
+    image = Image.new("RGBA", (16, 32), "red")
+    preview, geometry, _, _ = render(SETTINGS, terrain, TERRAINS, [], [{"name": "tree", "x": 0, "y": 0}], {"tree": {"image": image, "anchor": [8, 32]}})
+    assert geometry == {"size": [128, 144], "origin": [0, 16]}
+    assert preview.getpixel((8, 0)) == (255, 0, 0, 255)
+    assert preview.getpixel((8, 31)) == (255, 0, 0, 255)
+    assert preview.getpixel((8, 32)) == (32, 80, 32, 255)
+
+
+def test_resources_union_shared_materials_and_keep_real_atlas_order(map_dir):
+    finished_tileset(map_dir, "grass_dirt")
+    finished_tileset(map_dir, "grass_water", 47, "grass", "water")
+    s = {**SETTINGS, "tilesets": ["grass_dirt", "grass_water"]}
+    terrains, sets, props, inputs = map_tool.resources(map_dir, s)
+    assert [t["id"] for t in terrains] == ["asset:grass", "asset:dirt", "asset:water"]
+    assert len(sets) == 2 and not props and "../grass_water/lower.png" in inputs
+    assert sets[1]["tiles"][255].getpixel((8, 8)) == (66, 100, 40, 255)
+
+
+def test_pixel_skips_sprite_detection_and_cleanup_and_map_waits_for_confirmation(map_dir, monkeypatch):
+    status.prepare(map_dir)
+    (map_dir / "01-design").mkdir()
+    Image.new("RGBA", (320, 320), "#205020").save(map_dir / "01-design/picked.png")
+    status.finish(map_dir, "01-design", "done", [{"file": "01-design/picked.png", "label": "컨셉"}])
+    monkeypatch.setattr(pixel, "detect_grid", lambda _: pytest.fail("a map is not a sprite"))
+    assert pixel.run(map_dir) == 0
+    assert Image.open(map_dir / "02-pixel/pixel.png").size == (8, 8)
+    assert not (map_dir / "03-clean").exists() and not (map_dir / "04-touch").exists()
+    assert status.prepare(map_dir)["next"] == "05-map"
+    before = (map_dir / "02-pixel/pixel.png").read_bytes()
+    assert map_tool.run(map_dir, no_props=True) == 0
+    result = read(map_dir / "map.json")
+    assert result["size"] == [8, 8] and result["terrain"][0] == ["color:#205020"] * 8 and result["props"] == []
+    assert Image.open(map_dir / "map-preview.png").size == (128, 128)
+    assert "확인" in status.prepare(map_dir)["stop"]
+    decide(map_dir, "confirm")
+    assert status.prepare(map_dir)["handled"] == ["d1"]
+    assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "done"
+    assert (map_dir / "02-pixel/pixel.png").read_bytes() == before
+
+
+def test_agent_must_supply_prop_positions_or_explicitly_skip_them(map_dir, capsys):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    before = (map_dir / "status.json").read_bytes()
+    assert map_tool.run(map_dir) == 1
+    assert "--prop" in capsys.readouterr().out
+    assert (map_dir / "status.json").read_bytes() == before
+
+
+def test_reason_only_redo_keeps_painted_cells_and_moved_props(map_dir):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    assert map_tool.run(map_dir, [{"name": "tree", "x": 1, "y": 2}]) == 0
+    before = (map_dir / "02-pixel/pixel.png").read_bytes()
+    edits = {"terrain": [{"x": 0, "y": 0, "terrain": "color:#805030"}], "props": [{"index": 0, "x": 3, "y": 4}]}
+    decide(map_dir, "fix", edits)
+    assert status.prepare(map_dir)["handled"] == ["d1"]
+    assert (map_dir / "05-map/_attempt-1/placement.json").exists()
+    assert map_tool.run(map_dir) == 0
+    layout = read(map_dir / "map.json")
+    assert layout["terrain"][0][0] == "color:#805030" and layout["props"] == [{"name": "tree", "x": 3, "y": 4}]
+    assert (map_dir / "02-pixel/pixel.png").read_bytes() == before
+    st = status.read_status(map_dir)["steps"]["05-map"]
+    assert "../tree/tree.png" in st["inputs"]
+
+
+@pytest.mark.parametrize("edits", [{"terrain": [], "props": []}, {"terrain": [{"x": 8, "y": 0, "terrain": "color:#205020"}], "props": []}, {"terrain": [{"x": 0, "y": 0, "terrain": "missing"}], "props": []}, {"terrain": [], "props": [{"index": 0, "x": 0, "y": 0}]}])
+def test_invalid_edits_do_not_archive_the_layout(map_dir, edits):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert not valid_fix(SETTINGS, edits, read(map_dir / "map.json"))
+    decide(map_dir, "fix", edits)
+    assert status.prepare(map_dir)["handled"] == []
+    assert not (map_dir / "05-map/_attempt-1").exists()
+
+
+def test_apply_fix_does_not_mutate_the_previous_layout():
+    layout = {"terrain": [["grass"]], "props": [{"name": "tree", "x": 0, "y": 0}]}
+    result = apply_fix(layout, {"terrain": [{"x": 0, "y": 0, "terrain": "dirt"}], "props": [{"index": 0, "x": 1, "y": 2}]})
+    assert result["terrain"] == [["dirt"]] and result["props"][0]["x"] == 1
+    assert layout["terrain"] == [["grass"]] and layout["props"][0]["x"] == 0
+
+
+def test_failed_layout_cannot_be_confirmed_and_bad_colour_maps_are_rejected(map_dir):
+    base(map_dir)
+    Image.new("RGBA", (16, 16), "#205020").save(map_dir / "02-pixel/pixel.png")
+    assert map_tool.run(map_dir, no_props=True) == 1
+    decide(map_dir, "confirm")
+    assert status.prepare(map_dir)["handled"] == []
+    assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "failed"
+
+
+def test_rectangular_quarter_colour_map_keeps_each_logical_cell():
+    s = {**SETTINGS, "size": [8, 10], "view": "quarter"}
+    image = Image.new("RGBA", canvas(s))
+    expected = [[TERRAINS[(x + y) % 2]["id"] for x in range(8)] for y in range(10)]
+    for y, row in enumerate(expected):
+        for x, id in enumerate(row):
+            tile = np.zeros((*tile_mask(s).shape, 4), np.uint8)
+            color = next(t["color"] for t in TERRAINS if t["id"] == id)
+            tile[tile_mask(s)] = (*tuple(int(color[i:i + 2], 16) for i in (1, 3, 5)), 255)
+            image.alpha_composite(Image.fromarray(tile), position(s, x, y))
+    result = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
+    assert result.size == (8, 10) and classify(result, TERRAINS) == expected
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+def test_thin_strip_between_two_materials_uses_corner_pairs_or_reports_blob_limit(layout):
+    terrain = [["dirt"] * 3 + ["grass"] + ["water"] * 4 for _ in range(8)]
+    terrains = [*TERRAINS, {"id": "water", "name": "물", "color": "#2040a0"}]
+    sets = [synthetic_set(layout), synthetic_set(layout, lower="water")]
+    preview, _, missing, junctions = render(SETTINGS, terrain, terrains, sets, [], {})
+    assert not missing
+    if layout == 47:
+        assert junctions == 8 and preview.getpixel((56, 72)) == (32, 80, 32, 255)
+        return
+    assert junctions == 0
+    for x, ts in ((3, sets[0]), (4, sets[1])):
+        px, py = corner_position(SETTINGS, x, 4)
+        bits = corner_mask(terrain, x, 4, "grass")
+        assert preview.getpixel((px + 8, py + 8)) == ts["tiles"][bits].getpixel((8, 8))
+
+
+def test_selected_props_can_be_explicitly_left_out_of_the_draft(map_dir):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert read(map_dir / "map.json")["props"] == []
+
+
+@pytest.mark.parametrize("kind,file", [("tileset", "spec.json"), ("tileset", "status.json"), ("tileset", "tileset.json"), ("prop", "spec.json"), ("prop", "status.json"), ("prop", "prop.json")])
+def test_malformed_selected_resources_fail_with_a_check_instead_of_crashing(map_dir, kind, file):
+    if kind == "tileset":
+        finished_tileset(map_dir, "ground")
+    else:
+        finished_prop(map_dir)
+    name = "ground" if kind == "tileset" else "tree"
+    status.write_json_atomic(map_dir.parent / name / file, [])
+    settings(map_dir, {**SETTINGS, "tilesets": [name] if kind == "tileset" else [], "props": [name] if kind == "prop" else []})
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 1
+    step = status.read_status(map_dir)["steps"]["05-map"]
+    assert step["state"] == "failed" and not step["checks"][0]["ok"] and name in step["message"]
+
+
+def test_cli_replaces_props_keeps_terrain_and_counts_changes(map_dir, capsys):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    kept = {"name": "tree", "x": 1, "y": 2}
+    assert map_tool.run(map_dir, [kept, {"name": "tree", "x": 2, "y": 2}], cells=[(0, 0, "색 2")]) == 0
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["handled"] == ["d1"]
+    replacement = [kept, {"name": "tree", "x": 7, "y": 7}]
+    capsys.readouterr()
+    assert map_tool.run(map_dir, replacement) == 0
+    layout = read(map_dir / "map.json")
+    assert layout["props"] == replacement and layout["terrain"][0][0] == "color:#805030"
+    summary = "프롭 추가 1개 · 제거 1개 · 유지 1개 · 바꾼 칸 0개"
+    assert summary in capsys.readouterr().out
+    assert summary in status.read_status(map_dir)["steps"]["05-map"]["message"]
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["handled"] == ["d2"]
+    assert map_tool.run(map_dir, no_props=True, cells=[("1", "0", "color:#805030"), ("2", "0", "색 2")]) == 0
+    layout = read(map_dir / "map.json")
+    assert layout["props"] == [] and layout["terrain"][0][:3] == ["color:#805030"] * 3
+    assert "제거 2개 · 유지 0개 · 바꾼 칸 2개" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("args,wrong,allowed", [
+    ({"placements": [{"name": "unknown", "x": 0, "y": 0}]}, "unknown", "tree"),
+    ({"placements": [{"name": "tree", "x": 8, "y": 0}]}, "tree (8, 0)", "0–7"),
+    ({"placements": [{"name": "tree", "x": "bad", "y": "1"}]}, "bad", "0–7"),
+    ({"no_props": True, "cells": [(0, 8, "색 1")]}, "(0, 8)", "0–7"),
+    ({"no_props": True, "cells": [(2, 3, "wrong-id")]}, "(2, 3)", "color:#205020"),
+    ({"no_props": True, "placements": [{"name": "tree", "x": 0, "y": 0}]}, "--prop", "--no-props"),
+])
+def test_argument_errors_leave_status_and_outputs_unchanged(map_dir, capsys, args, wrong, allowed):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    before = (map_dir / "status.json").read_bytes()
+    assert map_tool.run(map_dir, **args) == 1
+    message = capsys.readouterr().out
+    assert wrong in message and allowed in message
+    assert (map_dir / "status.json").read_bytes() == before
+    assert not (map_dir / "05-map").exists()
+
+
+@pytest.mark.parametrize("bad", ["json", "terrain", "prop", "size", "range"])
+def test_bad_carried_layout_is_archived_and_rebuilt_from_colour_map(map_dir, bad):
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    layout = read(path)
+    if bad == "json":
+        path.write_text("{broken json", encoding="utf-8")
+    else:
+        if bad == "terrain":
+            layout["terrain"][0][0] = "wrong-id"
+        elif bad == "prop":
+            layout["props"] = [{"name": "missing", "x": 1, "y": 1}]
+        elif bad == "size":
+            layout["terrain"].pop()
+        else:
+            layout["props"] = [{"name": "tree", "x": 99, "y": 0}]
+        status.write_json_atomic(path, layout)
+    bad_bytes = path.read_bytes()
+    decide(map_dir, "redo")
+    prep = status.prepare(map_dir)
+    assert prep["handled"] == ["d1"] and prep["next"] == "05-map"
+    assert prep["notes"] == ["이전 배치 파일을 읽을 수 없어 칸 색상표에서 다시 만듭니다."]
+    assert not path.exists()
+    assert (map_dir / "05-map/_attempt-1/placement.json").read_bytes() == bad_bytes
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert read(map_dir / "map.json")["terrain"] == [["color:#205020"] * 8 for _ in range(8)]
+    assert "Traceback" not in (map_dir / "status.json").read_text()
+
+
+def test_corrupt_working_json_has_only_a_plain_failure_message(map_dir):
+    base(map_dir)
+    (map_dir / "05-map").mkdir()
+    (map_dir / "05-map/placement.json").write_text("{not JSON", encoding="utf-8")
+    assert map_tool.run(map_dir) == 1
+    step = status.read_status(map_dir)["steps"]["05-map"]
+    assert step["state"] == "failed" and "배치 파일을 읽을 수 없습니다" in step["message"]
+    assert "Expecting" not in step["message"] and "Traceback" not in step["message"]
+
+
+def quarter_concept(size=(1024, 1024), background=None, pole=0, blur=0):
+    s = {**SETTINGS, "view": "quarter"}
+    expected = [[TERRAINS[(x // 2 + y // 2) % 2]["id"] for x in range(8)] for y in range(8)]
+    image = Image.new("RGBA", canvas(s))
+    for y, row in enumerate(expected):
+        for x, id in enumerate(row):
+            tile = np.zeros((*tile_mask(s).shape, 4), np.uint8)
+            color = next(t["color"] for t in TERRAINS if t["id"] == id)
+            tile[tile_mask(s)] = (*tuple(int(color[i:i + 2], 16) for i in (1, 3, 5)), 255)
+            image.alpha_composite(Image.fromarray(tile), position(s, x, y))
+    image = image.resize((1024, 512), Image.Resampling.NEAREST)
+    left, top = (size[0] - 1024) // 2, (size[1] - 512) // 2
+    result = Image.new("RGBA", size, background)
+    result.alpha_composite(image, (left, top))
+    if pole:
+        ImageDraw.Draw(result).line((left + 512, top - pole, left + 512, top + 12), fill="#805030", width=7)
+    if blur:
+        result = result.filter(ImageFilter.GaussianBlur(blur))
+    return result, s, expected, [left, top, 1024, 512]
+
+
+@pytest.mark.parametrize("size", [(1024, 512), (1024, 1024), (1536, 1024)])
+@pytest.mark.parametrize("background", [None, "#dddddd", "#181818"])
+def test_quarter_rim_ignores_transparent_or_flat_opaque_padding(size, background):
+    image, s, expected, _ = quarter_concept(size, background)
+    result = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
+    assert classify(result, TERRAINS) == expected
+
+
+@pytest.mark.parametrize("pole", [8, 24, 60])
+def test_quarter_rim_ignores_a_pole_above_the_top_vertex(pole):
+    image, s, expected, _ = quarter_concept(pole=pole)
+    result = colour_map(np.array(image), s, [t["color"] for t in TERRAINS])
+    assert classify(result, TERRAINS) == expected
+
+
+def test_quarter_rim_survives_three_pixel_gaussian_blur():
+    image, s, expected, _ = quarter_concept(blur=3)
+    assert classify(colour_map(np.array(image), s, [t["color"] for t in TERRAINS]), TERRAINS) == expected
+
+
+def test_quarter_box_override_and_actionable_failure_causes():
+    image, s, expected, box = quarter_concept()
+    background = Image.new("RGBA", image.size, "#dddddd")
+    ImageDraw.Draw(background).rectangle((0, 0, 511, 1023), fill="#181818")
+    background.alpha_composite(image)
+    colors = [t["color"] for t in TERRAINS]
+    with pytest.raises(ValueError, match="불투명 배경.*--box"):
+        colour_map(np.array(background), s, colors)
+    assert classify(colour_map(np.array(background), s, colors, box), TERRAINS) == expected
+    with pytest.raises(ValueError, match="2:1.*--box"):
+        colour_map(np.array(image.resize((1024, 1536))), s, colors)
+    ImageDraw.Draw(image).rectangle((450, 450, 575, 575), fill=(0, 0, 0, 0))
+    with pytest.raises(ValueError, match="빈 영역.*--box"):
+        colour_map(np.array(image), s, colors, box)
+
+
+def test_pixel_accepts_a_manual_quarter_box(map_dir):
+    settings(map_dir, {**SETTINGS, "view": "quarter"})
+    status.prepare(map_dir)
+    (map_dir / "01-design").mkdir()
+    image, _, expected, box = quarter_concept()
+    image.save(map_dir / "01-design/picked.png")
+    status.finish(map_dir, "01-design", "done", [{"file": "01-design/picked.png", "label": "컨셉"}])
+    assert pixel.run(map_dir, box=box) == 0
+    assert classify(Image.open(map_dir / "02-pixel/pixel.png"), TERRAINS) == expected
+
+
+@pytest.mark.parametrize("view", ["side", "top-down", "quarter"])
+@pytest.mark.parametrize("footprint", [[1, 1], [2, 1], [2, 2], [3, 2]])
+def test_prop_footprint_covers_exactly_its_whole_map_cells(view, footprint):
+    from prop_geometry import canvas as prop_canvas, default_placement
+    s = {**SETTINGS, "view": view}
+    prop = {"tileSize": 16, "view": view, "footprint": footprint, "heightAllowance": 1, "shadow": False}
+    fw, fh = footprint
+    local = {**s, "size": footprint}
+    image = Image.new("RGBA", prop_canvas(prop))
+    w, h = tile_size(s)
+    red = np.zeros((h, w, 4), np.uint8)
+    red[tile_mask(s)] = (255, 0, 0, 255)
+    # The floor sits below the height allowance, exactly as P4's reference frame does.
+    floor_h = canvas(local)[1]
+    for y in range(fh):
+        for x in range(fw):
+            px, py = position(local, x, y)
+            image.alpha_composite(Image.fromarray(red), (px, py + image.height - floor_h))
+    anchor = default_placement(prop)["anchor"]
+    preview, geometry, _, _ = render(s, [["grass"] * 8 for _ in range(8)], TERRAINS, [], [{"name": "crate", "x": 2, "y": 3}], {"crate": {"image": image, "anchor": anchor, "footprint": footprint}})
+    actual = np.all(np.array(preview)[..., :3] == (255, 0, 0), axis=2)
+    expected = np.zeros(actual.shape, bool)
+    ox, oy = geometry["origin"]
+    for y in range(3, 3 + fh):
+        for x in range(2, 2 + fw):
+            px, py = position(s, x, y)
+            expected[oy + py:oy + py + h, ox + px:ox + px + w] |= tile_mask(s)
+    assert np.array_equal(actual, expected)
+
+
+@pytest.mark.parametrize("tool,folder", [(clean, "03-clean"), (touch, "04-touch")])
+def test_other_sprite_tools_refuse_maps_without_writes(map_dir, capsys, tool, folder):
+    base(map_dir)
+    before = (map_dir / "status.json").read_bytes()
+    assert tool.run(map_dir) == 1
+    assert "맵" in capsys.readouterr().out
+    assert not (map_dir / folder).exists()
+    assert (map_dir / "status.json").read_bytes() == before
+
+
+def test_map_failure_uses_the_colour_map_stage_label(map_dir):
+    base(map_dir)
+    status.finish(map_dir, "02-pixel", "failed", message="빈 칸을 채우세요.")
+    stop = status.prepare(map_dir)["stop"]
+    assert "칸 색상표" in stop and "픽셀 그림" not in stop

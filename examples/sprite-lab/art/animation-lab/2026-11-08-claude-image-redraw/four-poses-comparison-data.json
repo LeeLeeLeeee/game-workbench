@@ -1,0 +1,218 @@
+{
+  "idle": {
+    "source": {
+      "frames": [
+        "manager/sources/idle/00.png",
+        "manager/sources/idle/01.png",
+        "manager/sources/idle/02.png",
+        "manager/sources/idle/03.png"
+      ],
+      "sizes": [
+        [
+          670,
+          586
+        ],
+        [
+          671,
+          586
+        ],
+        [
+          670,
+          587
+        ],
+        [
+          671,
+          587
+        ]
+      ],
+      "image": "references/idle-v1.png",
+      "note": "생성 원본의 네 컷 · 원본 색상 그대로"
+    },
+    "sol": {
+      "frames": [
+        "manager/sol/idle/00.png",
+        "manager/sol/idle/01.png",
+        "manager/sol/idle/02.png",
+        "manager/sol/idle/03.png"
+      ],
+      "size": [
+        96,
+        84
+      ],
+      "aseprite": "../2026-11-08-sol-image-redraw/idle/keyposes.aseprite",
+      "note": "이전 제작 · 기존 11색 팔레트 적용"
+    },
+    "sonnet": {
+      "frames": [
+        "manager/sonnet/idle/00.png",
+        "manager/sonnet/idle/01.png",
+        "manager/sonnet/idle/02.png",
+        "manager/sonnet/idle/03.png"
+      ],
+      "size": [
+        96,
+        84
+      ],
+      "aseprite": "sonnet/idle/draft.aseprite",
+      "note": "원본 색 추출 · 이 시트의 실제 사용 색 45개"
+    },
+    "opus": {
+      "frames": [
+        "manager/opus/idle/00.png",
+        "manager/opus/idle/01.png",
+        "manager/opus/idle/02.png",
+        "manager/opus/idle/03.png"
+      ],
+      "size": [
+        96,
+        84
+      ],
+      "aseprite": "opus/idle/draft.aseprite",
+      "note": "원본 색 추출 · 이 시트의 실제 사용 색 42개"
+    }
+  },
+  "walk": {
+    "source": {
+      "frames": [
+        "manager/sources/walk/00.png",
+        "manager/sources/walk/01.png",
+        "manager/sources/walk/02.png",
+        "manager/sources/walk/03.png"
+      ],
+      "sizes": [
+        [
+          670,
+          586
+        ],
+        [
+          671,
+          586
+        ],
+        [
+          670,
+          587
+        ],
+        [
+          671,
+          587
+        ]
+      ],
+      "image": "references/walk-v1.png",
+      "note": "생성 원본의 네 컷 · 원본 색상 그대로"
+    },
+    "sol": {
+      "frames": [
+        "manager/sol/walk/00.png",
+        "manager/sol/walk/01.png",
+        "manager/sol/walk/02.png",
+        "manager/sol/walk/03.png"
+      ],
+      "size": [
+        96,
+        84
+      ],
+      "aseprite": "../2026-11-08-sol-image-redraw/walk/keyposes.aseprite",
+      "note": "이전 제작 · 기존 11색 팔레트 적용"
+    },
+    "sonnet": {
+      "frames": [
+        "manager/sonnet/walk/00.png",
+        "manager/sonnet/walk/01.png",
+        "manager/sonnet/walk/02.png",
+        "manager/sonnet/walk/03.png"
+      ],
+      "size": [
+        96,
+        84
+      ],
+      "aseprite": "sonnet/walk/draft.aseprite",
+      "note": "원본 색 추출 · 이 시트의 실제 사용 색 41개"
+    },
+    "opus": {
+      "frames": [
+        "manager/opus/walk/00.png",
+        "manager/opus/walk/01.png",
+        "manager/opus/walk/02.png",
+        "manager/opus/walk/03.png"
+      ],
+      "size": [
+        96,
+        84
+      ],
+      "aseprite": "opus/walk/draft.aseprite",
+      "note": "원본 색 추출 · 이 시트의 실제 사용 색 43개"
+    }
+  },
+  "attack": {
+    "source": {
+      "frames": [
+        "manager/sources/attack/00.png",
+        "manager/sources/attack/01.png",
+        "manager/sources/attack/02.png",
+        "manager/sources/attack/03.png"
+      ],
+      "sizes": [
+        [
+          670,
+          586
+        ],
+        [
+          671,
+          586
+        ],
+        [
+          670,
+          587
+        ],
+        [
+          671,
+          587
+        ]
+      ],
+      "image": "references/attack-v1.png",
+      "note": "생성 원본의 네 컷 · 원본 색상 그대로"
+    },
+    "sol": {
+      "frames": [
+        "manager/sol/attack/00.png",
+        "manager/sol/attack/01.png",
+        "manager/sol/attack/02.png",
+        "manager/sol/attack/03.png"
+      ],
+      "size": [
+        96,
+        84
+      ],
+      "aseprite": "../2026-11-08-sol-image-redraw/attack/keyposes.aseprite",
+      "note": "이전 제작 · 기존 11색 팔레트 적용"
+    },
+    "sonnet": {
+      "frames": [
+        "manager/sonnet/attack/00.png",
+        "manager/sonnet/attack/01.png",
+        "manager/sonnet/attack/02.png",
+        "manager/sonnet/attack/03.png"
+      ],
+      "size": [
+        96,
+        84
+      ],
+      "aseprite": "sonnet/attack/draft.aseprite",
+      "note": "원본 색 추출 · 이 시트의 실제 사용 색 41개"
+    },
+    "opus": {
+      "frames": [
+        "manager/opus/attack/00.png",
+        "manager/opus/attack/01.png",
+        "manager/opus/attack/02.png",
+        "manager/opus/attack/03.png"
+      ],
+      "size": [
+        96,
+        84
+      ],
+      "aseprite": "opus/attack/draft.aseprite",
+      "note": "원본 색 추출 · 이 시트의 실제 사용 색 44개"
+    }
+  }
+}

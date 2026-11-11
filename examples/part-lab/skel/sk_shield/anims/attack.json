@@ -1,0 +1,238 @@
+{
+ "tag": "attack",
+ "loop": false,
+ "length_ms": 740,
+ "frames": [
+  {
+   "t": 0,
+   "ms": 120
+  },
+  {
+   "t": 120,
+   "ms": 160
+  },
+  {
+   "t": 280,
+   "ms": 70
+  },
+  {
+   "t": 350,
+   "ms": 90,
+   "note": "impact"
+  },
+  {
+   "t": 440,
+   "ms": 140
+  },
+  {
+   "t": 580,
+   "ms": 160
+  }
+ ],
+ "keys": [
+  {
+   "t": 0,
+   "world": {
+    "head": 0,
+    "shield": 0,
+    "foot_far": 0,
+    "foot_near": 0
+   },
+   "rot": {
+    "torso": 0,
+    "arm_near_up": 16.55,
+    "arm_near_lo": -35.18,
+    "arm_far_up": -25,
+    "arm_far_lo": 5,
+    "club": 0
+   },
+   "move": {
+    "root": [
+     -1,
+     1
+    ]
+   },
+   "ik": {
+    "leg_far": [
+     85,
+     132
+    ],
+    "leg_near": [
+     59,
+     132
+    ]
+   }
+  },
+  {
+   "t": 120,
+   "world": {
+    "head": 0,
+    "shield": 0,
+    "foot_far": -8,
+    "foot_near": 0
+   },
+   "rot": {
+    "torso": 5,
+    "arm_near_up": 45,
+    "arm_near_lo": -50,
+    "arm_far_up": -30,
+    "arm_far_lo": 40,
+    "club": 35
+   },
+   "move": {
+    "root": [
+     -4,
+     2
+    ]
+   },
+   "ik": {
+    "leg_far": [
+     88,
+     128
+    ],
+    "leg_near": [
+     59,
+     132
+    ]
+   }
+  },
+  {
+   "t": 280,
+   "world": {
+    "head": 0,
+    "shield": 0,
+    "foot_far": 0,
+    "foot_near": 0
+   },
+   "rot": {
+    "torso": -6,
+    "arm_near_up": 92,
+    "arm_near_lo": -45,
+    "arm_far_up": -80,
+    "arm_far_lo": -10,
+    "club": -10
+   },
+   "move": {
+    "root": [
+     10,
+     4
+    ]
+   },
+   "ik": {
+    "leg_far": [
+     104,
+     132
+    ],
+    "leg_near": [
+     59,
+     132
+    ]
+   }
+  },
+  {
+   "t": 350,
+   "world": {
+    "head": 0,
+    "shield": 0,
+    "foot_far": 0,
+    "foot_near": 0
+   },
+   "rot": {
+    "torso": -7,
+    "arm_near_up": 94,
+    "arm_near_lo": -42,
+    "arm_far_up": -84,
+    "arm_far_lo": -12,
+    "club": -12
+   },
+   "move": {
+    "root": [
+     11,
+     4
+    ]
+   },
+   "ik": {
+    "leg_far": [
+     104,
+     132
+    ],
+    "leg_near": [
+     59,
+     132
+    ]
+   },
+   "attach": {
+    "fx_impact": "fx_impact_burst"
+   }
+  },
+  {
+   "t": 440,
+   "world": {
+    "head": 0,
+    "shield": 0,
+    "foot_far": 0,
+    "foot_near": 0
+   },
+   "rot": {
+    "torso": -4,
+    "arm_near_up": 55,
+    "arm_near_lo": -50,
+    "arm_far_up": -55,
+    "arm_far_lo": 0,
+    "club": 0
+   },
+   "move": {
+    "root": [
+     7,
+     3
+    ]
+   },
+   "ik": {
+    "leg_far": [
+     104,
+     132
+    ],
+    "leg_near": [
+     59,
+     132
+    ]
+   },
+   "attach": {
+    "fx_impact": "fx_impact_ring"
+   }
+  },
+  {
+   "t": 580,
+   "world": {
+    "head": 0,
+    "shield": 0,
+    "foot_far": -6,
+    "foot_near": 0
+   },
+   "rot": {
+    "torso": 0,
+    "arm_near_up": 18,
+    "arm_near_lo": -31,
+    "arm_far_up": -15,
+    "arm_far_lo": 4,
+    "club": 0
+   },
+   "move": {
+    "root": [
+     2,
+     0
+    ]
+   },
+   "ik": {
+    "leg_far": [
+     92,
+     129
+    ],
+    "leg_near": [
+     59,
+     132
+    ]
+   }
+  }
+ ]
+}

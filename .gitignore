@@ -7,3 +7,15 @@ test-results/
 playwright-report/
 __pycache__/
 *.codex.log
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+.mcp.json
+.claude/settings.local.json
+
+# Generated runtime files and raw agent transcripts
+examples/**/.workbench/arena-runs/
+examples/sprite-lab/art/animation-lab/**/*.jsonl
+examples/sprite-lab/art/animation-lab/**/*.log

@@ -1,0 +1,14 @@
+# zombie attack - step 05: speckle/hole polish of the two key poses (decided from the ASCII dumps)
+@px atk05-f2-arms-skin frame=2 kind=redraw reason="windup: tan/brown/grey flecks inside the green forearms and hands recoloured to skin greens; two hand clusters now read as clenched hands, not noise"
+55,39=g 59,39=e 54,40=g 60,40=e 47,41=G 56,41=G 44,42=G 47,42=g 48,42=g 49,42=g 59,42=E
+44,44=g 45,44=g 39,45=G 42,45=g 35,46=g 36,46=G 33,46=g
+@end
+@px atk05-f2-arm-outline frame=2 kind=redraw reason="windup: stray brown/charcoal/grey pixels on the arm outline set to the outline colour so the forearm band keeps a continuous 1px outline"
+50,41=K 47,43=K 49,43=K 48,44=K
+@end
+@px atk05-f4-arms-skin frame=4 kind=redraw reason="impact: brown/grey/tan flecks inside both reaching arms and hands recoloured to skin greens so the arms read as two clean limbs"
+57,38=G 58,38=g 58,39=e 61,39=g 63,39=e 68,39=e 68,38=g 70,38=g 75,38=e 74,36=G 61,43=G 63,43=e 68,45=G 65,45=g 70,45=g
+@end
+@px atk05-f4-hand-outline frame=4 kind=redraw reason="impact: enclosed 1px hole at (76,39) inside the upper hand filled, brown flecks on the hand outline set to outline colour"
+76,39=K 77,39=K 72,40=K 74,41=K
+@end

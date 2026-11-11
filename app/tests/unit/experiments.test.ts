@@ -1,0 +1,205 @@
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { addFeedback, applyAttempt, createExperiment, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
+import { createEffect, createSkill, listPlayAssets } from '../../src/main/assets/playAssets'
+import { newSkill, TEMPLATES, type PlayBundle } from '../../src/shared/playAssets'
+import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
+
+const REPO = join(__dirname, '..', '..', '..')
+const CHARS = join(REPO, 'examples/sprite-lab/assets/characters')
+const tool = (...args: string[]): string => execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+
+let game = ''
+let bundle: PlayBundle
+beforeEach(() => {
+  game = mkdtempSync(join(tmpdir(), 'wb-exp-'))
+  for (const [name, motion] of [['bat_cave', 'attack'], ['slime_lava', 'idle']]) {
+    mkdirSync(join(game, 'assets/characters', name), { recursive: true })
+    copyFileSync(join(CHARS, name, `${motion}.png`), join(game, 'assets/characters', name, `${motion}.png`))
+    copyFileSync(join(CHARS, name, 'asset.json'), join(game, 'assets/characters', name, 'asset.json'))
+  }
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
+  const ring = createEffect(game, { version: 1, id: 'x', name: '고리', description: '', ...TEMPLATES.ring })
+  if (!ring.ok) throw new Error(ring.message)
+  const skill = createSkill(game, { ...newSkill('x', '물기', 'bat_cave', 'attack', 8, 4), effects: [{ effect: ring.id, at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }] })
+  if (!skill.ok) throw new Error(skill.message)
+  const list = listPlayAssets(game)
+  const s = list.skills[0].skill
+  if (!s) throw new Error('skill')
+  bundle = { skill: s, effects: list.effects.flatMap((e) => e.effect ? [e.effect] : []) }
+})
+afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+function start(): { id: string; dir: (attempt: string) => string } {
+  const created = createExperiment(game, { name: 'Bite feels weak', kind: 'staging', targetLabel: '스킬 물기', scene: null, importedFrom: null,
+    staging: { bundle, conditions: { target: { name: 'slime_lava', motion: 'idle', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 4172 } } })
+  if (!created.ok) throw new Error(created.message)
+  return { id: created.id, dir: (attempt) => join(game, 'gym/experiments', created.id, 'attempts', attempt) }
+}
+
+function result(dir: string, hitstop: number, summary: string): void {
+  const work = join(dir, 'work')
+  mkdirSync(work, { recursive: true })
+  const input = JSON.parse(readFileSync(join(dir, 'input.json'), 'utf8')) as { staging: { bundle: PlayBundle } }
+  const next = { ...input.staging.bundle, skill: { ...input.staging.bundle.skill, staging: { ...input.staging.bundle.skill.staging, hitstop } } }
+  writeFileSync(join(work, 'bundle.json'), JSON.stringify(next))
+  tool('start', dir)
+  tool('result', dir, '--bundle', join(work, 'bundle.json'), '--summary', summary, '--change', '5:정지를 늘림')
+}
+
+describe('gym experiments', () => {
+  it('keeps combat conditions, prop metadata and reaction images across agent revisions and detects changed inputs', () => {
+    const prop = join(game, 'assets/characters/rock')
+    mkdirSync(prop)
+    writeFileSync(join(prop, 'prop.json'), JSON.stringify({ anchor: [8, 24], collision: { x: 3, y: 21, width: 10, height: 3 } }))
+    copyFileSync(join(CHARS, 'slime_lava/idle.png'), join(prop, 'prop.png'))
+    const combat = { ...DEFAULT_SCENE, prop: 'rock', reactions: { ...DEFAULT_SCENE.reactions, light: 'idle' } }
+    const created = createExperiment(game, { name: '실제 피격', kind: 'staging', targetLabel: '피격', scene: null, importedFrom: null,
+      staging: { bundle: { ...bundle, skill: { ...bundle.skill, combat: DEFAULT_COMBAT } }, conditions: { target: { name: 'slime_lava', motion: 'idle', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 42, combat } } })
+    if (!created.ok) throw new Error(created.message)
+    const dir = join(game, 'gym/experiments', created.id, 'attempts/a1')
+    saveRequest(game, REPO, created.id, { want: '더 오래 경직', problem: '', keep: '거리 고정' }, null)
+    let view = getExperiment(game, REPO, created.id)
+    expect(view.attempts[0].input?.staging?.conditions.combat).toEqual(combat)
+    expect(view.attempts[0].input?.staging?.files.map((f) => f.path)).toContain('assets/characters/rock/prop.json')
+    expect(readFileSync(join(dir, 'request.md'), 'utf8')).toContain('고정 비교 조건')
+    result(dir, 100, '정지 변경')
+    expect(getExperiment(game, REPO, created.id).attempts[0].result?.bundle?.skill.combat).toEqual(DEFAULT_COMBAT)
+    writeFileSync(join(prop, 'prop.json'), '{}')
+    view = getExperiment(game, REPO, created.id)
+    expect(view.attempts[0].adoptBlock).toContain('rock/prop.json')
+  })
+  it('request → agent result → review; agent completion is not adoption; a revision keeps the earlier attempt and adoption', () => {
+    const { id, dir } = start()
+    expect(readFileSync(join(game, 'gym/experiments/.gdignore'), 'utf8')).toBe('')
+    const a1 = saveRequest(game, REPO, id, { want: '묵직하게', problem: '약함', keep: '모션 유지' }, null)
+    expect(a1).toEqual({ ok: true, id: 'a1' })
+    let view = getExperiment(game, REPO, id)
+    expect(view.attempts[0].state).toBe('waiting')
+    expect(view.attempts[0].adoptBlock).toContain('결과가 아직 없습니다')
+    expect(setVerdict(game, REPO, id, 'a1', { kind: 'adopt' }).ok).toBe(false)
+    expect(view.attempts[0].commands.claude).toContain(dir('a1'))
+    expect(readFileSync(join(dir('a1'), 'request.md'), 'utf8')).toContain('tools/gym/gym.py start')
+
+    result(dir('a1'), 120, '정지 120ms')
+    view = getExperiment(game, REPO, id)
+    expect(view.attempts[0].state).toBe('review') // agent done, user has not decided
+    expect(view.experiment.adopted).toBeNull()
+    expect(view.attempts[0].result?.bundle?.skill.staging.hitstop).toBe(120)
+    expect(listExperiments(game)[0]).toMatchObject({ state: 'review', attempts: 1, adopted: null })
+
+    expect(addFeedback(game, id, 'a1', { text: '발동 4프레임에 고리가 먼저 사라짐', frame: 4, timeMs: 380, phase: '발동' }).ok).toBe(true)
+    expect(setVerdict(game, REPO, id, 'a1', { kind: 'adopt' })).toEqual({ ok: true, id: 'a1' })
+    const a2 = saveRequest(game, REPO, id, { want: '고리를 더 오래', problem: '', keep: '정지 유지' }, 'a1')
+    expect(a2).toEqual({ ok: true, id: 'a2' })
+    view = getExperiment(game, REPO, id)
+    const [first, second] = view.attempts
+    expect(first.state).toBe('adopted')
+    expect(first.result?.summary).toBe('정지 120ms')
+    expect(second.input?.feedback.map((f) => f.text)).toEqual(['발동 4프레임에 고리가 먼저 사라짐'])
+    expect(second.input?.staging?.bundle.skill.staging.hitstop).toBe(120) // starts from a1's result
+    expect(view.experiment.adopted).toBe('a1') // a new attempt keeps the adopted version
+    expect(readFileSync(join(dir('a2'), 'request.md'), 'utf8')).toContain('애니 4 · 발동')
+  })
+
+  it('a late result stays with its own attempt; a result for another input or attempt is refused', () => {
+    const { id, dir } = start()
+    saveRequest(game, REPO, id, { want: '1', problem: '', keep: '' }, null)
+    saveRequest(game, REPO, id, { want: '2', problem: '', keep: '' }, 'a1')
+    result(dir('a1'), 90, 'late a1') // arrives after a2 was made
+    let view = getExperiment(game, REPO, id)
+    expect(view.attempts[0].result?.summary).toBe('late a1')
+    expect(view.attempts[1].state).toBe('waiting')
+    // A result copied into another attempt's folder (different input hash/attempt) is not that attempt's.
+    copyFileSync(join(dir('a1'), 'result.json'), join(dir('a2'), 'result.json'))
+    view = getExperiment(game, REPO, id)
+    expect(view.attempts[1].state).toBe('invalid')
+    expect(view.attempts[1].adoptBlock).toContain('다른 실험/시도')
+    // An edited input.json no longer matches its hash: not reproducible, cannot be adopted.
+    const input = join(dir('a1'), 'input.json')
+    writeFileSync(input, readFileSync(input, 'utf8').replace('"want": "1"', '"want": "edited"'))
+    view = getExperiment(game, REPO, id)
+    expect(view.attempts[0].state).toBe('invalid')
+    expect(setVerdict(game, REPO, id, 'a1', { kind: 'adopt' }).ok).toBe(false)
+  })
+
+  it('rerunning an agent command cannot overwrite a completed, adopted attempt', () => {
+    const { id, dir } = start()
+    saveRequest(game, REPO, id, { want: '묵직하게', problem: '', keep: '' }, null)
+    result(dir('a1'), 120, '보존할 결과')
+    expect(setVerdict(game, REPO, id, 'a1', { kind: 'adopt' }).ok).toBe(true)
+    const savedResult = readFileSync(join(dir('a1'), 'result.json'), 'utf8')
+    const savedStatus = readFileSync(join(dir('a1'), 'agent.json'), 'utf8')
+    for (const command of ['start', 'fail', 'result']) {
+      expect(() => tool(command, dir('a1'), '--bundle', join(dir('a1'), 'work/bundle.json'), '--summary', '덮어쓰기', '--reason', '다시 실행')).toThrow()
+      expect(readFileSync(join(dir('a1'), 'result.json'), 'utf8')).toBe(savedResult)
+      expect(readFileSync(join(dir('a1'), 'agent.json'), 'utf8')).toBe(savedStatus)
+    }
+    expect(getExperiment(game, REPO, id).experiment.adopted).toBe('a1')
+  })
+
+  it('a changed sprite blocks adoption; applying writes a new effect instead of changing the shared one; the tool cannot adopt', () => {
+    const { id, dir } = start()
+    saveRequest(game, REPO, id, { want: 'x', problem: '', keep: '' }, null)
+    const work = join(dir('a1'), 'work')
+    mkdirSync(work)
+    const changed = { ...bundle, effects: bundle.effects.map((e) => e.style === 'ring' ? { ...e, params: { ...e.params, endRadius: 30 } } : e) }
+    writeFileSync(join(work, 'bundle.json'), JSON.stringify(changed))
+    tool('result', dir('a1'), '--bundle', join(work, 'bundle.json'), '--summary', '큰 고리')
+    expect(() => tool('adopt', dir('a1'))).toThrow()
+    const sprite = join(game, 'assets/characters/bat_cave/attack.png')
+    const original = readFileSync(sprite)
+    writeFileSync(sprite, Buffer.concat([original, Buffer.from([0])]))
+    expect(getExperiment(game, REPO, id).attempts[0].adoptBlock).toContain('bat_cave/attack.png')
+    writeFileSync(sprite, original)
+    expect(setVerdict(game, REPO, id, 'a1', { kind: 'adopt' }).ok).toBe(true)
+    const applied = applyAttempt(game, REPO, id, 'a1', 'skill', '')
+    expect(applied.ok).toBe(true)
+    const assets = listPlayAssets(game)
+    expect(assets.effects.find((e) => e.id === 'ring-1')?.effect).toMatchObject({ params: { endRadius: 14 } }) // shared effect unchanged
+    const created = assets.effects.find((e) => e.id !== 'ring-1')
+    expect(created?.effect).toMatchObject({ params: { endRadius: 30 } })
+    expect(assets.skills[0].skill?.effects[0].effect).toBe(created?.id)
+  })
+
+  it('refuses experiment folders that leave the game', () => {
+    const outside = mkdtempSync(join(tmpdir(), 'wb-out-'))
+    mkdirSync(join(game, 'gym'))
+    symlinkSync(outside, join(game, 'gym/experiments'))
+    expect(start).toThrow()
+    rmSync(outside, { recursive: true, force: true })
+  })
+
+  it('blocks adoption when timing metadata changes or a result omits its replay files', () => {
+    const { id, dir } = start()
+    saveRequest(game, REPO, id, { want: '타이밍 수정', problem: '', keep: '' }, null)
+    result(dir('a1'), 120, '새 타이밍')
+    const metadata = join(game, 'assets/characters/bat_cave/asset.json')
+    const original = readFileSync(metadata)
+    writeFileSync(metadata, Buffer.concat([original, Buffer.from('\n')]))
+    expect(getExperiment(game, REPO, id).attempts[0].adoptBlock).toContain('bat_cave/asset.json')
+    writeFileSync(metadata, original)
+    expect(getExperiment(game, REPO, id).attempts[0].adoptBlock).toBeNull()
+    const file = join(dir('a1'), 'result.json')
+    const data = JSON.parse(readFileSync(file, 'utf8')) as { files: unknown[] }
+    writeFileSync(file, JSON.stringify({ ...data, files: [] }))
+    expect(getExperiment(game, REPO, id).attempts[0].adoptBlock).toContain('재생 파일 기록이 빠졌습니다')
+    expect(setVerdict(game, REPO, id, 'a1', { kind: 'adopt' }).ok).toBe(false)
+    expect(applyAttempt(game, REPO, id, 'a1', 'skill', '').ok).toBe(false)
+  })
+
+  it('refuses an attempts directory symlink without writing outside the game', () => {
+    const { id } = start()
+    const outside = mkdtempSync(join(tmpdir(), 'wb-attempt-out-'))
+    symlinkSync(outside, join(game, 'gym/experiments', id, 'attempts'))
+    try {
+      const saved = saveRequest(game, REPO, id, { want: 'x', problem: '', keep: '' }, null)
+      expect(saved.ok).toBe(false)
+      expect(() => readFileSync(join(outside, 'a1/input.json'))).toThrow()
+    } finally { rmSync(outside, { recursive: true, force: true }) }
+  })
+})

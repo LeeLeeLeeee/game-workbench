@@ -1,0 +1,43 @@
+[
+  {
+    "file": "opus/visual-review.md",
+    "field": "idle source hash",
+    "before": "`5302414a…48098`",
+    "after": "5302414aece4b1765cf8f04ffb3d1c533588d49443c585b8befb7840ed848098"
+  },
+  {
+    "file": "opus/visual-review.md",
+    "field": "walk source hash",
+    "before": "`4986d391…d3ea77820c99b3d38`",
+    "after": "4986d391510a02e08174ad6e32858c68d56e5851eba95d1b3ea77820c99b3d38"
+  },
+  {
+    "file": "opus/visual-review.md",
+    "field": "attack source hash",
+    "before": "`85c278d9…6629a26ea5136cc45a`",
+    "after": "85c278d9e66db937c19a27d792109ccfb0ee5df4ea84464c7ff501ad2c992cb5"
+  },
+  {
+    "file": "opus/status.json",
+    "field": "updatedAt",
+    "before": "2026-11-08T16:05:00+09:00",
+    "after": "2026-11-08T15:52:49+09:00",
+    "reason": "Replaced future literal with actual status file modification time; art is unchanged."
+  },
+  {
+    "file": "sonnet/scripts/02_grid.py",
+    "reason": "Corrected explanatory text to match existing pitch-scan.json and v1-vs-v2.json measurements. No conversion parameter or art changed."
+  },
+  {
+    "file": "sonnet/scripts/14_process_json.py",
+    "reason": "Corrected explanatory text to match existing pitch-scan.json and v1-vs-v2.json measurements. No conversion parameter or art changed."
+  },
+  {
+    "file": "sonnet/analysis/grid.json",
+    "reason": "Corrected explanatory text to match existing pitch-scan.json and v1-vs-v2.json measurements. No conversion parameter or art changed."
+  },
+  {
+    "file": "sonnet/process.json",
+    "reason": "Corrected explanatory text to match existing pitch-scan.json and v1-vs-v2.json measurements. No conversion parameter or art changed."
+  }
+]

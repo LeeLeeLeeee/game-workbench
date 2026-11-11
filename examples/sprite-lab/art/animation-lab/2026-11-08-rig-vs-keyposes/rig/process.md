@@ -1,0 +1,25 @@
+# Rig walk: production record
+
+The manager’s `../executors.json` records `gpt-6.1-terra` and `max` as observed for the rig work. The manager states this revision was launched with the same model and effort, with Fast requested; the served service tier is not exposed and cannot be independently attested. No image generation was used. Aseprite edits were performed by Lua through the actual Aseprite CLI, not by manual UI drawing. The requested `/Applications/Aseprite.app/Contents/MacOS/aseprite` was absent; the installed `/opt/homebrew/bin/aseprite` launches Aseprite 1.3.18.6-dev.
+
+The registered original and its original parts were read only. The actual 96 × 84 source has opaque bounds x=19–90, y=19–82; the ground is y=82. `../shared/base.png` and `../shared/base.aseprite` are the locked shared natural-pose reference. Its original head, eye, open muzzle and fang crop at x=48–71, y=19–32 is retained. The working reference has lowered, bent arms and Aseprite pixel corrections. Its notes and atomic ready manifest document the source and hashes.
+
+## Reusable controls
+
+`puppet/` contains the copied source hierarchy, parts and layer images, the untouched source-rig copy, and `anims/walk.json`. Source shin artwork in the copy was divided at each hock into a shin and a separately controlled hock, with overlapping seam pixels. `render_walk.py` uses `tools/make/rig2d.py` to load, sample, solve and compose the eight full keyed poses. Each pose has named two-bone IK targets for both hocks and wrists, keyed root bob, world-upright head, hands, hocks and feet, and small tail rotations. The base is an appearance reference, not an inserted idle frame.
+
+The eight contact/stance, swing and toe-off choices are listed in `walk/plan.md`. Near foot pivot x values 64, 62, 58, 52 move backward on frames 0–3; far foot x values 63, 61, 57, 53, 49 move backward on frames 4–7 and 0. Swing targets lift. Contacts are raster approximations, not physical constraints, and the upright feet make the toes less expressive. `joints.json` records every target and solved bone coordinate; `joints.png` overlays those coordinates; `pre-cleanup.png` preserves the direct rig renders.
+
+## Aseprite cleanup and review
+
+The first `aseprite_io.py check` passed a real PNG → Aseprite → PNG round trip using the direct route. `walk_cleanup.lua` opens the actual pre-cleanup Aseprite document, trims the render layer, and applies per-frame pixel edits on a separate cleanup layer. These repairs address the far elbow opening, near shoulder, neck, wrist, hock and a misleading occluded claw. Changed pixels relative to the direct rig render are 19, 20, 18, 25, 36, 36, 19 and 19 per frame. `pre-post-4x.png` and `cleanup-counts.json` show what changed; the numbers are not an aesthetic quality measure.
+
+The document has eight 100 ms cels in each of the two editable layers and a `walk` tag. `clip.py start`, `import` and `review` were used with the supplied request. The final sprite sheet is an actual Aseprite export; independent re-export, palette, alpha, source hashes, timing and frame checks are recorded in `verification.json`. The 1× and 4× dark/light sheets and 6→7→0→1→2 boundary were inspected as stills. GIFs are provided for playback, but continuous real-time playback was not verified.
+
+## Revision 1
+
+The previous draft, sheet, review, result and ready manifests, together with supporting verification files, are preserved in `revision-1-before/`. The ready flag was cleared before editing. `revision-1-work/edit.lua` modifies the actual Aseprite document, using the explicit pixel positions in `revision-1-work/edits.json`; its before/after detail includes adjacent frames 3 and 6. Frame 4 changes 12 visible pixels: three edge pixels erased, three neighboring pixels darkened to form a narrower outline, and six dark pixels repainted with the original brown midtone. Frame 5 changes 10 pixels: two edge pixels erased, two neighboring pixels darkened, and six dark pixels repainted with the same midtone. The result tapers the visible edge and adds a small cluster while retaining the leg's existing bend and overlap. The pixels are evidence of the edit, not a guarantee of visual quality.
+
+Frames 2 and 6 were inspected but their overlapping paws were not changed: a partly hidden back paw is more honest than inventing additional anatomy. The shared Base, original rig hierarchy, targets and solved joints remained unchanged; the revision verification compares their hashes against the before snapshot. All final previews were regenerated from the revised Aseprite export, and `clip.py review` was rerun.
+
+The far shin remains predominantly upright in frames 4–5 because the underlying rig pose was preserved; in frame 5 it is partly hidden behind the near leg. Passing feet still crowd each other in frames 2 and 6, and the far hand is subdued against the torso, especially on dark backgrounds. Toe-off and landing remain limited by the 2D overlaps. This experimental result is for review and is not source registration or final approval.

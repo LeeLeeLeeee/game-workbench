@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "tileSize": 16,
+  "repeat": "both",
+  "variants": 1,
+  "seams": [
+    [
+      {
+        "edge": "left",
+        "difference": 14.75,
+        "inside": 34.416666666666664,
+        "threshold": 55.625,
+        "score": 0.2651685393258427,
+        "ok": true,
+        "severity": "pass",
+        "detail": "이음새 차이가 무늬 안의 차이와 비슷합니다"
+      },
+      {
+        "edge": "right",
+        "difference": 14.75,
+        "inside": 34.416666666666664,
+        "threshold": 55.625,
+        "score": 0.2651685393258427,
+        "ok": true,
+        "severity": "pass",
+        "detail": "이음새 차이가 무늬 안의 차이와 비슷합니다"
+      },
+      {
+        "edge": "top",
+        "difference": 17.208333333333332,
+        "inside": 33.67708333333333,
+        "threshold": 54.51562499999999,
+        "score": 0.31565873698289865,
+        "ok": true,
+        "severity": "pass",
+        "detail": "이음새 차이가 무늬 안의 차이와 비슷합니다"
+      },
+      {
+        "edge": "bottom",
+        "difference": 17.208333333333332,
+        "inside": 33.67708333333333,
+        "threshold": 54.51562499999999,
+        "score": 0.31565873698289865,
+        "ok": true,
+        "severity": "pass",
+        "detail": "이음새 차이가 무늬 안의 차이와 비슷합니다"
+      }
+    ]
+  ]
+}

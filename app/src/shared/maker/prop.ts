@@ -1,0 +1,90 @@
+// Prop coordinates are canvas-edge coordinates: the bottom edge is y = canvas height.
+import { CAMERA_VIEW_IDS, validTileSize, type CameraView } from './kinds'
+import type { Point } from './projection'
+import type { ReferenceFigure, RefPixel } from './stickFigure'
+
+export interface PropSettings {
+  footprint: Point
+  tileSize: number
+  heightAllowance: number
+  shadow: boolean
+  /** Missing in old props, whose rectangular canvas must keep its original formula. */
+  view?: CameraView
+}
+
+export interface CollisionBox { x: number; y: number; width: number; height: number }
+export interface PropFix { anchor?: Point; collision?: CollisionBox }
+export interface PropPlacement { footprint: Point; tileSize: number; anchor: Point; collision: CollisionBox }
+
+const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+export const propPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger)
+export const isCollisionBox = (v: unknown): v is CollisionBox => object(v) && ['x', 'y', 'width', 'height'].every((k) => Number.isInteger(v[k])) && Object.keys(v).length === 4
+export const isPropSettings = (v: unknown): v is PropSettings => object(v) && propPoint(v.footprint) && v.footprint.every((n) => n >= 1 && n <= 8) && validTileSize(v.tileSize) && typeof v.heightAllowance === 'number' && Number.isInteger(v.heightAllowance) && v.heightAllowance >= 0 && v.heightAllowance <= 8 && typeof v.shadow === 'boolean' && (v.view === undefined || CAMERA_VIEW_IDS.some((view) => view === v.view))
+export const isPropFix = (v: unknown): v is PropFix => object(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => k === 'anchor' || k === 'collision') && (v.anchor === undefined || propPoint(v.anchor)) && (v.collision === undefined || isCollisionBox(v.collision)) && (v.anchor !== undefined || v.collision !== undefined)
+
+export function propCanvas(prop: PropSettings): Point {
+  const [cols, rows] = prop.footprint
+  if (prop.view === 'quarter') return [Math.ceil((cols + rows) * prop.tileSize / 2), Math.ceil((cols + rows) * prop.tileSize / 4 + prop.heightAllowance * prop.tileSize)]
+  return [cols * prop.tileSize, (rows + prop.heightAllowance) * prop.tileSize]
+}
+export function defaultPropPlacement(prop: PropSettings): PropPlacement {
+  const [width, height] = propCanvas(prop)
+  const top = prop.heightAllowance * prop.tileSize
+  return { footprint: prop.footprint, tileSize: prop.tileSize, anchor: [Math.floor(width / 2), height], collision: { x: 0, y: top, width, height: height - top } }
+}
+
+export function propFixProblem(prop: PropSettings, fix: PropFix): string | null {
+  const [width, height] = propCanvas(prop)
+  if (fix.anchor && (fix.anchor[0] < 0 || fix.anchor[0] > width || fix.anchor[1] < 0 || fix.anchor[1] > height)) return '기준점은 그림 안에 놓으세요.'
+  const box = fix.collision
+  if (box && (box.width < 1 || box.height < 1 || box.x < 0 || box.y < prop.heightAllowance * prop.tileSize || box.x + box.width > width || box.y + box.height > height)) return '부딪히는 영역은 차지하는 칸 안에 놓으세요.'
+  return null
+}
+
+/** True-scale 2:1 footprint for new quarter props; preserve the fitted guide for old rectangular canvases. */
+export function propDiamond(prop: PropSettings): Point[] {
+  const [width, height] = propCanvas(prop)
+  const [cols, rows] = prop.footprint
+  if (prop.view === 'quarter') {
+    const unit = prop.tileSize / 2
+    const x = (width - (cols + rows) * unit) / 2 + rows * unit
+    const y = height - (cols + rows) * unit / 2
+    return [[x, y], [x + cols * unit, y + cols * unit / 2], [x + (cols - rows) * unit, height], [x - rows * unit, y + rows * unit / 2]]
+  }
+  const unit = Math.min((width - 2) / (cols + rows), (rows * prop.tileSize - 2) * 2 / (cols + rows))
+  const x = (width - (cols + rows) * unit) / 2 + rows * unit
+  const y = height - 1 - (cols + rows) * unit / 2
+  return [[x, y], [x + cols * unit, y + cols * unit / 2], [x + (cols - rows) * unit, height - 1], [x - rows * unit, y + rows * unit / 2]]
+}
+
+/** Shared by the setup preview and the PNG attached to 01; no DOM or PNG dependency. */
+export function propReference(prop: PropSettings, view: CameraView): ReferenceFigure {
+  const [width, height] = propCanvas(prop)
+  const pixels = new Map<string, RefPixel>()
+  const line = (a: Point, b: Point, tone: RefPixel['tone']): void => {
+    let [x, y] = a.map(Math.round)
+    const [endX, endY] = b.map(Math.round)
+    const dx = Math.abs(endX - x), dy = -Math.abs(endY - y)
+    const sx = x < endX ? 1 : -1, sy = y < endY ? 1 : -1
+    let error = dx + dy
+    for (;;) {
+      if (x >= 0 && x < width && y >= 0 && y < height) pixels.set(`${x},${y}`, { x, y, tone })
+      if (x === endX && y === endY) break
+      const twice = error * 2
+      if (twice >= dy) { error += dy; x += sx }
+      if (twice <= dx) { error += dx; y += sy }
+    }
+  }
+  const top = prop.heightAllowance * prop.tileSize
+  for (let x = 0; x < width; x += prop.tileSize) line([x, top], [x, height - 1], 'flesh_near')
+  for (let y = top; y < height; y += prop.tileSize) line([0, y], [width - 1, y], 'flesh_near')
+  if ((prop.view ?? view) === 'quarter') {
+    const diamond = propDiamond(prop)
+    diamond.forEach((point, i) => line(point, diamond[(i + 1) % 4], 'weapon'))
+  } else {
+    const box: Point[] = [[0, top], [width - 1, top], [width - 1, height - 1], [0, height - 1]]
+    box.forEach((point, i) => line(point, box[(i + 1) % 4], 'weapon'))
+  }
+  line([0, height - 1], [width - 1, height - 1], 'joint')
+  return { width, height, pixels: [...pixels.values()].sort((a, b) => a.y - b.y || a.x - b.x) }
+}

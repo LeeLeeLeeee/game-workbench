@@ -1,0 +1,1298 @@
+{
+  "version": 1,
+  "bundle": {
+    "skill": {
+      "version": 1,
+      "id": "lava-bolt",
+      "name": "용암탄",
+      "description": "용암 주술사의 원거리 단발 투사체. 지형과 충돌하며 첫 대상에서 소멸.",
+      "character": "lava_shaman",
+      "motion": "attack",
+      "activeStart": 2,
+      "activeEnd": 4,
+      "hitFrame": 2,
+      "hitbox": {
+        "x": 4,
+        "y": -24,
+        "width": 16,
+        "height": 16
+      },
+      "damage": 12,
+      "cooldownMs": 1200,
+      "staging": {
+        "hitstop": 40,
+        "flash": 100,
+        "knockback": 4,
+        "shake": 1,
+        "shakeMs": 160,
+        "screenFlash": 0,
+        "soundOffset": 0,
+        "volume": 60
+      },
+      "effects": [
+        {
+          "effect": "lava-impact",
+          "at": "hit",
+          "frame": 2,
+          "when": "hit",
+          "attach": "contact",
+          "offsetX": 0,
+          "offsetY": 0,
+          "scale": 1,
+          "flip": false
+        }
+      ],
+      "combat": {
+        "dashDistance": 0,
+        "dashMs": 180,
+        "hitstopTarget": "both",
+        "stunMs": 240,
+        "recoveryMs": 160,
+        "knockMs": 220,
+        "knockEase": "out",
+        "knockDirection": "away",
+        "reaction": "light",
+        "flashColor": "#fff2ca",
+        "flashStrength": 60,
+        "delivery": {
+          "kind": "projectile",
+          "speed": 180,
+          "lifetimeMs": 1800,
+          "radius": 6,
+          "pierce": false,
+          "intervalMs": 240,
+          "maxHits": 1
+        }
+      }
+    },
+    "effects": [
+      {
+        "version": 1,
+        "id": "lava-impact",
+        "name": "용암 접촉 파편",
+        "description": "용암탄·범위 폭발의 명중 시 짧은 주황 파편.",
+        "style": "sparks",
+        "params": {
+          "colorSource": "fixed",
+          "colors": [
+            "#ffb74f",
+            "#e8742c"
+          ],
+          "lifeMs": 240,
+          "count": 8,
+          "speed": 70,
+          "gravity": 240,
+          "spreadDeg": 180,
+          "size": 2,
+          "shape": "star"
+        }
+      }
+    ]
+  },
+  "skill": {
+    "version": 1,
+    "id": "lava-bolt",
+    "name": "용암탄",
+    "description": "용암 주술사의 원거리 단발 투사체. 지형과 충돌하며 첫 대상에서 소멸.",
+    "character": "lava_shaman",
+    "motion": "attack",
+    "activeStart": 2,
+    "activeEnd": 4,
+    "hitFrame": 2,
+    "hitbox": {
+      "x": 4,
+      "y": -24,
+      "width": 16,
+      "height": 16
+    },
+    "damage": 12,
+    "cooldownMs": 1200,
+    "staging": {
+      "hitstop": 40,
+      "flash": 100,
+      "knockback": 4,
+      "shake": 1,
+      "shakeMs": 160,
+      "screenFlash": 0,
+      "soundOffset": 0,
+      "volume": 60
+    },
+    "effects": [
+      {
+        "effect": "lava-impact",
+        "at": "hit",
+        "frame": 2,
+        "when": "hit",
+        "attach": "contact",
+        "offsetX": 0,
+        "offsetY": 0,
+        "scale": 1,
+        "flip": false
+      }
+    ],
+    "combat": {
+      "dashDistance": 0,
+      "dashMs": 180,
+      "hitstopTarget": "both",
+      "stunMs": 240,
+      "recoveryMs": 160,
+      "knockMs": 220,
+      "knockEase": "out",
+      "knockDirection": "away",
+      "reaction": "light",
+      "flashColor": "#fff2ca",
+      "flashStrength": 60,
+      "delivery": {
+        "kind": "projectile",
+        "speed": 180,
+        "lifetimeMs": 1800,
+        "radius": 6,
+        "pierce": false,
+        "intervalMs": 240,
+        "maxHits": 1
+      }
+    }
+  },
+  "scene": {
+    "attacker": {
+      "x": 50,
+      "y": 112
+    },
+    "aim": {
+      "x": 210,
+      "y": 112
+    },
+    "durationMs": 4000,
+    "targets": [
+      {
+        "id": "A",
+        "x": 205,
+        "y": 112,
+        "hp": 60,
+        "resistance": 0,
+        "defense": "normal",
+        "blockPercent": 75,
+        "invincibleMs": 1500
+      },
+      {
+        "id": "B",
+        "x": 235,
+        "y": 94,
+        "hp": 60,
+        "resistance": 0,
+        "defense": "block",
+        "blockPercent": 75,
+        "invincibleMs": 1500
+      },
+      {
+        "id": "C",
+        "x": 235,
+        "y": 138,
+        "hp": 60,
+        "resistance": 0,
+        "defense": "invincible",
+        "blockPercent": 75,
+        "invincibleMs": 1500
+      }
+    ],
+    "obstacles": [],
+    "inputs": [
+      {
+        "time": 0,
+        "dx": 0,
+        "dy": 0,
+        "fire": true,
+        "aimX": 210,
+        "aimY": 112
+      }
+    ]
+  },
+  "durations": [
+    100,
+    180,
+    60,
+    50,
+    150,
+    90,
+    120,
+    200
+  ],
+  "art": {
+    "attack": {
+      "path": "res://.workbench/arena-runs/2026-11-11T12-42-23-815Z-556f5ea5/art/attack.png",
+      "width": 72,
+      "height": 64,
+      "durations": [
+        100,
+        180,
+        60,
+        50,
+        150,
+        90,
+        120,
+        200
+      ]
+    },
+    "idle": {
+      "path": "res://.workbench/arena-runs/2026-11-11T12-42-23-815Z-556f5ea5/art/idle.png",
+      "width": 72,
+      "height": 64,
+      "durations": [
+        200,
+        160,
+        150,
+        240,
+        170,
+        150,
+        260,
+        180
+      ]
+    },
+    "target": {
+      "path": "res://.workbench/arena-runs/2026-11-11T12-42-23-815Z-556f5ea5/art/target.png",
+      "width": 72,
+      "height": 64,
+      "durations": [
+        200,
+        160,
+        150,
+        240,
+        170,
+        150,
+        260,
+        180
+      ]
+    }
+  },
+  "map": {
+    "version": 1,
+    "size": [
+      16,
+      12
+    ],
+    "tileSize": 16,
+    "view": "quarter",
+    "terrain": [
+      [
+        "words:Dark cooled lava crust with sparse warm orange fissures.",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "words:Dark cooled lava crust with sparse warm orange fissures.",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "words:Dark cooled lava crust with sparse warm orange fissures.",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone"
+      ],
+      [
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "asset:draft_cave_stone",
+        "words:Dark cooled lava crust with sparse warm orange fissures."
+      ]
+    ],
+    "props": [
+      {
+        "name": "draft_cave_rock",
+        "x": 1,
+        "y": 1
+      },
+      {
+        "name": "draft_cave_rock",
+        "x": 14,
+        "y": 1
+      },
+      {
+        "name": "draft_cave_rock",
+        "x": 1,
+        "y": 10
+      },
+      {
+        "name": "draft_cave_rock",
+        "x": 14,
+        "y": 10
+      }
+    ],
+    "terrains": [
+      {
+        "id": "asset:draft_cave_stone",
+        "name": "draft_cave_stone",
+        "color": "#2f3644"
+      },
+      {
+        "id": "words:Dark cooled lava crust with sparse warm orange fissures.",
+        "name": "Dark cooled lava crust with sparse warm orange fissures.",
+        "color": "#321f15"
+      }
+    ],
+    "missingTilesets": [],
+    "junctions": 0,
+    "preview": {
+      "size": [
+        224,
+        120
+      ],
+      "origin": [
+        0,
+        8
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": "assets/characters/lava_shaman/attack.png",
+      "sha256": "b30d3c66e61b9b288bc56e778faa780d81f89b2d9d3c2ff094a21bd2e4c281dd"
+    },
+    {
+      "path": "assets/characters/lava_shaman/idle.png",
+      "sha256": "33524afdfa10fabe092b6aee1a23c5c0c745661f38ee6298f99de97c0ecc4ded"
+    },
+    {
+      "path": "assets/characters/slime_lava/idle.png",
+      "sha256": "33524afdfa10fabe092b6aee1a23c5c0c745661f38ee6298f99de97c0ecc4ded"
+    },
+    {
+      "path": "tools/gym/arena_runtime.gd",
+      "sha256": "a3c89afcd3ea387a15b05bad3cb867c7e1017106c157d3e42e1afe29e918f3c9"
+    }
+  ],
+  "cases": [
+    {
+      "name": "현재 조작 기록",
+      "skill": {
+        "version": 1,
+        "id": "lava-bolt",
+        "name": "용암탄",
+        "description": "용암 주술사의 원거리 단발 투사체. 지형과 충돌하며 첫 대상에서 소멸.",
+        "character": "lava_shaman",
+        "motion": "attack",
+        "activeStart": 2,
+        "activeEnd": 4,
+        "hitFrame": 2,
+        "hitbox": {
+          "x": 4,
+          "y": -24,
+          "width": 16,
+          "height": 16
+        },
+        "damage": 12,
+        "cooldownMs": 1200,
+        "staging": {
+          "hitstop": 40,
+          "flash": 100,
+          "knockback": 4,
+          "shake": 1,
+          "shakeMs": 160,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [
+          {
+            "effect": "lava-impact",
+            "at": "hit",
+            "frame": 2,
+            "when": "hit",
+            "attach": "contact",
+            "offsetX": 0,
+            "offsetY": 0,
+            "scale": 1,
+            "flip": false
+          }
+        ],
+        "combat": {
+          "dashDistance": 0,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 240,
+          "recoveryMs": 160,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#fff2ca",
+          "flashStrength": 60,
+          "delivery": {
+            "kind": "projectile",
+            "speed": 180,
+            "lifetimeMs": 1800,
+            "radius": 6,
+            "pierce": false,
+            "intervalMs": 240,
+            "maxHits": 1
+          }
+        }
+      },
+      "scene": {
+        "attacker": {
+          "x": 50,
+          "y": 112
+        },
+        "aim": {
+          "x": 210,
+          "y": 112
+        },
+        "durationMs": 4000,
+        "targets": [
+          {
+            "id": "A",
+            "x": 205,
+            "y": 112,
+            "hp": 60,
+            "resistance": 0,
+            "defense": "normal",
+            "blockPercent": 75,
+            "invincibleMs": 1500
+          },
+          {
+            "id": "B",
+            "x": 235,
+            "y": 94,
+            "hp": 60,
+            "resistance": 0,
+            "defense": "block",
+            "blockPercent": 75,
+            "invincibleMs": 1500
+          },
+          {
+            "id": "C",
+            "x": 235,
+            "y": 138,
+            "hp": 60,
+            "resistance": 0,
+            "defense": "invincible",
+            "blockPercent": 75,
+            "invincibleMs": 1500
+          }
+        ],
+        "obstacles": [],
+        "inputs": [
+          {
+            "time": 0,
+            "dx": 0,
+            "dy": 0,
+            "fire": true,
+            "aimX": 210,
+            "aimY": 112
+          }
+        ]
+      },
+      "durations": [
+        100,
+        180,
+        60,
+        50,
+        150,
+        90,
+        120,
+        200
+      ],
+      "expected": {
+        "x": 50,
+        "y": 112,
+        "targets": [
+          {
+            "hp": 24,
+            "hits": 3,
+            "x": 216.99447179279514,
+            "y": 112
+          },
+          {
+            "hp": 60,
+            "hits": 0,
+            "x": 235,
+            "y": 94
+          },
+          {
+            "hp": 60,
+            "hits": 0,
+            "x": 235,
+            "y": 138
+          }
+        ],
+        "events": [
+          [
+            0,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            1056,
+            "hit",
+            "A",
+            12
+          ],
+          [
+            1200,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            2280,
+            "hit",
+            "A",
+            12
+          ],
+          [
+            2400,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            3504,
+            "hit",
+            "A",
+            12
+          ],
+          [
+            3600,
+            "cast",
+            "",
+            -1
+          ]
+        ]
+      }
+    },
+    {
+      "name": "투사체 · 벽 소멸과 이동 충돌",
+      "skill": {
+        "version": 1,
+        "id": "lava-bolt",
+        "name": "용암탄",
+        "description": "용암 주술사의 원거리 단발 투사체. 지형과 충돌하며 첫 대상에서 소멸.",
+        "character": "lava_shaman",
+        "motion": "attack",
+        "activeStart": 2,
+        "activeEnd": 4,
+        "hitFrame": 2,
+        "hitbox": {
+          "x": 4,
+          "y": -24,
+          "width": 16,
+          "height": 16
+        },
+        "damage": 12,
+        "cooldownMs": 1200,
+        "staging": {
+          "hitstop": 40,
+          "flash": 100,
+          "knockback": 4,
+          "shake": 1,
+          "shakeMs": 160,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [
+          {
+            "effect": "lava-impact",
+            "at": "hit",
+            "frame": 2,
+            "when": "hit",
+            "attach": "contact",
+            "offsetX": 0,
+            "offsetY": 0,
+            "scale": 1,
+            "flip": false
+          }
+        ],
+        "combat": {
+          "dashDistance": 0,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 240,
+          "recoveryMs": 160,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#fff2ca",
+          "flashStrength": 60,
+          "delivery": {
+            "kind": "projectile",
+            "speed": 180,
+            "lifetimeMs": 1800,
+            "radius": 6,
+            "pierce": false,
+            "intervalMs": 240,
+            "maxHits": 1
+          }
+        }
+      },
+      "scene": {
+        "attacker": {
+          "x": 50,
+          "y": 112
+        },
+        "aim": {
+          "x": 210,
+          "y": 112
+        },
+        "durationMs": 4000,
+        "targets": [
+          {
+            "id": "A",
+            "x": 205,
+            "y": 112,
+            "hp": 60,
+            "resistance": 0,
+            "defense": "normal",
+            "blockPercent": 75,
+            "invincibleMs": 1500
+          },
+          {
+            "id": "B",
+            "x": 235,
+            "y": 94,
+            "hp": 60,
+            "resistance": 0,
+            "defense": "block",
+            "blockPercent": 75,
+            "invincibleMs": 1500
+          },
+          {
+            "id": "C",
+            "x": 235,
+            "y": 138,
+            "hp": 60,
+            "resistance": 0,
+            "defense": "invincible",
+            "blockPercent": 75,
+            "invincibleMs": 1500
+          }
+        ],
+        "obstacles": [
+          {
+            "x": 120,
+            "y": 64,
+            "width": 16,
+            "height": 96,
+            "kind": "terrain"
+          }
+        ],
+        "inputs": [
+          {
+            "time": 0,
+            "dx": 1,
+            "dy": 0,
+            "fire": true,
+            "aimX": 210,
+            "aimY": 112
+          }
+        ]
+      },
+      "durations": [
+        100,
+        180,
+        60,
+        50,
+        150,
+        90,
+        120,
+        200
+      ],
+      "expected": {
+        "x": 113.59999999999957,
+        "y": 112,
+        "targets": [
+          {
+            "hp": 60,
+            "hits": 0,
+            "x": 205,
+            "y": 112
+          },
+          {
+            "hp": 60,
+            "hits": 0,
+            "x": 235,
+            "y": 94
+          },
+          {
+            "hp": 60,
+            "hits": 0,
+            "x": 235,
+            "y": 138
+          }
+        ],
+        "events": [
+          [
+            0,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            632,
+            "wall",
+            "",
+            -1
+          ],
+          [
+            1200,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            1480,
+            "wall",
+            "",
+            -1
+          ],
+          [
+            2400,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            2680,
+            "wall",
+            "",
+            -1
+          ],
+          [
+            3600,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            3880,
+            "wall",
+            "",
+            -1
+          ]
+        ]
+      }
+    },
+    {
+      "name": "범위 · 3개 대상 · 방어·무적·다단히트",
+      "skill": {
+        "version": 1,
+        "id": "lava-bolt",
+        "name": "용암탄",
+        "description": "용암 주술사의 원거리 단발 투사체. 지형과 충돌하며 첫 대상에서 소멸.",
+        "character": "lava_shaman",
+        "motion": "attack",
+        "activeStart": 2,
+        "activeEnd": 4,
+        "hitFrame": 2,
+        "hitbox": {
+          "x": 4,
+          "y": -24,
+          "width": 16,
+          "height": 16
+        },
+        "damage": 12,
+        "cooldownMs": 1200,
+        "staging": {
+          "hitstop": 40,
+          "flash": 100,
+          "knockback": 0,
+          "shake": 1,
+          "shakeMs": 160,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [
+          {
+            "effect": "lava-impact",
+            "at": "hit",
+            "frame": 2,
+            "when": "hit",
+            "attach": "contact",
+            "offsetX": 0,
+            "offsetY": 0,
+            "scale": 1,
+            "flip": false
+          }
+        ],
+        "combat": {
+          "dashDistance": 0,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 240,
+          "recoveryMs": 160,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#fff2ca",
+          "flashStrength": 60,
+          "delivery": {
+            "kind": "area",
+            "speed": 180,
+            "lifetimeMs": 900,
+            "radius": 60,
+            "pierce": false,
+            "intervalMs": 240,
+            "maxHits": 3
+          }
+        }
+      },
+      "scene": {
+        "attacker": {
+          "x": 50,
+          "y": 112
+        },
+        "aim": {
+          "x": 225,
+          "y": 115
+        },
+        "durationMs": 4000,
+        "targets": [
+          {
+            "id": "A",
+            "x": 205,
+            "y": 112,
+            "hp": 60,
+            "resistance": 0,
+            "defense": "normal",
+            "blockPercent": 75,
+            "invincibleMs": 1500
+          },
+          {
+            "id": "B",
+            "x": 235,
+            "y": 94,
+            "hp": 60,
+            "resistance": 0,
+            "defense": "block",
+            "blockPercent": 75,
+            "invincibleMs": 1500
+          },
+          {
+            "id": "C",
+            "x": 235,
+            "y": 138,
+            "hp": 60,
+            "resistance": 0,
+            "defense": "invincible",
+            "blockPercent": 75,
+            "invincibleMs": 1500
+          }
+        ],
+        "obstacles": [],
+        "inputs": [
+          {
+            "time": 0,
+            "dx": 0,
+            "dy": 0,
+            "fire": true,
+            "aimX": 225,
+            "aimY": 115
+          }
+        ]
+      },
+      "durations": [
+        100,
+        180,
+        60,
+        50,
+        150,
+        90,
+        120,
+        200
+      ],
+      "expected": {
+        "x": 50,
+        "y": 112,
+        "targets": [
+          {
+            "hp": 0,
+            "hits": 5,
+            "x": 205,
+            "y": 112
+          },
+          {
+            "hp": 30,
+            "hits": 10,
+            "x": 235,
+            "y": 94
+          },
+          {
+            "hp": 0,
+            "hits": 9,
+            "x": 235,
+            "y": 138
+          }
+        ],
+        "events": [
+          [
+            0,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            280,
+            "hit",
+            "A",
+            12
+          ],
+          [
+            280,
+            "block",
+            "B",
+            3
+          ],
+          [
+            280,
+            "invincible",
+            "C",
+            0
+          ],
+          [
+            520,
+            "hit",
+            "A",
+            12
+          ],
+          [
+            520,
+            "block",
+            "B",
+            3
+          ],
+          [
+            520,
+            "invincible",
+            "C",
+            0
+          ],
+          [
+            760,
+            "hit",
+            "A",
+            12
+          ],
+          [
+            760,
+            "block",
+            "B",
+            3
+          ],
+          [
+            760,
+            "invincible",
+            "C",
+            0
+          ],
+          [
+            1200,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            1480,
+            "hit",
+            "A",
+            12
+          ],
+          [
+            1480,
+            "block",
+            "B",
+            3
+          ],
+          [
+            1480,
+            "invincible",
+            "C",
+            0
+          ],
+          [
+            1720,
+            "hit",
+            "A",
+            12
+          ],
+          [
+            1720,
+            "block",
+            "B",
+            3
+          ],
+          [
+            1720,
+            "hit",
+            "C",
+            12
+          ],
+          [
+            1960,
+            "block",
+            "B",
+            3
+          ],
+          [
+            1960,
+            "hit",
+            "C",
+            12
+          ],
+          [
+            2400,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            2680,
+            "block",
+            "B",
+            3
+          ],
+          [
+            2680,
+            "hit",
+            "C",
+            12
+          ],
+          [
+            2920,
+            "block",
+            "B",
+            3
+          ],
+          [
+            2920,
+            "hit",
+            "C",
+            12
+          ],
+          [
+            3160,
+            "block",
+            "B",
+            3
+          ],
+          [
+            3160,
+            "hit",
+            "C",
+            12
+          ],
+          [
+            3600,
+            "cast",
+            "",
+            -1
+          ],
+          [
+            3880,
+            "block",
+            "B",
+            3
+          ]
+        ]
+      }
+    }
+  ],
+  "resultPath": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/.workbench/arena-runs/2026-11-11T12-42-23-815Z-556f5ea5/result.json"
+}

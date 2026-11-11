@@ -1,0 +1,254 @@
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { join, relative, resolve, sep } from 'node:path'
+import { canonical, parseEffect, parseSkill, PLAY_ID, type EffectFile, type SkillFile } from '../../shared/playAssets'
+import type { EffectEntry, PlayAssetList, PlaySaveResult, SheetImport, SkillEntry } from '../../shared/types'
+import { writeJsonAtomic } from '../workbench'
+import { decodePng } from './checks'
+
+// <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
+// Every path is checked to stay a real folder inside the game (no symlink escapes); writes are atomic.
+
+export type PlayKind = 'effects' | 'skills'
+const FILE: Record<PlayKind, string> = { effects: 'effect.json', skills: 'skill.json' }
+const PENDING = '.import-sheet.png'
+
+const inside = (path: string, root: string): boolean => path === root || path.startsWith(root + sep)
+
+/** `<game>/assets/<kind>`, created on demand; refuses a symlinked or escaping folder. */
+export function playRoot(game: string, kind: PlayKind, create: boolean): string | null {
+  const realGame = realpathSync(game)
+  let dir = game
+  for (const part of ['assets', kind]) {
+    dir = join(dir, part)
+    if (!existsSync(dir)) {
+      if (!create) return null
+      mkdirSync(dir)
+    }
+    const stat = lstatSync(dir)
+    if (stat.isSymbolicLink() || !stat.isDirectory() || !inside(realpathSync(dir), realGame)) throw new Error(`${relative(game, dir)}는 게임 안의 일반 폴더여야 합니다.`)
+  }
+  return dir
+}
+
+function entryDir(game: string, kind: PlayKind, id: string, create = false): string {
+  if (!PLAY_ID.test(id)) throw new Error(`잘못된 ID입니다: ${id}`)
+  const root = playRoot(game, kind, create)
+  if (root === null) throw new Error(`${id}를 찾을 수 없습니다.`)
+  const dir = join(root, id)
+  if (existsSync(dir)) {
+    const stat = lstatSync(dir)
+    if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(`${id} 폴더가 일반 폴더가 아닙니다.`)
+  }
+  return dir
+}
+
+function plainFile(file: string): boolean {
+  if (!existsSync(file)) return false
+  const stat = lstatSync(file)
+  return stat.isFile() && !stat.isSymbolicLink()
+}
+
+function readJson(file: string): { value: unknown } | { problem: string } {
+  if (!plainFile(file)) return { problem: '파일이 없습니다' }
+  try {
+    return { value: JSON.parse(readFileSync(file, 'utf8')) }
+  } catch (error) {
+    return { problem: `JSON을 읽을 수 없습니다: ${error instanceof Error ? error.message : String(error)}` }
+  }
+}
+
+function ids(game: string, kind: PlayKind): string[] {
+  const root = playRoot(game, kind, false)
+  if (root === null) return []
+  return readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && PLAY_ID.test(entry.name)).map((entry) => entry.name).sort()
+}
+
+const dataUrl = (file: string): string => `data:image/png;base64,${readFileSync(file).toString('base64')}`
+
+/** Sheet problems against the actual PNG: missing file, unreadable, or a size that does not match the frames. */
+function sheetProblem(file: string, effect: EffectFile): string | null {
+  if (effect.style !== 'sheet') return null
+  if (!plainFile(file)) return 'sheet.png가 없습니다. 프레임 시트를 가져오세요.'
+  try {
+    const png = decodePng(readFileSync(file))
+    const { frameWidth: w, frameHeight: h, frameCount: n } = effect.sheet
+    if (png.width !== w * n || png.height !== h) return `sheet.png는 ${png.width}×${png.height}인데 프레임 정보는 ${w * n}×${h}(${w}×${h} × ${n})입니다.`
+  } catch {
+    return 'sheet.png를 PNG로 읽을 수 없습니다.'
+  }
+  return null
+}
+
+function readEffect(game: string, id: string): EffectEntry {
+  const dir = entryDir(game, 'effects', id)
+  const rel = relative(game, dir).split(sep).join('/')
+  const base = { id, dir: rel, effect: null, sheetImage: null, aseprite: null, usedBy: [] }
+  const read = readJson(join(dir, FILE.effects))
+  if ('problem' in read) return { ...base, problem: read.problem }
+  const parsed = parseEffect(read.value)
+  if (!parsed.ok) return { ...base, problem: parsed.problems.join(' · ') }
+  if (parsed.value.id !== id) return { ...base, problem: `파일의 id(${parsed.value.id})가 폴더 이름(${id})과 다릅니다.` }
+  const sheet = join(dir, 'sheet.png')
+  const problem = sheetProblem(sheet, parsed.value)
+  return { ...base, effect: parsed.value, problem, sheetImage: parsed.value.style === 'sheet' && plainFile(sheet) ? dataUrl(sheet) : null,
+    aseprite: plainFile(join(dir, 'sheet.aseprite')) ? `${rel}/sheet.aseprite` : null }
+}
+
+function readSkill(game: string, id: string): SkillEntry {
+  const dir = entryDir(game, 'skills', id)
+  const base = { id, dir: relative(game, dir).split(sep).join('/'), skill: null, missing: [] }
+  const read = readJson(join(dir, FILE.skills))
+  if ('problem' in read) return { ...base, problem: read.problem }
+  const parsed = parseSkill(read.value)
+  if (!parsed.ok) return { ...base, problem: parsed.problems.join(' · ') }
+  if (parsed.value.id !== id) return { ...base, problem: `파일의 id(${parsed.value.id})가 폴더 이름(${id})과 다릅니다.` }
+  return { ...base, skill: parsed.value, problem: null }
+}
+
+/** One broken file is listed with its problem; it never empties the list or gets rewritten. */
+export function listPlayAssets(game: string): PlayAssetList {
+  const effects = ids(game, 'effects').map((id) => readEffect(game, id))
+  const skills = ids(game, 'skills').map((id) => readSkill(game, id))
+  const known = new Set(effects.map((entry) => entry.id))
+  for (const skill of skills) {
+    if (!skill.skill) continue
+    skill.missing = [...new Set(skill.skill.effects.map((item) => item.effect).filter((effect) => !known.has(effect)))]
+    for (const effect of effects) if (skill.skill.effects.some((item) => item.effect === effect.id)) effect.usedBy.push({ id: skill.id, name: skill.skill.name })
+  }
+  return { effects, skills }
+}
+
+function freshId(game: string, kind: PlayKind, prefix: string): string {
+  const taken = new Set(ids(game, kind))
+  const root = playRoot(game, kind, true)
+  for (let n = 1; n < 10000; n++) {
+    const id = `${prefix}-${n}`
+    if (taken.has(id) || (root !== null && existsSync(join(root, id)))) continue
+    return id
+  }
+  throw new Error('새 ID를 만들 수 없습니다.')
+}
+
+/** Creates the folder exclusively (mkdir fails if another process took the ID first). */
+function claim(game: string, kind: PlayKind, prefix: string): { id: string; dir: string } {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const id = freshId(game, kind, prefix)
+    const dir = entryDir(game, kind, id, true)
+    try {
+      mkdirSync(dir)
+      return { id, dir }
+    } catch {
+      // taken meanwhile: try the next number
+    }
+  }
+  throw new Error('새 ID를 만들 수 없습니다.')
+}
+
+const fail = (error: unknown): PlaySaveResult => ({ ok: false, message: error instanceof Error ? error.message : String(error) })
+
+export function createEffect(game: string, draft: EffectFile): PlaySaveResult {
+  try {
+    const { id, dir } = claim(game, 'effects', draft.style)
+    const effect: EffectFile = { ...draft, id }
+    const parsed = parseEffect(effect)
+    if (!parsed.ok) { rmSync(dir, { recursive: true }); return { ok: false, message: parsed.problems.join(' · ') } }
+    writeJsonAtomic(join(dir, FILE.effects), parsed.value)
+    return { ok: true, id }
+  } catch (error) { return fail(error) }
+}
+
+/**
+ * Saves an existing effect. `useImported` moves the sheet picked with importEffectSheet into place first; the PNG
+ * must match the frame fields before anything is written.
+ */
+export function saveEffect(game: string, effect: EffectFile, useImported: boolean): PlaySaveResult {
+  try {
+    const dir = entryDir(game, 'effects', effect.id)
+    if (!plainFile(join(dir, FILE.effects))) return { ok: false, message: `${effect.id} 이펙트 파일이 없습니다. 목록을 새로 고치세요.` }
+    const parsed = parseEffect(effect)
+    if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
+    const pending = join(dir, PENDING)
+    const sheet = useImported ? pending : join(dir, 'sheet.png')
+    if (useImported && !plainFile(pending)) return { ok: false, message: '가져온 시트를 찾을 수 없습니다. 다시 가져오세요.' }
+    const problem = sheetProblem(sheet, parsed.value)
+    if (problem) return { ok: false, message: problem }
+    if (useImported) renameSync(pending, join(dir, 'sheet.png'))
+    writeJsonAtomic(join(dir, FILE.effects), parsed.value)
+    return { ok: true, id: effect.id }
+  } catch (error) { return fail(error) }
+}
+
+/** Copies a PNG picked by the user into the effect folder as a pending sheet; the source file is never changed. */
+export function importEffectSheet(game: string, id: string, source: string): SheetImport {
+  try {
+    const dir = entryDir(game, 'effects', id)
+    const bytes = readFileSync(source)
+    const png = decodePng(bytes)
+    const tmp = join(dir, `${PENDING}.${process.pid}.tmp`)
+    copyFileSync(source, tmp)
+    renameSync(tmp, join(dir, PENDING))
+    return { ok: true, width: png.width, height: png.height, image: `data:image/png;base64,${bytes.toString('base64')}` }
+  } catch (error) {
+    return { ok: false, message: `PNG를 가져올 수 없습니다: ${error instanceof Error ? error.message : String(error)}` }
+  }
+}
+
+export function duplicateEffect(game: string, id: string): PlaySaveResult {
+  try {
+    const source = readEffect(game, id)
+    if (!source.effect) return { ok: false, message: `${id}를 읽을 수 없어 복제하지 않았습니다: ${source.problem ?? ''}` }
+    const { id: copy, dir } = claim(game, 'effects', source.effect.style)
+    const from = entryDir(game, 'effects', id)
+    for (const file of ['sheet.png', 'sheet.aseprite']) if (plainFile(join(from, file))) copyFileSync(join(from, file), join(dir, file))
+    writeJsonAtomic(join(dir, FILE.effects), { ...source.effect, id: copy, name: `${source.effect.name} 복사`.slice(0, 40) })
+    return { ok: true, id: copy }
+  } catch (error) { return fail(error) }
+}
+
+/** Refuses while a skill references the effect, naming those skills. */
+export function deleteEffect(game: string, id: string): PlaySaveResult {
+  try {
+    const list = listPlayAssets(game)
+    const users = list.skills.filter((skill) => skill.skill?.effects.some((item) => item.effect === id))
+    if (users.length) return { ok: false, message: `이 이펙트를 쓰는 스킬이 있어 지울 수 없습니다: ${users.map((skill) => skill.skill?.name ?? skill.id).join(', ')}` }
+    rmSync(entryDir(game, 'effects', id), { recursive: true })
+    return { ok: true, id }
+  } catch (error) { return fail(error) }
+}
+
+export function createSkill(game: string, draft: SkillFile): PlaySaveResult {
+  try {
+    const { id, dir } = claim(game, 'skills', 'skill')
+    const parsed = parseSkill({ ...draft, id })
+    if (!parsed.ok) { rmSync(dir, { recursive: true }); return { ok: false, message: parsed.problems.join(' · ') } }
+    writeJsonAtomic(join(dir, FILE.skills), parsed.value)
+    return { ok: true, id }
+  } catch (error) { return fail(error) }
+}
+
+export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
+  try {
+    const dir = entryDir(game, 'skills', skill.id)
+    if (!plainFile(join(dir, FILE.skills))) return { ok: false, message: `${skill.id} 스킬 파일이 없습니다. 목록을 새로 고치세요.` }
+    const parsed = parseSkill(skill)
+    if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
+    writeJsonAtomic(join(dir, FILE.skills), parsed.value)
+    return { ok: true, id: skill.id }
+  } catch (error) { return fail(error) }
+}
+
+export function deleteSkill(game: string, id: string): PlaySaveResult {
+  try {
+    rmSync(entryDir(game, 'skills', id), { recursive: true })
+    return { ok: true, id }
+  } catch (error) { return fail(error) }
+}
+
+/** Effect definitions differ from the asset file (canonical JSON). */
+export function sameEffect(a: EffectFile, b: EffectFile): boolean {
+  return canonical(a) === canonical(b)
+}
+
+export function effectSheetPath(game: string, id: string): string {
+  return resolve(entryDir(game, 'effects', id), 'sheet.png')
+}

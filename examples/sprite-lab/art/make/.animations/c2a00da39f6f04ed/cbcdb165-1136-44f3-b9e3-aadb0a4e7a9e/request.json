@@ -1,0 +1,36 @@
+{
+  "sourceMotion": "기준그림",
+  "sourceFrame": 0,
+  "frameCount": 8,
+  "direction": "right (오른쪽을 봄)",
+  "route": "sheet",
+  "motion": "walk",
+  "durationMs": 100,
+  "loop": true,
+  "brief": "제자리 홉 이동: 웅크림 → 밀어내기 → 상승하며 늘어남 → 정점 → 하강 → 착지 찌그러짐 → 반동 → 안정·다음 홉 준비. 공중 구간에는 바닥과 투명한 틈이 분명해야 하고 착지는 묵직하게. 팔다리·발 없음, 게임 내 이동은 코드가 처리. 돌껍질 셋의 위치·눈·어두운 눈구멍 유지.",
+  "version": 1,
+  "id": "cbcdb165-1136-44f3-b9e3-aadb0a4e7a9e",
+  "asset": "slime_lava",
+  "parent": null,
+  "createdAt": "2026-11-08T10:25:38.465Z",
+  "frameWidth": 72,
+  "frameHeight": 64,
+  "source": {
+    "file": "assets/characters/slime_lava/기준그림.png",
+    "sha256": "96437bd88321f84cfe2899eafbcd67a91b0bea1f1ba939f0b7028e873b1c2cf5",
+    "layout": "[72,64,1]",
+    "palette": [
+      "#1e171e",
+      "#f5701c",
+      "#5a1b1f",
+      "#d43f1a",
+      "#51515e",
+      "#98281c",
+      "#35323e",
+      "#ffd04d",
+      "#777784",
+      "#fff0a8"
+    ],
+    "paletteSha256": "5c8910360d6aa0f22514b938eda78d0c4b2dd2e0652338807b9e6cbed06658b0"
+  }
+}

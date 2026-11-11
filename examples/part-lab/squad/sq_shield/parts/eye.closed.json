@@ -1,0 +1,34 @@
+{
+ "part": "eye",
+ "variant": "closed",
+ "tile_size": [
+  4,
+  3
+ ],
+ "ref": [
+  0,
+  0
+ ],
+ "anchors": {},
+ "open_region": [],
+ "budget": {
+  "dw": [
+   -1,
+   0
+  ],
+  "dh": [
+   -2,
+   0
+  ],
+  "dpx": [
+   -12,
+   0
+  ]
+ },
+ "ramps": [],
+ "rows": [
+  "....",
+  "1111",
+  "...."
+ ]
+}

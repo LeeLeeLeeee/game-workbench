@@ -1,0 +1,39 @@
+{
+  "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/093cc875-d660-401b-8697-7968d326a148/output.aseprite",
+  "canvas": [
+    92,
+    72
+  ],
+  "palette": [
+    "#1e171e",
+    "#2a2233",
+    "#3f3550",
+    "#5c4e72",
+    "#7f6f96",
+    "#3a1230",
+    "#65204a",
+    "#8d3a66",
+    "#b25f86",
+    "#f4e1a3",
+    "#eee6d2",
+    "#c98aa0"
+  ],
+  "layers": [
+    {
+      "name": "wing_far_arm.base",
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/093cc875-d660-401b-8697-7968d326a148/layer-0.png"
+    },
+    {
+      "name": "body.base",
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/093cc875-d660-401b-8697-7968d326a148/layer-1.png"
+    },
+    {
+      "name": "head.base",
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/093cc875-d660-401b-8697-7968d326a148/layer-2.png"
+    },
+    {
+      "name": "wing_near_arm.base",
+      "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.aseprite-bridge/093cc875-d660-401b-8697-7968d326a148/layer-3.png"
+    }
+  ]
+}

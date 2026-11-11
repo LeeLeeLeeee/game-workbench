@@ -1,0 +1,224 @@
+{
+  "eightFrames": true,
+  "sheetSize768x84": true,
+  "framesEqualSheetSlices": true,
+  "commonCanvas96x84": true,
+  "frameRects": true,
+  "durationsMs": [
+    160,
+    120,
+    60,
+    60,
+    80,
+    140,
+    160,
+    220
+  ],
+  "durationsMatchRequest": true,
+  "tag": [
+    [
+      "attack",
+      0,
+      7
+    ]
+  ],
+  "tagIsMotion": true,
+  "tagRaw": [
+    {
+      "name": "attack",
+      "from": 0,
+      "to": 7,
+      "direction": "forward",
+      "repeat": "1",
+      "color": "#000000ff"
+    }
+  ],
+  "requestLoop": false,
+  "binaryAlpha": true,
+  "transparentPerimeter": true,
+  "opaqueColourCount": 41,
+  "coloursOutsideRecoveredPalette": [],
+  "groundRowPerFrame": [
+    77,
+    77,
+    77,
+    77,
+    77,
+    77,
+    77,
+    77
+  ],
+  "singleConnectedBody": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ],
+  "distinctFrameHashes": 8,
+  "reexportSheetIdentical": true,
+  "reexportFramesIdentical": true,
+  "reexportJsonIdentical": true,
+  "luaReadbackFramesIdentical": true,
+  "luaReadbackMeta": {
+    "colorMode": "RGB",
+    "frames": 8,
+    "durations": [
+      160,
+      120,
+      60,
+      60,
+      80,
+      140,
+      160,
+      220
+    ],
+    "layers": [
+      {
+        "cels": 8,
+        "name": "pixels",
+        "visible": true
+      }
+    ]
+  },
+  "luaDurationsMatchRequest": true,
+  "comparisonToOldKeys": [
+    {
+      "role": 1,
+      "diffToOldKeys": [
+        0,
+        1767,
+        1782,
+        1628
+      ],
+      "nearestOldKey": 1,
+      "minDiffPx": 0,
+      "verbatimOldKey": true
+    },
+    {
+      "role": 2,
+      "diffToOldKeys": [
+        842,
+        1758,
+        1847,
+        1647
+      ],
+      "nearestOldKey": 1,
+      "minDiffPx": 842,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 3,
+      "diffToOldKeys": [
+        1659,
+        930,
+        1647,
+        1501
+      ],
+      "nearestOldKey": 2,
+      "minDiffPx": 930,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 4,
+      "diffToOldKeys": [
+        1656,
+        151,
+        1665,
+        1525
+      ],
+      "nearestOldKey": 2,
+      "minDiffPx": 151,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 5,
+      "diffToOldKeys": [
+        1635,
+        1631,
+        201,
+        1562
+      ],
+      "nearestOldKey": 3,
+      "minDiffPx": 201,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 6,
+      "diffToOldKeys": [
+        1453,
+        1605,
+        1567,
+        786
+      ],
+      "nearestOldKey": 4,
+      "minDiffPx": 786,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 7,
+      "diffToOldKeys": [
+        1525,
+        1547,
+        1617,
+        126
+      ],
+      "nearestOldKey": 4,
+      "minDiffPx": 126,
+      "verbatimOldKey": false
+    },
+    {
+      "role": 8,
+      "diffToOldKeys": [
+        1547,
+        1591,
+        1663,
+        761
+      ],
+      "nearestOldKey": 4,
+      "minDiffPx": 761,
+      "verbatimOldKey": false
+    }
+  ],
+  "newOrEditedFrames": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "verbatimOldKeyFrames": [
+    1
+  ],
+  "adjacentFrameDiffPx_including_8to1": [
+    842,
+    1626,
+    779,
+    1519,
+    1419,
+    660,
+    635,
+    1547
+  ],
+  "minAdjacentDiffPx": 635,
+  "sha256": {
+    "draft.aseprite": "a203fad4c01b7603c32ff91106f4c0df69f01fed9c4019e8f914929123dc011f",
+    "sheet.png": "d55d9c8a764f66795badef5c63734fcd4e7f31a323a7228cda99135c50403b71",
+    "export.json": "c8e3dfa9e82cfc9da1b516b1baa36c3aa09e93fe663929a85b87576009e07888",
+    "source-4pose.aseprite": "43559fd4f048721767da5969a1d7326661d1b74c4161eb7550c4dd6e77bce87d",
+    "frames/00.png": "6caf8503dcbdc801c5841e7884585ddfa4f709fee7e8114cd52f8d0659b404b7",
+    "frames/01.png": "7b07715e216bd65e969d4d8a23a205925f7929fbdfdf2172c39286a12a92dc0e",
+    "frames/02.png": "c13d3a8f76d17ec3bd29d5f2f0ba1a0a1891b4346fd39878ed1e61350ad3e468",
+    "frames/03.png": "b3afa32d656e857c4c23adfff5a4116b577fa05034ee7e44d35d45497ca33157",
+    "frames/04.png": "a18933c29434d06e1033cc29ee5bfe8a13fd9c0be79612c0eb69d66c2fef5b2a",
+    "frames/05.png": "0c3a1fd2bcaee397bbed320d4a90bc6c4c590080d573da5c515922eb421bd6c5",
+    "frames/06.png": "0a6467f1ccff89957219206e0b8b2d1f48c244c4b9bffb1c4b0e4de6413c8719",
+    "frames/07.png": "08d89c84eb190433bc5fcdee0e370df2be0aa0cfd6967e1d3633ff21633c45c1"
+  },
+  "allMachineChecksOk": true
+}

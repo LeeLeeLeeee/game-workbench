@@ -1,0 +1,309 @@
+{
+  "asset": "werewolf_sheet",
+  "clip": "idle",
+  "requestId": "729ebd95-1a1d-41df-a4ff-194ace85b39c",
+  "model": "claude-sonnet-5-5 (Claude Sonnet 5.5, effort max)",
+  "tool": "Aseprite Lua batch: Image:drawPixel via lua/apply_patch.lua",
+  "steps": [
+    {
+      "step": "idle-01-warp.patch",
+      "patches": 7,
+      "aseprite": "1.3.18.6-dev"
+    },
+    {
+      "step": "idle-02-redraw.patch",
+      "patches": 7,
+      "aseprite": "1.3.18.6-dev"
+    },
+    {
+      "step": "idle-03-cleanup.patch",
+      "patches": 2,
+      "aseprite": "1.3.18.6-dev"
+    },
+    {
+      "step": "idle-04-F3-distinct.patch",
+      "patches": 1,
+      "aseprite": "1.3.18.6-dev"
+    }
+  ],
+  "totalRecords": 6378,
+  "byKind": {
+    "transform": 6292,
+    "redraw": 86
+  },
+  "byFrameAndKind": {
+    "F1": {
+      "transform": 187,
+      "redraw": 9
+    },
+    "F2": {
+      "transform": 1090,
+      "redraw": 19
+    },
+    "F3": {
+      "transform": 1090,
+      "redraw": 29
+    },
+    "F4": {
+      "transform": 1161,
+      "redraw": 7
+    },
+    "F5": {
+      "transform": 1136,
+      "redraw": 2
+    },
+    "F6": {
+      "transform": 1128,
+      "redraw": 17
+    },
+    "F7": {
+      "transform": 500,
+      "redraw": 3
+    }
+  },
+  "kindMeaning": {
+    "transform": "TRANSFORMED: existing pixels moved/copied/sheared/rebuilt by a rule (block shifts, seam repeat/drop, column compress, shear, anchor copy, debris clear). Not hand drawing.",
+    "recolor": "RECOLOURED: pixels kept in place but re-mapped to another palette colour inside a stated region (colour consistency with the idle anchor).",
+    "redraw": "REDRAWN: pixels whose new value was authored by hand (ASCII patch / explicit pixel list) as a drawing decision (ears, chest patch, joints, outline notches, refills, repairs)."
+  },
+  "patches": [
+    {
+      "step": "idle-01-warp.patch",
+      "patch": "warp-F1",
+      "frame": 1,
+      "kind": "transform",
+      "pixels": 187,
+      "bbox": [
+        35,
+        42,
+        62,
+        54
+      ],
+      "reason": "F1: rebuilt on the K0 anchor: head dy=+0, chest dy=+1 (seam rows squash/stretch), tail-tip block dy=+0, far-claw block dy=+0"
+    },
+    {
+      "step": "idle-01-warp.patch",
+      "patch": "warp-F2",
+      "frame": 2,
+      "kind": "transform",
+      "pixels": 1090,
+      "bbox": [
+        18,
+        26,
+        73,
+        81
+      ],
+      "reason": "F2: rebuilt on the K0 anchor: head dy=+1, chest dy=+1 (seam rows squash/stretch), tail-tip block dy=-1, far-claw block dy=+1"
+    },
+    {
+      "step": "idle-01-warp.patch",
+      "patch": "warp-F3",
+      "frame": 3,
+      "kind": "transform",
+      "pixels": 1090,
+      "bbox": [
+        18,
+        26,
+        73,
+        81
+      ],
+      "reason": "F3: rebuilt on the K0 anchor: head dy=+1, chest dy=+1 (seam rows squash/stretch), tail-tip block dy=-1, far-claw block dy=+1"
+    },
+    {
+      "step": "idle-01-warp.patch",
+      "patch": "warp-F4",
+      "frame": 4,
+      "kind": "transform",
+      "pixels": 1161,
+      "bbox": [
+        18,
+        21,
+        71,
+        81
+      ],
+      "reason": "F4: rebuilt on the K0 anchor: head dy=+1, chest dy=+0 (seam rows squash/stretch), tail-tip block dy=-1, far-claw block dy=+1"
+    },
+    {
+      "step": "idle-01-warp.patch",
+      "patch": "warp-F5",
+      "frame": 5,
+      "kind": "transform",
+      "pixels": 1136,
+      "bbox": [
+        18,
+        21,
+        71,
+        81
+      ],
+      "reason": "F5: rebuilt on the K0 anchor: head dy=+0, chest dy=-1 (seam rows squash/stretch), tail-tip block dy=+0, far-claw block dy=+0"
+    },
+    {
+      "step": "idle-01-warp.patch",
+      "patch": "warp-F6",
+      "frame": 6,
+      "kind": "transform",
+      "pixels": 1128,
+      "bbox": [
+        18,
+        21,
+        71,
+        81
+      ],
+      "reason": "F6: rebuilt on the K0 anchor: head dy=-1, chest dy=-1 (seam rows squash/stretch), tail-tip block dy=+1, far-claw block dy=-1"
+    },
+    {
+      "step": "idle-01-warp.patch",
+      "patch": "warp-F7",
+      "frame": 7,
+      "kind": "transform",
+      "pixels": 500,
+      "bbox": [
+        18,
+        24,
+        71,
+        81
+      ],
+      "reason": "F7: rebuilt on the K0 anchor: head dy=-1, chest dy=+0 (seam rows squash/stretch), tail-tip block dy=+1, far-claw block dy=+0"
+    },
+    {
+      "step": "idle-02-redraw.patch",
+      "patch": "redraw-F1",
+      "frame": 1,
+      "kind": "redraw",
+      "pixels": 9,
+      "bbox": [
+        54,
+        25,
+        60,
+        46
+      ],
+      "reason": "F1: hand-drawn ear shape (half) and cream chest-patch pixels (m2) for the breathing phase"
+    },
+    {
+      "step": "idle-02-redraw.patch",
+      "patch": "redraw-F2",
+      "frame": 2,
+      "kind": "redraw",
+      "pixels": 18,
+      "bbox": [
+        54,
+        26,
+        62,
+        49
+      ],
+      "reason": "F2: hand-drawn ear shape (back) and cream chest-patch pixels (m4) for the breathing phase"
+    },
+    {
+      "step": "idle-02-redraw.patch",
+      "patch": "redraw-F3",
+      "frame": 3,
+      "kind": "redraw",
+      "pixels": 18,
+      "bbox": [
+        54,
+        26,
+        62,
+        49
+      ],
+      "reason": "F3: hand-drawn ear shape (back) and cream chest-patch pixels (m4) for the breathing phase"
+    },
+    {
+      "step": "idle-02-redraw.patch",
+      "patch": "redraw-F4",
+      "frame": 4,
+      "kind": "redraw",
+      "pixels": 7,
+      "bbox": [
+        54,
+        26,
+        60,
+        27
+      ],
+      "reason": "F4: hand-drawn ear shape (half) and cream chest-patch pixels (base) for the breathing phase"
+    },
+    {
+      "step": "idle-02-redraw.patch",
+      "patch": "redraw-F5",
+      "frame": 5,
+      "kind": "redraw",
+      "pixels": 2,
+      "bbox": [
+        54,
+        44,
+        58,
+        46
+      ],
+      "reason": "F5: hand-drawn ear shape (base) and cream chest-patch pixels (p2) for the breathing phase"
+    },
+    {
+      "step": "idle-02-redraw.patch",
+      "patch": "redraw-F6",
+      "frame": 6,
+      "kind": "redraw",
+      "pixels": 17,
+      "bbox": [
+        54,
+        23,
+        62,
+        47
+      ],
+      "reason": "F6: hand-drawn ear shape (tall) and cream chest-patch pixels (p6) for the breathing phase"
+    },
+    {
+      "step": "idle-02-redraw.patch",
+      "patch": "redraw-F7",
+      "frame": 7,
+      "kind": "redraw",
+      "pixels": 3,
+      "bbox": [
+        54,
+        45,
+        60,
+        47
+      ],
+      "reason": "F7: hand-drawn ear shape (base) and cream chest-patch pixels (p3) for the breathing phase"
+    },
+    {
+      "step": "idle-03-cleanup.patch",
+      "patch": "earhole-F2",
+      "frame": 2,
+      "kind": "redraw",
+      "pixels": 1,
+      "bbox": [
+        59,
+        29,
+        59,
+        29
+      ],
+      "reason": "fill enclosed 1px hole between the leaned-back ears (QA: holes)"
+    },
+    {
+      "step": "idle-03-cleanup.patch",
+      "patch": "earhole-F3",
+      "frame": 3,
+      "kind": "redraw",
+      "pixels": 1,
+      "bbox": [
+        59,
+        29,
+        59,
+        29
+      ],
+      "reason": "fill enclosed 1px hole between the leaned-back ears (QA: holes)"
+    },
+    {
+      "step": "idle-04-F3-distinct.patch",
+      "patch": "hold-break-F3",
+      "frame": 3,
+      "kind": "redraw",
+      "pixels": 10,
+      "bbox": [
+        54,
+        28,
+        62,
+        49
+      ],
+      "reason": "F3 was pixel-identical to F2 (a held pose). F3 now starts the recovery: ears begin to return (half lean instead of full lean) and the cream chest patch refills 2 px (ribs start to refill), 10 px redrawn"
+    }
+  ]
+}

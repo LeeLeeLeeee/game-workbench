@@ -1,0 +1,7 @@
+# zombie attack - step 12: F6 hand-drawn wrist connection and slack jaw
+@px atk12-f6-wrist frame=6 kind=redraw reason="recoil: the lowered fist was separated from the forearm band by a dark outline block; wrist drawn as a continuous skin-green band (row 42) with its top outline closed, so forearm -> wrist -> fist reads as one sagging arm"
+52,42=g 53,42=g 54,42=g 55,42=g 53,41=K 54,41=K
+@end
+@px atk12-f6-jaw frame=6 kind=redraw reason="recoil: slack jaw hangs open - dark mouth gap under the tooth, chin block redrawn one row lower with its bottom outline (same drawing logic as the idle low hold), expression after the lunge"
+49,31=K 50,31=K 49,33=G 50,33=G 49,34=K 50,34=K 51,34=K
+@end

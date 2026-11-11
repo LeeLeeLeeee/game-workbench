@@ -1,0 +1,41 @@
+{
+  "part": "leg_far",
+  "variant": "plant",
+  "tile_size": [
+    26,
+    18
+  ],
+  "ref": [
+    12,
+    1
+  ],
+  "anchors": {},
+  "budget": null,
+  "ramps": [
+    "trousers",
+    "leather"
+  ],
+  "from": "leg_near.plant",
+  "remap": [
+    {
+      "from": "f",
+      "to": "e"
+    },
+    {
+      "from": "g",
+      "to": "f"
+    },
+    {
+      "from": "b",
+      "to": "a"
+    },
+    {
+      "from": "c",
+      "to": "b"
+    },
+    {
+      "from": "d",
+      "to": "c"
+    }
+  ]
+}

@@ -1,0 +1,734 @@
+{
+  "char": "gob_sword",
+  "canvas": [
+    64,
+    64
+  ],
+  "ground_y": 61,
+  "base_tag": "idle",
+  "airborne_tags": [],
+  "facing": "right",
+  "palette": "palettes/gob_sword.gpl",
+  "colors": "gob_sword/gob_sword.colors.json",
+  "symbols": {
+    ".": "transparent",
+    "1": "outline",
+    "2": "skin.0",
+    "3": "skin.1",
+    "4": "skin.2",
+    "5": "skin.3",
+    "6": "leather.0",
+    "7": "leather.1",
+    "8": "leather.2",
+    "9": "leather.3",
+    "a": "linen.0",
+    "b": "linen.1",
+    "c": "linen.2",
+    "d": "linen.3",
+    "e": "cloth.0",
+    "f": "cloth.1",
+    "g": "cloth.2",
+    "h": "iron.0",
+    "i": "iron.1",
+    "j": "iron.2",
+    "k": "iron.3",
+    "l": "hair.0",
+    "m": "hair.1",
+    "n": "hair.2",
+    "o": "gold.0",
+    "p": "gold.1",
+    "q": "gold.2"
+  },
+  "groups": {
+    "upper": [
+      "arm_far",
+      "torso",
+      "head",
+      "eye",
+      "mouth",
+      "hair",
+      "arm_near",
+      "hand_near",
+      "weapon"
+    ],
+    "legs": [
+      "leg_far",
+      "leg_near"
+    ]
+  },
+  "rules": [
+    {
+      "type": "one_variant",
+      "parts": [
+        "torso",
+        "head",
+        "mouth",
+        "hair",
+        "hand_near",
+        "weapon"
+      ]
+    },
+    {
+      "type": "variants",
+      "part": "eye",
+      "allow": [
+        "open",
+        "closed"
+      ]
+    },
+    {
+      "type": "inside",
+      "part": "eye",
+      "of": "head"
+    },
+    {
+      "type": "inside",
+      "part": "mouth",
+      "of": "head"
+    },
+    {
+      "type": "not_cover",
+      "part": "hair",
+      "target": "eye"
+    },
+    {
+      "type": "not_cover",
+      "part": "hair",
+      "target": "mouth"
+    },
+    {
+      "type": "hang",
+      "part": "hand_near",
+      "of": "arm_near",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "leg_far",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "leg_near",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "leg_near",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "torso",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "head",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "eye",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "mouth",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "hair",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "hair",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "hair",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "hair",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "hair",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "hair",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "hair",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "arm_near",
+      "target": "hair"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "hair"
+    },
+    {
+      "type": "above",
+      "part": "hand_near",
+      "target": "arm_near"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "arm_far"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "leg_far"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "leg_near"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "torso"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "head"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "eye"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "mouth"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "hair"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "arm_near"
+    },
+    {
+      "type": "above",
+      "part": "weapon",
+      "target": "hand_near"
+    }
+  ],
+  "layers": [
+    {
+      "layer": 1,
+      "part": "arm_far",
+      "tile_size": [
+        27,
+        18
+      ],
+      "parent": "torso",
+      "attach": "shoulder_far",
+      "slack": 1,
+      "base_variant": "down",
+      "budget": {
+        "dw": [
+          -1,
+          12
+        ],
+        "dh": [
+          -4,
+          1
+        ],
+        "dpx": [
+          -12,
+          15
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "down",
+        "fwd_half",
+        "fwd",
+        "back"
+      ]
+    },
+    {
+      "layer": 2,
+      "part": "leg_far",
+      "tile_size": [
+        26,
+        18
+      ],
+      "parent": "torso",
+      "attach": "hip_far",
+      "slack": 1,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -2,
+          8
+        ],
+        "dh": [
+          -4,
+          1
+        ],
+        "dpx": [
+          -22,
+          25
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand",
+        "reach",
+        "plant",
+        "push",
+        "back",
+        "trail",
+        "pass",
+        "swing"
+      ]
+    },
+    {
+      "layer": 3,
+      "part": "leg_near",
+      "tile_size": [
+        26,
+        18
+      ],
+      "parent": "torso",
+      "attach": "hip_near",
+      "slack": 1,
+      "base_variant": "stand",
+      "budget": {
+        "dw": [
+          -2,
+          8
+        ],
+        "dh": [
+          -4,
+          1
+        ],
+        "dpx": [
+          -22,
+          25
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "stand",
+        "reach",
+        "plant",
+        "push",
+        "back",
+        "trail",
+        "pass",
+        "swing"
+      ]
+    },
+    {
+      "layer": 4,
+      "part": "torso",
+      "tile_size": [
+        17,
+        21
+      ],
+      "parent": null,
+      "attach": null,
+      "slack": 1,
+      "base_variant": "base",
+      "budget": {
+        "dw": [
+          0,
+          0
+        ],
+        "dh": [
+          0,
+          0
+        ],
+        "dpx": [
+          0,
+          0
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "base"
+      ]
+    },
+    {
+      "layer": 5,
+      "part": "head",
+      "tile_size": [
+        30,
+        20
+      ],
+      "parent": "torso",
+      "attach": "neck",
+      "slack": 1,
+      "base_variant": "base",
+      "budget": {
+        "dw": [
+          0,
+          0
+        ],
+        "dh": [
+          0,
+          0
+        ],
+        "dpx": [
+          0,
+          0
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "base"
+      ]
+    },
+    {
+      "layer": 6,
+      "part": "eye",
+      "tile_size": [
+        5,
+        3
+      ],
+      "parent": "head",
+      "attach": "eye",
+      "slack": 1,
+      "base_variant": "open",
+      "budget": {
+        "dw": [
+          0,
+          0
+        ],
+        "dh": [
+          0,
+          0
+        ],
+        "dpx": [
+          0,
+          0
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "open",
+        "closed"
+      ]
+    },
+    {
+      "layer": 7,
+      "part": "mouth",
+      "tile_size": [
+        5,
+        2
+      ],
+      "parent": "head",
+      "attach": "mouth",
+      "slack": 1,
+      "base_variant": "base",
+      "budget": {
+        "dw": [
+          0,
+          0
+        ],
+        "dh": [
+          0,
+          0
+        ],
+        "dpx": [
+          0,
+          0
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "base"
+      ]
+    },
+    {
+      "layer": 8,
+      "part": "hair",
+      "tile_size": [
+        17,
+        9
+      ],
+      "parent": "head",
+      "attach": "crown",
+      "slack": 1,
+      "base_variant": "base",
+      "budget": {
+        "dw": [
+          0,
+          0
+        ],
+        "dh": [
+          0,
+          0
+        ],
+        "dpx": [
+          0,
+          0
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "base"
+      ]
+    },
+    {
+      "layer": 9,
+      "part": "arm_near",
+      "tile_size": [
+        24,
+        18
+      ],
+      "parent": "torso",
+      "attach": "shoulder_near",
+      "slack": 1,
+      "base_variant": "down",
+      "budget": {
+        "dw": [
+          -1,
+          12
+        ],
+        "dh": [
+          -4,
+          1
+        ],
+        "dpx": [
+          -12,
+          15
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "down",
+        "fwd",
+        "back_half",
+        "back"
+      ]
+    },
+    {
+      "layer": 10,
+      "part": "hand_near",
+      "tile_size": [
+        7,
+        7
+      ],
+      "parent": "arm_near",
+      "attach": "wrist",
+      "slack": 1,
+      "base_variant": "grip",
+      "budget": {
+        "dw": [
+          0,
+          0
+        ],
+        "dh": [
+          0,
+          0
+        ],
+        "dpx": [
+          0,
+          0
+        ]
+      },
+      "kind": "body",
+      "variants": [
+        "grip"
+      ]
+    },
+    {
+      "layer": 11,
+      "part": "weapon",
+      "tile_size": [
+        24,
+        16
+      ],
+      "parent": "hand_near",
+      "attach": "grip",
+      "slack": 1,
+      "base_variant": "base",
+      "budget": {
+        "dw": [
+          0,
+          0
+        ],
+        "dh": [
+          0,
+          0
+        ],
+        "dpx": [
+          0,
+          0
+        ]
+      },
+      "kind": "equip",
+      "variants": [
+        "base"
+      ]
+    }
+  ]
+}

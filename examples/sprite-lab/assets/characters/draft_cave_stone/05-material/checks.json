@@ -1,0 +1,39 @@
+[
+  {
+    "id": "confirmedPicture",
+    "ok": true,
+    "detail": "확정한 픽셀 그림의 크기·색·빈 칸 검사"
+  },
+  {
+    "id": "fits",
+    "ok": true,
+    "detail": "그림 16×16px, 기준 16×16px 또는 16×16px"
+  },
+  {
+    "id": "palette",
+    "ok": true,
+    "detail": "팔레트 밖 색 0개"
+  },
+  {
+    "id": "alpha",
+    "ok": true,
+    "detail": "빈 칸이나 반투명한 칸 0개"
+  },
+  {
+    "id": "variants",
+    "ok": true,
+    "severity": "pass",
+    "detail": "변형 한 종"
+  },
+  {
+    "id": "edges",
+    "ok": true,
+    "detail": "반복 방향의 가장자리가 모든 변형에서 같음"
+  },
+  {
+    "id": "seams",
+    "ok": true,
+    "severity": "pass",
+    "detail": "반복 방향의 이음새 점수 1 이하"
+  }
+]

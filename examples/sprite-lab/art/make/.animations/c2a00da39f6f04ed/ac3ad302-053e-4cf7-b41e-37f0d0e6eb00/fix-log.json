@@ -1,0 +1,150 @@
+{
+ "durationsMs": [
+  100,
+  180,
+  60,
+  50,
+  150,
+  90,
+  120,
+  200
+ ],
+ "steps": [
+  {
+   "frame": 1,
+   "faceNoiseCells": 7,
+   "loneCellsMerged": 1
+  },
+  {
+   "frame": 1,
+   "eyeCell": [
+    40,
+    35
+   ],
+   "to": "#5a1b1f"
+  },
+  {
+   "frame": 1,
+   "baselineOffsetDy": 4,
+   "bboxAfter": [
+    4,
+    58,
+    15,
+    62
+   ]
+  },
+  {
+   "frame": 2,
+   "faceNoiseCells": 5,
+   "loneCellsMerged": 2
+  },
+  {
+   "frame": 2,
+   "baselineOffsetDy": 4,
+   "bboxAfter": [
+    2,
+    58,
+    22,
+    62
+   ]
+  },
+  {
+   "frame": 3,
+   "leftMarginRows": [
+    51,
+    52,
+    53,
+    54,
+    55,
+    56
+   ],
+   "note": "col 0 cleared, col 1 re-outlined"
+  },
+  {
+   "frame": 3,
+   "faceNoiseCells": 6,
+   "loneCellsMerged": 1
+  },
+  {
+   "frame": 3,
+   "baselineOffsetDy": 4,
+   "bboxAfter": [
+    1,
+    64,
+    24,
+    62
+   ]
+  },
+  {
+   "frame": 4,
+   "faceNoiseCells": 13,
+   "loneCellsMerged": 2
+  },
+  {
+   "frame": 4,
+   "eyeCell": [
+    63,
+    50
+   ],
+   "to": "#fff0a8"
+  },
+  {
+   "frame": 4,
+   "baselineOffsetDy": 4,
+   "bboxAfter": [
+    1,
+    70,
+    33,
+    62
+   ]
+  },
+  {
+   "frame": 5,
+   "faceNoiseCells": 10,
+   "loneCellsMerged": 0
+  },
+  {
+   "frame": 5,
+   "baselineOffsetDy": 3,
+   "bboxAfter": [
+    3,
+    69,
+    42,
+    62
+   ]
+  },
+  {
+   "frame": 6,
+   "faceNoiseCells": 2,
+   "loneCellsMerged": 2
+  },
+  {
+   "frame": 6,
+   "baselineOffsetDy": 3,
+   "bboxAfter": [
+    5,
+    61,
+    29,
+    62
+   ]
+  },
+  {
+   "frame": 7,
+   "from": "registered Base",
+   "deletedBaseRows": [
+    18,
+    34,
+    50,
+    55
+   ],
+   "size": [
+    58,
+    44
+   ]
+  },
+  {
+   "frame": 8,
+   "from": "registered Base, exact (terminal ready pose)"
+  }
+ ]
+}

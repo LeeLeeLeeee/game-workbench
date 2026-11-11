@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "state": "complete",
+  "message": "idle/walk/attack: 8 real frames each (24 total) built in Aseprite copies of my own 4-pose drafts, exported and independently re-exported (verify.json: all machine checks ok). Representative = walk role 5. Self-review only; playback NOT viewed; nothing registered, user approval pending. Known limitations are listed in visual-review.md (walk second half shares leg silhouettes with the first half with tone swap; base-pose switches shift head/tail 1-3 px; support legs in roles 3/4/7/8 narrower (source foreshortening); attack load pose reads weakly; only ~17 pixels hand-painted, the rest code-assisted transforms of reused clusters).",
+  "model": "claude-sonnet-5-5",
+  "registration": "none",
+  "userApproval": "pending",
+  "updatedAt": "2026-11-08T17:00:44+09:00",
+  "representative": "representative-result.png,representative-comparison.png,representative-source.png",
+  "deliverables": "idle/,walk/,attack/ (draft.aseprite, sheet.png, export.json, frames/00-07.png, process.json, verify.json); representative-result.png, representative-comparison.png, representative-source.png; review/*; visual-review.md; plan.md; process.json; verify.json; commands.log"
+}

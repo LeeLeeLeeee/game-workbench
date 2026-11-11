@@ -1,0 +1,110 @@
+{
+  "scope": "Current implementation and prior Sonnet experiment; no production code or registered assets changed",
+  "sourceHashes": {
+    "tools/animate/clip.py": "f7695ff86a1b176da77781edc070c34aed4b44181412beaeab18f5706cb16122",
+    "tools/make/aseprite_io.py": "1cdb08ff15b1c6434669aaaec6b547778b0cbf972dde32fc6eeedf30f4330b8d",
+    "tools/animate/RUNBOOK.md": "c1d8bd7df000131d192d9534330d6ce4379db7abf5586197a317050dc5395008",
+    "tools/animate/VISUAL_REVIEW.md": "39aaf6db9e104b400c498bd4f846329b0675772c1358290893c0fdc76c732b05",
+    "app/src/main/assets/animation.ts": "9fd140bb594944482137a0a5fb73119ee4808f669d0df9544e02259833f3dc4a",
+    "tools/make/pixel.py": "c3f31e73a35ffb23085eb66f1a25a69842ebd691d9914a6bfc947a7b0814bc59",
+    "tools/make/clean.py": "663e90abfdf6fa84d20aeb304dbd15b24ed04efd1755b49bb7148e21fbddbd90",
+    "tools/make/touch.py": "305a09146be07dd3298d0e3bd46884b26149689e790a3f0451c7d963853fef6e"
+  },
+  "fixture": {
+    "execution": "Actual Aseprite build, clip.review, independent re-export; temporary synthetic pixels only",
+    "requestedFrameCount": 8,
+    "actualFrameCount": 8,
+    "uniqueFrameCount": 4,
+    "duplicatedPairs": true,
+    "opaquePixelsOnPerimeter": 8,
+    "representativeComparisonExists": false,
+    "playbackEvidenceExists": false,
+    "resultCreated": true,
+    "reviewState": "review"
+  },
+  "animationPreprocessing": [
+    "Explicit sheet crop and equal cells; common nearest-neighbour scaling",
+    "Nearest RGB palette mapping; binary alpha threshold; reject empty or fully opaque frames",
+    "Record input hash/options/change counts; build actual Aseprite without overwriting an existing draft"
+  ],
+  "animationPostprocessing": [
+    "Actual Aseprite horizontal export; count/canvas/rectangles/timing/alpha/palette checks",
+    "Reject only an entirely identical sequence, not repeated subsets",
+    "Seal request/PNG/Aseprite hashes; app rechecks hashes and source before offering publication",
+    "Publish copies verified files and per-frame timing, without automatic art repair"
+  ],
+  "visualReview": {
+    "documented": "Source crop inspection -> one finished representative -> remaining frames -> full playback",
+    "enforcedByCode": false,
+    "missingChecks": [
+      "Representative comparison evidence",
+      "Actual playback evidence",
+      "Character identity, anatomy and limb volume",
+      "Alternating support legs",
+      "Transparent perimeter",
+      "Eight purposeful poses for this particular request"
+    ]
+  },
+  "separateCharacterCreationPath": "pixel.py grid recovery/height fit -> clean.py heuristics -> touch.py Aseprite patches and comparison sheets. These are not called by animation import.",
+  "priorSonnet": "Source grid/palette recovery and actual Aseprite export of four poses; process.json declares zero hand-edited pixels and no actual playback review. Dedicated experiment scripts, not common importer.",
+  "currentSonnet": {
+    "model": "claude-sonnet-5-5",
+    "effort": "max",
+    "workerExitCode": 0,
+    "motions": {
+      "idle": {
+        "frames": 8,
+        "distinctFrames": 8,
+        "durations": [
+          140,
+          140,
+          140,
+          140,
+          140,
+          140,
+          140,
+          140
+        ],
+        "independentExportMatch": true
+      },
+      "walk": {
+        "frames": 8,
+        "distinctFrames": 8,
+        "durations": [
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "independentExportMatch": true
+      },
+      "attack": {
+        "frames": 8,
+        "distinctFrames": 8,
+        "durations": [
+          160,
+          120,
+          60,
+          60,
+          80,
+          140,
+          160,
+          220
+        ],
+        "independentExportMatch": true
+      }
+    },
+    "independentVerification": "manager-verification.json",
+    "managerReview": "manager-visual-review.json",
+    "actualMovingPlaybackViewed": false,
+    "qualityApproved": false,
+    "commonProductionCodeChanged": false,
+    "registration": "none",
+    "userApproval": "pending"
+  },
+  "interpretation": "A review state certifies file integrity, not completed visual quality review. Legitimate held frames can repeat; this user's request additionally requires eight purposeful poses."
+}

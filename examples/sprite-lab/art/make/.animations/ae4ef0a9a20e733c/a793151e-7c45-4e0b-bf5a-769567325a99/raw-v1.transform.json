@@ -1,0 +1,52 @@
+{
+  "source": "raw-v1.png",
+  "sourceSha256": "69a1243d940ab02c008115a8f38b9dfb5fec8aeee143743e770ead5c58ff4d0f",
+  "sourceSize": [
+    1983,
+    793
+  ],
+  "crop": {
+    "box": [
+      0,
+      0,
+      1980,
+      792
+    ],
+    "removed": "right 3 columns and bottom 1 row",
+    "maxAlphaInRemovedStrips": 1,
+    "derived": "raw-v1.crop1980x792.png",
+    "derivedSha256": "792ff69519f683ed460a7c21da7aba7a03134222eff394b6ddc2ec64248dfbf8"
+  },
+  "cells": {
+    "columns": 4,
+    "rows": 2,
+    "cell": [
+      495,
+      396
+    ],
+    "origin": "cell k (1-based): x=((k-1)%4)*495, y=((k-1)//4)*396"
+  },
+  "scale": {
+    "factor": 5.5,
+    "axes": "identical x and y (495/90 = 396/72 = 5.5)",
+    "filter": "PIL NEAREST",
+    "scaledCell": [
+      90,
+      72
+    ]
+  },
+  "padding": {
+    "left": 1,
+    "right": 1,
+    "top": 0,
+    "bottom": 0,
+    "note": "identical 1px side padding; 90 is not stretched to 92"
+  },
+  "nativeCell": [
+    92,
+    72
+  ],
+  "derived": "raw-v1.native368x144.png",
+  "derivedSha256": "50a5d6efc09cae6f5f5ebaf65bd864e1d0b4b58373d27dc17cb78eb80a127e6f",
+  "perPoseFitting": false
+}

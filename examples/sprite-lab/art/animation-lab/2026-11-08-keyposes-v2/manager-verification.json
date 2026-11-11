@@ -1,0 +1,92 @@
+{
+  "preservedInputs": {
+    "checked": 7,
+    "allUnchanged": true
+  },
+  "motions": {
+    "idle": {
+      "frameCount": 6,
+      "canvas": [
+        96,
+        84
+      ],
+      "durations": [
+        140,
+        140,
+        140,
+        140,
+        140,
+        140
+      ],
+      "asepriteExportMatchesSheet": true,
+      "approvedKeyMatches": {
+        "f1": true,
+        "f3": true,
+        "f5": true
+      },
+      "binaryAlpha": true,
+      "sourcePaletteOnly": true,
+      "requestSha256": "c9bd746ab38238dae545eb19b1c46cf9df80dcd811189259f7e66c6e8cfb1fdd",
+      "pngSha256": "650bdc70c90d8810f108b7965b4e3326c90091bf71693cbeff2939d3dcfbd024",
+      "asepriteSha256": "62f51bec87436e2ed41fe2d86b6307ec7ea45c00af027ba4260c127f56f670dd"
+    },
+    "walk": {
+      "frameCount": 8,
+      "canvas": [
+        96,
+        84
+      ],
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "asepriteExportMatchesSheet": true,
+      "approvedKeyMatches": {
+        "f1": true,
+        "f3": false,
+        "f5": true,
+        "f7": false
+      },
+      "binaryAlpha": true,
+      "sourcePaletteOnly": true,
+      "requestSha256": "1f341a604963ade715836fb836b100368adff8a1cadd03271bb8ebf772dffebd",
+      "pngSha256": "b26d66b742d6f5d4393fcc49be0478bf9ed39f981413558e0c47622e7eb469bf",
+      "asepriteSha256": "0989036a1c94f042827edd385c79153e2dbdd762580692c4b8b9123019d165bc"
+    },
+    "attack": {
+      "frameCount": 8,
+      "canvas": [
+        96,
+        84
+      ],
+      "durations": [
+        120,
+        110,
+        160,
+        60,
+        90,
+        140,
+        130,
+        150
+      ],
+      "asepriteExportMatchesSheet": true,
+      "approvedKeyMatches": {
+        "f1": true,
+        "f3": true,
+        "f4": true,
+        "f6": true
+      },
+      "binaryAlpha": true,
+      "sourcePaletteOnly": true,
+      "requestSha256": "46cae6c6cfe34675a0590bb8363a94b41d2eec30a14e910b53903cd2e095eb1b",
+      "pngSha256": "a8d52c5deae5a6a172468c7300675362a6e5cb445d09c583cc64d7bc43ec76ac",
+      "asepriteSha256": "cf3fd213ba2010b1ce2680b6958d9110d52103bfab9e9c5ce325ff52cff8fa19"
+    }
+  }
+}

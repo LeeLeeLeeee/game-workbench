@@ -1,0 +1,67 @@
+{
+  "patches": [
+    {
+      "x": 57,
+      "y": 38,
+      "before": "#5a1b1f",
+      "after": "#fff0a8",
+      "reason": "far eye restored to a rounded oval like the near eye (lost its top rows in the 1.23x nearest resample)"
+    },
+    {
+      "x": 56,
+      "y": 39,
+      "before": "#5a1b1f",
+      "after": "#fff0a8",
+      "reason": "far eye restored: widen to full width"
+    },
+    {
+      "x": 57,
+      "y": 39,
+      "before": "#5a1b1f",
+      "after": "#fff0a8",
+      "reason": "far eye restored: widen to full width"
+    },
+    {
+      "x": 60,
+      "y": 39,
+      "before": "#5a1b1f",
+      "after": "#fff0a8",
+      "reason": "far eye restored: widen to full width"
+    },
+    {
+      "x": 59,
+      "y": 43,
+      "before": "#fff0a8",
+      "after": "#1e171e",
+      "reason": "far eye pupil restored to 2x3 (was 2x2 on the eye edge) so the pair reads as looking right"
+    },
+    {
+      "x": 60,
+      "y": 43,
+      "before": "#fff0a8",
+      "after": "#1e171e",
+      "reason": "far eye pupil restored to 2x3"
+    },
+    {
+      "x": 57,
+      "y": 46,
+      "before": "#5a1b1f",
+      "after": "#fff0a8",
+      "reason": "far eye restored: rounded bottom row 3 wide"
+    },
+    {
+      "x": 31,
+      "y": 18,
+      "before": "#1e171e",
+      "after": "#777784",
+      "reason": "single dark pit inside the crown plate highlight removed"
+    },
+    {
+      "x": 10,
+      "y": 49,
+      "before": "#1e171e",
+      "after": "#35323e",
+      "reason": "single dark pit at the left plate bottom edge removed"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+.agent-handoff { padding: 14px; background: #121212; border: 1px solid var(--iron); border-radius: 8px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.handoff-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.handoff-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.handoff-grid > div { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-content: start; align-items: start; gap: 6px 8px; min-width: 0; }
+.handoff-grid > div > :not(.handoff-number) { grid-column: 2; }
+.handoff-grid > div > .btn { justify-self: start; }
+.handoff-number { grid-column: 1; grid-row: 1; font-size: 11px; color: var(--ash); }
+.handoff-grid strong { font-size: 13px; font-weight: 500; }
+.handoff-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-handoff summary { color: var(--fog); cursor: pointer; font-size: 12px; }
+.agent-handoff pre { font: 11px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
+@container (max-width: 550px) { .handoff-grid { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .handoff-grid { grid-template-columns: 1fr; gap: 12px; } }

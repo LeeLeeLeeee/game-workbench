@@ -1,0 +1,65 @@
+{
+  "part": "torso",
+  "variant": "base",
+  "tile_size": [
+    16,
+    21
+  ],
+  "ref": [
+    8,
+    16
+  ],
+  "anchors": {
+    "neck": [
+      8,
+      1
+    ],
+    "shoulder_near": [
+      7,
+      4
+    ],
+    "shoulder_far": [
+      10,
+      3
+    ],
+    "hip_near": [
+      9,
+      16
+    ],
+    "hip_far": [
+      7,
+      16
+    ]
+  },
+  "open_region": [],
+  "budget": null,
+  "ramps": [
+    "dress",
+    "trim",
+    "leather",
+    "brass"
+  ],
+  "rows": [
+    "......1111......",
+    ".....1ihhg1.....",
+    "...11ihhhhg11...",
+    "..1fffehhhgdc1..",
+    ".1fffeedcdeedc1.",
+    ".1effeeedcdddc1.",
+    ".1eeeeeddcdddc1.",
+    "..1iiihhcdddc1..",
+    "..1cceeeddddc1..",
+    "..1llmmlkkkoo1..",
+    "..1kkkkkjjjnn1..",
+    "..1jjjjjeeddc1..",
+    "..1jmmmjeedddc1.",
+    "..1jkkkjeedddc1.",
+    "..1fjjjeeedddc1.",
+    "..1feeddeeddcc1.",
+    ".1ffeeddeeddcc1.",
+    ".1ffeeddeeddccc1",
+    "1fffeeddeeddccc1",
+    "1hhhggggggggggg1",
+    ".11111111111111."
+  ]
+}

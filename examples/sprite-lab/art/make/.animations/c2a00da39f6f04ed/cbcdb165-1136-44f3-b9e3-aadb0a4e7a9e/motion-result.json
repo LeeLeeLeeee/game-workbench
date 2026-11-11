@@ -1,0 +1,31 @@
+{
+  "motion": "walk",
+  "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/cbcdb165-1136-44f3-b9e3-aadb0a4e7a9e",
+  "aseprite": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/cbcdb165-1136-44f3-b9e3-aadb0a4e7a9e/draft.aseprite",
+  "sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/cbcdb165-1136-44f3-b9e3-aadb0a4e7a9e/sheet.png",
+  "contact": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/c2a00da39f6f04ed/cbcdb165-1136-44f3-b9e3-aadb0a4e7a9e/contact.png",
+  "frameDurationsMs": [
+    130,
+    60,
+    90,
+    150,
+    80,
+    70,
+    110,
+    140
+  ],
+  "visualFixes": [
+    "전 컷 바닥 +4행(원본 접지 58행→Base 바닥 62행), 8컷만 +5행(원본이 1px 떠 있음). 가로 이동·컷별 경계 상자 정렬 없음",
+    "축소로 눈 가장자리에 생긴 회색 56px·노랑 6px를 원본 칸 다수 색으로 복원(연노랑 1.4배 가중): 3컷 오른눈 쪼개짐, 6컷 왼눈 세로줄·눈동자 번짐 등 해소",
+    "외곽선 구멍 3곳(4컷 (28,12), 5컷 (54,50), 8컷 (52,25))과 판 색 오염 2곳(5컷 (34,26), 6컷 (27,44))을 #1e171e로 복원",
+    "프레임별 시간 130/60/90/150/80/70/110/140ms(짧은 밀기·착지, 느린 정점·안정), 반복 유지. 모든 수정은 pixel-fixes.json에 {frame,x,y,before,after} 기록"
+  ],
+  "remainingLimitations": [
+    "3·5컷 체공 틈이 2px(원본 값 보존). 1배에서 읽히지만 작고 정점 8px가 주된 체공 신호",
+    "모든 컷이 Base(58×48)보다 몸 상자 넓이 약 20% 작음(원본 승인 사항이라 확대 안 함)",
+    "5→6 윗선이 17px 낙하하며 중간 컷 없음(의도한 충격, 재생에서 거칠면 6컷 시간 조절)",
+    "앞(오른쪽) 눈동자가 1·4·8컷에서 1칸 폭(원본 모양)",
+    "실제 시간 재생은 하지 않음(재생 도구 없음): 순서대로 본 정지 그림·1배/3배 띠·인접 쌍 겹침 8전환만 확인, root의 실제 재생 검토 필요"
+  ],
+  "elapsedSeconds": 845
+}

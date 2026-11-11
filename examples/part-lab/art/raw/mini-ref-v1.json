@@ -1,0 +1,10 @@
+{
+  "asset": "mini-ref",
+  "version": 1,
+  "tool": "codex built-in image_gen",
+  "prompt": "Create one polished game-production pixel-art asset, as an artist would draw it deliberately on a 64x64 logical canvas and magnify with crisp nearest-neighbor pixels. A finished, appealing 2D side-view action game sprite, not a geometric placeholder, not vector clipart, not smooth painting. Use readable grouped shadows and highlights (3-4 tones per material), clean contour rhythm, restrained small details, a thin dark outer contour and softer internal material edges drawn with darker tones of the material instead of black lines, consistent upper-left light. Whole subject visible, generous clear margin, no cropping, no background, no scenery, no ground shadow, no labels, text, watermark or UI. Truly transparent background. One asset only.\nSUBJECT: An original young traveler (not based on any existing game or franchise character) standing relaxed, side view facing right. Messy short chestnut-brown hair with a few spiky locks at the front and back, visible ear, one clear eye with a dark iris and a white highlight, small eyebrow, small nose and mouth on the face profile. A steel-blue knee-length tunic with a lighter collar trim and short rolled sleeves, a brown leather belt with a small brass buckle and a small leather pouch on the hip, dark grey trousers, brown leather boots with a lighter cuff and a dark sole. Bare forearms and simple hands. Both arms hang naturally at the sides, the far arm partly visible behind the body. Two legs clearly separated, compact proportions with the head about one quarter of the body height, about 48 logical pixels tall, readable at native 64px.\n",
+  "references": [],
+  "seconds": 78,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a19732-5c39-7031-8b2e-6e7f855ac2d1/exec-86ac7b1f-6f65-4a2c-a626-9eaa774b7606.png",
+  "raw": "mini-ref-v1.png"
+}

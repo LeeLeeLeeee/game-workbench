@@ -1,0 +1,3 @@
+@px hold-break-F3 frame=3 kind=redraw reason="F3 was pixel-identical to F2 (a held pose). F3 now starts the recovery: ears begin to return (half lean instead of full lean) and the cream chest patch refills 2 px (ribs start to refill), 10 px redrawn"
+54,28=. 56,28=B 57,28=K 59,28=. 60,28=K 61,28=b 62,28=K 59,29=. 55,48=W 57,49=W
+@end

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "kind": "character",
+  "displayName": "동굴 박쥐",
+  "motions": {
+    "기준그림": {
+      "frameWidth": 92,
+      "frameHeight": 72,
+      "frameCount": 1
+    },
+    "idle": {
+      "frameWidth": 92,
+      "frameHeight": 72,
+      "frameCount": 8,
+      "durations": [
+        170,
+        140,
+        200,
+        110,
+        190,
+        170,
+        150,
+        130
+      ],
+      "loop": true
+    },
+    "walk": {
+      "frameWidth": 92,
+      "frameHeight": 72,
+      "frameCount": 8,
+      "durations": [
+        110,
+        70,
+        60,
+        80,
+        90,
+        100,
+        80,
+        90
+      ],
+      "loop": true
+    },
+    "attack": {
+      "frameWidth": 92,
+      "frameHeight": 72,
+      "frameCount": 8,
+      "durations": [
+        110,
+        150,
+        70,
+        55,
+        130,
+        100,
+        110,
+        200
+      ],
+      "loop": false
+    }
+  }
+}

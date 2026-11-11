@@ -1,0 +1,37 @@
+{
+  "motion": "attack",
+  "sourceMotion": "기준그림",
+  "sourceFrame": 0,
+  "frameCount": 8,
+  "durationMs": 90,
+  "loop": false,
+  "direction": "기준 그림과 같은 방향",
+  "brief": "기준 방향으로 앞손 발톱 한 번 할퀴기. 1 경계, 2 무게 뒤로·손 회수, 3 팔 최대 뒤로 준비, 4 빠른 전방 휘두름, 5 앞발 지지한 최대 타격, 6 팔 감속, 7 몸통 회복, 8 경계 복귀. 꼬리·밝은 가슴 털·얼굴 유지. 점프·무기·이펙트 없음. 전체 몸과 손발이 96×84 안에서 잘리지 않게.",
+  "route": "sheet",
+  "version": 1,
+  "id": "68c72553-b5f7-483e-8554-4fef706933f4",
+  "asset": "werewolf_sheet",
+  "parent": null,
+  "createdAt": "2026-11-07T14:33:39.854Z",
+  "frameWidth": 96,
+  "frameHeight": 84,
+  "source": {
+    "file": "assets/characters/werewolf_sheet/기준그림.png",
+    "sha256": "2c662ca1492052a58f0e5fb4e3393ba5b37fcc8ec3e04a9bb97ca87d7b43fb10",
+    "layout": "[96,84,1]",
+    "palette": [
+      "#1e171e",
+      "#61453b",
+      "#3e2c29",
+      "#876552",
+      "#4e3545",
+      "#81515d",
+      "#b39778",
+      "#b07e83",
+      "#f0e3bd",
+      "#6a372c",
+      "#d8b554"
+    ],
+    "paletteSha256": "db52454b4d694b6046c1e189685a25b305cad2289ae6882cdefea4b69b78a29e"
+  }
+}

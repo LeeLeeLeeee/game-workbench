@@ -1,0 +1,21 @@
+{
+  "source": "raw-v1.png",
+  "sourceSha256": "5ec95612f4c8ee0712cf40d290b4553e0098e096f7645c5ebb3d086dc757e1cd",
+  "sourceSize": [
+    1881,
+    836
+  ],
+  "cropBox": [
+    0,
+    0,
+    1880,
+    836
+  ],
+  "cropSize": [
+    1880,
+    836
+  ],
+  "derived": "raw-v1-crop1880.png",
+  "derivedSha256": "68d69165c9a43a84aea40949eaaa6271c34090226be77e8951a6e2fe08ffdd7b",
+  "why": "sheet width 1881 is not divisible by 4; one transparent outer column removed identically for every frame (no per-frame crop); cells 470x418 map by one nearest transform to 72x64"
+}

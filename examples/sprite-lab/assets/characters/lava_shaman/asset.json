@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "kind": "character",
+  "displayName": "용암 주술사",
+  "motions": {
+    "기준그림": {
+      "frameWidth": 72,
+      "frameHeight": 64,
+      "frameCount": 1
+    },
+    "idle": {
+      "frameWidth": 72,
+      "frameHeight": 64,
+      "frameCount": 8,
+      "durations": [
+        200,
+        160,
+        150,
+        240,
+        170,
+        150,
+        260,
+        180
+      ],
+      "loop": true
+    },
+    "walk": {
+      "frameWidth": 72,
+      "frameHeight": 64,
+      "frameCount": 8,
+      "durations": [
+        130,
+        60,
+        90,
+        150,
+        80,
+        70,
+        110,
+        140
+      ],
+      "loop": true
+    },
+    "attack": {
+      "frameWidth": 72,
+      "frameHeight": 64,
+      "frameCount": 8,
+      "durations": [
+        100,
+        180,
+        60,
+        50,
+        150,
+        90,
+        120,
+        200
+      ],
+      "loop": false
+    }
+  }
+}

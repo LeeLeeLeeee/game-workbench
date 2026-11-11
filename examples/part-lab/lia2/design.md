@@ -1,0 +1,12 @@
+# lia2 설계 (레이아웃)
+- 팔레트 32칸(`palettes/lia2.gpl`): 외곽선 #4a3040, skin4 hair4 eye2(#64381a 갈색, 흰색) lip2(장미, 분홍) dress4(초록) trim3(크림) leather4(적갈색→황갈, 벨트 0-2·부츠 1-3) brass2 leggings3 ribbon2. A검사 FAIL 0.
+- 64x64, 발바닥 61행. 몸통 뿌리 at [24,25](idle:2-3과 walk 1,2,5,6은 [24,26]).
+- torso 17x23 ref[0,0]: neck[11,1] shoulder_near[8,3] shoulder_far[9,3] hip_near[9,18] hip_far[8,18]. 깃·퍼프 소매 윗부분·벨트·버클·가방·치맛단. 가방은 절대 x33-37 y35-40, 버클 x37-38 y33 근처(손이 덮지 않게).
+- head 14x14 ref[8,13] at(27,13): eye[9,7]→(36,20) mouth[10,10]→(37,23) crown[0,0] nape[2,3]. 머리카락 밑 두피도 칠함.
+- eye 3x3 ref[0,0] open/closed. mouth 3x2 ref[0,0] closed(입술 2px lip). hair 17x15 ref[3,1] at(24,12): 앞머리·정수리·리본 매듭, 눈/입 자리 비울 것.
+- hair_back 12x20 ref[10,3] at(19,13): base, sway_a, sway_b(포니테일, 크기 예산 dw±2 dpx±6).
+- arm_near / arm_far 18x14 ref[7,1]. arm_near wrist: down[6,12] fwd[15,10] back_half[1,11] back[0,10]. arm_far: down fwd_half fwd back(손 포함).
+- hand_near 4x5 ref[2,0]: relaxed(down, fwd), back(back, back_half).
+- leg_near 28x19 ref[13,0]: stand reach plant push back trail pass swing. reach/plant/back/trail은 몸통 y26 프레임용이라 발바닥이 타일 17행, 나머지는 18행. leg_far = leg_near.<같은 이름> + 한 단계 어둡게 remap.
+- 걷기 표·오프셋은 motions/walk.json(모두 offset 0). idle:2-3은 다리 offset [0,-1].
+- 담당: head = head, eye, mouth, hair / back = torso, hair_back / arms = arm_near, arm_far, hand_near / legs = leg_near(leg_far는 remap으로 따라감).

@@ -1,0 +1,138 @@
+import { useEffect, useId, useRef, useState, type PointerEvent } from 'react'
+import { isMapFix, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, type MapOutput as MapData } from '../../../shared/maker/map'
+import type { Point } from '../../../shared/maker/projection'
+import { Button } from '../../ui'
+import type { FinalOutputProps } from './FinalOutput'
+
+const MOVES: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+
+export function MapOutput({ gameId, view, version, editable, backdrop, edits, onEdits }: FinalOutputProps<'map'>) {
+  const [data, setData] = useState<MapData | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [concept, setConcept] = useState<string | null>(null)
+  const [mode, setMode] = useState<'preview' | 'concept' | 'terrain'>('preview')
+  const [zoom, setZoom] = useState<number | 'fit' | null>(null)
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const [area, setArea] = useState<Point>([320, 240])
+  const [terrain, setTerrain] = useState('')
+  const [active, setActive] = useState<Point>([0, 0])
+  const [announcement, setAnnouncement] = useState('')
+  const id = useId()
+  const settings = view.spec.map
+  const draft = isMapFix(edits) ? edits : null
+  const latest = useRef<MapFix | null>(draft)
+  const lastCell = useRef<Point | null>(null)
+  latest.current = draft
+  const [width, height] = data?.preview.size ?? [1, 1]
+  const fit = Math.max(0.01, Math.min((area[0] - 24) / width, (area[1] - 24) / height))
+  const initial = [4, 2, 1].find((value) => value <= fit) ?? fit
+  const scale = zoom === 'fit' ? fit : zoom ?? initial
+  const pad = 10 / scale
+  useEffect(() => {
+    if (stage === null) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width > 0 && height > 0) setArea([width, height])
+    })
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [stage])
+  useEffect(() => {
+    let alive = true
+    const design = view.job.steps.find((s) => s.id === '01-design')?.outputs.find((o) => o.file.endsWith('.png'))?.file
+    void Promise.all([
+      window.wb.makerJson(gameId, view.char, 'map.json'), window.wb.makerImage(gameId, view.char, 'map-preview.png'),
+      design ? window.wb.makerImage(gameId, view.char, design).catch(() => null) : Promise.resolve(null)
+    ]).then(([json, image, picture]) => {
+      if (!alive) return
+      setData(readMapOutput(json, settings))
+      setPreview(image)
+      setConcept(picture)
+    }, () => { if (alive) { setData(null); setPreview(null); setConcept(null) } })
+    return () => { alive = false }
+  }, [gameId, view.char, settings, version, view.job.steps])
+  if (!data || !preview) return <div className="mk-empty">아직 배치 초안이 없습니다</div>
+  const tw = settings.tileSize, th = mapTileHeight(settings)
+  const selected = data.terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
+  const colors = new Map(data.terrains.map((t) => [t.id, t.color]))
+  const changed = new Map(draft?.terrain.map((t) => [`${t.x},${t.y}`, t.terrain]))
+  const positions = data.props.map((p, index) => ({ ...p, ...draft?.props.find((move) => move.index === index) }))
+  const clamp = ([x, y]: Point): Point => [Math.min(settings.size[0] - 1, Math.max(0, x)), Math.min(settings.size[1] - 1, Math.max(0, y))]
+  const path = (x: number, y: number): string => {
+    const [px, py] = mapCellPosition(settings, x, y)
+    const ox = px + data.preview.origin[0], oy = py + data.preview.origin[1]
+    return settings.view === 'quarter' ? `M${ox + tw / 2} ${oy}l${tw / 2} ${th / 2}l${-tw / 2} ${th / 2}l${-tw / 2} ${-th / 2}z` : `M${ox} ${oy}h${tw}v${th}h${-tw}z`
+  }
+  const update = (next: MapFix): void => {
+    latest.current = next.terrain.length + next.props.length ? next : null
+    onEdits(latest.current)
+  }
+  const paint = ([x, y]: Point, from: Point = [x, y]): void => {
+    if (!editable) return
+    setActive([x, y])
+    const current = latest.current ?? { terrain: [], props: [] }
+    const cells = new Map(current.terrain.map((cell) => [`${cell.x},${cell.y}`, cell]))
+    for (const [cx, cy] of mapLine(from, [x, y])) {
+      const key = `${cx},${cy}`
+      cells.delete(key)
+      if (data.terrain[cy][cx] !== selected) cells.set(key, { x: cx, y: cy, terrain: selected })
+    }
+    update({ ...current, terrain: [...cells.values()] })
+    const index = data.terrains.findIndex((t) => t.id === selected)
+    setAnnouncement(`지형 칸 ${x}, ${y} · ${mapTerrainName(data.terrains[index], index)}`)
+  }
+  const moveProp = (index: number, point: Point): void => {
+    if (!editable) return
+    const [x, y] = clamp(point)
+    const current = latest.current ?? { terrain: [], props: [] }
+    const props = current.props.filter((p) => p.index !== index)
+    if (data.props[index].x !== x || data.props[index].y !== y) props.push({ index, x, y })
+    update({ ...current, props })
+    setAnnouncement(`${data.props[index].name} 현재 ${x}, ${y}`)
+  }
+  const pointerCell = (event: PointerEvent<SVGElement>): Point | null => {
+    const svg = event.currentTarget instanceof SVGSVGElement ? event.currentTarget : event.currentTarget.ownerSVGElement
+    const matrix = svg?.getScreenCTM()
+    if (!svg || !matrix) return null
+    const point = svg.createSVGPoint()
+    point.x = event.clientX; point.y = event.clientY
+    const local = point.matrixTransform(matrix.inverse())
+    return mapCellAt(settings, local.x - data.preview.origin[0], local.y - data.preview.origin[1])
+  }
+  return <section aria-label="맵 배치 초안" className="mk-map-output">
+    <div className="light-views mk-view-switch" role="group" aria-label="맵 보기"><Button pressed={mode === 'preview'} onClick={() => setMode('preview')}>배치 보기</Button><Button pressed={mode === 'concept'} onClick={() => setMode('concept')}>컨셉</Button><Button pressed={mode === 'terrain'} onClick={() => setMode('terrain')}>칸 색상표</Button></div>
+    <p className="caption">받는 것: 그림과 Godot용 배치 초안. Godot에서 직접 배치하세요.</p>
+    {editable && mode !== 'concept' && <div className="mk-map-tools"><label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" value={selected} onChange={(e) => setTerrain(e.target.value)}>{data.terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>{draft && <Button onClick={() => onEdits(null)}>수정 되돌리기</Button>}</div>}
+    {mode !== 'concept' && <div className="light-views mk-view-switch" role="group" aria-label="맵 배율">{[1, 2, 4].map((value) => <Button key={value} pressed={scale === value} onClick={() => setZoom(value)}>{value}배</Button>)}<Button pressed={zoom === 'fit' || (zoom === null && initial < 1)} onClick={() => setZoom('fit')}>맞춤</Button></div>}
+    <figure className="mk-map-picture"><figcaption className="caption">{mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 프롭으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
+      <div ref={setStage} className="mk-img-stage mk-map-stage" data-backdrop={backdrop}>
+        {mode === 'concept' ? concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p> : <svg width={width * scale + 20} height={height * scale + 20} viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`} aria-label="맵 편집 그림" style={{ touchAction: 'none' }}
+          onPointerDown={(e) => { if (!editable) return; const cell = pointerCell(e); if (!cell) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); lastCell.current = cell; paint(cell) }}
+          onPointerMove={(e) => { if (!editable || !e.currentTarget.hasPointerCapture(e.pointerId)) return; const cell = pointerCell(e); if (!cell) return; paint(cell, lastCell.current ?? cell); lastCell.current = cell }}
+          onPointerUp={(e) => { lastCell.current = null; if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
+          onPointerCancel={() => { lastCell.current = null }}>
+          {mode === 'preview' && <image href={preview} width={data.preview.size[0]} height={data.preview.size[1]} style={{ imageRendering: 'pixelated' }} />}
+          {data.terrain.flatMap((row, y) => row.map((saved, x) => mode === 'terrain' || changed.has(`${x},${y}`) ? <path key={`${x},${y}`} d={path(x, y)} fill={colors.get(changed.get(`${x},${y}`) ?? saved)} stroke={mode === 'terrain' ? '#ffffff30' : '#ffe870'} strokeWidth={0.5} /> : null))}
+          {editable && <path d={path(...active)} fill="transparent" stroke="#ffe870" strokeWidth={1.5} role="button" aria-label="지형 칸" aria-description={`현재 ${active.join(', ')}. 방향키로 칸을 고르고 Enter 또는 Space로 칠합니다.`} tabIndex={0}
+            onKeyDown={(e) => {
+              const move = MOVES[e.key]
+              if (move) { e.preventDefault(); const next = clamp([active[0] + move[0], active[1] + move[1]]); setActive(next); setAnnouncement(`지형 칸 현재 ${next.join(', ')}`); return }
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); paint(active) }
+            }} />}
+          {positions.map((p, index) => {
+            const [x, y] = mapCellPosition(settings, p.x, p.y)
+            return <circle key={index} cx={x + tw / 2 + data.preview.origin[0]} cy={y + th / 2 + data.preview.origin[1]} r={6 / scale} fill="#ff3b70" fillOpacity={0.7} stroke="#fff" strokeWidth={1 / scale}
+              role={editable ? 'button' : undefined} aria-label={editable ? `프롭 ${index + 1} ${p.name}` : undefined} aria-description={`현재 ${p.x}, ${p.y}. 드래그하거나 방향키로 옮깁니다.`} tabIndex={editable ? 0 : undefined} style={{ cursor: editable ? 'move' : undefined }}
+              onPointerDown={(e) => { if (!editable) return; e.stopPropagation(); e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }}
+              onPointerMove={(e) => { if (!editable || !e.currentTarget.hasPointerCapture(e.pointerId)) return; const cell = pointerCell(e); if (cell) moveProp(index, cell) }}
+              onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
+              onKeyDown={(e) => { const move = MOVES[e.key]; if (!editable || !move) return; e.preventDefault(); moveProp(index, [p.x + move[0], p.y + move[1]]) }} />
+          })}
+        </svg>}
+      </div>
+    </figure>
+    {editable && <p className="caption">칸을 끌어 칠하거나 노란 칸에서 방향키와 Enter를 쓰세요. 빨간 점은 프롭입니다. 수정 요청 뒤 새 초안을 확인하세요.</p>}
+    <span className="caption" role="status" aria-live="polite">{announcement || `맵 ${settings.size.join('×')}칸`}</span>
+    {settings.tilesets.length === 0 ? <p className="caption">타일셋 없이 색 블록으로 그립니다.</p> : (data.missingTilesets.length > 0 || data.junctions > 0) && <details><summary>자세히 · 색 블록으로 남은 곳</summary>{data.missingTilesets.map((pair) => <p className="caption" key={`${pair.a},${pair.b}`}>이어 줄 타일셋 없음: {data.terrains.find((t) => t.id === pair.a)?.name} / {data.terrains.find((t) => t.id === pair.b)?.name}</p>)}{data.junctions > 0 && <p className="caption">세 지형 이상이 만나는 곳 {data.junctions}개는 색 블록으로 표시했습니다.</p>}</details>}
+  </section>
+}

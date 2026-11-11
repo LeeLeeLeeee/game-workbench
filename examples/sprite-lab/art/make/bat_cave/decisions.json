@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "char": "bat_cave",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v1.main.png",
+      "at": "2026-11-08T11:05:59.240Z"
+    },
+    {
+      "id": "d2",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-08T11:06:44.856Z"
+    },
+    {
+      "id": "d3",
+      "step": "05-joints",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-08T11:07:01.476Z"
+    },
+    {
+      "id": "d4",
+      "step": "06-parts",
+      "kind": "confirm",
+      "reason": "박쥐는 부위를 돌리지 않고 이미지 프레임으로 움직임. 날개와 머리가 털과 겹쳐 ±15° 회전 시 가려진 곳이 드러남. 합친 그림 0px, 부스러기 0, 한 조각.",
+      "choice": null,
+      "at": "2026-11-08T11:08:46.885Z"
+    }
+  ]
+}

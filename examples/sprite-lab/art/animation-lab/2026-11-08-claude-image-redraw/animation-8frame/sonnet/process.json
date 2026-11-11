@@ -1,0 +1,64 @@
+{
+  "model": "claude-sonnet-5-5",
+  "effort": "max",
+  "registration": "none",
+  "userApproval": "pending",
+  "perMotion": {
+    "idle": "idle/process.json",
+    "walk": "walk/process.json",
+    "attack": "attack/process.json"
+  },
+  "reuseSummary": {
+    "idle": {
+      "verbatimOldKeys": [
+        1
+      ],
+      "editedFrames": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "walk": {
+      "verbatimOldKeys": [],
+      "editedFrames": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "attack": {
+      "verbatimOldKeys": [
+        1
+      ],
+      "editedFrames": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  },
+  "walkSchedule": {
+    "stanceBallX_perFrame_note": "planted ball x steps by (front-back)/4 ~ 9.4 px per frame; see visual-review.md for measured claw clusters"
+  },
+  "representative": {
+    "frame": "walk role 5",
+    "firstExport": "walk/representative/draft-representative.aseprite",
+    "final": "walk/draft.aseprite frame 5",
+    "rejected": "work/rejected/ (v1 with rebuilt thick contours, v2 first export)"
+  },
+  "commandsLog": "commands.log (every Aseprite invocation, one JSON per line)"
+}

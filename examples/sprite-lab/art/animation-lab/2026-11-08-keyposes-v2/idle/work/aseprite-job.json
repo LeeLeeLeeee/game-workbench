@@ -1,0 +1,74 @@
+{
+  "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/keyposes.aseprite",
+  "palette": [
+    "#1e171e",
+    "#61453b",
+    "#3e2c29",
+    "#876552",
+    "#4e3545",
+    "#81515d",
+    "#b39778",
+    "#b07e83",
+    "#f0e3bd",
+    "#6a372c",
+    "#d8b554"
+  ],
+  "layers": [
+    {
+      "name": "tail",
+      "frames": [
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-01-frame-1.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-01-frame-2.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-01-frame-3.png"
+      ]
+    },
+    {
+      "name": "far leg and foot",
+      "frames": [
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-02-frame-1.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-02-frame-2.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-02-frame-3.png"
+      ]
+    },
+    {
+      "name": "near leg and foot",
+      "frames": [
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-03-frame-1.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-03-frame-2.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-03-frame-3.png"
+      ]
+    },
+    {
+      "name": "far arm and hand visible",
+      "frames": [
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-04-frame-1.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-04-frame-2.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-04-frame-3.png"
+      ]
+    },
+    {
+      "name": "torso and shoulders",
+      "frames": [
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-05-frame-1.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-05-frame-2.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-05-frame-3.png"
+      ]
+    },
+    {
+      "name": "near arm and claw",
+      "frames": [
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-06-frame-1.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-06-frame-2.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-06-frame-3.png"
+      ]
+    },
+    {
+      "name": "head and muzzle",
+      "frames": [
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-07-frame-1.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-07-frame-2.png",
+        "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-keyposes-v2/idle/work/layer-07-frame-3.png"
+      ]
+    }
+  ]
+}

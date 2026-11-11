@@ -1,0 +1,558 @@
+{
+  "version": 1,
+  "method": {
+    "lattice": "regular, pitch 7.45 source px per logical px for every cell, phase fitted per cell by summed per-line block SSE (step 0.25)",
+    "pitchEvidence": "run-length histogram peaks at 7 and 8 px; data-only SSE of lattices over all 12 cells is lowest at 7.45 for rows and 7.40 for columns (see analysis/pitch-scan.json); planted-foot claws are 15 and 30 px apart (2 and 4 pitches) in identical idle feet",
+    "maskAlphaThreshold": 128,
+    "maskWeight": 100.0,
+    "elastic": {
+      "T": 4,
+      "lam_s": 2500.0,
+      "lam_w": 2000.0,
+      "iterations": 2
+    },
+    "blockSampling": "central region, each block shrunk by 0.25 of its size per side"
+  },
+  "cells": {
+    "idle-0": {
+      "phaseSrcPx": {
+        "x": 0.25,
+        "y": 0.5
+      },
+      "logicalGrid": [
+        89,
+        78
+      ],
+      "contentBlocks": {
+        "x": [
+          14,
+          73
+        ],
+        "y": [
+          6,
+          71
+        ],
+        "width": 59,
+        "height": 65
+      },
+      "opaqueLogicalPixels": 1716,
+      "elasticShiftFractionNonZero": {
+        "x": 0.431,
+        "y": 0.576
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 23.9,
+          "pixelsDiffOver90": 6462,
+          "silhouetteMismatchPx": 4962,
+          "sourceOpaquePx": 95453
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 11.39,
+          "pixelsDiffOver90": 1090,
+          "silhouetteMismatchPx": 1255,
+          "sourceOpaquePx": 95453
+        }
+      }
+    },
+    "idle-1": {
+      "phaseSrcPx": {
+        "x": 1.75,
+        "y": 1.0
+      },
+      "logicalGrid": [
+        89,
+        78
+      ],
+      "contentBlocks": {
+        "x": [
+          11,
+          69
+        ],
+        "y": [
+          5,
+          71
+        ],
+        "width": 58,
+        "height": 66
+      },
+      "opaqueLogicalPixels": 1719,
+      "elasticShiftFractionNonZero": {
+        "x": 0.488,
+        "y": 0.535
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 26.11,
+          "pixelsDiffOver90": 7295,
+          "silhouetteMismatchPx": 4650,
+          "sourceOpaquePx": 95058
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.54,
+          "pixelsDiffOver90": 1424,
+          "silhouetteMismatchPx": 1482,
+          "sourceOpaquePx": 95058
+        }
+      }
+    },
+    "idle-2": {
+      "phaseSrcPx": {
+        "x": 0.5,
+        "y": 1.25
+      },
+      "logicalGrid": [
+        89,
+        78
+      ],
+      "contentBlocks": {
+        "x": [
+          15,
+          73
+        ],
+        "y": [
+          5,
+          71
+        ],
+        "width": 58,
+        "height": 66
+      },
+      "opaqueLogicalPixels": 1685,
+      "elasticShiftFractionNonZero": {
+        "x": 0.439,
+        "y": 0.422
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 21.78,
+          "pixelsDiffOver90": 5517,
+          "silhouetteMismatchPx": 4595,
+          "sourceOpaquePx": 94820
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 11.37,
+          "pixelsDiffOver90": 1111,
+          "silhouetteMismatchPx": 1243,
+          "sourceOpaquePx": 94820
+        }
+      }
+    },
+    "idle-3": {
+      "phaseSrcPx": {
+        "x": 2.25,
+        "y": 0.5
+      },
+      "logicalGrid": [
+        89,
+        78
+      ],
+      "contentBlocks": {
+        "x": [
+          10,
+          69
+        ],
+        "y": [
+          6,
+          71
+        ],
+        "width": 59,
+        "height": 65
+      },
+      "opaqueLogicalPixels": 1712,
+      "elasticShiftFractionNonZero": {
+        "x": 0.355,
+        "y": 0.473
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 20.43,
+          "pixelsDiffOver90": 5060,
+          "silhouetteMismatchPx": 4327,
+          "sourceOpaquePx": 95979
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 10.94,
+          "pixelsDiffOver90": 990,
+          "silhouetteMismatchPx": 1104,
+          "sourceOpaquePx": 95979
+        }
+      }
+    },
+    "walk-0": {
+      "phaseSrcPx": {
+        "x": 3.75,
+        "y": 4.25
+      },
+      "logicalGrid": [
+        89,
+        78
+      ],
+      "contentBlocks": {
+        "x": [
+          16,
+          75
+        ],
+        "y": [
+          3,
+          68
+        ],
+        "width": 59,
+        "height": 65
+      },
+      "opaqueLogicalPixels": 1637,
+      "elasticShiftFractionNonZero": {
+        "x": 0.499,
+        "y": 0.471
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 25.37,
+          "pixelsDiffOver90": 6508,
+          "silhouetteMismatchPx": 5285,
+          "sourceOpaquePx": 91918
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.44,
+          "pixelsDiffOver90": 1510,
+          "silhouetteMismatchPx": 839,
+          "sourceOpaquePx": 91918
+        }
+      }
+    },
+    "walk-1": {
+      "phaseSrcPx": {
+        "x": 2.0,
+        "y": 2.5
+      },
+      "logicalGrid": [
+        89,
+        78
+      ],
+      "contentBlocks": {
+        "x": [
+          8,
+          65
+        ],
+        "y": [
+          3,
+          68
+        ],
+        "width": 57,
+        "height": 65
+      },
+      "opaqueLogicalPixels": 1508,
+      "elasticShiftFractionNonZero": {
+        "x": 0.511,
+        "y": 0.499
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 26.89,
+          "pixelsDiffOver90": 6535,
+          "silhouetteMismatchPx": 4537,
+          "sourceOpaquePx": 82910
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.93,
+          "pixelsDiffOver90": 1250,
+          "silhouetteMismatchPx": 866,
+          "sourceOpaquePx": 82910
+        }
+      }
+    },
+    "walk-2": {
+      "phaseSrcPx": {
+        "x": 5.25,
+        "y": 4.25
+      },
+      "logicalGrid": [
+        89,
+        78
+      ],
+      "contentBlocks": {
+        "x": [
+          15,
+          77
+        ],
+        "y": [
+          1,
+          67
+        ],
+        "width": 62,
+        "height": 66
+      },
+      "opaqueLogicalPixels": 1646,
+      "elasticShiftFractionNonZero": {
+        "x": 0.477,
+        "y": 0.511
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 26.02,
+          "pixelsDiffOver90": 7134,
+          "silhouetteMismatchPx": 4839,
+          "sourceOpaquePx": 92278
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.58,
+          "pixelsDiffOver90": 1624,
+          "silhouetteMismatchPx": 1003,
+          "sourceOpaquePx": 92278
+        }
+      }
+    },
+    "walk-3": {
+      "phaseSrcPx": {
+        "x": 4.25,
+        "y": 3.5
+      },
+      "logicalGrid": [
+        89,
+        78
+      ],
+      "contentBlocks": {
+        "x": [
+          9,
+          66
+        ],
+        "y": [
+          1,
+          67
+        ],
+        "width": 57,
+        "height": 66
+      },
+      "opaqueLogicalPixels": 1541,
+      "elasticShiftFractionNonZero": {
+        "x": 0.463,
+        "y": 0.506
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 25.31,
+          "pixelsDiffOver90": 6086,
+          "silhouetteMismatchPx": 4802,
+          "sourceOpaquePx": 85674
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.47,
+          "pixelsDiffOver90": 1437,
+          "silhouetteMismatchPx": 750,
+          "sourceOpaquePx": 85674
+        }
+      }
+    },
+    "attack-0": {
+      "phaseSrcPx": {
+        "x": 0.75,
+        "y": 2.75
+      },
+      "logicalGrid": [
+        89,
+        78
+      ],
+      "contentBlocks": {
+        "x": [
+          14,
+          76
+        ],
+        "y": [
+          8,
+          68
+        ],
+        "width": 62,
+        "height": 60
+      },
+      "opaqueLogicalPixels": 1706,
+      "elasticShiftFractionNonZero": {
+        "x": 0.454,
+        "y": 0.521
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 26.1,
+          "pixelsDiffOver90": 6779,
+          "silhouetteMismatchPx": 5067,
+          "sourceOpaquePx": 94363
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.68,
+          "pixelsDiffOver90": 1374,
+          "silhouetteMismatchPx": 1294,
+          "sourceOpaquePx": 94363
+        }
+      }
+    },
+    "attack-1": {
+      "phaseSrcPx": {
+        "x": 3.25,
+        "y": 5.75
+      },
+      "logicalGrid": [
+        89,
+        77
+      ],
+      "contentBlocks": {
+        "x": [
+          5,
+          79
+        ],
+        "y": [
+          6,
+          68
+        ],
+        "width": 74,
+        "height": 62
+      },
+      "opaqueLogicalPixels": 1679,
+      "elasticShiftFractionNonZero": {
+        "x": 0.444,
+        "y": 0.478
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 24.06,
+          "pixelsDiffOver90": 6035,
+          "silhouetteMismatchPx": 5640,
+          "sourceOpaquePx": 92982
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 11.62,
+          "pixelsDiffOver90": 1094,
+          "silhouetteMismatchPx": 1222,
+          "sourceOpaquePx": 92982
+        }
+      }
+    },
+    "attack-2": {
+      "phaseSrcPx": {
+        "x": 4.25,
+        "y": 3.25
+      },
+      "logicalGrid": [
+        89,
+        78
+      ],
+      "contentBlocks": {
+        "x": [
+          13,
+          81
+        ],
+        "y": [
+          8,
+          69
+        ],
+        "width": 68,
+        "height": 61
+      },
+      "opaqueLogicalPixels": 1746,
+      "elasticShiftFractionNonZero": {
+        "x": 0.434,
+        "y": 0.464
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 23.45,
+          "pixelsDiffOver90": 5991,
+          "silhouetteMismatchPx": 5823,
+          "sourceOpaquePx": 96973
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 11.75,
+          "pixelsDiffOver90": 1295,
+          "silhouetteMismatchPx": 1260,
+          "sourceOpaquePx": 96973
+        }
+      }
+    },
+    "attack-3": {
+      "phaseSrcPx": {
+        "x": 4.0,
+        "y": 6.0
+      },
+      "logicalGrid": [
+        89,
+        77
+      ],
+      "contentBlocks": {
+        "x": [
+          9,
+          71
+        ],
+        "y": [
+          7,
+          69
+        ],
+        "width": 62,
+        "height": 62
+      },
+      "opaqueLogicalPixels": 1660,
+      "elasticShiftFractionNonZero": {
+        "x": 0.462,
+        "y": 0.56
+      },
+      "elasticShiftMaxAbs": {
+        "x": 4,
+        "y": 4
+      },
+      "reconstruction": {
+        "regularLattice": {
+          "meanAbsRgbDiffInside": 26.67,
+          "pixelsDiffOver90": 6963,
+          "silhouetteMismatchPx": 5446,
+          "sourceOpaquePx": 92204
+        },
+        "elasticLattice": {
+          "meanAbsRgbDiffInside": 12.98,
+          "pixelsDiffOver90": 1355,
+          "silhouetteMismatchPx": 1152,
+          "sourceOpaquePx": 92204
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,111 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { CharacterView, PlayAssetList } from '../../shared/types'
+import { DEFAULT_COMBAT, DEFAULT_SCENE, combatPlacementProblems, combatSceneProblems, type CombatScene, type CombatSettings } from '../../shared/combat'
+import type { PlayBundle, SkillFile } from '../../shared/playAssets'
+import { errorText } from '../input'
+import { Button } from '../ui'
+import type { ExperimentStart, PlayLocation } from './EffectsLab'
+import { NumberInput, Playhead } from './StageView'
+import { CombatReplay, propCollider } from './CombatReplay'
+import './combat.css'
+import { DEFAULT_ARENA, type ArenaScene } from '../../shared/arena'
+import { ArenaLab } from './ArenaLab'
+
+function NumberField({ label, value, onChange, min = 0, max = 3000 }: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number }) {
+  return <label className="combat-field"><span>{label}</span><NumberInput label={label} value={value} min={min} max={max} onCommit={onChange} /></label>
+}
+export function CombatSettingsFields({ value: c, onChange }: { value: CombatSettings; onChange: (value: CombatSettings) => void }) {
+  const number = (key: keyof Pick<CombatSettings, 'dashDistance' | 'dashMs' | 'stunMs' | 'recoveryMs' | 'knockMs' | 'flashStrength'>, label: string, max = 3000, min = 0) => <NumberField key={key} label={label} value={c[key]} min={min} max={max} onChange={(n) => onChange({ ...c, [key]: n })} />
+  return <div className="combat-fields">
+    {number('dashDistance', '돌진 거리 (px)', 256)}{number('dashMs', '돌진 시간 (ms)', 2000, 1)}
+    {number('stunMs', '피격 경직 (ms)')}{number('recoveryMs', '공격 회복 (ms)')}{number('knockMs', '밀림 시간 (ms)', 2000, 1)}
+    <label>정지 대상<select className="input" value={c.hitstopTarget} onChange={(e) => onChange({ ...c, hitstopTarget: e.target.value as CombatSettings['hitstopTarget'] })}><option value="both">양쪽</option><option value="attacker">공격자</option><option value="target">피격자</option></select></label>
+    <label>밀림 방향<select className="input" value={c.knockDirection} onChange={(e) => onChange({ ...c, knockDirection: e.target.value as CombatSettings['knockDirection'] })}><option value="away">공격에서 멀어짐</option><option value="toward">공격 쪽으로</option></select></label>
+    <label>감속<select className="input" value={c.knockEase} onChange={(e) => onChange({ ...c, knockEase: e.target.value as CombatSettings['knockEase'] })}><option value="out">점점 느리게</option><option value="linear">일정 속도</option></select></label>
+    <label>피격 종류<select className="input" value={c.reaction} onChange={(e) => onChange({ ...c, reaction: e.target.value as CombatSettings['reaction'] })}><option value="light">가벼운 피격</option><option value="heavy">강한 피격</option><option value="down">넘어짐</option></select></label>
+    <label>번쩍임 색<input aria-label="번쩍임 색" type="color" value={c.flashColor} onChange={(e) => onChange({ ...c, flashColor: e.target.value })} /></label>
+    {number('flashStrength', '번쩍임 강도 (%)', 100)}
+  </div>
+}
+
+export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment }: { gameId: string; playLocation: PlayLocation | null; onPlayAsset: (value: PlayLocation) => void; onExperiment: (value: ExperimentStart) => void }) {
+  const [assets, setAssets] = useState<Record<string, CharacterView>>({})
+  const [plays, setPlays] = useState<PlayAssetList | null>(null)
+  const [skill, setSkill] = useState<SkillFile | null>(null)
+  const [targetName, setTargetName] = useState('')
+  const [scene, setScene] = useState<CombatScene>({ ...DEFAULT_SCENE, targetX: 120 })
+  const [playhead] = useState(() => new Playhead())
+  const [message, setMessage] = useState('')
+  const [running, setRunning] = useState(false)
+  const [report, setReport] = useState<{ dir: string; passed: boolean; checks: { name: string; passed: boolean; detail: string }[] } | null>(null)
+  useEffect(() => {
+    let alive = true
+    void Promise.all([window.wb.listCharacters(gameId), window.wb.listPlayAssets(gameId)]).then(async ([list, playList]) => {
+      const results = await Promise.allSettled(list.characters.map((row) => window.wb.getCharacter(gameId, row.name)))
+      if (!alive) return
+      const views = results.flatMap((r) => r.status === 'fulfilled' && r.value ? [r.value] : [])
+      setAssets(Object.fromEntries(views.map((v) => [v.name, v])))
+      setPlays(playList)
+      const selected = playList.skills.find((s) => s.id === (playLocation?.kind === 'skill' ? playLocation.id : '')) ?? playList.skills.find((s) => s.skill?.character === 'knight') ?? playList.skills.find((s) => s.skill)
+      if (selected?.skill) setSkill({ ...selected.skill, combat: selected.skill.combat ?? { ...DEFAULT_COMBAT } })
+      const targets = views.filter((v) => (v.kind ?? 'character') === 'character')
+      setTargetName(targets.find((v) => v.name === 'slime_lava')?.name ?? targets.find((v) => v.name !== selected?.skill?.character)?.name ?? targets[0]?.name ?? '')
+      const failed = results.filter((r) => r.status === 'rejected').length
+      if (failed) setMessage(`등록 에셋 ${failed}개를 읽지 못했습니다. 해당 에셋을 다시 확인하세요.`)
+    }).catch((e: unknown) => { if (alive) setMessage(errorText(e)) })
+    return () => { alive = false }
+  }, [gameId, playLocation?.kind, playLocation?.id])
+  const sheets = useMemo(() => new Map(plays?.effects.flatMap((e) => e.sheetImage ? [[e.id, e.sheetImage] as const] : []) ?? []), [plays])
+  const bundle: PlayBundle | null = useMemo(() => skill ? { skill, effects: plays?.effects.flatMap((e) => e.effect && skill.effects.some((ref) => ref.effect === e.id) ? [e.effect] : []) ?? [] } : null, [skill, plays])
+  const characters = Object.values(assets).filter((v) => (v.kind ?? 'character') === 'character')
+  const target = assets[targetName] ?? null
+  const patchScene = (patch: Partial<CombatScene>): void => { playhead.seek(0); setReport(null); setScene((s) => ({ ...s, ...patch })) }
+  const patchSkill = (patch: Partial<SkillFile>): void => { playhead.seek(0); setReport(null); setSkill((s) => s ? { ...s, ...patch } : null) }
+  const inspectGodot = async (): Promise<void> => {
+    if (!bundle || !target || !skill || running) return
+    const motion = assets[skill.character]?.motions.find((m) => m.name === skill.motion)
+    if (!motion) return
+    setRunning(true); setMessage('')
+    try {
+      const result = await window.wb.gymCombatRun(gameId, { bundle, scene, target: targetName })
+      if (!result.ok) { setMessage(result.message); return }
+      setReport(result)
+    } catch (e) { setMessage(errorText(e)) } finally { setRunning(false) }
+  }
+  if (!plays) return <section className="combat-lab"><p role="status">{message || '등록 에셋을 불러오는 중…'}</p></section>
+  if (!skill || !bundle) return <section className="combat-lab"><h2>먼저 스킬 에셋을 만드세요</h2><p>에셋 → 스킬에서 캐릭터·동작·공격 영역을 저장한 뒤 여기서 실행합니다.</p></section>
+  const c = skill.combat ?? DEFAULT_COMBAT
+  const motion = assets[skill.character]?.motions.find((m) => m.name === skill.motion)
+  const frameMax = Math.max(0, (motion?.sheet.frameCount ?? 1) - 1)
+  const problems = [...combatSceneProblems(scene), ...(scene.arena ? [] : combatPlacementProblems(scene, propCollider(scene, assets[scene.prop ?? ''] ?? null)))]
+  const chooseSkill = (id: string): void => { const s = plays.skills.find((row) => row.id === id)?.skill; if (s) { setSkill({ ...s, combat: s.combat ?? { ...DEFAULT_COMBAT } }); playhead.seek(0) } }
+  return <section className="combat-lab" aria-label="스킬·피격 실험">
+    <div className="combat-head"><div><h2 className="h-section">{scene.arena ? '맵 전투 · 원거리 스킬' : '돌진 → 접촉 → 피격'}</h2><p className="caption">조정은 임시입니다. ‘실험으로 남기기’에서 요청·A/B·채택 후 스킬에 명시적으로 반영하세요.</p></div>
+      <Button disabled={problems.length > 0 || !target} onClick={() => onExperiment({ name: `${skill.name} · 피격`, kind: 'staging', targetLabel: skill.name,
+        staging: { bundle, conditions: { target: { name: targetName, motion: target?.motions.find((m) => m.name === 'idle')?.name ?? target?.motions[0]?.name ?? '', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 42, combat: scene } }, importedFrom: null })}>실험으로 남기기</Button></div>
+    <div className="combat-mode"><Button pressed={!scene.arena} onClick={() => patchScene({ arena: undefined })}>단일 접촉</Button><Button pressed={!!scene.arena} onClick={() => { patchScene({ arena: structuredClone(DEFAULT_ARENA), map: scene.map ?? Object.values(assets).find((v) => v.kind === 'map')?.name ?? null }); if (plays.skills.some((s) => s.id === 'lava-bolt')) chooseSkill('lava-bolt') }}>맵 전투 · 원거리</Button></div>
+    {scene.arena ? <ArenaLab gameId={gameId} bundle={bundle} scene={scene as CombatScene & { arena: ArenaScene }} assets={assets} plays={plays} targetName={targetName} setTarget={setTargetName} patchScene={patchScene} patchSkill={patchSkill} chooseSkill={chooseSkill} sheets={sheets} playhead={playhead} /> : <div className="combat-layout"><aside className="combat-panel">
+      <h3>스킬과 장면</h3>
+      <label>스킬<select className="input" aria-label="판정 스킬" value={skill.id} onChange={(e) => { const s = plays.skills.find((item) => item.id === e.target.value)?.skill; if (s) { setSkill({ ...s, combat: s.combat ?? { ...DEFAULT_COMBAT } }); playhead.seek(0); setReport(null) } }}>{plays.skills.filter((s) => s.skill).map((s) => <option key={s.id} value={s.id}>{s.skill?.name}</option>)}</select></label>
+      <Button variant="text" onClick={() => onPlayAsset({ kind: 'skill', id: skill.id })}>원본 스킬 편집</Button>
+      <label>피격자<select className="input" aria-label="판정 피격자" value={targetName} onChange={(e) => { setTargetName(e.target.value); patchScene({ reactions: { ...DEFAULT_SCENE.reactions } }) }}>{characters.map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
+      <label>등록 맵<select className="input" aria-label="등록 맵" value={scene.map ?? ''} onChange={(e) => patchScene({ map: e.target.value || null })}><option value="">기본 통로</option>{Object.values(assets).filter((v) => v.kind === 'map').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
+      <label>충돌 프롭<select className="input" aria-label="충돌 프롭" value={scene.prop ?? ''} onChange={(e) => patchScene({ prop: e.target.value || null })}><option value="">없음</option>{Object.values(assets).filter((v) => v.kind === 'prop').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
+      <div className="combat-fields">{(['attackerX', 'targetX', 'wallX', 'propX'] as const).map((key, i) => <NumberField key={key} label={['공격자 위치 (px)', '피격자 위치 (px)', '벽 위치 (px)', '프롭 위치 (px)'][i]} value={scene[key]} min={8} max={312} onChange={(n) => patchScene({ [key]: n })} />)}
+      <NumberField label="대상 HP" value={scene.targetHp} min={1} max={9999} onChange={(n) => patchScene({ targetHp: n })} /><NumberField label="밀림 저항 (%)" value={scene.resistance} max={100} onChange={(n) => patchScene({ resistance: n })} /></div>
+      <h3>피격 영역 · 하단 중심 기준</h3><div className="combat-fields">{(['x', 'y', 'width', 'height'] as const).map((key) => <NumberField key={key} label={`피격 영역 ${key}`} value={scene.hurtbox[key]} min={key === 'x' || key === 'y' ? -256 : 1} max={256} onChange={(n) => patchScene({ hurtbox: { ...scene.hurtbox, [key]: n } })} />)}</div>
+      <h3>실제 피격 동작 연결</h3>{(['light', 'heavy', 'down', 'death'] as const).map((key, i) => <label key={key}>{['가벼운 피격', '강한 피격', '넘어짐', '사망'][i]}<select className="input" aria-label={`${['가벼운 피격', '강한 피격', '넘어짐', '사망'][i]} 동작`} value={scene.reactions[key] ?? ''} onChange={(e) => patchScene({ reactions: { ...scene.reactions, [key]: e.target.value || null } })}><option value="">미연결 · 원래 그림 유지</option>{target?.motions.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select></label>)}
+    </aside>
+    <div className="combat-center">{problems.length ? <p role="alert">{problems.join(' · ')}</p> : <CombatReplay bundle={bundle} scene={scene} attacker={assets[skill.character] ?? null} target={target} map={assets[scene.map ?? ''] ?? null} prop={assets[scene.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} />}
+      <div className="combat-panel"><h3>실제 Godot 물리 확인</h3><p className="caption">현재 조건과 거리 안/밖·벽·프롭·경직·사망 사례를 Godot의 독립 검사 장면으로 실행합니다. 게임 본편 로직에 적용한 상태와 구분됩니다.</p><Button disabled={running || !target || problems.length > 0} onClick={() => void inspectGodot()}>{running ? 'Godot 실행 중…' : 'Godot에서 판정 검사'}</Button>
+      {report && <div role="status"><b>{report.passed ? 'Godot 검사 통과' : '실패 항목 확인 필요'}</b>{report.checks.map((check) => <p className="caption" key={check.name}>{check.passed ? '✓' : '×'} {check.name} · {check.detail}</p>)}<Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, report.dir)}>입력·결과·사용 버전 보기</Button></div>}</div>
+      {message && <p role="alert">{message}</p>}
+    </div>
+    <aside className="combat-panel"><h3>이동과 피격</h3><CombatSettingsFields value={c} onChange={(combat) => patchSkill({ combat })} />
+      <h3>유효 구간 · 프레임</h3><div className="combat-fields"><NumberField label="발동 시작 프레임" value={skill.activeStart + 1} min={1} max={frameMax + 1} onChange={(n) => patchSkill({ activeStart: n - 1, activeEnd: Math.max(n - 1, skill.activeEnd), hitFrame: Math.max(n - 1, skill.hitFrame) })} /><NumberField label="발동 끝 프레임" value={skill.activeEnd + 1} min={skill.activeStart + 1} max={frameMax + 1} onChange={(n) => patchSkill({ activeEnd: n - 1, hitFrame: Math.min(n - 1, skill.hitFrame) })} /></div>
+      <h3>공격 영역 · 하단 중심 기준</h3><div className="combat-fields">{(['x', 'y', 'width', 'height'] as const).map((key) => <NumberField key={key} label={`공격 영역 ${key}`} value={skill.hitbox[key]} min={key === 'x' || key === 'y' ? -256 : 1} max={256} onChange={(n) => patchSkill({ hitbox: { ...skill.hitbox, [key]: n } })} />)}</div>
+      <h3>피해·연출</h3><div className="combat-fields"><NumberField label="피해량" value={skill.damage} max={9999} onChange={(n) => patchSkill({ damage: n })} /><NumberField label="재사용 시간 (ms)" value={skill.cooldownMs} max={60000} onChange={(n) => patchSkill({ cooldownMs: n })} />{(['hitstop', 'flash', 'knockback'] as const).map((key, i) => <NumberField key={key} label={['순간 정지 (ms)', '번쩍임 시간 (ms)', '밀림 거리 (px)'][i]} value={skill.staging[key]} max={[200, 240, 40][i]} onChange={(n) => patchSkill({ staging: { ...skill.staging, [key]: n } })} />)}</div>
+      <p className="caption">돌진은 발동 시작부터 진행합니다. 재사용 대기는 시전 시점부터, 경직·밀림은 실제 접촉 후 피격자 시계로 계산합니다.</p>
+    </aside></div>}
+  </section>
+}

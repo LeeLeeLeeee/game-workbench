@@ -1,0 +1,37 @@
+[
+  {
+    "id": "palette",
+    "ok": true,
+    "detail": "팔레트 밖 색 0개"
+  },
+  {
+    "id": "outline2px",
+    "ok": true,
+    "detail": "2px 외곽선 0곳"
+  },
+  {
+    "id": "orphans",
+    "ok": true,
+    "detail": "외톨이 점 0개"
+  },
+  {
+    "id": "outlineGaps",
+    "ok": true,
+    "detail": "외곽선 빠진 곳 0칸"
+  },
+  {
+    "id": "patches",
+    "ok": true,
+    "detail": "고친 칸 55개"
+  },
+  {
+    "id": "hints",
+    "ok": true,
+    "detail": "살펴볼 곳 15곳 (04-touch/hints.json)"
+  },
+  {
+    "id": "aseprite",
+    "ok": true,
+    "detail": "base.aseprite에서 base.png를 내보냄, 03 + 패치와 차이 0px"
+  }
+]

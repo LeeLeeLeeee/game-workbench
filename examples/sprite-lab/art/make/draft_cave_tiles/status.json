@@ -1,0 +1,275 @@
+{
+  "version": 1,
+  "char": "draft_cave_tiles",
+  "manifestSha256": "3403028819abb4c4ec49c24d020d919167c3afb069709be9a70456dcf9483796",
+  "updatedAt": "2026-11-10T14:48:13.403Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 3,
+      "startedAt": "2026-11-10T14:41:45.756Z",
+      "endedAt": "2026-11-10T14:42:29.280Z",
+      "handled": [
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5"
+      ],
+      "outputs": [
+        {
+          "file": "01-design/design-v4.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": [
+        "01-design/design-v4.png"
+      ],
+      "checks": [],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 3,
+      "startedAt": "2026-11-10T14:43:20.136Z",
+      "endedAt": "2026-11-10T14:43:20.302Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "픽셀 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "size",
+          "ok": true,
+          "detail": "208×104"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "면은 불투명, 마름모 밖은 투명"
+        },
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "견본 208×104px"
+        },
+        {
+          "id": "grid",
+          "ok": true,
+          "detail": "격자 7.3173076923076925×7.461538461538462px, 맞음 0.8913"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "01-design/design-v4.png": "86530a62c8e18f45362a57977763eb179be14d43f9e15f84b7ebe202807a98c2"
+      }
+    },
+    "03-clean": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-10T14:43:23.382Z",
+      "endedAt": "2026-11-10T14:43:23.535Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "03-clean/clean.png",
+          "label": "정리한 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "외곽선이 가장 어두운 색 규칙이 아니라 검사하지 않음"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개 남음 (지운 점 0)"
+        },
+        {
+          "id": "specks",
+          "ok": true,
+          "detail": "재질의 작은 무늬를 그대로 유지"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "외곽선이 가장 어두운 색 규칙이 아니라 검사하지 않음"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "02-pixel/pixel.png": "ae307cf21cddbfdfbc8220dc520d4b2135c04adaa1ef379e132e35fa9ccbb464"
+      }
+    },
+    "04-touch": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-10T14:43:28.108Z",
+      "endedAt": "2026-11-10T14:43:59.269Z",
+      "handled": [
+        "d6"
+      ],
+      "outputs": [
+        {
+          "file": "04-touch/base.png",
+          "label": "픽셀 그림"
+        },
+        {
+          "file": "04-touch/patches.json",
+          "label": "고친 칸 목록"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "2px 외곽선 0곳"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "외곽선 빠진 곳 0칸"
+        },
+        {
+          "id": "patches",
+          "ok": true,
+          "detail": "고친 칸 0개"
+        },
+        {
+          "id": "hints",
+          "ok": true,
+          "detail": "살펴볼 곳 11곳 (04-touch/hints.json)"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "base.aseprite에서 base.png를 내보냄, 03 + 패치와 차이 0px"
+        },
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "견본 208×104px"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "면은 불투명, 마름모 밖은 투명"
+        },
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "자체 검토(하위 에이전트 없음): 마름모 견본·위/아래 재질 보존, 고친 칸 0. hints 11곳은 주황 점 10곳(의도)과 용암 변주색 1곳이라 남김. 용암 속 단일 칸 균열 7곳은 저대비로 남김."
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "03-clean/clean.png": "ae307cf21cddbfdfbc8220dc520d4b2135c04adaa1ef379e132e35fa9ccbb464"
+      }
+    },
+    "05-tileset": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-10T14:47:38.614Z",
+      "endedAt": "2026-11-10T14:47:39.105Z",
+      "handled": [
+        "d7"
+      ],
+      "outputs": [
+        {
+          "file": "tiles.png",
+          "label": "타일 모음"
+        },
+        {
+          "file": "lower.png",
+          "label": "아래 재질"
+        },
+        {
+          "file": "tileset.json",
+          "label": "타일 연결 정보"
+        },
+        {
+          "file": "05-tileset/review/island.png",
+          "label": "이어 붙인 섬"
+        },
+        {
+          "file": "05-tileset/review/harmonized.png",
+          "label": "맞춘 경계 표시"
+        },
+        {
+          "file": "tiles.aseprite",
+          "label": "타일 편집 파일"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "confirmedPicture",
+          "ok": true,
+          "detail": "확정한 견본의 크기·색·빈 칸 검사"
+        },
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "타일 모음과 아래 재질의 크기"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "면은 불투명, 타일 밖은 투명"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "masks",
+          "ok": true,
+          "detail": "타일의 모서리·변 재질이 연결값과 맞음"
+        },
+        {
+          "id": "neighbours",
+          "ok": true,
+          "detail": "이웃 128쌍 중 경계가 다른 0쌍"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "편집 파일과 타일 그림이 같음"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "04-touch/base.png": "ae307cf21cddbfdfbc8220dc520d4b2135c04adaa1ef379e132e35fa9ccbb464"
+      }
+    }
+  }
+}

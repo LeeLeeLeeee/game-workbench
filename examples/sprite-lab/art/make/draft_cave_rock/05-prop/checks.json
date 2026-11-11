@@ -1,0 +1,37 @@
+[
+  {
+    "id": "fits",
+    "ok": true,
+    "detail": "16×24, 바닥선에 놓임, 위·양옆 1px 여백"
+  },
+  {
+    "id": "palette",
+    "ok": true,
+    "detail": "팔레트 밖 색 0개"
+  },
+  {
+    "id": "alpha",
+    "ok": true,
+    "detail": "알파 0 또는 255"
+  },
+  {
+    "id": "outlineGaps",
+    "ok": true,
+    "detail": "외곽선 빠진 곳 0칸"
+  },
+  {
+    "id": "anchor",
+    "ok": true,
+    "detail": "바닥 기준점 [8, 24]"
+  },
+  {
+    "id": "collision",
+    "ok": true,
+    "detail": "부딪히는 영역을 저장함"
+  },
+  {
+    "id": "aseprite",
+    "ok": true,
+    "detail": "한 레이어로 저장, 원본과 0px 차이"
+  }
+]

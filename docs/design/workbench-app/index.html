@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workbench 전체 디자인 시안</title>
+<!-- 승인된 Gym 시안의 토큰·컴포넌트를 그대로 쓴다(수정하지 않음). -->
+<link rel="stylesheet" href="../gym-workbench/proposal.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="review" role="region" aria-label="시안 검토 도구" id="review"></div>
+<div id="app">
+  <header class="topbar" id="topbar"></header>
+  <main class="page" id="page"></main>
+  <section class="gym-host" id="gym-host" hidden aria-label="Gym">
+    <div class="gym-ctx" id="gym-ctx"></div>
+  </section>
+</div>
+<div id="modal" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

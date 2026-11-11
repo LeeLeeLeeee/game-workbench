@@ -1,0 +1,28 @@
+{
+  "sheetSize": true,
+  "framesEqualSheetCrops": true,
+  "frameRectsAndDurations": true,
+  "tag": true,
+  "binaryAlpha": true,
+  "opaqueColoursInPalette": true,
+  "opaqueColourCount": 45,
+  "reexportRc": 0,
+  "reexportSheetIdentical": true,
+  "reexportJsonIdentical": true,
+  "readbackRc": 0,
+  "readbackFramesIdentical": true,
+  "readbackMeta": true,
+  "exportEqualsPlanPlusPatches": true,
+  "patchedPixelsDiffering": 0,
+  "patchCount": 0,
+  "allOk": true,
+  "sha256": {
+    "draft.aseprite": "01c300f6cb4cdf88835f490ed0640fc3bc05ff2ad757af30691e6db8c6efc8fa",
+    "sheet.png": "4755c8dc19d871b0ee125de46df878d020afbcf777da0bc38e593b17f8b50517",
+    "export.json": "7a42bfc04de53e409c1613528db01af3ae63bd4f2320537574a7ff99d50cfa08",
+    "frames/00.png": "14f599fad765bc13fa86ec5780eaa052aef48be29879f3f0a2ed07bb2b44a94d",
+    "frames/01.png": "2c9ca3638a2ec3c873c9133f15a825b36cabbcf2f9caa0f58d7bce04fc2fd7e4",
+    "frames/02.png": "965e68dd41e4d8168a775fb46f299c3d978a3869fb00b1e4b70e880a99b804c6",
+    "frames/03.png": "e9a3d47e23bf7fb88c2b53ae31b22a9d13a698f29b0e800e8958d21e9fd5b694"
+  }
+}

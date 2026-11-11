@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "char": "draft_cave_arena",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "2:1 마름모를 정확히 유지. 1536×1024 캔버스에서 꼭짓점은 (48,512),(768,152),(1488,512),(768,872). 위아래 투명 여백을 둔다. 안쪽 알파 255, 바깥 0. 바위는 가장자리에만 두고 중앙은 넓은 청회색 돌바닥. 실패한 원본은 보관하고 새 후보로 만든다.",
+      "choice": null,
+      "at": "2026-11-10T14:53:27.014Z"
+    },
+    {
+      "id": "d2",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v3.png",
+      "at": "2026-11-10T15:04:09.090Z"
+    },
+    {
+      "id": "d3",
+      "step": "05-map",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-10T15:04:57.284Z"
+    }
+  ]
+}

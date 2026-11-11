@@ -1,0 +1,1366 @@
+{
+  "changes": [
+    {
+      "x": 66,
+      "y": 31,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "separated tooth accents"
+    },
+    {
+      "x": 68,
+      "y": 31,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "separated tooth accents"
+    },
+    {
+      "x": 69,
+      "y": 53,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 70,
+      "y": 53,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 72,
+      "y": 53,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 73,
+      "y": 53,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 74,
+      "y": 53,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 75,
+      "y": 53,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 76,
+      "y": 53,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 69,
+      "y": 54,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 70,
+      "y": 54,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 71,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 72,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 73,
+      "y": 54,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 75,
+      "y": 54,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 76,
+      "y": 54,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 70,
+      "y": 55,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 71,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 72,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 73,
+      "y": 55,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 74,
+      "y": 55,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 75,
+      "y": 55,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 76,
+      "y": 55,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 71,
+      "y": 56,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 72,
+      "y": 56,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 73,
+      "y": 56,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 74,
+      "y": 56,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 76,
+      "y": 56,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 72,
+      "y": 57,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 74,
+      "y": 57,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 75,
+      "y": 57,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 72,
+      "y": 58,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 73,
+      "y": 58,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "source diagonal fist into attached three claw tips"
+    },
+    {
+      "x": 41,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "rear fist: two visible attached tips"
+    },
+    {
+      "x": 42,
+      "y": 52,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "rear fist: two visible attached tips"
+    },
+    {
+      "x": 43,
+      "y": 52,
+      "before": [
+        129,
+        81,
+        93,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "rear fist: two visible attached tips"
+    },
+    {
+      "x": 44,
+      "y": 52,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "rear fist: two visible attached tips"
+    },
+    {
+      "x": 35,
+      "y": 79,
+      "before": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "trailing foot: separate two toe accents"
+    },
+    {
+      "x": 36,
+      "y": 79,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "trailing foot: separate two toe accents"
+    },
+    {
+      "x": 37,
+      "y": 79,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "trailing foot: separate two toe accents"
+    },
+    {
+      "x": 39,
+      "y": 79,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "trailing foot: separate two toe accents"
+    },
+    {
+      "x": 40,
+      "y": 79,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "trailing foot: separate two toe accents"
+    },
+    {
+      "x": 41,
+      "y": 79,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "trailing foot: separate two toe accents"
+    },
+    {
+      "x": 35,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "trailing foot: lower toe bases to scene floor"
+    },
+    {
+      "x": 36,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "trailing foot: lower toe bases to scene floor"
+    },
+    {
+      "x": 37,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "trailing foot: lower toe bases to scene floor"
+    },
+    {
+      "x": 38,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "trailing foot: lower toe bases to scene floor"
+    },
+    {
+      "x": 39,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "trailing foot: lower toe bases to scene floor"
+    },
+    {
+      "x": 40,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "trailing foot: lower toe bases to scene floor"
+    },
+    {
+      "x": 41,
+      "y": 80,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "trailing foot: lower toe bases to scene floor"
+    },
+    {
+      "x": 42,
+      "y": 80,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "trailing foot: lower toe bases to scene floor"
+    },
+    {
+      "x": 35,
+      "y": 81,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "trailing sole corrected to shared floor"
+    },
+    {
+      "x": 36,
+      "y": 81,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "trailing sole corrected to shared floor"
+    },
+    {
+      "x": 37,
+      "y": 81,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "trailing sole corrected to shared floor"
+    },
+    {
+      "x": 38,
+      "y": 81,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "trailing sole corrected to shared floor"
+    },
+    {
+      "x": 39,
+      "y": 81,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "trailing sole corrected to shared floor"
+    },
+    {
+      "x": 40,
+      "y": 81,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "trailing sole corrected to shared floor"
+    },
+    {
+      "x": 41,
+      "y": 81,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "trailing sole corrected to shared floor"
+    },
+    {
+      "x": 70,
+      "y": 79,
+      "before": [
+        135,
+        101,
+        82,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "front paw: three separated toe accents"
+    },
+    {
+      "x": 72,
+      "y": 79,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "front paw: three separated toe accents"
+    },
+    {
+      "x": 73,
+      "y": 79,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "front paw: three separated toe accents"
+    },
+    {
+      "x": 74,
+      "y": 79,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "front paw: three separated toe accents"
+    },
+    {
+      "x": 75,
+      "y": 79,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "front paw: three separated toe accents"
+    },
+    {
+      "x": 76,
+      "y": 79,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "front paw: three separated toe accents"
+    },
+    {
+      "x": 77,
+      "y": 79,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "front paw: three separated toe accents"
+    },
+    {
+      "x": 69,
+      "y": 80,
+      "before": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "after": [
+        78,
+        53,
+        69,
+        255
+      ],
+      "reason": "front paw: shadow under toes"
+    },
+    {
+      "x": 70,
+      "y": 80,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        97,
+        69,
+        59,
+        255
+      ],
+      "reason": "front paw: shadow under toes"
+    },
+    {
+      "x": 71,
+      "y": 80,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "front paw: shadow under toes"
+    },
+    {
+      "x": 72,
+      "y": 80,
+      "before": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "front paw: shadow under toes"
+    },
+    {
+      "x": 73,
+      "y": 80,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "front paw: shadow under toes"
+    },
+    {
+      "x": 74,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "front paw: shadow under toes"
+    },
+    {
+      "x": 75,
+      "y": 80,
+      "before": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "front paw: shadow under toes"
+    },
+    {
+      "x": 76,
+      "y": 80,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        240,
+        227,
+        189,
+        255
+      ],
+      "reason": "front paw: shadow under toes"
+    },
+    {
+      "x": 77,
+      "y": 80,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "front paw: shadow under toes"
+    },
+    {
+      "x": 31,
+      "y": 65,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        62,
+        44,
+        41,
+        255
+      ],
+      "reason": "remove isolated tail outline nibs"
+    },
+    {
+      "x": 35,
+      "y": 65,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "remove isolated tail outline nibs"
+    },
+    {
+      "x": 31,
+      "y": 66,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "connect taper of tail tip"
+    },
+    {
+      "x": 32,
+      "y": 66,
+      "before": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "after": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "reason": "connect taper of tail tip"
+    },
+    {
+      "x": 33,
+      "y": 66,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "connect taper of tail tip"
+    },
+    {
+      "x": 34,
+      "y": 66,
+      "before": [
+        30,
+        23,
+        30,
+        255
+      ],
+      "after": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "reason": "connect taper of tail tip"
+    }
+  ],
+  "sourceCut": 1,
+  "targetFrame": 1
+}

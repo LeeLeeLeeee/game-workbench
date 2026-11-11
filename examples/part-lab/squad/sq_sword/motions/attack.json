@@ -1,0 +1,744 @@
+{
+ "tag": "attack",
+ "direction": "forward",
+ "repeat": 0,
+ "formula": "pos = pos[parent] + parent.anchors[anchor] - ref + offset; root uses at",
+ "frames": [
+  {
+   "label": "attack:1",
+   "ms": 120,
+   "note": "anticipation: sword arm draws back, knees give",
+   "parts": [
+    {
+     "part": "arm_far",
+     "variant": "a1",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      40,
+      59
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "a1",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      36,
+      96
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "a1",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      67,
+      96
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "at": [
+      49,
+      51
+     ],
+     "z": 0,
+     "pos": [
+      49,
+      51
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      40,
+      25
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      81,
+      48
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "a1",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -2,
+     "pos": [
+      43,
+      72
+     ]
+    },
+    {
+     "part": "sword",
+     "variant": "a1",
+     "anchor": "arm_near.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -3,
+     "pos": [
+      13,
+      93
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:2",
+   "ms": 160,
+   "note": "wind-up (key 1): sword raised behind the head, fist forward",
+   "parts": [
+    {
+     "part": "arm_far",
+     "variant": "a2",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      38,
+      62
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "a2",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      32,
+      98
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "a2",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      65,
+      97
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "leanm3",
+     "at": [
+      45,
+      50
+     ],
+     "z": 0,
+     "pos": [
+      45,
+      50
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      37,
+      27
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      78,
+      50
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "a2",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -2,
+     "pos": [
+      34,
+      59
+     ]
+    },
+    {
+     "part": "sword",
+     "variant": "a2",
+     "anchor": "arm_near.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -3,
+     "pos": [
+      27,
+      25
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:3",
+   "ms": 70,
+   "note": "strike (key 2): lunge, blade level and forward",
+   "parts": [
+    {
+     "part": "arm_far",
+     "variant": "a3",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      20,
+      64
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "a3",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      30,
+      101
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "a3",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      75,
+      101
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "lean8",
+     "at": [
+      53,
+      53
+     ],
+     "z": 0,
+     "pos": [
+      53,
+      53
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      54,
+      31
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      95,
+      54
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "a3",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -2,
+     "pos": [
+      82,
+      78
+     ]
+    },
+    {
+     "part": "sword",
+     "variant": "a3",
+     "anchor": "arm_near.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -3,
+     "pos": [
+      111,
+      75
+     ]
+    },
+    {
+     "part": "fx_slash",
+     "variant": "strike",
+     "anchor": "sword.fx",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      101,
+      25
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:4",
+   "ms": 90,
+   "note": "impact: strike pushed 3 px further, slash effect",
+   "parts": [
+    {
+     "part": "arm_far",
+     "variant": "a4",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      22,
+      65
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "a4",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      30,
+      101
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "a4",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      78,
+      102
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "lean8",
+     "at": [
+      56,
+      54
+     ],
+     "z": 0,
+     "pos": [
+      56,
+      54
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      57,
+      32
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      98,
+      55
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "a4",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -2,
+     "pos": [
+      85,
+      78
+     ]
+    },
+    {
+     "part": "sword",
+     "variant": "a3",
+     "anchor": "arm_near.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -3,
+     "pos": [
+      114,
+      74
+     ]
+    },
+    {
+     "part": "fx_slash",
+     "variant": "impact",
+     "anchor": "sword.fx",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      131,
+      28
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:5",
+   "ms": 140,
+   "note": "follow-through (key 3): blade down and forward",
+   "parts": [
+    {
+     "part": "arm_far",
+     "variant": "a5",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      54,
+      62
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "a5",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      30,
+      100
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "a5",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      75,
+      102
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "lean10",
+     "at": [
+      52,
+      54
+     ],
+     "z": 0,
+     "pos": [
+      52,
+      54
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      55,
+      31
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      96,
+      54
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "a5",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -2,
+     "pos": [
+      83,
+      79
+     ]
+    },
+    {
+     "part": "sword",
+     "variant": "a5",
+     "anchor": "arm_near.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -3,
+     "pos": [
+      101,
+      102
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:6",
+   "ms": 160,
+   "note": "recover: halfway back to idle",
+   "parts": [
+    {
+     "part": "arm_far",
+     "variant": "a6",
+     "anchor": "torso.shoulder_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      43,
+      60
+     ]
+    },
+    {
+     "part": "leg_far",
+     "variant": "a6",
+     "anchor": "torso.hip_far",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      34,
+      97
+     ]
+    },
+    {
+     "part": "leg_near",
+     "variant": "a6",
+     "anchor": "torso.hip_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      70,
+      97
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "lean4",
+     "at": [
+      49,
+      49
+     ],
+     "z": 0,
+     "pos": [
+      49,
+      49
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "side",
+     "anchor": "torso.neck",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      47,
+      26
+     ]
+    },
+    {
+     "part": "eye",
+     "variant": "open",
+     "anchor": "head.eye",
+     "offset": [
+      0,
+      0
+     ],
+     "z": 0,
+     "pos": [
+      88,
+      49
+     ]
+    },
+    {
+     "part": "arm_near",
+     "variant": "a6",
+     "anchor": "torso.shoulder_near",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -2,
+     "pos": [
+      77,
+      74
+     ]
+    },
+    {
+     "part": "sword",
+     "variant": "base",
+     "anchor": "arm_near.grip",
+     "offset": [
+      0,
+      0
+     ],
+     "z": -3,
+     "pos": [
+      91,
+      106
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "id": "skill-1",
+  "name": "draft_knight_lunge",
+  "description": "Knight attack with short cool-gray afterimages during the windup and a crisp orange-gray particle burst on contact. Visual timing draft against the lava slime; movement and Godot collision are not implemented by this preview.",
+  "character": "knight",
+  "motion": "attack",
+  "activeStart": 3,
+  "activeEnd": 3,
+  "hitFrame": 3,
+  "hitbox": {
+    "x": 8,
+    "y": -40,
+    "width": 24,
+    "height": 28
+  },
+  "damage": 10,
+  "cooldownMs": 1200,
+  "staging": {
+    "hitstop": 70,
+    "flash": 90,
+    "knockback": 8,
+    "shake": 2,
+    "shakeMs": 160,
+    "screenFlash": 0,
+    "soundOffset": 0,
+    "volume": 60
+  },
+  "effects": [
+    {
+      "effect": "sparks-1",
+      "at": "hit",
+      "frame": 2,
+      "when": "hit",
+      "attach": "contact",
+      "offsetX": 0,
+      "offsetY": 0,
+      "scale": 1,
+      "flip": false
+    },
+    {
+      "effect": "trail-2",
+      "at": "start",
+      "frame": 2,
+      "when": "always",
+      "attach": "attacker",
+      "offsetX": 0,
+      "offsetY": 0,
+      "scale": 1,
+      "flip": false
+    }
+  ]
+}

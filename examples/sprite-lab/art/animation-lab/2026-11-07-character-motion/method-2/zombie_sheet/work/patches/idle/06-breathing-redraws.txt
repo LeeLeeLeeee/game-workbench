@@ -1,0 +1,40 @@
+# zombie idle - step 06: hand-decided breathing redraws (chest shading, back contour, blink); coordinates are anchor coords + each frame's torso offset
+@px idle06-f1-chest-ease frame=1 kind=redraw reason="exhale begins: the blue chest highlight loses one column on the shadow side (shading boundary moves left), so the chest reads slightly hollowed"
+47,42=n 47,43=n
+@end
+@px idle06-f1-back-ease frame=1 kind=redraw reason="exhale begins: the back flattens by 1px at the shoulder blade (outline moved in, old outline pixel becomes background)"
+40,44=. 41,44=K 40,45=.
+@end
+@px idle06-f2-chest-hollow frame=2 kind=redraw reason="deepest exhale: shadow side of the chest grows by 2 more pixels - chest compressed"
+47,42=n 47,43=n 46,44=n 44,45=n
+@end
+@px idle06-f2-back-flat frame=2 kind=redraw reason="deepest exhale: shoulder-blade contour pulled in 1px over three rows (slumped, flatter back)"
+40,43=. 41,43=K 40,44=. 41,44=K 40,45=.
+@end
+@px idle06-f3-chest-hollow frame=3 kind=redraw reason="low hold: chest stays compressed (shading as in F2)"
+47,42=n 47,43=n 46,44=n 44,45=n
+@end
+@px idle06-f3-back-flat frame=3 kind=redraw reason="low hold: flattened back as in F2"
+40,43=. 41,43=K 40,44=. 41,44=K 40,45=.
+@end
+@px idle06-f3-blink frame=3 kind=redraw reason="low hold: the pale eye pixel is replaced by the outline colour for one frame (slow zombie blink); it reopens in F4"
+57,28=K
+@end
+@px idle06-f5-chest-fill frame=5 kind=redraw reason="inhale begins: highlight grows one column toward the front - chest filling"
+48,40=u 49,40=n 48,41=u 49,41=n
+@end
+@px idle06-f5-back-arch frame=5 kind=redraw reason="inhale begins: back arches out 1px at the shoulder blade (new outline pixel, old outline becomes dark shirt)"
+39,42=K 40,42=c 39,43=K 40,43=c
+@end
+@px idle06-f6-chest-full frame=6 kind=redraw reason="full inhale: blue chest highlight at its widest (4 more pixels than the anchor), shadow edge pushed forward"
+48,40=u 49,40=n 48,41=u 49,41=n 47,42=u 48,42=n 45,43=u 47,43=n
+@end
+@px idle06-f6-back-arch frame=6 kind=redraw reason="full inhale: back arched out 1px over three rows - widest silhouette of the loop"
+39,41=K 40,41=c 39,42=K 40,42=c 39,43=K 40,43=c
+@end
+@px idle06-f7-chest-settle frame=7 kind=redraw reason="settle: chest eases back to half-full"
+48,41=u 49,41=n 48,42=u 49,42=n
+@end
+@px idle06-f7-back-settle frame=7 kind=redraw reason="settle: back arch eases to the lower half"
+39,43=K 40,43=c 39,44=K 40,44=c
+@end

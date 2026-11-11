@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "requestSha256": "c9bd746ab38238dae545eb19b1c46cf9df80dcd811189259f7e66c6e8cfb1fdd",
+  "pngSha256": "650bdc70c90d8810f108b7965b4e3326c90091bf71693cbeff2939d3dcfbd024",
+  "asepriteSha256": "62f51bec87436e2ed41fe2d86b6307ec7ea45c00af027ba4260c127f56f670dd",
+  "durations": [
+    140,
+    140,
+    140,
+    140,
+    140,
+    140
+  ],
+  "review": "# Idle draft — playback review pending\n\nSix 96×84 frames, 140 ms each. The actual Aseprite export was compared as full poses at 4× and 1× and as 8× part crops on light and dark backgrounds against the original and corrected Base. See [visual-review.md](visual-review.md) and the all-frame and part contact sheets in this folder. Manager-approved f1, f3 and f5 are pixel-identical to `keyposes.png`.\n\n- f1 is the corrected low guard; f2 begins the inhale; f3 is peak; f4 holds the raised shoulder and most of the chest while two connected chest edges begin settling and the tail tip lags down; f5 settles; f6 returns those chest edges and begins returning the tail shading toward neutral. Both feet remain planted at row 82. The head, hands and lower legs do not translate.\n- The near shoulder-to-elbow-to-wrist path and palm are intact, with three attached cream claw highlights in every frame. The far elbow and wrist retain the Base overlap; the far palm and its fingers are partially hidden by the waist in every idle frame. The original's exposed far hand is included as a source comparison, but hidden digits in the idle are not verified.\n- Both thighs, knees, calves/hocks and forefeet retain the Base shapes, with the far leg visible. The cream chest remains connected in the viewed crops. The f3 under-jaw addition is also carried through f2 and f4. Two connected chest edges start settling in f4, remain through f5, and return toward neutral in f6. A per-pixel comparison of the chest/jaw box found no color that changes for only one frame between equal neighbors; that is not a playback judgment.\n- One transparent pixel at (65,40), at the chest/near-arm seam, is already present in Base and all three approved key poses and remains present in every frame. It is stable but may read as a small hole on a light background; it was retained to preserve the approved key poses. The tail's one-pixel outline returns from f6 to f1, and f6 differs from f5 in two connected chest-edge pairs (four pixels) and four connected tail-shading pixels; the subtle return and the loop seam still need playback review.\n\nThe editable draft has seven visible-pixel layers with six cels each; overlapping parts are not reconstructed behind the silhouette. No browser or app playback has been inspected. Root/user playback, including the f6→f1 seam and chest/jaw at 1×, is the next review step. No registration has been performed."
+}

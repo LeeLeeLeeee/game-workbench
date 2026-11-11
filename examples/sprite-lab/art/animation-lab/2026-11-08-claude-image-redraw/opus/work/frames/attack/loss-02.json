@@ -1,0 +1,27 @@
+[
+ {
+  "canvas": [
+   28,
+   44
+  ],
+  "sourceBox": [
+   228,
+   237,
+   234,
+   245
+  ],
+  "areaSourcePx": 48,
+  "sourceColour": [
+   69,
+   51,
+   50
+  ],
+  "nowAtCanvas": [
+   101,
+   73,
+   65,
+   255
+  ],
+  "nearestMatchOklab": 0.063
+ }
+]

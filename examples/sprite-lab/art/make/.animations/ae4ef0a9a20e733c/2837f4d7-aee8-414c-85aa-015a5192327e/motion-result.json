@@ -1,0 +1,36 @@
+{
+  "motion": "walk",
+  "dir": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/2837f4d7-aee8-414c-85aa-015a5192327e",
+  "aseprite": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/2837f4d7-aee8-414c-85aa-015a5192327e/draft.aseprite",
+  "sheet": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/2837f4d7-aee8-414c-85aa-015a5192327e/sheet.png",
+  "contact": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/ae4ef0a9a20e733c/2837f4d7-aee8-414c-85aa-015a5192327e/contact.png",
+  "frameDurationsMs": [
+    110,
+    70,
+    60,
+    80,
+    90,
+    100,
+    80,
+    90
+  ],
+  "visualFixes": [
+    "공통 변환: 2002×786 오른쪽 투명 2열 제거 → 칸 500×393에 좌우 1px 같은 패딩(502×393) → 한 번의 최근접 변환으로 92×72(x 5.4565, y 5.4583), 컷별 맞춤·확대 없음; 전 컷 같은 정수 이동 총 (+3,+1)(처음 (+3,+7) 뒤 root 결정으로 공통 (0,-6) 추가)",
+    "축소로 눈 가장자리·눈동자·입가에 번진 분홍·연보라 38px를 원본 칸 다수 색으로 복원(7컷 왼눈 눈동자 등)",
+    "한쪽이 분홍·연보라로 번진 송곳니(1·4·5·7·8컷)를 원본 칸의 밝은 덩어리 위치로 8컷 모두 1칸 폭·2줄 한 쌍 복원(pixel-fixes.json 합계 44px, 좌표는 이동 전)",
+    "시간 110/70/60/80/90/100/80/90ms(올림 잠깐 머묾, 다운스트로크 짧게, 접힌 회복 느리게), 반복 유지",
+    "최종 위치 보정: 8컷 전부 공통 (0,-6) 이동 1회, 가장 높은 불투명 행 12→6(잘림 없음), 눈 중심선 평균 y≈39.2→33.2로 idle/attack(y33–35)에 맞춤. 컷별 재정렬·확대·눈/송곳니 변경 없음"
+  ],
+  "remainingLimitations": [
+    "눈 중심선 평균 y≈33.2로 idle/attack(y33–35)에 맞춤(root 결정), Base 눈 y41.8보다 위. 컷 사이 약 3px 출렁임은 의도",
+    "발이 1~2px로 작음(둘 모두 보임), 눈 하이라이트 모양이 원본을 따라 컷마다 조금씩 다름",
+    "실제 시간 재생은 하지 않음: 순서대로 본 정지 그림·1배/3배 띠·인접 쌍 겹침 8전환만 확인, root의 실제 재생 검토 필요"
+  ],
+  "elapsedSeconds": 672,
+  "netImportOffset": {
+    "dx": 3,
+    "dy": 1
+  },
+  "asepriteSha256": "363741cfed65d4195c7c5481f318322827c7f88e0def77aec46016b87181d86b",
+  "sheetSha256": "b1f0134bad5ac4bc383527f370be697117df3cc15a744c9396f393da5261b9ca"
+}

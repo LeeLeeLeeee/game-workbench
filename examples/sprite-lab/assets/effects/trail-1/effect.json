@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "trail-1",
+  "name": "draft_lunge_trail",
+  "description": "Short cool-gray afterimages behind the knight during a forward strike; fade quickly so the contact frame stays readable.",
+  "style": "trail",
+  "params": {
+    "lifeMs": 240,
+    "count": 3,
+    "gapMs": 40,
+    "alpha": 70,
+    "tint": "#9aa5b8",
+    "tintAmount": 30
+  }
+}

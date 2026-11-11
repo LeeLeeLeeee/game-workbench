@@ -5,14 +5,14 @@ import { Keycap } from './Keycap'
 export type ButtonVariant = 'primary' | 'ghost' | 'icon' | 'segment' | 'text'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** primary = the one white CTA per screen; ghost = pearl outline; icon = 44px circle (needs aria-label);
+  /** primary = the one white CTA per screen; ghost = pearl outline; icon = 32px circle (needs aria-label);
    *  segment = borderless toggle (4배/6배); text = plain row-like button (게임 추가, 새 항목). */
   variant?: ButtonVariant
   /** Leading 16–18px icon. */
   icon?: ReactNode
   /** Keycap shown before the label, e.g. `R`, `Shift+R`, `G`. */
   keycap?: string
-  /** Ghost with white 15px label (the main action inside a card, e.g. 좋음 / 수정 필요 in the asset judgment card). */
+  /** Ghost with white 13px label (the main action inside a card, e.g. 좋음 / 수정 필요 in the asset judgment card). */
   bright?: boolean
   /** Toggle state → aria-pressed; pressed buttons get the graphite fill. */
   pressed?: boolean

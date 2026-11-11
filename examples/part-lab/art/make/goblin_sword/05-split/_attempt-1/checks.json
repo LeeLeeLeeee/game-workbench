@@ -1,0 +1,27 @@
+[
+  {
+    "id": "recompose",
+    "ok": true,
+    "detail": "기준 그림과 차이 0px"
+  },
+  {
+    "id": "joints",
+    "ok": true,
+    "detail": "관절이 모두 그림 위"
+  },
+  {
+    "id": "hidden",
+    "ok": true,
+    "detail": "가려진 곳 채움: arm_far_lo, arm_far_up, foot_far, leg_far_lo, leg_far_up, root, torso, neck, foot_near, leg_near_lo, arm_near_up, arm_near_lo"
+  },
+  {
+    "id": "fit",
+    "ok": true,
+    "detail": "관절 19개를 그림에 맞춤, 가장 많이 옮긴 것 arm_far_up 11칸"
+  },
+  {
+    "id": "aseprite",
+    "ok": true,
+    "detail": "Aseprite 합친 그림과 기준 그림 차이 0px"
+  }
+]

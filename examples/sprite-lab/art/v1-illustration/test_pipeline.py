@@ -21,10 +21,9 @@ import pipeline  # noqa: E402
 GAME = ART.parent.parent
 STRIPS = ART / 'strips'
 PALETTE = ART / 'sprite-lab-v1.gpl'
-SETTINGS = json.loads((GAME / '.workbench' / 'settings.json').read_text(encoding='utf-8'))
 CONFIG = json.loads((ART / 'annotations.json').read_text(encoding='utf-8'))
 EXPECTED = {'idle': 4, 'walk': 8, 'attack': 6}
-FW, FH = SETTINGS['frameWidth'], SETTINGS['frameHeight']
+FW, FH = CONFIG['frameWidth'], CONFIG['frameHeight']
 GROUND = CONFIG['groundY']
 
 
@@ -78,7 +77,6 @@ class OutputTests(unittest.TestCase):
 
     def test_settings_match_contract(self):
         self.assertEqual((FW, FH), (64, 64))
-        self.assertEqual(SETTINGS['frameCounts'], EXPECTED)
 
     def test_size_and_frame_count(self):
         for m, n in EXPECTED.items():

@@ -1,0 +1,39 @@
+{
+  "rig_new": {
+    "canvas": [16, 16],
+    "ground_y": 14,
+    "base_tag": "idle",
+    "colors": {
+      "outline": "#1a1420",
+      "ramps": {
+        "skin": ["#8a4b38", "#c7795a", "#f0b48a"],
+        "cloth": ["#22344a", "#35577a", "#5a86a8"]
+      },
+      "material_order": ["skin", "cloth"],
+      "parts": {"body": ["cloth"], "head": ["skin"], "eye": []}
+    },
+    "parts": [
+      {"name": "body", "tile_size": [4, 5], "parent": null, "attach": null, "base_variant": "base"},
+      {"name": "head", "tile_size": [4, 4], "parent": "body", "attach": "neck", "slack": 1, "base_variant": "side"},
+      {"name": "eye", "tile_size": [1, 2], "parent": "head", "attach": "eye", "base_variant": "open",
+       "budget": {"dw": [0, 0], "dh": [-1, 0], "dpx": [-1, 0]}}
+    ],
+    "tags": [{"name": "idle", "frames": 2, "ms": 200}, {"name": "walk", "frames": 2, "ms": 100}],
+    "groups": {"upper": ["head", "eye"]},
+    "rules": [{"type": "one_variant", "parts": ["head"]}, {"type": "inside", "part": "eye", "of": "head"}]
+  },
+  "variants": [
+    {"part": "body", "name": "base", "rows": ["1111", "1661", "1661", "1661", "1111"], "ref": [2, 4],
+     "anchors": {"neck": [2, 0]}},
+    {"part": "head", "name": "side", "rows": ["1111", "1331", "1341", "1331"], "ref": [2, 3],
+     "anchors": {"eye": [2, 1]}, "open_region": [[0, 3, 4, 1]]},
+    {"part": "eye", "name": "open", "rows": ["1", "1"], "ref": [0, 0]},
+    {"part": "eye", "name": "closed", "rows": [".", "1"], "ref": [0, 0]}
+  ],
+  "placements": [
+    {"tool": "part_place", "part": "body", "frames": ["*"], "variant": "base", "at": [6, 10]},
+    {"tool": "part_place", "part": "head", "frames": ["*"], "at": "anchor"},
+    {"tool": "part_place", "part": "eye", "frames": ["*"], "at": "anchor"},
+    {"tool": "variant_swap", "part": "eye", "frames": ["idle:2"], "variant": "closed"}
+  ]
+}

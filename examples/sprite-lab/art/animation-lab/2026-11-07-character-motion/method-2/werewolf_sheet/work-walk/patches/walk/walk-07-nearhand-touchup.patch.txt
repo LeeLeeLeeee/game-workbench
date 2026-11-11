@@ -1,0 +1,7 @@
+# walk-07-nearhand-touchup: pixels I typed after looking at walk-06 (the moved hand left the thigh band without its left outline, a few 1 px holes and an orphan pixel).
+@px nh-touch-F3 frame=3 kind=redraw reason="F3: after the hand moved up/left, re-draw the thigh band's left outline (K under the band top row and down its left edge), fill the 1 px holes in the band, close the hand's bottom outline and delete the orphan K at (51,67)"
+56,62=o 56,63=B 53,62=K 54,62=K 54,63=K 54,64=K 48,64=K 49,64=K 50,64=K 51,64=K 51,67=.
+@end
+@px nh-touch-F5 frame=5 kind=redraw reason="F5: after the hand moved back 4 px, re-draw the thigh band's left outline (K under its top row and down its left edge), fill the 1 px holes in the band and close the hand's bottom/right outline"
+56,62=o 56,63=B 51,62=K 52,62=K 53,62=K 54,62=K 54,63=K 54,64=K 51,64=K 48,65=K 49,65=K 50,65=K
+@end

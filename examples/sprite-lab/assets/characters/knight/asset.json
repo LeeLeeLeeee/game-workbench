@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "motions": {
+    "idle": { "frameWidth": 80, "frameHeight": 64, "frameCount": 4 },
+    "walk": { "frameWidth": 80, "frameHeight": 64, "frameCount": 8 },
+    "attack": { "frameWidth": 80, "frameHeight": 64, "frameCount": 6 }
+  }
+}

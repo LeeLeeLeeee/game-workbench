@@ -1,0 +1,7 @@
+# zombie attack - step 13: F3 snap - hands open into claws mid-reach (hand-drawn fingers; the AI key had closed blobs)
+@px atk13-f3-upper-claw frame=3 kind=redraw reason="snap: upper hand opens into a three-finger claw - finger rows at y35/y37/y39 extended right with skin green and a dark tip, separated by the existing outline rows (y36/y38) so the fingers read as individual claws at 1x"
+67,35=g 68,35=g 69,35=K 68,37=g 69,37=g 70,37=K 66,39=g 67,39=g 68,39=K
+@end
+@px atk13-f3-lower-claw frame=3 kind=redraw reason="snap: lower hand opens into a two-finger claw (rows y43 and y45 extended right, outline row y44 kept as the finger gap)"
+62,43=g 63,43=g 64,43=K 63,45=g 64,45=g 65,45=K
+@end

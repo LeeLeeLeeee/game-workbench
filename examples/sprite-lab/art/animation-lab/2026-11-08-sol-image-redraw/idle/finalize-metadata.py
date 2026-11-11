@@ -1,0 +1,19 @@
+from pathlib import Path
+from PIL import Image,ImageDraw
+import hashlib,json,struct
+P=Path(__file__).resolve().parent
+sha=lambda f:hashlib.sha256(Path(f).read_bytes()).hexdigest()
+s=Image.open(P/'final-independent.png').convert('RGBA');k=Image.open(P/'keyposes.png').convert('RGBA')
+# Old keys remain untouched; compare actual exports above/below at 4x.
+b=Image.new('RGBA',(384,168),'#dedcd0');b.alpha_composite(k)
+for i,f in enumerate([0,1,2,4]):b.alpha_composite(s.crop((f*96,0,(f+1)*96,84)),(i*96,84))
+b.resize((1536,672),Image.Resampling.NEAREST).convert('RGB').save(P/'final-key-corrections.png')
+job=json.loads((P/'final-build.json').read_text())
+roles=[('key',1,'Exhale; unchanged representative'),('key',2,'Chest rising'),('key',3,'Inhalation peak'),('in-between',None,'Settling chest/head; tail and near arm delayed'),('key',4,'Release'),('in-between',None,'Head and upper chest return; lower chest/tail lag')]
+frames=[]
+for i,(role,key,desc) in enumerate(roles):
+ f=job['frames'][i];edits=f['edits'];xy=[(e['x'],e['y']) for e in edits]
+ frames.append({'frame':i+1,'role':role,'durationMs':140,'originalKeyposeFrame':key,'baseKeyposeFrame':f['baseKey'],'description':desc,'alteredPixelCount':len(edits),'alteredPixelBoundsXYWH':None if not xy else [min(x for x,y in xy),min(y for x,y in xy),max(x for x,y in xy)-min(x for x,y in xy)+1,max(y for x,y in xy)-min(y for x,y in xy)+1],'alteredRegions':f['operations'],'exactPixelBeforeAfter':'final-build.json: frames['+str(i)+'].edits'})
+record={'stage':'final-draft-for-review','canvas':[96,84],'colorMode':'RGB','frameCount':6,'loop':True,'durationsMs':[140]*6,'requestedExecution':{'model':'gpt-6.1-sol','reasoningEffort':'high','serviceTier':'fast','runtimeBillingTierConfirmed':False},'sourceProvenance':{'method':'Phase-1 raster reduction of exact supplied generated sheet, palette mapping and Aseprite pixel cleanup; phase-2 source-key cluster reuse and pixel redraw in Lua. Not a wholly hand-drawn original. No new generation.','reference':{'path':'../references/idle-v1.png','sha256':sha(P.parent/'references/idle-v1.png')},'appearancePalette':{'path':'../shared/original.png','sha256':sha(P.parent/'shared/original.png')},'workingArt':{'path':'keyposes.aseprite','sha256':sha(P/'keyposes.aseprite')},'sourceCuts':'source-crops.json','phase1Details':'stage1.json','basePngUsed':False},'preservedPhase1':{f:sha(P/f) for f in ['keyposes.aseprite','keyposes.png','representative.aseprite','representative.png']},'frames':frames,'artworkEditScript':'final-build.lua','pixelProposalScript':'prepare-final.py','keyCorrectionReason':'Generated cuts varied knee contour and front toe length despite planted idle. Final keys 2,3,4 use key1 lower-leg/contact raster; old keyposes and representative preserved. Upper body remains source key artwork.','beforeAfter':'final-key-corrections.png (old top, final bottom; key1,2,3,4 order)','asepriteSha256':sha(P/'draft.aseprite'),'independentExportSha256':sha(P/'final-independent.png'),'playbackReview':{'method':'Actual Aseprite 140ms loop started and stopped; changing frame4 and frame1 observed in UI screenshots. All six phases and 6→1 seam also examined in ordered actual exports at1x/4x/8x.','limitation':'Tool supplies discrete screenshots, not continuous video perception; no claim of uninterrupted normal/slow playback observation. Slow 420ms GIF supplied for human review.'},'remainingVisualLimitations':['Far hand digits remain partly occluded by waist/tail in all source views; full hidden palm is not verified.','Source-derived ear and fur shading vary by about one pixel across original keys; retained rather than replacing source poses.'],'approval':'not user-approved; not registered'}
+(P/'final.json').write_text(json.dumps(record,indent=2)+'\n')
+print(json.dumps({'phase1Preserved':record['preservedPhase1'],'draftSha256':record['asepriteSha256'],'edits':[f['alteredPixelCount'] for f in frames]},indent=2))

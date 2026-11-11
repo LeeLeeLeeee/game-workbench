@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { describe, expect, it } from 'vitest'
-import { analyzeSheet, decodePng, parseGpl, type Rgba } from '../../src/main/assets/checks'
-import type { GameSettings } from '../../src/shared/types'
+import { analyzeNormal, analyzeSheet, decodePng, parseGpl, type Rgba } from '../../src/main/assets/checks'
+import type { SheetLayout } from '../../src/shared/types'
 
 type Color = [number, number, number, number]
 
@@ -23,13 +25,10 @@ function sheet(frames: number, w: number, h: number, paint: (set: (frame: number
   return decodePng(PNG.sync.write(png))
 }
 
-const settings = (patch: Partial<GameSettings> = {}): GameSettings => ({
-  characterDir: 'assets/characters',
+const layout = (frameCount: number | null, patch: Partial<SheetLayout> = {}): SheetLayout => ({
   frameWidth: 4,
   frameHeight: 4,
-  frameCounts: { idle: 4, walk: 8, attack: 6 },
-  palette: 'palettes/p.gpl',
-  defaultFps: 12,
+  frameCount,
   ...patch
 })
 
@@ -60,7 +59,7 @@ describe('parseGpl', () => {
 
 describe('analyzeSheet', () => {
   it('passes a correct sheet', () => {
-    const result = analyzeSheet(sheet(8, 4, 4), 'walk', settings(), PALETTE, null)
+    const result = analyzeSheet(sheet(8, 4, 4), layout(8), PALETTE, null)
     expect(result.checks.map((c) => [c.id, c.label, c.status])).toEqual([
       ['size', '크기', 'pass'],
       ['frameCount', '프레임 수', 'pass'],
@@ -76,16 +75,16 @@ describe('analyzeSheet', () => {
   })
 
   it('fails size when the height or the width step is wrong', () => {
-    expect(statusOf(analyzeSheet(sheet(1, 4, 5), 'idle', settings(), PALETTE, null), 'size')).toEqual({
+    expect(statusOf(analyzeSheet(sheet(1, 4, 5), layout(4), PALETTE, null), 'size')).toEqual({
       status: 'fail',
       detail: '프레임 4×4 · 시트 4×5'
     })
-    const wide = analyzeSheet(sheet(1, 6, 4), 'idle', settings(), PALETTE, null)
+    const wide = analyzeSheet(sheet(1, 6, 4), layout(4), PALETTE, null)
     expect(statusOf(wide, 'size').status).toBe('fail')
   })
 
   it('fails frame count with actual / expected', () => {
-    const result = analyzeSheet(sheet(5, 4, 4), 'attack', settings(), PALETTE, null)
+    const result = analyzeSheet(sheet(5, 4, 4), layout(6), PALETTE, null)
     expect(statusOf(result, 'frameCount')).toEqual({ status: 'fail', detail: '5개 · 기대 6개' })
     expect(result.framesLabel).toBe('5 / 6')
     expect(result.expectedFrames).toBe(6)
@@ -94,16 +93,15 @@ describe('analyzeSheet', () => {
   it('reports no_baseline without frame size, expected count or palette', () => {
     const result = analyzeSheet(
       sheet(3, 4, 4),
-      'jump',
-      settings({ frameWidth: null, frameHeight: null, frameCounts: {} }),
+      layout(null, { frameWidth: null, frameHeight: null }),
       null,
       null
     )
-    expect(statusOf(result, 'size')).toEqual({ status: 'no_baseline', detail: '시트 12×4' })
-    // frameWidth unset → width / height
-    expect(statusOf(result, 'frameCount')).toEqual({ status: 'no_baseline', detail: '3개' })
+    expect(statusOf(result, 'size')).toEqual({ status: 'no_baseline', detail: '시트 12×4 · 프레임 정보 없음 · 원본 전체 표시' })
+    // Missing metadata must preserve the whole image, including rectangular frames.
+    expect(statusOf(result, 'frameCount')).toEqual({ status: 'no_baseline', detail: '1개' })
     expect(statusOf(result, 'palette').status).toBe('no_baseline')
-    expect(result.framesLabel).toBe('3')
+    expect(result.framesLabel).toBe('1')
     expect(result.offSummary).toBeNull()
     expect(result.offPalette).toEqual([])
   })
@@ -114,7 +112,7 @@ describe('analyzeSheet', () => {
       set(6, 3, 1, OFF_A)
       set(5, 0, 3, OFF_B)
     })
-    const result = analyzeSheet(image, 'walk', settings(), PALETTE, null)
+    const result = analyzeSheet(image, layout(8), PALETTE, null)
     expect(statusOf(result, 'palette')).toEqual({ status: 'fail', detail: '기준 밖 2색 · 3픽셀 (프레임 5, 6)' })
     expect(result.offSummary).toBe('기준 밖 2색 · 3픽셀')
     expect(result.offPalette).toEqual([
@@ -135,10 +133,16 @@ describe('analyzeSheet', () => {
     expect(result.colors.map((c) => c.hex)).toEqual(['#304050', '#8a95b3', '#d24a4c'])
   })
 
-  it('reads expected frames from own frameCounts keys only', () => {
-    const result = analyzeSheet(sheet(3, 4, 4), 'constructor', settings(), PALETTE, null)
+  it('preserves a rectangular single frame without guessing square tiles', () => {
+    const result = analyzeSheet(sheet(1, 96, 84), layout(null, { frameWidth: null, frameHeight: null }), PALETTE, null)
+    expect([result.frameWidth, result.frameHeight, result.frameCount]).toEqual([96, 84, 1])
     expect(result.expectedFrames).toBeNull()
-    expect(statusOf(result, 'frameCount')).toEqual({ status: 'no_baseline', detail: '3개' })
+  })
+
+  it('shows the whole image when the declared frame is wider, while failing the size check', () => {
+    const result = analyzeSheet(sheet(1, 4, 4), layout(1, { frameWidth: 8 }), PALETTE, null)
+    expect([result.frameWidth, result.frameCount]).toEqual([4, 1])
+    expect(statusOf(result, 'size').status).toBe('fail')
   })
 
   it('leaves off-palette pixels right of the last whole frame out of the frames', () => {
@@ -147,14 +151,14 @@ describe('analyzeSheet', () => {
       set(2, 0, 1, OFF_A) // x 5: frame 2
       set(2, 4, 2, OFF_B) // x 9: leftover
     })
-    const result = analyzeSheet(image, 'walk', settings(), PALETTE, null)
+    const result = analyzeSheet(image, layout(8), PALETTE, null)
     expect(result.frameCount).toBe(2)
     expect(result.offPalette.map((c) => [c.hex, c.frames])).toEqual([['#8a95b3', [2]]])
     expect(result.offPixels).toEqual([{ frame: 2, x: 1, y: 1 }])
   })
 
   it('reports why a set palette is not used', () => {
-    const result = analyzeSheet(sheet(1, 4, 4), 'idle', settings(), null, '기준 팔레트 p.gpl (파일을 찾을 수 없음)')
+    const result = analyzeSheet(sheet(1, 4, 4), layout(4), null, '기준 팔레트 p.gpl (파일을 찾을 수 없음)')
     expect(statusOf(result, 'palette')).toEqual({ status: 'no_baseline', detail: '기준 팔레트 p.gpl (파일을 찾을 수 없음)' })
   })
 
@@ -163,9 +167,80 @@ describe('analyzeSheet', () => {
       set(1, 0, 1, [0xff, 0, 0, 128])
       set(2, 0, 1, [0xff, 0, 0, 1])
     })
-    const result = analyzeSheet(image, 'idle', settings(), PALETTE, null)
+    const result = analyzeSheet(image, layout(4), PALETTE, null)
     expect(statusOf(result, 'transparency')).toEqual({ status: 'fail', detail: '반투명 픽셀 2개' })
     expect(statusOf(result, 'palette').status).toBe('pass')
     expect(result.colors.map((c) => c.hex)).toEqual(['#304050'])
+  })
+})
+
+describe('analyzeNormal', () => {
+  // Two 6×6 frames, each with an opaque 4×4 square at (1..4, 1..4).
+  const [W, H, FRAMES] = [6, 6, 2]
+  const inSquare = (x: number, y: number): boolean => x >= 1 && x <= 4 && y >= 1 && y <= 4
+  const byte = (v: number): number => Math.round(((v + 1) / 2) * 255)
+
+  function image(pixel: (frame: number, x: number, y: number) => Color): Rgba {
+    const data = new Uint8Array(FRAMES * W * H * 4)
+    for (let f = 0; f < FRAMES; f++) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data.set(pixel(f + 1, x, y), (y * FRAMES * W + f * W + x) * 4)
+    }
+    return { width: FRAMES * W, height: H, data }
+  }
+
+  const color = image((_f, x, y) => (inSquare(x, y) ? BODY : CLEAR))
+  /** A dome: normals lean away from the square's centre (3, 3); +y up, so rows above the centre get +y. */
+  const dome = (_f: number, x: number, y: number): Color => {
+    if (!inSquare(x, y)) return CLEAR
+    return [byte((x + 0.5 - 3) / 2.2), byte(-(y + 0.5 - 3) / 2.2), 255, 255]
+  }
+
+  it('passes a dome map with the same silhouette: size, silhouette, green up, rim outward', () => {
+    const { check, issuePixels } = analyzeNormal(color, image(dome), W)
+    expect(check).toMatchObject({ id: 'normal', label: '노멀맵', status: 'pass', detail: '크기·실루엣 같음 · 초록 위 · 가장자리 바깥 100%' })
+    expect(check.badge).toEqual({ text: '통과', tier: 'done' })
+    expect(issuePixels).toEqual([])
+  })
+
+  it('fails a green-down (DirectX) map, which passes size, silhouette and direction', () => {
+    const greenDown = image((f, x, y) => {
+      const [r, g, b, a] = dome(f, x, y)
+      return [r, 255 - g, b, a]
+    })
+    const { check } = analyzeNormal(color, greenDown, W)
+    expect(check.status).toBe('fail')
+    expect(check.detail.startsWith('초록이 아래 (프레임 1, 2). DirectX식 노멀맵')).toBe(true)
+  })
+
+  it('says 다시 확인 (warn, not fail) for a flat-edged map', () => {
+    const flat = image((_f, x, y) => (inSquare(x, y) ? [128, 128, 255, 255] : CLEAR))
+    const { check } = analyzeNormal(color, flat, W)
+    expect(check).toMatchObject({ status: 'warn', detail: '가장자리 바깥 0% (프레임 1, 2)' })
+    expect(check.badge).toEqual({ text: '다시 확인', tier: 'review' })
+  })
+
+  it('fails a silhouette mismatch and outlines the pixel', () => {
+    const holed = image((f, x, y) => (f === 2 && x === 2 && y === 2 ? CLEAR : dome(f, x, y)))
+    const { check, issuePixels } = analyzeNormal(color, holed, W)
+    expect(check).toMatchObject({ status: 'fail', detail: '실루엣 다름 1픽셀 (프레임 2)' })
+    expect(issuePixels).toEqual([{ frame: 2, x: 2, y: 2 }])
+  })
+
+  it('fails invalid directions (x² + y² > 1.02)', () => {
+    const bent = image((f, x, y) => (f === 1 && x === 2 && y === 3 ? [255, 0, 255, 255] : dome(f, x, y)))
+    const { check, issuePixels } = analyzeNormal(color, bent, W)
+    expect(check).toMatchObject({ status: 'fail', detail: '방향 이상 1픽셀 (프레임 1)' })
+    expect(issuePixels).toEqual([{ frame: 1, x: 2, y: 3 }])
+  })
+
+  it('fails a different sheet size without further checks', () => {
+    const half: Rgba = { width: W, height: H, data: new Uint8Array(W * H * 4) }
+    expect(analyzeNormal(color, half, W).check).toMatchObject({ status: 'fail', detail: '크기 다름 · 그림 12×6, 노멀맵 6×6' })
+  })
+
+  it('passes the Sprite Lab knight walk with its normal-lab map (spec: 바깥 99%)', () => {
+    const dir = join(__dirname, 'fixtures', 'light-gate')
+    const read = (name: string): Rgba => decodePng(readFileSync(join(dir, name)))
+    expect(analyzeNormal(read('walk.png'), read('walk_n.png'), 80).check.detail).toBe('크기·실루엣 같음 · 초록 위 · 가장자리 바깥 99%')
   })
 })

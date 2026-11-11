@@ -1,0 +1,15 @@
+Create a NEW pixel-art walk-cycle reference sheet using the attached confirmed werewolf sprite as the ONLY character identity reference. Do not reuse a generic wolf design. Preserve its brown/ochre shaggy fur, dark back, pale cream chest patch, long canine muzzle, pointed ears, visible ivory hand claws, digitigrade feet and long full bushy tail. Same proportions, lean muscular build and right-facing three-quarter side view as the source. Arms are naturally bent and swing during locomotion, not spread out like the source construction pose.
+
+One clean transparent-background sheet: exactly EIGHT complete full-body poses in reading order, four equal square cells per row, two rows; all cells identical, same camera, same character scale, same ground baseline within each cell, ample margins and no overlaps. No text, borders, extra portraits, effects or decorative graphics. Treat every cell as the same 96x96 logical pixel canvas, enlarged consistently. Crisp deliberate pixel clusters, limited source-like palette, no anti-aliasing, no blur, no outlines becoming thinner in distant limbs.
+
+This is a restrained planted walk IN PLACE, travelling toward screen right. Viewer-near limbs are lighter and clearly distinct from darker far limbs. Do not flip the character. Each full stride has eight purposeful stages:
+1. Near foot contacts in front/right with heel/pad low; far foot behind pushing off. Near arm trails, far arm leads.
+2. Weight settles onto near leg, body slightly lower; far leg begins lifting behind. Same continuous arm swing.
+3. Near support foot under body, far knee passes forward with modest lift. Body rises gently; arms pass beside torso.
+4. Near support foot behind, far leg extends forward and LOW, just before far-foot contact. Far toes approach ground, not a curled high knee; arms approach opposite extremes.
+5. Far foot contacts in front/right, near foot finishes push-off behind. Near arm leads, far arm trails.
+6. Weight settles onto far leg; near leg begins lifting behind. Small body down phase.
+7. Far support foot under body, near knee passes forward with modest lift. Arms pass torso.
+8. Far support foot behind, near leg extends forward and LOW immediately before pose 1. Near foot almost at next contact, no high tucked shin; arms approach pose 1 smoothly.
+
+Every hand stays attached through a readable upper arm, elbow and forearm; no cut shoulder, floating wrist, holes in forearm, fused chest-hand or extra fingers. Far thigh/shin/foot retain meaningful thickness and the same anatomy as the near leg, only darker. Both ears, muzzle, cream chest, two arms/hands, two legs/feet, and entire tail must be accounted for in every pose, with plausible intentional overlap. No disappearing limbs between cells. Tail follows the torso with small secondary sway. The last-to-first transition must be as smooth as all other adjacent poses. Prioritize consistent identity and readable locomotion over exaggeration.

@@ -1,0 +1,4 @@
+# walk-08-orphans: remove isolated pixels left by moving the near-hand cluster.
+@px orphan-F5 frame=5 kind=cleanup reason="F5: delete the 1 px orphan K at (51,67) left under the moved near hand (QA: 2 components)"
+51,67=.
+@end

@@ -1,0 +1,90 @@
+[
+  {
+    "source": "../shared/original.png",
+    "crop": "source-crops/original-face.png",
+    "box_xyxy": [
+      43,
+      16,
+      77,
+      36
+    ],
+    "sha256": "3d0234d4ccb0d18c829fa39f47d01f87302a26a72f6f64115e91bfd87be83e5a"
+  },
+  {
+    "source": "../shared/original.png",
+    "crop": "source-crops/original-far-arm-hand.png",
+    "box_xyxy": [
+      22,
+      30,
+      52,
+      48
+    ],
+    "sha256": "39dc2b34c723d943e708f9a493053c537968cb80cda10bf281e0468722d01602"
+  },
+  {
+    "source": "../shared/original.png",
+    "crop": "source-crops/original-near-arm-hand.png",
+    "box_xyxy": [
+      62,
+      29,
+      92,
+      47
+    ],
+    "sha256": "f70304e518bf66b09008fc76c8e585755753db89ac08905711b81d39b4242fe3"
+  },
+  {
+    "source": "../shared/original.png",
+    "crop": "source-crops/original-legs-joints.png",
+    "box_xyxy": [
+      33,
+      54,
+      83,
+      84
+    ],
+    "sha256": "fda9d22ebc6f1578f1d26b1f23ae03a1532d01e0ff249e4359f976662457d4d3"
+  },
+  {
+    "source": "../shared/base.png",
+    "crop": "source-crops/base-face.png",
+    "box_xyxy": [
+      43,
+      16,
+      77,
+      36
+    ],
+    "sha256": "ef6790550a9e11eeaf1a194f65e2dd75eb3b1ef00f90d9f1ce1f5ae911c09622"
+  },
+  {
+    "source": "../shared/base.png",
+    "crop": "source-crops/base-far-arm-hand.png",
+    "box_xyxy": [
+      34,
+      31,
+      52,
+      58
+    ],
+    "sha256": "0b8cbc4117e16a28c9d44c98a963589ab362e53db3802a832be0d64c56828dbd"
+  },
+  {
+    "source": "../shared/base.png",
+    "crop": "source-crops/base-near-arm-hand.png",
+    "box_xyxy": [
+      62,
+      31,
+      84,
+      58
+    ],
+    "sha256": "6e242eaa551305e330fe0d955e3f5ac7ca312712bb1b92b6cecfbbae4185a677"
+  },
+  {
+    "source": "../shared/base.png",
+    "crop": "source-crops/base-legs-joints.png",
+    "box_xyxy": [
+      33,
+      54,
+      83,
+      84
+    ],
+    "sha256": "82a6a33330c4cbe13670a494a41af66e3e8efc008fdb23043e2c1a2bed7375d4"
+  }
+]

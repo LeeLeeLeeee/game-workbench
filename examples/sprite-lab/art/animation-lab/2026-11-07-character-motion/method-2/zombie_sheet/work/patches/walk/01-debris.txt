@@ -1,0 +1,9 @@
+# zombie walk - step 01: remove the row-above ghost boots (y1..6) from every frame
+@clear walk01-f0-debris frame=0 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris: ghost boots of the row above the key sheet at y1..6; body starts at y>=17"
+@clear walk01-f1-debris frame=1 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris: ghost boots of the row above the key sheet at y1..6; body starts at y>=17"
+@clear walk01-f2-debris frame=2 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris: ghost boots of the row above the key sheet at y1..6; body starts at y>=17"
+@clear walk01-f3-debris frame=3 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris: ghost boots of the row above the key sheet at y1..6; body starts at y>=17"
+@clear walk01-f4-debris frame=4 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris: ghost boots of the row above the key sheet at y1..6; body starts at y>=17"
+@clear walk01-f5-debris frame=5 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris: ghost boots of the row above the key sheet at y1..6; body starts at y>=17"
+@clear walk01-f6-debris frame=6 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris: ghost boots of the row above the key sheet at y1..6; body starts at y>=17"
+@clear walk01-f7-debris frame=7 rect=0,0,95,12 kind=cleanup reason="residual neighbour-row debris: ghost boots of the row above the key sheet at y1..6; body starts at y>=17"

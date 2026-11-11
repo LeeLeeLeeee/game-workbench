@@ -1,0 +1,30 @@
+# 01 디자인 · slime_lava
+
+- 캐릭터 폴더: `art/make/slime_lava/` (게임 폴더 기준). 경로는 모두 이 폴더 기준입니다.
+- 결과 폴더: `01-design/`
+- 확인: 2장 이상이면 사용자가 고름
+- 규칙: `docs/asset-production-guide.md`와 `tools/make/RUNBOOK.md`를 먼저 읽고, 그림 판단은 `docs/asset-rules.md`를 따릅니다.
+
+## 할 일
+
+뼈대의 조립 자세(팔다리를 몸에서 떼어 벌린 옆모습, `skeleton-ref.png`) 그대로 본체와 확대도를 담은 설정 시트를 그립니다. 본체만 02로 보내고 전체 시트는 04 손질의 참고로 보존합니다. 크기와 디테일은 02와 04(Aseprite)에서 맞추므로 image_gen에 다시 맡기지 않습니다.
+
+1. 아래 프롬프트 전체를 `01-design/design-v1.prompt.txt`에 저장합니다. 다시 요청한 이유는 RUNBOOK에 따라 덧붙입니다.
+2. Codex는 프롬프트 파일 전체와 `skeleton-ref.png`를 자신의 내장 `image_gen`에 직접 전달합니다. Claude Code는 메인 세션에서 `tools/make/gen.sh <캐릭터 폴더> design-v1`을 부릅니다(참조는 스크립트가 붙임). Codex에서 `gen.sh`로 다른 Codex를 실행하지 않습니다.
+3. 같은 경로로 `design-v2`도 만듭니다. 두 경로 모두 RUNBOOK 형식의 프롬프트·참조·시간·원본 기록을 남깁니다. 2장 이상이면 `candidates`에 적고 `needs_review`로 멈춥니다.
+4. 전체 시트를 보며 본체만 들어가는 원본 픽셀 좌표 X Y W H를 정합니다. `python3 tools/make/design_sheet.py <캐릭터 폴더> design-v1 --box X Y W H`로 추출합니다(v2도 동일). 후보는 `01-design/design-v1.main.png`·`design-v2.main.png`입니다. 원본 시트를 덮거나 확대도를 02에 함께 넣지 않습니다.
+
+## 프롬프트
+
+```text
+Create one pixel-art character model sheet for Aseprite production: one main sprite and supporting detail studies of that same design.
+SHEET LAYOUT: transparent landscape sheet, left 55% reserved for ONE complete main sprite with generous transparent gutters; right 45% contains separate studies: face, hand and foot, material shading clusters, and shadow/base/highlight colour swatches. No scene, shadow, grid lines or text labels. No study may touch the main sprite.
+MAIN SPRITE ONLY: Create one pixel-art character sprite authored on an exact logical pixel grid: a single frame of 72x64 logical pixels, rendered at exactly 16x nearest-neighbor magnification (1152x1024 px); every logical pixel is one solid square block of one flat colour. No anti-aliasing, gradients, blur or grid lines. Keep the outermost 1-pixel ring transparent. Truly transparent background, no scene, no shadow, no text, labels, numbers or watermark. These frame dimensions and the skeleton apply only to the left main panel, not to the entire reference sheet.
+SUBJECT: Lava slime, a compact limbless one-body blob of soft molten lava: a rounded dome with a gently peaked crown and a wide flat heavy base resting on the ground, nearly as wide as it is tall. The body is one continuous soft molten mass in glowing orange and red clusters with a darker red shadow underside. Three to five broad charcoal obsidian crust plates are fused into the surface of the back, crown and flank like cooled slag: simple chunky plates with stepped edges, cool dark charcoal that contrasts with the hot body. A few thick connected hot yellow-orange cracks and one glowing inner core show between the plates, drawn as bold connected shapes, never thin noisy cracks. Two large clearly readable warm bright eyes, pale yellow with dark pupils, clustered toward its right-facing front and set into a darker red face band so they pop at native size. No arms, legs, feet, neck, tail, humanoid anatomy, clothing, equipment, stone-golem limbs, flames, sparks, smoke, floating droplets or any detached decorative particle or rock debris. Body and base form one continuous connected silhouette on the ground. Suggest molten depth with flat opaque colour clusters, never partial alpha.
+STYLE CONCEPT: Classic 16-bit RPG pixel art. Balanced curved and angular contour clusters. Several discrete shade bands forming volume through deliberate connected pixel clusters. Distinguish only the materials already specified, using their highlight shapes. Moderate readable detail sized to the logical grid. A calm, restrained expression and rendering mood. Apply this concept to rendering only; the specified skeleton proportions, pose, logical grid, palette, lighting and outline take priority. Preserve the subject's identity, outfit, equipment and required details; add no costume or props for the mood.
+POSE: Image 1 is this character's skeleton in its model-sheet pose on a grid of 72x64 logical pixels (the same grid as the frame): light grey shapes are the body thickness (darker grey = the far side), dark lines are the bones, red dots are the joints. Follow its pose, limb positions and body thickness: true side view facing right, full body, every bone placed as in Image 1, every limb fully visible and separated from the torso by background. Feet on the ground line at row 62; the character is about 48 logical pixels tall. Never draw the grey shapes, lines or red dots of Image 1.
+SIZE: the main character must be exactly 48 logical pixels tall, including its contour. Details are enlarged explanations of the SAME features, not extra accessories or finer textures to copy into a small sprite.
+PIXEL CRAFT: broad connected light and shadow clusters first; a few intentional contour steps; no scattered fur streaks, noisy tiny highlights or pillow shading. Keep face and required accents readable at native size. Detail studies show how those clusters connect at the main sprite scale; enlarged face and extremities use nearest-neighbor enlargement.
+KEEP: every one of these details stays readable, drawn with deliberate clusters of logical pixels: one continuous soft molten orange-red body, limbless, with no detached particles; three to five broad charcoal obsidian crust plates fused into the body, cool and dark against the hot body; a few thick connected hot yellow-orange cracks and one glowing inner core; two large warm bright pale-yellow eyes with dark pupils on the right-facing front; compact dome silhouette with a wide flat base. Remove only noisy texture speckle: no scattered single pixels, shading drawn in clean bands and clusters.
+PALETTE: use ONLY these colours: #1e171e, #35323e, #51515e, #777784, #5a1b1f, #98281c, #d43f1a, #f5701c, #ffa530, #ffd04d, #fff0a8. Select the shades needed for the chosen shading mode; do not add colours or require every shade on every material. Thin 1-pixel dark outer contour (#1e171e), softer internal edges in darker material tones, upper-left light.
+```

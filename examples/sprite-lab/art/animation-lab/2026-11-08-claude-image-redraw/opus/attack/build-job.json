@@ -1,0 +1,241 @@
+{
+ "file": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/draft.aseprite",
+ "canvas": [
+  96,
+  84
+ ],
+ "palette": [
+  "#070508",
+  "#0f0b0f",
+  "#151116",
+  "#1b161b",
+  "#24190b",
+  "#211b21",
+  "#282026",
+  "#302529",
+  "#3a2b2b",
+  "#42302f",
+  "#4a3638",
+  "#5d2f26",
+  "#523b47",
+  "#61362d",
+  "#553e3c",
+  "#5d4340",
+  "#6a3c32",
+  "#654941",
+  "#7b4234",
+  "#714a50",
+  "#705249",
+  "#795057",
+  "#81565d",
+  "#7d5e52",
+  "#866557",
+  "#8d5f64",
+  "#8f6c5d",
+  "#97686c",
+  "#977365",
+  "#a17279",
+  "#9d7b69",
+  "#a47a74",
+  "#aa7b83",
+  "#a7817d",
+  "#a48773",
+  "#b08586",
+  "#ab8e78",
+  "#bc8493",
+  "#b98d8e",
+  "#b3957d",
+  "#ba9d84",
+  "#c4ab92",
+  "#d6b364",
+  "#dfcdb2",
+  "#eed489",
+  "#efe4c5",
+  "#f1e5af",
+  "#f6f2d8"
+ ],
+ "frames": [
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/attack/00.png",
+   "duration_ms": 200
+  },
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/attack/01.png",
+   "duration_ms": 200
+  },
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/attack/02.png",
+   "duration_ms": 200
+  },
+  {
+   "png": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/work/frames/attack/03.png",
+   "duration_ms": 200
+  }
+ ],
+ "tag": "attack-reference",
+ "corrections": [
+  {
+   "frame": 0,
+   "x": 67,
+   "y": 57,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "attack-1: SLFN light feature 10x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 1,
+   "x": 60,
+   "y": 80,
+   "before": [
+    246,
+    242,
+    216,
+    255
+   ],
+   "after": [
+    40,
+    32,
+    38,
+    255
+   ],
+   "reason": "attack-2: SLFN light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 1,
+   "x": 36,
+   "y": 79,
+   "before": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "after": [
+    246,
+    242,
+    216,
+    255
+   ],
+   "reason": "attack-2: SLFN light feature 8x7 src px -> 1x1 px: target cell (row shared with neighbouring claws/teeth)"
+  },
+  {
+   "frame": 1,
+   "x": 36,
+   "y": 80,
+   "before": [
+    246,
+    242,
+    216,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "attack-2: SLFN light feature 8x7 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "x": 61,
+   "y": 33,
+   "before": [
+    246,
+    242,
+    216,
+    255
+   ],
+   "after": [
+    82,
+    59,
+    71,
+    255
+   ],
+   "reason": "attack-4: SLFN light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "x": 36,
+   "y": 51,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "attack-4: SLFN light feature 8x7 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "x": 70,
+   "y": 52,
+   "before": [
+    239,
+    228,
+    197,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "attack-4: SLFN light feature 8x8 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 3,
+   "x": 68,
+   "y": 55,
+   "before": [
+    246,
+    242,
+    216,
+    255
+   ],
+   "after": [
+    33,
+    27,
+    33,
+    255
+   ],
+   "reason": "attack-4: SLFN light feature 10x9 src px drawn 1x1 px: extra cell -> colour of the next cell on the side away from the target"
+  },
+  {
+   "frame": 1,
+   "x": 83,
+   "y": 36,
+   "before": [
+    40,
+    32,
+    38,
+    255
+   ],
+   "after": [
+    196,
+    171,
+    146,
+    255
+   ],
+   "reason": "C1 attack-2: near-hand top claw: the source draws a tan claw-side block right of the cream claw tip, offset ~0.4 enlarged pixel lower than the claw; grid sampling split it between two logical cells and both went to the dark outline. Restored at the cell holding its centroid (nearest palette colour to source mean 197,179,151); outline to its right kept."
+  }
+ ],
+ "log": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/animation-lab/2026-11-08-claude-image-redraw/opus/attack/build.log"
+}

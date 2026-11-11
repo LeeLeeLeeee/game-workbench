@@ -1,0 +1,338 @@
+{
+  "version": 1,
+  "char": "slime_lava",
+  "manifestSha256": "35eab0ea500cf1fda588acb5ebb64f20b9c9013271289543e0df72c93530fda7",
+  "updatedAt": "2026-11-08T10:23:51.041Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-08T10:10:49.939Z",
+      "endedAt": "2026-11-08T10:16:54.330Z",
+      "handled": [
+        "d1"
+      ],
+      "outputs": [
+        {
+          "file": "01-design/design-v2.main.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": [
+        "01-design/design-v1.main.png",
+        "01-design/design-v2.main.png"
+      ],
+      "checks": [
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "자체 검토(독립 검토자 없음). v1: 본체 가로 1.40:1(48px 키에서 약 67px)이라 72px 캔버스에 스쿼시·슬램 여유가 부족하고 옆구리 작은 돌 조각이 붙은 파편처럼 읽힘. v2: 1.22:1(약 59px), 조각 제거, 앞 눈이 윤곽에서 안쪽, 대신 원본 격자가 굵어(약 47x39칸) 02에서 약 1.24배 확대 필요. 권장 v2."
+        }
+      ],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-08T10:19:19.800Z",
+      "endedAt": "2026-11-08T10:19:24.205Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "픽셀 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "size",
+          "ok": true,
+          "detail": "72×64"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "반투명 픽셀 0개"
+        },
+        {
+          "id": "height",
+          "ok": true,
+          "detail": "키 48px (기준 48px), 변환 전 39칸 · nearest. 눈·발톱·윤곽은 손질에서 확인"
+        },
+        {
+          "id": "grid",
+          "ok": true,
+          "detail": "격자 16.562×16.562px, 맞음 0.8559 (정사각 격자로 다시 찾음)"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "01-design/design-v2.main.png": "07f1f43eba9afbfe25a2e815726b8cb693d1d07140d7b52a65637455feac6342",
+        "01-design/design-v2.main.json": "a1cac72f846579b5fe19936c639849f026f0be36f2d0702ceac0430372a16e7b",
+        "01-design/design-v2.png": "363bb42d5f1fc266cc7bf14907cfb7acccea7cc4a6ccbb70c51108f0b136e1f2"
+      }
+    },
+    "03-clean": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-08T10:19:51.725Z",
+      "endedAt": "2026-11-08T10:19:51.841Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "03-clean/clean.png",
+          "label": "정리한 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "2px 외곽선 0곳 남음 (고친 칸 26, 계단 9)"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개 남음 (지운 점 0)"
+        },
+        {
+          "id": "specks",
+          "ok": true,
+          "detail": "잡티 14칸 정리, 강조색 0칸 되살림"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "외곽선 빈 곳 0칸 남음 (바깥에 칠한 칸 0, 안쪽을 칠한 칸 0)"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "02-pixel/pixel.png": "9df035a066fd8aa8bf4f4e557544eef976de6bbbe85a19d3249c2ad5bf1b97f8"
+      }
+    },
+    "04-touch": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-08T10:20:05.503Z",
+      "endedAt": "2026-11-08T10:23:03.436Z",
+      "handled": [
+        "d2"
+      ],
+      "outputs": [
+        {
+          "file": "04-touch/base.png",
+          "label": "픽셀 그림"
+        },
+        {
+          "file": "04-touch/patches.json",
+          "label": "고친 칸 목록"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "2px 외곽선 0곳"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "외곽선 빠진 곳 0칸"
+        },
+        {
+          "id": "patches",
+          "ok": true,
+          "detail": "고친 칸 9개"
+        },
+        {
+          "id": "hints",
+          "ok": true,
+          "detail": "살펴볼 곳 0곳 (04-touch/hints.json)"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "base.aseprite에서 base.png를 내보냄, 03 + 패치와 차이 0px"
+        },
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "자체 검토(독립 검토자 없음, 매니저가 그림을 봄). 1배·4배·9배, 밝은·어두운 배경과 아홉 크리처 나란히 비교: 눈 한 쌍(연노랑+눈동자)과 어두운 눈구멍, 넓은 돌껍질 셋(차가운 회색 대 따뜻한 몸), 굵게 이어진 노란 균열과 핵이 1배에서 읽힘. 먼 쪽 눈을 복원. 떨어진 입자·팔다리 없음, 회색 돌 약 23퍼센트 대 용암 약 60퍼센트. 무기 해당 없음."
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "03-clean/clean.png": "7f8b88c56d8a1e264262c435fb512d37ef9486fc932b37bdf3e98157e9ecc81c",
+        "01-design/design-v2.main.json": "a1cac72f846579b5fe19936c639849f026f0be36f2d0702ceac0430372a16e7b",
+        "01-design/design-v2.png": "363bb42d5f1fc266cc7bf14907cfb7acccea7cc4a6ccbb70c51108f0b136e1f2"
+      }
+    },
+    "05-joints": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-08T10:23:19.068Z",
+      "endedAt": "2026-11-08T10:23:34.721Z",
+      "handled": [
+        "d3"
+      ],
+      "outputs": [
+        {
+          "file": "05-joints/fit.json",
+          "label": "관절 위치"
+        },
+        {
+          "file": "05-joints/review/joints-8x.png",
+          "label": "그림에 맞춘 관절"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "자체 검토. 뼈 하나(body)뿐이라 제안을 그대로 씀: 관절 (36,60)은 바닥 가운데 몸 안(바닥 외곽선 62행 바로 위), 끝 (36,18)은 왕관 돌껍질 안쪽. 몸 계층·뼈 이름·skeleton.json은 그대로, 사람형 관절 없음."
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "04-touch/base.png": "96437bd88321f84cfe2899eafbcd67a91b0bea1f1ba939f0b7028e873b1c2cf5",
+        "skeleton.json": "5109b34708d071cdde1ae07a38dc1b667692454c1cca8bfb1f07e336d56981b0"
+      }
+    },
+    "06-parts": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-08T10:23:40.830Z",
+      "endedAt": "2026-11-08T10:23:50.169Z",
+      "handled": [
+        "d4"
+      ],
+      "outputs": [
+        {
+          "file": "06-parts/recompose.png",
+          "label": "다시 합친 그림"
+        },
+        {
+          "file": "06-parts/review/joints-4x.png",
+          "label": "그림에 맞춘 관절"
+        },
+        {
+          "file": "06-parts/review/parts-sheet.png",
+          "label": "부위 하나씩"
+        },
+        {
+          "file": "06-parts/review/order.png",
+          "label": "겹침 순서"
+        },
+        {
+          "file": "06-parts/review/misassigned-4x.png",
+          "label": "잘못 배정 의심"
+        },
+        {
+          "file": "06-parts/review/stand-4x.png",
+          "label": "기본 자세 변환 점검"
+        },
+        {
+          "file": "06-parts/slime_lava.aseprite",
+          "label": "Aseprite 파일"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "recompose",
+          "ok": true,
+          "detail": "기준 그림과 차이 0px"
+        },
+        {
+          "id": "joints",
+          "ok": true,
+          "severity": "pass",
+          "angle": 15,
+          "detail": "±15° 연결 검사 0개, 실패 0개, 주의 0개",
+          "joints": [],
+          "offPicture": []
+        },
+        {
+          "id": "misassigned",
+          "ok": true,
+          "detail": "잘못 배정 의심: 없음",
+          "parts": {
+            "body": 0
+          },
+          "suspects": []
+        },
+        {
+          "id": "hidden",
+          "ok": true,
+          "detail": "가려진 곳 채움: 없음"
+        },
+        {
+          "id": "fit",
+          "ok": true,
+          "detail": "관절 1개를 그림에 맞춤, 가장 많이 옮긴 것 body 2칸"
+        },
+        {
+          "id": "crumbs",
+          "ok": true,
+          "detail": "부스러기 없음"
+        },
+        {
+          "id": "tinyParts",
+          "ok": true,
+          "detail": "부위 1개, 작은 조각 없음"
+        },
+        {
+          "id": "boneOnPart",
+          "ok": true,
+          "detail": "뼈 선이 모두 제 부위 위"
+        },
+        {
+          "id": "stand",
+          "ok": true,
+          "detail": "기본 자세 변환 점검: 조각 1개"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "Aseprite 합친 그림과 기준 그림 차이 0px"
+        },
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "자체 검토. 부위 1개(body)가 몸 전체: 합친 그림·Aseprite 모두 기준과 0px, 부스러기·잘못 배정·작은 조각 없음, 움직일 관절이 없어 ±15° 연결 검사는 0개(해당 없음). stand-4x는 기본 자세 변환 점검이며 완성 애니메이션이 아님. 가려진 곳 채울 것 없음."
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "04-touch/base.png": "96437bd88321f84cfe2899eafbcd67a91b0bea1f1ba939f0b7028e873b1c2cf5",
+        "skeleton.json": "5109b34708d071cdde1ae07a38dc1b667692454c1cca8bfb1f07e336d56981b0",
+        "05-joints/fit.json": "cf7706e1cad7db5dd5c08e81cbf6285d2553f04dda9ca848fca73206b45f37a0"
+      }
+    }
+  }
+}

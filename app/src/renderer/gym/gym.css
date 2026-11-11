@@ -42,7 +42,71 @@
 }
 
 .gym-detail {
-  padding: 32px 40px;
+  padding: 16px 20px;
+}
+
+.gym-check-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 292px;
+  align-items: start;
+  gap: 14px;
+}
+
+.gym-check-workspace[data-has-cards='false'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.gym-check-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.gym-check-inspector {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gym-check-inspector .gym-config-table thead {
+  display: none;
+}
+
+.gym-check-inspector .gym-config-table tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--graphite);
+}
+
+.gym-check-inspector .gym-config-table tbody th {
+  grid-column: 1 / -1;
+}
+
+.gym-check-inspector .gym-config-table th,
+.gym-check-inspector .gym-config-table td,
+.gym-check-inspector .gym-config-table td:last-child {
+  width: auto;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+.gym-check-inspector .gym-config-collapsed {
+  flex-wrap: wrap;
+  padding: 12px;
+  gap: 8px;
+}
+
+.gym-check-inspector .gym-config-collapsed .caption {
+  width: 100%;
+}
+
+@media (max-width: 1150px) {
+  .gym-check-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ── Header ── */
@@ -145,9 +209,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
-  min-height: 56px;
-  padding: 12px 16px;
+  gap: 8px 12px;
+  min-height: 44px;
+  padding: 8px 12px;
   border-radius: var(--radius-card);
 }
 
@@ -162,7 +226,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 16px;
-  min-height: 44px;
+  min-height: 32px;
   padding: 0;
   border: none;
   background: transparent;
@@ -304,8 +368,8 @@
 .gym-history-row {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 52px;
+  gap: 12px;
+  min-height: 40px;
   padding: 0 12px;
   border-radius: var(--radius-card);
   border: none;
@@ -345,12 +409,12 @@ button.gym-history-row {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
+  min-height: 32px;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--white);
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 500;
   letter-spacing: -0.3px;
   cursor: pointer;
@@ -361,8 +425,8 @@ button.gym-history-row {
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 52px;
-  padding: 0 24px;
+  min-height: 40px;
+  padding: 0 12px;
   border-radius: var(--radius-card);
   border: none;
   background: var(--charcoal);
@@ -435,7 +499,7 @@ button.gym-history-row {
 .gym-empty {
   align-items: center;
   justify-content: center;
-  padding: 28px 32px 88px;
+  padding: 16px 20px 48px;
 }
 
 .gym-empty-inner {
