@@ -19,6 +19,35 @@
   gap: 8px;
 }
 
+/* 만들고 있는 동작 (2026-11-18): the animation requests under way, one line each, under the name. */
+.animation-underway {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--graphite);
+  border-radius: var(--radius-card);
+}
+
+.animation-underway-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.animation-underway-row .spinner {
+  margin-inline-end: 0;
+}
+
+.animation-underway-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .registered-asset .btn {
   height: 28px;
   padding: 0 10px;
@@ -134,16 +163,6 @@
 /* Light.dc.html: the judgment card keeps its height beside the taller light + palette column. */
 .pair.top {
   align-items: flex-start;
-}
-
-.side-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.registered-asset .side-stack {
-  gap: 12px;
 }
 
 /* ── Player ───────────────────────────────────────── */
@@ -741,6 +760,24 @@ button.check-row[aria-pressed='true'] .check-detail {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* 사용한 색 · 기준 팔레트 and 빛 미리보기 open as floating panels; their cards sit in the panel without a second frame. */
+.inspector-toggle {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.inspector-toggle[aria-expanded='true'] {
+  border-color: transparent;
+  background: var(--graphite);
+  color: var(--white);
+}
+
+.registered-asset .floating-panel-body > .panel {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .baseline-palette {

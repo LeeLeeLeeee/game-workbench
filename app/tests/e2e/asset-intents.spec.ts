@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,7 +49,7 @@ test.beforeAll(async () => {
   const userData = join(root, 'userData')
   mkdirSync(userData)
   const config: AppConfig = { games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }],
-    godotPath: null, last: { gameId: 'sprite-lab', tab: 'assets', item: 'bat_cave' } }
+    godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: 'bat_cave' } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   mkdirSync(SHOTS, { recursive: true })
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
@@ -84,7 +85,8 @@ test('Gym keeps the selected asset, motion and impact frame, saves only the loca
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('walk 6 강하게')
   await lab.getByRole('button', { name: '실험 저장', exact: true }).click()
   await expect(lab.getByRole('status').filter({ hasText: '게임 파일은 바뀌지 않았습니다' })).toBeVisible()
-  await page.getByRole('button', { name: '로직 검사', exact: true }).click()
+  // 2026-11-15: leaving 자유 실험 for the 스킬·이펙트 list and coming back (its button there) keeps the values.
+  await page.getByRole('button', { name: '스킬·이펙트 목록', exact: true }).click()
   await page.getByRole('button', { name: '자유 실험', exact: true }).click()
   await expect(lab.getByRole('slider', { name: /^타격 정지/ })).toHaveValue('120')
   await expect(lab.getByRole('button', { name: 'walk 6 강하게 불러오기' })).toBeVisible()
@@ -173,16 +175,16 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
   await page.locator('.motion-rail').getByRole('button', { name: /^기준그림 / }).click()
   await expect(reference).toHaveCount(0)
   await expect(intent).toHaveCount(0)
-  await page.getByRole('button', { name: '에셋 목록', exact: true }).click()
-  await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: /legacy/ }).click()
+  await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:legacy"]').click()
   await expect(page.getByRole('heading', { name: 'legacy', exact: true })).toBeVisible()
   await expect(player.locator('.has-reference')).toHaveCount(0)
   await expect(intent).toHaveCount(0)
 })
 
 test('sparse key poses show the correct source cell and distinguish intermediate frames without a Base image', async () => {
-  await page.getByRole('button', { name: '에셋 목록', exact: true }).click()
-  await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: /poses_only/ }).click()
+  await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:poses_only"]').click()
   await expect(page.getByRole('heading', { name: 'poses_only', exact: true })).toBeVisible()
   const player = page.getByRole('region', { name: '재생', exact: true })
   const frames = player.getByRole('group', { name: '프레임', exact: true })

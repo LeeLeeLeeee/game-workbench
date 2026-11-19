@@ -38,11 +38,11 @@
 .animation-approval, .animation-retry { padding-top: 12px; border-top: 1px solid #303030; }
 .animation-approval > .btn { align-self: flex-start; }
 .animation-retry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.animation-retry label { width: 100%; }
+.animation-retry label { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.animation-retry textarea { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; }
 .animation-error { color: #f1a09b; }
 @media (max-width: 1000px) { .animation-request { grid-template-columns: 120px minmax(0, 1fr); gap: 12px; } .animation-source canvas { max-width: 100%; height: auto !important; } }
 /* Approved workspace: persistent task steps, bounded form, generous art area. */
-.registered-asset > .animation-panel { padding: 16px 20px 24px; }
 .animation-request { grid-template-columns: 204px minmax(0, 680px); align-items: start; gap: 24px; }
 .animation-source { border: 1px solid var(--graphite); background: #101010; border-radius: 8px; padding: 14px; }
 .animation-fields { border: 1px solid var(--graphite); background: #101010; border-radius: 8px; padding: 16px; gap: 14px; }
@@ -52,3 +52,24 @@
 .animation-job { max-width: 1200px; }
 .animation-stage { background: var(--checker); min-height: 300px; }
 .animation-panel .agent-handoff .caption { font-size: 12px; }
+
+/* 동작 방식 (2026-11-18): a style per kind of body as a card with its title and flow. */
+.animation-styles { display: flex; flex-wrap: wrap; gap: 4px; }
+.animation-style { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; border: 1px solid var(--graphite); border-radius: 13px; background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.animation-style[aria-checked='true'] { border-color: var(--white); background: var(--graphite); }
+.animation-style-fit { font-size: 10px; color: var(--fog); }
+/* Purpose and the picked style's flow (or the AI hint): one box of fixed height, so picking never moves the form. */
+.animation-style-detail { display: flex; flex-direction: column; gap: 4px; height: 112px; padding: 8px 10px; box-sizing: border-box; border-radius: 8px; background: #161616; overflow: hidden; }
+.animation-style-detail p { line-height: 1.5; }
+.animation-panel .animation-style-detail textarea { flex: 1; min-height: 0; resize: none; }
+.animation-open, .animation-warnings { display: flex; flex-direction: column; gap: 4px; }
+.animation-open ul, .animation-warnings ul { margin: 0; padding-left: 18px; }
+.animation-warnings li { color: var(--fog); }
+/* 기준 후보 (2026-11-18): each motion's frames as small buttons; the picked one is outlined. */
+.animation-source-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+.animation-source-strip { display: flex; flex-direction: column; gap: 4px; }
+.animation-source-frames { display: flex; flex-wrap: wrap; gap: 4px; }
+.animation-source-frames button { padding: 2px; border: 1px solid var(--graphite); border-radius: 4px; background: transparent; cursor: pointer; }
+.animation-source-frames button[aria-pressed='true'] { border-color: var(--white); background: var(--graphite); }
+.animation-source-note { min-height: 3.2em; text-align: center; }
+.animation-delete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; }

@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ART_STYLES, type ArtStyleId } from '../../src/shared/maker/artStyles'
 import { parseSpec } from '../../src/shared/maker/files'
-import { DIRECTIONS, buildManifest, buildRequests, designPrompt, directionPrompt, magnification } from '../../src/shared/maker/requests'
+import { buildManifest, buildRequests, designPrompt, imageCanvas, imageRequestTooLarge, magnification } from '../../src/shared/maker/requests'
 import { projectSide, type SideSkeleton } from '../../src/shared/maker/projection'
 import { applyPosePreset, detachWeapon, rotateBone, setBoneMeta } from '../../src/shared/maker/skeleton3d'
 import { newSpec, sideOf, type CharacterSpec, type SpecStart } from '../../src/shared/maker/spec'
-import { LEGACY_STEPS } from '../../src/shared/maker/steps'
+import { requestSteps } from '../../src/shared/maker/steps'
 import { generateSkeleton } from '../../src/shared/maker/templates'
 
 const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
@@ -41,7 +41,15 @@ describe('buildRequests', () => {
   })
 
   it('writes the same markdown as the fixture request files', () => {
-    for (const s of buildRequests(spec, skeleton, LEGACY_STEPS).steps) expect(s.markdown).toBe(read(s.file))
+    for (const s of buildRequests(spec, skeleton).steps) expect(s.markdown).toBe(read(s.file))
+  })
+
+  it('stops after the pixel picture for a character not requested with parts, and keeps parts for old specs', () => {
+    expect(requestSteps(spec).map((s) => s.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch', '05-joints', '06-parts'])
+    expect(requestSteps({ ...spec, parts: true })).toEqual(requestSteps(spec))
+    const pictureOnly = buildRequests({ ...spec, parts: false }, skeleton)
+    expect(pictureOnly.steps.map((s) => [s.step, s.gate])).toEqual([['01-design', false], ['02-pixel', false], ['03-clean', false], ['04-touch', true]])
+    expect(Object.keys(pictureOnly)).toEqual(['char', 'steps'])
   })
 
   it.each<[string, SpecStart]>([
@@ -56,40 +64,50 @@ describe('buildRequests', () => {
     if (!created.ok) throw new Error('request spec')
     const asset = created.value
     const requests = buildRequests(asset, 'skeleton' in asset ? sideOf(asset) : null)
-    const markdown = requests.steps.map((step) => step.markdown)
-    if (requests.directions !== null) markdown.push(requests.directions.markdown)
-    for (const text of markdown) {
+    for (const text of requests.steps.map((step) => step.markdown)) {
       for (const path of ['docs/asset-production-guide.md', 'tools/make/RUNBOOK.md', 'docs/asset-rules.md']) expect(text).toContain(path)
     }
   })
 
   it('gives Codex its native generation route and Claude its main-session command', () => {
     const text = set.steps[0].markdown
-    expect(text).toContain('아래 프롬프트 전체를 `01-design/design-v1.prompt.txt`에 저장합니다')
+    expect(text).toContain('아래 프롬프트 전체를 `01-design/sheet-v1.prompt.txt`에 저장합니다')
     expect(text).toContain('Codex는 프롬프트 파일 전체와 `skeleton-ref.png`를 자신의 내장 `image_gen`에 직접 전달합니다')
-    expect(text).toContain('Claude Code는 메인 세션에서 `tools/make/gen.sh <캐릭터 폴더> design-v1`')
+    expect(text).toContain('Claude Code는 메인 세션에서 `tools/make/gen.sh <캐릭터 폴더> sheet-v1`을 한 번 부릅니다')
     expect(text).toContain('프롬프트·참조·시간·원본 기록')
   })
 
-  it('names the part-cutting step for overlapping poses in new and legacy requests', () => {
+  it('names the part-cutting step for overlapping poses, and no such step without parts', () => {
     expect(set.steps[0].markdown).toContain('06에서 가려진 곳을 더 채웁니다')
-    expect(buildRequests(spec, skeleton, LEGACY_STEPS).steps[0].markdown).toContain('05에서 가려진 곳을 더 채웁니다')
+    const pictureOnly = buildRequests({ ...spec, parts: false }, skeleton).steps[0].markdown
+    expect(pictureOnly).toContain('뼈대의 자세(‘조립 자세에 가까운 자세’, `skeleton-ref.png`) 그대로')
+    expect(pictureOnly).not.toContain('가려진 곳')
   })
 
-  it('sizes the magnification to the ~1.57 MP image_gen fills', () => {
-    expect(magnification(spec.criteria.grid)).toBe(16)
-    expect(magnification({ cols: 128, rows: 108 })).toBe(11)
-    expect(magnification({ cols: 256, rows: 256 })).toBe(5)
-    // The requested scale stays at 16 even though recovery accepts larger generated blocks.
-    expect(magnification({ cols: 60, rows: 52 })).toBe(16)
-    expect(magnification({ cols: 16, rows: 16 })).toBe(16)
+  it('picks the output canvas with the largest whole magnification, a tie going to landscape, at most 64', () => {
+    // The mouse (112×60) was asked for 15× (1680 px), wider than any image image_gen returns.
+    expect(imageCanvas({ cols: 112, rows: 60 })).toEqual({ width: 1536, height: 1024, magnification: 13 })
+    expect(imageCanvas({ cols: 64, rows: 64 })).toEqual({ width: 1536, height: 1024, magnification: 16 })
+    expect(imageCanvas({ cols: 24, rows: 24 })).toEqual({ width: 1536, height: 1024, magnification: 42 })
+    expect(imageCanvas({ cols: 128, rows: 108 })).toEqual({ width: 1536, height: 1024, magnification: 9 })
+    expect(imageCanvas({ cols: 16, rows: 48 })).toEqual({ width: 1024, height: 1536, magnification: 32 })
+    expect(imageCanvas({ cols: 16, rows: 16 })).toEqual({ width: 1536, height: 1024, magnification: 64 })
+    expect(magnification(spec.criteria.grid)).toBe(14)
+    for (const grid of [{ cols: 112, rows: 60 }, { cols: 84, rows: 72 }, { cols: 40, rows: 200 }, { cols: 256, rows: 256 }]) {
+      const { width, height, magnification: n } = imageCanvas(grid)
+      expect(grid.cols * n).toBeLessThanOrEqual(width)
+      expect(grid.rows * n).toBeLessThanOrEqual(height)
+    }
+    // Too large only when even the best canvas gives fewer than 4 px a cell.
+    expect(imageRequestTooLarge({ cols: 256, rows: 256 })).toBe(false)
+    expect(imageRequestTooLarge({ cols: 385, rows: 256 })).toBe(true)
   })
 
-  it('puts height, grid, palette, the asset-rules 1-1 paragraph and the assembly pose into the 01 prompt', () => {
+  it('puts height, grid, palette, the logical-pixel rules and the assembly pose into the 01 prompt', () => {
     const prompt = designPrompt(assembled, assembledSide)
-    expect(prompt).toContain('sprite authored on an exact logical pixel grid: a single frame of 84x72 logical pixels, rendered at exactly 16x nearest-neighbor magnification (1344x1152 px)')
-    expect(prompt).toContain('every logical pixel is one solid square block of one flat colour. No anti-aliasing, gradients, blur or grid lines.')
-    expect(prompt).toContain('Keep the outermost 1-pixel ring transparent. Truly transparent background, no scene, no shadow, no text')
+    expect(prompt).toContain('side by side in 3 equal columns of a 1536x1024 px canvas (about 512 px per column)')
+    expect(prompt).toContain('Each variant is a pixel-art frame of about 84x72 logical pixels drawn at about 6x nearest-neighbor magnification: every logical pixel one solid square block of one flat colour, no anti-aliasing, gradients, blur or grid lines.')
+    expect(prompt).toContain('Truly transparent background, no scene, no shadow, no text')
     expect(prompt).toContain('light grey shapes are the body thickness (darker grey = the far side), dark lines are the bones, red dots are the joints')
     expect(prompt).toContain('Follow its pose, limb positions and body thickness: true side view facing right, full body')
     expect(prompt).toContain('every limb fully visible and separated from the torso by background. The blue line is the weapon in the near hand: draw it held out clear of the body along that line.')
@@ -98,27 +116,44 @@ describe('buildRequests', () => {
     expect(prompt).toContain(`PALETTE: use ONLY these colours`)
     expect(prompt).toContain(spec.criteria.palette.colors.join(', '))
     expect(prompt).toContain('Thin 1-pixel dark outer contour (#38323e)')
-    expect(prompt).toContain('small fierce orange eyes with a dark pupil; one lower tusk; brass belt buckle')
-    expect(set.steps[0].markdown).toContain('`tools/make/gen.sh <캐릭터 폴더> design-v1`')
+    expect(prompt).toContain('small fierce orange eyes with a dark pupil (#a47b32); one lower tusk; brass belt buckle (#d5b65a)')
+    expect(set.steps[3].markdown).toContain('- small fierce orange eyes with a dark pupil (#a47b32)\n- one lower tusk\n')
+    expect(set.steps[0].markdown).toContain('`tools/make/gen.sh <캐릭터 폴더> sheet-v1`')
   })
 
-  it('keeps the main sprite separate from studies through pixel recovery and touch-up', () => {
-    const prompt = designPrompt(assembled, assembledSide)
-    expect(prompt).toContain('left 55% reserved for ONE complete main sprite')
-    expect(prompt).toContain('No study may touch the main sprite.')
-    expect(prompt).toContain('exactly 56 logical pixels tall, including its contour')
-    expect(prompt).toContain('not to the entire reference sheet')
-    expect(prompt).toContain('no scattered fur streaks, noisy tiny highlights or pillow shading')
-    expect(set.steps[0].markdown).toContain('design_sheet.py <캐릭터 폴더> design-v1 --box X Y W H')
-    expect(set.steps[0].markdown).toContain('design-v1.main.png')
-    expect(set.steps[3].markdown).toContain('04-touch/references.json')
+  it('asks for three draft variants of the character on one image and cuts each into a candidate (2026-11-18)', () => {
+    for (const prompt of [designPrompt(assembled, assembledSide), designPrompt({ ...spec, skeleton: generateSkeleton('quadruped') }, projectSide(generateSkeleton('quadruped')))]) {
+      expect(prompt).toContain('Create ONE pixel-art concept sheet: 3 different design variants of the same character sprite, side by side in 3 equal columns')
+      expect(prompt).toContain('DRAFTS: these are concept drafts to choose from')
+      expect(prompt).toContain('BODY ONLY: each column holds one complete character and nothing else. No detail studies, close-ups, colour swatches')
+      for (const gone of ['SHEET LAYOUT', 'model sheet', 'model-sheet', 'studies:', 'left panel', 'hand study']) expect(prompt).not.toContain(gone)
+      expect(prompt).toContain('no scattered fur streaks, noisy tiny highlights or pillow shading')
+    }
+    expect(designPrompt(assembled, assembledSide)).toContain('SIZE: each variant is about 56 logical pixels tall, including its contour, all at the same scale.')
+    // 84×72 in a third of the 1536×1024 canvas: 6× per variant.
+    expect(designPrompt(assembled, assembledSide)).toContain('drawn at about 6x nearest-neighbor magnification')
+    expect(set.steps[0].markdown).toContain('design_sheet.py <캐릭터 폴더> design-v1 --sheet sheet-v1 --box X Y W H')
+    expect(set.steps[0].markdown).toContain('`01-design/design-v1.main.png`–`design-v3.main.png`')
+    expect(set.steps[3].markdown).not.toContain('04-touch/references.json')
+    expect(set.steps[3].markdown).not.toContain('설정 시트')
     expect(set.steps[3].markdown).toContain('수치 검사와 그림 품질을 따로 평가했나')
+  })
+
+  it('draws the chosen view: 3/4 for a character without parts, the side for one with parts or an old file', () => {
+    const turned = designPrompt({ ...assembled, parts: false, view: 'three-quarter' }, assembledSide)
+    expect(turned).toContain('turned to a three-quarter view facing right (the body turned about 45 degrees toward the viewer')
+    expect(turned).not.toContain('true side view')
+    expect(buildRequests({ ...spec, parts: false, view: 'three-quarter' }, skeleton).steps[0].markdown).toContain('그대로 3/4 모습인 같은 캐릭터의 서로 다른 안 3개를 한 장에 나란히 받습니다')
+    for (const sideways of [{ ...assembled, view: 'three-quarter' as const }, { ...assembled, parts: false }, assembled]) {
+      expect(designPrompt(sideways, assembledSide)).toContain('true side view facing right, full body')
+    }
+    expect(set.steps[0].markdown).toContain('그대로 옆모습인 같은 캐릭터의 서로 다른 안 3개를 한 장에 나란히 받습니다')
   })
 
   it('says how an unusual grid relates to the reference picture', () => {
     const other = { ...spec, criteria: { ...spec.criteria, grid: { cols: 48, rows: 48 }, outline: 'none' as const } }
     const prompt = designPrompt(other, skeleton)
-    expect(prompt).toContain('model-sheet pose on a grid of 84x72 logical pixels: light grey')
+    expect(prompt).toContain('assembly pose on a grid of 84x72 logical pixels: light grey')
     expect(prompt).toContain('No outer contour line')
   })
 
@@ -135,7 +170,6 @@ describe('buildRequests', () => {
   it('gives the feet row and height in the frame grid when it differs from the reference', () => {
     const other = { ...assembled, criteria: { ...assembled.criteria, grid: { cols: 48, rows: 48 } } }
     expect(designPrompt(other, assembledSide)).toContain('Feet on the ground line at row 46; the character is about 37 logical pixels tall.')
-    expect(directionPrompt(other, DIRECTIONS[0])).toContain('Feet on the ground line at row 46; the character is about 37 logical pixels tall.')
     expect(designPrompt(assembled, assembledSide)).toContain('Feet on the ground line at row 70; the character is about 56 logical pixels tall.')
   })
 
@@ -214,7 +248,7 @@ describe('pose words (자세 모음)', () => {
     expect(designPrompt({ ...spec, skeleton: own.value }, projectSide(own.value))).toContain('skeleton in its own pose on a grid')
     // The fixture goblin was saved under an older assembly rule (legs 20° in): close to it, with no promise of clear limbs.
     const old = designPrompt(spec, skeleton)
-    expect(old).toContain('skeleton in a pose close to its model-sheet pose on a grid')
+    expect(old).toContain('skeleton in a pose close to its assembly pose on a grid')
     expect(old).not.toContain('separated from the torso')
     expect(buildRequests(spec, skeleton).steps[0].markdown).toContain('뼈대의 자세(‘조립 자세에 가까운 자세’,')
     // Words by body: a four-legged rest pose has no arms, its run gallops.
@@ -233,13 +267,11 @@ describe('art-style concepts', () => {
     ['dark-fantasy', 'Classic 16-bit RPG pixel art']
   ]
 
-  it.each(examples)('carries %s into the design and all eight saved direction prompts', (artStyle, words) => {
+  it.each(examples)('carries %s into the design prompt only', (artStyle, words) => {
     const styled = { ...spec, criteria: { ...spec.criteria, artStyle } }
     const set = buildRequests(styled, skeleton)
     expect(set.steps[0].markdown).toContain(`STYLE CONCEPT: ${words}`)
-    expect(set.directions.markdown.split(`STYLE CONCEPT: ${words}`).slice(1)).toHaveLength(8)
-    const prompts = [designPrompt(styled, skeleton), ...DIRECTIONS.map((d) => directionPrompt(styled, d))]
-    for (const prompt of prompts) {
+    for (const prompt of [designPrompt(styled, skeleton)]) {
       expect(prompt).toContain('the specified skeleton proportions, pose, logical grid, palette, lighting and outline take priority')
       expect(prompt).toContain('84x72 logical pixels')
       expect(prompt).toContain(spec.criteria.palette.colors.join(', '))
@@ -249,12 +281,12 @@ describe('art-style concepts', () => {
     for (const step of set.steps.slice(1)) expect(step.markdown).not.toContain('STYLE CONCEPT:')
   })
 
-  it('ignores saved detail overrides in every request and locks direction views to the approved design', () => {
+  it('ignores saved detail overrides in every request', () => {
     const styled: CharacterSpec = { ...spec, criteria: { ...spec.criteria, artStyle: 'classic-rpg', artStyleOverrides: { shading: 'simple', mood: 'eerie' } } }
     const set = buildRequests(styled, skeleton)
     const withoutOverrides = { ...styled, criteria: { ...styled.criteria, artStyleOverrides: {} } }
     expect(set).toEqual(buildRequests(withoutOverrides, skeleton))
-    for (const prompt of [designPrompt(styled, skeleton), ...DIRECTIONS.map((d) => directionPrompt(styled, d))]) {
+    for (const prompt of [designPrompt(styled, skeleton)]) {
       expect(prompt).toContain('Several discrete shade bands')
       expect(prompt).toContain('A calm, restrained expression')
       expect(prompt).not.toContain('Few broad light and shadow planes')
@@ -262,7 +294,6 @@ describe('art-style concepts', () => {
       expect(prompt).toContain('Select the shades needed for the chosen shading mode')
       expect(prompt).not.toContain('Use the full ramp')
     }
-    expect(set.directions.markdown.match(/Match the rendering of approved Image 2/g)).toHaveLength(8)
     expect(set.steps[0].markdown).not.toContain('Do not restyle the character')
   })
 
@@ -272,46 +303,42 @@ describe('art-style concepts', () => {
     const next = buildRequests(replaced, skeleton)
     expect(next.steps[0].markdown).toContain('A somber, ominous expression')
     expect(next.steps[0].markdown).not.toContain('Cel-animation pixel art')
-    expect(next.directions.markdown).not.toContain('Cel-animation pixel art')
     expect(buildRequests({ ...styled, criteria: { ...styled.criteria, artStyle: null, artStyleOverrides: { mood: 'eerie' } } }, skeleton)).toEqual(buildRequests(spec, skeleton))
   })
 })
 
-describe('8방향 (directions)', () => {
-  const set = buildRequests(spec, skeleton)
-
-  it('writes one markdown beside the steps: how to use it, then a picture and a prompt per direction, clockwise from the side', () => {
-    expect(set.directions.file).toBe('requests/directions.md')
-    expect(DIRECTIONS.map((d) => d.id)).toEqual(['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'])
-    const md = set.directions.markdown
-    expect(md).toContain('기본 제작에는 들어가지 않습니다.')
-    for (const d of DIRECTIONS) expect(md).toContain(`## ${d.id.toUpperCase()} · ${d.label}\n\n참조 그림: \`requests/directions/${d.id}.png\``)
-    expect(md.match(/```text/g)).toHaveLength(8)
-  })
-
-  it('asks for the 01 design again from the direction, with the frame, subject, details and palette of the 01 prompt', () => {
-    const front = directionPrompt(spec, DIRECTIONS[2]).split('\n')
-    const design = designPrompt(spec, skeleton).split('\n')
-    expect(front[0]).toContain('a single frame of 84x72 logical pixels')
-    expect(front[0]).toContain('Truly transparent background')
-    for (const prefix of ['SUBJECT:', 'KEEP:', 'PALETTE:']) {
-      expect(front.find((line) => line.startsWith(prefix))).toBe(design.find((line) => line.startsWith(prefix)))
+describe('그림체 참고 (styleRef)', () => {
+  it('names style-ref.png as a style-only reference in every kind of design request, and says nothing without one', () => {
+    const plain = buildRequests(spec, skeleton)
+    expect(plain.steps.map((s) => s.markdown).join('\n')).not.toContain('style-ref.png')
+    const styled = buildRequests({ ...spec, styleRef: 'old_knight' }, skeleton).steps[0].markdown
+    expect(styled).toContain('STYLE REFERENCE: style-ref.png, attached after the other references, is a finished asset from the same game.')
+    expect(styled).toContain('It is not a pose, subject, shape or layout reference')
+    expect(styled).toContain('Codex는 프롬프트 파일 전체와 `skeleton-ref.png`, 그 뒤에 `style-ref.png`를 자신의 내장 `image_gen`에 직접 전달합니다')
+    expect(styled).toContain('그림체 참고: `style-ref.png`(이 게임의 old_knight 확정 그림)')
+    expect(buildRequests({ ...spec, styleRef: null }, skeleton)).toEqual(plain)
+    const starts: SpecStart[] = [
+      { kind: 'item', item: { size: 32, held: true } },
+      { kind: 'prop', prop: { footprint: [1, 1], tileSize: 16, heightAllowance: 2, shadow: false } },
+      { kind: 'material', material: { tileSize: 16, repeat: 'both', variants: 3 } },
+      { kind: 'tileset', tileset: { tileSize: 16, view: 'side', layout: 16, upper: { source: 'words', description: 'grass' }, lower: { source: 'words', description: 'dirt' } } },
+      { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: 'forest path' } }
+    ]
+    for (const start of starts) {
+      const created = newSpec('test_asset', start, spec.createdAt, [])
+      if (!created.ok) throw new Error('request spec')
+      const design = buildRequests({ ...created.value, styleRef: 'old_knight' }, null).steps[0].markdown
+      expect(design).toContain('STYLE REFERENCE: style-ref.png')
+      expect(design).toContain('`style-ref.png`(이 게임의 old_knight 확정 그림)')
+      expect(buildRequests(created.value, null).steps[0].markdown).not.toContain('style-ref.png')
     }
-    expect(front[2]).toBe(
-      'VIEW: Image 2 is the approved design of this character, a side view facing right. Draw the very same character (face, eye colour, outfit, equipment, proportions and height) facing the viewer (front view).'
-    )
-    expect(front[3]).toContain("Image 1 is this character's skeleton turned facing the viewer (front view), on a grid of")
-    expect(front[3]).toContain('the blue line is the weapon')
-    const off = detachWeapon(spec.skeleton)
-    if (!off.ok) throw new Error('detachWeapon')
-    expect(directionPrompt({ ...spec, skeleton: off.value }, DIRECTIONS[2])).not.toContain('blue')
   })
 })
 
 describe('buildManifest', () => {
   it('matches the fixture manifest, fingerprinting spec.json as written', () => {
     const sha = createHash('sha256').update(specText).digest('hex')
-    const manifest = buildManifest(buildRequests(spec, skeleton, LEGACY_STEPS), '2026-11-03T05:10:00.000Z', sha)
+    const manifest = buildManifest(buildRequests(spec, skeleton), '2026-11-03T05:10:00.000Z', sha)
     expect(manifest).toEqual(JSON.parse(read('requests/manifest.json')))
     expect(`${JSON.stringify(spec, null, 2)}\n`).toBe(specText)
   })

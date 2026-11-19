@@ -2,15 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { app, dialog, shell, type OpenDialogOptions } from 'electron'
+import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, readEffort, readModel, type AgentSettings } from '../shared/agents'
 import { EVENTS } from '../shared/ipc'
-import { gameAttentionCount } from '../shared/status'
 import type { ActionResult, AppConfig, GameEntry, GameView } from '../shared/types'
-import { assetMotionFacts, readPalette } from './assets/scan'
+import { setModelChoices } from './agents/launch'
+import { readPalette } from './assets/scan'
 import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
 import { openEditor } from './gym/runner'
-import { gymListKinds } from './gym/view'
 import { syncWatchers } from './watch'
 import { readSettings, writeJsonAtomic, writeSettings } from './workbench'
 
@@ -28,7 +28,7 @@ function defaultConfig(): AppConfig {
   return {
     games: [],
     godotPath: existsSync(DEFAULT_GODOT) ? DEFAULT_GODOT : null,
-    last: { gameId: null, tab: 'assets', item: null }
+    last: { gameId: null, tab: 'todo', item: null }
   }
 }
 
@@ -47,6 +47,7 @@ function readSavedConfig(file: string): Partial<AppConfig> {
 export function loadConfig(): AppConfig {
   if (config) return config
   config = { ...defaultConfig(), ...readSavedConfig(configFile()) }
+  chooseModels()
   return config
 }
 
@@ -58,6 +59,44 @@ export function getGame(gameId: string): GameEntry {
   const game = loadConfig().games.find((g) => g.id === gameId)
   if (!game) throw new Error(`Unknown game: ${gameId}`)
   return game
+}
+
+/** A model as config.json has it (hand-edited, any JSON value): a string, else none. */
+const savedModel = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+
+/** App-wide agent runner settings; missing fields (an older config.json) take the defaults, a model not text none. */
+export function agentSettings(): AgentSettings {
+  const settings = { ...DEFAULT_AGENT_SETTINGS, ...loadConfig().agents }
+  return { ...settings, claudeModel: savedModel(settings.claudeModel), codexModel: savedModel(settings.codexModel) }
+}
+
+/** The saved models and thinking depths go into every agent command (agents/launch); a hand-edited bad one is left out. */
+function chooseModels(): void {
+  const s = agentSettings()
+  const model = (text: string | null | undefined): string | null => { const read = readModel(text); return 'model' in read ? read.model : null }
+  setModelChoices({
+    claude: { model: model(s.claudeModel), effort: readEffort('claude', s.claudeEffort) },
+    codex: { model: model(s.codexModel), effort: readEffort('codex', s.codexEffort) }
+  })
+}
+
+export function setAgentSettings(settings: AgentSettings): void {
+  const before = agentSettings()
+  // A model the screen would refuse (spaces, a leading -) keeps the saved one: it would be a second argument.
+  const model = (text: string | null | undefined, saved: string | null | undefined): string | null => { const read = readModel(text); return 'model' in read ? read.model : saved ?? null }
+  loadConfig().agents = {
+    defaultAgent: AGENT_IDS.includes(settings.defaultAgent) ? settings.defaultAgent : DEFAULT_AGENT_SETTINGS.defaultAgent,
+    claudePath: settings.claudePath?.trim() || null,
+    codexPath: settings.codexPath?.trim() || null,
+    autoContinue: settings.autoContinue !== false,
+    notify: settings.notify !== false,
+    claudeModel: model(settings.claudeModel, before.claudeModel),
+    claudeEffort: readEffort('claude', settings.claudeEffort),
+    codexModel: model(settings.codexModel, before.codexModel),
+    codexEffort: readEffort('codex', settings.codexEffort)
+  }
+  chooseModels()
+  saveConfig()
 }
 
 /** Effective Godot executable for a game: the per-game override, else the global path. */
@@ -91,23 +130,24 @@ function gameName(gamePath: string, project: string): string {
   return basename(gamePath)
 }
 
-async function attentionCount(game: GameEntry): Promise<number> {
+/** The game list's 확인 count is 할 일's own (`reviews`, agents/ipc reviewCount), so the two numbers never differ. */
+function attentionCount(game: GameEntry, reviews: (gameId: string) => number): number {
   try {
-    return gameAttentionCount(assetMotionFacts(game.path), await gymListKinds(game.path))
+    return reviews(game.id)
   } catch {
     // Unreadable game files (e.g. a merge conflict in judgments.json) must not break the sidebar.
     return 0
   }
 }
 
-async function gameView(game: GameEntry): Promise<GameView> {
+async function gameView(game: GameEntry, reviews: (gameId: string) => number): Promise<GameView> {
   const addon = await readAddonInfo(game.path)
   return {
     id: game.id,
     name: game.name,
     path: game.path,
     pathExists: existsSync(game.path),
-    attention: await attentionCount(game),
+    attention: attentionCount(game, reviews),
     addonPresent: addon.present,
     addonVersion: addon.version
   }
@@ -148,7 +188,8 @@ async function openGodotEditor(game: GameEntry, resPath?: string): Promise<Actio
  * getState, addGame, removeGame, setLast, pickGodotPath, setGodotPath, pickGamePath,
  * getSettings, saveSettings, openGodotEditor, revealInFinder, revealAddon.
  */
-export function registerConfigIpc(ctx: MainContext): void {
+export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) => number): void {
+  const view = (game: GameEntry): Promise<GameView> => gameView(game, reviews)
   const pick = async (options: OpenDialogOptions): Promise<string | null> => {
     const win = ctx.getWindow()
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
@@ -163,7 +204,7 @@ export function registerConfigIpc(ctx: MainContext): void {
   handle('getState', async () => {
     const { games, godotPath, last } = loadConfig()
     return {
-      games: await Promise.all(games.map(gameView)),
+      games: await Promise.all(games.map(view)),
       godotPath,
       godotPathExists: godotPath !== null && existsSync(godotPath),
       last
@@ -176,12 +217,12 @@ export function registerConfigIpc(ctx: MainContext): void {
     const project = readProject(folder)
     if (project === null) return { problem: 'Godot 게임 폴더가 아닙니다 (project.godot 없음).' }
     const existing = loadConfig().games.find((g) => g.path === folder)
-    if (existing) return { game: await gameView(existing) }
+    if (existing) return { game: await view(existing) }
     const game: GameEntry = { id: randomUUID(), path: folder, name: gameName(folder, project), godotPath: null }
     loadConfig().games.push(game)
     saveConfig()
     gamesChanged()
-    return { game: await gameView(game) }
+    return { game: await view(game) }
   })
 
   handle('removeGame', (gameId) => {
@@ -221,7 +262,7 @@ export function registerConfigIpc(ctx: MainContext): void {
     game.name = gameName(folder, project)
     saveConfig()
     gamesChanged()
-    return gameView(game)
+    return view(game)
   })
 
   handle('getSettings', async (gameId) => {

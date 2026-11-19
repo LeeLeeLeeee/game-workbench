@@ -148,8 +148,8 @@ interface EditorProps {
   view: CharacterMakerView
   /** Saved: re-read the view; resolves once the new view is in. */
   onSaved: () => Promise<void>
-  /** The save chain, held by MakerPanel so its step buttons wait for it too. */
-  saving: MutableRefObject<Promise<void>>
+  /** The save line, held by DetailSettings so 만들기 시작 waits for it too; resolves to whether the last save went through. */
+  saving: MutableRefObject<Promise<boolean>>
   onNext: () => void
 }
 
@@ -284,8 +284,10 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext }: Editor
   const save = (sk: Skeleton): void => {
     pending.current++
     saving.current = saving.current.then(async () => {
+      let ok = false
       try {
         const result = await window.wb.makerSaveSetup(gameId, view.char, { kind: 'character', skeleton: sk })
+        ok = result.ok
         if (!result.ok) setNote(said(result))
       } catch (e) {
         setNote(errorText(e))
@@ -293,6 +295,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext }: Editor
       // Counted down before the re-read, so the effect above compares the view it brings.
       pending.current--
       await onSaved()
+      return ok
     })
   }
 
@@ -504,8 +507,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext }: Editor
             void saving.current.then(onNext)
           }}
         >
-          기준 정하기
-          <Icon name="chevronRight" />
+          닫기
         </Button>
       </div>
 

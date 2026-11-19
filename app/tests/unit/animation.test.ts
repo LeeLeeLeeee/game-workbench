@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { createAnimation, listAnimations, publishAnimation, retryAnimation } from '../../src/main/assets/animation'
+import { animationRunLaunch, createAnimation, listAnimations, publishAnimation, retryAnimation } from '../../src/main/assets/animation'
 import { readAssetLayout } from '../../src/main/assets/layout'
 import { getCharacter } from '../../src/main/assets/scan'
 import { writeSettings } from '../../src/main/workbench'
 import type { AnimationRequest } from '../../src/shared/animation'
+import type { AgentRunView } from '../../src/shared/agents'
 
 let game = ''
 const asset = 'hero'
@@ -58,9 +59,43 @@ it('snapshots the exact reference and exposes both agent commands without starti
   expect(j.canPublish).toBe(false)
   expect(readFileSync(join(game, j.dir, 'reference.png'))).toEqual(before)
   expect(j.commands.codex).toContain('codex exec')
-  expect(j.commands.claude).toContain('claude --add-dir')
+  // The prompt comes before --add-dir, which would otherwise take it as another folder.
+  expect(j.commands.claude.indexOf('tools/animate/RUNBOOK.md')).toBeLessThan(j.commands.claude.indexOf('--add-dir'))
+  expect(j.commands.claude).toContain(' && claude ')
   expect(j.commands.prompt).toContain('tools/animate/RUNBOOK.md')
   expect(existsSync(join(game, j.dir, 'draft.aseprite'))).toBe(false)
+})
+
+it('runs the agent on the request folder with the same instruction as the copied commands', () => {
+  const j = make()
+  const dir = join(game, j.dir)
+  const launch = animationRunLaunch(game, asset, j.spec.id, '/repo')
+  expect(launch).toEqual({
+    cwd: '/repo',
+    prompt: expect.stringContaining(JSON.stringify(join(dir, 'request.md'))),
+    dirs: [dir, join(game, 'art/make/.aseprite-bridge')],
+    edit: [dir],
+    bash: ['tools/agent/run python3 tools/animate/clip.py *', 'tools/agent/run python3 tools/make/aseprite_io.py *', 'tools/agent/run tools/make/gen.sh *'],
+    // partrig's anim_* tools, rooted at the request folder: the agent fixes draft.aseprite through them.
+    mcp: expect.objectContaining({ name: 'partrig', args: ['-m', 'partrig.mcp'], tools: expect.arrayContaining(['anim_read', 'anim_patch', 'anim_undo']),
+      env: expect.objectContaining({ PYTHONPATH: '/repo/tools/partrig', PARTRIG_ROOT: dir }) })
+  })
+  expect(j.commands.codex).toContain(launch.prompt)
+  expect(() => animationRunLaunch(game, asset, '00000000-0000-4000-8000-000000000000', '/repo')).toThrow()
+  writeFileSync(join(dir, 'superseded.json'), '{}')
+  expect(() => animationRunLaunch(game, asset, j.spec.id, '/repo')).toThrow('새 수정 요청으로 대체했습니다. 최신 요청을 실행하세요.')
+})
+
+it('decides an old working request by the app-launched agent run before the 20-minute guess', () => {
+  const j = make()
+  const old = new Date(Date.now() - 30 * 60_000).toISOString()
+  writeFileSync(join(game, j.dir, 'status.json'), JSON.stringify({ version: 1, state: 'working', updatedAt: old, message: '손질 중' }))
+  const run = (state: AgentRunView['state']): AgentRunView => ({ id: 'r', key: 'k', target: { kind: 'animation', gameId: 'g', asset, id: j.spec.id }, agent: 'claude', state,
+    stopping: false, startedAt: old, endedAt: state === 'running' ? null : new Date().toISOString(), exitCode: null, activity: '', reason: null, denied: [] })
+  const message = (r: AgentRunView | null) => listAnimations(game, asset, '/repo', () => r).find((x) => x.spec.id === j.spec.id)!.message
+  expect(message(null)).toContain('20분 동안 갱신이 없습니다')
+  expect(message(run('running'))).toBe('손질 중')
+  expect(message(run('stopped'))).toBe('앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.')
 })
 
 it('uses PNG for new and retried requests while preserving readable legacy GIF history', () => {

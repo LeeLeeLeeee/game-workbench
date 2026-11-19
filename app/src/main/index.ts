@@ -1,5 +1,6 @@
 import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
+import { registerAgentIpc, reviewCount } from './agents/ipc'
 import { registerAssetsIpc } from './assets/ipc'
 import { registerConfigIpc } from './config'
 import { createContext } from './context'
@@ -42,10 +43,11 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   configureAsepriteBridge(join(app.getAppPath(), '..'))
-  registerConfigIpc(ctx)
+  registerConfigIpc(ctx, reviewCount)
   registerAssetsIpc()
   registerGymIpc(ctx)
   registerMakerIpc()
+  registerAgentIpc(ctx)
   startWatchers(ctx)
   startWorkbenchMcp(ctx)
   createWindow()

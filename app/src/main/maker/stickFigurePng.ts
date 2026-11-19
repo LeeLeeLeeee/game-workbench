@@ -1,4 +1,4 @@
-// skeleton-ref.png: the reference picture magnified like the 01 image_gen frame (requests.ts magnification), in the
+// skeleton-ref.png: the reference picture magnified like the 01 frame on its output canvas (requests.ts magnification), in the
 // shared colours (REF_COLORS on white): grey flesh, dark bones, a blue weapon, red joints.
 import { PNG } from 'pngjs'
 import { REF_COLORS, type ReferenceFigure, type RefTone } from '../../shared/maker/stickFigure'

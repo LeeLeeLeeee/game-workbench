@@ -1,0 +1,113 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createEffect, createSkill, listPlayAssets, saveSkill } from '../../src/main/assets/playAssets'
+import { applyAttempt, createExperiment, getExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
+import { newSkill, TEMPLATES, type PlayBundle } from '../../src/shared/playAssets'
+import type { AttemptInput, AttemptResult } from '../../src/shared/experiments'
+
+let game: string, bundle: PlayBundle, id: string
+const repo = join(__dirname, '../../..')
+beforeEach(() => {
+  game = mkdtempSync(join(tmpdir(), 'codex-skills-adopt-'))
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
+  for (const actor of ['hero', 'target']) {
+    mkdirSync(join(game, 'assets/characters', actor), { recursive: true })
+    writeFileSync(join(game, 'assets/characters', actor, 'idle.png'), 'immutable fixture bytes')
+    writeFileSync(join(game, 'assets/characters', actor, 'asset.json'), '{}')
+  }
+  const effect = createEffect(game, { version: 1, id: 'unused', name: '고리', description: '', ...TEMPLATES.ring })
+  if (!effect.ok) throw new Error(effect.message)
+  const skill = createSkill(game, { ...newSkill('unused', '스킬', 'hero', 'idle', 8, 3),
+    effects: [{ effect: effect.id, at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }] })
+  if (!skill.ok) throw new Error(skill.message)
+  const assets = listPlayAssets(game), saved = assets.skills[0].skill
+  if (!saved) throw new Error('bad skill fixture')
+  bundle = { skill: saved, effects: assets.effects.flatMap((entry) => entry.effect ? [entry.effect] : []) }
+  const made = createExperiment(game, { name: '다듬기', kind: 'staging', targetLabel: '스킬', scene: null, importedFrom: null,
+    staging: { bundle, conditions: { target: { name: 'target', motion: 'idle', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 4172 } } })
+  if (!made.ok) throw new Error(made.message)
+  id = made.id
+  expect(saveRequest(game, repo, id, { want: '정지 늘리기', problem: '', keep: '' }, null).ok).toBe(true)
+})
+afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+function proposal(changeEffect = false): void {
+  const dir = join(game, 'gym/experiments', id, 'attempts/a1')
+  const input = JSON.parse(readFileSync(join(dir, 'input.json'), 'utf8')) as AttemptInput
+  const next: PlayBundle = { skill: { ...bundle.skill, staging: { ...bundle.skill.staging, hitstop: 120 } },
+    effects: bundle.effects.map((effect) => changeEffect && effect.style === 'ring' ? { ...effect, params: { ...effect.params, endRadius: 30 } } : effect) }
+  const result: AttemptResult = { version: 1, experiment: id, attempt: 'a1', inputHash: input.inputHash, summary: '정지 늘림', changes: [], bundle: next,
+    files: input.staging?.files ?? [], savedAt: new Date().toISOString() }
+  writeFileSync(join(dir, 'result.json'), JSON.stringify(result))
+  expect(getExperiment(game, repo, id).attempts[0].adoptBlock).toBeNull()
+}
+const adopt = () => setVerdict(game, repo, id, 'a1', { kind: 'adopt' })
+const apply = () => applyAttempt(game, repo, id, 'a1', 'skill', '')
+
+describe('independent skill confirmation on real temporary files', () => {
+  it('preserves sounds added after an older proposal, and applies an explicit removal', () => {
+    const sounds = [{ sound: 'sound-1', at: 'hit' as const, frame: 0, when: 'hit' as const, volume: 100 }]
+    proposal()
+    expect(saveSkill(game, { ...bundle.skill, sounds }).ok).toBe(true)
+    expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
+    expect(listPlayAssets(game).skills[0].skill?.sounds).toEqual(sounds)
+    const dir = join(game, 'gym/experiments', id, 'attempts/a1/result.json')
+    const result = JSON.parse(readFileSync(dir, 'utf8')) as AttemptResult
+    if (!result.bundle) throw new Error('missing bundle')
+    result.bundle.skill.sounds = []
+    writeFileSync(dir, JSON.stringify(result))
+    expect(apply().ok).toBe(true)
+    expect(listPlayAssets(game).skills[0].skill?.sounds).toEqual([])
+  })
+  it('preserves a manually saved field the proposal did not change', () => {
+    proposal()
+    expect(saveSkill(game, { ...bundle.skill, damage: 7 }).ok).toBe(true)
+    expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
+    expect(listPlayAssets(game).skills[0].skill?.damage).toBe(7)
+  })
+  it('records one adoption when confirmation is submitted twice', () => {
+    proposal(); expect(adopt().ok).toBe(true); expect(adopt().ok).toBe(true)
+    expect(getExperiment(game, repo, id).experiment.adoptions).toHaveLength(1)
+  })
+  it('does not create extra effect copies when confirmation is retried', () => {
+    proposal(true); expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
+    const first = listPlayAssets(game)
+    expect(apply().ok).toBe(true)
+    expect(listPlayAssets(game).effects).toHaveLength(first.effects.length)
+  })
+  it('leaves no adopted verdict or orphan effects when target writing fails', () => {
+    proposal(true)
+    rmSync(join(game, 'assets/skills', bundle.skill.id), { recursive: true })
+    const before = listPlayAssets(game).effects.length
+    expect(adopt().ok).toBe(true)
+    expect(apply().ok).toBe(false)
+    expect({ adopted: getExperiment(game, repo, id).experiment.adopted, effects: listPlayAssets(game).effects.length })
+      .toEqual({ adopted: null, effects: before })
+  })
+  it('does not overwrite an existing effect with a colliding display name', () => {
+    const collision = createEffect(game, { ...bundle.effects[0], name: '고리 · 다듬기' })
+    if (!collision.ok) throw new Error(collision.message)
+    const original = readFileSync(join(game, 'assets/effects', collision.id, 'effect.json'), 'utf8')
+    proposal(true); expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
+    expect(readFileSync(join(game, 'assets/effects', collision.id, 'effect.json'), 'utf8')).toBe(original)
+    const assets = listPlayAssets(game)
+    expect(new Set(assets.effects.map((entry) => entry.id)).size).toBe(assets.effects.length)
+    expect(assets.skills[0].skill?.effects[0].effect).not.toBe(collision.id)
+  })
+  it('writes valid complete JSON when confirmation succeeds', () => {
+    proposal(true); expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
+    const skill = JSON.parse(readFileSync(join(game, 'assets/skills', bundle.skill.id, 'skill.json'), 'utf8')) as PlayBundle['skill']
+    expect(skill.staging.hitstop).toBe(120)
+    expect(listPlayAssets(game).effects.some((entry) => entry.id === skill.effects[0].effect && entry.effect !== null)).toBe(true)
+  })
+  it('rejects a syntactically damaged experiment.json without rewriting it', () => {
+    const path = join(game, 'gym/experiments', id, 'experiment.json')
+    writeFileSync(path, '{ damaged')
+    expect(() => getExperiment(game, repo, id)).toThrow()
+    expect(adopt().ok).toBe(false)
+    expect(readFileSync(path, 'utf8')).toBe('{ damaged')
+  })
+})

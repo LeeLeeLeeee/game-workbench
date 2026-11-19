@@ -140,7 +140,7 @@ describe('tileset requests, stages and gates', () => {
     expect(prompt).toContain('GREY is the LOWER material')
     if (view === 'quarter') expect(prompt).toContain('diamond')
     if (view === 'side') expect(prompt).toContain('ground surface and its edge only')
-    expect(requests.directions).toBeNull()
+    expect(Object.keys(requests)).toEqual(['char', 'steps'])
     expect(requests.steps.map((s) => [s.step, s.gate])).toEqual([['01-design', false], ['02-pixel', false], ['03-clean', false], ['04-touch', true], ['05-tileset', true]])
     expect(requests.steps[0].markdown).toContain('image_gen')
     expect(requests.steps.at(-1)?.markdown).toContain('tools/make/tileset.py')

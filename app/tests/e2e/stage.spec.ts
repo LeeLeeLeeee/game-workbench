@@ -2,6 +2,7 @@
 // and clear of the overlays (title, meta, 실제 크기), using each asset's own manifest.
 // No Godot needed: fixtures live in temporary game folders.
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -83,6 +84,10 @@ test.beforeAll(async () => {
     games.push({ id, path, name, godotPath: null })
   }
 
+  // slime_lava is checked against its own make's palette when that request is there (asset-layout.md); without it,
+  // the game palette is its baseline, so the palette test below has colors outside the baseline to highlight.
+  rmSync(join(root, 'sprite-lab/art/make/slime_lava'), { recursive: true, force: true })
+
   const dir = join(root, 'sprite-lab/assets/characters/rectangular')
   mkdirSync(dir)
   const image = new PNG({ width: 192, height: 84 })
@@ -97,7 +102,7 @@ test.beforeAll(async () => {
 
   const userData = join(root, 'userData')
   mkdirSync(userData)
-  const config: AppConfig = { games, godotPath: null, last: { gameId: 'sprite-lab', tab: 'assets', item: 'knight' } }
+  const config: AppConfig = { games, godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: 'knight' } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
   mkdirSync(SHOTS, { recursive: true })
 
@@ -122,7 +127,7 @@ test('sprite-lab frames: every 배율 fits the stage, overlays stay off the spri
 
 test('32px frames keep 4배 / 6배 / 8배, all clear of the overlays', async () => {
   await page.getByRole('combobox', { name: '게임', exact: true }).selectOption('pixel-knights')
-  await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: /knight/ }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:knight"]').click()
   await expect(page.getByText(/^32×32 · /)).toBeVisible()
   await page.locator('.motion-rail').getByRole('button', { name: /^attack / }).click()
   expect(await checkScales('pixel-knights', 32)).toEqual(['4배', '6배', '8배'])
@@ -130,7 +135,7 @@ test('32px frames keep 4배 / 6배 / 8배, all clear of the overlays', async () 
 
 test('the same game displays a rectangular asset using its own frame layout and pixels', async () => {
   await page.getByRole('combobox', { name: '게임', exact: true }).selectOption('sprite-lab')
-  await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: /rectangular/ }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:rectangular"]').click()
   await expect(page.getByText(/^96×84 · /)).toBeVisible()
   await expect(page.locator('.motion-rail').getByRole('button', { name: /^idle / })).toContainText('2 / 2')
   const player = page.getByRole('region', { name: '재생' })
@@ -151,8 +156,8 @@ test('the same game displays a rectangular asset using its own frame layout and 
 })
 
 test('missing metadata preserves the whole image and game settings have no shared frame controls', async () => {
-  await page.getByRole('button', { name: '에셋 목록', exact: true }).click()
-  await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: /unknown/ }).click()
+  await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:unknown"]').click()
   await expect(page.getByText(/^96×84 · /)).toBeVisible()
   await expect(page.getByText('프레임 정보 없음 · 원본 전체 표시', { exact: false })).toBeVisible()
   await expect(page.getByRole('region', { name: '자동 검사' }).getByText('기준 없음', { exact: true })).toHaveCount(2)
@@ -166,10 +171,11 @@ test('missing metadata preserves the whole image and game settings have no share
 
 test('palette colors share one compact layout and keep pixel highlighting inside and outside the baseline', async () => {
   let colorSize: { width: number; height: number } | null = null
-  for (const name of ['knight', 'werewolf_sheet']) {
-    await page.getByRole('button', { name: '에셋 목록', exact: true }).click()
-    await page.locator(`button[title="${name} · 캐릭터 · 등록된 에셋"]`).click()
-    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  // The heading shows asset.json's displayName when there is one.
+  for (const [name, title] of [['knight', 'knight'], ['slime_lava', '용암 슬라임']] as const) {
+    await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+    await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
     await page.getByText('사용한 색 · 기준 팔레트', { exact: true }).click()
     const palette = page.getByRole('region', { name: '팔레트', exact: true })
     const colors = palette.locator('.swatches').getByRole('button')
@@ -187,10 +193,12 @@ test('palette colors share one compact layout and keep pixel highlighting inside
     await expect(palette.locator('[aria-live="polite"]')).toContainText(`${hex} ·`)
     await expect(page.getByRole('region', { name: '재생' }).getByRole('img', { name: /번 프레임/ }))
       .toHaveAccessibleName(new RegExp(`색 ${hex} 픽셀에 테두리 표시`))
-    if (name === 'werewolf_sheet') {
+    if (name === 'slime_lava') {
       await expect(color).toHaveAccessibleDescription(/기준 밖/)
-      await expect(palette).toContainText('점선: 기준 밖 11색')
-      await expect(page.getByRole('region', { name: '자동 검사' }).getByRole('button', { name: /^팔레트/ }))
+      // Every motion of slime_lava uses 10 colours, none of them in the 24-colour game palette.
+      await expect(palette).toContainText('점선: 기준 밖 10색')
+      // The check names its baseline (scan.ts): 게임 팔레트 here, 제작 팔레트 for a make's own palette.
+      await expect(page.getByRole('region', { name: '자동 검사' }).getByRole('button', { name: /^게임 팔레트/ }))
         .toHaveAttribute('aria-pressed', 'true')
     }
     await page.screenshot({ path: join(SHOTS, `${name}-palette.png`) })

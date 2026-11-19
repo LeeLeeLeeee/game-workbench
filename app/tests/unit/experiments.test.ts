@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { addFeedback, applyAttempt, createExperiment, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
+import { addFeedback, applyAttempt, attemptRunLaunch, createExperiment, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { createEffect, createSkill, listPlayAssets } from '../../src/main/assets/playAssets'
 import { newSkill, TEMPLATES, type PlayBundle } from '../../src/shared/playAssets'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
@@ -83,9 +83,12 @@ describe('gym experiments', () => {
     expect(view.attempts[0].adoptBlock).toContain('결과가 아직 없습니다')
     expect(setVerdict(game, REPO, id, 'a1', { kind: 'adopt' }).ok).toBe(false)
     expect(view.attempts[0].commands.claude).toContain(dir('a1'))
+    expect(attemptRunLaunch(game, REPO, id, 'a1')).toEqual({ cwd: REPO, prompt: expect.stringContaining(`${dir('a1')}/request.md`), dirs: [dir('a1')], edit: [dir('a1')], bash: ['tools/agent/run python3 tools/gym/gym.py *'] })
+    expect(() => attemptRunLaunch(game, REPO, id, 'a9')).toThrow('없는 시도입니다.')
     expect(readFileSync(join(dir('a1'), 'request.md'), 'utf8')).toContain('tools/gym/gym.py start')
 
     result(dir('a1'), 120, '정지 120ms')
+    expect(() => attemptRunLaunch(game, REPO, id, 'a1')).toThrow('결과가 저장된 시도입니다.')
     view = getExperiment(game, REPO, id)
     expect(view.attempts[0].state).toBe('review') // agent done, user has not decided
     expect(view.experiment.adopted).toBeNull()
@@ -202,4 +205,25 @@ describe('gym experiments', () => {
       expect(() => readFileSync(join(outside, 'a1/input.json'))).toThrow()
     } finally { rmSync(outside, { recursive: true, force: true }) }
   })
+})
+
+it('preserves omitted sound references in Python results, hashes audio inputs and permits explicit removal', () => {
+  const sounds = [{ sound: 'sound-1', at: 'hit' as const, frame: 0, when: 'hit' as const, volume: 100 }]
+  mkdirSync(join(game, 'assets/sounds/sound-1'), { recursive: true })
+  writeFileSync(join(game, 'assets/sounds/sound-1/sound.json'), JSON.stringify({ version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }))
+  writeFileSync(join(game, 'assets/sounds/sound-1/source.wav'), Buffer.from('RIFF0000WAVE'))
+  bundle = { ...bundle, skill: { ...bundle.skill, sounds } }
+  const { id, dir } = start()
+  saveRequest(game, REPO, id, { want: '정지', problem: '', keep: '' }, null)
+  expect(getExperiment(game, REPO, id).attempts[0].input?.staging?.files.map((f) => f.path)).toContain('assets/sounds/sound-1/source.wav')
+  const old = { ...bundle, skill: { ...bundle.skill } }; delete old.skill.sounds
+  const work = join(dir('a1'), 'work'); mkdirSync(work)
+  writeFileSync(join(work, 'bundle.json'), JSON.stringify(old))
+  tool('result', dir('a1'), '--bundle', join(work, 'bundle.json'), '--summary', '이전 형식')
+  expect(getExperiment(game, REPO, id).attempts[0].result?.bundle?.skill.sounds).toEqual(sounds)
+  saveRequest(game, REPO, id, { want: '소리 빼기', problem: '', keep: '' }, 'a1')
+  const next = join(dir('a2'), 'work'); mkdirSync(next)
+  writeFileSync(join(next, 'bundle.json'), JSON.stringify({ ...bundle, skill: { ...bundle.skill, sounds: [] } }))
+  tool('result', dir('a2'), '--bundle', join(next, 'bundle.json'), '--summary', '연결 제거')
+  expect(getExperiment(game, REPO, id).attempts[1].result?.bundle?.skill.sounds).toEqual([])
 })

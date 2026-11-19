@@ -1,66 +1,42 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { DEFAULT_TILE_SIZE } from '../../../shared/maker/kinds'
+import { useId, useRef, useState } from 'react'
 import { REPEAT_DIRECTIONS, type MaterialSettings } from '../../../shared/maker/material'
-import { ASSET_NAME } from '../../../shared/maker/spec'
 import { errorText } from '../../input'
-import { Button, Icon } from '../../ui'
-import type { SetupProps } from './ItemSetup'
+import { Button } from '../../ui'
+import { changedFields, settleKept, type KeptSetup, type SetupProps } from './ItemSetup'
 
-export function MaterialSetup({ gameId, view, onCreated, onSaved, onNext, saving }: SetupProps<'material'>) {
-  const [name, setName] = useState(view?.char ?? '')
-  const [material, setMaterial] = useState<MaterialSettings>(view?.spec.material ?? { tileSize: DEFAULT_TILE_SIZE, repeat: 'both', variants: 1 })
-  const [loaded, setLoaded] = useState(view !== null)
-  const [problems, setProblems] = useState<string[]>([])
-  const [busy, setBusy] = useState(false)
-  const saved = useRef(true)
+export function MaterialSetup({ gameId, view, onSaved, onNext, saving, kept }: SetupProps<'material'>) {
+  const restored = kept.current?.kind === 'material' ? kept.current : null
+  const [material, setMaterial] = useState<MaterialSettings>({ ...view.spec.material, ...restored?.changes })
+  const [problems, setProblems] = useState<string[]>(restored?.problems ?? [])
+  const saved = useRef(!restored?.problems.length)
   const id = useId()
-  useEffect(() => {
-    if (view !== null) return
-    let alive = true
-    void window.wb.makerGameSettings(gameId).then((game) => {
-      if (!alive) return
-      setMaterial((current) => ({ ...current, tileSize: game.tileSize ?? DEFAULT_TILE_SIZE, view: game.view }))
-      setLoaded(true)
-    }).catch((e: unknown) => { if (alive) setProblems([errorText(e)]) })
-    return () => { alive = false }
-  }, [gameId, view])
 
   const update = (next: MaterialSettings): void => {
     setMaterial(next)
-    if (view === null) return
     saved.current = false
+    const edit: KeptSetup = { kind: 'material', changes: changedFields(next, view.spec.material), problems: [] }
+    kept.current = edit
     saving.current = saving.current.then(async () => {
       const result = await window.wb.makerSaveSetup(gameId, view.char, { kind: 'material', material: next })
       saved.current = result.ok
       setProblems(result.ok ? [] : result.problems.map((p) => p.message))
+      settleKept(kept, edit, result.ok ? null : result.problems.map((p) => p.message))
       if (result.ok) await onSaved()
-    }).catch((e: unknown) => setProblems([errorText(e)]))
-  }
-  const create = async (): Promise<void> => {
-    setBusy(true)
-    try {
-      const result = await window.wb.makerCreate(gameId, name, { kind: 'material', material })
-      setProblems(result.ok ? [] : result.problems.map((p) => p.message))
-      if (result.ok) onCreated(name)
-    } catch (e) {
-      setProblems([errorText(e)])
-    } finally {
-      setBusy(false)
-    }
+      return result.ok
+    }).catch((e: unknown) => { setProblems([errorText(e)]); settleKept(kept, edit, [errorText(e)]); return false })
   }
   return <>
     <div className="mk-bar">
       <p role="status">반복 방향과 변형 수를 정하세요.</p>
-      <Button variant="primary" disabled={!loaded || busy || !ASSET_NAME.test(name)} onClick={() => {
-        if (view === null) { void create(); return }
+      <Button variant="primary" onClick={() => {
         void saving.current.then(() => { if (saved.current) onNext() })
-      }}>{view === null ? '이 크기로 시작' : '기준 정하기'}<Icon name="chevronRight" /></Button>
+      }}>닫기</Button>
     </div>
     {problems.length > 0 && <div role="alert" className="mk-problems">{problems.map((p) => <p key={p}>{p}</p>)}</div>}
     <section className="panel mk-material-setup" aria-label="재질 크기">
-      <fieldset disabled={!loaded || view?.locked || busy} className="mk-fieldset">
+      <fieldset disabled={view.locked} className="mk-fieldset">
         <div className="mk-field"><label htmlFor={`${id}-name`}>이름</label>
-          <input id={`${id}-name`} className="input mono" value={name} disabled={view !== null} autoComplete="off" spellCheck={false} placeholder="stone_floor" onChange={(e) => setName(e.target.value)} />
+          <input id={`${id}-name`} className="input mono" value={view.char} disabled autoComplete="off" spellCheck={false} placeholder="stone_floor" />
           <span className="caption">영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자</span>
         </div>
         <div className="mk-field"><label htmlFor={`${id}-tile`}>한 칸 크기 (px)</label>

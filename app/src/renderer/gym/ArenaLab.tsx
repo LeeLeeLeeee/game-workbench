@@ -4,7 +4,7 @@ import { DEFAULT_COMBAT, combatSceneProblems, type CombatScene, type CombatRunRe
 import type { PlayBundle, SkillFile } from '../../shared/playAssets'
 import type { CharacterView, PlayAssetList } from '../../shared/types'
 import { errorText } from '../input'
-import { Button } from '../ui'
+import { Button, Spinner } from '../ui'
 import { ArenaReplay } from './ArenaReplay'
 import { NumberInput, Playhead } from './StageView'
 
@@ -59,7 +59,7 @@ export function ArenaLab({ gameId, bundle, scene, assets, plays, targetName, set
         change({ obstacles: exists ? arena.obstacles.filter((b) => !(b.kind === 'terrain' && b.x === cellX && b.y === cellY)) : [...arena.obstacles, { x: cellX, y: cellY, width: 16, height: 16, kind: 'terrain' }] })
       } : undefined} />}
       <div className="combat-panel"><h3>Godot 게임에서 테스트</h3><p className="caption">현재 맵·캐릭터·대상·스킬·조작 기록을 게임의 독립 Gym 장면으로 내보냅니다. 같은 전투 런타임으로 직접 조작과 기록 검사를 실행합니다.</p>
-        <div className="combat-toolbar"><Button disabled={busy || problems.length > 0} onClick={() => void native(true)}>Godot에서 직접 조작</Button><Button disabled={busy || problems.length > 0} onClick={() => void native(false)}>{busy ? '실행 중…' : 'Godot에서 기록 검사'}</Button></div>
+        <div className="combat-toolbar"><Button disabled={busy || problems.length > 0} onClick={() => void native(true)}>Godot에서 직접 조작</Button><Button disabled={busy || problems.length > 0} icon={busy ? <Spinner /> : undefined} onClick={() => void native(false)}>{busy ? '실행 중…' : 'Godot에서 기록 검사'}</Button></div>
         {report && <div role="status"><b>{report.passed ? '앱 ↔ Godot 재생 일치' : '차이 확인 필요'}</b>{report.checks.map((r) => <p className="caption" key={r.name}>{r.passed ? '✓' : '×'} {r.name} · {r.detail}</p>)}<Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, report.dir)}>검사 파일 보기</Button></div>}
         {message && <p role="status">{message}</p>}
       </div>

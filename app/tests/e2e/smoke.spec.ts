@@ -2,6 +2,7 @@
 // asset tab checks + keyboard judgment, then the gym loop (play session → save → reproduced failure → fix → R → pass)
 // and a no-input item. A human cannot play in CI, so the play session is seeded on disk as the add-on writes it.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -81,7 +82,7 @@ test.beforeAll(async () => {
   const config: AppConfig = {
     games: [{ id: 'pixel-knights', path: game, name: 'Pixel Knights', godotPath: null }],
     godotPath: GODOT,
-    last: { gameId: 'pixel-knights', tab: 'assets', item: 'knight' }
+    agents: MANUAL_AGENTS, last: { gameId: 'pixel-knights', tab: 'assets', item: 'knight' }
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
   mkdirSync(SHOTS, { recursive: true })
@@ -120,8 +121,9 @@ test('asset tab: checks, keyboard judgment, 확인 badge', async () => {
 
   // walk: the palette check names the two off-palette colors.
   await expect(page.getByText('기준 밖 2색 · 3픽셀 (프레임 5, 6)')).toBeVisible()
-  // The project badge also includes the other characters' current checks.
-  await expect(page.getByRole('combobox', { name: '게임', exact: true })).toContainText('확인 4')
+  // 2026-11-15: the game list counts what 할 일 counts (내가 확인할 것), not the motions judged on this tab; this game
+  // has nothing on 할 일, so no 확인 count (it was 확인 4 from the motion judgments before).
+  await expect(page.getByRole('combobox', { name: '게임', exact: true })).not.toContainText('확인')
 
   // Frame 5 like the Main artboard (→ steps and pauses).
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
@@ -130,7 +132,7 @@ test('asset tab: checks, keyboard judgment, 확인 badge', async () => {
 })
 
 test('gym: play session → save → reproduced failure → fix → R → 통과', async () => {
-  await page.getByRole('button', { name: 'Gym', exact: true }).click()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
   const item = page.getByRole('main', { name: 'coyote_time 항목' })
   await expect(item).toBeVisible()
   await expect(item.getByText('직접 해 보고, 실패한 시도를 저장합니다.')).toBeVisible()

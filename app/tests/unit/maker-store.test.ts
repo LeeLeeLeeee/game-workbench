@@ -1,14 +1,14 @@
 // File MakeStore round trip in a temp game folder (architecture §4-1).
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { getMake, saveOptions, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { readSettings, writeSettings } from '../../src/main/workbench'
 import { emptyDecisions, type CharacterSpecFile } from '../../src/shared/maker/files'
 import { appendDecision } from '../../src/shared/maker/job'
-import { DIRECTIONS, directionSide } from '../../src/shared/maker/requests'
 import { sideOf } from '../../src/shared/maker/spec'
 import { referencePixels } from '../../src/shared/maker/stickFigure'
 import { generateSkeleton } from '../../src/shared/maker/templates'
@@ -64,7 +64,7 @@ describe('file MakeStore', () => {
     expect(store.specSha256(CHAR)).toBe(fixture<{ specSha256: string }>('requests/manifest.json').specSha256)
   })
 
-  it('sends the fixture requests and a magnified reference picture, without status.json', () => {
+  it('sends the fixture requests and a reference picture at the main sprite scale, without status.json or 8-direction files', () => {
     store.writeSpec(CHAR, fixture<CharacterSpecFile>('spec.json'))
     // The spec's 팔레트 파일 must be readable in the game folder, or sending is refused.
     expect(sendToAgent(store, CHAR, '2026-11-03T05:10:00.000Z').ok).toBe(false)
@@ -73,26 +73,24 @@ describe('file MakeStore', () => {
     expect(sendToAgent(store, CHAR, '2026-11-03T05:10:00.000Z')).toEqual({ ok: true })
     expect(readdirSync(dir()).sort()).toEqual(['decisions.json', 'requests', 'skeleton-ref.png', 'skeleton.json', 'spec.json'])
     expect(readFileSync(join(dir(), 'skeleton.json'), 'utf8')).toBe(readFileSync(join(FIXTURE, 'skeleton.json'), 'utf8'))
-    const design = readFileSync(join(FIXTURE, 'requests/01-design.md'), 'utf8').replace('05에서 가려진 곳', '06에서 가려진 곳')
-    expect(readFileSync(join(dir(), 'requests/01-design.md'), 'utf8')).toBe(design)
+    for (const file of ['01-design.md', '02-pixel.md', '03-clean.md', '04-touch.md', '05-joints.md', '06-parts.md', 'manifest.json']) {
+      if (file !== 'manifest.json') expect(readFileSync(join(dir(), 'requests', file), 'utf8')).toBe(readFileSync(join(FIXTURE, 'requests', file), 'utf8'))
+    }
+    expect(readdirSync(join(dir(), 'requests')).sort()).toEqual(['01-design.md', '02-pixel.md', '03-clean.md', '04-touch.md', '05-joints.md', '06-parts.md', 'manifest.json'])
     expect(store.readManifest(CHAR)?.steps.map((s) => s.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch', '05-joints', '06-parts'])
+    // 84×72 at 14×: the frame's scale on the 1536×1024 canvas (the 01 prompt's first line).
+    const S = 14
     const png = PNG.sync.read(readFileSync(join(dir(), 'skeleton-ref.png')))
     const [w, h] = fixture<{ canvas: [number, number] }>('skeleton.json').canvas
-    expect([png.width, png.height]).toEqual([w * 16, h * 16])
-    // 8방향: a picture per direction at the same 16×, each its turned skeleton's canvas.
-    expect(readdirSync(join(dir(), 'requests', 'directions')).sort()).toEqual(['e', 'n', 'ne', 'nw', 's', 'se', 'sw', 'w'].map((d) => `${d}.png`))
-    const front = PNG.sync.read(readFileSync(join(dir(), 'requests', 'directions', 's.png')))
-    const [fw, fh] = directionSide(fixture<CharacterSpecFile>('spec.json'), DIRECTIONS[2]).canvas
-    expect([front.width, front.height]).toEqual([fw * 16, fh * 16])
-    expect(readFileSync(join(dir(), 'requests', 'directions.md'), 'utf8')).toContain('## S · 아래 (앞모습)')
-    // The root (pelvis) joint is red, its whole 16×16 block.
+    expect([png.width, png.height]).toEqual([w * S, h * S])
+    // The root (pelvis) joint is red, its whole block.
     const [[x, y]] = fixture<{ bones: { pivot: [number, number] }[] }>('skeleton.json').bones.map((b) => b.pivot)
     const at = (px: number, py: number) => [...png.data.subarray((py * png.width + px) * 4, (py * png.width + px) * 4 + 4)]
     // Far flesh is the darker grey, near flesh the lighter one, bones dark.
     const pixels = referencePixels(sideOf(fixture<CharacterSpecFile>('spec.json'))).pixels
     const first = (tone: string) => pixels.find((p) => p.tone === tone)!
-    const tones = ['flesh_far', 'flesh_near', 'bone_far'].map((t) => at(first(t).x * 16, first(t).y * 16))
-    expect([at(x * 16, y * 16), at(x * 16 + 15, y * 16 + 15), ...tones, at(0, 0)]).toEqual([
+    const tones = ['flesh_far', 'flesh_near', 'bone_far'].map((t) => at(first(t).x * S, first(t).y * S))
+    expect([at(x * S, y * S), at(x * S + S - 1, y * S + S - 1), ...tones, at(0, 0)]).toEqual([
       [208, 32, 32, 255],
       [208, 32, 32, 255],
       [140, 140, 140, 255],
@@ -100,6 +98,50 @@ describe('file MakeStore', () => {
       [32, 32, 32, 255],
       [255, 255, 255, 255]
     ])
+  })
+
+  it('copies the 그림체 참고 asset\'s confirmed picture to style-ref.png, and removes it once the reference is cleared', () => {
+    mkdirSync(join(game, 'palettes'))
+    copyFileSync(join(__dirname, '..', '..', '..', 'examples', 'part-lab', 'palettes', 'gob_sword.gpl'), join(game, 'palettes', 'gob_sword.gpl'))
+    writeSettings(game, { ...readSettings(game), characterDir: 'assets/characters' })
+    const knight = join(game, 'assets', 'characters', 'old_knight')
+    mkdirSync(knight, { recursive: true })
+    const picture = PNG.sync.write(new PNG({ width: 4, height: 6 }))
+    writeFileSync(join(knight, '기준그림.png'), picture)
+    writeFileSync(join(knight, 'walk.png'), PNG.sync.write(new PNG({ width: 8, height: 6 })))
+    mkdirSync(join(game, 'assets', 'characters', 'no_picture'))
+    expect(store.listStyleRefs()).toEqual([{ name: 'old_knight', title: 'old_knight', kind: 'character' }])
+    store.writeSpec(CHAR, fixture<CharacterSpecFile>('spec.json'))
+    expect(saveOptions(store, CHAR, { styleRef: 'no_picture' }).ok).toBe(false)
+    expect(saveOptions(store, CHAR, { styleRef: 'old_knight', parts: false })).toEqual({ ok: true })
+    expect(sendToAgent(store, CHAR, '2026-11-03T05:10:00.000Z')).toEqual({ ok: true })
+    expect(readFileSync(join(dir(), 'style-ref.png'))).toEqual(picture)
+    expect(readFileSync(join(dir(), 'requests', '01-design.md'), 'utf8')).toContain('STYLE REFERENCE: style-ref.png')
+    expect(store.readManifest(CHAR)?.steps.map((s) => s.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch'])
+    // Saving again with the reference cleared leaves no stale picture for gen.sh to attach.
+    expect(saveOptions(store, CHAR, { styleRef: null })).toEqual({ ok: true })
+    expect(sendToAgent(store, CHAR, '2026-11-03T05:10:00.000Z')).toEqual({ ok: true })
+    expect(existsSync(join(dir(), 'style-ref.png'))).toBe(false)
+    // A registered asset that lost its picture blocks 요청 저장 with a problem the view shows.
+    expect(saveOptions(store, CHAR, { styleRef: 'old_knight' })).toEqual({ ok: true })
+    rmSync(join(knight, '기준그림.png'))
+    rmSync(join(knight, 'walk.png'))
+    expect(sendToAgent(store, CHAR, '2026-11-03T05:10:00.000Z').ok).toBe(false)
+    expect(getMake(store, CHAR, '2026-11-03T05:10:00.000Z')?.sendProblems.map((p) => p.field)).toEqual(['styleRef'])
+  })
+
+  it('lists files and reads a diagnosis inside the character folder only, cut to the length asked', () => {
+    mkdirSync(join(dir(), '02-pixel', 'review'), { recursive: true })
+    writeFileSync(join(dir(), '02-pixel', 'pixel.png'), 'png')
+    writeFileSync(join(dir(), '02-pixel', 'diagnosis.md'), '# 진단\n키가 작습니다.')
+    writeFileSync(join(game, 'art', 'make', 'outside.md'), 'secret')
+    symlinkSync(join(game, 'art', 'make', 'outside.md'), join(dir(), 'linked.md'))
+    expect(store.listFiles(CHAR, '02-pixel')).toEqual(['02-pixel/diagnosis.md', '02-pixel/pixel.png'])
+    expect(store.listFiles(CHAR, 'missing')).toEqual([])
+    expect(store.listFiles(CHAR, '..')).toEqual([])
+    expect(store.readText(CHAR, '02-pixel/diagnosis.md', 100)).toEqual({ text: '# 진단\n키가 작습니다.', truncated: false })
+    expect(store.readText(CHAR, '02-pixel/diagnosis.md', 4)).toEqual({ text: '# 진단', truncated: true })
+    for (const file of ['linked.md', '../outside.md', '02-pixel/pixel.png', '02-pixel/missing.md']) expect(store.readText(CHAR, file, 100)).toBeNull()
   })
 
   it('reads the agent status and refuses a newer format', () => {

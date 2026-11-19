@@ -1,5 +1,6 @@
 import { watch, type FSWatcher } from 'chokidar'
-import { resolve, sep } from 'node:path'
+import { readdirSync, statSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 import { EVENTS } from '../shared/ipc'
 import type { ChangeScope, GameEntry } from '../shared/types'
 import type { MainContext } from './context'
@@ -12,6 +13,13 @@ import { readSettings, settingsPath } from './workbench'
 // writes status.json after a step's pictures (character-maker-architecture §4-3).
 
 const DEBOUNCE_MS = 200
+/**
+ * How long after arming a scan that saw folders change is followed by a fresh one: assets made one after another at
+ * launch span several scans, while an agent writing all the time must not keep the watcher rescanning for good.
+ */
+const RESCAN_WINDOW_MS = 30_000
+/** The second look after 'ready'. */
+const RESCAN_SETTLE_MS = 1000
 
 interface Target {
   path: string
@@ -22,6 +30,13 @@ interface GameWatch {
   /** Serialized targets; a change re-arms the watcher. */
   key: string
   watcher: FSWatcher
+  /** The watcher this one replaces after a rescan: it keeps reporting until this one is ready, then closes. */
+  retiring: FSWatcher | null
+}
+
+const closeWatch = (entry: GameWatch | undefined): void => {
+  void entry?.watcher.close()
+  void entry?.retiring?.close()
 }
 
 let context: MainContext | null = null
@@ -44,7 +59,8 @@ function targets(game: GameEntry): Target[] {
     { path: makeDir(root), scope: 'maker' },
     // Before the character folder: with characterDir `assets`, these stay effect/skill changes.
     { path: resolve(root, 'assets', 'effects'), scope: 'effects' },
-    { path: resolve(root, 'assets', 'skills'), scope: 'effects' }
+    { path: resolve(root, 'assets', 'skills'), scope: 'effects' },
+    { path: resolve(root, 'assets', 'sounds'), scope: 'assets' }
   ]
   let characterDir: string | null = null
   try {
@@ -73,36 +89,107 @@ function schedule(gameId: string, scope: Target['scope'], onFire: () => void): v
   )
 }
 
+/** Every watched folder with its mtime, walking only what `ignored` keeps. */
+function folders(tops: readonly string[], ignored: (path: string) => boolean): Map<string, number> {
+  const found = new Map<string, number>()
+  const walk = (dir: string): void => {
+    if (ignored(dir)) return
+    let entries
+    try {
+      found.set(dir, statSync(dir).mtimeMs)
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) if (entry.isDirectory()) walk(join(dir, entry.name))
+  }
+  for (const top of tops) walk(top)
+  return found
+}
+
+const mtimeOf = (dir: string): number | null => {
+  try {
+    return statSync(dir).mtimeMs
+  } catch {
+    return null
+  }
+}
+
 /**
  * One watcher per game on its folder, descending only into the targets and their parent folders.
  * A target outside the folder (characterDir `../shared-art/characters`) is watched as its own path.
  */
-function arm(game: GameEntry): void {
+function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | null = null): void {
   const root = resolve(game.path)
   const list = targets(game)
   const key = JSON.stringify(list)
   const current = watches.get(game.id)
   if (current?.key === key) return
-  void current?.watcher.close()
+  closeWatch(current)
 
   const bridge = resolve(makeDir(root), '.aseprite-bridge')
   const ignored = (path: string): boolean =>
     path === bridge || isInside(path, bridge) ||
     (path !== root && !list.some((t) => path === t.path || isInside(t.path, path) || isInside(path, t.path)))
   const outside = list.filter((t) => !isInside(t.path, root)).map((t) => t.path)
+  // The folders as they were before the first scan: what differs later changed meanwhile (no clock comparison, whose
+  // whole milliseconds against fractional mtimes reported untouched folders).
+  const before = folders([root, ...outside], ignored)
+  // Folders whose change this watcher reported itself, with the mtime it saw then: not announced again by a rescan.
+  const seen = new Map<string, number>()
+  let checking = true
   const watcher = watch([root, ...outside], { ignoreInitial: true, ignored })
+  /**
+   * chokidar 4 can skip a folder made a few milliseconds after a sibling (assets made one after another, 여러 개
+   * 한꺼번에): nothing written in it was reported again, so its status.json and decisions.json never reached the screens.
+   * After art/make changes, its folders that are not watched are added; the change event that follows has the screens
+   * read what was written there meanwhile.
+   */
+  const make = makeDir(root)
+  const watchMissed = (): void => {
+    const watched = new Set(Object.keys(watcher.getWatched()))
+    const missed = [...folders([make], ignored).keys()].filter((dir) => !watched.has(dir))
+    if (missed.length > 0) watcher.add(missed)
+  }
   watcher.on('all', (_event, path) => {
+    if (checking) {
+      const dir = dirname(resolve(path))
+      const mtime = mtimeOf(dir)
+      if (mtime !== null) seen.set(dir, mtime)
+    }
     const scope = scopeOf(resolve(path), list)
     if (scope === null) return
     if (scope === 'maker' && !path.endsWith('.json')) return
     // settings.json may move characterDir: re-arm once the debounce fires.
     schedule(game.id, scope, () => {
       if (scope === 'settings' && watches.has(game.id)) arm(game)
+      if (scope === 'maker') watchMissed()
     })
   })
   // chokidar reports errors as events; an unhandled 'error' event would crash the main process.
   watcher.on('error', () => undefined)
-  watches.set(game.id, { key, watcher })
+  // chokidar 4 never watches what is made while it first scans (a folder created right after launch: a new asset,
+  // request or experiment), so later writes there never reached the screens. If a folder changed meanwhile, scan again.
+  // Checked at 'ready' and once more shortly after: under load a folder made just as it is ready was missed as well.
+  const rescanIfChanged = (last: boolean): void => {
+    if (last) checking = false
+    if (watches.get(game.id)?.watcher !== watcher || Date.now() - firstArmed >= RESCAN_WINDOW_MS) return
+    const changed = [...folders([root, ...outside], ignored)].filter(([dir, mtime]) => before.get(dir) !== mtime && seen.get(dir) !== mtime).map(([dir]) => dir)
+    if (changed.length === 0) return
+    // Every part that changed is told (gym and art/make together, not only the first found).
+    for (const scope of new Set(changed.map((dir) => scopeOf(dir, list)))) if (scope !== null) schedule(game.id, scope, () => undefined)
+    // This watcher keeps reporting until the new one is ready: closing it first lost writes made during that scan.
+    watches.delete(game.id)
+    arm(game, firstArmed, watcher)
+  }
+  watcher.on('ready', () => {
+    void retiring?.close()
+    const entry = watches.get(game.id)
+    if (entry?.watcher === watcher) entry.retiring = null
+    rescanIfChanged(false)
+    setTimeout(() => rescanIfChanged(true), RESCAN_SETTLE_MS)
+  })
+  watches.set(game.id, { key, watcher, retiring })
 }
 
 /** Arms watchers for the current games, closes the ones of removed games, re-arms moved folders. */
@@ -111,8 +198,14 @@ export function syncWatchers(games: GameEntry[]): void {
   const ids = new Set(games.map((g) => g.id))
   for (const [id, current] of watches) {
     if (ids.has(id)) continue
-    void current.watcher.close()
+    closeWatch(current)
     watches.delete(id)
+    // A change noticed just before the game was removed is not announced after it.
+    for (const [key, timer] of timers) {
+      if (!key.startsWith(`${id}:`)) continue
+      clearTimeout(timer)
+      timers.delete(key)
+    }
   }
   for (const game of games) arm(game)
 }

@@ -1,0 +1,144 @@
+import { isValidElement, type ReactElement } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { JobStep } from '../../src/shared/maker/job'
+import { newSpec } from '../../src/shared/maker/spec'
+import { ITEM_STEPS } from '../../src/shared/maker/steps'
+import type { MakerView } from '../../src/shared/types'
+
+// Stateful hook harness for the actual page's event handlers; no DOM/focus claims.
+const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], dirty: false,
+  deps: new Map<number, readonly unknown[] | undefined>(), cleanups: new Map<number, () => void>(),
+  keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(),
+  run: null as unknown }))
+vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
+  useState: (initial: unknown) => {
+    const at = h.cursor++
+    if (!(at in h.slots)) h.slots[at] = typeof initial === 'function' ? initial() : initial
+    return [h.slots[at], (next: unknown) => {
+      const value = typeof next === 'function' ? next(h.slots[at]) : next
+      if (!Object.is(value, h.slots[at])) { h.slots[at] = value; h.dirty = true }
+    }]
+  },
+  useRef: (value: unknown) => { const at = h.cursor++; if (!(at in h.slots)) h.slots[at] = { current: value }; return h.slots[at] },
+  useMemo: (fn: () => unknown) => fn(), useId: () => 'final-test',
+  useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
+    const at = h.cursor++, old = h.deps.get(at)
+    if (deps && old && deps.length === old.length && deps.every((v, i) => Object.is(v, old[i]))) return
+    h.deps.set(at, deps)
+    h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
+  }
+}))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i' }))
+vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
+vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null }))
+import { Progress } from '../../src/renderer/assets/maker/Progress'
+
+type Element = ReactElement<Record<string, unknown>>
+class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
+let view: MakerView
+let tree: unknown
+let queued: number | null = null
+function render(): void {
+  for (let n = 0; n < 10; n++) {
+    h.cursor = 0; h.dirty = false
+    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page', queued })
+    for (const effect of h.effects.splice(0)) effect()
+    if (!h.dirty) return
+  }
+  throw new Error('hook harness did not settle')
+}
+function elements(root: unknown): Element[] {
+  if (Array.isArray(root)) return root.flatMap((value: unknown) => elements(value))
+  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(root.props.children)] : []
+}
+function textOf(root: unknown): string {
+  if (Array.isArray(root)) return root.map(textOf).join('')
+  if (isValidElement<Record<string, unknown>>(root)) return textOf(root.props.children)
+  return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
+}
+function click(label: string): void {
+  const button = elements(tree).find((e) => e.type === 'button' && textOf(e).startsWith(label))
+  if (!button) throw new Error(`missing ${label}`)
+  ;(button.props.onClick as () => void)(); render()
+}
+function press(key: string, code: string, tagName = 'DIV'): void {
+  const event = { key, code, target: new ElementStub(tagName), preventDefault: vi.fn(), defaultPrevented: false, repeat: false, isComposing: false }
+  for (const fn of [...h.keys]) fn(event as unknown as KeyboardEvent)
+  render()
+}
+function reason(value: string): void {
+  const field = elements(tree).find((e) => e.type === 'textarea')
+  if (!field) throw new Error('no reason input')
+  ;(field.props.onChange as (e: { target: { value: string } }) => void)({ target: { value } }); render()
+}
+beforeEach(() => {
+  h.cursor = 0; h.slots = []; h.effects = []; h.deps.clear(); h.cleanups.clear(); h.keys.clear(); h.run = null; queued = null
+  h.confirm.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true })
+  vi.stubGlobal('HTMLElement', ElementStub)
+  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
+    addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
+    removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
+  const spec = newSpec('item', { kind: 'item', item: { size: 24, held: false } }, new Date().toISOString(), [])
+  if (!spec.ok) throw new Error('invalid fixture')
+  const steps: JobStep[] = ITEM_STEPS.map((s, i) => ({ ...s, state: i < 3 ? 'done' : i === 3 ? 'needs_review' : 'pending', attempt: 1, outputs: [], candidates: [], checks: [{ id: 'fits', ok: true, detail: '' }], message: null, cause: null, diagnosis: null, waiting: null,
+    canConfirm: i === 3, canRedo: true, canPick: false, canFix: false, fixable: false }))
+  view = { char: 'item', dir: 'art/make/item', spec: spec.value, skeleton: null, locked: true, stale: false, sendProblems: [], command: '', runCommands: { claude: '', codex: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null,
+    job: { kind: 'item', char: 'item', sent: true, started: true, updatedAt: new Date().toISOString(), steps, decisions: [], broken: null, stalled: false, current: '04-touch', hint: '' } }
+  render()
+})
+afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); for (const cleanup of h.cleanups.values()) cleanup(); vi.unstubAllGlobals() })
+
+describe('final asset page historical-stage decisions', () => {
+  it('never confirms the active pixel gate while viewing past design', () => {
+    click('1 디자인'); press('Enter', 'Enter')
+    expect(h.confirm).not.toHaveBeenCalled()
+    expect(elements(tree).some((e) => e.type === 'button' && textOf(e).includes('확정 (Enter)'))).toBe(false)
+  })
+  it('R opens redo and does not send while typing in the reason', () => {
+    click('1 디자인'); press('r', 'KeyR'); reason('색을 바꿔 주세요'); press('r', 'KeyR', 'TEXTAREA')
+    expect(h.redo).not.toHaveBeenCalled()
+    press('r', 'KeyR')
+    expect(h.redo).toHaveBeenCalledWith('g', 'item', '01-design', '색을 바꿔 주세요')
+  })
+  it('a failed finish stage must not hijack redo from the past design pill', () => {
+    for (const step of view.job.steps) { step.state = 'done'; step.canConfirm = false }
+    view.job.steps[4].state = 'failed'
+    view.job.steps[4].checks = [{ id: 'fits', ok: false, detail: '크기 실패' }]
+    view.job.current = '05-item'; render()
+    click('1 디자인'); press('r', 'KeyR'); reason('디자인을 다시 그려 주세요'); press('r', 'KeyR')
+    expect(h.redo).toHaveBeenCalledWith('g', 'item', '01-design', '디자인을 다시 그려 주세요')
+  })
+  it('right after a confirm shows that stage 확정함 and the next one the agent’s (대기 in line), keeping the notice until the agent records it', async () => {
+    const pills = (): string[] => elements(tree).filter((e) => e.type === 'button' && /^\d /.test(textOf(e))).map(textOf)
+    h.confirm.mockResolvedValue({ ok: true, autoRun: { state: 'started' } })
+    press('Enter', 'Enter')
+    for (let n = 0; n < 10; n++) await Promise.resolve()
+    render()
+    const notice = (): boolean => elements(tree).some((e) => e.props.className === 'caption mk-notice' && textOf(e).includes('에이전트가 이어서 작업합니다'))
+    expect(notice()).toBe(true)
+    // decisions.json has the confirm; status.json still says 손질 needs review (the agent's to change).
+    view.job.steps[3] = { ...view.job.steps[3], canConfirm: false, canRedo: false, waiting: { id: 'd1', step: '04-touch', kind: 'confirm', reason: null, choice: null, at: new Date().toISOString() } }
+    render()
+    expect(pills()).toEqual(['1 디자인 · 확정함', '2 픽셀 그림 · 확정함', '3 마무리 · 멈춤 · 에이전트 차례'])
+    // The picture just confirmed stays on screen with 저장한 결정 until the agent records it.
+    expect(textOf(elements(tree).find((e) => e.props['aria-current'] === 'step'))).toBe('2 픽셀 그림 · 확정함')
+    expect(textOf(tree)).toContain('저장한 결정: 확정')
+    expect(notice()).toBe(true)
+    queued = 0; render()
+    expect(pills()[2]).toBe('3 마무리 · 대기')
+    // The agent recorded it and made 마무리: the notice belonged to the confirm.
+    queued = null
+    view.job.steps[3] = { ...view.job.steps[3], state: 'done', waiting: null }
+    view.job.steps[4] = { ...view.job.steps[4], state: 'needs_review', canConfirm: true }
+    render()
+    expect(pills()).toEqual(['1 디자인 · 확정함', '2 픽셀 그림 · 확정함', '3 마무리 · 내 차례'])
+    expect(notice()).toBe(false)
+  })
+  it('marks the viewed past-stage pill and restores Enter only on the active stage', () => {
+    click('1 디자인')
+    expect(elements(tree).find((e) => e.props['aria-current'] === 'step')?.props.children).toBeDefined()
+    click('결과 확인'); press('Enter', 'Enter')
+    expect(h.confirm).toHaveBeenCalledWith('g', 'item', '04-touch', '')
+    expect(h.keys.size).toBe(1)
+  })
+})

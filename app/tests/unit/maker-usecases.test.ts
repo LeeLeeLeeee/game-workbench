@@ -7,10 +7,12 @@ import { PNG } from 'pngjs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   confirmGate,
+  createAsset,
   createCharacter,
+  DIAGNOSIS_MAX,
   getGameMake,
   getMake,
-  listMakes,
+  makeThumb,
   listPoses,
   listPresets,
   pickCandidate,
@@ -18,6 +20,7 @@ import {
   requestFix,
   saveCriteria,
   saveGameMake,
+  saveOptions,
   savePose,
   savePreset,
   saveSkeleton,
@@ -32,6 +35,7 @@ import {
   type ManifestFile,
   type PoseFile,
   type PresetFile,
+  type SkeletonFile,
   type SpecFile,
   type StatusFile
 } from '../../src/shared/maker/files'
@@ -59,6 +63,8 @@ interface Memory {
   files: Map<string, string>
   /** A read that throws, e.g. `status.json` → an unreadable status; a palette file here cannot be read. */
   broken: Set<string>
+  /** The game's registered assets with a confirmed picture: name → data URL. */
+  registered: Map<string, string>
 }
 
 function memoryStore(): Memory {
@@ -68,7 +74,8 @@ function memoryStore(): Memory {
     statuses: new Map(),
     decisions: new Map(),
     files: new Map(),
-    broken: new Set()
+    broken: new Set(),
+    registered: new Map()
   }
   const manifests = new Map<string, ManifestFile>()
   const presets = new Map<string, PresetFile>()
@@ -103,9 +110,8 @@ function memoryStore(): Memory {
     },
     readMaterialTile: () => null,
     writeTileReferences: () => {},
-    writeDirectionRefs: (char, refs, scale) => {
+    writeDirectionRefs: (char, refs) => {
       for (const { file } of refs) wrote(char, file)
-      m.files.set(`${char}/directions-scale`, String(scale))
     },
     readStatus: (char) => {
       check('status.json')
@@ -133,7 +139,25 @@ function memoryStore(): Memory {
     },
     readImage: () => null,
     readJson: (char, file): unknown => JSON.parse(m.files.get(`${char}/${file}`) ?? 'null'),
-    readPalette: (file) => (m.broken.has(file) ? { ok: false, message: '파일을 찾을 수 없습니다.' } : { ok: true, colors: ['#000000', '#ffffff'] })
+    readPalette: (file) => (m.broken.has(file) ? { ok: false, message: '파일을 찾을 수 없습니다.' } : { ok: true, colors: ['#000000', '#ffffff'] }),
+    listFiles: (char, dir) => [...m.files.keys()]
+      .filter((key) => key.startsWith(`${char}/${dir}/`) && !key.slice(`${char}/${dir}/`.length).includes('/'))
+      .map((key) => key.slice(char.length + 1))
+      .sort(),
+    readText: (char, file, max) => {
+      const text = file.endsWith('.md') ? m.files.get(`${char}/${file}`) : undefined
+      return text === undefined ? null : { text: text.slice(0, max), truncated: text.length > max }
+    },
+    listStyleRefs: () => [...m.registered.keys()].sort().map((name) => ({ name, title: name, kind: 'character' as const })),
+    readStyleRef: (name) => m.registered.get(name) ?? null,
+    writeStyleRef: (char, image) => {
+      if (image === null) {
+        m.files.delete(`${char}/style-ref.png`)
+        return
+      }
+      wrote(char, 'style-ref.png')
+      m.files.set(`${char}/style-ref.png`, image)
+    }
   }
   return { ...m, store }
 }
@@ -199,16 +223,13 @@ describe('saveSkeleton / saveCriteria', () => {
     expect(mem.specs.get(CHAR)?.criteria).toEqual({ ...spec.criteria, artStyle: 'toon', artStyleOverrides: { shading: 'simple', mood: 'eerie' } })
     expect(sendToAgent(mem.store, CHAR, AT)).toEqual({ ok: true })
     expect(mem.files.get(`${CHAR}/requests/01-design.md`)).toContain('STYLE CONCEPT: Cel-animation pixel art')
-    expect(mem.files.get(`${CHAR}/requests/directions.md`)?.match(/STYLE CONCEPT:/g)).toHaveLength(8)
     expect(mem.files.get(`${CHAR}/requests/01-design.md`)).toContain('Hard-edged cel shading')
     expect(mem.files.get(`${CHAR}/requests/01-design.md`)).not.toContain('Few broad light and shadow planes')
-    expect(mem.files.get(`${CHAR}/requests/directions.md`)?.match(/A lively, upbeat expression/g)).toHaveLength(8)
-    expect(mem.files.get(`${CHAR}/requests/directions.md`)).not.toContain('An eerie, uncanny expression')
-    expect(mem.files.get(`${CHAR}/requests/directions.md`)?.match(/Match the rendering of approved Image 2/g)).toHaveLength(8)
+    expect(mem.files.get(`${CHAR}/requests/01-design.md`)).toContain('A lively, upbeat expression')
+    expect(mem.files.get(`${CHAR}/requests/01-design.md`)).not.toContain('An eerie, uncanny expression')
     expect(saveCriteria(mem.store, CHAR, { ...spec.criteria, artStyle: null })).toEqual({ ok: true })
     expect(sendToAgent(mem.store, CHAR, AT)).toEqual({ ok: true })
     expect(mem.files.get(`${CHAR}/requests/01-design.md`)).not.toContain('STYLE CONCEPT:')
-    expect(mem.files.get(`${CHAR}/requests/directions.md`)).not.toContain('STYLE CONCEPT:')
   })
 
   it('are refused once status.json exists', () => {
@@ -286,18 +307,36 @@ describe('sendToAgent', () => {
       `${CHAR}/skeleton.json`,
       `${CHAR}/skeleton-ref.png`,
       `${CHAR}/decisions.json`,
-      // 8방향: a picture per direction and one markdown beside the steps, not in the manifest.
-      ...['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'].map((d) => `${CHAR}/requests/directions/${d}.png`),
+      // No 8-direction pictures or markdown: nothing read them.
       ...['01-design', '02-pixel', '03-clean', '04-touch', '05-joints', '06-parts'].map((s) => `${CHAR}/requests/${s}.md`),
-      `${CHAR}/requests/directions.md`,
       `${CHAR}/requests/manifest.json`
     ])
-    expect(mem.files.get(`${CHAR}/directions-scale`)).toBe('16')
     expect(mem.store.readManifest(CHAR)?.steps.map((s) => s.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch', '05-joints', '06-parts'])
     expect(JSON.parse(mem.files.get(`${CHAR}/skeleton.json`)!)).toEqual(fixture('skeleton.json'))
     expect(mem.files.get(`${CHAR}/requests/04-touch.md`)).toContain('픽셀 그림')
-    // 84×72 grid → 16× (the 01 prompt's magnification: about 1.57 MP).
-    expect(mem.files.get(`${CHAR}/scale`)).toBe('16')
+    // 84×72 grid → 14×, the frame's scale on the 1536×1024 canvas.
+    expect(mem.files.get(`${CHAR}/scale`)).toBe('14')
+  })
+
+  it('lists only the pixel picture steps for a character without parts, and copies the style reference', () => {
+    const picture = 'data:image/png;base64,AAAA'
+    mem.registered.set('old_knight', picture)
+    mem.specs.set(CHAR, { ...fixture<CharacterSpecFile>('spec.json'), parts: false, styleRef: 'old_knight' })
+    expect(sendToAgent(mem.store, CHAR, SENT_AT)).toEqual({ ok: true })
+    expect(mem.store.readManifest(CHAR)?.steps.map((s) => [s.id, s.gate])).toEqual([['01-design', false], ['02-pixel', false], ['03-clean', false], ['04-touch', true]])
+    expect(mem.writes).toContain(`${CHAR}/style-ref.png`)
+    expect(mem.writes.indexOf(`${CHAR}/style-ref.png`)).toBeLessThan(mem.writes.indexOf(`${CHAR}/requests/manifest.json`))
+    expect(mem.files.get(`${CHAR}/style-ref.png`)).toBe(picture)
+    expect(mem.files.get(`${CHAR}/requests/01-design.md`)).toContain('STYLE REFERENCE: style-ref.png')
+    expect(mem.files.has(`${CHAR}/requests/05-joints.md`)).toBe(false)
+  })
+
+  it('is refused while the style reference names no registered asset, and the view says so', () => {
+    mem.specs.set(CHAR, { ...fixture<CharacterSpecFile>('spec.json'), styleRef: 'gone' })
+    const problem = '그림체 참고로 고른 에셋(gone)의 확정 그림을 이 게임에서 찾을 수 없습니다. 다시 고르거나 비우세요.'
+    expect(messages(sendToAgent(mem.store, CHAR, AT))).toEqual([problem])
+    expect(mem.writes).toEqual([])
+    expect(getMake(mem.store, CHAR, AT)?.sendProblems).toEqual([{ field: 'styleRef', message: problem }])
   })
 
   it('is refused while 팔레트 파일 names a file it cannot read (the view says so too)', () => {
@@ -314,6 +353,41 @@ describe('sendToAgent', () => {
   it('is refused once the agent started', () => {
     sent('01-pick', 0)
     expect(sendToAgent(mem.store, CHAR, AT).ok).toBe(false)
+    expect(mem.writes).toEqual([])
+  })
+})
+
+describe('request options (부위로 움직일 캐릭터 · 그림체 참고)', () => {
+  it('creates a character with the options given, and keeps old behaviour without them', () => {
+    mem.registered.set('old_knight', 'data:image/png;base64,AAAA')
+    expect(createAsset(mem.store, 'bat', { kind: 'template', template: 'human' }, AT, { parts: false, styleRef: 'old_knight' })).toEqual({ ok: true })
+    expect(characterSpec('bat')).toMatchObject({ parts: false, styleRef: 'old_knight' })
+    expect(createAsset(mem.store, 'cat', { kind: 'template', template: 'quadruped' }, AT)).toEqual({ ok: true })
+    expect('parts' in characterSpec('cat') || 'styleRef' in characterSpec('cat')).toBe(false)
+    expect(messages(createAsset(mem.store, 'dog', { kind: 'template', template: 'quadruped' }, AT, { styleRef: 'nobody' }))).toEqual([
+      '그림체 참고로 고른 에셋(nobody)의 확정 그림을 이 게임에서 찾을 수 없습니다. 다시 고르거나 비우세요.'
+    ])
+    expect(messages(createAsset(mem.store, 'sword', { kind: 'item', item: { size: 32, held: true } }, AT, { parts: true }))).toEqual(['부위로 움직일지는 캐릭터만 고릅니다.'])
+    expect(mem.writes).toEqual(['bat/spec.json', 'cat/spec.json'])
+  })
+
+  it('saves parts and styleRef over the spec, keeps what is left out, and makes a saved request stale', () => {
+    mem.registered.set('old_knight', 'data:image/png;base64,AAAA')
+    sent(null, 0)
+    expect(saveOptions(mem.store, CHAR, { parts: false })).toEqual({ ok: true })
+    expect(saveOptions(mem.store, CHAR, { styleRef: 'old_knight' })).toEqual({ ok: true })
+    expect(characterSpec(CHAR)).toMatchObject({ parts: false, styleRef: 'old_knight', criteria: fixture<CharacterSpecFile>('spec.json').criteria })
+    expect(getMake(mem.store, CHAR, AT)?.stale).toBe(true)
+    expect(saveOptions(mem.store, CHAR, { styleRef: null })).toEqual({ ok: true })
+    expect(characterSpec(CHAR)).toMatchObject({ parts: false, styleRef: null })
+    expect(messages(saveOptions(mem.store, CHAR, { styleRef: '../x' }))).toEqual(['그림체 참고는 이 게임에 등록한 에셋에서 고르세요.'])
+    expect(messages(saveOptions(mem.store, CHAR, { parts: 'yes' as unknown as boolean }))).toEqual(['부위로 움직일지 고르세요.'])
+    expect(messages(saveOptions(mem.store, 'nobody', { parts: true }))).toEqual(['없는 에셋입니다.'])
+  })
+
+  it('are refused once the agent started', () => {
+    sent('01-pick', 0)
+    expect(messages(saveOptions(mem.store, CHAR, { parts: false }))).toEqual(['에이전트가 시작한 뒤에는 뼈대와 기준을 바꿀 수 없습니다.'])
     expect(mem.writes).toEqual([])
   })
 })
@@ -341,6 +415,39 @@ describe('decisions', () => {
     mem.writes.length = 0
     expect(requestFix(mem.store, CHAR, '05-joints', { joints: { [name]: [20, 20] } }, '', AT)).toEqual({ ok: true })
     expect(mem.writes).toEqual([`${CHAR}/decisions.json`])
+  })
+
+  it('adds and removes joints: decisions.json keeps the steps, skeleton.json and the view follow, spec.json stays', () => {
+    sent(null, 0)
+    mem.store.writeRequests(CHAR, newManifest(), {})
+    mem.statuses.set(CHAR, newStatus())
+    const spec = structuredClone(mem.specs.get(CHAR))
+    mem.writes.length = 0
+    const edits = { joints: { head_1: [30, 12] as [number, number] }, bones: [
+      { op: 'add' as const, name: 'head_1', parent: 'head', pivot: [30, 12] as [number, number], end: [31, 8] as [number, number] },
+      { op: 'remove' as const, name: 'weapon' }] }
+    expect(requestFix(mem.store, CHAR, '05-joints', edits, '', AT)).toEqual({ ok: true })
+    expect(mem.writes).toEqual([`${CHAR}/decisions.json`, `${CHAR}/skeleton.json`, `${CHAR}/skeleton-ref.png`])
+    const written = JSON.parse(mem.files.get(`${CHAR}/skeleton.json`) ?? '{}') as SkeletonFile
+    expect(written.bones.map((b) => b.name)).toContain('head_1')
+    expect(written.bones.map((b) => b.name)).not.toContain('weapon')
+    expect(mem.specs.get(CHAR)).toEqual(spec)
+    expect(getMake(mem.store, CHAR, AT)?.skeleton?.bones.find((b) => b.name === 'head_1')).toMatchObject({ parent: 'head', pivot: [30, 12] })
+    // The next fix works on the changed joints: the removed one is gone, the new one can move.
+    expect(requestFix(mem.store, CHAR, '05-joints', { joints: { weapon: [20, 20] } }, '', AT).ok).toBe(false)
+  })
+
+  it('refuses joint changes that do not fit the joints, without writes', () => {
+    sent(null, 0)
+    mem.store.writeRequests(CHAR, newManifest(), {})
+    mem.statuses.set(CHAR, newStatus())
+    mem.writes.length = 0
+    const add = { op: 'add' as const, name: 'head_1', parent: 'head', pivot: [30, 12] as [number, number], end: [31, 8] as [number, number] }
+    for (const bones of [[{ op: 'remove' as const, name: 'root' }], [{ ...add, parent: 'missing' }], [{ ...add, name: 'torso' }], [{ ...add, end: [-1, 8] as [number, number] }]]) {
+      expect(requestFix(mem.store, CHAR, '05-joints', { joints: {}, bones }, '', AT).ok).toBe(false)
+    }
+    expect(requestFix(mem.store, CHAR, '05-joints', { joints: { weapon: [1, 1] }, bones: [{ op: 'remove', name: 'weapon' }] }, '', AT).ok).toBe(false)
+    expect(mem.writes).toEqual([])
   })
 
   it('refuses out-of-picture joints and parts outside the rig, without writes', () => {
@@ -371,18 +478,16 @@ describe('decisions', () => {
     expect(mem.statuses.get(CHAR)).toEqual(fixture('status.gate1.json'))
   })
 
-  it('refuses a severe connection without a reason, then saves the reason without writing agent files', () => {
+  it('confirms parts with a severe connection finding and no reason, writing only the decision', () => {
     sent(null, 0)
     mem.store.writeRequests(CHAR, newManifest(), {})
     const status = newStatus('06-parts')
     status.steps['06-parts'].checks = [{ id: 'joints', ok: false, severity: 'fail', detail: '큰 틈' }]
     mem.statuses.set(CHAR, status)
     mem.writes.length = 0
-    expect(confirmGate(mem.store, CHAR, '06-parts', AT).ok).toBe(false)
-    expect(mem.writes).toEqual([])
-    expect(confirmGate(mem.store, CHAR, '06-parts', AT, '  의도한 틈  ')).toEqual({ ok: true })
+    expect(confirmGate(mem.store, CHAR, '06-parts', AT)).toEqual({ ok: true })
     expect(mem.writes).toEqual([`${CHAR}/decisions.json`])
-    expect(mem.decisions.get(CHAR)?.decisions.at(-1)).toMatchObject({ step: '06-parts', kind: 'confirm', reason: '의도한 틈' })
+    expect(mem.decisions.get(CHAR)?.decisions.at(-1)).toMatchObject({ step: '06-parts', kind: 'confirm', reason: null })
     expect(mem.statuses.get(CHAR)).toEqual(status)
   })
 
@@ -398,9 +503,17 @@ describe('decisions', () => {
     sent('01-pick', 0)
     expect(pickCandidate(mem.store, CHAR, '01-design', '01-design/design-v2.png', AT)).toEqual({ ok: true })
     expect(messages(requestRedo(mem.store, CHAR, '01-design', '눈을 키웁니다', AT))).toEqual([
-      '저장한 결정이 아직 처리되지 않았습니다. 실행하기에서 명령을 복사해 에이전트에게 이어서 하라고 하세요.'
+      '저장한 결정이 아직 처리되지 않았습니다. 에이전트가 이어서 하면 처리됩니다.'
     ])
     expect(mem.decisions.get(CHAR)?.decisions.map((d) => [d.id, d.kind])).toEqual([['d1', 'pick']])
+  })
+
+  it('re-picks a design after 02 failed, writing only decisions.json', () => {
+    sent('generated', 1)
+    expect(pickCandidate(mem.store, CHAR, '01-design', '01-design/design-v1.png', AT)).toEqual({ ok: true })
+    expect(mem.writes).toEqual([`${CHAR}/decisions.json`])
+    expect(mem.decisions.get(CHAR)?.decisions.at(-1)).toEqual({ id: 'd2', step: '01-design', kind: 'pick', reason: null, choice: '01-design/design-v1.png', at: AT })
+    expect(mem.statuses.get(CHAR)).toEqual(fixture('status.generated.json'))
   })
 
   it('an unreadable status.json is a problem, not a crash', () => {
@@ -411,9 +524,56 @@ describe('decisions', () => {
   })
 })
 
-describe('getMake / listMakes', () => {
+describe('getMake / makeThumb', () => {
   it('returns null for a missing character', () => {
     expect(getMake(mem.store, 'nobody', AT)).toBeNull()
+  })
+
+  it('shows each design candidate\'s dry run, null when missing or unreadable', () => {
+    sent('01-pick', 0)
+    const preview = { version: 1, ok: false, height: 30, targetHeight: 44, block: [7, 7], fits: false, problems: ['키 30px (기준 44px)'] }
+    mem.files.set(`${CHAR}/01-design/design-v1.preview.json`, JSON.stringify(preview))
+    mem.files.set(`${CHAR}/01-design/design-v2.preview.json`, JSON.stringify({ ...preview, version: 2 }))
+    expect(getMake(mem.store, CHAR, AT)?.previews).toEqual({ '01-design/design-v1.png': preview, '01-design/design-v2.png': null })
+    expect(getMake(mem.store, CHAR, AT)?.touchReview).toBeNull()
+  })
+
+  it('carries a failed step\'s cause and its diagnosis text, cut to a size', () => {
+    sent('generated', 1)
+    const status = mem.statuses.get(CHAR)!
+    status.steps['02-pixel'] = { ...status.steps['02-pixel'], cause: 'size', diagnosis: '02-pixel/diagnosis.md' }
+    mem.files.set(`${CHAR}/02-pixel/diagnosis.md`, `# 진단\n${'가'.repeat(DIAGNOSIS_MAX)}`)
+    const view = getMake(mem.store, CHAR, AT)!
+    expect(view.job.steps.find((s) => s.id === '02-pixel')).toMatchObject({ state: 'failed', cause: 'size', diagnosis: '02-pixel/diagnosis.md' })
+    expect(view.diagnoses['02-pixel']).toEqual({ file: '02-pixel/diagnosis.md', text: `# 진단\n${'가'.repeat(DIAGNOSIS_MAX - 5)}`, truncated: true })
+    mem.files.delete(`${CHAR}/02-pixel/diagnosis.md`)
+    expect(getMake(mem.store, CHAR, AT)?.diagnoses).toEqual({ '02-pixel': { file: '02-pixel/diagnosis.md', text: null, truncated: false } })
+  })
+
+  it('lays out the pixel picture confirm: picked design (its main sprite), 02, 04, the comparisons, patches and what must survive', () => {
+    sent('gate1', 1)
+    for (const file of ['01-design/design-v2.png', '01-design/design-v2.main.png', '02-pixel/pixel.png', '04-touch/base.png',
+      '04-touch/review/base-1x-dark.png', '04-touch/review/base-4x-light.png', '04-touch/review/grip.png']) mem.files.set(`${CHAR}/${file}`, 'png')
+    mem.files.set(`${CHAR}/04-touch/patches.json`, JSON.stringify({ patches: [
+      { x: 1, y: 2, before: '#000000', after: '#ffffff', reason: '눈을 2px로' },
+      { x: 2, y: 2, before: '#000000', after: '#ffffff', reason: '눈을 2px로' },
+      { x: 9, y: 9, before: '#000000', after: '.', reason: '' }
+    ] }))
+    mem.files.set(`${CHAR}/02-pixel/resample.json`, JSON.stringify({ mustReview: ['작은 주황 눈'] }))
+    expect(getMake(mem.store, CHAR, AT)?.touchReview).toEqual({
+      design: '01-design/design-v2.main.png',
+      pixel: '02-pixel/pixel.png',
+      base: '04-touch/base.png',
+      comparisons: ['04-touch/review/base-1x-dark.png', '04-touch/review/base-4x-light.png'],
+      patches: { count: 3, reasons: [{ reason: '눈을 2px로', count: 2 }, { reason: '이유 없음', count: 1 }] },
+      mustKeep: ['작은 주황 눈']
+    })
+    // Without 02's record of them, the request's must-keep details; without files, nothing to show.
+    mem.files.clear()
+    expect(getMake(mem.store, CHAR, AT)?.touchReview).toEqual({
+      design: null, pixel: null, base: null, comparisons: [], patches: { count: 0, reasons: [] },
+      mustKeep: ['small fierce orange eyes with a dark pupil (#a47b32)', 'one lower tusk', 'brass belt buckle (#d5b65a)']
+    })
   })
 
   it('merges the job for the stage screens', () => {
@@ -441,20 +601,6 @@ describe('getMake / listMakes', () => {
     expect([view.fileProblem, view.locked]).toEqual(['status.json: 이 앱보다 새 형식입니다. 앱을 새로 받습니다.', true])
   })
 
-  it('lists rows by name with a badge and a sub line', () => {
-    createCharacter(mem.store, 'bat', { kind: 'template', template: 'quadruped' }, AT)
-    sent('gate1', 1)
-    expect(listMakes(mem.store, AT)).toEqual([
-      { char: 'bat', kind: 'character', state: 'draft', thumb: null, templateLabel: '캐릭터 · 네발 동물', badge: { text: '저장 전', tier: 'notyet' }, sub: '기준을 정하는 중' },
-      { char: CHAR, kind: 'character', state: 'review', thumb: null, templateLabel: '캐릭터 · 소인', badge: { text: '내 확인 차례', tier: 'attention' }, sub: '픽셀 그림 · 내 확인 차례' }
-    ])
-  })
-
-  it('a finished make uses the completion stage', () => {
-    sent('done', 5)
-    expect(listMakes(mem.store, AT)[0]).toMatchObject({ state: 'ready', badge: { text: '완료', tier: 'done' }, sub: '완성 · 완료' })
-  })
-
   it('uses the latest readable result, skips review composites and bounds the thumbnail', () => {
     sent('gate1', 1)
     const png = new PNG({ width: 96, height: 84 })
@@ -468,47 +614,10 @@ describe('getMake / listMakes', () => {
       if (file.endsWith('broken.png')) return 'data:image/png;base64,broken'
       return file === '04-touch/base.png' ? data : null
     }
-    const thumb = listMakes(mem.store, AT)[0].thumb!
+    const thumb = makeThumb(mem.store, CHAR, AT)!
     expect([thumb.frameWidth, thumb.frameHeight, thumb.frameCount]).toEqual([64, 56, 1])
     expect(reads).toEqual(['04-touch/broken.png', '04-touch/base.png'])
     expect(PNG.sync.read(Buffer.from(thumb.image.split(',')[1], 'base64')).width).toBe(64)
-  })
-
-  it('provides a typed attention filter state for failed production', () => {
-    sent('04-failed', 2)
-    expect(listMakes(mem.store, AT)[0].state).toBe('attention')
-  })
-
-  it.each([
-    [null, 0, '디자인 · 실행 전', '실행 전'],
-    ['gate1', 2, '픽셀 그림 · 에이전트 차례', '에이전트 차례'],
-    ['gate2', 4, '관절·부위 · 내 확인 차례', '내 확인 차례'],
-    ['04-failed', 2, '픽셀 그림 · 실패', '실패']
-  ] as const)('uses the same stage and state words in the list for %s', (name, decisions, sub, badge) => {
-    sent(name, decisions)
-    const row = listMakes(mem.store, AT)[0]
-    expect(row.sub).toBe(sub)
-    expect(row.badge.text).toBe(badge)
-    expect(row.sub).not.toMatch(/\b0[1-5]\b|\.png|\.json/)
-  })
-
-  it('uses the injected clock for fresh pending and stale running rows', () => {
-    sent('gate1', 1)
-    const status = mem.statuses.get(CHAR)!
-    status.updatedAt = AT
-    status.steps['04-touch'].state = 'pending'
-    expect(listMakes(mem.store, AT)[0].sub).toBe('픽셀 그림 · 에이전트 작업 중')
-    expect(listMakes(mem.store, '2026-11-03T08:04:00.000Z')[0].sub).toBe('픽셀 그림 · 에이전트 차례')
-    status.steps['04-touch'].state = 'running'
-    expect(listMakes(mem.store, '2026-11-03T08:21:00.000Z')[0].sub).toBe('픽셀 그림 · 멈춘 것 같음')
-  })
-
-  it('keeps stale-request and unreadable-file details out of the list', () => {
-    sent(null, 0)
-    saveCriteria(mem.store, CHAR, { ...fixture<CharacterSpecFile>('spec.json').criteria, description: '다른 고블린' })
-    expect(listMakes(mem.store, AT)[0]).toMatchObject({ badge: { text: '기준 바뀜' }, sub: '요청을 다시 저장하세요' })
-    mem.broken.add('status.json')
-    expect(listMakes(mem.store, AT)[0]).toMatchObject({ badge: { text: '기록 이상' }, sub: '제작 화면에서 자세히를 확인하세요' })
   })
 })
 

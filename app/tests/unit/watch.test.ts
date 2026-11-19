@@ -69,9 +69,43 @@ describe('watchers', () => {
     await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
   })
 
+  it('keeps watching a folder made while the first scan still runs (an asset created right after launch)', async () => {
+    // Another game, large enough that its first scan takes a while.
+    const big = mkdtempSync(join(tmpdir(), 'wb-watch-big-'))
+    for (let n = 0; n < 300; n++) {
+      mkdirSync(join(big, `art/make/item_${n}/01-design`), { recursive: true })
+      for (const file of ['spec.json', 'status.json', '01-design/a.png']) writeFileSync(join(big, `art/make/item_${n}`, file), '{}')
+    }
+    try {
+      syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }, { id: 'g2', path: big, name: 'Big', godotPath: null }])
+      // New folders over the first moments, so some appear while that scan runs.
+      const made: string[] = []
+      for (let n = 0; n < 6; n++) {
+        await new Promise((r) => setTimeout(r, 20))
+        const dir = join(big, `art/make/potion_${n}/requests`)
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(join(dir, 'manifest.json'), '{}')
+        made.push(dir)
+      }
+      // Each folder's writes reach the screens once the watcher has caught up (a rescan under load takes seconds).
+      for (const [n, dir] of made.entries()) {
+        events = []
+        await vi.waitFor(() => {
+          writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ n, at: Date.now() }))
+          expect(events, dir).toContainEqual({ gameId: 'g2', scope: 'maker' })
+        }, { timeout: 12_000, interval: 500 })
+      }
+    } finally {
+      syncWatchers([])
+      rmSync(big, { recursive: true, force: true })
+    }
+  }, 90_000)
+
   it('emits a maker change for art/make/<char>/status.json and ignores its pictures', async () => {
     mkdirSync(join(game, 'art/make/goblin/01-design'), { recursive: true })
-    await settle()
+    // Made while the first scan may still run: the watcher scans again and announces art/make once; then quiet.
+    await new Promise((r) => setTimeout(r, 1600))
+    events = []
     writeFileSync(join(game, 'art/make/goblin/01-design/design-v1.png'), 'x')
     await settle()
     expect(events).toEqual([])

@@ -1,19 +1,28 @@
+import { getSound, importSound, saveSound } from './sounds'
+import { agentRunOf, agentWaiting, continueAgent } from '../agents/ipc'
+import type { AnimationResult } from '../../shared/animation'
 import { getGame } from '../config'
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import { dirname, join } from 'node:path'
 import type { ActionResult } from '../../shared/types'
 import { handle } from '../context'
-import { getCharacter, listCharacters, setAssetJudgment, setAssetMemo, setFps } from './scan'
+import { getCharacter, listCharacters, registeredThumb, setAssetJudgment, setAssetMemo, setFps } from './scan'
+import { createMakeStore } from '../maker/store'
+import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
 import { createEffect, createSkill, deleteEffect, deleteSkill, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect, saveSkill, playRoot } from './playAssets'
-import { animationWorkFile, createAnimation, listAnimations, publishAnimation, retryAnimation } from './animation'
+import { animationWorkFile, createAnimation, deleteAnimation, getAnimation, listAnimations, publishAnimation, retryAnimation } from './animation'
 
 /** Assets tab methods: listCharacters, getCharacter, setAssetJudgment, setAssetMemo, setFps. */
 export function registerAssetsIpc(): void {
   const repo = dirname(app.getAppPath())
-  handle('animationList', (gameId, asset) => listAnimations(getGame(gameId).path, asset, repo))
-  handle('animationCreate', (gameId, asset, request) => createAnimation(getGame(gameId).path, asset, request))
-  handle('animationRetry', (gameId, asset, id, reason) => retryAnimation(getGame(gameId).path, asset, id, reason))
+  handle('animationList', (gameId, asset) => listAnimations(getGame(gameId).path, asset, repo, (id) => agentRunOf({ kind: 'animation', gameId, asset, id })))
+  handle('animationGet', (gameId, asset, id) => getAnimation(getGame(gameId).path, asset, id, repo, agentRunOf({ kind: 'animation', gameId, asset, id })))
+  // A new request (or 다시 요청) is the agent's turn: 확정하면 자동으로 이어서 실행.
+  const thenAgent = async (gameId: string, asset: string, result: AnimationResult): Promise<AnimationResult> =>
+    result.ok ? { ...result, autoRun: await continueAgent({ kind: 'animation', gameId, asset, id: result.id }) } : result
+  handle('animationCreate', (gameId, asset, request) => thenAgent(gameId, asset, createAnimation(getGame(gameId).path, asset, request)))
+  handle('animationRetry', (gameId, asset, id, reason) => thenAgent(gameId, asset, retryAnimation(getGame(gameId).path, asset, id, reason)))
   handle('animationPublish', (gameId, asset, id) => publishAnimation(getGame(gameId).path, asset, id, repo))
   handle('animationOpen', async (gameId, asset, id): Promise<ActionResult> => {
     try {
@@ -21,7 +30,16 @@ export function registerAssetsIpc(): void {
       return { ok: true }
     } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
   })
+  handle('animationDelete', (gameId, asset, id): ActionResult | Promise<ActionResult> => {
+    const target = { kind: 'animation' as const, gameId, asset, id }
+    if (agentRunOf(target)?.state === 'running' || agentWaiting(target) !== null) return { ok: false, message: '에이전트가 작업 중이거나 차례를 기다리는 요청은 지울 수 없습니다. 먼저 멈춰 주세요.' }
+    return deleteAnimation(getGame(gameId).path, asset, id, (path) => shell.trashItem(path))
+  })
   handle('listCharacters', (gameId) => listCharacters(getGame(gameId).path))
+  handle('assetThumb', (gameId, source, name) => {
+    const game = getGame(gameId).path
+    return source === 'registered' ? registeredThumb(game, name) : makeThumb(createMakeStore(game), name, new Date().toISOString())
+  })
   handle('getCharacter', (gameId, character) => getCharacter(getGame(gameId).path, character))
   handle('openAssetInAseprite', (gameId, name, source, motion) => openAssetInAseprite(getGame(gameId).path, name, source, motion))
   handle('setAssetJudgment', (gameId, character, motion, verdict, memo) =>
@@ -30,6 +48,14 @@ export function registerAssetsIpc(): void {
   handle('setAssetMemo', (gameId, character, motion, memo) => setAssetMemo(getGame(gameId).path, character, motion, memo))
   handle('setFps', (gameId, character, motion, fps) => setFps(getGame(gameId).path, character, motion, fps))
 
+  handle('getSound', (gameId, id) => getSound(getGame(gameId).path, id))
+  handle('saveSound', (gameId, sound) => saveSound(getGame(gameId).path, sound))
+  handle('importSound', async (gameId) => {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const options = { title: '가져올 소리 고르기', filters: [{ name: 'WAV / OGG', extensions: ['wav', 'ogg'] }], properties: ['openFile' as const] }
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    return importSound(getGame(gameId).path, result.canceled ? null : result.filePaths[0] ?? null)
+  })
   handle('listPlayAssets', (gameId) => listPlayAssets(getGame(gameId).path))
   handle('createEffect', (gameId, draft) => createEffect(getGame(gameId).path, draft))
   handle('saveEffect', (gameId, effect, useImported) => saveEffect(getGame(gameId).path, effect, useImported))

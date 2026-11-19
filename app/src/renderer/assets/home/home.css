@@ -1,0 +1,99 @@
+/* 에셋 목록 · 새 에셋 · 에셋 한 장 (Assets.dc.html, NewAsset.dc.html, AssetRunning.dc.html): spacing and type tokens only. */
+.assets-home, .asset-page, .new-asset { flex: 1; min-width: 0; height: calc(100vh - 44px); overflow-y: auto; box-sizing: border-box; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
+.ah-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: var(--space-4); }
+.ah-title { margin: var(--space-1) 0 0; font-size: 20px; font-weight: 600; }
+.ah-head .caption { margin: var(--space-1) 0 0; }
+.ah-controls { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: flex-end; justify-content: space-between; }
+.ah-search { display: flex; flex-direction: column; gap: var(--space-1); color: var(--fog); font-size: var(--text-sm); }
+.ah-search .input { width: 220px; }
+.ah-filters { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+.ah-filters button { border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--pearl); padding: var(--space-1) var(--space-3); font: inherit; font-size: var(--text-md); cursor: pointer; }
+.ah-filters button[aria-pressed='true'] { background: var(--charcoal); color: var(--white); }
+.ah-notice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--graphite); border-radius: var(--radius-card); font-size: var(--text-sm); color: var(--fog); }
+.ah-notice p { margin: 0; }
+.ah-scroll { display: flex; flex-direction: column; gap: var(--space-5); }
+.ah-section { display: flex; flex-direction: column; gap: var(--space-3); }
+.ah-section-head { margin: 0; font-size: var(--text-xl); font-weight: 600; }
+.ah-section-head span { color: var(--fog); font-weight: 400; margin-left: var(--space-1); }
+.ah-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--space-3); }
+.ah-card { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--graphite); border-radius: var(--radius-card); background: transparent; color: var(--white); text-align: left; font: inherit; cursor: pointer; }
+.ah-card:hover { border-color: var(--fog); }
+.ah-card:focus-visible { outline: 2px solid var(--pearl); outline-offset: 1px; }
+.ah-card[data-state='review'] { border-color: var(--white); }
+.ah-card[data-state='stopped'] { border-style: dashed; border-color: var(--ash); }
+.ah-thumb { height: 96px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--radius-card); background: var(--checker); }
+.ah-thumb canvas { image-rendering: pixelated; max-width: 100%; max-height: 100%; }
+.ah-placeholder { color: var(--iron); font-size: 24px; }
+.ah-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ah-meta { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-width: 0; }
+.ah-meta .caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ah-task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ah-empty { padding: 60px 16px; color: var(--fog); text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
+.ah-back { align-self: flex-start; }
+
+/* 에셋 한 장 */
+.ap-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: var(--space-3); }
+.ap-head h1 { margin: var(--space-2) 0 0; font-size: 26px; font-weight: 600; }
+.ap-head .caption { margin: var(--space-1) 0 0; }
+.ap-stages { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.ap-stages li { border: 1px dashed var(--ash); color: var(--fog); border-radius: var(--radius-pill); padding: var(--space-2) var(--space-4); font-size: var(--text-md); }
+.ap-stages li[data-state='done'] { border: 1px solid var(--graphite); background: var(--graphite); color: var(--pearl); }
+.ap-stages li[data-state='current'] { border: 1px solid var(--white); color: var(--white); font-weight: 600; }
+.ap-stages button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+/* The stage on screen is filled (2026-11-18), also an earlier one opened from its pill; the stage at work keeps its outline. */
+.ap-stages li[data-shown='true'] { border: 1px solid var(--white); background: var(--white); color: var(--obsidian); font-weight: 600; }
+.ap-stages button:focus-visible { outline: 2px solid var(--pearl); outline-offset: 4px; border-radius: var(--radius-pill); }
+.ap-status { border: 1px solid var(--graphite); border-radius: var(--radius-stage); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.ap-status-line { margin: 0; font-size: var(--text-xl); font-weight: 600; }
+.ap-status .agent-handoff.compact { border: 0; padding: 0; }
+.ap-body { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+/* The decision beside its notes and 다시 요청 on a wide window; the picture keeps to the window below 지금 상태. */
+@media (min-width: 1100px) {
+  .asset-page .mk-result > .mk-result-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: var(--space-4); }
+  .asset-page .mk-progress[data-layout='decision'] .mk-picture .mk-img-stage.mk-image-fit { height: max(280px, calc(100vh - 440px)); }
+}
+.ap-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.ap-notice { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--pearl); border-radius: var(--radius-card); color: var(--white); }
+
+/* 새 에셋 */
+.na-kinds { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.na-kinds button, .na-choice { border: 1px solid var(--graphite); border-radius: var(--radius-pill); background: transparent; color: var(--white); padding: var(--space-1) var(--space-3); font: inherit; cursor: pointer; }
+.na-kinds button[aria-pressed='true'] { background: var(--white); border-color: var(--white); color: var(--obsidian); font-weight: 600; }
+.na-layout { display: flex; gap: var(--space-6); flex-wrap: wrap; align-items: flex-start; }
+.na-form { flex: 2 1 480px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-5); }
+.na-field { display: flex; flex-direction: column; gap: var(--space-2); }
+.na-field > .na-label { font-weight: 600; }
+.na-row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.na-row > .na-field { flex: 1 1 200px; min-width: 0; }
+.na-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2); }
+.na-cards button { border: 1px solid var(--graphite); border-radius: var(--radius-card); background: transparent; color: var(--pearl); padding: var(--space-2); font: inherit; cursor: pointer; text-align: center; }
+.na-cards button[aria-pressed='true'] { border-color: var(--white); color: var(--white); font-weight: 600; }
+.na-facts { display: flex; gap: var(--space-4); flex-wrap: wrap; color: var(--fog); }
+.na-style { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.na-style button[aria-expanded='true'] { border-color: var(--white); }
+.na-style-edit { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; padding: var(--space-3); border: 1px solid var(--graphite); border-radius: var(--radius-card); }
+.na-options { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.na-options label { display: flex; gap: var(--space-1); align-items: center; }
+.na-check { display: flex; gap: var(--space-2); align-items: center; font-weight: 600; cursor: pointer; }
+.na-link { align-self: flex-start; border: 0; background: transparent; color: var(--white); text-decoration: underline; padding: var(--space-1) 0; font: inherit; cursor: pointer; }
+.na-aside { flex: 1 1 300px; min-width: 0; border: 1px solid var(--graphite); border-radius: var(--radius-stage); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
+.na-aside h2 { margin: 0; font-size: var(--text-xl); font-weight: 600; }
+.na-aside ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: var(--space-2); color: var(--pearl); }
+.na-aside ol strong { color: var(--white); font-weight: 400; }
+.na-aside .btn-primary { height: 36px; font-weight: 600; font-size: var(--text-lg); }
+.na-problems { margin: 0; padding: var(--space-3); border: 1px solid var(--pearl); border-radius: var(--radius-card); display: grid; gap: var(--space-1); }
+.na-problems p { margin: 0; }
+
+.na-batch { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
+.na-batch th, .na-batch td { text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--charcoal); vertical-align: top; }
+.na-batch th { color: var(--fog); font-weight: 400; }
+.na-batch td[data-bad='true'] { color: var(--pearl); }
+/* In its FloatingPanel (2026-11-17): content height, so the panel scrolls instead of squeezing it. */
+.na-preview { flex: none; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.na-preview pre { white-space: pre-wrap; max-height: 320px; overflow: auto; }
+@media (max-width: 1100px) { .assets-home, .asset-page, .new-asset { padding: var(--space-4); } }
+.na-detail { display: flex; flex-direction: column; gap: var(--space-3); }
+/* The editors in their FloatingPanel: content height (기준's .mk-criteria would shrink to the panel otherwise); the panel scrolls. */
+.na-detail-body { flex: none; display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+/* 보는 방향 against the description's words: a warning, the start stays possible. */
+.na-warn { color: var(--pearl); }

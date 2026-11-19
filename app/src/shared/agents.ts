@@ -1,0 +1,175 @@
+import type { AgentLiveness } from './maker/stages'
+
+// Agent runner (2026-11-14): the app can start the user's installed `claude` or `codex` CLI for one target and show
+// what it is doing. Saving a request still never starts one; the user presses 실행 or copies the manual command.
+
+export type AgentId = 'claude' | 'codex'
+
+export const AGENT_IDS: readonly AgentId[] = ['claude', 'codex']
+export const AGENT_LABELS: Record<AgentId, string> = { claude: 'Claude Code', codex: 'Codex' }
+
+/** One thing an agent works on. At most one run per target at a time; different targets run side by side. */
+export type AgentTarget =
+  | { kind: 'make'; gameId: string; char: string }
+  | { kind: 'animation'; gameId: string; asset: string; id: string }
+  | { kind: 'experiment'; gameId: string; experiment: string; attempt: string }
+
+export const agentTargetKey = (t: AgentTarget): string => JSON.stringify(
+  t.kind === 'make' ? [t.kind, t.gameId, t.char] : t.kind === 'animation' ? [t.kind, t.gameId, t.asset, t.id] : [t.kind, t.gameId, t.experiment, t.attempt]
+)
+
+export type AgentRunState = 'running' | 'succeeded' | 'failed' | 'stopped'
+
+export interface AgentRunView {
+  id: string
+  /** agentTargetKey(target). */
+  key: string
+  target: AgentTarget
+  agent: AgentId
+  state: AgentRunState
+  /** 멈추기 was pressed and the process group has not exited yet. */
+  stopping: boolean
+  startedAt: string
+  endedAt: string | null
+  exitCode: number | null
+  /** The latest readable activity line, e.g. `명령 실행: python3 tools/make/status.py prepare …`. */
+  activity: string
+  /** One Korean sentence (or the agent's own error) when failed or stopped; null otherwise. */
+  reason: string | null
+  /** Tool calls the agent was refused for lack of permission, e.g. `Bash: touch x`. */
+  denied: string[]
+  /**
+   * A make run's last saved decision when it started (decisions.json id and time; null: none yet), 2026-11-15: tells
+   * whether a waiting decision came before the run without comparing clocks. Missing on older records and other targets.
+   */
+  decision?: DecisionMark | null
+}
+
+/** A decision as a run remembers it. */
+export interface DecisionMark { id: string; at: string }
+
+export interface AgentActivityLine { at: string; text: string }
+
+export interface AgentRunLog {
+  lines: AgentActivityLine[]
+  /** The raw CLI output of this run (capped), for 자세히. */
+  outputFile: string
+}
+
+export interface AgentSettings {
+  defaultAgent: AgentId
+  /** Empty → found automatically (PATH, login shell PATH, usual install folders). */
+  claudePath: string | null
+  codexPath: string | null
+  /** 확정하면 자동으로 이어서 실행: a decision or a saved request that is the agent's turn starts the default agent. */
+  autoContinue: boolean
+  /** An OS notification when a run ends with something to decide while the app is in the background. */
+  notify: boolean
+  /**
+   * Model and thinking depth per agent; null = the program's own default, and no argument is passed at all. Optional:
+   * a config.json from before 2026-11-15 has none.
+   */
+  claudeModel?: string | null
+  claudeEffort?: string | null
+  codexModel?: string | null
+  codexEffort?: string | null
+}
+
+export const DEFAULT_AGENT_SETTINGS: AgentSettings = { defaultAgent: 'claude', claudePath: null, codexPath: null, autoContinue: true, notify: true,
+  claudeModel: null, claudeEffort: null, codexModel: null, codexEffort: null }
+
+/**
+ * The thinking depths each CLI takes. Claude Code 2.1.325 `--effort <level>` lists these; Codex 0.168 takes any value
+ * through `-c model_reasoning_effort=…`, and these are the ones every model in its catalog offers.
+ */
+export const AGENT_EFFORTS: Record<AgentId, readonly string[]> = {
+  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
+  codex: ['low', 'medium', 'high', 'xhigh', 'max']
+}
+
+/** A typed model name as one CLI argument: trimmed, empty = the program's default (null), or why it cannot be used. */
+export function readModel(text: string | null | undefined): { model: string | null } | { problem: string } {
+  const model = (text ?? '').trim()
+  if (model === '') return { model: null }
+  if (/\s/.test(model)) return { problem: '모델 이름에는 띄어쓰기나 줄바꿈을 넣을 수 없습니다.' }
+  if (model.startsWith('-')) return { problem: '모델 이름은 -로 시작할 수 없습니다.' }
+  // NUL and other control characters: a process argument cannot carry NUL, and none belongs in a model name.
+  if (/\p{Cc}/u.test(model)) return { problem: '모델 이름에는 보이지 않는 제어 문자를 넣을 수 없습니다.' }
+  return { model }
+}
+
+/** A saved thinking depth the agent takes, else null (the program's default). */
+export const readEffort = (agent: AgentId, value: unknown): string | null =>
+  typeof value === 'string' && AGENT_EFFORTS[agent].includes(value) ? value : null
+
+export interface AgentLocation { path: string | null; problem: string | null }
+
+export interface AgentSettingsView { settings: AgentSettings; found: Record<AgentId, AgentLocation> }
+
+/** One model 설정 offers: the value saved (one CLI argument) and how the list shows it. */
+export interface AgentModelOption { value: string; label: string }
+
+/** One agent's models as its CLI gave them, and one Korean sentence when it could not (or the list is a stand-in). */
+export interface AgentModelList { models: AgentModelOption[]; problem: string | null }
+
+/** 설정's model lists (최신화), kept in userData/agent-models.json; fetchedAt null: never read yet. */
+export interface AgentModelsView { fetchedAt: string | null; lists: Record<AgentId, AgentModelList> }
+
+export type AgentStartResult = { ok: true; run: AgentRunView } | { ok: false; message: string }
+
+/**
+ * What the app did once a decision made it the agent's turn (확정하면 자동으로 이어서 실행): started the default agent,
+ * left it to the run already going (restarted when that run ends without handling it), did nothing (setting off), or
+ * could not start it.
+ */
+export type AutoRun = { state: 'started' } | { state: 'pending' } | { state: 'queued'; ahead: number } | { state: 'off' } | { state: 'failed'; message: string }
+
+/**
+ * At most this many agents started automatically at once (확정하면 자동으로 이어서 실행, 새 에셋 여러 개). Later ones wait
+ * in order as 대기 and start as runs end; 실행 pressed by hand is not held back.
+ */
+export const AUTO_RUN_LIMIT = 3
+
+export function autoRunNotice(auto: AutoRun | undefined): string | null {
+  if (auto?.state === 'failed') return `에이전트를 실행하지 못했습니다: ${auto.message} 직접 실행하기에서 명령을 복사해 실행할 수 있습니다.`
+  if (auto?.state === 'started') return '에이전트가 이어서 작업합니다. 끝나면 할 일에 올라옵니다.'
+  if (auto?.state === 'pending') return '실행 중인 에이전트가 끝나면 이어서 실행합니다.'
+  if (auto?.state === 'queued') return `에이전트 ${AUTO_RUN_LIMIT}건이 작업 중이라 대기합니다${auto.ahead > 0 ? ` (앞에 ${auto.ahead}건)` : ''}. 앞의 작업이 끝나면 이어서 실행합니다.`
+  return null
+}
+
+/** The target's status was written after this run started: refused commands were skipped, not what stopped it. */
+export function runProgressed(run: AgentRunView, statusUpdatedAt: string | null): boolean {
+  return statusUpdatedAt !== null && Date.parse(statusUpdatedAt) > Date.parse(run.startedAt)
+}
+
+/**
+ * The run that tells why a job waits now. One that ended before the decision now waiting was saved does not: the user
+ * looked at its result and decided, so its refused commands block nothing and its end is no reason (null then).
+ * A run that recorded its decision (`decision`) came after the waiting one exactly when that was it; an older record
+ * is compared by time.
+ */
+export function runSinceDecision(run: AgentRunView | null, waiting: DecisionMark | null): AgentRunView | null {
+  if (run === null || run.state === 'running' || waiting === null) return run
+  if (run.decision !== undefined) return run.decision !== null && run.decision.id === waiting.id && run.decision.at === waiting.at ? run : null
+  return Date.parse(waiting.at) >= Date.parse(run.endedAt ?? run.startedAt) ? null : run
+}
+
+/** The activity of a start that failed before any process existed (runner recordFailure). */
+export const START_FAILED = '시작하지 못했습니다'
+
+/** The run is a start that failed (a wrong path in 설정, a missing CLI): 실행 again fails the same way until 설정 is fixed. */
+export const startFailed = (run: AgentRunView | null): boolean => run !== null && run.state === 'failed' && run.activity === START_FAILED
+
+/** Refused commands, as 할 일 and the run box both say it: blocking when nothing moved on, otherwise only skipped. */
+export function deniedText(count: number, progressed: boolean): string {
+  return progressed ? `허용되지 않아 건너뛴 명령 ${count}개` : `권한이 없어 막힌 작업 ${count}개`
+}
+
+/** A step left `running` by a process that ended without writing status.json afterwards was cut off. */
+export function agentLiveness(run: AgentRunView | null, statusUpdatedAt: string | null): AgentLiveness {
+  if (run === null) return null
+  if (run.state === 'running') return 'alive'
+  if (run.endedAt === null) return null
+  return statusUpdatedAt === null || Date.parse(statusUpdatedAt) <= Date.parse(run.endedAt) ? 'gone' : null
+}

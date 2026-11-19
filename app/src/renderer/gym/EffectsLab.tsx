@@ -4,7 +4,7 @@ import type { PlayBundle, SkillStaging } from '../../shared/playAssets'
 import type { AssetLocation } from '../assets/AssetsTab'
 import { errorText } from '../input'
 import { useUnsaved } from '../control/appControl'
-import { Button, Icon, Keycap } from '../ui'
+import { Button, Icon, Keycap, Spinner } from '../ui'
 import {
   GROUPS, PARAMS, PRESETS, chooseActors, defaultHitFrame, defaultMotion, differingParams, formatValue, profileSummary, readLab,
   type ActorCandidate, type ActorPick, type EffectProfile, type GroupId, type LabState, type ParamSpec, type SavedExperiment, type Scene, type Slot
@@ -174,7 +174,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     : hitChoice === null ? defaultHitFrame(frameCount, aMotion?.frameIntents) : Math.max(0, Math.min(frameCount - 1, hitChoice))
   const inSkill = skill !== null && trial !== null && trial.id === skill.id
   const trialDirty = inSkill && trial !== null && (JSON.stringify(profileToStaging(trial.A)) !== trial.saved || JSON.stringify(profileToStaging(trial.B)) !== trial.saved)
-  useUnsaved(`trial:${skill?.id ?? ''}`, `자유 실험의 스킬 ‘${skill?.name ?? ''}’ 시험 값(저장 안 함)`, trialDirty, { gameId, tab: 'gym', gymMode: 'effects' })
+  useUnsaved(`trial:${skill?.id ?? ''}`, `자유 실험의 스킬 ‘${skill?.name ?? ''}’ 시험 값(저장 안 함)`, trialDirty, { gameId, tab: 'skills', gymMode: 'effects' })
   const profile = inSkill ? trial[slot] : lab[slot]
   const trialEntry = !skill && trialEffect ? plays?.effects.find((entry) => entry.id === trialEffect) ?? null : null
 
@@ -263,7 +263,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   }
 
   if (error) return <p role="alert" className="placeholder">{error}</p>
-  if (!loaded) return <p role="status" className="placeholder">등록 에셋을 불러오는 중…</p>
+  if (!loaded) return <p role="status" className="placeholder"><Spinner />등록 에셋을 불러오는 중…</p>
   if (rows.length === 0) return <section className="effects-empty"><h2 className="h-section">움직일 에셋을 먼저 등록하세요</h2><p className="secondary">제작 에셋을 완성해 등록하면, 여기서 공격과 피격 연출을 함께 볼 수 있습니다.</p></section>
 
   const aTitle = actor ? label(rows, actor.name) : ''

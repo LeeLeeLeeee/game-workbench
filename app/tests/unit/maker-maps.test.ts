@@ -154,7 +154,7 @@ describe('map requests and stages', () => {
     expect(prompt).not.toContain('skeleton')
     const requests = buildRequests(s, null, undefined, 'side', assets)
     expect(requests.steps.map((step) => step.step)).toEqual(['01-design', '02-pixel', '05-map'])
-    expect(requests.directions).toBeNull()
+    expect(Object.keys(requests)).toEqual(['char', 'steps'])
     expect(requests.steps[1].markdown).toContain('타일 한 칸이 픽셀 하나')
     expect(requests.steps[2].markdown).toContain('--prop NAME X Y')
     expect(requests.steps[2].markdown).toContain('Godot에서 실제 배치')

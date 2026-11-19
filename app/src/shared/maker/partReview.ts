@@ -81,6 +81,98 @@ export function partTransformAttr(rest: Point, pose: { pivot: Point; degrees: nu
   return `translate(${pose.pivot[0] + 0.5} ${pose.pivot[1] + 0.5}) rotate(${-pose.degrees}) translate(${-rest[0] - 0.5} ${-rest[1] - 0.5})`
 }
 
+/** The cells next to a part (8 neighbours) that are not its own: its outline when it is lit. Masks are row-major, 1 = drawn. */
+export function partRing(mask: Uint8Array, w: number, h: number): Uint8Array {
+  const ring = new Uint8Array(w * h)
+  const drawn = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] === 1
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (drawn(x, y)) continue
+    if ([-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => drawn(x + dx, y + dy)))) ring[y * w + x] = 1
+  }
+  return ring
+}
+
+/** Each part's cells under a part drawn after it (masks back to front): the hidden fill the tool painted. */
+export function hiddenCells(masks: readonly Uint8Array[]): Uint8Array[] {
+  const cover = new Uint8Array(masks[0]?.length ?? 0)
+  const out: Uint8Array[] = []
+  for (let i = masks.length - 1; i >= 0; i--) {
+    out[i] = masks[i].map((drawn, k) => drawn & cover[k])
+    masks[i].forEach((drawn, k) => { cover[k] |= drawn })
+  }
+  return out
+}
+
+/** The front-most part drawn at this cell (index into the masks), or -1. */
+export function topLayer(masks: readonly Uint8Array[], cell: number): number {
+  for (let i = masks.length - 1; i >= 0; i--) if (masks[i][cell] === 1) return i
+  return -1
+}
+
+/**
+ * 부위 고치기 (끌어서 밀기, 2026-11-18). `owner` is each cell's part before any edit (the front-most layer; null where the
+ * picture is empty) and `moves` the cells handed over so far ("x,y" → part). These helpers keep every part's land in one
+ * piece with its own cells: a part never gets an island.
+ */
+const SIDES: readonly Point[] = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+
+function holder(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>) {
+  return (x: number, y: number): string | null => x < 0 || y < 0 || x >= w || y >= h ? null : moves.get(`${x},${y}`) ?? owner[y * w + x]
+}
+
+/** Whether a push over this cell gives it to `target` now: it holds another part's pixel and touches the target's land on a side. */
+export function canPush(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>, target: string, [x, y]: Point): boolean {
+  const held = holder(owner, w, h, moves)
+  const now = held(x, y)
+  return now !== null && now !== target && SIDES.some(([dx, dy]) => held(x + dx, y + dy) === target)
+}
+
+/**
+ * A drag's cells, in order, go to `target` when canPush allows it, counting the cells this drag already took: the border
+ * moves only where the drag pushes it. A cell given back to its own part drops its move.
+ */
+export function pushBorder(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>, target: string, cells: readonly Point[]): Map<string, string> {
+  const next = new Map(moves)
+  for (const [x, y] of cells) {
+    if (!canPush(owner, w, h, next, target, [x, y])) continue
+    if (owner[y * w + x] === target) next.delete(`${x},${y}`)
+    else next.set(`${x},${y}`, target)
+  }
+  return dropIslands(owner, w, h, next)
+}
+
+/** Alt + drag: the drag's moved cells go back to their own part. */
+export function giveBack(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>, cells: readonly Point[]): Map<string, string> {
+  const next = new Map(moves)
+  for (const [x, y] of cells) next.delete(`${x},${y}`)
+  return dropIslands(owner, w, h, next)
+}
+
+/** Moved cells that no longer reach their part's own cells (on sides, through cells the part holds) go back to their own part. */
+export function dropIslands(owner: readonly (string | null)[], w: number, h: number, moves: ReadonlyMap<string, string>): Map<string, string> {
+  const next = new Map(moves)
+  const held = holder(owner, w, h, next)
+  for (const part of new Set(moves.values())) {
+    const reached = new Uint8Array(w * h)
+    const queue: number[] = []
+    owner.forEach((p, k) => { if (p === part && held(k % w, Math.floor(k / w)) === part) { reached[k] = 1; queue.push(k) } })
+    for (let i = 0; i < queue.length; i++) {
+      const [x, y] = [queue[i] % w, Math.floor(queue[i] / w)]
+      for (const [dx, dy] of SIDES) {
+        const k = (y + dy) * w + x + dx
+        if (held(x + dx, y + dy) !== part || reached[k] === 1) continue
+        reached[k] = 1
+        queue.push(k)
+      }
+    }
+    for (const [key, p] of next) {
+      const [x, y] = key.split(',').map(Number)
+      if (p === part && reached[y * w + x] !== 1) next.delete(key)
+    }
+  }
+  return next
+}
+
 /** Golden-angle hues with three lightness bands distinguish nearby hues in a 24-part legend. */
 export function partColour(index: number): string {
   return `hsl(${Math.round((index * 137.508 + 12) % 360)} 78% ${[64, 45, 80][Math.floor(index / 8) % 3]}%)`

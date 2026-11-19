@@ -298,7 +298,7 @@ export function assetMotionBadge(motion: MotionFacts): BadgeView {
   return unchecked()
 }
 
-const TIER_ORDER: BadgeTier[] = ['attention', 'review', 'notyet', 'done']
+const TIER_ORDER: BadgeTier[] = ['attention', 'stopped', 'review', 'notyet', 'done']
 
 /** The first badge of the brightest tier. */
 function worstBadge(badges: BadgeView[]): BadgeView {

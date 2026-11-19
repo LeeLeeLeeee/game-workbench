@@ -1,7 +1,7 @@
 {
   "version": 1,
   "char": "goblin_sword",
-  "manifestSha256": "662a42e369ffb67e80486a8f27a8ebbefd9c214bb839d97b32ec8feaa3b52a90",
+  "manifestSha256": "92f21b55a52e940732a4f67d0c1c7661b4d79f733216dee5df715ae50a66cb1d",
   "updatedAt": "2026-11-03T06:58:00.000Z",
   "steps": {
     "01-design": {
@@ -124,19 +124,51 @@
       ],
       "message": null
     },
-    "05-split": {
-      "state": "needs_review",
+    "05-joints": {
+      "state": "done",
       "attempt": 1,
       "startedAt": "2026-11-03T06:42:00.000Z",
+      "endedAt": "2026-11-03T06:45:00.000Z",
+      "handled": [
+        "d5"
+      ],
+      "outputs": [
+        {
+          "file": "05-joints/fit.json",
+          "label": "관절"
+        },
+        {
+          "file": "05-joints/review/joints-8x.png",
+          "label": "그림에 맞춘 관절"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "joints",
+          "ok": true,
+          "detail": "관절 13개를 그림에 맞춤"
+        }
+      ],
+      "message": null
+    },
+    "06-parts": {
+      "state": "needs_review",
+      "attempt": 1,
+      "startedAt": "2026-11-03T06:48:00.000Z",
       "endedAt": "2026-11-03T06:58:00.000Z",
       "handled": [],
       "outputs": [
         {
-          "file": "05-split/recompose.png",
+          "file": "06-parts/recompose.png",
           "label": "다시 합친 그림"
         },
         {
-          "file": "goblin_sword.aseprite",
+          "file": "06-parts/rig.json",
+          "label": "부위 정보"
+        },
+        {
+          "file": "06-parts/goblin_sword.aseprite",
           "label": "Aseprite 파일"
         }
       ],

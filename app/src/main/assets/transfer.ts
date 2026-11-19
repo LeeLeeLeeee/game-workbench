@@ -5,7 +5,7 @@ import { PNG } from 'pngjs'
 import type { ActionResult, AssetManifest } from '../../shared/types'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { makeDisplayName } from '../maker/management'
-import { createMakeStore } from '../maker/store'
+import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
 import { readSettings, writeJsonAtomic, writeSettings } from '../workbench'
 import { readAssetLayout } from './layout'
@@ -38,7 +38,8 @@ function copyTree(gamePath: string, from: string, to: string): void {
   if (stat.isDirectory()) {
     mkdirSync(to, { recursive: true })
     for (const name of readdirSync(from)) {
-      if (name === 'review') continue
+      // Review pictures and earlier attempts (a redo's `_attempt-<n>/`) stay in the maker folder.
+      if (name === 'review' || name.startsWith('_attempt-')) continue
       copyTree(gamePath, join(from, name), join(to, name))
     }
     return
@@ -46,6 +47,35 @@ function copyTree(gamePath: string, from: string, to: string): void {
   if (!stat.isFile()) throw new Error('일반 제작 파일만 등록할 수 있습니다.')
   mkdirSync(dirname(to), { recursive: true })
   copyFileSync(from, to)
+}
+
+/** art/make/<char>/registered.json: this make was put in the game as that asset folder (game-relative). */
+const REGISTERED = 'registered.json'
+
+/**
+ * Whether the asset folder named `char` was put there by this make: the record registerMake writes or, for a
+ * registration from before that record, this make's final PNGs unchanged in it. null: no such folder yet.
+ * Otherwise the name is taken by another asset, and 게임에 넣기 refuses to overwrite it.
+ */
+export function registeredFromMake(gamePath: string, char: string, outputs: readonly string[]): boolean | null {
+  let destination: string
+  try {
+    destination = registeredDirectory(gamePath, char)
+  } catch {
+    return null
+  }
+  if (!existsSync(destination)) return null
+  const maker = join(makeDir(gamePath), char)
+  try {
+    const record = JSON.parse(readFileSync(join(maker, REGISTERED), 'utf8')) as { asset?: unknown; dir?: unknown }
+    if (record.asset === char && record.dir === relative(gamePath, destination)) return true
+  } catch { /* no record: compare the pictures */ }
+  const pictures = outputs.filter((file) => file.endsWith('.png') && !file.includes('/review/') && !file.includes('\\'))
+  return pictures.length > 0 && pictures.every((file) => {
+    const mine = join(maker, file)
+    const theirs = join(destination, file)
+    return existsSync(mine) && existsSync(theirs) && readFileSync(mine).equals(readFileSync(theirs))
+  })
 }
 
 /** Copy a finished result, leaving the maker's request, layers and history intact. Never overwrite an asset. */
@@ -76,8 +106,10 @@ export function registerMake(gamePath: string, char: string): ActionResult {
       copyTree(gamePath, from, join(staging, relative(maker, from)))
     }
     if (view.job.kind === 'character') {
-      const picture = assetFile(gamePath, join(maker, final.id, 'recompose.png'))
-      if (!picture) throw new Error('다시 합친 기준 그림을 찾을 수 없습니다.')
+      // With parts, the recomposed parts are the 기준 그림; a character without parts ends at its confirmed 04 picture.
+      const parts = final.id !== '04-touch'
+      const picture = assetFile(gamePath, join(maker, final.id, parts ? 'recompose.png' : 'base.png'))
+      if (!picture) throw new Error(parts ? '다시 합친 기준 그림을 찾을 수 없습니다.' : '확정한 픽셀 그림을 찾을 수 없습니다.')
       copyFileSync(picture, join(staging, '기준그림.png'))
     }
     const originalLayout = readAssetLayout(maker)
@@ -94,6 +126,7 @@ export function registerMake(gamePath: string, char: string): ActionResult {
     renameSync(staging, destination)
     staging = null
     created = destination
+    writeJsonAtomic(join(maker, REGISTERED), { version: 1, asset: char, dir: relative(gamePath, destination), at: new Date().toISOString() })
     const settings = readSettings(gamePath)
     if (settings.characterDir === null) writeSettings(gamePath, { ...settings, characterDir: 'assets/characters' })
     return { ok: true }

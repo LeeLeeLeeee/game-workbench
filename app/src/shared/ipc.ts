@@ -1,7 +1,8 @@
+import type { AgentRunView } from './agents'
 import type { AppControlRequest, ChangedEvent, GymPlayEndedEvent, GymProgressEvent, WorkbenchApi } from './types'
 
 /** Event methods of WorkbenchApi; every other method is an invoke channel. */
-type EventMethod = 'onChanged' | 'onGymProgress' | 'onGymPlayEnded' | 'onAppControl'
+type EventMethod = 'onChanged' | 'onGymProgress' | 'onGymPlayEnded' | 'onAppControl' | 'onAgentRun'
 
 export type InvokeMethod = Exclude<keyof WorkbenchApi, EventMethod>
 
@@ -26,10 +27,14 @@ export const IPC = {
   setAssetMemo: 'wb:set-asset-memo',
   setFps: 'wb:set-fps',
   animationList: 'wb:animation-list',
+  assetOverview: 'wb:asset-overview',
+  assetThumb: 'wb:asset-thumb',
+  animationGet: 'wb:animation-get',
   animationCreate: 'wb:animation-create',
   animationRetry: 'wb:animation-retry',
   animationPublish: 'wb:animation-publish',
   animationOpen: 'wb:animation-open',
+  animationDelete: 'wb:animation-delete',
   listGymItems: 'wb:list-gym-items',
   getGymItem: 'wb:get-gym-item',
   gymPlay: 'wb:gym-play',
@@ -38,29 +43,37 @@ export const IPC = {
   gymArenaPlay: 'wb:gym-arena-play',
   gymRun: 'wb:gym-run',
   gymRunAll: 'wb:gym-run-all',
+  gymBugList: 'wb:gym-bug-list',
+  gymBugSave: 'wb:gym-bug-save',
+  gymBugRequestFix: 'wb:gym-bug-request-fix',
+  gymRunFixedBugs: 'wb:gym-run-fixed-bugs',
   gymCancelRunAll: 'wb:gym-cancel-run-all',
   gymReplay: 'wb:gym-replay',
   gymDeleteInput: 'wb:gym-delete-input',
   setGymJudgment: 'wb:set-gym-judgment',
   gymNewItem: 'wb:gym-new-item',
   gymLog: 'wb:gym-log',
-  makerList: 'wb:maker-list',
   makerMaterials: 'wb:maker-materials',
   makerMapAssets: 'wb:maker-map-assets',
+  makerDefaults: 'wb:maker-defaults',
   makerGet: 'wb:maker-get',
   makerCreate: 'wb:maker-create',
   makerRename: 'wb:maker-rename',
   makerDelete: 'wb:maker-delete',
   makerRegister: 'wb:maker-register',
+  makerFinish: 'wb:maker-finish',
   makerSaveSetup: 'wb:maker-save-setup',
   makerSaveSkeleton: 'wb:maker-save-skeleton',
   makerSaveItem: 'wb:maker-save-item',
   makerSaveCriteria: 'wb:maker-save-criteria',
+  makerSaveOptions: 'wb:maker-save-options',
+  makerStyleRefs: 'wb:maker-style-refs',
   makerPreviewRequests: 'wb:maker-preview-requests',
   makerSend: 'wb:maker-send',
   makerConfirm: 'wb:maker-confirm',
   makerRedo: 'wb:maker-redo',
   makerFix: 'wb:maker-fix',
+  makerApplyPartMoves: 'wb:maker-apply-part-moves',
   makerPick: 'wb:maker-pick',
   makerPresets: 'wb:maker-presets',
   makerSavePreset: 'wb:maker-save-preset',
@@ -73,6 +86,9 @@ export const IPC = {
   makerReadPalette: 'wb:maker-read-palette',
   makerPickPalette: 'wb:maker-pick-palette',
   listPlayAssets: 'wb:list-play-assets',
+  importSound: 'wb:import-sound',
+  getSound: 'wb:get-sound',
+  saveSound: 'wb:save-sound',
   createEffect: 'wb:create-effect',
   saveEffect: 'wb:save-effect',
   importEffectSheet: 'wb:import-effect-sheet',
@@ -91,6 +107,16 @@ export const IPC = {
   updateExperiment: 'wb:update-experiment',
   duplicateExperiment: 'wb:duplicate-experiment',
   applyExperimentAttempt: 'wb:apply-experiment-attempt',
+  agentRunStart: 'wb:agent-run-start',
+  agentRunStop: 'wb:agent-run-stop',
+  agentRunGet: 'wb:agent-run-get',
+  agentRunLog: 'wb:agent-run-log',
+  agentWaiting: 'wb:agent-waiting',
+  todoList: 'wb:todo-list',
+  getAgentSettings: 'wb:get-agent-settings',
+  saveAgentSettings: 'wb:save-agent-settings',
+  agentModels: 'wb:agent-models',
+  agentModelsRefresh: 'wb:agent-models-refresh',
   getMcpInfo: 'wb:get-mcp-info',
   appControlReply: 'wb:app-control-reply'
 } as const satisfies Record<InvokeMethod, string>
@@ -100,7 +126,8 @@ export const EVENTS = {
   changed: 'wb:changed',
   gymProgress: 'wb:gym-progress',
   gymPlayEnded: 'wb:gym-play-ended',
-  appControl: 'wb:app-control'
+  appControl: 'wb:app-control',
+  agentRun: 'wb:agent-run'
 } as const
 
 export interface EventPayloads {
@@ -108,6 +135,7 @@ export interface EventPayloads {
   [EVENTS.gymProgress]: GymProgressEvent
   [EVENTS.gymPlayEnded]: GymPlayEndedEvent
   [EVENTS.appControl]: AppControlRequest
+  [EVENTS.agentRun]: AgentRunView
 }
 
 export type EventChannel = keyof EventPayloads

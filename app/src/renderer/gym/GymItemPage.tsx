@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { ActionResult, GymItemView, PlaySessionView, Verdict } from '../../shared/types'
 import { blurOnEscape, errorText } from '../input'
-import { Badge, Button, Card, Chip, Icon, Keycap, RichText, ValueChip } from '../ui'
+import { Badge, Button, Card, Chip, FloatingPanel, Icon, Keycap, RichText, ValueChip } from '../ui'
 import { ValueGraph } from './ValueGraph'
+import { autoRunNotice } from '../../shared/agents'
+import { EXPERIMENT_LABEL } from '../../shared/experiments'
+import type { ExperimentRow } from '../../shared/types'
+import { BugMemoPanel, type BugMemoSelection, type BugMemoStart } from './BugMemoPanel'
 
 interface Props {
   gameId: string
@@ -14,7 +18,7 @@ interface Props {
 
 /** Keys never act while the user types or a dialog is open. */
 export function ignoreKey(event: KeyboardEvent): boolean {
-  if (event.metaKey || event.ctrlKey || event.altKey) return true
+  if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return true
   const target = event.target
   if (!(target instanceof HTMLElement)) return false
   if (target.isContentEditable) return true
@@ -26,6 +30,9 @@ export function ignoreKey(event: KeyboardEvent): boolean {
 export function GymItemPage({ gameId, view, selectRun, refresh }: Props) {
   const [notice, setNotice] = useState<string | null>(null)
   const [saving, setSaving] = useState<number | null>(null)
+  const [bugStart, setBugStart] = useState<BugMemoStart | null>(null)
+  const [bug, setBug] = useState<BugMemoSelection>({ entry: null, dirty: false })
+  const [configOpen, setConfigOpen] = useState(false)
   const memoRef = useRef<HTMLInputElement>(null)
   /** Actions still waiting for main: a double-click or a repeated key must not start them twice. */
   const pending = useRef(new Set<Lane>())
@@ -117,10 +124,14 @@ export function GymItemPage({ gameId, view, selectRun, refresh }: Props) {
             <RichText value={view.headerLine} />
           </div>
           <p className="caption">직접 해 보기는 별도 Godot 창에서 진행합니다. 저장한 입력과 검사 결과는 이 화면에 모입니다.</p>
+          <LogicRequest gameId={gameId} scene={view.name} bug={bug} />
         </div>
-        <Button icon={<Icon name="folder" />} onClick={() => void window.wb.revealInFinder(gameId, view.scenePath)}>
-          파일 위치 열기
-        </Button>
+        <div className="gym-actions">
+          <Button pressed={configOpen} onClick={() => setConfigOpen((open) => !open)}>항목 구성</Button>
+          <Button icon={<Icon name="folder" />} onClick={() => void window.wb.revealInFinder(gameId, view.scenePath)}>
+            파일 위치 열기
+          </Button>
+        </div>
       </div>
 
       <Card className="gym-status" aria-label="상태">
@@ -141,6 +152,12 @@ export function GymItemPage({ gameId, view, selectRun, refresh }: Props) {
           )}
         </div>
         <div className="gym-actions">
+          {/* 항목 구성 floats in a panel now; its editor button stays here while it is this state's main action. */}
+          {statusLine.primary === 'open_editor' && (
+            <Button variant="primary" icon={<Icon name="external" />} onClick={() => void openEditor()}>
+              Godot 에디터에서 장면 열기
+            </Button>
+          )}
           <Button
             variant={statusLine.primary === 'play' ? 'primary' : 'ghost'}
             icon={<Icon name="play" />}
@@ -162,29 +179,38 @@ export function GymItemPage({ gameId, view, selectRun, refresh }: Props) {
         </div>
       </Card>
 
-      <div className="gym-check-workspace" data-has-cards={view.showCards}>
-        {view.showCards && (
-          <div className="gym-check-main">
-            <InputCard
-              gameId={gameId}
-              view={view}
-              saving={saving}
-              onSave={(s, n) => void save(s, n)}
-              selectRun={selectRun}
-              refresh={refresh}
-              judgment={judgment}
-              memoRef={memoRef}
-              onReplay={(name) => void replay(name)}
-            />
-            <ResultCard gameId={gameId} view={view} selectRun={selectRun} />
-          </div>
-        )}
-        <aside className="gym-check-inspector" aria-label="검사 구성">
-          <ConfigCard view={view} primary={statusLine.primary === 'open_editor'} onOpenEditor={() => void openEditor()} />
-        </aside>
+      <div className="gym-check-main">
+        {view.showCards && <>
+        <InputCard
+          gameId={gameId}
+          view={view}
+          saving={saving}
+          onSave={(s, n) => void save(s, n)}
+          selectRun={selectRun}
+          refresh={refresh}
+          judgment={judgment}
+          memoRef={memoRef}
+          onReplay={(name) => void replay(name)}
+          onBug={(input) => setBugStart((current) => ({ nonce: (current?.nonce ?? 0) + 1, input }))}
+        />
+        <ResultCard gameId={gameId} view={view} selectRun={selectRun} />
+        </>}
+        <BugMemoPanel gameId={gameId} view={view} start={bugStart} onSelect={setBug} onReplay={(input) => void replay(input)} />
       </div>
+      {/* Inside the page, so its keys are ignored like the page's other dialogs (ignoreKey). */}
+      {configOpen && (
+        <FloatingPanel id="gym-item-config" title="항목 구성" onClose={() => setConfigOpen(false)} size={lowRight(600, 560)}>
+          <ConfigCard view={view} onOpenEditor={() => void openEditor()} />
+        </FloatingPanel>
+      )}
     </main>
   )
+}
+
+/** A panel's first place: low on the right, clear of the head's buttons and the status card's actions. */
+function lowRight(width: number, height: number): { width: number; height: number; y: number } {
+  const fit = Math.min(height, window.innerHeight - 120)
+  return { width, height: fit, y: Math.max(64, window.innerHeight - fit - 24) }
 }
 
 /** Actions that exclude each other: one Godot window; one headless check (R, save check) per item. */
@@ -268,9 +294,10 @@ interface InputCardProps {
   judgment: JudgmentState
   memoRef: RefObject<HTMLInputElement | null>
   onReplay: (inputName: string) => void
+  onBug: (inputName: string) => void
 }
 
-function InputCard({ gameId, view, saving, onSave, selectRun, refresh, judgment, memoRef, onReplay }: InputCardProps) {
+function InputCard({ gameId, view, saving, onSave, selectRun, refresh, judgment, memoRef, onReplay, onBug }: InputCardProps) {
   const { session, savedInputs } = view
 
   if (!view.usesInput) {
@@ -330,6 +357,7 @@ function InputCard({ gameId, view, saving, onSave, selectRun, refresh, judgment,
                 )}
               </button>
               <span className="gym-row-actions">
+                <Button onClick={() => onBug(row.name)}>버그 메모</Button>
                 <Button icon={<Icon name="rewind" />} onClick={() => onReplay(row.name)}>
                   다시 보기
                 </Button>
@@ -527,46 +555,21 @@ function ResultCard({ gameId, view, selectRun }: { gameId: string; view: GymItem
 
 // ───────────────────────── 항목 구성 ─────────────────────────
 
-function ConfigCard({ view, primary, onOpenEditor }: { view: GymItemView; primary: boolean; onOpenEditor: () => void }) {
+/** 항목 구성 in its floating panel: what the scene holds; it is fixed in the Godot editor. */
+function ConfigCard({ view, onOpenEditor }: { view: GymItemView; onOpenEditor: () => void }) {
   const { config } = view
-  const [override, setOverride] = useState<boolean | null>(null)
-  const expanded = override ?? config.expanded
-
-  if (!expanded) {
-    return (
-      <button type="button" className="gym-config-collapsed" aria-expanded="false" onClick={() => setOverride(true)}>
-        <Icon name="chevronRight" />
-        <span style={{ flex: 'none', fontWeight: 500 }}>항목 구성</span>
-        <span className="caption" style={{ flex: '1 1 auto', minWidth: 0 }}>
+  return (
+    <div className="gym-config">
+      <div className="gym-config-head">
+        <span className="caption">
           <RichText value={config.summary} />
         </span>
-      </button>
-    )
-  }
-
-  return (
-    <Card className="gym-config" aria-labelledby="gym-config-title">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <div className="gym-card-head" style={{ alignItems: 'center', gap: 12 }}>
-          <h2 id="gym-config-title" className="h-card">
-            <button
-              type="button"
-              className="gym-config-toggle"
-              aria-expanded="true"
-              aria-controls="gym-config-body"
-              onClick={() => setOverride(false)}
-            >
-              <Icon name="chevronDown" size={18} />
-              항목 구성
-            </button>
-          </h2>
-          <Button variant={primary ? 'primary' : 'ghost'} icon={<Icon name="external" />} onClick={onOpenEditor}>
-            Godot 에디터에서 장면 열기
-          </Button>
-        </div>
-        <p className="caption">이 내용은 Godot 에디터와 코딩 에이전트에서 고칩니다. 저장하면 여기에 바로 반영됩니다.</p>
+        <Button icon={<Icon name="external" />} onClick={onOpenEditor}>
+          Godot 에디터에서 장면 열기
+        </Button>
       </div>
-      <div id="gym-config-body">
+      <p className="caption">이 내용은 Godot 에디터와 코딩 에이전트에서 고칩니다. 저장하면 여기에 바로 반영됩니다.</p>
+      <div>
         <table className="gym-config-table">
           <thead>
             <tr>
@@ -611,6 +614,61 @@ function ConfigCard({ view, primary, onOpenEditor }: { view: GymItemView; primar
           </tbody>
         </table>
       </div>
-    </Card>
+    </div>
   )
+}
+
+/**
+ * 에이전트에게 고쳐 달라고 하기: a logic experiment on this scene (it was made in 실험's 새 실험 before, 2026-11-15). The
+ * agent runs as 자동 이어서 실행 says; its result is decided in 할 일 after a real Godot check here.
+ */
+function LogicRequest({ gameId, scene, bug }: { gameId: string; scene: string; bug: BugMemoSelection }) {
+  const [want, setWant] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const memo = bug.entry?.memo
+  const blocked = bug.dirty ? '메모를 먼저 저장하세요' : bug.entry?.problem ?? null
+  useEffect(() => { setWant(memo?.expected ?? ''); setMessage('') }, [memo?.id, memo?.expected])
+  // Earlier requests about this scene (the experiment list is gone): newest first, decided in 할 일.
+  const [earlier, setEarlier] = useState<ExperimentRow[]>([])
+  useEffect(() => {
+    let alive = true
+    const load = (): void => { window.wb.listExperiments(gameId).then((rows) => {
+      if (alive) setEarlier(rows.filter((row) => row.kind === 'logic' && row.target === scene).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))
+    }, () => undefined) }
+    load()
+    const off = window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'gym') load() })
+    return () => { alive = false; off() }
+  }, [gameId, scene])
+  const send = async (): Promise<void> => {
+    if (busy || blocked || want.trim() === '') return
+    setBusy(true)
+    try {
+      const request = { want: want.trim(), problem: '', keep: '' }
+      const saved = await (async () => {
+        if (memo) return window.wb.gymBugRequestFix(gameId, memo.id, request)
+        const made = await window.wb.createExperiment(gameId, { name: `${scene} 고치기`, kind: 'logic', targetLabel: scene, scene, staging: null, importedFrom: null })
+        if (!made.ok) return made
+        return window.wb.saveExperimentRequest(gameId, made.id, request, null)
+      })()
+      if (!saved.ok) { setMessage(saved.message); return }
+      setWant('')
+      setMessage(`${autoRunNotice(saved.autoRun) ?? '요청을 저장했습니다.'} 결과가 오면 할 일에 올라옵니다.`)
+    } catch (e) {
+      setMessage(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="gym-logic-request">
+    <input className="input" aria-label="에이전트에게 고쳐 달라고 할 것" placeholder="예: 발판 끝에서 늦게 눌러도 점프되게" value={want} onChange={(e) => setWant(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} />
+    <Button disabled={busy || Boolean(blocked) || want.trim() === ''} disabledReason={blocked} onClick={() => void send()}>에이전트에게 고쳐 달라고 하기</Button>
+    {memo && <span className="caption">버그 메모 · {memo.expected}</span>}
+    {blocked && <span className="caption">{blocked}</span>}
+    {message && <span role="status" className="caption">{message}</span>}
+    {earlier.length > 0 && <details className="gym-logic-earlier"><summary className="caption">이 장면에 맡긴 요청 {earlier.length}개</summary>
+      <ul>{earlier.map((row) => <li key={row.id} className="caption">{row.name} · {EXPERIMENT_LABEL[row.state]} · 시도 {row.attempts}{row.adopted ? ` · 확정 시도 ${row.adopted}` : ''}</li>)}</ul>
+      <p className="caption">결정할 결과는 할 일에 올라옵니다.</p></details>}
+  </div>
 }

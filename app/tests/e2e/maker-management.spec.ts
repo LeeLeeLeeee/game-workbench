@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -55,7 +56,7 @@ test.beforeAll(async () => {
   }
   const userData = join(root, 'userData')
   mkdirSync(userData)
-  const config: AppConfig = { games: [{ id: 'management', path: game, name: 'Asset Management', godotPath: null }], godotPath: null, last: { gameId: 'management', tab: 'assets', item: null } }
+  const config: AppConfig = { games: [{ id: 'management', path: game, name: 'Asset Management', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'management', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
@@ -69,52 +70,46 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
-test('filters a large asset library after returning from the editor and switches between cards and rows', async ({}, testInfo) => {
-  const list = page.getByRole('main', { name: '캐릭터 목록' })
-  const query = list.getByRole('searchbox', { name: '에셋 검색' })
-  const kind = list.getByRole('combobox', { name: '에셋 종류' })
-  const state = list.getByRole('combobox', { name: '에셋 상태' })
-  const items = list.locator('.al-card')
+test('filters a large asset library after returning from the editor', async ({}, testInfo) => {
+  const list = page.getByRole('main', { name: '에셋 목록' })
+  const query = list.getByRole('searchbox', { name: '이름 검색' })
+  const kinds = list.getByRole('group', { name: '종류' })
+  const items = list.locator('.ah-card')
   await expect(items).toHaveCount(25)
   await query.fill('test_hero')
-  await list.getByRole('button', { name: /test_hero/ }).click()
-  const heading = page.getByRole('heading', { name: '새 캐릭터 · test_hero' })
+  // An unsent draft opens 새 에셋 to go on with it.
+  await list.locator('[data-card="make:test_hero"]').click()
+  const heading = page.getByRole('heading', { name: 'test_hero · 이어서 만들기' })
   await expect(heading).toBeVisible()
-  await page.getByRole('button', { name: '에셋 목록', exact: true }).click()
+  await page.getByRole('button', { name: '에셋으로 돌아가기', exact: true }).click()
+  await expect(query).toHaveValue('test_hero')
   await query.fill('POTION')
   await expect(items).toHaveCount(4)
   await expect(heading).not.toBeVisible()
-  await kind.selectOption('character')
+  await kinds.getByRole('button', { name: /^캐릭터/ }).click()
   await expect(items).toHaveCount(0)
   await expect(list.getByText('조건에 맞는 에셋이 없습니다.')).toBeVisible()
   await list.getByRole('button', { name: '필터 초기화' }).click()
   await expect(items).toHaveCount(25)
-  await kind.selectOption('item')
+  await kinds.getByRole('button', { name: /^아이템/ }).click()
   await expect(items).toHaveCount(4)
-  await state.selectOption('review')
-  await expect(items).toHaveCount(0)
-  await state.selectOption('draft')
-  await expect(items).toHaveCount(4)
-  await kind.selectOption('all')
-  await state.selectOption('all')
+  // The made assets are grouped by state (내 차례 · 작업 중 · 멈춤 · 작성 중), as 할 일 groups them.
+  await expect(list.getByRole('region', { name: '내 차례' })).toHaveCount(0)
+  await expect(list.getByRole('region', { name: '작성 중' }).locator('.ah-card')).toHaveCount(4)
+  await kinds.getByRole('button', { name: /^전체/ }).click()
   for (const width of [1100, 1440]) {
     await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setBounds({ width, height: 900 }), width)
-    for (const view of ['카드', '목록']) {
-      await list.getByRole('button', { name: view, exact: true }).click()
-      const overflow = await list.locator('.al-scroll').evaluate((el) => ({ horizontal: el.scrollWidth > el.clientWidth, vertical: el.scrollHeight > el.clientHeight }))
-      expect(overflow).toEqual({ horizontal: false, vertical: true })
-      await list.locator('.al-scroll').evaluate((el) => { el.scrollTop = el.scrollHeight })
-      await expect(query).toBeInViewport()
-      await expect(items.last()).toBeInViewport()
-      await list.locator('.al-scroll').evaluate((el) => { el.scrollTop = 0 })
-      await page.screenshot({ path: testInfo.outputPath(`library-${view === '카드' ? 'cards' : 'list'}-${width}.png`) })
-    }
+    await expect.poll(() => list.evaluate((el) => ({ horizontal: el.scrollWidth > el.clientWidth, vertical: el.scrollHeight > el.clientHeight }))).toEqual({ horizontal: false, vertical: true })
+    await list.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await expect(items.last()).toBeInViewport()
+    await list.evaluate((el) => { el.scrollTop = 0 })
+    await expect(query).toBeInViewport()
+    await page.screenshot({ path: testInfo.outputPath(`library-cards-${width}.png`) })
   }
-  await list.getByRole('button', { name: '카드', exact: true }).click()
   await query.fill('z_preview')
-  await state.selectOption('review')
-  await expect(items).toHaveCount(2)
-  for (const canvas of await items.locator('canvas').all()) {
+  const review = list.getByRole('region', { name: '내 차례' }).locator('.ah-card')
+  await expect(review).toHaveCount(2)
+  for (const canvas of await review.locator('canvas').all()) {
     await expect.poll(() => canvas.evaluate((el) => {
       if (!(el instanceof HTMLCanvasElement)) return false
       const image = el.getContext('2d')?.getImageData(0, 0, el.width, el.height)
@@ -122,13 +117,14 @@ test('filters a large asset library after returning from the editor and switches
     })).toBe(true)
   }
   await page.screenshot({ path: testInfo.outputPath('library-thumbnails.png') })
-  await state.selectOption('all')
   await query.fill('test_hero')
 })
 
 test('centers bone tab text, persists a display name, cancels deletion and removes only the selected asset', async ({}, testInfo) => {
-  const list = page.getByRole('main', { name: '캐릭터 목록' })
-  await list.getByRole('button', { name: /test_hero/ }).click()
+  const list = page.getByRole('main', { name: '에셋 목록' })
+  await list.locator('[data-card="make:test_hero"]').click()
+  // The skeleton editor of a draft is under 자세히 정하기.
+  await page.getByRole('region', { name: '자세히 정하기' }).getByRole('button', { name: /^자세히 정하기/ }).click()
   const tabs = page.getByRole('group', { name: '오른쪽 칸' })
   const actions = page.getByRole('group', { name: '에셋 관리', exact: true })
   for (const width of [1100, 1440]) {
@@ -146,15 +142,18 @@ test('centers bone tab text, persists a display name, cancels deletion and remov
   }
   await page.screenshot({ path: testInfo.outputPath('asset-editor.png') })
   const spec = readFileSync(join(game, 'art/make/test_hero/spec.json'), 'utf8')
+  // The floating 자세히 정하기 lies over the page's own buttons; it closes before 이름 변경.
+  const closeDetail = page.getByRole('button', { name: '자세히 정하기 닫기', exact: true })
+  if (await closeDetail.count() > 0) await closeDetail.click()
   await actions.getByRole('button', { name: '이름 변경', exact: true }).click()
   const rename = page.getByRole('dialog', { name: '에셋 이름 변경' })
   await rename.getByLabel('표시 이름').fill('숲의 기사')
   await rename.getByRole('button', { name: '저장', exact: true }).click()
   await expect(rename).not.toBeVisible()
   // The original folder name remains searchable after changing the display name.
-  await expect(page.getByRole('heading', { name: '새 캐릭터 · 숲의 기사' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '숲의 기사 · 이어서 만들기' })).toBeVisible()
   expect(readFileSync(join(game, 'art/make/test_hero/spec.json'), 'utf8')).toBe(spec)
-  await page.getByRole('button', { name: '에셋 목록', exact: true }).click()
+  await page.getByRole('button', { name: '에셋으로 돌아가기', exact: true }).click()
   await expect(list.getByRole('button', { name: /숲의 기사/ })).toBeVisible()
   await page.reload()
   await list.getByRole('button', { name: /숲의 기사/ }).click()

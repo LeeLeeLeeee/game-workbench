@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -44,7 +45,7 @@ test.beforeAll(async () => {
   mkdirSync(userData)
   const config: AppConfig = {
     games: [{ id: 'preview', path: game, name: 'Preview Test', godotPath: null }],
-    godotPath: null, last: { gameId: 'preview', tab: 'assets', item: null }
+    godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'preview', tab: 'assets', item: null }
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const env: Record<string, string> = {}
@@ -62,13 +63,14 @@ test.afterAll(async () => {
 })
 
 test('fits the complete preview inside its padded stage after candidate and window changes', async ({}, testInfo) => {
-  await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: /goblin_sword/ }).click()
-  await page.getByRole('button', { name: '4 제작', exact: true }).click()
+  // 에셋 한 장 shows every candidate side by side (as 할 일 does), each with its own pick.
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:goblin_sword"]').click()
   for (const [width, height] of [[1440, 960], [1100, 800], [1440, 1100]]) {
     await app.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows()[0].setBounds(bounds), { width, height })
     for (let i = 0; i < sizes.length; i++) {
-      await page.getByRole('group', { name: '후보 보기' }).getByRole('button', { name: `후보 ${i + 1}`, exact: true }).click()
       const img = page.getByRole('img', { name: `후보 ${i + 1}`, exact: true })
+      // The page scrolls past the first row of candidates: bring this one's top to the top, as a person scrolls to it.
+      await page.locator('.mk-candidate').filter({ has: img }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
       await expect.poll(async () => img.evaluate((el) => {
         const stage = el.parentElement!
         const box = stage.getBoundingClientRect()
@@ -98,7 +100,7 @@ test('fits the complete preview inside its padded stage after candidate and wind
         expect(zoom).toBeCloseTo(Math.floor(zoom), 4)
       }
       await expect(img).toBeInViewport({ ratio: 1 })
-      await expect(page.getByRole('button', { name: '이 그림으로', exact: true })).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('button', { name: `후보 ${i + 1}로 진행 (${i + 1})`, exact: true })).toBeInViewport({ ratio: 1 })
     }
     await page.screenshot({ path: testInfo.outputPath(`preview-${width}-${height}.png`) })
   }
@@ -117,18 +119,18 @@ test('keeps failed candidates visible and aligns the alpha diagnostic with the s
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(page.getByText('실패한 후보입니다.', { exact: false })).toBeVisible()
-  await page.getByRole('group', { name: '후보 보기' }).getByRole('button', { name: '후보 3', exact: true }).click()
-  await expect(page.getByText('반투명 2픽셀', { exact: false })).toBeVisible()
-  await expect(page.getByText('왼쪽 위 (0, 0) 기준: (1, 2) · (2, 2)', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '이 그림으로', exact: true })).toHaveCount(0)
   const img = page.getByRole('img', { name: '후보 3', exact: true })
-  const overlay = page.locator('.mk-diagnostic-overlay')
+  const third = page.locator('.mk-candidate').filter({ has: img })
+  await expect(third.getByText('반투명 2픽셀', { exact: false })).toBeVisible()
+  await expect(third.getByText('왼쪽 위 (0, 0) 기준: (1, 2) · (2, 2)', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^후보 \d+로 진행/ })).toHaveCount(0)
+  const overlay = third.locator('.mk-diagnostic-overlay')
   await expect(overlay).toBeVisible()
   const bounds = await Promise.all([img.boundingBox(), overlay.boundingBox()])
   expect(bounds[0]).not.toBeNull()
   expect(bounds[1]).not.toBeNull()
   for (const key of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(bounds[0]![key] - bounds[1]![key])).toBeLessThanOrEqual(1)
   await page.screenshot({ path: testInfo.outputPath('failed-candidate-alpha.png') })
-  await page.getByRole('button', { name: '문제 위치 숨기기', exact: true }).click()
+  await third.getByRole('button', { name: '문제 위치 숨기기', exact: true }).click()
   await expect(overlay).toHaveCount(0)
 })

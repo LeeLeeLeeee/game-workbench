@@ -1,48 +1,99 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GymItemView, GymListView } from '../../shared/types'
+import type { BugMemoEntry } from '../../shared/bugMemos'
 import { errorText } from '../input'
 import { Badge, Button, Icon, Keycap, RichText } from '../ui'
 import { GymItemPage, ignoreKey } from './GymItemPage'
 import type { AssetLocation } from '../assets/AssetsTab'
 import { EffectsLab, type ExperimentStart, type PlayLocation } from './EffectsLab'
-import { ExperimentsPanel, type ExperimentFocus } from './ExperimentsPanel'
+import { ExperimentSheet } from '../skills/ExperimentSheet'
+import type { ExperimentFocus } from '../skills/AttemptStage'
 import { reportGymMode } from '../control/appControl'
+import { PlayLibrary, type PlayOpen } from '../assets/play/PlayLibrary'
 import { CombatLab } from './CombatLab'
 import './gym.css'
 
-/** 실험 (file-backed requests and attempts), 자유 실험 (local sprite preview) and 로직 검사 (Godot). */
-export function GymTab({ gameId, assetLocation, onAsset, playLocation, onPlayAsset, experimentFocus }: {
-  gameId: string; assetLocation: AssetLocation | null; onAsset: (location: AssetLocation) => void
-  playLocation: PlayLocation | null; onPlayAsset: (location: PlayLocation) => void
-  /** Workbench MCP asked to show an attempt: open 실험 on it. */
+export type SkillsMode = 'library' | 'experiments' | 'effects' | 'combat'
+
+/** An experiment opened as its own page: by Workbench MCP (with the replay it asked for) or just set up in a lab. */
+export interface ExperimentPage { id: string; attempt: string | null; stage: ExperimentFocus | null }
+
+/**
+ * 스킬·이펙트 (2026-11-15): the skill and effect list, each opened as one sheet. Besides it: one experiment as a page
+ * (Workbench MCP's open_attempt, or an experiment set up in a lab), 자유 실험 (a registered motion's free trial, from
+ * 에셋) and 스킬·피격 실험 (the full contact and map scene editor, from a skill sheet's Godot and map views).
+ */
+export function SkillsTab({ gameId, gameName, initialMode, initialPlay, assetLocation, onAsset, experimentFocus, onLogic, onOpenSettings }: {
+  gameId: string; gameName: string
+  initialMode: SkillsMode
+  /** Effect or skill to open in 목록 (id null: a new one), or the skill 스킬·피격 실험 starts from. */
+  initialPlay: PlayOpen | null
+  /** A registered character motion opened in 자유 실험 from 에셋 (에셋으로 돌아가기). */
+  assetLocation: AssetLocation | null
+  onAsset: (location: AssetLocation) => void
+  /** Workbench MCP asked to show an attempt: its experiment page with that replay. */
   experimentFocus: ExperimentFocus | null
+  onLogic: (scene: string) => void
+  onOpenSettings: () => void
 }) {
-  const [mode, setMode] = useState<'experiments' | 'effects' | 'combat' | 'logic'>(experimentFocus ? 'experiments' : assetLocation || playLocation ? 'effects' : 'logic')
-  const focusNonce = experimentFocus?.nonce
-  useEffect(() => { if (focusNonce !== undefined) setMode('experiments') }, [focusNonce])
+  const focused = experimentFocus && experimentFocus.gameId === gameId ? experimentFocus : null
+  const [mode, setMode] = useState<SkillsMode>(focused ? 'experiments' : initialMode)
+  const [library, setLibrary] = useState<{ play: PlayOpen | null; key: number }>({ play: initialMode === 'library' ? initialPlay : null, key: 0 })
+  const [playLocation, setPlayLocation] = useState<PlayLocation | null>(initialMode !== 'library' && initialPlay?.id ? { kind: initialPlay.kind, id: initialPlay.id } : null)
+  const [page, setPage] = useState<ExperimentPage | null>(focused ? { id: focused.experimentId, attempt: focused.attemptId, stage: focused } : null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const focusNonce = focused?.nonce
   useEffect(() => {
-    reportGymMode(mode)
+    if (!focused) return
+    setPage({ id: focused.experimentId, attempt: focused.attemptId, stage: focused })
+    setMode('experiments')
+  }, [focusNonce])
+  useEffect(() => {
+    reportGymMode(mode === 'library' ? null : mode)
     return () => reportGymMode(null)
   }, [mode])
-  const [start, setStart] = useState<ExperimentStart | null>(null)
-  const [logicFocus, setLogicFocus] = useState<string | null>(null)
+  const openPlay = (location: PlayLocation): void => { setLibrary((current) => ({ play: location, key: current.key + 1 })); setMode('library') }
+  const combat = (id: string): void => { setPlayLocation({ kind: 'skill', id }); setMode('combat') }
+  // 실험으로 남기기 in a lab: the experiment is made with what the lab shows and opens as its page, where the request is written.
+  const experiment = (start: ExperimentStart): void => {
+    setProblem(null)
+    void window.wb.createExperiment(gameId, { ...start, scene: null }).then((made) => {
+      if (!made.ok) { setProblem(made.message); return }
+      setPage({ id: made.id, attempt: null, stage: null })
+      setMode('experiments')
+    }, (e: unknown) => setProblem(errorText(e)))
+  }
+  if (mode === 'library') return <main className="gym-workspace"><div className="skills-library">
+    <PlayLibrary key={library.key} gameId={gameId} gameName={gameName} initial={library.play} onOpenSettings={onOpenSettings} onCombat={combat} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
+  if (mode === 'experiments' && page) return <main className="gym-workspace"><div className="skills-library">
+    <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage}
+      onLogic={onLogic} onOpenSkill={(id) => openPlay({ kind: 'skill', id })} onOpenSettings={onOpenSettings} onClose={() => setMode('library')} onCombat={combat} /></div></main>
   return <main className="gym-workspace">
-    <header className="gym-workspace-head"><div><div className="eyebrow">GYM</div><h1 className="h-page">움직임과 손맛을 확인하기</h1></div>
-      <nav aria-label="Gym 종류" className="gym-modes">
-        <Button variant="segment" pressed={mode === 'experiments'} onClick={() => setMode('experiments')}>실험</Button>
-        <Button variant="segment" pressed={mode === 'effects'} onClick={() => setMode('effects')}>자유 실험</Button>
-        <Button variant="segment" pressed={mode === 'combat'} onClick={() => setMode('combat')}>스킬·피격</Button>
-        <Button variant="segment" pressed={mode === 'logic'} onClick={() => setMode('logic')}>로직 검사</Button>
-      </nav>
-      {playLocation && <Button onClick={() => onPlayAsset(playLocation)}>{playLocation.kind === 'skill' ? '스킬로 돌아가기' : '이펙트로 돌아가기'}</Button>}
+    <header className="gym-workspace-head"><div><div className="eyebrow">스킬·이펙트</div><h1 className="h-page">{mode === 'combat' ? '스킬·피격 실험' : '자유 실험'}</h1></div>
+      {problem && <span role="alert" className="caption">{problem}</span>}
+      <Button variant="text" onClick={() => setMode('library')}>스킬·이펙트 목록</Button>
+      {playLocation && <Button onClick={() => openPlay(playLocation)}>{playLocation.kind === 'skill' ? '스킬로 돌아가기' : '이펙트로 돌아가기'}</Button>}
       {!playLocation && assetLocation && <Button onClick={() => onAsset(assetLocation)}>에셋으로 돌아가기</Button>}
     </header>
-    {mode === 'logic' && <div className="gym-logic"><LogicGym key={logicFocus ?? ''} gameId={gameId} focus={logicFocus} /></div>}
-    {mode === 'effects' && <EffectsLab gameId={gameId} assetLocation={assetLocation} onAsset={onAsset} playLocation={playLocation} onPlayAsset={onPlayAsset}
-      onExperiment={(next) => { setStart(next); setMode('experiments') }} />}
-    {mode === 'combat' && <CombatLab gameId={gameId} playLocation={playLocation} onPlayAsset={onPlayAsset} onExperiment={(next) => { setStart(next); setMode('experiments') }} />}
-    {mode === 'experiments' && <ExperimentsPanel gameId={gameId} start={start} onStartUsed={() => setStart(null)} onPlayAsset={onPlayAsset}
-      onLogic={(scene) => { setLogicFocus(scene); setMode('logic') }} focus={experimentFocus && experimentFocus.gameId === gameId ? experimentFocus : null} />}
+    {mode === 'effects' && <EffectsLab gameId={gameId} assetLocation={assetLocation} onAsset={onAsset} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment} />}
+    {mode === 'combat' && <CombatLab gameId={gameId} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment} />}
+    {mode === 'experiments' && <p className="caption">열 실험이 없습니다.</p>}
+  </main>
+}
+
+/** 로직 검사: the Gym's Godot logic items, now a menu of its own. */
+export function LogicTab({ gameId, focus }: { gameId: string; focus: string | null }) {
+  useEffect(() => {
+    reportGymMode('logic')
+    return () => reportGymMode(null)
+  }, [])
+  const [message, setMessage] = useState<string | null>(null)
+  return <main className="gym-workspace">
+    <header className="gym-workspace-head"><div><div className="eyebrow">로직 검사</div><h1 className="h-page">맵 위에서 로직이 맞게 도는지 확인하기</h1></div>
+      {message && <span role="status" className="caption">{message}</span>}
+      <Button icon={<Icon name="external" />} onClick={() => void window.wb.openGodotEditor(gameId).then((r) => setMessage(r.ok ? null : r.message))}>Godot에서 열기</Button>
+    </header>
+    <div className="gym-logic"><LogicGym key={focus ?? ''} gameId={gameId} focus={focus} /></div>
   </main>
 }
 
@@ -56,11 +107,17 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [runAllNotice, setRunAllNotice] = useState<string | null>(null)
+  const [bugs, setBugs] = useState<BugMemoEntry[]>([])
+  const [fixedChecking, setFixedChecking] = useState(false)
   /** Created, but the editor did not open (e.g. no Godot path yet). */
   const [createdNotice, setCreatedNotice] = useState<string | null>(null)
   const runAllPending = useRef(false)
   const listReq = useRef(0)
   const itemReq = useRef(0)
+  const loadBugs = useCallback(async () => {
+    try { setBugs(await window.wb.gymBugList(gameId)) } catch { setBugs([]) }
+  }, [gameId])
+  useEffect(() => { void loadBugs() }, [loadBugs])
 
   const loadList = useCallback(async () => {
     const req = ++listReq.current
@@ -93,7 +150,8 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   const refresh = useCallback(() => {
     void loadList()
     void loadItem()
-  }, [loadList, loadItem])
+    void loadBugs()
+  }, [loadList, loadItem, loadBugs])
   const refreshRef = useRef(refresh)
   refreshRef.current = refresh
 
@@ -105,7 +163,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
         if (!alive) return
         const { last } = state
         const focused = focus && next.items.some((i) => i.name === focus) ? focus : null
-        const restored = focused ?? (last.gameId === gameId && last.tab === 'gym' && next.items.some((i) => i.name === last.item) ? last.item : null)
+        const restored = focused ?? (last.gameId === gameId && (last.tab === 'logic' || last.tab === 'gym') && next.items.some((i) => i.name === last.item) ? last.item : null)
         setList(next)
         setSelected(restored ?? next.items[0]?.name ?? null)
       })
@@ -139,21 +197,23 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   const select = (name: string): void => {
     setSelected(name)
     setRunId(null)
-    void window.wb.setLast({ gameId, tab: 'gym', item: name })
+    void window.wb.setLast({ gameId, tab: 'logic', item: name })
   }
 
-  const runAll = async (): Promise<void> => {
+  const runAll = async (fixed = false): Promise<void> => {
     if (runAllPending.current) return
     runAllPending.current = true
     setRunAllNotice(null)
     setRunId(null)
+    setFixedChecking(fixed)
     try {
-      const result = await window.wb.gymRunAll(gameId)
+      const result = await (fixed ? window.wb.gymRunFixedBugs(gameId) : window.wb.gymRunAll(gameId))
       if (!result.ok) setRunAllNotice(result.message)
     } catch (e) {
       setRunAllNotice(errorText(e))
     } finally {
       runAllPending.current = false
+      setFixedChecking(false)
     }
     refreshRef.current()
   }
@@ -235,6 +295,11 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
           <span className="caption">{list.items.length}</span>
         </div>
         <div className="gym-list-controls">
+          <span className="caption">버그 메모 {bugs.filter((entry) => entry.memo).length}개 · 고침 확인 {bugs.filter((entry) => entry.memo?.state === 'verified').length}개</span>
+          <Button disabled={fixedChecking || Boolean(runAllView?.running) || !bugs.some((entry) => entry.memo?.state === 'verified' && !entry.problem)}
+            disabledReason={bugs.some((entry) => entry.memo?.state === 'verified' && !entry.problem) ? null : '고침 확인한 메모가 없습니다'} onClick={() => void runAll(true)}>
+            {fixedChecking ? '다시 확인 중' : '고친 버그 다시 확인'}
+          </Button>
           {!runAllView?.running && (
             <Button keycap="Shift+R" onClick={() => void runAll()}>
               모두 자동 확인

@@ -1,0 +1,108 @@
+/* FloatingPanel (2026-11-17): a non-blocking panel over the screen; drag the title bar, resize from any edge or corner. */
+.floating-panel {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  border: 1px solid var(--iron);
+  border-radius: var(--radius-stage);
+  background: var(--charcoal);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+}
+
+.floating-panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--graphite);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.floating-panel-head:active {
+  cursor: grabbing;
+}
+
+.floating-panel-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.floating-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border-radius: 0 0 var(--radius-stage) var(--radius-stage);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.floating-panel:focus {
+  outline: none;
+}
+
+/* Resize handles on all edges and corners. They reach a little outside the panel, so the rounded corners stay easy to grab. */
+.floating-panel-size {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.floating-panel-size-n,
+.floating-panel-size-s {
+  left: 12px;
+  right: 12px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.floating-panel-size-n { top: -4px; }
+.floating-panel-size-s { bottom: -4px; }
+
+.floating-panel-size-w,
+.floating-panel-size-e {
+  top: 12px;
+  bottom: 12px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.floating-panel-size-w { left: -4px; }
+.floating-panel-size-e { right: -4px; }
+
+.floating-panel-size-nw,
+.floating-panel-size-ne,
+.floating-panel-size-sw,
+.floating-panel-size-se {
+  width: 16px;
+  height: 16px;
+}
+
+.floating-panel-size-nw { top: -6px; left: -6px; cursor: nwse-resize; }
+.floating-panel-size-ne { top: -6px; right: -6px; cursor: nesw-resize; }
+.floating-panel-size-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+.floating-panel-size-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+
+/* The grip, drawn inside the rounded corner. */
+.floating-panel-size-se::after {
+  content: '';
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  width: 9px;
+  height: 9px;
+  background: linear-gradient(135deg, transparent 0 55%, var(--ash) 55% 62%, transparent 62% 72%, var(--ash) 72% 79%, transparent 79%);
+}

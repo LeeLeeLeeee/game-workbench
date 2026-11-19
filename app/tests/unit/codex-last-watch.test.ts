@@ -1,0 +1,88 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { FSWatcher } from 'chokidar'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ChangedEvent } from '../../src/shared/types'
+
+const h = vi.hoisted(() => ({ watchers: [] as FSWatcher[] }))
+vi.mock('chokidar', async (importOriginal) => {
+  const original = await importOriginal<typeof import('chokidar')>()
+  return { ...original, watch: (...args: Parameters<typeof original.watch>) => {
+    const watcher = original.watch(...args)
+    h.watchers.push(watcher)
+    return watcher
+  } }
+})
+
+let game = ''
+let events: ChangedEvent[] = []
+beforeEach(() => {
+  vi.resetModules(); h.watchers.length = 0; events = []
+  game = mkdtempSync(join(tmpdir(), 'codex-last-watch-'))
+  mkdirSync(join(game, 'art/make/known'), { recursive: true })
+})
+afterEach(async () => {
+  const { syncWatchers } = await import('../../src/main/watch')
+  syncWatchers([])
+  await Promise.all(h.watchers.map((w) => w.close()))
+  rmSync(game, { recursive: true, force: true })
+})
+async function arm(): Promise<FSWatcher> {
+  const { startWatchers, syncWatchers } = await import('../../src/main/watch')
+  startWatchers({ getWindow: () => null, emit: (_channel, payload) => events.push(payload as ChangedEvent) })
+  syncWatchers([{ id: 'g', path: game, name: 'G', godotPath: null }])
+  const w = h.watchers[0]
+  await new Promise<void>((done) => w.once('ready', done))
+  // Avoid deliberately changing directories during the separate startup-rescan window.
+  await new Promise((done) => setTimeout(done, 1100))
+  return w
+}
+const settle = async (): Promise<void> => { await new Promise((done) => setTimeout(done, 450)) }
+
+describe('last: adding missed directories with real chokidar', () => {
+  it('adds all missed siblings once, removes deleted directories, and emits once per burst', async () => {
+    const watcher = await arm()
+    const dirs = ['alpha', 'beta', 'gamma'].map((n) => resolve(game, 'art/make', n))
+    for (const dir of dirs) mkdirSync(dir)
+    // Deliver the source event explicitly: OS delivery is restricted in this sandbox.
+    watcher.emit('all', 'change', join(game, 'art/make/known/status.json'))
+    await vi.waitFor(() => expect(dirs.every((d) => d in watcher.getWatched())).toBe(true), { timeout: 3000 })
+    await settle(); events = []
+    // Model the reported missing-registration state without unwatch()'s explicit ignore semantics.
+    const getWatched = watcher.getWatched.bind(watcher)
+    const watched = getWatched()
+    const missing = Object.fromEntries(Object.entries(watched).filter(([path]) => !dirs.slice(1).includes(path)))
+    vi.spyOn(watcher, 'getWatched').mockReturnValueOnce(missing)
+    const add = vi.spyOn(watcher, 'add')
+    const json = join(game, 'art/make/known/status.json')
+    writeFileSync(json, '{}')
+    watcher.emit('all', 'change', json)
+    await settle()
+    expect(add.mock.calls.some(([paths]) => Array.isArray(paths) && dirs.slice(1).every((d) => paths.includes(d)))).toBe(true)
+    expect(dirs.every((d) => d in watcher.getWatched())).toBe(true)
+    expect(events.filter((e) => e.scope === 'maker')).toHaveLength(1)
+    add.mockClear(); events = []
+    writeFileSync(json, '{"again":true}'); watcher.emit('all', 'change', json); await settle()
+    expect(add).not.toHaveBeenCalled()
+    expect(events.filter((e) => e.scope === 'maker')).toHaveLength(1)
+    rmSync(dirs[1], { recursive: true })
+    await vi.waitFor(() => expect(dirs[1] in watcher.getWatched()).toBe(false), { timeout: 3000 })
+    add.mockClear()
+    writeFileSync(json, '{"afterDelete":true}'); watcher.emit('all', 'change', json); await settle()
+    expect(add).not.toHaveBeenCalled()
+    expect(dirs[1] in watcher.getWatched()).toBe(false)
+  }, 10000)
+  it('closes added watchers and cancels a pending notification when a game is removed', async () => {
+    const watcher = await arm()
+    const extra = join(game, 'art/make/extra')
+    mkdirSync(extra); watcher.emit('all', 'change', join(game, 'art/make/known/status.json'))
+    await vi.waitFor(() => expect(extra in watcher.getWatched()).toBe(true), { timeout: 3000 })
+    events = []
+    watcher.emit('all', 'change', join(game, 'art/make/known/status.json'))
+    const { syncWatchers } = await import('../../src/main/watch')
+    syncWatchers([]); await settle()
+    expect(events).toHaveLength(0)
+    expect(watcher.closed).toBe(true)
+  })
+})

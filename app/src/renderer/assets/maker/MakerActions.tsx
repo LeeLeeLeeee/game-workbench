@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { MakerView } from '../../../shared/types'
 import { errorText } from '../../input'
-import { Button, Icon } from '../../ui'
+import { Button, Icon, Spinner } from '../../ui'
+import { useAgentRun } from '../../ui/useAgentRun'
 import { AsepriteButton } from '../AsepriteButton'
 
 interface MakerActionsProps {
@@ -20,6 +21,27 @@ export function MakerActions({ gameId, view, beforeAction, onRenamed, onDeleted 
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
   const displayName = view.displayName ?? view.char
+  // An agent writing in the folder, being started or 대기: 삭제 says so before it is pressed (main refuses it too).
+  const run = useAgentRun({ kind: 'make', gameId, char: view.char })
+  const [waiting, setWaiting] = useState<'starting' | 'queued' | null>(null)
+  useEffect(() => {
+    if (mode !== 'delete') return
+    let alive = true
+    const ask = (): void => {
+      window.wb.agentWaiting({ kind: 'make', gameId, char: view.char }).then((next) => { if (alive) setWaiting(next) }, () => undefined)
+    }
+    ask()
+    // Joining or leaving the 대기 line and being started are told as a maker change; a started run changes `run`.
+    const off = window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'maker') ask() })
+    return () => {
+      alive = false
+      off()
+    }
+  }, [mode, gameId, view.char, run])
+  const blocked = mode !== 'delete' ? null
+    : run?.state === 'running' ? '작업 중에는 지울 수 없습니다. 먼저 멈춰 주세요.'
+    : waiting === 'starting' ? '작업을 시작하는 중이라 지울 수 없습니다. 먼저 멈춰 주세요.'
+    : waiting === 'queued' ? '대기 중에는 지울 수 없습니다. 먼저 대기를 취소해 주세요.' : null
 
   useEffect(() => {
     if (mode !== null) dialog.current?.showModal()
@@ -76,10 +98,11 @@ export function MakerActions({ gameId, view, beforeAction, onRenamed, onDeleted 
             {mode === 'rename' && <label className="field">표시 이름<input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} disabled={busy} /></label>}
             <code className="caption">{view.dir}</code>
             {mode === 'delete' && <p className="caption">게임에 별도로 복사한 파일은 이 삭제에 포함되지 않습니다.</p>}
+            {blocked !== null && error === null && <p role="alert">{blocked}</p>}
             {error && <p role="alert">{error}</p>}
             <div className="mk-manage-footer">
               <Button disabled={busy} onClick={() => dialog.current?.close()}>취소</Button>
-              <Button type="submit" variant="primary" disabled={busy || (mode === 'rename' && name.trim() === '')}>
+              <Button type="submit" variant="primary" disabled={busy || blocked !== null || (mode === 'rename' && name.trim() === '')} icon={busy ? <Spinner /> : undefined}>
                 {busy ? '처리 중…' : mode === 'rename' ? '저장' : '휴지통으로 이동'}
               </Button>
             </div>

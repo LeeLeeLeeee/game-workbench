@@ -2,10 +2,11 @@
 // shapes (fixtures in tests/unit/fixtures/maker). parse* take what JSON.parse returned and give the shape or Problems.
 import { ART_STYLE_AXES, ART_STYLE_AXIS_IDS, ART_STYLE_IDS, type ArtStyleAxis, type ArtStyleId, type ArtStyleOverrides } from './artStyles'
 import type { IkChain, Point, SideBone, SideRest, SideSkeleton, Slot } from './projection'
-import { fail, ok, type Result } from './result'
+import { fail, ok, type Problem, type Result } from './result'
 import {
   BODY_KINDS,
   BONE_GROUPS,
+  BONE_NAME,
   BONE_SIDES,
   validateSkeleton,
   withBoneDefaults,
@@ -20,7 +21,7 @@ import { isPropFix, isPropSettings, type PropFix, type PropSettings } from './pr
 import { isMaterialFix, isMaterialSettings, type MaterialFix, type MaterialSettings } from './material'
 import { isTilesetFix, isTilesetSettings, type TilesetFix, type TilesetSettings } from './tileset'
 import { isMapFix, isMapSettings, type MapFix, type MapSettings } from './map'
-import { ALL_STEP_IDS, SUPPORTED_STEP_ORDERS, STEP_STATES, stepById, type FixType, type StepId, type StepState } from './steps'
+import { ALL_STEP_IDS, FAILURE_CAUSES, OLD_REQUEST, OLD_SPLIT_STEP, SUPPORTED_STEP_ORDERS, STEP_STATES, stepById, type FailureCause, type FixType, type StepId, type StepState } from './steps'
 import { TEMPLATE_IDS } from './templates'
 import { roundHalfUp, type Quat, type Vec3 } from './vec3'
 
@@ -28,6 +29,15 @@ export type Light = 'top-left' | 'top' | 'top-right'
 export type Outline = 'darkest' | 'hue-dark' | 'none'
 export const LIGHTS: readonly Light[] = ['top-left', 'top', 'top-right']
 export const OUTLINES: readonly Outline[] = ['darkest', 'hue-dark', 'none']
+/** 보는 방향 of a character's 01 design: 옆모습 or 3/4. */
+export type CharacterView = 'side' | 'three-quarter'
+export const CHARACTER_VIEWS: readonly CharacterView[] = ['side', 'three-quarter']
+
+/** A detail that must survive every step, with the request palette colour it is drawn in (null = none chosen). */
+export interface MustKeep {
+  text: string
+  color: string | null
+}
 
 /** What the user decides on the 기준 screen. */
 export interface Criteria {
@@ -44,8 +54,15 @@ export interface Criteria {
   description: string
   /** '오른손 녹슨 칼', … */
   equipment: string[]
-  /** Details that must survive every step. */
-  mustKeep: string[]
+  /** Details that must survive every step. Old files list plain strings: they are read as `{ text, color: null }`. */
+  mustKeep: MustKeep[]
+}
+
+/** A 기준 change: only the fields given, and in grid only the side given, go over the saved 기준 (saveCriteria). */
+export type CriteriaPatch = Partial<Omit<Criteria, 'grid'>> & { grid?: Partial<Criteria['grid']> }
+
+export function patchCriteria(base: Criteria, patch: CriteriaPatch): Criteria {
+  return { ...base, ...patch, grid: { ...base.grid, ...patch.grid } }
 }
 
 /** spec.json — app only. */
@@ -55,12 +72,33 @@ interface SpecBase {
   /** ISO. */
   createdAt: string
   criteria: Criteria
+  /**
+   * 그림체 참고: a registered asset of the same game (its folder name). 요청 저장 copies its confirmed picture to
+   * `style-ref.png`, which the 01 prompt names as a style-only reference. Missing or null = none.
+   */
+  styleRef?: string | null
 }
 
 export interface CharacterSpecFile extends SpecBase {
   /** Missing on old character files. New files always write it. */
   kind?: 'character'
   skeleton: Skeleton
+  /**
+   * 부위로 움직일 캐릭터: true lists 05-joints and 06-parts in the request; false finishes and registers once the pixel
+   * picture (04-touch) is confirmed. Missing (files from before it) = true.
+   */
+  parts?: boolean
+  /** 보는 방향 of the 01 design. Missing (files from before it) = side; a character with parts is always drawn from the side. */
+  view?: CharacterView
+}
+
+/** The request options outside 기준 that the UI sets (spec.json top level); a field left out keeps its saved value. */
+export interface SpecOptions {
+  /** Characters only. */
+  parts?: boolean
+  /** Characters only. */
+  view?: CharacterView
+  styleRef?: string | null
 }
 
 export interface ItemSettings {
@@ -152,7 +190,16 @@ export interface ManifestFile {
 }
 
 export type DecisionKind = 'confirm' | 'redo' | 'pick' | 'fix'
-export type FixEdits = { joints: Record<string, Point> } | { cells: Point[]; part: string } | { grip: Point } | PropFix | MaterialFix | TilesetFix | MapFix
+/**
+ * A joint added or removed on the 관절 stage (2026-11-18), in picture pixels. The app applies them in order to the side view
+ * and rewrites skeleton.json (spec.json stays as sent); an added joint is its own part.
+ */
+/** 관절 stage joint edits. join (2026-11-18): the part of bone `name` joins part `into` (null = the bone gets its own part again). */
+export type BoneOp = { op: 'add'; name: string; parent: string; pivot: Point; end: Point } | { op: 'remove'; name: string }
+  | { op: 'join'; name: string; into: string | null }
+/** 부위 고치기 (2026-11-18): cells handed to one part; several parts go in one fix. */
+export interface PartMove { part: string; cells: Point[] }
+export type FixEdits = { joints: Record<string, Point>; bones?: BoneOp[] } | { cells: Point[]; part: string } | { moves: PartMove[] } | { grip: Point } | PropFix | MaterialFix | TilesetFix | MapFix
 
 export interface Decision {
   /** 'd1', 'd2' … */
@@ -205,6 +252,10 @@ export interface StepRecord {
   message: string | null
   /** The input files the step finished from, relative to the character folder → sha256; /make stops when one changed. */
   inputs?: Record<string, string>
+  /** A failed step's kind of failure; missing = design (the redo goes back to 디자인). */
+  cause?: FailureCause | null
+  /** A failed step's diagnosis, a .md relative to the character folder. */
+  diagnosis?: string | null
 }
 
 /** status.json — agent only. */
@@ -216,6 +267,31 @@ export interface StatusFile {
   updatedAt: string
   steps: Record<string, StepRecord>
 }
+
+/**
+ * <candidate without .png>.preview.json — the agent's dry run of 02 on one 01 candidate (`pixel.py D --preview`). Kinds
+ * without a height leave height and targetHeight null; fits covers their size checks. block = the grid cell in source px.
+ */
+export interface CandidatePreview {
+  version: 1
+  ok: boolean
+  height: number | null
+  targetHeight: number | null
+  block: [number, number] | null
+  fits: boolean
+  /** Korean sentences. */
+  problems: string[]
+  /** How much finer than the target the design was drawn (recovered ÷ target rows); missing in old previews. */
+  density?: { target: number; recovered: number; ratio: number; warning: boolean } | null
+  /** Share of lone cells and mean cells per colour cluster in the recovered picture; missing in old previews. */
+  clusters?: { isolated: number; mean: number; warning: boolean } | null
+}
+
+/** 그림체 참고 copied in by 요청 저장 (spec.styleRef), relative to the asset folder; gen.sh attaches it after the kind's reference. */
+export const STYLE_REF_FILE = 'style-ref.png'
+
+/** The preview file beside a candidate (`01-design/design-v1.main.png` → `01-design/design-v1.main.preview.json`). */
+export const previewFile = (candidate: string): string => `${candidate.replace(/\.png$/i, '')}.preview.json`
 
 /** _presets/<name>.json — app only. */
 export interface PresetFile {
@@ -290,7 +366,14 @@ const isArtStyleOverrides = (v: unknown): v is ArtStyleOverrides =>
     ART_STYLE_AXIS_IDS.includes(key as ArtStyleAxis) && ART_STYLE_AXES[key as ArtStyleAxis].options.some((o) => o.id === value)
   )
 const isPoint = pair(isInt, isInt)
+const isBoneName = (v: unknown): v is string => isStr(v) && BONE_NAME.test(v)
+const isBoneOp = (v: unknown): v is BoneOp => isObj(v) && (v.op === 'remove'
+  ? Object.keys(v).length === 2 && isBoneName(v.name)
+  : v.op === 'join'
+    ? Object.keys(v).length === 3 && isBoneName(v.name) && (v.into === null || isBoneName(v.into))
+    : v.op === 'add' && Object.keys(v).length === 5 && isBoneName(v.name) && isBoneName(v.parent) && isPoint(v.pivot) && isPoint(v.end))
 const isStepId = oneOf(ALL_STEP_IDS)
+const isPartMove = (v: Record<string, unknown>): boolean => arrayOf(isPoint)(v.cells) && v.cells.length > 0 && isStr(v.part) && v.part.trim().length > 0
 const isVec3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(isNum)
 /** A turn: four numbers of unit length (a saved one is rounded to 6 decimals, so within 1e-3), never [0, 0, 0, 0]. */
 const isQuat = (v: unknown): v is Quat =>
@@ -341,7 +424,9 @@ const isStepRecord = shape<StepRecord>({
   candidates: arrayOf(isStr),
   checks: arrayOf(shape<StepCheck>({ id: isStr, ok: isBool, detail: isStr, severity: optional(oneOf(['pass', 'warning', 'fail'] as const)) })),
   message: nullable(isStr),
-  inputs: optional(recordOf(isStr))
+  inputs: optional(recordOf(isStr)),
+  cause: optional(nullable(oneOf(FAILURE_CAUSES))),
+  diagnosis: optional(nullable(isStr))
 })
 
 const isSteps = (v: unknown): v is Record<string, StepRecord> =>
@@ -355,8 +440,14 @@ export function isFixEdits(step: StepId, v: unknown): v is FixEdits {
 }
 
 const FIX_PARSERS: Record<FixType, (v: Record<string, unknown>) => boolean> = {
-  joints: (v) => Object.keys(v).length === 1 && recordOf(isPoint)(v.joints) && Object.keys(v.joints).length > 0,
-  cells: (v) => Object.keys(v).length === 2 && arrayOf(isPoint)(v.cells) && v.cells.length > 0 && isStr(v.part) && v.part.trim().length > 0,
+  joints: (v) => {
+    if (!recordOf(isPoint)(v.joints) || !Object.keys(v).every((k) => k === 'joints' || k === 'bones')) return false
+    if (v.bones === undefined) return Object.keys(v.joints).length > 0
+    return arrayOf(isBoneOp)(v.bones) && v.bones.length > 0
+  },
+  cells: (v) => 'moves' in v
+    ? Object.keys(v).length === 1 && Array.isArray(v.moves) && v.moves.length > 0 && v.moves.every((m: unknown) => isObj(m) && Object.keys(m).length === 2 && isPartMove(m))
+    : Object.keys(v).length === 2 && isPartMove(v),
   grip: (v) => Object.keys(v).length === 1 && isPoint(v.grip),
   prop: isPropFix,
   material: isMaterialFix,
@@ -391,27 +482,37 @@ const isCriteria = shape<Criteria>({
   artStyleOverrides: optional(isArtStyleOverrides),
   description: isStr,
   equipment: arrayOf(isStr),
-  mustKeep: arrayOf(isStr)
+  mustKeep: arrayOf(shape<MustKeep>({ text: isStr, color: nullable(isStr) }))
 })
 
-const specFields = { version: VERSION, char: isStr, createdAt: isStr, criteria: isCriteria }
+/** An old spec's plain mustKeep strings as `{ text, color: null }`, so the shape check sees one form; the file is not rewritten. */
+function upgradeMustKeep(v: unknown): unknown {
+  if (!isObj(v) || !isObj(v.criteria) || !Array.isArray(v.criteria.mustKeep)) return v
+  const mustKeep: unknown[] = v.criteria.mustKeep.map((item: unknown) => (isStr(item) ? { text: item, color: null } : item))
+  return { ...v, criteria: { ...v.criteria, mustKeep } }
+}
+
+/** A registered asset's folder name: plain, so it can never name a path outside the asset folder. */
+export const isStyleRef = (v: unknown): v is string => isStr(v) && v.length > 0 && v.length <= 128 && v !== '.' && v !== '..' && !/[\\/\u0000]/.test(v)
+
+const specFields = { version: VERSION, char: isStr, createdAt: isStr, criteria: isCriteria, styleRef: optional(nullable(isStyleRef)) }
 export const SPEC_PARSERS: { [K in ReadyAssetKind]: (v: unknown) => Result<SpecByKind[K]> } = {
-  character: (v: unknown): Result<CharacterSpecFile> => withSkeleton(parseFile<Stored<CharacterSpecFile>>(v, {
-    ...specFields, kind: optional(oneOf(['character'] as const)), skeleton: isSkeleton
+  character: (v: unknown): Result<CharacterSpecFile> => withSkeleton(parseFile<Stored<CharacterSpecFile>>(upgradeMustKeep(v), {
+    ...specFields, kind: optional(oneOf(['character'] as const)), skeleton: isSkeleton, parts: optional(isBool), view: optional(oneOf(CHARACTER_VIEWS))
   })),
-  item: (v: unknown): Result<ItemSpecFile> => parseFile<ItemSpecFile>(v, {
+  item: (v: unknown): Result<ItemSpecFile> => parseFile<ItemSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['item'] as const), item: shape<ItemSettings>({ size: oneOf(ITEM_SIZES), held: isBool })
   }),
-  prop: (v: unknown): Result<PropSpecFile> => parseFile<PropSpecFile>(v, {
+  prop: (v: unknown): Result<PropSpecFile> => parseFile<PropSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['prop'] as const), prop: isPropSettings
   }),
-  material: (v: unknown): Result<MaterialSpecFile> => parseFile<MaterialSpecFile>(v, {
+  material: (v: unknown): Result<MaterialSpecFile> => parseFile<MaterialSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['material'] as const), material: isMaterialSettings
   }),
-  tileset: (v: unknown): Result<TilesetSpecFile> => parseFile<TilesetSpecFile>(v, {
+  tileset: (v: unknown): Result<TilesetSpecFile> => parseFile<TilesetSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['tileset'] as const), tileset: (settings: unknown) => isTilesetSettings(settings, true)
   }),
-  map: (v: unknown): Result<MapSpecFile> => parseFile<MapSpecFile>(v, {
+  map: (v: unknown): Result<MapSpecFile> => parseFile<MapSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['map'] as const), map: isMapSettings
   })
 }
@@ -436,7 +537,13 @@ export const parseSkeleton = (v: unknown): Result<SkeletonFile> =>
     rest: shape<SideRest>({ pivots: recordOf(isPoint), ends: recordOf(isPoint) })
   })
 
+/** A file of the old 05-split request names that step: refused as a whole, before its shape is read. */
+const OLD_SPLIT: Problem = { field: 'steps', message: OLD_REQUEST }
+const namesOldSplit = (items: unknown, at: (item: Record<string, unknown>) => unknown): boolean =>
+  Array.isArray(items) && items.some((item) => isObj(item) && at(item) === OLD_SPLIT_STEP)
+
 export function parseManifest(v: unknown): Result<ManifestFile> {
+  if (isObj(v) && namesOldSplit(v.steps, (s) => s.id)) return fail([OLD_SPLIT])
   const result = parseFile<ManifestFile>(v, {
     version: VERSION,
     char: isStr,
@@ -451,15 +558,34 @@ export function parseManifest(v: unknown): Result<ManifestFile> {
   return fail([{ field: 'steps', message: '저장한 요청의 단계 목록을 읽을 수 없습니다.' }])
 }
 
-export const parseDecisions = (v: unknown): Result<DecisionsFile> =>
-  parseFile<DecisionsFile>(v, {
+export function parseDecisions(v: unknown): Result<DecisionsFile> {
+  if (isObj(v) && namesOldSplit(v.decisions, (d) => d.step)) return fail([OLD_SPLIT])
+  return parseFile<DecisionsFile>(v, {
     version: VERSION,
     char: isStr,
     decisions: arrayOf(isDecision)
   })
+}
 
-export const parseStatus = (v: unknown): Result<StatusFile> =>
-  parseFile<StatusFile>(v, { version: VERSION, char: isStr, manifestSha256: isStr, updatedAt: isStr, steps: isSteps })
+export function parseStatus(v: unknown): Result<StatusFile> {
+  if (isObj(v) && isObj(v.steps) && Object.hasOwn(v.steps, OLD_SPLIT_STEP)) return fail([OLD_SPLIT])
+  return parseFile<StatusFile>(v, { version: VERSION, char: isStr, manifestSha256: isStr, updatedAt: isStr, steps: isSteps })
+}
+
+const isCandidatePreview = shape<CandidatePreview>({
+  version: VERSION,
+  ok: isBool,
+  height: nullable(isInt),
+  targetHeight: nullable(isInt),
+  block: nullable(pair(isNum, isNum)),
+  fits: isBool,
+  problems: arrayOf(isStr),
+  density: optional(nullable(shape<NonNullable<CandidatePreview['density']>>({ target: isNum, recovered: isNum, ratio: isNum, warning: isBool }))),
+  clusters: optional(nullable(shape<NonNullable<CandidatePreview['clusters']>>({ isolated: isNum, mean: isNum, warning: isBool })))
+})
+
+/** A candidate's preview.json as JSON.parse returned it; null when it is missing, newer or of another shape. */
+export const parseCandidatePreview = (v: unknown): CandidatePreview | null => (isCandidatePreview(v) ? v : null)
 
 /** Shape only: a listed preset can be broken, and its card shows why (§3-10). */
 export const parsePresetShape = (v: unknown): Result<PresetFile> =>

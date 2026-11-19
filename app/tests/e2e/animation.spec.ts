@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,7 +28,7 @@ test.beforeAll(async () => {
   writeFileSync(join(asset, 'asset.json'), JSON.stringify({ version: 1, displayName: '테스트 기사', motions: { base: { frameWidth: 80, frameHeight: 96, frameCount: 1 } } }))
   const userData = join(root, 'userData')
   mkdirSync(userData)
-  const config: AppConfig = { games: [{ id: 'animation', path: game, name: 'Animation Test', godotPath: null }], godotPath: null, last: { gameId: 'animation', tab: 'assets', item: null } }
+  const config: AppConfig = { games: [{ id: 'animation', path: game, name: 'Animation Test', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'animation', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const env: Record<string, string> = {}
   for (const [key,value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
@@ -41,9 +42,17 @@ test.afterAll(async () => {
 })
 
 test('request → real Aseprite import/export → playback review → additive registration', async ({}, info) => {
-  await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: /테스트 기사/ }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:hero"]').click()
   await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
   const panel = page.getByRole('region', { name: '애니메이션 제작' })
+  const workspacePlayer = page.getByRole('region', { name: '재생', exact: true })
+  // The request floats over the screen: the toggle stays pressed and the frames stay visible beside it.
+  await expect(page.getByRole('button', { name: '애니메이션 만들기', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('dialog', { name: '애니메이션 만들기' }).getByRole('region', { name: '애니메이션 제작' })).toBeVisible()
+  await expect(workspacePlayer).toBeVisible()
+  // The hero's base motion is one picture: no frame to pick, so the field is replaced by a note.
+  await expect(panel.getByRole('spinbutton', { name: '기준 프레임', exact: true })).toHaveCount(0)
+  await expect(panel.getByText('한 장뿐이라 기준 프레임은 고를 필요가 없습니다.', { exact: true })).toBeVisible()
   await panel.getByRole('button', { name: '공격', exact: true }).click()
   for (const width of [1100, 1440]) {
     await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: 960 }), width)
@@ -51,7 +60,9 @@ test('request → real Aseprite import/export → playback review → additive r
     await page.screenshot({ path: info.outputPath(`request-${width}.png`) })
   }
   await panel.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
-  await expect(panel.getByText('실행 대기', { exact: true }).last()).toBeVisible()
+  await expect(panel.getByText('멈춤 · 실행 전', { exact: true }).last()).toBeVisible()
+  await expect(panel.getByRole('button', { name: '실행', exact: true })).toBeVisible()
+  await panel.getByText('직접 실행하기', { exact: true }).click()
   await expect(panel.getByRole('button', { name: 'Codex 명령 복사' })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Claude 명령 복사' })).toBeVisible()
   const animationRoot = join(game, 'art/make/.animations')
@@ -80,11 +91,14 @@ test('request → real Aseprite import/export → playback review → additive r
   expect(existsSync(join(dir, 'draft.aseprite'))).toBe(true)
   writeFileSync(join(dir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
   await cli(['review', dir, '--notes', 'review.md'])
-  await expect(panel.getByRole('button', { name: /attack 재생 검토/ })).toBeVisible()
+  await expect(panel.getByRole('button', { name: /attack 내 차례/ })).toBeVisible()
   await expect(panel.getByLabel('제작 동작 미리보기')).toBeVisible()
-  await expect(panel.getByRole('button', { name: '동작으로 등록', exact: true })).toBeDisabled()
-  await panel.getByRole('button', { name: '제작 프레임 4', exact: true }).click()
+  await expect(panel.getByRole('button', { name: '확정하고 동작으로 등록', exact: true })).toBeDisabled()
+  // A key used in the panel stays there: Space presses its frame button, not the player behind it.
+  await panel.getByRole('button', { name: '제작 프레임 4', exact: true }).focus()
+  await page.keyboard.press('Space')
   await expect(panel.getByText('4 / 8 · 90ms', { exact: true })).toBeVisible()
+  await expect(workspacePlayer.getByRole('button', { name: '재생', exact: true })).toHaveAttribute('aria-pressed', 'false')
   await panel.getByLabel('이전 프레임 겹쳐 보기').check()
   for (const width of [1100, 1440]) {
     await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: 960 }), width)
@@ -100,8 +114,9 @@ test('request → real Aseprite import/export → playback review → additive r
     await page.screenshot({ path: info.outputPath(`review-${width}.png`) })
   }
   await panel.getByRole('checkbox', { name: /얼굴·장비/ }).check()
-  await panel.getByRole('button', { name: '동작으로 등록', exact: true }).click()
-  await expect(page.getByRole('button', { name: '애니메이션 만들기', exact: true })).toBeVisible()
+  await panel.getByRole('button', { name: '확정하고 동작으로 등록', exact: true }).click()
+  await expect(page.getByRole('button', { name: '애니메이션 만들기', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('dialog', { name: '애니메이션 만들기' })).toHaveCount(0)
   expect(readFileSync(join(game, 'assets/characters/hero/base.png'))).toEqual(original)
   const layout: unknown = JSON.parse(readFileSync(join(game, 'assets/characters/hero/asset.json'), 'utf8'))
   expect(layout).toMatchObject({ motions: { base: { frameCount: 1 }, attack: { frameWidth: 80, frameHeight: 96, frameCount: 8, durations: Array(8).fill(90), loop: false } } })
@@ -114,4 +129,11 @@ test('request → real Aseprite import/export → playback review → additive r
   await expect(player.getByRole('button', { name: '재생', exact: true })).toHaveAttribute('aria-pressed', 'false')
   await expect(player.getByText('프레임 8 / 8', { exact: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath('registered.png') })
+
+  // Esc inside the panel closes it like the toggle.
+  await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
+  await page.getByRole('dialog', { name: '애니메이션 만들기' }).getByRole('button', { name: '새로고침', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: '애니메이션 만들기' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '애니메이션 만들기', exact: true })).toHaveAttribute('aria-pressed', 'false')
 })

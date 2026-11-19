@@ -6,8 +6,26 @@
 .handoff-grid > div > .btn { justify-self: start; }
 .handoff-number { grid-column: 1; grid-row: 1; font-size: 11px; color: var(--ash); }
 .handoff-grid strong { font-size: 13px; font-weight: 500; }
-.handoff-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.handoff-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.handoff-actions select.input { width: auto; }
+.handoff-run { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.handoff-run strong { font-size: 13px; font-weight: 500; }
+/* Agent prose in the body font: a fixed-width font spread Korean words apart. */
+.handoff-activity { font-size: 12px; line-height: 1.5; color: var(--fog); overflow-wrap: anywhere; }
+.handoff-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.handoff-result > p { flex-basis: 100%; }
+.handoff-reason { font-size: 13px; overflow-wrap: anywhere; }
+.handoff-reason-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.handoff-reason-row > .handoff-reason { min-width: 0; }
+.handoff-problem { color: var(--white); }
+.handoff-log-box { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+/* In its floating panel: the list takes the panel's height and scrolls. */
+.handoff-log { flex: 1 1 auto; min-height: 0; margin: 0; padding: 8px 10px; list-style: none; overflow: auto; font: 11px/1.6 var(--font-mono); background: var(--obsidian); border: 1px solid var(--graphite); border-radius: 6px; overflow-wrap: anywhere; }
+.handoff-log time { color: var(--ash); margin-right: 8px; }
+.handoff-manual[open] > summary { margin-bottom: 12px; }
+.handoff-manual > .handoff-grid, .handoff-manual > .caption { margin-bottom: 12px; }
 .agent-handoff summary { color: var(--fog); cursor: pointer; font-size: 12px; }
 .agent-handoff pre { font: 11px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
 @container (max-width: 550px) { .handoff-grid { grid-template-columns: 1fr; } }
 @media (max-width: 760px) { .handoff-grid { grid-template-columns: 1fr; gap: 12px; } }
+.agent-handoff.compact { padding: var(--space-3); gap: var(--space-2); background: transparent; border-style: dashed; }

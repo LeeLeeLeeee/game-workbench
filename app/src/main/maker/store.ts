@@ -1,11 +1,12 @@
 // MakeStore on files (architecture §4-1): <game>/art/make/<char>/ and _presets/. The app writes only its own files
-// (spec.json, skeleton.json, skeleton-ref.png, requests/, decisions.json, _presets/); status.json and the step folders
-// are the agent's and are only read here.
+// (spec.json, skeleton.json, skeleton-ref.png, style-ref.png, requests/, decisions.json, _presets/); status.json and the
+// step folders are the agent's and are only read here.
 import { PNG } from 'pngjs'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
+  STYLE_REF_FILE,
   emptyDecisions,
   parseDecisions,
   parseManifest,
@@ -19,6 +20,7 @@ import {
 import type { Result } from '../../shared/maker/result'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { writeJsonAtomic } from '../workbench'
+import { registeredBasePicture, styleRefOptions } from '../assets/scan'
 import { readPaletteFile } from './palette'
 import { stickFigurePng } from './stickFigurePng'
 import type { MakeStore } from './usecases'
@@ -56,6 +58,13 @@ export function createMakeStore(gamePath: string): MakeStore {
   const dir = (char: string): string => {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
     return join(root, char)
+  }
+  /** An existing path inside the character folder, symlinks resolved; null otherwise. */
+  const inside = (char: string, relPath: string): string | null => {
+    const base = dir(char)
+    const file = resolve(base, relPath)
+    if (!file.startsWith(base + sep) || !existsSync(file)) return null
+    return realpathSync(file).startsWith(realpathSync(base) + sep) ? file : null
   }
 
   const store: MakeStore = {
@@ -160,7 +169,49 @@ export function createMakeStore(gamePath: string): MakeStore {
         return null
       }
     },
-    readPalette: (file) => readPaletteFile(gamePath, file)
+    readPalette: (file) => readPaletteFile(gamePath, file),
+    listFiles(char, relDir) {
+      const folder = inside(char, relDir)
+      if (folder === null) return []
+      try {
+        const base = dir(char)
+        return readdirSync(folder, { withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => relative(base, join(folder, entry.name)).split(sep).join('/'))
+          .sort()
+      } catch {
+        return []
+      }
+    },
+    readText(char, relPath, max) {
+      if (!relPath.toLowerCase().endsWith('.md')) return null
+      const file = inside(char, relPath)
+      if (file === null) return null
+      // Only the first bytes are read: a diagnosis can be long, and the screen shows a part of it.
+      const fd = openSync(file, 'r')
+      try {
+        const bytes = Buffer.alloc(max * 4 + 4)
+        const read = readSync(fd, bytes, 0, bytes.length, 0)
+        const text = bytes.subarray(0, read).toString('utf8')
+        const chars = [...text]
+        return chars.length > max ? { text: chars.slice(0, max).join(''), truncated: true } : { text, truncated: false }
+      } finally {
+        closeSync(fd)
+      }
+    },
+    listStyleRefs: () => styleRefOptions(gamePath),
+    readStyleRef(name) {
+      const file = registeredBasePicture(gamePath, name)
+      return file === null ? null : `data:image/png;base64,${readFileSync(file).toString('base64')}`
+    },
+    writeStyleRef(char, image) {
+      const file = join(dir(char), STYLE_REF_FILE)
+      if (image === null) {
+        rmSync(file, { force: true })
+        return
+      }
+      writeFileSync(file, Buffer.from(image.slice(image.indexOf(',') + 1), 'base64'))
+    }
   }
   return store
 }

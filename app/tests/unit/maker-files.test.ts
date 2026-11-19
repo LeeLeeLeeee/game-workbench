@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ART_STYLE_IDS } from '../../src/shared/maker/artStyles'
 import {
+  parseCandidatePreview,
   parseDecisions,
   parseManifest,
   parsePreset,
@@ -11,6 +12,7 @@ import {
   parseSkeleton,
   parseSpec,
   parseStatus,
+  previewFile,
   toSkeletonFile
 } from '../../src/shared/maker/files'
 import { projectSide } from '../../src/shared/maker/projection'
@@ -87,7 +89,7 @@ describe('parse*', () => {
     const status = fixture('status.gate2.json')
     const steps = status.steps as Record<string, object>
     for (const severity of [undefined, 'pass', 'warning', 'fail', 'unknown', 1]) {
-      const data = { ...status, steps: { ...steps, '05-split': { ...steps['05-split'], checks: [{ id: 'joints', ok: false, detail: '연결', ...(severity === undefined ? {} : { severity }) }] } } }
+      const data = { ...status, steps: { ...steps, '06-parts': { ...steps['06-parts'], checks: [{ id: 'joints', ok: false, detail: '연결', ...(severity === undefined ? {} : { severity }) }] } } }
       expect(parseStatus(data).ok).toBe(severity === undefined || ['pass', 'warning', 'fail'].includes(String(severity)))
     }
   })
@@ -156,6 +158,52 @@ describe('parse*', () => {
     expect(parseStatus(good)).toEqual({ ok: true, value: good })
     const bad = parseStatus(withInputs({ '02-pixel/pixel.png': 12 }))
     expect(bad.ok ? [] : bad.problems.map((p) => p.field)).toEqual(['steps'])
+  })
+
+  it('reads a failed step\'s cause and diagnosis, and refuses a cause it does not know', () => {
+    const status = fixture('status.generated.json')
+    const steps = status.steps as Record<string, Record<string, unknown>>
+    const withCause = (patch: object) => ({ ...status, steps: { ...steps, '02-pixel': { ...steps['02-pixel'], ...patch } } })
+    for (const patch of [{ cause: 'design' }, { cause: 'size', diagnosis: '02-pixel/diagnosis.md' }, { cause: 'tool' }, { cause: null, diagnosis: null }]) {
+      expect(parseStatus(withCause(patch))).toEqual({ ok: true, value: withCause(patch) })
+    }
+    for (const patch of [{ cause: 'other' }, { cause: 1 }, { diagnosis: 3 }]) expect(parseStatus(withCause(patch)).ok).toBe(false)
+  })
+
+  it('refuses every file of the old 05-split request with one Korean sentence', () => {
+    const refusal = { ok: false, problems: [{ field: 'steps', message: '옛 요청은 더 이상 지원하지 않습니다.' }] }
+    const manifest = fixture('requests/manifest.json')
+    const steps = manifest.steps as Record<string, unknown>[]
+    expect(parseManifest({ ...manifest, steps: [...steps.slice(0, 4), { ...steps[4], id: '05-split', file: 'requests/05-split.md', outDir: '05-split' }] })).toEqual(refusal)
+    const status = fixture('status.gate1.json')
+    const records = status.steps as Record<string, unknown>
+    const { '05-joints': joints, '06-parts': _parts, ...rest } = records
+    expect(parseStatus({ ...status, steps: { ...rest, '05-split': joints } })).toEqual(refusal)
+    const decisions = fixture('decisions.json')
+    const list = decisions.decisions as Record<string, unknown>[]
+    expect(parseDecisions({ ...decisions, decisions: [...list.slice(0, 4), { ...list[4], step: '05-split' }] })).toEqual(refusal)
+  })
+
+  it('reads parts and styleRef on a spec, missing on old ones, and refuses other values', () => {
+    const spec = fixture('spec.json')
+    expect(spec.parts).toBeUndefined()
+    for (const extra of [{ parts: false }, { parts: true }, { styleRef: 'old_knight' }, { styleRef: '기사 1' }, { styleRef: null }]) {
+      expect(parseSpec({ ...spec, ...extra })).toEqual({ ok: true, value: { ...spec, ...extra } })
+    }
+    for (const extra of [{ parts: 'no' }, { styleRef: '' }, { styleRef: '../outside' }, { styleRef: 'a/b' }, { styleRef: '..' }, { styleRef: 3 }]) {
+      expect(parseSpec({ ...spec, ...extra }).ok).toBe(false)
+    }
+  })
+
+  it('reads a candidate preview, and nothing from a missing, newer or wrong one', () => {
+    expect(previewFile('01-design/design-v1.main.png')).toBe('01-design/design-v1.main.preview.json')
+    expect(previewFile('01-design/design-v2.png')).toBe('01-design/design-v2.preview.json')
+    const preview = { version: 1, ok: false, height: 30, targetHeight: 44, block: [6.9, 7.2], fits: true, problems: ['키 30px (기준 44px)'] }
+    expect(parseCandidatePreview(preview)).toEqual(preview)
+    expect(parseCandidatePreview({ ...preview, height: null, targetHeight: null, block: null })).toEqual({ ...preview, height: null, targetHeight: null, block: null })
+    for (const bad of [null, {}, { ...preview, version: 2 }, { ...preview, block: [6] }, { ...preview, problems: [1] }, { ...preview, fits: 'yes' }, { ...preview, height: 3.5 }]) {
+      expect(parseCandidatePreview(bad)).toBeNull()
+    }
   })
 
   it('accepts a preset and refuses one with a broken skeleton', () => {

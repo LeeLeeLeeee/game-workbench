@@ -30,7 +30,10 @@
     "description": "A small oak tree",
     "equipment": [],
     "mustKeep": [
-      "red leaves"
+      {
+        "text": "red leaves",
+        "color": "#a03030"
+      }
     ]
   }
 }

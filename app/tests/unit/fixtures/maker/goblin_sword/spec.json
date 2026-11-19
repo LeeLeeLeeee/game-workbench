@@ -473,9 +473,18 @@
       "short rusty sword with a crossguard in the near (right) hand"
     ],
     "mustKeep": [
-      "small fierce orange eyes with a dark pupil",
-      "one lower tusk",
-      "brass belt buckle"
+      {
+        "text": "small fierce orange eyes with a dark pupil",
+        "color": "#a47b32"
+      },
+      {
+        "text": "one lower tusk",
+        "color": null
+      },
+      {
+        "text": "brass belt buckle",
+        "color": "#d5b65a"
+      }
     ]
   }
 }

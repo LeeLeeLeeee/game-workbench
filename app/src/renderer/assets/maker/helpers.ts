@@ -1,10 +1,10 @@
 // Pure helpers for the maker screens (tests/unit/maker-screens.test.ts). No DOM here: the unit tests run under node.
-import type { StepCheck, StepOutput } from '../../../shared/maker/files'
+import type { CandidatePreview, StepCheck, StepOutput } from '../../../shared/maker/files'
 import type { JobStep } from '../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { JointCheck } from '../../../shared/maker/partReview'
 import type { Bone, BoneEnd, BoneSide } from '../../../shared/maker/skeleton3d'
-import { ALL_STEPS, stepById, type StepId } from '../../../shared/maker/steps'
+import { ALL_STEPS, stepById, type FailureCause, type StepId } from '../../../shared/maker/steps'
 import { stageLabel } from '../../../shared/maker/stages'
 import { add, length, scale, sub, type Vec3 } from '../../../shared/maker/vec3'
 
@@ -73,6 +73,9 @@ const PART_WORDS: Readonly<Record<string, string>> = {
 export function partLabel(name: string): string {
   const tail = /^tail_(\d+)$/.exec(name)
   if (tail) return `꼬리 ${tail[1]}`
+  // A joint added on the 관절 stage is numbered after its parent: head_1 → 머리 1.
+  const numbered = /^(.+)_(\d+)$/.exec(name)
+  if (numbered && partLabel(numbered[1]) !== numbered[1]) return `${partLabel(numbered[1])} ${numbered[2]}`
   const side = /_(far|near)/.exec(name)
   if (!side) return PART_WORDS[name] ?? name
   const word = PART_WORDS[name.replace(side[0], '')]
@@ -80,13 +83,12 @@ export function partLabel(name: string): string {
   return `${side[1] === 'far' ? '먼' : '가까운'} ${word}`
 }
 
-export type PartReviewSection = 'result' | 'parts' | 'connections'
-
-/** One selected view also determines which inspection tools appear beside the picture. */
-export function partReviewSection(view: string | null): PartReviewSection {
-  if (view === null || view === 'result' || view === 'base') return 'result'
-  if (view === 'motion' || view === 'connection' || /stand/i.test(view)) return 'connections'
-  return 'parts'
+/** A word with 로/으로: 으로 after a final consonant other than ㄹ (몸통으로, 발로, 머리로); (으)로 when it is not Hangul. */
+export function withRo(word: string): string {
+  const syllable = word.charCodeAt(word.length - 1) - 0xac00
+  if (syllable < 0 || syllable > 11171) return `${word}(으)로`
+  const final = syllable % 28
+  return final === 0 || final === 8 ? `${word}로` : `${word}으로`
 }
 
 /** These are pixel counts around a joint, not the width of a gap or an animation quality score. */
@@ -141,7 +143,17 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   props: '프롭',
   resources: '선택한 에셋',
   preview: '미리보기',
-  layout: '배치'
+  layout: '배치',
+  density: '촘촘함',
+  clusters: '색 덩어리',
+  outlineMix: '외곽선 색 섞임',
+  valueRange: '밝기 폭',
+  thinParts: '1칸 돌출',
+  outlineClumps: '외곽선 뭉침',
+  strayPixels: '외톨이 칸',
+  mustKeepColors: '꼭 남길 색',
+  nearColours: '비슷한 색',
+  emptyParts: '빈 부위'
 }
 
 export const checkLabel = (id: string, kind?: ReadyAssetKind): string => {
@@ -189,8 +201,58 @@ export function stageImages(steps: readonly JobStep[], id: StepId): StageImage[]
   return [{ file: prev.file, label: `${steps[i - 1].label} · ${prev.label}`, own: false }, ...own]
 }
 
+/** 디자인 후보's dry run of 02 in plain words: `칸 7px · 키 44/44px · 들어감`, and its problems; null without one. */
+export function previewSummary(preview: CandidatePreview | null): { line: string; problems: string[] } | null {
+  if (preview === null) return null
+  const px = (n: number): string => String(Math.round(n * 10) / 10)
+  const [w, h] = preview.block ?? [0, 0]
+  const parts = [
+    ...(preview.block === null ? [] : [`칸 ${px(w) === px(h) ? px(w) : `${px(w)}×${px(h)}`}px`]),
+    ...(preview.height === null ? [] : [`키 ${preview.height}${preview.targetHeight === null ? '' : `/${preview.targetHeight}`}px`]),
+    preview.fits ? '들어감' : '안 들어감'
+  ]
+  return { line: parts.join(' · '), problems: preview.problems }
+}
+
 /**
- * 05 부위 나누기: the recomposed image (named `recompose`, else the first image), the review sheets (`05-split/review/`:
+ * 디자인 후보's density and colour clusters from its dry run in plain words (`기준보다 1.7배 촘촘하게 그림 · …`), each with
+ * whether it is a warning; nothing for an old preview without them.
+ */
+export function previewQuality(preview: CandidatePreview | null): { text: string; warn: boolean }[] {
+  if (preview === null) return []
+  const lines: { text: string; warn: boolean }[] = []
+  const { density, clusters } = preview
+  if (density) {
+    const ratio = density.ratio.toFixed(1)
+    const text = !density.warning ? `촘촘함 ${ratio}배` : density.ratio >= 1 ? `기준보다 ${ratio}배 촘촘하게 그림 · 줄이면 탁해질 수 있음` : `기준보다 성기게 그림 (${ratio}배)`
+    lines.push({ text, warn: density.warning })
+  }
+  if (clusters) lines.push({ text: `외톨이 칸 ${(clusters.isolated * 100).toFixed(1)}% · 덩어리당 ${clusters.mean.toFixed(1)}칸`, warn: clusters.warning })
+  return lines
+}
+
+/** A failed step's recorded cause (status.json `cause`) in words. */
+export const CAUSE_WORDS: Readonly<Record<FailureCause, string>> = { design: '디자인 문제', size: '크기·뼈대 문제', tool: '도구 문제' }
+
+/** An agent's diagnosis .md as plain lines: `#` headings and `- ` items marked, `**` and backticks dropped. */
+export function diagnosisLines(text: string): { kind: 'heading' | 'item' | 'text'; text: string }[] {
+  return text.split('\n').map((raw) => raw.trim()).filter((raw) => raw !== '').map((raw) => {
+    const plain = raw.replace(/\*\*|`/g, '')
+    if (/^#+\s/.test(plain)) return { kind: 'heading' as const, text: plain.replace(/^#+\s+/, '') }
+    if (/^[-*]\s/.test(plain)) return { kind: 'item' as const, text: plain.replace(/^[-*]\s+/, '') }
+    return { kind: 'text' as const, text: plain }
+  })
+}
+
+/** 04's review sheet `04-touch/review/base-4x-dark.png` → `4배 · 어두운 바탕`; another name stays as it is. */
+export function comparisonLabel(file: string): string {
+  const name = file.slice(file.lastIndexOf('/') + 1).replace(/\.png$/i, '')
+  const m = /^base-(\d+)x-(light|dark)$/.exec(name)
+  return m ? `${m[1]}배 · ${m[2] === 'light' ? '밝은' : '어두운'} 바탕` : name
+}
+
+/**
+ * 06 부위 나누기: the recomposed image (named `recompose`, else the first image), the review sheets (`06-parts/review/`:
  * joints, parts sheet, standing preview, shown big), part images, and the other files.
  */
 export function splitOutputs(outputs: readonly StepOutput[]): {

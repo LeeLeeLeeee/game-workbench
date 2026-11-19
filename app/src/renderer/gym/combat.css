@@ -1,5 +1,5 @@
-.combat-lab { overflow: auto; min-height: 0; padding: 18px 22px; }
-.combat-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.combat-lab { overflow: auto; min-height: 0; padding: 12px 16px; display: flex; flex-direction: column; }
+.combat-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
 .combat-head p { margin: 5px 0 0; }
 .combat-layout { display: grid; grid-template-columns: 210px minmax(320px, 1fr) 240px; align-items: start; gap: 12px; }
 .combat-panel { padding: 12px; background: var(--bg-panel, #171c24); border: 1px solid var(--border, #303743); border-radius: 9px; min-width: 0; }
@@ -35,3 +35,6 @@
 
 .arena-replay .combat-stage { display: flex; justify-content: center; }
 .arena-replay .combat-stage canvas { width: min(100%, 640px); }
+/* One screen (2026-11-17): the three columns fill the window and each scrolls on its own. */
+.combat-lab > .combat-layout { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.combat-lab > .combat-layout > * { min-height: 0; overflow-x: hidden; overflow-y: auto; }

@@ -1,15 +1,17 @@
 import { combatSceneProblems, type CombatScene } from '../../shared/combat'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import {
-  adoptBlock, attemptState, attemptSummary, ATTEMPT_ID, checkResult, EXPERIMENT_ID, experimentState, inputHashSource, parseBundle, parseExperiment,
+  adoptBlock, attemptState, attemptSummary, ATTEMPT_ID, checkResult, EXPERIMENT_ID, experimentState, inputHashSource, parseBundle, parseExperiment, proposalBase,
   type AgentStatus, type AttemptInput, type AttemptResult, type ExperimentFile, type ExperimentRequest, type Feedback, type FileRef, type StagingStart
 } from '../../shared/experiments'
-import { canonical, type EffectFile, type PlayBundle } from '../../shared/playAssets'
+import { canonical, mergeChanges, sameValue, type EffectFile, type PlayBundle } from '../../shared/playAssets'
 import type { AttemptView, ExperimentRow, ExperimentView, NewExperiment, PlaySaveResult, RunAfter } from '../../shared/types'
-import { createEffect, createSkill, listPlayAssets, saveSkill } from '../assets/playAssets'
+import { createEffect, createSkill, deleteEffect, listPlayAssets, saveSkill } from '../assets/playAssets'
+import { soundFiles } from '../assets/sounds'
 import { readSettings, writeJsonAtomic } from '../workbench'
+import { claudeCommand, codexCommand, GYM_COMMANDS, type AgentLaunch } from '../agents/launch'
 
 // <game>/gym/experiments/<id>/experiment.json + attempts/<aN>/{request.json,request.md,input.json} (app) and
 // attempts/<aN>/{agent.json,result.json} (agent, tools/gym/gym.py). gym/*.tscn discovery only reads the top level.
@@ -88,6 +90,7 @@ function stagingFiles(game: string, bundle: PlayBundle, target: { name: string; 
   const dir = readSettings(game).characterDir ?? 'assets/characters'
   const paths = [`${dir}/${bundle.skill.character}/${bundle.skill.motion}.png`, `${dir}/${target.name}/${target.motion}.png`,
     `${dir}/${bundle.skill.character}/asset.json`, `${dir}/${target.name}/asset.json`,
+    ...soundFiles(game, (bundle.skill.sounds ?? []).map((ref) => ref.sound)),
     ...bundle.effects.filter((effect) => effect.style === 'sheet').map((effect) => `assets/effects/${effect.id}/sheet.png`)]
   if (combat) {
     for (const name of [combat.map, combat.prop]) {
@@ -125,6 +128,12 @@ function requestMd(game: string, repo: string, experiment: ExperimentFile, input
     '먼저 저장소의 `tools/gym/RUNBOOK.md`를 읽고 따르세요. 이 파일과 `input.json`이 이번 작업의 전부입니다.', '',
     '## 요청', `- 원하는 결과: ${input.request.want || '(없음)'}`, `- 현재 문제: ${input.request.problem || '(없음)'}`, `- 유지할 부분: ${input.request.keep || '(없음)'}`
   ]
+  if (input.logic?.bug) {
+    const bug = input.logic.bug
+    lines.push('', '## 버그 메모', `- 메모: ${bug.id}`, `- 장면: gym/${input.logic.scene}.tscn`,
+      `- 연결 입력: ${bug.input ? `gym/inputs/${bug.input}.json` : '(입력 없는 장면)'}`,
+      `- 기존 실행 결과: .workbench/runs/${input.logic.scene}/`, '- 연결 입력과 기존 실행 기록은 보존합니다. 입력 이벤트를 메모에 복사하지 않습니다.')
+  }
   if (input.base) {
     lines.push('', `## 이전 시도 ${input.base.slice(1)}에서 이어서`, previous ? `- 이전 결과 요약: ${previous.summary}` : '- 이전 시도에는 결과가 없습니다.')
     for (const item of input.feedback) lines.push(`- ${item.source === 'agent' ? 'AI 검토 ' : ''}피드백${item.frame !== null ? ` (애니 ${item.frame}${item.phase ? ` · ${item.phase}` : ''})` : ''}: ${item.text}`)
@@ -152,14 +161,25 @@ function requestMd(game: string, repo: string, experiment: ExperimentFile, input
   return lines.join('\n')
 }
 
-function commands(repo: string, game: string, experiment: ExperimentFile, dir: string, prompt: string): AttemptView['commands'] {
-  const instruction = `${dir}/request.md를 읽고 tools/gym/RUNBOOK.md에 따라 이 Gym 실험 시도를 진행하세요. 결과를 저장한 뒤 사용자 검토에서 멈추세요.`
+/** Logic attempts change the game's gym scene and scripts; staging attempts write only their own folder. */
+function attemptLaunch(repo: string, game: string, experiment: ExperimentFile, dir: string): AgentLaunch {
+  const prompt = `${dir}/request.md를 읽고 tools/gym/RUNBOOK.md에 따라 이 Gym 실험 시도를 진행하세요. 결과를 저장한 뒤 사용자 검토에서 멈추세요.`
   const write = experiment.kind === 'logic' ? game : dir
-  return {
-    codex: `codex exec -s workspace-write -C ${quote(repo)} --add-dir ${quote(write)} ${quote(instruction)}`,
-    claude: `cd ${quote(repo)} && claude --add-dir ${quote(write)} ${quote(instruction)}`,
-    prompt
-  }
+  return { cwd: repo, prompt, dirs: [write], edit: [write], bash: GYM_COMMANDS }
+}
+
+function commands(repo: string, game: string, experiment: ExperimentFile, dir: string, prompt: string): AttemptView['commands'] {
+  const launch = attemptLaunch(repo, game, experiment, dir)
+  return { codex: codexCommand(launch), claude: claudeCommand(launch), prompt }
+}
+
+/** 실행 for one attempt; throws a Korean sentence for an unknown attempt or one that already has a result. */
+export function attemptRunLaunch(game: string, repo: string, id: string, attempt: string): AgentLaunch {
+  const experiment = readExperiment(game, id)
+  if (!experiment.attempts.some((a) => a.id === attempt)) throw new Error('없는 시도입니다.')
+  const dir = attemptDir(game, id, attempt)
+  if (existsSync(join(dir, 'result.json'))) throw new Error('결과가 저장된 시도입니다. 고치려면 앱에서 새 시도를 만드세요.')
+  return attemptLaunch(repo, game, experiment, dir)
 }
 
 function readAttempt(game: string, repo: string, experiment: ExperimentFile, record: ExperimentFile['attempts'][number]): AttemptView {
@@ -216,7 +236,7 @@ export function listExperiments(game: string): ExperimentRow[] {
       const states = experiment.attempts.map((record) => readAttempt(game, '', experiment, record).state)
       const adopted = experiment.attempts.find((record) => record.id === experiment.adopted)
       return { id: experiment.id, name: experiment.name, kind: experiment.kind, target: experiment.target.label, archived: experiment.archived,
-        state: experimentState(states), attempts: experiment.attempts.length, adopted: adopted?.n ?? null, updatedAt: experiment.updatedAt, problem: null }
+        state: experimentState(states), attempts: experiment.attempts.length, adopted: adopted?.n ?? null, updatedAt: experiment.updatedAt, problem: null, skill: experiment.target.skill }
     } catch (error) {
       return { id: entry.name, name: entry.name, kind: 'staging', target: '', archived: false, state: 'draft', attempts: 0, adopted: null, updatedAt: '',
         problem: error instanceof Error ? error.message : String(error) }
@@ -226,7 +246,23 @@ export function listExperiments(game: string): ExperimentRow[] {
 
 export function getExperiment(game: string, repo: string, id: string): ExperimentView {
   const experiment = readExperiment(game, id)
-  return { experiment, attempts: experiment.attempts.map((record) => readAttempt(game, repo, experiment, record)) }
+  const attempts = experiment.attempts.map((record) => readAttempt(game, repo, experiment, record))
+  const inputOf = (attempt: string): PlayBundle | null => attempts.find((item) => item.record.id === attempt)?.input?.staging?.bundle ?? null
+  return { experiment, attempts: attempts.map((item) => ({ ...item, mergeBase: mergeBase(game, experiment, inputOf, item.record.id) })) }
+}
+
+/**
+ * What 확정 merges an attempt's proposal against (AttemptView.mergeBase). A chain that began at the experiment's start
+ * while the skill file has not been written since the experiment was made is written as proposed: its start may hold
+ * values a lab set up on purpose (스킬·피격 실험's 실험으로 남기기), not values the skill had.
+ */
+function mergeBase(game: string, experiment: ExperimentFile, inputOf: (attempt: string) => PlayBundle | null, attempt: string): PlayBundle | null {
+  if (experiment.kind !== 'staging' || !experiment.target.skill) return null
+  const base = proposalBase(experiment, inputOf, attempt)
+  if (!base.fromStart) return base.bundle
+  let written = 0
+  try { written = statSync(join(game, 'assets', 'skills', experiment.target.skill, 'skill.json')).mtimeMs } catch { return base.bundle }
+  return written > Date.parse(experiment.createdAt) ? base.bundle : null
 }
 
 function newId(game: string, name: string): string {
@@ -259,7 +295,7 @@ export function createExperiment(game: string, draft: NewExperiment): PlaySaveRe
     const id = newId(game, name)
     const staging: StagingStart | null = draft.kind === 'staging' && draft.staging
       ? { ...draft.staging, files: stagingFiles(game, draft.staging.bundle, draft.staging.conditions.target, draft.staging.conditions.combat) } : null
-    const logic = draft.kind === 'logic' && draft.scene ? { scene: draft.scene, files: [`gym/${draft.scene}.tscn`, `gym/${draft.scene}.gd`].flatMap((path) => fileRef(game, path) ?? []) } : null
+    const logic = draft.kind === 'logic' && draft.scene ? { scene: draft.scene, ...(draft.bug ? { bug: draft.bug } : {}), files: [`gym/${draft.scene}.tscn`, `gym/${draft.scene}.gd`, ...(draft.bug?.input ? [`gym/inputs/${draft.bug.input}.json`] : [])].flatMap((path) => fileRef(game, path) ?? []) } : null
     const experiment: ExperimentFile = {
       version: 1, id, name, kind: draft.kind,
       target: { skill: draft.kind === 'staging' ? draft.staging?.bundle.skill.id ?? null : null, scene: draft.scene, label: draft.targetLabel },
@@ -293,7 +329,7 @@ export function saveRequest(game: string, repo: string, id: string, request: Exp
     realDir(game, join(experimentDir(game, id), 'attempts'))
     mkdirSync(dir)
     const body: Omit<AttemptInput, 'inputHash'> = { version: 1, experiment: id, attempt, kind: experiment.kind, request, feedback: base?.feedback ?? [], base: base?.id ?? null,
-      staging, logic: experiment.start.logic }
+      staging, logic: experiment.start.logic ? { ...experiment.start.logic, files: experiment.start.logic.files.flatMap((ref) => fileRef(game, ref.path) ?? []) } : null }
     const input: AttemptInput = { ...body, inputHash: sha(inputHashSource(body)) }
     writeJsonAtomic(join(dir, 'request.json'), { version: 1, experiment: id, attempt, request, from: input.base, createdAt: now() })
     writeJsonAtomic(join(dir, 'input.json'), input)
@@ -325,6 +361,8 @@ export function setVerdict(game: string, repo: string, id: string, attempt: stri
     const record = experiment.attempts.find((entry) => entry.id === attempt)
     if (!record) return { ok: false, message: `시도 ${attempt}이 없습니다.` }
     if (verdict.kind === 'adopt') {
+      // The same confirmation twice (a double click, a retry) is one adoption.
+      if (experiment.adopted === attempt) return { ok: true, id: attempt }
       const view = readAttempt(game, repo, experiment, record)
       if (view.adoptBlock) return { ok: false, message: view.adoptBlock }
       experiment.adopted = attempt
@@ -365,8 +403,11 @@ export function duplicateExperiment(game: string, id: string): PlaySaveResult {
 }
 
 /**
- * Writes an attempt's proposed skill: into the target skill (`skill`) or a new skill (`new`). Effect definitions that
- * differ from (or are missing in) the effect assets become new effect assets; existing shared effects are never changed.
+ * Writes an attempt's proposed skill: into the target skill (`skill`) or a new skill (`new`). Into the target it is
+ * merged with the skill as it is now: what the proposal changed from its input replaces, the rest (a value edited by
+ * hand since) stays. Effect definitions the proposal changed become new effect assets (an identical copy made by an
+ * earlier try is reused); existing shared effects are never changed. When writing the target fails, the effects made
+ * here are removed and this attempt's adoption is undone, so 확정 can be tried again.
  */
 export function applyAttempt(game: string, repo: string, id: string, attempt: string, mode: 'skill' | 'new', name: string): PlaySaveResult {
   try {
@@ -378,24 +419,51 @@ export function applyAttempt(game: string, repo: string, id: string, attempt: st
     const bundle = view.result?.bundle
     if (!bundle) return { ok: false, message: '이 시도에는 스킬로 저장할 결과가 없습니다.' }
     if (view.changedFiles.length) return { ok: false, message: `결과가 쓰는 그림이 바뀌었습니다: ${view.changedFiles.join(', ')}` }
-    const assets = new Map(listPlayAssets(game).effects.flatMap((entry) => entry.effect ? [[entry.id, entry.effect] as const] : []))
+    const list = listPlayAssets(game)
+    const target = mode === 'skill' ? list.skills.find((entry) => entry.id === experiment.target.skill)?.skill ?? null : null
+    if (mode === 'skill' && !target) {
+      undoAdoption(game, id, attempt)
+      return { ok: false, message: experiment.target.skill ? `대상 스킬 ${experiment.target.skill}을 찾을 수 없어 반영하지 않았습니다. 확정도 되돌렸습니다.` : '이 실험에는 대상 스킬이 없습니다. 새 스킬로 저장하세요.' }
+    }
+    const input = getExperiment(game, repo, id).attempts.find((item) => item.record.id === attempt)?.mergeBase ?? null
+    const assets = new Map(list.effects.flatMap((entry) => entry.effect ? [[entry.id, entry.effect] as const] : []))
     const rename = new Map<string, string>()
     const created: string[] = []
+    const undo = (message: string): PlaySaveResult => {
+      for (const effect of created) deleteEffect(game, effect)
+      if (mode === 'skill') undoAdoption(game, id, attempt)
+      return { ok: false, message }
+    }
     for (const effect of bundle.effects) {
       const current = assets.get(effect.id)
       if (current && canonical(current) === canonical(effect)) continue
-      if (effect.style === 'sheet') return { ok: false, message: `프레임 이미지 이펙트 ${effect.name}의 정의가 에셋과 달라 자동으로 저장하지 않습니다. 이펙트 편집에서 반영하세요.` }
+      // An effect the proposal left as its input had it: the asset as it is now is kept.
+      const before = input?.effects.find((item) => item.id === effect.id)
+      if (current && before && sameValue(before, effect)) continue
+      if (effect.style === 'sheet') return undo(`프레임 이미지 이펙트 ${effect.name}의 정의가 에셋과 달라 자동으로 저장하지 않습니다. 이펙트 편집에서 반영하세요.`)
       const copy: EffectFile = { ...effect, name: `${effect.name} · ${experiment.name}`.slice(0, 40) }
+      const earlier = [...assets].find(([, asset]) => sameValue({ ...asset, id: '' }, { ...copy, id: '' }))?.[0]
+      if (earlier) { rename.set(effect.id, earlier); continue }
       const result = createEffect(game, copy)
-      if (!result.ok) return result
+      if (!result.ok) return undo(result.message)
       rename.set(effect.id, result.id)
       created.push(result.id)
     }
-    const skill = { ...bundle.skill, effects: bundle.skill.effects.map((item) => ({ ...item, effect: rename.get(item.effect) ?? item.effect })) }
+    const proposed = target && input ? mergeChanges(input.skill, target, bundle.skill) : bundle.skill
+    const skill = { ...proposed, effects: proposed.effects.map((item) => ({ ...item, effect: rename.get(item.effect) ?? item.effect })) }
     const result = mode === 'skill'
-      ? (experiment.target.skill ? saveSkill(game, { ...skill, id: experiment.target.skill }) : { ok: false as const, message: '이 실험에는 대상 스킬이 없습니다. 새 스킬로 저장하세요.' })
+      ? saveSkill(game, { ...skill, id: experiment.target.skill ?? skill.id })
       : createSkill(game, { ...skill, name: name.trim().slice(0, 40) || `${skill.name} 새 버전`.slice(0, 40) })
-    if (!result.ok) return result
+    if (!result.ok) return undo(result.message)
     return { ok: true, id: result.id, message: created.length ? `새 이펙트 ${created.join(', ')}를 만들어 연결했습니다. 기존 이펙트는 그대로입니다.` : undefined }
   } catch (error) { return fail(error) }
+}
+
+/** 확정 whose writing failed: this attempt's latest adoption is taken back (the one before it, if any, stands again). */
+function undoAdoption(game: string, id: string, attempt: string): void {
+  const experiment = readExperiment(game, id)
+  if (experiment.adopted !== attempt || experiment.adoptions.at(-1)?.attempt !== attempt) return
+  experiment.adoptions.pop()
+  experiment.adopted = experiment.adoptions.at(-1)?.attempt ?? null
+  writeExperiment(game, experiment)
 }

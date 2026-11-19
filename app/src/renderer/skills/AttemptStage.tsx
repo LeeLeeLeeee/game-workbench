@@ -1,0 +1,185 @@
+import { useEffect, useMemo, useState } from 'react'
+import { DEFAULT_COMBAT } from '../../shared/combat'
+import { AT_LABEL, ATTACH_LABEL, sameValue, STAGING_SPECS, WHEN_LABEL, type PlayBundle, type SkillEffect, type SkillSound } from '../../shared/playAssets'
+import type { AttemptView, CharacterView, ExperimentView, MotionView, StageTarget } from '../../shared/types'
+import { useUnsaved } from '../control/appControl'
+import { useSoundAudio } from '../assets/sound/useSoundAudio'
+import { Button } from '../ui'
+import { stagingToProfile } from '../gym/bundles'
+import { CombatReplay } from '../gym/CombatReplay'
+import type { PlayLocation } from '../gym/EffectsLab'
+import { Playhead, StageView, usePlayhead, useHitSound, type StagePlay } from '../gym/StageView'
+import '../gym/experiments.css'
+
+// One attempt's own replay (its result, its start input or another attempt's result) with moment feedback, the stage
+// Workbench MCP opens and captures (open_attempt, capture_attempt); and what differs between two bundles.
+
+/** Workbench MCP asked to show an attempt (the show/compare it named), with a nonce for each request. */
+export type ExperimentFocus = StageTarget & { nonce: number }
+
+const when = (iso: string): string => {
+  if (!iso) return ''
+  const date = new Date(iso)
+  return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+/** An app-control request to show one attempt (Workbench MCP open/capture); a new nonce re-applies it. */
+/** What differs between two bundles, in the words of the time line. */
+export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
+  const out: string[] = []
+  for (const spec of STAGING_SPECS) {
+    const a = before.skill.staging[spec.key]
+    const b = after.skill.staging[spec.key]
+    if (a !== b) out.push(`${spec.label} ${a}→${b}${spec.unit}`)
+  }
+  for (const key of ['damage', 'cooldownMs', 'activeStart', 'activeEnd'] as const) {
+    const labels = { damage: '피해량', cooldownMs: '재사용 시간 (ms)', activeStart: '발동 시작 프레임', activeEnd: '발동 끝 프레임' }
+    const offset = key === 'activeStart' || key === 'activeEnd' ? 1 : 0
+    if (before.skill[key] !== after.skill[key]) out.push(`${labels[key]} ${before.skill[key] + offset}→${after.skill[key] + offset}`)
+  }
+  const box = (b: PlayBundle['skill']['hitbox']): string => `x ${b.x} · y ${b.y} · ${b.width}×${b.height}px`
+  if (!sameValue(before.skill.hitbox, after.skill.hitbox)) out.push(`공격 영역 ${box(before.skill.hitbox)}→${box(after.skill.hitbox)}`)
+  const combatLabels: Record<Exclude<keyof typeof DEFAULT_COMBAT, 'delivery'>, string> = {
+    dashDistance: '돌진 거리 (px)', dashMs: '돌진 시간 (ms)', hitstopTarget: '정지 대상', stunMs: '피격 경직 (ms)',
+    recoveryMs: '공격 회복 (ms)', knockMs: '밀림 시간 (ms)', knockEase: '감속', knockDirection: '밀림 방향',
+    reaction: '피격 종류', flashColor: '번쩍임 색', flashStrength: '번쩍임 강도 (%)'
+  }
+  const valueLabels: Record<string, string> = { both: '양쪽', attacker: '공격자', target: '피격자', linear: '일정 속도', out: '점점 느리게', away: '공격에서 멀어짐', toward: '공격 쪽으로', light: '가벼운 피격', heavy: '강한 피격', down: '넘어짐' }
+  for (const key of Object.keys(combatLabels) as (keyof typeof combatLabels)[]) {
+    const a = (before.skill.combat ?? DEFAULT_COMBAT)[key], b = (after.skill.combat ?? DEFAULT_COMBAT)[key]
+    if (a !== b) out.push(`${combatLabels[key]} ${valueLabels[a] ?? a}→${valueLabels[b] ?? b}`)
+  }
+  if (!sameValue(before.skill.combat?.delivery ?? null, after.skill.combat?.delivery ?? null)) out.push(`공격 전달 방식 ${JSON.stringify(before.skill.combat?.delivery ?? '기본')}→${JSON.stringify(after.skill.combat?.delivery ?? '기본')}`)
+  if (before.skill.hitFrame !== after.skill.hitFrame) out.push(`맞는 프레임 ${before.skill.hitFrame + 1}→${after.skill.hitFrame + 1}`)
+  const name = (bundle: PlayBundle, id: string): string => bundle.effects.find((effect) => effect.id === id)?.name ?? id
+  // Every field of a placement counts; two effects with one name are told apart by their IDs.
+  const describe = (bundle: PlayBundle, item: SkillEffect, other: SkillEffect | undefined, otherBundle: PlayBundle): string => {
+    const label = other && other.effect !== item.effect && name(bundle, item.effect) === name(otherBundle, other.effect) ? `${name(bundle, item.effect)}(${item.effect})` : name(bundle, item.effect)
+    return `${label}: ${AT_LABEL[item.at]}${item.at === 'frame' ? ` 애니 ${item.frame + 1}` : ''} · ${WHEN_LABEL[item.when]} · ${ATTACH_LABEL[item.attach]}`
+      + ` · 위치 ${item.offsetX},${item.offsetY}px · ${item.scale}배${item.flip ? ' · 좌우 반전' : ''}`
+  }
+  const count = Math.max(before.skill.effects.length, after.skill.effects.length)
+  for (let index = 0; index < count; index++) {
+    const a = before.skill.effects[index]
+    const b = after.skill.effects[index]
+    if (a && b && sameValue(a, b)) continue
+    if (a && b) out.push(`${describe(before, a, b, after)} → ${describe(after, b, a, before)}`)
+    else if (a) out.push(`빠짐 · ${describe(before, a, undefined, after)}`)
+    else if (b) out.push(`추가 · ${describe(after, b, undefined, before)}`)
+  }
+  const soundText = (item: SkillSound): string => `${item.sound} · ${AT_LABEL[item.at]}${item.at === 'frame' ? ` ${item.frame + 1}` : ''} · ${WHEN_LABEL[item.when]} · 크기 ${item.volume}`
+  const beforeSounds = before.skill.sounds ?? [], afterSounds = after.skill.sounds ?? []
+  for (let index = 0; index < Math.max(beforeSounds.length, afterSounds.length); index++) {
+    const a = beforeSounds[index], b = afterSounds[index]
+    if (sameValue(a, b)) continue
+    out.push(`붙인 소리 · ${a ? soundText(a) : '없음'} → ${b ? soundText(b) : '없음'}`)
+  }
+  for (const effect of after.effects) {
+    const old = before.effects.find((item) => item.id === effect.id)
+    if (old && !sameValue(old, effect)) out.push(`${effect.name} 정의 바뀜(이 시도 안의 사본)`)
+  }
+  return out
+}
+
+export function FeedbackBox({ gameId, experiment, attempt, playhead, onSaved, onMessage }: {
+  gameId: string; experiment: string; attempt: AttemptView; playhead: Playhead | null; onSaved: () => void; onMessage: (text: string) => void
+}) {
+  const [text, setText] = useState('')
+  const [linked, setLinked] = useState(playhead !== null)
+  useUnsaved(`feedback:${experiment}/${attempt.record.id}`, `시도 ${attempt.record.n} 피드백 작성 중`, text.trim() !== '',
+    { gameId, tab: 'skills', gymMode: 'experiments', experimentId: experiment, attemptId: attempt.record.id })
+  return <section className="xp-feedback-box" aria-label="피드백 목록">
+    <h3 className="h-card">피드백 {attempt.record.feedback.length}</h3>
+    {attempt.record.feedback.length > 0 && <ul className="xp-feedback">{attempt.record.feedback.map((item) => <li key={item.id}>
+      {item.source === 'agent' && <span className="xp-ai" title="Workbench MCP로 AI가 남긴 피드백">AI</span>}
+      {item.frame !== null ? <span className="xp-at">애니 {item.frame}{item.phase ? ` · ${item.phase}` : ''}{item.timeMs !== null ? ` · ${item.timeMs}ms` : ''}</span> : <span className="xp-at">전체</span>}{item.text}</li>)}</ul>}
+    <textarea className="input" rows={2} aria-label="피드백" placeholder="예: 발동 4프레임에 고리가 먼저 사라짐" value={text} onChange={(event) => setText(event.target.value)} />
+    <div className="xp-actions">
+      {playhead && <MomentToggle playhead={playhead} linked={linked} onLinked={setLinked} />}
+      <Button onClick={() => {
+        const moment = linked && playhead ? { frame: playhead.frame + 1, timeMs: Math.round(playhead.t), phase: playhead.phase || null } : { frame: null, timeMs: null, phase: null }
+        void window.wb.addExperimentFeedback(gameId, experiment, attempt.record.id, { text, ...moment }).then((result) => {
+          if (result.ok) { setText(''); onSaved() } else onMessage(result.message)
+        })
+      }}>피드백 남기기</Button>
+    </div>
+  </section>
+}
+
+function MomentToggle({ playhead, linked, onLinked }: { playhead: Playhead; linked: boolean; onLinked: (value: boolean) => void }) {
+  usePlayhead(playhead)
+  return <label className="fx-check"><input type="checkbox" checked={linked} onChange={(event) => onLinked(event.target.checked)} />지금 시점에 연결 (애니 {playhead.frame + 1})</label>
+}
+
+export function useCharacters(gameId: string, names: string[]): Record<string, CharacterView | null> {
+  const key = names.join('|')
+  const [views, setViews] = useState<Record<string, CharacterView | null>>({})
+  useEffect(() => {
+    let alive = true
+    void Promise.all(key.split('|').filter(Boolean).map(async (name) => [name, await window.wb.getCharacter(gameId, name).catch(() => null)] as const)).then((list) => {
+      if (alive) setViews(Object.fromEntries(list))
+    })
+    return () => { alive = false }
+  }, [gameId, key])
+  return views
+}
+
+export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, focus }: {
+  gameId: string; view: ExperimentView; attempt: AttemptView; playhead: Playhead; onPlayAsset: (location: PlayLocation) => void; focus: ExperimentFocus | null
+}) {
+  const input = attempt.input?.staging ?? view.experiment.start.staging
+  const mine = attempt.result?.bundle ?? null
+  const others = view.attempts.filter((item) => item.record.id !== attempt.record.id && item.result?.bundle)
+  const [compare, setCompare] = useState<string>(focus?.show === 'attempt' && focus.compareAttempt ? focus.compareAttempt : 'input')
+  const [side, setSide] = useState<'mine' | 'other'>(focus ? (focus.show === 'result' ? 'mine' : 'other') : mine ? 'mine' : 'other')
+  const [sheets, setSheets] = useState<ReadonlyMap<string, string>>(new Map())
+  const [soundOn, setSoundOn] = useState(false)
+  const [attachedOn, setAttachedOn] = useState(false)
+  const sound = useHitSound()
+  const other = compare === 'input' ? input?.bundle ?? null : others.find((item) => item.record.id === compare)?.result?.bundle ?? null
+  const bundle = side === 'mine' && mine ? mine : other
+  const attachedAudio = useSoundAudio(gameId, input?.conditions.combat ? [] : (bundle?.skill.sounds ?? []).map((item) => item.sound))
+  const conditions = input?.conditions
+  const views = useCharacters(gameId, [bundle?.skill.character ?? '', conditions?.target.name ?? '', conditions?.combat?.map ?? '', conditions?.combat?.prop ?? ''])
+  useEffect(() => {
+    let alive = true
+    void window.wb.listPlayAssets(gameId).then((list) => { if (alive) setSheets(new Map(list.effects.flatMap((entry) => entry.sheetImage ? [[entry.id, entry.sheetImage] as const] : []))) })
+    return () => { alive = false }
+  }, [gameId])
+  const play: StagePlay | null = useMemo(() => bundle ? { skill: bundle.skill, effects: new Map(bundle.effects.map((effect) => [effect.id, effect])), sheets } : null, [bundle, sheets])
+  if (!input || !conditions) return <p className="caption">시작 조건이 없어 재생할 수 없습니다.</p>
+  const aView = bundle ? views[bundle.skill.character] ?? null : null
+  const tView = views[conditions.target.name] ?? null
+  const aMotion: MotionView | null = bundle ? aView?.motions.find((m) => m.name === bundle.skill.motion) ?? null : null
+  const tMotion: MotionView | null = tView?.motions.find((m) => m.name === conditions.target.motion) ?? null
+  const diff = mine && other ? bundleDiff(other, mine) : []
+  const missing = bundle && aView === null && bundle.skill.character in views ? `${bundle.skill.character}를 찾을 수 없습니다. 원본 캐릭터가 바뀌거나 사라졌습니다.` : null
+  return <section className="xp-review" aria-label="결과 재생">
+    <div className="xp-compare">
+      <div className="fx-seg" role="group" aria-label="재생할 쪽">
+        <Button variant="segment" pressed={side === 'mine' && mine !== null} disabled={!mine} onClick={() => setSide('mine')}>시도 {attempt.record.n} 결과</Button>
+        <Button variant="segment" pressed={side === 'other' || !mine} onClick={() => setSide('other')}>비교 대상</Button>
+      </div>
+      <select className="input" aria-label="비교 대상" value={compare} onChange={(event) => setCompare(event.target.value)}>
+        <option value="input">이 시도의 시작 입력</option>
+        {others.map((item) => <option key={item.record.id} value={item.record.id}>시도 {item.record.n} 결과</option>)}
+      </select>
+      {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(event) => { if (event.target.checked) sound.unlock(); setSoundOn(event.target.checked) }} />합성 타격음</label>}
+      {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={attachedOn} onChange={(event) => { if (event.target.checked) attachedAudio.unlock(); setAttachedOn(event.target.checked) }} />붙인 소리 듣기</label>}
+      {view.experiment.target.skill && <Button variant="text" onClick={() => onPlayAsset({ kind: 'skill', id: view.experiment.target.skill ?? '' })}>대상 스킬 열기</Button>}
+    </div>
+    {attempt.changedFiles.length > 0 && <p className="caption fx-problem" role="alert">결과가 쓰던 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 지금 화면은 저장 당시와 다를 수 있어 확정할 수 없습니다. 새 시도를 만드세요.</p>}
+    {!mine && <p className="caption">아직 이 시도의 결과가 없어 시작 입력을 재생합니다.</p>}
+    {conditions.combat && bundle ? <CombatReplay bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null} prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets}
+      control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt', compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} /> : <StageView playhead={playhead} attacker={aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft } : null}
+      target={tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null}
+      waiting={missing} hitFrame={bundle?.skill.hitFrame ?? 0} scene={conditions.scene} seed={conditions.seed}
+      profile={stagingToProfile(bundle?.skill.staging ?? input.bundle.skill.staging)} play={play} slot={null} soundOn={soundOn} onSound={sound.play} attachedAudio={attachedAudio} attachedOn={attachedOn}
+      onSwap={() => setSide((current) => current === 'mine' ? 'other' : 'mine')} seekKey={`${bundle?.skill.character}|${bundle?.skill.motion}|${bundle?.skill.hitFrame}`}
+      showHitbox tag={side === 'mine' && mine ? `시도 ${attempt.record.n} 결과` : compare === 'input' ? '시작 입력' : `비교: 시도 ${compare.slice(1)}`}
+      control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt',
+        compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} />}
+    {mine && other && <div className="xp-diff" aria-label="바뀐 점"><b>비교 대상 → 시도 {attempt.record.n}</b>
+      {diff.length ? <ul>{diff.map((line, index) => <li key={index}>{line}</li>)}</ul> : <span className="caption">정의 차이가 없습니다.</span>}</div>}
+  </section>
+}

@@ -25,7 +25,10 @@
     "description": "A short iron sword",
     "equipment": [],
     "mustKeep": [
-      "red gem"
+      {
+        "text": "red gem",
+        "color": "#a03030"
+      }
     ]
   }
 }

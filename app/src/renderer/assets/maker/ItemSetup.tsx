@@ -1,67 +1,83 @@
 import { useId, useRef, useState, type MutableRefObject } from 'react'
 import type { ItemSettings } from '../../../shared/maker/files'
 import { ITEM_SIZES } from '../../../shared/maker/kinds'
-import { ASSET_NAME } from '../../../shared/maker/spec'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
+import type { MapSettings } from '../../../shared/maker/map'
+import type { MaterialSettings } from '../../../shared/maker/material'
+import type { PropSettings } from '../../../shared/maker/prop'
+import type { TilesetSettings } from '../../../shared/maker/tileset'
 import type { MakerViewOf } from '../../../shared/types'
 import { errorText } from '../../input'
-import { Button, Icon } from '../../ui'
+import { Button } from '../../ui'
+
+/** Each kind's setup values; a refused skeleton save starts over from spec.json at once (SkeletonEditor), so none kept. */
+interface SetupValues { item: ItemSettings; prop: PropSettings; material: MaterialSettings; tileset: TilesetSettings; map: MapSettings }
+
+/**
+ * A setup change not saved yet or refused, with why: kept by 자세히 정하기 (2026-11-15), so folding it away and opening it
+ * again shows it over what is saved. Only the changed fields: what was saved since (a map's description from 기준) shows.
+ */
+export type KeptSetup = { [K in keyof SetupValues]: { kind: K; changes: Partial<SetupValues[K]>; problems: string[] } }[keyof SetupValues]
+
+/** The fields of `next` that are not the saved ones. */
+export function changedFields<T extends object>(next: T, saved: T): Partial<T> {
+  const changes: Partial<T> = {}
+  for (const key of Object.keys(next) as (keyof T)[]) if (JSON.stringify(next[key]) !== JSON.stringify(saved[key])) changes[key] = next[key]
+  return changes
+}
+
+/** After a save of `edit` (`problems` null = it went through): a refusal stays kept with why; a newer change is left alone. */
+export function settleKept(kept: MutableRefObject<KeptSetup | null>, edit: KeptSetup, problems: string[] | null): void {
+  if (kept.current !== edit) return
+  kept.current = problems === null ? null : { ...edit, problems }
+}
 
 export interface SetupProps<K extends ReadyAssetKind = ReadyAssetKind> {
   gameId: string
-  view: MakerViewOf<K> | null
-  onCreated: (char: string) => void
+  view: MakerViewOf<K>
   onSaved: () => Promise<void>
   onNext: () => void
-  saving: MutableRefObject<Promise<void>>
+  /** The save line (DetailSettings): resolves to whether the last setup change was saved. */
+  saving: MutableRefObject<Promise<boolean>>
+  /** The change not saved yet (KeptSetup), held by DetailSettings. */
+  kept: MutableRefObject<KeptSetup | null>
 }
 
 /** One square icon; existing drafts save each change before a tab can leave this screen. */
-export function ItemSetup({ gameId, view, onCreated, onSaved, onNext, saving }: SetupProps<'item'>) {
-  const [name, setName] = useState(view?.char ?? '')
-  const [item, setItem] = useState<ItemSettings>(view?.spec.item ?? { size: 32, held: false })
-  const [problems, setProblems] = useState<string[]>([])
-  const [busy, setBusy] = useState(false)
-  const saved = useRef(true)
+export function ItemSetup({ gameId, view, onSaved, onNext, saving, kept }: SetupProps<'item'>) {
+  const restored = kept.current?.kind === 'item' ? kept.current : null
+  const [item, setItem] = useState<ItemSettings>({ ...view.spec.item, ...restored?.changes })
+  const [problems, setProblems] = useState<string[]>(restored?.problems ?? [])
+  const saved = useRef(!restored?.problems.length)
   const id = useId()
-  const locked = view?.locked ?? false
+  const locked = view.locked ?? false
   const update = (next: ItemSettings): void => {
     setItem(next)
-    if (view === null) return
     saved.current = false
+    const edit: KeptSetup = { kind: 'item', changes: changedFields(next, view.spec.item), problems: [] }
+    kept.current = edit
     saving.current = saving.current.then(async () => {
       const result = await window.wb.makerSaveSetup(gameId, view.char, { kind: 'item', item: next })
       saved.current = result.ok
       setProblems(result.ok ? [] : result.problems.map((p) => p.message))
+      settleKept(kept, edit, result.ok ? null : result.problems.map((p) => p.message))
       if (result.ok) await onSaved()
-    }).catch((e: unknown) => setProblems([errorText(e)]))
-  }
-  const create = async (): Promise<void> => {
-    setBusy(true)
-    try {
-      const result = await window.wb.makerCreate(gameId, name, { kind: 'item', item })
-      setProblems(result.ok ? [] : result.problems.map((p) => p.message))
-      if (result.ok) onCreated(name)
-    } catch (e) {
-      setProblems([errorText(e)])
-    } finally {
-      setBusy(false)
-    }
+      return result.ok
+    }).catch((e: unknown) => { setProblems([errorText(e)]); settleKept(kept, edit, [errorText(e)]); return false })
   }
   return <>
     <div className="mk-bar">
       <p role="status">아이콘 크기와 손에 드는지 정하세요.</p>
-      <Button variant="primary" disabled={busy || !ASSET_NAME.test(name)} onClick={() => {
-        if (view === null) { void create(); return }
+      <Button variant="primary" onClick={() => {
         void saving.current.then(() => { if (saved.current) onNext() })
-      }}>{view === null ? '이 크기로 시작' : '기준 정하기'}<Icon name="chevronRight" /></Button>
+      }}>닫기</Button>
     </div>
     {problems.length > 0 && <div role="alert" className="mk-problems">{problems.map((p) => <p key={p}>{p}</p>)}</div>}
     <section className="panel" aria-label="아이템 크기">
-      <fieldset disabled={locked || busy} className="mk-fieldset">
+      <fieldset disabled={locked} className="mk-fieldset">
         <div className="mk-field">
           <label htmlFor={`${id}-name`}>이름</label>
-          <input id={`${id}-name`} className="input mono" value={name} disabled={view !== null} autoComplete="off" spellCheck={false} placeholder="iron_sword" onChange={(e) => setName(e.target.value)} />
+          <input id={`${id}-name`} className="input mono" value={view.char} disabled autoComplete="off" spellCheck={false} placeholder="iron_sword" />
           <span className="caption">영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자</span>
         </div>
         <div className="mk-field" role="radiogroup" aria-label="아이콘 크기">

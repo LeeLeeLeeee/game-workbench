@@ -91,21 +91,21 @@ function titleOf(dialog: Element): string {
   return eyebrow ? `${eyebrow} ${name}` : name
 }
 
-/** Open dialogs, read from the page so every dialog counts (settings, asset rename/delete, ones added later). */
+/** Open dialogs, read from the page so every dialog counts (settings, asset rename/delete, ones added later), and the guide's floating panel. */
 function dialogs(): { guide: boolean; others: string[] } {
-  const open = [...document.querySelectorAll('dialog[open]')]
+  const open = [...document.querySelectorAll('dialog[open], .floating-panel.guide')]
   return { guide: open.some(isGuide), others: open.filter((dialog) => !isGuide(dialog)).map(titleOf) }
 }
 
 function screen(): ScreenState {
   const base = navigator?.screen() ?? { tab: null, gameId: null }
   const open = dialogs()
-  return { ...base, modal: open.others[0] ?? (open.guide ? '사용자 가이드' : null), gymMode: base.tab === 'gym' ? gymMode : null,
+  return { ...base, modal: open.others[0] ?? (open.guide ? '사용자 가이드' : null), gymMode: base.tab === 'skills' || base.tab === 'logic' ? gymMode : null,
     stage: current()?.target ?? null, unsaved: [...unsaved].map(([key, item]) => `${key} ${item.label}`) }
 }
 
 function lostBy(owner: UnsavedOwner, target: StageTarget): boolean {
-  return Boolean(owner.transient) || owner.gameId !== target.gameId || owner.tab !== 'gym' || (owner.gymMode !== undefined && owner.gymMode !== 'experiments')
+  return Boolean(owner.transient) || owner.gameId !== target.gameId || owner.tab !== 'skills' || (owner.gymMode !== undefined && owner.gymMode !== 'experiments')
     || (owner.experimentId !== undefined && owner.experimentId !== target.experimentId) || (owner.attemptId !== undefined && owner.attemptId !== target.attemptId)
 }
 

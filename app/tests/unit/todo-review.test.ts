@@ -1,0 +1,192 @@
+// 2026-11-14 review of 할 일: refused commands after progress, registration by this make, plain agent text, 실행 wording.
+import { createHash } from 'node:crypto'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createLineReader, plainText } from '../../src/main/agents/activity'
+import { registerMake } from '../../src/main/assets/transfer'
+import { createMakeStore } from '../../src/main/maker/store'
+import { confirmGate, getMake } from '../../src/main/maker/usecases'
+import { assetOverview, todoList } from '../../src/main/todo'
+import { writeSettings } from '../../src/main/workbench'
+import { agentTargetKey, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
+import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
+import { newSpec } from '../../src/shared/maker/spec'
+import { currentStage, makerStages, stageNote, stageTask } from '../../src/shared/maker/stages'
+import { ITEM_STEPS, type StepId } from '../../src/shared/maker/steps'
+import { newManifest } from './fixtures/maker/v3'
+
+const NOW = '2026-11-14T09:00:00.000Z'
+const OLD = '2026-11-14T08:00:00.000Z'
+const sha = (bytes: string): string => createHash('sha256').update(bytes).digest('hex')
+let game = ''
+const runs = new Map<string, AgentRunView>()
+const list = (auto = false) => todoList('g', game, '/repo', (t) => runs.get(agentTargetKey(t)) ?? null, NOW, auto).items
+const makerDir = (name: string) => join(game, 'art/make', name)
+
+function run(target: AgentTarget, denied: string[], startedAt = OLD): AgentRunView {
+  return { id: 'r', key: agentTargetKey(target), target, agent: 'claude', state: 'succeeded', stopping: false, startedAt, endedAt: NOW, exitCode: 0, activity: '끝', reason: null, denied }
+}
+
+/** An item made up to `at` (done before it), as the agent leaves it. */
+function maker(name: string, at: StepId, state: StepRecord['state'], updatedAt = OLD): void {
+  const spec = newSpec(name, { kind: 'item', item: { size: 24, held: false } }, OLD, [])
+  if (!spec.ok) throw new Error('bad fixture')
+  spec.value.criteria.description = '빨간 물약'
+  spec.value.criteria.palette.colors = ['#304050']
+  const dir = makerDir(name)
+  mkdirSync(join(dir, 'requests'), { recursive: true })
+  const bytes = JSON.stringify(spec.value)
+  writeFileSync(join(dir, 'spec.json'), bytes)
+  const manifest = JSON.stringify({ ...newManifest(), char: name, specSha256: sha(bytes), steps: ITEM_STEPS.map((s) => ({ id: s.id, file: s.file, gate: s.gate !== null, outDir: s.outDir })) })
+  writeFileSync(join(dir, 'requests/manifest.json'), manifest)
+  const index = ITEM_STEPS.findIndex((s) => s.id === at)
+  const status: StatusFile = { version: 1, char: name, updatedAt, manifestSha256: sha(manifest), steps: Object.fromEntries(ITEM_STEPS.map((s, i): [string, StepRecord] => [s.id, {
+    state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1, startedAt: updatedAt, endedAt: updatedAt, handled: [],
+    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }] : [],
+    candidates: [], checks: [{ id: 'fits', ok: true, detail: '정상' }], message: null
+  }])) }
+  writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
+  writeFileSync(join(dir, 'decisions.json'), JSON.stringify({ version: 1, char: name, decisions: [] }))
+  const png = new PNG({ width: 24, height: 24 })
+  png.data.set([48, 64, 80, 255], 5 * 4)
+  writeFileSync(join(dir, `${name}.png`), PNG.sync.write(png))
+  writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 24, grip: null }))
+}
+
+beforeEach(() => {
+  game = mkdtempSync(join(tmpdir(), 'todo-review-'))
+  runs.clear()
+  mkdirSync(join(game, 'assets/characters'), { recursive: true })
+  writeSettings(game, { characterDir: 'assets/characters', palette: null, defaultFps: 10 })
+})
+afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+describe('refused commands', () => {
+  it('stay a note when the job moved on after the run, and block it when nothing moved', () => {
+    maker('moved', '04-touch', 'needs_review', NOW)
+    maker('blocked', '04-touch', 'needs_review', OLD)
+    for (const char of ['moved', 'blocked']) {
+      const target: AgentTarget = { kind: 'make', gameId: 'g', char }
+      runs.set(agentTargetKey(target), run(target, ['Bash: tools/agent/run tail -n 25 log.txt'], OLD))
+    }
+    const items = list()
+    expect(items.find((i) => i.title === 'moved')).toMatchObject({ group: 'review', task: expect.stringContaining('허용되지 않아 건너뛴 명령 1개') })
+    expect(items.find((i) => i.title === 'blocked')).toMatchObject({ group: 'stopped', task: expect.stringMatching(/^권한이 없어 막힌 작업 1개 · /) })
+  })
+})
+
+describe('게임에 넣기 by this make', () => {
+  it('hides a make once registered, keeps a same-name asset as a stopped collision with what to do', () => {
+    maker('mine', '05-item', 'done')
+    expect(registerMake(game, 'mine').ok).toBe(true)
+    maker('taken', '05-item', 'done')
+    mkdirSync(join(game, 'assets/characters/taken'))
+    writeFileSync(join(game, 'assets/characters/taken/taken.png'), 'another picture')
+    const items = list()
+    expect(items.some((i) => i.title === 'mine')).toBe(false)
+    expect(items.find((i) => i.title === 'taken')).toMatchObject({ group: 'stopped', task: expect.stringContaining('같은 ID의 등록 에셋이 이미 있습니다 · ') })
+  })
+
+  it('recognises a registration from before the record by its unchanged final picture', () => {
+    maker('legacy', '05-item', 'done')
+    expect(registerMake(game, 'legacy').ok).toBe(true)
+    rmSync(join(makerDir('legacy'), 'registered.json'))
+    expect(list().some((i) => i.title === 'legacy')).toBe(false)
+  })
+
+  it('offers 게임에 넣기 again when the folder was taken out of the game', () => {
+    maker('again', '05-item', 'done')
+    expect(registerMake(game, 'again').ok).toBe(true)
+    rmSync(join(game, 'assets/characters/again'), { recursive: true })
+    expect(list().find((i) => i.title === 'again')).toMatchObject({ group: 'review', task: '완성했습니다. 게임에 넣으세요' })
+  })
+})
+
+describe('stopped lines carry the reason and the next action', () => {
+  it('a failed step', () => {
+    maker('broke', '04-touch', 'failed')
+    expect(list()[0].task).toMatch(/^픽셀 그림 실패: .+ · .+/)
+  })
+  it('a copied make whose spec.json cannot be read', () => {
+    maker('fine', '04-touch', 'needs_review')
+    cpSync(makerDir('fine'), makerDir('torn'), { recursive: true })
+    writeFileSync(join(makerDir('torn'), 'spec.json'), '{')
+    expect(list().find((i) => i.key.includes('torn'))).toMatchObject({ group: 'stopped', task: expect.stringContaining('spec.json') })
+  })
+})
+
+describe('실행 wording when 자동 이어서 실행 is on', () => {
+  const confirmed = (char: string, step: StepId) => {
+    maker(char, step, 'needs_review')
+    const store = createMakeStore(game)
+    expect(confirmGate(store, char, step, NOW).ok).toBe(true)
+    const view = getMake(store, char, NOW)
+    if (view === null) throw new Error('missing fixture')
+    return currentStage(makerStages(view.job, NOW))
+  }
+  it('asks for 실행, not a copied command, and a recorded last confirm for 게임에 넣기', () => {
+    const touch = confirmed('touch', '04-touch')
+    expect(stageTask(touch, null, true)).toBe('확정했습니다. 실행을 눌러 이어서 하세요')
+    expect(stageTask(touch)).toBe('확정했습니다. 에이전트에게 이어서 하라고 하세요')
+    const last = confirmed('last', '05-item')
+    expect(stageTask(last, null, true)).toBe('확정했지만 게임에 넣지 못했습니다. 게임에 넣기를 다시 누르세요')
+    // Its badge says what it waits for: 게임에 넣기, not an agent.
+    expect([stageNote(last), stageNote(touch)]).toEqual(['게임에 넣기 전', '에이전트 차례'])
+    expect(list(true).find((i) => i.title === 'touch')?.task).toBe('확정했습니다. 실행을 눌러 이어서 하세요')
+    // The confirmed 픽셀 그림 is behind it: 마무리 (itself the last stage) is next, not a failed 게임에 넣기.
+    expect(touch).toMatchObject({ id: 'finish', state: 'agent_turn', final: true })
+    expect(last).toMatchObject({ id: 'finish', state: 'agent_turn' })
+  })
+
+  it('names the next stage while the agent takes a saved confirm up, or while it waits in line', () => {
+    confirmed('busy', '04-touch')
+    const target: AgentTarget = { kind: 'make', gameId: 'g', char: 'busy' }
+    runs.set(agentTargetKey(target), { ...run(target, [], NOW), state: 'running', endedAt: null, exitCode: null, activity: '읽는 중' })
+    expect(list(true).find((i) => i.title === 'busy')).toMatchObject({ group: 'running', task: '마무리 · 읽는 중' })
+    runs.clear()
+    const queued = todoList('g', game, '/repo', () => null, NOW, true, () => 0).items.find((i) => i.title === 'busy')
+    expect(queued).toMatchObject({ group: 'running', task: '마무리 · 대기 · 다음 차례입니다', queued: 0 })
+    expect(assetOverview('g', game, () => null, NOW, true).makes.find((r) => r.char === 'busy')?.stage).toBe('마무리')
+  })
+})
+
+describe('agent text', () => {
+  it('drops Markdown marks from summaries and messages', () => {
+    expect(plainText('> **완료**: `status.py`를 [기록](https://x.y)했습니다\n## 다음')).toBe('완료: status.py를 기록했습니다\n다음')
+    const read = createLineReader('codex')
+    expect(read(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: '**디자인 후보 2장**을 저장했습니다.\n> 확인 지점' } }))[0].activity)
+      .toBe('에이전트: 디자인 후보 2장을 저장했습니다. 확인 지점')
+  })
+})
+
+describe('에셋 목록 reads made assets with 할 일\'s rules', () => {
+  it('gives every made asset the same group as 할 일, plus 작성 중, 대기 and the assets in the game', () => {
+    maker('look', '04-touch', 'needs_review')
+    maker('broke', '04-touch', 'failed')
+    maker('busy', '02-pixel', 'running', NOW)
+    maker('waits', '01-design', 'pending')
+    rmSync(join(makerDir('waits'), 'status.json'))
+    maker('done', '05-item', 'done')
+    expect(registerMake(game, 'done').ok).toBe(true)
+    maker('draft', '01-design', 'pending')
+    rmSync(join(makerDir('draft'), 'requests'), { recursive: true })
+    rmSync(join(makerDir('draft'), 'status.json'))
+    const busy: AgentTarget = { kind: 'make', gameId: 'g', char: 'busy' }
+    runs.set(agentTargetKey(busy), { ...run(busy, []), state: 'running', endedAt: null, exitCode: null })
+    const queued = (t: AgentTarget): number | null => t.kind === 'make' && t.char === 'waits' ? 0 : null
+    const todo = todoList('g', game, '/repo', (t) => runs.get(agentTargetKey(t)) ?? null, NOW, false, queued).items
+    const overview = assetOverview('g', game, (t) => runs.get(agentTargetKey(t)) ?? null, NOW, false, queued)
+    const state = (char: string) => overview.makes.find((row) => row.char === char)?.state
+    for (const item of todo) {
+      if (item.target.kind !== 'make') continue
+      expect(state(item.target.char), item.target.char).toBe(item.queued !== undefined ? 'queued' : item.group)
+    }
+    expect(Object.fromEntries(overview.makes.map((row) => [row.char, row.state]))).toEqual({ look: 'review', broke: 'stopped', busy: 'running', waits: 'queued', draft: 'draft' })
+    expect(todo.find((i) => i.title === 'waits')).toMatchObject({ group: 'running', queued: 0, task: expect.stringContaining('대기') })
+    expect(overview.registered).toEqual([expect.objectContaining({ name: 'done', kind: 'item', detail: '24×24', reviews: 0 })])
+    expect(overview.makes.find((row) => row.char === 'look')).toMatchObject({ kind: 'item', stage: '픽셀 그림' })
+  })
+})

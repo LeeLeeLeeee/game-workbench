@@ -1,0 +1,278 @@
+// 할 일 (2026-11-14) with a fake agent (tests/unit/fixtures/agents/fake-agent.mjs) as both CLIs: no real claude / codex.
+// The game is minimal so the list holds only the items made here.
+import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import type { DecisionsFile, ManifestFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
+import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
+
+const APP_DIR = join(__dirname, '..', '..')
+const FAKE = join(APP_DIR, 'tests', 'unit', 'fixtures', 'agents', 'fake-agent.mjs')
+
+test.describe.configure({ mode: 'serial' })
+
+let root = ''
+let game = ''
+let app: ElectronApplication
+let page: Page
+
+const dir = (char: string): string => join(game, 'art', 'make', char)
+const scriptFile = (): string => join(root, 'agent-script.json')
+const argsFile = (): string => join(root, 'agent-args.json')
+const list = (): Locator => page.getByRole('complementary', { name: '할 일 목록' })
+const group = (name: string): Locator => list().getByRole('region', { name })
+const title = (): Locator => page.getByRole('main', { name: '결정' }).locator('.decision-title')
+const decisions = (char: string): DecisionsFile['decisions'] => (JSON.parse(readFileSync(join(dir(char), 'decisions.json'), 'utf8')) as DecisionsFile).decisions
+
+/** Typing ends: keys go to the page again. */
+const blur = (): Promise<void> => page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur() })
+
+type Frames = { heldFrames: FrameRequestCallback[]; releaseFrames: () => void; requestAnimationFrame: typeof requestAnimationFrame }
+/** Animation frames wait until released, as in a busy or covered window (the full e2e run). */
+const holdFrames = (): Promise<void> => page.evaluate(() => {
+  const g = globalThis as unknown as Frames
+  const original = g.requestAnimationFrame.bind(g)
+  g.heldFrames = []
+  g.requestAnimationFrame = (callback) => { g.heldFrames.push(callback); return 0 }
+  g.releaseFrames = () => {
+    g.requestAnimationFrame = original
+    for (const callback of g.heldFrames.splice(0)) callback(performance.now())
+  }
+})
+const releaseFrames = (): Promise<void> => page.evaluate(() => (globalThis as unknown as Frames).releaseFrames())
+
+function script(steps: unknown[]): void {
+  rmSync(argsFile(), { force: true })
+  writeFileSync(scriptFile(), JSON.stringify(steps))
+}
+
+function picture(): Buffer {
+  const png = new PNG({ width: 24, height: 24 })
+  for (let y = 2; y < 22; y++) for (let x = 7; x < 13; x++) png.data.set([128, 128, 128, 255], (y * 24 + x) * 4)
+  return PNG.sync.write(png)
+}
+
+/** status.json as an agent writes it: the step `at` in `state`, the ones before done. */
+function status(char: string, at: string, state: StepRecord['state'], updatedAt: string, patch: Partial<StepRecord> = {}, manifestSha256?: string): string {
+  const bytes = readFileSync(join(dir(char), 'requests/manifest.json'))
+  const manifest = JSON.parse(bytes.toString('utf8')) as ManifestFile
+  const index = manifest.steps.findIndex((s) => s.id === at)
+  const file: StatusFile = {
+    version: 1, char, updatedAt, manifestSha256: manifestSha256 ?? createHash('sha256').update(bytes).digest('hex'),
+    steps: Object.fromEntries(manifest.steps.map((s, i): [string, StepRecord] => [s.id, {
+      state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1, startedAt: updatedAt, endedAt: updatedAt, handled: [], candidates: [], outputs: [], checks: [], message: null,
+      ...(i === index ? patch : {})
+    }]))
+  }
+  return JSON.stringify(file, null, 2)
+}
+
+async function makeItem(char: string): Promise<void> {
+  const result = await page.evaluate(async (name) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    const created = await wb.makerCreate('todo-game', name, { kind: 'item', item: { size: 24, held: false } })
+    if (!created.ok) return created
+    const view = await wb.makerGet('todo-game', name)
+    if (view === null) throw new Error('아이템을 읽을 수 없습니다')
+    const saved = await wb.makerSaveCriteria('todo-game', name, { ...view.spec.criteria, description: 'A red potion.', palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null })
+    if (!saved.ok) return saved
+    return wb.makerSend('todo-game', name)
+  }, char)
+  expect(result.ok).toBe(true)
+}
+
+/** An item at its last step (05-item) waiting for review, with the files the step leaves. */
+function finished(char: string, updatedAt: string, manifestSha256?: string): void {
+  mkdirSync(join(dir(char), '04-touch'), { recursive: true })
+  writeFileSync(join(dir(char), '04-touch/base.png'), picture())
+  writeFileSync(join(dir(char), `${char}.png`), picture())
+  writeFileSync(join(dir(char), 'item.json'), JSON.stringify({ size: 24, grip: null }))
+  writeFileSync(join(dir(char), `${char}.aseprite`), 'single icon layer')
+  writeFileSync(join(dir(char), 'status.json'), status(char, '05-item', 'needs_review', updatedAt, {
+    outputs: [{ file: `${char}.png`, label: '아이콘' }, { file: 'item.json', label: '아이템 정보' }],
+    checks: [{ id: 'fits', ok: true, detail: '24×24, 1px 여백' }]
+  }, manifestSha256))
+}
+
+test.beforeAll(async () => {
+  chmodSync(FAKE, 0o755)
+  root = mkdtempSync(join(tmpdir(), 'wb-todo-'))
+  game = join(root, 'game')
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Todo Test"\n')
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 10 }))
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = {
+    games: [{ id: 'todo-game', path: game, name: 'Todo Test', godotPath: null }],
+    godotPath: null,
+    last: { gameId: 'todo-game', tab: 'todo', item: null },
+    agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, autoContinue: true, notify: false }
+  }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
+  script([])
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData, FAKE_AGENT_SCRIPT: scriptFile(), FAKE_AGENT_ARGS: argsFile() } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  for (const char of ['alpha_item', 'beta_item', 'gamma_item', 'delta_item', 'epsilon_item']) await makeItem(char)
+  // A: two design candidates (oldest), B: a pixel picture to confirm, C: a failed design.
+  const png = picture()
+  mkdirSync(join(dir('alpha_item'), '01-design'), { recursive: true })
+  for (const n of [1, 2]) writeFileSync(join(dir('alpha_item'), `01-design/design-v${n}.png`), png)
+  writeFileSync(join(dir('alpha_item'), 'status.json'), status('alpha_item', '01-design', 'needs_review', '2026-11-14T01:00:00.000Z', { candidates: ['01-design/design-v1.png', '01-design/design-v2.png'] }))
+  mkdirSync(join(dir('beta_item'), '04-touch'), { recursive: true })
+  writeFileSync(join(dir('beta_item'), '04-touch/base.png'), png)
+  writeFileSync(join(dir('beta_item'), 'status.json'), status('beta_item', '04-touch', 'needs_review', '2026-11-14T02:00:00.000Z', {
+    outputs: [{ file: '04-touch/base.png', label: '픽셀 그림' }], checks: [{ id: 'fits', ok: true, detail: '24×24' }]
+  }))
+  writeFileSync(join(dir('gamma_item'), 'status.json'), status('gamma_item', '01-design', 'failed', '2026-11-14T03:00:00.000Z', { message: '후보를 만들지 못했습니다.' }))
+})
+
+test.afterAll(async () => {
+  await app?.close()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+test('할 일 lists what I decide, what agents do and what stopped, with the top-bar count', async () => {
+  await expect(group('내가 확인할 것')).toContainText('alpha_item')
+  await expect(group('내가 확인할 것')).toContainText('beta_item')
+  await expect(group('멈춘 것')).toContainText('gamma_item')
+  // A stopped line says why, then what to do.
+  await expect(group('멈춘 것')).toContainText('디자인 실패: 후보를 만들지 못했습니다 · 이유를 보고 다시 요청하세요')
+  await expect(group('에이전트가 작업 중').getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByLabel('내가 확인할 것 2건')).toHaveText('2')
+  // The oldest decision first, on the right with one line of what to decide and the stage pills.
+  await expect(title()).toHaveText('alpha_item · 디자인 후보 2장 중 하나를 고르세요')
+  await expect(page.getByRole('list', { name: '제작 단계' })).toContainText('디자인')
+  // No big 에이전트에게 전달 box here: at most the one-line run strip.
+  await expect(page.locator('.agent-handoff:not(.compact)')).toHaveCount(0)
+})
+
+test('a decision starts the agent and moves to the next item; keys 1/2, Enter and R, never while typing', async () => {
+  const go = join(root, 'go-alpha')
+  script([
+    { out: { type: 'system', subtype: 'init', model: 'fake' } },
+    { write: [join(dir('alpha_item'), 'status.json'), status('alpha_item', '02-pixel', 'running', new Date().toISOString(), {}, undefined).replace('"handled": []', '"handled": ["d1"]')] },
+    { wait: go },
+    { write: [join(dir('alpha_item'), 'status.json'), status('alpha_item', '04-touch', 'needs_review', new Date(Date.now() + 60_000).toISOString(), {
+      outputs: [{ file: '04-touch/base.png', label: '픽셀 그림' }], checks: [{ id: 'fits', ok: true, detail: '24×24' }]
+    }).replace('"handled": []', '"handled": ["d1"]')] },
+    { out: { type: 'result', subtype: 'success', is_error: false, result: '확인 지점에서 멈췄습니다.', permission_denials: [{ tool_name: 'Bash', tool_use_id: 't1', tool_input: { command: 'rm -rf /tmp/x' } }] } }
+  ])
+  mkdirSync(join(dir('alpha_item'), '04-touch'), { recursive: true })
+  writeFileSync(join(dir('alpha_item'), '04-touch/base.png'), picture())
+  await page.keyboard.press('2')
+  await expect.poll(() => decisions('alpha_item').at(-1)).toMatchObject({ step: '01-design', kind: 'pick', choice: '01-design/design-v2.png' })
+  // 자동 이어서 실행: the default agent started on alpha with the RUNBOOK instruction.
+  await expect.poll(() => existsSync(argsFile())).toBe(true)
+  expect((JSON.parse(readFileSync(argsFile(), 'utf8')) as { args: string[] }).args[1]).toContain(JSON.stringify(dir('alpha_item')))
+  await expect(group('에이전트가 작업 중')).toContainText('alpha_item')
+  await expect(page.getByText('에이전트 1건 작업 중')).toBeVisible()
+  // ...and the next decision is on screen.
+  await expect(title()).toHaveText('beta_item · 픽셀 그림을 확인하고 확정하거나 다시 요청하세요')
+
+  // R opens 다시 요청; typing there (R, Enter) is text, not a decision.
+  await page.keyboard.press('r')
+  const reason = page.getByLabel('다시 할 이유', { exact: true })
+  await expect(reason).toBeFocused()
+  await reason.pressSequentially('R2 ')
+  await reason.press('Enter')
+  await expect(reason).toHaveValue('R2 \n')
+  expect(decisions('beta_item')).toHaveLength(0)
+  await page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('button', { name: '닫기', exact: true }).click()
+  await blur()
+  script([{ out: { type: 'system', subtype: 'init', model: 'fake' } }, { wait: join(root, 'never') }])
+  await page.keyboard.press('Enter')
+  await expect.poll(() => decisions('beta_item').at(-1)).toMatchObject({ step: '04-touch', kind: 'confirm' })
+  await expect(group('에이전트가 작업 중')).toContainText('beta_item')
+  await expect(page.getByText('에이전트 2건 작업 중')).toBeVisible()
+  await page.evaluate(async () => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.agentRunStop({ kind: 'make', gameId: 'todo-game', char: 'beta_item' })
+  })
+
+  // alpha's run ends with a refused tool after writing its new review: the review is mine, the refusal only a note.
+  writeFileSync(go, '')
+  await expect(group('내가 확인할 것')).toContainText('alpha_item')
+  await expect(group('내가 확인할 것')).toContainText('허용되지 않아 건너뛴 명령 1개')
+  await expect(group('멈춘 것')).not.toContainText('alpha_item')
+})
+
+test('with 자동 이어서 실행 off, a decision waits for 실행', async () => {
+  await page.evaluate(async (fake) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: false, notify: false })
+  }, FAKE)
+  rmSync(argsFile(), { force: true })
+  await group('멈춘 것').getByRole('button', { name: /gamma_item/ }).click()
+  await expect(title()).toContainText('gamma_item')
+  // R puts the cursor in the reason at once, not on a later frame: a late frame must not pull the cursor back after
+  // the user left the field, or the next R is typed into it instead of sending (failed 2 of 4 full runs).
+  await holdFrames()
+  await page.keyboard.press('r')
+  const reason = page.getByLabel('다시 할 이유', { exact: true })
+  await expect(reason).toBeFocused()
+  await reason.fill('더 둥근 병으로')
+  await blur()
+  await releaseFrames()
+  await expect(reason).not.toBeFocused()
+  await page.keyboard.press('r')
+  await expect.poll(() => decisions('gamma_item').at(-1)).toMatchObject({ step: '01-design', kind: 'redo', reason: '더 둥근 병으로' })
+  await page.waitForTimeout(500)
+  expect(existsSync(argsFile())).toBe(false)
+  await expect(group('멈춘 것')).toContainText('gamma_item')
+})
+
+test('확정하고 게임에 넣기 registers the asset; when it cannot, the reason stays on screen', async () => {
+  // epsilon: a record from another request, so its last confirm cannot be recorded and the asset is not put in the game.
+  finished('epsilon_item', '2026-11-14T04:00:00.000Z', '0'.repeat(64))
+  finished('delta_item', '2026-11-14T05:00:00.000Z')
+  await group('내가 확인할 것').getByRole('button', { name: /epsilon_item/ }).click()
+  await expect(title()).toContainText('epsilon_item')
+  await page.getByRole('button', { name: '확정하고 게임에 넣기 (Enter)', exact: true }).click()
+  await expect(page.getByRole('alert').filter({ hasText: '확정했지만 게임에 넣지 못했습니다' })).toBeVisible()
+  await expect(title()).toContainText('epsilon_item')
+  expect(existsSync(join(game, 'assets/characters/epsilon_item'))).toBe(false)
+  // The confirm is recorded: no agent is needed, 게임에 넣기 can be pressed again (it stays refused for this record).
+  await expect(title()).toContainText('게임에 넣기를 다시 누르세요')
+  await expect(group('멈춘 것')).toContainText('epsilon_item')
+  await page.getByRole('main', { name: '결정' }).getByRole('button', { name: '게임에 넣기', exact: true }).click()
+  await expect(page.getByRole('alert').filter({ hasText: '확정했지만 게임에 넣지 못했습니다' })).toBeVisible()
+
+  await group('내가 확인할 것').getByRole('button', { name: /delta_item/ }).click()
+  await expect(title()).toContainText('delta_item')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => existsSync(join(game, 'assets/characters/delta_item/delta_item.png'))).toBe(true)
+  await expect(list()).not.toContainText('delta_item')
+})
+
+test('one asset\'s animation requests fold into one row that opens to decide them one by one', async () => {
+  const hero = join(game, 'assets/characters/hero')
+  mkdirSync(hero, { recursive: true })
+  const png = new PNG({ width: 4, height: 4 })
+  png.data.set([128, 128, 128, 255], 5 * 4)
+  writeFileSync(join(hero, 'base.png'), PNG.sync.write(png))
+  writeFileSync(join(hero, 'asset.json'), JSON.stringify({ version: 1, motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1 } } }))
+  for (const motion of ['walk', 'jump']) {
+    const made = await page.evaluate(async (name) => {
+      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+      return wb.animationCreate('todo-game', 'hero', { motion: name, sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
+    }, motion)
+    expect(made.ok).toBe(true)
+  }
+  const folded = group('멈춘 것').getByRole('button', { name: /hero · 새 동작 2개/ })
+  await expect(folded).toHaveAttribute('aria-expanded', 'false')
+  await folded.click()
+  await expect(folded).toHaveAttribute('aria-expanded', 'true')
+  await expect(title()).toHaveText(/^hero · (walk|jump) · 실행 전입니다 · 실행하세요$/)
+  await group('멈춘 것').getByRole('button', { name: /^jump/ }).click()
+  await expect(title()).toHaveText('hero · jump · 실행 전입니다 · 실행하세요')
+  // A request to run shows the one-line run strip, not the big box.
+  await expect(page.locator('.todo-decision .agent-handoff.compact')).toBeVisible()
+  await expect(page.locator('.todo-decision .agent-handoff:not(.compact)')).toHaveCount(0)
+})

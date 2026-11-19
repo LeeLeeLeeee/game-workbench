@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Point } from '../../../shared/maker/projection'
-import { partColour, partTransformAttr, partTransforms, readPartChecks, readPartRig, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from '../../../shared/maker/partReview'
-import { stageScale } from '../../../shared/maker/review'
-import { Button } from '../../ui'
-import { jointFinding, partLabel, type PartReviewSection } from './helpers'
+import { canPush, hiddenCells, partColour, partRing, readPartChecks, readPartRig, topLayer, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from '../../../shared/maker/partReview'
+import { stageScale, strokeCells } from '../../../shared/maker/review'
+import { Button, Spinner } from '../../ui'
+import { jointFinding, partLabel } from './helpers'
+import { useStageCamera } from './stageCamera'
 
-interface Layer { name: string; src: string; tint: string; bounds: [number, number, number, number] }
-export interface PartReviewData { rig: PartRig; layers: Layer[]; checks: PartChecks }
+/** mask: 1 where the layer has a pixel. ring (outline) and hidden (hidden fill) are white-cell masks (null when empty). */
+interface Layer { name: string; src: string; tint: string; mask: Uint8Array; ring: string | null; hidden: string | null }
+/** owner: each cell's part as drawn (the front-most layer), null where the picture is empty. */
+export interface PartReviewData { rig: PartRig; layers: Layer[]; checks: PartChecks; owner: (string | null)[] }
+
+const LIT = '#ffd24d'
+/** The outline of the part that suspect cells may belong to. */
+const COUNTERPART = '#5fd4ff'
 
 async function layerImage(gameId: string, char: string, folder: string, name: string, rig: PartRig): Promise<string | null> {
   const src = await window.wb.makerImage(gameId, char, `${folder}/layers/${name}.png`).catch(() => null)
@@ -28,7 +35,7 @@ async function layerImage(gameId: string, char: string, folder: string, name: st
   return canvas.toDataURL()
 }
 
-function tinted(src: string, colour: string, canvasSize: Point): Promise<Pick<Layer, 'tint' | 'bounds'> | null> {
+function tinted(src: string, colour: string, canvasSize: Point): Promise<Pick<Layer, 'tint' | 'mask'> | null> {
   return new Promise((resolve) => {
     const bitmap = new Image()
     bitmap.onload = () => {
@@ -39,21 +46,28 @@ function tinted(src: string, colour: string, canvasSize: Point): Promise<Pick<La
       if (ctx === null) { resolve(null); return }
       ctx.drawImage(bitmap, 0, 0)
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-      let x0 = canvas.width, y0 = canvas.height, x1 = -1, y1 = -1
-      for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
-        if (pixels[(y * canvas.width + x) * 4 + 3] === 0) continue
-        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y)
-      }
-      const bounds: Layer['bounds'] = x1 < 0 ? [0, 0, 1, 1] : [x0 - 2, y0 - 2, x1 - x0 + 5, y1 - y0 + 5]
+      const mask = new Uint8Array(canvas.width * canvas.height).map((_, k) => pixels[k * 4 + 3] > 0 ? 1 : 0)
       ctx.globalCompositeOperation = 'source-atop'
       ctx.globalAlpha = 0.65
       ctx.fillStyle = colour
       ctx.fillRect(0, 0, canvas.width, canvas.height)
-      resolve({ tint: canvas.toDataURL(), bounds })
+      resolve({ tint: canvas.toDataURL(), mask })
     }
     bitmap.onerror = () => resolve(null)
     bitmap.src = src
   })
+}
+
+/** One colour on the set cells; null when none are set. */
+function cellsImage(cells: Uint8Array, [w, h]: Point, colour: string): string | null {
+  if (!cells.includes(1)) return null
+  const canvas = document.createElement('canvas')
+  ;[canvas.width, canvas.height] = [w, h]
+  const ctx = canvas.getContext('2d')
+  if (ctx === null) return null
+  ctx.fillStyle = colour
+  cells.forEach((set, k) => { if (set) ctx.fillRect(k % w, Math.floor(k / w), 1, 1) })
+  return canvas.toDataURL()
 }
 
 export function usePartReview(gameId: string, char: string, version: string | null, folder: string, canvas: Point, enabled: boolean): PartReviewData | null {
@@ -69,13 +83,18 @@ export function usePartReview(gameId: string, char: string, version: string | nu
     ]).then(async ([json, checks]) => {
       const rig = readPartRig(json, [w, h])
       if (rig === null) return
-      const layers = await Promise.all(rig.parts.map(async (part, i): Promise<Layer | null> => {
+      const read = await Promise.all(rig.parts.map(async (part, i): Promise<Omit<Layer, 'ring' | 'hidden'> | null> => {
         const src = await layerImage(gameId, char, folder, part.name, rig)
         if (src === null) return null
         const tint = await tinted(src, partColour(i), rig.canvas)
         return tint === null ? null : { name: part.name, src, ...tint }
       }))
-      if (alive) setLoaded({ identity, data: { rig, layers: layers.filter((l): l is Layer => l !== null), checks: readPartChecks(checks, rig) } })
+      const drawn = read.filter((l): l is Omit<Layer, 'ring' | 'hidden'> => l !== null)
+      const hidden = hiddenCells(drawn.map((l) => l.mask))
+      const layers = drawn.map((l, i): Layer => ({ ...l, ring: cellsImage(partRing(l.mask, ...rig.canvas), rig.canvas, '#fff'), hidden: cellsImage(hidden[i], rig.canvas, '#fff') }))
+      const masks = drawn.map((l) => l.mask)
+      const owner = Array.from({ length: w * h }, (_, k): string | null => drawn[topLayer(masks, k)]?.name ?? null)
+      if (alive) setLoaded({ identity, data: { rig, layers, checks: readPartChecks(checks, rig), owner } })
     })
     return () => { alive = false }
   }, [gameId, char, version, folder, w, h, enabled, identity])
@@ -84,160 +103,336 @@ export function usePartReview(gameId: string, char: string, version: string | nu
 
 interface PictureProps {
   data: PartReviewData
-  mode: 'map' | 'solo' | 'motion'
-  solo: string
+  /** 부위 색 (true) or 원래 색. */
+  tint: boolean
+  /** The hovered or pinned part, shown lit on the picture. */
+  active: string | null
+  /** A hovered suspect from 다른 부위의 픽셀이 섞였나요?: it lights the part its cells are in and the part they may belong to. */
+  suspect: SuspectCells | null
   backdrop: 'dark' | 'light'
-  onJoint: (joint: JointCheck) => void
-  playing: boolean
-  onPlaying: (playing: boolean) => void
+  onHover: (name: string | null) => void
+  onPin: (name: string | null) => void
+  /**
+   * 부위 고치기 (끌어서 밀기) while on: the picture stays on the part being widened (hovering changes nothing), a left drag
+   * pushes its border into the neighbours, Alt + drag gives cells back and the right button pans.
+   */
+  edit?: PartEdit | null
 }
 
-/** Animation updates SVG transforms directly; React state changes only for user controls. */
-export function PartPicture({ data, mode, solo, backdrop, onJoint, playing, onPlaying }: PictureProps) {
-  const { rig, layers, checks } = data
+/** The cell under the pointer, the part drawn there (null on an empty cell) and whether Alt is held. */
+interface PointerCell { cell: Point; name: string | null; alt: boolean }
+
+/** A cell outside the widened part's reach. */
+const FAR = '#ff6b6b'
+
+/** The cells a drag from `from` to `to` crosses, each touching the one before on a side (a diagonal step goes round). */
+function dragCells(from: Point, to: Point): Point[] {
+  const out: Point[] = []
+  for (const p of strokeCells(from, to)) {
+    const last = out.at(-1)
+    if (last !== undefined && last[0] !== p[0] && last[1] !== p[1]) out.push([p[0], last[1]])
+    out.push(p)
+  }
+  return out
+}
+
+/** How many cells changed hands between two states of 부위 고치기. */
+function changedCells(from: ReadonlyMap<string, string>, to: ReadonlyMap<string, string>): number {
+  let n = 0
+  for (const key of new Set([...from.keys(), ...to.keys()])) if (from.get(key) !== to.get(key)) n++
+  return n
+}
+
+/**
+ * The whole picture with one part lit (2026-11-18): the others dim, the lit part is drawn on top with its hidden fill
+ * hatched, a yellow outline and its joint. A part shown alone lost where it sat on the body. Suspect cells (pink) show only
+ * with the part they are in (lit) and, outlined in sky blue, the part they may belong to; always on, they explained nothing.
+ * In 부위 고치기 the yellow outline follows the widened part's land as it grows, and the cell under the pointer shows what a
+ * drag there would do.
+ */
+export function PartPicture({ data, tint, active, suspect, backdrop, onHover, onPin, edit = null }: PictureProps) {
+  const { rig, layers, checks, owner } = data
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const [area, setArea] = useState<Point>([640, 340])
-  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const groups = useRef(new Map<string, SVGGElement>())
-  const elapsed = useRef(0)
+  /** The stage's inner box (padding included): where the camera places the picture. */
+  const [room, setRoom] = useState({ width: 0, height: 0 })
+  const [pointer, setPointer] = useState<PointerCell | null>(null)
+  /** The drag under way (부위 고치기), for the count beside the pointer: the cells before it and whether it gives back. */
+  const [dragging, setDragging] = useState<{ before: ReadonlyMap<string, string>; back: boolean } | null>(null)
+  const picture = useRef<SVGSVGElement>(null)
+  /** The drag's last cell (so a fast drag covers every crossed cell) and whether it gives back; null when no drag. */
+  const drag = useRef<{ last: Point; back: boolean } | null>(null)
+  const id = useId()
   const [w, h] = rig.canvas
-  const bounds = mode === 'solo' ? layers.find((l) => l.name === solo)?.bounds ?? [0, 0, w, h] : [0, 0, w, h]
-  const [x0, y0, bw, bh] = bounds
-  const scale = mode === 'solo' ? Math.max(1, Math.min(16, Math.floor(Math.min((area[0] - 32) / bw, (area[1] - 32) / bh)))) : stageScale(w, h, area)
-  const shown = mode === 'solo' ? layers.filter((l) => l.name === solo) : layers
-  const label = mode === 'map' ? '부위 색 지도' : mode === 'solo' ? `부위 하나씩 · ${partLabel(solo)}` : '전체 회전 점검'
+  const scale = stageScale(w, h, area)
+  const { view, zoom, aim, startPan, movePan, endPan } = useStageCamera(stage, [w * scale, h * scale], room, true)
+  const shown = scale * zoom
+  const moves = edit?.cells ?? null
+  const target = edit?.target ?? null
+  const litName = edit !== null ? target : suspect?.part ?? active
+  const lit = layers.find((l) => l.name === litName) ?? null
+  const suspects = edit !== null ? [] : suspect !== null ? [suspect] : checks.suspects.filter((s) => s.part === litName)
+  const counterparts = layers.filter((l) => l !== lit && suspects.some((s) => s.suggestedPart === l.name))
+  const pinkCells = suspects.reduce((n, s) => n + s.cells.length, 0)
+  const pivot = rig.parts.find((p) => p.name === lit?.name)?.pivot
+  const label = tint ? '부위 색 지도' : '부위 원래 색'
+  const colourOf = (part: string): string => partColour(Math.max(0, rig.parts.findIndex((p) => p.name === part)))
+  /** 부위 고치기: the outline of the widened part's land now (its own cells and those it took). */
+  const land = useMemo(() => {
+    if (moves === null || target === null) return null
+    const mask = new Uint8Array(w * h).map((_, k) => (moves.get(`${k % w},${Math.floor(k / w)}`) ?? owner[k]) === target ? 1 : 0)
+    return cellsImage(partRing(mask, w, h), [w, h], '#fff')
+  }, [moves, target, owner, w, h])
+  /** One colour on a white-cell mask's cells. */
+  const masked = (key: string, src: string, colour: string): ReactNode => <>
+    <mask id={`${id}-${key}`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
+      <image href={src} width={w} height={h} style={{ imageRendering: 'pixelated' }} />
+    </mask>
+    <rect data-outline={colour} width={w} height={h} fill={colour} mask={`url(#${id}-${key})`} />
+  </>
+  /** A part's outline in one colour: its white-cell ring as a mask over a filled rect. */
+  const outline = (layer: Layer, colour: string): ReactNode => layer.ring && masked(`ring-${layer.name}`, layer.ring, colour)
 
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const change = (): void => { setReduced(media.matches); if (media.matches) onPlaying(false) }
-    change()
-    media.addEventListener('change', change)
-    return () => media.removeEventListener('change', change)
-  }, [onPlaying])
   useEffect(() => {
     if (stage === null) return
     const observer = new ResizeObserver(([entry]) => {
       if (entry.contentRect.width > 0 && entry.contentRect.height > 0) setArea([entry.contentRect.width, entry.contentRect.height])
+      setRoom({ width: stage.clientWidth, height: stage.clientHeight })
     })
     observer.observe(stage)
     return () => observer.disconnect()
   }, [stage])
-  useEffect(() => {
-    if (mode !== 'motion') { for (const g of groups.current.values()) g.removeAttribute('transform'); return }
-    let frame = 0
-    let last: number | null = null
-    const draw = (now: number): void => {
-      if (last !== null && playing) elapsed.current += Math.min(now - last, 100)
-      last = now
-      const poses = partTransforms(rig.parts, Math.sin(elapsed.current * Math.PI * 2 / 6000) * checks.angle)
-      for (const p of rig.parts) {
-        const pose = poses.get(p.name)
-        if (pose === undefined) continue
-        groups.current.get(p.name)?.setAttribute('transform', partTransformAttr(p.pivot, pose))
-      }
-      if (playing) frame = requestAnimationFrame(draw)
-    }
-    frame = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(frame)
-  }, [mode, playing, rig, checks.angle])
 
+  /** The canvas cell at this screen point (empty ones too), or null outside the picture. */
+  const cellAt = (clientX: number, clientY: number): Point | null => {
+    const box = picture.current?.getBoundingClientRect()
+    if (box === undefined) return null
+    const x = Math.floor((clientX - box.left) / box.width * w)
+    const y = Math.floor((clientY - box.top) / box.height * h)
+    return x < 0 || y < 0 || x >= w || y >= h ? null : [x, y]
+  }
+  const partAt = (clientX: number, clientY: number): string | null => {
+    const at = cellAt(clientX, clientY)
+    return at === null ? null : owner[at[1] * w + at[0]]
+  }
+  const dragTo = (e: { clientX: number; clientY: number; altKey: boolean }, start: boolean): void => {
+    const at = cellAt(e.clientX, e.clientY)
+    if (edit === null || at === null) return
+    if (start || drag.current === null) {
+      drag.current = { last: at, back: e.altKey }
+      setDragging({ before: edit.cells, back: e.altKey })
+    }
+    const from = drag.current.last
+    drag.current.last = at
+    edit.onStroke(dragCells(from, at), drag.current.back, start)
+  }
+  const endDrag = (): boolean => {
+    if (drag.current === null) return false
+    drag.current = null
+    setDragging(null)
+    return true
+  }
+
+  /** 부위 고치기: what a drag over the pointer's cell would do now, shown on that cell. */
+  const preview = ((): { fill: string; stroke: string; dashed: boolean; text: string } | null => {
+    if (edit === null || pointer === null) return null
+    const key = pointer.cell.join(',')
+    const own = owner[pointer.cell[1] * w + pointer.cell[0]]
+    const held = edit.cells.get(key) ?? own
+    if (held === null || own === null) return null
+    if (dragging?.back ?? pointer.alt) {
+      return edit.cells.has(key) ? { fill: colourOf(own), stroke: '#fff', dashed: false, text: `${partLabel(own)}에게 돌려주기` }
+        : { fill: 'none', stroke: '#fff', dashed: true, text: '옮긴 칸만 돌려줍니다' }
+    }
+    if (target === null) return { fill: 'none', stroke: '#fff', dashed: true, text: '넓힐 부위를 먼저 고르세요' }
+    if (held === target) return { fill: 'none', stroke: LIT, dashed: false, text: `${partLabel(target)} 영역` }
+    if (canPush(owner, w, h, edit.cells, target, pointer.cell)) return { fill: colourOf(target), stroke: '#fff', dashed: false, text: `${partLabel(held)} → ${partLabel(target)}` }
+    return { fill: 'none', stroke: FAR, dashed: true, text: `${partLabel(target)}에 닿은 칸만 가져옵니다` }
+  })()
+  const moved = dragging !== null && moves !== null ? changedCells(dragging.before, moves) : 0
+  const tipText = edit === null ? pointer?.name && partLabel(pointer.name)
+    : dragging !== null ? (dragging.back ? `돌려줌 ${moved}칸` : `${target === null ? '' : partLabel(target)} +${moved}칸`) : preview?.text
+  const tip = pointer && tipText && <text className="mk-joint-name" x={Math.min(Math.max(pointer.cell[0] + 0.5, 4), w - 4)} y={pointer.cell[1] < 4 ? pointer.cell[1] + 4 : pointer.cell[1] - 1}
+    textAnchor="middle" fontSize={13 / shown} strokeWidth={3 / shown} pointerEvents="none">{tipText}</text>
+
+  // The wheel zooms around the pointer and a drag pans, as on 관절; a press let go without moving pins the part under it
+  // (or lets go on an empty cell), and a double click fits the picture again. In 부위 고치기 the left drag pushes borders.
   return <figure className="mk-figure mk-part-picture">
-    <div ref={setStage} className="mk-img-stage" data-backdrop={backdrop} data-checker={mode === 'solo'}>
-      <svg role="img" aria-label={label} width={bw * scale} height={bh * scale} viewBox={`${x0} ${y0} ${bw} ${bh}`}>
-        {shown.map((l) => <g key={l.name} data-part={l.name} ref={(el) => { if (el) groups.current.set(l.name, el); else groups.current.delete(l.name) }}>
-          <image href={mode === 'map' ? l.tint : l.src} width={w} height={h} style={{ imageRendering: 'pixelated' }} />
+    <div ref={setStage} className="mk-img-stage" data-backdrop={backdrop} data-pan="true" data-editing={edit !== null}
+      onPointerDown={(e) => {
+        if (edit === null) { startPan(e); return }
+        if (e.button !== 0) { startPan(e, 2); return }
+        e.currentTarget.setPointerCapture(e.pointerId)
+        dragTo(e, true)
+      }}
+      onPointerMove={(e) => {
+        const at = cellAt(e.clientX, e.clientY)
+        const name = at === null ? null : owner[at[1] * w + at[0]]
+        setPointer(at === null ? null : { cell: at, name, alt: e.altKey })
+        if (edit === null) onHover(name)
+        if (drag.current !== null) dragTo(e, false)
+        else movePan(e)
+      }}
+      onPointerLeave={() => { setPointer(null); if (edit === null) onHover(null) }}
+      onPointerCancel={() => { endDrag(); endPan() }}
+      onPointerUp={(e) => {
+        if (endDrag()) return
+        if (!endPan() && edit === null) onPin(partAt(e.clientX, e.clientY))
+      }}
+      onContextMenu={(e) => { if (edit !== null) e.preventDefault() }}
+      onDoubleClick={() => aim(null)}>
+      <span className="mk-zoom-badge" aria-label={`확대 ${Math.round(zoom * 100)}%`}>{Math.round(zoom * 100)}%</span>
+      <svg ref={picture} role="img" aria-label={label} width={w * shown} height={h * shown} viewBox={`0 0 ${w} ${h}`}
+        style={{ position: 'absolute', left: 0, top: 0, margin: 0, transform: `translate(${view.at[0]}px, ${view.at[1]}px)` }}>
+        <defs>
+          <pattern id={`${id}-hatch`} width={1.5 / zoom} height={1.5 / zoom} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width={0.5 / zoom} height={1.5 / zoom} fill="#fff" />
+          </pattern>
+          {lit?.hidden && <mask id={`${id}-hidden`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
+            <image href={lit.hidden} width={w} height={h} style={{ imageRendering: 'pixelated' }} />
+          </mask>}
+        </defs>
+        {layers.map((l) => <image key={l.name} data-part={l.name} href={tint ? l.tint : l.src} width={w} height={h}
+          opacity={edit !== null ? (target !== null && l.name !== target ? 0.6 : 1) : lit !== null && lit !== l ? 0.25 : 1} style={{ imageRendering: 'pixelated' }} />)}
+        {counterparts.map((l) => <g key={l.name} data-counterpart={l.name} pointerEvents="none">
+          <image href={l.src} width={w} height={h} style={{ imageRendering: 'pixelated' }} />
+          {outline(l, COUNTERPART)}
         </g>)}
-        {mode === 'map' && <>
-          {checks.suspects.flatMap((s, i) => s.cells.map(([x, y]) => <rect key={`${i}-${x}-${y}`} x={x} y={y} width={1} height={1} fill="#ff00c8" stroke="#fff" strokeWidth={0.15} pointerEvents="none" />))}
-          {checks.joints.filter((j) => j.severity !== 'pass').map((j) => <circle key={j.joint} cx={j.pivot[0] + 0.5} cy={j.pivot[1] + 0.5} r={1.7} fill={j.severity === 'warning' ? '#efb44a' : '#ed324e'} stroke="#fff" strokeWidth={0.4} role="button" aria-label={`${partLabel(j.part)} 연결 확인`} tabIndex={0}
-            onClick={() => onJoint(j)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onJoint(j) } }} />)}
-        </>}
+        {lit && edit === null && <g data-lit={lit.name} pointerEvents="none">
+          <image href={lit.src} width={w} height={h} style={{ imageRendering: 'pixelated' }} />
+          {lit.hidden && <rect data-hidden-fill="" width={w} height={h} fill={`url(#${id}-hatch)`} mask={`url(#${id}-hidden)`} opacity={0.75} />}
+          {outline(lit, LIT)}
+        </g>}
+        {suspects.flatMap((s, i) => s.cells.map(([x, y]) => <rect key={`${i}-${x}-${y}`} x={x} y={y} width={1} height={1} fill="#ff00c8" stroke="#fff" strokeWidth={0.15 / zoom} pointerEvents="none" />))}
+        {/* Moved cells in their new part's colour (부위 색); on 원래 색 the land outline shows the widened part's, a thin outline the others'. */}
+        {moves && [...moves].map(([key, part]) => {
+          const [x, y] = key.split(',').map(Number)
+          return <rect key={`move-${key}`} data-move={part} x={x} y={y} width={1} height={1} pointerEvents="none"
+            fill={tint ? colourOf(part) : 'none'} fillOpacity={0.85} stroke={!tint && part !== target ? colourOf(part) : 'none'} strokeWidth={2 / shown} />
+        })}
+        {land && <g data-land={target} pointerEvents="none">{masked('land', land, LIT)}</g>}
+        {pivot && <circle cx={pivot[0] + 0.5} cy={pivot[1] + 0.5} r={0.9 / zoom} fill={LIT} stroke="#161622" strokeWidth={0.3 / zoom} pointerEvents="none" />}
+        {preview && pointer && <rect data-preview="" x={pointer.cell[0]} y={pointer.cell[1]} width={1} height={1} pointerEvents="none"
+          fill={preview.fill} fillOpacity={0.9} stroke={preview.stroke} strokeWidth={2 / shown} strokeDasharray={preview.dashed ? `${3 / shown} ${2 / shown}` : undefined} />}
+        {tip}
       </svg>
     </div>
-    <figcaption className="caption">{label}{mode === 'solo' && ' · 가려진 곳 포함'}{layers.length < rig.parts.length && ' · 일부 부위 그림이 없습니다'}</figcaption>
-    {mode === 'motion' && <p className="caption">여러 부위를 함께 돌리는 점검용 동작입니다.</p>}
-    {mode === 'motion' && <div className="mk-canvas-tools">
-      <Button pressed={playing} onClick={() => onPlaying(!playing)}>{playing ? '회전 멈추기' : '회전 재생'}</Button>
-      {reduced && !playing && <span className="caption">움직임 줄이기 설정으로 멈췄습니다.</span>}
-    </div>}
+    <figcaption className="caption">{edit !== null
+      ? `${label} · ${target === null ? '넓힐 부위를 목록에서 고르세요' : `노란 테두리가 ${partLabel(target)} 영역`}. 왼쪽 버튼으로 끌면 맞닿은 이웃 칸을 가져오고, Alt(Option)를 누른 채 끌면 돌려줍니다. 오른쪽 버튼으로 끌면 그림이 움직입니다.`
+      : <>{label}{lit && ` · ${partLabel(lit.name)}${lit.hidden ? ' · 빗금은 가려진 곳을 채운 칸' : ''}`}
+        {pinkCells > 0 && ` · 분홍 ${pinkCells}칸은 하늘색 테두리 부위(${counterparts.map((l) => partLabel(l.name)).join(', ')}) 것일 수 있습니다`}
+        {layers.length < rig.parts.length && ' · 일부 부위 그림이 없습니다'}</>}</figcaption>
   </figure>
+}
+
+/** 부위 고치기's commands above the picture (2026-11-18): the part being widened, the cells moved so far, undo and apply. */
+export function PartEditBar({ edit, rig }: { edit: PartEdit; rig: PartRig }) {
+  const gained = [...[...edit.cells.values()].reduce((m, part) => m.set(part, (m.get(part) ?? 0) + 1), new Map<string, number>())]
+  const index = edit.target === null ? -1 : rig.parts.findIndex((p) => p.name === edit.target)
+  return <div className="mk-edit-bar">
+    <div role="toolbar" aria-label="부위 고치기 도구" className="mk-canvas-tools">
+      <span className="mk-edit-target">{edit.target === null ? '넓힐 부위를 목록에서 고르세요'
+        : <><span className="mk-part-swatch" style={{ background: partColour(Math.max(0, index)) }} aria-hidden="true" />{partLabel(edit.target)} 영역 넓히기</>}</span>
+      <Button disabled={!edit.canUndo || edit.busy} onClick={edit.onUndo}>되돌리기</Button>
+      <Button disabled={edit.cells.size === 0 || edit.busy} onClick={edit.onClear}>처음으로</Button>
+      <Button variant="primary" disabled={edit.cells.size === 0 || edit.busy} icon={edit.busy ? <Spinner /> : undefined} onClick={edit.onApply}>{edit.busy ? '적용하는 중…' : '적용하기'}</Button>
+      <Button disabled={edit.busy} onClick={edit.onStop}>그만두기</Button>
+    </div>
+    <p role="status" className="caption mk-view-purpose">{edit.busy && <Spinner />}{edit.note || (gained.length === 0 ? '아직 옮긴 칸이 없습니다.'
+      : `옮길 칸: ${gained.map(([part, n]) => `${partLabel(part)} +${n}`).join(' · ')}. 적용하기를 누르면 부위를 다시 자릅니다.`)}</p>
+  </div>
 }
 
 interface ControlsProps {
   data: PartReviewData
-  section: PartReviewSection
-  joint: JointCheck | null
-  solo: string
-  onView: (view: string) => void
-  onSolo: (name: string) => void
-  onJoint: (joint: JointCheck) => void
+  pinned: string | null
+  onHover: (name: string | null) => void
+  onPin: (name: string | null) => void
+  /** Starts 부위 고치기 widening the pinned part; null when it cannot be done now. */
+  onFixPart: ((name: string) => void) | null
   onSuggest: ((suspect: SuspectCells) => void) | null
+  /** A suspect item under the pointer (or its button focused) shows on the picture. */
+  onSuspect: (suspect: SuspectCells | null) => void
+  /** 부위 고치기 while on: the cells handed over so far and its commands (shown above the picture); null = off. */
+  edit: PartEdit | null
 }
 
-export function PartReviewControls({ data, section, joint, solo, onView, onSolo, onJoint, onSuggest }: ControlsProps) {
-  const marked = data.checks.joints.filter((j) => j.severity !== 'pass')
-  const failed = marked.filter((j) => j.severity === 'fail').length
-  if (section === 'result') return <div className="mk-part-controls">
-    <section aria-label="완성 그림 정보">
-      <h3 className="h-card">그림 정보</h3>
-      <p className="caption">{data.rig.canvas.join(' × ')}px · 부위 {data.rig.parts.length}개</p>
-      <p className="caption">나눈 부위를 다시 합친 그림입니다. 부위별 모양과 회전 시 경계는 따로 살펴볼 수 있습니다.</p>
-    </section>
-    <section aria-label="점검 요약">
-      <h3 className="h-card">살펴볼 곳</h3>
-      <p className="caption">{data.checks.hasJointCheck ? `연결 ${data.checks.joints.length}곳 검사 · 수정 필요 ${failed}곳 · 살펴볼 연결 ${marked.length - failed}곳` : '연결 점검 기록이 없습니다.'}</p>
-      <Button onClick={() => onView('motion')}>연결 점검 열기</Button>
-      <p className="caption">{data.checks.hasSuspectCheck ? `다른 부위에 속할 수 있는 픽셀 묶음 ${data.checks.suspects.length}곳` : '부위 배정 검사 기록이 없습니다.'}</p>
-      <Button onClick={() => onView('map')}>부위 살펴보기 열기</Button>
-    </section>
-  </div>
+/** 부위 고치기's state and commands, kept by the stage screen (Progress). */
+export interface PartEdit {
+  /** Cells handed to other parts so far ("x,y" → part). */
+  cells: ReadonlyMap<string, string>
+  /** The part whose land a drag widens (the pinned one); null until one is picked. */
+  target: string | null
+  canUndo: boolean
+  busy: boolean
+  note: string
+  onUndo: () => void
+  onClear: () => void
+  onApply: () => void
+  onStop: () => void
+  /** A drag's cells in order, each touching the one before; `back` (Alt) gives cells back, `start` is the press. */
+  onStroke: (cells: Point[], back: boolean, start: boolean) => void
+}
+
+export function PartReviewControls({ data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, edit }: ControlsProps) {
+  const suspectCells = (name: string): number => data.checks.suspects.filter((s) => s.part === name).reduce((n, s) => n + s.cells.length, 0)
   return <div className="mk-part-controls">
-    {section === 'parts' && <section aria-label="부위 목록">
-      <h3 className="h-card">부위를 골라 크게 보기</h3>
-      <p className="caption">먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽입니다. 목록은 뒤에서 앞으로 겹치는 순서입니다.</p>
-      <ol className="mk-part-legend">{data.rig.parts.map((p, i) => <li key={p.name}>
-        <Button variant="segment" pressed={solo === p.name} disabled={!data.layers.some((l) => l.name === p.name)} onClick={() => onSolo(p.name)}>
-          <span className="mk-part-swatch" style={{ background: partColour(i) }} aria-hidden="true" />{partLabel(p.name)}
-        </Button>
-      </li>)}</ol>
+    <section aria-label="부위 목록">
+      <h3 className="h-card">부위 {data.rig.parts.length}개</h3>
+      <p className="caption">마우스를 올리면 그림에서 그 부위가 밝게 보이고, 누르면 고정됩니다. 먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽이며 목록은 뒤에서 앞으로 겹치는 순서입니다.</p>
+      <ol className="mk-part-legend">{data.rig.parts.map((p, i) => {
+        const suspects = suspectCells(p.name)
+        // A layer with no cell at all lost them to a neighbour (often after 조각 합치기): it cannot be posed.
+        const empty = data.layers.find((l) => l.name === p.name)?.mask.includes(1) === false
+        return <li key={p.name}>
+          <Button variant="segment" pressed={pinned === p.name} disabled={!data.layers.some((l) => l.name === p.name)}
+            onPointerEnter={() => onHover(p.name)} onPointerLeave={() => onHover(null)} onFocus={() => onHover(p.name)} onBlur={() => onHover(null)}
+            onClick={() => onPin(p.name)}>
+            <span className="mk-part-swatch" style={{ background: partColour(i) }} aria-hidden="true" />{partLabel(p.name)}
+            {empty && <span className="mk-part-flag">빈 부위</span>}
+            {suspects > 0 && <span className="mk-part-flag">의심 {suspects}칸</span>}
+          </Button>
+        </li>
+      })}</ol>
+    </section>
+    {/* Always there while fixes can be sent (2026-11-18 부위 고치기), so pinning does not change the column's height. */}
+    {onFixPart && <section aria-label="부위 고치기">
+      <h3 className="h-card">부위 고치기</h3>
+      {edit === null ? <>
+        <p className="caption">부위를 고른 뒤 그 부위에서 이웃 부위 쪽으로 끌면, 맞닿은 칸을 땅따먹기처럼 가져옵니다. 이어진 칸만 가져오므로 떨어진 조각이 생기지 않고, 적용하면 몇 초 안에 부위를 다시 자릅니다.</p>
+        <Button disabled={pinned === null} disabledReason={pinned === null ? '목록이나 그림에서 부위를 먼저 누르세요' : null}
+          onClick={() => { if (pinned !== null) onFixPart(pinned) }}>{pinned === null ? '부위 영역 넓히기' : `${partLabel(pinned)} 영역 넓히기`}</Button>
+      </> : <p className="caption">{edit.target === null ? '넓힐 부위를 목록에서 누르세요.' : `${partLabel(edit.target)} 영역을 넓히는 중입니다. 목록에서 다른 부위를 누르면 그 부위를 넓힙니다.`} 되돌리기와 적용하기는 그림 위에 있습니다.</p>}
     </section>}
-    {section === 'connections' && <section aria-label="회전 시 연결 상태">
-      <h3 className="h-card">회전하면 부위가 잘 붙어 있나요?</h3>
-      <p className="caption">한 관절씩 양쪽으로 {data.checks.angle}° 돌려, 붙어 있던 경계가 비거나 픽셀이 떨어지는지 검사합니다.</p>
-      {!data.checks.hasJointCheck ? <p className="caption">아직 연결 검사 기록이 없습니다.</p> : <>
-        <p className="caption">검사 {data.checks.joints.length}곳 · 수정 필요 {failed}곳 · 살펴볼 연결 {marked.length - failed}곳</p>
-        <p className="caption">작은 경계 변화도 표시합니다. ‘살펴보기’는 오류 확정이 아니므로 비교 그림에서 판단하세요.</p>
-        {joint && <details key={joint.joint} className="mk-joint-details">
-          <summary>선택한 연결의 각도별 수치</summary>
-          <p className="caption">{partLabel(joint.part)} ↔ {partLabel(joint.parent)}</p>
-          {joint.poses.map((p) => <p key={p.angle} className="caption">{p.angle > 0 ? '+' : ''}{p.angle}°: 비게 된 픽셀 {p.gap}개 · 떨어진 픽셀 {p.detached}개</p>)}
-        </details>}
-        {marked.length === 0 ? <p className="caption">검사한 각도에서는 표시할 연결 문제가 없습니다.</p> : <ul className="mk-quality-list">{marked.map((j) => <li key={j.joint}>
-        <Button className="mk-joint-finding" pressed={joint?.joint === j.joint} onClick={() => onJoint(j)}>
-          <span className="mk-joint-heading"><span>{partLabel(j.part)} ↔ {partLabel(j.parent)}</span><span className="mk-finding-status" data-severity={j.severity}>{j.severity === 'warning' ? '살펴보기' : '수정 필요'}</span></span>
-          <span className="caption">{jointFinding(j)}</span>
-        </Button>
-      </li>)}</ul>}
-      </>}
-    </section>}
-    {section === 'parts' && <section aria-label="부위 배정 확인">
+    <section aria-label="부위 배정 확인">
       <h3 className="h-card">다른 부위의 픽셀이 섞였나요?</h3>
-      <p className="caption">분홍색 칸은 다른 부위에 속할 가능성이 있는 곳입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.</p>
-      {!data.checks.hasSuspectCheck ? <p className="caption">아직 배정 검사 기록이 없습니다.</p> : data.checks.suspects.length === 0 ? <p className="caption">따로 살펴볼 픽셀이 없습니다.</p> : <ul className="mk-quality-list">{data.checks.suspects.map((s, i) => <li key={i}>
-        <span className="caption">{partLabel(s.part)}에 있는 {s.cells.length}개 픽셀이 {partLabel(s.suggestedPart)}의 일부인지 확인하세요.</span>
-        {onSuggest && <Button onClick={() => onSuggest(s)}>{partLabel(s.suggestedPart)} 부위로 고치기</Button>}
+      <p className="caption">항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.</p>
+      {!data.checks.hasSuspectCheck ? <p className="caption">아직 배정 검사 기록이 없습니다.</p> : data.checks.suspects.length === 0 ? <p className="caption">따로 살펴볼 픽셀이 없습니다.</p> : <ul className="mk-quality-list">{data.checks.suspects.map((s, i) => <li key={i} onPointerEnter={() => onSuspect(s)} onPointerLeave={() => onSuspect(null)}>
+        <span className="caption">{partLabel(s.part)}에 있는 분홍 {s.cells.length}칸이 {partLabel(s.suggestedPart)}의 일부인지 확인하세요.</span>
+        {onSuggest && <Button onFocus={() => onSuspect(s)} onBlur={() => onSuspect(null)} onClick={() => onSuggest(s)}>{partLabel(s.suggestedPart)} 부위로 고치기</Button>}
       </li>)}</ul>}
-    </section>}
+    </section>
   </div>
 }
-export function PartOrderPicture({ data }: { data: PartReviewData }) {
-  return <section aria-label="겹침 순서" className="mk-part-order">
-    <p className="caption">뒤에서 앞으로</p>
-    <ol>{data.rig.parts.map((p, i) => {
-      const layer = data.layers.find((l) => l.name === p.name)
-      return <li key={p.name}>{layer ? <svg role="img" aria-label={partLabel(p.name)} viewBox={layer.bounds.join(' ')} width={96} height={96}>
-        <image href={layer.src} width={data.rig.canvas[0]} height={data.rig.canvas[1]} style={{ imageRendering: 'pixelated' }} />
-      </svg> : <span className="caption">그림 없음</span>}<span className="caption">{i + 1}. {partLabel(p.name)}</span></li>
-    })}</ol>
+
+/** 자세히: the tool's rotation checks, for reference only (they never block a confirm since 2026-11-18). */
+export function PartRotationNotes({ data, stand, joint, onJoint, image, folder }: {
+  data: PartReviewData; stand: string | null; joint: JointCheck | null; onJoint: (joint: JointCheck) => void
+  image: (file: string, caption: string, box: number) => ReactNode; folder: string
+}) {
+  const marked = data.checks.joints.filter((j) => j.severity !== 'pass')
+  return <section aria-label="회전 점검" className="mk-part-rotation">
+    <h3 className="h-card">회전 점검 (참고)</h3>
+    <p className="caption">부위를 관절 중심으로 돌려 본 자동 점검입니다. 확정을 막지 않습니다.</p>
+    {stand && image(stand, '기본 자세 변환', 420)}
+    {!data.checks.hasJointCheck ? <p className="caption">연결 검사 기록이 없습니다.</p> : marked.length === 0 ? <p className="caption">{data.checks.angle}°씩 돌렸을 때 표시할 연결이 없습니다.</p> : <>
+      <div role="group" aria-label="돌려 본 연결" className="mk-view-tabs">
+        {marked.map((j) => <Button key={j.joint} variant="segment" pressed={joint?.joint === j.joint} onClick={() => onJoint(j)}>{partLabel(j.part)} ↔ {partLabel(j.parent)}</Button>)}
+      </div>
+      {joint && <>
+        {image(`${folder}/review/motion-${joint.joint}.png`, `${partLabel(joint.part)} 연결 확인`, 420)}
+        <p className="caption">{jointFinding(joint)} 왼쪽부터 원래, −{data.checks.angle}°, +{data.checks.angle}°이며 분홍색은 비게 된 칸, 빨간색은 떨어진 칸입니다.</p>
+      </>}
+    </>}
   </section>
 }

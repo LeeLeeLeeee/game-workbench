@@ -1,6 +1,6 @@
 // Gym actions (spec §5): play sessions, save attempt + reproduction check, R, Shift+R, replay, delete, new item.
 // Holds the in-memory state that is not on disk (what is running, the open window, the last Shift+R).
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -88,6 +88,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
 
   /** One headless run; writes the RunMeta sidecar next to the add-on's RunResult. */
   async function runOnce(game: GymGame, godot: string, item: string, fp: string, input: SavedInput | null, kind: RunKind, pairId: string | null): Promise<RunMeta> {
+    const inputSha256 = input ? createHash('sha256').update(await readFile(paths.input(game.path, input.name))).digest('hex') : undefined
     const at = new Date()
     const id = makeRunId(at, input?.name ?? null)
     ensureWorkbenchDir(game.path)
@@ -111,7 +112,8 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       error: out.error,
       log: out.log,
       pairId,
-      fingerprint: fp
+      fingerprint: fp,
+      ...(inputSha256 ? { inputSha256 } : {})
     }
     writeJsonAtomic(paths.runMeta(game.path, item, id), meta)
     return meta
@@ -271,11 +273,12 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       }
     },
 
-    async runAll(game: GymGame): Promise<ActionResult> {
+    async runAll(game: GymGame, targets?: readonly string[]): Promise<ActionResult> {
       if (runAlls.get(game.id)?.running) return fail('모두 자동 확인 중입니다.')
       const godot = godotOf(game)
       if (!godot) return fail(NO_GODOT)
-      const names = await listItemNames(game.path)
+      const names = targets ? [...new Set(targets)] : await listItemNames(game.path)
+      if (runAlls.get(game.id)?.running) return fail('모두 자동 확인 중입니다.')
       const s: RunAllFacts = {
         running: true,
         done: 0,

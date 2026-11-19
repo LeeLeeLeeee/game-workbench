@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,8 @@ import type { AppConfig, AssetManifest } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples/sprite-lab/assets/characters')
-const ASSETS = ['bat_cave', 'slime_lava', 'knight', 'werewolf_sheet']
+// lava_shaman is left out: it ties slime_lava for the default 피격자 and, coming first, would replace it.
+const ASSETS = ['bat_cave', 'slime_lava', 'knight']
 const SHOTS = '/tmp/wb-effects-claude'
 const LEGACY = { hitstop: 110, flash: 130, knockback: 24, shake: 6, particles: 18 }
 let root = ''
@@ -34,7 +36,7 @@ test.beforeAll(async () => {
   const userData = join(root, 'userData')
   mkdirSync(userData)
   const config: AppConfig = { games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }],
-    godotPath: null, last: { gameId: 'sprite-lab', tab: 'assets', item: 'bat_cave' } }
+    godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: 'bat_cave' } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   mkdirSync(SHOTS, { recursive: true })
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
@@ -98,7 +100,7 @@ async function setNumber(lab: Locator, name: string, value: number): Promise<voi
 
 test('attacker attacks and only the target is hit: before → hit-stop → knockback/trail/sparks → recovery, and a miss', async () => {
   await page.evaluate((legacy) => localStorage.setItem('wb-effects:sprite-lab', JSON.stringify(legacy)), LEGACY)
-  await page.getByRole('button', { name: 'Gym', exact: true }).click()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: '자유 실험', exact: true }).click()
   const lab = page.getByRole('region', { name: '연출 실험', exact: true })
   await expect(lab.getByLabel('공격자 에셋', { exact: true })).toHaveValue('bat_cave')
@@ -244,7 +246,8 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await sound.uncheck()
 
   // Leaving the mode keeps the saved list and current values (stored in this app only).
-  await page.getByRole('button', { name: '로직 검사', exact: true }).click()
+  // 2026-11-15: 자유 실험 opens from the 스킬·이펙트 list; leaving to the list and back keeps them.
+  await page.getByRole('button', { name: '스킬·이펙트 목록', exact: true }).click()
   await page.getByRole('button', { name: '자유 실험', exact: true }).click()
   await expect(lab.getByRole('button', { name: '묵직한 물기 불러오기' })).toBeVisible()
   for (const [file, hash] of hashes) expect(sha(file)).toBe(hash)
@@ -287,9 +290,10 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
 
   await lab.getByLabel('공격자 에셋', { exact: true }).selectOption('knight')
   await expect(lab.getByLabel('공격자 동작', { exact: true })).toHaveValue('attack')
-  await lab.getByLabel('피격자 에셋', { exact: true }).selectOption('werewolf_sheet')
-  await expect(lab.getByLabel('피격자 동작', { exact: true })).toHaveValue('기준그림')
-  // werewolf_sheet faces right like the others, so the default mirror already turns it toward the attacker; the toggle flips it.
+  await lab.getByLabel('피격자 에셋', { exact: true }).selectOption('bat_cave')
+  // bat_cave has an idle, which a 피격자 starts with (werewolf_sheet started on 기준그림).
+  await expect(lab.getByLabel('피격자 동작', { exact: true })).toHaveValue('idle')
+  // bat_cave faces right like the others, so the default mirror already turns it toward the attacker; the toggle flips it.
   const facing = lab.locator('fieldset').filter({ hasText: '피격자' }).getByRole('checkbox', { name: '원본 그림이 왼쪽을 봄' })
   await expect(facing).not.toBeChecked()
   await snap(canvas)
@@ -297,8 +301,9 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
   expect((await changed(canvas, 0)).all).toBeGreaterThan(200)
   await facing.uncheck()
   await expect(lab.locator('.fx-cast-row')).toContainText('80×64')
-  await expect(lab.locator('.fx-cast-row')).toContainText('96×84')
-  await expect(canvas).toHaveAttribute('aria-label', /knight.*werewolf_sheet/)
+  await expect(lab.locator('.fx-cast-row')).toContainText('92×72')
+  // The stage names an asset by its displayName (동굴 박쥐 for bat_cave).
+  await expect(canvas).toHaveAttribute('aria-label', /knight.*동굴 박쥐/)
   await fits()
   await page.screenshot({ path: join(SHOTS, '1100-6-sizes.png') })
   await resize(1440, 960)

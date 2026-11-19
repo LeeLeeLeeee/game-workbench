@@ -45,68 +45,11 @@
   padding: 16px 20px;
 }
 
-.gym-check-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 292px;
-  align-items: start;
-  gap: 14px;
-}
-
-.gym-check-workspace[data-has-cards='false'] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .gym-check-main {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
-}
-
-.gym-check-inspector {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.gym-check-inspector .gym-config-table thead {
-  display: none;
-}
-
-.gym-check-inspector .gym-config-table tr {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px 8px;
-  padding: 12px 0;
-  border-top: 1px solid var(--graphite);
-}
-
-.gym-check-inspector .gym-config-table tbody th {
-  grid-column: 1 / -1;
-}
-
-.gym-check-inspector .gym-config-table th,
-.gym-check-inspector .gym-config-table td,
-.gym-check-inspector .gym-config-table td:last-child {
-  width: auto;
-  min-width: 0;
-  border: 0;
-  padding: 0;
-}
-
-.gym-check-inspector .gym-config-collapsed {
-  flex-wrap: wrap;
-  padding: 12px;
-  gap: 8px;
-}
-
-.gym-check-inspector .gym-config-collapsed .caption {
-  width: 100%;
-}
-
-@media (max-width: 1150px) {
-  .gym-check-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* ── Header ── */
@@ -400,42 +343,22 @@ button.gym-history-row {
   min-width: 0;
 }
 
-/* Config card */
+/* 항목 구성: a floating panel (2026-11-17); a narrow panel stacks each row. */
 .gym-config {
-  gap: 12px;
-}
-
-.gym-config-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--white);
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: -0.3px;
-  cursor: pointer;
-}
-
-.gym-config-collapsed {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: var(--radius-card);
-  border: none;
-  background: var(--charcoal);
-  text-align: left;
-  cursor: pointer;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  container: gym-config / inline-size;
 }
 
-.gym-config-collapsed svg {
-  color: var(--fog);
+.gym-config-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
 }
 
 .gym-config-table {
@@ -479,6 +402,33 @@ button.gym-history-row {
   padding-right: 0;
 }
 
+@container gym-config (max-width: 460px) {
+  .gym-config-table thead {
+    display: none;
+  }
+
+  .gym-config-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+    padding: 12px 0;
+    border-top: 1px solid var(--graphite);
+  }
+
+  .gym-config-table tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .gym-config-table tbody th,
+  .gym-config-table td,
+  .gym-config-table td:last-child {
+    width: auto;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+  }
+}
+
 .gym-chips {
   margin: 0;
   padding: 0;
@@ -520,3 +470,10 @@ button.gym-history-row {
 .gym-input-select:disabled {
   cursor: default;
 }
+.gym-logic-request { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; margin-top: var(--space-2); }
+.gym-logic-request .input { flex: 1 1 280px; min-width: 0; }
+
+.gym-bug-row { flex-wrap: wrap; padding: 8px 12px; }
+.gym-bug-fields { display: flex; flex-direction: column; gap: 12px; }
+.gym-bug-fields label { display: flex; flex-direction: column; gap: 4px; }
+.gym-bug-fields textarea { resize: vertical; }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { PNG } from 'pngjs'
 import {
   assetAutoBadge,
   assetJudgmentBadge,
@@ -16,6 +17,8 @@ import type {
   Judgments,
   MotionView,
   SheetLayout,
+  SpriteSheet,
+  StyleRefOption,
   Verdict
 } from '../../shared/types'
 import { readJudgments, readSettings, updateJudgments } from '../workbench'
@@ -106,7 +109,7 @@ function isPlainName(name: string): boolean {
 
 /** `assets/effects` and `assets/skills` hold effect/skill assets, never characters (even with characterDir `assets`). */
 function isPlayFolder(charRoot: string, name: string): boolean {
-  return (name === 'effects' || name === 'skills') && basename(charRoot) === 'assets'
+  return (name === 'effects' || name === 'skills' || name === 'sounds') && basename(charRoot) === 'assets'
 }
 
 function characterNames(charRoot: string | null): string[] {
@@ -337,7 +340,19 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     paletteOrigin: production?.origin,
     gamePalette: { name: palette === null ? null : basename(palette), issue: ctx.paletteIssue, swatches: ctx.palette ?? [] },
     motions,
-    badge: characterBadge(motions.map(motionFacts))
+    badge: characterBadge(motions.map(motionFacts)),
+    body: rigBody(dir)
+  }
+}
+
+/** 06-parts/rig.json's body (biped, quadruped, custom), null when the asset has no part rig or it cannot be read. */
+function rigBody(dir: string): CharacterView['body'] {
+  try {
+    const rig: unknown = JSON.parse(readFileSync(join(dir, '06-parts', 'rig.json'), 'utf8'))
+    if (typeof rig !== 'object' || rig === null || !('body' in rig)) return null
+    return rig.body === 'biped' || rig.body === 'quadruped' || rig.body === 'custom' ? rig.body : null
+  } catch {
+    return null
   }
 }
 
@@ -387,4 +402,101 @@ export function setFps(gamePath: string, character: string, motion: string, fps:
   updateJudgments(gamePath, (judgments) => {
     judgments.fps[judgmentKey(character, motion)] = fps
   })
+}
+
+const REFERENCE_MOTIONS = ['기준그림', 'base']
+
+/** Width × height from a PNG's header only (no pixels read); null when it is not a PNG. */
+function pngSize(file: string): [number, number] | null {
+  try {
+    const head = readFileSync(file).subarray(0, 24)
+    if (head.length < 24 || head.toString('latin1', 12, 16) !== 'IHDR') return null
+    return [head.readUInt32BE(16), head.readUInt32BE(20)]
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 에셋 목록's 게임에 들어간 것: name, kind and one short fact per registered asset, from asset.json and file names only
+ * (no pixels, so 200 assets list quickly).
+ */
+export function registeredAssets(gamePath: string): { characterDir: string | null; dirExists: boolean; assets: { name: string; title: string; kind: ReadyAssetKind; detail: string }[] } {
+  const settings = readSettings(gamePath)
+  const charRoot = settings.characterDir === null ? null : resolve(gamePath, settings.characterDir)
+  const assets = characterNames(charRoot).map((name) => {
+    const dir = join(charRoot!, name)
+    const info = readAssetInfo(dir)
+    const kind = info.kind ?? assetKind(gamePath, name)
+    const pictures = pngNames(charRoot, name).filter((png) => !png.toLowerCase().endsWith('_n') && !png.toLowerCase().endsWith('_albedo'))
+    const motions = pictures.filter((png) => !REFERENCE_MOTIONS.includes(png))
+    const size = pictures.length > 0 ? pngSize(join(dir, `${pictures[0]}.png`)) : null
+    const detail = kind === 'character' ? (motions.length > 0 ? `동작 ${motions.length}개` : '기준 그림') : size ? `${size[0]}×${size[1]}` : '그림 없음'
+    return { name, title: info.displayName ?? name, kind, detail }
+  })
+  return { characterDir: settings.characterDir, dirExists: charRoot !== null && existsSync(charRoot), assets }
+}
+
+/**
+ * A registered asset's confirmed picture, for 그림체 참고 (style-ref.png): its 기준 그림 (a made character, with or
+ * without parts), else the picture named after it (an item or prop), the tile strip (a material or tileset), its idle
+ * motion, or its first picture. Absolute path; null when the asset or a picture is missing.
+ */
+export function registeredBasePicture(gamePath: string, name: string): string | null {
+  if (!isPlainName(name)) return null
+  const settings = readSettings(gamePath)
+  if (settings.characterDir === null) return null
+  const charRoot = resolve(gamePath, settings.characterDir)
+  const pictures = pngNames(charRoot, name).filter((png) => !png.toLowerCase().endsWith('_n') && !png.toLowerCase().endsWith('_albedo')).sort()
+  const picture = [...REFERENCE_MOTIONS, name, 'tiles', 'idle'].find((m) => pictures.includes(m)) ?? pictures[0]
+  if (picture === undefined) return null
+  const file = join(charRoot, name, `${picture}.png`)
+  try {
+    return realpathSync(file).startsWith(realpathSync(gamePath) + sep) && pngSize(file) !== null ? file : null
+  } catch {
+    return null
+  }
+}
+
+/** 그림체 참고 choices: registered assets with a confirmed picture, by name. */
+export function styleRefOptions(gamePath: string): StyleRefOption[] {
+  return registeredAssets(gamePath).assets
+    .filter((a) => registeredBasePicture(gamePath, a.name) !== null)
+    .map(({ name, title, kind }) => ({ name, title, kind }))
+}
+
+/** A registered asset's card picture: the first frame of its reference (or first) motion, at most 64 px. */
+export function registeredThumb(gamePath: string, name: string): SpriteSheet | null {
+  if (!isPlainName(name)) return null
+  const settings = readSettings(gamePath)
+  if (settings.characterDir === null) return null
+  const charRoot = resolve(gamePath, settings.characterDir)
+  const dir = join(charRoot, name)
+  const pictures = pngNames(charRoot, name).filter((png) => !png.toLowerCase().endsWith('_n') && !png.toLowerCase().endsWith('_albedo'))
+  const motion = ['idle', ...REFERENCE_MOTIONS].find((m) => pictures.includes(m)) ?? pictures[0]
+  if (motion === undefined) return null
+  try {
+    const source = PNG.sync.read(readFileSync(join(dir, `${motion}.png`)))
+    const layout = readAssetLayout(dir).motions[motion]
+    const frameWidth = layout?.frameWidth ?? source.width
+    const frameHeight = layout?.frameHeight ?? source.height
+    return smallPicture(source, Math.min(frameWidth, source.width), Math.min(frameHeight, source.height))
+  } catch {
+    return null
+  }
+}
+
+/** The top-left `width`×`height` of `source`, shrunk (nearest pixel) to at most 64 px. */
+export function smallPicture(source: PNG, width: number, height: number): SpriteSheet {
+  const scale = Math.min(1, 64 / Math.max(width, height))
+  const w = Math.max(1, Math.round(width * scale))
+  const h = Math.max(1, Math.round(height * scale))
+  const thumb = new PNG({ width: w, height: h })
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const from = (Math.floor(y / scale) * source.width + Math.floor(x / scale)) * 4
+      source.data.copy(thumb.data, (y * w + x) * 4, from, from + 4)
+    }
+  }
+  return { image: `data:image/png;base64,${PNG.sync.write(thumb).toString('base64')}`, sheetWidth: w, sheetHeight: h, frameWidth: w, frameHeight: h, frameCount: 1 }
 }

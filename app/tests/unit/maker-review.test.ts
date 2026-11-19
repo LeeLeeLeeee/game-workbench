@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { emptyDecisions, parseDecisions, parseManifest, parseStatus, type FixEdits, type CharacterSpecFile } from '../../src/shared/maker/files'
 import { confirmGate, mergeJob, requestFix } from '../../src/shared/maker/job'
-import { applyJointMoves, fittedPivots, fixProblem, jointHandles, jointKeys, jointLines, pixelAt, pixelPoint, readJointFit, readRigParts, stageScale, strokeCells } from '../../src/shared/maker/review'
+import { addedJoint, applyBoneOps, applyJointMoves, fittedPivots, fixProblem, handleBone, joinTarget, jointBoneOps, jointHandles, jointKeys, jointLines, newJointName, pixelAt, pixelPoint, readJointFit, readRigParts, removableBone, stageScale, strokeCells } from '../../src/shared/maker/review'
+import type { SideSkeleton } from '../../src/shared/maker/projection'
 import { sideOf } from '../../src/shared/maker/spec'
 import { currentStage, makerStages, stageTask } from '../../src/shared/maker/stages'
 import type { StepId } from '../../src/shared/maker/steps'
@@ -29,14 +30,18 @@ describe('separate joint and part steps', () => {
     expect(newManifest().steps.every((s) => s.outDir === s.id)).toBe(true)
   })
 
-  it('rejects empty, duplicate, reordered, incomplete and mixed manifest steps', () => {
+  it('rejects empty, duplicate, reordered, incomplete and mixed manifest steps, and the old 05-split with its own words', () => {
     const manifest = newManifest()
-    for (const steps of [[], [...manifest.steps, manifest.steps[0]], [...manifest.steps].reverse(), manifest.steps.slice(0, 4),
-      [...manifest.steps.slice(0, 4), { ...manifest.steps[4], id: '05-split' }, manifest.steps[5]]]) {
+    for (const steps of [[], [...manifest.steps, manifest.steps[0]], [...manifest.steps].reverse(), manifest.steps.slice(0, 3), manifest.steps.slice(0, 5)]) {
       expect(parseManifest({ ...manifest, steps }).ok).toBe(false)
     }
-    const legacy: unknown = JSON.parse(readFileSync(join(__dirname, 'fixtures/maker/goblin_sword/requests/manifest.json'), 'utf8'))
-    expect(parseManifest(legacy).ok).toBe(true)
+    // A character without parts stops after 04.
+    expect(parseManifest({ ...manifest, steps: manifest.steps.slice(0, 4) }).ok).toBe(true)
+    expect(parseManifest({ ...manifest, steps: [...manifest.steps.slice(0, 4), { ...manifest.steps[4], id: '05-split' }, manifest.steps[5]] })).toEqual({
+      ok: false, problems: [{ field: 'steps', message: '옛 요청은 더 이상 지원하지 않습니다.' }]
+    })
+    const saved: unknown = JSON.parse(readFileSync(join(__dirname, 'fixtures/maker/goblin_sword/requests/manifest.json'), 'utf8'))
+    expect(parseManifest(saved)).toEqual({ ok: true, value: manifest })
   })
 
   it.each<[StepId, FixEdits]>([
@@ -177,5 +182,114 @@ describe('joint overlay and cell brush', () => {
     expect(fixProblem({ cells: [[1, 2]], part: 'head' }, [8, 8], [], ['torso'])).not.toBeNull()
     expect(fixProblem({ cells: [[-1, 2]], part: 'head' }, [8, 8], [], ['head'])).not.toBeNull()
     expect(fixProblem({ cells: [[1, 2]], part: 'head' }, [8, 8], [], ['head'])).toBeNull()
+  })
+})
+
+describe('joints added and removed on the 관절 stage', () => {
+  const fit = { pivots: {}, ends: {}, tips: {} }
+  const added = (after: SideSkeleton | string): SideSkeleton => {
+    if (typeof after === 'string') throw new Error(after)
+    return after
+  }
+
+  it('records joint changes only from 05 fixes, in order, and parses them strictly', () => {
+    const op = { op: 'add' as const, name: 'head_1', parent: 'head', pivot: [30, 12] as [number, number], end: [31, 8] as [number, number] }
+    const fix = (id: string, edits: FixEdits) => ({ id, step: '05-joints' as const, kind: 'fix' as const, edits, reason: null, choice: null, at: NOW })
+    const decisions = [fix('d1', { joints: {}, bones: [op] }), fix('d2', { joints: { head: [1, 2] } }), fix('d3', { joints: {}, bones: [{ op: 'remove', name: 'weapon' }] })]
+    expect(jointBoneOps(decisions)).toEqual([op, { op: 'remove', name: 'weapon' }])
+    expect(parseDecisions({ ...empty, decisions }).ok).toBe(true)
+    for (const edits of [{ joints: {}, bones: [] }, { joints: {} }, { joints: {}, bones: [{ ...op, name: 'Head' }] }, { joints: {}, bones: [{ ...op, extra: 1 }] }, { joints: {}, bones: [{ op: 'remove', name: 'weapon', parent: 'x' }] }, { joints: {}, bones: [op], cells: [] }]) {
+      expect(parseDecisions({ ...empty, decisions: [{ ...fix('d1', { joints: {} }), edits }] }).ok).toBe(false)
+    }
+  })
+
+  it('adds a bone as its own part in front of its parent, and removes one handing its children to its parent', () => {
+    const op = { op: 'add' as const, name: 'head_1', parent: 'head', pivot: [30, 12] as [number, number], end: [31, 8] as [number, number] }
+    const grown = added(applyBoneOps(sk, [op]))
+    expect(grown.bones.at(-1)).toMatchObject({ name: 'head_1', parent: 'head', pivot: [30, 12], end: [31, 8], part: 'head_1' })
+    const at = grown.slots.findIndex((s) => s.part === 'head_1')
+    expect(grown.slots[at - 1].bones).toContain('head')
+    expect(jointKeys(grown)).toContain('head_1.tip')
+    expect(jointKeys(grown)).not.toContain('head.tip')
+    const lower = added(applyBoneOps(sk, [{ op: 'remove', name: 'arm_far_lo' }]))
+    expect(lower.ik.arm_far).toBeUndefined()
+    expect(lower.rest.ends.arm_far).toBeUndefined()
+    expect(lower.slots.some((s) => s.part === 'arm_far_lo')).toBe(false)
+    expect(jointKeys(lower)).toContain('arm_far_up.tip')
+    const neckless = added(applyBoneOps(sk, [{ op: 'remove', name: 'neck' }]))
+    expect(neckless.bones.find((b) => b.name === 'head')?.parent).toBe(sk.bones.find((b) => b.name === 'neck')?.parent)
+    // The head's slot was formed by neck and head; it stays the head's.
+    expect(neckless.slots.find((s) => s.part === 'head')).toMatchObject({ bone: 'head', bones: ['head'] })
+    expect(applyBoneOps(sk, [{ op: 'remove', name: 'root' }])).toBe('맨 위 관절은 지울 수 없습니다.')
+    expect(applyBoneOps(sk, [op, op])).toContain('이미 있습니다')
+    expect(applyBoneOps(sk, [{ ...op, parent: 'weapon' }, { op: 'remove', name: 'weapon' }, { op: 'remove', name: 'weapon' }])).toContain('없습니다')
+  })
+
+  it('names, places and picks joints from the selected handle', () => {
+    expect(newJointName(sk, 'head')).toBe('head_1')
+    expect(newJointName(added(applyBoneOps(sk, [{ op: 'add', name: 'head_1', parent: 'head', pivot: [1, 1], end: [1, 0] }])), 'head')).toBe('head_2')
+    expect(newJointName({ ...sk, bones: [...sk.bones, { ...sk.bones[0], name: 'tail_3' }] }, 'tail_3')).toBe('tail_4')
+    const tip = jointHandles(sk, fit).find((h) => h.key === 'head.tip')!.point
+    const made = addedJoint(sk, fit, 'head.tip')!
+    expect(made.op).toMatchObject({ op: 'add', name: 'head_1', parent: 'head' })
+    expect(made.at).toEqual(tip)
+    const pivot = fittedPivots(sk, fit).head
+    // The new tip continues away from the head's joint, and the skeleton keeps the same offsets from the parent.
+    expect(Math.sign(made.tip[1] - made.at[1])).toBe(Math.sign(tip[1] - pivot[1]))
+    const head = sk.bones.find((b) => b.name === 'head')!
+    expect(made.op.pivot).toEqual([head.pivot[0] + made.at[0] - pivot[0], head.pivot[1] + made.at[1] - pivot[1]])
+    // From a joint it starts on the bone, never on the parent's joint.
+    expect(addedJoint(sk, fit, 'head')!.at).not.toEqual(pivot)
+    expect(addedJoint(sk, fit, 'arm_far.end')?.op.parent).toBe('arm_far_lo')
+    expect(addedJoint(sk, fit, 'missing')).toBeNull()
+    expect(removableBone(sk, 'weapon.tip')).toBe('weapon')
+    expect(removableBone(sk, 'head')).toBe('head')
+    expect(removableBone(sk, 'arm_far.end')).toBeNull()
+    expect(removableBone(sk, 'root')).toBeNull()
+  })
+})
+
+describe('parts joined on the 관절 stage (조각 합치기)', () => {
+  const after = (next: SideSkeleton | string): SideSkeleton => {
+    if (typeof next === 'string') throw new Error(next)
+    return next
+  }
+  const partOf = (side: SideSkeleton, bone: string): string | null | undefined => side.slots.find((s) => s.bones.includes(bone))?.part
+
+  it('joins a whole part into the one next to it, keeping every joint, and can split a bone off again', () => {
+    const joined = after(applyBoneOps(sk, [{ op: 'join', name: 'arm_near_lo', into: 'arm_near_up' }]))
+    expect(joined.slots.filter((s) => s.part !== null)).toHaveLength(sk.slots.filter((s) => s.part !== null).length - 1)
+    expect(partOf(joined, 'arm_near_lo')).toBe('arm_near_up')
+    expect(joined.bones.find((b) => b.name === 'arm_near_lo')?.part).toBe('arm_near_up')
+    expect(joined.bones.map((b) => b.name)).toEqual(sk.bones.map((b) => b.name))
+    expect(joined.ik).toEqual(sk.ik)
+    const apart = after(applyBoneOps(joined, [{ op: 'join', name: 'arm_near_lo', into: null }]))
+    expect(partOf(apart, 'arm_near_lo')).toBe('arm_near_lo')
+    expect(apart.slots.findIndex((s) => s.part === 'arm_near_lo')).toBe(apart.slots.findIndex((s) => s.part === 'arm_near_up') + 1)
+  })
+
+  it('refuses parts that do not touch, an unknown part and splitting a bone that is already its own part', () => {
+    expect(applyBoneOps(sk, [{ op: 'join', name: 'head', into: 'arm_far_lo' }])).toBe('붙어 있는 조각끼리만 합칠 수 있습니다.')
+    expect(applyBoneOps(sk, [{ op: 'join', name: 'head', into: 'tail' }])).toContain('합칠 수 없습니다')
+    expect(applyBoneOps(sk, [{ op: 'join', name: 'head', into: null }])).toContain('이미 따로인 조각')
+  })
+
+  it('names the part above to join into and the bone a handle stands for', () => {
+    expect(joinTarget(sk, 'arm_near_lo')).toBe('arm_near_up')
+    // The neck is part of the head already, so the head joins the part above the neck.
+    expect(joinTarget(sk, 'head')).toBe(partOf(sk, 'neck') === 'head' ? partOf(sk, sk.bones.find((b) => b.name === 'neck')?.parent ?? '') : 'neck')
+    expect(joinTarget(sk, 'root')).toBeNull()
+    expect(handleBone(sk, 'weapon.tip')).toBe('weapon')
+    expect(handleBone(sk, 'root')).toBe('root')
+    expect(handleBone(sk, `${Object.keys(sk.ik)[0]}.end`)).toBeNull()
+  })
+
+  it('parses a join strictly', () => {
+    const fix = (edits: FixEdits) => ({ id: 'd1', step: '05-joints' as const, kind: 'fix' as const, edits, reason: null, choice: null, at: NOW })
+    expect(parseDecisions({ ...empty, decisions: [fix({ joints: {}, bones: [{ op: 'join', name: 'arm_near_lo', into: 'arm_near_up' }] })] }).ok).toBe(true)
+    expect(parseDecisions({ ...empty, decisions: [fix({ joints: {}, bones: [{ op: 'join', name: 'arm_near_lo', into: null }] })] }).ok).toBe(true)
+    for (const bad of [{ op: 'join', name: 'arm_near_lo' }, { op: 'join', name: 'arm_near_lo', into: 'Arm' }, { op: 'join', name: 'arm_near_lo', into: 'x', extra: 1 }]) {
+      expect(parseDecisions({ ...empty, decisions: [{ ...fix({ joints: {} }), edits: { joints: {}, bones: [bad] } }] }).ok).toBe(false)
+    }
   })
 })

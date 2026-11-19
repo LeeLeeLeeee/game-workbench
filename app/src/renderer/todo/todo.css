@@ -1,0 +1,49 @@
+/* 할 일 (Main.dc.html): list | the selected item's decision screen. New screen: spacing and type tokens only. */
+.todo { flex: 1; min-width: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); height: calc(100vh - 44px); }
+.todo-list { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-2); border-right: 1px solid var(--charcoal); overflow-y: auto; }
+.todo-group { display: flex; flex-direction: column; gap: 2px; }
+.todo-group + .todo-group { margin-top: var(--space-3); }
+.todo-group-head { margin: 0; padding: var(--space-1) var(--space-2); font-size: var(--text-sm); font-weight: 400; color: var(--fog); }
+.todo-group-head span { margin-left: var(--space-1); }
+/* One line per item (name · what to do), so a long list can be read at a glance; the full line is its title. */
+.todo-row { display: flex; align-items: baseline; gap: var(--space-2); width: 100%; min-width: 0; padding: 6px var(--space-2); border: 1px solid transparent; border-radius: var(--radius-card); background: transparent; color: var(--white); text-align: left; cursor: pointer; }
+.todo-row[data-group='stopped'] { border: 1px dashed var(--ash); }
+.todo-row[aria-current='true'] { background: var(--charcoal); border-color: var(--white); }
+.todo-row:focus-visible { outline: 2px solid var(--pearl); outline-offset: 1px; }
+.todo-row-title { flex: 0 1 auto; max-width: 62%; font-size: var(--text-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todo-row-task { flex: 1 1 0; min-width: 0; font-size: var(--text-sm); color: var(--fog); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todo-bundle { display: flex; flex-direction: column; gap: 2px; }
+.todo-bundle-head::before { content: '▸'; flex: none; width: 10px; color: var(--fog); font-size: var(--text-xs); }
+.todo-bundle-head[aria-expanded='true']::before { content: '▾'; }
+.todo-bundle-head .todo-row-title { flex: none; max-width: 80%; }
+.todo-row.child { padding-left: calc(var(--space-2) + 18px); }
+.todo-row.child .todo-row-title { font-weight: 500; }
+.todo-row[data-group='running'] .todo-row-title { font-weight: 400; }
+.todo-hint { margin-top: auto; padding: var(--space-3) var(--space-2) 0; }
+.todo-decision { min-width: 0; overflow-y: auto; padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
+.todo-empty { margin: auto; text-align: center; display: grid; gap: var(--space-2); }
+.todo-links { display: flex; gap: var(--space-3); }
+.todo-make { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+
+/* The decision header (also Progress layout="decision"): what to decide in one line, then the stage pills. */
+.decision-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.decision-title { margin: 0; font-size: var(--text-2xl); font-weight: 600; line-height: 1.35; }
+.decision-stages { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; font-size: var(--text-sm); }
+.decision-stages li { padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); border: 1px dashed var(--ash); color: var(--fog); }
+.decision-stages li[data-state='current'] { border: 1px solid var(--white); color: var(--white); font-weight: 600; }
+.decision-stages li[data-state='done'] { border: 1px solid var(--graphite); background: var(--graphite); color: var(--pearl); }
+/* The stage on screen is filled, also an earlier one opened from its chip; the stage at work keeps its outline. */
+.decision-stages li[data-shown='true'] { background: var(--white); border: 1px solid var(--white); color: var(--obsidian); font-weight: 600; }
+.decision-stages button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.mk-progress[data-layout='decision'] > .mk-result { flex: 1 1 100%; }
+/* The picture takes the height the window gives it (more than half of a 960 px window), not the asset screen's box. */
+.mk-progress[data-layout='decision'] .mk-picture .mk-img-stage.mk-image-fit { height: max(300px, calc(100vh - 400px)); }
+/* 후보: side by side with their own pick under each; from the third, or on a narrow window, they wrap. */
+.mk-candidates[data-layout='decision'] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.mk-candidates[data-layout='decision'][data-count='1'] { grid-template-columns: minmax(0, 1fr); }
+.mk-candidates[data-layout='decision'] > .mk-candidate { align-items: stretch; min-width: 0; }
+.mk-candidates[data-layout='decision'] > .mk-candidate > .btn { align-self: center; height: 32px; padding: 0 16px; font-weight: 600; }
+.mk-candidates[data-layout='decision'] > .caption { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .mk-candidates[data-layout='decision'] { grid-template-columns: minmax(0, 1fr); } }
+.mk-notice { margin: 0; }
+@media (max-width: 1279px) { .todo { grid-template-columns: 260px minmax(0, 1fr); } .todo-decision { padding: var(--space-3) var(--space-4); } }

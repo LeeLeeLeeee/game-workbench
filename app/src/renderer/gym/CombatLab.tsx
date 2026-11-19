@@ -3,7 +3,7 @@ import type { CharacterView, PlayAssetList } from '../../shared/types'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, combatPlacementProblems, combatSceneProblems, type CombatScene, type CombatSettings } from '../../shared/combat'
 import type { PlayBundle, SkillFile } from '../../shared/playAssets'
 import { errorText } from '../input'
-import { Button } from '../ui'
+import { Button, Spinner } from '../ui'
 import type { ExperimentStart, PlayLocation } from './EffectsLab'
 import { NumberInput, Playhead } from './StageView'
 import { CombatReplay, propCollider } from './CombatReplay'
@@ -72,7 +72,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment }: {
       setReport(result)
     } catch (e) { setMessage(errorText(e)) } finally { setRunning(false) }
   }
-  if (!plays) return <section className="combat-lab"><p role="status">{message || '등록 에셋을 불러오는 중…'}</p></section>
+  if (!plays) return <section className="combat-lab"><p role="status">{message || <><Spinner />등록 에셋을 불러오는 중…</>}</p></section>
   if (!skill || !bundle) return <section className="combat-lab"><h2>먼저 스킬 에셋을 만드세요</h2><p>에셋 → 스킬에서 캐릭터·동작·공격 영역을 저장한 뒤 여기서 실행합니다.</p></section>
   const c = skill.combat ?? DEFAULT_COMBAT
   const motion = assets[skill.character]?.motions.find((m) => m.name === skill.motion)
@@ -80,7 +80,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment }: {
   const problems = [...combatSceneProblems(scene), ...(scene.arena ? [] : combatPlacementProblems(scene, propCollider(scene, assets[scene.prop ?? ''] ?? null)))]
   const chooseSkill = (id: string): void => { const s = plays.skills.find((row) => row.id === id)?.skill; if (s) { setSkill({ ...s, combat: s.combat ?? { ...DEFAULT_COMBAT } }); playhead.seek(0) } }
   return <section className="combat-lab" aria-label="스킬·피격 실험">
-    <div className="combat-head"><div><h2 className="h-section">{scene.arena ? '맵 전투 · 원거리 스킬' : '돌진 → 접촉 → 피격'}</h2><p className="caption">조정은 임시입니다. ‘실험으로 남기기’에서 요청·A/B·채택 후 스킬에 명시적으로 반영하세요.</p></div>
+    <div className="combat-head"><div><h2 className="h-section">{scene.arena ? '맵 전투 · 원거리 스킬' : '돌진 → 접촉 → 피격'}</h2><p className="caption">조정은 임시입니다. ‘실험으로 남기기’에서 요청·A/B 비교 뒤 확정해 스킬에 반영하세요.</p></div>
       <Button disabled={problems.length > 0 || !target} onClick={() => onExperiment({ name: `${skill.name} · 피격`, kind: 'staging', targetLabel: skill.name,
         staging: { bundle, conditions: { target: { name: targetName, motion: target?.motions.find((m) => m.name === 'idle')?.name ?? target?.motions[0]?.name ?? '', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 42, combat: scene } }, importedFrom: null })}>실험으로 남기기</Button></div>
     <div className="combat-mode"><Button pressed={!scene.arena} onClick={() => patchScene({ arena: undefined })}>단일 접촉</Button><Button pressed={!!scene.arena} onClick={() => { patchScene({ arena: structuredClone(DEFAULT_ARENA), map: scene.map ?? Object.values(assets).find((v) => v.kind === 'map')?.name ?? null }); if (plays.skills.some((s) => s.id === 'lava-bolt')) chooseSkill('lava-bolt') }}>맵 전투 · 원거리</Button></div>
@@ -97,7 +97,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment }: {
       <h3>실제 피격 동작 연결</h3>{(['light', 'heavy', 'down', 'death'] as const).map((key, i) => <label key={key}>{['가벼운 피격', '강한 피격', '넘어짐', '사망'][i]}<select className="input" aria-label={`${['가벼운 피격', '강한 피격', '넘어짐', '사망'][i]} 동작`} value={scene.reactions[key] ?? ''} onChange={(e) => patchScene({ reactions: { ...scene.reactions, [key]: e.target.value || null } })}><option value="">미연결 · 원래 그림 유지</option>{target?.motions.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}</select></label>)}
     </aside>
     <div className="combat-center">{problems.length ? <p role="alert">{problems.join(' · ')}</p> : <CombatReplay bundle={bundle} scene={scene} attacker={assets[skill.character] ?? null} target={target} map={assets[scene.map ?? ''] ?? null} prop={assets[scene.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} />}
-      <div className="combat-panel"><h3>실제 Godot 물리 확인</h3><p className="caption">현재 조건과 거리 안/밖·벽·프롭·경직·사망 사례를 Godot의 독립 검사 장면으로 실행합니다. 게임 본편 로직에 적용한 상태와 구분됩니다.</p><Button disabled={running || !target || problems.length > 0} onClick={() => void inspectGodot()}>{running ? 'Godot 실행 중…' : 'Godot에서 판정 검사'}</Button>
+      <div className="combat-panel"><h3>실제 Godot 물리 확인</h3><p className="caption">현재 조건과 거리 안/밖·벽·프롭·경직·사망 사례를 Godot의 독립 검사 장면으로 실행합니다. 게임 본편 로직에 적용한 상태와 구분됩니다.</p><Button disabled={running || !target || problems.length > 0} icon={running ? <Spinner /> : undefined} onClick={() => void inspectGodot()}>{running ? 'Godot 실행 중…' : 'Godot에서 판정 검사'}</Button>
       {report && <div role="status"><b>{report.passed ? 'Godot 검사 통과' : '실패 항목 확인 필요'}</b>{report.checks.map((check) => <p className="caption" key={check.name}>{check.passed ? '✓' : '×'} {check.name} · {check.detail}</p>)}<Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, report.dir)}>입력·결과·사용 버전 보기</Button></div>}</div>
       {message && <p role="alert">{message}</p>}
     </div>

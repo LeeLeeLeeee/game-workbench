@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { BugMemoDraft, BugMemoEntry } from '../../shared/bugMemos'
+import type { GymItemView } from '../../shared/types'
+import { errorText } from '../input'
+import { Badge, Button, Card, FloatingPanel } from '../ui'
+
+export interface BugMemoSelection { entry: BugMemoEntry | null; dirty: boolean }
+export interface BugMemoStart { nonce: number; input: string | null }
+
+/** Notes refer to saved inputs and runs; the Gym remains their only player and checker. */
+export function BugMemoPanel({ gameId, view, start, onSelect, onReplay }: {
+  gameId: string; view: GymItemView; start: BugMemoStart | null
+  onSelect: (selection: BugMemoSelection) => void; onReplay: (input: string) => void
+}) {
+  const [entries, setEntries] = useState<BugMemoEntry[]>([])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [draft, setDraft] = useState<BugMemoDraft | null>(null)
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const sequence = useRef(0)
+  const editor = useRef(0)
+  const load = useCallback(async (): Promise<void> => {
+    const req = ++sequence.current
+    try {
+      const next = await window.wb.gymBugList(gameId)
+      if (req === sequence.current) setEntries(next.filter((entry) => entry.memo?.item === view.name || !entry.memo))
+    } catch (error) { if (req === sequence.current) setNotice(errorText(error)) }
+  }, [gameId, view.name])
+  useEffect(() => {
+    void load()
+    const off = window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'gym') void load() })
+    const progress = window.wb.onGymProgress((event) => { if (event.gameId === gameId) void load() })
+    return () => { ++sequence.current; ++editor.current; off(); progress() }
+  }, [gameId, load])
+  const begin = (input: string | null): void => {
+    ++editor.current
+    setSelected(null)
+    setDraft({ item: view.name, input, expected: '', actual: '', state: 'open' })
+    setNotice('')
+  }
+  useEffect(() => { if (start) begin(start.input) }, [start?.nonce])
+  const entry = entries.find((row) => row.id === selected) ?? null
+  const memo = entry?.memo
+  const dirty = draft !== null && (!memo || draft.input !== memo.input || draft.expected !== memo.expected || draft.actual !== memo.actual)
+  useEffect(() => { onSelect({ entry, dirty }) }, [entry, dirty, onSelect])
+  const close = (): void => { ++editor.current; setSelected(null); setDraft(null) }
+  const choose = (row: BugMemoEntry): void => {
+    if (!row.memo) return
+    ++editor.current
+    setSelected(row.id)
+    setDraft({ id: row.id, item: row.memo.item, input: row.memo.input, expected: row.memo.expected, actual: row.memo.actual, state: row.memo.state })
+    setNotice('')
+  }
+  const save = async (state: BugMemoDraft['state']): Promise<void> => {
+    if (!draft || busy) return
+    const revision = editor.current
+    setBusy(true)
+    setNotice('')
+    try {
+      const result = await window.wb.gymBugSave(gameId, { ...draft, state })
+      if (!result.ok) { setNotice(result.message); return }
+      if (revision === editor.current) {
+        setSelected(result.id)
+        setDraft((current) => current && { ...current, id: result.id, state })
+      }
+      await load()
+    } catch (error) { setNotice(errorText(error)) } finally { setBusy(false) }
+  }
+  // A null verifyBlock from main means the evidence is valid; only a missing entry blocks by default.
+  const verifyBlock = dirty ? '메모를 먼저 저장하세요' : entry ? entry.verifyBlock : '다시 검사한 뒤 확인하세요'
+  const valid = Boolean(draft?.expected.trim() && draft.actual.trim())
+  return <Card className="gym-bugs" aria-label="버그 메모">
+    <div className="gym-card-head"><h2 className="h-card">버그 메모</h2><Button onClick={() => begin(null)}>버그 메모 추가</Button></div>
+    {entries.length === 0 && <p className="caption">문제와 기대했던 결과를 적고 저장한 입력에 연결하세요.</p>}
+    {entries.map((row) => {
+      if (!row.memo) return <p key={row.id} role="status" className="caption">{row.id} · 메모를 읽을 수 없습니다</p>
+      const verified = row.memo.state === 'verified'
+      const failed = verified && row.latestOutcome !== null && row.latestOutcome !== 'pass'
+      return <button key={row.id} type="button" className="gym-history-row gym-bug-row" aria-current={row.id === selected ? 'true' : undefined} onClick={() => choose(row)}>
+        <span className="gym-history-detail">{row.memo.expected}</span>
+        <Badge text={failed ? '다시 실패' : verified ? '고침 확인' : '열림'} tier={failed ? 'attention' : verified ? 'done' : 'review'} />
+        {row.problem && <span className="caption">{row.problem}</span>}
+      </button>
+    })}
+    {/* The editor floats (2026-11-17) but stays inside this card, so its labels and the page's key rules still apply. */}
+    {draft && <FloatingPanel id="gym-bug-memo" title="버그 메모" onClose={close} size={{ width: 420, height: 460, y: Math.max(64, window.innerHeight - 484) }}>
+      <div className="gym-bug-fields">
+        <p className="caption">장면 · {view.name}</p>
+        <label><span className="caption">연결할 입력</span><select className="input" aria-label="연결할 입력" value={draft.input ?? ''} onChange={(event) => setDraft({ ...draft, input: event.target.value || null })}>
+          <option value="">{view.usesInput ? '입력 연결 필요' : '입력 없는 장면'}</option>
+          {draft.input && !view.savedInputs.some((input) => input.name === draft.input) && <option value={draft.input}>{draft.input} · 입력이 없습니다</option>}
+          {view.savedInputs.map((input) => <option key={input.name} value={input.name}>{input.name}</option>)}
+        </select></label>
+        <label><span className="caption">기대했던 결과</span><textarea className="input" aria-label="기대했던 결과" maxLength={500} rows={2} value={draft.expected} onChange={(event) => setDraft({ ...draft, expected: event.target.value })} /></label>
+        <label><span className="caption">실제로 일어난 일</span><textarea className="input" aria-label="실제로 일어난 일" maxLength={500} rows={2} value={draft.actual} onChange={(event) => setDraft({ ...draft, actual: event.target.value })} /></label>
+        <div className="gym-actions">
+          <Button disabled={busy || !valid} onClick={() => void save(memo?.state ?? 'open')}>메모 저장</Button>
+          {memo?.state === 'open' && <Button disabled={busy || Boolean(verifyBlock)} disabledReason={verifyBlock} onClick={() => void save('verified')}>고침 확인</Button>}
+          {memo?.state === 'verified' && <Button disabled={busy} onClick={() => void save('open')}>다시 열기</Button>}
+          {draft.input && <Button disabled={dirty || Boolean(entry?.problem)} onClick={() => { if (draft.input) onReplay(draft.input) }}>다시 보기</Button>}
+          <Button variant="text" onClick={close}>닫기</Button>
+        </div>
+        {memo?.state === 'open' && verifyBlock && <p className="caption">{verifyBlock}</p>}
+        {entry?.problem && <p className="caption">{entry.problem}</p>}
+        {notice && <p className="caption" role="status">{notice}</p>}
+      </div>
+    </FloatingPanel>}
+    {notice && !draft && <p className="caption" role="status">{notice}</p>}
+  </Card>
+}

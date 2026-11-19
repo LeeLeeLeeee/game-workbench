@@ -1,10 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
-import type { AnimationRequest, AnimationResult, AnimationSpec, AnimationView } from '../../shared/animation'
+import { agentLiveness, type AgentRunView } from '../../shared/agents'
+import type { AnimationRequest, AnimationResult, AnimationReviewFacts, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { makeDir } from '../maker/store'
+import { ANIMATE_COMMANDS, claudeCommand, codexCommand, type AgentLaunch, type McpLaunch } from '../agents/launch'
+import { asepriteBinary } from '../maker/asepriteBridge'
 import { readAssetLayout } from './layout'
 import { getCharacter } from './scan'
 import { assetFile, registeredDirectory } from './transfer'
@@ -57,11 +60,29 @@ function specAt(dir: string): AnimationSpec {
   return s as unknown as AnimationSpec
 }
 
+const validPurpose = (v: unknown): boolean => v === undefined || (typeof v === 'string' && v.length <= 300)
+const validStyle = (v: unknown): boolean => v === undefined || v === null || (isRecord(v) && typeof v.title === 'string' && v.title.trim() !== '' &&
+  v.title.length <= 60 && Array.isArray(v.flow) && v.flow.length >= 1 && v.flow.length <= 8 &&
+  v.flow.every((step: unknown) => typeof step === 'string' && step.trim() !== '' && step.length <= 80))
+
 function validNumber(n: unknown, min: number, max: number): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max
 }
 
-function sourceInfo(game: string, asset: string, name: string) {
+/** Where a request's reference frame comes from: a registered motion, or another request's reviewed sheet. */
+interface Source { motion: { file: string; sheet: { frameWidth: number; frameHeight: number; frameCount: number } }; bytes: Buffer; palette: string[]; layout: string }
+
+/** A request still in review (sheet.png from clip.py review) as a reference: its frames and the palette it was made with. */
+function jobSourceInfo(game: string, asset: string, id: string): Source {
+  const dir = directory(game, asset, id)
+  const s = ownedSpec(dir, asset, id)
+  const file = join(dir, 'sheet.png')
+  if (!existsSync(file) || !existsSync(join(dir, 'result.json'))) throw new Error('기준으로 고른 등록 전 동작에 검토한 그림이 없습니다.')
+  return { motion: { file: relative(game, file), sheet: { frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount } },
+    bytes: readFileSync(file), palette: s.source.palette, layout: JSON.stringify([s.frameWidth, s.frameHeight, s.frameCount]) }
+}
+
+function sourceInfo(game: string, asset: string, name: string): Source {
   const character = getCharacter(game, asset)
   const motion = character?.motions.find((m) => m.name === name)
   if (!character || !motion) throw new Error('기준 동작을 읽을 수 없습니다.')
@@ -71,7 +92,7 @@ function sourceInfo(game: string, asset: string, name: string) {
   // Game settings are a comparison palette, not permission to recolor an approved asset.
   const palette = motion.colors.map((c) => c.hex)
   if (palette.length === 0 || palette.length > 256) throw new Error('기준 그림의 색을 1~256색으로 정리해 주세요.')
-  return { character, motion, bytes, palette, layout: JSON.stringify([motion.sheet.frameWidth, motion.sheet.frameHeight, motion.sheet.frameCount]) }
+  return { motion, bytes, palette, layout: JSON.stringify([motion.sheet.frameWidth, motion.sheet.frameHeight, motion.sheet.frameCount]) }
 }
 
 function targetFree(game: string, asset: string, motion: string): void {
@@ -84,39 +105,33 @@ function targetFree(game: string, asset: string, motion: string): void {
   }
 }
 
+/**
+ * request.md (2026-11-18): only this request; the procedure is the RUNBOOK's, which the agent reads once. Numbers and
+ * colours are in request.json. Commands are written for the app's run (tools/agent/run checks the folder).
+ */
 function prompt(s: AnimationSpec, dir: string): string {
-  const cli = `python3 tools/animate/clip.py`
   const d = quote(dir)
-  return `# ${s.asset} · ${s.motion} 애니메이션 제작
+  const style = s.style === undefined ? null : s.style
+  const how = style
+    ? `${style.title}: ${style.flow.join(' → ')}`
+    : `정해 두지 않았습니다. ${s.styleHint?.trim() ? `사용자 설명: "${s.styleHint.trim()}". 이 설명을 먼저 따르고, ` : ''}reference.png와 에셋을 보고 이 캐릭터에 맞는 방식을 정하세요(예: 날개가 있으면 날아서 이동, 다리가 없으면 튀어서 이동). plan.md 첫 줄에 "동작 방식: <제목>: <흐름 → 흐름>"으로 적습니다.`
+  return `# ${s.asset} · ${s.motion} 애니메이션
 
-먼저 AGENTS.md, docs/asset-production-guide.md, docs/asset-rules.md, tools/animate/RUNBOOK.md, tools/animate/VISUAL_REVIEW.md를 읽으세요.
+tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문서는 RUNBOOK이 가리킬 때만 봅니다.
 작업 폴더: ${dir}
-request.json이 기준입니다. 등록 원본과 다른 동작을 수정하지 말고 이 폴더에서만 작업하세요.
-기준 그림 reference.png를 직접 보고 얼굴, 옷, 손, 장비, 외곽선, 색 덩어리를 유지하세요.
+이 폴더에서만 작업합니다. 숫자·색은 request.json이 기준입니다. 명령은 앱 실행용으로 앞에 tools/agent/run을 붙였습니다(터미널에서는 뺍니다).
 
 ## 동작
-- ${s.motion}, ${s.direction}, ${s.frameCount}프레임, 기본 ${s.durationMs}ms, ${s.loop ? '반복' : '한 번 재생 후 마지막 자세 유지'}.
-- ${s.brief}
-- 프레임 캔버스 ${s.frameWidth}×${s.frameHeight}. 몸체 크기와 캔버스 크기를 혼동하지 마세요.
-- 기준 그림의 실제 사용 색: ${s.source.palette.join(', ')}. 게임 비교 팔레트로 임의 재색칠하지 마세요.
-- 모든 프레임에 같은 논리 픽셀 크기·좌표·바닥 기준. 프레임마다 경계 상자에 맞춰 따로 확대하거나 가운데 정렬하지 마세요.
-- 움직임은 제자리 기준이며 게임 내 이동 거리는 코드에서 처리합니다. 점프·찌그러짐·쓰러짐의 의도한 자세 변화는 허용합니다.
+- 이름 ${s.motion} · ${s.frameCount}프레임 · 기본 ${s.durationMs}ms · ${s.loop ? '반복' : '한 번 재생 후 마지막 자세 유지'} · 캔버스 ${s.frameWidth}×${s.frameHeight}
+- 목적: ${s.purpose?.trim() || '아래 설명을 따릅니다.'}
+- 방식: ${how}
+- 방향: ${s.direction}
+- 설명: ${s.brief.trim() || '없음'}
+- 기준 그림: reference.png (${s.sourceJob ? '등록 전 ' : ''}${s.sourceMotion} ${s.sourceFrame + 1}번 프레임${s.sourceJob ? ', 아직 등록하지 않은 동작에서 고름' : ''})${s.rig ? ' · 부위: rig/ (clip.py pose로 핵심 자세를 잡을 수 있습니다)' : ''}
 
-## 생성과 손질
-1. ${cli} start ${d}
-   draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청입니다. previous.json을 읽고 2~4를 건너뛰어 해당 프레임만 고치세요. 기존 작업본을 재생성하지 마세요.
-   제작 전 plan.md에 프레임별 단계·목적, 지지 부위·힘의 방향, 다음 프레임까지 보여야 할 변화를 짧게 적으세요. 기존 작업은 실제 그림과 의도가 다른 곳부터 찾으세요. 기준과 참고가 준비된 한 방향 8프레임은 약 10분을 목표로 초안을 일찍 재생하고 기존 도구를 재사용하세요. 생성 대기를 포함한 실제 시간을 기록하며 결함을 시간에 맞춰 통과시키지 마세요.
-2. image_gen으로 reference.png를 참조하여 plan.md의 단계·이동·다음 자세 준비가 읽히는 투명 배경의 연속 프레임 PNG 시트를 생성하세요. 같은 크기 칸을 좌→우, 위→아래 시간 순서로 채우고 격자선·글자·번호·그림자 배경은 넣지 마세요. 실제 배치와 크기를 확인하고 대표 컷을 분리해 원본과 비교하세요. 손가락·관절·좌우 교대 오류를 그대로 옮기지 말고 자를 영역과 열·행 수, 수정할 오류를 기록하세요.
-3. 원본을 raw-v1.png로 보존하고 같은 이름의 .prompt.txt/.json에 RUNBOOK의 필수 생성 기록을 남기세요. 다른 도구를 사용했으면 그 사실을 적으세요.
-4. ${cli} import ${d} <raw.png> --columns <열 수> [--box X Y W H]. 확대된 픽셀 그림이면 --pixel-scale <정수>로 공통 격자를 지정하세요. 잘라내기나 격자 축소가 필요하면 먼저 원본을 보고 결정하세요.
-5. 나머지 프레임을 손질하기 전에 대표 자세 한 장을 실제 해상도로 먼저 완성하세요. 원본/Base·분리한 생성 참고 컷·실제 Aseprite 내보내기를 나란히 놓고 1배·정수 배율과 밝고 어두운 배경에서 가까운/먼 손·손목·팔꿈치·발·앞뒤 가림을 직접 보세요. 가려진 부위는 다른 컷도 확인하세요. 생성 컷은 동작 참고이며 외형 기준은 확정 원본입니다. VISUAL_REVIEW.md에 따라 비교 그림·컷 좌표·해시·부위별 관찰을 visual-review.md에 남기고 결함을 수정·재검수한 뒤 진행하세요. 확정 Base부터 잘못됐다면 해당 제작을 멈추고 보고하세요. 수정 요청도 문제 자세와 인접 프레임부터 확인하며 기존 손질을 지우지 마세요.
-6. 기본 작업 순서는 핵심 자세를 먼저 그리고 검수한 뒤 사이 프레임을 채우는 방식입니다. 핵심 자세에서 양팔·양다리·손·발의 관절 연결과 굵기·부피를 원본과 같은 배율로 대조하세요. 특히 먼 다리가 가려져 작게 보이는 것과 실제로 가늘어진 것을 구분하고 손목→손바닥→발톱의 방향을 확인하세요. 비교 영역과 수정 전후를 visual-review.md에 남기세요. 영구 관절 리그는 필수가 아닙니다. Aseprite draft.aseprite에서 나머지 필요한 프레임을 손질하고 중간 그림에서도 같은 부위의 부피와 연결을 확인하세요. 검수 전의 결함을 전 프레임에 복제하지 마세요. 프레임 수는 유지하고 프레임 시간은 조절할 수 있습니다. 생성·분리 성공이나 대표 자세 한 장의 통과만으로 완성하지 마세요.
-7. 초안을 먼저 재생하고 각 프레임의 단계·목적이 실루엣·지지·힘의 방향에서 읽히는지 plan.md와 대조하세요. 모든 인접 프레임에서 다음 단계를 준비하는 이동·가림·속도 변화가 보이는지 확인하세요. 걷기는 지지발 교대와 든 발의 다음 착지 준비, 공격은 준비→가속→타격→회수를 봅니다. 원래 속도로 리듬을 보고 느린 재생·정지·겹치기로 원인을 찾으세요. ${s.loop ? '마지막→첫 프레임 전환도' : '마지막 자세 유지도'} 확인하세요. 얼굴·손·장비 동일성, 부피·외곽선·몸통 떨림도 함께 보며 VFX로 본체 오류를 가리지 마세요. 프레임·의도·실제 차이·고칠 부위를 짚고 해당 프레임과 인접 전환만 수정하세요. 결과 그림에 맞춰 의도를 바꾸어 합격시키지 마세요.
-8. 기존 프레임 역할표를 재사용하고 의도와 다른 전환만 visual-review.md에 실제 관찰·수정 전후·남은 한계로 짧게 기록한 뒤 review.md에서 링크하세요. 시각 수정이 끝난 최종 작업본에 ${cli} review ${d} --notes review.md를 한 번 실행해 구조 검사를 묶으세요. 같은 파일을 별도 경로로 중복 검사하지 말고 최종 검사 뒤 작업본이 바뀌었을 때만 다시 실행하세요. 이 명령은 손·발 형태나 동작 의도를 자동 판정하지 않습니다. 미해결 결함은 완료로 제출하지 말고 수정하거나 실패 지점을 보고하세요. 앱에서 사용자에게 재생 검토 후 등록하도록 안내하고 멈추세요.
-
-5–10분마다 ${cli} heartbeat ${d}. 실패 시 ${cli} fail ${d} "원인과 재시도 방법".
-앱에서 다시 요청하면 새 작업 폴더가 생깁니다. 예전 요청을 이어서 완료하지 마세요. 앱의 승인·등록 기록은 에이전트가 쓰지 않습니다.
-부위·뼈대가 필요한 경우 등록 폴더의 rig/parts를 참고할 수 있지만 회전만 한 결과를 완성 애니메이션이라고 하지 마세요.
+## 시작
+tools/agent/run python3 tools/animate/clip.py start ${d}
+draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청입니다. 설명 끝의 "다시 요청:"이 자세·동작 흐름을 바꾸면(팔·다리 위치, 서 있는 자세) 그림을 새로 받고 import --restart로 새 작업본을 만드세요. 색·몇 칸 수준이면 작업본만 고칩니다.
 `
 }
 
@@ -127,11 +142,13 @@ export function createAnimation(game: string, asset: string, request: AnimationR
         !validNumber(request.durationMs, 20, 60000) || !validNumber(request.sourceFrame, 0, 100000) ||
         typeof request.loop !== 'boolean' || !['sheet', 'gif'].includes(request.route) ||
         typeof request.direction !== 'string' || !request.direction.trim() || request.direction.length > 120 ||
-        typeof request.brief !== 'string' || !request.brief.trim() || request.brief.length > 6000) throw new Error('동작 이름·설명·프레임 수·시간을 확인해 주세요.')
+        typeof request.brief !== 'string' || request.brief.length > 6000 || !validPurpose(request.purpose) || !validStyle(request.style) || !validPurpose(request.styleHint) ||
+        !(request.brief.trim() || request.purpose?.trim())) throw new Error('동작 이름·설명·프레임 수·시간을 확인해 주세요.')
     const layout = readAssetLayout(safe(game, registeredDirectory(game, asset)))
     if (layout.issue) throw new Error(layout.issue)
     targetFree(game, asset, request.motion)
-    const info = sourceInfo(game, asset, request.sourceMotion)
+    if (request.sourceJob !== undefined && !uuid.test(request.sourceJob)) throw new Error('기준으로 고른 요청을 찾을 수 없습니다.')
+    const info = request.sourceJob ? jobSourceInfo(game, asset, request.sourceJob) : sourceInfo(game, asset, request.sourceMotion)
     const sheet = info.motion.sheet
     if (request.sourceFrame >= sheet.frameCount || sheet.frameWidth > 1024 || sheet.frameHeight > 1024) throw new Error('기준 프레임 범위 또는 크기를 확인해 주세요. 최대 1024×1024입니다.')
     const id = randomUUID()
@@ -140,6 +157,18 @@ export function createAnimation(game: string, asset: string, request: AnimationR
       frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight,
       source: { file: info.motion.file, sha256: hash(info.bytes), layout: info.layout, palette: info.palette, paletteSha256: hash(JSON.stringify(info.palette)) } }
     mkdirSync(dir, { recursive: true })
+    // The registered asset's part rig (06-parts), copied so clip.py pose can pose it inside this folder (2026-11-18).
+    const parts = join(safe(game, registeredDirectory(game, asset)), '06-parts')
+    const rig = existsSync(join(parts, 'rig.json')) && existsSync(join(parts, 'parts'))
+    let body: AnimationSpec['body'] = null
+    if (rig) {
+      cpSync(join(parts, 'rig.json'), join(dir, 'rig', 'rig.json'))
+      cpSync(join(parts, 'parts'), join(dir, 'rig', 'parts'), { recursive: true })
+      const read = json(join(parts, 'rig.json'))
+      if (isRecord(read) && (read.body === 'biped' || read.body === 'quadruped' || read.body === 'custom')) body = read.body
+    }
+    spec.rig = rig
+    spec.body = body
     const reference = new PNG({ width: sheet.frameWidth, height: sheet.frameHeight })
     PNG.bitblt(PNG.sync.read(info.bytes), reference, request.sourceFrame * sheet.frameWidth, 0, sheet.frameWidth, sheet.frameHeight, 0, 0)
     writeFileSync(join(dir, 'reference.png'), PNG.sync.write(reference))
@@ -152,7 +181,48 @@ export function createAnimation(game: string, asset: string, request: AnimationR
   }
 }
 
-function output(game: string, dir: string, s: AnimationSpec): { sheet: AnimationView['sheet']; durations: number[]; checks: string[]; review: string } {
+type Facts = Omit<AnimationReviewFacts, 'styleLine'>
+const NO_FACTS: Facts = { verdict: null, open: [], warnings: [], metrics: null }
+
+/** result.json's frameQuality notes, for results written before clip.py wrote `warnings`. */
+function qualityWarnings(fq: unknown): Facts['warnings'] {
+  if (!isRecord(fq) || !Array.isArray(fq.frames)) return []
+  return fq.frames.flatMap((f: unknown) => isRecord(f) && typeof f.frame === 'number' && Array.isArray(f.warnings)
+    ? f.warnings.filter((t: unknown): t is string => typeof t === 'string').map((text) => ({ frame: f.frame as number, text })) : [])
+}
+
+/** One line from clip.py's metrics: minutes, image generations, cells touched up. */
+function metricsLine(m: Record<string, unknown>): string | null {
+  const parts = [
+    typeof m.minutes === 'number' ? `${m.minutes}분` : null,
+    typeof m.generations === 'number' ? `그림 생성 ${m.generations}번` : null,
+    typeof m.touchedPx === 'number' ? `손질 ${m.touchedPx}칸${typeof m.edits === 'number' ? `(${m.edits}번)` : ''}` : null
+  ].filter((p): p is string => p !== null)
+  return parts.length ? parts.join(' · ') : null
+}
+
+/** clip.py review's verdict, open problems, warnings and metrics (2026-11-18); older results have only frameQuality. */
+function reviewFacts(result: Record<string, unknown>): Facts {
+  return {
+    verdict: result.verdict === 'ready' || result.verdict === 'draft' ? result.verdict : null,
+    open: Array.isArray(result.open) ? result.open.filter((t: unknown): t is string => typeof t === 'string' && t.trim() !== '') : [],
+    warnings: Array.isArray(result.warnings)
+      ? result.warnings.flatMap((w: unknown) => isRecord(w) && typeof w.frame === 'number' && typeof w.text === 'string' ? [{ frame: w.frame, text: w.text }] : [])
+      : qualityWarnings(result.frameQuality),
+    metrics: isRecord(result.metrics) ? metricsLine(result.metrics) : null
+  }
+}
+
+/** plan.md's "동작 방식:" line: the style the agent chose when the request left it open. */
+function planStyle(dir: string): string | null {
+  try {
+    return /^동작 방식\s*[:：]\s*(.+)$/m.exec(readFileSync(join(dir, 'plan.md'), 'utf8'))?.[1]?.trim() ?? null
+  } catch {
+    return null
+  }
+}
+
+function output(game: string, dir: string, s: AnimationSpec): { sheet: AnimationView['sheet']; durations: number[]; checks: string[]; review: string; facts: Facts } {
   const result = json(join(dir, 'result.json'))
   const pngFile = assetFile(game, join(dir, 'sheet.png'))
   const aseFile = assetFile(game, join(dir, 'draft.aseprite'))
@@ -184,61 +254,173 @@ function output(game: string, dir: string, s: AnimationSpec): { sheet: Animation
   if (unique.size < 2) throw new Error('모든 프레임이 같습니다. 실제 동작을 만들어 주세요.')
   return { sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
     frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount },
-  durations: result.durations as number[], checks: ['캔버스·프레임 수', '팔레트·투명도', '빈 그림·동일 프레임', 'Aseprite 내보내기 기록'], review: result.review }
+  durations: result.durations as number[], checks: ['캔버스·프레임 수', '팔레트·투명도', '빈 그림·동일 프레임', 'Aseprite 내보내기 기록'], review: result.review,
+  facts: reviewFacts(result) }
 }
 
-export function listAnimations(game: string, asset: string, repo: string): AnimationView[] {
-  const folder = root(game, asset)
-  if (!existsSync(folder)) return []
-  return readdirSync(folder).filter((id) => uuid.test(id)).flatMap((id): AnimationView[] => {
+/** partrig's anim_* tools: the agent looks at and fixes draft.aseprite through them (2026-11-18). */
+export const ANIM_MCP_TOOLS = ['anim_read', 'anim_render', 'anim_pixels', 'anim_patch', 'anim_copy', 'anim_shift', 'anim_timing', 'anim_undo']
+
+/** partrig (tools/partrig, the repository's Aseprite MCP) rooted at one request folder, so its files are the request's. */
+function animationMcp(repo: string, dir: string): McpLaunch {
+  let aseprite: string | null = null
+  try { aseprite = asepriteBinary() } catch { /* partrig then looks on PATH and reports a missing Aseprite itself */ }
+  return { name: 'partrig', command: 'python3', args: ['-m', 'partrig.mcp'], tools: ANIM_MCP_TOOLS,
+    env: { PYTHONPATH: join(repo, 'tools/partrig'), PARTRIG_ROOT: dir, PYTHONDONTWRITEBYTECODE: '1', ...(aseprite ? { ASEPRITE: aseprite } : {}) } }
+}
+
+/** The agent works in the workbench and writes the request folder and the game's Aseprite bridge. */
+function animationLaunch(game: string, repo: string, dir: string): AgentLaunch {
+  const prompt = `tools/animate/RUNBOOK.md를 읽고 ${JSON.stringify(join(dir, 'request.md'))}의 애니메이션 제작을 진행하세요. 사용자 승인·등록은 앱에 맡기고 재생 검토에서 멈추세요.`
+  return { cwd: repo, prompt, dirs: [dir, join(makeDir(game), '.aseprite-bridge')], edit: [dir], bash: ANIMATE_COMMANDS, mcp: animationMcp(repo, dir) }
+}
+
+/** 실행 for one animation request; throws a Korean sentence for a missing, published or replaced request. */
+export function animationRunLaunch(game: string, asset: string, id: string, repo: string): AgentLaunch {
+  const dir = directory(game, asset, id)
+  const spec = specAt(dir)
+  if (spec.asset !== asset || spec.id !== id) throw new Error('요청 소유자가 다릅니다.')
+  if (existsSync(join(dir, 'published.json'))) throw new Error('이미 등록한 동작입니다.')
+  if (existsSync(join(dir, 'superseded.json'))) throw new Error('새 수정 요청으로 대체했습니다. 최신 요청을 실행하세요.')
+  return animationLaunch(game, repo, dir)
+}
+
+type JobState = Pick<AnimationView, 'state' | 'message' | 'stale' | 'sheet' | 'durations' | 'checks' | 'review'> & { facts: Facts }
+
+/** One request's state from its own files; `source` reads the asset's current motion once per listing. */
+function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
+  const job: JobState = { state: 'requested', message: '요청을 저장했습니다. 실행 명령을 에이전트에게 전달하세요.', stale: false, sheet: null, durations: [], checks: [], review: '', facts: NO_FACTS }
+  // A frame of another request is stale once that request's reviewed sheet changes.
+  const current = source(s.sourceJob ? `job:${s.sourceJob}` : s.sourceMotion)
+  job.stale = current === null || hash(current.bytes) !== s.source.sha256 || current.layout !== s.source.layout || hash(JSON.stringify(current.palette)) !== s.source.paletteSha256
+  if (existsSync(join(dir, 'status.json'))) {
+    let status: unknown = null
+    try { status = json(join(dir, 'status.json')) } catch { /* reported below */ }
+    if (!isRecord(status) || !['working', 'failed', 'review'].includes(String(status.state))) {
+      // One unreadable request stays visible as stopped; it never hides the others or allows approval.
+      job.state = 'failed'
+      job.message = '제작 상태(status.json)를 읽을 수 없습니다. 작업 기록을 확인하고 다시 요청하세요.'
+    } else {
+      job.state = status.state as 'working' | 'failed' | 'review'
+      job.message = typeof status.message === 'string' ? status.message : ''
+      const agent = job.state === 'working' ? agentLiveness(run, typeof status.updatedAt === 'string' ? status.updatedAt : null) : null
+      if (agent === 'gone') job.message = '앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.'
+      else if (agent === null && job.state === 'working' && (typeof status.updatedAt !== 'string' || Date.now() - Date.parse(status.updatedAt) > 20 * 60_000)) job.message = '20분 동안 갱신이 없습니다. 기존 에이전트가 실행 중인지 확인하세요.'
+    }
+  }
+  if (job.state === 'review') {
     try {
-      const dir = directory(game, asset, id)
-      const s = specAt(dir)
-      if (s.id !== id || s.asset !== asset) throw new Error('요청 소유자가 다릅니다.')
-      let state: AnimationView['state'] = 'requested'
-      let message = '요청을 저장했습니다. 실행 명령을 에이전트에게 전달하세요.'
-      let stale = false
-      try {
-        const source = sourceInfo(game, asset, s.sourceMotion)
-        stale = hash(source.bytes) !== s.source.sha256 || source.layout !== s.source.layout || hash(JSON.stringify(source.palette)) !== s.source.paletteSha256
-      } catch { stale = true }
-      let sheet: AnimationView['sheet'] = null
-      let durations: number[] = []
-      let checks: string[] = []
-      let review = ''
-      if (existsSync(join(dir, 'status.json'))) {
-        const status = json(join(dir, 'status.json'))
-        if (!isRecord(status) || !['working', 'failed', 'review'].includes(String(status.state))) throw new Error('제작 상태를 읽을 수 없습니다.')
-        state = status.state as 'working' | 'failed' | 'review'
-        message = typeof status.message === 'string' ? status.message : ''
-        if (state === 'working' && (typeof status.updatedAt !== 'string' || Date.now() - Date.parse(status.updatedAt) > 20 * 60_000)) message = '20분 동안 갱신이 없습니다. 기존 에이전트가 실행 중인지 확인하세요.'
-      }
-      if (state === 'review') {
-        try {
-          const result = output(game, dir, s)
-          ;({ sheet, durations, checks, review } = result)
-          message = '재생·프레임 정지로 동작을 확인한 뒤 등록하세요.'
-        } catch (error) { state = 'failed'; message = error instanceof Error ? error.message : String(error) }
-      }
-      if (existsSync(join(dir, 'published.json'))) { state = 'published'; message = '등록 에셋의 동작 목록에 추가했습니다.' }
-      if (existsSync(join(dir, 'superseded.json')) && state !== 'published') {
-        stale = true
-        message = '새 수정 요청으로 대체했습니다. 최신 요청을 진행하세요.'
-      } else if (stale && state !== 'published') message = '기준 그림·프레임 정보·팔레트가 바뀌었습니다. 새 기준으로 다시 요청하세요.'
-      const instruction = `tools/animate/RUNBOOK.md를 읽고 ${JSON.stringify(join(dir, 'request.md'))}의 애니메이션 제작을 진행하세요. 사용자 승인·등록은 앱에 맡기고 재생 검토에서 멈추세요.`
-      const label = { requested: '실행 대기', working: '제작 중', review: '재생 검토', failed: '수정 필요', published: '등록 완료' }[state]
-      const reference = { image: `data:image/png;base64,${readFileSync(join(dir, 'reference.png')).toString('base64')}`,
-        sheetWidth: s.frameWidth, sheetHeight: s.frameHeight, frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: 1 }
-      return [{ spec: s, dir: relative(game, dir), state, label, message, stale, reference, sheet, durations, checks, review,
-        canPublish: state === 'review' && !stale,
-        commands: { codex: `codex exec -s workspace-write -C ${quote(repo)} --add-dir ${quote(dir)} --add-dir ${quote(join(makeDir(game), '.aseprite-bridge'))} ${quote(instruction)}`,
-          claude: `cd ${quote(repo)} && claude --add-dir ${quote(dir)} --add-dir ${quote(join(makeDir(game), '.aseprite-bridge'))} ${quote(instruction)}`,
-          prompt: readFileSync(join(dir, 'request.md'), 'utf8') } }]
+      ;({ sheet: job.sheet, durations: job.durations, checks: job.checks, review: job.review, facts: job.facts } = output(game, dir, s))
+      job.message = job.facts.verdict === 'draft'
+        ? `초안입니다. 남은 문제 ${job.facts.open.length}개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.`
+        : '재생·프레임 정지로 동작을 확인한 뒤 등록하세요.'
+    } catch (error) { job.state = 'failed'; job.message = error instanceof Error ? error.message : String(error) }
+  }
+  if (existsSync(join(dir, 'published.json'))) { job.state = 'published'; job.message = '등록 에셋의 동작 목록에 추가했습니다.' }
+  if (existsSync(join(dir, 'superseded.json')) && job.state !== 'published') {
+    job.stale = true
+    job.message = '새 수정 요청으로 대체했습니다. 최신 요청을 진행하세요.'
+  } else if (job.stale && job.state !== 'published') job.message = '기준 그림·프레임 정보·팔레트가 바뀌었습니다. 새 기준으로 다시 요청하세요.'
+  return job
+}
+
+/** The asset's motions as they are now, read once per listing (not once per request). */
+function sources(game: string, asset: string): (motion: string) => Source | null {
+  const read = new Map<string, Source | null>()
+  return (motion) => {
+    if (!read.has(motion)) {
+      try { read.set(motion, motion.startsWith('job:') ? jobSourceInfo(game, asset, motion.slice(4)) : sourceInfo(game, asset, motion)) } catch { read.set(motion, null) }
+    }
+    return read.get(motion) ?? null
+  }
+}
+
+function ownedSpec(dir: string, asset: string, id: string): AnimationSpec {
+  const s = specAt(dir)
+  if (s.id !== id || s.asset !== asset) throw new Error('요청 소유자가 다릅니다.')
+  return s
+}
+
+function animationView(game: string, asset: string, repo: string, id: string, run: AgentRunView | null, source: (motion: string) => Source | null): AnimationView {
+  const dir = directory(game, asset, id)
+  const s = ownedSpec(dir, asset, id)
+  const job = jobState(game, dir, s, run, source)
+  const launch = animationLaunch(game, repo, dir)
+  const label = run?.state === 'running' && (job.state === 'requested' || job.state === 'working') ? '작업 중'
+    : job.state === 'review' && job.facts.verdict === 'draft' ? '내 차례 · 초안'
+    : { requested: '멈춤 · 실행 전', working: '작업 중', review: '내 차례', failed: '멈춤 · 수정 필요', published: '완료' }[job.state]
+  // 1 + the requests this one was asked again from (spec.parent), so the screen can say how many tries it took.
+  let attempt = 1
+  for (let parent = s.parent; parent !== null && attempt < 50; attempt++) {
+    try { parent = specAt(directory(game, asset, parent)).parent } catch { break }
+  }
+  const reference = { image: `data:image/png;base64,${readFileSync(join(dir, 'reference.png')).toString('base64')}`,
+    sheetWidth: s.frameWidth, sheetHeight: s.frameHeight, frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: 1 }
+  // 할 일 (todo.ts animations): a run that ended, or 20 minutes without an update, means nobody is working on it.
+  const running = run?.state === 'running' || (!job.stale && job.state === 'working' && run === null && !job.message.startsWith('20분'))
+  const { facts, ...rest } = job
+  return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference,
+    canPublish: job.state === 'review' && !job.stale,
+    commands: { codex: codexCommand(launch), claude: claudeCommand(launch), prompt: readFileSync(join(dir, 'request.md'), 'utf8') } }
+}
+
+const requestIds = (folder: string): string[] => existsSync(folder) ? readdirSync(folder).filter((id) => uuid.test(id)) : []
+
+/** `runOf`: the app-launched agent run of a request, which decides 작업 중 over the 20-minute guess. */
+export function listAnimations(game: string, asset: string, repo: string, runOf: (id: string) => AgentRunView | null = () => null): AnimationView[] {
+  const source = sources(game, asset)
+  return requestIds(root(game, asset)).map((id) => {
+    try {
+      return animationView(game, asset, repo, id, runOf(id), source)
     } catch (error) {
-      // Keep malformed jobs visible through the caller's error, rather than allowing approval.
+      // Keep an unreadable request visible through the caller's error, rather than allowing approval.
       throw new Error(`${id}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }).sort((a, b) => b.spec.createdAt.localeCompare(a.spec.createdAt))
+}
+
+/** One request for 할 일's decision screen: another request's broken files do not hide it. */
+export function getAnimation(game: string, asset: string, id: string, repo: string, run: AgentRunView | null): AnimationView {
+  return animationView(game, asset, repo, id, run, sources(game, asset))
+}
+
+/** 할 일's light line of one request: no pictures or commands; `motion` null when request.json cannot be read. */
+export interface AnimationTodoRow { id: string; motion: string | null; createdAt: string; state: AnimationView['state']; stale: boolean; message: string; superseded: boolean }
+
+export function animationTodoRows(game: string, asset: string, runOf: (id: string) => AgentRunView | null): AnimationTodoRow[] {
+  const source = sources(game, asset)
+  const folder = root(game, asset)
+  return requestIds(folder).map((id): AnimationTodoRow => {
+    const dir = join(folder, id)
+    try {
+      const s = ownedSpec(dir, asset, id)
+      const row = { id, motion: s.motion, createdAt: s.createdAt, stale: false, message: '' }
+      // Registered or replaced requests leave 할 일 without reading their pictures again.
+      if (existsSync(join(dir, 'published.json'))) return { ...row, state: 'published', superseded: false }
+      if (existsSync(join(dir, 'superseded.json'))) return { ...row, state: 'requested', superseded: true }
+      const job = jobState(game, dir, s, runOf(id), source)
+      return { ...row, state: job.state, stale: job.stale, message: job.message, superseded: false }
+    } catch (error) {
+      let createdAt = ''
+      try { createdAt = statSync(dir).mtime.toISOString() } catch { /* sorted first */ }
+      return { id, motion: null, createdAt, state: 'failed', stale: false, message: `요청(request.json)을 읽을 수 없습니다: ${error instanceof Error ? error.message : String(error)}`, superseded: false }
+    }
+  })
+}
+
+/**
+ * 삭제 (2026-11-18): one request's folder goes to the trash. Its registered motion, if it was registered, stays. A request
+ * that took its 기준 from this one turns stale (기준이 바뀌었습니다), as when a registered motion changes.
+ */
+export async function deleteAnimation(game: string, asset: string, id: string, trash: (path: string) => Promise<void>): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    const dir = directory(game, asset, id)
+    ownedSpec(dir, asset, id)
+    await trash(dir)
+    return { ok: true }
+  } catch (error) {
+    return failure(error)
+  }
 }
 
 export function retryAnimation(game: string, asset: string, id: string, reason: string): AnimationResult {
@@ -270,7 +452,7 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
 export function publishAnimation(game: string, asset: string, id: string, repo: string): AnimationResult {
   const created: string[] = []
   try {
-    const view = listAnimations(game, asset, repo).find((v) => v.spec.id === id)
+    const view = getAnimation(game, asset, id, repo, null)
     if (!view?.canPublish || !view.sheet) throw new Error('기준과 결과가 유효한 재생 검토 단계에서만 등록할 수 있습니다.')
     targetFree(game, asset, view.spec.motion)
     const dir = directory(game, asset, id)

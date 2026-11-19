@@ -36,7 +36,15 @@
     },
     {
       "id": "d5",
-      "step": "05-split",
+      "step": "05-joints",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-03T06:47:00.000Z"
+    },
+    {
+      "id": "d6",
+      "step": "06-parts",
       "kind": "confirm",
       "reason": null,
       "choice": null,

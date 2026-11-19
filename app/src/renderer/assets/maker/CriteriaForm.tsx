@@ -1,9 +1,9 @@
-import { useCallback, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import type { Criteria, Outline } from '../../../shared/maker/files'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react'
+import { patchCriteria, type Criteria, type CriteriaPatch, type MustKeep, type Outline } from '../../../shared/maker/files'
 import { ART_STYLES, artStylePrompt } from '../../../shared/maker/artStyles'
 import { kindOf } from '../../../shared/maker/kinds'
 import type { Problem } from '../../../shared/maker/result'
-import type { MakerView } from '../../../shared/types'
+import type { MakerActionResult, MakerView } from '../../../shared/types'
 import { errorText, positiveInt } from '../../input'
 import { Button, Icon } from '../../ui'
 import { useDebounced } from '../../useDebounced'
@@ -24,16 +24,33 @@ interface CriteriaProps {
   onSaved: () => Promise<void>
   onNext: () => void
   onSkeleton: () => void
+  /** Set to this form's flush: waits for the last change's save and says whether it went through. */
+  saves?: MutableRefObject<() => Promise<boolean>>
+  /** The setup's save line (DetailSettings): this form's saves wait in it, so a setup and a 기준 save never cross. */
+  saving?: MutableRefObject<Promise<boolean>>
+  /**
+   * The fields changed here and not saved yet, kept by 자세히 정하기: folded away and opened again, the form shows them,
+   * and the next save (or 만들기 시작) sends them. A save that went through empties it.
+   */
+  edits: MutableRefObject<CriteriaPatch>
 }
 
+/** `later` over `earlier`, grid side by side. */
+const joinEdits = (earlier: CriteriaPatch, later: CriteriaPatch): CriteriaPatch =>
+  ({ ...earlier, ...later, ...(earlier.grid || later.grid ? { grid: { ...earlier.grid, ...later.grid } } : {}) })
+
 /** 기준: what the skeleton fixed (read only) + what the user decides. Every change is saved after a short pause (setCriteria). */
-export function CriteriaForm({ gameId, view, onSaved, onNext, onSkeleton }: CriteriaProps) {
-  const [criteria, setCriteria] = useState<Criteria>(view.spec.criteria)
+export function CriteriaForm({ gameId, view, onSaved, onNext, onSkeleton, saves, saving, edits }: CriteriaProps) {
+  const [criteria, setCriteria] = useState<Criteria>(() => patchCriteria(view.spec.criteria, edits.current))
   const [gridText, setGridText] = useState({ cols: String(criteria.grid.cols), rows: String(criteria.grid.rows) })
   const [problems, setProblems] = useState<Problem[]>([])
   /** What picking a 팔레트 파일 gave: how many colours (and where it was copied), or why not. */
   const [fileNote, setFileNote] = useState<string | null>(null)
   const save = useDebounced()
+  // Every render: the wait below sends a failed change again with this render's handlers.
+  useEffect(() => {
+    if (saves) saves.current = settle
+  })
   const paletteField = useRef<HTMLDivElement>(null)
   const id = useId()
   const frozen = view.locked || view.fileProblem !== null
@@ -43,24 +60,57 @@ export function CriteriaForm({ gameId, view, onSaved, onNext, onSkeleton }: Crit
 
   /** The criteria as last typed: a change that lands after an await (파일 고르기) goes on top of it, not on an old copy. */
   const latest = useRef(criteria)
-  /** Whether the last save went through: 요청 만들기 waits for it and goes on only then. */
+  /** Whether the last save went through: 닫기 waits for it and goes on only then. */
   const savedOk = useRef(true)
-  const update = (patch: Partial<Criteria>): void => {
-    const next = { ...latest.current, ...patch }
-    latest.current = next
-    setCriteria(next)
-    save.schedule(async () => {
-      const result = await window.wb.makerSaveCriteria(gameId, view.char, next)
-      savedOk.current = result.ok
-      setProblems(result.ok ? [] : result.problems)
-      if (result.ok) await onSaved()
-    })
+  /** In the setup's line: a setup saved before this is on disk when this reads it; the line keeps the setup's own result. */
+  const inLine = (job: () => Promise<boolean>): Promise<boolean> => {
+    if (!saving) return job()
+    const before = saving.current
+    const run = before.then(job)
+    saving.current = run.then(() => before, () => before)
+    return run
+  }
+  /**
+   * Sends only the fields not saved yet; main puts them over the 기준 it reads in the same call, so what another window
+   * or an agent changed meanwhile stays. A failed save keeps its fields (under any newer change) for the next one.
+   */
+  const write = (): Promise<boolean> => inLine(async () => {
+    const patch = edits.current
+    if (Object.keys(patch).length === 0) return true
+    edits.current = {}
+    let result: MakerActionResult
+    try {
+      result = await window.wb.makerSaveCriteria(gameId, view.char, patch)
+    } catch (e) {
+      result = { ok: false, problems: [{ field: 'file', message: errorText(e) }] }
+    }
+    savedOk.current = result.ok
+    setProblems(result.ok ? [] : result.problems)
+    if (!result.ok) {
+      edits.current = joinEdits(patch, edits.current)
+      return false
+    }
+    await onSaved()
+    return true
+  })
+  /** Waits for the last change's save; a change whose save failed is sent again (the button pressed again). */
+  const settle = async (): Promise<boolean> => {
+    if (Object.keys(edits.current).length > 0) save.schedule(write)
+    await save.flush()
+    return savedOk.current
+  }
+  const update = (patch: CriteriaPatch): void => {
+    latest.current = patchCriteria(latest.current, patch)
+    edits.current = joinEdits(edits.current, patch)
+    setCriteria(latest.current)
+    save.schedule(write)
   }
 
   const changeGrid = (key: 'cols' | 'rows', text: string): void => {
     setGridText({ ...gridText, [key]: text })
-    // An unreadable number goes as 0, so setCriteria answers with the 16–256 message.
-    update({ grid: { ...criteria.grid, [key]: positiveInt(text) ?? 0 } })
+    // An unreadable number goes as 0, so setCriteria answers with the 16–256 message. Only this side is sent.
+    const value = positiveInt(text) ?? 0
+    update({ grid: key === 'cols' ? { cols: value } : { rows: value } })
   }
 
   const problemFor = (field: string): string | null => {
@@ -92,19 +142,18 @@ export function CriteriaForm({ gameId, view, onSaved, onNext, onSkeleton }: Crit
     <>
       <div className="mk-bar">
         <p role="status">
-          {problems.length > 0 ? problems[0].message : !ready ? view.sendProblems[0].message : view.stale ? view.job.hint : '기준을 다 정했습니다. 요청문을 확인합니다.'}
+          {problems.length > 0 ? problems[0].message : !ready ? view.sendProblems[0].message : view.stale ? view.job.hint : '기준을 다 정했습니다.'}
         </p>
         <Button
           variant="primary"
           disabled={!ready}
           onClick={() =>
-            void save.flush().then(() => {
-              if (savedOk.current) onNext()
+            void settle().then((ok) => {
+              if (ok) onNext()
             })
           }
         >
-          요청 만들기
-          <Icon name="chevronRight" />
+          닫기
         </Button>
       </div>
 
@@ -116,8 +165,8 @@ export function CriteriaForm({ gameId, view, onSaved, onNext, onSkeleton }: Crit
           value={criteria.artStyle}
           disabled={frozen}
           onChange={(artStyle) => update({ artStyle, artStyleOverrides: {} })}
-          onSkeleton={() => void save.flush().then(() => {
-            if (!savedOk.current) return
+          onSkeleton={() => void settle().then((ok) => {
+            if (!ok) return
             onSkeleton()
           })}
           onPalette={() => {
@@ -168,11 +217,12 @@ export function CriteriaForm({ gameId, view, onSaved, onNext, onSkeleton }: Crit
               items={criteria.equipment}
               onChange={(equipment) => update({ equipment })}
             />}
-            <LineList
-              label="꼭 남길 디테일"
-              note="픽셀로 줄일 때도 남깁니다"
+            <KeepList
               placeholder={fields.mustKeep}
               items={criteria.mustKeep}
+              colors={criteria.palette.colors}
+              needsColor={kindOf(view.spec) === 'character'}
+              problem={problemFor('criteria.mustKeep')}
               onChange={(mustKeep) => update({ mustKeep })}
             />
 
@@ -337,6 +387,86 @@ function PaletteSwatches({ colors, onChange }: { colors: string[]; onChange: (co
         색 추가
       </Button>
       {doubled && <p className="caption">같은 색이 두 칸 있습니다. 저장할 때 하나로 합칩니다.</p>}
+    </div>
+  )
+}
+
+interface KeepListProps {
+  placeholder: string
+  items: MustKeep[]
+  /** The palette's colours: each detail's colour is one of them. */
+  colors: string[]
+  /** A character needs at least one detail with a palette colour (the save says so otherwise). */
+  needsColor: boolean
+  problem: string | null
+  onChange: (items: MustKeep[]) => void
+}
+
+/**
+ * 꼭 남길 디테일 as chips, each with its colour from the palette (pressing the dot opens the palette under the list, 색 없음
+ * clears it). A new detail on a character with no coloured one yet opens its colour choice at once.
+ */
+function KeepList({ placeholder, items, colors, needsColor, problem, onChange }: KeepListProps) {
+  const [draft, setDraft] = useState('')
+  /** The detail whose colour choice is open. */
+  const [open, setOpen] = useState<string | null>(null)
+  const id = useId()
+  const add = (): void => {
+    const text = draft.trim()
+    if (text === '' || items.some((x) => x.text === text)) return
+    onChange([...items, { text, color: null }])
+    setDraft('')
+    if (needsColor && !items.some((x) => x.color !== null)) setOpen(text)
+  }
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>): void => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    add()
+  }
+  const setColor = (text: string, color: string | null): void => {
+    onChange(items.map((x) => (x.text === text ? { ...x, color } : x)))
+    setOpen(null)
+  }
+  const choosing = items.find((x) => x.text === open) ?? null
+  return (
+    <div className="mk-field" role="group" aria-labelledby={id}>
+      <span>
+        <span id={id}>꼭 남길 디테일</span> <span className="caption">픽셀로 줄일 때도 남깁니다 · 색을 고르면 요청과 검사에 들어갑니다</span>
+      </span>
+      {items.length > 0 && (
+        <ul className="mk-chips">
+          {items.map((item) => (
+            <li key={item.text}>
+              <button type="button" className="mk-keep-color" data-empty={item.color === null} style={item.color === null ? undefined : { background: item.color }}
+                aria-label={`${item.text} 색 고르기${item.color === null ? '' : ` (지금 ${item.color})`}`} aria-expanded={open === item.text}
+                onClick={() => setOpen(open === item.text ? null : item.text)} />
+              {item.text}
+              <button type="button" aria-label={`${item.text} 지우기`} onClick={() => {
+                if (open === item.text) setOpen(null)
+                onChange(items.filter((x) => x.text !== item.text))
+              }}>
+                <Icon name="close" size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {choosing !== null && (
+        <div className="mk-keep-colors" role="group" aria-label={`${choosing.text}의 색`}>
+          {colors.length === 0 ? <span className="caption">팔레트를 먼저 정하세요.</span> : colors.map((c) => (
+            <button key={c} type="button" className="mk-swatch" style={{ background: c }} aria-label={c} aria-pressed={choosing.color === c} onClick={() => setColor(choosing.text, c)} />
+          ))}
+          <Button variant="text" pressed={choosing.color === null} onClick={() => setColor(choosing.text, null)}>색 없음</Button>
+        </div>
+      )}
+      <div className="mk-add">
+        <input className="input" value={draft} placeholder={placeholder} aria-label="꼭 남길 디테일 추가" onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown} />
+        <Button icon={<Icon name="plus" />} disabled={draft.trim() === ''} onClick={add}>
+          추가
+        </Button>
+      </div>
+      {problem !== null ? <span className="caption">{problem}</span>
+        : needsColor && !items.some((x) => x.color !== null && colors.includes(x.color)) && <span className="caption">캐릭터는 하나 이상에 팔레트 색을 고릅니다 (예: 노란 눈 → 그 노란색).</span>}
     </div>
   )
 }

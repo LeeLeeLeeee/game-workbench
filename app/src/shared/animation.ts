@@ -1,23 +1,98 @@
+import type { AutoRun } from './agents'
 import type { SpriteSheet } from './types'
 
-export const ANIMATION_PRESETS = [
-  { id: 'idle', label: '대기', frames: 6, ms: 160, loop: true, plan: '몸통의 작은 호흡과 장비의 후행 움직임. 발은 같은 자리에 두고 마지막에서 처음으로 자연스럽게 연결.' },
-  { id: 'walk', label: '걷기', frames: 8, ms: 100, loop: true, plan: '제자리 보행. 접지 → 내려감 → 교차 → 올라감을 양발에 배분. 접지한 발의 미끄러짐과 몸통 떨림 확인.' },
-  { id: 'attack', label: '공격', frames: 8, ms: 90, loop: false, plan: '예비 동작 → 타격 → 회수. 타격 직전은 짧게, 타격 자세는 읽히게 유지. 무기와 잡은 손을 연결하고 시작 자세로 회수.' },
-  { id: 'dash', label: '돌진', frames: 6, ms: 70, loop: false, plan: '준비 → 강한 밀기 → 돌진 → 제동. 이동은 게임 코드가 담당하는 제자리 동작. 몸통 기울기와 힘의 방향을 읽히게.' },
-  { id: 'die', label: '쓰러짐', frames: 8, ms: 130, loop: false, plan: '충격 → 균형 상실 → 쓰러짐 → 정지. 마지막 자세를 유지하며 처음으로 되돌아가지 않음.' },
-  { id: 'hurt', label: '피격', frames: 4, ms: 100, loop: false, plan: '충격 → 움츠림 → 회복. 얼굴과 장비를 유지하고 짧고 분명한 실루엣 변화.' },
-  { id: 'run', label: '달리기', frames: 8, ms: 80, loop: true, plan: '제자리 달리기. 접지와 공중 구간을 구분하고 팔·장비의 후행 움직임. 마지막에서 처음으로 연결.' }
-] as const
+/**
+ * How a character moves (2026-11-18): a motion's styles are written per movement, so a bat's 걷기 is flying and a
+ * slime's is hopping. A registered asset's part rig gives two of them (biped → legs2, quadruped → legs4); for the
+ * others the user picks a style, or leaves it to the agent.
+ */
+export type Movement = 'legs2' | 'legs4' | 'flying' | 'blob' | 'crawl'
+export const MOVEMENT_LABELS: Record<Movement, string> = { legs2: '두 발', legs4: '네 발', flying: '날개', blob: '말랑한 몸', crawl: '기어 다님' }
+export type BodyKind = 'biped' | 'quadruped' | 'custom'
+export const BODY_MOVEMENT: Record<BodyKind, Movement | null> = { biped: 'legs2', quadruped: 'legs4', custom: null }
+
+/** One way to play a motion: a title and its flow (shown as cards, sent in the request; the agent follows the flow). */
+export interface MotionStyle { id: string; movement: Movement; title: string; flow: readonly string[] }
+export interface MotionPreset { id: string; label: string; frames: number; ms: number; loop: boolean; purpose: string; styles: readonly MotionStyle[] }
+
+const style = (motion: string, movement: Movement, title: string, flow: string[]): MotionStyle => ({ id: `${motion}-${movement}`, movement, title, flow })
+
+export const ANIMATION_PRESETS: readonly MotionPreset[] = [
+  { id: 'idle', label: '대기', frames: 6, ms: 160, loop: true, purpose: '제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다.', styles: [
+    style('idle', 'legs2', '서서 숨쉬기', ['들이쉼: 몸통이 살짝 올라감', '멈춤', '내쉼: 몸통이 내려감', '장비·털이 한 박자 늦게 따라옴']),
+    style('idle', 'legs4', '네 발로 서서 숨쉬기', ['들이쉼: 등이 살짝 올라감', '꼬리·귀가 흔들림', '내쉼: 등이 내려감', '발은 제자리']),
+    style('idle', 'flying', '제자리 날갯짓', ['날개 위로', '아래로 침: 몸이 살짝 떠오름', '날개 접힘: 몸이 살짝 내려감', '다시 위로']),
+    style('idle', 'blob', '출렁이기', ['눌림: 넓고 낮게', '늘어남: 좁고 높게', '원래 모양', '표면이 잔잔히 흔들림']),
+    style('idle', 'crawl', '몸 물결', ['몸 뒤쪽이 살짝 들림', '물결이 앞으로 전해짐', '머리가 살짝 흔들림', '원래 자세'])
+  ] },
+  { id: 'walk', label: '걷기', frames: 8, ms: 100, loop: true, purpose: '제자리에서 이동하는 반복 동작. 게임 속 이동 거리는 코드가 맡는다.', styles: [
+    style('walk', 'legs2', '두 발 걷기', ['앞발 접지', '몸이 내려가며 체중을 받음', '다리 교차', '몸이 올라감', '반대 발로 반복']),
+    style('walk', 'legs4', '네 발 걷기', ['대각선 두 다리(앞 오른·뒤 왼)가 앞으로', '몸은 거의 수평', '반대 대각선 두 다리가 앞으로', '꼬리·머리가 가볍게 흔들림']),
+    style('walk', 'flying', '날아서 이동', ['날개 위로', '아래로 힘껏 침: 몸이 앞으로 기울며 떠오름', '날개 접힘: 살짝 내려감', '다시 위로']),
+    style('walk', 'blob', '통통 튀어 이동', ['눌림', '도약: 위로 늘어남', '체공', '착지: 다시 눌림']),
+    style('walk', 'crawl', '기어가기', ['몸 뒤쪽부터 물결이 생김', '물결이 앞으로 전해짐', '머리가 앞으로 나감', '꼬리가 따라옴'])
+  ] },
+  { id: 'run', label: '달리기', frames: 8, ms: 80, loop: true, purpose: '제자리에서 빠르게 이동하는 반복 동작. 걷기보다 힘이 크고 빠르다.', styles: [
+    style('run', 'legs2', '두 발 달리기', ['접지: 무릎을 굽혀 받음', '밀어냄', '공중: 두 발이 모두 떠 있음', '반대 발 접지']),
+    style('run', 'legs4', '네 발 질주', ['앞발 모음', '뒷발로 차며 몸을 뻗음', '공중', '앞발 착지']),
+    style('run', 'flying', '빠른 비행', ['짧고 빠른 날갯짓', '몸을 앞으로 크게 기울임', '날개를 붙여 미끄러짐', '다시 날갯짓']),
+    style('run', 'blob', '연속 튀기', ['낮게 눌림', '앞으로 낮고 빠르게 도약', '짧은 체공', '착지하며 바로 다시 눌림']),
+    style('run', 'crawl', '빠르게 기기', ['큰 물결이 빠르게 전해짐', '머리가 낮게 앞으로', '꼬리가 크게 흔들림', '반복'])
+  ] },
+  { id: 'attack', label: '공격', frames: 8, ms: 90, loop: false, purpose: '한 번 치고 시작 자세로 돌아오는 동작. 타격 순간이 읽혀야 한다.', styles: [
+    style('attack', 'legs2', '팔·무기 휘두르기', ['예비: 뒤로 당김', '가속', '타격: 자세를 잠깐 유지', '회수: 시작 자세로']),
+    style('attack', 'legs4', '뛰어들어 물기', ['웅크림', '앞으로 뛰어듦', '물기: 입을 크게', '물러남']),
+    style('attack', 'flying', '급강하 박치기', ['날개 펴고 위로', '날개 접고 돌진', '타격', '날개 펴며 회복']),
+    style('attack', 'blob', '몸통 덮치기', ['뒤로 눌림', '앞으로 늘어나며 덮침', '타격: 납작하게 퍼짐', '모양 회복']),
+    style('attack', 'crawl', '튀어나가 물기', ['몸을 S자로 감음', '머리가 앞으로 튀어나감', '물기', '감아 돌아옴'])
+  ] },
+  { id: 'dash', label: '돌진', frames: 6, ms: 70, loop: false, purpose: '짧고 빠르게 앞으로 나가는 동작. 이동은 게임 코드가 맡는다.', styles: [
+    style('dash', 'legs2', '박차고 돌진', ['준비: 낮게 웅크림', '강하게 밀기', '돌진: 앞으로 크게 기울임', '제동']),
+    style('dash', 'legs4', '네 발 도약', ['뒷발 모음', '도약', '몸을 길게 뻗음', '착지 제동']),
+    style('dash', 'flying', '날개 펴고 활강', ['날개를 크게 침', '날개 편 채 미끄러짐', '감속하며 날개 접음']),
+    style('dash', 'blob', '미끄러지듯 돌진', ['낮게 깔림', '앞으로 길게 늘어나 미끄러짐', '모양이 모임']),
+    style('dash', 'crawl', '빠르게 미끄러지기', ['몸을 곧게 폄', '앞으로 미끄러짐', '다시 굽힘'])
+  ] },
+  { id: 'hurt', label: '피격', frames: 4, ms: 100, loop: false, purpose: '맞고 움찔했다가 돌아오는 짧은 동작.', styles: [
+    style('hurt', 'legs2', '뒤로 젖혀짐', ['충격: 뒤로 젖혀짐', '움츠림', '회복']),
+    style('hurt', 'legs4', '움찔 물러남', ['충격: 몸이 뒤로 밀림', '머리를 숙임', '회복']),
+    style('hurt', 'flying', '공중에서 밀려남', ['충격: 날개가 흐트러짐', '뒤로 밀려 내려감', '날개를 다시 폄']),
+    style('hurt', 'blob', '찌그러짐', ['충격: 한쪽이 납작하게', '출렁임', '모양 회복']),
+    style('hurt', 'crawl', '몸 비틀기', ['충격: 몸이 꺾임', '움츠림', '원래 자세'])
+  ] },
+  { id: 'die', label: '쓰러짐', frames: 8, ms: 130, loop: false, purpose: '쓰러져 멈추는 동작. 마지막 자세를 유지하고 처음으로 돌아가지 않는다.', styles: [
+    style('die', 'legs2', '쓰러짐', ['충격', '균형을 잃음', '무릎 꺾임', '바닥에 쓰러짐', '정지']),
+    style('die', 'legs4', '옆으로 쓰러짐', ['충격', '다리가 풀림', '옆으로 쓰러짐', '정지']),
+    style('die', 'flying', '추락', ['날갯짓이 멈춤', '떨어짐', '바닥에 부딪힘', '날개를 펼친 채 정지']),
+    style('die', 'blob', '녹아내림', ['흔들림', '무너짐', '바닥에 퍼진 웅덩이', '정지']),
+    style('die', 'crawl', '뒤집혀 멈춤', ['경련', '몸이 뒤집힘', '정지'])
+  ] }
+]
+
+/** The style of a preset that fits this movement, if any. */
+export const fittingStyle = (preset: MotionPreset, movement: Movement | null): MotionStyle | null =>
+  movement === null ? null : preset.styles.find((s) => s.movement === movement) ?? null
+
+/** The motion sent to the agent: a style's title and flow, or null when the agent picks one for the character. */
+export interface ChosenStyle { title: string; flow: string[] }
 
 export interface AnimationRequest {
   motion: string
   sourceMotion: string
   sourceFrame: number
+  /** The reference is a frame of another request still in review (its sheet.png), not of a registered motion (2026-11-18). */
+  sourceJob?: string
   frameCount: number
   durationMs: number
   loop: boolean
   direction: string
+  /** What the motion is for (the preset's purpose, or the user's words for another motion). */
+  purpose?: string
+  /** The chosen style; null = the agent picks one fitting the character (2026-11-18). Old requests have neither. */
+  style?: ChosenStyle | null
+  /** With style null: the user's hint for the agent's pick (e.g. 날개로 날아다니고 다리는 거의 안 씀). */
+  styleHint?: string
+  /** Anything else the user asks for (may be empty when purpose or style says enough). */
   brief: string
   route: 'sheet' | 'gif' // Keep legacy GIF requests readable; new requests use sheet.
 }
@@ -31,12 +106,31 @@ export interface AnimationSpec extends AnimationRequest {
   source: { file: string; sha256: string; layout: string; palette: string[]; paletteSha256: string }
   frameWidth: number
   frameHeight: number
+  /** The registered asset's part rig was copied to rig/ (clip.py pose can pose it), and its body. */
+  rig?: boolean
+  body?: BodyKind | null
+}
+
+/** What clip.py review left in result.json beyond the checks (2026-11-18); null fields for older results. */
+export interface AnimationReviewFacts {
+  /** ready = finished as far as the agent can tell; draft = not touched up, or open problems remain. */
+  verdict: 'ready' | 'draft' | null
+  /** Problems the agent could not fix, with their frames. */
+  open: string[]
+  /** Numbers against the reference that look off, per frame (1-based; 0 = the whole motion). */
+  warnings: { frame: number; text: string }[]
+  /** One line: minutes, image generations, cells touched up. */
+  metrics: string | null
+  /** The style the agent followed (plan.md's 동작 방식 line), when the request left it to the agent. */
+  styleLine: string | null
 }
 
 export interface AnimationView {
   spec: AnimationSpec
   dir: string
   state: 'requested' | 'working' | 'review' | 'failed' | 'published'
+  /** An agent is making it now, by 할 일's rule: the app's run is going, or the agent's own working status is fresh. */
+  running: boolean
   label: string
   message: string
   stale: boolean
@@ -45,8 +139,11 @@ export interface AnimationView {
   durations: number[]
   checks: string[]
   review: string
+  facts: AnimationReviewFacts
+  /** 1 for a first request, 2 for its first 다시 요청, … */
+  attempt: number
   canPublish: boolean
   commands: { codex: string; claude: string; prompt: string }
 }
 
-export type AnimationResult = { ok: true; id: string } | { ok: false; message: string }
+export type AnimationResult = { ok: true; id: string; autoRun?: AutoRun } | { ok: false; message: string }

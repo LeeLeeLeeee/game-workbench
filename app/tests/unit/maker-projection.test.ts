@@ -1,6 +1,6 @@
 // Side view and reference picture (architecture §3-6, §6-1).
 import { describe, expect, it } from 'vitest'
-import { posedBones, projectSide, turnedSkeleton } from '../../src/shared/maker/projection'
+import { projectSide } from '../../src/shared/maker/projection'
 import { applyPosePreset, attachWeapon, moveJoint, rotateBone, setBoneMeta, type Skeleton } from '../../src/shared/maker/skeleton3d'
 import type { Result } from '../../src/shared/maker/result'
 import { REF_COLORS, referencePixels } from '../../src/shared/maker/stickFigure'
@@ -184,36 +184,5 @@ describe('referencePixels', () => {
   it('lists each pixel once, sorted', () => {
     const keys = fig.pixels.map((p) => p.y * fig.width + p.x)
     expect(keys).toEqual([...new Set(keys)].sort((a, b) => a - b))
-  })
-})
-
-describe('turnedSkeleton (8방향)', () => {
-  const sk = value(attachWeapon(generateSkeleton('human')))
-  const at = (t: Skeleton, name: string) => t.bones.find((b) => b.name === name)!
-
-  it('keeps the posed skeleton at yaw 0 (moved to its middle), with no pose of its own: the same side picture', () => {
-    const t = turnedSkeleton(sk, 0)
-    expect(t.pose).toEqual({})
-    const dx = t.bones[0].head[0] - posedBones(sk)[0].head[0]
-    t.bones.forEach((b, i) => expect(b.head[0] - posedBones(sk)[i].head[0]).toBeCloseTo(dx, 1))
-    expect(t.bones.map((b) => b.head[1])).toEqual(posedBones(sk).map((b) => b.head[1]))
-    expect(referencePixels(projectSide(t))).toEqual(referencePixels(projectSide(sk)))
-  })
-
-  it('shades by depth from the middle: moving the whole skeleton does not change a direction picture', () => {
-    const four = generateSkeleton('quadruped')
-    const moved = { ...four, bones: four.bones.map((b) => ({ ...b, head: [b.head[0] + 100, b.head[1], b.head[2]] as typeof b.head, tail: [b.tail[0] + 100, b.tail[1], b.tail[2]] as typeof b.tail })) }
-    expect(referencePixels(projectSide(turnedSkeleton(moved, 90)))).toEqual(referencePixels(projectSide(turnedSkeleton(four, 90))))
-  })
-
-  it('faces the viewer at −90: the forward near arm comes near, the far arm goes far, the back view is its mirror', () => {
-    const front = turnedSkeleton(sk, -90)
-    const back = turnedSkeleton(sk, 90)
-    expect([at(front, 'arm_near_lo').side, at(front, 'arm_far_lo').side]).toEqual(['near', 'far'])
-    expect([at(back, 'arm_near_lo').side, at(back, 'arm_far_lo').side]).toEqual(['far', 'near'])
-    for (const b of front.bones) expect(at(back, b.name).head[0]).toBeCloseTo(-b.head[0], 1)
-    // Upright: the feet stay on the ground and the canvas keeps its height.
-    expect(projectSide(front).height).toBe(projectSide(sk).height)
-    expect(projectSide(front).canvas[1]).toBe(projectSide(sk).canvas[1])
   })
 })

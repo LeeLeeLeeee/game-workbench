@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { partColour, partOrder, partTransformAttr, partTransforms, readPartChecks, readPartRig, rotatePoint, type ReviewPart } from '../../src/shared/maker/partReview'
+import { hiddenCells, partColour, partOrder, partRing, partTransformAttr, partTransforms, readPartChecks, readPartRig, rotatePoint, topLayer, type ReviewPart } from '../../src/shared/maker/partReview'
 
 const rig = {
   canvas: [20, 20], symbols: { '.': null, s: '#785028', m: '#505a6e' },
@@ -110,5 +110,29 @@ describe('old or missing part review files', () => {
     expect(read.angle).toBe(12)
     expect(read.joints).toEqual([{ ...joint, poses: [pose] }])
     for (const angle of [0, -15, NaN, 181, '12']) expect(readPartChecks([{ id: 'joints', angle }], parsed).angle).toBe(15)
+  })
+})
+
+describe('lighting one part on the whole picture', () => {
+  // 4×3 masks, row-major: the body fills the middle row, the arm covers the body's right end and the cell below it.
+  const body = Uint8Array.from([0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0])
+  const arm = Uint8Array.from([0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0])
+
+  it('outlines a part with the cells around it, diagonals included', () => {
+    expect([...partRing(Uint8Array.from([0, 0, 0, 0, 1, 0, 0, 0, 0]), 3, 3)]).toEqual([1, 1, 1, 1, 0, 1, 1, 1, 1])
+    expect([...partRing(body, 4, 3)]).toEqual([1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1])
+  })
+
+  it('marks as hidden fill only the cells a later part covers', () => {
+    const [behind, front] = hiddenCells([body, arm])
+    expect([...behind]).toEqual([0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0])
+    expect([...front]).toEqual(new Array(12).fill(0))
+    expect(hiddenCells([])).toEqual([])
+  })
+
+  it('picks the front-most part under the pointer', () => {
+    expect(topLayer([body, arm], 6)).toBe(1)
+    expect(topLayer([body, arm], 4)).toBe(0)
+    expect(topLayer([body, arm], 0)).toBe(-1)
   })
 })

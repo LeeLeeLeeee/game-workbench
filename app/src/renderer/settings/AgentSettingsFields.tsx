@@ -1,0 +1,161 @@
+import { useEffect, useId, useState } from 'react'
+import { AGENT_EFFORTS, AGENT_IDS, AGENT_LABELS, readModel, type AgentId, type AgentModelsView, type AgentSettings, type AgentSettingsView } from '../../shared/agents'
+import { Button, Spinner } from '../ui'
+
+const pathKey = (agent: AgentId): 'claudePath' | 'codexPath' => (agent === 'claude' ? 'claudePath' : 'codexPath')
+const modelKey = (agent: AgentId): 'claudeModel' | 'codexModel' => (agent === 'claude' ? 'claudeModel' : 'codexModel')
+const effortKey = (agent: AgentId): 'claudeEffort' | 'codexEffort' => (agent === 'claude' ? 'claudeEffort' : 'codexEffort')
+/** Examples only: Claude Code's --help names these aliases; the Codex one is from its model list. */
+const MODEL_EXAMPLES: Record<AgentId, string> = { claude: '예: opus, sonnet', codex: '예: gpt-6.1-sol' }
+/** The 직접 입력… option's value: it has a space, so it is never a saved model (readModel refuses one). */
+const CUSTOM = '직접 입력'
+
+const two = (n: number): string => String(n).padStart(2, '0')
+/** `11월 17일 23:51` (local time). */
+function listTime(iso: string): string {
+  const d = new Date(iso)
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+/**
+ * 기본 에이전트, the two CLI paths and each agent's model and thinking depth (app-wide). Paths are saved on blur, like
+ * the Godot path. A model is picked from the list its CLI gave (최신화) and saved at once, or typed under 직접 입력… and
+ * saved on blur; a typed model that would not be one argument is refused with why.
+ */
+export function AgentSettingsFields() {
+  const id = useId()
+  const [view, setView] = useState<AgentSettingsView | null>(null)
+  const [paths, setPaths] = useState<Record<AgentId, string>>({ claude: '', codex: '' })
+  const [models, setModels] = useState<Record<AgentId, string>>({ claude: '', codex: '' })
+  const [modelProblems, setModelProblems] = useState<Record<AgentId, string | null>>({ claude: null, codex: null })
+  const [custom, setCustom] = useState<Record<AgentId, boolean>>({ claude: false, codex: false })
+  const [lists, setLists] = useState<AgentModelsView | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const refreshLists = (): void => {
+    setRefreshing(true)
+    window.wb.agentModelsRefresh().then(setLists, () => undefined).finally(() => setRefreshing(false))
+  }
+
+  useEffect(() => {
+    let alive = true
+    window.wb.getAgentSettings().then((next) => {
+      if (!alive) return
+      setView(next)
+      setPaths({ claude: next.settings.claudePath ?? '', codex: next.settings.codexPath ?? '' })
+      setModels({ claude: next.settings.claudeModel ?? '', codex: next.settings.codexModel ?? '' })
+    }, () => undefined)
+    // Opening 설정 runs nothing, except once when no list was ever read.
+    window.wb.agentModels().then((kept) => {
+      if (!alive) return
+      setLists(kept)
+      if (kept.fetchedAt === null) refreshLists()
+    }, () => undefined)
+    return () => { alive = false }
+  }, [])
+
+  if (view === null) return null
+  const save = async (patch: Partial<AgentSettings>): Promise<void> => setView(await window.wb.saveAgentSettings({ ...view.settings, ...patch }))
+  const saveModel = (agent: AgentId): void => {
+    const read = readModel(models[agent])
+    setModelProblems((p) => ({ ...p, [agent]: 'problem' in read ? read.problem : null }))
+    if ('problem' in read) return
+    setModels((m) => ({ ...m, [agent]: read.model ?? '' }))
+    if (read.model !== (view.settings[modelKey(agent)] ?? null)) void save({ [modelKey(agent)]: read.model })
+  }
+  const chooseModel = (agent: AgentId, value: string): void => {
+    setCustom((c) => ({ ...c, [agent]: value === CUSTOM }))
+    if (value === CUSTOM) return
+    setModelProblems((p) => ({ ...p, [agent]: null }))
+    setModels((m) => ({ ...m, [agent]: value }))
+    if ((value || null) !== (view.settings[modelKey(agent)] ?? null)) void save({ [modelKey(agent)]: value || null })
+  }
+  const listCaption = (agent: AgentId): string => {
+    if (lists === null || lists.fetchedAt === null) return refreshing ? '목록을 불러오는 중입니다.' : '목록을 아직 불러오지 않았습니다. 최신화를 누르세요.'
+    const list = lists.lists[agent]
+    return list.problem ?? `목록: ${listTime(lists.fetchedAt)} · ${list.models.length}개`
+  }
+
+  return (
+    <>
+      <div className="field wide" role="radiogroup" aria-labelledby={`${id}-default`}>
+        <div id={`${id}-default`} className="field-label">기본 에이전트 <span className="caption">모든 게임 공통</span></div>
+        <div className="settings-agents">
+          {AGENT_IDS.map((agent) => (
+            <label key={agent} className="settings-agent">
+              <input type="radio" name={`${id}-agent`} checked={view.settings.defaultAgent === agent} onChange={() => void save({ defaultAgent: agent })} />
+              {AGENT_LABELS[agent]}
+            </label>
+          ))}
+        </div>
+        <p className="field-help">제작·애니메이션·실험 화면의 “실행”이 이 에이전트를 앱 안에서 실행합니다. 실행할 때 다른 에이전트를 고를 수도 있습니다.</p>
+        <label className="settings-agent"><input type="checkbox" checked={view.settings.autoContinue} onChange={(e) => void save({ autoContinue: e.target.checked })} />확정하면 자동으로 이어서 실행</label>
+        <p className="field-help">확정·후보 고르기·다시 요청·요청 저장 뒤 에이전트 차례가 되면 기본 에이전트를 바로 실행합니다. 끄면 “실행”을 직접 누릅니다.</p>
+        <label className="settings-agent"><input type="checkbox" checked={view.settings.notify} onChange={(e) => void save({ notify: e.target.checked })} />확인할 것이 생기면 알림</label>
+      </div>
+      {AGENT_IDS.map((agent) => {
+        const found = view.found[agent]
+        return (
+          <div className="field" key={agent}>
+            <label htmlFor={`${id}-${agent}`} className="field-label">{AGENT_LABELS[agent]} 실행 파일</label>
+            <input
+              id={`${id}-${agent}`}
+              type="text"
+              className="input mono"
+              value={paths[agent]}
+              placeholder="비우면 자동으로 찾습니다"
+              aria-describedby={`${id}-${agent}-help`}
+              onChange={(e) => setPaths((p) => ({ ...p, [agent]: e.target.value }))}
+              onBlur={() => { if ((paths[agent].trim() || null) !== view.settings[pathKey(agent)]) void save({ [pathKey(agent)]: paths[agent].trim() || null }) }}
+            />
+            <p id={`${id}-${agent}-help`} className="field-help">{found.path ? <>사용: <span className="mono">{found.path}</span></> : found.problem}</p>
+          </div>
+        )
+      })}
+      <div className="field wide settings-models">
+        <div className="field-label">모델 목록 <span className="caption">각 프로그램이 알려 준 모델</span></div>
+        <Button onClick={refreshLists} disabled={refreshing} icon={refreshing ? <Spinner /> : undefined}>{refreshing ? '불러오는 중…' : '최신화'}</Button>
+      </div>
+      {AGENT_IDS.map((agent) => {
+        const saved = view.settings[modelKey(agent)] ?? ''
+        const listed = lists?.lists[agent].models ?? []
+        return (
+          <div className="field" key={`${agent}-model`}>
+            <label htmlFor={`${id}-${agent}-model`} className="field-label">{AGENT_LABELS[agent]} 모델</label>
+            <select id={`${id}-${agent}-model`} className="input" value={custom[agent] ? CUSTOM : saved}
+              aria-describedby={`${id}-${agent}-model-help`} onChange={(e) => chooseModel(agent, e.target.value)}>
+              <option value="">기본값 (비워 두면 프로그램 기본)</option>
+              {listed.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              {saved !== '' && !listed.some((m) => m.value === saved) && <option value={saved}>{saved} (저장된 값)</option>}
+              <option value={CUSTOM}>직접 입력…</option>
+            </select>
+            {custom[agent] && (
+              <input
+                type="text"
+                className="input mono"
+                value={models[agent]}
+                placeholder={MODEL_EXAMPLES[agent]}
+                aria-label={`${AGENT_LABELS[agent]} 모델 직접 입력`}
+                aria-invalid={modelProblems[agent] !== null}
+                aria-describedby={`${id}-${agent}-model-help`}
+                onChange={(e) => setModels((m) => ({ ...m, [agent]: e.target.value }))}
+                onBlur={() => saveModel(agent)}
+              />
+            )}
+            <p id={`${id}-${agent}-model-help`} className="field-help" role={modelProblems[agent] ? 'alert' : undefined}>{modelProblems[agent] ?? listCaption(agent)}</p>
+          </div>
+        )
+      })}
+      {AGENT_IDS.map((agent) => (
+        <div className="field" key={`${agent}-effort`}>
+          <label htmlFor={`${id}-${agent}-effort`} className="field-label">{AGENT_LABELS[agent]} 생각하는 깊이(effort)</label>
+          <select id={`${id}-${agent}-effort`} className="input" value={view.settings[effortKey(agent)] ?? ''}
+            onChange={(e) => void save({ [effortKey(agent)]: e.target.value || null })}>
+            <option value="">기본값</option>
+            {AGENT_EFFORTS[agent].map((effort) => <option key={effort} value={effort}>{effort}</option>)}
+          </select>
+        </div>
+      ))}
+    </>
+  )
+}

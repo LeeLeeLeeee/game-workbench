@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { confirmGate, createAsset, getMake, listMakes, previewRequests, requestFix, saveCriteria, saveGameMake, saveItem, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { confirmGate, createAsset, getMake, previewRequests, requestFix, saveCriteria, saveGameMake, saveItem, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import { emptyDecisions, parseDecisions, parseManifest, parseSpec, parseStatus, SPEC_PARSERS, type ItemSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { mergeJob } from '../../src/shared/maker/job'
 import { ASSET_KINDS, ITEM_SIZES, READY_ASSET_KINDS, type CameraView } from '../../src/shared/maker/kinds'
-import { buildManifest, buildRequests, DESIGN_PROMPTS, itemDesignPrompt, magnification, REQUEST_BUILDERS } from '../../src/shared/maker/requests'
+import { buildManifest, buildRequests, DESIGN_PROMPTS, itemDesignPrompt, REQUEST_BUILDERS, variantCanvas } from '../../src/shared/maker/requests'
 import { newSpec, replaceItem, sendProblems, setCriteria, SPEC_FACTS, SPEC_STARTERS } from '../../src/shared/maker/spec'
 import { currentStage, failureRedoStep, KIND_USER_STAGES, makerStages, stageTask } from '../../src/shared/maker/stages'
 import { ITEM_STEPS, KIND_STEPS } from '../../src/shared/maker/steps'
@@ -21,7 +21,7 @@ const CHAR = 'iron_sword'
 function itemSpec(size: 16 | 24 | 32 | 48 = 32, held = true): ItemSpecFile {
   const result = newSpec(CHAR, { kind: 'item', item: { size, held } }, NOW, [])
   if (!result.ok) throw new Error('item spec')
-  return { ...result.value, criteria: { ...result.value.criteria, description: 'A short iron sword', mustKeep: ['red gem'], palette: { file: null, colors: ['#101010', '#aaaaaa'] }, artStyle: 'toon' } }
+  return { ...result.value, criteria: { ...result.value.criteria, description: 'A short iron sword', mustKeep: [{ text: 'red gem', color: null }], palette: { file: null, colors: ['#101010', '#aaaaaa'] }, artStyle: 'toon' } }
 }
 const manifest = () => buildManifest(buildRequests(itemSpec(), null), NOW, 'a'.repeat(64))
 function reviewStatus(): StatusFile {
@@ -84,8 +84,9 @@ describe('item requests and stages', () => {
   it.each<[CameraView, string]>([['side', 'side or 45-degree profile'], ['top-down', 'from above at a three-quarter (3/4) angle'], ['quarter', 'isometric 2:1']])('uses the %s camera and shared prompt paragraphs', (camera, phrase) => {
     const spec = itemSpec()
     const prompt = itemDesignPrompt(spec, camera)
-    const n = magnification(spec.criteria.grid)
-    for (const text of [phrase, '32x32 logical pixels', `${32 * n}x${32 * n} px`, 'centered', 'outermost 1-pixel ring transparent', 'Truly transparent background', 'red gem', '#101010', 'STYLE CONCEPT:', 'Thin 1-pixel dark outer contour']) {
+    // Three draft variants on one sheet (2026-11-18), each frame at the magnification of one column.
+    const n = variantCanvas(spec.criteria.grid).magnification
+    for (const text of [phrase, '32x32 logical pixels', `about ${n}x nearest-neighbor`, '3 different design variants', 'centered', '1-pixel transparent margin', 'Truly transparent background', 'red gem', '#101010', 'STYLE CONCEPT:', 'Thin 1-pixel dark outer contour']) {
       expect(prompt).toContain(text)
     }
     expect(prompt).not.toContain('skeleton-ref.png')
@@ -94,7 +95,7 @@ describe('item requests and stages', () => {
 
   it('writes five steps, two confirmation gates, and no direction request', () => {
     const requests = buildRequests(itemSpec(), null)
-    expect(requests.directions).toBeNull()
+    expect(Object.keys(requests)).toEqual(['char', 'steps'])
     expect(requests.steps.map((s) => [s.step, s.gate])).toEqual([
       ['01-design', false], ['02-pixel', false], ['03-clean', false], ['04-touch', true], ['05-item', true]
     ])
@@ -174,7 +175,6 @@ describe('item file use cases', () => {
     expect(readdirSync(join(dir(), 'requests')).sort()).toEqual([...ITEM_STEPS.map((s) => `${s.id}.md`), 'manifest.json'].sort())
     expect(store.readManifest(CHAR)?.steps.map((s) => s.id)).toEqual(ITEM_STEPS.map((s) => s.id))
     expect(getMake(store, CHAR, NOW)?.skeleton).toBeNull()
-    expect(listMakes(store, NOW)[0].templateLabel).toBe('아이템 · 24px')
     expect(existsSync(join(dir(), 'status.json'))).toBe(false)
   })
 
@@ -190,7 +190,7 @@ describe('item file use cases', () => {
   it('writes the shared Python contract fixture through sendToAgent', () => {
     const created = newSpec(CHAR, { kind: 'item', item: { size: 16, held: true } }, NOW, [])
     if (!created.ok) throw new Error('fixture spec')
-    const spec = { ...created.value, criteria: { ...created.value.criteria, description: 'A short iron sword', mustKeep: ['red gem'], palette: { file: null, colors: ['#101010', '#a03030'] }, outline: 'darkest' as const, artStyle: null } }
+    const spec = { ...created.value, criteria: { ...created.value.criteria, description: 'A short iron sword', mustKeep: [{ text: 'red gem', color: '#a03030' }], palette: { file: null, colors: ['#101010', '#a03030'] }, outline: 'darkest' as const, artStyle: null } }
     store.writeSpec(CHAR, spec)
     expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
     const fixture = join(__dirname, 'fixtures/maker/iron_sword')

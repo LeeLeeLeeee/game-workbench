@@ -1,0 +1,111 @@
+import { execFileSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { agentEnv, locateAgent } from '../../src/main/agents/executable'
+import { agentScopeEnv, claudeArgs, claudeCommand, claudeRuleProblem, claudeRules, claudeRunArgs, codexArgs, codexCommand, codexRunArgs, GYM_COMMANDS } from '../../src/main/agents/launch'
+import { makeLaunch } from '../../src/main/maker/commands'
+
+// Parse only: the shell receives the copied command's words without running any agent.
+const words = (command: string): string[] => execFileSync('/bin/sh', ['-c', `set -- ${command}; printf '%s\\0' "$@"`], { encoding: 'utf8' }).split('\0').slice(0, -1)
+
+const REPO = '/work/game-workbench'
+const CHAR = '/games/my game/art/make/goblin'
+const PROMPT = `tools/make/RUNBOOK.md를 읽고 에셋 폴더 ${JSON.stringify(CHAR)}의 제작을 이어서 진행하세요. 확인 지점에서는 멈추고 앱에서 확인하라고 안내하세요.`
+
+describe('agent launch arguments', () => {
+  it('spawns Claude Code headless with only the permissions the make RUNBOOK needs, tools through tools/agent/run', () => {
+    expect(claudeRunArgs(makeLaunch(REPO, CHAR))).toEqual([
+      '-p', PROMPT,
+      '--output-format', 'stream-json', '--verbose',
+      '--permission-mode', 'dontAsk',
+      '--append-system-prompt', expect.stringContaining('tools/agent/run python3 tools/make/status.py prepare'),
+      '--allowedTools', 'Read', 'Glob', 'Grep', `Edit(/${CHAR}/**)`,
+      ...['status', 'pixel', 'clean', 'touch', 'split', 'item', 'prop', 'material_tile', 'tileset', 'map', 'design_sheet', 'aseprite_io']
+        .map((t) => `Bash(tools/agent/run python3 tools/make/${t}.py *)`),
+      'Bash(tools/agent/run tools/make/gen.sh *)',
+      '--add-dir', CHAR, '--add-dir', '/games/my game/art/make/.aseprite-bridge'
+    ])
+    expect(agentScopeEnv(makeLaunch(REPO, CHAR))).toEqual({ WB_AGENT_SCOPE: JSON.stringify({ dirs: [CHAR] }) })
+  })
+
+  it('escapes * and [] in Edit rules and refuses folders a rule cannot name exactly', () => {
+    const launch = (dir: string) => ({ cwd: REPO, prompt: 'p', dirs: [dir], edit: [dir], bash: GYM_COMMANDS })
+    expect(claudeRules(launch('/g/game*/asset[1]'))).toContain('Edit(//g/game\\*/asset\\[1\\]/**)')
+    expect(claudeRuleProblem(launch('/g/My Game (copy)/a'))).toBeNull()
+    expect(claudeRuleProblem(launch('/g/what?/a'))).toContain('/g/what?/a')
+    expect(claudeRuleProblem(launch('/g/back\\slash/a'))).toContain('Codex로 실행하세요')
+  })
+
+  it('spawns Codex with the copied command\'s sandbox and folders, printing JSON', () => {
+    const launch = makeLaunch(REPO, CHAR)
+    expect(codexRunArgs(launch)).toEqual(['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', '-C', REPO,
+      '--add-dir', CHAR, '--add-dir', '/games/my game/art/make/.aseprite-bridge', PROMPT])
+    expect(words(codexCommand(launch))).toEqual(['codex', ...codexArgs(launch)])
+  })
+
+  it('gives both agents the run\'s MCP server and lets a headless Claude Code call only its listed tools', () => {
+    const mcp = { name: 'partrig', command: 'python3', args: ['-m', 'partrig.mcp'], env: { PARTRIG_ROOT: '/g/a b' }, tools: ['anim_read', 'anim_patch'] }
+    const launch = { cwd: REPO, prompt: 'p', dirs: ['/g/a b'], edit: ['/g/a b'], bash: GYM_COMMANDS, mcp }
+    const args = claudeRunArgs(launch)
+    const at = args.indexOf('--mcp-config')
+    // --mcp-config takes every following word: the next one must be a flag.
+    expect(JSON.parse(args[at + 1])).toEqual({ mcpServers: { partrig: { type: 'stdio', command: 'python3', args: ['-m', 'partrig.mcp'], env: { PARTRIG_ROOT: '/g/a b' } } } })
+    expect(args.slice(at + 2, at + 4)).toEqual(['--strict-mcp-config', '--permission-mode'])
+    expect(claudeRules(launch)).toEqual(expect.arrayContaining(['mcp__partrig__anim_read', 'mcp__partrig__anim_patch']))
+    expect(claudeArgs(launch)).toContain('--strict-mcp-config')
+    const codex = codexArgs(launch)
+    expect(codex[codex.indexOf('-c') + 1]).toBe('mcp_servers.partrig={command="python3",args=["-m","partrig.mcp"],env={PARTRIG_ROOT="/g/a b"}}')
+    expect(words(codexCommand(launch))).toEqual(['codex', ...codex])
+  })
+
+  it('copies a Claude Code command whose prompt is not taken as another --add-dir folder', () => {
+    const dir = "/games/it's `x` $(exit 9)/attempts/a1"
+    const launch = { cwd: '/work/a b', prompt: `${dir}/request.md를 읽으세요.`, dirs: [dir], edit: [dir], bash: GYM_COMMANDS }
+    const copied = words(claudeCommand(launch).replace(/^cd (.+?) && /, ''))
+    expect(copied).toEqual(['claude', ...claudeArgs(launch)])
+    expect(copied[1]).toBe(launch.prompt)
+    expect(claudeCommand(launch).startsWith("cd '/work/a b' && claude ")).toBe(true)
+  })
+})
+
+describe('finding the agent CLI', () => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-agent-path-'))
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+  const bin = (dir: string, name: string): string => {
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, name)
+    writeFileSync(file, '#!/bin/sh\n')
+    chmodSync(file, 0o755)
+    return file
+  }
+
+  it('uses a configured path, or says in one sentence that it is not an executable', () => {
+    const claude = bin(join(root, 'custom'), 'my-claude')
+    expect(locateAgent('claude', claude, { env: '', shell: null, home: root })).toEqual({ path: claude, problem: null })
+    expect(locateAgent('claude', join(root, 'missing'), { env: '', shell: null, home: root })).toEqual({
+      path: null, problem: `설정한 Claude Code 경로에 실행 파일이 없습니다: ${join(root, 'missing')}`
+    })
+  })
+
+  it('searches the app PATH, then the login shell PATH, then nvm folders', () => {
+    const fromShell = bin(join(root, 'shell-bin'), 'codex')
+    expect(locateAgent('codex', null, { env: '/usr/bin', shell: join(root, 'shell-bin'), home: root }).path).toBe(fromShell)
+    const fromNvm = bin(join(root, '.nvm', 'versions', 'node', 'v22.12.0', 'bin'), 'claude')
+    bin(join(root, '.nvm', 'versions', 'node', 'v9.0.0', 'bin'), 'claude')
+    expect(locateAgent('claude', null, { env: '/usr/bin', shell: null, home: root }).path).toBe(fromNvm)
+    expect(locateAgent('codex', '  ', { env: '', shell: null, home: join(root, 'nobody') })).toEqual({
+      path: null, problem: 'Codex(codex)를 찾지 못했습니다. 설치했다면 설정에서 실행 파일 경로를 지정하세요.'
+    })
+  })
+
+  it('starts the agent with its own folder first on PATH and without a parent Claude Code session', async () => {
+    process.env.SHELL = '/bin/sh'
+    const env = await agentEnv('/opt/agents/bin/codex', { PATH: '/usr/bin:/bin', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'x', ANTHROPIC_API_KEY: 'k' })
+    expect(env.PATH?.split(':').slice(0, 3)).toEqual(['/opt/agents/bin', '/usr/bin', '/bin'])
+    expect(env.CLAUDECODE).toBeUndefined()
+    expect(env.CLAUDE_CODE_SESSION_ID).toBeUndefined()
+    expect(env.ANTHROPIC_API_KEY).toBe('k')
+  })
+})

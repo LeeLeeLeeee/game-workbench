@@ -2,75 +2,6 @@
 
 /* ── Workspace and step navigation ───────────────── */
 
-.mk-workspace {
-  display: grid;
-  grid-template-columns: 164px minmax(0, 1fr);
-  gap: 20px;
-  min-width: 0;
-}
-
-.mk-workarea {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.mk-workspace-progress { grid-template-columns: minmax(0, 1fr); }
-
-.mk-list > .mk-steps {
-  border-right: 0;
-  border-bottom: 1px solid var(--charcoal);
-  padding: 0 0 12px;
-  margin-bottom: 12px;
-}
-
-.mk-steps {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  gap: 12px;
-  border-right: 1px solid var(--charcoal);
-  padding: 12px 12px 12px 0;
-}
-
-.mk-steps ol {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mk-step {
-  width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  text-align: left;
-  color: var(--fog);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.mk-step[aria-current='step'] {
-  background: var(--charcoal);
-  color: var(--white);
-}
-
-.mk-step:disabled {
-  color: var(--ash);
-  cursor: default;
-}
-
-@media (max-width: 900px) {
-  .mk-workspace { grid-template-columns: 128px minmax(0, 1fr); gap: 12px; }
-}
-
 /* ── Status line + the screen's action ────────────── */
 
 .mk-bar {
@@ -84,6 +15,23 @@
 .mk-bar > p {
   flex: 1 1 280px;
   min-width: 0;
+}
+
+/* 할 일's decision layout has no status line: without buttons the bar leaves no empty strip. */
+.mk-bar:empty {
+  display: none;
+}
+
+/* 대기 (자동 실행 한도): where it is in line and 대기 취소, in place of 실행. */
+.mk-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.mk-queue p {
+  margin: 0;
 }
 
 .mk-problems,
@@ -167,10 +115,6 @@
 .mk-field > span:first-child {
   font-size: 13px;
   font-weight: 500;
-}
-
-.mk-name {
-  max-width: 420px;
 }
 
 .mk-fieldset:disabled .input,
@@ -391,6 +335,37 @@
 
 .mk-chips button:hover {
   color: var(--white);
+}
+
+/* 꼭 남길 디테일's colour: a dot before the text, a dashed ring while none is chosen. */
+.mk-chips .mk-keep-color {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  border: 1px solid var(--iron);
+  border-radius: 50%;
+}
+
+.mk-chips .mk-keep-color[data-empty='true'] {
+  border-style: dashed;
+  border-color: var(--fog);
+}
+
+.mk-chips .mk-keep-color[aria-expanded='true'] {
+  outline: 2px solid var(--white);
+  outline-offset: 1px;
+}
+
+.mk-keep-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mk-keep-colors .mk-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
 }
 
 .mk-add {
@@ -663,12 +638,6 @@
   min-width: 0;
 }
 
-.mk-head .detail-title {
-  flex: 1 1 220px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .mk-head-actions {
   display: flex;
   align-items: center;
@@ -676,11 +645,12 @@
   flex-wrap: wrap;
 }
 
+/* 게임에 넣기 with its note beside it on one line, like the bar's other actions (a column right-aligned it to the note). */
 .mk-register {
   display: flex;
-  align-items: flex-end;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .mk-manage-dialog {
@@ -1136,21 +1106,6 @@
   }
 }
 
-/* 8방향: the reference pictures four to a row. */
-.mk-directions {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.mk-directions figure {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-}
-
 /* ── Facts (캔버스, 바닥선, 키 …) ─────────────────── */
 
 .mk-facts {
@@ -1175,17 +1130,6 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-/* ── 새 에셋: 종류 ──────────────────────────────────── */
-
-.mk-kind:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.mk-kind-later {
-  margin-top: auto;
 }
 
 /* ── 뼈대 고르기 ──────────────────────────────────── */
@@ -1214,34 +1158,6 @@
   border-color: var(--white);
   background: var(--graphite);
   color: var(--white);
-}
-
-.mk-card-figure {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  align-self: stretch;
-  height: 136px;
-  border-radius: 4px;
-  background: var(--midnight);
-}
-
-.mk-card-name {
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.mk-preset {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.mk-preset-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
 }
 
 /* ── 요청 ─────────────────────────────────────────── */
@@ -1317,15 +1233,6 @@
 
 /* ── 제작 ─────────────────────────────────────────── */
 
-.mk-next-label {
-  display: block;
-  margin-bottom: 4px;
-}
-
-.mk-page {
-  container: maker-page / inline-size;
-}
-
 .mk-progress {
   display: flex;
   flex-wrap: wrap;
@@ -1358,34 +1265,28 @@
   min-width: 0;
 }
 
-.mk-review-sections {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
-  border-radius: 8px;
-  background: var(--charcoal);
-}
-
-.mk-review-sections .btn,
-.mk-part-views .mk-view-tabs .btn {
-  min-width: 0;
-  height: auto;
-  min-height: 28px;
-  padding: 5px 8px;
-  border-radius: 5px;
-  font-size: 12px;
-  line-height: 1.35;
-  white-space: normal;
-}
-
-.mk-part-views .mk-view-tabs .btn[aria-pressed='true'] {
-  box-shadow: inset 0 -2px var(--pearl);
-}
-
 .mk-view-purpose {
   margin: 0;
   line-height: 1.55;
+}
+
+/* 부위 고치기 (2026-11-18): the part being widened and its commands right above the picture. */
+.mk-edit-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mk-edit-bar .mk-canvas-tools {
+  align-items: center;
+}
+
+.mk-edit-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  font-weight: 600;
 }
 
 .mk-view-tabs {
@@ -1393,14 +1294,6 @@
   flex-wrap: wrap;
   gap: 4px;
   min-width: 0;
-}
-
-.mk-page .light-views .btn {
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border-color: transparent;
-  font-size: 12px;
 }
 
 .mk-view-switch .btn {
@@ -1445,14 +1338,11 @@
 }
 
 .mk-canvas-tools,
-.mk-request-actions {
+.mk-request-actions,
+.mk-stage-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.mk-details:not([open]) {
-  padding-block: 10px;
 }
 
 .mk-request {
@@ -1477,21 +1367,7 @@
 }
 
 @media (min-width: 1100px) {
-  .mk-page {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    height: var(--mk-page-height);
-    min-height: 0;
-  }
-
-  .mk-page > .mk-bar {
-    flex-shrink: 0;
-  }
-
-  .mk-criteria,
-  .mk-page > .mk-progress,
-  .mk-page > .mk-requests {
+  .mk-criteria {
     flex: 1;
     min-height: 0;
     align-items: stretch;
@@ -1505,8 +1381,7 @@
 
   .mk-criteria > .panel,
   .mk-criteria-fields,
-  .mk-request-preview,
-  .mk-page .mk-list {
+  .mk-request-preview {
     min-height: 0;
     overflow-y: auto;
   }
@@ -1528,10 +1403,6 @@
   .mk-request-preview > .panel:not(.mk-run) > * { flex-shrink: 0; }
   .mk-request-preview details { min-height: 0; overflow-y: auto; }
   .mk-request-preview > .panel:not(.mk-run) > details[open] { flex: 1 1 auto; min-height: 160px; }
-
-  .mk-page .mk-progress {
-    flex-wrap: nowrap;
-  }
 
   .mk-result {
     min-height: 0;
@@ -1576,60 +1447,8 @@
     overflow-y: auto;
   }
 
-  .mk-result .mk-picture .mk-img-stage,
-  .mk-result .mk-part-order {
+  .mk-result .mk-picture .mk-img-stage {
     height: clamp(240px, calc(100vh - 660px), 332px);
-  }
-}
-
-@container maker-page (max-width: 800px) {
-  .mk-page .mk-progress {
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .mk-progress > .mk-list {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    flex: none;
-    gap: 4px;
-    overflow: visible;
-  }
-
-  .mk-progress > .mk-list > .list-head {
-    display: none;
-  }
-
-  .mk-progress .mk-step-row {
-    min-height: 32px;
-    padding: 4px 8px;
-    gap: 6px;
-    font-size: 12px;
-  }
-
-  .mk-progress > .mk-result {
-    flex: 1;
-    width: 100%;
-  }
-}
-
-@container maker-page (max-width: 620px) {
-  .mk-result > .mk-result-body {
-    display: flex;
-    overflow-y: auto;
-  }
-
-  .mk-result .mk-side,
-  .mk-result .mk-picture {
-    flex: none;
-    min-height: auto;
-    overflow: visible;
-  }
-
-  .mk-result > .panel-head {
-    flex-wrap: wrap;
-    gap: 8px;
   }
 }
 
@@ -1640,6 +1459,55 @@
 .mk-review-canvas .mk-img-stage {
   align-items: flex-start;
   justify-content: flex-start;
+  overflow: hidden;
+}
+
+/* The 관절 and 부위 stages never scroll: the camera alone places the picture (overflow: clip refuses even scripted scrolling). */
+.mk-img-stage[data-pan='true'] {
+  overflow: clip;
+}
+
+.mk-zoom-badge {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 1;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--pearl);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* 관절 view (ReviewCanvas, 2026-11-18): the wheel zooms, empty space pans a zoomed picture, the name shows on hover. */
+.mk-review-canvas .mk-canvas-tools {
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.mk-img-stage[data-pan='true'] {
+  cursor: grab;
+}
+
+.mk-img-stage[data-pan='true']:active {
+  cursor: grabbing;
+}
+
+/* 부위 고치기 paints with the left button (the right one still pans). */
+.mk-img-stage[data-editing='true'],
+.mk-img-stage[data-editing='true']:active {
+  cursor: crosshair;
+}
+
+.mk-joint-name {
+  fill: #f4f4f8;
+  stroke: #161622;
+  paint-order: stroke;
+  stroke-linejoin: round;
+  font-weight: 600;
+  user-select: none;
 }
 
 .mk-review-canvas svg {
@@ -1655,33 +1523,62 @@
 .mk-review-canvas [role='button']:focus {
   outline: none;
   stroke: #ffe870;
-  stroke-width: 0.8;
+  stroke-width: calc(0.8 * var(--mk-unzoom, 1));
 }
 
 .mk-review-canvas [role='application']:focus {
   outline: 2px solid var(--pearl);
 }
 
-.mk-step-row {
-  justify-content: space-between;
-}
-
-.mk-step-row[data-waiting='true'] {
-  opacity: 0.5;
-}
-
-.mk-details summary {
-  cursor: pointer;
-}
-
+/* 자세히's floating panel (Progress.tsx, 2026-11-17): one block per step, compact for the wide panel. */
+.mk-step-details,
 .mk-step-detail {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 16px;
+  gap: 8px;
 }
 
-.mk-compare,
+.mk-step-details {
+  gap: 16px;
+}
+
+.mk-step-detail + .mk-step-detail {
+  padding-top: 16px;
+  border-top: 1px solid var(--graphite);
+}
+
+.mk-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+/* The pictures of a step in one row, each fitted to its share of the panel. */
+.mk-compare {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.mk-compare .mk-img-stage {
+  min-width: 0;
+  padding: 8px;
+}
+
+.mk-step-detail .mk-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px 16px;
+}
+
+.mk-step-detail .mk-checks li {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
 .mk-candidates {
   display: flex;
   flex-wrap: wrap;
@@ -1840,25 +1737,16 @@
   padding: 8px;
 }
 
-.mk-layers ol {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 4px 16px;
-  margin: 8px 0 0;
-  padding-left: 20px;
-}
-
+/* One line per file: name, path, folder button, in columns shared by the step's files. */
 .mk-files {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
 }
 
 .mk-file {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  display: contents;
 }
 
 /* ── 만드는 중 group in the asset list (AssetsTab.tsx) ─ */
@@ -1874,25 +1762,8 @@
 
 .mk-part-picture svg {
   flex: none;
-  margin: auto;
   overflow: hidden;
   image-rendering: pixelated;
-}
-
-.mk-part-picture [role='button'] {
-  cursor: pointer;
-}
-
-.mk-part-picture [role='button']:focus {
-  outline: none;
-  stroke: #ffe870;
-  stroke-width: 0.9;
-}
-
-.mk-img-stage[data-checker='true'] {
-  background-color: #e8e8e8;
-  background-image: conic-gradient(#c7c7c7 25%, transparent 0 50%, #c7c7c7 0 75%, transparent 0);
-  background-size: 16px 16px;
 }
 
 .mk-part-controls,
@@ -1911,50 +1782,6 @@
 .mk-part-controls p {
   margin: 0;
   line-height: 1.6;
-}
-
-.mk-joint-finding.btn {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  height: auto;
-  min-width: 0;
-  width: 100%;
-  padding: 8px;
-  border-radius: 7px;
-  text-align: left;
-  white-space: normal;
-}
-
-.mk-joint-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.mk-finding-status {
-  color: #efb44a;
-  font-size: 11px;
-}
-
-.mk-finding-status[data-severity='fail'] {
-  color: #ff889a;
-}
-
-.mk-joint-details {
-  padding: 8px;
-  border: 1px solid var(--graphite);
-  border-radius: 6px;
-  font-size: 12px;
-}
-
-.mk-joint-details[open] p {
-  margin-top: 6px;
 }
 
 .mk-part-legend {
@@ -1979,33 +1806,28 @@
   flex-shrink: 0;
 }
 
+.mk-part-flag {
+  margin-left: auto;
+  color: #ff8fd8;
+  font-size: 11px;
+}
+
+.mk-part-rotation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mk-part-rotation p {
+  margin: 0;
+}
+
 .mk-quality-list {
   list-style: none;
   padding: 0;
   margin: 0;
   display: grid;
   gap: 8px;
-}
-
-.mk-part-order {
-  max-height: 372px;
-  overflow-y: auto;
-}
-
-.mk-part-order ol {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mk-part-order li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
 }
 
 .mk-item-output { display: grid; gap: 8px; width: 100%; min-width: 0; }
@@ -2085,3 +1907,37 @@
   .mk-result[data-kind="tileset"][data-review="true"] > .mk-result-body { grid-template-columns: minmax(0, 1fr) 240px; }
   .mk-result[data-kind="map"][data-review="true"] > .mk-result-body { grid-template-columns: minmax(0, 1fr) 240px; }
 }
+
+/* ── 디자인 후보's dry run, a failure's cause and diagnosis, 픽셀 그림 확정's comparison (2026-11-17) ── */
+.mk-preview-note { display: flex; flex-direction: column; gap: 2px; }
+.mk-preview-note p { margin: 0; }
+.mk-preview-note[data-warn='true'] { padding: var(--space-1) var(--space-2); border: 1px solid var(--pearl); border-radius: var(--radius-card); }
+.mk-preview-problem { font-size: var(--text-sm); color: var(--white); }
+.mk-failure { display: flex; flex-direction: column; gap: var(--space-2); }
+.mk-failure-cause { margin: 0; font-size: var(--text-md); }
+.mk-diagnosis { font-size: var(--text-sm); }
+.mk-diagnosis summary { cursor: pointer; }
+.mk-diagnosis[open] { display: flex; flex-direction: column; gap: var(--space-2); }
+.mk-diagnosis-text { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; color: var(--pearl); }
+.mk-diagnosis-text p { margin: 0; }
+.mk-diagnosis-text .mk-diagnosis-head { margin-top: var(--space-1); color: var(--white); font-weight: 600; }
+.mk-diagnosis-text p[data-item='true']::before { content: '· '; }
+.mk-touch-compare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.mk-touch-compare > .mk-figure { min-width: 0; }
+.mk-touch-compare .mk-img-stage { min-width: 0; padding: var(--space-2); }
+/* 픽셀 그림 보기 on the two pixel pictures (the design, first, stays as drawn): 실루엣 in the colour that stands out on the
+   backdrop (black on light, white on dark), 흑백 keeps only the values. */
+.mk-touch-compare[data-view='silhouette'] > .mk-figure:not(:first-child) .mk-img-stage[data-backdrop='light'] .mk-px { filter: brightness(0); }
+.mk-touch-compare[data-view='silhouette'] > .mk-figure:not(:first-child) .mk-img-stage[data-backdrop='dark'] .mk-px { filter: brightness(0) invert(1); }
+.mk-touch-compare[data-view='gray'] > .mk-figure:not(:first-child) .mk-px { filter: grayscale(1); }
+/* 디자인 고르기 shows the candidates as silhouettes first, in the colour that stands out on the backdrop. */
+.mk-candidates[data-view='silhouette'] .mk-img-stage[data-backdrop='light'] .mk-px { filter: brightness(0); }
+.mk-candidates[data-view='silhouette'] .mk-img-stage[data-backdrop='dark'] .mk-px { filter: brightness(0) invert(1); }
+.mk-touch-notes { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-md); }
+.mk-touch-notes p { margin: 0; }
+.mk-touch-patches summary { cursor: pointer; }
+.mk-touch-patches ul { margin: var(--space-1) 0 0; padding-left: 18px; max-height: 120px; overflow-y: auto; }
+.mk-keep { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--graphite); border-radius: var(--radius-card); display: flex; flex-direction: column; gap: var(--space-1); }
+.mk-keep legend { padding: 0 var(--space-1); color: var(--fog); font-size: var(--text-sm); }
+.mk-keep label { display: flex; gap: var(--space-2); align-items: center; }
+.mk-touch-sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }

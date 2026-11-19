@@ -1,14 +1,15 @@
 // CharacterSpec aggregate = spec.json (architecture §1-4). The 3D skeleton lives inside it and changes only through
 // replaceSkeleton; the side view the agent gets is computed from it (sideOf).
-import { forSpec, type CharacterSpecFile, type Criteria, type ItemSettings, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile } from './files'
+import { CHARACTER_VIEWS, forSpec, isStyleRef, type CharacterSpecFile, type CharacterView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
 import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
 import { isTilesetSettings, tilesetCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
 import { isMaterialSettings, type MaterialSettings } from './material'
 import { isPropSettings, propCanvas, type PropSettings } from './prop'
-import { ITEM_SIZES, type ReadyAssetKind } from './kinds'
+import { ITEM_SIZES, kindOf, type ReadyAssetKind } from './kinds'
 import { projectSide, type SideSkeleton } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
 import { validateSkeleton, type Skeleton } from './skeleton3d'
+import { wantsParts } from './steps'
 import { generateSkeleton, templateById, type TemplateId } from './templates'
 
 export type CharacterSpec = CharacterSpecFile
@@ -192,6 +193,66 @@ export function replaceSkeleton(spec: CharacterSpec, skeleton: Skeleton): Result
 
 const lines = (xs: string[]): string[] => xs.map((x) => x.trim()).filter((x) => x !== '')
 
+/** 꼭 남길 디테일 as saved: trimmed text, empty ones dropped, the colour lowercase. */
+const keepItems = (xs: MustKeep[]): MustKeep[] =>
+  xs.map((x) => ({ text: x.text.trim(), color: x.color === null ? null : x.color.trim().toLowerCase() })).filter((x) => x.text !== '')
+
+/** The 01 design's 보는 방향: a character with parts (or an old file without the choice) has a side skeleton, so 옆모습. */
+export const characterView = (spec: Pick<CharacterSpecFile, 'parts' | 'view'>): CharacterView => (wantsParts(spec) ? 'side' : spec.view ?? 'side')
+
+export const CHARACTER_VIEW_LABELS: Record<CharacterView, string> = { side: '옆모습', 'three-quarter': '3/4' }
+
+/** Words in a description that name the other view (Korean and English). */
+const VIEW_WORDS: Record<CharacterView, RegExp> = {
+  side: /3\s*\/\s*4|쿼터|정면|three[- ]quarters?|\bfront(?:[- ]facing|[- ]view)\b|\bfrom the front\b|\bfacing (?:the )?(?:front|viewer|camera)\b/i,
+  'three-quarter': /옆모습|\bside[- ]view\b|\bprofile view\b|\bin profile\b/i
+}
+
+/** A warning when the description names another view than the one chosen (the request still goes); null = they agree. */
+export function viewConflict(description: string, view: CharacterView): string | null {
+  const found = VIEW_WORDS[view].exec(description)
+  if (found === null) return null
+  return `고른 방향은 ${CHARACTER_VIEW_LABELS[view]}인데 설명에 다른 방향(‘${found[0]}’)이 적혀 있습니다. 한쪽으로 맞추세요.`
+}
+
+/**
+ * Saving a character's 꼭 남길 디테일: at least one of them names a colour from the request palette (the eyes, a gem …), so
+ * the request asks for it and 02–04 can check it survived. null = fine.
+ */
+export function mustKeepProblem(spec: SpecFile): Problem | null {
+  if (kindOf(spec) !== 'character') return null
+  const { mustKeep, palette } = spec.criteria
+  if (mustKeep.some((m) => m.color !== null && palette.colors.includes(m.color))) return null
+  return { field: 'criteria.mustKeep', message: '캐릭터는 꼭 남길 디테일 하나 이상에 팔레트 색을 고릅니다 (예: 노란 눈 → 그 노란색).' }
+}
+
+/**
+ * 부위로 움직일 캐릭터, 보는 방향 and 그림체 참고: a field given replaces the saved one, a field left out keeps it. Whether styleRef
+ * names a registered asset of this game is the caller's to check (the game's files are not here).
+ */
+export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): Result<T> {
+  const problems: Problem[] = []
+  if (options.parts !== undefined && kindOf(spec) !== 'character') problems.push({ field: 'parts', message: '부위로 움직일지는 캐릭터만 고릅니다.' })
+  else if (options.parts !== undefined && typeof options.parts !== 'boolean') problems.push({ field: 'parts', message: '부위로 움직일지 고르세요.' })
+  if (options.view !== undefined && kindOf(spec) !== 'character') problems.push({ field: 'view', message: '보는 방향은 캐릭터만 고릅니다.' })
+  else if (options.view !== undefined && !CHARACTER_VIEWS.includes(options.view)) problems.push({ field: 'view', message: '보는 방향은 옆모습이나 3/4에서 고르세요.' })
+  if (options.styleRef !== undefined && options.styleRef !== null && !isStyleRef(options.styleRef)) problems.push({ field: 'styleRef', message: '그림체 참고는 이 게임에 등록한 에셋에서 고르세요.' })
+  if (viewLocked(spec, options)) problems.push({ field: 'view', message: '부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.' })
+  if (problems.length > 0) return fail(problems)
+  return ok({
+    ...spec,
+    ...(options.parts === undefined ? {} : { parts: options.parts }),
+    ...(options.view === undefined ? {} : { view: options.view }),
+    ...(options.styleRef === undefined ? {} : { styleRef: options.styleRef })
+  })
+}
+
+/** 3/4 for a character with parts, after these options: its side skeleton allows only 옆모습. */
+function viewLocked(spec: SpecFile, options: SpecOptions): boolean {
+  if (!('skeleton' in spec)) return false
+  return (options.view ?? spec.view) === 'three-quarter' && wantsParts({ parts: options.parts ?? spec.parts })
+}
+
 export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Result<T> {
   // Each colour once: two unchanged grey swatches are one colour, and the 2–64 rule counts distinct colours.
   const colors = [...new Set(criteria.palette.colors.map((c) => c.trim().toLowerCase()))]
@@ -207,6 +268,8 @@ export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Re
   const bad = colors.filter((c) => !COLOR.test(c))
   if (bad.length > 0) problems.push({ field: 'criteria.palette', message: `색은 #rrggbb 꼴로 적습니다: ${bad.join(', ')}` })
   if (spec.kind === 'map' && criteria.description.length > 2000) problems.push({ field: 'criteria.description', message: '맵 설명은 2000자 안으로 적으세요.' })
+  const badKeep = keepItems(criteria.mustKeep).flatMap((m) => (m.color === null || COLOR.test(m.color) ? [] : [m.color]))
+  if (badKeep.length > 0) problems.push({ field: 'criteria.mustKeep', message: `꼭 남길 디테일의 색은 #rrggbb 꼴로 적습니다: ${badKeep.join(', ')}` })
   if (problems.length > 0) return fail(problems)
   return ok({
     ...spec,
@@ -216,7 +279,7 @@ export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Re
       palette: { file: criteria.palette.file, colors },
       description: criteria.description.trim(),
       equipment: spec.kind === 'material' || spec.kind === 'tileset' || spec.kind === 'map' ? [] : lines(criteria.equipment),
-      mustKeep: lines(criteria.mustKeep)
+      mustKeep: keepItems(criteria.mustKeep)
     }
   })
 }
@@ -229,7 +292,6 @@ function characterProblems(spec: CharacterSpec): Problem[] {
 
 interface SpecFacts {
   label: string
-  listLabel: string
   lockedMessage: string
   staleHint: string
   side: SideSkeleton | null
@@ -238,37 +300,37 @@ interface SpecFacts {
 
 export const SPEC_FACTS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => SpecFacts } = {
   character: (spec) => ({
-    label: '캐릭터', listLabel: `캐릭터 · ${templateById(spec.skeleton.from.template)?.label ?? ''}`,
+    label: '캐릭터',
     lockedMessage: '에이전트가 시작한 뒤에는 뼈대와 기준을 바꿀 수 없습니다.',
     staleHint: '저장한 뒤 뼈대나 기준이 바뀌었습니다. 요청을 다시 저장하세요.',
     side: sideOf(spec), problems: characterProblems(spec)
   }),
   item: (spec) => ({
-    label: '아이템', listLabel: `아이템 · ${spec.item.size}px`,
+    label: '아이템',
     lockedMessage: '에이전트가 시작한 뒤에는 크기와 기준을 바꿀 수 없습니다.',
     staleHint: '저장한 뒤 크기나 기준이 바뀌었습니다. 요청을 다시 저장하세요.',
     side: null, problems: []
   }),
   prop: (spec) => ({
-    label: '프롭', listLabel: `프롭 · ${spec.prop.footprint.join('×')}칸`,
+    label: '프롭',
     lockedMessage: '에이전트가 시작한 뒤에는 크기와 기준을 바꿀 수 없습니다.',
     staleHint: '저장한 뒤 크기나 기준이 바뀌었습니다. 요청을 다시 저장하세요.',
     side: null, problems: []
   }),
   material: (spec) => ({
-    label: '재질', listLabel: `재질 · ${spec.material.tileSize}px · ${spec.material.variants}종`,
+    label: '재질',
     lockedMessage: '에이전트가 시작한 뒤에는 반복 방향과 기준을 바꿀 수 없습니다.',
     staleHint: '저장한 뒤 반복 방향이나 기준이 바뀌었습니다. 요청을 다시 저장하세요.',
     side: null, problems: []
   }),
   tileset: (spec) => ({
-    label: '타일셋', listLabel: `타일셋 · ${spec.tileset.tileSize}px · ${spec.tileset.layout}장`,
+    label: '타일셋',
     lockedMessage: '에이전트가 시작한 뒤에는 두 재질과 기준을 바꿀 수 없습니다.',
     staleHint: '저장한 뒤 재질이나 기준이 바뀌었습니다. 요청을 다시 저장하세요.',
     side: null, problems: tilesetSizeProblem(spec.tileset) || !tilesetMaterialsReady(spec.tileset) ? [{ field: 'tileset', message: tilesetSizeProblem(spec.tileset) ?? tilesetMaterialProblem(spec.tileset) ?? '위와 아래 재질을 고르거나 설명하세요.' }] : []
   }),
   map: (spec) => ({
-    label: '맵', listLabel: `맵 · ${spec.map.size.join('×')}칸`,
+    label: '맵',
     lockedMessage: '에이전트가 시작한 뒤에는 맵 구성과 기준을 바꿀 수 없습니다.',
     staleHint: '저장한 뒤 맵 구성이나 기준이 바뀌었습니다. 요청을 다시 저장하세요.',
     side: null, problems: []
@@ -282,5 +344,9 @@ export function sendProblems(spec: SpecFile): Problem[] {
   const problems: Problem[] = [...facts.problems]
   if (spec.criteria.description.trim() === '') problems.push({ field: 'criteria.description', message: `${facts.label} 설명을 한 줄 이상 적습니다.` })
   if (spec.criteria.palette.colors.length < 2) problems.push({ field: 'criteria.palette', message: '팔레트를 정합니다.' })
+  // A colour taken out of the palette after it was picked: the prompt would ask for a colour it forbids.
+  for (const m of spec.criteria.mustKeep) {
+    if (m.color !== null && !spec.criteria.palette.colors.includes(m.color)) problems.push({ field: 'criteria.mustKeep', message: `꼭 남길 디테일 ‘${m.text}’의 색이 팔레트에 없습니다 (${m.color}). 팔레트 색에서 다시 고르세요.` })
+  }
   return problems
 }

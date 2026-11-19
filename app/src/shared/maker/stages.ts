@@ -1,6 +1,7 @@
-// User stages follow the steps saved in the manifest, including the old combined gate.
-import { STALL_MS, type JobStep, type MakeJob } from './job'
-import { stepById, type StepId } from './steps'
+// User stages follow the steps saved in the manifest (a character without parts has no 관절·부위 stages).
+import type { Decision } from './files'
+import { confirmCheckRefusal, STALL_MS, type JobStep, type MakeJob } from './job'
+import { stepById, type FailureRoute, type StepId } from './steps'
 import type { ReadyAssetKind } from './kinds'
 
 export type StageId = 'design' | 'pixel' | 'joints' | 'parts' | 'finish' | 'complete'
@@ -14,12 +15,6 @@ export const USER_STAGES: readonly { id: StageId; label: string; objectParticle:
   { id: 'complete', label: '완성', objectParticle: '을', steps: [] }
 ]
 
-export const LEGACY_USER_STAGES = [
-  ...USER_STAGES.slice(0, 2),
-  { id: 'parts' as const, label: '관절·부위', objectParticle: '를' as const, steps: ['05-split'] as const },
-  USER_STAGES[USER_STAGES.length - 1]
-]
-
 export const ITEM_USER_STAGES = [
   ...USER_STAGES.slice(0, 2),
   { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-item'] as const },
@@ -31,26 +26,64 @@ export const TILESET_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'fini
 export const MAP_USER_STAGES = [USER_STAGES[0], { id: 'pixel' as const, label: '칸 색상표', objectParticle: '를' as const, steps: ['02-pixel'] as const }, { id: 'finish' as const, label: '배치 초안', objectParticle: '을' as const, steps: ['05-map'] as const }, USER_STAGES[USER_STAGES.length - 1]]
 export const KIND_USER_STAGES: Readonly<Record<ReadyAssetKind, typeof USER_STAGES>> = { character: USER_STAGES, item: ITEM_USER_STAGES, prop: PROP_USER_STAGES, material: MATERIAL_USER_STAGES, tileset: TILESET_USER_STAGES, map: MAP_USER_STAGES }
 
+/** The four words people see (2026-11-14): 내 차례 · 작업 중 · 멈춤 · 완료 (대기 = a later stage). */
 export const STAGE_STATES: Record<StageState, string> = {
-  before_run: '실행 전',
-  agent_turn: '에이전트 차례',
-  running: '에이전트 작업 중',
-  stale: '멈춘 것 같음',
-  review: '내 확인 차례',
+  before_run: '멈춤',
+  agent_turn: '멈춤',
+  running: '작업 중',
+  stale: '멈춤',
+  review: '내 차례',
   done: '완료',
-  failed: '실패',
+  failed: '멈춤',
   waiting: '대기'
 }
 
+/** Which kind of 멈춤 it is: shown beside the badge. */
+export const STAGE_NOTES: Partial<Record<StageState, string>> = {
+  before_run: '실행 전',
+  agent_turn: '에이전트 차례',
+  stale: '응답 없음',
+  failed: '실패'
+}
+
+/**
+ * What I do at a stage once the agent is done with it (에셋 한 장's 다음에 내가 할 일). `last`: it is the last confirm, as
+ * the pixel picture is for a character made without parts.
+ */
+export function stageUserAction(id: StageId, kind?: ReadyAssetKind, last = false): string {
+  if (id === 'design') return '디자인 후보를 보고 하나를 고릅니다'
+  if (id === 'pixel' && last && kind !== 'map') return '픽셀 그림의 얼굴, 외곽선, 색을 보고 확정하면 게임에 들어갑니다'
+  if (id === 'pixel') return kind === 'map' ? '칸 색상표를 보고 확정합니다' : '픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다'
+  if (id === 'joints') return '관절 위치를 보고 확정합니다'
+  if (id === 'parts') return '나눈 부위를 보고 확정하면 게임에 들어갑니다'
+  if (id === 'finish') return kind === 'map' ? '배치 초안을 보고 확정하면 게임에 들어갑니다' : '마무리한 그림을 보고 확정하면 게임에 들어갑니다'
+  return '게임에 넣습니다'
+}
+
+/** A last confirm that is recorded but not in the game yet (no agent needed: 게임에 넣기 again). */
+export const finishing = (stage: Pick<MakerStage, 'state' | 'final' | 'step'>): boolean =>
+  stage.state === 'agent_turn' && stage.final === true && stage.step?.waiting?.kind === 'confirm'
+
+/** The note beside a stage's badge: which 멈춤 it is; a recorded last confirm waits for 게임에 넣기, not for an agent. */
+export const stageNote = (stage: Pick<MakerStage, 'state' | 'final' | 'step'>): string | undefined =>
+  finishing(stage) ? '게임에 넣기 전' : STAGE_NOTES[stage.state]
+
+/** 내 차례 is a white fill; 멈춤 a dashed outline, so the two never look alike. */
 export const STAGE_TIERS = {
-  before_run: 'review', agent_turn: 'review', running: 'review', stale: 'attention',
-  review: 'attention', done: 'done', failed: 'attention', waiting: 'notyet'
+  before_run: 'stopped', agent_turn: 'stopped', running: 'review', stale: 'stopped',
+  review: 'attention', done: 'done', failed: 'stopped', waiting: 'notyet'
 } as const
+
+/**
+ * What the app-launched agent says about this job (shared/agents.ts agentLiveness): `alive` while its process runs,
+ * `gone` when it ended without writing status.json afterwards, null when there is nothing to compare.
+ */
+export type AgentLiveness = 'alive' | 'gone' | null
 
 /** A short pause after prepare or between steps is still agent work. */
 export const PENDING_GRACE_MS = 3 * 60 * 1000
 
-export const stageLabel = (id: StepId, kind?: ReadyAssetKind): string => id === '05-split' ? '관절·부위' : (kind && KIND_USER_STAGES[kind].find((s) => s.steps.includes(id))?.label) || Object.values(KIND_USER_STAGES).flat().find((s) => s.steps.includes(id))!.label
+export const stageLabel = (id: StepId, kind?: ReadyAssetKind): string => (kind && KIND_USER_STAGES[kind].find((s) => s.steps.includes(id))?.label) || Object.values(KIND_USER_STAGES).flat().find((s) => s.steps.includes(id))!.label
 
 /** Keep the pixel substep useful without exposing its protocol number. */
 export function requestStepLabel(id: StepId, kind?: ReadyAssetKind): string {
@@ -71,56 +104,101 @@ export interface MakerStage {
   /** The step needing attention, or the last result when this stage is done. */
   step: JobStep | null
   reason: string | null
+  /** `step` is the job's last step: its confirm needs no agent, the app puts the asset in the game. */
+  final?: boolean
+  /** The pick or confirm of the stage before that the agent has not recorded yet: this stage is its next work. */
+  decided?: Decision | null
 }
 
-/** An unhandled decision takes precedence over old results, including a redo of an already completed step. */
-export function makerStages(job: MakeJob, now: string): MakerStage[] {
+/**
+ * The step whose pick or confirm the agent has not recorded yet (status.json is the agent's): until it does, that step
+ * reads as done and the next one as the agent's (2026-11-15). Not the last step: 게임에 넣기 records that confirm.
+ * Nor one the agent cannot record: no status.json yet, or a confirm the step's checks now refuse; that step stays.
+ */
+function decidedStep(job: MakeJob): JobStep | undefined {
+  if (!job.started) return undefined
+  const held = job.steps.find((s) => s.waiting !== null)
+  if (held?.waiting?.kind !== 'pick' && held?.waiting?.kind !== 'confirm') return undefined
+  if (held.waiting.kind === 'confirm' && confirmCheckRefusal(job.kind, held) !== null) return undefined
+  return held === job.steps[job.steps.length - 1] ? undefined : held
+}
+
+/**
+ * An unhandled decision takes precedence over old results, including a redo of an already completed step; a pick or
+ * confirm moves on to the next stage (decidedStep).
+ * `agent` is the app-launched process: while it runs, the agent's turn is work in progress and never 멈춘 것 같음;
+ * once it ended without writing status.json again, a step still `running` was cut off.
+ */
+export function makerStages(job: MakeJob, now: string, agent: AgentLiveness = null): MakerStage[] {
   const registered = KIND_USER_STAGES[job.kind]
-  const definitions = job.steps.some((s) => s.id === '05-split') ? LEGACY_USER_STAGES : registered.filter((s) => s.id === 'complete' || job.steps.some((step) => s.steps.includes(step.id)))
-  const focus = job.steps.find((s) => s.waiting !== null) ?? job.steps.find((s) => s.state !== 'done')
+  const definitions = registered.filter((s) => s.id === 'complete' || job.steps.some((step) => s.steps.includes(step.id)))
+  const decided = decidedStep(job)
+  const focus = (decided && job.steps[job.steps.indexOf(decided) + 1]) ?? job.steps.find((s) => s.waiting !== null) ?? job.steps.find((s) => s.state !== 'done')
   const active = focus === undefined ? definitions.length - 1 : definitions.findIndex((s) => s.steps.includes(focus.id))
   return definitions.map((def, i) => {
     const steps = job.steps.filter((s) => def.steps.includes(s.id))
     const step = steps.find((s) => s.waiting !== null) ?? steps.find((s) => s.state !== 'done') ?? steps[steps.length - 1] ?? null
-    const stage = { ...def, kind: job.kind, step, reason: step?.state === 'failed' ? (step.message ?? '이유가 기록되지 않았습니다.') : null }
+    const stage = { ...def, kind: job.kind, step, reason: step?.state === 'failed' ? (step.message ?? '이유가 기록되지 않았습니다.') : null, final: step !== null && step.id === job.steps[job.steps.length - 1]?.id }
     if (i < active) return { ...stage, state: 'done' }
     if (i > active || !job.sent) return { ...stage, state: 'waiting' }
     if (def.id === 'complete') return { ...stage, state: 'done' }
-    if (!job.started) return { ...stage, state: 'before_run' }
-    if (step?.waiting) return { ...stage, state: 'agent_turn' }
+    const alive = agent === 'alive'
+    if (!job.started) return { ...stage, state: alive ? 'running' : 'before_run' }
+    if (step?.waiting) return { ...stage, state: alive ? 'running' : 'agent_turn' }
+    if (decided) return { ...stage, decided: decided.waiting, state: alive ? 'running' : 'agent_turn' }
     if (step?.state === 'running') {
-      const stale = job.updatedAt !== null && Date.parse(now) - Date.parse(job.updatedAt) > STALL_MS
+      const stale = agent === 'gone' || (!alive && job.updatedAt !== null && Date.parse(now) - Date.parse(job.updatedAt) > STALL_MS)
       return { ...stage, state: stale ? 'stale' : 'running' }
     }
     if (step?.state === 'needs_review') return { ...stage, state: 'review' }
     if (step?.state === 'failed') return { ...stage, state: 'failed' }
-    if (job.updatedAt !== null && Date.parse(now) - Date.parse(job.updatedAt) <= PENDING_GRACE_MS) return { ...stage, state: 'running' }
+    // The grace guesses at a manual run between steps; an app-launched process that ended is known to be gone.
+    if (alive || (agent !== 'gone' && job.updatedAt !== null && Date.parse(now) - Date.parse(job.updatedAt) <= PENDING_GRACE_MS)) return { ...stage, state: 'running' }
     return { ...stage, state: 'agent_turn' }
   })
 }
 
 export const currentStage = (stages: readonly MakerStage[]): MakerStage => stages.find((s) => s.state !== 'done') ?? stages[stages.length - 1]
 
-/** Picture failures cannot be repaired by moving a final marker. */
-export function failureRedoStep(step: JobStep | null, kind?: ReadyAssetKind): StepId | null {
+/**
+ * Where a failed step is asked again from, and what the user is told; null = the step itself, with the usual words.
+ * Picture failures cannot be repaired by moving a final marker. A recorded cause can send it elsewhere: a 02 that could
+ * not fit the canvas or whose tool broke reruns 02 with the same design; a design failure (or none recorded) goes to 01.
+ */
+export function failureRoute(step: JobStep | null, kind?: ReadyAssetKind): FailureRoute | null {
   if (step?.state !== 'failed') return null
   const route = stepById(step.id, kind).failureRedo
   if (!route || (route.checks && !step.checks.some((c) => route.checks?.includes(c.id) && !c.ok))) return null
-  return route.step
+  const byCause = step.cause === null ? undefined : route.causes?.[step.cause]
+  return byCause ?? { step: route.step, task: route.task }
 }
 
-/** One next action, independent of which past stage the user is looking at. */
-export function stageTask(stage: MakerStage): string {
+export const failureRedoStep = (step: JobStep | null, kind?: ReadyAssetKind): StepId | null => failureRoute(step, kind)?.step ?? null
+
+/**
+ * One next action, independent of which past stage the user is looking at. `agent` as in makerStages; `auto`: 확정하면
+ * 자동으로 이어서 실행 is on, so the app's 실행 (not a copied command) is the way to continue; `queued`: that automatic
+ * run waits in the 대기 line (실행 is not offered then); `startFailed`: the last start failed (shared/agents.ts
+ * startFailed), so 설정 is checked before 실행 again.
+ */
+export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto = false, queued = false, startFailed = false): string {
+  const kind = (stage.step?.waiting ?? stage.decided)?.kind
+  const saved = kind === 'confirm' ? '확정했습니다. ' : kind === 'pick' ? '후보를 골랐습니다. ' : kind === 'redo' ? '다시 요청을 저장했습니다. ' : kind === 'fix' ? '수정 요청을 저장했습니다. ' : ''
   if (stage.state === 'waiting') return '요청을 먼저 저장하세요'
-  if (stage.state === 'before_run') return '에이전트에게 제작을 시작하라고 하세요'
+  if (stage.state === 'stale' && agent === 'gone') return '앱에서 실행한 에이전트가 끝났지만 이 단계가 진행 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요'
+  if (queued && (stage.state === 'before_run' || stage.state === 'agent_turn')) return `${saved}차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다`
+  if (startFailed && (stage.state === 'before_run' || (stage.state === 'agent_turn' && !finishing(stage)))) return `${saved}설정을 확인한 뒤 실행을 누르세요`
+  if (stage.state === 'before_run') return auto ? '실행을 눌러 제작을 시작하세요' : '에이전트에게 제작을 시작하라고 하세요'
   if (stage.state === 'agent_turn') {
-    const kind = stage.step?.waiting?.kind
-    const saved = kind === 'confirm' ? '확정했습니다. ' : kind === 'pick' ? '후보를 골랐습니다. ' : kind === 'redo' ? '다시 요청을 저장했습니다. ' : kind === 'fix' ? '수정 요청을 저장했습니다. ' : ''
-    return `${saved}에이전트에게 이어서 하라고 하세요`
+    if (finishing(stage)) return '확정했지만 게임에 넣지 못했습니다. 게임에 넣기를 다시 누르세요'
+    return `${saved}${auto ? '실행을 눌러 이어서 하세요' : '에이전트에게 이어서 하라고 하세요'}`
   }
   if (stage.state === 'stale') return '오래 걸리는 작업일 수 있습니다. 에이전트가 멈췄는지 확인한 뒤 이어서 하라고 하세요'
+  // A decision the agent is taking up: the stage's own picture is done, so not "making" it again.
+  if (stage.state === 'running' && saved !== '') return `${saved}에이전트가 이어서 하고 있습니다`
   if (stage.state === 'running') return `에이전트가 ${stage.label}${stage.objectParticle} 만들고 있습니다`
-  if (stage.state === 'failed' && stage.step && failureRedoStep(stage.step, stage.kind)) return stepById(stage.step.id, stage.kind).failureRedo!.task
+  const route = stage.state === 'failed' ? failureRoute(stage.step, stage.kind) : null
+  if (route !== null) return route.task
   if (stage.state === 'failed') return `${stage.label} 제작이 실패했습니다. 이유를 보고 다시 요청하세요`
   if (stage.state === 'done') return stage.kind === 'map' ? '배치 초안이 완성됐습니다. 그림을 확인하고 Godot에서 직접 배치하세요' : '제작이 끝났습니다. 완성한 그림을 확인하세요'
   if (stage.step?.canPick) return stage.step.candidates.length === 1 ? '견본을 확인하고 고르세요' : `디자인 후보 ${stage.step.candidates.length}장 중 하나를 고르세요`

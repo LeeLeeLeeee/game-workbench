@@ -85,6 +85,8 @@ const effectRef = z.object({
 
 const skillBody = {
   ...head,
+  sounds: z.array(z.object({ sound: assetId('소리'), at: z.enum(['start', 'frame', 'hit']), frame: frame0('소리 프레임'),
+    when: z.enum(['always', 'hit']), volume: z.number().int().min(0).max(100) })).max(16).optional().describe('소리 연결. 생략하면 기존 연결 유지, []이면 제거'),
   character: z.string().min(1).max(120).describe('등록 캐릭터 이름 (list_characters의 name)'),
   motion: z.string().min(1).max(120).describe('그 캐릭터의 동작 이름'),
   activeStart: frame0('발동 시작'),

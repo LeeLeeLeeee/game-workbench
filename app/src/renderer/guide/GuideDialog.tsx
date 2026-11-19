@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { McpInfo } from '../../shared/types'
 import { EXAMPLE_REQUESTS, MCP_NOT_SUPPORTED, MCP_SERVER_NAME, MCP_TOOLS } from '../../shared/mcpCatalog'
-import { Button, Icon } from '../ui'
+import { Button, FloatingPanel, Spinner } from '../ui'
 import { ConnectionDiagram, HandoffDiagram, Screen, SkillDiagram, Walkthrough } from './GuideVisuals'
 import { GymGuide } from './GymGuide'
 import './guide.css'
@@ -11,7 +11,7 @@ const TOPICS = [
   { id: 'make', label: '그림 만들기' },
   { id: 'motion', label: '동작 확인·추가' },
   { id: 'skill', label: '이펙트와 스킬' },
-  { id: 'gym', label: 'Gym에서 개선하기' },
+  { id: 'gym', label: '타격감 다듬기' },
   { id: 'ai', label: 'AI와 연결하기' },
   { id: 'help', label: '막혔을 때' }
 ] as const
@@ -39,7 +39,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Connection({ info, problem }: { info: McpInfo | null; problem: string }) {
   const [client, setClient] = useState<'claude' | 'codex'>('claude')
   const [example, setExample] = useState(0)
-  if (!info) return <p role="status">{problem || '연결 정보를 읽는 중…'}</p>
+  if (!info) return <p role="status">{problem || <><Spinner />연결 정보를 읽는 중…</>}</p>
   const name = client === 'claude' ? 'Claude Code' : 'Codex'
   return <>
     <p className="guide-lead">AI 대화에서 “충격파 만들어줘”, “이 시도를 열어줘”라고 요청하면 앱에 반영됩니다. 처음 한 번 MCP 연결이 필요합니다.</p>
@@ -84,13 +84,14 @@ function Connection({ info, problem }: { info: McpInfo | null; problem: string }
   </>
 }
 
+/**
+ * The guide floats over the app (2026-11-17), so its steps can be followed on the real screen. Its own keys stay in it
+ * (isolateKeys): the screen's shortcuts never see them.
+ */
 export function GuideDialog({ onClose }: { onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const id = useId()
   const [topic, setTopic] = useState<TopicId>('start')
   const [info, setInfo] = useState<McpInfo | null>(null)
   const [problem, setProblem] = useState('')
-  useEffect(() => { if (ref.current && !ref.current.open) ref.current.showModal() }, [])
   useEffect(() => {
     let alive = true
     const load = (): void => {
@@ -103,32 +104,33 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
 
   const content: Record<TopicId, ReactNode> = {
     start: <>
-      <p className="guide-lead">상단에서 게임을 고르고 에셋 카드를 여세요. 화면 아래 번호를 누르면 그 부분을 확대해서 볼 수 있습니다.</p>
-      <Screen name="library" description="에셋 라이브러리의 게임 선택, 새 에셋 버튼, 종류 필터와 에셋 카드 위치" />
+      <p className="guide-lead">위 메뉴는 할 일 · 에셋 · 스킬·이펙트 · 로직 검사입니다. 게임을 고르고 에셋 카드를 여세요. 화면 아래 번호를 누르면 그 부분을 크게 봅니다.</p>
+      <Screen name="library" description="위 메뉴, 게임 선택, 새로 만들기 버튼과 에셋 카드 위치" />
       <div className="guide-routes" aria-label="하고 싶은 작업">
-        <button type="button" onClick={() => setTopic('make')}><b>새 그림 만들기</b><span>새 에셋 → 종류 선택 → 제작</span><span aria-hidden="true">→</span></button>
-        <button type="button" onClick={() => setTopic('motion')}><b>동작 확인·추가</b><span>캐릭터 카드 → 동작 · 프레임 의도</span><span aria-hidden="true">→</span></button>
-        <button type="button" onClick={() => setTopic('skill')}><b>이펙트·공격 조합</b><span>이펙트 저장 → 스킬에 연결</span><span aria-hidden="true">→</span></button>
-        <button type="button" onClick={() => setTopic('gym')}><b>타격감 개선·비교</b><span>Gym → 실험 → 피드백 · 채택</span><span aria-hidden="true">→</span></button>
+        <button type="button" onClick={() => setTopic('make')}><b>새 그림 만들기</b><span>새로 만들기 → 종류·이름·설명 → 만들기 시작</span><span aria-hidden="true">→</span></button>
+        <button type="button" onClick={() => setTopic('motion')}><b>동작 확인·추가</b><span>에셋 → 캐릭터 카드 → 동작 · 프레임 의도</span><span aria-hidden="true">→</span></button>
+        <button type="button" onClick={() => setTopic('skill')}><b>이펙트·공격 조합</b><span>스킬·이펙트 → 새 이펙트 → 새 스킬</span><span aria-hidden="true">→</span></button>
+        <button type="button" onClick={() => setTopic('gym')}><b>타격감 다듬기</b><span>스킬 한 장 → 에이전트와 다듬기 → 확정</span><span aria-hidden="true">→</span></button>
       </div>
       <p className="caption">게임이 없다면 상단 ‘게임’ 옆 + 버튼으로 게임 폴더를 추가하세요. 이 가이드의 화면은 예제 데이터이며 현재 게임을 바꾸지 않습니다.</p>
     </>,
     make: <>
       <p className="guide-lead">예: 초록 망토 기사를 만들기. 단계 버튼을 누르며 실제 화면을 따라가세요.</p>
       <Walkthrough steps={[
-        { title: '종류 고르기', screen: 'kinds', action: '에셋 → 새 에셋 → 캐릭터를 누르세요.', result: '캐릭터의 이름과 기본 뼈대를 정하는 화면이 열립니다.' },
-        { title: '몸의 기준', screen: 'setup', action: '이름·기본 뼈대를 정하고 “이 뼈대로 시작”을 누르세요.', result: '이 캐릭터의 제작 기준을 정할 수 있습니다. 아이템·배경 종류에는 캐릭터 뼈대가 없습니다.' },
-        { title: '그림체·요청', screen: 'criteria', action: '설명·팔레트·그림체를 고른 뒤 “요청 만들기” → “요청 저장”을 누르세요.', result: '에이전트에게 전달할 요청이 저장됩니다. 아직 그림을 만드는 중은 아닙니다.' },
-        { title: 'AI에 전달', screen: 'handoff', action: '“작업 지시 복사”를 눌러 Codex·Claude 대화에 붙여 넣고 실행을 요청하세요.', result: '작업 뒤 “제작 보기”에서 후보와 결과를 직접 확인합니다. 터미널을 쓰면 해당 AI 명령을 복사하세요.' }
+        { title: '새 에셋', screen: 'new-asset', action: '위 “새로 만들기”를 누르고 종류·이름·설명을 적으세요. 캐릭터는 몸의 뼈대도 고르고, 관절로 부위를 움직일 캐릭터라면 “부위로 움직일 캐릭터”를 켭니다.', result: '한 화면에서 정합니다. 오른쪽에 진행 순서와 내가 확정할 곳이 보입니다. 같은 게임에 등록한 에셋 하나를 그림체 참고로 고를 수도 있습니다(그림체만 따르고 모양·자세는 따르지 않음).' },
+        { title: '자세히 정하기', screen: 'new-asset-detail', action: '더 정하려면 아래 “자세히 정하기”를 눌러 창을 열고 “초안으로 저장하고 자세히 정하기”를 누르세요.', result: '뼈대와 자세, 그림체·팔레트 같은 기준 전체, 게임 시점을 정합니다. 바꾸면 바로 저장되고, 초안은 에셋 목록의 ‘작성 중’에 남습니다.' },
+        { title: '만들기 시작', screen: 'asset-page', action: '“만들기 시작”을 누르세요. 자동 실행이 꺼져 있으면 열린 에셋 한 장에서 “실행”을 누르세요.', result: '위 단계 알약에 지금 단계가 보입니다. 직접 하려면 “직접 실행하기”에서 지시를 복사해 AI 대화에 붙여 넣으세요.' },
+        { title: '확정·다시 요청', screen: 'asset-review', action: '결과가 오면 할 일이나 에셋 한 장에서 보고 “확정”(Enter)을 누르세요. 마음에 안 들면 이유를 적고 “다시 요청”(R)을 누르세요.', result: '확정하면 다음 단계로 이어집니다. 디자인은 후보 아래의 미리보기(칸 크기·키·맞음)를 보고 후보 번호(1, 2)로 고릅니다. 픽셀 그림은 고른 디자인·변환·손질 결과를 나란히 보고 확정하며, 실패하면 이유와 진단을 읽고 다른 후보를 다시 고를 수도 있습니다. 마지막 확정 때 게임에 들어갑니다.' }
       ]} />
-      <Section title="앱 밖에서는 이렇게 이어집니다"><HandoffDiagram /></Section>
-      <p className="caption">디자인 후보·픽셀 그림·부위 같은 확인 지점에서 직접 확정하고, ‘실행하기’의 지시를 다시 전달합니다. 마지막 확인과 등록까지 마치면 등록 에셋 카드에서 사용합니다.</p>
+      <Section title="직접 실행할 때는 이렇게 이어집니다"><HandoffDiagram /></Section>
+      <p className="caption">디자인과 픽셀 그림을 내가 확정합니다. “부위로 움직일 캐릭터”는 관절과 부위도 확정합니다. 설정에서 자동 이어서 실행을 켜면 확정 뒤 에이전트가 바로 이어서 합니다.</p>
+      <p className="caption">설정에서 실행할 에이전트와 에이전트별 모델, 생각하는 깊이(effort)를 고를 수 있습니다. 비워 두면 각 프로그램의 기본값을 씁니다.</p>
     </>,
     motion: <>
       <p className="guide-lead">재생만 보지 말고, 각 프레임이 하려는 동작과 기준 그림이 맞는지 함께 보세요.</p>
       <Walkthrough steps={[
-        { title: '프레임 살펴보기', screen: 'character', action: '캐릭터 카드 → 왼쪽 동작 → 아래 프레임을 고르세요.', result: '현재 프레임의 의도와 다음 변화, 기준 그림을 비교할 수 있습니다. 재생·정지를 번갈아 보세요.' },
-        { title: '새 동작 요청', screen: 'animation', action: '“애니메이션 만들기”에서 기준 동작·프레임을 고르고 만들 동작을 요청하세요.', result: '이 캐릭터를 기준으로 새 동작을 만드는 지시가 준비됩니다. 지시를 AI에 전달하고, 결과를 재생 검토한 뒤 등록하세요.' }
+        { title: '프레임 살펴보기', screen: 'character', action: '에셋 → 캐릭터 카드 → 왼쪽 동작 → 아래 프레임을 고르세요.', result: '현재 프레임의 의도와 다음 변화, 기준 그림을 비교할 수 있습니다. 재생·정지를 번갈아 보세요.' },
+        { title: '새 동작 요청', screen: 'animation', action: '“애니메이션 만들기”에서 기준 동작·프레임을 고르고 “제작 요청 만들기”를 누르세요.', result: '이 캐릭터를 기준으로 새 동작 요청이 저장됩니다. 결과는 할 일에 올라오고, 재생해 보고 확정하면 동작으로 등록됩니다.' }
       ]} />
       <div className="guide-checks"><span><b>기준 그림</b> 얼굴·손·몸의 특징 유지</span><span><b>프레임 의도</b> 준비 → 행동 → 회복 연결</span><span><b>재생</b> 끊김·누락·반복 연결 확인</span></div>
       <p className="caption">그림을 직접 손보려면 ‘Aseprite로 열기’를 사용하세요. 새 동작을 검토하는 동안 등록 원본과 기존 동작은 보존합니다.</p>
@@ -136,12 +138,16 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
     skill: <>
       <p className="guide-lead">이펙트는 재사용할 모양, 스킬은 그 모양을 공격의 어느 순간에 붙일지 정하는 조합입니다.</p>
       <Walkthrough steps={[
-        { title: '이펙트 저장', screen: 'effect', action: '새 에셋 → 이펙트에서 종류를 고르고, 색·크기·시간을 조절해 저장하세요.', result: '충격파·먼지·반짝임·잔상 등을 여러 스킬에서 다시 쓸 수 있습니다. PNG 프레임 시트도 가져올 수 있습니다.' },
-        { title: '스킬에 연결', screen: 'skill', action: '새 에셋 → 스킬에서 캐릭터·동작을 고르고, 맞는 프레임과 이펙트 참조를 정해 저장하세요.', result: '공격 동작의 어느 시점·위치에 이펙트가 나올지 정해집니다. “Gym에서 시험”으로 이동하세요.' },
-        { title: '공격자·피격자', screen: 'free', action: '스킬과 피격자를 고르고 정지·흔들림 등을 바꿔 A/B로 재생하세요.', result: '공격자·동작·맞는 프레임은 스킬에서 읽습니다. 과정을 남기려면 “이 조건으로 Gym 실험 만들기”를 누르세요.' }
+        { title: '이펙트 만들기', screen: 'effect', action: '“스킬·이펙트” → “새 이펙트”에서 시작 모양을 고르고 “이펙트 만들기”를 누르세요.', result: '이펙트 한 장이 열립니다. 값을 바꾸면 바로 저장되고, 여러 스킬에서 다시 씁니다. PNG 프레임 시트도 가져올 수 있습니다.' },
+        { title: '스킬에 연결', screen: 'skill', action: '“새 스킬”에서 캐릭터·동작을 고르고 “스킬 만들기”를 누르세요. “모든 값 펼치기”에서 맞는 프레임을 고르고 “참조 추가”로 이펙트를 붙이세요.', result: '공격 동작의 어느 순간·위치에 이펙트가 나올지 정해집니다.' },
+        { title: '맞혀 보기', screen: 'skill-preview', action: '스킬 한 장 위의 “앱에서 미리 보기”로 공격자와 피격자를 재생하세요. “맵에서 싸워 보기”는 맵에서 대상에게 쏴 봅니다.', result: '타격 정지·밀림·피해량은 “값 직접 고치기”에서 바로 바꿉니다. 에이전트에게 맡기려면 “에이전트와 다듬기”에 적으세요.' }
       ]} />
       <Section title="저장한 것들은 이렇게 연결됩니다"><SkillDiagram /></Section>
       <p className="caption">같은 이펙트를 여러 스킬이 참조할 수 있습니다. 공용 이펙트를 고칠 때는 사용처를 확인하세요.</p>
+      <Section title="소리 가져와 붙이기">
+        <p>“에셋” → “소리 가져오기”에서 WAV·OGG를 고르세요. 소리 한 장에서 파형·길이·앞 무음·최대 크기를 보고 “재생”으로 들어 봅니다. 이름과 “반복 재생”을 바꾼 뒤 “저장”하세요.</p>
+        <p>스킬의 “값 직접 고치기” → “모든 값 펼치기” → “추가할 소리”를 고르고 “소리 붙이기”를 누르세요. 처음에는 “맞는 순간 / 맞았을 때”입니다. “앱에서 미리 보기”의 “붙인 소리 듣기”를 켜고 재생하세요. 게임에서 소리 재생은 아직 연결되지 않았습니다.</p>
+      </Section>
     </>,
     gym: <GymGuide />,
     ai: <Connection info={info} problem={problem} />,
@@ -149,28 +155,27 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
       <p className="guide-lead">지금 보이는 상태에서 다음 버튼을 찾으세요.</p>
       <div className="guide-troubles">
         <div><b>게임·에셋이 안 보임</b><span>상단 ‘게임’ 선택을 확인하고, 옆 + 버튼으로 게임 폴더를 추가하세요. 종류·검색 필터도 확인하세요.</span></div>
-        <div><b>요청을 저장했는데 그대로임</b><span>‘작업 지시 복사’ → Codex·Claude 대화에 붙여 넣고 실행 요청. 저장·복사만으로 작업이 시작되지는 않습니다.</span></div>
-        <div><b>그림 확인 뒤 다음 단계가 안 감</b><span>앱에서 결과를 확정한 뒤 ‘실행하기’의 새 지시를 복사해 AI에게 이어서 실행해 달라고 하세요.</span></div>
-        <div><b>실험 채택·반영이 안 됨</b><span>버튼 옆에 표시된 이유를 확인하세요. 기준 캐릭터나 시트가 바뀌었다면 새 시도를 만드세요. 채택과 스킬 반영은 별도입니다.</span></div>
+        <div><b>요청을 저장했는데 그대로임</b><span>자동 이어서 실행이 꺼져 있으면 저장·복사만으로는 시작되지 않습니다. “실행”을 누르거나, ‘직접 실행하기’의 작업 지시를 Codex·Claude 대화에 붙여 넣고 실행 요청.</span></div>
+        <div><b>그림 확인 뒤 다음 단계가 안 감</b><span>할 일이나 에셋 한 장에서 확정하세요. 자동 이어서 실행이 꺼져 있으면 확정한 뒤 “실행”을 누르거나, ‘직접 실행하기’의 새 지시를 복사해 AI에게 이어서 해 달라고 하세요.</span></div>
+        <div><b>스킬 확정이 안 됨</b><span>“이 값으로 확정” 옆에 나온 이유를 확인하세요. 쓰던 그림이 바뀌었다면 다시 요청하세요. 확정하면 스킬 파일에 바로 반영됩니다.</span></div>
         <div><b>AI가 화면을 못 열거나 저장을 거절함</b><span>저장하지 않은 편집은 먼저 저장하고, 게임 설정 같은 열린 창은 닫은 뒤 다시 요청하세요.</span></div>
         <div><b>AI 연결이 안 됨</b><span>앱을 켜 두고 ‘AI와 연결하기’에서 연결 상태·빌드·확인 명령을 확인하세요.</span><button type="button" onClick={() => setTopic('ai')}>연결 안내로 →</button></div>
       </div>
       <details className="guide-details"><summary>작업 오류 · 기록 위치 · 보존 규칙</summary>
-        <p>오류여도 파일이 이미 바뀌었을 수 있습니다. AI에게 시도 상태와 결과가 저장됐는지 먼저 조회하도록 요청하세요. 저장된 결과를 고치려면 새 시도를 만듭니다.</p>
-        <dl className="guide-dl"><dt>이펙트</dt><dd className="mono">assets/effects/&lt;id&gt;/</dd><dt>스킬</dt><dd className="mono">assets/skills/&lt;id&gt;/</dd><dt>Gym 실험</dt><dd className="mono">gym/experiments/&lt;id&gt;/</dd></dl>
-        <p>모두 게임 폴더 안에 있습니다. 이전 시도는 덮어쓰지 않습니다. AI 앱 제어는 등록 캐릭터의 그림·Aseprite 원본을 바꾸지 않으며, 채택·스킬 반영·등록은 사용자가 앱에서 합니다.</p>
+        <p>오류여도 파일이 이미 바뀌었을 수 있습니다. AI에게 결과가 저장됐는지 먼저 조회하도록 요청하세요. 저장된 결과를 고치려면 다시 요청합니다.</p>
+        <dl className="guide-dl"><dt>이펙트</dt><dd className="mono">assets/effects/&lt;id&gt;/</dd><dt>소리</dt><dd className="mono">assets/sounds/&lt;id&gt;/</dd><dt>스킬</dt><dd className="mono">assets/skills/&lt;id&gt;/</dd><dt>버그 메모</dt><dd className="mono">gym/bugs/&lt;id&gt;.json</dd><dt>Gym 실험</dt><dd className="mono">gym/experiments/&lt;id&gt;/</dd></dl>
+        <p>모두 게임 폴더 안에 있습니다. 이전 결과는 덮어쓰지 않습니다. AI 앱 제어는 등록 캐릭터의 그림·Aseprite 원본을 바꾸지 않으며, 확정·등록은 사용자가 앱에서 합니다.</p>
       </details>
     </>
   }
   const title = TOPICS.find((item) => item.id === topic)?.label
-  return <dialog ref={ref} className="guide" aria-labelledby={`${id}-title`} onClose={onClose} onKeyDown={(event) => event.stopPropagation()}>
-    <div className="guide-head"><div><div className="eyebrow">Workbench · 화면으로 따라 하기</div><h2 id={`${id}-title`} className="h-section">사용자 가이드</h2></div>
-      <Button variant="icon" aria-label="가이드 닫기" icon={<Icon name="close" size={18} />} onClick={() => ref.current?.close()} /></div>
+  return <FloatingPanel id="user-guide" title="사용자 가이드" onClose={onClose} isolateKeys className="guide" minWidth={420} minHeight={320}
+    size={{ width: Math.min(880, window.innerWidth - 48), height: Math.min(640, window.innerHeight - 80) }}>
     <div className="guide-body"><nav className="guide-toc" aria-label="가이드 목차">
       {TOPICS.map((item, n) => <button key={item.id} type="button" className="guide-topic" aria-current={topic === item.id ? 'true' : undefined} onClick={() => setTopic(item.id)}><span className="guide-num">{n + 1}</span>{item.label}</button>)}
       <span className="guide-toc-hint">번호를 누르면 화면 확대<br />단계 버튼으로 앞뒤 이동</span>
     </nav>
       <article key={topic} className="guide-content" aria-label={title}><h3 className="guide-topic-title">{title}</h3>{content[topic]}</article>
     </div>
-  </dialog>
+  </FloatingPanel>
 }

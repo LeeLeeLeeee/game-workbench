@@ -1,0 +1,255 @@
+// 2026-11-17: 디자인 후보's dry run, a failed 02's cause, diagnosis and re-pick, and 픽셀 그림 확정's comparison, on the
+// real Progress screen (hook harness, no DOM) and the pieces it puts there.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { isValidElement, type ReactElement } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseDecisions, parseManifest, parseStatus, type CandidatePreview, type StatusFile } from '../../src/shared/maker/files'
+import { mergeJob } from '../../src/shared/maker/job'
+import type { Result } from '../../src/shared/maker/result'
+import { newSpec } from '../../src/shared/maker/spec'
+import type { MakerView, TouchReview } from '../../src/shared/types'
+
+const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], dirty: false,
+  deps: new Map<number, readonly unknown[] | undefined>(), cleanups: new Map<number, () => void>(),
+  keys: new Set<(event: KeyboardEvent) => void>(), pick: vi.fn(), redo: vi.fn(), reveal: vi.fn() }))
+vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
+  useState: (initial: unknown) => {
+    const at = h.cursor++
+    if (!(at in h.slots)) h.slots[at] = typeof initial === 'function' ? initial() : initial
+    return [h.slots[at], (next: unknown) => {
+      const value = typeof next === 'function' ? next(h.slots[at]) : next
+      if (!Object.is(value, h.slots[at])) { h.slots[at] = value; h.dirty = true }
+    }]
+  },
+  useRef: (value: unknown) => { const at = h.cursor++; if (!(at in h.slots)) h.slots[at] = { current: value }; return h.slots[at] },
+  useMemo: (fn: () => unknown) => fn(), useId: () => 'review-test',
+  useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
+    const at = h.cursor++, old = h.deps.get(at)
+    if (deps && old && deps.length === old.length && deps.every((v, i) => Object.is(v, old[i]))) return
+    h.deps.set(at, deps)
+    h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
+  }
+}))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', FloatingPanel: 'floating-panel' }))
+vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => null }))
+vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null }))
+import { CAUSE_WORDS, comparisonLabel, diagnosisLines, previewSummary } from '../../src/renderer/assets/maker/helpers'
+import { Progress } from '../../src/renderer/assets/maker/Progress'
+import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
+import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
+
+type Element = ReactElement<Record<string, unknown>>
+class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
+const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
+const NOW = new Date().toISOString()
+function load<T>(name: string, parse: (v: unknown) => Result<T>): T {
+  const r = parse(JSON.parse(readFileSync(join(FIXTURE, name), 'utf8')))
+  if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.problems)}`)
+  return r.value
+}
+const SHOW: CandidatePreview = { version: 1, ok: true, height: 44, targetHeight: 44, block: [7, 7], fits: true, problems: [] }
+const SHRUNK: CandidatePreview = { version: 1, ok: false, height: 30, targetHeight: 44, block: [6.94, 7.21], fits: false, problems: ['키가 30px로 줄었습니다.'] }
+const REVIEW: TouchReview = {
+  design: '01-design/design-v2.main.png', pixel: '02-pixel/pixel.png', base: '04-touch/base.png',
+  comparisons: ['04-touch/review/base-1x-dark.png', '04-touch/review/base-4x-light.png'],
+  patches: { count: 3, reasons: [{ reason: '눈을 2px로', count: 2 }, { reason: '칼날 끝', count: 1 }] }, mustKeep: ['orange eyes']
+}
+
+let view: MakerView
+let tree: unknown
+function viewOf(status: StatusFile, decisions: number, extra: Partial<MakerView> = {}): MakerView {
+  const spec = newSpec('goblin_sword', { kind: 'template', template: 'human' }, NOW, [])
+  if (!spec.ok) throw new Error('invalid spec')
+  const all = load('decisions.json', parseDecisions)
+  const job = mergeJob(load('requests/manifest.json', parseManifest), { ...status, updatedAt: NOW }, { ...all, decisions: all.decisions.slice(0, decisions) }, NOW)
+  return { char: 'goblin_sword', dir: 'art/make/goblin_sword', spec: spec.value, skeleton: null, locked: true, stale: false, sendProblems: [], command: '',
+    runCommands: { claude: '', codex: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null, job, ...extra }
+}
+function render(): void {
+  for (let n = 0; n < 10; n++) {
+    h.cursor = 0; h.dirty = false
+    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page' })
+    for (const effect of h.effects.splice(0)) effect()
+    if (!h.dirty) return
+  }
+  throw new Error('hook harness did not settle')
+}
+function elements(root: unknown): Element[] {
+  if (Array.isArray(root)) return root.flatMap((value: unknown) => elements(value))
+  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(root.props.children)] : []
+}
+function textOf(root: unknown): string {
+  if (Array.isArray(root)) return root.map(textOf).join('')
+  if (isValidElement<Record<string, unknown>>(root)) return textOf(root.props.children)
+  return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
+}
+const buttons = (): string[] => elements(tree).filter((e) => e.type === 'button').map(textOf)
+function press(key: string, code: string): void {
+  const event = { key, code, target: new ElementStub('DIV'), preventDefault: vi.fn(), defaultPrevented: false, repeat: false, isComposing: false }
+  for (const fn of [...h.keys]) fn(event as unknown as KeyboardEvent)
+  render()
+}
+/** status.generated: 01 picked (d1), then 02 failed. */
+function failedConversion(cause: 'size' | 'design' | null): StatusFile {
+  const status = load('status.generated.json', parseStatus)
+  status.steps['02-pixel'] = { ...status.steps['02-pixel'], message: '키가 30px로 줄었습니다.', cause, diagnosis: cause === null ? null : '02-pixel/diagnosis.md' }
+  return status
+}
+beforeEach(() => {
+  h.cursor = 0; h.slots = []; h.effects = []; h.deps.clear(); h.cleanups.clear(); h.keys.clear()
+  h.pick.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true }); h.reveal.mockReset()
+  vi.stubGlobal('HTMLElement', ElementStub)
+  vi.stubGlobal('window', { wb: { makerPick: h.pick, makerRedo: h.redo, revealInFinder: h.reveal }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
+    addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
+    removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
+})
+afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); for (const cleanup of h.cleanups.values()) cleanup(); vi.unstubAllGlobals() })
+
+describe('helpers', () => {
+  it('says a dry run in plain words, a square cell once and an odd one as w×h', () => {
+    expect(previewSummary(SHOW)).toEqual({ line: '칸 7px · 키 44/44px · 들어감', problems: [] })
+    expect(previewSummary(SHRUNK)).toEqual({ line: '칸 6.9×7.2px · 키 30/44px · 안 들어감', problems: ['키가 30px로 줄었습니다.'] })
+    expect(previewSummary({ ...SHOW, height: null, targetHeight: null, block: null })?.line).toBe('들어감')
+    expect(previewSummary(null)).toBeNull()
+  })
+  it('names the causes and reads a diagnosis without markdown marks', () => {
+    expect(CAUSE_WORDS).toEqual({ design: '디자인 문제', size: '크기·뼈대 문제', tool: '도구 문제' })
+    expect(diagnosisLines('# 진단\n\n- **키** 검사만 실패\n`pixel.py` 종료')).toEqual([
+      { kind: 'heading', text: '진단' }, { kind: 'item', text: '키 검사만 실패' }, { kind: 'text', text: 'pixel.py 종료' }
+    ])
+  })
+  it('labels 04 review sheets', () => {
+    expect(comparisonLabel('04-touch/review/base-4x-dark.png')).toBe('4배 · 어두운 바탕')
+    expect(comparisonLabel('04-touch/review/base-1x-light.png')).toBe('1배 · 밝은 바탕')
+    expect(comparisonLabel('04-touch/review/base-extra.png')).toBe('base-extra')
+  })
+})
+
+describe('notes', () => {
+  it('shows a dry run under a candidate, its problems as a warning, and nothing without one', () => {
+    expect(textOf(CandidateNote({ preview: SHOW }))).toBe('미리보기: 칸 7px · 키 44/44px · 들어감')
+    const warn = CandidateNote({ preview: SHRUNK }) as Element
+    expect(warn.props['data-warn']).toBe(true)
+    expect(textOf(warn)).toContain('키가 30px로 줄었습니다.')
+    expect(CandidateNote({ preview: null })).toBeNull()
+  })
+  it('says the cause and folds a long diagnosis, which opens its file', () => {
+    const step = viewOf(failedConversion('size'), 1).job.steps[1]
+    const short = FailureNote({ step, diagnosis: { file: '02-pixel/diagnosis.md', text: '- 왼쪽으로 넘칩니다', truncated: false }, onReveal: h.reveal }) as Element
+    expect(textOf(short)).toContain('원인: 크기·뼈대 문제')
+    expect(elements(short).find((e) => e.type === 'details')?.props.open).toBe(true)
+    const long = FailureNote({ step, diagnosis: { file: '02-pixel/diagnosis.md', text: '가'.repeat(400), truncated: true }, onReveal: h.reveal }) as Element
+    expect(elements(long).find((e) => e.type === 'details')?.props.open).toBe(false)
+    expect(textOf(long)).toContain('앞부분만 보입니다')
+    ;(elements(long).find((e) => e.type === 'button')!.props.onClick as () => void)()
+    expect(h.reveal).toHaveBeenCalledWith('02-pixel/diagnosis.md')
+    expect(FailureNote({ step: { ...step, cause: null }, diagnosis: null, onReveal: h.reveal })).toBeNull()
+  })
+  it('puts the three pictures side by side and a missing one as a placeholder', () => {
+    const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)
+    const compare = TouchCompare({ review: { ...REVIEW, pixel: null }, image, view: 'silhouette' }) as Element
+    expect(image.mock.calls.map(([file, caption]) => [file, caption])).toEqual([['01-design/design-v2.main.png', '고른 디자인'], ['04-touch/base.png', '손질한 픽셀 그림']])
+    expect(textOf(compare)).toContain('변환 결과그림이 아직 없습니다')
+    expect(compare.props['data-view']).toBe('silhouette')
+  })
+  it('counts the patched cells by reason, lists what must stay and opens the review sheets in a panel', () => {
+    const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)
+    const notes = (): Element => { h.cursor = 0; return TouchNotes({ review: REVIEW, image }) as Element }
+    expect(textOf(notes())).toContain('고친 칸 3개')
+    expect(textOf(notes())).toContain('눈을 2px로 · 2칸')
+    expect(textOf(notes())).toContain('꼭 남길 디테일 (0/1)')
+    ;(elements(notes()).find((e) => e.type === 'input')!.props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: true } })
+    expect(textOf(notes())).toContain('꼭 남길 디테일 (1/1)')
+    expect(elements(notes()).some((e) => e.type === 'floating-panel')).toBe(false)
+    ;(elements(notes()).find((e) => e.type === 'button')!.props.onClick as () => void)()
+    expect(elements(notes()).some((e) => e.type === 'floating-panel')).toBe(true)
+    expect(image.mock.calls.map(([, caption]) => caption)).toEqual(['1배 · 어두운 바탕', '4배 · 밝은 바탕'])
+    expect(textOf(TouchNotes({ review: { ...REVIEW, patches: { count: 0, reasons: [] }, comparisons: [], mustKeep: [] }, image }))).toBe('실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?손으로 고친 칸 없음')
+  })
+})
+
+describe('a failed conversion on 픽셀 그림', () => {
+  it('shows the candidates again with their dry runs; 1 picks again and the redo follows the cause', () => {
+    view = viewOf(failedConversion('size'), 1, { previews: { '01-design/design-v1.png': SHOW, '01-design/design-v2.png': SHRUNK },
+      diagnoses: { '02-pixel': { file: '02-pixel/diagnosis.md', text: '- 넘칩니다', truncated: false } } })
+    render()
+    expect(buttons()).toEqual(expect.arrayContaining(['후보 1로 다시 진행 (1)', '후보 2로 다시 진행 (2)', '픽셀 그림 다시 요청']))
+    expect(buttons()).not.toContain('디자인 다시 요청')
+    expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([SHOW, SHRUNK])
+    expect(elements(tree).find((e) => e.type === FailureNote)?.props).toMatchObject({ step: { id: '02-pixel', cause: 'size' }, diagnosis: { text: '- 넘칩니다' } })
+    expect(textOf(tree)).toContain('지난번에 고른 후보')
+    press('1', 'Digit1')
+    expect(h.pick).toHaveBeenCalledWith('g', 'goblin_sword', '01-design', '01-design/design-v1.png')
+  })
+  it('without a cause goes back to 디자인, still offering the candidates', () => {
+    view = viewOf(failedConversion(null), 1)
+    render()
+    expect(buttons()).toEqual(expect.arrayContaining(['디자인 다시 요청', '후보 1로 다시 진행 (1)']))
+  })
+  it('keeps the pick on screen with 고름 and no pick keys until the agent takes it up', () => {
+    view = viewOf(failedConversion('size'), 1)
+    view.job.steps[0] = { ...view.job.steps[0], canPick: false, waiting: { id: 'd2', step: '01-design', kind: 'pick', reason: null, choice: '01-design/design-v1.png', at: NOW } }
+    render()
+    expect(buttons().filter((b) => b.startsWith('후보'))).toEqual([])
+    expect(elements(tree).filter((e) => e.type === 'span' && e.props.text === '고름')).toHaveLength(1)
+    press('2', 'Digit2')
+    expect(h.pick).not.toHaveBeenCalled()
+  })
+})
+
+describe('픽셀 그림 확정', () => {
+  it('compares design, conversion and touch while 04 waits for me; a failed 04 keeps its own picture', () => {
+    view = viewOf(load('status.gate1.json', parseStatus), 1, { touchReview: REVIEW })
+    render()
+    expect(elements(tree).find((e) => e.type === TouchCompare)?.props.review).toBe(REVIEW)
+    expect(elements(tree).find((e) => e.type === TouchNotes)?.props.review).toBe(REVIEW)
+    expect(buttons()).toContain('픽셀 그림 확정 (Enter)')
+    view = viewOf(load('status.04-failed.json', parseStatus), 2, { touchReview: REVIEW })
+    render()
+    expect(elements(tree).some((e) => e.type === TouchCompare || e.type === TouchNotes)).toBe(false)
+  })
+})
+
+describe('자세히', () => {
+  const toggle = (): Element => elements(tree).find((e) => e.type === 'button' && textOf(e) === '자세히')!
+  const panel = (): Element | undefined => elements(tree).find((e) => e.type === 'floating-panel')
+  const click = (e: Element | undefined): void => { (e!.props.onClick as () => void)(); render() }
+
+  it('opens the stage steps in a wide floating panel, with each file behind a folder button', () => {
+    view = viewOf(load('status.gate1.json', parseStatus), 1)
+    render()
+    expect(toggle().props['aria-expanded']).toBe(false)
+    expect(panel()).toBeUndefined()
+    click(toggle())
+    expect(toggle().props['aria-expanded']).toBe(true)
+    expect(panel()?.props).toMatchObject({ id: 'maker-step-details', title: '픽셀 그림 자세히', size: { width: 900, height: 600 } })
+    const region = elements(panel()).find((e) => e.type === 'section' && e.props['aria-label'] === '픽셀 그림 자세히')
+    const steps = view.job.steps.filter((s) => ['02-pixel', '03-clean', '04-touch'].includes(s.id))
+    expect(elements(region).filter((e) => e.props.className === 'mk-step-detail').map((e) => e.props['aria-label'])).toEqual(steps.map((s) => `${s.label} 상세`))
+    expect(textOf(region)).toContain('1번째 시도')
+    const reveal = elements(region).filter((e) => e.props['aria-label'] === '파일 위치 열기')
+    expect(reveal).toHaveLength(steps.flatMap((s) => s.outputs).length)
+    click(reveal[0])
+    expect(h.reveal).toHaveBeenCalledWith('g', `art/make/goblin_sword/${steps[0].outputs[0].file}`)
+    ;(panel()!.props.onClose as () => void)()
+    render()
+    expect(panel()).toBeUndefined()
+    expect(toggle().props['aria-expanded']).toBe(false)
+  })
+
+  it('여기서 다시 요청 closes the panel and opens the request for that step; another stage hides it', () => {
+    view = viewOf(load('status.gate1.json', parseStatus), 1)
+    render()
+    click(toggle())
+    const clean = elements(panel()).find((e) => e.props['aria-label'] === '03 자동 정리 상세')
+    click(elements(clean).find((e) => e.type === 'button' && textOf(e) === '여기서 다시 요청'))
+    expect(panel()).toBeUndefined()
+    expect(elements(tree).some((e) => e.props['aria-label'] === '다시 요청')).toBe(true)
+    expect(textOf(tree)).toContain('자동 정리부터 다시 합니다')
+    click(toggle())
+    expect(panel()).toBeDefined()
+    click(elements(tree).find((e) => e.type === 'button' && textOf(e).startsWith('1 디자인')))
+    expect(panel()).toBeUndefined()
+  })
+})

@@ -1,9 +1,7 @@
-/* Screen-first guide. Screens are captured from the app with disposable example data. */
-.guide { width: min(1240px, calc(100vw - 32px)); height: min(880px, calc(100vh - 32px)); max-width: none; max-height: none; padding: 0; border: 1px solid var(--graphite); border-radius: var(--radius-stage); background: var(--charcoal); color: var(--white); overflow: hidden; }
-.guide[open] { display: flex; flex-direction: column; }
-.guide::backdrop { background: rgba(0, 0, 0, .78); }
-.guide-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--graphite); }
-.guide-head > div { display: grid; gap: 4px; }
+/* Screen-first guide in a floating panel (2026-11-17). Screens are captured from the app with disposable example data.
+   The layout follows the panel's width (container queries), not the window's: the panel is resized by hand. */
+.guide { color: var(--white); }
+.guide > .floating-panel-body { padding: 0; gap: 0; overflow: hidden; container: guide / inline-size; }
 .guide-body { display: grid; grid-template-columns: 174px minmax(0, 1fr); flex: 1; min-height: 0; }
 .guide-toc { display: flex; flex-direction: column; gap: 3px; padding: 12px 8px; border-right: 1px solid var(--graphite); overflow: auto; }
 .guide-topic { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--fog); font-size: 12px; text-align: left; cursor: pointer; }
@@ -11,7 +9,7 @@
 .guide-topic[aria-current='true'] { border-color: var(--iron); background: var(--graphite); color: var(--white); }
 .guide-num { flex: none; width: 16px; color: var(--ash); font-size: 11px; font-variant-numeric: tabular-nums; }
 .guide-toc-hint { margin-top: 20px; padding: 0 8px; color: var(--ash); font-size: 11px; line-height: 1.7; }
-.guide-content { min-width: 0; padding: 18px; overflow: auto; display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.55; }
+.guide-content { min-width: 0; padding: 18px; overflow: auto; container: guide-content / inline-size; display: flex; flex-direction: column; gap: 12px; font-size: 13px; line-height: 1.55; }
 .guide-content > * { flex-shrink: 0; }
 .guide-content p, .guide-content h3, .guide-content h4 { margin: 0; }
 .guide-topic-title { font-size: 18px; font-weight: 600; }
@@ -92,6 +90,7 @@
 .guide-troubles span { color: var(--fog); font-size: 12px; }
 .guide-troubles button { grid-column: 2; justify-self: start; border: none; padding: 0; background: none; color: #91dfbd; font-size: 12px; cursor: pointer; }
 .guide button:focus-visible, .guide summary:focus-visible { outline: 2px solid #91dfbd; outline-offset: 2px; }
-@media (max-width: 900px) { .guide-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); } .guide-toc { flex-direction: row; flex-wrap: wrap; padding: 6px; border-right: 0; border-bottom: 1px solid var(--graphite); } .guide-topic { min-height: 28px; } .guide-toc-hint { display: none; } .guide-content { padding: 12px; } .guide-dl { grid-template-columns: 1fr; } }
-@media (max-width: 720px) { .guide-gym-tasks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .guide-routes { grid-template-columns: 1fr; } .guide-troubles > div { grid-template-columns: 1fr; } .guide-troubles button { grid-column: 1; } }
+@container guide (max-width: 720px) { .guide-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); } .guide-toc { flex-direction: row; flex-wrap: wrap; padding: 6px; border-right: 0; border-bottom: 1px solid var(--graphite); } .guide-topic { min-height: 28px; } .guide-toc-hint { display: none; } .guide-content { padding: 12px; } }
+@container guide-content (max-width: 660px) { .guide-gym-tasks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container guide-content (max-width: 540px) { .guide-routes { grid-template-columns: 1fr; } .guide-troubles > div { grid-template-columns: 1fr; } .guide-troubles button { grid-column: 1; } }
+@container guide-content (max-width: 420px) { .guide-dl { grid-template-columns: 1fr; } }

@@ -1,0 +1,42 @@
+import type { CandidatePreview } from '../../../shared/maker/files'
+import type { JobStep } from '../../../shared/maker/job'
+import type { MakerDiagnosis } from '../../../shared/types'
+import { Button, Icon } from '../../ui'
+import { CAUSE_WORDS, diagnosisLines, previewQuality, previewSummary } from './helpers'
+
+/** A diagnosis this short opens unfolded. */
+const SHORT_DIAGNOSIS = 240
+
+/**
+ * Under a 디자인 후보: the agent's dry run of 02 (칸 크기 · 키 · 맞음) and how densely it was drawn, problems and dense or
+ * speckled drawing as warnings. Nothing without one.
+ */
+export function CandidateNote({ preview }: { preview: CandidatePreview | null }) {
+  const summary = previewSummary(preview)
+  if (summary === null) return null
+  const quality = previewQuality(preview)
+  const warn = !preview?.ok || !preview.fits || summary.problems.length > 0 || quality.some((q) => q.warn)
+  return <div className="mk-preview-note" data-warn={warn}>
+    <p className="caption">미리보기: {summary.line}</p>
+    {quality.map((q) => <p key={q.text} className={q.warn ? 'mk-preview-problem' : 'caption'}>{q.text}</p>)}
+    {summary.problems.map((p) => <p key={p} className="mk-preview-problem">{p}</p>)}
+  </div>
+}
+
+/** A failed step's recorded cause in words and the agent's diagnosis (folded when long), with its file. */
+export function FailureNote({ step, diagnosis, onReveal }: { step: JobStep; diagnosis: MakerDiagnosis | null; onReveal: (file: string) => void }) {
+  if (step.cause === null && diagnosis === null) return null
+  const lines = diagnosis?.text ? diagnosisLines(diagnosis.text) : []
+  return <section aria-label="실패 원인" className="mk-failure">
+    {step.cause !== null && <p className="mk-failure-cause">원인: <strong>{CAUSE_WORDS[step.cause]}</strong></p>}
+    {diagnosis !== null && <details className="mk-diagnosis" open={(diagnosis.text ?? '').length <= SHORT_DIAGNOSIS}>
+      <summary>에이전트 진단</summary>
+      {diagnosis.text === null ? <p className="caption">진단 파일을 읽을 수 없습니다.</p> : <div className="mk-diagnosis-text">
+        {lines.map((line, i) => line.kind === 'heading' ? <p key={i} className="mk-diagnosis-head">{line.text}</p>
+          : <p key={i} data-item={line.kind === 'item'}>{line.text}</p>)}
+      </div>}
+      {diagnosis.truncated && <p className="caption">길어서 앞부분만 보입니다. 나머지는 파일에서 보세요.</p>}
+      <Button icon={<Icon name="folder" />} onClick={() => onReveal(diagnosis.file)}>진단 파일 위치 열기</Button>
+    </details>}
+  </section>
+}

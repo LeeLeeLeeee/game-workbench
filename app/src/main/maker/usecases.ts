@@ -5,12 +5,17 @@ import {
   emptyDecisions,
   forSpec,
   isFixEdits,
+  parseCandidatePreview,
   parseGameMake,
   parsePose,
   parsePreset,
   parseSpec,
+  patchCriteria,
+  previewFile,
   toSkeletonFile,
-  type Criteria,
+  type CandidatePreview,
+  type CriteriaPatch,
+  type Decision,
   type DecisionsFile,
   type FixEdits,
   type CharacterSpecFile,
@@ -21,24 +26,24 @@ import {
   type SkeletonFile,
   type SpecFile,
   type SpecByKind,
+  type SpecOptions,
   type StatusFile
 } from '../../shared/maker/files'
 import * as Job from '../../shared/maker/job'
-import { fixProblem, jointKeys, readRigParts } from '../../shared/maker/review'
-import { DEFAULT_GAME_MAKE, kindOf, type CameraView, type GameMakeFile, type ReadyAssetKind } from '../../shared/maker/kinds'
-import { DIRECTIONS, buildManifest, buildRequests, directionRefFile, directionSide, magnification } from '../../shared/maker/requests'
+import { applyBoneOps, fixProblem, jointBoneOps, jointKeys, readRigParts } from '../../shared/maker/review'
+import { DEFAULT_GAME_MAKE, DEFAULT_TILE_SIZE, kindOf, type CameraView, type GameMakeFile, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { buildManifest, buildRequests, magnification, mustKeepText } from '../../shared/maker/requests'
 import type { Problem, Result } from '../../shared/maker/result'
 import { validateSkeleton, type Skeleton } from '../../shared/maker/skeleton3d'
-import { CHAR_NAME, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
+import { CHAR_NAME, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
 import { isPropFix, propCanvas, propFixProblem, propReference, type PropSettings } from '../../shared/maker/prop'
 import { isMaterialFix, materialEdges, readMaterialOutput, type MaterialSettings } from '../../shared/maker/material'
 import { isTilesetFix, readTilesetOutput, tileDimensions, tilesetReference, tilesetScale, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
 import { isMapFix, mapFixProblem, readMapOutput, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import type { StepId } from '../../shared/maker/steps'
-import { currentStage, makerStages, STAGE_STATES, STAGE_TIERS } from '../../shared/maker/stages'
 import { referencePixels, type ReferenceFigure } from '../../shared/maker/stickFigure'
-import { templateById } from '../../shared/maker/templates'
-import type { MakeListRow, MakerActionResult, MakerRequestsView, MakerView, PaletteReadResult, PresetView, SpriteSheet } from '../../shared/types'
+import type { SideSkeleton } from '../../shared/maker/projection'
+import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PaletteReadResult, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
 
 /**
  * Files under <game>/art/make/. Every read* returns null when the file is missing and throws an Error whose message is
@@ -56,7 +61,7 @@ export interface MakeStore {
   readManifest(char: string): ManifestFile | null
   /** markdown: file relative to the character folder (`requests/01-design.md`) → text. The manifest is written last. */
   writeRequests(char: string, manifest: ManifestFile, markdown: Record<string, string>): void
-  /** 8방향 reference pictures: file relative to the character folder (`requests/directions/e.png`), magnified `scale` times. */
+  /** Guide pictures (prop-ref.png, tileset-ref.png): file relative to the asset folder, magnified `scale` times. */
   writeDirectionRefs(char: string, refs: { file: string; ref: ReferenceFigure }[], scale: number): void
   readMaterialTile(char: string, tileSize: number): string | null
   writeTileReferences(char: string, refs: { file: string; image: string }[], scale: number): void
@@ -79,13 +84,22 @@ export interface MakeStore {
   readJson(char: string, relPath: string): unknown
   /** 기준 › 팔레트 파일, relative to the game folder (makerReadPalette). */
   readPalette(file: string): PaletteReadResult
+  /** Files (not folders) directly in a folder of the asset, as paths relative to the asset folder, sorted; [] when missing. */
+  listFiles(char: string, relDir: string): string[]
+  /** A .md inside the asset folder, at most `max` characters; null when missing or outside. */
+  readText(char: string, relPath: string, max: number): { text: string; truncated: boolean } | null
+  /** 그림체 참고 choices: the game's registered assets with a confirmed picture. */
+  listStyleRefs(): StyleRefOption[]
+  /** That registered asset's confirmed picture as a data URL; null when it has none. */
+  readStyleRef(name: string): string | null
+  /** style-ref.png in the asset folder: written from a data URL, removed for null. */
+  writeStyleRef(char: string, image: string | null): void
 }
 
 const OK: MakerActionResult = { ok: true }
 const MISSING: Problem = { field: 'char', message: '없는 에셋입니다.' }
 const LOCKED: Problem = { field: 'char', message: '에이전트가 시작한 뒤에는 뼈대와 기준을 바꿀 수 없습니다.' }
 const TAKEN: Problem = { field: 'name', message: '이미 있는 이름입니다.' }
-const STALE = '저장한 뒤 뼈대나 기준이 바뀌었습니다. 요청을 다시 저장하세요.'
 
 const refuse = (problems: Problem[]): Extract<MakerActionResult, { ok: false }> => ({ ok: false, problems })
 
@@ -110,9 +124,12 @@ function specOrNull(store: MakeStore, char: string): SpecFile | null {
 
 // ───────────────────────── 뼈대 · 기준 ─────────────────────────
 
-export function createAsset(store: MakeStore, char: string, start: SpecStart, now: string): MakerActionResult {
+/** `options`: 부위로 움직일 캐릭터, 보는 방향 and 그림체 참고 to write with it (saveOptions); left out = none written. */
+export function createAsset(store: MakeStore, char: string, start: SpecStart, now: string, options: SpecOptions = {}): MakerActionResult {
   return guarded(() => {
     if (store.listChars().includes(char)) return refuse([{ ...TAKEN, field: 'char' }])
+    const styleProblem = styleRefProblem(store, options.styleRef)
+    if (styleProblem !== null) return refuse([styleProblem])
     const game = getGameMake(store)
     const snapshot = 'kind' in start && start.kind === 'map'
       ? { ...start, map: { ...start.map, tileSize: game.tileSize ?? 16, view: game.view } }
@@ -123,7 +140,9 @@ export function createAsset(store: MakeStore, char: string, start: SpecStart, no
       : 'kind' in start && start.kind === 'prop' ? { ...start, prop: { ...start.prop, view: game.view } } : start
     const spec = newSpec(char, snapshot, now, store.listPresets())
     if (!spec.ok) return spec
-    const ready = tilesetPalette(store, spec.value)
+    const optioned = setOptions(spec.value, options)
+    if (!optioned.ok) return optioned
+    const ready = tilesetPalette(store, optioned.value)
     if (!ready.ok) return ready
     store.writeSpec(char, ready.value)
     return OK
@@ -135,18 +154,19 @@ export const createCharacter = createAsset
 /**
  * Both 기준 saves. Refused once status.json exists: a rule across spec and job, so the use case keeps it (§1-4). The
  * input came over IPC, so it is parsed as part of spec.json first, then changed, and the result must read back too.
+ * `input` is made from the spec read here, in the same call that writes it.
  */
 function saveSpec(
   store: MakeStore,
   char: string,
-  input: Pick<CharacterSpecFile, 'skeleton'> | Pick<SpecFile, 'criteria'> | { item: ItemSettings } | { prop: PropSettings } | { material: MaterialSettings } | { tileset: TilesetSettings } | { map: MapSettings },
+  input: (spec: SpecFile) => Pick<CharacterSpecFile, 'skeleton'> | Pick<SpecFile, 'criteria'> | { item: ItemSettings } | { prop: PropSettings } | { material: MaterialSettings } | { tileset: TilesetSettings } | { map: MapSettings },
   change: (spec: SpecFile, checked: SpecFile) => Result<SpecFile>
 ): MakerActionResult {
   return guarded(() => {
     const spec = store.readSpec(char)
     if (spec === null) return refuse([MISSING])
     if (store.readStatus(char) !== null) return refuse([{ ...LOCKED, message: specFacts(spec).lockedMessage }])
-    const checked = parseSpec({ ...spec, ...input })
+    const checked = parseSpec({ ...spec, ...input(spec) })
     if (!checked.ok) return checked
     const next = change(spec, checked.value)
     if (!next.ok) return next
@@ -176,7 +196,7 @@ const SETUP_SAVERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], checked: Spec
 
 export function saveSetup(store: MakeStore, char: string, setup: AssetSetup): MakerActionResult {
   const { kind, ...input } = setup
-  return saveSpec(store, char, input, (spec, checked) => {
+  return saveSpec(store, char, () => input, (spec, checked) => {
     if (kindOf(spec) !== kind) return refuse([{ field: 'kind', message: '이 에셋의 설정이 아닙니다.' }])
     // Both specs were parsed with this asset's kind above.
     const change = SETUP_SAVERS[kind] as (spec: SpecFile, checked: SpecFile) => Result<SpecFile>
@@ -185,10 +205,54 @@ export function saveSetup(store: MakeStore, char: string, setup: AssetSetup): Ma
   })
 }
 
-export function saveCriteria(store: MakeStore, char: string, criteria: Criteria): MakerActionResult {
-  return saveSpec(store, char, { criteria }, (spec, checked) => {
+/**
+ * Only the fields in `patch` go over the 기준 on disk, read in this same call: what another window or an agent changed
+ * meanwhile stays. A whole Criteria is a patch of every field. A patch with 꼭 남길 디테일 must keep a character's palette
+ * colour among them (mustKeepProblem); other saves (설명, 팔레트 …) go through without it.
+ */
+export function saveCriteria(store: MakeStore, char: string, patch: CriteriaPatch): MakerActionResult {
+  return saveSpec(store, char, (spec) => ({ criteria: patchCriteria(spec.criteria, patch) }), (spec, checked) => {
     if (checked.kind === 'map') return tilesetPalette(store, checked)
-    return setCriteria(spec, checked.criteria)
+    const next = setCriteria(spec, checked.criteria)
+    if (!next.ok || patch.mustKeep === undefined) return next
+    const problem = mustKeepProblem(next.value)
+    return problem === null ? next : refuse([problem])
+  })
+}
+
+/** Why styleRef cannot be used: it names no registered asset with a confirmed picture in this game. null = it can. */
+function styleRefProblem(store: MakeStore, name: string | null | undefined): Problem | null {
+  if (name === undefined || name === null) return null
+  if (store.listStyleRefs().some((option) => option.name === name)) return null
+  return { field: 'styleRef', message: `그림체 참고로 고른 에셋(${name})의 확정 그림을 이 게임에서 찾을 수 없습니다. 다시 고르거나 비우세요.` }
+}
+
+/** 그림체 참고 choices for the request screen. */
+export function listStyleRefs(store: MakeStore): StyleRefOption[] {
+  try {
+    return store.listStyleRefs()
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 부위로 움직일 캐릭터, 보는 방향 and 그림체 참고 (spec.json top level). Refused once status.json exists, like the 기준; styleRef must
+ * be one of listStyleRefs. A change makes a saved request stale, so 요청 저장 copies the picture again.
+ */
+export function saveOptions(store: MakeStore, char: string, options: SpecOptions): MakerActionResult {
+  return guarded(() => {
+    const spec = store.readSpec(char)
+    if (spec === null) return refuse([MISSING])
+    if (store.readStatus(char) !== null) return refuse([{ ...LOCKED, message: specFacts(spec).lockedMessage }])
+    const next = setOptions(spec, options)
+    if (!next.ok) return next
+    const styleProblem = styleRefProblem(store, options.styleRef)
+    if (styleProblem !== null) return refuse([styleProblem])
+    const file = parseSpec(next.value)
+    if (!file.ok) return file
+    store.writeSpec(char, file.value)
+    return OK
   })
 }
 
@@ -332,7 +396,8 @@ function tilesetPalette(store: MakeStore, spec: SpecFile): Result<SpecFile> {
  * quietly fall back to hue groups, losing the material names (steel, leather …) 03–05 use.
  */
 function sendBlockers(store: MakeStore, spec: SpecFile): Problem[] {
-  const problems = [...sendProblems(spec), ...tilesetProblems(store, spec), ...mapProblems(store, spec)]
+  const style = styleRefProblem(store, spec.styleRef)
+  const problems = [...sendProblems(spec), ...tilesetProblems(store, spec), ...mapProblems(store, spec), ...(style === null ? [] : [style])]
   const file = spec.criteria.palette.file
   const read = file === null ? null : store.readPalette(file)
   if (read === null || read.ok) return problems
@@ -357,9 +422,9 @@ const requestCamera = (store: MakeStore, spec: SpecFile): CameraView => {
 const REQUEST_REFERENCES: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: MakeStore) => () => void } = {
   character: (spec) => (store) => {
     const side = sideOf(spec)
-    const scale = magnification(spec.criteria.grid)
-    store.writeSkeleton(spec.char, toSkeletonFile(spec.char, side), referencePixels(side), scale)
-    return () => store.writeDirectionRefs(spec.char, DIRECTIONS.map((d) => ({ file: directionRefFile(d.id), ref: referencePixels(directionSide(spec, d)) })), scale)
+    // Image 1 at the frame's scale on its output canvas.
+    store.writeSkeleton(spec.char, toSkeletonFile(spec.char, side), referencePixels(side), magnification(spec.criteria.grid))
+    return () => {}
   },
   item: () => () => () => {},
   prop: (spec) => (store) => () => store.writeDirectionRefs(spec.char, [{ file: 'prop-ref.png', ref: propReference(spec.prop, getGameMake(store).view) }], magnification(spec.criteria.grid)),
@@ -393,7 +458,10 @@ const REQUEST_REFERENCES: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (sto
   }
 }
 
-/** 요청 저장: decisions.json and requests/. Character requests also write skeleton and direction references. Never status.json. */
+/**
+ * 요청 저장: decisions.json and requests/. Character requests also write the skeleton and its reference picture; every
+ * kind writes style-ref.png from spec.styleRef (or removes an old one). Never status.json.
+ */
 export function sendToAgent(store: MakeStore, char: string, now: string): MakerActionResult {
   return guarded(() => {
     const saved = store.readSpec(char)
@@ -406,13 +474,16 @@ export function sendToAgent(store: MakeStore, char: string, now: string): MakerA
     if (problems.length > 0) return refuse(problems)
     const camera = requestCamera(store, spec)
     const set = buildRequests(spec, specFacts(spec).side, undefined, camera, spec.kind === 'map' ? listMapAssets(store) : undefined)
-    const writeDirections = forSpec(spec, REQUEST_REFERENCES)(store)
+    const styleImage = spec.styleRef ? store.readStyleRef(spec.styleRef) : null
+    if (spec.styleRef && styleImage === null) return refuse([{ field: 'styleRef', message: `그림체 참고로 고른 에셋(${spec.styleRef})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
+    const writeReferences = forSpec(spec, REQUEST_REFERENCES)(store)
     // The manifest is written last (writeRequests): the agent never sees requests without their pictures.
     // The agent reads decisions.json too; write it so it exists from the first /make.
     if (spec.kind === 'map') store.writeSpec(char, spec)
     store.writeDecisions(char, store.readDecisions(char))
-    writeDirections()
-    const markdown = Object.fromEntries([...set.steps.map((s) => [s.file, s.markdown]), ...(set.directions === null ? [] : [[set.directions.file, set.directions.markdown]])])
+    writeReferences()
+    store.writeStyleRef(char, styleImage)
+    const markdown = Object.fromEntries(set.steps.map((s) => [s.file, s.markdown]))
     store.writeRequests(char, buildManifest(set, now, store.specSha256(char), CAMERA_REQUESTS[kindOf(spec)] ? camera : undefined), markdown)
     return OK
   })
@@ -446,7 +517,7 @@ export function requestRedo(store: MakeStore, char: string, step: StepId, reason
 }
 
 export function requestFix(store: MakeStore, char: string, step: StepId, edits: FixEdits, reason: string, now: string): MakerActionResult {
-  return decide(store, char, now, (job) => {
+  const result = decide(store, char, now, (job) => {
     if (!isFixEdits(step, edits)) return { ok: false, problems: [{ field: 'edits', message: '고칠 위치를 먼저 표시하세요.' }] }
     const spec = store.readSpec(char)
     if (spec === null) return { ok: false, problems: [MISSING] }
@@ -454,12 +525,30 @@ export function requestFix(store: MakeStore, char: string, step: StepId, edits: 
     if (problem !== null) return { ok: false, problems: [{ field: 'edits', message: problem }] }
     return Job.requestFix(job, step, edits, reason, now)
   })
+  if (!result.ok || !('joints' in edits) || edits.bones === undefined) return result
+  // Joints added or removed on the 관절 stage: skeleton.json follows decisions.json (written just now), spec.json stays as sent.
+  return guarded(() => {
+    const spec = store.readSpec(char)
+    const sent = spec === null ? null : specFacts(spec).side
+    if (spec === null || sent === null) return OK
+    const side = currentSide(sent, store.readDecisions(char).decisions)
+    store.writeSkeleton(char, toSkeletonFile(char, side), referencePixels(side), magnification(spec.criteria.grid))
+    return OK
+  })
+}
+
+/** The side view the agent works from (skeleton.json): the request's, with the joints the 관절 stage added or removed. */
+function currentSide(side: SideSkeleton, decisions: readonly Decision[]): SideSkeleton {
+  const after = applyBoneOps(side, jointBoneOps(decisions))
+  return typeof after === 'string' ? side : after
 }
 
 const FIX_PROBLEMS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: MakeStore, edits: FixEdits) => string | null } = {
   character: (spec) => (store, edits) => {
-    if (!('joints' in edits) && !('cells' in edits)) return '캐릭터의 수정 위치가 아닙니다.'
-    const sk = sideOf(spec)
+    if (!('joints' in edits) && !('cells' in edits) && !('moves' in edits)) return '캐릭터의 수정 위치가 아닙니다.'
+    const current = currentSide(sideOf(spec), store.readDecisions(spec.char).decisions)
+    const sk = 'joints' in edits && edits.bones !== undefined ? applyBoneOps(current, edits.bones) : current
+    if (typeof sk === 'string') return sk
     return fixProblem(edits, sk.canvas, jointKeys(sk), readRigParts(store.readJson(spec.char, '06-parts/rig.json')) ?? [])
   },
   item: (spec) => (_store, edits) => {
@@ -493,32 +582,91 @@ export function getMake(store: MakeStore, char: string, now: string): Omit<Maker
     fileProblem = messageOf(e)
     job = Job.mergeJob(null, null, emptyDecisions(char), now, spec)
   }
+  const side = specFacts(spec).side
   return {
     char,
     dir: `art/make/${char}`,
     spec,
-    skeleton: specFacts(spec).side,
+    skeleton: side === null ? null : currentSide(side, job.decisions),
     locked: job.started || fileProblem !== null,
     stale,
     sendProblems: sendBlockers(store, spec),
     command: Job.makeCommand(char),
     job,
-    fileProblem
+    fileProblem,
+    previews: candidatePreviews(store, char, job),
+    diagnoses: stepDiagnoses(store, char, job),
+    touchReview: touchReview(store, char, spec, job)
   }
 }
 
-function rowStatus({ job, fileProblem, stale }: Pick<MakerView, 'job' | 'fileProblem' | 'stale'>, now: string): Pick<MakeListRow, 'badge' | 'sub' | 'state'> {
-  const odd = fileProblem ?? job.broken
-  if (odd !== null) return { state: 'attention', badge: { text: '기록 이상', tier: 'attention' }, sub: '제작 화면에서 자세히를 확인하세요' }
-  if (!job.sent) return { state: 'draft', badge: { text: '저장 전', tier: 'notyet' }, sub: '기준을 정하는 중' }
-  if (stale) return { state: 'attention', badge: { text: '기준 바뀜', tier: 'attention' }, sub: '요청을 다시 저장하세요' }
-  const stage = currentStage(makerStages(job, now))
-  const text = STAGE_STATES[stage.state]
-  const state = stage.state === 'review' ? 'review' : stage.state === 'done' ? 'ready' : ['failed', 'stale'].includes(stage.state) ? 'attention' : 'active'
-  return { state, badge: { text, tier: STAGE_TIERS[stage.state] }, sub: `${stage.label} · ${text}` }
+/** Characters of a diagnosis the view carries; the file has the rest. */
+export const DIAGNOSIS_MAX = 4000
+
+/** 디자인 후보's dry runs, by candidate. */
+function candidatePreviews(store: MakeStore, char: string, job: Job.MakeJob): Record<string, CandidatePreview | null> {
+  const design = job.steps.find((s) => s.id === '01-design')
+  return Object.fromEntries((design?.candidates ?? []).map((c) => [c, parseCandidatePreview(readJson(store, char, previewFile(c)))]))
+}
+
+function stepDiagnoses(store: MakeStore, char: string, job: Job.MakeJob): Partial<Record<StepId, MakerDiagnosis>> {
+  return Object.fromEntries(job.steps.flatMap((s) => {
+    if (s.diagnosis === null) return []
+    let read: { text: string; truncated: boolean } | null = null
+    try {
+      read = store.readText(char, s.diagnosis, DIAGNOSIS_MAX)
+    } catch { /* An unreadable diagnosis still names its file. */ }
+    return [[s.id, { file: s.diagnosis, text: read?.text ?? null, truncated: read?.truncated ?? false }]]
+  }))
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * 픽셀 그림 확정's comparison once 04 has a result: the picked design (its sheet's main sprite when there is one), 02, 04
+ * and 04's review pictures, the hand-changed cells and what must survive.
+ */
+function touchReview(store: MakeStore, char: string, spec: SpecFile, job: Job.MakeJob): TouchReview | null {
+  const touch = job.steps.find((s) => s.id === '04-touch')
+  if (touch === undefined || touch.state === 'pending' || touch.state === 'running') return null
+  const files = (dir: string): string[] => {
+    try {
+      return store.listFiles(char, dir)
+    } catch {
+      return []
+    }
+  }
+  const has = (file: string): string | null => file.includes('/') && files(file.slice(0, file.lastIndexOf('/'))).includes(file) ? file : null
+  const design = job.steps.find((s) => s.id === '01-design')
+  const picked = job.decisions.filter((d) => d.step === '01-design' && d.kind === 'pick').at(-1)?.choice
+    ?? design?.outputs.find((o) => o.file.toLowerCase().endsWith('.png'))?.file ?? null
+  const main = picked !== null && !/\.main\.png$/i.test(picked) ? has(picked.replace(/\.png$/i, '.main.png')) : null
+  const patchList = readJson(store, char, '04-touch/patches.json')
+  const patches = isRecord(patchList) && Array.isArray(patchList.patches) ? patchList.patches : []
+  const reasons = new Map<string, number>()
+  for (const patch of patches) {
+    const reason = isRecord(patch) && typeof patch.reason === 'string' && patch.reason.trim() !== '' ? patch.reason.trim() : '이유 없음'
+    reasons.set(reason, (reasons.get(reason) ?? 0) + 1)
+  }
+  const resample = readJson(store, char, '02-pixel/resample.json')
+  const review = isRecord(resample) && Array.isArray(resample.mustReview) ? resample.mustReview.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
+  return {
+    design: main ?? (picked === null ? null : has(picked)),
+    pixel: has('02-pixel/pixel.png'),
+    base: has('04-touch/base.png'),
+    comparisons: files('04-touch/review').filter((f) => /^04-touch\/review\/base-[^/]*\.png$/i.test(f)),
+    patches: { count: patches.length, reasons: [...reasons].map(([reason, count]) => ({ reason, count })) },
+    mustKeep: review.length > 0 ? review : spec.criteria.mustKeep.map(mustKeepText)
+  }
 }
 
 /** Prefer the latest actual result over a design sheet; send at most 64×64 pixels over IPC. */
+/** 에셋 목록's card picture of a made asset: its latest result or candidate, at most 64 px. */
+export function makeThumb(store: MakeStore, char: string, now: string): SpriteSheet | null {
+  const view = getMake(store, char, now)
+  return view === null ? null : makeThumbnail(store, char, view.job)
+}
+
 function makeThumbnail(store: MakeStore, char: string, job: Job.MakeJob): SpriteSheet | null {
   const files = job.steps.slice().reverse().flatMap((step) => [...step.outputs.map((output) => output.file), ...step.candidates])
   for (const file of files) {
@@ -544,16 +692,6 @@ function makeThumbnail(store: MakeStore, char: string, job: Job.MakeJob): Sprite
     }
   }
   return null
-}
-
-/** Folders without a readable spec.json are left out. */
-export function listMakes(store: MakeStore, now: string): MakeListRow[] {
-  return store.listChars().flatMap((char) => {
-    const view = getMake(store, char, now)
-    if (view === null) return []
-    const label = specFacts(view.spec).listLabel
-    return [{ char, kind: kindOf(view.spec), templateLabel: label, ...rowStatus(view, now), thumb: makeThumbnail(store, char, view.job) }]
-  })
 }
 
 export function readImage(store: MakeStore, char: string, relPath: string): string | null {
@@ -603,6 +741,26 @@ export function savePreset(store: MakeStore, preset: Omit<PresetFile, 'version'>
 }
 
 /** The game's view: _game.json, or the side view when it was never set. */
+/**
+ * 새 에셋's starting 그림체와 색: the latest made asset with a palette in this game ("지난번에 쓴 값"), else the game's
+ * palette file (`gamePalette`, game settings), else nothing chosen yet.
+ */
+export function newAssetDefaults(store: MakeStore, gamePalette: string | null, displayName: (char: string) => string): NewAssetDefaults {
+  const game = getGameMake(store)
+  const base = { view: game.view, tileSize: game.tileSize ?? DEFAULT_TILE_SIZE }
+  const latest = store.listChars().flatMap((char) => {
+    const spec = specOrNull(store, char)
+    return spec !== null && spec.criteria.palette.colors.length >= 2 ? [spec] : []
+  }).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  if (latest) {
+    const { palette, artStyle, outline } = latest.criteria
+    return { ...base, palette, artStyle: artStyle ?? null, outline: kindOf(latest) === 'character' || kindOf(latest) === 'item' || kindOf(latest) === 'prop' ? outline : 'darkest', from: { kind: 'make', title: displayName(latest.char) } }
+  }
+  const read = gamePalette === null ? null : store.readPalette(gamePalette)
+  if (read?.ok) return { ...base, palette: { file: gamePalette, colors: read.colors }, artStyle: null, outline: 'darkest', from: { kind: 'game' } }
+  return { ...base, palette: null, artStyle: null, outline: 'darkest', from: null }
+}
+
 export function getGameMake(store: MakeStore): GameMakeFile {
   return store.readGame() ?? DEFAULT_GAME_MAKE
 }

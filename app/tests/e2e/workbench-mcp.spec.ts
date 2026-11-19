@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { createHash } from 'node:crypto'
@@ -51,7 +52,7 @@ function savePng(name: string, base64: string): PNG {
   return PNG.sync.read(bytes)
 }
 
-/** Share of pixels that clearly differ: two captures of the same screen ≈ 0, the guide over the window ≈ half. */
+/** Share of pixels that clearly differ: two captures of the same screen ≈ 0; the guide panel over part of the window, clearly more. */
 function differ(a: PNG, b: PNG): number {
   if (a.width !== b.width || a.height !== b.height) return 1
   let changed = 0
@@ -80,7 +81,7 @@ test.beforeAll(async () => {
   // A space and an apostrophe: the copied commands and the server must survive both.
   userData = join(root, "user data's")
   mkdirSync(userData)
-  const config: AppConfig = { games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }], godotPath: null, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
+  const config: AppConfig = { games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   mkdirSync(SHOTS, { recursive: true })
   // The server process runs from an unrelated folder, as an MCP client would start it.
@@ -182,7 +183,8 @@ test('experiment loop: request → result via gym.py → open → frame captures
   expect(opened.isError).toBe(false)
   expect(get(opened.json, 'stage', 'showing')).toBe('시도 1 결과')
   expect(get(opened.json, 'timeline', 'hitstopMs')).toBe(140)
-  await expect(page.getByRole('button', { name: '실험', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // 2026-11-15: the attempt opens on its skill's sheet (스킬 한 장), its replay in place of the sheet's stage.
+  await expect(page.getByRole('main', { name: '스킬 한 장' })).toBeVisible()
   await expect(page.locator('.fx-miss-tag')).toHaveText('시도 1 결과')
 
   const shots: Record<string, string> = {}
@@ -228,11 +230,11 @@ test('experiment loop: request → result via gym.py → open → frame captures
 
   // Opening the past attempt shows attempt 1, not the newest one.
   await call('open_attempt', { ...base, attemptId: 'a1', show: 'result' })
-  await expect(page.locator('.xp-attempt[aria-current=true]')).toContainText('시도 1')
+  await expect(page.locator('.sk-history li[data-current=true]')).toContainText('내 요청 1')
   await expect(page.locator('.fx-miss-tag')).toHaveText('시도 1 결과')
   const compare = await call('capture_attempt', { ...base, attemptId: 'a2', show: 'attempt', compareAttempt: 'a1', moment: 'contact' })
   expect(get(compare.json, 'stage', 'showing')).toBe('비교: 시도 1')
-  await expect(page.locator('.xp-attempt[aria-current=true]')).toContainText('시도 2')
+  await expect(page.locator('.sk-history li[data-current=true]')).toContainText('내 요청 2')
 
   // Fast calls are answered one by one, each with its own attempt.
   const [x, y] = await Promise.all([
@@ -313,9 +315,10 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
   await expect(typing).toHaveValue('맞는 순간 고리가 작음')
 
   // Guide open, a window capture of the same attempt: the guide closes first and is not in the picture.
+  // (2026-11-17) The guide floats over part of the window without a backdrop, so less of the picture changes.
   await guideButton.click()
   await expect(guide).toBeVisible()
-  expect(differ(await windowNow(), referencePng)).toBeGreaterThan(0.2)
+  expect(differ(await windowNow(), referencePng)).toBeGreaterThan(0.05)
   const shot = await call('capture_attempt', { ...a2, moment: 'contact', area: 'window' })
   expect(shot.isError).toBe(false)
   await expect(guide).toHaveCount(0)

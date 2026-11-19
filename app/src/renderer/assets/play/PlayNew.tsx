@@ -51,7 +51,7 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
 
   return <main className="detail-col pa-page" aria-label={kind === 'effect' ? '새 이펙트' : '새 스킬'}>
     <div className="pa-head">
-      <Button variant="text" icon={<Icon name="chevronLeft" />} onClick={onClose}>에셋 목록</Button>
+      <Button variant="text" icon={<Icon name="chevronLeft" />} onClick={onClose}>스킬·이펙트 목록</Button>
       <div className="pa-title"><div className="eyebrow">새 에셋</div><h1 className="h-section">{kind === 'effect' ? '새 이펙트' : '새 스킬'}</h1></div>
     </div>
     <div className="pa-new">

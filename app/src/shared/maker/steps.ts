@@ -1,9 +1,22 @@
 // Definitions of supported steps. A saved manifest owns the order; STEPS is for new requests.
-import type { ReadyAssetKind } from './kinds'
+import type { CharacterSpecFile, SpecFile } from './files'
+import { kindOf, type ReadyAssetKind } from './kinds'
 
-export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-split' | '05-joints' | '06-parts' | '05-item' | '05-prop' | '05-material' | '05-tileset' | '05-map'
+export type StepId = '01-design' | '02-pixel' | '03-clean' | '04-touch' | '05-joints' | '06-parts' | '05-item' | '05-prop' | '05-material' | '05-tileset' | '05-map'
 export type StepState = 'pending' | 'running' | 'needs_review' | 'done' | 'failed'
 export type FixType = 'joints' | 'cells' | 'grip' | 'prop' | 'material' | 'tileset' | 'map'
+/**
+ * Why a step failed (status.json `cause`, written by the agent's tools): design = the picture cannot be converted (blank,
+ * opaque background, no grid, bad ratio); size = it does not fit the canvas at the requested height; tool = a tool broke.
+ */
+export type FailureCause = 'design' | 'size' | 'tool'
+export const FAILURE_CAUSES: readonly FailureCause[] = ['design', 'size', 'tool']
+
+/** Where a failed step is asked again from, and what the user is told. */
+export interface FailureRoute {
+  step: StepId
+  task: string
+}
 
 export interface StepDef {
   id: StepId
@@ -26,13 +39,14 @@ export interface StepDef {
   confirmChecks?: readonly string[] | 'all'
   confirmMessage?: string
   confirmReason?: { check: string; caption: string; message: string; legacyFail?: boolean }
-  failureRedo?: { step: StepId; checks?: readonly string[]; task: string }
+  /** `causes`: a recorded cause that sends the redo elsewhere; a missing or other cause uses `step`. */
+  failureRedo?: FailureRoute & { checks?: readonly string[]; causes?: Partial<Record<FailureCause, FailureRoute>> }
   reviewTask?: string
   reviewTaskChecks?: readonly string[]
 }
 
 const FIX_TEXT: Record<FixType, { fixLabel: string | null; unsentMessage: string | null }> = {
-  joints: { fixLabel: '이 위치로 다시 요청', unsentMessage: '옮긴 관절을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
+  joints: { fixLabel: '이 위치로 다시 요청', unsentMessage: '바꾼 관절을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
   cells: { fixLabel: null, unsentMessage: null },
   grip: { fixLabel: '이 잡는 점으로 다시 요청', unsentMessage: '옮긴 잡는 점을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
   prop: { fixLabel: '이 위치와 영역으로 다시 요청', unsentMessage: '옮긴 위치와 영역을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
@@ -55,22 +69,26 @@ const step = (id: StepId, label: string, gate: string | null = null, pick = fals
   unsentMessage: fix === null ? null : FIX_TEXT[fix].unsentMessage
 })
 
-const CONNECTION_REASON = { check: 'joints', caption: '연결 실패가 있습니다. 그대로 확정하려면 이유를 적어 주세요.', message: '연결 실패를 그대로 확정할 이유를 적어 주세요 (200자 이내).' }
 const PICTURE_REDO = { step: '04-touch' as const, checks: ['fits', 'palette', 'alpha', 'outlineGaps'], task: '그림 검사를 통과하지 못했습니다. 픽셀 그림을 다시 요청하세요' }
+/** A size or tool failure of 02 reruns 02 with the same chosen candidate; a design failure goes back to 01. */
+const CONVERSION_CAUSES = (what: string): Partial<Record<FailureCause, FailureRoute>> => ({
+  size: { step: '02-pixel', task: `${what} 크기를 캔버스에 맞추지 못했습니다. 진단을 보고 같은 디자인으로 다시 요청하거나 다른 후보를 고르세요` },
+  tool: { step: '02-pixel', task: `${what} 변환 도구가 실패했습니다. 진단을 보고 같은 디자인으로 다시 요청하세요` }
+})
 
 export const STEPS: readonly StepDef[] = [
   step('01-design', '디자인', null, true),
-  { ...step('02-pixel', '픽셀로 옮기기'), failureRedo: { step: '01-design', task: '픽셀로 옮길 수 없는 디자인입니다. 디자인을 다시 요청하세요' } },
+  { ...step('02-pixel', '픽셀로 옮기기'), failureRedo: { step: '01-design', task: '픽셀로 옮길 수 없는 디자인입니다. 디자인을 다시 요청하세요', causes: CONVERSION_CAUSES('픽셀 그림') } },
   step('03-clean', '자동 정리'),
   step('04-touch', '손질', '픽셀 그림'),
-  { ...step('05-joints', '관절 맞추기', '관절', false, 'joints', '관절과 뒤의 부위를 다시 합니다.'), confirmReason: CONNECTION_REASON },
-  { ...step('06-parts', '부위 나누기·저장', '부위', false, 'cells', '부위를 다시 합니다.'), confirmReason: CONNECTION_REASON }
+  step('05-joints', '관절 맞추기', '관절', false, 'joints', '관절과 뒤의 부위를 다시 합니다.'),
+  // 2026-11-18: parts are for posing the asset later, so rotation checks only inform; a recombined picture that is not
+  // the confirmed one (or an Aseprite file that is not) blocks the confirm.
+  { ...step('06-parts', '부위 나누기·저장', '부위', false, 'cells', '부위를 다시 합니다.'), confirmChecks: ['recompose', 'aseprite'], confirmMessage: '나눈 부위를 합친 그림이 확정한 원본과 다릅니다. 부위를 다시 요청하세요.' }
 ]
 
-export const LEGACY_STEPS: readonly StepDef[] = [
-  ...STEPS.slice(0, 4).map((s) => s.id === '04-touch' ? { ...s, gate: '기준 그림' } : s),
-  { ...step('05-split', '부위 나누기·저장', '부위 확인'), confirmReason: CONNECTION_REASON }
-]
+/** A character not requested as 부위로 움직일 캐릭터 (spec.parts false): it is finished once its pixel picture is confirmed. */
+export const PICTURE_STEPS: readonly StepDef[] = STEPS.slice(0, 4)
 export const ITEM_STEPS: readonly StepDef[] = [...STEPS.slice(0, 4), { ...step('05-item', '아이템 저장', '마무리', false, 'grip', '마무리를 다시 합니다.'), failureRedo: PICTURE_REDO }]
 export const PROP_STEPS: readonly StepDef[] = [...STEPS.slice(0, 4), { ...step('05-prop', '프롭 저장', '마무리', false, 'prop', '마무리를 다시 합니다.'), failureRedo: PICTURE_REDO }]
 export const MATERIAL_STEPS: readonly StepDef[] = [
@@ -96,11 +114,25 @@ export const TILESET_STEPS: readonly StepDef[] = [
 ]
 export const MAP_STEPS: readonly StepDef[] = [
   STEPS[0],
-  { ...step('02-pixel', '칸 색상표'), failureRedo: { step: '01-design', task: '칸 색상표를 만들 수 없는 컨셉입니다. 디자인을 다시 요청하세요' } },
+  { ...step('02-pixel', '칸 색상표'), failureRedo: { step: '01-design', task: '칸 색상표를 만들 수 없는 컨셉입니다. 디자인을 다시 요청하세요', causes: CONVERSION_CAUSES('칸 색상표') } },
   { ...step('05-map', '배치 초안', '배치 초안', false, 'map', '칠한 칸과 옮긴 프롭을 보존합니다. 에이전트가 적은 이유에 맞춰 프롭이나 칸을 바꿉니다.'), confirmChecks: 'all', confirmMessage: '크기·지형·프롭 검사를 통과한 뒤 확정하세요.', reviewTaskChecks: ['inputs'], reviewTask: '고른 타일셋·프롭이 제작 뒤 바뀌었습니다. 다시 요청하면 바뀐 에셋으로 다시 만듭니다.' }
 ]
 export const KIND_STEPS: Readonly<Record<ReadyAssetKind, readonly StepDef[]>> = { character: STEPS, item: ITEM_STEPS, prop: PROP_STEPS, material: MATERIAL_STEPS, tileset: TILESET_STEPS, map: MAP_STEPS }
-export const SUPPORTED_STEP_ORDERS = [...Object.values(KIND_STEPS), LEGACY_STEPS]
+export const SUPPORTED_STEP_ORDERS = [...Object.values(KIND_STEPS), PICTURE_STEPS]
+
+/** The old one-step joints-and-parts request (05-split): its files are refused with OLD_REQUEST, never read as steps. */
+export const OLD_SPLIT_STEP = '05-split'
+export const OLD_REQUEST = '옛 요청은 더 이상 지원하지 않습니다.'
+
+/** A character spec without `parts` (made before it existed) keeps its joints and parts. */
+export const wantsParts = (spec: Pick<CharacterSpecFile, 'parts'>): boolean => spec.parts !== false
+
+/** The steps a new request for this spec lists in its manifest. */
+export function requestSteps(spec: SpecFile): readonly StepDef[] {
+  if ((spec.kind === undefined || spec.kind === 'character') && !wantsParts(spec)) return PICTURE_STEPS
+  return KIND_STEPS[kindOf(spec)]
+}
+
 const definitions = SUPPORTED_STEP_ORDERS.flat()
 export const ALL_STEPS: readonly StepDef[] = definitions.filter((s, i) => definitions.findIndex((def) => def.id === s.id) === i)
 export const ALL_STEP_IDS: readonly StepId[] = ALL_STEPS.map((s) => s.id)

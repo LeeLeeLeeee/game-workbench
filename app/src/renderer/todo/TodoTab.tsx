@@ -1,0 +1,243 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { AnimationView } from '../../shared/animation'
+import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
+import type { MakerView } from '../../shared/types'
+import { AnimationJobView } from '../assets/AnimationPanel'
+import { Progress } from '../assets/maker/Progress'
+import type { PlayLocation } from '../gym/EffectsLab'
+import { errorText } from '../input'
+import { ExperimentSheet } from '../skills/ExperimentSheet'
+import { Button, Spinner } from '../ui'
+import { useAutoContinue } from '../ui/useAutoContinue'
+import { useMinutesSince } from '../ui/useAgentRun'
+import './todo.css'
+
+/** Changes that can move an item: made assets and animation requests, registered assets, experiments, settings. */
+const TODO_SCOPES = new Set(['maker', 'assets', 'gym', 'settings', 'games'])
+
+/** The game's 할 일, reloaded on file changes and agent runs (also drives the top-bar count). */
+export function useTodo(gameId: string | null): TodoView | null {
+  const [todo, setTodo] = useState<TodoView | null>(null)
+  useEffect(() => {
+    setTodo(null)
+    if (gameId === null) return
+    let alive = true
+    let timer: number | undefined
+    // One query at a time: changes during it are read once more after it, not once each.
+    let loading = false
+    let again = false
+    const fetch = (): void => {
+      if (loading) { again = true; return }
+      loading = true
+      window.wb.todoList(gameId).then((next) => { if (alive) setTodo(next) }, () => undefined).finally(() => {
+        loading = false
+        if (again && alive) { again = false; load() }
+      })
+    }
+    const load = (): void => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(fetch, 150)
+    }
+    load()
+    // A run's activity lines do not change the list; its start, stop and end do.
+    const states = new Map<string, string>()
+    const offs = [window.wb.onChanged((e) => { if ((e.gameId === gameId || e.gameId === null) && TODO_SCOPES.has(e.scope)) load() }), window.wb.onAgentRun((run) => {
+      if (run.target.gameId !== gameId || states.get(run.key) === `${run.state}/${run.stopping}`) return
+      states.set(run.key, `${run.state}/${run.stopping}`)
+      load()
+    })]
+    return () => { alive = false; window.clearTimeout(timer); offs.forEach((off) => off()) }
+  }, [gameId])
+  return todo
+}
+
+const typing = (target: EventTarget | null): boolean => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+
+/** Items shown as one row: one asset's animation requests in the same group ("slime_lava · 새 동작 15개"). */
+interface Bundle { id: string; items: TodoItem[] }
+
+function bundles(rows: readonly TodoItem[]): Bundle[] {
+  const out: Bundle[] = []
+  const byId = new Map<string, Bundle>()
+  for (const item of rows) {
+    const id = item.target.kind === 'animation' ? `${item.group}:animation:${item.target.asset}` : item.key
+    const found = byId.get(id)
+    if (found) { found.items.push(item); continue }
+    const bundle = { id, items: [item] }
+    byId.set(id, bundle)
+    out.push(bundle)
+  }
+  return out
+}
+
+const bundleOf = (items: readonly TodoItem[], item: TodoItem | null): string | null =>
+  item === null ? null : bundles(items.filter((i) => i.group === item.group)).find((b) => b.items.includes(item))?.id ?? null
+
+function RowMeta({ item }: { item: TodoItem }) {
+  const running = item.run?.state === 'running'
+  const minutes = useMinutesSince(running ? item.run!.startedAt : null, running)
+  return <span className="todo-row-task">{running && <Spinner />}{item.task}{running ? ` · ${minutes < 1 ? '1분 미만' : `${minutes}분째`}` : ''}</span>
+}
+
+function Row({ item, label, current, onSelect, child = false }: { item: TodoItem; label: string; current: boolean; onSelect: () => void; child?: boolean }) {
+  return <button type="button" data-key={item.key} data-group={item.group} className={child ? 'todo-row child' : 'todo-row'} title={`${item.title} · ${item.task}`}
+    aria-current={current ? 'true' : undefined} data-decision-keys={current ? 'true' : undefined} onClick={onSelect}>
+    <span className="todo-row-title">{label}</span>
+    <RowMeta item={item} />
+  </button>
+}
+
+/**
+ * 할 일 (Main.dc.html): what I decide, what agents are doing and what stopped, with the selected item's decision screen
+ * beside it. Deciding moves to the next item; ↑/↓ move between items when no field has focus. One asset's animation
+ * requests fold into one row that opens when chosen.
+ */
+export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpenSettings }: {
+  gameId: string; todo: TodoView | null; onOpenMake: (char: string) => void
+  onLogic: (scene: string) => void; onPlayAsset: (location: PlayLocation) => void; onOpenSettings: () => void
+}) {
+  // In the order the list shows them (a folded asset's requests together): deciding and ↑/↓ follow the list.
+  const items = useMemo(() => {
+    const all = todo?.items ?? []
+    return TODO_GROUPS.flatMap((group) => bundles(all.filter((item) => item.group === group.id)).flatMap((bundle) => bundle.items))
+  }, [todo])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const current = items.find((item) => item.key === selected) ?? items.find((item) => item.group === 'review') ?? items[0] ?? null
+  const list = useRef<HTMLElement>(null)
+  const focusNext = useRef<string | null>(null)
+  const decided = useCallback(() => setSelected((key) => nextReview(items, key ?? current?.key ?? null)?.key ?? null), [items, current?.key])
+  const currentBundle = bundleOf(items, current)
+
+  // The row being decided is always visible: its folded group opens.
+  useEffect(() => {
+    if (currentBundle !== null) setOpen((ids) => ids.has(currentBundle) ? ids : new Set([...ids, currentBundle]))
+  }, [currentBundle])
+
+  useEffect(() => {
+    if (focusNext.current === null) return
+    list.current?.querySelector<HTMLButtonElement>(`[data-key="${CSS.escape(focusNext.current)}"]`)?.focus()
+    focusNext.current = null
+  })
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
+      if (e.target !== document.body && !list.current?.contains(e.target as Node)) return
+      const at = items.findIndex((item) => item.key === current?.key)
+      const next = items[at + (e.key === 'ArrowUp' ? -1 : 1)]
+      if (!next) return
+      e.preventDefault()
+      focusNext.current = next.key
+      setSelected(next.key)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [items, current?.key])
+
+  if (todo === null) return <main className="detail-col placeholder" role="status"><Spinner />할 일을 불러오는 중…</main>
+
+  const toggle = (bundle: Bundle): void => {
+    const opening = !open.has(bundle.id)
+    setOpen((ids) => {
+      const next = new Set(ids)
+      if (opening) next.add(bundle.id)
+      else next.delete(bundle.id)
+      return next
+    })
+    if (opening && !bundle.items.some((item) => item.key === current?.key)) setSelected(bundle.items[0].key)
+  }
+
+  return <div className="todo">
+    <aside ref={list} aria-label="할 일 목록" className="todo-list">
+      {TODO_GROUPS.map((group) => {
+        const rows = items.filter((item) => item.group === group.id)
+        return <section key={group.id} aria-label={group.label} className="todo-group">
+          <h2 className="todo-group-head">{group.label} <span>{rows.length}</span></h2>
+          {bundles(rows).map((bundle) => {
+            const [first] = bundle.items
+            if (bundle.items.length === 1) return <Row key={first.key} item={first} label={first.title} current={first.key === current?.key} onSelect={() => setSelected(first.key)} />
+            if (first.target.kind !== 'animation') return null
+            const asset = first.target.asset
+            const expanded = open.has(bundle.id)
+            const same = bundle.items.every((item) => item.task === first.task)
+            return <div key={bundle.id} className="todo-bundle">
+              <button type="button" className="todo-row todo-bundle-head" data-group={group.id} aria-expanded={expanded} onClick={() => toggle(bundle)}
+                title={`${asset} · 새 동작 ${bundle.items.length}개`}>
+                <span className="todo-row-title">{asset} · 새 동작 {bundle.items.length}개</span>
+                <span className="todo-row-task">{same ? first.task : '펼쳐서 하나씩 보세요'}</span>
+              </button>
+              {expanded && bundle.items.map((item) => <Row key={item.key} item={item} child current={item.key === current?.key} onSelect={() => setSelected(item.key)}
+                label={item.target.kind === 'animation' ? item.title.slice(asset.length + 3) || item.title : item.title} />)}
+            </div>
+          })}
+        </section>
+      })}
+      <p className="caption todo-hint">결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.</p>
+    </aside>
+    <main className="todo-decision" aria-label="결정">
+      {current === null ? <div className="todo-empty"><h1 className="h-page">확인할 것이 없습니다</h1><p className="caption">에이전트가 결과를 올리면 여기에 나타납니다.</p></div>
+        : current.target.kind === 'make' ? <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenSettings={onOpenSettings} />
+        : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id} onDecided={decided} />
+        : <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
+          onLogic={onLogic} onOpenSkill={(id) => onPlayAsset({ kind: 'skill', id })} onOpenSettings={onOpenSettings} />}
+    </main>
+  </div>
+}
+
+function Head({ item }: { item: TodoItem }) {
+  return <header className="decision-head"><h1 className="decision-title">{item.title} · {item.task}</h1></header>
+}
+
+/** A made asset's stage review: the 제작 screen's own Progress in its decision layout. */
+function MakeDecision({ item, gameId, char, onDecided, onOpen, onOpenSettings }: { item: TodoItem; gameId: string; char: string; onDecided: () => void; onOpen: () => void; onOpenSettings: () => void }) {
+  const [view, setView] = useState<MakerView | null | undefined>(undefined)
+  const [error, setError] = useState<string | null>(null)
+  const autoContinue = useAutoContinue()
+  const load = useCallback(async () => {
+    try { setView(await window.wb.makerGet(gameId, char)); setError(null) } catch (e) { setError(errorText(e)) }
+  }, [gameId, char])
+  useEffect(() => {
+    void load()
+    return window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'maker') void load() })
+  }, [gameId, load])
+  if (error) return <><Head item={item} /><p role="alert">{error}</p></>
+  if (view === undefined) return <p className="caption" role="status"><Spinner />불러오는 중…</p>
+  // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
+  if (view === null) return <><Head item={item} /><p className="caption">제작 화면에서 열 수 없는 에셋입니다. 파일을 고치면 이 목록이 새로 고쳐집니다.</p></>
+  return <div className="todo-make">
+    <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} registered={false}
+      onRegistered={async () => undefined} onDecided={onDecided} autoContinue={autoContinue} queued={item.queued ?? null} onOpenSettings={onOpenSettings} />
+    <div className="todo-links"><Button variant="text" onClick={onOpen}>이 에셋 전체 보기</Button></div>
+  </div>
+}
+
+/** An animation request's playback review (애니메이션 만들기's AnimationJobView), read on its own. */
+function AnimationDecision({ item, gameId, asset, id, onDecided }: { item: TodoItem; gameId: string; asset: string; id: string; onDecided: () => void }) {
+  const [job, setJob] = useState<AnimationView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = useCallback(async () => {
+    try { setJob(await window.wb.animationGet(gameId, asset, id)); setError(null) } catch (e) { setError(errorText(e)) }
+  }, [gameId, asset, id])
+  useEffect(() => {
+    void load()
+    return window.wb.onChanged((event) => { if (event.gameId === gameId && ['maker', 'assets'].includes(event.scope)) void load() })
+  }, [gameId, load])
+  return <>
+    <Head item={item} />
+    {error && <p role="alert">{error}</p>}
+    {job ? <AnimationJobView gameId={gameId} asset={asset} job={job} decision onChanged={() => void load()} onPublished={onDecided} onRetried={onDecided} />
+      : !error && <p className="caption" role="status"><Spinner />불러오는 중…</p>}
+  </>
+}
+
+/** An experiment attempt's decision: the skill's own sheet (스킬 한 장) and its 에이전트와 다듬기. */
+function ExperimentDecision({ item, gameId, experiment, attempt, onDecided, onLogic, onOpenSkill, onOpenSettings }: {
+  item: TodoItem; gameId: string; experiment: string; attempt: string; onDecided: () => void
+  onLogic: (scene: string) => void; onOpenSkill: (id: string) => void; onOpenSettings: () => void
+}) {
+  return <>
+    <Head item={item} />
+    <ExperimentSheet gameId={gameId} experimentId={experiment} attemptId={attempt} onDecided={onDecided} onLogic={onLogic} onOpenSkill={onOpenSkill} onOpenSettings={onOpenSettings} />
+  </>
+}

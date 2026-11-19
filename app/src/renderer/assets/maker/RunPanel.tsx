@@ -23,7 +23,7 @@ export function CopyCommandButton({ command, label }: { command: string; label: 
   )
 }
 
-/** Saving requests or decisions never starts either agent. Both screens use the same manual entry points. */
-export function RunPanel({ commands }: { commands: MakerView['runCommands'] }) {
-  return <AgentHandoff commands={commands} returnTo="후보 선택·확정이 필요해지면 이 제작 화면에서 이어서 확인하세요. 결과는 자동으로 갱신됩니다." />
+/** Saving requests or decisions never starts either agent: 실행 here or the copied commands do. Both screens use the same panel. */
+export function RunPanel({ gameId, char, commands, compact = false, progressed = true, onOpenSettings }: { gameId: string; char: string; commands: MakerView['runCommands']; compact?: boolean; progressed?: boolean; onOpenSettings?: () => void }) {
+  return <AgentHandoff commands={commands} target={{ kind: 'make', gameId, char }} compact={compact} progressed={progressed} onOpenSettings={onOpenSettings} returnTo="후보 선택·확정이 필요해지면 이 제작 화면에서 이어서 확인하세요. 결과는 자동으로 갱신됩니다." />
 }

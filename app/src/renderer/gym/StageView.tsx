@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import type { CaptureMoment, MotionView, StageState, StageTarget, StageTimeline } from '../../shared/types'
 import { registerStage, type PlaybackChange } from '../control/appControl'
-import { AT_LABEL, ATTACH_LABEL, playWindows, WHEN_LABEL, type EffectFile, type PlayWindow, type SkillFile } from '../../shared/playAssets'
+import { AT_LABEL, ATTACH_LABEL, playWindows, soundWindows, WHEN_LABEL, type EffectFile, type PlayWindow, type SkillFile, type SoundWindow } from '../../shared/playAssets'
+import type { SoundAudio } from '../assets/sound/useSoundAudio'
 import { readPixels, useSheetBitmap } from '../assets/sprite'
-import { Button, Icon } from '../ui'
+import { Button, Icon, Spinner } from '../ui'
 import { ignoreKey } from './GymItemPage'
 import {
   activeEvents, advance, attackerX, baseAt, buildTimeline, effectWindows, formatValue, frameAt, frameAtBase, frameBounds, frozenAt, keepTime,
@@ -29,6 +30,7 @@ export class Playhead {
   private listeners = new Set<() => void>()
   describe: (t: number) => string = () => ''
   request: () => void = () => undefined
+  silence: () => void = () => undefined
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => {
@@ -43,11 +45,13 @@ export class Playhead {
     for (const listener of this.listeners) listener()
   }
   seek(t: number): void {
+    this.silence()
     this.playing = false
     this.t = t
     this.request()
   }
   play(t: number): void {
+    this.silence()
     this.t = t
     this.playing = true
     this.last = 0
@@ -137,11 +141,17 @@ export function useBitmaps(images: ReadonlyMap<string, string>): ReadonlyMap<str
 }
 const EMPTY_BITMAPS: ReadonlyMap<string, ImageBitmap> = new Map()
 
+/** A typed number in range is committed after this pause too, not only on Enter or leaving the field. */
+const NUMBER_PAUSE_MS = 400
+
 export function NumberInput({ id, value, min, max, label, disabled, onCommit }: {
   id?: string; value: number; min: number; max: number; label: string; disabled?: boolean; onCommit: (value: number) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
+  const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(pause.current), [])
   const commit = (text: string): void => {
+    clearTimeout(pause.current)
     const number = Number(text)
     setDraft(null)
     if (text.trim() === '' || !Number.isFinite(number)) return
@@ -149,9 +159,17 @@ export function NumberInput({ id, value, min, max, label, disabled, onCommit }: 
     if (next === value) return
     onCommit(next)
   }
+  const typed = (text: string): void => {
+    setDraft(text)
+    clearTimeout(pause.current)
+    const number = Number(text)
+    // A value out of range waits for Enter or leaving the field, which clamp it (no jump while typing past a minimum).
+    if (text.trim() === '' || !Number.isFinite(number) || number < min || number > max) return
+    pause.current = setTimeout(() => commit(text), NUMBER_PAUSE_MS)
+  }
   return <input id={id} className="input fx-num" type="number" min={min} max={max} aria-label={label} disabled={disabled} value={draft ?? String(value)}
-    onChange={(event) => setDraft(event.target.value)} onBlur={(event) => commit(event.target.value)}
-    onKeyDown={(event) => { if (event.key === 'Enter') commit(event.currentTarget.value) }} />
+    onChange={(event) => typed(event.target.value)} onBlur={(event) => commit(event.target.value)}
+    onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit(event.currentTarget.value) }} />
 }
 
 // ───────────────────────── Stage ─────────────────────────
@@ -180,6 +198,8 @@ export interface StageViewProps {
   slot: string | null
   soundOn: boolean
   onSound: (volume: number) => void
+  attachedAudio?: SoundAudio
+  attachedOn?: boolean
   alternate?: boolean
   onWrap?: () => void
   onSwap?: () => void
@@ -207,6 +227,9 @@ interface Live {
   loop: boolean
   sound: number | null
   soundOn: boolean
+  sounds: SoundWindow[]
+  attachedAudio?: SoundAudio
+  attachedOn: boolean
   alternate: boolean
   showHitbox: boolean
 }
@@ -233,6 +256,7 @@ export function StageView(props: StageViewProps) {
   const live = useRef<Live | null>(null)
   const previousTl = useRef<Timeline | null>(null)
   const previousKey = useRef<string | null>(null)
+  const silentControl = useRef(false)
 
   const aMotion = attacker?.motion ?? null
   const tMotion = target?.motion ?? null
@@ -254,8 +278,19 @@ export function StageView(props: StageViewProps) {
   const targetDurations = useMemo(() => tMotion ? motionDurations({ durations: tMotion.durations, fps: tMotion.fps, frameCount: tMotion.sheet.frameCount }) : null, [tMotion])
   const contact = scene === 'hit'
   const windows = useMemo(() => play && durations ? playWindows(play.skill, play.effects, durations, profile.hitstop, contact) : [], [play, durations, profile.hitstop, contact])
-  const tl = useMemo(() => durations ? buildTimeline(durations, hitFrame, profile, contact, windows.reduce((end, w) => Math.max(end, w.t1), 0)) : null,
-    [durations, hitFrame, profile, contact, windows])
+  const sounds = useMemo(() => play && durations ? soundWindows(play.skill, durations, profile.hitstop, contact) : [], [play, durations, profile.hitstop, contact])
+  const decoded = props.attachedAudio?.items
+  const tl = useMemo(() => {
+    const end = windows.reduce((end, w) => Math.max(end, w.t1), 0)
+    return durations ? buildTimeline(durations, hitFrame, profile, contact, props.attachedAudio?.end(sounds, end) ?? end) : null
+  }, [durations, hitFrame, profile, contact, windows, sounds, decoded])
+  const soundKey = JSON.stringify([play?.skill, props.profile, props.tag, props.slot, props.seekKey, scene, speed, loop, props.attachedOn])
+  useLayoutEffect(() => {
+    const audio = props.attachedAudio
+    audio?.stop()
+    playhead.silence = () => audio?.stop()
+    return () => { audio?.stop(); playhead.silence = () => undefined }
+  }, [playhead, props.attachedAudio, soundKey])
   const phase = (frame: number): string => {
     if (!play || !tl) return tl ? phaseOf(tl, frame) : ''
     return frame < play.skill.activeStart ? '준비' : frame <= play.skill.activeEnd ? '발동' : '회복'
@@ -306,6 +341,7 @@ export function StageView(props: StageViewProps) {
     live.current = tl && layout && aBitmap && tBitmap && aMotion && tMotion && tInfo && targetDurations ? {
       input: { tl, profile, layout, scene, seed, targetDurations }, windows, play, bitmaps, reduced, scale, speed, loop,
       soundOn: props.soundOn, alternate: props.alternate ?? false, showHitbox: props.showHitbox ?? false,
+      sounds, attachedAudio: props.attachedAudio, attachedOn: props.attachedOn ?? false,
       attacker: { bitmap: aBitmap, frameWidth: aMotion.sheet.frameWidth, frameHeight: aMotion.sheet.frameHeight },
       target: { bitmap: tBitmap, frameWidth: tMotion.sheet.frameWidth, frameHeight: tMotion.sheet.frameHeight },
       sparks: tInfo.sparks,
@@ -330,7 +366,8 @@ export function StageView(props: StageViewProps) {
         playhead.last = now
         const previous = playhead.t
         const step = advance(previous, dt, current.speed, current.input.tl.total, current.loop)
-        if (current.soundOn && soundDue(current.sound, previous, step, current.input.tl.total)) callbacks.current.onSound(current.input.profile.volume)
+        if (!silentControl.current && current.soundOn && soundDue(current.sound, previous, step, current.input.tl.total)) callbacks.current.onSound(current.input.profile.volume)
+        current.attachedAudio?.step(current.sounds, previous, step, current.input.tl.total, current.speed, current.attachedOn && !silentControl.current && !current.attachedAudio.loading)
         playhead.t = step.t
         if (step.ended) playhead.playing = false
         if (step.wrapped && current.alternate) callbacks.current.onWrap?.()
@@ -482,6 +519,8 @@ export function StageView(props: StageViewProps) {
         return Math.min(last, playhead.t)
       },
       apply: (change: PlaybackChange) => {
+        silentControl.current = true
+        live.current?.attachedAudio?.stop()
         if (change.loop !== null) setLoop(change.loop)
         if (change.speed !== null) setSpeed(change.speed)
         const total = live.current?.input.tl.total ?? 0
@@ -493,7 +532,7 @@ export function StageView(props: StageViewProps) {
         return Boolean(current) && (change.loop === null || current?.loop === change.loop) && (change.speed === null || current?.speed === change.speed)
       },
       reveal: () => stageRef.current?.scrollIntoView({ block: 'nearest' }),
-      seek: (timeMs: number) => playhead.seek(timeMs),
+      seek: (timeMs: number) => { silentControl.current = true; playhead.seek(timeMs) },
       paint: () => paintRef.current(),
       png: () => canvasRef.current?.toDataURL('image/png').split(',')[1] ?? null
     })
@@ -501,6 +540,9 @@ export function StageView(props: StageViewProps) {
 
   const togglePlay = (): void => {
     if (!tl) return
+    if (!playhead.playing && props.attachedOn && props.attachedAudio?.loading) return
+    silentControl.current = false
+    if (props.attachedOn) props.attachedAudio?.unlock()
     if (playhead.playing) playhead.seek(playhead.t)
     else playhead.play(resumeFrom(playhead.t, tl.total))
   }
@@ -550,7 +592,7 @@ export function StageView(props: StageViewProps) {
           style={layout ? { width: layout.width * scale, height: layout.height * scale } : { width: 0, height: 0 }} />
         {props.slot && <span className="fx-slot-mark" aria-label={`지금 보는 쪽 ${props.slot}`}>{props.slot}</span>}
         {(scene === 'miss' || props.tag) && <span className="fx-miss-tag">{[props.tag, scene === 'miss' ? '빗나감 장면' : ''].filter(Boolean).join(' · ')}</span>}
-        {(!ready || props.waiting) && <span className="fx-stage-wait" role="status">{props.waiting ?? '스프라이트를 불러오는 중…'}</span>}
+        {(!ready || props.waiting) && <span className="fx-stage-wait" role="status">{(props.waiting ?? '').endsWith('중…') || !props.waiting ? <Spinner /> : null}{props.waiting ?? '스프라이트를 불러오는 중…'}</span>}
       </div>
       <div className="fx-cast-row">
         <span>공격자 · {aTitle} {aMotion && `${aMotion.name} ${aMotion.sheet.frameWidth}×${aMotion.sheet.frameHeight}`}</span>
@@ -559,8 +601,10 @@ export function StageView(props: StageViewProps) {
       {tl && <Transport playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
         onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
     </section>
+    {props.attachedOn && props.attachedAudio?.loading && <p className="caption" role="status"><Spinner />소리를 불러오는 중</p>}
+    {props.attachedOn && [...(decoded?.values() ?? [])].some((item) => item.problem) && <p className="caption fx-problem" role="status">{[...new Set([...(decoded?.values() ?? [])].flatMap((item) => item.problem ? [item.problem] : []))].join(' · ')}</p>}
     {tl && <IntentPanel playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} skill={play !== null} />}
-    {tl && <TimelineView playhead={playhead} tl={tl} profile={profile} soundOn={props.soundOn} cursorRef={cursorRef} play={play} windows={windows}
+    {tl && <TimelineView playhead={playhead} tl={tl} profile={profile} soundOn={props.soundOn} cursorRef={cursorRef} play={play} windows={windows} sounds={sounds} attachedAudio={props.attachedAudio} attachedOn={props.attachedOn ?? false}
       phase={phase} onSeek={(t) => playhead.seek(t)} onFrame={goFrame} />}
     {props.keyHints}
   </>
@@ -613,9 +657,10 @@ function IntentPanel({ playhead, tl, profile, motion, windows, phase, skill }: {
   </section>
 }
 
-function TimelineView({ playhead, tl, profile, soundOn, cursorRef, play, windows, phase, onSeek, onFrame }: {
+function TimelineView({ playhead, tl, profile, soundOn, cursorRef, play, windows, sounds, attachedAudio, attachedOn, phase, onSeek, onFrame }: {
   playhead: Playhead; tl: Timeline; profile: EffectProfile; soundOn: boolean; cursorRef: RefObject<HTMLDivElement | null>
   play: StagePlay | null; windows: PlayWindow[]; phase: (frame: number) => string; onSeek: (t: number) => void; onFrame: (frame: number) => void
+  sounds: SoundWindow[]; attachedAudio?: SoundAudio; attachedOn: boolean
 }) {
   const t = usePlayhead(playhead)
   const current = frameAt(tl, t)
@@ -663,6 +708,13 @@ function TimelineView({ playhead, tl, profile, soundOn, cursorRef, play, windows
       lanes.push([effect?.name ?? ref.effect, !effect ? <span className="fx-lane-empty fx-lane-missing">없는 이펙트 · {ref.effect}</span>
         : win ? <span className="fx-ev fx-band soft fx-band-effect" style={{ left: pct(win.t0), width: pct(win.t1 - win.t0) }} title={text}><i>{text}</i></span>
           : <span className="fx-lane-empty">빗나감 · 맞았을 때만</span>])
+    })
+    ;(play.skill.sounds ?? []).forEach((ref, index) => {
+      const win = sounds.find((item) => item.index === index)
+      const item = attachedAudio?.items.get(ref.sound)
+      const text = `${item?.detail?.sound?.name ?? ref.sound} · ${AT_LABEL[ref.at]}${ref.at === 'frame' ? ` ${ref.frame + 1}` : ''} · ${WHEN_LABEL[ref.when]} · 크기 ${ref.volume}${attachedOn ? '' : ' · 꺼짐'}`
+      lanes.push(['붙인 소리', item?.problem ? <span className="fx-lane-empty fx-lane-missing">{item.problem}</span>
+        : win ? <span className="fx-sound" style={{ left: pct(win.t0) }} title={text}><i>{text}</i></span> : <span className="fx-lane-empty">빗나감 · 맞았을 때만</span>])
     })
   } else {
     lanes.push(['접촉 파편', band(w.particles, `${profile.particles}개`, 'soft')], ['충격파', band(w.ring, `${profile.ringSize}px`, 'soft')],

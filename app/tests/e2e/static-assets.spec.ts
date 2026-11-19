@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,7 +23,7 @@ test.beforeAll(async () => {
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
   const userData = join(root, 'userData')
   mkdirSync(userData)
-  const config: AppConfig = { games: [{ id: 'static', path: game, name: 'Static Assets', godotPath: null }], godotPath: null, last: { gameId: 'static', tab: 'assets', item: null } }
+  const config: AppConfig = { games: [{ id: 'static', path: game, name: 'Static Assets', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'static', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
@@ -44,7 +45,7 @@ test('shows repeated materials, tile indices, map placements and prop collision 
     ['draft_cave_rock', '프롭', '부딪히는 범위']
   ] as const
   for (const [name, kind, expected] of cases) {
-    await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: new RegExp(name) }).click()
+    await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
     const preview = page.getByRole('region', { name: `${kind} 미리보기` })
     await expect(preview).toBeVisible()
     await expect(preview.getByText(expected, { exact: false }).first()).toBeVisible()
@@ -62,6 +63,6 @@ test('shows repeated materials, tile indices, map placements and prop collision 
       await preview.getByRole('button', { name: '반복 보기', exact: true }).click()
       await expect(preview.locator('pattern')).toHaveCount(0)
     }
-    await page.getByRole('button', { name: '에셋 목록', exact: true }).click()
+    await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   }
 })

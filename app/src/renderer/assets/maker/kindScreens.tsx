@@ -1,6 +1,5 @@
 import type { ComponentType } from 'react'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
-import { validateSkeleton } from '../../../shared/maker/skeleton3d'
 import { templateById } from '../../../shared/maker/templates'
 import type { MakerViewOf } from '../../../shared/types'
 import { ItemSetup, type SetupProps } from './ItemSetup'
@@ -8,17 +7,13 @@ import { PropSetup } from './PropSetup'
 import { MaterialSetup } from './MaterialSetup'
 import { TilesetSetup, TilesetGuide } from './TilesetSetup'
 import { MapSetup, MapGuide } from './MapSetup'
-import { isMapSettings } from '../../../shared/maker/map'
-import { tilesetMaterialsReady } from '../../../shared/maker/tileset'
 import { REPEAT_DIRECTIONS } from '../../../shared/maker/material'
 import { propCanvas } from '../../../shared/maker/prop'
 import { SkeletonEditor } from './SkeletonEditor'
-import { SkeletonPicker } from './SkeletonPicker'
 import { SkeletonFacts, StickCanvas } from './StickCanvas'
 
 function CharacterSetup(props: SetupProps<'character'>) {
-  const { view, gameId, onCreated, ...rest } = props
-  if (view === null) return <SkeletonPicker gameId={gameId} onCreated={onCreated} />
+  const { view, gameId, ...rest } = props
   return <SkeletonEditor gameId={gameId} view={{ ...view, spec: view.spec }} {...rest} />
 }
 
@@ -83,50 +78,42 @@ function MapFacts({ view }: { view: MakerViewOf<'map'> }) {
 
 interface KindScreen<K extends ReadyAssetKind = ReadyAssetKind> {
   label: string
-  firstTab: string
   setup: ComponentType<SetupProps<K>>
   facts: ComponentType<{ view: MakerViewOf<K> }>
-  ready: (view: MakerViewOf<K>) => boolean
   summary: (view: MakerViewOf<K>) => string
   criteria: { description: string; placeholder: string; mustKeep: string; equipment: boolean; skeletonStyles: boolean }
 }
 
-/** The shared 기준·요청·제작 screens need only a kind's setup, facts and readiness. */
+/** 자세히 정하기 and 에셋 한 장 need only a kind's label, setup, facts, summary and 기준 wording. */
 export const KIND_SCREENS: { [K in ReadyAssetKind]: KindScreen<K> } = {
   character: {
-    label: '캐릭터', firstTab: '1 뼈대', setup: CharacterSetup, facts: CharacterFacts,
-    ready: ({ spec }) => validateSkeleton(spec.skeleton).notReady.length === 0,
+    label: '캐릭터', setup: CharacterSetup, facts: CharacterFacts,
     summary: ({ spec, skeleton }) => `${templateById(spec.skeleton.from.template)?.label ?? spec.skeleton.from.template} 뼈대${skeleton ? ` · ${skeleton.canvas[0]}×${skeleton.canvas[1]}` : ''}`,
     criteria: { description: '캐릭터 설명', placeholder: '예: 초록 피부 고블린 검사. 가죽 조끼, 앞손에 짧은 칼.', mustKeep: '예: 주황 눈과 검은 눈동자', equipment: true, skeletonStyles: true }
   },
   item: {
-    label: '아이템', firstTab: '1 크기', setup: ItemSetup, facts: ItemFacts,
-    ready: () => true,
-    summary: ({ spec }) => `아이템 · ${spec.item.size}px`,
+    label: '아이템', setup: ItemSetup, facts: ItemFacts,
+    summary: ({ spec }) => `${spec.item.size}px`,
     criteria: { description: '아이템 설명', placeholder: '예: 붉은 보석이 박힌 짧은 철검.', mustKeep: '예: 붉은 보석과 손잡이의 금빛 징', equipment: false, skeletonStyles: false }
   },
   prop: {
-    label: '프롭', firstTab: '1 크기', setup: PropSetup, facts: PropFacts,
-    ready: () => true,
-    summary: ({ spec }) => `프롭 · ${spec.prop.footprint.join('×')}칸`,
+    label: '프롭', setup: PropSetup, facts: PropFacts,
+    summary: ({ spec }) => `${spec.prop.footprint.join('×')}칸`,
     criteria: { description: '프롭 설명', placeholder: '예: 넓은 잎과 굵은 줄기가 있는 참나무.', mustKeep: '예: 줄기에 난 둥근 옹이', equipment: false, skeletonStyles: false }
   },
   tileset: {
-    label: '타일셋', firstTab: '1 구성', setup: TilesetSetup, facts: TilesetFacts,
-    ready: ({ spec }) => tilesetMaterialsReady(spec.tileset),
-    summary: ({ spec }) => `타일셋 · ${spec.tileset.layout}장 · ${spec.tileset.tileSize}px`,
+    label: '타일셋', setup: TilesetSetup, facts: TilesetFacts,
+    summary: ({ spec }) => `${spec.tileset.layout}장 · ${spec.tileset.tileSize}px`,
     criteria: { description: '타일셋 설명', placeholder: '예: 초록 풀과 갈색 흙이 자연스럽게 이어지는 경계.', mustKeep: '예: 경계의 작은 풀잎', equipment: false, skeletonStyles: false }
   },
   map: {
-    label: '맵', firstTab: '1 구성', setup: MapSetup, facts: MapFacts,
-    ready: ({ spec }) => isMapSettings(spec.map),
-    summary: ({ spec }) => `맵 · ${spec.map.size.join('×')}칸`,
+    label: '맵', setup: MapSetup, facts: MapFacts,
+    summary: ({ spec }) => `${spec.map.size.join('×')}칸`,
     criteria: { description: '맵 설명', placeholder: '예: 숲 가운데 작은 마을. 흙길이 광장으로 모입니다.', mustKeep: '예: 북쪽 연못과 중앙 광장', equipment: false, skeletonStyles: false }
   },
   material: {
-    label: '재질', firstTab: '1 크기', setup: MaterialSetup, facts: MaterialFacts,
-    ready: () => true,
-    summary: ({ spec }) => `재질 · ${spec.material.tileSize}px · ${spec.material.variants}종`,
+    label: '재질', setup: MaterialSetup, facts: MaterialFacts,
+    summary: ({ spec }) => `${spec.material.tileSize}px · ${spec.material.variants}종`,
     criteria: { description: '재질 설명', placeholder: '예: 작은 금이 난 회색 돌바닥. 고르게 반복되는 무늬.', mustKeep: '예: 돌 사이의 가는 틈', equipment: false, skeletonStyles: false }
   }
 }

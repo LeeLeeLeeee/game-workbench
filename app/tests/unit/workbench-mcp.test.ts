@@ -86,7 +86,7 @@ describe('tool handler', () => {
   const commands: AppControlCommand[] = []
   let unsaved: string[] = []
   let rendererReply: AppControlReply | null = null
-  const screen = (): ScreenState => ({ tab: 'gym', gameId: 'g1', modal: null, gymMode: 'experiments', stage: null, unsaved })
+  const screen = (): ScreenState => ({ tab: 'skills', gameId: 'g1', modal: null, gymMode: 'experiments', stage: null, unsaved })
   const deps = (): OpsDeps => ({
     games: () => [{ id: 'g1', path: game, name: 'Game', godotPath: null }],
     repo: REPO, python: 'python3', appVersion: 'test',
@@ -167,6 +167,30 @@ describe('tool handler', () => {
     // Renderer refusals come back as they are, never as success.
     rendererReply = { ok: false, code: 'user-editing', message: '편집 중', hint: '저장 후 다시' }
     expect(await run('open_attempt', { ...base, show: 'result' })).toMatchObject({ ok: false, code: 'user-editing', hint: '저장 후 다시' })
+  })
+
+  it('preserves omitted sound links in old saves and results, accepts explicit removal and rejects missing sounds', async () => {
+    const dir = join(game, 'assets/sounds/sound-1')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'sound.json'), JSON.stringify({ version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }))
+    writeFileSync(join(dir, 'source.wav'), Buffer.from('RIFF0000WAVE'))
+    result(await run('save_effect', { gameId: 'g1', effect: ring }))
+    const sounds = [{ sound: 'sound-1', at: 'hit', when: 'hit', frame: 0, volume: 100 }]
+    result(await run('save_skill', { gameId: 'g1', skill: { ...skill, sounds } }))
+    result(await run('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1' } }))
+    const saved = (): { sounds: unknown[] } => JSON.parse(readFileSync(join(game, 'assets/skills/skill-1/skill.json'), 'utf8')) as { sounds: unknown[] }
+    expect(saved().sounds).toEqual(sounds)
+    expect(await run('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', sounds: [{ ...sounds[0], sound: 'gone-1' }] } })).toMatchObject({ ok: false, code: 'invalid' })
+    const created = result(await run('create_experiment', { gameId: 'g1', name: '소리 보존', skillId: 'skill-1', target: { name: 'bat_cave' }, request: { want: '정지' } }))
+    const base = { gameId: 'g1', experimentId: String(created.experimentId), attemptId: 'a1' }
+    const view = result(await run('get_attempt', base))
+    const bundle = (view.input as { bundle: { skill: Record<string, unknown>; effects: unknown[] } }).bundle
+    delete bundle.skill.sounds
+    result(await run('save_attempt_result', { ...base, summary: '옛 도구', bundle }))
+    const proposal = JSON.parse(readFileSync(join(String(view.dir), 'result.json'), 'utf8')) as { bundle: { skill: { sounds: unknown[] } } }
+    expect(proposal.bundle.skill.sounds).toEqual(sounds)
+    result(await run('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', sounds: [] } }))
+    expect(saved().sounds).toEqual([])
   })
 
   it('when the screen cannot be read, existing effects and skills are not overwritten; reads and new files still work', async () => {

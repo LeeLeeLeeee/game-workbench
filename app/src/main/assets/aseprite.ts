@@ -34,7 +34,8 @@ export function asepriteAssetFile(gamePath: string, name: string, source: 'maker
   const candidates = [
     ...(motion && !/[\\/]/.test(motion) ? [join(dir, `${motion}.aseprite`), join(dir, `${motion}.ase`)] : []),
     ...names.filter((file) => /\.(aseprite|ase)$/i.test(file)).map((file) => join(dir, file)),
-    join(dir, '06-parts', `${name}.aseprite`), join(dir, '05-split', `${name}.aseprite`),
+    // A character with parts keeps its layered file in 06-parts; one without parts, its confirmed 04 picture's.
+    join(dir, '06-parts', `${name}.aseprite`), join(dir, '04-touch', 'base.aseprite'),
     join(gamePath, 'art', `${name}.aseprite`),
     ...(motion && !/[\\/]/.test(motion) ? [join(dir, `${motion}.png`)] : []),
     ...names.filter((file) => file.endsWith('.png') && !file.endsWith('_n.png')).map((file) => join(dir, file))

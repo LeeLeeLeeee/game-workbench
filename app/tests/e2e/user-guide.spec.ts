@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { execFileSync } from 'node:child_process'
@@ -26,18 +27,33 @@ async function launch(config: AppConfig): Promise<void> {
 async function resize(width: number, height: number): Promise<void> {
   await app?.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size.width, size.height), { width, height })
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+  // The floating guide moves inside the new window on the next render: measure it only after that frame.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
 }
 
-/** The guide fits: no sideways scrolling in the topic, the dialog inside the window. */
+/** The guide fits: no sideways scrolling in the topic, the panel inside the window. */
 async function fits(): Promise<void> {
   const content = page.locator('.guide-content')
   await expect.poll(() => content.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-  const box = await page.locator('dialog.guide').boundingBox()
+  const box = await page.getByRole('dialog', { name: '사용자 가이드' }).boundingBox()
   const size = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
   if (!box) throw new Error('no guide')
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(size.width)
   expect(box.y + box.height).toBeLessThanOrEqual(size.height)
+}
+
+/** The guide floats (2026-11-17). A window made smaller keeps only its title bar on screen: drag it back by that bar. */
+async function intoView(): Promise<void> {
+  const box = await page.getByRole('dialog', { name: '사용자 가이드' }).boundingBox()
+  const width = await page.evaluate(() => window.innerWidth)
+  if (!box) throw new Error('no guide')
+  const over = Math.ceil(box.x + box.width - (width - 8))
+  if (over <= 0) return
+  await page.mouse.move(box.x + 120, box.y + 18)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 120 - over, box.y + 18, { steps: 5 })
+  await page.mouse.up()
 }
 
 test.describe.configure({ mode: 'serial' })
@@ -55,7 +71,7 @@ test.afterAll(async () => {
 })
 
 test('screen guide works without a game and preserves real MCP connection commands and status', async () => {
-  await launch({ games: [], godotPath: null, last: { gameId: null, tab: 'assets', item: null } })
+  await launch({ games: [], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: null, tab: 'assets', item: null } })
   await resize(1440, 960)
   await page.getByRole('button', { name: '사용자 가이드', exact: true }).click()
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
@@ -102,6 +118,7 @@ test('screen guide works without a game and preserves real MCP connection comman
   await expect(guide.getByRole('button', { name: '빌드 복사', exact: true })).toBeVisible()
   for (const size of [{ width: 1440, height: 960 }, { width: 1100, height: 720 }]) {
     await resize(size.width, size.height)
+    await intoView()
     await guide.locator('.guide-content').evaluate((el) => { el.scrollTop = 0 })
     await fits()
     await page.screenshot({ path: join(SHOTS, `${size.width}-guide-ai.png`) })
@@ -120,7 +137,7 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   for (const file of ['asset.json', ...Object.keys(manifest.motions).map((motion) => `${motion}.png`)]) copyFileSync(join(SOURCE, 'bat_cave', file), join(to, file))
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
-  await launch({ games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }], godotPath: null, last: { gameId: 'sprite-lab', tab: 'gym', item: null } })
+  await launch({ games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'gym', item: null } })
   await resize(1440, 960)
   await page.getByRole('button', { name: '사용자 가이드', exact: true }).click()
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
@@ -159,10 +176,10 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
     await toc.getByRole('button', { name: new RegExp(topic) }).click()
     await walkthrough(count, topic)
   }
-  await toc.getByRole('button', { name: /Gym에서 개선하기/ }).click()
-  const tasks = guide.getByRole('navigation', { name: 'Gym 가이드 작업' })
+  await toc.getByRole('button', { name: /타격감 다듬기/ }).click()
+  const tasks = guide.getByRole('navigation', { name: '타격감 다듬기 작업' })
   await expect(tasks.getByRole('button')).toHaveCount(5)
-  for (const [task, count] of [['처음 시험', 3], ['직접 조작·맵', 3], ['피격·연타', 3], ['비교·저장', 5], ['Godot에서 확인', 2]] as const) {
+  for (const [task, count] of [['처음 시험', 3], ['직접 조작·맵', 3], ['피격·연타', 3], ['비교·저장', 4], ['Godot에서 확인', 2]] as const) {
     await tasks.getByRole('button', { name: new RegExp(task) }).click()
     await expect(guide.getByRole('group', { name: '따라 하기 단계' }).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true')
     await walkthrough(count, task)
@@ -181,6 +198,7 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   await expect(guide).toContainText('별도의 게임 개발 작업이 필요합니다')
   for (const size of [{ width: 1100, height: 720 }]) {
     await resize(size.width, size.height)
+    await intoView()
     await fits()
     await guide.locator('.guide-content').evaluate((el) => { el.scrollTop = 0 })
     await page.screenshot({ path: join(SHOTS, `${size.width}-guide-gym-save.png`) })
@@ -199,6 +217,40 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   await toc.getByRole('button', { name: /막혔을 때/ }).click()
   await guide.getByText('작업 오류 · 기록 위치 · 보존 규칙', { exact: true }).click()
   await expect(guide).toContainText('오류여도 파일이 이미 바뀌었을 수 있습니다')
+  // The guide follows its panel's width: a narrow panel puts the topics above the text, still without sideways scrolling.
+  // Narrowed by dragging its left edge, as a person would.
+  const panelBox = await guide.boundingBox()
+  const edge = await guide.locator('.floating-panel-size-w').boundingBox()
+  if (!panelBox || !edge) throw new Error('no guide edge')
+  const grab = edge.x + edge.width / 2
+  await page.mouse.move(grab, edge.y + edge.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(panelBox.x + panelBox.width - 520 + (grab - panelBox.x), edge.y + edge.height / 2, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.abs(Math.round((await guide.boundingBox())?.width ?? 0) - 520)).toBeLessThanOrEqual(2)
+  await expect.poll(() => toc.evaluate((el) => getComputedStyle(el).flexDirection)).toBe('row')
+  await fits()
+  await page.screenshot({ path: join(SHOTS, '1100-guide-narrow.png') })
+  // A corner resizes both ways at once, even grabbed right at the tip of the rounded corner; a top corner keeps the bottom.
+  for (const [right, bottom, dx, dy] of [[true, true, -40, -30], [true, false, -30, 20]] as const) {
+    const box = await guide.boundingBox()
+    if (!box) throw new Error('no guide')
+    const at = { x: right ? box.x + box.width - 2 : box.x + 2, y: bottom ? box.y + box.height - 2 : box.y + 2 }
+    await page.mouse.move(at.x, at.y)
+    await page.mouse.down()
+    await page.mouse.move(at.x + dx, at.y + dy, { steps: 4 })
+    await page.mouse.up()
+    const after = await guide.boundingBox()
+    if (!after) throw new Error('no guide')
+    expect(Math.abs(after.width - (box.width + dx))).toBeLessThanOrEqual(2)
+    expect(Math.abs(after.height - (box.height + (bottom ? dy : -dy)))).toBeLessThanOrEqual(2)
+    expect(Math.abs(after.y + after.height - (box.y + box.height + (bottom ? dy : 0)))).toBeLessThanOrEqual(2)
+  }
+  // It does not block the app: the screen under it keeps working while it stays open.
+  const assets = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true })
+  await assets.click()
+  await expect(assets).toHaveAttribute('aria-current', 'page')
+  await expect(guide).toBeVisible()
   await guide.getByRole('button', { name: '가이드 닫기' }).click()
   await expect(page.getByRole('button', { name: '로직 검사', exact: true })).toBeVisible()
 })

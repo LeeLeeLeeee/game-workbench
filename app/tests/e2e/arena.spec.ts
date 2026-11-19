@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -29,7 +30,7 @@ test.beforeAll(async () => {
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Arena test"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
   mkdirSync(userData); mkdirSync(SHOTS, { recursive: true })
   const godotPath = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-  const config: AppConfig = { games: [{ id: 'sprite-lab', name: 'Sprite Lab', path: game, godotPath }], godotPath, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
+  const config: AppConfig = { games: [{ id: 'sprite-lab', name: 'Sprite Lab', path: game, godotPath }], godotPath, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && e[0] !== 'ELECTRON_RENDERER_URL'))
   app = await electron.launch({ cwd: APP, args: ['.'], env: { ...env, WB_USER_DATA: userData } }); page = await app.firstWindow()
@@ -39,8 +40,12 @@ test.afterAll(async () => { await app?.close(); if (root) rmSync(root, { recursi
 
 test('ranged contact, terrain, defenses and recorded input survive the experiment workflow', async () => {
   const original = readFileSync(join(game, 'assets/skills/lava-bolt/skill.json'), 'utf8')
-  await page.getByRole('button', { name: 'Gym', exact: true }).click()
-  await page.getByRole('button', { name: '스킬·피격', exact: true }).click()
+  // 2026-11-15: 스킬·피격 실험 opens from a skill's sheet (맵에서 싸워 보기 → 맵 장면 자세히 고치기).
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name: /용암탄/ }).first().click()
+  const sheet = page.getByRole('main', { name: '스킬 한 장' })
+  await sheet.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()
+  await sheet.getByRole('button', { name: /맵 장면 자세히 고치기/ }).click()
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
   await lab.getByRole('button', { name: '맵 전투 · 원거리', exact: true }).click()
   await expect(lab.getByLabel('맵 전투 스킬')).toHaveValue('lava-bolt')
@@ -95,12 +100,13 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await shot('06-compact-layout')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
+  // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
-  const work = page.getByRole('region', { name: '실험 작업' })
-  await work.getByLabel('실험 이름').fill('원거리 조작 기록 비교')
-  await work.getByLabel('원하는 결과').fill('같은 이동·조준 기록에서 피해 15로 비교')
-  await work.getByRole('button', { name: /실험 만들기/ }).click()
-  await expect(work).toContainText('에이전트에 전달하세요')
+  const work = page.getByRole('main', { name: '스킬 한 장' })
+  const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
+  await refine.getByLabel('에이전트에게 부탁할 것').fill('같은 이동·조준 기록에서 피해 15로 비교')
+  await refine.getByRole('button', { name: '요청', exact: true }).click()
+  await expect(refine).toContainText('내 요청 1')
   const id = readdirSync(join(game, 'gym/experiments')).find((n) => !n.startsWith('.'))
   if (!id) throw new Error('experiment missing')
   const dir = join(game, 'gym/experiments', id, 'attempts/a1')
@@ -111,9 +117,11 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   input.staging.bundle.skill.damage = 15
   mkdirSync(join(dir, 'work'), { recursive: true }); writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(input.staging.bundle))
   for (const args of [['start', dir], ['result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', '피해 15 비교', '--change', '3:피해만 변경']]) execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args])
-  const review = work.getByRole('region', { name: '결과 재생' })
+  await expect(refine.getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
+  await expect(work.getByRole('region', { name: '바뀐 곳' })).toContainText('12→15')
+  await work.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()
+  const review = work.getByRole('region', { name: '무대' })
   await expect(review.getByLabel('맵 전투 화면')).toBeVisible()
-  await expect(review.getByLabel('바뀐 점')).toContainText('12→15')
   await seek(review, 1300); await shot('07-immutable-experiment-replay')
   expect(readFileSync(join(game, 'assets/skills/lava-bolt/skill.json'), 'utf8')).toBe(original)
 })

@@ -1,6 +1,7 @@
 // Asset tab light preview (docs/asset-light-preview.md). Temp copies of sprite-lab without and with the
 // normal-lab `_n.png` files copied beside the knight PNGs, plus pixel-knights. No Godot needed.
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -47,10 +48,11 @@ async function canvasPixels(): Promise<string> {
 async function openKnight(game: RegExp): Promise<void> {
   const id = game.test('Sprite Lab N') ? 'sprite-lab-n' : game.test('Sprite Lab Size') ? 'sprite-lab-size' : 'pixel-knights'
   await page.getByRole('combobox', { name: '게임', exact: true }).selectOption(id)
-  await page.getByRole('main', { name: '캐릭터 목록' }).getByRole('button', { name: /knight/ }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:knight"]').click()
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
-  const fold = page.getByText('빛 미리보기', { exact: true })
-  if (await fold.count()) await fold.click()
+  // 빛 미리보기 opens the light card in a floating panel beside the stage.
+  const toggle = page.getByRole('button', { name: '빛 미리보기', exact: true })
+  if (await toggle.count() && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
 }
 
 test.beforeAll(async () => {
@@ -77,7 +79,7 @@ test.beforeAll(async () => {
 
   const userData = join(root, 'userData')
   mkdirSync(userData)
-  const config: AppConfig = { games, godotPath: null, last: { gameId: 'sprite-lab', tab: 'assets', item: 'knight' } }
+  const config: AppConfig = { games, godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: 'knight' } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
   mkdirSync(SHOTS, { recursive: true })
 
@@ -97,6 +99,7 @@ test('without _n.png the light preview stays off: no light card, column or L hin
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '노멀맵' })).toHaveCount(0)
   await expect(lightCard()).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '빛 미리보기', exact: true })).toHaveCount(0)
   await expect(player().locator('.key-hints')).not.toContainText('빛 계산')
   await page.keyboard.press('KeyL')
   await expect(stageMeta()).not.toContainText('빛 계산')
@@ -128,6 +131,16 @@ test('with _n.png: motion rail shows normal maps, L lights the stage with light 
   await expect.poll(canvasPixels).toBe(drawn)
   await page.keyboard.press('KeyL')
   await expect(handle(1)).toBeVisible()
+
+  // The card floats beside the stage; closing it leaves the lights on the stage, and it opens again where it was.
+  const panel = page.getByRole('dialog', { name: '빛 미리보기' })
+  await expect(panel.getByRole('region', { name: '빛' })).toBeVisible()
+  await panel.getByRole('button', { name: '빛 미리보기 닫기', exact: true }).click()
+  await expect(lightCard()).toHaveCount(0)
+  await expect(handle(1)).toBeVisible()
+  await expect(stageMeta()).toContainText('빛 계산')
+  await page.getByRole('button', { name: '빛 미리보기', exact: true }).click()
+  await expect(lightCard()).toContainText('x 9 · y 6')
 })
 
 test('dragging a light recomputes the frame; arrows nudge it while the circle has focus', async () => {

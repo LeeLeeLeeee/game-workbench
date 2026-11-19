@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { confirmGate, createAsset, getGameMake, getMake, listMakes, previewRequests, requestFix, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { confirmGate, createAsset, getGameMake, getMake, previewRequests, requestFix, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import { emptyDecisions, parseDecisions, parseGameMake, parseManifest, parseSpec, parseStatus, type FixEdits, type PropSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { mergeJob } from '../../src/shared/maker/job'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, type CameraView } from '../../src/shared/maker/kinds'
@@ -25,7 +25,7 @@ const FIXTURE = join(__dirname, 'fixtures/maker/oak_tree')
 function propSpec(prop: PropSettings = SETTINGS): PropSpecFile {
   const result = newSpec(CHAR, { kind: 'prop', prop }, NOW, [])
   if (!result.ok) throw new Error('prop spec')
-  return { ...result.value, criteria: { ...result.value.criteria, description: 'A small oak tree', mustKeep: ['red leaves'], palette: { file: null, colors: ['#101010', '#a03030'] }, artStyle: null } }
+  return { ...result.value, criteria: { ...result.value.criteria, description: 'A small oak tree', mustKeep: [{ text: 'red leaves', color: '#a03030' }], palette: { file: null, colors: ['#101010', '#a03030'] }, artStyle: null } }
 }
 const manifest = () => buildManifest(buildRequests(propSpec(), null), NOW, 'a'.repeat(64), 'side')
 function reviewStatus(): StatusFile {
@@ -142,7 +142,7 @@ describe('prop requests and stages', () => {
     expect(propDesignPrompt({ ...spec, prop: { ...SETTINGS, shadow: true } }, view)).toContain('hard-edged ground shadow')
     const requests = buildRequests(spec, null, undefined, view)
     expect(requests.steps[0].markdown).toContain(propDesignPrompt(spec, view))
-    expect(requests.directions).toBeNull()
+    expect(Object.keys(requests)).toEqual(['char', 'steps'])
     expect(requests.steps.map((s) => [s.step, s.gate])).toEqual([['01-design', false], ['02-pixel', false], ['03-clean', false], ['04-touch', true], ['05-prop', true]])
     expect(requests.steps.at(-1)?.markdown).toContain('--collision X Y W H')
     expect(requests.steps.at(-1)?.markdown).toContain('04-touch/base.png는 바꾸지 않습니다')
@@ -214,7 +214,6 @@ describe('prop file use cases', () => {
     expect(readdirSync(dir()).sort()).toEqual(['decisions.json', 'prop-ref.png', 'requests', 'spec.json'])
     expect(readdirSync(join(dir(), 'requests')).sort()).toEqual([...PROP_STEPS.map((s) => `${s.id}.md`), 'manifest.json'].sort())
     expect(getMake(store, CHAR, NOW)?.skeleton).toBeNull()
-    expect(listMakes(store, NOW)[0].templateLabel).toBe('프롭 · 2×1칸')
     expect(existsSync(join(dir(), 'status.json'))).toBe(false)
     if (spec.kind !== 'prop') throw new Error('prop spec')
     expect(store.readSpec(CHAR)).toMatchObject({ prop: { tileSize: 16, view: 'side' }, criteria: { grid: { cols: 32, rows: 48 } } })

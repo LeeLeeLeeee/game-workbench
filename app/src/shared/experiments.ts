@@ -4,7 +4,7 @@
  * App-owned: experiment.json (verdicts, feedback, adoption) and each attempt's request/input. Agent-owned: agent.json,
  * result.json inside one attempt folder. Pure helpers only.
  */
-import { canonical, parseEffect, parseSkill, PLAY_ID, type PlayBundle } from './playAssets'
+import { canonical, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, type PlayBundle } from './playAssets'
 import type { CombatScene } from './combat'
 
 export type ExperimentKind = 'staging' | 'logic'
@@ -38,7 +38,7 @@ export interface FileRef { path: string; sha256: string }
 export interface StagingConditions { target: ActorRef; attackerFacesLeft: boolean; scene: 'hit' | 'miss'; seed: number; combat?: CombatScene }
 
 export interface StagingStart { bundle: PlayBundle; conditions: StagingConditions; files: FileRef[] }
-export interface LogicStart { scene: string; files: FileRef[] }
+export interface LogicStart { scene: string; files: FileRef[]; bug?: { id: string; input: string | null } }
 
 export interface AttemptRecord {
   id: string
@@ -107,13 +107,31 @@ export interface AttemptResult {
   savedAt: string
 }
 
+/**
+ * The skill values a proposal was made against, to merge it with the skill as it is now: the input of the first
+ * attempt in its chain of unconfirmed proposals (다시 요청 on 결과 1 builds on it, and 결과 1 was never written to the
+ * skill), or the confirmed result that chain started from. `fromStart`: the chain began at the experiment's start.
+ */
+export function proposalBase(experiment: ExperimentFile, inputOf: (attempt: string) => PlayBundle | null, attempt: string): { bundle: PlayBundle | null; fromStart: boolean } {
+  const adopted = new Set(experiment.adoptions.map((entry) => entry.attempt))
+  let id = attempt
+  for (let step = 0; step < experiment.attempts.length; step++) {
+    const from = experiment.attempts.find((record) => record.id === id)?.from ?? null
+    if (from === null) return { bundle: inputOf(id) ?? experiment.start.staging?.bundle ?? null, fromStart: true }
+    if (adopted.has(from)) break
+    id = from
+  }
+  return { bundle: inputOf(id) ?? experiment.start.staging?.bundle ?? null, fromStart: false }
+}
+
 export type AttemptState = 'waiting' | 'working' | 'failed' | 'review' | 'invalid' | 'rejected' | 'adopted'
+/** 내 차례 · 작업 중 · 멈춤 · 완료, with which kind after a dot (2026-11-14); 채택 is now 확정. */
 export const ATTEMPT_LABEL: Record<AttemptState, string> = {
-  waiting: '실행 대기', working: '에이전트 작업 중', failed: '에이전트 실패', review: '검토 대기', invalid: '결과 오류', rejected: '쓰지 않음', adopted: '채택'
+  waiting: '멈춤 · 실행 전', working: '작업 중', failed: '멈춤 · 에이전트 실패', review: '내 차례', invalid: '멈춤 · 결과 오류', rejected: '완료 · 쓰지 않음', adopted: '완료 · 확정'
 }
 
 export type ExperimentState = 'draft' | AttemptState
-export const EXPERIMENT_LABEL: Record<ExperimentState, string> = { draft: '요청 작성', ...ATTEMPT_LABEL }
+export const EXPERIMENT_LABEL: Record<ExperimentState, string> = { draft: '요청 작성 중', ...ATTEMPT_LABEL }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -134,6 +152,7 @@ export function checkResult(input: AttemptInput, value: unknown): { result: Atte
     const parsed = parseBundle(value.bundle)
     if ('problem' in parsed) return { problem: `결과 묶음을 읽을 수 없습니다: ${parsed.problem}` }
     bundle = parsed.bundle
+    if (input.staging) bundle.skill = preserveSkillSounds(bundle.skill, input.staging.bundle.skill)
   }
   return { result: { version: 1, experiment: input.experiment, attempt: input.attempt, inputHash: input.inputHash, summary: value.summary, changes, bundle, files,
     savedAt: typeof value.savedAt === 'string' ? value.savedAt : '' } }
@@ -168,9 +187,9 @@ export function attemptState(experiment: ExperimentFile, record: AttemptRecord, 
  */
 export function adoptBlock(kind: ExperimentKind, result: AttemptResult | null, resultProblem: string | null, changedFiles: string[], runsAfter: number): string | null {
   if (resultProblem) return resultProblem
-  if (!result) return '에이전트 결과가 아직 없습니다. 결과가 저장된 뒤 재생해 보고 채택하세요.'
+  if (!result) return '에이전트 결과가 아직 없습니다. 결과가 저장된 뒤 재생해 보고 확정하세요.'
   if (kind === 'staging' && changedFiles.length) return `결과가 쓰는 그림이 바뀌어 재현할 수 없습니다: ${changedFiles.join(', ')}. 새 시도를 만드세요.`
-  if (kind === 'logic' && runsAfter === 0) return '결과 저장 뒤 실제 Godot 검사 기록이 없습니다. 로직 검사에서 실행한 뒤 채택하세요.'
+  if (kind === 'logic' && runsAfter === 0) return '결과 저장 뒤 실제 Godot 검사 기록이 없습니다. 로직 검사에서 실행한 뒤 확정하세요.'
   return null
 }
 

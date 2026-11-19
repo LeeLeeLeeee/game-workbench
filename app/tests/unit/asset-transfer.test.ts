@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createAnimation } from '../../src/main/assets/animation'
 import { asepriteAssetFile, openAssetInAseprite } from '../../src/main/assets/aseprite'
 import { getCharacter, listCharacters } from '../../src/main/assets/scan'
 import { registerMake } from '../../src/main/assets/transfer'
 import { newSpec } from '../../src/shared/maker/spec'
-import { ITEM_STEPS } from '../../src/shared/maker/steps'
+import { ITEM_STEPS, PICTURE_STEPS } from '../../src/shared/maker/steps'
 import { newManifest, newStatus } from './fixtures/maker/v3'
 import { readSettings } from '../../src/main/workbench'
 
@@ -125,6 +126,41 @@ describe('finished maker asset registration', () => {
     rmSync(make(), { recursive: true })
     expect(listCharacters(game).characters[0]).toMatchObject({ name: char, displayName: '숲의 기사', kind: 'item' })
     expect(getCharacter(game, char)?.motions[0].sheet).toMatchObject({ frameWidth: 32, frameHeight: 32, frameCount: 1 })
+  })
+
+  it('registers a character without parts from its confirmed pixel picture, and it takes animation requests', () => {
+    const result = newSpec(char, { kind: 'template', template: 'human' }, new Date().toISOString(), [])
+    if (!result.ok) throw new Error('Invalid fixture')
+    const bytes = JSON.stringify({ ...result.value, parts: false })
+    writeFileSync(join(make(), 'spec.json'), bytes)
+    const manifest = JSON.stringify({ ...newManifest(), char, specSha256: createHash('sha256').update(bytes).digest('hex'), steps: PICTURE_STEPS.map((s) => ({ id: s.id, gate: s.gate !== null, file: s.file, outDir: s.outDir })) })
+    writeFileSync(join(make(), 'requests/manifest.json'), manifest)
+    const status = newStatus()
+    status.char = char
+    status.manifestSha256 = createHash('sha256').update(manifest).digest('hex')
+    status.steps = Object.fromEntries(PICTURE_STEPS.map((s) => [s.id, { ...structuredClone(status.steps['04-touch']), state: 'done' }]))
+    status.steps['04-touch'].outputs = [{ file: '04-touch/base.png', label: '기준 그림' }, { file: '04-touch/base.aseprite', label: '작업 파일' }]
+    writeFileSync(join(make(), 'status.json'), JSON.stringify(status))
+    rmSync(join(make(), '06-parts'), { recursive: true })
+    mkdirSync(join(make(), '04-touch/review'), { recursive: true })
+    mkdirSync(join(make(), '04-touch/_attempt-1'), { recursive: true })
+    const png = new PNG({ width: 48, height: 64 })
+    png.data.set([40, 50, 60, 255], 0)
+    writeFileSync(join(make(), '04-touch/base.png'), PNG.sync.write(png))
+    writeFileSync(join(make(), '04-touch/base.aseprite'), 'touched source')
+    writeFileSync(join(make(), '04-touch/review/base-4x-dark.png'), PNG.sync.write(png))
+    writeFileSync(join(make(), '04-touch/_attempt-1/base.aseprite'), 'older attempt')
+    expect(registerMake(game, char)).toEqual({ ok: true })
+    expect(readFileSync(join(destination(), '기준그림.png'))).toEqual(readFileSync(join(make(), '04-touch/base.png')))
+    expect(existsSync(join(destination(), '04-touch/review'))).toBe(false)
+    expect(existsSync(join(destination(), '04-touch/_attempt-1'))).toBe(false)
+    const view = getCharacter(game, char)
+    expect(view).toMatchObject({ kind: 'character', displayName: '숲의 기사' })
+    expect(view?.motions.map((m) => [m.name, m.sheet.frameWidth, m.sheet.frameHeight])).toEqual([['기준그림', 48, 64]])
+    expect(asepriteAssetFile(game, char, 'registered')).toBe(join(destination(), '04-touch/base.aseprite'))
+    const request = createAnimation(game, char, { motion: 'walk', sourceMotion: '기준그림', sourceFrame: 0, frameCount: 4, durationMs: 100,
+      loop: true, route: 'sheet', direction: '오른쪽', brief: '제자리 걷기' })
+    expect(request).toMatchObject({ ok: true })
   })
 
   it('rolls back staging when a production layer is a symlink', () => {

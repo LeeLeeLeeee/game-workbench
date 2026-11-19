@@ -1,0 +1,196 @@
+// The runner with a fake agent script (tests/unit/fixtures/agents/fake-agent.mjs): never the real claude / codex.
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { agentTargetKey, type AgentId, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
+import { createAgentRunner, type AgentRunner } from '../../src/main/agents/runner'
+
+const FAKE = join(__dirname, 'fixtures', 'agents', 'fake-agent.mjs')
+const MAKE: AgentTarget = { kind: 'make', gameId: 'g1', char: 'goblin' }
+const OTHER: AgentTarget = { kind: 'animation', gameId: 'g1', asset: 'hero', id: '6f1c2c1e-6c55-4f0e-9d7c-1a2b3c4d5e6f' }
+
+let root = ''
+let runner: AgentRunner
+let updates: AgentRunView[] = []
+
+const claudeOk = [
+  { out: { type: 'system', subtype: 'init', model: 'claude-test', tools: [] } },
+  { out: { type: 'system', subtype: 'thinking_tokens', estimated_tokens: 50 } },
+  { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'python3 tools/make/status.py prepare /games/a/art/make/goblin' } }] } } },
+  { out: { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: '{"next": "01-design"}' }] } } },
+  { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't2', name: 'Read', input: { file_path: '/games/a/art/make/goblin/requests/01-design.md' } }] } } },
+  { out: { type: 'assistant', message: { content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '디자인 후보 두 장을 만들었습니다.\n앱에서 고르세요.' }] } } },
+  { out: { type: 'rate_limit_event', rate_limit_info: {} } },
+  { out: { type: 'result', subtype: 'success', is_error: false, result: '확인 지점에서 멈췄습니다.', permission_denials: [] } }
+]
+
+function script(steps: unknown[]): string {
+  const file = join(root, `script-${Math.random().toString(36).slice(2)}.json`)
+  writeFileSync(file, JSON.stringify(steps))
+  return file
+}
+
+function start(steps: unknown[], target: AgentTarget = MAKE, agent: AgentId = 'claude', executable = FAKE) {
+  return runner.start({ target, agent, executable, args: ['-p', 'prompt'], cwd: root, env: { ...process.env, FAKE_AGENT_SCRIPT: script(steps) } })
+}
+
+async function ended(target: AgentTarget = MAKE): Promise<AgentRunView> {
+  const key = agentTargetKey(target)
+  for (let i = 0; i < 200; i++) {
+    const run = runner.get(key)
+    if (run && run.state !== 'running') return run
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  throw new Error('the fake agent did not end')
+}
+
+const activities = (key = agentTargetKey(MAKE)): string[] => runner.log(key)?.lines.map((l) => l.text) ?? []
+const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch { return false } }
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'wb-agent-'))
+  updates = []
+  runner = createAgentRunner({ dir: join(root, 'runs'), onUpdate: (run) => updates.push(run), stopGraceMs: 500 })
+})
+
+afterEach(async () => {
+  await runner.stopAll('test end')
+  rmSync(root, { recursive: true, force: true })
+})
+
+describe('agent runner', () => {
+  it('runs a Claude Code stream to success and turns its events into readable lines', async () => {
+    const started = start(claudeOk)
+    expect(started).toMatchObject({ ok: true, run: { state: 'running', agent: 'claude', key: agentTargetKey(MAKE) } })
+    const run = await ended()
+    expect(run).toMatchObject({ state: 'succeeded', exitCode: 0, reason: null, denied: [], activity: '끝: 확인 지점에서 멈췄습니다.' })
+    expect(activities()).toEqual([
+      'Claude Code를 시작합니다.',
+      '시작했습니다 · claude-test',
+      '명령 실행: python3 tools/make/status.py prepare /games/a/art/make/goblin',
+      '파일 읽는 중: …/goblin/requests/01-design.md',
+      '에이전트: 디자인 후보 두 장을 만들었습니다. 앱에서 고르세요.',
+      '끝: 확인 지점에서 멈췄습니다.',
+      '종료: 성공 (코드 0)'
+    ])
+    expect(updates[0].state).toBe('running')
+    expect(updates.at(-1)?.state).toBe('succeeded')
+    expect(updates.some((u) => u.activity.startsWith('명령 실행: python3 tools/make/status.py prepare'))).toBe(true)
+  })
+
+  it('reads Codex JSON events, unwrapping the shell command', async () => {
+    start([
+      { out: { type: 'thread.started', thread_id: 'x' } },
+      { out: { type: 'turn.started' } },
+      { out: { type: 'item.completed', item: { id: 'i0', type: 'reasoning', text: '**thinking**' } } },
+      { out: { type: 'item.started', item: { id: 'i1', type: 'command_execution', command: "/bin/zsh -lc 'python3 tools/make/status.py prepare '\\''/games/my game/goblin'\\'''", status: 'in_progress' } } },
+      { out: { type: 'item.completed', item: { id: 'i1', type: 'command_execution', command: "/bin/zsh -lc 'false'", exit_code: 1, status: 'failed' } } },
+      { out: { type: 'item.started', item: { id: 'i2', type: 'file_change', changes: [{ path: '/games/a/art/make/goblin/01-design/design-v1.json', kind: 'add' }] } } },
+      { out: { type: 'item.completed', item: { id: 'i3', type: 'agent_message', text: '확인 지점입니다.' } } },
+      { out: { type: 'item.updated', item: { id: 'i4', type: 'todo_list', items: [] } } },
+      { out: { type: 'turn.completed', usage: {} } }
+    ], MAKE, 'codex')
+    expect(await ended()).toMatchObject({ state: 'succeeded', activity: '끝: 확인 지점입니다.' })
+    expect(activities()).toEqual([
+      'Codex를 시작합니다.',
+      '시작했습니다',
+      "명령 실행: python3 tools/make/status.py prepare '/games/my game/goblin'",
+      '명령 실패(1): false',
+      '파일 고치는 중: …/goblin/01-design/design-v1.json',
+      '에이전트: 확인 지점입니다.',
+      '끝: 확인 지점입니다.',
+      '종료: 성공 (코드 0)'
+    ])
+  })
+
+  it('ignores lines it does not understand and fails with the last stderr line', async () => {
+    start([{ out: 'not json at all' }, { out: { type: 'brand_new_event', x: 1 } }, { out: [1, 2] }, { err: 'Error: credit exhausted' }, { exit: 3 }])
+    const run = await ended()
+    expect(run).toMatchObject({ state: 'failed', exitCode: 3, reason: 'Error: credit exhausted', activity: 'Claude Code를 시작합니다.' })
+    const output = readFileSync(runner.log(agentTargetKey(MAKE))!.outputFile, 'utf8')
+    expect(output).toContain('not json at all')
+    expect(output).toContain('[stderr] Error: credit exhausted')
+  })
+
+  it('fails with the agent\'s own error (Claude result, Codex turn.failed)', async () => {
+    start([{ out: { type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login' } }, { exit: 1 }])
+    expect(await ended()).toMatchObject({ state: 'failed', exitCode: 1, reason: 'Not logged in · Please run /login' })
+    start([{ out: { type: 'error', message: 'model not supported' } }, { out: { type: 'turn.failed', error: { message: 'The model is not supported.' } } }, { exit: 1 }], OTHER, 'codex')
+    expect(await ended(OTHER)).toMatchObject({ state: 'failed', reason: 'The model is not supported.' })
+  })
+
+  it('lists permission refusals once, from the tool result and the final result', async () => {
+    start([
+      { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'd1', name: 'Bash', input: { command: 'rm -rf /tmp/x' } }] } } },
+      { out: { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'd1', is_error: true, content: "Permission to use Bash has been denied because Claude Code is running in don't ask mode." }] } } },
+      { out: { type: 'result', subtype: 'success', is_error: false, result: '권한이 없어 멈췄습니다.', permission_denials: [
+        { tool_name: 'Bash', tool_use_id: 'd1', tool_input: { command: 'rm -rf /tmp/x' } },
+        { tool_name: 'Edit', tool_use_id: 'd2', tool_input: { file_path: '/repo/tools/make/status.py' } }
+      ] } }
+    ])
+    const run = await ended()
+    expect(run.denied).toEqual(['Bash: rm -rf /tmp/x', 'Edit: …/tools/make/status.py'])
+    expect(activities()).toContain('권한 없음: Bash: rm -rf /tmp/x')
+    expect(run.state).toBe('succeeded')
+  })
+
+  it('refuses a second run of the same target and runs different targets side by side', async () => {
+    const gate = join(root, 'go')
+    expect(start([{ wait: gate }]).ok).toBe(true)
+    expect(start(claudeOk)).toEqual({ ok: false, message: '이 작업은 이미 에이전트가 실행 중입니다. 끝나거나 멈춘 뒤 다시 실행하세요.' })
+    expect(start([{ wait: gate }], OTHER, 'codex').ok).toBe(true)
+    expect(runner.running().map((r) => r.key).sort()).toEqual([agentTargetKey(MAKE), agentTargetKey(OTHER)].sort())
+    writeFileSync(gate, '')
+    expect((await ended()).state).toBe('succeeded')
+    expect((await ended(OTHER)).state).toBe('succeeded')
+    expect(start(claudeOk).ok).toBe(true)
+    await ended()
+  })
+
+  it('stops the whole process group, including what the agent started', async () => {
+    const pidFile = join(root, 'child.pid')
+    start([{ out: { type: 'system', subtype: 'init', model: 'm' } }, { child: pidFile }, { wait: join(root, 'never') }])
+    for (let i = 0; i < 100 && !existsSync(pidFile); i++) await new Promise((resolve) => setTimeout(resolve, 25))
+    const grandchild = Number(readFileSync(pidFile, 'utf8'))
+    expect(alive(grandchild)).toBe(true)
+    expect(await runner.stop(agentTargetKey(MAKE))).toEqual({ ok: true })
+    const run = runner.get(agentTargetKey(MAKE))!
+    expect(run).toMatchObject({ state: 'stopped', reason: '사용자가 멈췄습니다.', stopping: false })
+    expect(updates.some((u) => u.stopping)).toBe(true)
+    for (let i = 0; i < 40 && alive(grandchild); i++) await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(alive(grandchild)).toBe(false)
+    expect(await runner.stop(agentTargetKey(MAKE))).toEqual({ ok: false, message: '실행 중인 에이전트가 없습니다.' })
+  })
+
+  it('reports a missing executable as a failed run', async () => {
+    expect(start(claudeOk, MAKE, 'claude', join(root, 'no-such-claude')).ok).toBe(true)
+    const run = await ended()
+    expect(run.state).toBe('failed')
+    expect(run.reason).toContain('ENOENT')
+  })
+
+  it('keeps the last result for a new app session and closes a run the app lost', async () => {
+    start(claudeOk)
+    await ended()
+    const next = createAgentRunner({ dir: join(root, 'runs'), onUpdate: () => undefined })
+    expect(next.get(agentTargetKey(MAKE))).toMatchObject({ state: 'succeeded', exitCode: 0, activity: '끝: 확인 지점에서 멈췄습니다.' })
+    expect(next.log(agentTargetKey(MAKE))?.lines.at(-1)?.text).toBe('종료: 성공 (코드 0)')
+    expect(next.get(agentTargetKey(OTHER))).toBeNull()
+
+    // A record still running (the app quit without stopping it) is shown as an unknown end, not as running.
+    const folder = join(root, 'runs', readdirSync(join(root, 'runs'))[0])
+    const runFile = join(folder, readdirSync(folder)[0], 'run.json')
+    writeFileSync(runFile, JSON.stringify({ ...JSON.parse(readFileSync(runFile, 'utf8')), state: 'running', endedAt: null }))
+    const third = createAgentRunner({ dir: join(root, 'runs'), onUpdate: () => undefined })
+    expect(third.get(agentTargetKey(MAKE))).toMatchObject({ state: 'failed', reason: '앱이 종료되어 실행 결과를 확인하지 못했습니다.' })
+  })
+
+  it('caps a very long output line', async () => {
+    start([{ out: 'x'.repeat(100_000) }, { out: { type: 'result', subtype: 'success', result: 'ok' } }])
+    await ended()
+    const output = readFileSync(runner.log(agentTargetKey(MAKE))!.outputFile, 'utf8')
+    expect(output.length).toBeLessThan(70_000)
+    expect(output).toContain('[줄이 길어 잘랐습니다]')
+  })
+})

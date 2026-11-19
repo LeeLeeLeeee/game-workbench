@@ -63,6 +63,14 @@ export interface SkillStaging {
   hitstop: number; flash: number; knockback: number; shake: number; shakeMs: number; screenFlash: number; soundOffset: number; volume: number
 }
 
+export interface SkillSound {
+  sound: string
+  at: EffectAt
+  frame: number
+  when: EffectWhen
+  volume: number
+}
+
 export interface SkillFile {
   version: 1
   id: string
@@ -79,6 +87,7 @@ export interface SkillFile {
   cooldownMs: number
   staging: SkillStaging
   effects: SkillEffect[]
+  sounds?: SkillSound[]
   /** Optional for older visual-only skills. Used by the Gym dash collision test. */
   combat?: CombatSettings
 }
@@ -296,6 +305,15 @@ export function parseSkill(value: unknown): Parsed<SkillFile> {
     damage: r.int('damage', 0, 9999), cooldownMs: r.int('cooldownMs', 0, 60000), staging,
     effects: r.list('effects', 16).map((item, index) => readSkillEffect(item, index, problems))
   }
+  if (value.sounds !== undefined) {
+    skill.sounds = r.list('sounds', 16).map((value, index) => {
+      const s = new Reader(isRecord(value) ? value : {}, `sounds[${index + 1}].`)
+      const sound: SkillSound = { sound: s.id('sound'), at: s.oneOf('at', ['start', 'frame', 'hit'] as const),
+        frame: s.int('frame', 0, 63), when: s.oneOf('when', ['always', 'hit'] as const), volume: s.int('volume', 0, 100) }
+      problems.push(...s.problems)
+      return sound
+    })
+  }
   if (!(skill.activeStart <= skill.hitFrame && skill.hitFrame <= skill.activeEnd)) problems.push('발동 시작 ≤ 맞는 프레임 ≤ 발동 끝이어야 합니다')
   if (value.combat !== undefined) {
     const combatProblems = combatSettingsProblems(value.combat)
@@ -322,6 +340,12 @@ export function skillIssues(skill: SkillFile, frameCount: number | null, effects
     const before = item.at === 'start' || (item.at === 'frame' && item.frame < skill.hitFrame)
     if (item.when === 'hit' && before) issues.push(`${name}(${effect.name}): 맞았을 때 조건은 맞는 순간 이후에만 둘 수 있습니다`)
   })
+  skill.sounds?.forEach((item, index) => {
+    const name = `소리 ${index + 1}`
+    if (item.at === 'frame' && frameCount !== null && item.frame >= frameCount) issues.push(`${name}: 프레임 ${item.frame + 1}이 동작에 없습니다`)
+    const before = item.at === 'start' || (item.at === 'frame' && item.frame < skill.hitFrame)
+    if (item.when === 'hit' && before) issues.push(`${name}: 맞았을 때 조건은 맞는 순간 이후에만 둘 수 있습니다`)
+  })
   return issues
 }
 
@@ -345,21 +369,41 @@ export interface PlayWindow {
   t1: number
 }
 
+/** Shared conversion from animation frames to the existing preview clock. */
+export function playTiming(skill: SkillFile, durations: readonly number[], hitstop: number, contact: boolean): {
+  motionEnd: number; start: (ref: Pick<SkillEffect, 'at' | 'frame'>) => number; real: (base: number, start: boolean) => number
+} {
+  const startOf = (frame: number): number => durations.slice(0, Math.max(0, Math.min(frame, durations.length))).reduce((sum, ms) => sum + ms, 0)
+  const hitBase = startOf(skill.hitFrame)
+  const stop = contact ? hitstop : 0
+  return { motionEnd: startOf(durations.length), start: (ref) => ref.at === 'start' ? 0 : ref.at === 'hit' ? hitBase : startOf(ref.frame),
+    real: (base, start) => base < hitBase || (start && base === hitBase) ? base : base + stop }
+}
+
+export interface SoundWindow { index: number; ref: SkillSound; t0: number }
+
+export function soundWindows(skill: SkillFile, durations: readonly number[], hitstop: number, contact: boolean): SoundWindow[] {
+  const timing = playTiming(skill, durations, hitstop, contact)
+  return (skill.sounds ?? []).flatMap((ref, index) => ref.when === 'hit' && !contact ? [] : [{ index, ref, t0: timing.real(timing.start(ref), true) }])
+}
+
+/** Omitted optional connections from an older writer preserve the saved skill; [] explicitly removes them. */
+export function preserveSkillSounds(skill: SkillFile, previous: SkillFile): SkillFile {
+  if (skill.sounds !== undefined || previous.sounds === undefined) return skill
+  return { ...skill, sounds: structuredClone(previous.sounds) }
+}
+
 /**
  * When each referenced effect plays. Effects run on animation time, so they hold during the hit-stop; a hit-only
  * effect does not play on a miss; a missing effect is skipped (callers report it).
  */
 export function playWindows(skill: SkillFile, effects: ReadonlyMap<string, EffectFile>, durations: readonly number[], hitstop: number, contact: boolean): PlayWindow[] {
-  const startOf = (frame: number): number => durations.slice(0, Math.max(0, Math.min(frame, durations.length))).reduce((sum, ms) => sum + ms, 0)
-  const motionEnd = startOf(durations.length)
-  const hitBase = startOf(skill.hitFrame)
-  const stop = contact ? hitstop : 0
-  const real = (base: number, start: boolean): number => base < hitBase || (start && base === hitBase) ? base : base + stop
+  const { motionEnd, start, real } = playTiming(skill, durations, hitstop, contact)
   const out: PlayWindow[] = []
   skill.effects.forEach((ref, index) => {
     const effect = effects.get(ref.effect)
     if (!effect || (ref.when === 'hit' && !contact)) return
-    const startBase = ref.at === 'start' ? 0 : ref.at === 'hit' ? hitBase : startOf(ref.frame)
+    const startBase = start(ref)
     const endBase = startBase + effectLife(effect, motionEnd - startBase)
     out.push({ index, ref, effect, startBase, endBase, t0: real(startBase, true), t1: real(endBase, false) })
   })
@@ -442,6 +486,56 @@ export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
   if (isRecord(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
   return JSON.stringify(value) ?? 'null'
+}
+
+/** Numbers to 12 significant digits, so 0.1 + 0.2 and 0.3 are one value. */
+function rounded(value: unknown): unknown {
+  if (typeof value === 'number') return Number(value.toPrecision(12))
+  if (Array.isArray(value)) return value.map(rounded)
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rounded(item)]))
+  return value
+}
+
+/** The same JSON value: key order does not count, numbers within float noise are equal. */
+export const sameValue = (a: unknown, b: unknown): boolean => canonical(rounded(a)) === canonical(rounded(b))
+
+function merged(base: unknown, mine: unknown, theirs: unknown, onlyConflicts: boolean): unknown {
+  if (sameValue(theirs, base)) return mine
+  if (sameValue(mine, base)) return onlyConflicts ? mine : theirs
+  if (!isRecord(base) || !isRecord(mine) || !isRecord(theirs)) return theirs
+  const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs)])]
+  return Object.fromEntries(keys.flatMap((key) => {
+    const value = merged(base[key], mine[key], theirs[key], onlyConflicts)
+    return value === undefined ? [] : [[key, value]]
+  }))
+}
+
+/**
+ * Three-way merge of one JSON shape: what `theirs` changed from `base` replaces `mine`, the rest of `mine` stays.
+ * Objects merge key by key; arrays and other values as a whole, `theirs` winning where both changed.
+ * `onlyConflicts`: take `theirs` only where `mine` changed too (what a merge overrides in `mine`).
+ */
+export function mergeChanges<T>(base: T, mine: T, theirs: T, onlyConflicts = false): T {
+  return merged(base, mine, theirs, onlyConflicts) as T // the same JSON shape as its three inputs
+}
+
+/**
+ * A proposal on top of the values as they are now (`base` is what the proposal started from): the skill merged field
+ * by field, and each effect definition the proposal changed from `base`, the current one otherwise.
+ */
+export function mergeBundles(base: PlayBundle, current: PlayBundle, proposal: PlayBundle, onlyConflicts = false): PlayBundle {
+  const skill = mergeChanges(base.skill, current.skill, proposal.skill, onlyConflicts)
+  const defs = new Map<string, EffectFile>()
+  for (const effect of current.effects) defs.set(effect.id, effect)
+  for (const effect of proposal.effects) {
+    const before = base.effects.find((item) => item.id === effect.id)
+    const now = defs.get(effect.id)
+    if (!now) { defs.set(effect.id, effect); continue }
+    if (before && sameValue(before, effect)) continue
+    if (onlyConflicts && before && sameValue(before, now)) continue
+    defs.set(effect.id, effect)
+  }
+  return bundleOf(skill, defs)
 }
 
 /** A skill with the effect definitions it references (missing ones are left out; callers report them). */

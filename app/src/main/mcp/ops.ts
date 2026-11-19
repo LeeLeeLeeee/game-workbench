@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { ATTEMPT_LABEL, EXPERIMENT_LABEL, parseBundle } from '../../shared/experiments'
 import type { McpToolName } from '../../shared/mcpCatalog'
 import { parseToolArgs, type ToolArgs } from '../../shared/mcpSchemas'
-import { bundleOf, parseEffect, parseSkill, skillIssues, STYLE_LABEL, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
+import { bundleOf, parseEffect, parseSkill, preserveSkillSounds, skillIssues, STYLE_LABEL, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { AppControlCommand, AppControlReply, AttemptView, GameEntry, StageTarget } from '../../shared/types'
 import { createEffect, createSkill, listPlayAssets, saveEffect, saveSkill } from '../assets/playAssets'
+import { listSounds } from '../assets/sounds'
 import { getCharacter, listCharacters } from '../assets/scan'
 import { addFeedback, attemptDir, createExperiment, getExperiment, listExperiments, saveRequest } from '../gym/experiments'
 import { writeJsonAtomic } from '../workbench'
@@ -200,13 +201,14 @@ export function createToolHandler(deps: OpsDeps): (tool: McpToolName, raw: unkno
       const frames = motionFrames(game.path)
       return ok({
         gameId,
+        sounds: list.sounds ?? [],
         effects: list.effects.map((entry) => ({
           id: entry.id, name: entry.effect?.name ?? entry.id, style: entry.effect?.style ?? null, styleLabel: entry.effect ? STYLE_LABEL[entry.effect.style] : null,
           problem: entry.problem, usedBy: entry.usedBy, hasSheet: entry.sheetImage !== null, file: `${entry.dir}/effect.json`, definition: entry.effect
         })),
         skills: list.skills.map((entry) => ({
           id: entry.id, name: entry.skill?.name ?? entry.id, character: entry.skill?.character ?? null, motion: entry.skill?.motion ?? null,
-          problem: entry.problem, missingEffects: entry.missing, issues: entry.skill ? skillProblems(entry.skill, frames, effects) : [], file: `${entry.dir}/skill.json`, definition: entry.skill
+          problem: entry.problem, missingEffects: entry.missing, missingSounds: entry.missingSounds ?? [], issues: entry.skill ? skillProblems(entry.skill, frames, effects) : [], file: `${entry.dir}/skill.json`, definition: entry.skill
         }))
       })
     },
@@ -242,9 +244,12 @@ export function createToolHandler(deps: OpsDeps): (tool: McpToolName, raw: unkno
       const existing = skill.id ? list.skills.find((entry) => entry.id === skill.id) : undefined
       if (skill.id && !existing) throw new Refusal('unknown-skill', `스킬 ${skill.id}가 없습니다.`, '새로 만들려면 id를 빼세요.')
       const { id, ...body } = skill
-      const parsed = parseSkill({ version: 1, id: id ?? 'new', ...body })
+      const draft = { version: 1 as const, id: id ?? 'new', ...body }
+      const parsed = parseSkill(existing?.skill ? preserveSkillSounds(draft, existing.skill) : draft)
       if (!parsed.ok) throw new Refusal('invalid', parsed.problems.join(' · '))
       const problems = skillProblems(parsed.value, motionFrames(game.path), effectsOf(game.path))
+      const knownSounds = new Set(listSounds(game.path).filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
+      problems.push(...(parsed.value.sounds ?? []).filter((ref) => !knownSounds.has(ref.sound)).map((ref) => `소리 파일이 없습니다: ${ref.sound}`))
       if (problems.length) throw new Refusal('invalid', problems.join(' · '))
       if (existing) await ensureNotEditing(deps, `skill:${existing.id}`, '스킬')
       const saved = existing ? saveSkill(game.path, parsed.value) : createSkill(game.path, parsed.value)
@@ -345,11 +350,13 @@ export function createToolHandler(deps: OpsDeps): (tool: McpToolName, raw: unkno
       const normal: PlayBundle = { skill: { ...bundle.skill, version: 1 }, effects: bundle.effects.map((effect) => ({ ...effect, version: 1 })) }
       const parsed = parseBundle(normal)
       if ('problem' in parsed) throw new Refusal('invalid', `묶음을 쓸 수 없습니다: ${parsed.problem}`, '아직 아무것도 저장하지 않았습니다. 고쳐서 다시 호출하세요.')
-      const result = parsed.bundle
+      const result = { ...parsed.bundle, skill: preserveSkillSounds(parsed.bundle.skill, start.bundle.skill) }
       if (result.skill.character !== start.bundle.skill.character || result.skill.motion !== start.bundle.skill.motion) {
         throw new Refusal('changed-actor', `캐릭터·동작은 시작 입력(${start.bundle.skill.character} ${start.bundle.skill.motion})과 같아야 합니다.`, '이번 버전은 그림·모션을 유지한 채 연출만 고칩니다.')
       }
       const problems = skillProblems(result.skill, motionFrames(game.path), new Map(result.effects.map((effect) => [effect.id, effect])))
+      const knownSounds = new Set(listSounds(game.path).filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
+      problems.push(...(result.skill.sounds ?? []).filter((ref) => !knownSounds.has(ref.sound)).map((ref) => `소리 파일이 없습니다: ${ref.sound}`))
       if (problems.length) throw new Refusal('invalid', problems.join(' · '), '아직 아무것도 저장하지 않았습니다. 고쳐서 다시 호출하세요.')
       const dir = attemptDir(game.path, experimentId, attemptId)
       const work = join(dir, 'work')

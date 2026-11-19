@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { confirmGate, createAsset, getMake, listMakes, previewRequests, requestFix, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { confirmGate, createAsset, getMake, previewRequests, requestFix, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import { emptyDecisions, parseDecisions, parseManifest, parseSpec, parseStatus, type FixEdits, type MaterialSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { confirmationReason, confirmGate as decideConfirm, mergeJob, STALL_MS } from '../../src/shared/maker/job'
 import { ART_STYLE_IDS } from '../../src/shared/maker/artStyles'
@@ -23,7 +23,7 @@ const SETTINGS: MaterialSettings = { tileSize: 16, repeat: 'both', variants: 3 }
 function materialSpec(material: MaterialSettings = SETTINGS): MaterialSpecFile {
   const result = newSpec(CHAR, { kind: 'material', material }, NOW, [])
   if (!result.ok) throw new Error('material spec')
-  return { ...result.value, criteria: { ...result.value.criteria, description: 'A worn stone floor', mustKeep: ['small cracks'], palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null } }
+  return { ...result.value, criteria: { ...result.value.criteria, description: 'A worn stone floor', mustKeep: [{ text: 'small cracks', color: null }], palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null } }
 }
 const manifest = () => buildManifest(buildRequests(materialSpec(), null), NOW, 'a'.repeat(64), 'side')
 function reviewStatus(): StatusFile {
@@ -102,7 +102,7 @@ describe('material requests and stages', () => {
     expect(prompt).not.toContain('skeleton-ref.png')
     expect(prompt).not.toContain('Thin 1-pixel')
     const requests = buildRequests(spec, null, undefined, view)
-    expect(requests.directions).toBeNull()
+    expect(Object.keys(requests)).toEqual(['char', 'steps'])
     expect(requests.steps.map((step) => [step.step, step.gate])).toEqual([['01-design', false], ['02-pixel', false], ['03-clean', false], ['04-touch', true], ['05-material', true]])
     expect(requests.steps.at(-1)?.markdown).toContain('tools/make/material_tile.py')
     expect(requests.steps.at(-1)?.markdown).toContain('04-touch/base.png는 바꾸지 않습니다')
@@ -206,7 +206,6 @@ describe('material file use cases', () => {
     expect(store.readSpec(CHAR)).toMatchObject({ material: { tileSize: 24, view: 'quarter', repeat: 'horizontal', variants: 2 } })
     expect(store.readManifest(CHAR)?.view).toBe('quarter')
     expect(previewRequests(store, CHAR)?.requests.steps[0].markdown).toContain('the top face of an isometric tile')
-    expect(listMakes(store, NOW)[0].templateLabel).toBe('재질 · 24px · 2종')
     expect(readdirSync(dir()).sort()).toEqual(['decisions.json', 'requests', 'spec.json'])
     expect(readdirSync(join(dir(), 'requests')).sort()).toEqual([...MATERIAL_STEPS.map((step) => `${step.id}.md`), 'manifest.json'].sort())
   })

@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CAMERA_VIEWS, DEFAULT_TILE_SIZE } from '../../../shared/maker/kinds'
-import { ASSET_NAME } from '../../../shared/maker/spec'
+import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { REF_COLORS } from '../../../shared/maker/stickFigure'
 import { tilesetMaterialProblem, tilesetMaterialsReady, tilesetReference, tilesetSizeProblem, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
 import { errorText } from '../../input'
-import { Button, Icon } from '../../ui'
-import type { SetupProps } from './ItemSetup'
+import { Button } from '../../ui'
+import { changedFields, settleKept, type KeptSetup, type SetupProps } from './ItemSetup'
 
 export function TilesetGuide({ settings }: { settings: TilesetSettings }) {
   const ref = tilesetReference({ ...settings, tileSize: 8 })
@@ -15,43 +14,36 @@ export function TilesetGuide({ settings }: { settings: TilesetSettings }) {
   </svg>
 }
 
-export function TilesetSetup({ gameId, view, onCreated, onSaved, onNext, saving }: SetupProps<'tileset'>) {
-  const [name, setName] = useState(view?.char ?? '')
-  const [settings, setSettings] = useState<TilesetSettings>(view?.spec.tileset ?? { tileSize: DEFAULT_TILE_SIZE, view: 'side', layout: 16, upper: { source: 'words', description: '' }, lower: { source: 'words', description: '' } })
+export function TilesetSetup({ gameId, view, onSaved, onNext, saving, kept }: SetupProps<'tileset'>) {
+  const restored = kept.current?.kind === 'tileset' ? kept.current : null
+  const [settings, setSettings] = useState<TilesetSettings>({ ...view.spec.tileset, ...restored?.changes })
   const [materials, setMaterials] = useState<FinishedMaterial[]>([])
   const [loaded, setLoaded] = useState(false)
-  const [problems, setProblems] = useState<string[]>([])
-  const [busy, setBusy] = useState(false)
-  const saved = useRef(true)
+  const [problems, setProblems] = useState<string[]>(restored?.problems ?? [])
+  const saved = useRef(!restored?.problems.length)
   const id = useId()
   useEffect(() => {
     let alive = true
     void Promise.all([window.wb.makerGameSettings(gameId), window.wb.makerMaterials(gameId)]).then(([game, finished]) => {
       if (!alive) return
-      if (view === null) setSettings((s) => ({ ...s, tileSize: game.tileSize ?? DEFAULT_TILE_SIZE, view: game.view }))
       setMaterials(finished)
       setLoaded(true)
     }).catch((e: unknown) => { if (alive) setProblems([errorText(e)]) })
     return () => { alive = false }
-  }, [gameId, view === null])
+  }, [gameId])
   const update = (next: TilesetSettings): void => {
     setSettings(next)
-    if (view === null) return
     saved.current = false
+    const edit: KeptSetup = { kind: 'tileset', changes: changedFields(next, view.spec.tileset), problems: [] }
+    kept.current = edit
     saving.current = saving.current.then(async () => {
       const result = await window.wb.makerSaveSetup(gameId, view.char, { kind: 'tileset', tileset: next })
       saved.current = result.ok
       setProblems(result.ok ? [] : result.problems.map((p) => p.message))
+      settleKept(kept, edit, result.ok ? null : result.problems.map((p) => p.message))
       if (result.ok) await onSaved()
-    }).catch((e: unknown) => setProblems([errorText(e)]))
-  }
-  const create = async (): Promise<void> => {
-    setBusy(true)
-    try {
-      const result = await window.wb.makerCreate(gameId, name, { kind: 'tileset', tileset: settings })
-      setProblems(result.ok ? [] : result.problems.map((p) => p.message))
-      if (result.ok) onCreated(name)
-    } catch (e) { setProblems([errorText(e)]) } finally { setBusy(false) }
+      return result.ok
+    }).catch((e: unknown) => { setProblems([errorText(e)]); settleKept(kept, edit, [errorText(e)]); return false })
   }
   const available = materials.filter((m) => m.tileSize === settings.tileSize)
   const missing = [settings.upper, settings.lower].find((m) => m.source === 'asset' && !available.some((finished) => finished.name === m.name))
@@ -69,14 +61,13 @@ export function TilesetSetup({ gameId, view, onCreated, onSaved, onNext, saving 
     </div>
   }
   return <>
-    <div className="mk-bar"><p role="status">두 재질과 경계 구성을 정하세요.</p><Button variant="primary" disabled={!loaded || busy || problem !== null || !ASSET_NAME.test(name) || !tilesetMaterialsReady(settings)} onClick={() => {
-      if (view === null) { void create(); return }
+    <div className="mk-bar"><p role="status">두 재질과 경계 구성을 정하세요.</p><Button variant="primary" disabled={!loaded || problem !== null || !tilesetMaterialsReady(settings)} onClick={() => {
       void saving.current.then(() => { if (saved.current) onNext() })
-    }}>{view === null ? '이 구성으로 시작' : '기준 정하기'}<Icon name="chevronRight" /></Button></div>
+    }}>닫기</Button></div>
     <div className="mk-tileset-problems" role={problem || problems.length ? 'alert' : undefined}>{problem ?? problems.join(' · ')}</div>
     <section className="panel mk-tileset-setup" aria-label="타일셋 구성">
-      <fieldset disabled={!loaded || view?.locked || busy} className="mk-fieldset">
-        <div className="mk-field"><label htmlFor={`${id}-name`}>이름</label><input id={`${id}-name`} className="input mono" value={name} disabled={view !== null} autoComplete="off" spellCheck={false} placeholder="grass_dirt" onChange={(e) => setName(e.target.value)} /><span className="caption">영어 소문자·숫자·밑줄로 2–32자</span></div>
+      <fieldset disabled={!loaded || view.locked} className="mk-fieldset">
+        <div className="mk-field"><label htmlFor={`${id}-name`}>이름</label><input id={`${id}-name`} className="input mono" value={view.char} disabled autoComplete="off" spellCheck={false} placeholder="grass_dirt" /><span className="caption">영어 소문자·숫자·밑줄로 2–32자</span></div>
         <div className="mk-field"><label htmlFor={`${id}-tile`}>한 칸 크기 (px)</label><input id={`${id}-tile`} className="input" type="number" value={settings.tileSize} readOnly /><span className="caption">게임에서 정한 크기 · {CAMERA_VIEWS.find((v) => v.id === settings.view)?.label}{settings.view === 'quarter' ? ' · 마름모' : settings.view === 'side' ? ' · 지면과 그 경계' : ''}</span></div>
         <div className="mk-field mk-tileset-wide" role="radiogroup" aria-label="경계 구성"><span>경계 구성</span><div className="mk-options">{([16, 47] as const).map((layout) => <label key={layout} className="mk-option"><input type="radio" name={`${id}-layout`} checked={settings.layout === layout} onChange={() => update({ ...settings, layout })} />{layout}장</label>)}</div><span className="caption">16장은 반 칸 옮긴 별도 레이어용, 47장은 Godot에서 칸마다 칠하기용입니다.</span></div>
         {field('upper', '위 재질')}{field('lower', '아래 재질')}

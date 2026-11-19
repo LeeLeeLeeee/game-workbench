@@ -1,9 +1,10 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import { canonical, parseEffect, parseSkill, PLAY_ID, type EffectFile, type SkillFile } from '../../shared/playAssets'
+import { canonical, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, type EffectFile, type SkillFile } from '../../shared/playAssets'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SheetImport, SkillEntry } from '../../shared/types'
 import { writeJsonAtomic } from '../workbench'
 import { decodePng } from './checks'
+import { listSounds } from './sounds'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
 // Every path is checked to stay a real folder inside the game (no symlink escapes); writes are atomic.
@@ -109,13 +110,16 @@ function readSkill(game: string, id: string): SkillEntry {
 export function listPlayAssets(game: string): PlayAssetList {
   const effects = ids(game, 'effects').map((id) => readEffect(game, id))
   const skills = ids(game, 'skills').map((id) => readSkill(game, id))
+  const sounds = listSounds(game)
+  const knownSounds = new Set(sounds.filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
   const known = new Set(effects.map((entry) => entry.id))
   for (const skill of skills) {
     if (!skill.skill) continue
+    skill.missingSounds = [...new Set((skill.skill.sounds ?? []).map((ref) => ref.sound).filter((id) => !knownSounds.has(id)))]
     skill.missing = [...new Set(skill.skill.effects.map((item) => item.effect).filter((effect) => !known.has(effect)))]
     for (const effect of effects) if (skill.skill.effects.some((item) => item.effect === effect.id)) effect.usedBy.push({ id: skill.id, name: skill.skill.name })
   }
-  return { effects, skills }
+  return { effects, skills, ...(sounds.length ? { sounds } : {}) }
 }
 
 function freshId(game: string, kind: PlayKind, prefix: string): string {
@@ -230,7 +234,8 @@ export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
   try {
     const dir = entryDir(game, 'skills', skill.id)
     if (!plainFile(join(dir, FILE.skills))) return { ok: false, message: `${skill.id} 스킬 파일이 없습니다. 목록을 새로 고치세요.` }
-    const parsed = parseSkill(skill)
+    const previous = readSkill(game, skill.id).skill
+    const parsed = parseSkill(previous ? preserveSkillSounds(skill, previous) : skill)
     if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
     writeJsonAtomic(join(dir, FILE.skills), parsed.value)
     return { ok: true, id: skill.id }

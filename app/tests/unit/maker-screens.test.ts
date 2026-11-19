@@ -10,8 +10,8 @@ import {
   hexToHsv,
   hsvToHex,
   jointFinding,
+  withRo,
   partLabel,
-  partReviewSection,
   pixelScale,
   splitOutputs,
   stageImages,
@@ -80,10 +80,8 @@ describe('partLabel', () => {
 })
 
 describe('part review presentation', () => {
-  it('opens the finished picture first and keeps inspection tools in their purpose group', () => {
-    for (const view of [null, 'result', 'base']) expect(partReviewSection(view)).toBe('result')
-    for (const view of ['map', 'solo', 'order', 'paint', '06-parts/review/joints-8x.png']) expect(partReviewSection(view)).toBe('parts')
-    for (const view of ['motion', 'connection', '06-parts/review/stand-4x.png']) expect(partReviewSection(view)).toBe('connections')
+  it('puts 로 or 으로 after a part name', () => {
+    expect(['머리', '몸통', '발', '꼬리 1', 'cape'].map(withRo)).toEqual(['머리로', '몸통으로', '발로', '꼬리 1(으)로', 'cape(으)로'])
   })
 
   it('describes pixel counts without inventing a gap width or disconnection', () => {
@@ -98,7 +96,6 @@ describe('part review presentation', () => {
 describe('gateName and checkLabel', () => {
   it('names confirms by the user stage', () => {
     expect(gateName('04-touch')).toBe('픽셀 그림 확정')
-    expect(gateName('05-split')).toBe('관절·부위 확정')
     expect(gateName('05-joints')).toBe('관절 확정')
     expect(gateName('06-parts')).toBe('부위 확정')
     expect(gateName('05-item')).toBe('마무리 확정')
@@ -134,13 +131,13 @@ describe('main result messages', () => {
   })
 
   it('uses user stages and hides protocol paths in relayed messages', () => {
-    const shown = userMessage('04-touch/base.png: 04 손질 확인. 01을 다시 합니다. 05-split')
-    expect(shown).toBe('결과 파일: 픽셀 그림 확인. 디자인을 다시 합니다. 관절·부위')
+    const shown = userMessage('04-touch/base.png: 04 손질 확인. 01을 다시 합니다. 06-parts')
+    expect(shown).toBe('결과 파일: 픽셀 그림 확인. 디자인을 다시 합니다. 부위')
     expect(shown).not.toMatch(/\b0[1-5]\b|\.png|\.json/)
   })
 
   it('names bare stage numbers using that character’s manifest', () => {
-    expect(userMessage('05에서 맞춤', job('gate2').steps)).toBe('관절·부위에서 맞춤')
+    expect(userMessage('05에서 맞춤', job('gate2').steps)).toBe('관절에서 맞춤')
     expect(userMessage('05에서 맞춤, 06에서 나눔', STEPS)).toBe('관절에서 맞춤, 부위에서 나눔')
   })
 })
@@ -155,14 +152,14 @@ describe('result images', () => {
     expect(shown[0].label).toBe('03 자동 정리 · 정리한 그림')
   })
   it('has nothing to compare before a step made an image', () => {
-    expect(stageImages(job('gate1').steps, '05-split')).toEqual([])
+    expect(stageImages(job('gate1').steps, '05-joints')).toEqual([])
   })
-  it('splits 05 into the recomposed image, parts and files, and finds the 기준 그림', () => {
+  it('splits 06 into the recomposed image, parts and files, and finds the 기준 그림', () => {
     const j = job('gate2')
-    const split = splitOutputs(j.steps.find((s) => s.id === '05-split')!.outputs)
-    expect(split.recompose?.file).toBe('05-split/recompose.png')
+    const split = splitOutputs(j.steps.find((s) => s.id === '06-parts')!.outputs)
+    expect(split.recompose?.file).toBe('06-parts/recompose.png')
     expect(split.parts).toEqual([])
-    expect(split.files.map((f) => f.file)).toEqual(['goblin_sword.aseprite'])
+    expect(split.files.map((f) => f.file)).toEqual(['06-parts/rig.json', '06-parts/goblin_sword.aseprite'])
     expect(baseImage(j.steps)?.file).toBe('04-touch/base.png')
   })
   it('takes the image named recompose even when part images come first', () => {

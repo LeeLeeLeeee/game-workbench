@@ -1,0 +1,152 @@
+// 2026-11-15 real agent run follow-ups: an automatic start that failed is kept as the asset's failed run (no retry), a
+// run older than the decision now waiting no longer blocks 할 일, wording while queued or while the agent takes up a
+// decision, the game list's 확인 count is 할 일's, and the kind is not repeated in an asset's header.
+// No CLI process is started: the executable lookup fails or is never reached.
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { agentTargetKey, DEFAULT_AGENT_SETTINGS, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
+import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
+import { newSpec } from '../../src/shared/maker/spec'
+import { currentStage, makerStages, stageTask } from '../../src/shared/maker/stages'
+import { ITEM_STEPS, type StepId } from '../../src/shared/maker/steps'
+import type { MakerView } from '../../src/shared/types'
+import { newManifest } from './fixtures/maker/v3'
+
+const h = vi.hoisted(() => ({
+  dir: '', handles: new Map<string, (...args: unknown[]) => unknown>(),
+  find: vi.fn<() => Promise<{ path: string | null; problem: string | null }>>()
+}))
+vi.mock('electron', () => ({
+  app: { getAppPath: () => join(__dirname, '..', '..'), getPath: () => h.dir, on: vi.fn(), quit: vi.fn() },
+  BrowserWindow: { getAllWindows: () => [] }, Notification: { isSupported: () => false }, dialog: {}, shell: {}, ipcMain: { handle: vi.fn() }
+}))
+vi.mock('../../src/main/context', () => ({ handle: (name: string, fn: (...args: unknown[]) => unknown) => h.handles.set(name, fn) }))
+vi.mock('../../src/main/watch', () => ({ syncWatchers: vi.fn() }))
+vi.mock('../../src/main/agents/executable', () => ({ findAgent: () => h.find(), agentEnv: async () => ({}), toolEnv: async () => ({}) }))
+
+const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
+const ago = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString()
+let game = ''
+const target = (char: string): AgentTarget => ({ kind: 'make', gameId: 'g', char })
+
+/** An item made up to `at` (done before it), as the agent leaves it (todo-review.test.ts). */
+function maker(name: string, at: StepId, state: StepRecord['state'], updatedAt: string): void {
+  const spec = newSpec(name, { kind: 'item', item: { size: 24, held: false } }, updatedAt, [])
+  if (!spec.ok) throw new Error('bad fixture')
+  spec.value.criteria.description = '빨간 물약'
+  const dir = join(game, 'art/make', name)
+  mkdirSync(join(dir, 'requests'), { recursive: true })
+  const bytes = JSON.stringify(spec.value)
+  writeFileSync(join(dir, 'spec.json'), bytes)
+  const manifest = JSON.stringify({ ...newManifest(), char: name, specSha256: sha(bytes), steps: ITEM_STEPS.map((s) => ({ id: s.id, file: s.file, gate: s.gate !== null, outDir: s.outDir })) })
+  writeFileSync(join(dir, 'requests/manifest.json'), manifest)
+  const index = ITEM_STEPS.findIndex((s) => s.id === at)
+  const status: StatusFile = { version: 1, char: name, updatedAt, manifestSha256: sha(manifest), steps: Object.fromEntries(ITEM_STEPS.map((s, i): [string, StepRecord] => [s.id, {
+    state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1, startedAt: updatedAt, endedAt: updatedAt, handled: [],
+    outputs: [], candidates: [], checks: [{ id: 'fits', ok: true, detail: '정상' }], message: null
+  }])) }
+  writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
+  writeFileSync(join(dir, 'decisions.json'), JSON.stringify({ version: 1, char: name, decisions: [] }))
+  writeFileSync(join(dir, `${name}.png`), PNG.sync.write(new PNG({ width: 24, height: 24 })))
+}
+
+/** A finished run the runner reads back from disk: it ended an hour ago with one refused (not blocking) command. */
+function pastRun(char: string): void {
+  const key = agentTargetKey(target(char))
+  const folder = join(h.dir, 'agent-runs', sha(key).slice(0, 16), '20000101000000000-past0000')
+  mkdirSync(folder, { recursive: true })
+  const run: AgentRunView & { version: 1 } = { version: 1, id: 'past', key, target: target(char), agent: 'claude', state: 'succeeded', stopping: false,
+    startedAt: ago(2), endedAt: ago(1), exitCode: 0, activity: '끝', reason: null, denied: ['Bash: tools/agent/run tail -n 40 log.txt'] }
+  writeFileSync(join(folder, 'run.json'), JSON.stringify(run))
+}
+
+type Modules = {
+  ipc: typeof import('../../src/main/agents/ipc')
+  config: typeof import('../../src/main/config')
+  usecases: typeof import('../../src/main/maker/usecases')
+  store: typeof import('../../src/main/maker/store')
+  todo: typeof import('../../src/main/todo')
+}
+let m: Modules
+const todoItem = (char: string) => (h.handles.get('todoList')!('g') as { items: { key: string; group: string; task: string }[] }).items.find((i) => i.key === agentTargetKey(target(char)))
+const decide = (char: string): void => { expect(m.usecases.confirmGate(m.store.createMakeStore(game), char, '04-touch', new Date().toISOString()).ok).toBe(true) }
+
+beforeAll(async () => {
+  h.dir = mkdtempSync(join(tmpdir(), 'real-run-user-'))
+  game = mkdtempSync(join(tmpdir(), 'real-run-game-'))
+  mkdirSync(join(game, 'assets/characters'), { recursive: true })
+  writeFileSync(join(h.dir, 'config.json'), JSON.stringify({ games: [{ id: 'g', path: game, name: 'G', godotPath: null }], godotPath: null,
+    agents: { ...DEFAULT_AGENT_SETTINGS, defaultAgent: 'claude', autoContinue: true, notify: false } }))
+  m = {
+    ipc: await import('../../src/main/agents/ipc'), config: await import('../../src/main/config'),
+    usecases: await import('../../src/main/maker/usecases'), store: await import('../../src/main/maker/store'), todo: await import('../../src/main/todo')
+  }
+  m.ipc.registerAgentIpc({ emit: () => undefined, getWindow: () => null })
+  m.config.registerConfigIpc({ emit: () => undefined, getWindow: () => null }, m.ipc.reviewCount)
+})
+afterAll(() => { rmSync(h.dir, { recursive: true, force: true }); rmSync(game, { recursive: true, force: true }) })
+
+describe('1. an automatic start that fails', () => {
+  it('is kept as the failed run with its real reason, not tried again, and an older refusal no longer blocks', async () => {
+    maker('potion', '04-touch', 'needs_review', ago(3)); pastRun('potion')
+    // Before deciding, the old run's refusal still blocks (nothing moved on after it).
+    expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: expect.stringMatching(/^권한이 없어 막힌 작업 1개/) })
+    decide('potion')
+    // Decided after that run: neither its refusal nor its end explains the wait any more.
+    expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: '확정했습니다. 실행을 눌러 이어서 하세요' })
+
+    h.find.mockResolvedValue({ path: null, problem: 'Claude Code(claude)를 찾지 못했습니다.' })
+    expect(await m.ipc.continueAgent(target('potion'))).toEqual({ state: 'failed', message: 'Claude Code(claude)를 찾지 못했습니다.' })
+    for (let n = 0; n < 20; n++) await Promise.resolve()
+    expect(h.find).toHaveBeenCalledTimes(1)
+    expect(m.ipc.agentRunOf(target('potion'))).toMatchObject({ state: 'failed', reason: '에이전트를 시작하지 못했습니다: Claude Code(claude)를 찾지 못했습니다.' })
+    expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: expect.stringContaining('에이전트를 시작하지 못했습니다: Claude Code(claude)를 찾지 못했습니다') })
+    expect(todoItem('potion')?.task).not.toContain('권한이 없어')
+    // The asset list card says the same (멈춤 with that reason).
+    expect(m.todo.assetOverview('g', game, m.ipc.agentRunOf, undefined, true).makes.find((r) => r.char === 'potion'))
+      .toMatchObject({ state: 'stopped', task: expect.stringContaining('에이전트를 시작하지 못했습니다') })
+  })
+})
+
+describe('2–3. wording while queued and while the agent takes up a decision', () => {
+  const stageOf = (char: string, agent: 'alive' | null) => {
+    const view = m.usecases.getMake(m.store.createMakeStore(game), char, new Date().toISOString())
+    if (view === null) throw new Error('missing fixture')
+    return currentStage(makerStages(view.job, new Date().toISOString(), agent))
+  }
+  it('says it waits for its turn instead of asking for 실행 (hidden while queued)', () => {
+    maker('queued_item', '04-touch', 'needs_review', ago(3)); decide('queued_item')
+    expect(stageTask(stageOf('queued_item', null), null, true, true)).toBe('확정했습니다. 차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다')
+    expect(stageTask(stageOf('queued_item', null), null, true)).toBe('확정했습니다. 실행을 눌러 이어서 하세요')
+  })
+  it('does not name the confirmed stage as being made again while the agent takes the decision up', () => {
+    maker('running_item', '04-touch', 'needs_review', ago(3)); decide('running_item')
+    const stage = stageOf('running_item', 'alive')
+    expect(stage.state).toBe('running')
+    expect(stageTask(stage, 'alive', true)).toBe('확정했습니다. 에이전트가 이어서 하고 있습니다')
+  })
+})
+
+describe('4. the game list count', () => {
+  it('is the 할 일 badge number (내가 확인할 것)', async () => {
+    maker('review_me', '04-touch', 'needs_review', ago(3))
+    const reviews = (h.handles.get('todoList')!('g') as { items: { group: string }[] }).items.filter((i) => i.group === 'review').length
+    expect(reviews).toBeGreaterThan(0)
+    const state = await h.handles.get('getState')!() as { games: { id: string; attention: number }[] }
+    expect(state.games.find((g) => g.id === 'g')?.attention).toBe(reviews)
+  })
+})
+
+describe('5. the asset header', () => {
+  it('names the kind once (label · summary)', async () => {
+    const { screenOf } = await import('../../src/renderer/assets/maker/kindScreens')
+    const view = m.usecases.getMake(m.store.createMakeStore(game), 'potion', new Date().toISOString())
+    if (view === null) throw new Error('missing fixture')
+    const screen = screenOf('item')
+    expect(`${screen.label} · ${screen.summary({ ...view, runCommands: { claude: '', codex: '' } } as MakerView & { spec: Extract<MakerView['spec'], { kind: 'item' }> })}`).toBe('아이템 · 24px')
+  })
+})

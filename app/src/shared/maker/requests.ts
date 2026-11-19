@@ -1,17 +1,17 @@
 // Request set = one markdown per step, written to requests/ when the user presses 요청 저장 (architecture §4).
-// 01 carries the English image_gen prompt: a model sheet in the skeleton's saved pose,
+// 01 carries the English image_gen prompt: the main sprite alone in the skeleton's saved pose,
 // the base picture. Size and detail are fixed later (02 and Aseprite in 04), never by asking image_gen again. 02–05 are
 // short Korean task texts.
 import { artStylePrompt, resolveArtStyle } from './artStyles'
-import type { ManifestFile, SpecByKind, SpecFile } from './files'
+import type { ManifestFile, MustKeep, SpecByKind, SpecFile } from './files'
 import { kindOf, type CameraView, type ReadyAssetKind } from './kinds'
-import { partNames, projectSide, turnedSkeleton, type SideSkeleton } from './projection'
+import { partNames, type SideSkeleton } from './projection'
 import { exactPosePreset, matchingPosePreset, POSE_PRESETS, type BodyKind, type PosePreset } from './skeleton3d'
-import type { CharacterSpec, ItemSpec, MaterialSpec, PropSpec, TilesetSpec, MapSpec } from './spec'
+import { characterView, type CharacterSpec, type ItemSpec, type MaterialSpec, type PropSpec, type TilesetSpec, type MapSpec } from './spec'
 import { propCanvas } from './prop'
 import type { MapAssets } from './map'
 import { tilesetCanvas } from './tileset'
-import { KIND_STEPS, STEPS, type StepDef, type StepId } from './steps'
+import { requestSteps, STEPS, type StepDef, type StepId } from './steps'
 
 const PRODUCTION_RULES = '규칙: `docs/asset-production-guide.md`와 `tools/make/RUNBOOK.md`를 먼저 읽고, 그림 판단은 `docs/asset-rules.md`를 따릅니다.'
 
@@ -26,58 +26,55 @@ export interface StepRequest {
   markdown: string
 }
 
+/** The steps' markdown; the manifest lists them in this order. */
 export interface RequestSet {
   char: string
   steps: StepRequest[]
-  /** 8방향: one markdown with a prompt per direction, written beside the steps and never in the manifest (/make skips it). */
-  directions: { file: string; markdown: string } | null
-}
-export type CharacterRequestSet = RequestSet & { directions: NonNullable<RequestSet['directions']> }
-
-export type DirectionId = 'e' | 'se' | 's' | 'sw' | 'w' | 'nw' | 'n' | 'ne'
-
-export interface Direction {
-  id: DirectionId
-  label: string
-  /** turnedSkeleton's yaw: 0 faces right, −90 the viewer. */
-  yaw: number
-  /** How the 8방향 prompt says it. */
-  words: string
 }
 
-/** Clockwise from the side view, as a top-down game names them (아래 = toward the viewer). */
-export const DIRECTIONS: readonly Direction[] = [
-  { id: 'e', label: '오른쪽', yaw: 0, words: 'facing right (true side view)' },
-  { id: 'se', label: '오른쪽 아래', yaw: -45, words: 'facing down-right, turned three-quarters toward the viewer' },
-  { id: 's', label: '아래 (앞모습)', yaw: -90, words: 'facing the viewer (front view)' },
-  { id: 'sw', label: '왼쪽 아래', yaw: -135, words: 'facing down-left, turned three-quarters toward the viewer' },
-  { id: 'w', label: '왼쪽', yaw: 180, words: 'facing left (true side view)' },
-  { id: 'nw', label: '왼쪽 위', yaw: 135, words: 'facing up-left, turned three-quarters away from the viewer' },
-  { id: 'n', label: '위 (뒷모습)', yaw: 90, words: 'facing away from the viewer (back view)' },
-  { id: 'ne', label: '오른쪽 위', yaw: 45, words: 'facing up-right, turned three-quarters away from the viewer' }
-]
+/** The image sizes image_gen returns, landscape first so that a tie goes to it. */
+const OUTPUT_CANVASES = [{ width: 1536, height: 1024 }, { width: 1024, height: 1536 }, { width: 1024, height: 1024 }] as const
+const SQUARE_CANVAS = OUTPUT_CANVASES[2]
+/** pixel.py searches 4–64 px blocks: below 4 the grid is lost, above 64 it is not looked for. */
+const MIN_MAGNIFICATION = 4
+const MAX_MAGNIFICATION = 64
 
-export const DIRECTIONS_FILE = 'requests/directions.md'
-/** A direction's reference picture, relative to the character folder. */
-export const directionRefFile = (id: DirectionId): string => `requests/directions/${id}.png`
-/** The skeleton seen from a direction: the 8방향 reference picture's side view. */
-export const directionSide = (spec: CharacterSpec, d: Direction): SideSkeleton => projectSide(turnedSkeleton(spec.skeleton, d.yaw))
-
-/** Pixels image_gen fills whatever it is asked (~1.57 MP): it keeps the stated block size, so the grid fits only at this size. */
-const IMAGE_GEN_PIXELS = 1572864
+export interface ImageCanvas {
+  width: number
+  height: number
+  /** Whole nearest-neighbour magnification of the frame on this canvas. */
+  magnification: number
+}
 
 /**
- * Keep requested magnification within 4–16. image_gen can return a different grid;
- * pixel.py searches 4–64 px and corrects the recovered figure's size in 02.
+ * The output canvas a single frame is asked on: of 1536×1024, 1024×1536 and 1024×1024, the one with the largest whole
+ * magnification n = floor(min(W/cols, H/rows)), a tie going to landscape, n at most 64 (112×60 → 13× on 1536×1024).
  */
-const MIN_MAGNIFICATION = 4
-const MAX_MAGNIFICATION = 16
+export function imageCanvas(grid: { cols: number; rows: number }): ImageCanvas {
+  const fits = OUTPUT_CANVASES.map((c) => ({ ...c, magnification: Math.min(MAX_MAGNIFICATION, Math.floor(Math.min(c.width / grid.cols, c.height / grid.rows))) }))
+  return fits.reduce((best, c) => (c.magnification > best.magnification ? c : best))
+}
 
-export const imageRequestTooLarge = (grid: { cols: number; rows: number }): boolean => grid.cols * grid.rows * MIN_MAGNIFICATION ** 2 > IMAGE_GEN_PIXELS
+/** How many candidates one concept sheet holds (2026-11-18): three variants side by side in one image. */
+export const SHEET_VARIANTS = 3
 
-/** image_gen magnification for a grid (11 for 128×108), kept to 4–16. skeleton-ref.png is written at this scale too. */
-export const magnification = (grid: { cols: number; rows: number }): number =>
-  Math.min(MAX_MAGNIFICATION, Math.max(MIN_MAGNIFICATION, Math.round(Math.sqrt(IMAGE_GEN_PIXELS / (grid.cols * grid.rows)))))
+/**
+ * The concept sheet of a character or item: SHEET_VARIANTS columns on the output canvas that fits one column best
+ * (96×84 → 5× on 1536×1024, 512 px per column). The design is a draft; its exact grid matters less than its shapes.
+ */
+export function variantCanvas(grid: { cols: number; rows: number }): ImageCanvas {
+  const fits = OUTPUT_CANVASES.map((c) => ({ ...c, magnification: Math.min(MAX_MAGNIFICATION, Math.floor(Math.min(c.width / SHEET_VARIANTS / grid.cols, c.height / grid.rows))) }))
+  return fits.reduce((best, c) => (c.magnification > best.magnification ? c : best))
+}
+
+/** The frame's magnification on its output canvas (imageCanvas); skeleton-ref.png and prop-ref.png use it too. */
+export const magnification = (grid: { cols: number; rows: number }): number => imageCanvas(grid).magnification
+
+/** Too large for one image: even the best canvas gives fewer than 4 px per logical pixel. */
+export const imageRequestTooLarge = (grid: { cols: number; rows: number }): boolean => magnification(grid) < MIN_MAGNIFICATION
+
+/** A 꼭 남길 디테일 in a request: `yellow eyes (#e8c45a)`, or the text alone without a colour. */
+export const mustKeepText = (item: MustKeep): string => (item.color === null ? item.text : `${item.text} (${item.color})`)
 
 const LIGHT_TEXT: Record<CharacterSpec['criteria']['light'], string> = {
   'top-left': 'upper-left light',
@@ -120,14 +117,14 @@ function poseWordsOf(preset: Exclude<PosePreset, 'assembly'>, body: BodyKind): s
 function poseWords(spec: CharacterSpec, skeleton: SideSkeleton): { pose: string; follow: string } {
   const exact = exactPosePreset(spec.skeleton)
   if (exact === 'assembly') {
-    return { pose: 'its model-sheet pose', follow: `${POSE_TEXT[skeleton.body]}, every limb fully visible and separated from the torso by background` }
+    return { pose: 'its assembly pose', follow: `${POSE_TEXT[skeleton.body]}, every limb fully visible and separated from the torso by background` }
   }
   if (exact !== null) {
     const words = poseWordsOf(exact, spec.skeleton.body)
     return { pose: words, follow: `${words}, every limb where Image 1 puts it` }
   }
   const near = matchingPosePreset(spec.skeleton)
-  const words = near === null ? 'its own pose' : `a pose close to ${near === 'assembly' ? 'its model-sheet pose' : poseWordsOf(near, spec.skeleton.body)}`
+  const words = near === null ? 'its own pose' : `a pose close to ${near === 'assembly' ? 'its assembly pose' : poseWordsOf(near, spec.skeleton.body)}`
   return { pose: words, follow: `${words}, every limb where Image 1 puts it` }
 }
 
@@ -142,14 +139,27 @@ function frameFeet(spec: CharacterSpec, side: SideSkeleton): { row: number; tall
   return { row: rows - (h - side.groundY), tall: Math.max(1, Math.round((side.height * rows) / h)) }
 }
 
-/** The 01 task's pose, as poseWords, and the part-cutting step's caveat for overlapping limbs. */
-function poseLabel(spec: CharacterSpec, partsStep: string): string {
+/** The 01 task's pose, as poseWords, and the part-cutting step's caveat for overlapping limbs (none without parts). */
+function poseLabel(spec: CharacterSpec, partsStep: string | null): string {
   const exact = exactPosePreset(spec.skeleton)
-  if (exact === 'assembly') return '조립 자세(팔다리를 몸에서 떼어 벌린 옆모습, `skeleton-ref.png`)'
+  if (exact === 'assembly') return '조립 자세(팔다리를 몸에서 떼어 벌린 자세, `skeleton-ref.png`)'
   const near = exact ?? matchingPosePreset(spec.skeleton)
   const name = POSE_PRESETS.find((p) => p.id === near)?.label
   const label = name === undefined ? '직접 바꾼 자세' : exact === null ? `${name}에 가까운 자세` : name
-  return `자세(‘${label}’, \`skeleton-ref.png\`. 조립 자세가 아니라 팔다리가 몸통과 겹칠 수 있어 ${partsStep}에서 가려진 곳을 더 채웁니다)`
+  const caveat = partsStep === null ? '' : `. 조립 자세가 아니라 팔다리가 몸통과 겹칠 수 있어 ${partsStep}에서 가려진 곳을 더 채웁니다`
+  return `자세(‘${label}’, \`skeleton-ref.png\`${caveat})`
+}
+
+/** The design prompt line naming style-ref.png (a registered asset of the same game) as a style-only reference. */
+export function styleRefLine(spec: SpecFile): string[] {
+  if (!spec.styleRef) return []
+  return ['STYLE REFERENCE: style-ref.png, attached after the other references, is a finished asset from the same game. Use it only for rendering style: contour treatment, shading clusters, detail density and how colours are used. It is not a pose, subject, shape or layout reference: never copy its subject, silhouette, pose, layout or details. The grid, subject, pose and palette stated here take priority.']
+}
+
+/** The 01 task line about attaching style-ref.png; none without a style reference. */
+function styleRefTask(spec: SpecFile): string[] {
+  if (!spec.styleRef) return []
+  return [`그림체 참고: \`style-ref.png\`(이 게임의 ${spec.styleRef} 확정 그림)를 다른 참조 뒤에 붙여 보냅니다. Claude Code의 \`gen.sh\`는 자동으로 붙입니다. 그림체만 참고하고 모양·자세·내용은 따르지 않습니다.`]
 }
 
 /** The hand of the weapon 무기 붙이기 added (drawn blue in skeleton-ref.png): far only when every weapon bone is; null = none. */
@@ -166,14 +176,26 @@ function weaponCheck(skeleton: SideSkeleton): string[] {
   return [`무기를 어느 손에 들었나 (요청: ${hand === 'far' ? '먼' : '가까운'} 손). 다르면 그림은 그대로 두고 적습니다.`]
 }
 
-/** The paragraphs every image_gen prompt shares: the frame (what is drawn), the subject, what to keep, the palette. */
+/** The paragraphs every image_gen prompt shares: the frame (what is drawn, on which canvas), the subject, what to keep, the palette. */
 export function frameLine(spec: SpecFile, what: string): string {
   const { grid } = spec.criteria
-  const n = magnification(grid)
+  const canvas = imageCanvas(grid)
+  const n = canvas.magnification
   const margin = spec.kind === 'prop' ? 'Keep the top and side 1-pixel borders transparent; the base touches the bottom ground line.' : 'Keep the outermost 1-pixel ring transparent.'
   const shadow = spec.kind === 'prop' && spec.prop.shadow ? 'a small hard-edged ground shadow inside the footprint only' : 'no shadow'
   const background = spec.kind === 'prop' ? `Truly transparent background, no scene, no text, labels, numbers or watermark. SHADOW: ${shadow}.` : `Truly transparent background, no scene, ${shadow}, no text, labels, numbers or watermark.`
-  return `Create one pixel-art ${kindOf(spec)} ${what} authored on an exact logical pixel grid: a single frame of ${grid.cols}x${grid.rows} logical pixels, rendered at exactly ${n}x nearest-neighbor magnification (${grid.cols * n}x${grid.rows * n} px); every logical pixel is one solid square block of one flat colour. No anti-aliasing, gradients, blur or grid lines. ${margin} ${background}`
+  return `Create one pixel-art ${kindOf(spec)} ${what} authored on an exact logical pixel grid: a single frame of ${grid.cols}x${grid.rows} logical pixels, rendered at exactly ${n}x nearest-neighbor magnification (${grid.cols * n}x${grid.rows * n} px), centred on a ${canvas.width}x${canvas.height} px canvas; every logical pixel is one solid square block of one flat colour. No anti-aliasing, gradients, blur or grid lines. ${margin} ${background}`
+}
+
+/** The first lines of a three-variant concept sheet (characters and items). */
+export function variantsLines(spec: SpecFile, what: string): string[] {
+  const { grid } = spec.criteria
+  const canvas = variantCanvas(grid)
+  const n = Math.max(1, canvas.magnification)
+  return [
+    `Create ONE pixel-art concept sheet: ${SHEET_VARIANTS} different design variants of the same ${kindOf(spec)} ${what}, side by side in ${SHEET_VARIANTS} equal columns of a ${canvas.width}x${canvas.height} px canvas (about ${Math.floor(canvas.width / SHEET_VARIANTS)} px per column), separated by wide transparent gaps; no variant touches another or the canvas edge. Each variant is a pixel-art frame of about ${grid.cols}x${grid.rows} logical pixels drawn at about ${n}x nearest-neighbor magnification: every logical pixel one solid square block of one flat colour, no anti-aliasing, gradients, blur or grid lines. Truly transparent background, no scene, no shadow, no text, labels, numbers or watermark.`,
+    `DRAFTS: these are concept drafts to choose from; the chosen one is redrawn at its final size by a pixel artist, so keep the shapes bold, simple and readable rather than detailed. All ${SHEET_VARIANTS} share the subject, pose, scale, view and palette; vary the design itself (proportions, shapes, materials, details) so they are clearly different choices.`
+  ]
 }
 
 export function subjectLine(spec: SpecFile): string {
@@ -183,7 +205,7 @@ export function subjectLine(spec: SpecFile): string {
 
 export function keepLine(spec: SpecFile): string {
   const { mustKeep } = spec.criteria
-  return `KEEP: ${mustKeep.length > 0 ? `every one of these details stays readable, drawn with deliberate clusters of logical pixels: ${mustKeep.join('; ')}. ` : ''}Remove only noisy texture speckle: no scattered single pixels, shading drawn in clean bands and clusters.`
+  return `KEEP: ${mustKeep.length > 0 ? `every one of these details stays readable, drawn with deliberate clusters of logical pixels: ${mustKeep.map(mustKeepText).join('; ')}. ` : ''}Remove only noisy texture speckle: no scattered single pixels, shading drawn in clean bands and clusters.`
 }
 
 export function paletteLine(spec: SpecFile): string {
@@ -204,42 +226,30 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton): strin
   const weapon = hand === null ? '' : ` The blue line is the weapon in the ${hand} hand: draw it held out clear of the body along that line.`
   const { pose, follow } = poseWords(spec, skeleton)
   const feet = frameFeet(spec, skeleton)
+  const view = characterView(spec) === 'side'
+    ? `Follow its pose, limb positions and body thickness: true side view facing right, full body, ${follow}.`
+    : `Follow its pose, limb positions and proportions, turned to a three-quarter view facing right (the body turned about 45 degrees toward the viewer, the near side of the face and chest visible), full body, ${follow}.`
   return [
-    'Create one pixel-art character model sheet for Aseprite production: one main sprite and supporting detail studies of that same design.',
-    `SHEET LAYOUT: transparent landscape sheet, left 55% reserved for ONE complete main sprite with generous transparent gutters; right 45% contains separate studies: face, hand and foot, material shading clusters, and shadow/base/highlight colour swatches. No scene, shadow, grid lines or text labels. No study may touch the main sprite.`,
-    `MAIN SPRITE ONLY: ${frameLine(spec, 'sprite')} These frame dimensions and the skeleton apply only to the left main panel, not to the entire reference sheet.`,
+    ...variantsLines(spec, 'sprite'),
+    'BODY ONLY: each column holds one complete character and nothing else. No detail studies, close-ups, colour swatches, turnarounds, extra poses or text anywhere on the canvas.',
     subjectLine(spec),
     ...(style === null ? [] : [style]),
-    `POSE: Image 1 is this character's skeleton in ${pose} on a grid of ${w}x${h} logical pixels${sameGrid ? ' (the same grid as the frame)' : ''}: light grey shapes are the body thickness (darker grey = the far side), dark lines are the bones, red dots are the joints. Follow its pose, limb positions and body thickness: true side view facing right, full body, ${follow}.${weapon} Feet on the ground line at row ${feet.row}; the character is about ${feet.tall} logical pixels tall. Never draw the grey shapes, lines or red dots of Image 1.`,
-    `SIZE: the main character must be exactly ${feet.tall} logical pixels tall, including its contour. Details are enlarged explanations of the SAME features, not extra accessories or finer textures to copy into a small sprite.`,
-    'PIXEL CRAFT: broad connected light and shadow clusters first; a few intentional contour steps; no scattered fur streaks, noisy tiny highlights or pillow shading. Keep face and required accents readable at native size. Detail studies show how those clusters connect at the main sprite scale; enlarged face and extremities use nearest-neighbor enlargement.',
+    ...styleRefLine(spec),
+    `POSE: Image 1 is this character's skeleton in ${pose} on a grid of ${w}x${h} logical pixels${sameGrid ? ' (the same grid as the frame)' : ''}: light grey shapes are the body thickness (darker grey = the far side), dark lines are the bones, red dots are the joints. ${view}${weapon} Feet on the ground line at row ${feet.row}; the character is about ${feet.tall} logical pixels tall. Every variant follows it. Never draw the grey shapes, lines or red dots of Image 1.`,
+    `SIZE: each variant is about ${feet.tall} logical pixels tall, including its contour, all at the same scale.`,
+    'PIXEL CRAFT: broad connected light and shadow clusters first; a few intentional contour steps; no scattered fur streaks, noisy tiny highlights or pillow shading. Keep the face and required accents readable at native size.',
+    'SILHOUETTE: filled solid, the figure still reads: the head, every limb and any ears, horns or tail stay distinct shapes separated by background, not one blob. Attachments such as moss, slime, drips and dirt stay inside the body contour, or take a darker tone of their own colour as their edge; never outline 1-2 pixel drips or specks hanging off the contour in the dark outline colour.',
     keepLine(spec),
     paletteLine(spec)
   ].join('\n')
 }
 
-/** One 8방향 prompt: the 01 design (Image 2) drawn again from a direction, posed as the turned skeleton (Image 1). */
-export function directionPrompt(spec: CharacterSpec, d: Direction): string {
-  const style = artStylePrompt(spec.criteria.artStyle, 'direction')
-  const side = directionSide(spec, d)
-  const [w, h] = side.canvas
-  const feet = frameFeet(spec, side)
-  const sameGrid = w === spec.criteria.grid.cols && h === spec.criteria.grid.rows
-  const blue = side.bones.some((b) => b.group === 'weapon') ? ', the blue line is the weapon' : ''
-  return [
-    frameLine(spec, 'sprite'),
-    subjectLine(spec),
-    ...(style === null ? [] : [style]),
-    `VIEW: Image 2 is the approved design of this character, a side view facing right. Draw the very same character (face, eye colour, outfit, equipment, proportions and height) ${d.words}.`,
-    `POSE: Image 1 is this character's skeleton turned ${d.words}, on a grid of ${w}x${h} logical pixels${sameGrid ? ' (the same grid as the frame)' : ''}: light grey shapes are the body thickness (darker grey = the side facing away), dark lines are the bones, red dots are the joints${blue}. Follow its pose, limb positions and body thickness, full body. Feet on the ground line at row ${feet.row}; the character is about ${feet.tall} logical pixels tall. Never draw the grey shapes, lines or red dots of Image 1.`,
-    keepLine(spec),
-    paletteLine(spec)
-  ].join('\n')
-}
+/** 03 runs inside 02's pixel.py right after a successful 02; clean.py runs it on its own. */
+const CLEAN_COMMAND = '명령: 02의 `python3 tools/make/pixel.py <에셋 폴더>`가 02 성공 바로 뒤에 이어서 실행하고 03으로 기록합니다. `python3 tools/make/clean.py <에셋 폴더>`는 03만 따로 다시 돌릴 때만 씁니다.'
 
 const bullets = (xs: string[]): string => (xs.length > 0 ? xs.map((x) => `- ${x}`).join('\n') : '- (없음)')
 
-function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsStep: string): string[] {
+function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsStep: string | null): string[] {
   const { char, criteria } = spec
   const { cols, rows } = criteria.grid
   const [w, h] = skeleton.canvas
@@ -250,12 +260,13 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
       return [
         '## 할 일',
         '',
-        `뼈대의 ${poseLabel(spec, partsStep)} 그대로 본체와 확대도를 담은 설정 시트를 그립니다. 본체만 02로 보내고 전체 시트는 04 손질의 참고로 보존합니다. 크기와 디테일은 02와 04(Aseprite)에서 맞추므로 image_gen에 다시 맡기지 않습니다.`,
+        `뼈대의 ${poseLabel(spec, partsStep)} 그대로 ${characterView(spec) === 'side' ? '옆모습' : '3/4 모습'}인 같은 캐릭터의 서로 다른 안 ${SHEET_VARIANTS}개를 한 장에 나란히 받습니다. 디자인은 형태·비율·실루엣·색 배치·꼭 남길 디테일을 고르는 초안이며, 크기와 픽셀 디테일은 02–04에서 만듭니다.`,
         '',
-        '1. 아래 프롬프트 전체를 `01-design/design-v1.prompt.txt`에 저장합니다. 다시 요청한 이유는 RUNBOOK에 따라 덧붙입니다.',
-        '2. Codex는 프롬프트 파일 전체와 `skeleton-ref.png`를 자신의 내장 `image_gen`에 직접 전달합니다. Claude Code는 메인 세션에서 `tools/make/gen.sh <캐릭터 폴더> design-v1`을 부릅니다(참조는 스크립트가 붙임). Codex에서 `gen.sh`로 다른 Codex를 실행하지 않습니다.',
-        '3. 같은 경로로 `design-v2`도 만듭니다. 두 경로 모두 RUNBOOK 형식의 프롬프트·참조·시간·원본 기록을 남깁니다. 2장 이상이면 `candidates`에 적고 `needs_review`로 멈춥니다.',
-        '4. 전체 시트를 보며 본체만 들어가는 원본 픽셀 좌표 X Y W H를 정합니다. `python3 tools/make/design_sheet.py <캐릭터 폴더> design-v1 --box X Y W H`로 추출합니다(v2도 동일). 후보는 `01-design/design-v1.main.png`·`design-v2.main.png`입니다. 원본 시트를 덮거나 확대도를 02에 함께 넣지 않습니다.',
+        '1. 아래 프롬프트 전체를 `01-design/sheet-v1.prompt.txt`에 저장합니다. 다시 요청한 이유는 `tools/make/steps/01-design.md`에 따라 덧붙입니다.',
+        `2. Codex는 프롬프트 파일 전체와 \`skeleton-ref.png\`${spec.styleRef ? ', 그 뒤에 `style-ref.png`' : ''}를 자신의 내장 \`image_gen\`에 직접 전달합니다. Claude Code는 메인 세션에서 \`tools/make/gen.sh <캐릭터 폴더> sheet-v1\`을 한 번 부릅니다(참조는 스크립트가 붙임). Codex에서 \`gen.sh\`로 다른 Codex를 실행하지 않습니다. RUNBOOK 형식의 프롬프트·참조·시간·원본 기록을 남깁니다.`,
+        `3. 시트에서 안마다 들어가는 원본 좌표 X Y W H를 정해 \`python3 tools/make/design_sheet.py <캐릭터 폴더> design-v1 --sheet sheet-v1 --box X Y W H\`로 하나씩 잘라 냅니다(design-v2, design-v3도 같은 시트에서). 후보는 \`01-design/design-v1.main.png\`–\`design-v${SHEET_VARIANTS}.main.png\`입니다.`,
+        '4. 후보마다 미리보기를 만들고 `candidates`에 적은 뒤 `needs_review`로 멈춥니다.',
+        ...styleRefTask(spec),
         '',
         '## 프롬프트',
         '',
@@ -292,7 +303,7 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '',
         '외곽선을 1px로 맞추고, 계단을 정리하고, 같은 재질 안의 한 단계 차이 잡티를 지웁니다(대각선으로 닿은 칸도 한 덩어리로 봄). 강조색을 되살리고, 마지막으로 바깥 외곽선의 빈 곳을 닫습니다. 바깥쪽에 칠하되, 그러면 키가 바뀌거나 두 조각이 붙으면 안쪽 칸을 칠합니다.',
         '',
-        `명령: \`python3 tools/make/clean.py <캐릭터 폴더>\``,
+        `명령: 02의 \`python3 tools/make/pixel.py <캐릭터 폴더>\`가 02 성공 바로 뒤에 이어서 실행하고 03으로 기록합니다. \`python3 tools/make/clean.py <캐릭터 폴더>\`는 03만 따로 다시 돌릴 때만 씁니다.`,
         '',
         '## 검사',
         '',
@@ -306,13 +317,12 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
       return [
         '## 할 일',
         '',
-        '손질은 Aseprite 파일 `04-touch/base.aseprite`(RGB, 레이어 하나 `base`)에서 합니다. 크기와 디테일은 여기서 맞춥니다.',
-        '설정 시트가 있으면 `01-design/<선택 후보>.main.json`의 `sheet`를 먼저 봅니다. 본체는 형태의 기준, 확대도와 색상표는 얼굴·손발·재질 클러스터 복원의 참고입니다. 확대도의 추가 픽셀을 그대로 축소하지 않습니다. `04-touch/references.json`에도 연결을 남깁니다.',
+        '손질은 Aseprite 파일 `04-touch/base.aseprite`(RGB, 레이어 하나 `base`)에서 합니다. 크기와 디테일은 여기서 맞춥니다. 01에서 고른 그림이 형태의 기준입니다.',
         '',
         '먼저 RUNBOOK의 Aseprite 왕복 검사를 통과시킵니다. Workbench가 켜져 있으면 앱을 통해 저장·내보냅니다. 저장 오류는 `04-touch/aseprite-error.json`을 확인하고 이 단계만 다시 요청합니다. 02·03을 다시 만들지 않습니다.',
         '',
         `1. \`python3 tools/make/touch.py <캐릭터 폴더>\`가 03 결과와 \`04-touch/patches.json\`으로 \`base.aseprite\`를 만들고, 살펴볼 칸 목록 \`04-touch/hints.json\`(외곽선 빈 곳, 다른 재질 잡티, 팔레트에 없는 꼭 남길 색)을 씁니다. 그림을 보기 전에 이 목록부터 봅니다.`,
-        '2. 칸 단위로 고칩니다. 바꾼 칸은 `04-touch/patches.json`에 `{x, y, before, after, reason}`으로 남기고 `touch.py`를 다시 돌립니다.',
+        '2. 목표 크기로 다시 칠합니다(디자인은 초안). 실루엣·비율·키·색 배치는 03을 따르고, 부서진 덩어리와 얼굴·꼭 남길 디테일을 큰 덩어리와 의도한 강조로 다시 칠합니다. 실루엣과 키는 바꾸지 않습니다. 바꾼 칸은 모두 `04-touch/patches.json`에 `{x, y, before, after, reason}`으로 남기고 `touch.py`를 다시 돌립니다.',
         '3. 사용자가 Aseprite에서 `base.aseprite`를 고쳤으면(`04-touch/touch.json`의 해시와 다름) 그 픽셀이 이깁니다. 차이는 `patches.json`에 이유 "Aseprite에서 손질"로 덧붙습니다. 04나 그 앞 단계를 "다시" 하면 `04-touch` 폴더가 통째로 `04-touch/_attempt-<n>/`으로 옮겨지므로 거기서 고친 것은 새 그림에 들어가지 않습니다.',
         '4. `base.png`는 `base.aseprite`에서 내보냅니다. Aseprite CLI가 없으면 PNG로 만들고 검사에 그렇게 적습니다.',
         '',
@@ -320,18 +330,18 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '',
         bullets(['팔레트 밖 색 0개', '2px 외곽선 0곳', '외톨이 점 0개', '외곽선 빈 곳 0곳', '고친 칸은 모두 `patches.json`에 있음']),
         '',
-        '다른 에이전트가 1배·4배, 밝은·어두운 배경에서 검토합니다 (그림 생성 없음). 검토 체크에 적을 것:',
+        '1배·4배, 밝은·어두운 배경에서 직접 검토합니다 (그림 생성 없음, 다른 에이전트를 부르지 않음). 검토 체크에 적을 것:',
         '',
         bullets([
           ...weaponCheck(skeleton),
           '꼭 남길 디테일이 1배에서 보이고, 주변 색과 구분되나(대비).',
           '01에서 고른 원본과 02 변환 후보를 비교했을 때 눈 모양·발톱·분리된 팔다리가 유지되나. 손실된 특징은 복원했나.',
-          '설정 시트와 비교해 넓은 명암 덩어리·재질별 하이라이트·얼굴의 대비가 1배에서 읽히나. 잘게 흩어진 털·주름·반짝임은 줄였나. 수치 검사와 그림 품질을 따로 평가했나.'
+          '01에서 고른 그림과 비교해 넓은 명암 덩어리·재질별 하이라이트·얼굴의 대비가 1배에서 읽히나. 잘게 흩어진 털·주름·반짝임은 줄였나. 수치 검사와 그림 품질을 따로 평가했나.'
         ]),
         '',
         '꼭 남길 디테일:',
         '',
-        bullets(criteria.mustKeep),
+        bullets(criteria.mustKeep.map(mustKeepText)),
         '',
         '장비:',
         '',
@@ -364,39 +374,6 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '확인 그림: `06-parts/review/parts-sheet.png`, `06-parts/review/stand-4x.png`. stand 그림은 기본 자세 변환 점검이며 완성된 서 있기 애니메이션이 아닙니다.', '',
         '확인 그림을 보고 검토 체크를 적은 뒤 `needs_review`로 멈춥니다.'
       ]
-    case '05-split':
-      return [
-        '## 할 일',
-        '',
-        `1. 관절 맞추기: \`python3 tools/make/split.py <캐릭터 폴더> --propose\`가 \`skeleton.json\`의 관절을 04 기준 그림의 팔다리에 붙여 \`05-split/fit.json\` 초안을 씁니다(파일이 있으면 그대로 둠). \`--joints\`로 \`05-split/review/joints-8x.png\`를 보며 고칩니다. 끝이 열린 뼈(무기 끝, 발끝)는 \`tips\`에 \`{뼈: [x, y]}\`로 적습니다.`,
-        `2. 자르기: \`python3 tools/make/split.py <캐릭터 폴더>\`. 뼈마다 맞춘 관절에서 자른 뒤 \`skeleton.json\` 슬롯의 \`bones\`대로 부위로 합칩니다. 부위가 겹치면 앞 부위가 가져가고, 외곽선 칸은 감싼 칠을 따릅니다.`,
-        `3. 잘못 들어간 칸은 \`05-split/edits.json\`에 \`{"part", "cells": [[x, y], …]}\` 또는 \`{"part", "box": [x0, y0, x1, y1], "from"}\`로 적습니다. 자를 때마다 뒤에 적용되므로 \`--recut\`으로 다시 잘라도 남습니다.`,
-        '',
-        `부위 ${parts.length}개 (뒤 → 앞):`,
-        '',
-        parts.map((p) => `\`${p}\``).join(', '),
-        '',
-        bullets([
-          '가려진 곳(몸 뒤 팔·다리)은 그 부위 자기 칠 색으로 채웁니다. 무기 쪽으로는 채우지 않습니다. 채운 픽셀은 앞 부위 밑에만 둡니다.',
-          '부위를 뒤에서 앞 순서로 다시 합치면 기준 그림과 0px 차이여야 합니다.',
-          `\`${char}.aseprite\`에 RGB로, 부위마다 레이어 하나(\`<부위>.base\`)로 저장합니다.`,
-          '`skeleton.json`은 고치지 않습니다. 그림이 요청과 다르면(예: 칼을 다른 손에 듦) 어떻게 맞췄는지 검토 체크에 적습니다.'
-        ]),
-        '',
-        '## 검사',
-        '',
-        bullets([
-          '합친 그림 = 기준 그림',
-          '부스러기 0개: 부위를 하나씩 숨겼을 때 다른 부위에 떨어져 남는 조각',
-          '작은 조각 없음: 보이는 칸 20개 미만이거나 5줄 미만인 부위',
-          '뼈 위치: 부위의 뼈 선이 대부분 자기 부위 위에 있음',
-          '기본 자세 변환 점검: 부위를 rest 방향으로 돌려 틈과 겹침을 확인'
-        ]),
-        '',
-        '검토 그림: `05-split/review/parts-sheet.png`(부위 하나씩, 하나씩 숨긴 모습), `05-split/review/stand-4x.png`(왼쪽은 조립 자세, 오른쪽은 `skeleton.json`의 `rest` 방향으로 부위를 회전한 점검용 그림. 가려진 곳을 새로 그리거나 서 있는 동작을 완성한 것이 아님).',
-        '',
-        '결과: `05-split/` 부위 그림, `' + char + '.aseprite`. 다 되면 `needs_review`로 쓰고 멈춥니다.'
-      ]
     case '05-item':
     case '05-prop':
     case '05-material':
@@ -419,31 +396,14 @@ export function renderRequestMarkdown(spec: CharacterSpec, skeleton: SideSkeleto
       PRODUCTION_RULES
     ]),
     '',
-    ...body(spec, skeleton, step, steps.some((s) => s.id === '06-parts') ? '06' : '05'),
+    ...body(spec, skeleton, step, steps.some((s) => s.id === '06-parts') ? '06' : null),
     ''
   ].join('\n')
 }
 
-/** requests/directions.md: how to use it, then each direction's reference picture and prompt. */
-function directionsMarkdown(spec: CharacterSpec): string {
-  return [
-    `# 8방향 · ${spec.char}`,
-    '',
-    bullets([
-      PRODUCTION_RULES,
-      '따로 쓰는 요청입니다. 기본 제작에는 들어가지 않습니다.',
-      '디자인을 고른 뒤 씁니다. 방향마다 참조 그림(Image 1: 3D 뼈대를 그 방향에서 본 그림)과 고른 디자인(Image 2)을 함께 붙여 image_gen에 보냅니다.',
-      '방향끼리 얼굴·눈 색·키·옷이 같은지 나란히 놓고 봅니다(`docs/asset-rules.md`).'
-    ]),
-    '',
-    ...DIRECTIONS.flatMap((d) => [`## ${d.id.toUpperCase()} · ${d.label}`, '', `참조 그림: \`${directionRefFile(d.id)}\``, '', '```text', directionPrompt(spec, d), '```', ''])
-  ].join('\n')
-}
-
-function characterRequests(spec: CharacterSpec, skeleton: SideSkeleton, steps: readonly StepDef[]): CharacterRequestSet {
+function characterRequests(spec: CharacterSpec, skeleton: SideSkeleton, steps: readonly StepDef[]): RequestSet {
   return {
     char: spec.char,
-    directions: { file: DIRECTIONS_FILE, markdown: directionsMarkdown(spec) },
     steps: steps.map((s) => ({
       step: s.id,
       title: s.label,
@@ -464,8 +424,8 @@ const ITEM_CAMERA: Record<CameraView, string> = {
 export function itemDesignPrompt(spec: ItemSpec, camera: CameraView): string {
   const style = artStylePrompt(spec.criteria.artStyle)
   return [
-    frameLine(spec, 'icon'), subjectLine(spec), ...(style === null ? [] : [style]),
-    `VIEW: ${ITEM_CAMERA[camera]}. Draw exactly one complete item, centered inside the frame with at least a 1-pixel transparent margin. No character, hand or skeleton reference.`,
+    ...variantsLines(spec, 'icon'), subjectLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
+    `VIEW: ${ITEM_CAMERA[camera]}. Each column holds exactly one complete item, centered in its frame with at least a 1-pixel transparent margin. No character, hand or skeleton reference.`,
     keepLine(spec), paletteLine(spec)
   ].join('\n')
 }
@@ -475,16 +435,17 @@ export const DESIGN_PROMPTS = { character: designPrompt, item: itemDesignPrompt,
 
 const ITEM_TASKS: Partial<Record<StepId, (spec: ItemSpec, camera: CameraView) => string[]>> = {
   '01-design': (spec, camera) => [
-    '한 아이템을 가운데 놓고 그립니다. 뼈대 참조는 없습니다.',
-    '내장 image_gen에 프롬프트 파일 전체를 보내 투명 PNG 후보를 2장 만듭니다. PNG와 같은 이름의 .prompt.txt, .json 기록을 RUNBOOK대로 남깁니다. 후보를 candidates에 적고 needs_review로 멈춥니다.',
+    `같은 아이템의 서로 다른 안 ${SHEET_VARIANTS}개를 한 장에 나란히 받습니다(초안). 뼈대 참조는 없습니다.`,
+    `내장 image_gen에 프롬프트 파일 전체를 보내 투명 PNG 한 장(\`01-design/sheet-v1.png\`)을 만듭니다. PNG와 같은 이름의 .prompt.txt, .json 기록을 RUNBOOK대로 남깁니다. 안마다 \`python3 tools/make/design_sheet.py <에셋 폴더> design-v1 --sheet sheet-v1 --box X Y W H\`로 잘라 낸 \`design-v1.main.png\`–\`design-v${SHEET_VARIANTS}.main.png\`를 candidates에 적고 needs_review로 멈춥니다.`,
     '제작 규칙과 기록 형식: `docs/asset-rules.md`, `tools/make/RUNBOOK.md`, `tools/make/gen.sh` (기록 필드 참고, 다른 Codex 실행 금지).',
+    ...styleRefTask(spec),
     '', '## 프롬프트', '', '```text', DESIGN_PROMPTS.item(spec, camera), '```'
   ],
   '02-pixel': (spec) => [
     `고른 디자인을 논리 픽셀로 되돌리고 팔레트에 맞춥니다. ${spec.item.size}×${spec.item.size} 캔버스 안에서 1px 여백을 남겨 비율을 유지해 맞추고 가운데 놓습니다. 키 대신 fits를 검사합니다.`,
     '명령: `python3 tools/make/pixel.py <에셋 폴더>`', '결과: `02-pixel/pixel.png`'
   ],
-  '03-clean': () => ['팔레트·알파·외곽선·부스러기를 자동 정리합니다. 뼈대는 쓰지 않습니다.', '명령: `python3 tools/make/clean.py <에셋 폴더>`', '결과: `03-clean/clean.png`'],
+  '03-clean': () => ['팔레트·알파·외곽선·부스러기를 자동 정리합니다. 뼈대는 쓰지 않습니다.', CLEAN_COMMAND, '결과: `03-clean/clean.png`'],
   '04-touch': () => [
     '자동 정리한 그림을 살펴 필요한 칸만 손질합니다. image_gen으로 다시 그리지 않습니다.',
     '명령: `python3 tools/make/touch.py <에셋 폴더>`. 04-touch/hints.json을 먼저 보고, 손질한 칸을 04-touch/patches.json에 {x, y, before, after, reason}으로 기록해 다시 실행합니다.',
@@ -502,7 +463,7 @@ const ITEM_TASKS: Partial<Record<StepId, (spec: ItemSpec, camera: CameraView) =>
 }
 
 function itemRequests(spec: ItemSpec, steps: readonly StepDef[], camera: CameraView): RequestSet {
-  return { char: spec.char, directions: null, steps: steps.map((s) => ({
+  return { char: spec.char, steps: steps.map((s) => ({
     step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null,
     markdown: [`# ${s.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${s.outDir}/\`.`,
       `확인: ${s.gate ?? (s.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(ITEM_TASKS[s.id]?.(spec, camera) ?? []), ''].join('\n')
@@ -519,7 +480,7 @@ export function propDesignPrompt(spec: PropSpec, camera: CameraView): string {
   const style = artStylePrompt(spec.criteria.artStyle)
   const { footprint, tileSize, heightAllowance } = spec.prop
   const allowance = heightAllowance === 0 ? '' : ` The upper ${heightAllowance} tiles are extra height allowance.`
-  return [frameLine(spec, 'sprite'), subjectLine(spec), ...(style === null ? [] : [style]),
+  return [frameLine(spec, 'sprite'), subjectLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `VIEW: ${PROP_CAMERA[spec.prop.view ?? camera]}. Exactly one complete prop. Image 1 is prop-ref.png: a placement guide only, never copy its lines or colours. Its footprint is ${footprint[0]}x${footprint[1]} tiles, each ${tileSize}px.${allowance} Fit the base within the marked footprint and place its lowest contact on the bottom ground line. No character or skeleton.`,
     keepLine(spec), paletteLine(spec)].join('\n')
 }
@@ -529,9 +490,9 @@ function propRequests(spec: PropSpec, steps: readonly StepDef[], camera: CameraV
   const tasks: Partial<Record<StepId, string[]>> = {
     '01-design': ['참조 틀 `prop-ref.png`를 붙이고 한 프롭을 그립니다. 뼈대는 쓰지 않습니다.',
       '내장 image_gen에 프롬프트 파일 전체와 참조 틀을 보내 투명 PNG 후보 2장을 만듭니다. 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. candidates에 적고 needs_review로 멈춥니다.',
-      '규칙과 기록 형식: `docs/asset-rules.md`, `tools/make/RUNBOOK.md`. 다른 Codex를 실행하지 않습니다.', '', '## 프롬프트', '', '```text', propDesignPrompt(spec, camera), '```'],
+      '규칙과 기록 형식: `docs/asset-rules.md`, `tools/make/RUNBOOK.md`. 다른 Codex를 실행하지 않습니다.', ...styleRefTask(spec), '', '## 프롬프트', '', '```text', propDesignPrompt(spec, camera), '```'],
     '02-pixel': [`${width}×${height} 논리 픽셀로 맞춥니다. 위와 양옆은 1px를 비우고 비율을 유지해 줄인 뒤 가운데 맞춰 맨 아래 바닥선에 놓습니다. 키 대신 fits를 검사합니다.`, '명령: `python3 tools/make/pixel.py <에셋 폴더>`'],
-    '03-clean': ['팔레트·알파·외곽선·부스러기를 자동 정리합니다. 뼈대는 쓰지 않습니다.', '명령: `python3 tools/make/clean.py <에셋 폴더>`'],
+    '03-clean': ['팔레트·알파·외곽선·부스러기를 자동 정리합니다. 뼈대는 쓰지 않습니다.', CLEAN_COMMAND],
     '04-touch': ['확정 전 마지막 픽셀 손질입니다. image_gen으로 다시 그리지 않습니다. 04-touch/hints.json을 보고 patches.json에 {x, y, before, after, reason}을 적어 다시 실행합니다.',
       '명령: `python3 tools/make/touch.py <에셋 폴더>`. 바닥선·크기·팔레트·알파·외곽선을 검사합니다. review/base-{1,4}x-{light,dark}.png는 같은 설정의 프롭을 나란히 둔 원본 비교이고, review/placement.png는 좌표 눈금·타일 격자·기본 기준점과 충돌 상자를 보여줍니다. 출력한 --collision 제안과 placement.png를 보고 단단한 바닥을 고릅니다. 실패는 확정 전에 고칩니다. needs_review로 멈춥니다.'],
     '05-prop': ['확정한 04-touch/base.png는 바꾸지 않습니다. 차지하는 칸의 맨 아래 가운데를 기본 기준점으로, 차지하는 칸 전체를 기본 충돌 상자로 씁니다. 단단한 바닥 부분에 맞춰 --anchor X Y, --collision X Y W H로 조정합니다.',
@@ -539,7 +500,7 @@ function propRequests(spec: PropSpec, steps: readonly StepDef[], camera: CameraV
       `결과: \`${spec.char}.png\`, \`${spec.char}.aseprite\` (한 레이어), \`prop.json\` { footprint: [w,h], tileSize, anchor: [x,y], collision: {x,y,width,height} }, \`05-prop/review/\`. 좌표는 캔버스 경계 기준이며 맨 아래는 y=${height}입니다.`,
       '밝고 어두운 타일 격자 위 기준점·충돌 상자를 1배·4배로 검토합니다. 그림·기준점·충돌 검사를 통과하면 needs_review로 쓰고 마무리 확정을 기다립니다. 그림 검사 실패는 픽셀 그림 단계로 돌아갑니다.']
   }
-  return { char: spec.char, directions: null, steps: steps.map((s) => ({
+  return { char: spec.char, steps: steps.map((s) => ({
     step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null,
     markdown: [`# ${s.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${s.outDir}/\`.`, `확인: ${s.gate ?? (s.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(tasks[s.id] ?? []), ''].join('\n')
   })) }
@@ -567,14 +528,15 @@ function materialStylePrompt(spec: Pick<SpecFile, 'criteria'>): string | null {
 
 export function materialDesignPrompt(spec: MaterialSpec, camera: CameraView): string {
   const size = spec.material.tileSize * 2
+  // 02 reads the whole swatch as the square grid, so the square canvas: same magnification, no transparent sides.
   const n = magnification({ cols: size, rows: size })
   const style = materialStylePrompt(spec)
   const repeat = { horizontal: 'horizontally', vertical: 'vertically', both: 'horizontally and vertically' }[spec.material.repeat]
   return [
-    `Create a seamless repeating pixel-art texture swatch on an exact ${size}x${size} logical pixel grid, rendered at ${n}x nearest-neighbor magnification (${size * n}x${size * n} px). Every logical pixel is a solid flat-colour square. Fill the entire rectangular canvas with opaque material; no transparent margin, frame, text or grid lines. No anti-aliasing, blur or gradients.`,
-    subjectLine(spec), ...(style === null ? [] : [style]),
+    `Create a seamless repeating pixel-art texture swatch on an exact ${size}x${size} logical pixel grid, rendered at ${n}x nearest-neighbor magnification (${size * n}x${size * n} px) on a square ${SQUARE_CANVAS.width}x${SQUARE_CANVAS.height} px canvas. Every logical pixel is a solid flat-colour square. Fill the entire canvas with opaque material; no transparent margin, frame, text or grid lines. No anti-aliasing, blur or gradients.`,
+    subjectLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `VIEW: ${MATERIAL_CAMERA[spec.material.view ?? camera]}. Flat and evenly lit for tiling, with no directional cast shadow or edge lighting. Repeat seamlessly ${repeat}; avoid a focal object. A clean ${spec.material.tileSize}x${spec.material.tileSize} tile will be selected from this swatch.`,
-    `KEEP: ${spec.criteria.mustKeep.length > 0 ? `Preserve these readable texture features: ${spec.criteria.mustKeep.join('; ')}. ` : ''}Keep intentional single-pixel grain, small clusters and repeating motifs appropriate to this material.`,
+    `KEEP: ${spec.criteria.mustKeep.length > 0 ? `Preserve these readable texture features: ${spec.criteria.mustKeep.map(mustKeepText).join('; ')}. ` : ''}Keep intentional single-pixel grain, small clusters and repeating motifs appropriate to this material.`,
     `PALETTE: use ONLY these colours: ${spec.criteria.palette.colors.join(', ')}. No outline or contour line anywhere, including the border.`
   ].join('\n')
 }
@@ -582,9 +544,9 @@ export function materialDesignPrompt(spec: MaterialSpec, camera: CameraView): st
 function materialRequests(spec: MaterialSpec, steps: readonly StepDef[], camera: CameraView): RequestSet {
   const tasks: Partial<Record<StepId, string[]>> = {
     '01-design': ['뼈대나 참조 틀 없이, 빈 곳 없는 반복 재질 후보 2장을 만듭니다. 내장 image_gen에 아래 프롬프트 전체를 사용하고 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. 다른 Codex를 실행하지 않습니다. candidates에 적고 needs_review로 멈춥니다.',
-      '', '## 프롬프트', '', '```text', materialDesignPrompt(spec, camera), '```'],
+      ...styleRefTask(spec), '', '## 프롬프트', '', '```text', materialDesignPrompt(spec, camera), '```'],
     '02-pixel': [`디자인을 알려진 ${spec.material.tileSize * 2}×${spec.material.tileSize * 2} 격자로 되돌린 뒤 ${spec.material.tileSize}×${spec.material.tileSize} 타일을 고릅니다. 이음새 점수와 대표 질감을 비교하며 인물 배치나 투명 여백은 없습니다.`, '명령: `python3 tools/make/pixel.py <에셋 폴더>`. 꼭 남길 무늬를 놓쳤다면 `--offset X Y`로 논리 격자의 잘라낼 왼쪽 위 위치를 직접 정합니다.'],
-    '03-clean': ['팔레트만 맞춥니다. 재질의 작은 무늬와 낱개 질감 픽셀을 지우지 않고 외곽선을 만들지 않습니다.', '명령: `python3 tools/make/clean.py <에셋 폴더>`'],
+    '03-clean': ['팔레트만 맞춥니다. 재질의 작은 무늬와 낱개 질감 픽셀을 지우지 않고 외곽선을 만들지 않습니다.', CLEAN_COMMAND],
     '04-touch': ['픽셀과 반복 무늬를 손질합니다. 외곽선과 투명 여백은 없습니다. 손질은 patches.json에 기록하고 image_gen으로 다시 그리지 않습니다.',
       '명령: `python3 tools/make/touch.py <에셋 폴더>`. needs_review로 멈추고 픽셀 그림 확정을 기다립니다.'],
     '05-material': [`확정한 04-touch/base.png는 바꾸지 않습니다. ${spec.material.variants}개 변형을 가로로 만들되 반복 방향의 가장자리 픽셀은 첫 타일과 정확히 같게 유지합니다. 내부에 눈에 보이는 의도적인 무늬 차이를 줍니다.`,
@@ -592,7 +554,7 @@ function materialRequests(spec: MaterialSpec, steps: readonly StepDef[], camera:
       '각 변의 색 차이를 내부 이웃 차이의 75백분위와 비교합니다. 겹친 가장자리는 주의입니다. material.json의 변별 점수·허용값과 반복 확인 그림을 보고 판단하세요. 이음새만 실패했다면 사용자가 짧은 이유를 적어 확정할 수 있습니다. 크기·색·빈 칸·변형·가장자리는 통과해야 합니다. needs_review로 멈추고 직접 확정하지 않습니다.',
       '결과: `tiles.png` (타일을 가로로 놓은 줄), `material.json` (크기·반복 방향·변형 수·변별 이음새 검사), `05-material/review/tiled-3x3-4x.png`. needs_review로 멈추고 마무리 확정을 기다립니다.']
   }
-  return { char: spec.char, directions: null, steps: steps.map((s) => ({
+  return { char: spec.char, steps: steps.map((s) => ({
     step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null,
     markdown: [`# ${s.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${s.outDir}/\`.`, `확인: ${s.gate ?? (s.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(tasks[s.id] ?? []), ''].join('\n')
   })) }
@@ -609,7 +571,7 @@ export function tilesetDesignPrompt(spec: TilesetSpec, _camera: CameraView): str
     `UPPER: ${describe('upper')}. LOWER: ${describe('lower')}.`,
     `LAYOUT: ${s.layout === 16 ? '16 four-corner masks; NW=1 NE=2 SE=4 SW=8' : '47 normalized eight-neighbour blob masks, with inner corners; N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128. A diagonal is connected only if both adjacent sides are connected'}. Show every mask in this ONE sheet. Matching edges of every reusable tile must have exactly the same pixels.`,
     `VIEW: ${s.view === 'quarter' ? '2:1 isometric diamonds, height tile width/2; keep everything outside the diamond field transparent, including the sample corners' : s.view === 'side' ? 'side view: ground surface and its edge only, no underground cross-section, walls extending upward or floating objects; fill the sample rectangle opaquely' : 'top-down terrain surface; fill the sample rectangle opaquely'}. Flat even light. No outline.`,
-    subjectLine(spec), keepLine(spec), ...(style === null ? [] : [style]),
+    subjectLine(spec), keepLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `PALETTE: ONLY ${spec.criteria.palette.colors.join(', ')}. Use the supplied material palettes and preserve their texture character.`
   ].join('\n')
 }
@@ -618,9 +580,9 @@ function tilesetRequests(spec: TilesetSpec, steps: readonly StepDef[], camera: C
   const refs = (['upper', 'lower'] as const).filter((key) => spec.tileset[key].source === 'asset').map((key) => `${key}-ref.png`)
   const tasks: Partial<Record<StepId, string[]>> = {
     '01-design': ['tileset-ref.png는 모든 경계를 포함한 섬 마스크입니다. 이 참조와 ' + (refs.join(', ') || '두 재질 설명') + '을 붙여 내장 image_gen으로 견본 한 장을 만듭니다. 격자 배치와 섬 모양을 그대로 지키고 안내 선은 그리지 않습니다. 뼈대는 없습니다.',
-      'PNG와 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. 다른 Codex를 실행하지 않습니다. 후보 한 장을 candidates에 적고 needs_review로 멈춥니다.', '', '## 프롬프트', '', '```text', tilesetDesignPrompt(spec, camera), '```'],
+      'PNG와 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. 다른 Codex를 실행하지 않습니다. 후보 한 장을 candidates에 적고 needs_review로 멈춥니다.', ...styleRefTask(spec), '', '## 프롬프트', '', '```text', tilesetDesignPrompt(spec, camera), '```'],
     '02-pixel': ['투명 여백 또는 단색 바탕과 다른 영역의 경계에서 참조 견본을 찾아 자르고 지정한 논리 격자로 되돌려 팔레트에 맞춥니다. 견본 안의 타일 위치는 바꾸지 않습니다. 쿼터뷰는 마름모 면만 불투명하게 남깁니다. 영역을 찾지 못하거나 비율·픽셀 블록이 다르면 원인과 다시 요청할 내용을 확인합니다.', '명령: `python3 tools/make/pixel.py <에셋 폴더>`'],
-    '03-clean': ['팔레트만 맞추고 경계와 작은 무늬를 유지합니다. 외곽선이나 투명 여백을 덧붙이지 않습니다.', '명령: `python3 tools/make/clean.py <에셋 폴더>`'],
+    '03-clean': ['팔레트만 맞추고 경계와 작은 무늬를 유지합니다. 외곽선이나 투명 여백을 덧붙이지 않습니다.', CLEAN_COMMAND],
     '04-touch': ['견본의 픽셀과 각 경계를 Aseprite로 손질합니다. patches.json에 바꾼 칸을 기록합니다. image_gen으로 다시 그리지 않습니다. 격자·팔레트·알파 검사를 통과하면 needs_review로 멈추고 사용자의 픽셀 그림 확정을 기다립니다.', '명령: `python3 tools/make/touch.py <에셋 폴더>`'],
     '05-tileset': ['명령: `python3 tools/make/tileset.py <에셋 폴더>`. 확정한 04-touch/base.png는 바꾸지 않습니다. 공유 마스크 표의 각 유형이 처음 나오는 칸에서 타일을 추출합니다.',
       '타일은 bitmask 오름차순, 한 줄 8장입니다. tileset.json에 index, bitmask, atlas, source와 Godot terrain peering bit 대응을 저장합니다. 16장은 반 칸 옮긴 별도 레이어에 네 데이터 칸으로 타일을 고르는 dual-grid이며 Godot의 칸별 terrain 칠하기로 만들 수 없습니다. 칸마다 칠하려면 47장 MATCH_CORNERS_AND_SIDES를 씁니다. 47장의 순수 아래 재질은 lower.png로 따로 저장합니다.',
@@ -629,7 +591,7 @@ function tilesetRequests(spec: TilesetSpec, steps: readonly StepDef[], camera: C
       'Aseprite에서 작업본 05-tileset/tiles.png와 필요한 lower.png를 고친 뒤 같은 PNG에 내보내고 재실행합니다. 작업본은 다시 요청해도 유지합니다. 루트 tiles.aseprite는 실행할 때 작업본으로 다시 만듭니다. 확정한 견본은 수정하지 않습니다.',
       '결과: tiles.png, lower.png, tileset.json, tiles.aseprite, 05-tileset/review/island.png. 손수정 뒤 이웃 경계만 실패하면 사용자가 200자 이내 이유를 적어 확정할 수 있습니다. 다른 검사 실패는 고친 뒤 통과해야 합니다. 편집 파일만 실패하면 도구 실행과 PNG 내보내기를 확인하며 타일을 표시할 필요가 없습니다. needs_review로 멈추고 마무리 확정을 기다립니다.']
   }
-  return { char: spec.char, directions: null, steps: steps.map((s) => ({ step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null,
+  return { char: spec.char, steps: steps.map((s) => ({ step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null,
     markdown: [`# ${s.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${s.outDir}/\`.`, `확인: ${s.gate ?? (s.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(tasks[s.id] ?? []), ''].join('\n') })) }
 }
 
@@ -648,7 +610,7 @@ export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapA
   return [
     `Create ONE overview concept of a complete map on a ${s.size[0]}x${s.size[1]} tile grid. Each logical cell is one terrain area, not one sprite pixel. Show readable paths, clear terrain regions and the requested props at their intended locations. No labels, text, grid lines, UI or border.`,
     `VIEW: ${s.view ?? camera}; ${s.view === 'quarter' ? 'exact 2:1 isometric diamond grid, fully opaque diamond field with transparent exterior' : 'the complete rectangular tile field filling an entirely opaque canvas'}. Preserve grid geometry and the complete map bounds. One tile is ${s.tileSize}px wide in the eventual draft.`,
-    subjectLine(spec), ...(style === null ? [] : [style]),
+    subjectLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `TERRAINS: ${tilesets.join('; ') || 'Choose clear terrain regions matching the description; no finished tilesets are selected.'}`,
     ...(!terrains.size ? [] : [`TERRAIN COLOURS: ${[...terrains.values()].map((t) => `${t.name}: ${t.color}`).join('; ')}. Use these representative colours for their terrain regions. The attached terrain strip shows one pure tile per terrain in this order.`]),
     `PROPS: ${props.join('; ') || 'No finished props are selected.'}. Use these by description, in the same camera and scale.`,
@@ -659,7 +621,7 @@ export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapA
 
 function mapRequests(spec: MapSpec, steps: readonly StepDef[], camera: CameraView, assets?: MapAssets): RequestSet {
   const tasks: Partial<Record<StepId, string[]>> = {
-    '01-design': ['게임 시점과 타일 격자에 맞춘 맵 전체 컨셉 후보 2장을 만듭니다. 고른 타일셋이 있으면 terrain-ref.png의 순수 재질 타일 띠를 붙이고, 재질과 프롭은 아래 설명으로 사용합니다. 뼈대는 없습니다. 내장 image_gen에 프롬프트 전체를 보내고 PNG와 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. candidates에 적고 needs_review로 멈춥니다.', '', '## 프롬프트', '', '```text', mapDesignPrompt(spec, camera, assets), '```'],
+    '01-design': ['게임 시점과 타일 격자에 맞춘 맵 전체 컨셉 후보 2장을 만듭니다. 고른 타일셋이 있으면 terrain-ref.png의 순수 재질 타일 띠를 붙이고, 재질과 프롭은 아래 설명으로 사용합니다. 뼈대는 없습니다. 내장 image_gen에 프롬프트 전체를 보내고 PNG와 같은 이름의 .prompt.txt·.json을 RUNBOOK 형식으로 남깁니다. candidates에 적고 needs_review로 멈춥니다.', ...styleRefTask(spec), '', '## 프롬프트', '', '```text', mapDesignPrompt(spec, camera, assets), '```'],
     '02-pixel': [`명령: \`python3 tools/make/pixel.py <에셋 폴더>\`. 선택한 컨셉을 ${spec.map.size.join('×')} 색상표로 줄입니다. 타일 한 칸이 픽셀 하나이며 팔레트에 맞춥니다. 쿼터뷰는 투명 여백·단색 배경을 제외한 마름모 테두리로 격자를 찾습니다. 자동 판독이 안 되면 컨셉 픽셀 기준 마름모 경계 상자를 \`--box X Y W H\`로 지정합니다. 스프라이트가 아니므로 03-clean·04-touch와 외곽선·부스러기 정리를 건너뜁니다.`],
     '05-map': ['명령: `python3 tools/make/map.py <에셋 폴더>`. 색상표의 각 칸을 선택한 타일셋들이 공유하는 재질 중 가장 가까운 색으로 분류합니다. 고른 타일셋이 없는 경우 팔레트 색 블록을 씁니다.',
       '첫 실행은 컨셉을 직접 보고 `--prop NAME X Y`를 필요한 수만큼 반복하거나 `--no-props`로 프롭이 없음을 명시합니다. 기존 배치에서 인자가 없으면 칠한 칸과 옮긴 프롭을 보존합니다. `--prop`은 프롭 목록 전체를 지정한 목록으로 교체하며 칸은 보존하고, `--no-props`는 모두 지웁니다. `--terrain X Y TERRAIN`을 반복해 지형 ID 또는 정확한 이름으로 칸을 바꿉니다. 각 실행은 추가·제거·유지한 프롭과 바꾼 칸 수를 알립니다. 이유만 있는 다시 요청도 이 명령으로 프롭이나 칸을 고칩니다. Python이 그림의 의미를 자동 인식하지 않습니다.',
@@ -667,7 +629,7 @@ function mapRequests(spec: MapSpec, steps: readonly StepDef[], camera: CameraVie
       '47장은 각 칸의 blob mask를 씁니다. 16장은 네 데이터 칸을 모은 모서리에 반 칸 옮긴 dual-grid로 그립니다. 쿼터뷰는 같은 2:1 마름모입니다. 경계를 잇는 재질 쌍의 타일셋이 없거나 세 재질 이상이 만나는 곳은 색 블록으로 남기고 표시합니다. 가짜 연결을 만들지 않습니다.',
       '결과: `map.json` {size, tileSize, terrain: [[재질 ID]], props: [{name,x,y}]}와 `map-preview.png`. 실제 타일과 프롭으로 그린 미리보기이며, 없으면 색 블록입니다. 그림과 Godot용 배치 초안만 제공합니다. Godot에서 실제 배치·충돌·동작 설정은 사용자가 합니다. needs_review로 멈추고 앱의 확정을 기다립니다.']
   }
-  return { char: spec.char, directions: null, steps: steps.map((step) => ({ step: step.id, title: step.label, file: step.file, outDir: step.outDir, gate: step.gate !== null,
+  return { char: spec.char, steps: steps.map((step) => ({ step: step.id, title: step.label, file: step.file, outDir: step.outDir, gate: step.gate !== null,
     markdown: [`# ${step.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${step.outDir}/\`.`, `확인: ${step.gate ?? (step.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(tasks[step.id] ?? []), ''].join('\n') })) }
 }
 
@@ -683,13 +645,12 @@ export const REQUEST_BUILDERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], sk
   map: (spec, _skeleton, steps, camera, assets) => mapRequests(spec, steps, camera, assets)
 }
 
-export function buildRequests(spec: CharacterSpec, skeleton: SideSkeleton, steps?: readonly StepDef[], camera?: CameraView, assets?: MapAssets): CharacterRequestSet
-export function buildRequests(spec: SpecFile, skeleton: SideSkeleton | null, steps?: readonly StepDef[], camera?: CameraView, assets?: MapAssets): RequestSet
+/** `steps`: the spec's own (requestSteps: a character without parts stops after 04) unless given. */
 export function buildRequests(spec: SpecFile, skeleton: SideSkeleton | null, steps?: readonly StepDef[], camera: CameraView = 'side', assets?: MapAssets): RequestSet {
   const kind = kindOf(spec)
   // The discriminator selects the builder for this spec, including legacy characters.
   const build = REQUEST_BUILDERS[kind] as (spec: SpecFile, skeleton: SideSkeleton | null, steps: readonly StepDef[], camera: CameraView, assets?: MapAssets) => RequestSet
-  return build(spec, skeleton, steps ?? KIND_STEPS[kind], camera, assets)
+  return build(spec, skeleton, steps ?? requestSteps(spec), camera, assets)
 }
 
 export function buildManifest(set: RequestSet, createdAt: string, specSha256: string, view?: CameraView): ManifestFile {

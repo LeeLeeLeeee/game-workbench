@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { GameSettings, SettingsView } from '../../shared/types'
 import { positiveInt } from '../input'
-import { Button, Icon } from '../ui'
+import { Button, Icon, Spinner } from '../ui'
 import { PaletteColors } from '../ui/PaletteColors'
 import { useDebounced } from '../useDebounced'
+import { AgentSettingsFields } from './AgentSettingsFields'
 import './settings.css'
 
 /** Field texts as typed; empty → null / no entry when saved. */
@@ -181,6 +182,10 @@ export function SettingsDialog({ gameId, globalGodotPath, onClose }: SettingsDia
             <p className="field-help">게임마다 복사본이 있습니다. 갱신 버튼은 다음 버전에 넣습니다.</p>
           </div>
 
+          <div aria-hidden="true" className="settings-divider" />
+          <AgentSettingsFields />
+          <div aria-hidden="true" className="settings-divider" />
+
           <div className="field">
             <label htmlFor={`${id}-chars`} className="field-label">
               캐릭터 폴더
@@ -232,7 +237,7 @@ export function SettingsDialog({ gameId, globalGodotPath, onClose }: SettingsDia
               {!form.palette.trim() ? (
                 <p className="caption">기준 팔레트가 지정되지 않았습니다.</p>
               ) : form.palette.trim() !== view.settings.palette ? (
-                <p className="caption">팔레트를 읽는 중…</p>
+                <p className="caption"><Spinner />팔레트를 읽는 중…</p>
               ) : view.paletteIssue ? (
                 <p className="caption">{view.paletteIssue} · 파일 경로와 내용을 확인해 주세요.</p>
               ) : (

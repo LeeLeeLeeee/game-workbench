@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -58,7 +59,7 @@ test.beforeAll(async () => {
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
   mkdirSync(userData)
   const godot = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-  const config: AppConfig = { games: [{ id: 'sprite-lab', name: 'Sprite Lab', path: game, godotPath: godot }], godotPath: godot, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
+  const config: AppConfig = { games: [{ id: 'sprite-lab', name: 'Sprite Lab', path: game, godotPath: godot }], godotPath: godot, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   mkdirSync(SHOTS, { recursive: true })
   await launch()
@@ -67,8 +68,12 @@ test.afterAll(async () => { await app?.close(); if (root) rmSync(root, { recursi
 
 test('real contact, miss, collision, death and an immutable replay survive request/result/restart', async () => {
   const original = readFileSync(join(game, 'assets/skills/skill-1/skill.json'), 'utf8')
-  await page.getByRole('button', { name: 'Gym', exact: true }).click()
-  await page.getByRole('button', { name: '스킬·피격', exact: true }).click()
+  // 2026-11-15: 스킬·피격 실험 opens from a skill's sheet (Godot에서 맞는지 검사 → 장면 자세히 고치기).
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name: /기사 돌진/ }).first().click()
+  const sheet = page.getByRole('main', { name: '스킬 한 장' })
+  await sheet.getByRole('button', { name: 'Godot에서 맞는지 검사', exact: true }).click()
+  await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
   await expect(lab.getByLabel('판정 스킬')).toHaveValue('skill-1')
   const replay = lab.getByRole('region', { name: '스킬 판정 재생' })
@@ -121,12 +126,13 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await replay.getByRole('button', { name: '반복', exact: true }).click()
   await expect(replay.getByRole('button', { name: '일시정지', exact: true })).toBeVisible()
   await replay.getByRole('button', { name: '처음', exact: true }).click()
+  // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
-  const work = page.getByRole('region', { name: '실험 작업' })
-  await work.getByLabel('실험 이름').fill('돌진 피격 조정')
-  await work.getByLabel('원하는 결과').fill('경직을 500ms로 늘려 비교')
-  await work.getByRole('button', { name: /실험 만들기/ }).click()
-  await expect(work).toContainText('에이전트에 전달하세요')
+  const work = page.getByRole('main', { name: '스킬 한 장' })
+  const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
+  await refine.getByLabel('에이전트에게 부탁할 것').fill('경직을 500ms로 늘려 비교')
+  await refine.getByRole('button', { name: '요청', exact: true }).click()
+  await expect(refine).toContainText('내 요청 1')
   const id = readdirSync(join(game, 'gym/experiments')).find((n) => !n.startsWith('.'))
   if (!id) throw new Error('experiment not created')
   const dir = join(game, 'gym/experiments', id, 'attempts/a1')
@@ -138,21 +144,24 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   mkdirSync(join(dir, 'work'), { recursive: true })
   writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(bundle))
   for (const args of [['start', dir], ['result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', '경직 500ms', '--change', '3:경직만 연장']]) execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args])
-  const review = work.getByRole('region', { name: '결과 재생' })
-  await expect(work.locator('.xp-request .xp-state')).toHaveText('검토 대기')
-  await expect(review.getByLabel('바뀐 점')).toContainText('320→500')
+  await expect(refine.getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
+  await expect(work.getByRole('region', { name: '바뀐 곳' })).toContainText('320→500')
+  await work.getByRole('button', { name: 'Godot에서 맞는지 검사', exact: true }).click()
+  const review = work.getByRole('region', { name: '스킬 판정 재생' })
   await seek(review, 650)
   await expect(review.locator('.combat-readout')).toContainText('경직 · 행동 불가')
-  await review.getByRole('button', { name: '비교 대상', exact: true }).click()
+  await work.getByRole('button', { name: '지금 값', exact: true }).click()
   await seek(review, 650)
   await expect(review.locator('.combat-readout')).toContainText('대상 행동 가능')
-  await review.getByRole('button', { name: '시도 1 결과', exact: true }).click()
+  await work.getByRole('button', { name: '에이전트 제안', exact: true }).click()
   await seek(review, 650); await painted(review); await shot('1440-experiment-compare')
   expect(readFileSync(join(game, 'assets/skills/skill-1/skill.json'), 'utf8')).toBe(original)
+  // After a restart the proposal is decided from 할 일, on the same sheet.
   await app.close(); await launch()
-  await page.getByRole('button', { name: 'Gym', exact: true }).click()
-  await page.getByRole('button', { name: '실험', exact: true }).click()
-  await page.getByRole('complementary', { name: '실험 목록' }).getByRole('button', { name: /돌진 피격 조정/ }).click()
-  await expect(page.getByRole('region', { name: '결과 재생' }).getByRole('region', { name: '스킬 판정 재생' })).toBeVisible()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
+  await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /기사 돌진 · 피격/ }).click()
+  const decision = page.getByRole('main', { name: '결정' })
+  await decision.getByRole('button', { name: 'Godot에서 맞는지 검사', exact: true }).click()
+  await expect(decision.getByRole('region', { name: '스킬 판정 재생' })).toBeVisible()
   await noOverflow()
 })

@@ -1,0 +1,113 @@
+import { useEffect, useMemo, useState } from 'react'
+import { analyzePcm, type SoundAnalysis, type SoundDetail } from '../../../shared/sounds'
+import type { SoundWindow } from '../../../shared/playAssets'
+import { soundDue } from '../../gym/effects'
+
+export interface DecodedSound {
+  detail: SoundDetail | null
+  buffer: AudioBuffer | null
+  analysis: SoundAnalysis | null
+  problem: string | null
+}
+
+/** Decodes before playback; the stage drives triggers from its existing clock. */
+export class SoundAudio {
+  items = new Map<string, DecodedSound>()
+  loading = false
+  private context: AudioContext | null = null
+  private sources = new Set<AudioBufferSourceNode>()
+  private generation = 0
+  private closed = false
+  constructor(private changed: () => void = () => undefined, private create: () => AudioContext = () => new AudioContext()) {}
+  activate(): void { this.closed = false }
+  private audio(): AudioContext {
+    this.context ??= this.create()
+    return this.context
+  }
+  unlock(): void {
+    try { void this.audio().resume().catch(() => undefined) } catch { /* Decode reports unsupported audio too. */ }
+  }
+  async load(ids: readonly string[], read: (id: string) => Promise<SoundDetail>): Promise<void> {
+    const generation = ++this.generation
+    this.stop()
+    this.loading = ids.length > 0
+    this.items = new Map([...this.items].filter(([id]) => ids.includes(id)))
+    this.changed()
+    const entries = await Promise.all([...new Set(ids)].map(async (id): Promise<[string, DecodedSound]> => {
+      let detail: SoundDetail | null = null
+      try {
+        detail = await read(id)
+        if (!detail.sound || !detail.audio || detail.problem) throw new Error('소리 파일이 없습니다')
+        if (generation !== this.generation || this.closed) return [id, { detail, buffer: null, analysis: null, problem: null }]
+        const bytes = Uint8Array.from(atob(detail.audio.slice(detail.audio.indexOf(',') + 1)), (c) => c.charCodeAt(0))
+        const buffer = await this.audio().decodeAudioData(bytes.buffer)
+        const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
+        return [id, { detail, buffer, analysis: analyzePcm(channels, buffer.sampleRate), problem: null }]
+      } catch {
+        return [id, { detail, buffer: null, analysis: null, problem: detail?.audio ? '재생할 수 없습니다' : '소리 파일이 없습니다' }]
+      }
+    }))
+    if (generation !== this.generation || this.closed) return
+    this.items = new Map(entries)
+    this.loading = false
+    this.changed()
+  }
+  play(id: string, volume = 100, speed = 1, loop?: boolean): boolean {
+    const item = this.items.get(id)
+    if (!item?.buffer || !this.context || this.closed || volume <= 0) return false
+    try {
+      const source = this.context.createBufferSource()
+      const gain = this.context.createGain()
+      source.buffer = item.buffer
+      source.loop = loop ?? item.detail?.sound?.loop ?? false
+      source.playbackRate.value = speed
+      gain.gain.value = volume / 100
+      source.connect(gain).connect(this.context.destination)
+      source.onended = () => { this.sources.delete(source); source.disconnect(); gain.disconnect() }
+      this.sources.add(source)
+      source.start()
+      return true
+    } catch {
+      item.problem = '재생할 수 없습니다'
+      this.changed()
+      return false
+    }
+  }
+  step(windows: readonly SoundWindow[], previous: number, step: { t: number; wrapped: boolean; ended: boolean }, total: number, speed: number, enabled: boolean): void {
+    if (!enabled) { this.stop(); return }
+    for (const window of windows) if (soundDue(window.t0, previous, step, total)) this.play(window.ref.sound, window.ref.volume, speed)
+    if (step.wrapped || step.ended) this.stop()
+  }
+  end(windows: readonly SoundWindow[], minimum: number): number {
+    return windows.reduce((end, window) => {
+      const item = this.items.get(window.ref.sound)
+      return Math.max(end, window.t0 + (item?.detail?.sound?.loop ? 1 : (item?.buffer?.duration ?? 0) * 1000))
+    }, minimum)
+  }
+  stop(): void {
+    for (const source of this.sources) { try { source.stop() } catch { /* Already ended. */ } }
+    this.sources.clear()
+  }
+  dispose(): void {
+    this.closed = true
+    ++this.generation
+    this.stop()
+    this.items.clear()
+    void this.context?.close().catch(() => undefined)
+    this.context = null
+  }
+}
+
+/** Shared by the sound detail and skill previews; a game change closes the previous context. */
+export function useSoundAudio(gameId: string, ids: readonly string[]): SoundAudio {
+  const [, redraw] = useState(0)
+  const audio = useMemo(() => new SoundAudio(() => redraw((value) => value + 1)), [gameId])
+  const key = [...new Set(ids)].sort().join(',')
+  useEffect(() => { audio.activate(); return () => audio.dispose() }, [audio])
+  useEffect(() => {
+    const load = (): void => { void audio.load(key ? key.split(',') : [], (id) => window.wb.getSound(gameId, id)) }
+    load()
+    return window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'assets') load() })
+  }, [audio, gameId, key])
+  return audio
+}

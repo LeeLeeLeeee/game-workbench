@@ -12,30 +12,23 @@ import {
   type ReactNode,
   type RefObject
 } from 'react'
-import type { PlayAssetList } from '../../shared/types'
 import type {
   AutoCheck,
   CheckId,
   CharacterListView,
   CharacterView,
-  MakeListRow,
   MotionView,
   PixelPos,
   Verdict
 } from '../../shared/types'
 import { blurOnEscape, errorText, positiveInt } from '../input'
-import { Badge, Button, Icon, Keycap } from '../ui'
+import { Badge, Button, FloatingPanel, Icon, Keycap, Spinner } from '../ui'
 import { PaletteColors } from '../ui/PaletteColors'
 import { useDebounced } from '../useDebounced'
+import { ASSET_KINDS } from '../../shared/maker/kinds'
 import { DEFAULT_AMBIENT, WARM, WHITE, decodeNormals, defaultLight, lightFrame, type Light } from './light'
-import { MakerPanel } from './maker/MakerPanel'
-import { AssetLibrary } from './AssetLibrary'
-import { EffectEditor } from './play/EffectEditor'
-import { PlayNew } from './play/PlayNew'
-import { SkillEditor } from './play/SkillEditor'
-import type { PlayLocation } from '../gym/EffectsLab'
 import { AsepriteButton } from './AsepriteButton'
-import { AnimationPanel } from './AnimationPanel'
+import { AnimationPanel, useAnimationJobs } from './AnimationPanel'
 import { StaticAssetPreview } from './StaticAssetPreview'
 import { FrameCanvas, findPixels, fitScale, readPixels, useSheetBitmap } from './sprite'
 import './assets.css'
@@ -92,21 +85,24 @@ function isLightHandle(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.dataset.lightHandle !== undefined
 }
 
+/** Keys typed in the 애니메이션 만들기 panel (its buttons, checkboxes, review) belong to it, not to the workspace. */
+function inAnimationPanel(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('.animation-float') !== null
+}
+
 export interface AssetLocation { name: string; motion: string; frame: number }
 
 interface AssetsTabProps {
   initialLocation?: AssetLocation | null
   onGym: (location: AssetLocation) => void
   gameId: string
-  gameName: string
   /** Character to open first (restored last location); falls back to the first one. */
   initialCharacter: string | null
   onOpenSettings: () => void
   /** A judgment was written; the sidebar count may change. */
   onJudged: () => void
-  /** Effect/skill asset to open first (returning from the Gym). */
-  initialPlay?: PlayLocation | null
-  onGymPlay?: (location: PlayLocation) => void
+  /** Back to 에셋 목록. */
+  onLibrary: () => void
 }
 
 function pickCharacter(list: CharacterListView, wanted: string | null): string | null {
@@ -161,12 +157,9 @@ function highlightName(highlight: Highlight): string {
   return `색 ${highlight.hex}`
 }
 
-/** Main artboard: character list column + character detail (player, motion table, checks, palette, judgment). */
-export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation, onGym, onOpenSettings, onJudged, initialPlay = null, onGymPlay }: AssetsTabProps) {
-  const [play, setPlay] = useState<{ kind: 'effect' | 'skill'; id: string | null } | null>(initialPlay)
-  const [plays, setPlays] = useState<PlayAssetList | null>(null)
+/** A registered asset (에셋 › 게임에 들어간 것): player, motion table, checks, palette and judgment. */
+export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, onOpenSettings, onJudged, onLibrary }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
-  const [libraryOpen, setLibraryOpen] = useState(initialCharacter === null)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [character, setCharacter] = useState<CharacterView | null>(null)
@@ -176,16 +169,15 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
   const [frame, setFrame] = useState(initialLocation?.frame ?? 0)
   const [playing, setPlaying] = useState(true)
   const [animationOpen, setAnimationOpen] = useState(false)
+  /** The request shown in 애니메이션 만들기 (null = 새 동작 요청); 보기 on the character screen opens one. */
+  const [animationJob, setAnimationJob] = useState<string | null>(null)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [lightOpen, setLightOpen] = useState(false)
   const [scale, setScale] = useState(6)
   const [highlight, setHighlight] = useState<Highlight>(null)
   const [memo, setMemo] = useState('')
   const [fpsDraft, setFpsDraft] = useState('')
   const [light, setLightState] = useState<LightState>(() => lightStates.get(gameId) ?? INITIAL_LIGHT)
-  const [makeRows, setMakeRows] = useState<MakeListRow[]>([])
-  /** The 새 에셋 panel in the detail column: char null = not created yet (시점·종류, then 뼈대 고르기). */
-  const [maker, setMaker] = useState<{ char: string | null } | null>(null)
-  /** Bumped by every 새 에셋 press, so pressing it mid-setup starts over at 시점·종류. */
-  const [fresh, setFresh] = useState(0)
   const memoRef = useRef<HTMLTextAreaElement>(null)
   const memoSave = useDebounced()
 
@@ -210,30 +202,6 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
   useEffect(() => {
     void loadList()
   }, [loadList])
-
-  const loadPlays = useCallback(async () => {
-    try { setPlays(await window.wb.listPlayAssets(gameId)) } catch { setPlays({ effects: [], skills: [] }) }
-  }, [gameId])
-  useEffect(() => {
-    void loadPlays()
-    return window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'effects' || event.scope === 'settings')) void loadPlays() })
-  }, [gameId, loadPlays])
-
-  const loadMakers = useCallback(async () => {
-    try {
-      setMakeRows(await window.wb.makerList(gameId))
-    } catch {
-      // The 만드는 중 group is extra: when it cannot be read, the asset list still works without it.
-      setMakeRows([])
-    }
-  }, [gameId])
-
-  useEffect(() => {
-    void loadMakers()
-    return window.wb.onChanged((event) => {
-      if (event.gameId === gameId && event.scope === 'maker') void loadMakers()
-    })
-  }, [gameId, loadMakers])
 
   useEffect(
     () =>
@@ -263,8 +231,8 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
   }, [gameId, selected, revision])
 
   useEffect(() => {
-    if (selected && !libraryOpen) void window.wb.setLast({ gameId, tab: 'assets', item: selected })
-  }, [gameId, selected, libraryOpen])
+    if (selected) void window.wb.setLast({ gameId, tab: 'assets', item: selected })
+  }, [gameId, selected])
 
   const motions = character?.motions ?? []
   const primaryImage = character?.kind === 'tileset' || character?.kind === 'material' ? 'tiles' : null
@@ -277,7 +245,10 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
   const shown = frame % count
   const typedFps = positiveInt(fpsDraft)
   const fps = typedFps !== null && typedFps <= 60 ? typedFps : (motion?.fps ?? 12)
-  useEffect(() => { setAnimationOpen(false) }, [gameId, selected])
+  const animations = useAnimationJobs(gameId, character !== null && isCharacter ? character.name : null)
+  /** Requests not yet in the game and still on the current picture: shown under the name, the running ones turning. */
+  const underway = animations.jobs.filter((j) => j.state !== 'published' && !j.stale)
+  useEffect(() => { setAnimationOpen(false); setAnimationJob(null) }, [gameId, selected])
 
   // Another motion: show its memo and FPS. A pending memo save for the previous motion runs first.
   useEffect(() => {
@@ -290,13 +261,23 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
   }, [motionKey, motion?.fps])
 
   useEffect(() => {
-    if (!isCharacter || !playing || !motionKey || animationOpen || libraryOpen || maker !== null) return
+    if (!isCharacter || !playing || !motionKey) return
     const id = window.setTimeout(() => {
       if (shown === count - 1 && motion?.loop === false) { setPlaying(false); return }
       setFrame((f) => (f + 1) % count)
     }, motion?.durations?.[shown] ?? 1000 / fps)
     return () => window.clearTimeout(id)
-  }, [isCharacter, playing, motionKey, fps, count, shown, motion?.durations, motion?.loop, animationOpen, libraryOpen, maker])
+  }, [isCharacter, playing, motionKey, fps, count, shown, motion?.durations, motion?.loop])
+
+  // The workspace stays beside 애니메이션 만들기: opening it pauses on the shown frame, which becomes the 기준 프레임.
+  const toggleAnimation = (): void => {
+    if (!animationOpen) { setPlaying(false); setAnimationJob(null) }
+    setAnimationOpen(!animationOpen)
+  }
+  const openAnimationJob = (id: string): void => {
+    setAnimationJob(id)
+    setAnimationOpen(true)
+  }
 
   const bitmap = useSheetBitmap(motion?.sheet.image ?? null)
   const pixels = useMemo(() => (motion ? highlightPixels(highlight, motion, bitmap) : NONE), [highlight, motion, bitmap])
@@ -354,15 +335,6 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
   const patchLight = (index: number, patch: Partial<Light>): void =>
     updateLight((state) => ({ ...state, lights: state.lights.map((l, i) => (i === index ? { ...l, ...patch } : l)) }))
 
-  const selectCharacter = (name: string): void => {
-    setMaker(null)
-    setLibraryOpen(false)
-    setSelected(name)
-    setMotionName(null)
-    setFrame(0)
-    setPlaying(true)
-  }
-
   const selectMotion = (index: number): void => {
     const next = motions[index]
     if (!next) return
@@ -407,11 +379,10 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
     setCharacter((view) => patchMotion(view, name, (m) => ({ ...m, fps: n })))
   }
 
-  // Keyboard per plan-v1 §3; never while typing in a field.
+  // Keyboard per plan-v1 §3; never while typing in a field or using the 애니메이션 만들기 panel.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      // The maker panel has no player: no motion keys while it is open.
-      if (libraryOpen || maker !== null || animationOpen || !motion || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isTyping(e.target)) return
+      if (!motion || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isTyping(e.target) || inAnimationPanel(e.target)) return
       // A focused light circle uses the arrows to move the light.
       if (e.code.startsWith('Arrow') && isLightHandle(e.target)) return
       switch (e.code) {
@@ -457,69 +428,9 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
   })
 
   const rows = list?.characters ?? []
-  const listColumn = (
-    <AssetLibrary gameName={gameName} characters={rows} makes={makeRows} selected={selected} maker={maker}
-      notice={error ?? (list && !list.characterDir ? '등록 에셋 폴더가 연결되지 않았습니다. 제작은 바로 시작할 수 있습니다.' : list && !list.dirExists ? '설정한 에셋 폴더를 찾을 수 없습니다. 경로를 확인하세요.' : null)} onOpenSettings={onOpenSettings}
-      onCharacter={selectCharacter} onMake={(char) => setMaker({ char })}
-      onNew={() => { setMaker({ char: null }); setFresh((n) => n + 1) }}
-      plays={plays} currentPlay={play?.id ? `${play.kind}:${play.id}` : null}
-      onEffect={(id) => { setMaker(null); setPlay({ kind: 'effect', id }) }} onSkill={(id) => { setMaker(null); setPlay({ kind: 'skill', id }) }} />
-  )
-
-  if (play !== null) {
-    const back = (): void => { setPlay(null); setLibraryOpen(true) }
-    const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); void loadPlays() }
-    const gym = (kind: 'effect' | 'skill') => (id: string): void => onGymPlay?.({ kind, id })
-    if (play.id === null) return <PlayNew gameId={gameId} kind={play.kind} characters={rows} onClose={back} onCreated={(id) => open({ kind: play.kind, id })} />
-    if (!plays) return <main className="detail-col placeholder" role="status">불러오는 중…</main>
-    const effect = play.kind === 'effect' ? plays.effects.find((entry) => entry.id === play.id) : undefined
-    const skill = play.kind === 'skill' ? plays.skills.find((entry) => entry.id === play.id) : undefined
-    if (effect) return <EffectEditor key={effect.id} gameId={gameId} entry={effect} characters={rows} onClose={back} onOpenSkill={(id) => open({ kind: 'skill', id })}
-      onGym={gym('effect')} onDuplicated={(id) => open({ kind: 'effect', id })} onDeleted={() => { back(); void loadPlays() }} />
-    if (skill) return <SkillEditor key={skill.id} gameId={gameId} entry={skill} plays={plays} characters={rows} onClose={back} onOpenEffect={(id) => open({ kind: 'effect', id })}
-      onGym={gym('skill')} onDuplicated={(id) => open({ kind: 'skill', id })} onDeleted={() => { back(); void loadPlays() }} />
-    return <main className="detail-col"><Button variant="text" icon={<Icon name="chevronLeft" />} onClick={back}>에셋 목록</Button>
-      <p role="alert">{play.kind === 'effect' ? '이펙트' : '스킬'} {play.id}를 찾을 수 없습니다. 파일이 지워졌거나 이동했습니다.</p></main>
-  }
-
-  if (maker !== null) {
-    return (
-      <main className="detail-col maker-workbench">
-        <Button variant="text" icon={<Icon name="chevronLeft" />} onClick={() => { setMaker(null); setLibraryOpen(true) }}>에셋 목록</Button>
-        <div className="maker-content">
-          <MakerPanel
-            key={maker.char ?? `new-${fresh}`}
-            gameId={gameId}
-            gameName={gameName}
-            char={maker.char}
-            onCreated={(char) => {
-              setMaker({ char })
-              void loadMakers()
-            }}
-            onUpdated={loadMakers}
-            registered={rows.some((row) => row.name === maker.char)}
-            onRegistered={async (name) => {
-              const next = await window.wb.listCharacters(gameId)
-              setList(next)
-              setRevision((value) => value + 1)
-              selectCharacter(name)
-            }}
-            onDeleted={() => {
-              setMaker(null)
-              setLibraryOpen(true)
-              void loadMakers()
-            }}
-            onClose={() => { setMaker(null); setLibraryOpen(true) }}
-            onPlayAsset={(kind) => { setMaker(null); setPlay({ kind, id: null }) }}
-          />
-        </div>
-      </main>
-    )
-  }
-
-  if (libraryOpen || (list && rows.length === 0)) return <>{listColumn}</>
-  if (error) return <main className="detail-col"><Button onClick={() => setLibraryOpen(true)}>에셋 목록</Button><p role="alert">{error}</p></main>
-  if (!character) return <main className="detail-col placeholder" role="status">에셋을 불러오는 중…</main>
+  if (list && rows.length === 0) return <main className="detail-col" aria-label="등록 에셋"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button><p className="caption">등록 에셋을 찾을 수 없습니다.</p></main>
+  if (error) return <main className="detail-col" aria-label="등록 에셋"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button><p role="alert">{error}</p></main>
+  if (!character) return <main className="detail-col placeholder" role="status"><Spinner />에셋을 불러오는 중…</main>
 
   const offColors = new Map(motion?.offPalette.map((c) => [c.hex, c]))
   const selectedColor = highlight?.kind === 'color' ? motion?.colors.find((c) => c.hex === highlight.hex) : undefined
@@ -615,24 +526,38 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
   )
 
   return (
-    <main className="detail-col registered-asset">
+    <main className="detail-col registered-asset" aria-label="등록 에셋">
         <div className="detail-head">
-          <div className="detail-title"><Button variant="text" icon={<Icon name="chevronLeft" />} onClick={() => setLibraryOpen(true)}>에셋 목록</Button>
-            <div className="eyebrow">{gameName} · 에셋</div>
+          {/* The same head as 에셋 한 장: back to 에셋, the name, then its kind and what it holds. */}
+          <div className="detail-title"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button>
             <h1 className="h-page">{character.displayName ?? character.name}</h1>
-            <div className="secondary">{character.summary}</div>
+            <div className="caption">{ASSET_KINDS.find((k) => k.id === (character.kind ?? 'character'))?.label ?? '에셋'} · <span>{character.summary}</span></div>
           </div>
           <div className="asset-file-actions">
-            {isCharacter && <Button pressed={animationOpen} disabled={!motion} onClick={() => setAnimationOpen((open) => !open)}>{animationOpen ? '동작 목록으로' : '애니메이션 만들기'}</Button>}
+            {isCharacter && <Button pressed={animationOpen} disabled={!motion} onClick={toggleAnimation}>애니메이션 만들기</Button>}
             <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
             <Button icon={<Icon name="folder" />} onClick={() => void window.wb.revealInFinder(gameId, character.dir)}>파일 위치 열기</Button>
           </div>
         </div>
-        {animationOpen && motion && <AnimationPanel key={character.name} gameId={gameId} character={character} sourceMotion={motion.name} sourceFrame={shown}
-          onPublished={(name) => { setMotionName(name); setFrame(0); setPlaying(true); setRevision((r) => r+1); void loadList(); setAnimationOpen(false) }} />}
-        {!animationOpen && !motion && <p className="secondary">표시할 PNG가 없습니다.</p>}
+        {/* 2026-11-18: the requests under way show here too, not only in 애니메이션 만들기; 보기 opens one there. */}
+        {isCharacter && underway.length > 0 && <div className="animation-underway" role="status" aria-label="만들고 있는 동작">
+          {underway.map((j) => <div key={j.spec.id} className="animation-underway-row">
+            {j.running && <Spinner />}
+            <strong>{j.spec.motion}</strong>
+            <span className="caption animation-underway-note">{j.label}{j.message && ` · ${j.message}`}</span>
+            <Button variant="text" pressed={animationOpen && animationJob === j.spec.id} onClick={() => openAnimationJob(j.spec.id)}>보기</Button>
+          </div>)}
+        </div>}
+        {/* The request follows the motion and frame shown in the workspace; what is typed stays until the panel closes. */}
+        {animationOpen && motion && <FloatingPanel id="animation-request" title="애니메이션 만들기" className="animation-float"
+          size={{ width: 640, height: Math.min(800, window.innerHeight - 88) }} onClose={() => setAnimationOpen(false)}>
+          <AnimationPanel key={character.name} gameId={gameId} character={character} sourceMotion={motion.name} sourceFrame={shown}
+            jobs={animations.jobs} loadError={animations.error} onReload={animations.reload} selected={animationJob} onSelect={setAnimationJob}
+            onPublished={(name) => { setMotionName(name); setFrame(0); setPlaying(true); setRevision((r) => r+1); void loadList(); setAnimationOpen(false) }} />
+        </FloatingPanel>}
+        {!motion && <p className="secondary">표시할 PNG가 없습니다.</p>}
 
-      {!animationOpen && motion && <div className="asset-workspace">
+      {motion && <div className="asset-workspace">
         <aside className="motion-rail" aria-label={isCharacter ? '동작' : '이미지 파일'}>
           <div className="list-head"><span className="eyebrow">{isCharacter ? '동작' : '이미지 파일'}</span><span className="caption">{motions.length}</span></div>
           {motions.map((entry, index) => <button key={entry.name} type="button" className="motion-row" aria-current={index === motionIndex ? 'true' : undefined} onClick={() => selectMotion(index)}>
@@ -710,8 +635,14 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
                     />
                   ))}
                 </section>
-          <details className="inspector-fold"><summary>사용한 색 · 기준 팔레트</summary>{paletteCard}</details>
-          {normalMaps && <details className="inspector-fold"><summary>빛 미리보기</summary>
+          {/* Palette and light open beside the stage and stay open while frames and motions change. */}
+          <Button className="inspector-toggle" aria-expanded={paletteOpen} onClick={() => setPaletteOpen(!paletteOpen)}>사용한 색 · 기준 팔레트</Button>
+          {paletteOpen && <FloatingPanel id="asset-palette" title="사용한 색 · 기준 팔레트" onClose={() => setPaletteOpen(false)}
+            size={{ width: 300, height: Math.min(560, window.innerHeight - 120), x: window.innerWidth - 308, y: 96 }}>{paletteCard}</FloatingPanel>}
+          {normalMaps && <Button className="inspector-toggle" aria-expanded={lightOpen} onClick={() => setLightOpen(!lightOpen)}>빛 미리보기</Button>}
+          {/* Narrow and over the inspector, so the light circles on the stage stay free to drag. */}
+          {normalMaps && lightOpen && <FloatingPanel id="asset-light" title="빛 미리보기" onClose={() => setLightOpen(false)} minWidth={260}
+            size={{ width: 280, height: Math.min(480, window.innerHeight - 160), x: window.innerWidth - 288, y: 136 }}>
                   <LightCard
                     motion={motion}
                     state={light}
@@ -738,7 +669,7 @@ export function AssetsTab({ gameId, gameName, initialCharacter, initialLocation,
                     onAmbient={(ambient) => updateLight((state) => ({ ...state, ambient }))}
                     onFlip={() => updateLight((state) => ({ ...state, flip: !state.flip }))}
                   />
-          </details>}
+          </FloatingPanel>}
         </aside>
       </div>}
     </main>

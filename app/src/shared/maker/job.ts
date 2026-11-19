@@ -4,7 +4,7 @@ import { isFixEdits } from './files'
 import type { FixEdits, Decision, DecisionKind, DecisionsFile, ManifestFile, SpecFile, StatusFile, StepCheck, StepOutput } from './files'
 import { fail, ok, type Result } from './result'
 import { kindOf, type ReadyAssetKind } from './kinds'
-import { KIND_STEPS, stepById, type StepId, type StepState } from './steps'
+import { KIND_STEPS, requestSteps, stepById, type FailureCause, type StepId, type StepState } from './steps'
 
 export interface JobStep {
   id: StepId
@@ -19,6 +19,10 @@ export interface JobStep {
   candidates: string[]
   checks: StepCheck[]
   message: string | null
+  /** A failed step's recorded cause (status.json); null when none was recorded, which routes as design. */
+  cause: FailureCause | null
+  /** A failed step's diagnosis .md, relative to the character folder; MakerView.diagnoses has its text. */
+  diagnosis: string | null
   /** A saved decision for this step that the agent has not handled yet. */
   waiting: Decision | null
   canConfirm: boolean
@@ -63,16 +67,45 @@ export const makeCommand = (char: string): string => `/make ${char}`
 function refusal(job: Pick<MakeJob, 'kind' | 'char' | 'broken'> & { steps: readonly BaseStep[] }, s: BaseStep, kind: DecisionKind): string | null {
   const def = stepById(s.id, job.kind)
   if (job.broken !== null) return job.broken
-  if (job.steps.some((x) => x.waiting !== null)) return '저장한 결정이 아직 처리되지 않았습니다. 실행하기에서 명령을 복사해 에이전트에게 이어서 하라고 하세요.'
+  if (job.steps.some((x) => x.waiting !== null)) return '저장한 결정이 아직 처리되지 않았습니다. 에이전트가 이어서 하면 처리됩니다.'
   if (def.localRedo && kind !== 'redo' && job.steps.slice(0, job.steps.indexOf(s)).some((x) => x.state !== 'done')) return '앞 단계가 끝난 뒤 확인할 수 있습니다.'
   if (kind === 'confirm' && s.gate === null) return '이 단계는 확정하는 단계가 아닙니다.'
   if (kind === 'confirm' && s.state !== 'needs_review') return '내 확인 차례일 때만 확정할 수 있습니다.'
-  if (kind === 'confirm' && s.checks.some((c) => c.id === 'inputs' && !c.ok)) return '제작 뒤 기준이 바뀌었습니다. 다시 요청하세요.'
-  const gates = def.confirmChecks ?? ['fits']
-  if (kind === 'confirm' && s.checks.some((c) => !c.ok && c.id !== def.confirmReason?.check && (gates === 'all' || gates.includes(c.id)))) return def.confirmMessage ?? '그림이 칸에 맞지 않습니다. 픽셀 그림을 다시 요청하세요.'
-  if (kind === 'pick' && (!s.pick || s.state !== 'needs_review' || s.candidates.length === 0)) return '고를 후보가 없습니다.'
-  if (kind === 'fix' && (def.fix === null || s.state !== 'needs_review' || !s.fixable)) return '내 확인 차례에만 위치를 고칠 수 있습니다.'
+  const checks = kind === 'confirm' ? confirmCheckRefusal(job.kind, s) : null
+  if (checks !== null) return checks
+  if (kind === 'pick' && (!s.pick || !(s.state === 'needs_review' || failedAfter(job.steps, s)) || s.candidates.length === 0)) return '고를 후보가 없습니다.'
+  if (kind === 'fix' && (def.fix === null || !(s.state === 'needs_review' || reopened(job.kind, job.steps, s)) || !s.fixable)) return '내 확인 차례에만 위치를 고칠 수 있습니다.'
   if (kind === 'redo' && !REDOABLE.includes(s.state)) return '내 확인 차례·완료·실패일 때만 다시 할 수 있습니다.'
+  return null
+}
+
+/**
+ * 관절로 돌아가기 (2026-11-18): a finished step whose next step is a local one waiting for my review (or failed) still takes a
+ * fix, e.g. 관절 while 부위 is shown. prepare archives both and the agent fits the joints again, then cuts the parts again.
+ */
+export function reopened(kind: ReadyAssetKind | undefined, steps: readonly Pick<BaseStep, 'id' | 'state'>[], s: Pick<BaseStep, 'id' | 'state'>): boolean {
+  const next = steps[steps.findIndex((x) => x.id === s.id) + 1]
+  return s.state === 'done' && next !== undefined && stepById(next.id, kind).localRedo && (next.state === 'needs_review' || next.state === 'failed')
+}
+
+/**
+ * A picked design whose conversion (02) failed: another candidate, or the same one, can be picked again. The agent then
+ * archives the failed attempt as a redo does and reruns 02 with the new choice; the 01 candidates stay.
+ */
+function failedAfter(steps: readonly BaseStep[], s: BaseStep): boolean {
+  const next = steps[steps.indexOf(s) + 1]
+  return s.state === 'done' && next?.id === '02-pixel' && next.state === 'failed'
+}
+
+/**
+ * Why the step's checks as they are now refuse a confirm; null = they do not. status.py refuses to record a confirm
+ * the same way, so a saved one its checks now refuse does not move the job on (stages.ts decidedStep).
+ */
+export function confirmCheckRefusal(kind: ReadyAssetKind, s: Pick<JobStep, 'id' | 'checks'>): string | null {
+  const def = stepById(s.id, kind)
+  if (s.checks.some((c) => c.id === 'inputs' && !c.ok)) return '제작 뒤 기준이 바뀌었습니다. 다시 요청하세요.'
+  const gates = def.confirmChecks ?? ['fits']
+  if (s.checks.some((c) => !c.ok && c.id !== def.confirmReason?.check && (gates === 'all' || gates.includes(c.id)))) return def.confirmMessage ?? '그림이 칸에 맞지 않습니다. 픽셀 그림을 다시 요청하세요.'
   return null
 }
 
@@ -88,7 +121,7 @@ function orderProblem(steps: BaseStep[]): string | null {
 
 export function mergeJob(manifest: ManifestFile | null, status: StatusFile | null, decisions: DecisionsFile, now: string, asset?: ReadyAssetKind | SpecFile): MakeJob {
   const kind = typeof asset === 'object' ? kindOf(asset) : asset ?? (manifest?.steps.some((s) => s.id === '05-item') ? 'item' : manifest?.steps.some((s) => s.id === '05-prop') ? 'prop' : manifest?.steps.some((s) => s.id === '05-material') ? 'material' : manifest?.steps.some((s) => s.id === '05-tileset') ? 'tileset' : manifest?.steps.some((s) => s.id === '05-map') ? 'map' : 'character')
-  const definitions = manifest?.steps.map((s) => ({ ...stepById(s.id, kind), gate: s.gate ? stepById(s.id, kind).gate : null })) ?? KIND_STEPS[kind]
+  const definitions = manifest?.steps.map((s) => ({ ...stepById(s.id, kind), gate: s.gate ? stepById(s.id, kind).gate : null })) ?? (typeof asset === 'object' ? requestSteps(asset) : KIND_STEPS[kind])
   const handled = new Set(status === null ? [] : definitions.flatMap((s) => status.steps[s.id]?.handled ?? []))
   const base: BaseStep[] = definitions.map((def) => {
     const r = status?.steps[def.id]
@@ -105,6 +138,8 @@ export function mergeJob(manifest: ManifestFile | null, status: StatusFile | nul
       candidates: r?.candidates ?? [],
       checks: r?.checks ?? [],
       message: r?.message ?? null,
+      cause: r?.state === 'failed' ? r.cause ?? null : null,
+      diagnosis: r?.diagnosis ?? null,
       waiting: decisions.decisions.find((d) => d.step === def.id && !handled.has(d.id)) ?? null
     }
   })
@@ -136,7 +171,7 @@ export function mergeJob(manifest: ManifestFile | null, status: StatusFile | nul
 export function nextHint(job: Omit<MakeJob, 'hint'>): string {
   if (job.broken !== null) return job.broken
   if (!job.sent) return '기준을 정하고 요청을 저장하세요.'
-  if (job.steps.some((s) => s.waiting !== null)) return '실행하기에서 명령을 복사해 에이전트에게 이어서 하라고 하세요.'
+  if (job.steps.some((s) => s.waiting !== null)) return '저장한 결정은 에이전트가 이어서 할 때 처리됩니다.'
   if (job.stalled) return '오래 걸리는 작업일 수 있습니다. 에이전트가 멈췄는지 확인하세요.'
   const cur = job.steps.find((s) => s.id === job.current)
   if (cur === undefined) return '제작이 끝났습니다. 완성한 그림을 확인하세요.'
@@ -144,7 +179,7 @@ export function nextHint(job: Omit<MakeJob, 'hint'>): string {
   if (cur.state === 'needs_review' && cur.canPick) return cur.candidates.length === 1 ? '견본을 확인하고 고르세요.' : '디자인 후보 중 하나를 고르세요.'
   if (cur.state === 'needs_review') return '결과를 확인하고 확정하거나 다시 요청하세요.'
   if (cur.state === 'failed') return '제작이 실패했습니다. 이유를 보고 다시 요청하세요.'
-  return '실행하기에서 명령을 복사해 에이전트에게 제작을 시작하거나 이어서 하라고 하세요.'
+  return '에이전트가 제작을 시작하거나 이어서 할 차례입니다.'
 }
 
 /** Append only; ids are d1, d2, … in order. */

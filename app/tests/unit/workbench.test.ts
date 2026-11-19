@@ -174,41 +174,41 @@ describe('per-asset frame layouts', () => {
   }
 
   it('keeps different canvases and idle counts in one game, including thumbnails', () => {
-    addAsset('zombie', { idle: { frameWidth: 96, frameHeight: 84, frameCount: 1 } })
+    addAsset('slime_lava', { idle: { frameWidth: 96, frameHeight: 84, frameCount: 1 } })
     addAsset('wolf', {
       idle: { frameWidth: 64, frameHeight: 72, frameCount: 2 },
       attack: { frameWidth: 128, frameHeight: 84, frameCount: 6 }
     })
     expect(getCharacter(game, 'knight')?.motions[0].sheet).toMatchObject({ frameWidth: 4, frameHeight: 4, frameCount: 4 })
-    const zombie = getCharacter(game, 'zombie')
-    expect(zombie?.summary).toBe('96×84 · 동작 1개 · 기준 팔레트 p.gpl')
-    expect(zombie?.motions[0].framesLabel).toBe('1 / 1')
-    expect(zombie?.motions[0].checks.every((c) => c.status === 'pass')).toBe(true)
+    const slime = getCharacter(game, 'slime_lava')
+    expect(slime?.summary).toBe('96×84 · 동작 1개 · 기준 팔레트 p.gpl')
+    expect(slime?.motions[0].framesLabel).toBe('1 / 1')
+    expect(slime?.motions[0].checks.every((c) => c.status === 'pass')).toBe(true)
     expect(getCharacter(game, 'wolf')?.motions.map((m) => [m.sheet.frameWidth, m.sheet.frameHeight, m.sheet.frameCount])).toEqual([
       [64, 72, 2], [128, 84, 6]
     ])
     expect(getCharacter(game, 'wolf')?.summary).toContain('동작별 크기 64×72 / 128×84')
-    expect(listCharacters(game).characters.find((c) => c.name === 'zombie')?.thumb).toMatchObject({ frameWidth: 96, frameHeight: 84, frameCount: 1 })
+    expect(listCharacters(game).characters.find((c) => c.name === 'slime_lava')?.thumb).toMatchObject({ frameWidth: 96, frameHeight: 84, frameCount: 1 })
   })
 
   it('does not inherit legacy game settings or guess a frame size when metadata is absent', () => {
-    const dir = addAsset('zombie', { idle: { frameWidth: 96, frameHeight: 84, frameCount: 1 } })
+    const dir = addAsset('slime_lava', { idle: { frameWidth: 96, frameHeight: 84, frameCount: 1 } })
     rmSync(join(dir, 'asset.json'))
     const settingsFile = join(game, '.workbench/settings.json')
     writeFileSync(settingsFile, JSON.stringify({ ...readSettings(game), frameWidth: 80, frameHeight: 64, frameCounts: { idle: 4 } }))
-    const motion = getCharacter(game, 'zombie')?.motions[0]
+    const motion = getCharacter(game, 'slime_lava')?.motions[0]
     expect(motion?.sheet).toMatchObject({ frameWidth: 96, frameHeight: 84, frameCount: 1 })
     expect(motion?.expectedFrames).toBeNull()
     expect(motion?.checks.slice(0, 2).map((c) => c.status)).toEqual(['no_baseline', 'no_baseline'])
   })
 
   it('does not take the layout of another motion or an inherited object key', () => {
-    const dir = addAsset('zombie', {
+    const dir = addAsset('slime_lava', {
       idle: { frameWidth: 96, frameHeight: 84, frameCount: 2 },
       constructor: { frameWidth: 60, frameHeight: 40, frameCount: 1 }
     })
     writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, motions: { idle: { frameWidth: 96, frameHeight: 84, frameCount: 2 } } }))
-    const motion = getCharacter(game, 'zombie')?.motions.find((m) => m.name === 'constructor')
+    const motion = getCharacter(game, 'slime_lava')?.motions.find((m) => m.name === 'constructor')
     expect(motion?.sheet).toMatchObject({ frameWidth: 60, frameHeight: 40, frameCount: 1 })
     expect(motion?.expectedFrames).toBeNull()
   })
@@ -216,9 +216,9 @@ describe('per-asset frame layouts', () => {
   it.each(['{', '{"version":2,"motions":{}}', ...[0, -1, 1.5, '96', null].map((frameWidth) => JSON.stringify({
     version: 1, motions: { idle: { frameWidth, frameHeight: 84, frameCount: 1 } }
   }))])('reports malformed metadata without cropping the image: %s', (text) => {
-    const dir = addAsset('zombie', { idle: { frameWidth: 96, frameHeight: 84, frameCount: 1 } })
+    const dir = addAsset('slime_lava', { idle: { frameWidth: 96, frameHeight: 84, frameCount: 1 } })
     writeFileSync(join(dir, 'asset.json'), text)
-    const motion = getCharacter(game, 'zombie')?.motions[0]
+    const motion = getCharacter(game, 'slime_lava')?.motions[0]
     expect(motion?.sheet).toMatchObject({ frameWidth: 96, frameHeight: 84, frameCount: 1 })
     expect(motion?.checks[0]).toMatchObject({ status: 'fail', detail: expect.stringContaining('프레임 정보를 읽을 수 없어') })
   })

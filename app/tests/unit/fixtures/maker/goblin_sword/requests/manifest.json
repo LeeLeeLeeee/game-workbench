@@ -2,7 +2,7 @@
   "version": 1,
   "char": "goblin_sword",
   "createdAt": "2026-11-03T05:10:00.000Z",
-  "specSha256": "7314f6df7f69150b4fdc92a1ab29e2441dffce54cdb67595502ae2a8ac99a604",
+  "specSha256": "4b2ebb62c66d0e849031c2ca3b6754175661b10910aa1eb8cca8ca4dc6634b21",
   "steps": [
     {
       "id": "01-design",
@@ -29,10 +29,16 @@
       "outDir": "04-touch"
     },
     {
-      "id": "05-split",
-      "file": "requests/05-split.md",
+      "id": "05-joints",
+      "file": "requests/05-joints.md",
       "gate": true,
-      "outDir": "05-split"
+      "outDir": "05-joints"
+    },
+    {
+      "id": "06-parts",
+      "file": "requests/06-parts.md",
+      "gate": true,
+      "outDir": "06-parts"
     }
   ]
 }

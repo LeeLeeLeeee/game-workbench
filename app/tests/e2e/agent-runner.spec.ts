@@ -1,0 +1,297 @@
+// 실행 in the app (agent runner) with a fake agent (tests/unit/fixtures/agents/fake-agent.mjs) set as both CLI paths:
+// no real claude / codex runs. The fake agent writes status.json like /make would.
+import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import type { ManifestFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
+import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
+
+const APP_DIR = join(__dirname, '..', '..')
+const REPO = join(APP_DIR, '..')
+const EXAMPLE = join(REPO, 'examples', 'sprite-lab')
+const FAKE = join(APP_DIR, 'tests', 'unit', 'fixtures', 'agents', 'fake-agent.mjs')
+const CHAR = 'probe_potion'
+
+test.describe.configure({ mode: 'serial' })
+
+let root = ''
+let game = ''
+let app: ElectronApplication
+let page: Page
+let closed = false
+
+const charDir = (): string => join(game, 'art', 'make', CHAR)
+const scriptFile = (): string => join(root, 'agent-script.json')
+const argsFile = (): string => join(root, 'agent-args.json')
+const handoff = (): Locator => page.getByRole('region', { name: '에이전트에게 전달', exact: true })
+const nextTask = (): Locator => page.getByRole('main', { name: '에셋 한 장' }).getByRole('region', { name: '지금 상태' })
+const designRow = (): Locator => page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^1 디자인/ })
+/** A card in 에셋 목록: `make:<char>` (에셋 한 장) or `registered:<name>` (its player). */
+const openCard = (card: string): Promise<void> => page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="${card}"]`).click()
+
+function script(steps: unknown[]): void {
+  rmSync(argsFile(), { force: true })
+  writeFileSync(scriptFile(), JSON.stringify(steps))
+}
+
+/** status.json as the agent writes it: every step of the saved manifest, one of them in `state`. */
+function status(state: Partial<StepRecord> & Pick<StepRecord, 'state'>): string {
+  const manifestBytes = readFileSync(join(charDir(), 'requests', 'manifest.json'))
+  const manifest = JSON.parse(manifestBytes.toString('utf8')) as ManifestFile
+  const empty: StepRecord = { state: 'pending', attempt: 1, startedAt: null, endedAt: null, handled: [], outputs: [], candidates: [], checks: [], message: null }
+  const file: StatusFile = {
+    version: 1, char: CHAR, manifestSha256: createHash('sha256').update(manifestBytes).digest('hex'), updatedAt: new Date().toISOString(),
+    steps: Object.fromEntries(manifest.steps.map((s, i) => [s.id, i === 0 ? { ...empty, startedAt: new Date().toISOString(), ...state } : { ...empty }]))
+  }
+  return JSON.stringify(file, null, 2)
+}
+
+const init = { out: { type: 'system', subtype: 'init', model: 'fake-model' } }
+const bash = (command: string) => ({ out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${command.length}`, name: 'Bash', input: { command } }] } } })
+
+test.beforeAll(async () => {
+  chmodSync(FAKE, 0o755)
+  root = mkdtempSync(join(tmpdir(), 'wb-agent-runner-'))
+  game = join(root, 'sprite-lab')
+  cpSync(EXAMPLE, game, { recursive: true, filter: (p) => !p.startsWith(join(EXAMPLE, '.godot')) })
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = {
+    games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }],
+    godotPath: null,
+    last: { gameId: 'sprite-lab', tab: 'assets', item: null },
+    agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, autoContinue: false, notify: false }
+  }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
+  script([])
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData, FAKE_AGENT_SCRIPT: scriptFile(), FAKE_AGENT_ARGS: argsFile() } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  // The watcher scans the copied game after launch: wait until it reports a change in art/make, before and after
+  // the new asset folder exists, so the screen follows the fake agent's status.json.
+  await page.evaluate(() => {
+    const g = globalThis as unknown as { wb: WorkbenchApi; makerChanges: number }
+    g.makerChanges = 0
+    g.wb.onChanged((e) => { if (e.scope === 'maker') g.makerChanges++ })
+  })
+  const changes = (): Promise<number> => page.evaluate(() => (globalThis as unknown as { makerChanges: number }).makerChanges)
+  const touch = async (file: string): Promise<number> => {
+    writeFileSync(file, readFileSync(file))
+    return changes()
+  }
+  const existing = join(game, 'art', 'make', 'bat_cave', 'decisions.json')
+  await expect.poll(() => touch(existing), { timeout: 60_000, intervals: [500] }).toBeGreaterThan(0)
+  const sent = await page.evaluate(async (char) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    const created = await wb.makerCreate('sprite-lab', char, { kind: 'item', item: { size: 24, held: false } })
+    if (!created.ok) return created
+    const view = await wb.makerGet('sprite-lab', char)
+    if (view === null) throw new Error('아이템을 읽을 수 없습니다')
+    const saved = await wb.makerSaveCriteria('sprite-lab', char, { ...view.spec.criteria, description: 'A red potion.', palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null })
+    if (!saved.ok) return saved
+    return wb.makerSend('sprite-lab', char)
+  }, CHAR)
+  expect(sent.ok).toBe(true)
+  await page.waitForTimeout(600) // the debounced events of the writes above
+  const seen = await changes()
+  await expect.poll(() => touch(join(charDir(), 'requests', 'manifest.json')), { timeout: 30_000, intervals: [500] }).toBeGreaterThan(seen)
+  const png = new PNG({ width: 8, height: 8 })
+  png.data.fill(200)
+  mkdirSync(join(charDir(), '01-design'), { recursive: true })
+  writeFileSync(join(charDir(), '01-design', 'design-v1.png'), PNG.sync.write(png))
+})
+
+test.afterAll(async () => {
+  if (!closed) await app?.close()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+test('제작: 실행 starts the default agent, follows status.json while it works, and shows how it ended', async () => {
+  const go = join(root, 'go-1')
+  const statusFile = join(charDir(), 'status.json')
+  script([
+    init,
+    bash(`python3 tools/make/status.py prepare ${charDir()}`),
+    { write: [statusFile, status({ state: 'running' })] },
+    { wait: go },
+    { out: { type: 'assistant', message: { content: [{ type: 'text', text: '디자인 견본을 만들었습니다.' }] } } },
+    { write: [statusFile, status({ state: 'needs_review', candidates: ['01-design/design-v1.png'] })] },
+    { out: { type: 'result', subtype: 'success', is_error: false, result: '확인 지점에서 멈췄습니다.', permission_denials: [] } }
+  ])
+  await openCard(`make:${CHAR}`)
+  await expect(nextTask()).toContainText('에이전트에게 제작을 시작하라고 하세요')
+  await expect(handoff().getByRole('combobox', { name: '실행할 에이전트' })).toHaveValue('claude')
+  await expect(handoff().getByRole('button', { name: 'Codex 명령 복사' })).toBeHidden()
+
+  await handoff().getByRole('button', { name: '실행', exact: true }).click()
+  const state = handoff().getByRole('status', { name: '에이전트 실행 상태' })
+  await expect(state).toContainText('Claude Code 작업 중')
+  await expect(state).toContainText('명령 실행: python3 tools/make/status.py prepare')
+  await expect(state).toContainText('1분 미만')
+  await expect(designRow()).toContainText('작업 중')
+  await expect(nextTask()).toContainText('에이전트가 디자인을 만들고 있습니다')
+
+  // The same arguments the runner builds from the launch: headless, refused unless allowed, writes only the asset folder.
+  await expect.poll(() => existsSync(argsFile())).toBe(true)
+  const { args, cwd, scope } = JSON.parse(readFileSync(argsFile(), 'utf8')) as { args: string[]; cwd: string; scope: string }
+  expect(cwd).toBe(REPO)
+  expect(JSON.parse(scope)).toEqual({ dirs: [charDir()] })
+  expect(args.slice(0, 2)).toEqual(['-p', expect.stringContaining(JSON.stringify(charDir()))])
+  expect(args).toEqual(expect.arrayContaining(['--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', `Edit(/${charDir()}/**)`, 'Bash(tools/agent/run python3 tools/make/status.py *)', '--add-dir', charDir()]))
+  expect(args.filter((a) => a.startsWith('Bash(')).every((a) => a.startsWith('Bash(tools/agent/run '))).toBe(true)
+  expect(args).not.toContain('--dangerously-skip-permissions')
+
+  // 화면을 떠났다 돌아와도: the run is kept in main.
+  await page.getByRole('main', { name: '에셋 한 장' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await openCard(`make:${CHAR}`)
+  await expect(handoff().getByRole('status', { name: '에이전트 실행 상태' })).toContainText('Claude Code 작업 중')
+
+  writeFileSync(go, '')
+  await expect(designRow()).toContainText('내 차례')
+  await expect(handoff()).toContainText('지난 실행')
+  await expect(handoff()).toContainText('성공')
+  await expect(handoff()).toContainText('끝: 확인 지점에서 멈췄습니다.')
+  const logButton = handoff().getByRole('button', { name: '작업 기록 보기' })
+  await logButton.click()
+  await expect(logButton).toHaveAttribute('aria-pressed', 'true')
+  // (2026-11-17) The log floats in its own panel over the screen; it still sits inside this handoff.
+  const panel = handoff().getByRole('dialog', { name: '에이전트 작업 기록' })
+  const log = panel.getByRole('list', { name: '작업 기록' })
+  await expect(log).toContainText('에이전트: 디자인 견본을 만들었습니다.')
+  await expect(log).toContainText('종료: 성공 (코드 0)')
+  // Its close button is the same as toggling the log off, and the next tests use the screen under it.
+  await panel.getByRole('button', { name: '에이전트 작업 기록 닫기' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(logButton).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('제작: 멈추기 stops the agent, and a step it left running is shown as cut off', async () => {
+  // A picked candidate is the agent's turn again.
+  writeFileSync(join(charDir(), 'decisions.json'), JSON.stringify({ version: 1, char: CHAR, decisions: [{ id: 'd1', step: '01-design', kind: 'pick', reason: null, choice: '01-design/design-v1.png', at: new Date().toISOString() }] }, null, 2))
+  await expect(nextTask()).toContainText('후보를 골랐습니다. 에이전트에게 이어서 하라고 하세요')
+  script([init, { write: [join(charDir(), 'status.json'), status({ state: 'running', attempt: 2, handled: ['d1'] })] }, { wait: join(root, 'never') }])
+  await handoff().getByRole('button', { name: '실행', exact: true }).click()
+  const state = handoff().getByRole('status', { name: '에이전트 실행 상태' })
+  await expect(state).toContainText('시작했습니다 · fake-model')
+  await expect(designRow()).toContainText('작업 중')
+  await state.getByRole('button', { name: '멈추기' }).click()
+  await expect(handoff()).toContainText('멈춤')
+  await expect(handoff()).toContainText('사용자가 멈췄습니다.')
+  await expect(designRow()).toContainText('응답 없음')
+  await expect(nextTask()).toContainText('앱에서 실행한 에이전트가 끝났지만 이 단계가 진행 중으로 남았습니다')
+})
+
+test('제작: a failed agent and a missing CLI are explained in one line', async () => {
+  // Codex JSON this time: the other agent chosen for one run.
+  script([{ out: { type: 'thread.started', thread_id: 't' } }, { out: { type: 'turn.failed', error: { message: 'Not logged in · Please run codex login' } } }, { exit: 1 }])
+  await handoff().getByRole('combobox', { name: '실행할 에이전트' }).selectOption('codex')
+  await handoff().getByRole('button', { name: '실행', exact: true }).click()
+  const result = handoff().locator('.handoff-result')
+  await expect(result).toContainText('실패')
+  await expect(result).toContainText('Codex ·')
+  await expect(result).toContainText('종료 코드 1')
+  await expect(result).toContainText('Not logged in · Please run codex login')
+
+  await page.evaluate(async (fake) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: `${fake}-missing`, codexPath: fake, autoContinue: false, notify: false })
+  }, FAKE)
+  await handoff().getByRole('combobox', { name: '실행할 에이전트' }).selectOption('claude')
+  await handoff().getByRole('button', { name: '실행', exact: true }).click()
+  await expect(handoff().getByRole('alert')).toHaveText(`설정한 Claude Code 경로에 실행 파일이 없습니다: ${FAKE}-missing`)
+  await page.evaluate(async (fake) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: false, notify: false })
+  }, FAKE)
+})
+
+test('애니메이션: 실행 gives the agent the request folder, the animate tools and nothing else to write', async () => {
+  script([init, { out: { type: 'result', subtype: 'success', is_error: false, result: '재생 검토에서 멈췄습니다.' } }])
+  await page.getByRole('main', { name: '에셋 한 장' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await openCard('registered:knight')
+  await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
+  const animations = join(game, 'art', 'make', '.animations')
+  const requests = (): string[] => existsSync(animations) ? readdirSync(animations).flatMap((a) => readdirSync(join(animations, a)).map((id) => join(animations, a, id))) : []
+  const before = requests()
+  const panel = page.getByRole('region', { name: '애니메이션 제작' })
+  await panel.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
+  const box = panel.getByRole('region', { name: '에이전트에게 전달' })
+  await box.getByRole('button', { name: '실행', exact: true }).click()
+  await expect(box).toContainText('끝: 재생 검토에서 멈췄습니다.')
+  const dir = requests().find((d) => !before.includes(d))!
+  const { args, cwd } = JSON.parse(readFileSync(argsFile(), 'utf8')) as { args: string[]; cwd: string }
+  expect(cwd).toBe(REPO)
+  expect(args[1]).toContain(join(dir, 'request.md'))
+  expect(args).toEqual(expect.arrayContaining([`Edit(/${dir}/**)`, 'Bash(tools/agent/run python3 tools/animate/clip.py *)', 'Bash(tools/agent/run tools/make/gen.sh *)', '--add-dir', dir]))
+  expect(args.filter((a) => a.startsWith('Edit('))).toEqual([`Edit(/${dir}/**)`])
+})
+
+test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept when opened again, and refused when not one word', async () => {
+  const saved = (): Record<string, unknown> => (JSON.parse(readFileSync(join(root, 'userData', 'config.json'), 'utf8')) as AppConfig).agents as unknown as Record<string, unknown>
+  const open = async (): Promise<Locator> => {
+    await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+    return page.getByRole('dialog')
+  }
+  let dialog = await open()
+  const model = (): Locator => dialog.getByLabel('Claude Code 모델', { exact: true })
+  const typed = (): Locator => dialog.getByLabel('Claude Code 모델 직접 입력', { exact: true })
+  const effort = (): Locator => dialog.getByLabel('Claude Code 생각하는 깊이(effort)', { exact: true })
+  // No list kept yet: opening 설정 asks both CLIs once (the fake answers like `claude --help` / `codex debug models`).
+  await expect(model().locator('option')).toHaveText(['기본값 (비워 두면 프로그램 기본)', 'fable', 'opus', 'sonnet', '직접 입력…'])
+  await expect(dialog.getByLabel('Codex 모델', { exact: true }).locator('option')).toHaveText(['기본값 (비워 두면 프로그램 기본)', 'GPT Fake (gpt-fake)', '직접 입력…'])
+  await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 3개$/)).toBeVisible()
+  expect(existsSync(join(root, 'userData', 'agent-models.json'))).toBe(true)
+  await dialog.getByRole('button', { name: '최신화', exact: true }).click()
+  await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 1개$/)).toBeVisible()
+
+  await model().selectOption('직접 입력')
+  await typed().fill('opus --permission-mode')
+  await typed().blur()
+  await expect(dialog.getByText('모델 이름에는 띄어쓰기나 줄바꿈을 넣을 수 없습니다.')).toBeVisible()
+  expect(saved().claudeModel ?? null).toBeNull()
+  await typed().fill('  my-model ')
+  await typed().blur()
+  await expect(typed()).toHaveValue('my-model')
+  await effort().selectOption('high')
+  await expect.poll(saved).toMatchObject({ claudeModel: 'my-model', claudeEffort: 'high' })
+  await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
+
+  dialog = await open()
+  // A saved model the list does not have stays chosen; a listed one is saved as soon as it is picked.
+  await expect(model()).toHaveValue('my-model')
+  await expect(model().locator('option:checked')).toHaveText('my-model (저장된 값)')
+  await expect(typed()).toHaveCount(0)
+  await expect(effort()).toHaveValue('high')
+  await model().selectOption('opus')
+  await expect.poll(saved).toMatchObject({ claudeModel: 'opus' })
+  // Emptied again: no argument, the programs' own defaults (the next test runs the agent as before).
+  await model().selectOption('')
+  await effort().selectOption('')
+  await expect.poll(saved).toMatchObject({ claudeModel: null, claudeEffort: null })
+  await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
+})
+
+test('앱 종료: quitting stops a running agent and what it started, and records why', async () => {
+  const pidFile = join(root, 'grandchild.pid')
+  script([init, { child: pidFile }, { wait: join(root, 'never') }])
+  await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await openCard(`make:${CHAR}`)
+  await handoff().getByRole('button', { name: '실행', exact: true }).click()
+  await expect.poll(() => existsSync(pidFile) && existsSync(argsFile())).toBe(true)
+  const agent = (JSON.parse(readFileSync(argsFile(), 'utf8')) as { pid: number }).pid
+  const grandchild = Number(readFileSync(pidFile, 'utf8'))
+  const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch { return false } }
+  expect(alive(agent) && alive(grandchild)).toBe(true)
+  await app.close()
+  closed = true
+  await expect.poll(() => alive(agent) || alive(grandchild)).toBe(false)
+  const runs = join(root, 'userData', 'agent-runs')
+  const records = readdirSync(runs).flatMap((t) => readdirSync(join(runs, t)).map((r) => JSON.parse(readFileSync(join(runs, t, r, 'run.json'), 'utf8')) as { state: string; reason: string | null; startedAt: string }))
+  const last = records.sort((a, b) => a.startedAt.localeCompare(b.startedAt)).at(-1)
+  expect(last).toMatchObject({ state: 'stopped', reason: '앱을 종료하며 멈췄습니다.' })
+})

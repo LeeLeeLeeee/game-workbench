@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { emptyDecisions, parseDecisions, parseManifest, parseStatus, type StatusFile } from '../../src/shared/maker/files'
+import { emptyDecisions, parseDecisions, parseManifest, parseStatus, type ManifestFile, type StatusFile } from '../../src/shared/maker/files'
 import { confirmGate, mergeJob, pickCandidate, requestRedo, type MakeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
-import { currentStage, makerStages, PENDING_GRACE_MS, requestStepLabel, STAGE_STATES, STAGE_TIERS, stageTask, LEGACY_USER_STAGES } from '../../src/shared/maker/stages'
-import { LEGACY_STEPS } from '../../src/shared/maker/steps'
+import { currentStage, failureRedoStep, failureRoute, makerStages, PENDING_GRACE_MS, requestStepLabel, STAGE_NOTES, STAGE_STATES, STAGE_TIERS, stageTask, USER_STAGES } from '../../src/shared/maker/stages'
+import { STEPS } from '../../src/shared/maker/steps'
+import { agentLiveness, type AgentRunView } from '../../src/shared/agents'
 
 const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
 const NOW = '2026-11-05T09:00:00.000Z'
@@ -23,17 +24,22 @@ const job = (s: StatusFile | null, n = 0): MakeJob => mergeJob(manifest, s, { ..
 const stages = (j: MakeJob, now = NOW) => makerStages(j, now)
 const active = (j: MakeJob, now = NOW) => currentStage(stages(j, now))
 
-describe('user stages over the old make protocol', () => {
-  it('keeps joints and parts together and maps every old step once', () => {
-    expect(LEGACY_USER_STAGES.map((s) => [s.label, s.steps])).toEqual([
+describe('user stages over the make protocol', () => {
+  it('maps every step once, joints and parts as their own stages', () => {
+    expect(USER_STAGES.map((s) => [s.label, s.steps])).toEqual([
       ['디자인', ['01-design']],
       ['픽셀 그림', ['02-pixel', '03-clean', '04-touch']],
-      ['관절·부위', ['05-split']],
+      ['관절', ['05-joints']],
+      ['부위', ['06-parts']],
       ['완성', []]
     ])
-    expect(Object.values(STAGE_STATES)).toEqual(['실행 전', '에이전트 차례', '에이전트 작업 중', '멈춘 것 같음', '내 확인 차례', '완료', '실패', '대기'])
-    expect(LEGACY_USER_STAGES.flatMap((s) => s.steps)).toEqual(LEGACY_STEPS.map((s) => s.id))
-    expect(STAGE_TIERS.agent_turn).toBe(STAGE_TIERS.running)
+    // 2026-11-14: four words (내 차례 · 작업 중 · 멈춤 · 완료, 대기 for later stages); which 멈춤 it is goes beside the badge.
+    expect(Object.values(STAGE_STATES)).toEqual(['멈춤', '멈춤', '작업 중', '멈춤', '내 차례', '완료', '멈춤', '대기'])
+    expect(Object.values(STAGE_NOTES)).toEqual(['실행 전', '에이전트 차례', '응답 없음', '실패'])
+    expect(USER_STAGES.flatMap((s) => s.steps)).toEqual(STEPS.map((s) => s.id))
+    // 내 차례 (white fill) and 멈춤 (dashed) never share a shape; nothing running is not shown as working.
+    expect(STAGE_TIERS.review).toBe('attention')
+    expect(STAGE_TIERS.agent_turn).toBe('stopped')
     expect(STAGE_TIERS.review).not.toBe(STAGE_TIERS.agent_turn)
   })
 
@@ -41,23 +47,26 @@ describe('user stages over the old make protocol', () => {
     const unsaved = mergeJob(null, null, emptyDecisions('goblin_sword'), NOW)
     expect(stages(unsaved).map((s) => s.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
     expect(stageTask(active(unsaved))).toBe('요청을 먼저 저장하세요')
-    expect(stages(job(null)).map((s) => s.state)).toEqual(['before_run', 'waiting', 'waiting', 'waiting'])
+    expect(stages(job(null)).map((s) => s.state)).toEqual(['before_run', 'waiting', 'waiting', 'waiting', 'waiting'])
     expect(stageTask(active(job(null)))).toBe('에이전트에게 제작을 시작하라고 하세요')
   })
 
   it('shows the design candidates and keeps later stages waiting', () => {
     const list = stages(job(status('01-pick')))
-    expect(list.map((s) => s.state)).toEqual(['review', 'waiting', 'waiting', 'waiting'])
+    expect(list.map((s) => s.state)).toEqual(['review', 'waiting', 'waiting', 'waiting', 'waiting'])
     expect(stageTask(currentStage(list))).toBe('디자인 후보 2장 중 하나를 고르세요')
   })
 
-  it('a picked candidate waits for the agent, even though the old status still says review', () => {
+  it('a picked candidate reads as chosen and 픽셀 그림 as the agent turn, even though the old status still says review', () => {
     const s = status('01-pick')
     const picked = value(pickCandidate(job(s), '01-design', '01-design/design-v2.png', NOW))
     const j = mergeJob(manifest, s, picked, NOW)
-    expect(active(j).state).toBe('agent_turn')
+    expect(stages(j).map((x) => x.state)).toEqual(['done', 'agent_turn', 'waiting', 'waiting', 'waiting'])
+    expect(active(j)).toMatchObject({ id: 'pixel', state: 'agent_turn', step: { id: '02-pixel' } })
     expect(stageTask(active(j))).toBe('후보를 골랐습니다. 에이전트에게 이어서 하라고 하세요')
-    expect(active(j).step?.canPick).toBe(false)
+    // The design stage keeps the pick to show (status.json is still the agent's to change).
+    expect(stages(j)[0].step).toMatchObject({ id: '01-design', state: 'needs_review', waiting: { kind: 'pick', choice: '01-design/design-v2.png' } })
+    expect(stages(j)[0].step?.canPick).toBe(false)
   })
 
   it.each(['02-pixel', '03-clean', '04-touch'] as const)('groups %s running under 픽셀 그림', (id) => {
@@ -92,26 +101,29 @@ describe('user stages over the old make protocol', () => {
     expect(active(job(status('04-failed'), 2))).toMatchObject({ id: 'pixel', state: 'failed' })
   })
 
-  it('shows a gate as my turn, then agent turn until the confirm is handled', () => {
+  it('shows a gate as my turn, then 확정함 and the next stage as the agent turn until the confirm is handled', () => {
     const s = status('gate1')
     const j = job(s, 1)
-    expect(stages(j).map((x) => x.state)).toEqual(['done', 'review', 'waiting', 'waiting'])
+    expect(stages(j).map((x) => x.state)).toEqual(['done', 'review', 'waiting', 'waiting', 'waiting'])
     expect(stageTask(active(j))).toBe('픽셀 그림을 확인하고 확정하거나 다시 요청하세요')
     const confirmed = value(confirmGate(j, '04-touch', NOW))
+    expect(stages(mergeJob(manifest, s, confirmed, NOW)).map((x) => x.state)).toEqual(['done', 'done', 'agent_turn', 'waiting', 'waiting'])
     const waiting = active(mergeJob(manifest, s, confirmed, NOW))
-    expect(waiting.state).toBe('agent_turn')
+    expect(waiting).toMatchObject({ id: 'joints', state: 'agent_turn', step: { id: '05-joints' } })
     expect(stageTask(waiting)).toBe('확정했습니다. 에이전트에게 이어서 하라고 하세요')
-    expect(active(job(status('gate2'), 4))).toMatchObject({ id: 'parts', state: 'review' })
-    expect(stageTask(active(job(status('gate2'), 4)))).toBe('관절·부위를 확인하고 확정하거나 다시 요청하세요')
+    expect(active(job(status('gate2'), 5))).toMatchObject({ id: 'parts', state: 'review' })
+    expect(stageTask(active(job(status('gate2'), 5)))).toBe('부위를 확인하고 확정하거나 다시 요청하세요')
   })
 
   it('a redo of a completed stage takes precedence over the current later review', () => {
     const s = status('gate2')
-    const redone = value(requestRedo(job(s, 4), '01-design', '얼굴을 다시', NOW))
+    const redone = value(requestRedo(job(s, 5), '01-design', '얼굴을 다시', NOW))
     const j = mergeJob(manifest, s, redone, NOW)
-    expect(stages(j).map((x) => x.state)).toEqual(['agent_turn', 'waiting', 'waiting', 'waiting'])
+    expect(stages(j).map((x) => x.state)).toEqual(['agent_turn', 'waiting', 'waiting', 'waiting', 'waiting'])
     expect(active(j).step?.id).toBe('01-design')
     expect(stageTask(active(j))).toBe('다시 요청을 저장했습니다. 에이전트에게 이어서 하라고 하세요')
+    // Right after the redo is saved, the redone stage is the one being worked on (not the next one).
+    expect(makerStages(j, NOW, 'alive').map((x) => x.state)).toEqual(['running', 'waiting', 'waiting', 'waiting', 'waiting'])
   })
 
   it('a handled redo with no running step is still the agent turn', () => {
@@ -151,21 +163,110 @@ describe('user stages over the old make protocol', () => {
     expect(stageTask(failed)).toBe('픽셀로 옮길 수 없는 디자인입니다. 디자인을 다시 요청하세요')
   })
 
+  it.each([
+    [undefined, '01-design', '픽셀로 옮길 수 없는 디자인입니다. 디자인을 다시 요청하세요'],
+    ['design', '01-design', '픽셀로 옮길 수 없는 디자인입니다. 디자인을 다시 요청하세요'],
+    ['size', '02-pixel', '픽셀 그림 크기를 캔버스에 맞추지 못했습니다. 진단을 보고 같은 디자인으로 다시 요청하거나 다른 후보를 고르세요'],
+    ['tool', '02-pixel', '픽셀 그림 변환 도구가 실패했습니다. 진단을 보고 같은 디자인으로 다시 요청하세요']
+  ] as const)('routes a failed conversion with cause %s to %s', (cause, target, task) => {
+    const s = status('generated')
+    s.steps['02-pixel'] = { ...s.steps['02-pixel'], ...(cause === undefined ? {} : { cause }), diagnosis: '02-pixel/diagnosis.md' }
+    const failed = active(job(s, 1))
+    expect(failed).toMatchObject({ id: 'pixel', state: 'failed', step: { id: '02-pixel', cause: cause ?? null } })
+    expect(failureRedoStep(failed.step, 'character')).toBe(target)
+    expect(failureRoute(failed.step, 'character')).toEqual({ step: target, task })
+    expect(stageTask(failed)).toBe(task)
+    // The redo it routes to can be saved: 02 itself for size or tool, 01 for a design failure.
+    expect(requestRedo(job(s, 1), target, '다시', NOW).ok).toBe(true)
+  })
+
   it('uses the right particle while making parts and names redo substeps without numbers', () => {
     const s = status('gate2')
-    s.steps['05-split'].state = 'running'
+    s.steps['06-parts'].state = 'running'
     s.updatedAt = NOW
-    expect(stageTask(active(job(s, 4)))).toBe('에이전트가 관절·부위를 만들고 있습니다')
+    expect(stageTask(active(job(s, 5)))).toBe('에이전트가 부위를 만들고 있습니다')
     expect(requestStepLabel('03-clean')).toBe('픽셀 그림 · 자동 정리')
     expect(requestStepLabel('04-touch')).toBe('픽셀 그림 · 손질')
-    expect(requestStepLabel('05-split')).toBe('관절·부위')
+    expect(requestStepLabel('05-joints')).toBe('관절')
+    expect(requestStepLabel('06-parts')).toBe('부위')
   })
 
   it('only marks completion after the last confirm has been handled', () => {
-    expect(stages(job(status('gate2'), 5)).map((s) => s.state)).toEqual(['done', 'done', 'agent_turn', 'waiting'])
-    const j = job(status('done'), 5)
-    expect(stages(j).map((s) => s.state)).toEqual(['done', 'done', 'done', 'done'])
+    expect(stages(job(status('gate2'), 6)).map((s) => s.state)).toEqual(['done', 'done', 'done', 'agent_turn', 'waiting'])
+    const j = job(status('done'), 6)
+    expect(stages(j).map((s) => s.state)).toEqual(['done', 'done', 'done', 'done', 'done'])
     expect(active(j).id).toBe('complete')
     expect(stageTask(active(j))).toBe('제작이 끝났습니다. 완성한 그림을 확인하세요')
+  })
+
+  it('shows no joint or part stage for a character without parts: its pixel picture is the last confirm', () => {
+    const pictureOnly: ManifestFile = { ...manifest, steps: manifest.steps.slice(0, 4) }
+    expect(value(parseManifest(pictureOnly))).toEqual(pictureOnly)
+    const s = status('gate1')
+    delete s.steps['05-joints']
+    delete s.steps['06-parts']
+    const j = mergeJob(pictureOnly, s, { ...decisions, decisions: decisions.decisions.slice(0, 1) }, NOW)
+    expect(j.broken).toBeNull()
+    const list = stages(j)
+    expect(list.map((x) => [x.label, x.state])).toEqual([['디자인', 'done'], ['픽셀 그림', 'review'], ['완성', 'waiting']])
+    expect(currentStage(list)).toMatchObject({ id: 'pixel', final: true, step: { id: '04-touch', canConfirm: true } })
+  })
+})
+
+describe('stages with the app-launched agent process', () => {
+  const run = (state: AgentRunView['state'], endedAt: string | null = null): AgentRunView => ({
+    id: 'r1', key: 'k', target: { kind: 'make', gameId: 'g', char: 'goblin_sword' }, agent: 'claude', state, stopping: false,
+    startedAt: '2026-11-05T08:00:00.000Z', endedAt, exitCode: null, activity: '', reason: null, denied: []
+  })
+
+  it('never shows 멈춘 것 같음 while the process it started is alive, and counts the agent turn as work', () => {
+    const s = status('gate1')
+    s.steps['04-touch'].state = 'running'
+    s.updatedAt = NOW
+    const late = '2026-11-05T10:00:00.000Z'
+    expect(active(job(s, 1), late).state).toBe('stale')
+    const alive = agentLiveness(run('running'), s.updatedAt)
+    expect(alive).toBe('alive')
+    expect(currentStage(makerStages(job(s, 1), late, alive)).state).toBe('running')
+    expect(currentStage(makerStages(job(null), NOW, alive)).state).toBe('running')
+    const confirmed = mergeJob(manifest, status('gate1'), value(confirmGate(job(status('gate1'), 1), '04-touch', NOW)), NOW)
+    expect(active(confirmed).state).toBe('agent_turn')
+    expect(currentStage(makerStages(confirmed, NOW, alive))).toMatchObject({ id: 'joints', state: 'running' })
+  })
+
+  it('moves the work on to the next stage as soon as a pick or confirm is saved (2026-11-15)', () => {
+    const s = status('gate1')
+    // Written by the agent a moment ago: a saved confirm is still not 작업 중 without a live process.
+    s.updatedAt = NOW
+    const confirmed = mergeJob(manifest, s, value(confirmGate(job(s, 1), '04-touch', NOW)), NOW)
+    expect(makerStages(confirmed, NOW).map((x) => [x.label, x.state])).toEqual([['디자인', 'done'], ['픽셀 그림', 'done'], ['관절', 'agent_turn'], ['부위', 'waiting'], ['완성', 'waiting']])
+    const working = currentStage(makerStages(confirmed, NOW, 'alive'))
+    expect(working).toMatchObject({ id: 'joints', state: 'running' })
+    expect(stageTask(working, 'alive', true)).toBe('확정했습니다. 에이전트가 이어서 하고 있습니다')
+    expect(stageTask(currentStage(makerStages(confirmed, NOW)), null, true, true)).toBe('확정했습니다. 차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다')
+    // Once the agent records it, status.json alone decides again.
+    const handled = status('gate1')
+    handled.steps['04-touch'] = { ...handled.steps['04-touch'], state: 'done', handled: [...handled.steps['04-touch'].handled, 'd2'] }
+    handled.steps['05-joints'].state = 'running'
+    handled.updatedAt = NOW
+    const taken = mergeJob(manifest, handled, value(confirmGate(job(s, 1), '04-touch', NOW)), NOW)
+    expect(currentStage(makerStages(taken, NOW, 'alive'))).toMatchObject({ id: 'joints', state: 'running' })
+    expect(currentStage(makerStages(taken, NOW, 'alive')).decided).toBeUndefined()
+    expect(stageTask(currentStage(makerStages(taken, NOW, 'alive')), 'alive')).toBe('에이전트가 관절을 만들고 있습니다')
+  })
+
+  it('shows a step left running by a process that ended, but not one another agent updated since', () => {
+    const s = status('gate1')
+    s.steps['04-touch'].state = 'running'
+    s.updatedAt = NOW
+    const gone = agentLiveness(run('stopped', '2026-11-05T09:01:00.000Z'), s.updatedAt)
+    expect(gone).toBe('gone')
+    const stage = currentStage(makerStages(job(s, 1), '2026-11-05T09:02:00.000Z', gone))
+    expect(stage.state).toBe('stale')
+    expect(stageTask(stage, gone)).toBe('앱에서 실행한 에이전트가 끝났지만 이 단계가 진행 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요')
+    expect(agentLiveness(run('succeeded', '2026-11-05T08:59:00.000Z'), s.updatedAt)).toBeNull()
+    expect(agentLiveness(null, s.updatedAt)).toBeNull()
+    // A review left by the finished run stays my turn.
+    expect(currentStage(makerStages(job(status('gate1'), 1), NOW, 'gone')).state).toBe('review')
   })
 })

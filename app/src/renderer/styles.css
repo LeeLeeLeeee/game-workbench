@@ -22,6 +22,20 @@
 
   --checker: repeating-conic-gradient(#161616 0% 25%, #0e0e0e 0% 50%) 0 0 / 24px 24px;
 
+  /* Spacing and type scale (2026-11-14); new and reworked screens use these. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 10px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 20px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 14px;
+  --text-xl: 16px;
+  --text-2xl: 20px;
+
   color-scheme: dark;
 }
 
@@ -79,7 +93,7 @@ p {
 /* ── Type ─────────────────────────────────────────── */
 
 .h-sheet {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 500;
   line-height: 1.1;
   letter-spacing: -1.2px;
@@ -204,10 +218,47 @@ textarea.input {
   color: var(--pearl);
 }
 
+/* 멈춤·실패: needs a look like 내 차례, but a different shape (dashed, not filled). */
+.badge-stopped {
+  border: 1px dashed var(--white);
+  background: transparent;
+  color: var(--white);
+}
+
 .badge-group {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+/* ── Spinner ──────────────────────────────────────── */
+
+/* Something is happening now (an agent at work, a file loading): a ring in the text colour, turning. */
+.spinner {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.45em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -0.15em;
+  animation: spinner-turn 0.8s linear infinite;
+}
+
+/* Buttons and badge groups already space their parts. */
+.btn .spinner,
+.badge-group .spinner {
+  margin-inline-end: 0;
+}
+
+@keyframes spinner-turn {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2.4s; }
 }
 
 /* ── Keycap ───────────────────────────────────────── */
@@ -235,7 +286,7 @@ textarea.input {
   justify-content: center;
   gap: 6px;
   height: 28px;
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: var(--radius-pill);
   border: 1px solid transparent;
   background: transparent;
@@ -247,7 +298,7 @@ textarea.input {
 
 .btn.has-key {
   gap: 8px;
-  padding: 0 12px 0 8px;
+  padding: 0 10px 0 6px;
 }
 
 .btn-primary {
@@ -376,10 +427,10 @@ textarea.input {
 .card {
   background: var(--charcoal);
   border-radius: var(--radius-card);
-  padding: 12px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 /* ── App shell (Main.dc.html) ─────────────────────── */
@@ -536,10 +587,10 @@ textarea.input {
 .detail-col {
   flex: 999 1 560px;
   min-width: 0;
-  padding: 16px 20px 20px;
+  padding: 12px 16px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .placeholder {
