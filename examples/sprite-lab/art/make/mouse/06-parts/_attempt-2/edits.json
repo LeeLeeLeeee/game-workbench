@@ -1,0 +1,63 @@
+[
+  {
+    "part": "tail_2",
+    "box": [
+      29,
+      49,
+      31,
+      52
+    ],
+    "from": "tail_3"
+  },
+  {
+    "part": "fl_near_up",
+    "cells": [
+      [
+        77,
+        40
+      ]
+    ]
+  },
+  {
+    "part": "hl_near_shin",
+    "cells": [
+      [
+        50,
+        49
+      ],
+      [
+        51,
+        49
+      ]
+    ]
+  },
+  {
+    "part": "head",
+    "box": [
+      82,
+      15,
+      86,
+      19
+    ],
+    "from": "spine"
+  },
+  {
+    "part": "spine",
+    "box": [
+      60,
+      49,
+      63,
+      51
+    ],
+    "from": "hl_near_meta"
+  },
+  {
+    "part": "hl_far_meta",
+    "cells": [
+      [
+        48,
+        56
+      ]
+    ]
+  }
+]

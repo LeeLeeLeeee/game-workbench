@@ -1,0 +1,251 @@
+{
+  "version": 1,
+  "char": "mouse",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "몸통이 너무 길어",
+      "choice": null,
+      "at": "2026-11-17T13:14:23.346Z"
+    },
+    {
+      "id": "d2",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "너무 캐릭터 같고 너무 깔끔함 쫌 더 꼬질꼬질 해야할 거 같음",
+      "choice": null,
+      "at": "2026-11-17T13:19:15.095Z"
+    },
+    {
+      "id": "d3",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.main.png",
+      "at": "2026-11-17T13:23:52.147Z"
+    },
+    {
+      "id": "d4",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.main.png",
+      "at": "2026-11-17T14:46:58.108Z"
+    },
+    {
+      "id": "d5",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T01:13:17.165Z"
+    },
+    {
+      "id": "d6",
+      "step": "05-joints",
+      "kind": "fix",
+      "edits": {
+        "joints": {
+          "fl_near_up": [
+            75,
+            41
+          ],
+          "fl_far_up": [
+            71,
+            40
+          ],
+          "fl_near_lo": [
+            75,
+            48
+          ],
+          "fl_near_foot": [
+            75,
+            55
+          ],
+          "fl_far_foot": [
+            70,
+            56
+          ],
+          "fl_far_lo": [
+            67,
+            50
+          ],
+          "chest": [
+            74,
+            32
+          ]
+        }
+      },
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T03:51:31.977Z"
+    },
+    {
+      "id": "d7",
+      "step": "05-joints",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T03:52:00.270Z"
+    },
+    {
+      "id": "d8",
+      "step": "05-joints",
+      "kind": "fix",
+      "edits": {
+        "joints": {},
+        "bones": [
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": "fl_far_lo"
+          },
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": null
+          },
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": "fl_far_lo"
+          },
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": null
+          },
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": "fl_far_lo"
+          },
+          {
+            "op": "join",
+            "name": "fl_near_foot",
+            "into": "fl_near_lo"
+          },
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": null
+          },
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": "fl_far_lo"
+          },
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": null
+          },
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": "fl_far_lo"
+          },
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": null
+          },
+          {
+            "op": "join",
+            "name": "fl_far_foot",
+            "into": "fl_far_lo"
+          },
+          {
+            "op": "join",
+            "name": "fl_far_lo",
+            "into": "fl_far_up"
+          },
+          {
+            "op": "join",
+            "name": "fl_near_lo",
+            "into": "fl_near_up"
+          },
+          {
+            "op": "join",
+            "name": "fl_near_foot",
+            "into": null
+          },
+          {
+            "op": "join",
+            "name": "fl_near_foot",
+            "into": "fl_near_up"
+          },
+          {
+            "op": "join",
+            "name": "fl_near_lo",
+            "into": null
+          },
+          {
+            "op": "join",
+            "name": "fl_far_lo",
+            "into": null
+          },
+          {
+            "op": "join",
+            "name": "hl_far_meta",
+            "into": "hl_far_shin"
+          },
+          {
+            "op": "join",
+            "name": "hl_near_meta",
+            "into": "hl_near_shin"
+          },
+          {
+            "op": "join",
+            "name": "hl_near_meta",
+            "into": null
+          },
+          {
+            "op": "join",
+            "name": "hl_far_meta",
+            "into": null
+          },
+          {
+            "op": "join",
+            "name": "hl_far_foot",
+            "into": "hl_far_meta"
+          },
+          {
+            "op": "join",
+            "name": "hl_near_foot",
+            "into": "hl_near_meta"
+          }
+        ]
+      },
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T07:05:00.629Z"
+    },
+    {
+      "id": "d9",
+      "step": "05-joints",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T07:05:48.493Z"
+    },
+    {
+      "id": "d10",
+      "step": "06-parts",
+      "kind": "redo",
+      "reason": "먼앞다리 위가 아래까지 침범",
+      "choice": null,
+      "at": "2026-11-18T07:09:52.936Z"
+    },
+    {
+      "id": "d11",
+      "step": "06-parts",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T07:12:49.933Z"
+    }
+  ]
+}

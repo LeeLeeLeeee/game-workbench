@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "char": "rock_golem",
+  "createdAt": "2026-11-18T10:36:28.983Z",
+  "specSha256": "04e3b79e2a1f0101cc725433cd7a7017568f6b92fafab0f30993200308380cc5",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-joints",
+      "file": "requests/05-joints.md",
+      "gate": true,
+      "outDir": "05-joints"
+    },
+    {
+      "id": "06-parts",
+      "file": "requests/06-parts.md",
+      "gate": true,
+      "outDir": "06-parts"
+    }
+  ]
+}

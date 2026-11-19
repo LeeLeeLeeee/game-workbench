@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "ok": true,
+  "height": 44,
+  "targetHeight": 44,
+  "block": [
+    12.3,
+    12.3
+  ],
+  "fits": true,
+  "problems": [],
+  "density": {
+    "target": 44,
+    "recovered": 71,
+    "ratio": 1.61,
+    "warning": true
+  },
+  "clusters": {
+    "isolated": 0.04,
+    "mean": 9.1,
+    "warning": false
+  }
+}

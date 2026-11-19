@@ -1,0 +1,15 @@
+[
+  {"part": "hl_far_foot", "box": [27, 57, 36, 58], "from": "hl_far_shin"},
+  {"part": "hl_far_foot", "box": [31, 56, 34, 56], "from": "hl_far_shin"},
+  {"part": "hl_near_foot", "box": [37, 57, 46, 58], "from": "hl_near_shin"},
+  {"part": "hl_near_foot", "box": [42, 56, 44, 56], "from": "hl_near_shin"},
+  {"part": "hl_far_thigh", "box": [35, 46, 35, 46], "from": "hl_far_shin"},
+  {"part": "hl_far_thigh", "box": [34, 47, 36, 47], "from": "hl_far_shin"},
+  {"part": "hl_far_thigh", "box": [30, 48, 35, 48], "from": "hl_far_shin"},
+  {"part": "hl_far_thigh", "box": [31, 49, 35, 49], "from": "hl_far_shin"},
+  {"part": "hl_far_thigh", "box": [33, 50, 36, 50], "from": "hl_far_shin"},
+  {"part": "fl_far_lo", "box": [63, 51, 66, 55], "from": "fl_far_foot"},
+  {"part": "spine", "box": [52, 52, 56, 56], "from": "fl_far_lo"},
+  {"part": "spine", "box": [45, 50, 50, 54], "from": "hl_near_shin"},
+  {"part": "head", "box": [69, 17, 72, 23], "from": "spine"}
+]

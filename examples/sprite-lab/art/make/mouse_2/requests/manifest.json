@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "char": "mouse_2",
+  "createdAt": "2026-11-18T07:52:04.077Z",
+  "specSha256": "48434e23b31913464ef687119b9a4a4b74f15a981964d85f670b00820c9cf0fe",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "03-clean",
+      "file": "requests/03-clean.md",
+      "gate": false,
+      "outDir": "03-clean"
+    },
+    {
+      "id": "04-touch",
+      "file": "requests/04-touch.md",
+      "gate": true,
+      "outDir": "04-touch"
+    },
+    {
+      "id": "05-joints",
+      "file": "requests/05-joints.md",
+      "gate": true,
+      "outDir": "05-joints"
+    },
+    {
+      "id": "06-parts",
+      "file": "requests/06-parts.md",
+      "gate": true,
+      "outDir": "06-parts"
+    }
+  ]
+}

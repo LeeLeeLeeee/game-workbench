@@ -1,0 +1,18 @@
+{
+  "hints": [
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          47,
+          50
+        ],
+        [
+          48,
+          50
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    }
+  ]
+}

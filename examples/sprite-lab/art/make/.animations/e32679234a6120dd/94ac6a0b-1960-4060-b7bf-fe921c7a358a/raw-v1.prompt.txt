@@ -1,0 +1,18 @@
+Pixel art sprite sheet of the SAME rock golem character as the first reference image (reference.png), for a looping 6-frame IDLE "standing breathing" animation. Side view facing right, exactly the same direction as the reference.
+
+Layout: 3 columns x 2 rows, read left to right, top to bottom (frames 1-2-3 on the top row, 4-5-6 on the bottom row). One full-body character per cell, same size in every cell, feet on the same ground line. Fully transparent background. No grid lines, no numbers, no text, no shadows, no glow or soft halo around the sprite. Crisp hard-edged pixels with a dark 1-pixel outline, same chunky pixel size as the reference.
+
+Pose in ALL frames: "attention" stance. Both arms hang straight down at the sides of the body (near arm hangs down beside the hip, fist pointing down, not raised forward); both legs straight and close together, both feet flat on the ground, side by side. The feet do not move at all between frames.
+
+Character to keep identical to the reference: grey-blue stone block body with dark brown seams, mossy green patches on the back hump, shoulders and thighs, a small grey stone head with one yellow eye, a glowing orange-red lava core with a yellow spark on the chest, blocky stone fists and stone feet. Same body width, height and limb thickness as the reference. Only use the reference's colours.
+
+Breathing motion (very small, 1-2 pixels):
+1. Exhale end, lowest rest pose.
+2. Inhale: torso, chest core and head rise slightly; arms still lag behind.
+3. Inhale end, highest: torso and head at the top; arms catch up and rise with the shoulders.
+4. Hold at the top; arms still up.
+5. Exhale: torso and head sink back down; arms stay one beat behind (still slightly up).
+6. Exhale end: arms settle down to the rest position, ready to loop back to frame 1.
+Legs and feet are identical in all six frames; only the upper body breathes.
+
+About the second image (guide.png): it shows the 6 cells. Grey silhouettes only show the cell size and position — do not copy their pose (their forward arm is wrong). The coloured figures in cells 1 and 3 show the target pose: follow them, but make the arms hang even straighter down at the sides and keep both feet flat.

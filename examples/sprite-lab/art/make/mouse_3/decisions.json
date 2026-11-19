@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "char": "mouse_3",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "몸통이 너무 길어",
+      "choice": null,
+      "at": "2026-11-18T08:53:48.759Z"
+    },
+    {
+      "id": "d2",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "너무 캐릭터 같고 너무 깔끔함 쫌 더 꼬질꼬질 해야할 거 같음. 실루엣(머리·귀·다리·꼬리가 몸과 떨어진 모양)은 지금처럼 유지",
+      "choice": null,
+      "at": "2026-11-18T08:57:32.307Z"
+    },
+    {
+      "id": "d3",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.png",
+      "at": "2026-11-18T09:02:50.745Z"
+    },
+    {
+      "id": "d4",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "1.75배 촘촘하게 그려서 44칸으로 줄이니 덩어리가 부서지고 귀가 뭉침. 요청한 칸 크기대로 굵게 그리고, 지금의 실루엣과 꼬질꼬질함은 유지",
+      "choice": null,
+      "at": "2026-11-18T09:06:06.286Z"
+    },
+    {
+      "id": "d5",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v1.png",
+      "at": "2026-11-18T09:10:00.521Z"
+    },
+    {
+      "id": "d6",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T09:12:21.657Z"
+    },
+    {
+      "id": "d7",
+      "step": "05-joints",
+      "kind": "fix",
+      "edits": {
+        "joints": {},
+        "bones": [
+          {
+            "op": "join",
+            "name": "hl_near_meta",
+            "into": "hl_near_shin"
+          },
+          {
+            "op": "join",
+            "name": "hl_far_meta",
+            "into": "hl_far_shin"
+          },
+          {
+            "op": "join",
+            "name": "tail_2",
+            "into": "tail_1"
+          },
+          {
+            "op": "join",
+            "name": "tail_3",
+            "into": "tail_1"
+          }
+        ]
+      },
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T09:16:00.119Z"
+    },
+    {
+      "id": "d8",
+      "step": "05-joints",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T09:16:53.820Z"
+    },
+    {
+      "id": "d9",
+      "step": "06-parts",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T09:19:53.777Z"
+    }
+  ]
+}

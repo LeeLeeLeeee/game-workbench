@@ -21,6 +21,7 @@ v1(48×48, 키 35px, 13색, 납작한 상자 모양)은 너무 단순해서 v2�
 | `assets/characters/mini/idle.png`, `walk.png` | 게임용 가로 줄(프레임 64×64) |
 | `art/review/` | 검토 그림과 검증 증거. 기록은 `art/validation.md` |
 | `art/raw/` | 기준 그림(Codex 생성). 고치지 않습니다 |
+| `art/_archive/goblin_sword/` | 옛 제작 요청(관절·부위를 한 단계 `05-split`에서 함께 확인하던 방식). 2026-11-17에 그 단계를 없애며 보관했습니다. 앱과 제작 도구는 읽지 않습니다 |
 
 ## 만드는 방법
 

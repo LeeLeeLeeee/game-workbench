@@ -1,0 +1,881 @@
+[
+  {
+    "id": "recompose",
+    "ok": true,
+    "detail": "기준 그림과 차이 0px"
+  },
+  {
+    "id": "joints",
+    "ok": true,
+    "severity": "warning",
+    "angle": 15,
+    "detail": "±15° 연결 검사 14개, 실패 0개, 주의 11개",
+    "joints": [
+      {
+        "joint": "hl_far_foot",
+        "part": "hl_far_foot",
+        "parent": "hl_far_shin",
+        "pivot": [
+          43,
+          57
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 6,
+        "radius": 4,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 3
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 1,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 1,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                46,
+                58
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-hl_far_foot.png"
+      },
+      {
+        "joint": "hl_far_shin",
+        "part": "hl_far_shin",
+        "parent": "hl_far_thigh",
+        "pivot": [
+          44,
+          50
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 14,
+        "radius": 8,
+        "limits": {
+          "gap": 10,
+          "interiorGap": 3,
+          "detached": 7
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 6,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 6,
+            "interiorGap": 6,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                48,
+                49
+              ],
+              [
+                49,
+                51
+              ],
+              [
+                50,
+                51
+              ],
+              [
+                51,
+                51
+              ],
+              [
+                50,
+                52
+              ],
+              [
+                51,
+                52
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 3,
+            "interiorGap": 1,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                47,
+                51
+              ],
+              [
+                48,
+                52
+              ],
+              [
+                51,
+                52
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-hl_far_shin.png"
+      },
+      {
+        "joint": "hl_far_thigh",
+        "part": "hl_far_thigh",
+        "parent": "spine",
+        "pivot": [
+          44,
+          43
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 1,
+        "radius": 3,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 2
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-hl_far_thigh.png"
+      },
+      {
+        "joint": "fl_far_foot",
+        "part": "fl_far_foot",
+        "parent": "fl_far_lo",
+        "pivot": [
+          63,
+          55
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 6,
+        "radius": 4,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 3
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-fl_far_foot.png"
+      },
+      {
+        "joint": "fl_far_lo",
+        "part": "fl_far_lo",
+        "parent": "fl_far_up",
+        "pivot": [
+          64,
+          48
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 7,
+        "radius": 5,
+        "limits": {
+          "gap": 5,
+          "interiorGap": 2,
+          "detached": 4
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 2,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 1,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                64,
+                53
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 2,
+            "interiorGap": 1,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                60,
+                50
+              ],
+              [
+                60,
+                51
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-fl_far_lo.png"
+      },
+      {
+        "joint": "fl_far_up",
+        "part": "fl_far_up",
+        "parent": "spine",
+        "pivot": [
+          66,
+          40
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 5,
+        "radius": 4,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 3
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-fl_far_up.png"
+      },
+      {
+        "joint": "tail_1",
+        "part": "tail_1",
+        "parent": "spine",
+        "pivot": [
+          31,
+          38
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 9,
+        "radius": 6,
+        "limits": {
+          "gap": 6,
+          "interiorGap": 2,
+          "detached": 5
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 3,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 3,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                30,
+                34
+              ],
+              [
+                29,
+                41
+              ],
+              [
+                29,
+                42
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 1,
+            "interiorGap": 1,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                31,
+                34
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-tail_1.png"
+      },
+      {
+        "joint": "head",
+        "part": "head",
+        "parent": "spine",
+        "pivot": [
+          79,
+          31
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 18,
+        "radius": 10,
+        "limits": {
+          "gap": 12,
+          "interiorGap": 4,
+          "detached": 9
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 7,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 7,
+            "interiorGap": 7,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                71,
+                25
+              ],
+              [
+                71,
+                26
+              ],
+              [
+                72,
+                26
+              ],
+              [
+                71,
+                27
+              ],
+              [
+                72,
+                27
+              ],
+              [
+                75,
+                37
+              ],
+              [
+                75,
+                38
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 1,
+            "interiorGap": 1,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                75,
+                38
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-head.png"
+      },
+      {
+        "joint": "hl_near_foot",
+        "part": "hl_near_foot",
+        "parent": "hl_near_shin",
+        "pivot": [
+          35,
+          57
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 3,
+        "radius": 3,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 2
+        },
+        "wrongSide": false,
+        "present": false,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": false,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": false,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-hl_near_foot.png"
+      },
+      {
+        "joint": "hl_near_shin",
+        "part": "hl_near_shin",
+        "parent": "hl_near_thigh",
+        "pivot": [
+          36,
+          49
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 6,
+        "radius": 4,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 3
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 2,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 2,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                37,
+                52
+              ],
+              [
+                36,
+                53
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 2,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                34,
+                49
+              ],
+              [
+                33,
+                50
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-hl_near_shin.png"
+      },
+      {
+        "joint": "hl_near_thigh",
+        "part": "hl_near_thigh",
+        "parent": "spine",
+        "pivot": [
+          40,
+          42
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 8,
+        "radius": 5,
+        "limits": {
+          "gap": 6,
+          "interiorGap": 2,
+          "detached": 4
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 2,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 1,
+            "interiorGap": 1,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                41,
+                46
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 2,
+            "interiorGap": 2,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                36,
+                41
+              ],
+              [
+                35,
+                42
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-hl_near_thigh.png"
+      },
+      {
+        "joint": "fl_near_foot",
+        "part": "fl_near_foot",
+        "parent": "fl_near_lo",
+        "pivot": [
+          73,
+          55
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 7,
+        "radius": 5,
+        "limits": {
+          "gap": 5,
+          "interiorGap": 2,
+          "detached": 4
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 2,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 2,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                76,
+                54
+              ],
+              [
+                77,
+                55
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 2,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                73,
+                57
+              ],
+              [
+                73,
+                58
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-fl_near_foot.png"
+      },
+      {
+        "joint": "fl_near_lo",
+        "part": "fl_near_lo",
+        "parent": "fl_near_up",
+        "pivot": [
+          71,
+          45
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 9,
+        "radius": 6,
+        "limits": {
+          "gap": 6,
+          "interiorGap": 2,
+          "detached": 5
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 3,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 2,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                74,
+                48
+              ],
+              [
+                74,
+                49
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 3,
+            "interiorGap": 1,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                68,
+                48
+              ],
+              [
+                68,
+                49
+              ],
+              [
+                68,
+                50
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-fl_near_lo.png"
+      },
+      {
+        "joint": "fl_near_up",
+        "part": "fl_near_up",
+        "parent": "spine",
+        "pivot": [
+          73,
+          37
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 15,
+        "radius": 9,
+        "limits": {
+          "gap": 10,
+          "interiorGap": 3,
+          "detached": 8
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 1,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 1,
+            "interiorGap": 1,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                75,
+                39
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-fl_near_up.png"
+      }
+    ],
+    "offPicture": []
+  },
+  {
+    "id": "misassigned",
+    "ok": true,
+    "severity": "pass",
+    "detail": "잘못 배정 의심: 없음",
+    "parts": {
+      "hl_far_foot": 0,
+      "hl_far_shin": 0,
+      "hl_far_thigh": 0,
+      "fl_far_foot": 0,
+      "fl_far_lo": 0,
+      "fl_far_up": 0,
+      "tail_1": 0,
+      "spine": 0,
+      "head": 0,
+      "hl_near_foot": 0,
+      "hl_near_shin": 0,
+      "hl_near_thigh": 0,
+      "fl_near_foot": 0,
+      "fl_near_lo": 0,
+      "fl_near_up": 0
+    },
+    "suspects": []
+  },
+  {
+    "id": "hidden",
+    "ok": true,
+    "detail": "가려진 곳 채움: hl_far_foot, hl_far_shin, fl_far_foot, fl_far_lo, fl_far_up, tail_1, spine, hl_near_shin, fl_near_foot, fl_near_lo"
+  },
+  {
+    "id": "fit",
+    "ok": true,
+    "detail": "관절 29개를 그림에 맞춤, 가장 많이 옮긴 것 hl_far_meta 25칸"
+  },
+  {
+    "id": "crumbs",
+    "ok": true,
+    "detail": "부스러기 없음"
+  },
+  {
+    "id": "tinyParts",
+    "ok": true,
+    "severity": "warning",
+    "detail": "작은 조각: hl_far_foot 17칸 4줄, fl_far_foot 23칸 3줄, hl_near_foot 0칸 0줄"
+  },
+  {
+    "id": "boneOnPart",
+    "ok": true,
+    "severity": "warning",
+    "detail": "뼈 선이 제 부위 밖: hl_far_thigh 0%, fl_far_up 36%, hl_near_foot 0%"
+  },
+  {
+    "id": "stand",
+    "ok": true,
+    "severity": "pass",
+    "detail": "기본 자세 변환 점검: 조각 1개"
+  },
+  {
+    "id": "aseprite",
+    "ok": true,
+    "detail": "Aseprite 합친 그림과 기준 그림 차이 0px"
+  }
+]

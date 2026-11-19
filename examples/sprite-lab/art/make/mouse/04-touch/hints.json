@@ -1,0 +1,396 @@
+{
+  "hints": [
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          82,
+          19
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          90,
+          25
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          82,
+          26
+        ],
+        [
+          82,
+          27
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          90,
+          28
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          81,
+          29
+        ],
+        [
+          81,
+          30
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 grey, hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          85,
+          30
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          94,
+          30
+        ],
+        [
+          93,
+          31
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          53,
+          32
+        ],
+        [
+          54,
+          32
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 grey, hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          56,
+          33
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          81,
+          34
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          83,
+          35
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          83,
+          36
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 grey, hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          49,
+          38
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          48,
+          39
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 grey, hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          33,
+          40
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          31,
+          42
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          63,
+          43
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          31,
+          45
+        ],
+        [
+          31,
+          46
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          31,
+          47
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          23,
+          48
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          65,
+          48
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 grey, hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          30,
+          49
+        ],
+        [
+          30,
+          50
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          52,
+          49
+        ],
+        [
+          53,
+          50
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          57,
+          49
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          68,
+          49
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          50,
+          50
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          68,
+          50
+        ],
+        [
+          68,
+          51
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 grey, hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          30,
+          51
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          75,
+          53
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          43,
+          54
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 grey, hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          68,
+          54
+        ]
+      ],
+      "detail": "hue1 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          47,
+          56
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          48,
+          56
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          68,
+          57
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          70,
+          57
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue0만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          74,
+          57
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    }
+  ]
+}

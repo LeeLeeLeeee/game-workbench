@@ -19,3 +19,4 @@ __pycache__/
 examples/**/.workbench/arena-runs/
 examples/sprite-lab/art/animation-lab/**/*.jsonl
 examples/sprite-lab/art/animation-lab/**/*.log
+.aseprite-bridge/

@@ -1,0 +1,55 @@
+{
+  "motion": "idle",
+  "sourceMotion": "기준그림",
+  "sourceFrame": 0,
+  "frameCount": 6,
+  "durationMs": 160,
+  "loop": true,
+  "direction": "기준 그림과 같은 방향",
+  "purpose": "제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다.",
+  "brief": "팔을 몸 옆에 곧게 내리고 다리를 모은 차렷 자세에서 숨쉬기",
+  "route": "sheet",
+  "style": {
+    "title": "서서 숨쉬기",
+    "flow": [
+      "들이쉼: 몸통이 살짝 올라감",
+      "멈춤",
+      "내쉼: 몸통이 내려감",
+      "장비·털이 한 박자 늦게 따라옴"
+    ]
+  },
+  "styleHint": "",
+  "version": 1,
+  "id": "94ac6a0b-1960-4060-b7bf-fe921c7a358a",
+  "asset": "rock_golem",
+  "parent": null,
+  "createdAt": "2026-11-18T14:51:50.845Z",
+  "frameWidth": 96,
+  "frameHeight": 84,
+  "source": {
+    "file": "assets/characters/rock_golem/기준그림.png",
+    "sha256": "c372bf154f5e34831b5fd576bda9f28b4bf4c4ff312978db6e3ce8b156394a0a",
+    "layout": "[96,84,1]",
+    "palette": [
+      "#6b7385",
+      "#14121a",
+      "#2e1d14",
+      "#3b4252",
+      "#3d5230",
+      "#a3abbb",
+      "#8ea26a",
+      "#dde3ec",
+      "#8a3a20",
+      "#c0602e",
+      "#8a5040",
+      "#e8c45a",
+      "#22301c",
+      "#321f15",
+      "#2f3644",
+      "#5a3622"
+    ],
+    "paletteSha256": "5e0826e2cabd2daca21ac8cc6aa90652ab6b0c8af113631cf420e3a2624f2f61"
+  },
+  "rig": true,
+  "body": "biped"
+}

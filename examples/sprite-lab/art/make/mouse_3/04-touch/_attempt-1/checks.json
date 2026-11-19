@@ -1,0 +1,87 @@
+[
+  {
+    "id": "palette",
+    "ok": true,
+    "detail": "팔레트 밖 색 0개"
+  },
+  {
+    "id": "outline2px",
+    "ok": true,
+    "detail": "2px 외곽선 0곳"
+  },
+  {
+    "id": "orphans",
+    "ok": true,
+    "detail": "외톨이 점 0개"
+  },
+  {
+    "id": "outlineGaps",
+    "ok": true,
+    "detail": "외곽선 빠진 곳 0칸"
+  },
+  {
+    "id": "patches",
+    "ok": true,
+    "detail": "고친 칸 0개"
+  },
+  {
+    "id": "hints",
+    "ok": true,
+    "detail": "살펴볼 곳 14곳 (04-touch/hints.json)"
+  },
+  {
+    "id": "aseprite",
+    "ok": true,
+    "detail": "base.aseprite에서 base.png를 내보냄, 03 + 패치와 차이 0px"
+  },
+  {
+    "id": "clusters",
+    "ok": true,
+    "severity": "warning",
+    "detail": "외톨이 칸 11.0%, 덩어리당 4.4칸",
+    "isolated": 0.11,
+    "mean": 4.4
+  },
+  {
+    "id": "outlineMix",
+    "ok": true,
+    "severity": "pass",
+    "detail": "외곽선 색 310칸 중 안쪽 21%"
+  },
+  {
+    "id": "valueRange",
+    "ok": true,
+    "severity": "pass",
+    "detail": "밝기 폭 0.15–0.55"
+  },
+  {
+    "id": "thinParts",
+    "ok": true,
+    "severity": "pass",
+    "detail": "한 칸 두께로 튀어나온 칸 0.9%"
+  },
+  {
+    "id": "outlineClumps",
+    "ok": true,
+    "severity": "pass",
+    "detail": "2×2 외곽선 덩어리 4곳"
+  },
+  {
+    "id": "strayPixels",
+    "ok": true,
+    "severity": "warning",
+    "detail": "둘레 8칸과 색이 다른 칸 58개"
+  },
+  {
+    "id": "nearColours",
+    "ok": true,
+    "severity": "warning",
+    "detail": "거의 같은 색 #2e1d14·#321f15 (차이 1.2), #2f3644·#3b4252 (차이 4.1)"
+  },
+  {
+    "id": "mustKeepColors",
+    "ok": true,
+    "severity": "warning",
+    "detail": "노란 눈 #e8c45a 2칸, 하얀 앞니 #dde3ec 1칸"
+  }
+]

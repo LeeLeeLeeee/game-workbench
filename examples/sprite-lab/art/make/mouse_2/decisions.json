@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "char": "mouse_2",
+  "decisions": [
+    {
+      "id": "d1",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "몸통이 너무 길어",
+      "choice": null,
+      "at": "2026-11-18T07:56:19.185Z"
+    },
+    {
+      "id": "d2",
+      "step": "01-design",
+      "kind": "redo",
+      "reason": "너무 캐릭터 같고 너무 깔끔함 쫌 더 꼬질꼬질 해야할 거 같음",
+      "choice": null,
+      "at": "2026-11-18T08:00:45.730Z"
+    },
+    {
+      "id": "d3",
+      "step": "01-design",
+      "kind": "pick",
+      "reason": null,
+      "choice": "01-design/design-v2.png",
+      "at": "2026-11-18T08:08:53.869Z"
+    },
+    {
+      "id": "d4",
+      "step": "04-touch",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T08:11:55.602Z"
+    },
+    {
+      "id": "d5",
+      "step": "05-joints",
+      "kind": "fix",
+      "edits": {
+        "joints": {},
+        "bones": [
+          {
+            "op": "join",
+            "name": "hl_near_meta",
+            "into": "hl_near_shin"
+          },
+          {
+            "op": "join",
+            "name": "hl_far_meta",
+            "into": "hl_far_shin"
+          },
+          {
+            "op": "join",
+            "name": "tail_2",
+            "into": "tail_1"
+          },
+          {
+            "op": "join",
+            "name": "tail_3",
+            "into": "tail_1"
+          }
+        ]
+      },
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T08:14:52.389Z"
+    },
+    {
+      "id": "d6",
+      "step": "05-joints",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T08:15:46.432Z"
+    },
+    {
+      "id": "d7",
+      "step": "06-parts",
+      "kind": "fix",
+      "edits": {
+        "cells": [
+          [
+            32,
+            56
+          ],
+          [
+            33,
+            56
+          ],
+          [
+            34,
+            56
+          ],
+          [
+            35,
+            56
+          ],
+          [
+            36,
+            56
+          ],
+          [
+            37,
+            56
+          ],
+          [
+            38,
+            56
+          ],
+          [
+            39,
+            56
+          ],
+          [
+            32,
+            57
+          ],
+          [
+            33,
+            57
+          ],
+          [
+            34,
+            57
+          ],
+          [
+            35,
+            57
+          ],
+          [
+            36,
+            57
+          ],
+          [
+            37,
+            57
+          ],
+          [
+            38,
+            57
+          ],
+          [
+            39,
+            57
+          ],
+          [
+            40,
+            57
+          ],
+          [
+            32,
+            58
+          ],
+          [
+            33,
+            58
+          ],
+          [
+            34,
+            58
+          ],
+          [
+            35,
+            58
+          ],
+          [
+            36,
+            58
+          ],
+          [
+            37,
+            58
+          ],
+          [
+            38,
+            58
+          ],
+          [
+            39,
+            58
+          ],
+          [
+            40,
+            58
+          ]
+        ],
+        "part": "hl_near_foot"
+      },
+      "reason": "가까운 뒷발이 0칸: 정강이 조각 맨 아래 발 부분을 발로",
+      "choice": null,
+      "at": "2026-11-18T08:18:24.488Z"
+    },
+    {
+      "id": "d8",
+      "step": "06-parts",
+      "kind": "confirm",
+      "reason": null,
+      "choice": null,
+      "at": "2026-11-18T08:19:32.789Z"
+    }
+  ]
+}

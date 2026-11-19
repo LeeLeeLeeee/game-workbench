@@ -1,0 +1,122 @@
+{
+  "hints": [
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          56,
+          24
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          38,
+          28
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          49,
+          48
+        ]
+      ],
+      "detail": "hue2 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          47,
+          49
+        ]
+      ],
+      "detail": "hue2 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          51,
+          49
+        ],
+        [
+          52,
+          49
+        ]
+      ],
+      "detail": "hue2 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          42,
+          52
+        ]
+      ],
+      "detail": "hue0 칸 둘레에 grey, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          29,
+          53
+        ]
+      ],
+      "detail": "hue2 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          59,
+          66
+        ]
+      ],
+      "detail": "hue2 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          40,
+          70
+        ],
+        [
+          41,
+          70
+        ]
+      ],
+      "detail": "hue2 칸 둘레에 grey, hue1만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          34,
+          76
+        ]
+      ],
+      "detail": "hue2 칸 둘레에 grey만 있음: 잡티인지, 남길 디테일인지 봄"
+    },
+    {
+      "kind": "foreignSpeck",
+      "cells": [
+        [
+          31,
+          81
+        ]
+      ],
+      "detail": "grey 칸 둘레에 hue2만 있음: 잡티인지, 남길 디테일인지 봄"
+    }
+  ]
+}

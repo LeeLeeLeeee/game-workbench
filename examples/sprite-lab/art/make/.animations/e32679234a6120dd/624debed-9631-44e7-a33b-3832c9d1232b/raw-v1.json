@@ -1,0 +1,17 @@
+{
+  "asset": "raw",
+  "version": 1,
+  "tool": "codex built-in image_gen",
+  "prompt": "Pixel-art animation sprite sheet of the attached character (a rock golem), an 8-frame in-place WALK cycle, side view facing RIGHT exactly like the reference.\n\nLayout: one single horizontal row of 8 equal cells, left to right in time order (frame 1 at the far left, frame 8 at the far right). Each cell is 96 x 84 logical pixels; draw with crisp hard-edged square pixels, the same pixel size in every cell, no anti-aliasing, no blur. Transparent background. No grid lines, no frame borders, no numbers, no text, no ground shadow, no floor line.\n\nKeep the character IDENTICAL to the reference in every frame: same size and height, same head facing right with the single yellow eye, the glowing orange lava core on the chest, grey stone plates with dark outline, green moss patches, brown cracks/seams between plates, the near arm raised forward with a clenched stone fist, the far arm hanging behind the body, thick stone legs and flat wide stone feet. Same colours as the reference; do not add weapons, armour or new details. Same ground line (feet bottom on the same row) and the same horizontal position in every cell: the walk is in place, the body does not travel across the cell.\n\nHeavy, slow, weighty steps. Frames:\n1. Contact A: near leg reaches forward, heel touching down in front; far leg back on its toe. Body mid height.\n2. Down A: near foot flat, knee bent, taking the weight; body at its LOWEST; far foot lifts off behind.\n3. Passing A: near leg straight under the body supporting; far leg swings past it with knee bent, foot off the ground; body rising.\n4. Up A: near foot pushes off on its toe behind; body at its HIGHEST; far foot reaching forward and lowering for landing.\n5. Contact B: far leg forward, heel touching down in front; near leg back on its toe. Body mid height.\n6. Down B: far foot flat, knee bent, taking the weight; body LOWEST; near foot lifts off behind.\n7. Passing B: far leg straight under the body supporting; near leg swings past it with knee bent, foot off the ground; body rising.\n8. Up B: far foot pushes off behind; body HIGHEST; near foot reaching forward and lowering, ready to become frame 1.\n\nArms swing opposite to the legs, small and heavy: the far arm swings forward when the near leg is forward (frames 1-2) and back when the far leg is forward (frames 5-6). The near arm keeps its raised forward fist as in the reference and only moves 1-2 pixels forward/back. Body bob is small (1-3 pixels). The near leg (closer to viewer) stays brighter and in front; the far leg is slightly darker and behind, but just as thick.\n",
+  "references": [
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/.animations/e32679234a6120dd/624debed-9631-44e7-a33b-3832c9d1232b/reference.png"
+  ],
+  "seconds": 56,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a1eeb3-fea8-7421-b3ac-83a3f5ec55c2/exec-b1871574-0fc7-4480-9eb1-85c20b8c41f1.png",
+  "raw": "raw-v1.png",
+  "requestedRoute": "sheet",
+  "actualRoute": "sheet",
+  "fallbackReason": null,
+  "adopted": false,
+  "rejectedBecause": "가로 8칸 일렬: 칸 비율이 96×84(8:7)와 달라 공통 축소로는 골렘이 84행에 들어가지 않음. 4번·5번이 모두 넓은 보폭 접지로 겹침."
+}

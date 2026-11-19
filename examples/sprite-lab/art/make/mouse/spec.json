@@ -1,0 +1,603 @@
+{
+  "version": 1,
+  "kind": "character",
+  "char": "mouse",
+  "createdAt": "2026-11-17T10:58:04.599Z",
+  "skeleton": {
+    "body": "quadruped",
+    "from": {
+      "template": "quadruped",
+      "preset": null
+    },
+    "bones": [
+      {
+        "name": "root",
+        "parent": null,
+        "head": [
+          0,
+          24.47,
+          0
+        ],
+        "tail": [
+          28,
+          24.47,
+          0
+        ],
+        "connected": false,
+        "side": "center",
+        "group": "torso",
+        "radius": 4.41,
+        "partOf": "spine"
+      },
+      {
+        "name": "spine",
+        "parent": "root",
+        "head": [
+          28,
+          24.47,
+          0
+        ],
+        "tail": [
+          56,
+          24.47,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "torso",
+        "radius": 4.41,
+        "partOf": null
+      },
+      {
+        "name": "chest",
+        "parent": "spine",
+        "head": [
+          56,
+          24.47,
+          0
+        ],
+        "tail": [
+          56,
+          35.27,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "torso",
+        "radius": 4.41,
+        "partOf": "spine"
+      },
+      {
+        "name": "neck",
+        "parent": "chest",
+        "head": [
+          56,
+          35.27,
+          0
+        ],
+        "tail": [
+          65.65,
+          43.37,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "neck",
+        "radius": 1.54,
+        "partOf": "head"
+      },
+      {
+        "name": "head",
+        "parent": "neck",
+        "head": [
+          65.65,
+          43.37,
+          0
+        ],
+        "tail": [
+          76.45,
+          43.37,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "head",
+        "radius": 4.86,
+        "partOf": null
+      },
+      {
+        "name": "tail_1",
+        "parent": "root",
+        "head": [
+          0,
+          24.47,
+          0
+        ],
+        "tail": [
+          -4.16,
+          22.07,
+          0
+        ],
+        "connected": false,
+        "side": "center",
+        "group": "tail",
+        "radius": 0.88,
+        "partOf": null
+      },
+      {
+        "name": "tail_2",
+        "parent": "tail_1",
+        "head": [
+          -4.16,
+          22.07,
+          0
+        ],
+        "tail": [
+          -8.31,
+          19.67,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "tail",
+        "radius": 0.88,
+        "partOf": null
+      },
+      {
+        "name": "tail_3",
+        "parent": "tail_2",
+        "head": [
+          -8.31,
+          19.67,
+          0
+        ],
+        "tail": [
+          -12.47,
+          17.27,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "tail",
+        "radius": 0.88,
+        "partOf": null
+      },
+      {
+        "name": "shoulder_far",
+        "parent": "chest",
+        "head": [
+          56,
+          24.47,
+          0
+        ],
+        "tail": [
+          56,
+          24.47,
+          -5
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "spine"
+      },
+      {
+        "name": "fl_far_up",
+        "parent": "shoulder_far",
+        "head": [
+          56,
+          24.47,
+          -5
+        ],
+        "tail": [
+          55,
+          13.13,
+          -5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 1.76,
+        "partOf": null
+      },
+      {
+        "name": "fl_far_lo",
+        "parent": "fl_far_up",
+        "head": [
+          55,
+          13.13,
+          -5
+        ],
+        "tail": [
+          56,
+          3.05,
+          -5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 1.76,
+        "partOf": null
+      },
+      {
+        "name": "fl_far_foot",
+        "parent": "fl_far_lo",
+        "head": [
+          56,
+          3.05,
+          -5
+        ],
+        "tail": [
+          58.02,
+          -0.73,
+          -5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "foot",
+        "radius": 1.1,
+        "partOf": null
+      },
+      {
+        "name": "shoulder_near",
+        "parent": "chest",
+        "head": [
+          56,
+          24.47,
+          0
+        ],
+        "tail": [
+          56,
+          24.47,
+          5
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "spine"
+      },
+      {
+        "name": "fl_near_up",
+        "parent": "shoulder_near",
+        "head": [
+          56,
+          24.47,
+          5
+        ],
+        "tail": [
+          55,
+          13.13,
+          5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 1.76,
+        "partOf": null
+      },
+      {
+        "name": "fl_near_lo",
+        "parent": "fl_near_up",
+        "head": [
+          55,
+          13.13,
+          5
+        ],
+        "tail": [
+          56,
+          3.05,
+          5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 1.76,
+        "partOf": null
+      },
+      {
+        "name": "fl_near_foot",
+        "parent": "fl_near_lo",
+        "head": [
+          56,
+          3.05,
+          5
+        ],
+        "tail": [
+          58.02,
+          -0.73,
+          5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "foot",
+        "radius": 1.1,
+        "partOf": null
+      },
+      {
+        "name": "hip_far",
+        "parent": "root",
+        "head": [
+          0,
+          24.47,
+          0
+        ],
+        "tail": [
+          0,
+          24.47,
+          -5
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "spine"
+      },
+      {
+        "name": "hl_far_thigh",
+        "parent": "hip_far",
+        "head": [
+          0,
+          24.47,
+          -5
+        ],
+        "tail": [
+          3.78,
+          15.65,
+          -5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 1.76,
+        "partOf": null
+      },
+      {
+        "name": "hl_far_shin",
+        "parent": "hl_far_thigh",
+        "head": [
+          3.78,
+          15.65,
+          -5
+        ],
+        "tail": [
+          -2.52,
+          6.83,
+          -5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 1.76,
+        "partOf": null
+      },
+      {
+        "name": "hl_far_meta",
+        "parent": "hl_far_shin",
+        "head": [
+          -2.52,
+          6.83,
+          -5
+        ],
+        "tail": [
+          0,
+          1.29,
+          -5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 1.76,
+        "partOf": null
+      },
+      {
+        "name": "hl_far_foot",
+        "parent": "hl_far_meta",
+        "head": [
+          0,
+          1.29,
+          -5
+        ],
+        "tail": [
+          2.02,
+          -0.73,
+          -5
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "foot",
+        "radius": 1.1,
+        "partOf": null
+      },
+      {
+        "name": "hip_near",
+        "parent": "root",
+        "head": [
+          0,
+          24.47,
+          0
+        ],
+        "tail": [
+          0,
+          24.47,
+          5
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "spine"
+      },
+      {
+        "name": "hl_near_thigh",
+        "parent": "hip_near",
+        "head": [
+          0,
+          24.47,
+          5
+        ],
+        "tail": [
+          3.78,
+          15.65,
+          5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 1.76,
+        "partOf": null
+      },
+      {
+        "name": "hl_near_shin",
+        "parent": "hl_near_thigh",
+        "head": [
+          3.78,
+          15.65,
+          5
+        ],
+        "tail": [
+          -2.52,
+          6.83,
+          5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 1.76,
+        "partOf": null
+      },
+      {
+        "name": "hl_near_meta",
+        "parent": "hl_near_shin",
+        "head": [
+          -2.52,
+          6.83,
+          5
+        ],
+        "tail": [
+          0,
+          1.29,
+          5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 1.76,
+        "partOf": null
+      },
+      {
+        "name": "hl_near_foot",
+        "parent": "hl_near_meta",
+        "head": [
+          0,
+          1.29,
+          5
+        ],
+        "tail": [
+          2.02,
+          -0.73,
+          5
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "foot",
+        "radius": 1.1,
+        "partOf": null
+      }
+    ],
+    "pose": {
+      "fl_far_up": [
+        0,
+        0,
+        -0.130526,
+        0.991445
+      ],
+      "fl_far_foot": [
+        0,
+        0,
+        0.130526,
+        0.991445
+      ],
+      "fl_near_up": [
+        0,
+        0,
+        0.130526,
+        0.991445
+      ],
+      "fl_near_foot": [
+        0,
+        0,
+        -0.130526,
+        0.991445
+      ],
+      "hl_far_thigh": [
+        0,
+        0,
+        -0.130526,
+        0.991445
+      ],
+      "hl_far_foot": [
+        0,
+        0,
+        0.130526,
+        0.991445
+      ],
+      "hl_near_thigh": [
+        0,
+        0,
+        0.130526,
+        0.991445
+      ],
+      "hl_near_foot": [
+        0,
+        0,
+        -0.130526,
+        0.991445
+      ]
+    }
+  },
+  "criteria": {
+    "grid": {
+      "cols": 112,
+      "rows": 60
+    },
+    "palette": {
+      "file": "palettes/sprite-lab.gpl",
+      "colors": [
+        "#14121a",
+        "#3b4252",
+        "#6b7385",
+        "#a3abbb",
+        "#dde3ec",
+        "#22301c",
+        "#3d5230",
+        "#5f7a45",
+        "#8ea26a",
+        "#d9c99a",
+        "#2e1d14",
+        "#5a3622",
+        "#8a5a36",
+        "#b98454",
+        "#6e4f1e",
+        "#b58a2e",
+        "#e8c45a",
+        "#8a5040",
+        "#c98a6a",
+        "#f0c09a",
+        "#4a1f14",
+        "#8a3a20",
+        "#c0602e",
+        "#2a5a7a",
+        "#2f3644",
+        "#321f15"
+      ]
+    },
+    "light": "top-left",
+    "outline": "darkest",
+    "artStyle": "clean-pixel",
+    "description": "하수구에 사는 생쥐 몬스터",
+    "equipment": [],
+    "mustKeep": [],
+    "artStyleOverrides": {}
+  }
+}
