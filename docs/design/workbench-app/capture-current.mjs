@@ -20,7 +20,7 @@ try {
  await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
  await page.getByRole('region', { name: '애니메이션 제작' }).waitFor()
  await capture('animation')
- await page.getByRole('button', { name: '동작 목록으로', exact: true }).click()
+ await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
  await page.getByRole('button', { name: '게임 설정', exact: true }).click()
  await page.getByRole('dialog').waitFor()
  await capture('settings')

@@ -25,6 +25,14 @@
 
 이펙트는 애니메이션 시간(타격 정지 동안 멈춤)으로 진행한다. 맞음 조건 항목은 빗나감에서 발생하지 않는다.
 
+### 가져온 소리 (선택 필드)
+
+`assets/sounds/<id>/sound.json`은 `{ version: 1, id, name, file: "source.wav" | "source.ogg", loop: false }`이며 원본 바이트를 같은 폴더에 복사한다. 이름·반복 여부만 편집하고 분석·파형은 디코딩한 PCM에서 계산한다. `sounds` 폴더도 캐릭터 스캔에서 제외한다.
+
+스킬의 선택 필드 `sounds[]`는 `{ sound: <id>, at: start|frame|hit, frame, when: always|hit, volume: 0..100 }`이다. 프레임은 0부터다. 기존 파일에 빈 배열을 넣지 않는다. 기존 저장·실험 결과에서 생략하면 현재 연결을 보존하고 명시적 `sounds: []`만 제거한다. 연출 실험의 기존 `files`에 사용한 소리 JSON·원본의 SHA-256도 기록한다. 묶음 최상위 형식은 그대로다.
+
+앱의 스킬 미리 보기에서만 재생한다. 이펙트와 같은 발동 시간을 사용하며 듣기는 기본 꺼짐이다. 탐색·MCP 캡처는 무음이고 Godot·맵 전투에는 연결하지 않는다.
+
 ## Gym 실험
 
 상태 경계: 요청 저장(실행 대기) ≠ 에이전트 실행. 에이전트 완료(`result.json`, 검토 대기) ≠ 사용자 채택(`experiment.json`의 `adopted`). 실험 채택 ≠ 스킬 파일 반영.
@@ -39,6 +47,12 @@ gym/experiments/<id>/attempts/<aN>/agent.json, result.json                에이
 - 결과는 실험 ID·시도 ID·입력 해시가 맞아야 그 시도의 결과로 읽는다. 늦게 온 이전 시도 결과는 그 시도에만 붙는다.
 - 수정 요청은 새 시도를 만들고 이전 시도의 요청·결과·판정을 바꾸지 않는다.
 - 로직 실험은 기존 `gym/<장면>.tscn`을 대상으로 하고, 검토는 기존 Godot 실행 기록(GymItemPage)으로 연결한다. 결과 이후 실제 실행 기록이 없으면 채택을 막는다. 과거 게임 코드는 저장하지 않으므로 과거 상태 재현을 주장하지 않는다.
+
+### 버그 메모
+
+`gym/bugs/<id>.json`은 `{ version: 1, id, item, input: <저장 입력 이름> | null, expected, actual, state: open|verified, createdAt, updatedAt, experiment?, verifiedRun? }`이다. 설명은 각각 500자까지이며 입력 이벤트·결과를 복사하지 않는다. 로직 실험의 `logic.bug?: { id, input }`과 기존 `files`의 입력 경로·해시로 연결한다. 실행 메타의 선택 필드 `inputSha256`은 사용한 저장 입력의 해시다.
+
+고침 확인은 사용자가 누르며 같은 장면·입력의 최근 통과, 현재 fingerprint·입력 해시, 메모 수정·에이전트 결과 이후 실행을 검사한다. 고친 버그 다시 확인은 확인된 메모의 장면을 중복 없이 기존 일괄 실행으로 검사한다. 입력별 결과를 표시하고 확인 근거는 보존한다.
 
 ## 화면 흐름
 

@@ -1,0 +1,225 @@
+<title>Workbench 작업 순서</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#000;
+  --surface:#0b0b0d;
+  --surface-2:#141416;
+  --line:#26262a;
+  --text:#f4f4f5;
+  --muted:#a1a1a8;
+  --faint:#6e6e76;
+  --radius:12px;
+  --font:'Inter','Noto Sans KR',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:16px;line-height:1.75;-webkit-text-size-adjust:100%}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:48px 96px}
+.col{max-width:880px;margin-inline:auto;display:flex;flex-direction:column;gap:56px}
+.text{max-width:65ch}
+section{display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{text-wrap:balance;margin:0;line-height:1.35}
+h1{font-size:30px;font-weight:700}
+h2{font-size:22px;font-weight:700;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:16px;font-weight:700}
+p{margin:0;max-width:65ch}
+b,strong{font-weight:700;color:var(--text)}
+.muted{color:var(--muted)}
+.summary{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none;max-width:65ch}
+.summary li{padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
+ul.plain{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:8px;max-width:65ch}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:18px;max-width:65ch}
+ol.steps>li{counter-increment:s;display:grid;grid-template-columns:32px 1fr;gap:14px;align-items:start}
+ol.steps>li::before{content:counter(s);width:32px;height:32px;border-radius:50%;border:1px solid var(--faint);display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--text)}
+ol.steps>li>div{display:flex;flex-direction:column;gap:4px}
+.sub{color:var(--muted);font-size:15px}
+figure{margin:0;display:flex;flex-direction:column;gap:8px}
+img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:var(--radius)}
+figcaption{color:var(--muted);font-size:14px;max-width:65ch}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.grid4>div{padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);display:flex;flex-direction:column;gap:4px}
+.grid4 p{font-size:15px;color:var(--muted)}
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%;min-width:480px;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}
+tr:last-child td,tr:last-child th{border-bottom:0}
+th{background:var(--surface-2);font-weight:600;white-space:nowrap}
+.keys{display:inline-block;padding:0 7px;border:1px solid var(--faint);border-radius:6px;font-size:14px;line-height:1.6}
+</style>
+<div class="wrap"><div class="col">
+
+<section>
+  <h1>Workbench 작업 순서</h1>
+  <ul class="summary">
+    <li><b>1. 무엇을 만들지 적습니다.</b> 종류, 이름, 설명만 적고 <b>만들기 시작</b>을 누릅니다.</li>
+    <li><b>2. 할 일에 뜬 것을 봅니다.</b> 괜찮으면 <b>확정</b>, 아니면 <b>다시 요청</b>합니다.</li>
+    <li>내가 하는 일은 이 두 가지뿐입니다. 그리는 일과 나누는 일은 모두 에이전트가 합니다.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>화면 네 곳</h2>
+  <p class="muted">맨 위 메뉴에 네 곳이 있습니다.</p>
+  <div class="grid4">
+    <div><h3>할 일</h3><p>내가 확인할 것, 에이전트가 작업 중인 것, 멈춘 것을 모아 보여 줍니다. 대부분 여기서 끝납니다.</p></div>
+    <div><h3>에셋</h3><p>캐릭터, 아이템, 프롭, 재질, 타일셋, 맵을 만들고 모아 봅니다.</p></div>
+    <div><h3>스킬·이펙트</h3><p>공격 효과(이펙트)와 스킬을 만들고 다듬습니다.</p></div>
+    <div><h3>로직 검사</h3><p>맵 위에서 게임 규칙이 맞게 도는지 확인합니다.</p></div>
+  </div>
+  <figure>
+    <img src="shots/todo.png" alt="할 일 화면" loading="lazy">
+    <figcaption>할 일 화면입니다. 왼쪽 목록에서 하나를 고르면 오른쪽에 결정할 내용이 열립니다. 결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로도 옮길 수 있습니다.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>에셋 하나를 게임에 넣기까지</h2>
+  <ol class="steps">
+    <li><div><b>새로 만들기를 누릅니다.</b>
+      <span class="sub">맨 위 오른쪽 <b>새로 만들기</b>를 누르거나, 에셋 목록의 <b>새 에셋</b>을 누릅니다. 종류를 고르고 이름과 설명을 적습니다. 캐릭터는 몸의 뼈대도 고르고, 관절로 부위를 움직일 캐릭터라면 <b>부위로 움직일 캐릭터</b>를 켭니다.</span></div></li>
+    <li><div><b>만들기 시작을 누릅니다.</b>
+      <span class="sub">그림체와 색은 지난번 값이 이미 들어 있습니다. 오른쪽 "이렇게 진행됩니다"에서 내가 확인할 곳을 미리 볼 수 있습니다.</span></div></li>
+    <li><div><b>기다립니다.</b>
+      <span class="sub">에이전트가 그립니다. 자동 이어서 실행이 꺼져 있으면 에셋 한 장에서 <b>실행</b>을 먼저 누릅니다. 에셋 한 장 위쪽의 단계 알약에 지금 단계가 보입니다.</span></div></li>
+    <li><div><b>할 일에 뜨면 확인합니다.</b>
+      <span class="sub">상단 <b>할 일</b> 옆 숫자가 늘어납니다. 괜찮으면 <span class="keys">Enter</span>(확정), 아니면 <span class="keys">R</span>(다시 요청)을 누르고 고칠 점을 적습니다.</span></div></li>
+  </ol>
+  <figure>
+    <img src="shots/new-asset.png" alt="새 에셋 화면" loading="lazy">
+    <figcaption>새 에셋 화면입니다. 위에서 종류, 왼쪽에서 이름과 설명, 오른쪽에서 <b>만들기 시작</b>을 누릅니다. <b>자세히 정하기</b>는 평소엔 열지 않아도 됩니다.</figcaption>
+  </figure>
+
+  <h3>캐릭터는 내가 멈춰서 확인하는 곳이 두 군데입니다 (부위로 움직일 캐릭터는 네 군데)</h3>
+  <ol class="steps">
+    <li><div><b>디자인</b>
+      <span class="sub">후보 2장을 보고 마음에 드는 쪽을 고릅니다. 후보 아래에 픽셀 그림으로 옮겼을 때의 칸 크기·키·맞음 여부가 미리 보입니다. <b>후보 1로 진행 (1)</b> 또는 <b>후보 2로 진행 (2)</b>를 누르거나 숫자 키 <span class="keys">1</span> <span class="keys">2</span>를 누릅니다. 둘 다 별로면 <b>다시 요청</b>입니다.</span></div></li>
+    <li><div><b>픽셀 그림</b>
+      <span class="sub">고른 디자인·변환 결과·손질 결과를 나란히 보고 얼굴, 외곽선, 색, 고친 칸, 꼭 남길 디테일을 봅니다. 아래 자동 검사가 모두 통과인지도 같이 봅니다. 괜찮으면 <b>픽셀 그림 확정 (Enter)</b>입니다. 부위로 움직일 캐릭터가 아니면 여기가 마지막이라서 확정하면 게임에 들어갑니다. 픽셀 그림이 실패하면 이유와 진단을 읽고 알려 준 단계를 다시 요청하거나, 다른 디자인 후보를 다시 고를 수 있습니다.</span></div></li>
+    <li><div><b>관절</b> (부위로 움직일 캐릭터만)
+      <span class="sub">관절 위치가 몸에 맞는지 봅니다. 맞으면 확정합니다.</span></div></li>
+    <li><div><b>부위</b> (부위로 움직일 캐릭터만)
+      <span class="sub">나눈 부위를 봅니다. 마지막이라서 확정하면 게임에 들어갑니다.</span></div></li>
+  </ol>
+  <figure>
+    <img src="shots/todo-candidates.png" alt="할 일에서 디자인 후보를 고르는 화면" loading="lazy">
+    <figcaption>첫 번째 확인 지점입니다. 후보 두 장 중 하나를 고릅니다. 오른쪽 위 알약에서 지금 어느 단계인지 보입니다.</figcaption>
+  </figure>
+  <figure>
+    <img src="shots/asset-review.png" alt="에셋 한 장에서 픽셀 그림을 확인하는 화면" loading="lazy">
+    <figcaption>두 번째 확인 지점을 에셋 한 장에서 연 모습입니다. 할 일에서 열어도 같은 화면입니다. 왼쪽 위의 <b>픽셀 그림 확정 (Enter)</b>과 오른쪽의 <b>다시 요청</b>이 보입니다.</figcaption>
+  </figure>
+
+  <h3>캐릭터가 아닌 종류는 확인이 세 번입니다</h3>
+  <div class="tablebox"><table>
+    <thead><tr><th>종류</th><th>확인하는 순서</th></tr></thead>
+    <tbody>
+      <tr><th>아이템, 프롭, 재질, 타일셋</th><td>디자인 → 픽셀 그림 → 마무리. 마무리를 확정하면 게임에 들어갑니다.</td></tr>
+      <tr><th>맵</th><td>디자인 → 칸 색상표 → 배치 초안. 배치 초안을 확정하면 게임에 들어가고, 실제 배치는 Godot에서 직접 합니다.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">마무리 단계에서 볼 것: 아이템은 밝은 바탕과 어두운 바탕에서 모양, 프롭은 바닥 기준과 부딪히는 영역, 재질은 이어 붙였을 때 어긋난 이음새, 타일셋은 붉게 표시된 경계입니다.</p>
+</section>
+
+<section>
+  <h2>상태 말 풀이</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>화면에 보이는 말</th><th>내가 할 일</th></tr></thead>
+    <tbody>
+      <tr><th>내 차례</th><td>결과가 왔습니다. 보고 확정하거나 다시 요청합니다.</td></tr>
+      <tr><th>작업 중</th><td>없습니다. 기다립니다. 몇 분째인지 보이고, 필요하면 <b>멈추기</b>를 누를 수 있습니다.</td></tr>
+      <tr><th>멈춤</th><td>옆의 작은 말을 읽습니다. "실행 전"이나 "에이전트 차례"면 <b>실행</b>을 누릅니다. "응답 없음"이면 에이전트가 멈췄는지 보고 이어서 하게 합니다. "실패"면 이유를 읽고 다시 요청합니다.</td></tr>
+      <tr><th>완료</th><td>끝난 단계입니다. 할 일이 없습니다.</td></tr>
+      <tr><th>대기</th><td>아직 오지 않은 뒤 단계이거나, 에이전트 자리가 날 때까지 줄 서 있는 중입니다. 줄에서 빼려면 <b>대기 취소</b>를 누릅니다.</td></tr>
+    </tbody>
+  </table></div>
+  <figure>
+    <img src="shots/asset-page.png" alt="에셋 한 장의 단계 알약과 실행 버튼" loading="lazy">
+    <figcaption>에셋 한 장입니다. 위쪽 알약 "1 디자인 · 멈춤 · 실행 전"이 지금 상태입니다. 자동 이어서 실행이 꺼져 있으면 <b>실행</b>을 눌러 시작합니다.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>자주 쓰는 것</h2>
+  <ul class="plain">
+    <li><b>자동 이어서 실행.</b> 설정에서 <b>확정하면 자동으로 이어서 실행</b>을 켜고 끕니다. 켜면 확정한 뒤 에이전트가 바로 이어서 합니다. 끄면 <b>실행</b>을 직접 누릅니다. 한 번에 3개까지 돌고, 나머지는 <b>대기</b>로 줄을 섭니다.</li>
+    <li><b>에이전트와 모델 고르기.</b> 설정에서 실행할 에이전트와 에이전트별 모델, 생각하는 깊이(effort)를 고를 수 있습니다. 비워 두면 각 프로그램의 기본값을 씁니다.</li>
+    <li><b>여러 개 한꺼번에 만들기.</b> 새 에셋에서 <b>같은 기준으로 여러 개 한꺼번에 만들기</b>를 누르고 한 줄에 하나씩 "이름 (보이는 이름): 설명"으로 적습니다. 그림체와 색은 모두 같게 씁니다. 버튼은 <b>N개 만들기 시작</b>으로 바뀝니다.</li>
+    <li><b>그림체 참고.</b> 같은 게임에 등록한 에셋 하나를 그림체 참고로 고르면, 그 에셋의 확정 그림을 디자인 요청에 함께 붙입니다. 그림체만 따르고 모양·자세는 따르지 않습니다.</li>
+    <li><b>자세히 정하기.</b> 새 에셋 맨 아래에 있습니다. 뼈대, 자세, 그림체, 게임 시점을 더 정할 때만 엽니다. 평소엔 안 열어도 됩니다. <b>만들기 시작</b>을 누르기 전까지 바꿀 수 있습니다.</li>
+    <li><b>지난 단계 다시 요청.</b> 에셋 한 장 위쪽의 지난 단계 알약을 누르면 그 단계 결과가 열립니다. 거기서 <b>다시 요청</b>을 누르면 그 단계부터 다시 합니다.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>등록된 캐릭터에 동작 추가하기</h2>
+  <ol class="steps">
+    <li><div><b>에셋에서 캐릭터 카드를 열고 애니메이션 만들기를 누릅니다.</b></div></li>
+    <li><div><b>기준 동작과 기준 프레임을 고르고, 어떤 동작인지 적습니다.</b>
+      <span class="sub">동작 이름, 프레임 수, 기본 시간도 정합니다. 위쪽 버튼(대기, 걷기, 공격 등)을 누르면 값이 채워집니다.</span></div></li>
+    <li><div><b>제작 요청 만들기를 누릅니다.</b></div></li>
+    <li><div><b>할 일에서 재생해 봅니다.</b>
+      <span class="sub">얼굴, 장비, 발 미끄러짐, 끝 연결을 재생과 정지로 보고 확인 칸에 표시합니다. 괜찮으면 <b>확정하고 동작으로 등록 (Enter)</b>, 아니면 수정할 점을 적고 <b>다시 요청 (R)</b>입니다.</span></div></li>
+  </ol>
+  <figure>
+    <img src="shots/animation.png" alt="애니메이션 만들기 화면" loading="lazy">
+    <figcaption>애니메이션 만들기 화면입니다. 기존 동작과 원본 그림은 그대로 보존됩니다. 시간은 Aseprite로 열기에서 프레임별로 손볼 수 있습니다.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>스킬·이펙트 다듬기</h2>
+  <ol class="steps">
+    <li><div><b>스킬·이펙트에서 스킬 한 장을 엽니다.</b></div></li>
+    <li><div><b>에이전트와 다듬기에 바라는 점을 적고 요청을 누릅니다.</b>
+      <span class="sub">예: "맞는 순간이 가볍다. 묵직하게."</span></div></li>
+    <li><div><b>결과가 오면 지금 값과 에이전트 제안을 비교합니다.</b>
+      <span class="sub">위의 <b>지금 값</b>, <b>에이전트 제안</b>, <b>번갈아 보기</b>를 눌러 봅니다. 바뀐 곳은 위에 따로 적혀 있습니다.</span></div></li>
+    <li><div><b>이 값으로 확정, 다시 요청, 제안 버리기 중 하나를 누릅니다.</b>
+      <span class="sub">확정하면 스킬에 바로 반영됩니다. 제안 버리기를 누르면 지금 값은 그대로입니다.</span></div></li>
+  </ol>
+  <p class="muted">숫자를 직접 고치고 싶으면 <b>값 직접 고치기</b>에서 바꿉니다. 바꾸는 즉시 저장됩니다.</p>
+  <figure>
+    <img src="shots/refine-compare.png" alt="스킬 한 장에서 에이전트 제안을 비교하는 화면" loading="lazy">
+    <figcaption>오른쪽 위가 에이전트와 다듬기, 아래가 값 직접 고치기입니다.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>소리 가져와 붙이기</h2>
+  <ol class="steps">
+    <li><div><b>에셋 → 소리 가져오기에서 WAV·OGG 파일을 고릅니다.</b><span class="sub">원본을 보존하고 게임 폴더에 복사합니다. 소리 한 장에서 파형·길이·앞 무음·최대 크기를 보고 재생으로 들어 봅니다. 이름과 반복 재생을 바꿨으면 저장합니다.</span></div></li>
+    <li><div><b>스킬·이펙트 → 스킬 → 값 직접 고치기 → 모든 값 펼치기를 엽니다.</b><span class="sub">추가할 소리를 고르고 소리 붙이기를 누릅니다. 기본은 맞는 순간 / 맞았을 때입니다. 시점·프레임·재생 조건·크기를 조절할 수 있습니다.</span></div></li>
+    <li><div><b>앱에서 미리 보기의 붙인 소리 듣기를 켜고 재생합니다.</b><span class="sub">처음에는 꺼져 있습니다. 게임에서 소리 재생은 아직 연결되지 않았습니다.</span></div></li>
+  </ol>
+</section>
+
+<section>
+  <h2>로직 검사에서 버그 메모 남기기</h2>
+  <ol class="steps">
+    <li><div><b>장면을 고르고 직접 해 보기 → 시도 n 저장으로 입력을 남깁니다.</b><span class="sub">이미 저장한 입력을 써도 됩니다. 입력 없는 장면은 이 단계를 건너뜁니다.</span></div></li>
+    <li><div><b>입력 행의 버그 메모 또는 버그 메모 추가를 누릅니다.</b><span class="sub">연결할 입력, 기대했던 결과, 실제로 일어난 일을 확인하고 메모 저장을 누릅니다. 설명은 각각 500자까지입니다.</span></div></li>
+    <li><div><b>메모를 고른 채 에이전트에게 고쳐 달라고 하기를 사용합니다.</b><span class="sub">기존 실행·대기열을 따릅니다. 결과는 할 일에서 검토합니다.</span></div></li>
+    <li><div><b>로직 검사에서 R로 다시 검사하고 고침 확인을 누릅니다.</b><span class="sub">연결 입력의 최신 통과 기록과 자동 판정이 있어야 합니다. 고친 버그 다시 확인으로 확인한 장면들을 검사하고, 다시 실패하면 다시 열기를 누릅니다.</span></div></li>
+  </ol>
+</section>
+
+<section>
+  <h2>막혔을 때</h2>
+  <ul class="plain">
+    <li><b>멈춤이 떴을 때.</b> 이유를 읽습니다. 에이전트가 끝났는데 단계가 진행 중으로 남았다면 작업 기록을 보고 다시 <b>실행</b>합니다. 실패라면 이유를 적어 <b>다시 요청</b>합니다.</li>
+    <li><b>요청을 저장했는데 그대로일 때.</b> 자동 이어서 실행이 꺼져 있으면 저장만으로는 시작되지 않습니다. <b>실행</b>을 누릅니다.</li>
+    <li><b>지우고 싶은데 안 될 때.</b> 에셋 한 장 오른쪽 위 <b>삭제</b>는 작업 중이면 안 됩니다. 먼저 <b>멈추기</b>를 누릅니다. 대기 중이면 <b>대기 취소</b>를 먼저 누릅니다.</li>
+    <li><b>만들기 시작이 꺼져 있을 때.</b> 이름 규칙(영어 소문자로 시작, 소문자·숫자·밑줄만, 2자에서 32자)과 설명 칸이 채워졌는지 봅니다. 팔레트 색이 2개 이상이어야 하므로 팔레트 파일도 확인합니다.</li>
+    <li><b>한 칸 크기가 범위를 벗어났을 때.</b> 타일을 쓰는 종류는 자세히 정하기에서 한 칸 크기를 8에서 64px 사이 정수로 고쳐야 시작할 수 있습니다. 쿼터뷰의 타일셋과 맵은 짝수여야 합니다.</li>
+    <li><b>스킬이 확정되지 않을 때.</b> 이 값으로 확정 옆에 나온 이유를 읽습니다. 쓰던 그림이 바뀌었다면 다시 요청합니다.</li>
+  </ul>
+  <figure>
+    <img src="shots/library.png" alt="에셋 목록 화면" loading="lazy">
+    <figcaption>에셋 목록입니다. "내 차례" 카드를 누르면 바로 확인 화면이 열립니다.</figcaption>
+  </figure>
+</section>
+
+</div></div>

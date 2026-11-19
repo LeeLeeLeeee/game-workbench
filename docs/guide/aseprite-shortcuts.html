@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aseprite 단축키 지도</title>
+<style>
+:root{
+  --bg:#f5f3ee;--surface:#ffffff;--surface2:#f1eee7;--ink:#1c1a22;--muted:#6c6677;--line:#e2ddd2;
+  --kbd-bg:#ffffff;--kbd-edge:#cfc9bc;--stage-edge:#c9c6d1;--accent:#e11d48;
+  --tool:#3f7bff;--mod:#64748b;--edit:#f97316;--layer:#8b5cf6;--anim:#ec4899;--view:#0891b2;--color:#eab308;--file:#64748b;--hidden:#16a34a;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141218;--surface:#1d1b23;--surface2:#262330;--ink:#f1eef6;--muted:#a29cae;--line:#332f3d;--kbd-bg:#2b2834;--kbd-edge:#0f0d14;--stage-edge:#4a4656;--accent:#fb4f73}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+.hd{padding:36px 16px 18px}
+.hd h1{margin:0;font-size:30px;letter-spacing:-.02em}
+.hd .sub{margin:4px 0 14px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav .in{display:flex;gap:6px;align-items:center;overflow-x:auto;padding:10px 16px;max-width:1180px;margin:0 auto;scrollbar-width:none}
+.chip{white-space:nowrap;text-decoration:none;color:var(--ink);font-size:13px;font-weight:600;padding:6px 11px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
+.chip:hover{border-color:var(--ink)}
+.nav input{margin-left:auto;min-width:150px;flex:0 0 190px;font:inherit;font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+section{scroll-margin-top:64px;margin:34px 0}
+.sh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sh h2{margin:0;font-size:21px;display:flex;align-items:center;gap:9px}
+.sh p{margin:0;color:var(--muted);font-size:13.5px}
+.dot{width:12px;height:12px;border-radius:3px;background:var(--c);display:inline-block}
+kbd{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",sans-serif;font-size:13px;font-weight:700;min-width:24px;height:24px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;background:var(--kbd-bg);border:1px solid var(--kbd-edge);box-shadow:0 2px 0 var(--kbd-edge);color:var(--ink);line-height:1}
+.combo{display:inline-flex;gap:3px;align-items:center}
+.combo small{font-size:11px;color:var(--muted);margin-left:2px}
+.keys{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.tag{font-size:12px;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--ink);font-weight:600;white-space:nowrap}
+/* flow */
+.flow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(140px,1fr);gap:10px;overflow-x:auto;padding:2px 2px 8px}
+.step{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;gap:7px}
+.step:hover{border-color:var(--ink)}
+.step svg{width:100%;height:auto;display:block;border-radius:6px}
+.step .num{position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;z-index:1}
+.step .st{font-weight:700;font-size:14px}
+.step .keys{gap:4px}
+.step kbd{font-size:11px;height:21px;min-width:21px}
+.step .tag{--c:var(--hidden);font-size:11px}
+/* keyboard */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tabs button{font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;min-width:44px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.kbwrap{overflow-x:auto;padding-bottom:6px}
+.kb{min-width:820px;display:flex;flex-direction:column;gap:6px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.kr{display:grid;gap:6px}
+.key{height:56px;border-radius:8px;border:1px solid var(--kbd-edge);background:var(--kbd-bg);box-shadow:0 2px 0 var(--kbd-edge);padding:4px 6px;text-align:left;font:inherit;color:var(--ink);display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;cursor:default;min-width:0}
+.key.fk{height:48px}
+.key .cap{font-size:13px;font-weight:700;opacity:.65}
+.key .lab{font-size:10.5px;line-height:1.15;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.key[data-cat]{background:color-mix(in srgb,var(--c) 17%,var(--kbd-bg));border-color:color-mix(in srgb,var(--c) 60%,var(--kbd-edge));box-shadow:0 2px 0 color-mix(in srgb,var(--c) 60%,var(--kbd-edge))}
+.key[data-to]{cursor:pointer}
+.key[data-to]:hover{outline:2px solid var(--c);outline-offset:1px}
+.key.held{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.key.held .cap{opacity:1}
+.kinfo{margin-top:10px;min-height:28px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kinfo .note{color:var(--muted);font-size:13px}
+.klegend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12.5px;color:var(--muted)}
+.klegend span{display:inline-flex;align-items:center;gap:5px}
+.klegend i{width:11px;height:11px;border-radius:3px;background:var(--c)}
+.hint{font-size:13px;color:var(--muted);margin:0 0 10px}
+/* cards */
+.cards{display:grid;grid-auto-flow:row dense;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;scroll-margin-top:80px}
+.card.wide{grid-column:span 2}
+@media (max-width:700px){.card.wide{grid-column:auto}.card.wide .fig{overflow-x:auto}.card.wide .fig svg{min-width:520px}}
+.card h3{margin:0;font-size:16.5px;letter-spacing:-.01em}
+.fig{background:var(--surface2);border-radius:10px;padding:8px}
+.fig svg{width:100%;height:auto;display:block}
+dl{margin:0;display:grid;gap:5px}
+dl div{display:grid;grid-template-columns:36px 1fr;gap:8px;align-items:baseline}
+dt{font-size:11.5px;font-weight:800;color:var(--c);filter:saturate(1.1)}
+dd{margin:0;font-size:13.5px;line-height:1.45}
+.card.flash{animation:flash 1.4s ease-out}
+@keyframes flash{0%,40%{box-shadow:0 0 0 4px var(--c)}100%{box-shadow:0 0 0 0 transparent}}
+footer{color:var(--muted);font-size:12.5px;padding:24px 16px 48px;border-top:1px solid var(--line);margin-top:40px}
+/* svg parts */
+svg rect:not([rx]){shape-rendering:crispEdges}
+.lb{font-size:11px;font-weight:700;fill:var(--ink)}
+.lm{font-size:10px;font-weight:500;fill:var(--muted)}
+.lt{font-size:10.5px;fill:var(--ink)}
+.ln{font-size:9px;fill:var(--muted)}
+.tw{font-size:10px;font-weight:700;fill:#fff}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:8.5px;fill:var(--ink)}
+.ar{stroke:var(--muted);stroke-width:1.8;fill:none;stroke-linecap:round}.arh{fill:var(--muted)}
+.ac{stroke:var(--accent);stroke-width:2;fill:none;stroke-linecap:round}.ach{fill:var(--accent)}
+.k{stroke:#111;stroke-width:1.8;fill:none;stroke-linecap:round}.kh{fill:#111}
+.stg{stroke:var(--stage-edge);stroke-width:1}
+.aw{fill:none;stroke:#fff;stroke-width:1.6}
+.an{fill:none;stroke:#111;stroke-width:1.6;stroke-dasharray:3 3;animation:ants .8s linear infinite}
+@keyframes ants{to{stroke-dashoffset:-6}}
+.kc rect{fill:var(--kbd-bg);stroke:var(--kbd-edge)}
+.kc text{fill:var(--ink);font-size:11px;font-weight:700}
+.pill rect{fill:var(--surface);stroke:var(--line)}.pill text{font-size:10.5px;font-weight:600;fill:var(--ink)}
+.pn{fill:var(--surface)}
+.sh0{fill:none;stroke:#3b82f6;stroke-width:3}
+.shg{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:4 3}
+.shd{fill:var(--accent)}
+.hl{fill:none;stroke:var(--accent);stroke-width:2}
+.warn{fill:none;stroke:#e11d48;stroke-width:2.2}
+.dash{fill:none;stroke:rgba(20,20,30,.5);stroke-width:1.2;stroke-dasharray:3 3}
+.hdl{fill:#fff;stroke:#e11d48;stroke-width:2}
+.free{fill:none;stroke:#2a1f3d;stroke-width:2;stroke-linejoin:round}
+.sl{stroke:#e11d48;stroke-width:1;stroke-dasharray:3 2}
+.ibeam{fill:#e11d48}
+.ghost{fill:none;stroke:rgba(30,30,40,.5);stroke-width:1;stroke-dasharray:2 2}
+.guide{stroke:#e11d48;stroke-width:1.2;stroke-dasharray:4 3}
+.tbox{fill:none;stroke:#111;stroke-width:1;stroke-dasharray:3 2}
+.th{fill:#fff;stroke:#111;stroke-width:1}
+.brk{fill:none;stroke:var(--muted);stroke-width:1.2}
+.sw{stroke:var(--line);stroke-width:1}
+.wn{fill:var(--surface);stroke:var(--line)}.wl{stroke:var(--line)}.ls{font-size:9px;fill:var(--muted)}
+.fld{fill:var(--surface2);stroke:var(--line)}.fld.on{stroke:var(--accent)}
+.trk{fill:var(--line)}.knob{fill:var(--accent)}
+.ly{fill:var(--surface);stroke:var(--line)}.lyon{fill:color-mix(in srgb,var(--accent) 14%,var(--surface));stroke:var(--accent)}
+.eyeo{fill:var(--surface);stroke:var(--ink);stroke-width:1.1}.eyep{fill:var(--ink)}.eyec{fill:none;stroke:var(--muted);stroke-width:1.3}
+.fold{fill:#f5b82e;stroke:#b7791f}
+.tc{fill:var(--surface);stroke:var(--line)}.tcon{fill:color-mix(in srgb,var(--accent) 16%,var(--surface));stroke:var(--accent)}
+.dotf{fill:var(--ink)}.dote{fill:none;stroke:var(--ink);stroke-width:1.3}.lnk{stroke:var(--ink);stroke-width:2}
+.xx{stroke:#e11d48;stroke-width:2;stroke-linecap:round}
+.inkf rect{fill:var(--ink)}
+.selr{fill:none;stroke:var(--ink);stroke-width:2}
+.axis{stroke:#e11d48;stroke-width:1.5;stroke-dasharray:5 3}
+.hlr{fill:none;stroke:#e11d48;stroke-width:2}
+.gl{stroke:#e11d48;stroke-width:1;opacity:.85}
+.dfr{fill:#3a2f4d}
+.uib{fill:var(--surface);stroke:var(--line)}.uim{fill:var(--ink);opacity:.7}.uic{fill:var(--muted);opacity:.45}.uip{fill:var(--surface2);stroke:var(--line)}
+.bounce{animation:bounce .9s steps(1) infinite}
+@keyframes bounce{0%{transform:translateY(0)}25%{transform:translateY(-8px)}50%{transform:translateY(-14px)}75%{transform:translateY(-8px)}}
+@media (prefers-reduced-motion:reduce){.bounce,.an{animation:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="gdefs"></defs></svg>
+
+<header class="wrap hd">
+  <h1>Aseprite 단축키 지도</h1>
+  <p class="sub">macOS 기본 단축키 · 언제 쓰고 어떻게 쓰면 좋은지 그림으로</p>
+  <div class="legend">
+    <span><kbd>⌘</kbd>Command</span><span><kbd>⌥</kbd>Option</span><span><kbd>⇧</kbd>Shift</span><span><kbd>⌃</kbd>Control</span><span><kbd>F3</kbd>맥북은 fn과 함께</span>
+  </div>
+</header>
+
+<nav class="nav" aria-label="목차">
+  <div class="in">
+    <a class="chip" href="#flow">작업 흐름</a>
+    <a class="chip" href="#kbd">키보드</a>
+    <a class="chip" href="#s-tools">도구</a>
+    <a class="chip" href="#s-mods">그리는 중</a>
+    <a class="chip" href="#s-edit">편집</a>
+    <a class="chip" href="#s-layer">레이어</a>
+    <a class="chip" href="#s-anim">애니메이션</a>
+    <a class="chip" href="#s-view">보기·색</a>
+    <a class="chip" href="#s-hidden">꼭 알아둘 기능</a>
+    <input id="q" type="search" placeholder="키·기능 검색" aria-label="키·기능 검색">
+  </div>
+</nav>
+
+<main class="wrap">
+  <section id="flow">
+    <div class="sh" style="--c:var(--ink)"><h2>한 장 그리는 흐름</h2><p>누르면 해당 카드로 이동</p></div>
+    <div class="flow" id="flowList"></div>
+  </section>
+
+  <section id="kbd">
+    <div class="sh" style="--c:var(--ink)"><h2>키보드로 보기</h2><p>⇧ ⌘ ⌥ ⌃를 실제로 누르고 있으면 그 조합이 보임</p></div>
+    <div class="tabs" id="tabs" role="group" aria-label="보조키"></div>
+    <div class="kbwrap"><div class="kb" id="kb"></div></div>
+    <div class="kinfo" id="kinfo"><span class="note">키에 마우스를 올리면 설명, 누르면 카드로 이동</span></div>
+    <div class="klegend" id="klegend"></div>
+  </section>
+
+  <div id="secs"></div>
+</main>
+
+<footer class="wrap">
+  기준: Aseprite 저장소의 기본 단축키 설정(data/gui.xml, 2026-11 확인). 버전에 따라 일부 키·도구가 없을 수 있음 — 내 버전은 <kbd>⌘</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>K</kbd>에서 확인.
+</footer>
+
+<script>
+// ---------- 픽셀 그림 도우미 ----------
+const P={K:'#2a1f3d',G:'#5ccf6b',L:'#b4f2a6',D:'#2e8b57',E:'#1a1426',W:'#ffffff',R:'#ef4444',r:'#fca5a5',Y:'#facc15',B:'#3b82f6',b:'#93c5fd',N:'#1e40af',S:'#9ca3af',m:'#d8d2c6',q:'#c0573c',Q:'#8f3b27',h:'#a07850',g:'#7a5a3a',P:'#ec4899',p:'#f9a8d4'};
+const SLIME=[
+  '....KKKK....',
+  '..KKGGGGKK..',
+  '.KGGGGGGGGK.',
+  '.KGLLGGGGGK.',
+  'KGGLGGGEGEGK',
+  'KGGGGGGEGEGK',
+  'KGGGGGGGGGDK',
+  'KDGGGGGGGDDK',
+  '.KDDDDDDDDK.',
+  '..KKKKKKKK..'];
+const V={
+  line:{G:null,L:null,D:null},
+  flat:{L:P.G,D:P.G},
+  nok:{K:null},
+  blue:{G:'#4f9dff',L:'#b3d7ff',D:'#2459c7'},
+  pink:{G:'#f472b6',L:'#fbcfe8',D:'#be185d'},
+  gold:{G:'#f5b82e',L:'#fde68a',D:'#b7791f'},
+  redeye:{E:'#e11d48'},
+  sketch:{K:'#ef4444',G:null,L:null,D:null,E:'#ef4444'},
+  noeye:{E:P.G},
+  eyes:{K:null,G:null,L:null,D:null}
+};
+const SPROUT=['.PPP.','PPYPP','.PPP.','..D..','DDD..','..D..'];
+const BRICK=['mmmmmmmm','qqqmqqqq','qqqmqqqq','QQQmQQQQ','mmmmmmmm','qqqqqqqm','qqqqqqqm','QQQQQQQm'];
+const flipH=r=>r.map(x=>[...x].reverse().join(''));
+const flipV=r=>r.slice().reverse();
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+
+function px(rows,ox,oy,s,pal){
+  const C=pal?{...P,...pal}:P;let o='';
+  for(let y=0;y<rows.length;y++){const r=rows[y];let x=0;
+    while(x<r.length){const c=r[x],col=C[c];if(c==='.'||!col){x++;continue}
+      let w=1;while(r[x+w]===c)w++;
+      o+=`<rect x="${ox+x*s}" y="${oy+y*s}" width="${w*s}" height="${s}" fill="${col}"/>`;x+=w}}
+  return o;
+}
+const cellsPx=(cells,ox,oy,s,col)=>cells.map(([x,y])=>`<rect x="${ox+x*s}" y="${oy+y*s}" width="${s}" height="${s}" fill="${col}"/>`).join('');
+const cellsOf=(rows,pred)=>{const o=[];rows.forEach((r,y)=>[...r].forEach((c,x)=>{if(pred(c,x,y))o.push([x,y])}));return o};
+const rectCells=(x0,y0,w,h,f)=>{const o=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(f||x===0||y===0||x===w-1||y===h-1)o.push([x0+x,y0+y]);return o};
+const ell=(w,h,f)=>{const c=[],set=new Set();for(let y=0;y<h;y++)for(let x=0;x<w;x++){const dx=(x+.5-w/2)/(w/2),dy=(y+.5-h/2)/(h/2);if(dx*dx+dy*dy<=1){c.push([x,y]);set.add(x+','+y)}}
+  if(f)return c;return c.filter(([x,y])=>!set.has((x+1)+','+y)||!set.has((x-1)+','+y)||!set.has(x+','+(y+1))||!set.has(x+','+(y-1)))};
+const shift=(c,dx,dy)=>c.map(([x,y])=>[x+dx,y+dy]);
+const dedupe=c=>[...new Map(c.map(p=>[p+'',p])).values()];
+function bres(x0,y0,x1,y1){const c=[];let dx=Math.abs(x1-x0),sx=x0<x1?1:-1,dy=-Math.abs(y1-y0),sy=y0<y1?1:-1,e=dx+dy;
+  for(;;){c.push([x0,y0]);if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}return c}
+const inPoly=(x,y,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,yi]=p[i],[xj,yj]=p[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c};
+function flood(rows,sx,sy){const ch=rows[sy][sx],seen=new Set(),q=[[sx,sy]],o=[];
+  while(q.length){const [x,y]=q.pop(),k=x+','+y;if(seen.has(k))continue;seen.add(k);
+    if(y<0||y>=rows.length||x<0||x>=rows[y].length||rows[y][x]!==ch)continue;
+    o.push([x,y]);q.push([x+1,y],[x-1,y],[x,y+1],[x,y-1])}return o}
+const rng=seed=>()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+function edgePath(cells,ox,oy,s){const k=new Set(cells.map(c=>c+''));let d='';
+  for(const [x,y] of cells){const X=ox+x*s,Y=oy+y*s;
+    if(!k.has(x+','+(y-1)))d+=`M${X} ${Y}h${s}`;
+    if(!k.has(x+','+(y+1)))d+=`M${X} ${Y+s}h${s}`;
+    if(!k.has((x-1)+','+y))d+=`M${X} ${Y}v${s}`;
+    if(!k.has((x+1)+','+y))d+=`M${X+s} ${Y}v${s}`}return d}
+
+// ---------- SVG 도우미 ----------
+const svg=(w,h,b)=>`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${b}</svg>`;
+const stage=(x,y,w,h,inner='',o={})=>`<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" fill="${o.fill||'url(#ck)'}" class="stg"/>${inner}${o.grid?`<rect width="${w}" height="${h}" fill="url(#pg${o.grid})" pointer-events="none"/>`:''}</g>`;
+const t=(x,y,s,c='lb',a='middle')=>`<text x="${x}" y="${y}" class="${c}" text-anchor="${a}">${esc(s)}</text>`;
+const kw=s=>Math.max(18,10+[...s].reduce((a,c)=>a+(/[가-힣]/.test(c)?10.5:/[⌘⌥⇧⌃←→↑↓]/.test(c)?10:6.4),0));
+const kc=(x,y,s)=>{const w=kw(s);return `<g class="kc"><rect x="${x}" y="${y}" width="${w}" height="17" rx="4"/><text x="${x+w/2}" y="${y+12.5}" text-anchor="middle">${esc(s)}</text></g>`};
+const kcs=(x,y,arr)=>{let o='';for(const s of arr){o+=kc(x,y,s);x+=kw(s)+3}return {svg:o,x}};
+const kt=(x,y,keys,text,cls='lb')=>{const r=kcs(x,y,keys);return r.svg+(text?t(r.x+2,y+12.5,text,cls,'start'):'')};
+function arrow(x1,y1,x2,y2,c='ar'){const a=Math.atan2(y2-y1,x2-x1),h=7,w=.45;
+  return `<line x1="${x1}" y1="${y1}" x2="${x2-Math.cos(a)*3}" y2="${y2-Math.sin(a)*3}" class="${c}"/><path d="M${x2} ${y2}L${x2-h*Math.cos(a-w)} ${y2-h*Math.sin(a-w)}L${x2-h*Math.cos(a+w)} ${y2-h*Math.sin(a+w)}Z" class="${c}h"/>`}
+function carrow(x1,y1,cx,cy,x2,y2,c='ar'){const a=Math.atan2(y2-cy,x2-cx),h=7,w=.45;
+  return `<path d="M${x1} ${y1}Q${cx} ${cy} ${x2} ${y2}" class="${c}"/><path d="M${x2} ${y2}L${x2-h*Math.cos(a-w)} ${y2-h*Math.sin(a-w)}L${x2-h*Math.cos(a+w)} ${y2-h*Math.sin(a+w)}Z" class="${c}h"/>`}
+const cur=(x,y,fl)=>`<path transform="translate(${x} ${y})${fl?' scale(-1 1)':''}" d="M0 0V14L3.6 10.6L6.2 16.2L8.6 15.1L6 9.6H11Z" fill="#fff" stroke="#111" stroke-width="1.1" stroke-linejoin="round"/>`;
+const pip=(x,y)=>`<g transform="translate(${x} ${y}) rotate(40)" stroke="#111" stroke-width="1.2" stroke-linejoin="round"><rect x="-3.5" y="-27" width="7" height="9" rx="2" fill="#555"/><path d="M-3 -18H3V-4L0 1L-3 -4Z" fill="#fff"/></g>`;
+const ants=d=>`<path d="${d}" class="aw"/><path d="${d}" class="an"/>`;
+const antsRect=(x,y,w,h)=>ants(`M${x} ${y}H${x+w}V${y+h}H${x}Z`);
+const antsEll=(cx,cy,rx,ry)=>`<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" class="aw"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" class="an"/>`;
+const pw=s=>16+[...s].reduce((a,c)=>a+(/[가-힣]/.test(c)?11:6.5),0);
+const pill=(x,y,s)=>`<g class="pill"><rect x="${x}" y="${y}" width="${pw(s)}" height="20" rx="10"/><text x="${x+pw(s)/2}" y="${y+14}" text-anchor="middle">${esc(s)}</text></g>`;
+function flow(x,y,items,al=40){let o='';for(const it of items){const k=it[0],s=it.slice(2);
+  if(k==='p'){o+=pill(x,y,s);x+=pw(s)+4}else{o+=arrow(x,y+10,x+al,y+10)+t(x+al/2,y+3,s,'lm');x+=al+4}}return o}
+const win=(x,y,w,h,ti)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" class="wn"/><path d="M${x} ${y+16}H${x+w}" class="wl"/><circle cx="${x+9}" cy="${y+8}" r="2.5" fill="#ff5f57"/><circle cx="${x+17}" cy="${y+8}" r="2.5" fill="#febc2e"/><circle cx="${x+25}" cy="${y+8}" r="2.5" fill="#28c840"/><text x="${x+34}" y="${y+11.5}" class="ls">${esc(ti)}</text>`;
+const eye=(x,y,open)=>open?`<g transform="translate(${x} ${y})"><path d="M-6 0Q0 -5 6 0Q0 5 -6 0Z" class="eyeo"/><circle r="1.8" class="eyep"/></g>`:`<g transform="translate(${x} ${y})"><path d="M-6 0Q0 4 6 0" class="eyec"/></g>`;
+const folder=(x,y)=>`<path d="M${x} ${y+2}h5l2 2h7v8h-14z" class="fold"/>`;
+const lrows=(x,y,w,rows)=>rows.map((r,i)=>{const yy=y+i*22,ix=x+24+(r.ind?12:0);
+  return `<rect x="${x}" y="${yy}" width="${w}" height="20" rx="4" class="${r.on?'lyon':'ly'}"/>`+eye(x+12,yy+10,r.eye!==false)+(r.folder?folder(ix,yy+4)+`<text x="${ix+18}" y="${yy+14}" class="lt">${esc(r.name)}</text>`:`<text x="${ix}" y="${yy+14}" class="lt">${esc(r.name)}</text>`)}).join('');
+function move4(x,y){return `<circle cx="${x}" cy="${y}" r="19" fill="rgba(255,255,255,.88)"/>`+arrow(x,y,x+14,y,'k')+arrow(x,y,x-14,y,'k')+arrow(x,y,x,y+14,'k')+arrow(x,y,x,y-14,'k')}
+
+// 전역 패턴·그라디언트
+(function(){let d='<pattern id="ck" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#efeff3"/><rect width="8" height="8" fill="#dcdce3"/><rect x="8" y="8" width="8" height="8" fill="#dcdce3"/></pattern>';
+  for(const s of [4,5,6,8,10,12])d+=`<pattern id="pg${s}" width="${s}" height="${s}" patternUnits="userSpaceOnUse"><path d="M${s} 0V${s}H0" fill="none" stroke="rgba(0,0,0,.14)" stroke-width="1"/></pattern>`;
+  d+='<linearGradient id="gr1"><stop offset="0" stop-color="#1e3a8a"/><stop offset="1" stop-color="#f97316"/></linearGradient>';
+  d+='<filter id="fblur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter>';
+  document.getElementById('gdefs').innerHTML=d})();
+
+const F={};
+// ---------- 도구 ----------
+F.pencil=()=>{const s=10,c=bres(1,9,13,2);return svg(260,130,
+  stage(8,10,148,110,cellsPx(c,0,0,s,P.K)+'<circle cx="15" cy="95" r="9" class="hl"/><circle cx="135" cy="25" r="9" class="hl"/>'+cur(138,28),{grid:s})
+  +kt(166,22,['⇧'],'+ 클릭')+t(166,58,'이전 점과 직선','lm','start')
+  +kt(166,74,['⇧','⌃'],'+ 클릭')+t(166,110,'각도 고정 직선','lm','start'))};
+
+F.spray=()=>{const R=rng(7),cols=[P.D,P.G,P.h,P.g];
+  const cloud=n=>{let o='';for(let i=0;i<n;i++){const a=R()*Math.PI*2,r=Math.sqrt(R())*32;o+=`<rect x="${Math.round((58+Math.cos(a)*r)/4)*4}" y="${Math.round((48+Math.sin(a)*r)/4)*4}" width="4" height="4" fill="${cols[i%4]}"/>`}return o};
+  const ring='<circle cx="60" cy="50" r="36" class="dash"/>';
+  return svg(260,130,stage(8,8,118,96,cloud(22)+ring+cur(60,50))+stage(134,8,118,96,cloud(95)+ring+cur(60,50))
+    +t(67,122,'짧게 누름','lm')+t(193,122,'오래 누를수록 촘촘','lm'))};
+
+F.eraser=()=>{const er=SLIME.map((r,y)=>[...r].map((c,x)=>(x+y===9||x+y===10)?'.':c).join(''));
+  return svg(260,130,stage(8,8,118,96,px(er,23,18,6)+cur(86,22))+stage(134,8,118,96,px(er,23,18,6),{fill:'#f6e7c8'})
+    +t(67,122,'일반 레이어 → 투명','lm')+t(193,122,'배경 레이어 → 배경색','lm'))};
+
+F.picker=()=>{const ox=19,oy=14,s=6;return svg(260,130,
+  stage(8,8,110,88,px(SLIME,ox,oy,s)+pip(ox+3*s+3,oy+4*s+3))
+  +arrow(124,40,146,36)+`<rect x="150" y="16" width="40" height="40" fill="${P.L}" class="sw"/>`+t(170,72,'전경색이 됨','lm')
+  +flow(12,102,['p:연필','a:⌥ 누름','p:스포이트','a:떼면','p:연필']))};
+
+F.bucket=()=>{const gap=SLIME.map((r,y)=>y===0?r.slice(0,6)+'.'+r.slice(7):r);
+  return svg(260,130,stage(6,8,80,92,px(SLIME,10,22,5,V.line))+stage(90,8,80,92,px(SLIME,10,22,5,V.flat)+cur(40,52))
+    +stage(174,8,80,92,px(gap,10,22,5,V.flat)+'<circle cx="42.5" cy="24.5" r="7" class="warn"/>',{fill:P.G})
+    +t(46,116,'선만 그린 상태','lm')+t(130,116,'G 클릭 → 안쪽 채움','lm')+t(214,116,'틈 있으면 밖까지','lm'))};
+
+F.gradient=()=>{const b=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]],W=40,H=7,s=5;let d='';
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=x/(W-1),th=(b[y%4][x%4]+.5)/16;d+=`<rect x="${x*s}" y="${y*s}" width="${s}" height="${s}" fill="${v>th?'#f97316':'#1e3a8a'}"/>`}
+  return svg(260,130,t(8,36,'기본','lb','start')+'<rect x="52" y="14" width="200" height="35" fill="url(#gr1)"/>'
+    +t(8,86,'디더링','lb','start')+`<g transform="translate(52 64)">${d}</g>`+arrow(52,116,250,116,'ac')+t(46,120,'드래그','lm','end'))};
+
+F.line=()=>{const s=6,a=bres(1,13,18,3),pts=[];
+  for(let i=0;i<=40;i++){const u=i/40;pts.push([Math.round((1-u)*(1-u)*1+2*(1-u)*u*10+u*u*18),Math.round((1-u)*(1-u)*14+u*u*14)])}
+  let cv=[];for(let i=1;i<pts.length;i++)cv.push(...bres(...pts[i-1],...pts[i]));cv=dedupe(cv);
+  return svg(260,130,stage(8,8,120,96,cellsPx(a,0,0,s,P.K),{grid:s})
+    +stage(134,8,120,96,cellsPx(cv,0,0,s,P.K)+`<path d="M9 87L63 3L111 87" class="dash"/><circle cx="63" cy="4" r="4" class="hdl"/>`,{grid:s})
+    +t(68,122,'L 직선','lm')+t(194,122,'⇧L 곡선 (손잡이로 휘기)','lm'))};
+
+F.shapes=()=>{const s=4,B=P.B,Rc=f=>cellsPx(rectCells(0,0,12,10,f),5,9,s,B),Ec=f=>cellsPx(ell(12,12,f),5,5,s,B);
+  const cols=[['U','사각형',Rc(0)],['U 다시','채운 사각형',Rc(1)],['⇧U','타원',Ec(0)],['⇧U 다시','채운 타원',Ec(1)]];
+  return svg(260,130,cols.map(([k,n,c],i)=>stage(6+i*64,8,58,58,c)+t(35+i*64,84,k,'lb')+t(35+i*64,100,n,'lm')).join(''))};
+
+F.contour=()=>{const s=6,poly=[[3,4],[8,2],[14,3],[16.5,8],[13,13],[7,14],[3,11],[2,7]],cells=[];
+  for(let y=0;y<16;y++)for(let x=0;x<19;x++)if(inPoly(x+.5,y+.5,poly))cells.push([x,y]);
+  const path='M'+poly.map(([x,y])=>`${x*s} ${y*s}`).join('L')+'Z';
+  return svg(260,130,stage(8,8,114,96,`<path d="${path}" class="free"/>`+cur(12,42))+arrow(125,56,137,56)
+    +stage(140,8,114,96,cellsPx(cells,0,0,s,P.G))+t(65,122,'D: 둘러 그리면','lm')+t(197,122,'안쪽까지 채워짐','lm'))};
+
+F.select=()=>{const s=4,ox=5,oy=18,wand=flood(SLIME,2,6);
+  const p=[['M 사각','',px(SLIME,ox,oy,s)+antsRect(10,12,32,30)],
+    ['⇧M 원형','',px(SLIME,ox,oy,s)+antsEll(29,38,20,16)],
+    ['Q 올가미','⇧Q 다각형',px(SLIME,ox,oy,s)+ants('M8 30C10 14 40 10 48 26S44 58 26 56S6 44 8 30Z')],
+    ['W 마술봉','같은 색 영역',px(SLIME,ox,oy,s)+ants(edgePath(wand,ox,oy,s))+cur(ox+2*s+2,oy+6*s+2)]];
+  return svg(260,130,p.map(([a,b,c],i)=>stage(6+i*64,8,58,66,c)+t(35+i*64,92,a,'lb')+(b?t(35+i*64,108,b,'lm'):'')).join(''))};
+
+F.move=()=>svg(260,130,stage(8,8,150,110,`<g opacity=".3">${px(SLIME,12,40,5)}</g>`+arrow(50,58,74,46,'ac')+px(SLIME,78,22,5)+cur(118,47))
+  +lrows(166,8,86,[{name:'눈',on:1},{name:'몸'},{name:'배경'}])+carrow(128,52,150,20,164,18,'ac')
+  +kt(166,80,['⌘'],'+ 클릭')+t(166,110,'그 픽셀의','lm','start')+t(166,123,'레이어로 전환','lm','start'));
+
+F.hand=()=>svg(260,130,'<defs><clipPath id="vp1"><rect x="8" y="8" width="160" height="110"/></clipPath></defs>'
+  +`<g clip-path="url(#vp1)">${stage(-30,-20,240,170,px(SLIME,60,40,10))}</g><rect x="8" y="8" width="160" height="110" fill="none" class="stg"/>`
+  +move4(88,63)+kc(178,14,'Space')+t(178,46,'누른 채 드래그','lm','start')+kt(178,62,['Z'],'확대')+kt(178,96,['H'],'손 도구'));
+
+F.slice=()=>{const s=4,btn=(w,h)=>{const o=[];for(let y=0;y<h;y++){let r='';for(let x=0;x<w;x++){const ex=x===0||x===w-1,ey=y===0||y===h-1;r+=ex&&ey?'.':ex||ey?'K':y===1?'b':y===h-2?'N':'B'}o.push(r)}return o};
+  const sl=(ox,oy,w,h)=>[3,w-3].map(v=>{const x=ox+v*s;return `<line x1="${x}" y1="${oy-6}" x2="${x}" y2="${oy+h*s+6}" class="sl"/>`}).join('')+[3,h-3].map(v=>{const y=oy+v*s;return `<line x1="${ox-6}" y1="${y}" x2="${ox+w*s+6}" y2="${y}" class="sl"/>`}).join('');
+  return svg(260,130,stage(8,20,72,64,px(btn(12,10),12,12,s)+sl(12,12,12,10))+arrow(86,52,102,52)
+    +stage(106,20,148,64,px(btn(32,10),10,12,s)+sl(10,12,32,10))+t(44,104,'원본','lm')+t(180,104,'늘려도 모서리 그대로','lm'))};
+
+F.blur=()=>{const s=7,n=10,R=rng(3),c1=P.R,c2='#fde68a';
+  const g=f=>{let o='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)o+=`<rect x="${x*s}" y="${y*s}" width="${s}" height="${s}" fill="${f(x,y)}"/>`;return o};
+  const orig=(x,y)=>x>y?c1:c2,blur=(x,y)=>{const d=x-y;return d===0?'#f6956a':d===1?'#f2735a':d===-1?'#f9b97a':orig(x,y)};
+  const jum=(x,y)=>Math.abs(x-y)<=2&&R()<.45?(x>y?c2:c1):orig(x,y);
+  return svg(260,130,[['원본','',orig],['R 블러','경계 부드럽게',blur],['R 다시','뒤섞기 = 질감',jum]].map(([a,b,f],i)=>stage(8+i*87,8,70,70,g(f))+t(43+i*87,96,a,'lb')+(b?t(43+i*87,112,b,'lm'):'')).join(''))};
+
+F.text=()=>{const s=5,GL={H:['X.X','X.X','XXX','X.X','X.X'],P:['XX.','X.X','XX.','X..','X..'],1:['.X.','XX.','.X.','.X.','XXX'],2:['XX.','..X','.X.','X..','XXX']};
+  let o=px(['.RR.RR.','RrRRRRR','RRRRRRR','.RRRRR.','..RRR..','...R...'],15,15,s),cx=12;
+  for(const ch of 'HP 12'){if(ch===' '){cx+=2;continue}o+=px(GL[ch].map(r=>r.replace(/X/g,'K')),cx*s,4*s,s);cx+=4}
+  o+=px(['K'.repeat(30),'K'+'R'.repeat(20)+'S'.repeat(8)+'K','K'+'R'.repeat(20)+'S'.repeat(8)+'K','K'.repeat(30)],15,60,s);
+  o+=`<rect x="${cx*s+2}" y="15" width="2" height="35" class="ibeam"/>`;
+  return svg(260,130,stage(8,8,244,94,o)+t(130,122,'T 선택 → 클릭하고 입력','lm'))};
+
+// ---------- 그리는 중 누르는 키 ----------
+F.shapemods=()=>{const items=[
+  ['⇧','정사각·정원','<rect x="12" y="14" width="40" height="40" class="sh0"/><circle cx="76" cy="34" r="18" class="sh0"/>'],
+  ['⌃','가운데부터','<rect x="18" y="10" width="64" height="48" class="sh0"/><circle cx="50" cy="34" r="3" class="shd"/>'+arrow(50,34,76,14,'ac')+arrow(50,34,24,54,'ac')],
+  ['⌥','회전','<rect x="25" y="16" width="50" height="36" class="sh0" transform="rotate(-22 50 34)"/>'],
+  ['Space','위치 옮기기','<rect x="10" y="8" width="40" height="30" class="shg"/>'+arrow(32,24,54,40,'ac')+'<rect x="48" y="32" width="40" height="30" class="sh0"/>'],
+  ['C','모서리 둥글게','<rect x="14" y="10" width="72" height="48" rx="14" class="sh0"/>']];
+  return svg(540,130,items.map(([k,n,c],i)=>{const x=8+i*106;return `<g transform="translate(${x} 30)"><rect width="100" height="68" rx="8" class="pn"/>${c}</g>`+kt(x+2,6,[k],n)}).join('')
+    +t(270,122,'도형을 드래그하는 도중, 마우스를 떼기 전에 누름','lm'))};
+
+F.selops=()=>{const s=6,A=rectCells(1,1,8,7,1),B=rectCells(5,4,8,7,1),sa=new Set(A.map(c=>c+'')),sb=new Set(B.map(c=>c+''));
+  const U=[...A,...B.filter(c=>!sa.has(c+''))],Dd=A.filter(c=>!sb.has(c+'')),I=A.filter(c=>sb.has(c+''));
+  const one=cells=>`<path d="${edgePath(A,0,0,s)}" class="ghost"/><path d="${edgePath(B,0,0,s)}" class="ghost"/>`+cellsPx(cells,0,0,s,'rgba(225,29,72,.28)')+ants(edgePath(cells,0,0,s));
+  return svg(540,130,[[['⇧'],'더하기',U],[['⌥','⇧'],'빼기',Dd],[['⌃','⇧'],'겹친 곳만',I]].map(([k,n,c],i)=>{const x=8+i*178;
+    return kt(x+40,4,k,n)+stage(x+40,28,96,78,`<g transform="translate(6 3)">${one(c)}</g>`)}).join('')
+    +t(270,124,'선택 도구로 드래그를 시작하기 전에 누름','lm'))};
+
+F.movesel=()=>{const s=4,p=[
+  [['⌃'],'누르고 끌기 → 복제',px(SLIME,8,30,s)+arrow(46,40,68,30,'ac')+px(SLIME,72,14,s)+antsRect(72,14,48,40)],
+  [['⇧'],'한 방향으로만','<line x1="4" y1="50" x2="124" y2="50" class="guide"/>'+`<g opacity=".3">${px(SLIME,6,30,s)}</g>`+px(SLIME,72,30,s)+arrow(46,40,68,40,'ac')],
+  [['←','→'],'1픽셀씩',`<g opacity=".3">${cellsPx(rectCells(3,2,3,3,1),0,0,12,P.G)}</g>`+cellsPx(rectCells(4,2,3,3,1),0,0,12,P.G)+'<rect width="128" height="84" fill="url(#pg12)"/>'+antsRect(48,24,36,36)],
+  [['⌥','←'],'테두리만 이동',px(SLIME,30,22,s)+'<rect x="30" y="22" width="48" height="40" class="ghost"/>'+antsRect(46,32,48,40)]];
+  return svg(540,130,p.map(([k,n,c],i)=>{const x=8+i*133;return kt(x,4,k,n)+stage(x,28,128,84,c)}).join('')+t(8+2*133+64,124,'⇧+방향키 = 그리드 한 칸','lm'))};
+
+F.transform=()=>{const box=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" class="tbox"/>`+[[x,y],[x+w/2,y],[x+w,y],[x,y+h/2],[x+w,y+h/2],[x,y+h],[x+w/2,y+h],[x+w,y+h]].map(([a,b])=>`<rect x="${a-2.5}" y="${b-2.5}" width="5" height="5" class="th"/>`).join('');
+  return svg(260,130,
+    stage(6,22,80,72,px(SLIME,10,14,3)+box(10,14,36,30)+'<rect x="10" y="14" width="58" height="50" class="shg"/>'+arrow(46,44,66,62,'ac'))+t(46,14,'⇧ 비율 유지','lb')
+    +stage(90,22,80,72,px(SLIME,22,21,3)+box(22,21,36,30)+arrow(58,36,75,36,'ac')+arrow(22,36,5,36,'ac'))+t(130,14,'⌥ 가운데 기준','lb')
+    +stage(174,22,80,72,`<g transform="rotate(45 40 36)">${px(SLIME,22,21,3)}${box(22,21,36,30)}</g>`+'<path d="M58 8A30 30 0 0 1 74 28" class="ac"/>')+t(214,14,'⇧ 각도 스냅','lb')
+    +kt(40,106,['Return'],'적용')+kt(150,106,['Esc'],'취소'))};
+
+F.brush=()=>{const s=5;let o='',x=40;
+  for(const n of [1,2,3,4,5]){const c=n<=2?rectCells(0,0,n,n,1):ell(n,n,1);o+=cellsPx(c,x,40-n*s/2,s,P.K);x+=n*s+12}
+  const d=[[118,1],[168,3],[218,5]].map(([cx,n])=>cellsPx(n===1?[[0,0]]:ell(n,n,1),cx-n*2,96-n*2,4,P.K)).join('');
+  return svg(260,130,kc(10,31,'-')+`<g class="inkf">${o}${d}</g>`+kc(x+2,31,'=')+t(130,72,'- 작게 · = 크게','lm')
+    +kt(10,88,['⌃','⌥'],'누른 채')+arrow(104,114,244,114,'ac')+t(174,128,'좌우로 드래그','lm'))};
+// ---------- 편집 · 선택 ----------
+F.masktight=()=>svg(260,130,stage(8,8,136,110,px(SLIME,50,36,5)+antsRect(50,36,60,50))
+  +kt(154,24,['⌘','J'],'새 레이어')+kt(154,58,['⌘','⌥','N'],'새 파일')+t(154,100,'그린 부분에 딱 맞게','lm','start')+t(154,114,'선택된 뒤 바로','lm','start'));
+
+F.fillstroke=()=>{const s=6,r=rectCells(3,3,13,9,1),e=shift(ell(14,12,0),3,2);
+  return svg(260,130,stage(8,8,118,96,cellsPx(r,0,0,s,P.B)+antsRect(18,18,78,54))
+    +stage(134,8,118,96,cellsPx(e,0,0,s,P.K)+antsEll(60,48,42,36))
+    +t(67,122,'F: 선택 영역 채우기','lm')+t(193,122,'S: 선택 테두리 그리기','lm'))};
+
+F.flip=()=>svg(260,130,[['원본',SLIME],['⇧H 좌우',flipH(SLIME)],['⇧V 상하',flipV(SLIME)]].map(([n,r],i)=>stage(8+i*86,8,76,70,px(r,8,10,5))+t(46+i*86,96,n,'lb')).join('')
+  +t(130,120,'선택 영역이 있으면 그 부분만','lm'));
+
+F.outline=()=>svg(260,130,stage(8,8,110,92,px(SLIME,19,16,6,V.nok))+arrow(122,54,138,54)+stage(142,8,110,92,px(SLIME,19,16,6))
+  +t(63,118,'테두리 없음','lm')+t(197,118,'⇧O → 전경색 외곽선','lm'));
+
+F.replace=()=>svg(260,130,stage(8,16,96,80,px(SLIME,12,10,6))
+  +`<rect x="112" y="42" width="14" height="14" fill="${P.E}" class="sw"/>`+arrow(129,49,141,49)+'<rect x="144" y="42" width="14" height="14" fill="#e11d48" class="sw"/>'
+  +stage(166,16,86,80,px(SLIME,7,10,6,V.redeye))+t(56,116,'원본','lm')+t(209,116,'⇧R: 눈 색만 교체','lm'));
+
+F.hue=()=>svg(260,130,[[{},'원본'],[V.blue,''],[V.pink,''],[V.gold,'']].map(([v,n],i)=>stage(6+i*64,10,58,54,px(SLIME,5,7,4,v))+(n?t(35+i*64,84,n,'lm'):'')).join('')
+  +'<path d="M70 70V76H252V70" class="brk"/>'+t(161,92,'⌘U 색조만 돌려 색 바리에이션','lm'));
+
+F.size=()=>svg(540,130,
+  t(10,14,'C  캔버스 크기 — 그림은 그대로, 여백만 늘림','lb','start')
+  +stage(10,40,60,56,px(SLIME,6,8,4))+arrow(78,68,108,68)+stage(116,22,140,100,'<rect x="40" y="22" width="60" height="56" class="ghost"/>'+px(SLIME,46,30,4))
+  +t(282,14,'⌘⌥I  스프라이트 크기 — 그림째 확대·축소','lb','start')
+  +stage(282,40,60,56,px(SLIME,6,8,4))+arrow(350,68,380,68)+stage(388,22,140,100,px(SLIME,22,10,8)));
+
+F.brushcustom=()=>{const s=4;let st='';[[8,30,0],[40,34,0],[72,28,1],[104,33,0]].forEach(([x,y,f])=>{st+=px(f?flipH(SPROUT):SPROUT,x,y,s)});
+  return svg(260,130,stage(8,8,62,62,px(SPROUT,16,13,6)+antsRect(16,13,30,36))+t(39,86,'⌘B','lb')+arrow(76,40,96,40)
+    +stage(100,8,152,62,st+'<rect x="0" y="56" width="152" height="6" fill="#7a5a3a"/>')+t(176,86,'도장처럼 찍기','lm')
+    +kt(8,102,['⌥','1~9'],'꺼내기')+kt(124,102,['Space','H'],'뒤집기'))};
+
+F.merged=()=>svg(260,130,stage(8,20,64,56,px(SLIME,8,8,4,V.noeye))+t(80,54,'+','lb')+stage(88,20,64,56,px(SLIME,8,8,4,V.eyes))
+  +arrow(158,48,178,48)+stage(184,20,68,56,px(SLIME,10,8,4))
+  +t(40,96,'몸 레이어','lm')+t(120,96,'눈 레이어','lm')+t(218,96,'⌘⇧C → 한 장','lm')+t(130,120,'보이는 그대로 합쳐서 복사','lm'));
+
+F.newsprite=()=>{const vs=[{},V.blue,V.pink,V.gold],sheet=vs.map((v,i)=>px(SLIME,8+(i%2)*56,10+Math.floor(i/2)*50,3,v)).join('');
+  return svg(260,130,stage(8,8,120,104,sheet+antsRect(62,8,40,34))+arrow(134,58,154,58)
+    +win(158,16,94,92,'새 파일')+stage(166,38,78,62,px(SLIME,9,6,5,V.blue))+t(130,126,'⌘⌥N: 선택 부분을 새 파일로','lm'))};
+
+// ---------- 레이어 ----------
+F.newlayer=()=>svg(260,130,lrows(8,8,120,[{name:'캐릭터',folder:1},{name:'선',ind:1},{name:'색',ind:1},{name:'명암',ind:1,on:1},{name:'배경'}])
+  +kt(136,9.5,['⌥','⇧','N'],'새 그룹')+kt(136,75.5,['⇧','N'],'새 레이어'));
+
+F.vialayer=()=>{const s=4,Rt=SLIME.map(r=>'......'+r.slice(6)),Lf=SLIME.map(r=>r.slice(0,6)+'......');
+  const col=(x,keys,name,orig,cut)=>kt(x,2,keys,name)+t(x,52,'새','lm','start')+stage(x+30,24,90,46,px(Rt,21,3,s))
+    +t(x,104,'원래','lm','start')+stage(x+30,76,90,46,px(orig,21,3,s)+(cut?'<rect x="45" y="3" width="24" height="40" class="ghost"/>':antsRect(45,3,24,40)));
+  return svg(260,130,col(6,['⌘','J'],'복사해서',SLIME,0)+col(134,['⌘','⇧','J'],'잘라서',Lf,1))};
+
+F.layernav=()=>svg(260,130,lrows(8,14,120,[{name:'눈'},{name:'몸',on:1},{name:'그림자',eye:false},{name:'배경'}])
+  +kt(136,37.5,['↑','↓'],'오가기')+kt(136,59.5,['⇧','X'],'숨기기·보이기')+t(68,124,'눈 아이콘 클릭 = ⇧X','lm'));
+
+F.opacity=()=>svg(260,130,[.25,.5,.75,1].map((a,i)=>stage(8+i*62,8,56,52,`<g opacity="${a}">${px(SLIME,10,11,3,V.sketch)}</g>`)
+  +kt(17+i*62,68,['⇧',String(i+1)],'')+t(36+i*62,102,`${a*100}%`,'lm')).join('')+t(130,124,'밑그림을 흐리게 깔고 그 위 레이어에 선 따기','lm'));
+
+F.layerprops=()=>{const demo=(x,y,n,c)=>`<rect x="${x}" y="${y}" width="40" height="30" fill="${P.G}"/><rect x="${x+20}" y="${y+10}" width="20" height="20" fill="${c}"/>`+t(x+46,y+19,n,'lm','start');
+  return svg(260,130,win(8,6,150,118,'레이어 속성')+t(18,42,'이름','lm','start')+'<rect x="62" y="31" width="86" height="16" rx="3" class="fld"/>'+t(68,43,'명암','lt','start')
+    +t(18,68,'모드','lm','start')+'<rect x="62" y="57" width="86" height="16" rx="3" class="fld on"/>'+t(68,69,'Multiply ▾','lt','start')
+    +t(18,94,'불투명도','lm','start')+'<rect x="66" y="90" width="82" height="4" rx="2" class="trk"/><circle cx="124" cy="92" r="5" class="knob"/>'
+    +demo(166,24,'Normal','#a78bfa')+demo(166,76,'Multiply','#3c7169'))};
+
+// ---------- 애니메이션 ----------
+const tl=(x,y,cells)=>cells.map((c,i)=>{const cx=x+i*26;return `<rect x="${cx}" y="${y}" width="24" height="20" rx="3" class="${c.hl?'tcon':'tc'}"/>`
+  +(c.link?`<line x1="${cx-14}" y1="${y+10}" x2="${cx+12}" y2="${y+10}" class="lnk"/>`:'')
+  +(c.t==='f'?`<circle cx="${cx+12}" cy="${y+10}" r="4.5" class="dotf"/>`:c.t==='e'?`<circle cx="${cx+12}" cy="${y+10}" r="3" class="dote"/>`:`<path d="M${cx+7} ${y+5}l10 10m0 -10l-10 10" class="xx"/>`)}).join('');
+
+F.frames=()=>svg(260,130,[[['⌥','N'],'복사본',[{t:'f'},{t:'f',hl:1}]],[['⌥','B'],'빈 프레임',[{t:'f'},{t:'e',hl:1}]],
+  [['⌥','M'],'링크',[{t:'f'},{t:'f',hl:1,link:1}]],[['⌥','C'],'삭제',[{t:'f'},{t:'f'},{t:'x',hl:1}]]].map(([k,n,c],i)=>{const y=6+i*31;return kt(8,y+1.5,k,n)+tl(130,y,c)}).join(''));
+
+F.nav=()=>{const x0=14,w=22,y=40;let o=`<rect x="${x0}" y="16" width="${5*w-2}" height="18" rx="3" fill="#3b82f6"/>`+t(x0+(5*w-2)/2,29,'걷기','tw')
+  +`<rect x="${x0+5*w}" y="16" width="${5*w-2}" height="18" rx="3" fill="#ec4899"/>`+t(x0+5*w+(5*w-2)/2,29,'공격','tw');
+  for(let i=0;i<10;i++)o+=`<rect x="${x0+i*w}" y="${y}" width="${w-2}" height="18" rx="2" class="${i===2?'tcon':'tc'}"/>`+t(x0+i*w+10,y+13,String(i+1),'ln');
+  o+=carrow(x0+4*w+10,y+22,x0+2.5*w,y+48,x0+10,y+24,'ac');
+  return svg(260,130,o+kt(14,92,['←','→'],'한 칸')+kt(112,92,[',','.'],'태그 안에서 돌기')+t(14,126,'Home·End = 처음·끝 (맥북 fn+← / fn+→)','lm','start'))};
+
+F.play=()=>svg(260,130,stage(8,8,120,110,`<ellipse cx="60" cy="98" rx="24" ry="4" fill="rgba(0,0,0,.18)"/><g class="bounce">${px(SLIME,30,48,5)}</g>`)
+  +kt(140,30,['Return'],'재생·멈춤')+kt(140,70,['⇧','Return'],'')+t(140,106,'미리보기 창에서 재생','lm','start'));
+
+F.duration=()=>{const d=[100,100,100,400,100];let x=10,o='';
+  d.forEach(ms=>{const w=ms*.3;o+=`<rect x="${x}" y="30" width="${w-3}" height="36" rx="3" class="${ms>100?'tcon':'tc'}"/>`+px(SLIME,x+(w-3)/2-12,38,2)+t(x+(w-3)/2,82,String(ms),'ln');x+=w});
+  return svg(260,130,t(10,20,'프레임마다 보이는 시간 (ms)','lm','start')+o+t(160,100,'P로 길게 → 멈칫','lm')+t(130,124,'여러 프레임 선택 후 P = 한꺼번에','lm'))};
+
+F.onion=()=>svg(260,130,stage(8,8,244,92,`<g opacity=".28">${px(SLIME,30,30,6)}</g>`+px(SLIME,86,10,6)+`<g opacity=".28">${px(SLIME,142,30,6)}</g>`)
+  +t(74,118,'이전','lm')+t(130,118,'현재','lb')+t(186,118,'다음','lm'));
+
+F.reverse=()=>{const door=(x,y,o)=>`<rect x="${x}" y="${y}" width="40" height="40" class="dfr"/><rect x="${x+4}" y="${y+4}" width="${32-o}" height="36" fill="#a07850"/>`+(32-o>6?`<rect x="${x+32-o-2}" y="${y+22}" width="3" height="3" fill="#2a1f3d"/>`:'');
+  const op=[0,10,20,28],row=(y,arr,nums)=>arr.map((o,i)=>door(60+i*48,y,o)+t(80+i*48,y+52,String(nums[i]),'ln')).join('');
+  return svg(260,130,t(8,34,'열기','lb','start')+row(8,op,[1,2,3,4])+kt(8,56,['⌥','I'],'')+t(8,100,'닫기','lb','start')+row(74,[...op].reverse(),[4,3,2,1]))};
+
+F.preview=()=>svg(260,130,'<defs><clipPath id="clpPv"><rect x="8" y="8" width="170" height="114"/></clipPath></defs>'
+  +`<g clip-path="url(#clpPv)">${stage(8,8,170,114,px(SLIME,-30,-20,14))}</g>`
+  +win(150,52,102,72,'F7 미리보기')+stage(156,72,90,46,px(SLIME,33,13,2))+t(216,30,'F8 = 전체 화면','lm'));
+// ---------- 보기 · 색 ----------
+F.zoom=()=>svg(260,130,stage(8,74,22,18,px(SLIME,5,4,1))+stage(36,64,34,28,px(SLIME,5,4,2))+stage(78,40,58,52,px(SLIME,5,6,4))+stage(144,8,108,84,px(SLIME,6,2,8))
+  +[[19,'1','100%'],[53,'2','200%'],[107,'3','400%'],[198,'4','800%']].map(([x,k,p])=>kc(x-9,98,k)+t(x,127,p,'lm')).join(''));
+
+F.grid=()=>{let tiles='',gl='';for(let j=0;j<4;j++)for(let i=0;i<4;i++)tiles+=px(BRICK,i*24,j*24,3);
+  for(let k=1;k<4;k++)gl+=`<line x1="${k*24}" y1="0" x2="${k*24}" y2="96" class="gl"/><line x1="0" y1="${k*24}" x2="96" y2="${k*24}" class="gl"/>`;
+  return svg(260,130,stage(14,6,96,96,tiles+gl)+stage(134,6,112,96,px(SLIME,8,8,8),{grid:8})
+    +t(62,120,"⌘' 타일 그리드",'lm')+t(190,120,"⌘⇧' 픽셀 그리드",'lm'))};
+
+F.advmode=()=>{const ui=(x,y,m)=>{let o=`<rect x="${x}" y="${y}" width="78" height="64" rx="4" class="uib"/>`,ex=x,ey=y,ew=78,eh=64;
+  if(m===0){o+=`<rect x="${x}" y="${y}" width="78" height="6" class="uim"/><rect x="${x}" y="${y+6}" width="78" height="6" class="uic"/><rect x="${x}" y="${y+12}" width="10" height="40" class="uip"/><rect x="${x+68}" y="${y+12}" width="10" height="40" class="uip"/>`
+    +[P.D,P.G,P.L,P.R].map((c,i)=>`<rect x="${x+2}" y="${y+15+i*8}" width="6" height="6" fill="${c}"/>`).join('');ex=x+10;ey=y+12;ew=58;eh=40}
+  if(m===1){o+=`<rect x="${x}" y="${y}" width="78" height="6" class="uic"/>`;ey=y+6;eh=46}
+  if(m<2)o+=`<rect x="${x}" y="${y+52}" width="78" height="12" class="uip"/>`;
+  return o+stage(ex,ey,ew,eh,px(SLIME,ew/2-12,eh/2-10,2))};
+  return svg(260,130,ui(6,10,0)+ui(91,10,1)+ui(176,10,2)+t(45,92,'기본','lb')+t(130,92,'⌃F','lb')+t(215,92,'⌃F 한 번 더','lb')+t(130,118,'한 번 더 누르면 원래대로','lm'))};
+
+F.swap=()=>{const s=6;return svg(260,130,`<rect x="40" y="40" width="40" height="40" fill="#facc15" class="sw"/><rect x="16" y="16" width="40" height="40" fill="${P.G}" class="sw"/>`
+  +carrow(62,12,86,12,88,34,'ac')+t(48,100,'전경 ↔ 배경','lm')
+  +stage(110,8,142,80,cellsPx(rectCells(2,2,20,2,1),0,0,s,P.G)+cellsPx(rectCells(2,9,20,2,1),0,0,s,'#facc15')+cur(128,18)+cur(128,60))
+  +t(181,104,'클릭 = 전경색','lm')+t(181,120,'오른쪽 클릭 = 배경색','lm'))};
+
+F.palnav=()=>{const ramp=['#14532d','#1f6f3f','#2e8b57','#45ad62','#5ccf6b','#8fe08e','#b4f2a6','#eaffdf'];
+  return svg(260,130,ramp.map((c,i)=>`<rect x="${42+i*22}" y="40" width="20" height="20" fill="${c}" class="sw"/>`).join('')
+    +'<rect x="105" y="37" width="26" height="26" rx="3" class="selr"/>'+arrow(108,76,82,76,'ac')+arrow(128,76,154,76,'ac')
+    +kc(10,30,'[')+kc(10,52,'9')+kc(232,30,']')+kc(232,52,'0')+t(130,104,'명암 단계를 옆 색으로 바로 전환','lm'))};
+
+F.palette=()=>{const pal1=[P.K,P.E,P.D,P.G,P.L],pal2=[P.K,P.E,V.blue.D,V.blue.G,V.blue.L];
+  const strip=(x,y,p,hl)=>p.map((c,i)=>`<rect x="${x+i*16}" y="${y}" width="14" height="14" fill="${c}" class="sw"/>`+(hl&&i>=2?`<rect x="${x+i*16-1.5}" y="${y-1.5}" width="17" height="17" rx="2" class="selr"/>`:'')).join('');
+  return svg(260,130,strip(16,8,pal1)+stage(8,30,96,76,px(SLIME,12,8,6))+kc(119,52,'A')+arrow(112,80,144,80)
+    +strip(160,8,pal2,1)+stage(150,30,102,76,px(SLIME,15,8,6,V.blue))+t(130,124,'인덱스 모드: 팔레트 색만 바꿔도 그림 전체 반영','lm'))};
+
+// ---------- 꼭 알아둘 기능 ----------
+F.pixelperfect=()=>{const s=8,on=[[1,10],[2,10],[3,9],[4,9],[5,8],[6,7],[7,6],[8,5],[9,4],[9,3],[10,2],[11,1],[12,1]],ex=[[3,10],[5,9],[7,7],[9,5],[11,2]];
+  return svg(260,130,stage(8,6,112,96,cellsPx(on,0,0,s,P.K)+cellsPx(ex,0,0,s,'#e11d48'),{grid:s})+stage(140,6,112,96,cellsPx(on,0,0,s,P.K),{grid:s})
+    +t(64,120,'끔: 꺾이는 곳에 덩어리','lm')+t(196,120,'켬: 1픽셀로 깔끔','lm'))};
+
+F.shading=()=>{const ramp=['#14532d',P.D,P.G,P.L,'#eaffdf'];
+  return svg(260,130,ramp.map((c,i)=>`<rect x="${75+i*22}" y="8" width="20" height="20" fill="${c}" class="sw"/>`).join('')+'<rect x="72" y="5" width="113" height="26" rx="4" class="selr"/>'
+    +t(66,23,'◀ 우클릭','lm','end')+t(191,23,'클릭 ▶','lm','start')
+    +stage(8,40,118,72,px(SLIME,23,6,6,V.flat))+arrow(128,76,137,76)+stage(140,40,112,72,px(SLIME,20,6,6)+cur(34,26))
+    +t(67,126,'평평한 색','lm')+t(196,126,'문지르면 램프 따라 명암','lm'))};
+
+F.lockalpha=()=>{const s=6,ox=3,oy=2,band=[];for(let y=0;y<15;y++)for(let x=0;x<19;x++){const d=x-y;if(d>=3&&d<=5)band.push([x,y])}
+  const op=new Set(cellsOf(SLIME,c=>c!=='.').map(([x,y])=>(x+ox)+','+(y+oy))),inb=band.filter(c=>op.has(c+''));
+  return svg(260,130,stage(8,6,114,90,px(SLIME,ox*s,oy*s,s)+cellsPx(band,0,0,s,'#facc15'))
+    +stage(138,6,114,90,px(SLIME,ox*s,oy*s,s)+cellsPx(inb,0,0,s,'#facc15')+`<path d="${edgePath(band,0,0,s)}" class="ghost"/>`)
+    +t(65,114,'일반 잉크','lm')+t(195,114,'Lock Alpha: 그린 곳 안에만','lm'))};
+
+F.linked=()=>{const s=3,HAT=['....RRRR....','...RRRRRR...'],plain=['............','............',...SLIME],hat=[...HAT,...SLIME];let o='';
+  for(let i=0;i<4;i++){o+=stage(50+i*52,4,44,42,px(plain,4,3,s))+stage(50+i*52,82,44,42,px(hat,4,3,s))}
+  o+='<line x1="72" y1="54" x2="228" y2="54" class="lnk"/>'+[0,1,2,3].map(i=>`<circle cx="${72+i*52}" cy="54" r="4" class="dotf"/>`).join('');
+  return svg(260,130,o+kt(4,16,['⌥','M'],'')+arrow(72,60,72,78,'ac')+t(82,72,'1번 프레임에 모자 → 전부 바뀜','lm','start')+t(4,108,'결과','lm','start'))};
+
+F.tags=()=>{const x0=12,w=19,y=46;let o='';
+  [['대기',0,3,'#16a34a'],['걷기',3,6,'#3b82f6'],['공격',9,3,'#ec4899']].forEach(([n,a,len,c])=>{o+=`<rect x="${x0+a*w}" y="22" width="${len*w-2}" height="18" rx="3" fill="${c}"/>`+t(x0+a*w+(len*w-2)/2,35,n,'tw')});
+  for(let i=0;i<12;i++)o+=`<rect x="${x0+i*w}" y="${y}" width="${w-2}" height="16" rx="2" class="tc"/>`+t(x0+i*w+8.5,y+12,String(i+1),'ln');
+  return svg(260,130,o+arrow(130,68,130,86)+['대기.png','걷기.png','공격.png'].map((n,i)=>pill(18+i*80,90,n)).join('')+t(130,126,'동작별 반복 · 내보내기도 태그별로','lm'))};
+
+F.symmetry=()=>{const sym=SLIME.map((r,y)=>{let l=r.slice(0,6);if(y===4||y===5)l=l.slice(0,3)+'E'+l.slice(4);return l+[...l].reverse().join('')});
+  return svg(260,130,stage(8,6,244,96,px(sym,80,13,7)+'<line x1="122" y1="2" x2="122" y2="94" class="axis"/>'+cur(92,50)+`<g opacity=".45">${cur(152,50,1)}</g>`)
+    +t(130,122,'한쪽만 그리면 반대쪽 자동 (옵션 바 대칭 버튼)','lm'))};
+
+F.tiled=()=>{let o='';for(let j=0;j<3;j++)for(let i=0;i<3;i++)o+=`<g opacity="${i===1&&j===1?1:.42}">${px(BRICK,i*32,j*32,4)}</g>`;
+  return svg(260,130,stage(82,4,96,96,o+'<rect x="32" y="32" width="32" height="32" class="hlr"/>')+t(38,56,'여기만 그림','lb')+arrow(74,52,112,52,'ac')
+    +t(220,56,'자동 반복','lm')+t(130,122,'보기 → 타일 모드: 이음새가 바로 보임','lm'))};
+
+F.reference=()=>svg(260,130,stage(8,6,112,96,'<g filter="url(#fblur)" opacity=".8"><circle cx="56" cy="56" r="34" fill="#7fd08a"/><circle cx="44" cy="44" r="11" fill="#d8f5cf"/><circle cx="62" cy="58" r="5" fill="#1d3b2a"/><circle cx="76" cy="58" r="5" fill="#1d3b2a"/></g>'+px(SLIME,20,23,6,V.line))
+  +arrow(124,54,136,54)+stage(140,6,112,96,px(SLIME,20,23,6))+t(64,120,'사진·러프를 참조 레이어로','lm')+t(196,120,'내보내면 그림만','lm'));
+
+F.sheet=()=>{const off=[0,-4,-6,-4],fr=off.map((d,i)=>stage(8+i*36,10,32,30,px(SLIME,4,7+d,2))).join(''),sh=off.map((d,i)=>px(SLIME,8+(i%2)*38,10+Math.floor(i/2)*30+d,2)).join('');
+  return svg(260,130,fr+t(78,54,'프레임','lm')+arrow(150,26,166,26)+stage(170,6,82,66,sh)
+    +'<g transform="translate(170 80)"><rect width="82" height="44" rx="4" class="wn"/><text x="6" y="14" class="mono">{"frames":[</text><text x="10" y="26" class="mono">{"x":0,"y":0,</text><text x="10" y="38" class="mono"> "ms":100},…</text></g>'
+    +carrow(110,60,130,100,166,100)+t(8,82,'⌘E 한 번에','lb','start')+t(8,98,'시트 PNG + JSON','lm','start')+t(8,112,'게임 엔진에 바로','lm','start'))};
+
+F.cmdsearch=()=>{const r=(y,n,k,on)=>`<rect x="18" y="${y}" width="224" height="20" rx="4" class="${on?'lyon':'ly'}"/>`+t(26,y+14,n,'lt','start')+kc(236-kw(k),y+1.5,k);
+  return svg(260,130,win(8,6,244,118,'명령 검색')+'<rect x="18" y="30" width="224" height="20" rx="4" class="fld on"/>'+t(26,44,'flip','lt','start')
+    +'<rect x="46" y="34" width="1.5" height="12" class="ibeam"/>'+r(60,'Flip Horizontal','⇧H',1)+r(84,'Flip Vertical','⇧V'))};
+
+F.settings=()=>{const ime=(x,y,ch,ok)=>`<rect x="${x}" y="${y}" width="26" height="26" rx="5" class="${ok?'fld on':'fld'}"/><text x="${x+13}" y="${y+18}" class="lb" text-anchor="middle">${ch}</text>`+(ok?'':`<path d="M${x+3} ${y+23}L${x+23} ${y+3}" class="xx"/>`);
+  return svg(260,130,win(8,6,160,118,'키보드 단축키')+'<rect x="18" y="28" width="140" height="18" rx="4" class="fld on"/>'+t(26,41,'pencil','lt','start')
+    +'<rect x="18" y="54" width="140" height="20" rx="4" class="lyon"/>'+t(26,68,'Pencil','lt','start')+kc(136,55.5,'B')
+    +'<rect x="18" y="78" width="140" height="20" rx="4" class="ly"/>'+t(26,92,'Spray','lt','start')+kc(130,79.5,'⇧B')
+    +ime(180,24,'한',0)+arrow(209,37,224,37)+ime(228,24,'A',1)+t(217,76,'단축키가','lm')+t(217,90,'안 먹으면','lm')+t(217,104,'한/영 확인','lm'))};
+// ---------- 카드 데이터 ----------
+const SECS=[
+  ['tools','도구','tool','같은 키를 한 번 더 누르면 짝이 되는 도구로 바뀜'],
+  ['mods','그리는 중 누르는 키','mod','드래그하는 동안 눌러서 동작을 바꿈'],
+  ['edit','편집 · 선택','edit',''],
+  ['layer','레이어','layer',''],
+  ['anim','애니메이션','anim',''],
+  ['view','보기 · 색','view',''],
+  ['hidden','꼭 알아둘 기능','hidden','단축키보다 작업 속도를 더 바꾸는 옵션']];
+const CARDS=[
+  {id:'pencil',sec:'tools',k:['B'],t:'연필',w:'점·선 — 거의 모든 그리기',h:'⇧+클릭: 이전 점과 직선 · ⇧⌃+클릭: 각도 고정'},
+  {id:'spray',sec:'tools',k:['⇧ B'],t:'스프레이',w:'흙·풀·먼지 같은 거친 질감',h:'오래 누를수록 촘촘 · 범위·속도는 옵션 바'},
+  {id:'eraser',sec:'tools',k:['E'],t:'지우개',w:'픽셀을 투명하게 지우기',h:'배경(Background) 레이어에선 배경색으로 칠해짐'},
+  {id:'picker',sec:'tools',k:['I','⌥…'],t:'스포이트',w:'그림에 쓴 색을 다시 집을 때',h:'⌥ 누른 동안만 스포이트 → 떼면 원래 도구'},
+  {id:'bucket',sec:'tools',k:['G'],t:'페인트통',w:'닫힌 영역을 한 번에 채색',h:'선에 1px 틈만 있어도 밖으로 샘 → 확대해서 확인'},
+  {id:'gradient',sec:'tools',k:['⇧ G'],t:'그라디언트',w:'하늘·노을·빛 번짐 배경',h:'옵션 바에서 디더링을 고르면 픽셀풍'},
+  {id:'line',sec:'tools',k:['L','⇧ L'],t:'직선 · 곡선',w:'긴 선을 흔들림 없이',h:'곡선: 선을 그은 뒤 손잡이를 끌어 휘기'},
+  {id:'shapes',sec:'tools',k:['U','⇧ U'],t:'사각형 · 타원',w:'상자·창문·눈동자 같은 기본 도형',h:'같은 키 한 번 더 → 채운 도형'},
+  {id:'contour',sec:'tools',k:['D','⇧ D'],t:'윤곽선 · 다각형',w:'실루엣 덩어리를 빠르게',h:'둘러 그리면 안쪽까지 채워짐'},
+  {id:'select',sec:'tools',k:['M','⇧ M','Q','⇧ Q','W'],t:'선택 도구',w:'부분만 고치기·옮기기·복사',h:'W 마술봉: 같은 색 영역을 클릭 한 번에'},
+  {id:'move',sec:'tools',k:['V','⌘…'],t:'이동',w:'레이어·선택 영역 옮기기',h:'다른 도구 중 ⌘ 누른 채 끌기 = 잠깐 이동'},
+  {id:'hand',sec:'tools',k:['Space…','H','Z'],t:'화면 이동 · 확대',w:'큰 그림 둘러보기',h:'Space 누른 채 드래그가 가장 빠름'},
+  {id:'slice',sec:'tools',k:['⇧ C'],t:'슬라이스',w:'UI 버튼·창 (9슬라이스)',h:'늘려도 모서리 유지 · 슬라이스별 따로 내보내기'},
+  {id:'blur',sec:'tools',k:['R'],t:'블러 · 뒤섞기',w:'경계 부드럽게 / 질감 흐트리기',h:'R 한 번 더 → 뒤섞기(Jumble)'},
+  {id:'text',sec:'tools',k:['T'],t:'텍스트',w:'UI 숫자·라벨 넣기',h:'최근 버전에 추가된 도구 (구버전엔 없음)'},
+
+  {id:'shapemods',sec:'mods',k:['⇧','⌃','⌥','Space','C'],t:'도형 그리는 중',w:'U·⇧U·M 등으로 드래그하는 도중',h:'C(모서리 둥글게)는 최신 버전에만 있을 수 있음',wide:1},
+  {id:'selops',sec:'mods',k:['⇧','⌥ ⇧','⌃ ⇧'],t:'선택 합치기 · 빼기',w:'한 번에 안 잡히는 모양 선택',h:'선택 도구로 드래그 시작 전에 누름',wide:1},
+  {id:'movesel',sec:'mods',k:['⌃','⇧','←','→','⌥ ←'],t:'선택 영역 옮기기',w:'정밀하게 배치·즉석 복제',h:'⌃는 끌기 전에 누름 · ⇧+방향키 = 그리드 한 칸',wide:1},
+  {id:'transform',sec:'mods',k:['⇧','⌥','Return','Esc'],t:'선택 크기 · 회전',w:'선택 영역 손잡이를 끌 때',h:'Return 적용 · Esc 취소'},
+  {id:'brush',sec:'mods',cat:'color',k:['-','=','⌃ ⌥…'],t:'브러시 크기',w:'굵기를 손 안 떼고 바꾸기',h:'⌃⌥ 누른 채 좌우 드래그'},
+
+  {id:'masktight',sec:'edit',k:['⌘ T'],t:'그린 부분 선택',w:'그린 것만 딱 맞는 사각형으로 선택',h:'바로 ⌘J(새 레이어)·⌘⌥N(새 파일)로'},
+  {id:'fillstroke',sec:'edit',k:['F','S'],t:'채우기 · 테두리',w:'선택 모양대로 칠하기',h:'⇧M 원형 선택 + S = 깔끔한 원 테두리'},
+  {id:'flip',sec:'edit',k:['⇧ H','⇧ V'],t:'뒤집기',w:'왼쪽 보는 버전 만들기',h:'선택 영역이 있으면 그 부분만'},
+  {id:'outline',sec:'edit',k:['⇧ O'],t:'외곽선',w:'캐릭터를 배경에서 또렷하게',h:'전경색으로 그려짐 → 색 먼저 고르기'},
+  {id:'replace',sec:'edit',k:['⇧ R'],t:'색 바꾸기',w:'특정 색 하나를 통째로 교체',h:'허용 범위 0 = 정확히 그 색만'},
+  {id:'hue',sec:'edit',k:['⌘ U'],t:'색조 · 채도',w:'적·몬스터 색 바리에이션',h:'선택 영역에만 적용도 가능'},
+  {id:'size',sec:'edit',k:['C','⌘ ⌥ I'],t:'캔버스 크기 vs 스프라이트 크기',w:'여백 추가 vs 그림째 확대',h:'픽셀 아트 확대는 200%·300%처럼 정수배',wide:1},
+  {id:'brushcustom',sec:'edit',cat:'color',k:['⌘ B'],t:'커스텀 브러시',w:'풀·꽃·벽돌 무늬 반복해서 찍기',h:'⌥1~9 저장 브러시 · Space+H/V 뒤집기 · Space+R 회전'},
+  {id:'merged',sec:'edit',k:['⌘ ⇧ C'],t:'병합 복사',w:'여러 레이어를 보이는 그대로 한 장으로',h:'다른 파일·앱에 붙여 넣을 때'},
+  {id:'newsprite',sec:'edit',k:['⌘ ⌥ N'],t:'선택으로 새 파일',w:'시트에서 한 장면만 떼어 작업',h:'원본은 그대로 둠'},
+
+  {id:'newlayer',sec:'layer',k:['⇧ N','⌥ ⇧ N'],t:'새 레이어 · 그룹',w:'선·색·명암을 나눠 그리기',h:'나눠 두면 한 부분만 고치기 쉬움'},
+  {id:'vialayer',sec:'layer',k:['⌘ J','⌘ ⇧ J','⌘ ⇧ V'],t:'선택 → 새 레이어',w:'일부만 따로 떼어 수정·애니메이션',h:'⌘⇧V: 클립보드를 새 레이어로 붙여넣기'},
+  {id:'layernav',sec:'layer',k:['↑','↓','⇧ X'],t:'레이어 오가기 · 숨기기',w:'어떤 레이어에 그리는지 확인',h:'⇧X로 껐다 켜며 비교'},
+  {id:'opacity',sec:'layer',k:['⇧ 1','⇧ 2','⇧ 3','⇧ 4'],t:'레이어 불투명도',w:'밑그림을 흐리게 깔 때',h:'⇧1(25%) 깔고 새 레이어에 선 따기'},
+  {id:'layerprops',sec:'layer',k:['F2','⇧ P'],t:'레이어 속성',w:'이름·블렌드 모드·불투명도',h:'명암 레이어를 Multiply로 → 아래 색이 비침'},
+
+  {id:'frames',sec:'anim',k:['⌥ N','⌥ B','⌥ M','⌥ C'],t:'프레임 추가 · 삭제',w:'다음 동작 프레임 만들기',h:'조금씩 바꿀 땐 ⌥N(복사본)이 기본'},
+  {id:'nav',sec:'anim',k:['←','→',',','.'],t:'프레임 이동',w:'앞뒤 프레임 비교하며 수정',h:', . 는 지금 태그 안에서만 돎'},
+  {id:'play',sec:'anim',k:['Return','⇧ Return'],t:'재생',w:'움직임 바로 확인',h:'⇧Return: 미리보기 창에서 따로 재생'},
+  {id:'duration',sec:'anim',k:['P'],t:'프레임 시간',w:'예비 동작·착지에 멈칫 주기',h:'여러 프레임 선택 후 P = 한꺼번에'},
+  {id:'onion',sec:'anim',k:['F3'],t:'어니언 스킨',w:'앞뒤 프레임을 겹쳐 보며 그리기',h:'움직임 간격을 고르게 맞출 때 필수'},
+  {id:'reverse',sec:'anim',k:['⌥ I'],t:'프레임 순서 뒤집기',w:'열기 → 닫기 같은 반대 동작',h:'복사해서 뒤집으면 왕복 애니메이션'},
+  {id:'preview',sec:'anim',k:['F7','F8'],t:'미리보기',w:'크게 확대해 그리며 실제 크기 확인',h:'F8: 전체 화면 미리보기'},
+
+  {id:'zoom',sec:'view',k:['1','2','3','4','5','6'],t:'배율 바로가기',w:'숫자 하나로 배율 전환',h:'` 50% · ⌘0 화면 맞춤 · ⇧Z 가운데로'},
+  {id:'grid',sec:'view',k:["⌘ '","⌘ ⇧ '",'⇧ S'],t:'그리드',w:'타일 크기 맞추기 · 픽셀 위치 확인',h:'⇧S: 그리드에 맞춰 그리기·옮기기'},
+  {id:'advmode',sec:'view',k:['⌃ F'],t:'화면 넓게',w:'그림만 크게 보고 싶을 때',h:'누를 때마다 단계별로 숨김 → 세 번째에 복귀'},
+  {id:'swap',sec:'view',cat:'color',k:['X'],t:'전경 ↔ 배경색',w:'두 색을 번갈아 칠할 때',h:'오른쪽 클릭 = 배경색으로 칠하기'},
+  {id:'palnav',sec:'view',cat:'color',k:['[',']','9','0'],t:'팔레트 이전 · 다음 색',w:'명암 단계를 옆 색으로',h:'팔레트를 어두움→밝음 순으로 두면 편함'},
+  {id:'palette',sec:'view',cat:'color',k:['A','F4'],t:'팔레트 편집',w:'팔레트 색 직접 고치기',h:'인덱스 모드면 그림 전체가 같이 바뀜'},
+
+  {id:'pixelperfect',sec:'hidden',k:[],tag:'연필 → 옵션 바',t:'Pixel Perfect',w:'1픽셀 선·곡선 그릴 때 항상',h:'꺾이는 곳의 군더더기 픽셀 자동 제거'},
+  {id:'shading',sec:'hidden',k:[],tag:'잉크: Shading',t:'쉐이딩 잉크',w:'명암을 빠르게 넣을 때',h:'팔레트에서 램프 범위를 먼저 선택'},
+  {id:'lockalpha',sec:'hidden',k:[],tag:'잉크: Lock Alpha',t:'Lock Alpha',w:'선 밖으로 안 번지게 칠하기',h:'명암·하이라이트를 대충 문질러도 깔끔'},
+  {id:'linked',sec:'hidden',k:['⌥ M'],t:'링크된 셀',w:'움직이지 않는 부분 공유',h:'몸통·배경은 링크 → 한 번만 고치면 끝'},
+  {id:'tags',sec:'hidden',k:[],tag:'프레임 메뉴 → 태그',t:'태그',w:'대기·걷기·공격 같은 동작 나누기',h:'태그마다 반복 방향(정방향·왕복) 지정'},
+  {id:'symmetry',sec:'hidden',k:[],tag:'옵션 바 → 대칭',t:'대칭 모드',w:'정면 캐릭터·아이콘',h:'좌우·상하 대칭, 축 위치 조절 가능'},
+  {id:'tiled',sec:'hidden',k:['Space N'],tag:'보기 → 타일 모드',t:'타일 모드',w:'이음새 없는 바닥·벽 패턴',h:'Space+N: 타일맵 레이어 (맵 찍기)'},
+  {id:'reference',sec:'hidden',k:[],tag:'레이어 메뉴 → 참조 레이어',t:'참조 레이어',w:'사진·러프 보고 따라 그리기',h:'내보낼 때 자동으로 빠짐'},
+  {id:'sheet',sec:'hidden',k:['⌘ E','⌘ ⇧ X'],t:'스프라이트 시트 내보내기',w:'게임 엔진에 넣을 때',h:'⌘⇧X: 같은 설정으로 다시 내보내기'},
+  {id:'cmdsearch',sec:'hidden',k:['⌃ Space'],t:'명령 검색',w:'메뉴 위치를 모를 때',h:'최신 버전 기능 — 없으면 무시'},
+  {id:'settings',sec:'hidden',k:['⌘ ⌥ ⇧ K'],t:'단축키 확인 · 변경',w:'내 버전의 실제 키 확인',h:'단축키가 안 먹으면 한/영 상태부터 확인'}];
+
+const STEPS=[
+  ['밑그림',['⇧ N','⇧ 1'],'','opacity',()=>`<g opacity=".5">${px(SLIME,30,20,5,V.sketch)}${px(SLIME,32,22,5,V.sketch)}</g>`],
+  ['선 따기',['B'],'Pixel Perfect','pixelperfect',()=>`<g opacity=".25">${px(SLIME,31,21,5,V.sketch)}</g>${px(SLIME,30,20,5,V.line)}`],
+  ['채색',['G'],'','bucket',()=>px(SLIME,30,20,5,V.flat)],
+  ['명암',[],'쉐이딩 잉크','shading',()=>px(SLIME,30,20,5)],
+  ['프레임',['⌥ N','F3'],'','onion',()=>`<g opacity=".3">${px(SLIME,18,34,4)}</g>${px(SLIME,54,14,4)}`],
+  ['재생',['Return'],'','play',()=>`<g class="bounce">${px(SLIME,30,30,5)}</g>`],
+  ['내보내기',['⌘ E'],'','sheet',()=>[0,1,2,3].map(i=>px(SLIME,30+(i%2)*38,16+Math.floor(i/2)*34+[0,-3,-5,-3][i],2)).join('')]];
+// ---------- 키보드 ----------
+const FK=[...Array(12)].map((_,i)=>['F'+(i+1),13/12,'F'+(i+1)]);
+const KB=[
+  [['Esc',1.5,'esc'],...FK],
+  [['`'],['1'],['2'],['3'],['4'],['5'],['6'],['7'],['8'],['9'],['0'],['-'],['='],['Delete',1.5,'⌫']],
+  [['Tab',1.5,'⇥'],['Q'],['W'],['E'],['R'],['T'],['Y'],['U'],['I'],['O'],['P'],['['],[']'],['\\']],
+  [['Caps',1.75,'⇪'],['A'],['S'],['D'],['F'],['G'],['H'],['J'],['K'],['L'],[';'],["'"],['Return',1.75,'⏎']],
+  [['ShiftL',2.25,'⇧'],['Z'],['X'],['C'],['V'],['B'],['N'],['M'],[','],['.'],['/'],['ShiftR',2.25,'⇧']],
+  [['fn',1,'fn'],['Ctrl',1,'⌃'],['Opt',1,'⌥'],['Cmd',1.25,'⌘'],['Space',5,'space'],['CmdR',1.25,'⌘'],['OptR',1,'⌥'],['Left',1,'←'],['UpDown',1,'↑↓'],['Right',1,'→']]];
+const ALIAS={OptR:'Opt',CmdR:'Cmd',ShiftR:'ShiftL'};
+const CAT={tool:'도구',edit:'편집',layer:'레이어',anim:'애니메이션',view:'보기',color:'색·브러시',file:'파일'};
+const sel1='선택 중이면 선택 영역을 1px 이동';
+const LY=[
+ {id:'base',name:'기본',pre:'',hold:[],m:[
+  ['Esc','취소','edit'],['F2','레이어 속성','layer','layerprops'],['F3','어니언 스킨','anim','onion'],['F4','팔레트 편집','color','palette'],['F6','썸네일','anim'],['F7','미리보기 창','anim','preview'],['F8','전체 미리보기','anim','preview'],['F10','색 커브','edit'],['F12','스크린샷','file'],
+  ['`','50%','view','zoom'],['1','100%','view','zoom'],['2','200%','view','zoom'],['3','400%','view','zoom'],['4','800%','view','zoom'],['5','1600%','view','zoom'],['6','3200%','view','zoom'],['9','이전 색','color','palnav'],['0','다음 색','color','palnav'],['-','브러시 −','color','brush'],['=','브러시 +','color','brush'],['Delete','선택 지우기','edit'],
+  ['Tab','타임라인 보이기','anim'],['Q','올가미','tool','select'],['W','마술봉','tool','select'],['E','지우개','tool','eraser'],['R','블러·뒤섞기','tool','blur'],['T','텍스트','tool','text'],['U','사각형','tool','shapes'],['I','스포이트','tool','picker'],['P','프레임 시간','anim','duration'],['[','이전 색','color','palnav'],[']','다음 색','color','palnav'],
+  ['A','팔레트 편집','color','palette'],['S','선택 테두리','edit','fillstroke'],['D','윤곽선','tool','contour'],['F','선택 채우기','edit','fillstroke'],['G','페인트통','tool','bucket'],['H','손','tool','hand'],['L','직선','tool','line'],
+  ['Z','확대','tool','hand'],['X','전경↔배경','color','swap'],['C','캔버스 크기','edit','size'],['V','이동','tool','move'],['B','연필','tool','pencil'],['M','사각 선택','tool','select'],[',','태그 안 이전','anim','nav'],['.','태그 안 다음','anim','nav'],
+  ['Return','재생','anim','play'],['Space','누른 채: 손','tool','hand'],['Opt','누른 채: 스포이트','tool','picker'],['Cmd','누른 채: 이동','tool','move'],
+  ['Left','이전 프레임','anim','nav',sel1],['Right','다음 프레임','anim','nav',sel1],['UpDown','위·아래 레이어','layer','layernav',sel1]]},
+ {id:'shift',name:'⇧',pre:'⇧',hold:['ShiftL','ShiftR'],m:[
+  ['1','불투명도 25%','layer','opacity'],['2','불투명도 50%','layer','opacity'],['3','불투명도 75%','layer','opacity'],['4','불투명도 100%','layer','opacity'],['F7','다른 레이어 흐리게','layer','opacity'],
+  ['Q','다각형 올가미','tool','select'],['W','작업 공간 배치','view'],['E','그룹 열기·닫기','layer','newlayer'],['R','색 바꾸기','edit','replace'],['U','타원','tool','shapes'],['O','외곽선','edit','outline'],['P','레이어 속성','layer','layerprops'],
+  ['S','그리드 스냅','view','grid'],['D','다각형','tool','contour'],['G','그라디언트','tool','gradient'],['H','좌우 뒤집기','edit','flip'],['L','곡선','tool','line'],
+  ['Z','가운데로','view','zoom'],['X','레이어 숨기기','layer','layernav'],['C','슬라이스','tool','slice'],['V','상하 뒤집기','edit','flip'],['B','스프레이','tool','spray'],['N','새 레이어','layer','newlayer'],['M','원형 선택','tool','select'],
+  ['Return','미리보기 재생','anim','play'],['Left','선택: 그리드 한 칸','edit','movesel'],['Right','선택: 그리드 한 칸','edit','movesel'],['UpDown','선택: 그리드 한 칸','edit','movesel']]},
+ {id:'cmd',name:'⌘',pre:'⌘',hold:['Cmd','CmdR'],m:[
+  ['Q','종료','file'],['W','닫기','file'],['E','시트 내보내기','file','sheet'],['R','다시 실행','edit'],['T','그린 부분 선택','edit','masktight'],['Y','다시 실행','edit'],['U','색조·채도','edit','hue'],['I','시트 가져오기','file'],['O','열기','file'],['P','스프라이트 속성','file'],
+  ['A','전체 선택','edit'],['S','저장','file'],['D','선택 해제','edit'],['F','(+⌃) 전체 화면','view'],['J','복사해 새 레이어','layer','vialayer'],['K','설정','file'],["'",'그리드','view','grid'],
+  ['Z','실행 취소','edit'],['X','잘라내기','edit'],['C','복사','edit'],['V','붙여넣기','edit'],['B','브러시 만들기','color','brushcustom'],['N','새 파일','file'],[',','설정','file'],
+  ['0','화면 맞춤','view','zoom'],['-','축소','view','zoom'],['=','확대','view','zoom']]},
+ {id:'cmdshift',name:'⌘⇧',pre:'⌘⇧',hold:['Cmd','CmdR','ShiftL','ShiftR'],m:[
+  ['W','모두 닫기','file'],['T','닫은 파일 열기','file'],['I','선택 반전','edit'],['S','다른 이름 저장','file'],['D','다시 선택','edit'],['J','잘라 새 레이어','layer','vialayer'],["'",'픽셀 그리드','view','grid'],
+  ['Z','다시 실행','edit'],['X','내보내기 반복','file','sheet'],['C','병합 복사','edit','merged'],['V','새 레이어로 붙여넣기','layer','vialayer']]},
+ {id:'opt',name:'⌥',pre:'⌥',hold:['Opt','OptR'],m:[
+  ...[1,2,3,4,5,6,7,8,9].map(n=>[String(n),'브러시 슬롯 '+n,'color','brushcustom']),
+  ['I','프레임 뒤집기','anim','reverse'],['D','새 프레임(셀 복사)','anim','frames'],['G','프레임 이동','anim','nav'],['C','프레임 삭제','anim','frames'],['B','빈 프레임','anim','frames'],['N','새 프레임','anim','frames','⌥⇧N은 새 그룹'],['M','링크 프레임','anim','linked'],
+  ['Left','선택 테두리만','edit','movesel'],['Right','선택 테두리만','edit','movesel'],['UpDown','선택 테두리만','edit','movesel']]},
+ {id:'cmdopt',name:'⌘⌥',pre:'⌘⌥',hold:['Cmd','CmdR','Opt','OptR'],m:[
+  ['N','선택으로 새 파일','edit','newsprite'],['I','스프라이트 크기','edit','size'],['S','(+⇧) 사본 저장','file'],['K','(+⇧) 단축키 설정','file','settings']]},
+ {id:'ctrl',name:'⌃',pre:'⌃',hold:['Ctrl'],m:[
+  ['F','화면 넓게','view','advmode'],['Space','명령 검색','view','cmdsearch','최신 버전 기능'],['Tab','다음 파일 탭','file'],['H','보조선 끄기','view'],['M','색 커브','edit'],['Opt','(+드래그) 브러시 크기','color','brush']]},
+ {id:'space',name:'Space',pre:'Space+',hold:['Space'],m:[
+  ['N','타일맵 레이어','layer','tiled'],['Tab','타일 모드 전환','layer','tiled'],['H','브러시 좌우 뒤집기','color','brushcustom'],['X','브러시 좌우 뒤집기','color','brushcustom'],['V','브러시 상하 뒤집기','color','brushcustom'],['Y','브러시 상하 뒤집기','color','brushcustom'],['D','브러시 대각 뒤집기','color','brushcustom'],['R','브러시 90° 회전','color','brushcustom'],
+  ['Left','화면 스크롤','view','hand'],['Right','화면 스크롤','view','hand'],['UpDown','화면 스크롤','view','hand']]}];
+LY.forEach(l=>{l.map={};l.m.forEach(([k,lab,cat,to,note])=>{l.map[k]={lab,cat,to,note}})});
+
+// ---------- 렌더 ----------
+const $=s=>document.querySelector(s);
+const keysHTML=list=>list.map(c=>'<span class="combo">'+c.split(' ').map(k=>k.endsWith('…')?`<kbd>${esc(k.slice(0,-1))}</kbd><small>누른 채</small>`:`<kbd>${esc(k)}</kbd>`).join('')+'</span>').join('');
+const secCat=id=>SECS.find(s=>s[0]===id)[2];
+function cardHTML(c){const cat=c.cat||secCat(c.sec),q=[c.t,c.w,c.h,c.tag||'',...c.k].join(' ').toLowerCase().replace(/"/g,'');
+  return `<article class="card${c.wide?' wide':''}" id="c-${c.id}" style="--c:var(--${cat})" data-q="${esc(q)}"><div class="keys">${keysHTML(c.k)}${c.tag?`<span class="tag">${esc(c.tag)}</span>`:''}</div><h3>${esc(c.t)}</h3><div class="fig">${F[c.id]()}</div><dl><div><dt>언제</dt><dd>${esc(c.w)}</dd></div><div><dt>활용</dt><dd>${esc(c.h)}</dd></div></dl></article>`}
+$('#secs').innerHTML=SECS.map(([id,name,cat,desc])=>`<section class="sec" id="s-${id}" style="--c:var(--${cat})"><div class="sh"><h2><span class="dot"></span>${name}</h2>${desc?`<p>${desc}</p>`:''}</div><div class="cards">${CARDS.filter(c=>c.sec===id).map(cardHTML).join('')}</div></section>`).join('');
+$('#flowList').innerHTML=STEPS.map(([n,k,tag,to,fig],i)=>`<button class="step" data-to="${to}" type="button"><span class="num">${i+1}</span>${svg(120,90,stage(0,0,120,90,fig()))}<span class="st">${n}</span><span class="keys">${keysHTML(k)}${tag?`<span class="tag">${tag}</span>`:''}</span></button>`).join('');
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+function go(id){const el=document.getElementById('c-'+id);if(!el)return;
+  if(el.hidden){$('#q').value='';filter('')}
+  el.scrollIntoView({behavior:reduce.matches?'auto':'smooth',block:'center'});
+  el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
+$('#flowList').addEventListener('click',e=>{const b=e.target.closest('.step');if(b)go(b.dataset.to)});
+
+function filter(q){q=q.trim().toLowerCase();
+  document.querySelectorAll('.card').forEach(el=>{el.hidden=!!q&&!el.dataset.q.includes(q)});
+  document.querySelectorAll('.sec').forEach(s=>{s.hidden=![...s.querySelectorAll('.card')].some(c=>!c.hidden)})}
+$('#q').addEventListener('input',e=>filter(e.target.value));
+
+let picked='base',shown='';
+$('#tabs').innerHTML=LY.map(l=>`<button type="button" data-l="${l.id}" aria-pressed="false">${l.name}</button>`).join('');
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;picked=b.dataset.l;renderKB(picked)});
+$('#klegend').innerHTML=Object.entries(CAT).filter(([k])=>k!=='file').map(([k,v])=>`<span style="--c:var(--${k})"><i></i>${v}</span>`).join('')+'<span style="--c:var(--file)"><i></i>파일</span>';
+function renderKB(id){if(id===shown)return;shown=id;const L=LY.find(l=>l.id===id);
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.l===id)));
+  $('#kb').innerHTML=KB.map((row,ri)=>`<div class="kr" style="grid-template-columns:${row.map(k=>(k[1]||1)+'fr').join(' ')}">`+row.map(([kid,w,cap])=>{
+    const held=L.hold.includes(kid),m=held?null:(L.map[kid]||L.map[ALIAS[kid]]);
+    const attrs=m?` data-cat="${m.cat}" style="--c:var(--${m.cat})"`+(m.to?` data-to="${m.to}"`:''):'';
+    return `<button type="button" class="key${ri===0?' fk':''}${held?' held':''}" data-k="${esc(kid)}"${attrs}><span class="cap">${esc(cap||kid)}</span><span class="lab">${held?'누르는 중':m?esc(m.lab):''}</span></button>`}).join('')+'</div>').join('')}
+function keyInfo(btn){const L=LY.find(l=>l.id===shown),kid=btn.dataset.k,m=L.map[kid]||L.map[ALIAS[kid]];
+  if(!m||btn.classList.contains('held')){$('#kinfo').innerHTML='<span class="note">키에 마우스를 올리면 설명, 누르면 카드로 이동</span>';return}
+  const cap=btn.querySelector('.cap').textContent;
+  $('#kinfo').innerHTML=`<span class="combo">${L.pre?`<kbd>${esc(L.pre.replace('+',''))}</kbd>`:''}<kbd>${esc(cap)}</kbd></span><b>${esc(m.lab)}</b><span class="tag" style="--c:var(--${m.cat})">${CAT[m.cat]}</span>${m.note?`<span class="note">${esc(m.note)}</span>`:''}${m.to?'<span class="note">· 누르면 카드로 이동</span>':''}`}
+$('#kb').addEventListener('mouseover',e=>{const b=e.target.closest('.key');if(b)keyInfo(b)});
+$('#kb').addEventListener('focusin',e=>{const b=e.target.closest('.key');if(b)keyInfo(b)});
+$('#kb').addEventListener('click',e=>{const b=e.target.closest('.key');if(b&&b.dataset.to)go(b.dataset.to)});
+function live(e){if(e.target&&e.target.matches&&e.target.matches('input'))return;
+  const id=e.metaKey&&e.shiftKey&&!e.altKey?'cmdshift':e.metaKey&&e.altKey?'cmdopt':e.metaKey?'cmd':e.altKey?'opt':e.ctrlKey?'ctrl':e.shiftKey?'shift':null;
+  renderKB(id||picked)}
+addEventListener('keydown',live);addEventListener('keyup',live);addEventListener('blur',()=>renderKB(picked));
+renderKB('base');
+</script>
+</body>
+</html>
