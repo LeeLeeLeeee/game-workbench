@@ -1,6 +1,6 @@
 # partrig
 
-부위 기반 픽셀 캐릭터(`docs/part-sprite-spec.md`)를 Aseprite로 만들고 고치는 도구입니다. AI는 MCP 서버로, 사람은 CLI로 같은 도구 29개를 씁니다. 외부 패키지는 쓰지 않습니다(Python 3.13 표준 라이브러리, numpy, Pillow, Aseprite CLI).
+부위 기반 픽셀 캐릭터(`docs/part-sprite-spec.md`)를 Aseprite로 만들고 고치는 도구입니다. AI는 MCP 서버로, 사람은 CLI로 같은 도구 37개를 씁니다. 외부 패키지는 쓰지 않습니다(Python 3.13 표준 라이브러리, numpy, Pillow, Aseprite CLI).
 
 ## 실행
 
@@ -12,7 +12,7 @@ export PARTRIG_ROOT=examples/part-lab PYTHONPATH=tools/partrig PYTHONDONTWRITEBY
 # CLI: 결과 JSON을 stdout에 씁니다. 종료 코드 0 성공, 1 도구 오류, 2 사용법 오류
 python3 -m partrig rig_read '{"char": "mini"}'
 python3 -m partrig part_move --json '{"char": "mini", "base_sha256": "…", "part": "head", "frames": ["walk:3"], "dx": 0, "dy": 1}'
-python3 -m partrig list            # 도구 29개와 inputSchema
+python3 -m partrig list            # 도구 37개와 inputSchema
 
 # MCP stdio 서버
 python3 -m partrig.mcp             # 또는 python3 tools/partrig/server.py
@@ -53,6 +53,15 @@ Claude Code 설정은 저장소 맨 위 `.mcp.json`에 있습니다. `python3 -m
 - 데이터에 문제가 있으면 둘 다 아무것도 쓰지 않고 첫 문제의 코드로 실패합니다. `details.problems`에 문제 전부가 `{file, code, msg, at?}`로 들어갑니다(못 쓰는 글자, 줄 수·길이, 모션이 부른 없는 모양, 공식과 다른 `pos`, `from`+`remap` 결과와 다른 `rows`). 크기 예산(R5)처럼 검사가 찾는 것은 `preview_data`의 `problems`에 그 모양 파일 이름으로 나옵니다.
 - 모션의 `pos`는 적어 두면 공식(`부모 pos + 부모 anchor − ref + offset`, 뿌리는 `at`)과 같아야 합니다. `z`도 받습니다. 태그는 `forward`, `repeat` 0만 됩니다.
 - 만든 뒤 편집 도구로 고치면 데이터와 원본이 갈라집니다. 다시 `rig_build`할 거면 고친 것을 데이터에도 적습니다.
+
+## 애니메이션 작업본 (`anim_*`, 2026-11-18)
+
+애니메이션 요청의 `draft.aseprite`(프레임마다 그림 한 장, 부위 리그가 아님)를 보고 고치는 도구 8개입니다. 앱이 애니메이션 실행에 partrig를 붙일 때 `PARTRIG_ROOT`를 그 요청 폴더로 두므로 `file`은 `"draft.aseprite"`이고, 실행한 Claude Code는 이 8개만 부를 수 있습니다(`app/src/main/assets/animation.ts`).
+
+- 읽기: `anim_read`(캔버스·프레임별 ms·레이어·팔레트·`sha256`, 기준 그림 옆의 전 프레임 그림), `anim_render`(배율·배경·앞 프레임 겹쳐 보기), `anim_pixels`(사각형 최대 64×64의 색을 글자 줄과 범례로).
+- 편집: `anim_patch`(모든 `before`가 맞고 `after`가 팔레트 색이나 투명 `.`일 때만), `anim_copy`(다른 프레임이나 `"reference"`에서 사각형 복사), `anim_shift`, `anim_timing`, `anim_undo`.
+- 편집은 모두 `base_sha256`을 받고, 한 번의 Aseprite 실행(`lua/anim_ops.lua`)으로 전부 바꾸거나 하나도 안 바꿉니다. 바꾸기 전 파일은 `.partrig-anim/history/`에 남고 `anim_undo`가 마지막 것을 되돌립니다. 결과에는 바뀐 프레임의 전(위)·후(아래) 그림이 붙고, 기록은 `.partrig-anim/log.jsonl`에 남습니다.
+- 레이어를 안 주면 이름이 `fx.`로 시작하지 않는 이미지 레이어 하나를 고칩니다. 둘 이상이면 `E_ARGS`입니다. RGB 스프라이트만 받습니다.
 
 ## 파일
 

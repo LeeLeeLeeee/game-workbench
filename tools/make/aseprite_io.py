@@ -1,9 +1,11 @@
 """Fixed Aseprite build/export operations, through Workbench when its file bridge is alive.
 
-python3 tools/make/aseprite_io.py check <asset_dir> performs a real PNG -> Aseprite -> PNG round trip.
+python3 tools/make/aseprite_io.py check <asset_dir> first checks the Python packages every step tool needs (Pillow,
+numpy: tools/make/requirements.txt), then performs a real PNG -> Aseprite -> PNG round trip.
 No shell, arbitrary command, or agent-supplied Lua crosses the bridge.
 """
 import argparse
+import importlib.util
 import json
 import os
 import shutil
@@ -13,11 +15,20 @@ import time
 import uuid
 from pathlib import Path
 
-import numpy as np
-from PIL import Image
+try:
+    import numpy as np
+    from PIL import Image
+except ImportError:  # check() names what is missing in Korean; nothing else here runs without them
+    np = Image = None
 
 HERE = Path(__file__).resolve().parent
 TIMEOUT = 125
+PACKAGES = (("numpy", "numpy"), ("PIL", "Pillow"))     # (import name, pip name)
+
+
+def missing_packages():
+    """pip names of the packages the step tools import that this python3 cannot find."""
+    return [pip for module, pip in PACKAGES if importlib.util.find_spec(module) is None]
 
 
 def host(file):
@@ -180,6 +191,10 @@ def export_animation(file):
 
 
 def check(asset):
+    missing = missing_packages()
+    if missing:
+        raise OSError(f"파이썬 패키지가 없습니다: {', '.join(missing)}. 제작 도구가 그림을 읽고 쓰는 데 필요합니다. "
+                      "터미널에서 python3 -m pip install -r tools/make/requirements.txt 로 설치한 뒤 다시 실행하세요.")
     # Inside the asset folder so sandboxed agents use exactly the same bridge route as production.
     with tempfile.TemporaryDirectory(prefix=".aseprite-check-", dir=asset) as tmp:
         file = Path(tmp) / "probe.aseprite"

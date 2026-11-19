@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import aseprite, bridge, data, imaging, plan, rig_build, schema, store
+from . import anim, aseprite, bridge, data, imaging, plan, rig_build, schema, store
 from .errors import ToolError, bad_args, not_found
 from .store import Char, Target, copy_into, now_iso, read_json, resolve_target, safe_path, sha256_file, write_json
 
@@ -799,6 +799,8 @@ def call(tool: str, args) -> tuple[dict, list[Path]]:
         a = schema.validate(args, schema.TOOLS[tool][1])
         if tool == "preview_data":  # no character or lock: reads a data folder, writes <dir>/build/preview
             res = t_preview_data(a)
+        elif tool in schema.ANIM_TOOLS:  # an animation draft: a file, not a character (anim.py keeps its own lock)
+            res = anim.call(tool, a)
         else:
             new = tool in ("rig_new", "rig_build")
             c = Char(a["char"], must_exist=not new, folder=a.get("dir") if new else None)

@@ -77,7 +77,7 @@ def test_item_manifest_never_reads_a_skeleton(item_dir):
 
 def test_item_rejects_character_manifest_before_writing_status(item_dir):
     manifest = read(item_dir / "requests" / "manifest.json")
-    manifest["steps"][-1]["id"] = "05-split"
+    manifest["steps"][-1]["id"] = "05-joints"
     status.write_json_atomic(item_dir / "requests" / "manifest.json", manifest)
     assert "단계 목록" in status.prepare(item_dir)["stop"]
     assert not (item_dir / "status.json").exists()

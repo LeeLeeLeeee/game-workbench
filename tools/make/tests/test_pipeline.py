@@ -1,5 +1,6 @@
-"""02 → 05 on the goblin_sword fixture with a synthetic design (a figure drawn along the skeleton, at 8x).
-No image_gen: 01 is finished by hand the way the skill does it. The Aseprite check runs only with the CLI."""
+"""02 → 06 on the goblin_sword fixture with a synthetic design (a figure drawn along the skeleton, at 8x).
+No image_gen: 01 is finished by hand the way the skill does it. The Aseprite check runs only with the CLI.
+Joints and parts use new_char (the character requested with parts)."""
 import json
 import shutil
 import subprocess
@@ -55,7 +56,8 @@ def checks(d, step):
     return {c["id"]: c for c in status.read_status(d)["steps"][step]["checks"]}
 
 
-def test_design_to_parts(char_dir, capsys):
+def test_design_to_parts(new_char, capsys):
+    char_dir = new_char
     spec, sk = read(char_dir / "spec.json"), read(char_dir / "skeleton.json")
     status.prepare(char_dir)
     status.start(char_dir, "01-design")
@@ -69,8 +71,10 @@ def test_design_to_parts(char_dir, capsys):
     c = checks(char_dir, "02-pixel")
     assert c["size"]["detail"] == "84×72" and c["height"]["ok"] and c["grid"]["detail"].startswith("격자 8.0×8.0px")
 
-    assert status.prepare(char_dir)["next"] == "03-clean"
-    assert clean.run(char_dir) == 0, checks(char_dir, "03-clean")
+    # 03 ran inside the same pixel.py command and recorded its own step
+    rec = status.read_status(char_dir)["steps"]["03-clean"]
+    assert rec["state"] == "done" and rec["startedAt"] and all(c["ok"] for c in rec["checks"]), rec
+    assert (char_dir / "03-clean" / "clean.png").exists()
     assert status.prepare(char_dir)["next"] == "04-touch"
 
     status.start(char_dir, "04-touch")
@@ -85,37 +89,47 @@ def test_design_to_parts(char_dir, capsys):
     touched = np.array(Image.open(char_dir / "04-touch" / "base.png"))
     assert touched[y, x, 3] == 0 and (touched != base).any(-1).sum() == 1
     assert sorted(p.name for p in (char_dir / "04-touch" / "review").iterdir()) == \
-        ["base-1x-dark.png", "base-1x-light.png", "base-4x-dark.png", "base-4x-light.png"]
+        ["base-1x-dark.png", "base-1x-light.png", "base-4x-dark.png", "base-4x-light.png", "gray-4x.png", "silhouette-4x.png"]
     status.finish(char_dir, "04-touch", "needs_review",
                   [{"file": "04-touch/base.png", "label": "기준 그림"}, {"file": "04-touch/patches.json", "label": "고친 칸 목록"}],
                   checks=read(char_dir / "04-touch" / "checks.json"))
-    status.write_json_atomic(char_dir / "decisions.json", {"version": 1, "char": "goblin_sword", "decisions": [
-        {"id": "d1", "step": "04-touch", "kind": "confirm", "reason": None, "choice": None, "at": "2026-11-03T06:00:00.000Z"}]})
-    assert status.prepare(char_dir)["next"] == "05-split"
+    decisions = [{"id": "d1", "step": "04-touch", "kind": "confirm", "reason": None, "choice": None, "at": "2026-11-03T06:00:00.000Z"}]
+    status.write_json_atomic(char_dir / "decisions.json", {"version": 1, "char": "goblin_sword", "decisions": decisions})
+    assert status.prepare(char_dir)["next"] == "05-joints"
 
-    status.start(char_dir, "05-split")
+    # the agent leaves the stick figure's joints where skeleton.json has them: an empty fit.json
+    status.start(char_dir, "05-joints")
+    (char_dir / "05-joints").mkdir()
+    (char_dir / "05-joints" / "fit.json").write_text("{}")
+    assert split.run(char_dir, joints=True) == 0
+    status.finish(char_dir, "05-joints", "needs_review", [{"file": "05-joints/fit.json", "label": "관절"}])
+    decisions.append({"id": "d2", "step": "05-joints", "kind": "confirm", "reason": None, "choice": None, "at": "2026-11-03T06:10:00.000Z"})
+    status.write_json_atomic(char_dir / "decisions.json", {"version": 1, "char": "goblin_sword", "decisions": decisions})
+    assert status.prepare(char_dir)["next"] == "06-parts"
+
+    status.start(char_dir, "06-parts")
     split.run(char_dir)
-    got = {c["id"]: c for c in read(char_dir / "05-split" / "checks.json")}
+    got = checks06(char_dir)
     assert all(got[k]["ok"] for k in ("recompose", "crumbs", "stand")), got
     assert got["joints"]["ok"], got["joints"]
     assert {"tinyParts", "boneOnPart"} <= set(got), "the design has no blade: the weapon part is a few hand pixels"
-    rig = read(char_dir / "05-split" / "rig.json")
+    rig = read(char_dir / "06-parts" / "rig.json")
     assert {k: rig[k] for k in ("bones", "ik", "slots", "canvas", "ground_y")} == \
-        {k: sk[k] for k in ("bones", "ik", "slots", "canvas", "ground_y")}, "05 never moves joints"
-    assert sorted(p.stem for p in (char_dir / "05-split" / "parts").glob("*.json")) == sorted(s["part"] for s in sk["slots"])
+        {k: sk[k] for k in ("bones", "ik", "slots", "canvas", "ground_y")}, "an empty fit.json never moves joints"
+    assert sorted(p.stem for p in (char_dir / "06-parts" / "parts").glob("*.json")) == sorted(s["part"] for s in sk["slots"])
     assert len(sk["slots"]) == 13
-    assert {p.name for p in (char_dir / "05-split" / "review").iterdir()} >= \
+    assert {p.name for p in (char_dir / "06-parts" / "review").iterdir()} >= \
         {"parts-sheet.png", "stand-4x.png", "joints-4x.png", "order.png", "misassigned-4x.png", "motion-weapon.png"}
     if shutil.which("aseprite"):
-        assert got["aseprite"]["ok"] and (char_dir / "goblin_sword.aseprite").exists(), got
+        assert got["aseprite"]["ok"] and (char_dir / "06-parts" / "goblin_sword.aseprite").exists(), got
 
     # the agent's edit to a part is kept by the next run; one pixel more in front of everything breaks recompose
-    part = read(char_dir / "05-split" / "parts" / "weapon.json")
+    part = read(char_dir / "06-parts" / "parts" / "weapon.json")
     part["rows"][0] = "1" + part["rows"][0][1:] if part["rows"][0][0] == "." else "." + part["rows"][0][1:]
-    (char_dir / "05-split" / "parts" / "weapon.json").write_text(json.dumps(part))
+    (char_dir / "06-parts" / "parts" / "weapon.json").write_text(json.dumps(part))
     split.run(char_dir)
-    assert not {c["id"]: c for c in read(char_dir / "05-split" / "checks.json")}["recompose"]["ok"]
-    assert read(char_dir / "05-split" / "parts" / "weapon.json") == part
+    assert not checks06(char_dir)["recompose"]["ok"]
+    assert read(char_dir / "06-parts" / "parts" / "weapon.json") == part
 
 
 def picked(char_dir, logical, scale):
@@ -206,35 +220,80 @@ def test_gen_sh_writes_the_prompt_and_records_the_request(char_dir, tmp_path, re
     assert ("-i" in args.read_text().splitlines()) == bool(reference)
 
 
-def confirmed(char_dir, blade=False):
-    """04 confirmed by hand: the synthetic design, cleaned, is 04-touch/base.png. (skeleton, base)"""
+@pytest.mark.skipif(not shutil.which("zsh"), reason="gen.sh is a zsh script")
+@pytest.mark.parametrize("kind,files,refs,background", [
+    ("character", ["skeleton-ref.png", "style-ref.png"], ["skeleton-ref.png", "extra.png", "style-ref.png"], "request a transparent background"),
+    ("item", ["style-ref.png"], ["extra.png", "style-ref.png"], "request a transparent background"),
+    ("material", ["style-ref.png"], ["extra.png", "style-ref.png"], "request an opaque picture"),
+    ("map", ["terrain-ref.png", "style-ref.png"], ["terrain-ref.png", "extra.png", "style-ref.png"], "map footprint and opacity"),
+])
+def test_gen_sh_follows_the_kind_and_attaches_the_style_reference_last(char_dir, tmp_path, kind, files, refs, background):
+    """Materials are opaque edge to edge, maps get terrain-ref.png, style-ref.png (spec styleRef) always comes last."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "codex").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$GEN_ARGS"\ncp "$GEN_IMAGE" design-v1.png\n')
+    (bin_dir / "codex").chmod(0o755)
+    img = tmp_path / "extra.png"
+    Image.new("RGBA", (4, 4)).save(img)
+    spec = read(char_dir / "spec.json")
+    status.write_json_atomic(char_dir / "spec.json", {**spec, "kind": kind})
+    for name in files:
+        shutil.copy(img, char_dir / name)
+    args = tmp_path / "args.txt"
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "GEN_IMAGE": str(img), "GEN_ARGS": str(args)}
+    out = subprocess.run(["zsh", str(MAKE / "gen.sh"), str(char_dir), "design-v1", str(img)], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    lines = args.read_text().splitlines()
+    want = [str((tmp_path if name == "extra.png" else char_dir).resolve() / name) for name in refs]
+    assert [lines[i + 1] for i, line in enumerate(lines) if line == "-i"] == want
+    assert background in lines[-1] and read(char_dir / "01-design" / "design-v1.json")["references"] == want
+
+
+def confirmed(char_dir, blade=False, joints=True):
+    """04 confirmed by hand: the synthetic design, cleaned, is 04-touch/base.png; with joints, 05-joints is confirmed
+    too, with 05-joints/fit.json as it is (an empty one when there is none). (skeleton, base)"""
     spec, sk = read(char_dir / "spec.json"), read(char_dir / "skeleton.json")
     (char_dir / "04-touch").mkdir()
     base = clean.clean(design(spec, sk, blade), spec["criteria"]["palette"]["colors"], "darkest")[0]
     Image.fromarray(base).save(char_dir / "04-touch" / "base.png")
     status.prepare(char_dir)
+    for step in ("01-design", "02-pixel", "03-clean", "04-touch"):
+        status.finish(char_dir, step, "done")
+    if joints:
+        joints_confirmed(char_dir)
     return sk, base
 
 
+def joints_confirmed(char_dir):
+    fit = char_dir / "05-joints" / "fit.json"
+    if not fit.exists():
+        fit.parent.mkdir(exist_ok=True)
+        fit.write_text("{}")
+    status.finish(char_dir, "05-joints", "done")
+
+
 def layer(char_dir, part):
-    return np.array(Image.open(char_dir / "05-split" / "layers" / f"{part}.png"))[..., 3] > 0
+    return np.array(Image.open(char_dir / "06-parts" / "layers" / f"{part}.png"))[..., 3] > 0
 
 
-def checks05(char_dir):
-    return {c["id"]: c for c in read(char_dir / "05-split" / "checks.json")}
+def checks06(char_dir):
+    return {c["id"]: c for c in read(char_dir / "06-parts" / "checks.json")}
 
 
-def test_fit_json_puts_the_joints_on_the_drawing(char_dir, capsys):
-    """05 cuts at the agent's fitted joints; skeleton.json stays; a fit changed after the cut needs --recut."""
-    sk, _ = confirmed(char_dir)
-    out = char_dir / "05-split"
-    out.mkdir()
+def test_fit_json_puts_the_joints_on_the_drawing(new_char, capsys):
+    """06 cuts at the agent's fitted joints (05-joints/fit.json); skeleton.json stays; a fit changed after the cut
+    needs --recut."""
+    char_dir = new_char
+    sk, _ = confirmed(char_dir, joints=False)
+    fit_dir, out = char_dir / "05-joints", char_dir / "06-parts"
+    fit_dir.mkdir()
     knee = next(b for b in sk["bones"] if b["name"] == "leg_near_lo")["pivot"]
     moved = [knee[0] + 1, knee[1]]
-    (out / "fit.json").write_text(json.dumps({"pivots": {"leg_near_lo": moved}}))
+    (fit_dir / "fit.json").write_text(json.dumps({"pivots": {"leg_near_lo": moved}}))
 
-    assert split.run(char_dir, joints=True) == 0 and (out / "review" / "joints-8x.png").exists()
+    assert split.run(char_dir, joints=True) == 0 and (fit_dir / "review" / "joints-8x.png").exists()
     assert not (out / "rig.json").exists()
+    joints_confirmed(char_dir)
     split.run(char_dir)
     rig = read(out / "rig.json")
     assert next(b for b in rig["bones"] if b["name"] == "leg_near_lo")["pivot"] == moved
@@ -243,20 +302,21 @@ def test_fit_json_puts_the_joints_on_the_drawing(char_dir, capsys):
     got = {c["id"]: c for c in read(out / "checks.json")}
     assert got["fit"]["detail"].startswith("관절 1개를 그림에 맞춤") and (out / "review" / "joints-4x.png").exists()
 
-    (out / "fit.json").write_text(json.dumps({"pivots": {"leg_near_lo": knee}}))
+    (fit_dir / "fit.json").write_text(json.dumps({"pivots": {"leg_near_lo": knee}}))
     with pytest.raises(SystemExit, match="--recut"):
         split.run(char_dir)
-    (out / "fit.json").write_text(json.dumps({"pivots": {"no_such_bone": [1, 1]}}))
+    (fit_dir / "fit.json").write_text(json.dumps({"pivots": {"no_such_bone": [1, 1]}}))
     with pytest.raises(SystemExit, match="no_such_bone"):
         split.run(char_dir)
 
 
-def test_a_base_aseprite_edited_after_its_export_stops_05_until_touch_runs(char_dir):
-    """The user may edit 04-touch/base.aseprite after 확정 1; 05 must not cut the base.png from before the edit."""
-    confirmed(char_dir)
+def test_a_base_aseprite_edited_after_its_export_stops_05_until_touch_runs(new_char):
+    """The user may edit 04-touch/base.aseprite after the pixel confirm; 05 must not use the base.png from before."""
+    char_dir = new_char
+    confirmed(char_dir, joints=False)
     (char_dir / "04-touch" / "base.aseprite").write_bytes(b"edited")
     (char_dir / "04-touch" / "touch.json").write_text(json.dumps({"aseprite": "0" * 64}))
-    with pytest.raises(SystemExit, match="touch.py"):
+    with pytest.raises(SystemExit, match="픽셀 그림이 바뀌었습니다"):
         split.run(char_dir, proposal=True)
     (char_dir / "04-touch" / "touch.json").write_text(json.dumps({"aseprite": status.sha256(char_dir / "04-touch" / "base.aseprite")}))
     assert split.run(char_dir, proposal=True) == 0
@@ -267,43 +327,45 @@ def test_a_girdle_follows_its_limb_and_tips_end_open_bones(char_dir):
     with no child and no IK end (the blade's point), and only such a bone."""
     sk = read(char_dir / "skeleton.json")
     piv = {b["name"]: b["pivot"] for b in sk["bones"]}
-    (char_dir / "05-split").mkdir()
+    (char_dir / "05-joints").mkdir()
     arm = [piv["arm_far_up"][0] - 2, piv["arm_far_up"][1] + 1]
-    (char_dir / "05-split" / "fit.json").write_text(json.dumps({"pivots": {"arm_far_up": arm}, "tips": {"weapon": [65, 53]}}))
+    (char_dir / "05-joints" / "fit.json").write_text(json.dumps({"pivots": {"arm_far_up": arm}, "tips": {"weapon": [65, 53]}}))
     rig = split.fitted(char_dir, sk)
     got = {b["name"]: b["pivot"] for b in rig["bones"]}
     assert got["shoulder_far"] == arm and got["shoulder_near"] == piv["shoulder_near"] and got["torso"] == piv["torso"]
     assert rig["tips"] == {"weapon": [65, 53]} and split.segments(rig)["weapon"][2] is False
     assert split.segments(split.fitted(char_dir, {**sk, "bones": sk["bones"]}))["foot_far"][2], "no tip: open"
-    (char_dir / "05-split" / "fit.json").write_text(json.dumps({"tips": {"arm_far_lo": [1, 1]}}))
+    (char_dir / "05-joints" / "fit.json").write_text(json.dumps({"tips": {"arm_far_lo": [1, 1]}}))
     with pytest.raises(SystemExit, match="tips"):
         split.fitted(char_dir, sk)
 
 
-def test_bones_join_into_parts_and_no_fill_goes_under_the_weapon(char_dir):
+def test_bones_join_into_parts_and_no_fill_goes_under_the_weapon(new_char):
     """13 parts by the slots' bones (root and the hip girdles in the torso, the neck in the head); the hidden fill of
     the hand never goes under the held weapon; the stand preview is made. (The far upper arm starts inside the torso
     and its hidden part is not filled, so boneOnPart reports it.)"""
+    char_dir = new_char
     sk, base = confirmed(char_dir, blade=True)
     split.run(char_dir)
-    got = checks05(char_dir)
+    got = checks06(char_dir)
     assert all(got[k]["ok"] for k in ("recompose", "crumbs", "stand")), got
     assert got["joints"]["ok"], got["joints"]
     assert got["boneOnPart"]["detail"].startswith("뼈 선이 제 부위 밖: arm_far_up"), got["boneOnPart"]
-    assert sorted(p.stem for p in (char_dir / "05-split" / "parts").glob("*.json")) == sorted(s["part"] for s in sk["slots"])
+    assert sorted(p.stem for p in (char_dir / "06-parts" / "parts").glob("*.json")) == sorted(s["part"] for s in sk["slots"])
     piv = {b["name"]: b["pivot"] for b in sk["bones"]}
     assert layer(char_dir, "torso")[piv["root"][1], piv["root"][0]] and layer(char_dir, "head")[piv["head"][1], piv["head"][0]]
     weapon = layer(char_dir, "weapon")
     assert weapon.sum() > 40
     assert not any((layer(char_dir, s["part"]) & weapon).any() for s in sk["slots"] if s["part"] != "weapon")
-    assert all((char_dir / "05-split" / "review" / f).exists() for f in ("stand-4x.png", "parts-sheet.png"))
+    assert all((char_dir / "06-parts" / "review" / f).exists() for f in ("stand-4x.png", "parts-sheet.png"))
 
 
-def test_edits_json_claims_survive_a_recut_and_crumbs_find_a_stray_cell(char_dir):
+def test_edits_json_claims_survive_a_recut_and_crumbs_find_a_stray_cell(new_char):
     """A blade cell claimed by the hand is left floating when the weapon is hidden (a crumb); --recut keeps the claims,
     applied in order, so a box claim later in the file gives it back."""
+    char_dir = new_char
     confirmed(char_dir, blade=True)
-    out = char_dir / "05-split"
+    out = char_dir / "06-parts"
     split.run(char_dir)
     weapon = layer(char_dir, "weapon")
     inner = weapon & ~split.grow(~weapon)
@@ -314,24 +376,25 @@ def test_edits_json_claims_survive_a_recut_and_crumbs_find_a_stray_cell(char_dir
         split.run(char_dir)
     split.run(char_dir, recut=True)
     assert layer(char_dir, "arm_near_lo")[y, x] and not layer(char_dir, "weapon")[y, x]
-    got = checks05(char_dir)
+    got = checks06(char_dir)
     assert not got["crumbs"]["ok"] and got["crumbs"]["detail"] == "부스러기: weapon 숨기면 1칸" and got["recompose"]["ok"]
 
     edits.append({"part": "weapon", "box": [x - 1, y - 1, x + 1, y + 1], "from": "arm_near_lo"})
     (out / "edits.json").write_text(json.dumps(edits))
     split.run(char_dir, recut=True)
-    assert layer(char_dir, "weapon")[y, x] and checks05(char_dir)["crumbs"]["ok"]
+    assert layer(char_dir, "weapon")[y, x] and checks06(char_dir)["crumbs"]["ok"]
     (out / "edits.json").write_text(json.dumps([{"part": "tail", "cells": [[x, y]]}]))
     with pytest.raises(SystemExit, match="unknown part"):
         split.run(char_dir, recut=True)
 
 
-def test_propose_snaps_the_stick_figure_to_the_drawing(char_dir, capsys):
+def test_propose_snaps_the_stick_figure_to_the_drawing(new_char, capsys):
     """--propose writes a first fit.json (every joint, IK end and open bone's tip) near the drawn limbs, and leaves
     one that exists alone."""
-    sk, _ = confirmed(char_dir, blade=True)
+    char_dir = new_char
+    sk, _ = confirmed(char_dir, blade=True, joints=False)
     assert split.run(char_dir, proposal=True) == 0
-    fit = read(char_dir / "05-split" / "fit.json")
+    fit = read(char_dir / "05-joints" / "fit.json")
     piv = {b["name"]: b["pivot"] for b in sk["bones"]}
     assert set(fit["pivots"]) == set(piv) and set(fit["ends"]) == set(sk["ik"])
     assert set(fit["tips"]) == {"head", "weapon", "foot_far", "foot_near"}
@@ -339,9 +402,10 @@ def test_propose_snaps_the_stick_figure_to_the_drawing(char_dir, capsys):
     assert len(near) >= 15, sorted(set(piv) - set(near))
     assert all(np.hypot(*np.subtract(p, sk["ik"][k]["end"])) <= 3 for k, p in fit["ends"].items())
     assert np.hypot(*np.subtract(fit["tips"]["weapon"], np.add(piv["weapon"], BLADE))) <= 3
-    assert split.run(char_dir) in (0, 1) and checks05(char_dir)["recompose"]["ok"]
+    joints_confirmed(char_dir)
+    assert split.run(char_dir) in (0, 1) and checks06(char_dir)["recompose"]["ok"]
 
     fit["pivots"]["root"] = [0, 0]
-    (char_dir / "05-split" / "fit.json").write_text(json.dumps(fit))
+    (char_dir / "05-joints" / "fit.json").write_text(json.dumps(fit))
     split.run(char_dir, proposal=True)
-    assert read(char_dir / "05-split" / "fit.json") == fit
+    assert read(char_dir / "05-joints" / "fit.json") == fit

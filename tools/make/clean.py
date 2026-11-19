@@ -9,9 +9,13 @@ In order, each counted in the checks:
 3. stair-step doubles: an outer outline pixel that only bridges two 1 px steps of a staircase is removed.
 4. specks: a same-colour patch of <= 4 px (8-connected: a diagonal touch is one patch) takes the most common colour
    around it of the same material (material.py), when that is within SPECK_DE (OKLab), never the outline.
-5. accents: pixels of rare colours (<= ACCENT_SHARE of the figure, e.g. eyes, buckle) that steps 2-4 changed get
+5. fragments (2026-11-18): a same-colour piece of <= FRAGMENT_PX (8-connected, so a diagonal stroke is one piece)
+   takes the most common colour of its own material around it when at least FRAGMENT_SHARE of its 4-neighbours have
+   it, whatever the colour distance: the design is a draft, and the cells it breaks into when shrunk are noise. The
+   outline, 꼭 남길 colours and rare accent colours are never changed or used.
+6. accents: pixels of rare colours (<= ACCENT_SHARE of the figure, e.g. eyes, buckle) that steps 2-5 changed get
    their colour back.
-6. outer line (outline rule 'darkest' only): an edge pixel clearly lighter than the outline (pixel.outline_gaps) gets
+7. outer line (outline rule 'darkest' only): an edge pixel clearly lighter than the outline (pixel.outline_gaps) gets
    its transparent 4-neighbours painted outline; where that would raise the top, lower the soles, leave the 1 px
    ring or join two pieces (close the gap between the legs), the edge pixel itself becomes outline.
 Doubles, dots and gaps left after these passes do not fail 03: running it again gives the same picture. They are
@@ -25,11 +29,14 @@ import numpy as np
 from PIL import Image
 
 import material
+import quality
 import status
 from pixel import N4, N8, darkest, load_rgba, off_palette, oklab, outline_gaps, to_palette
 
 STEP = "03-clean"
 SPECK_PX = 4
+FRAGMENT_PX = 2
+FRAGMENT_SHARE = 0.5  # of the piece's opaque 4-neighbours outside it
 SPECK_DE = 0.17       # one ramp step is about 0.08-0.16 in OKLab, two steps 0.22 or more
 ACCENT_SHARE = 0.03
 
@@ -121,6 +128,38 @@ def specks(img, line, mats):
     return out
 
 
+def fragments(img, keep, mats):
+    """(pixels, new colour) for same-colour pieces of <= FRAGMENT_PX (8-connected) whose 4-neighbours mostly share one
+    colour of the same material (mats: {(r, g, b): material}). keep: colours never changed nor painted."""
+    h, w = img.shape[:2]
+    seen = np.zeros((h, w), bool)
+    out = []
+    for y0, x0 in zip(*np.nonzero(img[..., 3])):
+        c = key(img[y0, x0])
+        if seen[y0, x0] or c in keep:
+            continue
+        stack, piece = [(y0, x0)], []
+        seen[y0, x0] = True
+        while stack:
+            y, x = stack.pop()
+            piece.append((y, x))
+            for dy, dx in N8:
+                yy, xx = y + dy, x + dx
+                if 0 <= yy < h and 0 <= xx < w and not seen[yy, xx] and key(img[yy, xx]) == c:
+                    seen[yy, xx] = True
+                    stack.append((yy, xx))
+        if len(piece) > FRAGMENT_PX:
+            continue
+        around = Counter(n for y, x in piece for n in neighbours(img, y, x, N4) if n not in (None, c))
+        same = Counter({n: k for n, k in around.items() if n not in keep and mats.get(n) == mats.get(c)})
+        if not same:
+            continue
+        sur, k = same.most_common(1)[0]
+        if k >= FRAGMENT_SHARE * sum(around.values()):
+            out.append((piece, sur))
+    return out
+
+
 def joins(img, y, x):
     """Painting (y, x) would join two pieces or fill a 1 px channel (the gap between the legs): opaque on two opposite
     sides, or its opaque 8-neighbours fall into more than one 8-connected group."""
@@ -160,9 +199,10 @@ def close_outline(img, line):
     return img, outside, inside
 
 
-def clean(img, colors, outline, mats=None, texture=False):
-    """(cleaned image, counts). mats: {(r, g, b): material}, by default from the palette's hues (material.py)."""
-    n = {"dots": 0, "outline": 0, "stairs": 0, "specks": 0, "accents": 0, "closed": 0, "closedInside": 0}
+def clean(img, colors, outline, mats=None, texture=False, keep=()):
+    """(cleaned image, counts). mats: {(r, g, b): material}, by default from the palette's hues (material.py).
+    keep: (r, g, b) colours the fragment pass never changes (꼭 남길 디테일)."""
+    n = {"dots": 0, "outline": 0, "stairs": 0, "specks": 0, "fragments": 0, "accents": 0, "closed": 0, "closedInside": 0}
     if texture:
         return to_palette(img, colors), n
     mats = mats or material.by_colour(colors)
@@ -189,8 +229,16 @@ def clean(img, colors, outline, mats=None, texture=False):
             img[y, x] = (*sur, 255)
         n["specks"] += len(patch)
     used = Counter(key(p) for p in src[src[..., 3] > 0])
-    total = sum(used.values())
-    rare = {c for c, k in used.items() if k <= ACCENT_SHARE * total}
+    rare = {c for c, k in used.items() if k <= ACCENT_SHARE * sum(used.values())}
+    protected = {tuple(c) for c in keep} | rare | ({line} if line is not None else set())
+    for _ in range(2):
+        found = fragments(img, protected, mats)
+        for piece, sur in found:
+            for y, x in piece:
+                img[y, x] = (*sur, 255)
+            n["fragments"] += len(piece)
+        if not found:
+            break
     changed = (img != src).any(-1) & (img[..., 3] > 0) & (src[..., 3] > 0)
     for y, x in zip(*np.nonzero(changed)):
         if key(src[y, x]) in rare:
@@ -218,7 +266,8 @@ def run(d):
     status.start(d, STEP)
     colors = spec["criteria"]["palette"]["colors"]
     outline = "none" if spec.get("kind") in ("material", "tileset") else spec["criteria"]["outline"]
-    img, n = clean(load_rgba(d / "02-pixel" / "pixel.png"), colors, outline, material.load(d, spec), texture=spec.get("kind") in ("material", "tileset"))
+    keep = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for _, c in quality.keep_colours(spec["criteria"].get("mustKeep", []))]
+    img, n = clean(load_rgba(d / "02-pixel" / "pixel.png"), colors, outline, material.load(d, spec), texture=spec.get("kind") in ("material", "tileset"), keep=keep)
     out = d / STEP
     out.mkdir(exist_ok=True)
     Image.fromarray(img).save(out / "clean.png")
@@ -234,7 +283,7 @@ def run(d):
          else "외곽선이 가장 어두운 색 규칙이 아니라 검사하지 않음"},
         {"id": "orphans", "ok": True, "detail": f"외톨이 점 {len(dots)}개 남음{left(dots)} (지운 점 {n['dots']})"},
         {"id": "specks", "ok": True, "detail": "재질의 작은 무늬를 그대로 유지" if spec.get("kind") in ("material", "tileset")
-         else f"잡티 {n['specks']}칸 정리, 강조색 {n['accents']}칸 되살림"},
+         else f"잡티 {n['specks']}칸 정리, 작은 조각 {n['fragments']}칸 흡수, 강조색 {n['accents']}칸 되살림"},
         {"id": "outlineGaps", "ok": True,
          "detail": f"외곽선 빈 곳 {len(gaps)}칸 남음{left(gaps)} (바깥에 칠한 칸 {n['closed']}, 안쪽을 칠한 칸 {n['closedInside']})" if line
          else "외곽선이 가장 어두운 색 규칙이 아니라 검사하지 않음"},

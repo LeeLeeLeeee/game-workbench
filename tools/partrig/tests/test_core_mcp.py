@@ -73,7 +73,7 @@ class Server(CoreCase):
             m.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
             self.assertEqual(m.request("ping")["result"], {})
             tools = m.request("tools/list")["result"]["tools"]
-            self.assertEqual(len(tools), 29)
+            self.assertEqual(len(tools), 37)  # 29 rig tools and 8 anim_* (2026-11-18)
             for t in tools:
                 self.assertEqual(set(t), {"name", "description", "inputSchema"})
                 self.assertIs(t["inputSchema"]["additionalProperties"], False)
@@ -151,7 +151,7 @@ class Cli(CoreCase):
         self.assertEqual(self.run_cli("no_such_tool", "{}").returncode, 2)
         self.assertEqual(self.run_cli().returncode, 2)
         p = self.run_cli("list")
-        self.assertEqual(len(json.loads(p.stdout)), 29)
+        self.assertEqual(len(json.loads(p.stdout)), 37)  # 29 rig tools and 8 anim_*
 
 
 if __name__ == "__main__":

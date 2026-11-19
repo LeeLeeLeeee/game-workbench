@@ -48,3 +48,16 @@ def test_bridge_error_retains_diagnostics(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="launchservicesd") as error:
         io.request(tmp_path / "asset" / "base.aseprite", "export", fill)
     assert "result.json" in str(error.value)
+
+
+def test_check_names_missing_python_packages_in_korean(tmp_path, monkeypatch):
+    """The preflight stops before Aseprite with the pip names and the install command (tools/make/requirements.txt)."""
+    import importlib.util
+    find = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: None if name == "PIL" else find(name, *a))
+    assert io.missing_packages() == ["Pillow"]
+    with pytest.raises(OSError, match="파이썬 패키지가 없습니다: Pillow") as error:
+        io.check(tmp_path)
+    assert "requirements.txt" in str(error.value) and not list(tmp_path.iterdir())
+    requirements = (io.HERE / "requirements.txt").read_text(encoding="utf-8")
+    assert {line.split(">=")[0] for line in requirements.splitlines() if line and not line.startswith("#")} == {"numpy", "Pillow"}

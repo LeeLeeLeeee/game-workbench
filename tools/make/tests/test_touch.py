@@ -1,4 +1,6 @@
-"""touch.py: base.aseprite as the touch-up surface (edits in Aseprite become patches), hints, the PNG path without the CLI."""
+"""touch.py: base.aseprite as the touch-up surface (edits in Aseprite become patches), hints, the PNG path without the CLI,
+the quality warnings and review images."""
+import hashlib
 import json
 import shutil
 import subprocess
@@ -9,7 +11,7 @@ from PIL import Image
 
 import material
 import touch
-from conftest import REPO, read
+from conftest import REPO, read, write
 
 POKE = """local spr = app.open(app.params["file"])
 local cel = spr.layers[1]:cel(1)
@@ -105,6 +107,30 @@ def test_failed_save_can_retry_without_changing_prior_pixels(char_dir, monkeypat
     assert checks(char_dir)["aseprite"]["ok"] and not (out / "aseprite-error.json").exists()
     assert [file.read_bytes() for file in prior] == before
     assert np.array_equal(touch.load_rgba(out / "base.png"), img)
+
+
+def test_quality_warnings_and_review_images_read_coloured_keep_items(char_dir, monkeypatch):
+    spec = read(char_dir / "spec.json")
+    colors = spec["criteria"]["palette"]["colors"]
+    spec["criteria"]["mustKeep"] = ["tusk", {"text": "눈", "color": colors[1]}]
+    write(char_dir / "spec.json", spec)
+    manifest = read(char_dir / "requests" / "manifest.json")
+    manifest["specSha256"] = hashlib.sha256((char_dir / "spec.json").read_bytes()).hexdigest()
+    write(char_dir / "requests" / "manifest.json", manifest)
+    img = cleaned(char_dir)
+    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
+    assert touch.run(char_dir) == 0
+    got = checks(char_dir)
+    for cid in ("clusters", "outlineMix", "valueRange", "thinParts", "outlineClumps", "strayPixels", "nearColours"):
+        assert got[cid]["ok"] and got[cid]["severity"] in ("pass", "warning"), got[cid]
+    assert got["mustKeepColors"] == {"id": "mustKeepColors", "ok": True, "severity": "pass",
+                                     "detail": f"눈 {colors[1].lower()} {18 * 18}칸"}
+    review = char_dir / "04-touch" / "review"
+    sil, gray = (np.array(Image.open(review / f"{n}-4x.png")) for n in ("silhouette", "gray"))
+    assert sil.shape == gray.shape == (img.shape[0] * 4, img.shape[1] * 4, 4)
+    assert tuple(sil[25 * 4, 35 * 4]) == touch.DARK and tuple(sil[0, 0]) == tuple(gray[0, 0]) == touch.LIGHT
+    g = gray[25 * 4, 35 * 4]
+    assert g[0] == g[1] == g[2] == round(img[25, 35, :3] / 255 @ touch.quality.LUMA * 255)
 
 
 def test_hints_list_gaps_foreign_specks_and_missing_keep_colours():

@@ -1,8 +1,11 @@
 #!/bin/zsh
 # Usage: tools/make/gen.sh <char_dir> [<step>/]<name> [reference.png ...]      e.g. gen.sh art/make/goblin_sword design-v1
 # Calls Codex built-in image_gen once in <char_dir>/<step>/ (default 01-design) with <name>.prompt.txt and
-# tileset references, prop-ref.png or skeleton-ref.png if present (then any other references), and records the request next to the PNG as <name>.json
-# (items have no skeleton reference, so their references may be empty).
+# tileset references, prop-ref.png, skeleton-ref.png or (maps) terrain-ref.png if present, then any other references,
+# then style-ref.png last if present (spec styleRef: a same-game style reference), and records the request next to the
+# PNG as <name>.json (items and materials have no kind reference, so their references may be empty).
+# The background follows spec.json's kind: materials are opaque edge to edge, maps and tilesets follow the prompt,
+# characters, items and props are transparent.
 # (docs/asset-rules.md §1-2). Without <name>.prompt.txt, the text block of requests/01-design.md becomes it, verbatim.
 # Main session only: from a subagent the permission classifier blocks it (CLAUDE.md).
 set -u
@@ -11,7 +14,14 @@ step=01-design
 if [[ $name == */* ]]; then step=${name%/*}; name=${name##*/}; fi
 out=$char_dir/$step
 refs=()
+kind=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("kind", "character"))' "$char_dir/spec.json" 2>/dev/null) || kind=character
 background="request a transparent background"
+if [[ $kind == material ]]; then
+  background="request an opaque picture: the pattern fills the whole image edge to edge, with no transparent or empty margin"
+elif [[ $kind == map ]]; then
+  background="follow the prompt's map footprint and opacity rules"
+  if [[ -f "$char_dir/terrain-ref.png" ]]; then refs+=("$char_dir/terrain-ref.png"); fi
+fi
 if [[ -f "$char_dir/tileset-ref.png" ]]; then
   refs+=("$char_dir/tileset-ref.png")
   for r in upper-ref.png lower-ref.png; do
@@ -24,6 +34,7 @@ elif [[ -f "$char_dir/skeleton-ref.png" ]]; then
   refs+=("$char_dir/skeleton-ref.png")
 fi
 for r in "$@"; do refs+=("${r:A}"); done
+if [[ -f "$char_dir/style-ref.png" && ${refs[(Ie)$char_dir/style-ref.png]} -eq 0 ]]; then refs+=("$char_dir/style-ref.png"); fi
 mkdir -p "$out"
 cd "$out" || exit 1
 if [[ ! -f $name.prompt.txt ]]; then

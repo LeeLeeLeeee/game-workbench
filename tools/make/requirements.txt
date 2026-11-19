@@ -1,0 +1,4 @@
+# tools/make 제작 도구가 쓰는 파이썬 패키지. 설치: python3 -m pip install -r tools/make/requirements.txt
+# (python3 tools/make/aseprite_io.py check <에셋 폴더>가 빠진 패키지를 알려 줍니다.)
+numpy>=1.24
+Pillow>=10.0

@@ -151,7 +151,7 @@ def test_clean_touch_and_comparisons_keep_prop_canvas_settings(prop_dir, monkeyp
     assert clean.run(prop_dir) == 0
     monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
     assert touch.run(prop_dir) == 0
-    assert read(prop_dir / "04-touch/checks.json")[-2]["id"] == "fits"
+    assert "fits" in [c["id"] for c in read(prop_dir / "04-touch/checks.json")]
     guide = np.array(Image.open(prop_dir / "04-touch/review/placement.png"))
     assert guide.shape[:2] == (48 * 4 + PAD * 2, 16 * 4 + PAD * 2)
     same = None

@@ -74,3 +74,21 @@ def test_invalid_or_empty_crop_creates_nothing(char_dir, box):
 
 def test_single_image_designs_keep_existing_behavior(char_dir):
     assert design_sheet.references(char_dir, "01-design/design-v1.png") == []
+
+
+def test_three_variants_on_one_sheet_become_three_candidates(char_dir):
+    """2026-11-18: one generated image holds three drafts side by side; each is cut into its own design-v<k>.main.png,
+    all linked to the same sheet (and the sheet name is checked like a design name)."""
+    folder = char_dir / "01-design"
+    folder.mkdir(exist_ok=True)
+    image = Image.new("RGBA", (300, 100))
+    for i, colour in enumerate([(60, 80, 100, 255), (200, 100, 30, 255), (40, 160, 70, 255)]):
+        image.paste(colour, (i * 100 + 20, 20, i * 100 + 80, 90))
+    image.save(folder / "sheet-v1.png")
+    mains = [design_sheet.extract(char_dir, f"design-v{k + 1}", (k * 100, 0, 100, 100), sheet="sheet-v1") for k in range(3)]
+    assert [m.name for m in mains] == ["design-v1.main.png", "design-v2.main.png", "design-v3.main.png"]
+    assert [Image.open(m).getpixel((50, 50)) for m in mains] == [(60, 80, 100, 255), (200, 100, 30, 255), (40, 160, 70, 255)]
+    assert {json.loads(m.with_suffix(".json").read_text())["sheet"] for m in mains} == {"01-design/sheet-v1.png"}
+    assert design_sheet.references(char_dir, mains[1].relative_to(char_dir).as_posix())[1] == "01-design/sheet-v1.png"
+    with pytest.raises(ValueError):
+        design_sheet.extract(char_dir, "design-v4", (0, 0, 10, 10), sheet="../elsewhere")

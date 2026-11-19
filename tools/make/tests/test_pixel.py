@@ -1,9 +1,13 @@
-"""pixel.py on small synthetic images: grid, palette (grey guard), placement, thinning."""
+"""pixel.py on small synthetic images: grid, palette (grey guard), placement, thinning, failure causes, preview, quality
+warnings."""
+import json
+
 import numpy as np
 import pytest
 
 import material
 import pixel
+import quality
 import status
 from conftest import MAKE, REPO, read
 
@@ -49,10 +53,13 @@ def test_conversion_failures_leave_diagnostics(char_dir, monkeypatch, failure):
     rec = status.read_status(char_dir)["steps"]["02-pixel"]
     assert rec["state"] == "failed"
     assert rec["message"]
+    # blank or opaque design -> request the design again; a figure the canvas cannot hold -> 02 again, same design
+    assert rec["cause"] == ("size" if failure == "fit" else "design")
     if failure != "missing":
         assert (char_dir / "02-pixel" / "grid.json").exists()
         assert (char_dir / "02-pixel" / "recovered.png").exists()
-        assert "디자인의 '다시 요청'" in status.prepare(char_dir)["stop"]
+        target = "픽셀 그림" if failure == "fit" else "디자인"
+        assert f"{target}의 '다시 요청'" in status.prepare(char_dir)["stop"]
 
 
 @pytest.mark.parametrize("scale", [6, 9, 12, 22, 32, 48])
@@ -101,6 +108,128 @@ def test_place_refuses_what_does_not_fit_inside_the_ring():
     assert pixel.place(figure(30, 10), (30, 24), 22, 15) is None
     assert pixel.place(figure(6, 30), (30, 24), 22, 15) is None
     assert pixel.place(np.zeros((5, 5, 4), np.uint8), (30, 24), 22, 15) is None
+
+
+def quadruped():
+    """The mouse's shape (examples/sprite-lab mouse): root on the rear hip at x 24 of a 112 px canvas, joints 16..90."""
+    bones = [{"name": "root", "parent": None, "pivot": [24, 34]}, {"name": "chest", "parent": "root", "pivot": [80, 34]},
+             {"name": "head", "parent": "chest", "pivot": [90, 15]}, {"name": "tail", "parent": "root", "pivot": [16, 38]},
+             {"name": "hind_foot", "parent": "root", "pivot": [30, 56]}, {"name": "front_foot", "parent": "chest", "pivot": [86, 56]}]
+    return {"height": 44, "canvas": [112, 60], "ground_y": 58, "bones": bones, "ik": {}}
+
+
+def test_a_quadruped_is_centred_on_its_joints_instead_of_shrunk_to_fit():
+    """Lower half on the rear hip leaves the canvas on the left: the legs go under the middle of the joints (53) at the
+    asked height, where the old rule shrank the mouse to 30 px."""
+    sk, spec = quadruped(), {"criteria": {"palette": {"colors": PAL}}}
+    fig = figure(84, 44)
+    assert pixel.skeleton_centre(sk) == 53
+    assert pixel.place(pixel.to_palette(fig, PAL), sk["canvas"], sk["ground_y"], 24) is None, "the root rule alone"
+    placed, canvas, check, problem = pixel.character_pixels(fig, spec, sk, (16, 16, 16))
+    assert problem is None and check["ok"] and "canvas-fit" not in check["detail"]
+    assert pixel.figure_height(placed) == 44 and pixel.fits(placed)
+    ys, xs = np.nonzero(placed[..., 3])
+    assert ys.max() == 58 and (xs.min(), xs.max()) == (12, 95)       # lower half's mean (41.5) on 53, 11.5 rounds to 12
+
+
+def test_place_falls_back_to_the_figure_middle_and_refuses_what_never_fits():
+    fig = figure(20, 10)
+    fig[-3:, 2:6] = 0                                  # lower half heavier on the right: its mean is right of the middle
+    out = pixel.place(fig, (30, 24), 22, 0, 15)
+    ys, xs = np.nonzero(out[..., 3])
+    assert pixel.place(fig, (30, 24), 22, 0) is None and (xs.min(), xs.max()) == (5, 24)
+    assert pixel.place(figure(30, 10), (30, 24), 22, 15, 15) is None
+
+
+def test_a_biped_is_placed_exactly_as_before(char_dir):
+    """The goblin's root is its middle: the root rule fits, so the joint centre never changes where the figure goes."""
+    from test_pipeline import design
+    spec, sk = read(char_dir / "spec.json"), read(char_dir / "skeleton.json")
+    colors, line = spec["criteria"]["palette"]["colors"], (16, 16, 16)
+    assert pixel.skeleton_centre(sk) != sk["bones"][0]["pivot"][0]
+    for fig in (design(spec, sk), design(spec, sk, blade=True), figure(30, sk["height"] + 9)):
+        for method in ("area", "nearest"):
+            resized, _ = pixel.resize_character(fig, sk["height"], line, method)
+            before = pixel.place(pixel.to_palette(resized, colors), sk["canvas"], sk["ground_y"], sk["bones"][0]["pivot"][0])
+            assert before is not None
+            assert (pixel.character_candidate(fig, spec, sk, line, method)[0] == before).all()
+
+
+def picked_design(d, logical, scale=8):
+    status.prepare(d)
+    (d / "01-design").mkdir()
+    from PIL import Image
+    Image.fromarray(logical).resize((logical.shape[1] * scale, logical.shape[0] * scale), Image.NEAREST) \
+        .save(d / "01-design" / "design-v1.png")
+    return "01-design/design-v1.png"
+
+
+def test_preview_reports_one_candidate_and_writes_nothing_else(char_dir):
+    from test_pipeline import design
+    spec, sk = read(char_dir / "spec.json"), read(char_dir / "skeleton.json")
+    logical = design(spec, sk)
+    candidate = picked_design(char_dir, logical)
+    before = (char_dir / "status.json").read_bytes()
+    assert pixel.preview(char_dir, candidate) == 0
+    report = read(char_dir / "01-design" / "design-v1.preview.json")
+    assert report == {"version": 1, "ok": True, "height": pixel.figure_height(logical), "targetHeight": sk["height"],
+                      "block": [8.0, 8.0], "fits": True, "problems": [],
+                      "density": quality.density(sk["height"], pixel.figure_height(logical)),
+                      "clusters": quality.clusters(pixel.drop_specks(logical))}
+    assert (char_dir / "status.json").read_bytes() == before
+    assert not (char_dir / "02-pixel").exists()
+    assert sorted(p.name for p in (char_dir / "01-design").iterdir()) == ["design-v1.png", "design-v1.preview.json"]
+
+
+def test_02_adds_quality_warnings_and_reads_coloured_keep_items(char_dir):
+    from PIL import Image
+    from test_pipeline import design
+    spec, sk = read(char_dir / "spec.json"), read(char_dir / "skeleton.json")
+    colors = spec["criteria"]["palette"]["colors"]
+    spec["criteria"]["mustKeep"] = ["tusk", {"text": "눈", "color": colors[2]}]
+    logical = design(spec, sk)
+    source = np.array(Image.fromarray(logical).resize((logical.shape[1] * 8, logical.shape[0] * 8), Image.NEAREST))
+    r = pixel.convert(spec, sk, source)
+    got = {c["id"]: c for c in r["checks"]}
+    assert all(got[cid]["ok"] and got[cid]["severity"] in ("pass", "warning") for cid in ("density", "clusters", "mustKeepColors"))
+    assert (got["density"]["target"], got["density"]["recovered"]) == (sk["height"], pixel.figure_height(logical))
+    assert "변환 전 격자" in got["clusters"]["detail"]
+    assert got["mustKeepColors"]["detail"].startswith(f"눈 {colors[2].lower()} ")
+    assert r["resample"]["mustReview"] == ["tusk", "눈"]
+
+
+@pytest.mark.parametrize("case", ["opaque", "wide"])
+def test_preview_lists_the_problems_02_would_have(char_dir, case):
+    sk = read(char_dir / "skeleton.json")
+    logical = figure(sk["canvas"][0] * 2, sk["height"]) if case == "wide" else figure(20, sk["height"])
+    if case == "opaque":
+        logical[..., 3] = 255
+    candidate = picked_design(char_dir, logical)
+    assert pixel.preview(char_dir, candidate) == 0
+    report = read(char_dir / "01-design" / "design-v1.preview.json")
+    assert not report["ok"] and not report["fits"] and report["targetHeight"] == sk["height"]
+    if case == "opaque":
+        assert report["height"] is None and report["problems"] == ["디자인 배경이 투명하지 않습니다. 디자인을 다시 요청하세요."]
+    else:
+        assert report["height"] < sk["height"] * (1 - pixel.SHORT_MAX) and report["problems"][0].startswith(f"키 {report['height']}px")
+    assert not (char_dir / "02-pixel").exists()
+
+
+def test_preview_refuses_a_path_outside_the_asset(char_dir, tmp_path):
+    status.prepare(char_dir)
+    for bad in ("../outside.png", str(tmp_path / "x.png"), "01-design/missing.png", "spec.json"):
+        assert pixel.preview(char_dir, bad) == 1
+    assert not list(char_dir.rglob("*.preview.json"))
+
+
+def test_preview_from_the_command_line(char_dir):
+    import subprocess
+    from test_pipeline import design
+    candidate = picked_design(char_dir, design(read(char_dir / "spec.json"), read(char_dir / "skeleton.json")))
+    out = subprocess.run(["python3", "-B", str(MAKE / "pixel.py"), str(char_dir), "--preview", candidate],
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout)["ok"] and (char_dir / "01-design" / "design-v1.preview.json").exists()
 
 
 def nearest(img, colors):
@@ -224,7 +353,7 @@ def test_canvas_limited_design_saves_a_candidate_without_passing_height(char_dir
     monkeypatch.setattr(pixel, "detect_grid", lambda *args: (logical, grid))
     assert pixel.run(char_dir) == 1
     rec = status.read_status(char_dir)["steps"]["02-pixel"]
-    assert rec["state"] == "failed" and "크기 기준과 비율" in rec["message"]
+    assert rec["state"] == "failed" and "크기 기준과 비율" in rec["message"] and rec["cause"] == "size"
     assert not next(c for c in rec["checks"] if c["id"] == "height")["ok"]
     assert (char_dir / "02-pixel" / "candidate-area.png").exists()
     assert read(char_dir / "spec.json") == spec and read(char_dir / "skeleton.json") == sk

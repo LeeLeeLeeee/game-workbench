@@ -11,8 +11,10 @@ EDITED) before the rebuild, so its pixels win. Without the CLI base.png is 03 + 
 04-touch/hints.json, written before the agent looks: gaps in the outer line, specks of a material none of their
 neighbours has (material.py), keep-list colours the palette has nothing of.
 Review sheets put this character next to the game's other characters (art/make/*/04-touch/base.png) and --with images,
-bottoms aligned, at 1x and 4x on light and dark: 04-touch/review/. Checks -> 04-touch/checks.json (the agent adds the
-review check), including the 2 px outlines and dots 03 left and gaps in the outer line (darkest outline rule).
+bottoms aligned, at 1x and 4x on light and dark: 04-touch/review/. Characters, items and props also get
+review/silhouette-4x.png (opaque cells dark on light) and review/gray-4x.png (brightness only). Checks ->
+04-touch/checks.json (the agent adds the review check), including the 2 px outlines and dots 03 left and gaps in the
+outer line (darkest outline rule), and for characters, items and props quality.py's warnings (never failures).
 The status is the agent's: 04 is a gate.
 """
 import argparse
@@ -27,6 +29,7 @@ from PIL import Image
 
 import material
 import aseprite_io
+import quality
 import status
 from clean import darkest, floating_dots, inner_doubles, key, neighbours
 from pixel import N8, components, colour_pieces, fits_check, load_rgba, off_palette, oklab, outline_gaps, prop_fits_check, rgbs
@@ -61,6 +64,15 @@ def apply_patches(img, patches):
         a = p["after"]
         img[p["y"], p["x"]] = (0, 0, 0, 0) if a == "." else (int(a[1:3], 16), int(a[3:5], 16), int(a[5:7], 16), 255)
     return img
+
+
+def quality_sheets(img, folder):
+    """review/silhouette-4x.png (opaque cells one dark colour) and review/gray-4x.png (brightness only), on light."""
+    op = img[..., 3] > 0
+    v = np.round(img[..., :3] / 255.0 @ quality.LUMA * 255).astype(np.uint8)
+    for name, cells in (("silhouette", np.array(DARK)), ("gray", np.stack([v, v, v, np.full_like(v, 255)], -1))):
+        out = np.where(op[..., None], cells, np.array(LIGHT)).astype(np.uint8)
+        Image.fromarray(out).resize((img.shape[1] * 4, img.shape[0] * 4), Image.NEAREST).save(folder / f"{name}-4x.png")
 
 
 def sheet(images, scale, bg):
@@ -145,7 +157,7 @@ def hints(img, line, mats, spec):
     out += [{"kind": "foreignSpeck", "cells": xy(p), "detail": f"{m} 칸 둘레에 {', '.join(a)}만 있음: 잡티인지, 남길 디테일인지 봄"}
             for p, m, a in foreign_specks(img, line, mats)]
     out += [{"kind": "missingColour", "cells": [], "detail": f"'{item}'의 {word} 색이 팔레트에 없음: 가까운 색을 쓰고 사용자에게 알림"}
-            for item, word in missing_colours(spec["criteria"]["mustKeep"], spec["criteria"]["palette"]["colors"])]
+            for item, word in missing_colours(quality.keep_texts(spec["criteria"]["mustKeep"]), spec["criteria"]["palette"]["colors"])]
     return out
 
 
@@ -247,6 +259,9 @@ def run(d, others=()):
     for scale in (1, 4):
         for name, bg in (("light", LIGHT), ("dark", DARK)):
             sheet([saved, *squad], scale, bg).save(out / "review" / f"base-{scale}x-{name}.png")
+    kind = spec.get("kind", "character")
+    if kind in quality.QUALITY_KINDS:
+        quality_sheets(saved, out / "review")
     bad, dots = off_palette(saved, colors), len(floating_dots(saved))
     doubles, gaps = (len(inner_doubles(saved, line)), len(outline_gaps(saved, line))) if line else (0, 0)
     checks = [
@@ -262,7 +277,9 @@ def run(d, others=()):
          else f"base.aseprite에서 base.png를 내보냄, 03 + 패치와 차이 {off}px" if cli
          else "Aseprite CLI가 없어 base.png만 만듦 (Aseprite에서 손질 못 함)"},
     ]
-    checks += KIND_REVIEWS[spec.get("kind", "character")](out, saved, spec)
+    checks += KIND_REVIEWS[kind](out, saved, spec)
+    if kind in quality.QUALITY_KINDS:
+        checks += quality.touch_checks(saved, line, spec)
     status.write_json_atomic(out / "checks.json", checks)
     print(json.dumps({"checks": checks, "hints": len(found), "review": sorted(str(p) for p in (out / "review").glob("*.png"))},
                      ensure_ascii=False, indent=1))

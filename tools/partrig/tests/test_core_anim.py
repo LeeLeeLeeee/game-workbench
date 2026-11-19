@@ -1,0 +1,115 @@
+"""anim_* tools on a real animation draft (built like clip.py import does): reads, checked edits, undo."""
+import sys
+
+sys.dont_write_bytecode = True
+
+import os  # noqa: E402
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+import unittest  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from PIL import Image  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "make"))
+import aseprite_io  # noqa: E402
+
+from partrig import tools  # noqa: E402
+
+RED, BLUE, DARK = "#c83c3c", "#3c64c8", "#202028"
+W, H = 8, 6
+
+
+def png(path: Path, pixels: dict) -> Path:
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    for (x, y), hex_ in pixels.items():
+        img.putpixel((x, y), tuple(int(hex_[i:i + 2], 16) for i in (1, 3, 5)) + (255,))
+    img.save(path)
+    return path
+
+
+class Anim(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="partrig-anim-test-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        old = os.environ.get("PARTRIG_ROOT")
+        os.environ["PARTRIG_ROOT"] = str(self.root)
+        self.addCleanup(lambda: os.environ.__setitem__("PARTRIG_ROOT", old) if old else os.environ.pop("PARTRIG_ROOT", None))
+        # Frame 1: a red pixel at (1, 1); frame 2: a red pixel at (2, 1); reference: red at (1, 1), dark at (1, 2).
+        frames = [png(self.root / "f0.png", {(1, 1): RED}), png(self.root / "f1.png", {(2, 1): RED})]
+        png(self.root / "reference.png", {(1, 1): RED, (1, 2): DARK})
+        aseprite_io.build_animation(self.root / "draft.aseprite", frames, [RED, BLUE, DARK], [100, 120])
+
+    def call(self, tool, **args):
+        env, images = tools.call(tool, {"file": "draft.aseprite", **args})
+        return env, images
+
+    def ok(self, tool, **args):
+        env, images = self.call(tool, **args)
+        self.assertTrue(env["ok"], env.get("error"))
+        return env, images
+
+    def error(self, tool, code, **args):
+        env, _ = self.call(tool, **args)
+        self.assertFalse(env["ok"])
+        self.assertEqual(env["error"]["code"], code, env["error"])
+        return env["error"]
+
+    def test_read_pixels_and_render(self):
+        env, images = self.ok("anim_read")
+        self.assertEqual(env["canvas"], [W, H])
+        self.assertEqual(env["frames"], [{"frame": 1, "ms": 100}, {"frame": 2, "ms": 120}])
+        self.assertEqual(env["reference"], "reference.png")
+        self.assertIn(RED, env["palette"])
+        self.assertTrue(images and images[0].is_file())
+        px, _ = self.ok("anim_pixels", frame=2, rect=[0, 0, 4, 2])
+        self.assertEqual(px["rows"], ["....", "..a."])
+        self.assertEqual(px["legend"], {"a": RED})
+        _, images = self.ok("anim_render", frames=[2], onion=True, scale=2)
+        self.assertTrue(images[0].is_file())
+        self.error("anim_render", "E_NOT_FOUND", frames=[3])
+
+    def test_patch_checks_before_and_palette_then_undo(self):
+        sha = self.ok("anim_read")[0]["sha256"]
+        draft = (self.root / "draft.aseprite").read_bytes()
+        bad = self.error("anim_patch", "E_BEFORE_MISMATCH", base_sha256=sha, frame=1,
+                         edits=[{"x": 1, "y": 1, "before": ".", "after": BLUE}])
+        self.assertEqual(bad["details"]["mismatches"][0]["actual"], RED)
+        self.error("anim_patch", "E_COLOR", base_sha256=sha, frame=1, edits=[{"x": 1, "y": 1, "before": RED, "after": "#00ff00"}])
+        self.assertEqual((self.root / "draft.aseprite").read_bytes(), draft, "a refused edit changes nothing")
+        env, images = self.ok("anim_patch", base_sha256=sha, frame=1,
+                              edits=[{"x": 1, "y": 1, "before": RED, "after": BLUE}, {"x": 3, "y": 3, "before": ".", "after": DARK}])
+        self.assertEqual([(c["frame"], c["px"]) for c in env["changed"]], [(1, 2)])
+        self.assertTrue(images[0].is_file())
+        self.assertEqual(self.ok("anim_pixels", frame=1, rect=[1, 1, 3, 3])[0]["rows"], ["b..", "...", "..c"])
+        self.error("anim_patch", "E_STALE", base_sha256=sha, frame=1, edits=[{"x": 0, "y": 0, "before": ".", "after": RED}])
+        env, _ = self.ok("anim_undo", base_sha256=env["sha256"])
+        self.assertEqual(env["sha256"], sha)
+        self.assertEqual(env["frames"], [1])
+        self.error("anim_undo", "E_NO_EFFECT", base_sha256=sha)
+
+    def test_copy_shift_timing(self):
+        sha = self.ok("anim_read")[0]["sha256"]
+        # The reference's dark pixel under the red one, into frame 2 one cell to the right.
+        env, _ = self.ok("anim_copy", base_sha256=sha, frame=2, **{"from": "reference"}, rect=[1, 1, 1, 2], at=[2, 1])
+        rows = self.ok("anim_pixels", frame=2, rect=[2, 1, 1, 2])[0]
+        self.assertEqual([rows["legend"][c] for c in "".join(rows["rows"])], [RED, DARK])
+        env, _ = self.ok("anim_shift", base_sha256=env["sha256"], frames=[1], dx=1, dy=0)
+        self.assertEqual(self.ok("anim_pixels", frame=1, rect=[1, 1, 2, 1])[0]["rows"], [".a"])
+        self.error("anim_shift", "E_NO_EFFECT", base_sha256=env["sha256"], frames=[1], dx=0, dy=0)
+        env, _ = self.ok("anim_timing", base_sha256=env["sha256"], frames=[2], ms=60)
+        self.assertEqual(self.ok("anim_read")[0]["frames"][1]["ms"], 60)
+        self.assertEqual(len(list((self.root / ".partrig-anim" / "history").glob("*.aseprite"))), 3)
+
+    def test_pose_renders_and_a_whole_reference_are_not_frames(self):
+        sha = self.ok("anim_read")[0]["sha256"]
+        (self.root / "pose").mkdir()
+        png(self.root / "pose" / "pose-1.png", {(1, 1): RED})
+        self.assertEqual(self.error("anim_copy", "E_ARGS", base_sha256=sha, frame=1, **{"from": "pose/pose-1.png"}, rect=[0, 0, W, H])
+                         ["details"]["reason"], "reference only")
+        self.assertEqual(self.error("anim_copy", "E_ARGS", base_sha256=sha, frame=1, **{"from": "reference"}, rect=[0, 0, W, H])
+                         ["details"]["reason"], "too large for the reference")
+
+
+if __name__ == "__main__":
+    unittest.main()

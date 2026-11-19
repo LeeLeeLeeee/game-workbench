@@ -2,19 +2,19 @@
 
   python3 tools/make/split.py <char_dir> [--propose | --joints | --recut]
 
-The manifest selects the layout: new --propose/--joints use 05-joints, cutting uses 06-parts and its <char>.aseprite.
-Old 05-split uses its original folder and <char>.aseprite at the character root. The output paths below use OUT
-for 06-parts (old: 05-split). New stages never change 04-touch/base.* and require the preceding confirmation.
+--propose/--joints use 05-joints, cutting uses 06-parts (OUT below) and its <char>.aseprite. Only characters requested
+with parts have these steps in their manifest. The stages never change 04-touch/base.* and require the preceding
+confirmation. The old single 05-split step is retired: status.py refuses its manifests.
 
 Joints: skeleton.json is the app's and never changes. image_gen follows the stick figure only loosely, so the agent
-puts the joints on the confirmed drawing in 05-joints/fit.json (old: 05-split): {"pivots": {bone: [x, y]}, "ends": {ik chain: [x, y]},
+puts the joints on the confirmed drawing in 05-joints/fit.json: {"pivots": {bone: [x, y]}, "ends": {ik chain: [x, y]},
 "tips": {bone: [x, y]}}, only the joints it moves. A tip is where an open bone (no child, no IK end: weapon, head,
 foot) ends; without one the bone runs on in its parent's direction (a foot: forward, +x). A joint fit.json leaves out
 whose only child sat on it in skeleton.json (a shoulder or hip girdle, 0 px long from the side) follows that child.
 --propose writes a first fit.json when there is none: the stick figure's joints snapped to the drawing's limbs.
 --joints draws the drawing at 8x with a cell grid and the fitted joints (05-joints/review/joints-8x.png) and does nothing
 else. A fit.json or edits.json changed after the cut needs --recut. A 04-touch/base.aseprite edited after touch.py
-exported it (04-touch/touch.json) stops every run: request the pixel stage again (old: touch.py first).
+exported it (04-touch/touch.json) stops every run: request the pixel stage again.
 
 The cut (first run, or --recut):
 1. every opaque pixel goes to the nearest bone among the bones whose joints it lies between (else the nearest bone),
@@ -44,7 +44,7 @@ ground), OUT/review/motion-<joint>.png (rest, -15, +15 at 4x), OUT/review/misass
 OUT/review/order.png (parts back to front), <char>.aseprite (RGB, one `<part>.base` layer per part, back to front)
 and Aseprite's flattened image == base.
 Checks -> OUT/checks.json.
-The status is the agent's: new 05 and 06 are separate gates; old 05-split is one gate.
+The status is the agent's: 05 and 06 are separate gates.
 """
 import argparse
 import json
@@ -62,7 +62,6 @@ import rig2d
 import status
 from pixel import N4, N8, darkest, load_rgba
 
-STEP = "05-split"
 SYMBOLS = string.digits[1:] + string.ascii_lowercase + string.ascii_uppercase + "0+*"   # 64; '.' = transparent
 DIAG = tuple(o for o in N8 if o not in N4)
 SLAB_TOL = 0.5        # px a pixel may lie before a bone's joint and still count as between its joints
@@ -84,7 +83,7 @@ def read(path, default):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
 
 
-def fitted(d, skeleton, fit_step=STEP):
+def fitted(d, skeleton, fit_step="05-joints"):
     """skeleton with the joints from fit_step/fit.json put on the drawing, and its tips."""
     fit = read(d / fit_step / "fit.json", {})
     pivots, ends, tips = (dict(fit.get(k, {})) for k in ("pivots", "ends", "tips"))
@@ -288,7 +287,7 @@ def vote(owner, mat, is_line, pairs, keep):
                         owner[piece] = to
 
 
-def claim(owner, edits, slots, step="05-split"):
+def claim(owner, edits, slots, step="06-parts"):
     """Step 4: the claimed pixels."""
     index = {s["part"]: i for i, s in enumerate(slots)}
     h, w = owner.shape
@@ -667,20 +666,22 @@ def aseprite(file, canvas, colors, layers):
 
 def run(d, recut=False, joints=False, proposal=False):
     d = Path(d)
-    _, spec, sent, progress, _ = status.load(d)
-    legacy = STEP in progress["steps"]
-    step = STEP if legacy else "05-joints" if joints or proposal else "06-parts"
-    fit_step = STEP if legacy else "05-joints"
+    try:
+        _, spec, sent, progress, _ = status.load(d)
+    except status.Stop as e:
+        sys.exit(str(e))
+    if "05-joints" not in progress["steps"]:
+        sys.exit("부위 없이 요청한 캐릭터라 관절과 부위 단계가 없습니다. 픽셀 그림을 확정하면 끝납니다.")
+    step = "05-joints" if joints or proposal else "06-parts"
+    fit_step = "05-joints"
     out = d / step
-    if not legacy and progress["steps"]["04-touch"]["state"] != "done":
+    if progress["steps"]["04-touch"]["state"] != "done":
         sys.exit("픽셀 그림을 앱에서 확정한 뒤 관절과 부위를 만듭니다.")
     if step == "06-parts" and (progress["steps"]["05-joints"]["state"] != "done" or not (d / fit_step / "fit.json").exists()):
         sys.exit("관절을 앱에서 확정한 뒤 부위를 자릅니다.")
     ase, rec = d / "04-touch" / "base.aseprite", d / "04-touch" / "touch.json"
     if ase.exists() and rec.exists() and status.sha256(ase) != read(rec, {}).get("aseprite"):
-        if not legacy:
-            sys.exit("확정한 픽셀 그림이 바뀌었습니다. 앱에서 픽셀 그림을 다시 요청합니다. 관절과 부위 단계에서는 기준 그림을 고치지 않습니다.")
-        sys.exit("04-touch/base.aseprite changed after its export: run python3 tools/make/touch.py first so base.png has it")
+        sys.exit("확정한 픽셀 그림이 바뀌었습니다. 앱에서 픽셀 그림을 다시 요청합니다. 관절과 부위 단계에서는 기준 그림을 고치지 않습니다.")
     colors = spec["criteria"]["palette"]["colors"]
     line = darkest(colors) if spec["criteria"]["outline"] == "darkest" else None
     if proposal:
@@ -732,7 +733,6 @@ def run(d, recut=False, joints=False, proposal=False):
     connections, misassigned = part_checks.check(rig, names, images, material.load(d, spec), out / "review", line)
     failed_joints = [j["joint"] for j in connections if not j["ok"]]
     warnings = sum(j["severity"] == "warning" for j in connections)
-    joint_level = "fail" if off or failed_joints else "warning" if warnings else "pass"
     suspect_counts = {n: sum(len(s["cells"]) for s in misassigned if s["part"] == n) for n in names}
     was = joint_points(sent)
     moved = {n: float(np.hypot(p[0] - was[n][0], p[1] - was[n][1])) for n, p in joint_points(rig).items() if n in was}
@@ -743,6 +743,9 @@ def run(d, recut=False, joints=False, proposal=False):
     lost_by = {n: int(m.sum()) for n, m in zip(names, lost) if m.any()}
     seen = [(int((top == i).sum()), int((top == i).any(1).sum())) for i in range(len(names))]
     tiny = [f"{n} {px}칸 {rows}줄" for n, (px, rows) in zip(names, seen) if px < TINY_PX or rows < TINY_ROWS]
+    # A part with no cell at all lost them to its neighbour, e.g. a foot after the 관절 stage joined the bone above it
+    # into the shin (2026-11-18 mouse_2): the slot is there but cannot be posed.
+    empty = [n for n, img in zip(names, images) if not img[..., 3].any()]
     seg = segments(rig)
     on_own = {}
     for i, bones in enumerate(part_bones(slots)):
@@ -753,24 +756,31 @@ def run(d, recut=False, joints=False, proposal=False):
     rest = sent.get("rest")
     standing = stand(rig, parts, rest, body, out / "review" / "stand-4x.png") if rest else None
     diff = differ(body, base)
-    flat, err = aseprite((d if legacy else out) / f"{rig['char']}.aseprite", canvas, colors, layers)
+    flat, err = aseprite(out / f"{rig['char']}.aseprite", canvas, colors, layers)
+    # 2026-11-18: parts are for posing the same asset later (then a new image request), not a rotation rig. Only the
+    # picture itself must hold (recompose, crumbs, aseprite); rotation, suspect cells, small pieces, bone lines and the
+    # rest pose only inform: ok stays true and severity is "warning" when there is something to look at.
+    def inform(fine):
+        return {"ok": True, "severity": "pass" if fine else "warning"}
+
     checks = [
         {"id": "recompose", "ok": diff == 0, "detail": f"기준 그림과 차이 {diff}px"},
-        {"id": "joints", "ok": not off and not failed_joints,
-         "severity": joint_level, "angle": part_checks.QUALITY_LIMITS["angle"],
+        {"id": "joints", **inform(not off and not failed_joints and not warnings), "angle": part_checks.QUALITY_LIMITS["angle"],
          "detail": f"±{part_checks.QUALITY_LIMITS['angle']}° 연결 검사 {len(connections)}개, 실패 {len(failed_joints)}개, 주의 {warnings}개" +
          (f", 그림 밖 관절: {', '.join(off)}" if off else ""), "joints": connections, "offPicture": off},
-        {"id": "misassigned", "ok": not misassigned,
+        {"id": "misassigned", **inform(not misassigned),
          "detail": "잘못 배정 의심: " + (", ".join(f"{n} {c}칸" for n, c in suspect_counts.items() if c) or "없음"),
          "parts": suspect_counts, "suspects": misassigned},
         {"id": "hidden", "ok": True, "detail": f"가려진 곳 채움: {', '.join(hidden) or '없음'}"},
         {"id": "fit", "ok": True, "detail": f"관절 {len(moved)}개를 그림에 맞춤" + (f", 가장 많이 옮긴 것 {far} {moved[far]:.0f}칸" if far else "")},
         {"id": "crumbs", "ok": not lost_by, "detail": "부스러기 없음" if not lost_by else
          "부스러기: " + ", ".join(f"{n} 숨기면 {k}칸" for n, k in lost_by.items())},
-        {"id": "tinyParts", "ok": not tiny, "detail": f"부위 {len(names)}개, 작은 조각 없음" if not tiny else f"작은 조각: {', '.join(tiny)}"},
-        {"id": "boneOnPart", "ok": not astray, "detail": "뼈 선이 모두 제 부위 위" if not astray else
+        {"id": "emptyParts", **inform(not empty), "parts": empty,
+         "detail": "빈 부위 없음" if not empty else f"빈 부위: {', '.join(empty)} (이웃 조각에 칸이 모두 들어감, 조각을 합친 뒤 생길 수 있음)"},
+        {"id": "tinyParts", **inform(not tiny), "detail": f"부위 {len(names)}개, 작은 조각 없음" if not tiny else f"작은 조각: {', '.join(tiny)}"},
+        {"id": "boneOnPart", **inform(not astray), "detail": "뼈 선이 모두 제 부위 위" if not astray else
          f"뼈 선이 제 부위 밖: {', '.join(astray)}"},
-        {"id": "stand", "ok": standing == (1, 0),   # made, one piece, nothing outside the canvas
+        {"id": "stand", **inform(standing == (1, 0)),   # made, one piece, nothing outside the canvas
          "detail": "skeleton.json에 rest가 없습니다" if standing is None else
          f"기본 자세 변환 점검: 조각 {standing[0]}개" + (f", 그림 밖 {standing[1]}px" if standing[1] else "")},
         {"id": "aseprite", "ok": flat is not None and differ(flat, base) == 0,
@@ -786,7 +796,7 @@ if __name__ == "__main__":
     ap.add_argument("char_dir", type=Path)
     how = ap.add_mutually_exclusive_group()
     how.add_argument("--recut", action="store_true", help="cut again from 04-touch/base.png (drops edits to the parts' rows)")
-    how.add_argument("--joints", action="store_true", help="only draw the joint review at 8x (folder follows the manifest)")
-    how.add_argument("--propose", action="store_true", help="only write a first fit.json when there is none (folder follows the manifest)")
+    how.add_argument("--joints", action="store_true", help="only draw the joint review at 8x (05-joints/review/joints-8x.png)")
+    how.add_argument("--propose", action="store_true", help="only write a first 05-joints/fit.json when there is none")
     a = ap.parse_args()
     sys.exit(run(a.char_dir, a.recut, a.joints, a.propose))

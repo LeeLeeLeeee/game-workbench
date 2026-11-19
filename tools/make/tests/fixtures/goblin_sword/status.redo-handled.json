@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "char": "goblin_sword",
+  "manifestSha256": "d5ede4b59f63fe810aab764ce72e331473de7df034e46f8e8ec2b8b147c89df7",
+  "updatedAt": "2026-11-03T06:03:00.000Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-03T05:12:00.000Z",
+      "endedAt": "2026-11-03T05:20:00.000Z",
+      "handled": [
+        "d1"
+      ],
+      "outputs": [
+        {
+          "file": "01-design/design-v2.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": [
+        "01-design/design-v1.png",
+        "01-design/design-v2.png"
+      ],
+      "checks": [],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-03T05:32:00.000Z",
+      "endedAt": "2026-11-03T05:32:20.000Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "픽셀 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "size",
+          "ok": true,
+          "detail": "84×72"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "반투명 픽셀 0개"
+        }
+      ],
+      "message": null
+    },
+    "03-clean": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-11-03T05:32:20.000Z",
+      "endedAt": "2026-11-03T05:32:40.000Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "03-clean/clean.png",
+          "label": "정리한 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "2px 외곽선 0곳"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        }
+      ],
+      "message": null
+    },
+    "04-touch": {
+      "state": "pending",
+      "attempt": 2,
+      "startedAt": null,
+      "endedAt": null,
+      "handled": [
+        "d2"
+      ],
+      "outputs": [],
+      "candidates": [],
+      "checks": [],
+      "message": null
+    }
+  }
+}

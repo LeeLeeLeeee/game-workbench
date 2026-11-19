@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""tools/agent/run <tool command>: the only shell command a headless Claude Code started by Workbench may run.
+
+Usage: tools/agent/run python3 tools/make/status.py prepare "<asset folder>"
+       tools/agent/run tools/make/gen.sh "<asset folder>" design-v1
+
+Runs one repository tool, unchanged, after checking that
+  - the tool is one of the RUNBOOK tools below (exact path, no `..`),
+  - its target folder argument (first argument, or the one after the subcommand) is inside a folder the app allowed
+    for this run (WB_AGENT_SCOPE = {"dirs": [...]}, set by the app; a command cannot set it, Claude Code refuses
+    commands with environment assignments),
+  - no other argument is an absolute path outside those folders or a relative path with `..`.
+What the tool itself then writes is the tool's own rule (each writes inside its target folder and, for Aseprite,
+the sibling .aseprite-bridge); this wrapper does not sandbox it.
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+
+# Tool → index of its target folder among its own arguments.
+PYTHON_TOOLS = {
+    "tools/make/status.py": 1, "tools/make/aseprite_io.py": 1, "tools/animate/clip.py": 1, "tools/gym/gym.py": 1,
+    "tools/make/pixel.py": 0, "tools/make/clean.py": 0, "tools/make/touch.py": 0, "tools/make/split.py": 0,
+    "tools/make/item.py": 0, "tools/make/prop.py": 0, "tools/make/material_tile.py": 0, "tools/make/tileset.py": 0,
+    "tools/make/map.py": 0, "tools/make/design_sheet.py": 0,
+}
+SHELL_TOOLS = {"tools/make/gen.sh": 0}
+
+
+def refuse(message: str) -> None:
+    print(f"tools/agent/run: {message}", file=sys.stderr)
+    sys.exit(126)
+
+
+def inside(path: str, dirs: list[str]) -> bool:
+    real = os.path.realpath(path)
+    return any(real == d or real.startswith(d + os.sep) for d in dirs)
+
+
+def main(argv: list[str]) -> None:
+    raw = os.environ.get("WB_AGENT_SCOPE")
+    if not raw:
+        refuse("Workbench가 실행한 에이전트에서만 씁니다(WB_AGENT_SCOPE 없음). 터미널에서는 도구를 직접 실행하세요.")
+    try:
+        dirs = [os.path.realpath(d) for d in json.loads(raw)["dirs"] if isinstance(d, str) and d]
+    except (ValueError, KeyError, TypeError):
+        refuse("WB_AGENT_SCOPE를 읽을 수 없습니다.")
+    if argv[:1] == ["python3"] and len(argv) > 1 and argv[1] in PYTHON_TOOLS:
+        command, args, at = ["python3", str(REPO / argv[1])], argv[2:], PYTHON_TOOLS[argv[1]]
+    elif argv[:1] and argv[0] in SHELL_TOOLS:
+        command, args, at = [str(REPO / argv[0])], argv[1:], SHELL_TOOLS[argv[0]]
+    else:
+        refuse(f"허용된 도구가 아닙니다: {' '.join(argv[:2])}. "
+               "python3 tools/make|animate|gym/<도구>.py 또는 tools/make/gen.sh를 RUNBOOK 그대로 붙여 씁니다.")
+    if len(args) <= at:
+        refuse("대상 폴더 인수가 없습니다.")
+    for arg in args:
+        value = arg.split("=", 1)[1] if arg.startswith("-") and "=" in arg else arg
+        if ".." in value.split("/"):
+            refuse(f"'..'가 든 경로는 쓸 수 없습니다: {arg}")
+        if value.startswith("/") and not inside(value, dirs):
+            refuse(f"이번 실행의 폴더 밖 경로입니다: {value}")
+    if not inside(os.path.abspath(args[at]), dirs):
+        refuse(f"대상 폴더가 이번 실행의 폴더가 아닙니다: {args[at]}")
+    os.execvp(command[0], command + args)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

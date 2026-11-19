@@ -1,4 +1,7 @@
-"""Extract a main sprite without resizing; keep its production sheet linked for touch-up."""
+"""Extract a main sprite without resizing; keep its production sheet linked for touch-up.
+
+One image can hold several candidates (2026-11-18: three variants side by side, `sheet-v<n>.png`): each is cut out with
+`--sheet sheet-v<n> --box X Y W H` into its own `design-v<k>.main.png`."""
 import argparse
 import hashlib
 import json
@@ -10,13 +13,15 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def extract(d, name, box):
+def extract(d, name, box, sheet=None):
     from PIL import Image
 
     d = Path(d)
     if not re.fullmatch(r"design-v[1-9][0-9]*", name):
         raise ValueError("design-v<n> 이름이 필요합니다")
-    source = d / "01-design" / f"{name}.png"
+    if sheet is not None and not re.fullmatch(r"(sheet|design)-v[1-9][0-9]*", sheet):
+        raise ValueError("sheet-v<n> 이름이 필요합니다")
+    source = d / "01-design" / f"{sheet or name}.png"
     main = source.with_name(f"{name}.main.png")
     record = main.with_suffix(".json")
     if main.exists() or record.exists():
@@ -59,5 +64,6 @@ if __name__ == "__main__":
     parser.add_argument("asset_dir", type=Path)
     parser.add_argument("name")
     parser.add_argument("--box", nargs=4, type=int, required=True, metavar=("X", "Y", "W", "H"))
+    parser.add_argument("--sheet", help="the generated image to cut from (default: <name>.png), e.g. sheet-v1")
     args = parser.parse_args()
-    print(extract(args.asset_dir, args.name, args.box))
+    print(extract(args.asset_dir, args.name, args.box, args.sheet))

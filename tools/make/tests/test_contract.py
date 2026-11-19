@@ -1,4 +1,5 @@
-"""The files the app writes, read the way the agent reads them (§4-2, §6-2). Same fixture as the app's vitest."""
+"""The files the app writes, read the way the agent reads them (§4-2, §6-2). spec, skeleton and the item request are
+the app's vitest fixtures; the step flow uses fixtures/goblin_sword (the app's goblin_sword as a character without parts)."""
 import json
 import shutil
 
@@ -7,11 +8,12 @@ import pytest
 
 import rig2d
 import status
-from conftest import FIXTURE, ITEM_FIXTURE, decide, read
+from conftest import APP_FIXTURE, FIXTURE, ITEM_FIXTURE, decide, read
 
 STATUS_FILES = sorted(p.name for p in FIXTURE.glob("status.*.json"))
 FIXTURE_STEPS = [s["id"] for s in read(FIXTURE / "requests" / "manifest.json")["steps"]]
 RECORD_KEYS = {"state", "attempt", "startedAt", "endedAt", "handled", "outputs", "candidates", "checks", "message"}
+OPTIONAL_KEYS = {"inputs", "cause", "diagnosis"}
 
 
 def test_app_generated_item_fixture_has_the_same_contract_without_a_skeleton():
@@ -28,18 +30,20 @@ def test_app_generated_item_fixture_has_the_same_contract_without_a_skeleton():
         assert s["gate"] == (s["id"] in ("04-touch", "05-item"))
 
 
-def test_manifest_fingerprints_spec_and_lists_the_five_steps():
+def test_manifest_fingerprints_spec_and_lists_the_four_steps_of_a_character_without_parts():
     m = read(FIXTURE / "requests" / "manifest.json")
     assert m["version"] == 1 and m["char"] == "goblin_sword"
     assert m["specSha256"] == status.sha256(FIXTURE / "spec.json")
-    assert [s["id"] for s in m["steps"]] == ["01-design", "02-pixel", "03-clean", "04-touch", "05-split"]
-    assert [s["id"] for s in m["steps"] if s["gate"]] == ["04-touch", "05-split"]
+    assert read(FIXTURE / "spec.json")["parts"] is False
+    assert [s["id"] for s in m["steps"]] == ["01-design", "02-pixel", "03-clean", "04-touch"]
+    assert tuple(s["id"] for s in m["steps"]) in status.KIND_STEPS["character"]
+    assert [s["id"] for s in m["steps"] if s["gate"]] == ["04-touch"]
     for s in m["steps"]:
         assert s["outDir"] == s["id"] and (FIXTURE / s["file"]).exists()
 
 
 def test_spec_has_what_the_steps_read():
-    c = read(FIXTURE / "spec.json")["criteria"]
+    c = read(APP_FIXTURE / "spec.json")["criteria"]
     assert all(len(x) == 7 and x.startswith("#") for x in c["palette"]["colors"])
     assert 2 <= len(c["palette"]["colors"]) <= 64
     assert c["outline"] in ("darkest", "hue-dark", "none")
@@ -47,7 +51,7 @@ def test_spec_has_what_the_steps_read():
 
 
 def test_skeleton_is_the_rig2d_skeleton():
-    sk = read(FIXTURE / "skeleton.json")
+    sk = read(APP_FIXTURE / "skeleton.json")
     assert {"version", "char", "body", "canvas", "ground_y", "height", "bones", "ik", "slots"} <= set(sk)
     assert sk["ground_y"] == sk["canvas"][1] - 2
     seen = set()
@@ -64,14 +68,14 @@ def test_skeleton_is_the_rig2d_skeleton():
 
 def test_skeleton_height_is_what_the_01_prompt_asks_for():
     """pixel.py checks 02 against skeleton.json's height, the number the 01 prompt states (§4-2)."""
-    sk = read(FIXTURE / "skeleton.json")
+    sk = read(APP_FIXTURE / "skeleton.json")
     assert sk["height"] == 56
-    assert f"{sk['height']} logical pixels tall" in (FIXTURE / "requests" / "01-design.md").read_text(encoding="utf-8")
+    assert f"{sk['height']} logical pixels tall" in (APP_FIXTURE / "requests" / "01-design.md").read_text(encoding="utf-8")
 
 
 def test_rig2d_loads_skeleton_json_with_empty_parts(tmp_path):
-    """05 adds symbols and base to skeleton.json; with an empty part per slot rig2d.py must load and compose it."""
-    sk = read(FIXTURE / "skeleton.json")
+    """06 adds symbols and base to skeleton.json; with an empty part per slot rig2d.py must load and compose it."""
+    sk = read(APP_FIXTURE / "skeleton.json")
     (tmp_path / "parts").mkdir()
     for s in sk["slots"]:
         (tmp_path / "parts" / f"{s['part']}.json").write_text(json.dumps({"at": [0, 0], "rows": ["."]}))
@@ -83,9 +87,9 @@ def test_rig2d_loads_skeleton_json_with_empty_parts(tmp_path):
 
 
 def test_every_bone_is_cut_into_one_slot():
-    """05 cuts per bone and joins the bones into parts by the slots' bones: each bone in exactly one slot, whose part
+    """06 cuts per bone and joins the bones into parts by the slots' bones: each bone in exactly one slot, whose part
     is the bone's part (partOf or its own name)."""
-    sk = read(FIXTURE / "skeleton.json")
+    sk = read(APP_FIXTURE / "skeleton.json")
     part_of = {n: s["part"] for s in sk["slots"] for n in s["bones"]}
     assert sorted(n for s in sk["slots"] for n in s["bones"]) == sorted(b["name"] for b in sk["bones"])
     assert {b["name"]: b["part"] for b in sk["bones"]} == part_of
@@ -95,7 +99,7 @@ def test_every_bone_is_cut_into_one_slot():
 def test_rest_is_the_same_bones_unposed():
     """split.py's stand preview turns the assembly joints toward rest with rig2d.toward: lengths kept, every joint
     lands within 1 px (rounding) of skeleton.json's rest."""
-    sk = read(FIXTURE / "skeleton.json")
+    sk = read(APP_FIXTURE / "skeleton.json")
     rest = sk["rest"]
     world = rig2d.solve(sk, rig2d.toward(sk, rest["pivots"], rest["ends"]))
     shift = np.subtract(rest["pivots"]["root"], world["root"][1])
@@ -119,15 +123,16 @@ def test_status_fixtures_have_the_agent_shape(name):
     assert st["manifestSha256"] == status.sha256(FIXTURE / "requests" / "manifest.json")
     assert list(st["steps"]) == FIXTURE_STEPS
     for rec in st["steps"].values():
-        assert RECORD_KEYS <= set(rec) <= RECORD_KEYS | {"inputs"}, "inputs: {file: sha256}, written by finish"
+        assert RECORD_KEYS <= set(rec) <= RECORD_KEYS | OPTIONAL_KEYS, "inputs: {file: sha256}, written by finish"
         assert rec["state"] in ("pending", "running", "needs_review", "done", "failed") and rec["attempt"] >= 1
 
 
 # Each fixture state + the decisions the app sent next = the next fixture state, as status.py handles them.
+# gate2 is the last confirm point of a character without parts: confirming 04 finishes it.
 REPLAY = [
     ("status.01-pick.json", 1, "status.gate1.json", ["01-design"]),
-    ("status.gate1.json", 2, "status.redo-handled.json", ["04-touch", "05-split"]),
-    ("status.gate2.json", 5, "status.done.json", FIXTURE_STEPS),
+    ("status.gate1.json", 2, "status.redo-handled.json", ["04-touch"]),
+    ("status.gate2.json", 4, "status.done.json", FIXTURE_STEPS),
 ]
 
 
@@ -164,10 +169,13 @@ def test_the_generated_status_file_for_the_app(char_dir):
     decide(char_dir, 1)
     assert status.prepare(char_dir, now=next(t))["next"] == "02-pixel"
     status.start(char_dir, "02-pixel", now=next(t))
+    (char_dir / "02-pixel").mkdir()
+    (char_dir / "02-pixel" / "diagnosis.md").write_text("# 02 진단\n", encoding="utf-8")
     status.finish(char_dir, "02-pixel", "failed", checks=[{"id": "height", "ok": False, "detail": "키 61px (기준 56px)"}],
-                  message="검사를 통과하지 못했습니다.", now=next(t))
+                  message="검사를 통과하지 못했습니다.", now=next(t), cause="size", diagnosis="02-pixel/diagnosis.md")
     text = (char_dir / "status.json").read_text(encoding="utf-8")
     st = json.loads(text)
     assert st["steps"]["01-design"]["state"] == "done" and st["steps"]["02-pixel"]["state"] == "failed"
+    assert (st["steps"]["02-pixel"]["cause"], st["steps"]["02-pixel"]["diagnosis"]) == ("size", "02-pixel/diagnosis.md")
     assert text == json.dumps(st, ensure_ascii=False, indent=2) + "\n"
     assert text == (FIXTURE / "status.generated.json").read_text(encoding="utf-8")

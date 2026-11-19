@@ -61,6 +61,26 @@ def _edit(extra: dict, req: list[str] = ()) -> dict:
     return _obj({"char": CHAR, "base_sha256": SHA, **extra}, ["char", "base_sha256", *req])
 
 
+# anim_* (2026-11-18): a plain frame-by-frame .aseprite (an animation request's draft), not a part rig.
+AFILE = {"type": "string", "pattern": r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\.aseprite$",
+         "description": "an .aseprite file relative to PARTRIG_ROOT, e.g. draft.aseprite"}
+AFRAME = {"type": "integer", "minimum": 1, "maximum": 256, "description": "frame number, from 1"}
+ACOLOR = {"type": "string", "pattern": r"^(#[0-9a-fA-F]{6}|\.)$", "description": "#rrggbb, or . for transparent"}
+AEDIT = {"type": "object", "properties": {"x": INT, "y": INT, "before": ACOLOR, "after": ACOLOR},
+         "required": ["x", "y", "before", "after"], "additionalProperties": False}
+ALAYER = {"type": "string", "minLength": 1, "maxLength": 64, "description": "layer name (default: the only non-fx. layer)"}
+APNG = {"type": "string", "pattern": r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\.png$",
+        "description": "a PNG relative to PARTRIG_ROOT, e.g. fix-v2/frame-3.png from clip.py import --only"}
+
+
+def _aread(extra: dict, req: list[str] = ()) -> dict:
+    return _obj({"file": AFILE, **extra}, ["file", *req])
+
+
+def _aedit(extra: dict, req: list[str] = ()) -> dict:
+    return _obj({"file": AFILE, "base_sha256": SHA, **extra}, ["file", "base_sha256", *req])
+
+
 TOOLS: dict[str, tuple[str, dict]] = {
     # read and check
     "rig_read": ("Dump the rig to rig.json and return a summary (inline: also the rig).",
@@ -154,8 +174,34 @@ TOOLS: dict[str, tuple[str, dict]] = {
                   "(export: also game strips and review images).",
                   _obj({"char": CHAR, "dir": DIR,
                         "export": {"type": "boolean"}}, ["char", "dir"])),
+    # animation drafts (anim.py): reads, then one checked edit per call, each undoable
+    "anim_read": ("Animation draft (a plain frame-by-frame sprite, not a part rig): canvas, frames and ms, layers, palette, "
+                  "sha256, and every frame beside reference.png in one image. Call it first.", _aread({})),
+    "anim_render": ("Frames of an animation draft in one image (scale 1/2/4/8, dark/light bg; onion: the frame before faintly "
+                    "under each; reference: reference.png first).",
+                    _aread({"frames": {"type": "array", "items": AFRAME, "minItems": 1}, "scale": SCALE,
+                            "bg": {"enum": ["light", "dark"]}, "onion": {"type": "boolean"}, "reference": {"type": "boolean"}})),
+    "anim_pixels": ("Colours of one layer in a rectangle of one frame (at most 64x64): rows of letters and a legend.",
+                    _aread({"frame": AFRAME, "rect": RECT, "layer": ALAYER}, ["frame"])),
+    "anim_patch": ("Change pixels of one frame. Every before must match and every after must be a palette colour, "
+                   "or nothing changes.", _aedit({"frame": AFRAME, "layer": ALAYER,
+                                                  "edits": {"type": "array", "items": AEDIT, "minItems": 1, "maxItems": 1024}},
+                                                 ["frame", "edits"])),
+    "anim_copy": ("Copy a rectangle from another frame, from reference.png (\"reference\") or from a PNG in the folder (a frame "
+                  "made by clip.py import --only) onto a frame (at: where it lands, default the same place; mode exact also "
+                  "copies transparent pixels, over only opaque ones).",
+                  _aedit({"frame": AFRAME, "from": {"anyOf": [AFRAME, {"enum": ["reference"]}, APNG]}, "rect": RECT, "at": PT,
+                          "mode": {"enum": ["exact", "over"]}, "layer": ALAYER}, ["frame", "from", "rect"])),
+    "anim_shift": ("Move the whole picture of some frames by dx, dy (pixels pushed off the canvas are lost).",
+                   _aedit({"frames": {"type": "array", "items": AFRAME, "minItems": 1}, "dx": INT, "dy": INT, "layer": ALAYER},
+                          ["frames", "dx", "dy"])),
+    "anim_timing": ("Set frame durations in ms (all frames when frames is left out).",
+                    _aedit({"frames": {"type": "array", "items": AFRAME, "minItems": 1},
+                            "ms": {"type": "integer", "minimum": 20, "maximum": 60000}}, ["ms"])),
+    "anim_undo": ("Put back the file as it was before the last anim_* edit.", _aedit({})),
 }
 
+ANIM_TOOLS = ["anim_read", "anim_render", "anim_pixels", "anim_patch", "anim_copy", "anim_shift", "anim_timing", "anim_undo"]
 READ_TOOLS = ["rig_read", "variant_rows", "pick", "render", "rig_check", "color_check", "cand_status", "export"]
 EDIT_TOOLS = ["variant_new", "variant_patch", "variant_remove", "variant_rename", "anchor_set", "meta_set",
               "part_move", "part_place", "variant_swap", "part_order", "frame_add", "frame_remove",

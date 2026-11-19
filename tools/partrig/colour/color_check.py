@@ -233,6 +233,24 @@ def suggest(ctx, names: Names, de, part, variant, tx, ty, c, nearest_cache):
     return dict(base, reason="no_close_step", nearest=names.name[best], de=d, auto=False)
 
 
+def outline_blocks(outline):
+    """B6: the top-left cell of every 2x2 block of outline (a boolean mask). Also tools/make/quality.py."""
+    return outline[:-1, :-1] & outline[1:, :-1] & outline[:-1, 1:] & outline[1:, 1:]
+
+
+def isolated_pixels(arr, op, outline):
+    """B7: opaque cells (op) whose 8 neighbours all have another value of arr (outside counts as other), outline cells
+    aside. arr is one int per colour (palette index here, packed RGB in tools/make/quality.py)."""
+    k = np.pad(np.where(op, arr, -1), 1, constant_values=-2)
+    h, w = arr.shape
+    same = np.zeros(arr.shape, dtype=bool)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            if dy != 1 or dx != 1:
+                same |= k[dy:dy + h, dx:dx + w] == arr
+    return op & ~same & (arr != outline)
+
+
 def variant_findings(ctx, names: Names, de):
     out = []
     v = ctx.v
@@ -257,23 +275,15 @@ def variant_findings(ctx, names: Names, de):
                                    data={"px": len(pts), "off_ramp": [[s["x"], s["y"], s["from"]] for s in sug],
                                          "suggest": sug, "used_in": v.used_in[(p, name)]}))
             # B6 outline 2x2 blocks
-            o = arr == OUTLINE
-            blocks = o[:-1, :-1] & o[1:, :-1] & o[:-1, 1:] & o[1:, 1:]
+            blocks = outline_blocks(arr == OUTLINE)
             if blocks.any():
                 pts = points(blocks)
                 lab, at = ctx.locate(p, name, *pts[0])
                 out.append(finding("B6", "WARN", f"{p}.{name}: {int(blocks.sum())} 2x2 outline blocks (thick line), "
                                    f"first at tile ({pts[0][0]},{pts[0][1]}){used}", frame=lab, part=p, variant=name,
                                    at=at, data={"blocks": int(blocks.sum()), "pixels": pts}))
-            # B7 isolated pixels: every 8-neighbour has another colour (outside the tile counts as other)
-            k = np.pad(np.where(op, arr, -1), 1, constant_values=-2)
-            h, w = arr.shape
-            same = np.zeros(arr.shape, dtype=bool)
-            for dy in (0, 1, 2):
-                for dx in (0, 1, 2):
-                    if dy != 1 or dx != 1:
-                        same |= k[dy:dy + h, dx:dx + w] == arr
-            iso = op & ~same & (arr != OUTLINE)
+            # B7 isolated pixels
+            iso = isolated_pixels(arr, op, OUTLINE)
             if int(iso.sum()) > ISOLATED_WARN:
                 pts = points(iso)
                 lab, at = ctx.locate(p, name, *pts[0])

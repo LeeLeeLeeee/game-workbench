@@ -3,18 +3,25 @@ step folders; spec.json, skeleton.json, skeleton-ref.png, requests/, decisions.j
 
   python3 tools/make/status.py prepare <char_dir>
       read manifest -> spec, skeleton -> status -> decisions, apply the decisions not handled yet and print
-      {"next", "attempt", "reasons", "stop", "handled", optional "fixes"} (JSON). "stop" set = do nothing and tell the user.
+      {"next", "attempt", "reasons", "stop", "handled", optional "fixes", "guide"} (JSON). "stop" set = do nothing and tell the
+      user. With a next step, "guide" is its instructions, tools/make/steps/<step>.md (03 is in 02's), also printed on stderr
+      as "지침: …".
   python3 tools/make/status.py start <char_dir> <step>
   python3 tools/make/status.py heartbeat <char_dir>
       refresh updatedAt during long work, without applying decisions or changing step records.
   python3 tools/make/status.py finish <char_dir> <step> done|needs_review|failed
       [--output FILE LABEL]... [--candidate FILE]... [--checks FILE.json] [--check ID ok|fail DETAIL]... [--message TEXT]
+      [--cause design|size|tool] [--diagnosis FILE.md]      (failed only: why, and the agent's diagnosis to show)
+      Finishing an already failed step as failed again annotates it: outputs, checks, message and cause not given stay.
 
 Every write is a temp file + os.replace. Paths in status.json are relative to the character folder.
 finish records the sha256 of the step's input files (STEP_INPUTS; 02 reads the design picked in 01) in the record's
 "inputs"; prepare stops when the input of a done or waiting step changed since, and marks that step's "inputs" check.
-The manifest supplies the step order, including old 05-split characters. A joint redo/fix also resets parts,
-carrying fit.json/edits.json; earlier and old redos reset all later steps. prepare applies fixes.
+A failed step's cause picks what to request again: design -> the design, size or tool -> the same step with the same
+picked design (02 again). Without a cause the step's failureTarget stays.
+The manifest supplies the step order: characters end at 04 or go on to 05-joints and 06-parts (spec "parts"); a
+manifest naming the retired 05-split is refused. A joint redo/fix also resets parts, carrying fit.json/edits.json;
+earlier and old redos reset all later steps, and so does a new pick after later steps ran. prepare applies fixes.
 04-touch/base.aseprite counts as an input of 05 and 06 too: if its hash differs from 04-touch/touch.json after
 confirmation, new characters must request the pixel stage again instead of changing the locked base in 05/06.
 """
@@ -22,6 +29,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 from datetime import datetime, timezone
@@ -32,10 +40,14 @@ from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix
 from map_geometry import valid_settings as valid_map_settings, valid_layout as valid_map_layout, valid_fix as valid_map_fix, apply_fix as apply_map_fix
 
 STEP_IDS = ("01-design", "02-pixel", "03-clean", "04-touch", "05-joints", "06-parts")
-KIND_STEPS = {"character": (STEP_IDS, (*STEP_IDS[:4], "05-split")), "item": ((*STEP_IDS[:4], "05-item"),),
+KIND_STEPS = {"character": (STEP_IDS, STEP_IDS[:4]), "item": ((*STEP_IDS[:4], "05-item"),),
               "prop": ((*STEP_IDS[:4], "05-prop"),), "material": ((*STEP_IDS[:4], "05-material"),), "tileset": ((*STEP_IDS[:4], "05-tileset"),), "map": (("01-design", "02-pixel", "05-map"),)}
 CAMERA_KINDS = frozenset(("item", "prop", "material", "tileset", "map"))
-SUPPORTED_STEPS = (*STEP_IDS, "05-split", "05-item", "05-prop", "05-material", "05-tileset", "05-map")
+SUPPORTED_STEPS = (*STEP_IDS, "05-item", "05-prop", "05-material", "05-tileset", "05-map")
+RETIRED_STEPS = ("05-split",)
+RETIRED_MESSAGE = ("옛 요청은 더 이상 지원하지 않습니다. 관절과 부위를 한 단계로 만들던 요청입니다. "
+                   "앱에서 요청을 다시 저장하면 새 단계로 이어집니다.")
+CAUSES = ("design", "size", "tool")
 PICTURE_CHECKS = frozenset(("fits", "palette", "alpha", "outlineGaps"))
 STEP_RULES = {
     "01-design": {"label": "디자인"},
@@ -43,8 +55,8 @@ STEP_RULES = {
     "03-clean": {"label": "픽셀 그림"},
     "04-touch": {"label": "픽셀 그림", "kindGates": {"material": ("fits", "alpha", "palette"), "tileset": ("fits", "alpha", "palette")}},
     "05-joints": {"label": "관절", "local": True, "carry": "fit.json", "fix": "joints", "reset": ("06-parts",)},
-    "06-parts": {"label": "부위", "local": True, "carry": "edits.json", "fix": "cells"},
-    "05-split": {"label": "관절·부위"},
+    "06-parts": {"label": "부위", "local": True, "carry": "edits.json", "fix": "cells", "gateChecks": ("recompose", "aseprite"),
+                 "gateMessage": "나눈 부위를 합친 그림이 확정한 원본과 다릅니다. 앱에서 부위를 다시 요청하세요."},
     "05-map": {"label": "배치 초안", "local": True, "carry": "placement.json", "fix": "map", "gateChecks": "all",
                "gateMessage": "지형·프롭·미리보기 검사를 통과한 뒤 확정하세요."},
     "05-item": {"label": "마무리", "local": True, "carry": "grip.json", "fix": "grip",
@@ -70,12 +82,9 @@ def step_label(sid, kind="character"):
     return "칸 색상표" if kind == "map" and sid == "02-pixel" else STEP_LABELS[sid]
 
 
-for _sid in ("05-joints", "06-parts", "05-split"):
-    STEP_RULES[_sid].update(reasonCheck="joints", reasonMessage="연결 실패를 고치거나 그대로 확정할 이유를 적어 주세요 (200자 이내).")
 END_STATES = ("done", "needs_review", "failed")
 PICK_LABEL = "고른 디자인"
 STEP_INPUTS = {"05-map": ("02-pixel/pixel.png",), "03-clean": ("02-pixel/pixel.png",), "04-touch": ("03-clean/clean.png",),
-               "05-split": ("04-touch/base.png", "skeleton.json"),
                "05-joints": ("04-touch/base.png", "skeleton.json"),
                "06-parts": ("04-touch/base.png", "skeleton.json", "05-joints/fit.json"),
                "05-item": ("04-touch/base.png",), "05-prop": ("04-touch/base.png",), "05-material": ("04-touch/base.png",), "05-tileset": ("04-touch/base.png",)}
@@ -120,6 +129,8 @@ def load(d):
         raise Stop("저장한 요청이 없습니다. 앱에서 '요청 저장'을 누릅니다.")
     manifest = read_json(d / "requests" / "manifest.json")
     step_ids = [s["id"] for s in manifest["steps"]]
+    if any(s in RETIRED_STEPS for s in step_ids):
+        raise Stop(RETIRED_MESSAGE)
     if sha256(d / "spec.json") != manifest["specSha256"]:
         raise Stop("저장한 뒤 기준이 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
     spec = read_json(d / "spec.json")
@@ -223,24 +234,67 @@ def fix_edits(d, dec):
                 and 0 <= p[0] < w and 0 <= p[1] < h)
     if fix == "joints" and isinstance(edits, dict):
         joints = edits.get("joints")
+        bones = edits.get("bones")
         names = {b["name"] for b in sk["bones"]} | {f"{n}.end" for n in sk["ik"]}
         names |= {f"{b['name']}.tip" for b in sk["bones"] if not any(c["parent"] == b["name"] for c in sk["bones"])
                   and not any(c["bones"][1] == b["name"] for c in sk["ik"].values())}
-        if isinstance(joints, dict) and joints and set(edits) == {"joints"} and all(n in names and point(p) for n, p in joints.items()):
+        if bones is not None and not (isinstance(bones, list) and bones and all(bone_op(o, point) for o in bones)):
+            raise Stop("추가·삭제한 관절이나 합친 조각을 읽을 수 없습니다. 앱에서 다시 요청하세요.")
+        if bones is not None and not bones_written(sk, bones):
+            raise Stop("추가·삭제한 관절이나 합친 조각이 뼈대(skeleton.json)에 없습니다. 앱에서 다시 요청하세요.")
+        if (isinstance(joints, dict) and (joints or bones) and set(edits) <= {"joints", "bones"}
+                and all(n in names and point(p) for n, p in joints.items())):
             return edits
     if fix == "cells" and isinstance(edits, dict):
-        cells = edits.get("cells")
         rig_path = Path(d) / "06-parts" / "rig.json"
         rig = json.loads(rig_path.read_text(encoding="utf-8")) if rig_path.exists() else sk
-        if (isinstance(cells, list) and cells and set(edits) == {"cells", "part"} and all(point(p) for p in cells)
-                and isinstance(edits.get("part"), str)
-                and edits.get("part") in {s["part"] for s in rig["slots"] if s["part"]}):
+        parts = {s["part"] for s in rig["slots"] if s["part"]}
+        def move(m):
+            cells = m.get("cells") if isinstance(m, dict) else None
+            return (isinstance(cells, list) and cells and set(m) == {"cells", "part"} and all(point(p) for p in cells)
+                    and isinstance(m.get("part"), str) and m["part"] in parts)
+        # {cells, part} (one part) or {moves: [{part, cells}, ...]} (부위 고치기, several parts in one fix)
+        moves = edits.get("moves")
+        if (move(edits) or set(edits) == {"moves"} and isinstance(moves, list) and moves and all(move(m) for m in moves)):
             return edits
     raise Stop("수정 요청의 위치나 부위를 읽을 수 없습니다. 앱에서 다시 요청하세요.")
 
 
+BONE_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")
+
+
+def bone_op(op, point):
+    """One joint the app added ({op: add, name, parent, pivot, end}) or removed ({op: remove, name}) on the 관절 stage, or a
+    part joined to the part next to it ({op: join, name, into}; into null = the bone gets its own part again)."""
+    if not isinstance(op, dict) or not isinstance(op.get("name"), str) or not BONE_NAME.fullmatch(op["name"]):
+        return False
+    if op.get("op") == "remove":
+        return set(op) == {"op", "name"}
+    if op.get("op") == "join":
+        into = op.get("into")
+        return set(op) == {"op", "name", "into"} and (into is None or isinstance(into, str) and BONE_NAME.fullmatch(into) is not None)
+    return (op.get("op") == "add" and set(op) == {"op", "name", "parent", "pivot", "end"} and isinstance(op["parent"], str)
+            and point(op["pivot"]) and point(op["end"]))
+
+
+def bones_written(sk, ops):
+    """The app rewrites skeleton.json with the joints it added or removed and the parts it joined; each one's last word
+    must be there (a bone last joined into a part is not its own part; one last split off is)."""
+    present, own = {}, {}
+    for op in ops:
+        if op["op"] == "join":
+            own[op["name"]] = op["into"] is None
+            continue
+        present[op["name"]] = op["op"] == "add"
+    bones = {b["name"] for b in sk["bones"]}
+    part = {n: slot["part"] for slot in sk["slots"] for n in slot.get("bones", [slot["bone"]])}
+    return (all((name in bones) == there for name, there in present.items())
+            and all(name not in bones or (part.get(name) == name) == alone for name, alone in own.items()))
+
+
 def moved_fit(sk, fit, moves):
-    """Keep coincident girdles/children and IK ends together; accept old bone-only fix keys."""
+    """Keep coincident girdles/children and IK ends together; accept old bone-only fix keys. Joints no longer in the
+    skeleton (removed on the 관절 stage, or a tip whose bone now has a child) leave the fit, as split.py's fitted() wants."""
     fit = {**fit, **{k: dict(fit.get(k, {})) for k in ("pivots", "ends", "tips")}}
     links = []
     for b in sk["bones"]:
@@ -260,6 +314,11 @@ def moved_fit(sk, fit, moves):
         for key in linked:
             field = "ends" if key.endswith(".end") else "tips" if key.endswith(".tip") else "pivots"
             fit[field][key[:-4] if field != "pivots" else key] = point
+    kids = {b["name"]: [c for c in sk["bones"] if c["parent"] == b["name"]] for b in sk["bones"]}
+    lower = {c["bones"][1] for c in sk["ik"].values()}
+    fit["pivots"] = {n: p for n, p in fit["pivots"].items() if n in kids}
+    fit["ends"] = {n: p for n, p in fit["ends"].items() if n in sk["ik"]}
+    fit["tips"] = {n: p for n, p in fit["tips"].items() if n in kids and not kids[n] and n not in lower}
     return fit
 
 
@@ -308,6 +367,14 @@ def apply_decisions(d, status, decisions, notes=None):
                 raise Stop("이전 결과는 확정할 수 없습니다. 앱에서 다시 요청하세요.")
             rec["state"] = "done"
         elif dec["kind"] == "pick":
+            # A pick after later steps ran (another candidate after a failed 02) starts them again from the new
+            # choice; their results go to _attempt-<n> as a redo leaves them.
+            step_ids = list(steps)
+            for sid in step_ids[step_ids.index(dec["step"]) + 1:]:
+                if steps[sid]["state"] == "pending":
+                    continue
+                archive(d, sid, steps[sid])
+                steps[sid] = blank_record(steps[sid]["attempt"] + 1, steps[sid]["handled"])
             rec["outputs"] = [{"file": dec["choice"], "label": PICK_LABEL}]
             rec["state"] = "done"
         else:
@@ -332,6 +399,10 @@ def apply_decisions(d, status, decisions, notes=None):
                     carry = json.loads(carry_path.read_text(encoding="utf-8")) if carry_path and carry_path.exists() else None
                 rule_images = STEP_RULES[sid].get("carryImages", (STEP_RULES[sid].get("carryImage"),)) if local else ()
                 images = {name: (Path(d) / sid / name).read_bytes() for name in rule_images if name and (Path(d) / sid / name).exists()}
+                if sid == "06-parts" and dec["step"] == "05-joints" and isinstance(carry, list):
+                    # A part whose joint was removed on the 관절 stage is gone; its claimed cells cannot be carried.
+                    parts = {s["part"] for s in read_json(Path(d) / "skeleton.json")["slots"] if s["part"]}
+                    carry = [e for e in carry if isinstance(e, dict) and e.get("part") in parts and e.get("from", e.get("part")) in parts]
                 if fix == "grip" and dec["kind"] != "fix":
                     carry = None
                 if fix == "tileset" and dec["kind"] != "fix":
@@ -356,7 +427,7 @@ def apply_decisions(d, status, decisions, notes=None):
                         source = {**(carry or {}).get("source", {}), **{key: "app" for key in dec["edits"]}}
                         carry = {**(carry or {}), **dec["edits"], "source": source}
                     else:
-                        carry = [*(carry or []), dec["edits"]]
+                        carry = [*(carry or []), *dec["edits"].get("moves", [dec["edits"]])]
                 if carry is not None:
                     carry_path.parent.mkdir(parents=True, exist_ok=True)
                     write_json_atomic(carry_path, carry)
@@ -382,13 +453,23 @@ def next_step(status, kind="character"):
                 return None, "편집 파일을 저장하지 못했습니다. 편집 도구를 확인하고 앱에서 마무리를 다시 요청하세요."
             if STEP_RULES[sid].get("reviewMessage") and any(not c["ok"] or c.get("severity") == "warning" for c in rec["checks"]):
                 return None, STEP_RULES[sid]["reviewMessage"]
+            if sid == list(status["steps"])[-1]:
+                return None, (f"{step_label(sid, kind)} 단계가 확인을 기다립니다. 앱에서 확정하거나 다시 요청하세요. "
+                              "마지막 확인 지점이라 확정하면 앱이 게임에 넣습니다.")
             return None, (f"{step_label(sid, kind)} 단계가 확인을 기다립니다. 앱에서 확정하거나 후보를 고르세요. "
-                          "그런 뒤 앱의 '실행하기'에서 Claude Code 또는 Codex 명령을 복사해 에이전트에게 이어서 하라고 하세요.")
+                          "그다음은 앱 설정에 따라 저절로 이어지거나 '실행'을 눌러 이어집니다.")
         if rec["state"] == "failed":
             target = STEP_RULES[sid].get("failureTarget", step_label(sid, kind))
+            if rec.get("cause") in ("size", "tool"):
+                target = step_label(sid, kind)
             if any(c["id"] in STEP_RULES[sid].get("pictureChecks", ()) and not c["ok"] for c in rec["checks"]):
                 target = "픽셀 그림"
-            return None, f"{step_label(sid, kind)} 제작이 실패했습니다. 앱에서 이유를 확인하고 {target}의 '다시 요청'에 이유를 적으세요."
+            message = f"{step_label(sid, kind)} 제작이 실패했습니다. 앱에서 이유를 확인하고 {target}의 '다시 요청'에 이유를 적으세요."
+            if sid == "02-pixel" and target != "디자인":
+                message += " 같은 디자인으로 다시 만듭니다."
+            if sid == "02-pixel" and status["steps"]["01-design"]["candidates"]:
+                message += " 다른 디자인 후보를 골라도 됩니다."
+            return None, message
     return None, "모든 단계가 끝났습니다."
 
 
@@ -464,6 +545,11 @@ def prepare(d, now=None):
     return result
 
 
+def guide(step):
+    """The step's instructions (package D's tools/make/steps/); 03 runs inside 02, so its file is 02's."""
+    return f"tools/make/steps/{'02-pixel' if step == '03-clean' else step}.md"
+
+
 def read_status(d):
     return read_json(Path(d) / "status.json")
 
@@ -478,22 +564,40 @@ def start(d, step, now=None):
     rec = status["steps"][step]
     now = now or now_iso()
     rec.update(state="running", startedAt=now, endedAt=None, outputs=[], candidates=[], checks=[], message=None)
-    rec.pop("inputs", None)
+    for key in ("inputs", "cause", "diagnosis"):
+        rec.pop(key, None)
     save(d, status, now)
 
 
-def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, now=None, extra_inputs=()):
-    """Last write of a step: its files must already exist."""
+def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, now=None, extra_inputs=(),
+           cause=None, diagnosis=None):
+    """Last write of a step: its files must already exist. cause and diagnosis (a .md in the folder) are for failed."""
     if state not in END_STATES:
         raise ValueError(f"state must be one of {END_STATES}")
-    missing = [f for f in [o["file"] for o in outputs] + list(candidates) if not (Path(d) / f).exists()]
+    if (cause or diagnosis) and state != "failed":
+        raise ValueError("cause and diagnosis belong to a failed step")
+    if cause is not None and cause not in CAUSES:
+        raise ValueError(f"cause must be one of {CAUSES}")
+    if diagnosis is not None and (Path(diagnosis).is_absolute() or ".." in Path(diagnosis).parts
+                                  or Path(diagnosis).suffix != ".md"):
+        raise ValueError("diagnosis is a .md file, relative to the asset folder")
+    missing = [f for f in [o["file"] for o in outputs] + list(candidates) + ([diagnosis] if diagnosis else [])
+               if not (Path(d) / f).exists()]
     if missing:
         raise FileNotFoundError(f"write the step's files before its status: {missing}")
     status = read_status(d)
     now = now or now_iso()
     rec = status["steps"][step]
+    if state == "failed" and rec["state"] == "failed":
+        # The agent annotating a failure a tool recorded (e.g. pixel.py's 02): what it does not give again stays.
+        outputs, candidates, checks = outputs or rec["outputs"], candidates or rec["candidates"], checks or rec["checks"]
+        message, cause, diagnosis = message or rec["message"], cause or rec.get("cause"), diagnosis or rec.get("diagnosis")
     rec.update(state=state, endedAt=now, outputs=list(outputs), candidates=list(candidates), checks=list(checks),
                message=message)
+    for key, value in (("cause", cause), ("diagnosis", diagnosis)):
+        rec.pop(key, None)
+        if value is not None:
+            rec[key] = value
     inputs = {f: sha256(Path(d) / f) for f in [*input_files(status, step, d), *extra_inputs] if (Path(d) / f).exists()}
     if inputs:
         rec["inputs"] = inputs
@@ -517,9 +621,17 @@ def main(argv=None):
     f.add_argument("--checks", type=Path, help="JSON list of {id, ok, detail}, e.g. 04-touch/checks.json")
     f.add_argument("--check", nargs=3, action="append", default=[], metavar=("ID", "ok|fail", "DETAIL"))
     f.add_argument("--message")
+    f.add_argument("--cause", choices=CAUSES, help="failed only: design = request the design again, size/tool = run this step again")
+    f.add_argument("--diagnosis", help="failed only: the agent's diagnosis, a .md relative to the asset folder")
     a = ap.parse_args(argv)
     if a.cmd == "prepare":
-        print(json.dumps(prepare(a.char_dir), ensure_ascii=False, indent=1))
+        out = prepare(a.char_dir)
+        # stdout stays one JSON object (the app reads it); the step's instructions are also a line on stderr for people.
+        if out["next"]:
+            out["guide"] = guide(out["next"])
+        print(json.dumps(out, ensure_ascii=False, indent=1))
+        if out["next"]:
+            print(f"지침: {out['guide']}", file=sys.stderr)
         return 0
     if a.cmd == "start":
         start(a.char_dir, a.step)
@@ -530,7 +642,7 @@ def main(argv=None):
     checks = json.loads(a.checks.read_text(encoding="utf-8")) if a.checks else []
     checks += [{"id": i, "ok": ok == "ok", "detail": detail} for i, ok, detail in a.check]
     finish(a.char_dir, a.step, a.state, [{"file": p, "label": label} for p, label in a.output], a.candidate, checks,
-           a.message)
+           a.message, cause=a.cause, diagnosis=a.diagnosis)
     return 0
 
 

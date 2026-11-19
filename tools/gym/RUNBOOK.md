@@ -11,6 +11,8 @@
                                             work/        자유 작업 공간
 ```
 
+앱의 “실행”은 같은 지시로 `claude -p`(권한 `dontAsk`)나 `codex exec --json`을 비대화형으로 띄웁니다(2026-11-14). 질문할 사람이 없으므로 할 수 없으면 `fail`로 이유를 남기고 멈춥니다. Claude Code는 시도 폴더(로직 검사는 게임 폴더) 쓰기와 `tools/agent/run python3 tools/gym/gym.py …`만 허용됩니다.
+
 ## 순서
 
 1. `python3 tools/gym/gym.py show '<시도 폴더>'`로 요청·피드백을 확인하고 `request.md`를 읽습니다.
@@ -29,6 +31,11 @@
 할 수 없으면 `python3 tools/gym/gym.py fail '<시도 폴더>' --reason '이유'`를 남기고 멈춥니다.
 
 Workbench MCP(`tools/workbench-mcp/README.md`)가 연결돼 있으면 같은 단계를 `mark_attempt`·`save_attempt_result` 도구로 할 수 있습니다. 그 도구도 앱의 검사를 거친 뒤 이 `gym.py`를 같은 인수로 실행하므로 결과 형식과 덮어쓰기 금지는 같습니다.
+
+## 소리와 버그 메모 연결 보존
+
+- `bundle.skill.sounds`는 선택 필드입니다. 기존 연결을 유지하려면 그대로 두거나 생략하고, 모두 뺄 때만 `sounds: []`를 씁니다. 참조는 `sound` ID, `at`·`frame`·`when`·`volume`이며 프레임은 0부터입니다. 소리 원본·이름·반복 설정을 수정하거나 새 오디오를 만들지 않습니다. 소리 JSON·원본 해시는 기존 `files`에 함께 기록됩니다.
+- 로직 시도의 `logic.bug`가 있으면 `request.md`의 메모 ID·장면·저장 입력·기존 실행 경로를 확인합니다. `gym/bugs`·`gym/inputs`·실행 기록을 고치거나 복사하지 않습니다. 메모의 고침 확인은 사용자가 로직 검사를 다시 실행한 뒤 앱에서 합니다.
 
 ## 스킬·피격 화면에서 만든 시도
 

@@ -1,7 +1,14 @@
 """02 픽셀로 옮기기: the design picked in 01 -> logical pixels on a character or item canvas.
 
-  python3 tools/make/pixel.py <char_dir>      writes 02-pixel/pixel.png (+ pixel-4x.png) and the 02 status
+  python3 tools/make/pixel.py <char_dir>      writes 02-pixel/pixel.png (+ pixel-4x.png) and the 02 status; after a
+                                              successful 02 it runs the 03 clean (clean.py) and records 03 too
+  python3 tools/make/pixel.py <char_dir> --preview 01-design/<candidate>.png
+      dry run on one design candidate: writes only <candidate>.preview.json next to it ({version, ok, height,
+      targetHeight, block, fits, problems, density, clusters}); nothing in 02-pixel/, no status change
+A failed 02 records its cause: design (blank picture, opaque background, no grid, bad ratio), size (the figure
+against the canvas or the asked height) or tool.
 
+0. Material and tileset designs: alpha becomes 0/255 at ALPHA first (image_gen leaves 252-253 on opaque pixels).
 1. Grid: edge-profile spectrum + comb offset + block mode (from examples/sprite-lab/art/pipeline.py). image_gen grids
    are irregular, so when the x and y block sizes disagree, square block sizes are searched instead.
 2. Palette: every opaque logical pixel becomes the nearest spec palette colour in OKLab. Colours are never merged.
@@ -15,11 +22,17 @@
    THIN_SLACK of an even schedule. Larger reductions use area mode; small sources use nearest-neighbour scaling.
    Both resampling candidates and the grid diagnostics remain available for visual review in 04.
 4. Character placement: the figure (specks of 1-2 px dropped) goes on the skeleton canvas, soles on ground_y,
-   legs centred under the root joint. It must keep a 1 px transparent ring.
+   legs centred under the root joint. It must keep a 1 px transparent ring. When that leaves the canvas (a
+   four-legged skeleton's root is its rear hip), the legs are centred under the middle of the skeleton's joints
+   instead (then the whole figure), before any shrinking. Bipeds, whose root is their middle, fit the first way.
 5. Items have no skeleton or height test. Drop specks first, remove least-cost lines on the longer axis until
    the figure fits (transpose wide figures), then centre it with a 1 px ring. Small figures are never enlarged.
+6. Quality warnings (quality.py, characters, items and props): density (recovered against asked height, characters)
+   and the recovered grid's clusters, before resampling, go to the preview. 02's checks get density, the placed
+   picture's clusters (the recovered grid's in the detail) and mustKeep colour cells. They never fail 02.
 """
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -342,9 +355,10 @@ def shrink(fig, want, line, keep_width=False):
     return np.delete(crop, choose_lines(line_costs(crop, line), fw - width), 0).transpose(1, 0, 2)
 
 
-def place(fig, canvas, ground_y, root_x):
-    """Figure on a transparent canvas: lowest row on ground_y, lower half's mean x on root_x. None if it does not fit
-    inside the 1 px transparent ring."""
+def place(fig, canvas, ground_y, root_x, centre_x=None):
+    """Figure on a transparent canvas: lowest row on ground_y, lower half's mean x on root_x. When that does not fit
+    inside the 1 px transparent ring and centre_x is given: the lower half's mean x on centre_x, then the figure's
+    middle on centre_x. None if none fits."""
     w, h = canvas
     fig = drop_specks(fig)
     ys, xs = np.nonzero(fig[..., 3])
@@ -353,13 +367,23 @@ def place(fig, canvas, ground_y, root_x):
     crop = fig[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     fh, fw = crop.shape[:2]
     low = np.nonzero(crop[fh // 2:, :, 3])[1]
-    x0 = int(round(root_x - low.mean()))
     y0 = ground_y - fh + 1
-    if x0 < 1 or y0 < 1 or x0 + fw > w - 1 or ground_y > h - 2:
+    if y0 < 1 or ground_y > h - 2:
+        return None
+    starts = [root_x - low.mean()] + ([centre_x - low.mean(), centre_x - fw / 2] if centre_x is not None else [])
+    starts = [int(round(x)) for x in starts]
+    x0 = next((x for x in starts if 1 <= x and x + fw <= w - 1), None)
+    if x0 is None:
         return None
     out = np.zeros((h, w, 4), np.uint8)
     out[y0:y0 + fh, x0:x0 + fw] = crop
     return out
+
+
+def skeleton_centre(skeleton):
+    """Middle of the joints' x range (pivots and IK ends): a quadruped's body middle, near the root of a biped."""
+    xs = [b["pivot"][0] for b in skeleton["bones"]] + [c["end"][0] for c in skeleton.get("ik", {}).values()]
+    return (min(xs) + max(xs)) / 2
 
 
 def off_palette(img, colors):
@@ -447,8 +471,9 @@ def character_pixels(fig, spec, skeleton, line):
 def character_candidate(fig, spec, skeleton, line, method="area"):
     """Preserve proportions. A canvas-limited candidate still has to pass the original height check."""
     colors = spec["criteria"]["palette"]["colors"]
+    root_x, centre_x = skeleton["bones"][0]["pivot"][0], skeleton_centre(skeleton)
     resized, used = resize_character(fig, skeleton["height"], line, method)
-    placed = place(to_palette(resized, colors), skeleton["canvas"], skeleton["ground_y"], skeleton["bones"][0]["pivot"][0])
+    placed = place(to_palette(resized, colors), skeleton["canvas"], skeleton["ground_y"], root_x, centre_x)
     if placed is not None or not fig[..., 3].any():
         return placed, used
     ys, xs = np.nonzero(drop_specks(fig)[..., 3])
@@ -460,7 +485,7 @@ def character_candidate(fig, spec, skeleton, line, method="area"):
     # Root alignment and pixel rounding can leave less room than the total canvas width.
     while height > 0:
         resized, used = resize_character(fig, height, line, method)
-        placed = place(to_palette(resized, colors), skeleton["canvas"], skeleton["ground_y"], skeleton["bones"][0]["pivot"][0])
+        placed = place(to_palette(resized, colors), skeleton["canvas"], skeleton["ground_y"], root_x, centre_x)
         if placed is not None:
             return placed, used + " / canvas-fit"
         height -= 1
@@ -621,6 +646,100 @@ def tileset_grid(source, settings):
                      "logicalSize": [logical.shape[1], logical.shape[0]], "sourceBounds": bounds, "ok": ok, "problem": problem}
 
 
+def convert(spec, skeleton, source, offset=None):
+    """02 on one design picture without writing anything; run and --preview share it. Always "grid", "logical" (the
+    diagnostics) and "failure" ({"message", "cause", "checks"} when 02 stops before its checks, else None); characters
+    that reach the palette also get "resample" and "candidates" ({method: picture}); characters, items and props that
+    reach the palette get "quality" ({"density" (None but for characters), "clusters"} of the recovered grid); without a
+    failure "placed", "size", "checks", "ok", "message" and "cause" (None when ok)."""
+    import quality  # quality imports this module
+    kind = spec.get("kind", "character")
+    colors = spec["criteria"]["palette"]["colors"]
+    material, tileset, character = kind == "material", kind == "tileset", kind == "character"
+    line = darkest(colors) if not (material or tileset) and spec["criteria"]["outline"] == "darkest" else None
+    if material or tileset:
+        # image_gen leaves 252-253 on opaque pixels: the same threshold as the grid, so only real holes stay empty.
+        source = source.copy()
+        source[..., 3] = np.where(source[..., 3] >= ALPHA, 255, 0)
+    logical, grid = (tileset_grid(source, spec["tileset"]) if tileset else
+                     material_grid(source, spec["material"]) if material else
+                     detect_grid(source, skeleton["height"]) if character else detect_grid(source))
+    result = {"grid": grid, "logical": logical, "failure": None}
+
+    def failed(message, cause, checks=()):
+        return {**result, "failure": {"message": message, "cause": cause, "checks": list(checks)}}
+
+    if tileset and not grid["ok"]:
+        detail = grid["problem"] or "견본의 칸 수가 참조와 다릅니다. 참조 섬 전체를 그려 디자인을 다시 요청하세요."
+        return failed(detail, "design", [{"id": "grid", "ok": False, "detail": detail}])
+    if material and not grid["ok"]:
+        detail = f"정한 {spec['material']['tileSize'] * 2}×{spec['material']['tileSize'] * 2}칸 격자와 맞지 않습니다 (칸 안의 색 일치 {grid['fitScore']:.0%}). 디자인의 칸 크기를 맞춰 다시 요청하세요."
+        return failed(detail, "design", [{"id": "grid", "ok": False, "detail": detail}])
+    ring = np.concatenate([logical[0, :, 3], logical[-1, :, 3], logical[:, 0, 3], logical[:, -1, 3]])
+    if not (material or tileset) and (ring > 0).mean() > 0.5:
+        return failed("디자인 배경이 투명하지 않습니다. 디자인을 다시 요청하세요.", "design")
+    fig = to_palette(logical, colors)
+    if kind in quality.QUALITY_KINDS:
+        result["quality"] = {"density": quality.density(skeleton["height"], figure_height(fig)) if character else None,
+                             "clusters": quality.clusters(drop_specks(fig))}
+    if character:
+        candidate, method = character_candidate(fig, spec, skeleton, line)
+        actual = figure_height(candidate) if candidate is not None else 0
+        result["resample"] = {
+            "sourceHeight": figure_height(fig), "targetHeight": skeleton["height"],
+            "actualHeight": actual,
+            "heightOk": skeleton["height"] * (1 - SHORT_MAX) <= actual <= skeleton["height"] + HEIGHT_TOL,
+            "method": method,
+            "mustReview": quality.keep_texts(spec["criteria"]["mustKeep"]),
+            "note": "수치 검사는 디자인 보존을 보증하지 않습니다. 원본과 후보의 눈·얼굴·팔다리·윤곽을 1배/4배에서 비교하세요."}
+        result["candidates"] = {}
+        for method in ("area", "nearest"):
+            candidate, _ = character_candidate(fig, spec, skeleton, line, method)
+            if candidate is not None:
+                result["candidates"][method] = candidate
+    placement = KIND_PIXELS[kind]
+    placed, (w, h), shape_check, problem = placement(fig, spec, skeleton, line, offset=offset) if material else placement(fig, spec, skeleton, line)
+    if problem:
+        # Only a material --offset outside a large enough swatch is the tool's input; the rest is the picture.
+        small = material and min(fig.shape[:2]) < spec["material"]["tileSize"]
+        return failed(problem, "tool" if material and offset is not None and not small else "design")
+    if placed is None:
+        return failed(f"그림({grid['logicalSize'][0]}×{grid['logicalSize'][1]} 격자)이 캔버스 {w}×{h} 안에 들어가지 않습니다. 격자 진단과 그림 비율을 확인하세요.", "size")
+    bad, semi = off_palette(placed, colors), int(((placed[..., 3] > 0) & (placed[..., 3] < 255)).sum())
+    tile_alpha = True
+    alpha_detail = "빈 곳 없이 불투명하게 채움" if material else f"반투명 픽셀 {semi}개"
+    if tileset:
+        from tileset_geometry import alpha_check
+        alpha = alpha_check(placed, spec["tileset"])
+        tile_alpha = alpha["ok"]
+        alpha_detail = alpha["detail"]
+        if not alpha["ok"]:
+            alpha_detail = "견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다. 참조의 면만 불투명하게 채워 주세요." if spec["tileset"]["view"] == "quarter" else "견본 면에 빈 칸이 있습니다. 참조 프레임 전체를 불투명하게 채워 주세요."
+    sb = grid["blockSize"]
+    checks = [
+        {"id": "size", "ok": placed.shape[:2] == (h, w), "detail": f"{placed.shape[1]}×{placed.shape[0]}"},
+        {"id": "palette", "ok": bad == 0, "detail": f"팔레트 밖 색 {bad}개"},
+        {"id": "alpha", "ok": bool((placed[..., 3] == 255).all() and (source[..., 3] == 255).all()) if material else tile_alpha if tileset else semi == 0,
+         "detail": alpha_detail},
+        shape_check,
+        {"id": "grid", "ok": grid["ok"] if material or tileset else bool(fig[..., 3].any()) if character else grid["gridContrast"] > 0,
+         "detail": f"격자 {sb[0]}×{sb[1]}px, 맞음 {grid['fitScore']}" + (" (정사각 격자로 다시 찾음)" if grid["squareSearch"] else "")},
+    ]
+    if "quality" in result:
+        checks += quality.pixel_checks(placed, spec, result["quality"])
+    ok = all(c["ok"] for c in checks)
+    message = cause = None
+    if not ok:
+        first = next(c["detail"] for c in checks if not c["ok"]) if tileset else "검사를 통과하지 못했습니다."
+        message = (shape_check["detail"] + " 캔버스 안의 비교 후보를 저장했습니다. 크기 기준과 비율을 확인하세요."
+                   if character and not shape_check["ok"] else first + " 디자인을 다시 요청하세요.")
+        bad_ids = {c["id"] for c in checks if not c["ok"]}
+        # A material or tileset sample has its size from the design's grid: its fits failing is the design's.
+        cause = ("design" if bad_ids & {"grid", "alpha"} or (material or tileset) and "fits" in bad_ids else
+                 "size" if bad_ids & {"height", "fits"} else "tool")
+    return {**result, "placed": placed, "size": (w, h), "checks": checks, "ok": ok, "message": message, "cause": cause}
+
+
 def run(d, offset=None, box=None):
     d = Path(d)
     _, spec, skeleton, st, _ = status.load(d)
@@ -630,19 +749,16 @@ def run(d, offset=None, box=None):
     status.start(d, STEP)
     design = st["steps"]["01-design"]["outputs"]
     if not design:
-        status.finish(d, STEP, "failed", message="고른 디자인이 없습니다. 디자인을 다시 요청하세요.")
+        status.finish(d, STEP, "failed", message="고른 디자인이 없습니다. 디자인을 다시 요청하세요.", cause="design")
         return 1
     colors = spec["criteria"]["palette"]["colors"]
-    material = spec.get("kind") == "material"
-    tileset = spec.get("kind") == "tileset"
-    line = darkest(colors) if not (material or tileset) and spec["criteria"]["outline"] == "darkest" else None
     source = load_rgba(d / design[0]["file"])
     if spec.get("kind") == "map":
         from map_geometry import colour_map
         try:
             image = colour_map(source, spec["map"], colors, box)
         except ValueError as e:
-            status.finish(d, STEP, "failed", checks=[{"id": "grid", "ok": False, "detail": str(e)}], message=str(e))
+            status.finish(d, STEP, "failed", checks=[{"id": "grid", "ok": False, "detail": str(e)}], message=str(e), cause="design")
             return 1
         out = d / STEP
         out.mkdir(exist_ok=True)
@@ -652,90 +768,72 @@ def run(d, offset=None, box=None):
                       checks=[{"id": "fits", "ok": True, "detail": f"{image.width}×{image.height} · 타일 한 칸당 색 하나"},
                               {"id": "palette", "ok": True, "detail": "팔레트 색으로 변환 · 빈 칸 없음"}])
         return 0
-    character = spec.get("kind", "character") == "character"
-    logical, grid = (tileset_grid(source, spec["tileset"]) if tileset else
-                     material_grid(source, spec["material"]) if material else
-                     detect_grid(source, skeleton["height"]) if character else detect_grid(source))
+    r = convert(spec, skeleton, source, offset)
     out = d / STEP
     out.mkdir(exist_ok=True)
     # Keep diagnostics even when placement fails. These never alter the selected design or skeleton.
-    status.write_json_atomic(out / "grid.json", grid)
-    Image.fromarray(logical).save(out / "recovered.png")
-    if tileset:
-        if not grid["ok"]:
-            detail = grid["problem"] or "견본의 칸 수가 참조와 다릅니다. 참조 섬 전체를 그려 디자인을 다시 요청하세요."
-            status.finish(d, STEP, "failed", checks=[{"id": "grid", "ok": False, "detail": detail}], message=detail)
-            return 1
-    if material and not grid["ok"]:
-        detail = f"정한 {spec['material']['tileSize'] * 2}×{spec['material']['tileSize'] * 2}칸 격자와 맞지 않습니다 (칸 안의 색 일치 {grid['fitScore']:.0%}). 디자인의 칸 크기를 맞춰 다시 요청하세요."
-        status.finish(d, STEP, "failed", checks=[{"id": "grid", "ok": False, "detail": detail}], message=detail)
+    status.write_json_atomic(out / "grid.json", r["grid"])
+    Image.fromarray(r["logical"]).save(out / "recovered.png")
+    if "resample" in r:
+        status.write_json_atomic(out / "resample.json", r["resample"])
+        for method, candidate in r["candidates"].items():
+            Image.fromarray(candidate).save(out / f"candidate-{method}.png")
+            Image.fromarray(candidate).resize((candidate.shape[1] * 4, candidate.shape[0] * 4), Image.Resampling.NEAREST).save(out / f"candidate-{method}-4x.png")
+    if r["failure"]:
+        f = r["failure"]
+        status.finish(d, STEP, "failed", checks=f["checks"], message=f["message"], cause=f["cause"])
         return 1
-    ring = np.concatenate([logical[0, :, 3], logical[-1, :, 3], logical[:, 0, 3], logical[:, -1, 3]])
-    if not (material or tileset) and (ring > 0).mean() > 0.5:
-        status.finish(d, STEP, "failed", message="디자인 배경이 투명하지 않습니다. 디자인을 다시 요청하세요.")
-        return 1
-    fig = to_palette(logical, colors)
-    if character:
-        candidate, method = character_candidate(fig, spec, skeleton, line)
-        actual = figure_height(candidate) if candidate is not None else 0
-        status.write_json_atomic(out / "resample.json", {
-            "sourceHeight": figure_height(fig), "targetHeight": skeleton["height"],
-            "actualHeight": actual,
-            "heightOk": skeleton["height"] * (1 - SHORT_MAX) <= actual <= skeleton["height"] + HEIGHT_TOL,
-            "method": method,
-            "mustReview": spec["criteria"]["mustKeep"],
-            "note": "수치 검사는 디자인 보존을 보증하지 않습니다. 원본과 후보의 눈·얼굴·팔다리·윤곽을 1배/4배에서 비교하세요."})
-        for method in ("area", "nearest"):
-            candidate, _ = character_candidate(fig, spec, skeleton, line, method)
-            if candidate is not None:
-                Image.fromarray(candidate).save(out / f"candidate-{method}.png")
-                Image.fromarray(candidate).resize((candidate.shape[1] * 4, candidate.shape[0] * 4), Image.Resampling.NEAREST).save(out / f"candidate-{method}-4x.png")
-    placement = KIND_PIXELS[spec.get("kind", "character")]
-    placed, (w, h), shape_check, problem = placement(fig, spec, skeleton, line, offset=offset) if material else placement(fig, spec, skeleton, line)
-    if problem:
-        status.finish(d, STEP, "failed", message=problem)
-        return 1
-    if placed is None:
-        status.finish(d, STEP, "failed",
-                      message=f"그림({grid['logicalSize'][0]}×{grid['logicalSize'][1]} 격자)이 캔버스 {w}×{h} 안에 들어가지 않습니다. 격자 진단과 그림 비율을 확인하세요.")
-        return 1
-    out = d / STEP
-    out.mkdir(exist_ok=True)
+    placed, (w, h) = r["placed"], r["size"]
     Image.fromarray(placed).save(out / "pixel.png")
     Image.fromarray(placed).resize((w * 4, h * 4), Image.NEAREST).save(out / "pixel-4x.png")
-    saved = load_rgba(out / "pixel.png")
-    bad, semi = off_palette(saved, colors), int(((saved[..., 3] > 0) & (saved[..., 3] < 255)).sum())
-    tile_alpha = True
-    alpha_detail = "빈 곳 없이 불투명하게 채움" if material else f"반투명 픽셀 {semi}개"
-    if tileset:
-        from tileset_geometry import alpha_check
-        alpha = alpha_check(saved, spec["tileset"])
-        source_semi = int(((source[..., 3] > 0) & (source[..., 3] < 255)).sum())
-        tile_alpha = alpha["ok"] and source_semi == 0
-        alpha_detail = alpha["detail"]
-        if not alpha["ok"]:
-            alpha_detail = "견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다. 참조의 면만 불투명하게 채워 주세요." if spec["tileset"]["view"] == "quarter" else "견본 면에 빈 칸이 있습니다. 참조 프레임 전체를 불투명하게 채워 주세요."
-        if source_semi:
-            alpha_detail = f"디자인에 반투명 칸이 {source_semi}개 있습니다. 칸마다 완전히 채우거나 투명하게 비워 주세요."
-    sb = grid["blockSize"]
-    checks = [
-        {"id": "size", "ok": saved.shape[:2] == (h, w), "detail": f"{saved.shape[1]}×{saved.shape[0]}"},
-        {"id": "palette", "ok": bad == 0, "detail": f"팔레트 밖 색 {bad}개"},
-        {"id": "alpha", "ok": bool((saved[..., 3] == 255).all() and (source[..., 3] == 255).all()) if material else tile_alpha if tileset else semi == 0,
-         "detail": alpha_detail},
-        shape_check,
-        {"id": "grid", "ok": grid["ok"] if material or tileset else bool(fig[..., 3].any()) if character else grid["gridContrast"] > 0,
-         "detail": f"격자 {sb[0]}×{sb[1]}px, 맞음 {grid['fitScore']}" + (" (정사각 격자로 다시 찾음)" if grid["squareSearch"] else "")},
-    ]
-    ok = all(c["ok"] for c in checks)
-    message = None
-    if not ok:
-        cause = next(c["detail"] for c in checks if not c["ok"]) if tileset else "검사를 통과하지 못했습니다."
-        message = (shape_check["detail"] + " 캔버스 안의 비교 후보를 저장했습니다. 크기 기준과 비율을 확인하세요."
-                   if character and not shape_check["ok"] else cause + " 디자인을 다시 요청하세요.")
-    status.finish(d, STEP, "done" if ok else "failed", [{"file": f"{STEP}/pixel.png", "label": "픽셀 그림"}], [], checks,
-                  message)
-    return 0 if ok else 1
+    status.finish(d, STEP, "done" if r["ok"] else "failed", [{"file": f"{STEP}/pixel.png", "label": "픽셀 그림"}], [], r["checks"],
+                  r["message"], cause=r["cause"])
+    if not r["ok"]:
+        return 1
+    if "03-clean" not in st["steps"]:
+        return 0
+    import clean  # 03 runs right after a successful 02 (clean imports this module, so not at the top)
+    return clean.run(d)
+
+
+def preview(d, candidate, box=None):
+    """Dry run of 02 on one design candidate: <candidate>.preview.json next to it, nothing else written."""
+    d = Path(d)
+    path = Path(candidate)
+    if path.is_absolute() or ".." in path.parts or path.suffix != ".png" or not (d / path).is_file():
+        print(f"후보는 에셋 폴더 안의 PNG를 상대 경로로 적습니다: {candidate}")
+        return 1
+    try:
+        _, spec, skeleton, _, _ = status.load(d)
+    except status.Stop as e:
+        print(e)
+        return 1
+    source = load_rgba(d / path)
+    target = skeleton["height"] if skeleton else None
+    report = {"version": 1, "ok": False, "height": None, "targetHeight": target, "block": None, "fits": False, "problems": [],
+              "density": None, "clusters": None}
+    if spec.get("kind") == "map":
+        from map_geometry import colour_map
+        try:
+            colour_map(source, spec["map"], spec["criteria"]["palette"]["colors"], box)
+            report.update(ok=True, fits=True)
+        except ValueError as e:
+            report["problems"] = [str(e)]
+    else:
+        r = convert(spec, skeleton, source)
+        report["block"] = [round(float(v), 2) for v in r["grid"]["blockSize"]]
+        if "quality" in r:
+            report.update(r["quality"])
+        if r["failure"]:
+            report["problems"] = [r["failure"]["message"]]
+        else:
+            size_ids = ("size", "height", "fits")
+            report.update(ok=r["ok"], fits=all(c["ok"] for c in r["checks"] if c["id"] in size_ids),
+                          height=figure_height(r["placed"]) if target else None,
+                          problems=[c["detail"] for c in r["checks"] if not c["ok"]])
+    status.write_json_atomic(d / path.with_suffix(".preview.json"), report)
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
 
 
 if __name__ == "__main__":
@@ -743,5 +841,8 @@ if __name__ == "__main__":
     ap.add_argument("char_dir", type=Path)
     ap.add_argument("--offset", nargs=2, type=int, metavar=("X", "Y"), help="재질의 논리 격자에서 잘라낼 타일의 왼쪽 위 위치")
     ap.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="맵 컨셉에서 마름모를 감싸는 상자 (원본 픽셀)")
+    ap.add_argument("--preview", metavar="CANDIDATE", help="디자인 후보 하나로 02를 미리 해 보고 <후보>.preview.json만 씁니다 (상태·02-pixel 그대로)")
     args = ap.parse_args()
+    if args.preview:
+        sys.exit(preview(args.char_dir, args.preview, args.box))
     sys.exit(run(args.char_dir, args.offset, args.box))

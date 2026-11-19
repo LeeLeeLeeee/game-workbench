@@ -1,0 +1,116 @@
+"""quality.py on tiny synthetic grids: the measurements and the warning-only check entries."""
+import numpy as np
+
+import quality
+
+LINE, A, B = (16, 16, 16), (160, 48, 48), (48, 160, 48)
+SPEC = {"criteria": {"mustKeep": []}}
+
+
+def grid(rows, colours):
+    """A picture from strings, one character per cell: "." is transparent, other characters key colours."""
+    img = np.zeros((len(rows), len(rows[0]), 4), np.uint8)
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                img[y, x] = (*colours[ch], 255)
+    return img
+
+
+def blocks(n, size):
+    """n x n cells of size x size same-colour blocks in a checker of A and B."""
+    yy, xx = np.mgrid[0:n, 0:n]
+    img = np.full((n, n, 4), 255, np.uint8)
+    img[..., :3] = np.where((((yy // size) + (xx // size)) % 2 == 0)[..., None], A, B)
+    return img
+
+
+def test_clusters_count_lonely_cells_and_cells_per_piece():
+    assert quality.clusters(blocks(4, 1)) == {"isolated": 1.0, "mean": 1.0, "warning": True}
+    assert quality.clusters(grid([".....", ".aaa.", ".aaa.", ".aaa.", "....."], {"a": A})) == \
+        {"isolated": 0.0, "mean": 9.0, "warning": False}
+    # No lonely cell, but 4 cells per piece: only a picture of at least MEAN_MIN_CELLS cells warns on the mean.
+    assert quality.clusters(blocks(20, 2)) == {"isolated": 0.0, "mean": 4.0, "warning": True}
+    assert quality.clusters(blocks(8, 2)) == {"isolated": 0.0, "mean": 4.0, "warning": False}
+    assert quality.clusters(np.zeros((3, 3, 4), np.uint8))["warning"] is False
+
+
+def test_density_rounds_and_warns_outside_the_band():
+    assert quality.density(44, 73) == {"target": 44, "recovered": 73, "ratio": 1.66, "warning": True}
+    assert quality.density(48, 39)["warning"] and not quality.density(56, 68)["warning"]
+    assert not quality.density(100, 85)["warning"] and not quality.density(100, 125)["warning"]
+
+
+def test_outline_mix_counts_outline_cells_with_four_opaque_neighbours():
+    img = grid(["lllll", "laaal", "laLal", "laaal", "lllll"], {"l": LINE, "a": A, "L": LINE})
+    assert quality.outline_mix(img, LINE) == (1, 17)
+    assert quality.outline_mix(img, None) == (0, 0)
+
+
+def test_value_range_skips_the_outline():
+    img = grid(["kkkkwwwwl"] * 3, {"k": (0, 0, 0), "w": (255, 255, 255), "l": LINE})
+    assert quality.value_range(img, LINE) == (0.0, 1.0)
+    assert quality.value_range(grid(["aa"], {"a": (128, 128, 128)}), None) == (0.5, 0.5)
+    assert quality.value_range(grid(["l"], {"l": LINE}), LINE) is None
+
+
+def test_thin_parts_are_cells_no_opaque_2x2_block_covers():
+    img = grid(["aaa...", "aaaaaa", "aaa..."], {"a": A})
+    assert quality.thin_parts(img) == 0.25
+
+
+def test_outline_clumps_and_stray_pixels_follow_partrig_b6_b7():
+    assert quality.outline_clumps(grid(["lll", "lll"], {"l": LINE}), LINE) == 2
+    assert quality.outline_clumps(grid(["lll", "lll"], {"l": LINE}), None) == 0
+    img = grid(["aaaaaaa", "abaaaba", "aaaaaaa", "aalaaaa", "aaaaaaa"], {"a": A, "b": B, "l": LINE})
+    assert quality.stray_pixels(img, LINE) == 2          # the outline-colour cell is not a stray
+    assert quality.stray_pixels(img, None) == 3
+
+
+def test_near_colours_are_used_pairs_under_a2():
+    assert quality.near_colours(grid(["ab"], {"a": (46, 29, 20), "b": (50, 31, 21)})) == [("#2e1d14", "#321f15", 1.2)]
+    assert quality.near_colours(grid(["ab"], {"a": A, "b": B})) == []
+
+
+def test_must_keep_reads_plain_strings_and_coloured_items():
+    keep = ["tusk", {"text": "노란 눈", "color": "#E8C45A"}, {"text": "망토", "color": None}]
+    assert quality.keep_texts(keep) == ["tusk", "노란 눈", "망토"]
+    assert quality.keep_colours(keep) == [("노란 눈", "#e8c45a")]
+    spec = {"criteria": {"mustKeep": keep}}
+    eye = (0xe8, 0xc4, 0x5a)
+    one = quality.must_keep_check(grid(["ae"], {"a": A, "e": eye}), spec)
+    assert one == {"id": "mustKeepColors", "ok": True, "severity": "warning", "detail": "노란 눈 #e8c45a 1칸"}
+    assert quality.must_keep_check(grid(["ee"], {"e": eye}), spec)["severity"] == "pass"
+    assert quality.must_keep_check(grid(["a"], {"a": A}), {"criteria": {"mustKeep": ["tusk"]}}) == \
+        {"id": "mustKeepColors", "ok": True, "severity": "pass", "detail": "색을 정한 꼭 남길 디테일 없음"}
+
+
+def test_density_and_clusters_checks_carry_their_numbers():
+    assert quality.density_check(quality.density(44, 73)) == {
+        "id": "density", "ok": True, "severity": "warning", "detail": "기준 키 44칸, 그린 키 73칸 (1.66배 촘촘)",
+        "target": 44, "recovered": 73, "ratio": 1.66}
+    assert quality.density_check(quality.density(48, 39))["detail"].endswith("(0.81배 성김)")
+    c = quality.clusters_check(blocks(4, 1), {"isolated": 0.073, "mean": 6.4})
+    assert c == {"id": "clusters", "ok": True, "severity": "warning", "isolated": 1.0, "mean": 1.0,
+                 "detail": "외톨이 칸 100.0%, 덩어리당 1.0칸 (변환 전 격자 7.3%, 6.4칸)"}
+
+
+def test_pixel_checks_skip_density_without_a_target():
+    img = grid(["aa", "aa"], {"a": A})
+    rec = {"density": None, "clusters": quality.clusters(img)}
+    assert [c["id"] for c in quality.pixel_checks(img, SPEC, rec)] == ["clusters", "mustKeepColors"]
+    rec["density"] = quality.density(2, 2)
+    assert [c["id"] for c in quality.pixel_checks(img, SPEC, rec)] == ["density", "clusters", "mustKeepColors"]
+
+
+def test_touch_checks_are_warnings_never_failures():
+    img = grid(["lllll", "laaal", "lablL", "laaal", "lllll"], {"l": LINE, "a": A, "b": B, "L": LINE})
+    got = quality.touch_checks(img, LINE, SPEC)
+    assert [c["id"] for c in got] == ["clusters", "outlineMix", "valueRange", "thinParts", "outlineClumps",
+                                      "strayPixels", "nearColours", "mustKeepColors"]
+    assert all(c["ok"] and c["severity"] in ("pass", "warning") for c in got)
+    by = {c["id"]: c for c in got}
+    assert by["outlineMix"]["detail"] == "외곽선 색 17칸 중 안쪽 6%" and by["outlineMix"]["severity"] == "pass"
+    assert by["valueRange"]["severity"] == "warning"    # two mid tones only
+    plain = {c["id"]: c for c in quality.touch_checks(img, None, SPEC)}
+    assert plain["outlineMix"]["detail"] == "외곽선 색 규칙 없음" and plain["outlineMix"]["severity"] == "pass"

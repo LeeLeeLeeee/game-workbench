@@ -68,11 +68,13 @@ def status(folder, data, state, reason=''):
         'status': state, 'reason': reason, 'at': now()})
 
 
-def check_bundle(bundle):
+def check_bundle(bundle, previous=None):
     """Shape and references; the app checks every range again and marks a bad result instead of using it."""
     if not isinstance(bundle, dict) or not isinstance(bundle.get('skill'), dict) or not isinstance(bundle.get('effects'), list):
         raise Fail('묶음은 {"skill": {...}, "effects": [...]} 형식이어야 합니다.')
     skill = bundle['skill']
+    if 'sounds' not in skill and previous and 'sounds' in previous['skill']:
+        skill['sounds'] = previous['skill']['sounds']
     for key in ('id', 'name', 'character', 'motion'):
         if not isinstance(skill.get(key), str) or not skill[key]:
             raise Fail(f'skill.{key}가 없습니다.')
@@ -94,6 +96,16 @@ def check_bundle(bundle):
             raise Fail(f'skill.effects[{index}]가 묶음에 없는 이펙트를 참조합니다.')
         if ref.get('attach') not in ATTACH:
             raise Fail(f'skill.effects[{index}].attach가 올바르지 않습니다.')
+    sounds = skill.get('sounds', [])
+    if not isinstance(sounds, list) or len(sounds) > 16:
+        raise Fail('skill.sounds는 16개 이하의 목록이어야 합니다.')
+    for ref in sounds:
+        if not isinstance(ref, dict) or not ID.fullmatch(str(ref.get('sound', ''))):
+            raise Fail('소리 참조가 올바르지 않습니다.')
+        if ref.get('at') not in ('start', 'frame', 'hit') or ref.get('when') not in ('always', 'hit'):
+            raise Fail('소리 시점과 재생 조건이 올바르지 않습니다.')
+        if type(ref.get('frame')) is not int or not 0 <= ref['frame'] <= 63 or type(ref.get('volume')) is not int or not 0 <= ref['volume'] <= 100:
+            raise Fail('소리 프레임이나 크기가 올바르지 않습니다.')
     return bundle
 
 
@@ -120,6 +132,13 @@ def staging_files(game, data, bundle):
         if os.path.isfile(os.path.join(game, metadata)):
             paths.append(metadata)
     paths += [f"assets/effects/{effect['id']}/sheet.png" for effect in bundle['effects'] if effect['style'] == 'sheet']
+    for ref in skill.get('sounds', []):
+        metadata = f"assets/sounds/{ref['sound']}/sound.json"
+        file_ref(game, metadata)
+        sound = read_json(os.path.join(game, metadata))
+        if sound.get('id') != ref['sound'] or sound.get('file') not in ('source.wav', 'source.ogg'):
+            raise Fail('소리 파일 정보가 올바르지 않습니다.')
+        paths += [metadata, f"assets/sounds/{ref['sound']}/{sound['file']}"]
     combat = data['staging']['conditions'].get('combat')
     if combat:
         for name in (combat.get('map'), combat.get('prop')):
@@ -169,7 +188,7 @@ def main(argv):
         elif args.command == 'check':
             if not args.bundle:
                 raise Fail('--bundle이 필요합니다.')
-            check_bundle(read_json(args.bundle))
+            check_bundle(read_json(args.bundle), (data.get('staging') or {}).get('bundle'))
             print('묶음 형식과 참조가 맞습니다. 값의 범위는 앱이 다시 검사합니다.')
         else:
             if not args.summary.strip():
@@ -179,7 +198,7 @@ def main(argv):
             if data['kind'] == 'staging':
                 if not args.bundle:
                     raise Fail('연출 실험 결과에는 --bundle이 필요합니다.')
-                bundle = check_bundle(read_json(args.bundle))
+                bundle = check_bundle(read_json(args.bundle), data['staging']['bundle'])
                 files = staging_files(game, data, bundle)
             else:
                 files = [file_ref(game, rel) for rel in args.file]

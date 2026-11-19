@@ -18,7 +18,9 @@ from . import __version__, schema, tools  # noqa: E402
 
 VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 INSTRUCTIONS = ("Call rig_read first. One edit per request. Check the result's checks and compare.png, "
-                "then accept. Ask the user before any edit that changes check criteria (criteria_change).")
+                "then accept. Ask the user before any edit that changes check criteria (criteria_change). "
+                "For an animation draft (a plain frame-by-frame .aseprite, not a part rig) use the anim_* tools: "
+                "anim_read first, pass the sha256 it returns as base_sha256, and look at each edit's before/after image.")
 
 
 class Server:

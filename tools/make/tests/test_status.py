@@ -6,7 +6,7 @@ import shutil
 import pytest
 
 import status
-from conftest import FIXTURE, decide, read
+from conftest import FIXTURE, REPO, decide, read
 
 NOW = "2026-11-03T05:10:00.000Z"
 APP_FILES = ("spec.json", "skeleton.json", "requests/manifest.json", "requests/01-design.md")
@@ -90,43 +90,66 @@ def test_gates_and_failures_stop_the_run(char_dir):
     for name, words in (("status.gate1.json", "확인을 기다립니다"), ("status.04-failed.json", "실패했습니다"),
                         ("status.done.json", "모든 단계가 끝났습니다")):
         shutil.copy(FIXTURE / name, char_dir / "status.json")
-        decide(char_dir, 5 if name == "status.done.json" else 1 if name == "status.gate1.json" else 2)
+        decide(char_dir, 4 if name == "status.done.json" else 1 if name == "status.gate1.json" else 2)
         out = status.prepare(char_dir)
         assert out["next"] is None and words in out["stop"], name
 
 
-@pytest.mark.parametrize("name,count,label", [("01-pick", 0, "디자인"), ("gate1", 1, "픽셀 그림"), ("gate2", 4, "관절·부위")])
+@pytest.mark.parametrize("name,count,label", [("01-pick", 0, "디자인"), ("gate1", 1, "픽셀 그림"), ("gate2", 3, "픽셀 그림")])
 def test_review_stop_works_for_both_agents(char_dir, name, count, label):
     shutil.copy(FIXTURE / f"status.{name}.json", char_dir / "status.json")
     decide(char_dir, count)
     out = status.prepare(char_dir)
     assert out["next"] is None
     assert label in out["stop"]
-    assert "앱에서 확정하거나 후보를 고르세요" in out["stop"]
-    assert "앱의 '실행하기'에서 Claude Code 또는 Codex 명령을 복사" in out["stop"]
+    if name != "01-pick":
+        # 04 is the last step of a character without parts: its confirm goes into the game, no next step follows.
+        assert "마지막 확인 지점이라 확정하면 앱이 게임에 넣습니다" in out["stop"]
+        assert "이어집니다" not in out["stop"]
+    else:
+        assert "앱에서 확정하거나 후보를 고르세요" in out["stop"]
+        assert "앱 설정에 따라 저절로 이어지거나 '실행'을 눌러 이어집니다" in out["stop"]
     assert not re.search(r"\b0[1-5]\b|\.png|\.json|RUNBOOK", out["stop"])
 
 
+def test_with_parts_the_pixel_confirm_is_not_the_last(new_char):
+    status.prepare(new_char, now=NOW)
+    for step in ("01-design", "02-pixel", "03-clean"):
+        status.finish(new_char, step, "done", now=NOW)
+    status.finish(new_char, "04-touch", "needs_review", now=NOW)
+    out = status.prepare(new_char, now=NOW)
+    assert "픽셀 그림" in out["stop"] and "이어집니다" in out["stop"] and "마지막" not in out["stop"]
+
+
+def test_a_character_without_parts_is_done_after_the_pixel_confirm(char_dir):
+    shutil.copy(FIXTURE / "status.gate2.json", char_dir / "status.json")
+    decide(char_dir, 4)                                # d4: confirm 04
+    out = status.prepare(char_dir, now=NOW)
+    assert (out["next"], out["handled"]) == (None, ["d4"]) and "모든 단계가 끝났습니다" in out["stop"]
+    assert list(status.read_status(char_dir)["steps"]) == list(status.STEP_IDS[:4])
+    assert all(r["state"] == "done" for r in status.read_status(char_dir)["steps"].values())
+
+
 def test_redo_archives_results_and_reopens_later_steps(char_dir):
+    """A 픽셀 그림 redo of 02 (a size or tool failure): 02 runs again with the same picked design, 03 and 04 start over."""
     st = read(FIXTURE / "status.gate2.json")
     status.write_json_atomic(char_dir / "status.json", st)
-    for f in ("04-touch/base.png", "04-touch/patches.json", "05-split/recompose.png", "goblin_sword.aseprite"):
+    for f in ("02-pixel/pixel.png", "04-touch/base.png", "04-touch/patches.json"):
         (char_dir / f).parent.mkdir(parents=True, exist_ok=True)
         (char_dir / f).write_bytes(f.encode())
     dec = read(FIXTURE / "decisions.json")
-    dec["decisions"] = dec["decisions"][:4] + [{"id": "d5", "step": "04-touch", "kind": "redo", "reason": "칼을 1px 길게",
+    dec["decisions"] = dec["decisions"][:3] + [{"id": "d4", "step": "02-pixel", "kind": "redo", "reason": "같은 디자인으로 다시",
                                                 "choice": None, "at": "2026-11-03T07:00:00.000Z"}]
     status.write_json_atomic(char_dir / "decisions.json", dec)
     out = status.prepare(char_dir, now=NOW)
     steps = status.read_status(char_dir)["steps"]
-    assert out == {"next": "04-touch", "attempt": 4, "reasons": [d["reason"] for d in dec["decisions"] if d["kind"] == "redo"],
-                   "stop": None, "handled": ["d5"]}
-    assert (steps["04-touch"]["state"], steps["04-touch"]["handled"]) == ("pending", ["d2", "d3", "d4", "d5"])
-    assert (steps["05-split"]["state"], steps["05-split"]["attempt"]) == ("pending", 2)
+    assert out == {"next": "02-pixel", "attempt": 2, "reasons": ["같은 디자인으로 다시"], "stop": None, "handled": ["d4"]}
+    assert [(steps[s]["state"], steps[s]["attempt"]) for s in ("02-pixel", "03-clean", "04-touch")] == \
+        [("pending", 2), ("pending", 2), ("pending", 4)]
+    assert steps["04-touch"]["handled"] == ["d2", "d3"] and steps["01-design"] == st["steps"]["01-design"]
+    assert (char_dir / "02-pixel" / "_attempt-1" / "pixel.png").read_bytes() == b"02-pixel/pixel.png"
     assert (char_dir / "04-touch" / "_attempt-3" / "base.png").read_bytes() == b"04-touch/base.png"
-    assert (char_dir / "05-split" / "_attempt-1" / "goblin_sword.aseprite").exists()
-    assert not (char_dir / "goblin_sword.aseprite").exists() and not (char_dir / "04-touch" / "base.png").exists()
-    assert steps["03-clean"] == st["steps"]["03-clean"]
+    assert not (char_dir / "04-touch" / "base.png").exists()
 
 
 def test_finish_records_the_picked_design_as_the_02_input(char_dir):
@@ -168,34 +191,18 @@ def test_a_changed_input_stops_until_the_step_is_redone(char_dir):
     assert "inputs" not in status.read_status(char_dir)["steps"]["04-touch"]
 
 
-def test_an_aseprite_edit_after_05_stops_until_05_is_redone(char_dir):
-    """05 waits for 확정 2; the user fixes the base in 04-touch/base.aseprite: confirming would keep parts cut from the
-    old base.png, so prepare stops (05's own input check), and a 05 redo runs again (split.py has touch.py run first)."""
-    shutil.copy(FIXTURE / "status.gate2.json", char_dir / "status.json")
-    decide(char_dir, 4)
-    (char_dir / "04-touch").mkdir()
-    (char_dir / "04-touch" / "base.aseprite").write_bytes(b"exported")
-    status.write_json_atomic(char_dir / "04-touch" / "touch.json", {"aseprite": status.sha256(char_dir / "04-touch" / "base.aseprite")})
-    assert "확인을 기다립니다" in status.prepare(char_dir)["stop"]
-
-    (char_dir / "04-touch" / "base.aseprite").write_bytes(b"edited in Aseprite")
-    out = status.prepare(char_dir, now=NOW)
-    assert out["next"] is None and "관절·부위" in out["stop"] and "'다시 요청'" in out["stop"]
-    assert not re.search(r"\b0[1-5]\b|\.aseprite|\.json", out["stop"])
-    rec = status.read_status(char_dir)["steps"]["05-split"]
-    assert [c for c in rec["checks"] if c["id"] == "inputs"] == [
-        {"id": "inputs", "ok": False, "detail": "끝난 뒤 바뀐 입력: 04-touch/base.aseprite"}]
-
-    dec = read(FIXTURE / "decisions.json")
-    dec["decisions"] = dec["decisions"][:4] + [{"id": "d5", "step": "05-split", "kind": "redo", "reason": "Aseprite에서 고침",
-                                                "choice": None, "at": "2026-11-03T07:00:00.000Z"}]
-    status.write_json_atomic(char_dir / "decisions.json", dec)
-    assert status.prepare(char_dir, now=NOW)["next"] == "05-split"
-
-
-def test_cli_prepare_prints_json(char_dir, capsys):
+def test_cli_prepare_prints_json_and_the_step_instructions(char_dir, capsys):
     assert status.main(["prepare", str(char_dir)]) == 0
-    assert json.loads(capsys.readouterr().out)["next"] == "01-design"
+    printed = capsys.readouterr()
+    out = json.loads(printed.out)                      # stdout stays one JSON object (the app parses it)
+    assert out["next"] == "01-design" and out["guide"] == "tools/make/steps/01-design.md"
+    assert printed.err.strip() == "지침: tools/make/steps/01-design.md"
+    shutil.copy(FIXTURE / "status.done.json", char_dir / "status.json")
+    decide(char_dir, 4)
+    assert status.main(["prepare", str(char_dir)]) == 0
+    assert json.loads(capsys.readouterr().out)["next"] is None, "no next step: only the JSON"
+    assert [status.guide(s) for s in ("02-pixel", "03-clean", "05-joints")] == [
+        "tools/make/steps/02-pixel.md", "tools/make/steps/02-pixel.md", "tools/make/steps/05-joints.md"]
 
 
 def test_heartbeat_updates_only_the_time_without_consuming_a_decision(char_dir):
@@ -215,3 +222,116 @@ def test_heartbeat_updates_only_the_time_without_consuming_a_decision(char_dir):
     after = status.read_status(char_dir)
     assert after["updatedAt"] != later
     assert {**after, "updatedAt": later} == {**before, "updatedAt": later}
+
+
+def test_a_retired_05_split_request_is_refused_in_words(char_dir):
+    """The old single 관절·부위 step: a clear refusal before anything is written, never a crash."""
+    import split
+    m = read(char_dir / "requests" / "manifest.json")
+    m["steps"].append({"id": "05-split", "file": "requests/05-split.md", "gate": True, "outDir": "05-split"})
+    status.write_json_atomic(char_dir / "requests" / "manifest.json", m)
+    out = status.prepare(char_dir)
+    assert out["next"] is None and "옛 요청은 더 이상 지원하지 않습니다" in out["stop"]
+    assert not (char_dir / "status.json").exists()
+    with pytest.raises(SystemExit, match="옛 요청은 더 이상 지원하지 않습니다"):
+        split.run(char_dir)
+    assert "05-split" not in status.SUPPORTED_STEPS and "05-split" not in status.STEP_RULES
+
+
+def failed_02(d, **why):
+    shutil.copy(FIXTURE / "status.01-pick.json", d / "status.json")
+    decide(d, 1)
+    status.prepare(d, now=NOW)
+    (d / "02-pixel").mkdir()
+    (d / "02-pixel" / "diagnosis.md").write_text("# 진단\n", encoding="utf-8")
+    status.start(d, "02-pixel", now=NOW)
+    status.finish(d, "02-pixel", "failed", message="검사를 통과하지 못했습니다.", now=NOW, **why)
+    return status.prepare(d, now=NOW)["stop"]
+
+
+@pytest.mark.parametrize("cause,target", [(None, "디자인"), ("design", "디자인"), ("size", "픽셀 그림"), ("tool", "픽셀 그림")])
+def test_a_failed_02_sends_the_redo_where_its_cause_is(char_dir, cause, target):
+    stop = failed_02(char_dir, cause=cause, diagnosis="02-pixel/diagnosis.md" if cause else None)
+    assert f"{target}의 '다시 요청'" in stop and "다른 디자인 후보를 골라도 됩니다" in stop
+    assert ("같은 디자인으로 다시 만듭니다" in stop) == (target == "픽셀 그림")
+    rec = status.read_status(char_dir)["steps"]["02-pixel"]
+    assert rec.get("cause") == cause and rec.get("diagnosis") == ("02-pixel/diagnosis.md" if cause else None)
+    assert not re.search(r"\b0[1-5]\b|\.png|\.json|\.md", stop)
+
+
+def test_cause_and_diagnosis_belong_to_a_failed_step(char_dir):
+    status.prepare(char_dir, now=NOW)
+    (char_dir / "02-pixel").mkdir()
+    (char_dir / "02-pixel" / "diagnosis.md").write_text("x", encoding="utf-8")
+    (char_dir / "02-pixel" / "notes.txt").write_text("x", encoding="utf-8")
+    for state, why, error in (("done", {"cause": "size"}, ValueError), ("failed", {"cause": "colour"}, ValueError),
+                              ("failed", {"diagnosis": "02-pixel/notes.txt"}, ValueError),
+                              ("failed", {"diagnosis": str(char_dir / "02-pixel" / "diagnosis.md")}, ValueError),
+                              ("failed", {"diagnosis": "02-pixel/missing.md"}, FileNotFoundError)):
+        with pytest.raises(error):
+            status.finish(char_dir, "02-pixel", state, **why)
+    assert status.main(["finish", str(char_dir), "02-pixel", "failed", "--message", "키가 캔버스와 맞지 않습니다.",
+                        "--cause", "size", "--diagnosis", "02-pixel/diagnosis.md"]) == 0
+    rec = status.read_status(char_dir)["steps"]["02-pixel"]
+    assert (rec["cause"], rec["diagnosis"]) == ("size", "02-pixel/diagnosis.md")
+    status.start(char_dir, "02-pixel")
+    assert not {"cause", "diagnosis"} & set(status.read_status(char_dir)["steps"]["02-pixel"])
+
+
+@pytest.mark.parametrize("choice", ["01-design/design-v1.png", "01-design/design-v2.png"])
+def test_a_pick_after_a_failed_02_starts_02_again_with_the_choice(char_dir, choice):
+    """Another candidate (or the same one) after 02 failed: 02 is archived like a redo and runs again."""
+    shutil.copy(FIXTURE / "status.01-pick.json", char_dir / "status.json")
+    decide(char_dir, 1)                                # d1: pick design-v2
+    status.prepare(char_dir, now=NOW)
+    (char_dir / "02-pixel").mkdir()
+    (char_dir / "02-pixel" / "pixel.png").write_bytes(b"first try")
+    status.finish(char_dir, "02-pixel", "failed", [{"file": "02-pixel/pixel.png", "label": "픽셀 그림"}], message="x",
+                  now=NOW, cause="size")
+    dec = read(char_dir / "decisions.json")
+    dec["decisions"].append({"id": "d2", "step": "01-design", "kind": "pick", "reason": None, "choice": choice,
+                             "at": "2026-11-03T06:00:00.000Z"})
+    status.write_json_atomic(char_dir / "decisions.json", dec)
+    out = status.prepare(char_dir, now=NOW)
+    steps = status.read_status(char_dir)["steps"]
+    assert (out["next"], out["attempt"], out["handled"]) == ("02-pixel", 2, ["d2"])
+    assert steps["01-design"]["outputs"] == [{"file": choice, "label": status.PICK_LABEL}]
+    assert steps["01-design"]["handled"] == ["d1", "d2"] and steps["02-pixel"] == status.blank_record(2)
+    assert (char_dir / "02-pixel" / "_attempt-1" / "pixel.png").read_bytes() == b"first try"
+    assert [steps[s]["attempt"] for s in ("03-clean", "04-touch")] == [1, 1], "pending steps are left as they are"
+
+
+def test_finishing_a_failed_02_again_annotates_it_and_keeps_what_pixel_stored(char_dir):
+    """The agent adds its cause and diagnosis after pixel.py failed 02: checks, outputs (and the message unless given)
+    stay; a new run of the step (start) clears the annotation."""
+    status.prepare(char_dir, now=NOW)
+    (char_dir / "02-pixel").mkdir()
+    for f in ("pixel.png", "diagnosis.md"):
+        (char_dir / "02-pixel" / f).write_bytes(b"x")
+    status.start(char_dir, "02-pixel", now=NOW)
+    height = {"id": "height", "ok": False, "detail": "키 30px (기준 44px)"}
+    status.finish(char_dir, "02-pixel", "failed", [{"file": "02-pixel/pixel.png", "label": "픽셀 그림"}], checks=[height],
+                  message="크기 기준과 비율을 확인하세요.", now=NOW, cause="size")
+    kept = status.read_status(char_dir)["steps"]["02-pixel"]
+    assert status.main(["finish", str(char_dir), "02-pixel", "failed", "--diagnosis", "02-pixel/diagnosis.md"]) == 0
+    rec = status.read_status(char_dir)["steps"]["02-pixel"]
+    assert {k: rec[k] for k in ("outputs", "checks", "message", "cause")} == {k: kept[k] for k in ("outputs", "checks", "message", "cause")}
+    assert rec["diagnosis"] == "02-pixel/diagnosis.md"
+    assert status.main(["finish", str(char_dir), "02-pixel", "failed", "--message", "뼈대 배치 규칙 문제입니다.",
+                        "--cause", "tool"]) == 0
+    rec = status.read_status(char_dir)["steps"]["02-pixel"]
+    assert (rec["message"], rec["cause"], rec["diagnosis"], rec["checks"], rec["outputs"]) == \
+        ("뼈대 배치 규칙 문제입니다.", "tool", "02-pixel/diagnosis.md", [height], kept["outputs"])
+    status.start(char_dir, "02-pixel", now=NOW)
+    status.finish(char_dir, "02-pixel", "failed", message="x", now=NOW)
+    rec = status.read_status(char_dir)["steps"]["02-pixel"]
+    assert (rec["checks"], rec["outputs"]) == ([], []) and not {"cause", "diagnosis"} & set(rec)
+
+
+def test_every_step_has_the_instruction_file_prepare_names():
+    """tools/make/steps/<step>.md (package D) for each supported step; 03 runs inside 02 and points at 02's file."""
+    steps = {sid for orders in status.KIND_STEPS.values() for order in orders for sid in order}
+    assert steps == set(status.SUPPORTED_STEPS)
+    for sid in steps:
+        assert (REPO / status.guide(sid)).is_file(), status.guide(sid)
+    assert status.guide("03-clean") == status.guide("02-pixel")

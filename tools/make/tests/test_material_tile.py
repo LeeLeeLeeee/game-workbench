@@ -235,6 +235,25 @@ def test_pixel_canvas_is_a_tile_or_row_without_figure_placement(material_dir, mo
     assert all(c["ok"] for c in status.read_status(material_dir)["steps"]["02-pixel"]["checks"])
 
 
+@pytest.mark.parametrize("alpha,ok", [(253, True), (128, True), (127, False), (0, False)])
+def test_near_opaque_alpha_is_opaque_and_only_a_real_hole_fails(material_dir, alpha, ok):
+    """image_gen leaves 252-253 on opaque pixels: 02 reads alpha at 128 first, so only a real hole fails, as the
+    design's fault."""
+    status.prepare(material_dir)
+    (material_dir / "01-design").mkdir()
+    logical = np.full((32, 32, 4), (160, 48, 48, 252), np.uint8)
+    logical[5, 7, 3] = alpha
+    Image.fromarray(logical).save(material_dir / "01-design/picked.png")
+    status.finish(material_dir, "01-design", "done", [{"file": "01-design/picked.png", "label": "디자인"}])
+    assert pixel.run(material_dir) == (0 if ok else 1)
+    rec = status.read_status(material_dir)["steps"]["02-pixel"]
+    assert next(c for c in rec["checks"] if c["id"] == "alpha")["ok"] == ok
+    assert rec.get("cause") == (None if ok else "design")
+    if ok:
+        assert (pixel.load_rgba(material_dir / "02-pixel/pixel.png")[..., 3] == 255).all()
+        assert status.read_status(material_dir)["steps"]["03-clean"]["state"] == "done", "03 runs right after 02"
+
+
 def test_pixel_keeps_representative_detail_and_accepts_an_explicit_logical_offset():
     swatch = np.full((32, 32, 4), (160, 48, 48, 255), np.uint8)
     for y in range(32):

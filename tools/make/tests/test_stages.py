@@ -1,4 +1,4 @@
-"""Manifest-driven joints/parts, local fixes and a locked base; legacy folders remain readable."""
+"""Manifest-driven joints/parts (characters requested with parts: conftest new_char), local fixes and a locked base."""
 import numpy as np
 import pytest
 from PIL import Image
@@ -7,16 +7,6 @@ import split
 import status
 from conftest import read
 from test_pipeline import design
-
-
-@pytest.fixture
-def new_char(char_dir):
-    manifest = read(char_dir / "requests" / "manifest.json")
-    manifest["steps"] = manifest["steps"][:4] + [
-        {"id": step, "file": f"requests/{step}.md", "gate": True, "outDir": step}
-        for step in ("05-joints", "06-parts")]
-    status.write_json_atomic(char_dir / "requests" / "manifest.json", manifest)
-    return char_dir
 
 
 def base_ready(d):
@@ -88,22 +78,20 @@ def test_invalid_manifest_order_stops_before_creating_status(new_char, kind):
     manifest = read(path)
     steps = manifest["steps"]
     manifest["steps"] = {"empty": [], "duplicate": [*steps, steps[0]], "reversed": list(reversed(steps)),
-                         "incomplete": steps[:4], "mixed": [*steps[:4], {**steps[4], "id": "05-split"}, steps[5]]}[kind]
+                         "incomplete": steps[:5], "mixed": [*steps[:4], {**steps[4], "id": "05-split"}, steps[5]]}[kind]
     status.write_json_atomic(path, manifest)
-    assert "단계 목록" in status.prepare(new_char)["stop"]
+    assert ("옛 요청은 더 이상 지원하지 않습니다" if kind == "mixed" else "단계 목록") in status.prepare(new_char)["stop"]
     assert not (new_char / "status.json").exists()
 
 
-def test_legacy_five_step_proposal_stays_in_split(char_dir):
+def test_a_character_without_parts_has_no_joint_or_part_step(char_dir):
     base_ready(char_dir)
     before = base_hashes(char_dir)
-    assert status.prepare(char_dir)["next"] == "05-split"
-    assert list(status.read_status(char_dir)["steps"])[-1] == "05-split"
-    assert split.run(char_dir, proposal=True) == 0
-    assert split.run(char_dir, joints=True) == 0
-    assert (char_dir / "05-split" / "fit.json").exists()
-    assert (char_dir / "05-split" / "review" / "joints-8x.png").exists()
-    assert not (char_dir / "05-joints").exists()
+    assert list(status.read_status(char_dir)["steps"]) == list(status.STEP_IDS[:4])
+    for how in ({"proposal": True}, {"joints": True}, {}):
+        with pytest.raises(SystemExit, match="부위 없이 요청한 캐릭터"):
+            split.run(char_dir, **how)
+    assert not (char_dir / "05-joints").exists() and not (char_dir / "06-parts").exists()
     assert base_hashes(char_dir) == before
 
 
@@ -141,27 +129,32 @@ def test_parts_use_confirmed_fit_and_keep_all_outputs_in_parts(new_char, fake_as
     assert "부위" in status.prepare(new_char)["stop"]
 
 
-@pytest.mark.parametrize("severity, reason, allowed", [("fail", "", False), ("fail", "   ", False),
-                                                      ("fail", "의도한 틈", True), ("warning", "", True),
-                                                      (None, "", True)])
-def test_connection_failure_needs_fix_or_reason(new_char, fake_aseprite, severity, reason, allowed):
+@pytest.mark.parametrize("checks, allowed", [
+    # Rotation, suspect cells and small pieces only inform since 2026-11-18: no reason is asked, the confirm goes through.
+    ([{"id": "joints", "ok": False, "severity": "fail", "detail": "연결"}, {"id": "tinyParts", "ok": False, "detail": "작은 조각"}], True),
+    ([{"id": "recompose", "ok": False, "detail": "기준 그림과 차이 3px"}], False),
+    ([{"id": "aseprite", "ok": False, "detail": "Aseprite 저장 실패"}], False),
+])
+def test_parts_confirm_is_blocked_only_by_a_changed_picture(new_char, fake_aseprite, checks, allowed):
     parts_ready(new_char)
     progress = status.read_status(new_char)
-    check = {"id": "joints", "ok": severity == "warning", "detail": "연결"}
-    if severity is not None:
-        check["severity"] = severity
-    progress["steps"]["06-parts"]["checks"] = [check]
+    progress["steps"]["06-parts"]["checks"] = checks
     status.save(new_char, progress)
     dec = decision(new_char, "06-parts", "confirm")
-    dec["reason"] = reason
-    status.write_json_atomic(new_char / "decisions.json", {"version": 1, "char": new_char.name, "decisions": [
-        *read(new_char / "decisions.json")["decisions"][:-1], dec]})
     prepared = status.prepare(new_char)
     record = status.read_status(new_char)["steps"]["06-parts"]
     assert (record["state"] == "done") == allowed
     assert (dec["id"] in record["handled"]) == allowed
     if not allowed:
-        assert "그대로 확정할 이유" in prepared["stop"]
+        assert "확정한 원본과 다릅니다" in prepared["stop"]
+
+
+def test_parts_rotation_findings_inform_without_failing_the_cut(new_char, fake_aseprite):
+    parts_ready(new_char)
+    got = {c["id"]: c for c in read(new_char / "06-parts" / "checks.json")}
+    for key in ("joints", "misassigned", "emptyParts", "tinyParts", "boneOnPart", "stand"):
+        assert got[key]["ok"] and got[key]["severity"] in ("pass", "warning"), got[key]
+    assert split.run(new_char) == (0 if all(got[k]["ok"] for k in ("recompose", "crumbs", "aseprite")) else 1)
 
 
 @pytest.mark.parametrize("kind", ["fix", "redo"])
@@ -302,3 +295,118 @@ def test_gates_and_edited_aseprite_stop_without_exporting_base(new_char):
         split.run(new_char, joints=True)
     assert status.sha256(new_char / "04-touch" / "base.png") == png
     assert not (joints_ready_path / "review").exists()
+
+
+def edited_skeleton(d):
+    """What the app writes after 관절 추가·지우기 (review.ts applyBoneOps): weapon gone, an ear under the head."""
+    sk = read(d / "skeleton.json")
+    sk["bones"] = [b for b in sk["bones"] if b["name"] != "weapon"] + [
+        {"name": "head_1", "parent": "head", "pivot": [41, 24], "radius": 1, "part": "head_1"}]
+    slots = [s for s in sk["slots"] if s["part"] != "weapon"]
+    at = next(i for i, s in enumerate(slots) if "head" in s["bones"])
+    sk["slots"] = slots[:at + 1] + [{"name": "head_1", "bone": "head_1", "part": "head_1", "bones": ["head_1"]}] + slots[at + 1:]
+    sk["rest"]["pivots"] = {**{n: p for n, p in sk["rest"]["pivots"].items() if n != "weapon"}, "head_1": [41, 24]}
+    status.write_json_atomic(d / "skeleton.json", sk)
+
+
+def test_joints_added_and_removed_in_the_app_reach_the_fit_parts_and_recut(new_char, fake_aseprite):
+    parts_ready(new_char)
+    out = new_char / "06-parts"
+    edits = [{"part": "head", "cells": [[39, 31]]}, {"part": "weapon", "cells": [[53, 48]]}]
+    status.write_json_atomic(out / "edits.json", edits)
+    old = read(new_char / "05-joints" / "fit.json")
+    assert "head" in old["tips"] and "weapon" in old["tips"]
+    hx, hy = old["pivots"]["head"]
+    edited_skeleton(new_char)
+    # The new joint sits on the picture (joints) and, in the skeleton's own coordinates, at the same offset from the head (bones).
+    fix = decision(new_char, "05-joints", "fix", {
+        "joints": {"head_1": [hx + 2, hy - 7], "head_1.tip": [hx + 3, hy - 11]},
+        "bones": [{"op": "remove", "name": "weapon"}, {"op": "add", "name": "head_1", "parent": "head", "pivot": [41, 24], "end": [42, 20]}]})
+    prepared = status.prepare(new_char)
+    assert prepared["next"] == "05-joints" and prepared["fixes"] == [fix]
+    fit = read(new_char / "05-joints" / "fit.json")
+    assert fit["pivots"] == {**{n: p for n, p in old["pivots"].items() if n != "weapon"}, "head_1": [hx + 2, hy - 7]}
+    # The head has a child now, so its old tip leaves the fit with the weapon's (split.py refuses both).
+    assert fit["tips"] == {**{n: p for n, p in old["tips"].items() if n not in ("head", "weapon")}, "head_1": [hx + 3, hy - 11]}
+    assert read(out / "edits.json") == edits[:1]
+    assert split.run(new_char, joints=True) == 0
+    status.finish(new_char, "05-joints", "needs_review")
+    decision(new_char, "05-joints", "confirm")
+    assert status.prepare(new_char)["next"] == "06-parts"
+    # The drawn sword lost its joint, so the picture checks may fail; the parts follow the new skeleton either way.
+    split.run(new_char)
+    parts = [s["part"] for s in read(out / "rig.json")["slots"] if s["part"]]
+    assert "head_1" in parts and "weapon" not in parts
+
+
+def test_a_part_left_without_cells_is_named(new_char, fake_aseprite):
+    """A neighbour that took every cell (e.g. after 조각 합치기) leaves a slot that cannot be posed: emptyParts names it."""
+    parts_ready(new_char)
+    w, h = read(new_char / "skeleton.json")["canvas"]
+    status.write_json_atomic(new_char / "06-parts" / "edits.json", [{"part": "torso", "box": [0, 0, w, h], "from": "head"}])
+    split.run(new_char, recut=True)
+    got = {c["id"]: c for c in read(new_char / "06-parts" / "checks.json")}
+    assert got["emptyParts"]["ok"] and got["emptyParts"]["severity"] == "warning" and "head" in got["emptyParts"]["parts"]
+    assert got["recompose"]["ok"]
+
+
+def test_moves_for_several_parts_in_one_fix_are_carried_into_edits(new_char, fake_aseprite):
+    """부위 고치기 (2026-11-18): {moves: [{part, cells}, ...]} reaches edits.json as one entry per part, after any kept ones."""
+    parts_ready(new_char)
+    out = new_char / "06-parts"
+    status.write_json_atomic(out / "edits.json", [{"part": "head", "cells": [[39, 31]]}])
+    moves = [{"part": "torso", "cells": [[40, 40], [41, 40]]}, {"part": "head", "cells": [[38, 30]]}]
+    decision(new_char, "06-parts", "fix", {"moves": moves})
+    assert status.prepare(new_char)["next"] == "06-parts"
+    assert read(out / "edits.json") == [{"part": "head", "cells": [[39, 31]]}, *moves]
+    assert split.run(new_char, recut=True) in (0, 1)
+
+
+@pytest.mark.parametrize("edits", [{"moves": []}, {"moves": [{"part": "nobody", "cells": [[1, 1]]}]},
+                                   {"moves": [{"part": "head", "cells": [[1, 1]]}], "part": "head"}])
+def test_unreadable_moves_stop_before_anything_moves(new_char, fake_aseprite, edits):
+    parts_ready(new_char)
+    before = (new_char / "06-parts" / "rig.json").read_bytes()
+    decision(new_char, "06-parts", "fix", edits)
+    assert "앱에서 다시 요청" in status.prepare(new_char)["stop"]
+    assert (new_char / "06-parts" / "rig.json").read_bytes() == before
+
+
+def joined_skeleton(d, name, into):
+    """What the app writes after 조각 합치기 (review.ts joinSidePart): the bone's part goes into the part next to it."""
+    sk = read(d / "skeleton.json")
+    leaving = next(s for s in sk["slots"] if name in s["bones"])
+    sk["slots"] = [{**s, "bones": s["bones"] + leaving["bones"]} if s["part"] == into else s for s in sk["slots"] if s is not leaving]
+    sk["bones"] = [{**b, "part": into} if b["name"] in leaving["bones"] else b for b in sk["bones"]]
+    status.write_json_atomic(d / "skeleton.json", sk)
+
+
+def test_parts_joined_on_the_joint_stage_after_the_parts_were_cut_are_cut_as_one(new_char, fake_aseprite):
+    """관절로 돌아가기: while the parts wait for review, a joint fix (here only 조각 합치기) sends both back."""
+    parts_ready(new_char)
+    joined_skeleton(new_char, "arm_near_lo", "arm_near_up")
+    fix = decision(new_char, "05-joints", "fix", {"joints": {}, "bones": [{"op": "join", "name": "arm_near_lo", "into": "arm_near_up"}]})
+    prepared = status.prepare(new_char)
+    assert prepared["next"] == "05-joints" and prepared["fixes"] == [fix]
+    assert status.read_status(new_char)["steps"]["06-parts"]["state"] == "pending"
+    assert split.run(new_char, joints=True) == 0
+    status.finish(new_char, "05-joints", "needs_review")
+    decision(new_char, "05-joints", "confirm")
+    assert status.prepare(new_char)["next"] == "06-parts"
+    split.run(new_char, recut=True)
+    slots = [s for s in read(new_char / "06-parts" / "rig.json")["slots"] if s["part"]]
+    assert "arm_near_lo" not in [s["part"] for s in slots]
+    assert "arm_near_lo" in next(s for s in slots if s["part"] == "arm_near_up")["bones"]
+    assert len(slots) == 12
+
+
+def test_a_joined_part_missing_from_the_skeleton_stops_the_run(new_char, fake_aseprite):
+    parts_ready(new_char)
+    decision(new_char, "05-joints", "fix", {"joints": {}, "bones": [{"op": "join", "name": "arm_near_lo", "into": "arm_near_up"}]})
+    assert "skeleton.json" in status.prepare(new_char)["stop"]
+
+
+def test_joint_changes_missing_from_the_skeleton_stop_the_run(new_char):
+    joints_ready(new_char)
+    decision(new_char, "05-joints", "fix", {"joints": {}, "bones": [{"op": "remove", "name": "weapon"}]})
+    assert "skeleton.json" in status.prepare(new_char)["stop"]

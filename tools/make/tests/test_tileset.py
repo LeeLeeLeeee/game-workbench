@@ -474,8 +474,8 @@ def test_pixel_finds_a_quarter_frame_on_a_distinct_opaque_background(size):
     assert np.array_equal(logical, img)
 
 
-@pytest.mark.parametrize("alpha,cause", [(0, "빈 칸"), (128, "반투명 칸이 1개")])
-def test_pixel_reports_the_alpha_cause_and_a_design_remedy(tileset_dir, alpha, cause):
+@pytest.mark.parametrize("alpha", [0, 127])
+def test_pixel_reports_the_alpha_cause_and_a_design_remedy(tileset_dir, alpha):
     status.prepare(tileset_dir)
     (tileset_dir / "01-design").mkdir()
     img = sample(SETTINGS)
@@ -484,8 +484,25 @@ def test_pixel_reports_the_alpha_cause_and_a_design_remedy(tileset_dir, alpha, c
     status.finish(tileset_dir, "01-design", "done", [{"file": "01-design/picked.png", "label": "디자인"}])
     assert pixel.run(tileset_dir) == 1
     step = status.read_status(tileset_dir)["steps"]["02-pixel"]
-    assert cause in step["message"] and "디자인을 다시 요청" in step["message"]
-    assert any(c["id"] == "alpha" and not c["ok"] and cause in c["detail"] for c in step["checks"])
+    assert "빈 칸" in step["message"] and "디자인을 다시 요청" in step["message"] and step["cause"] == "design"
+    assert any(c["id"] == "alpha" and not c["ok"] and "빈 칸" in c["detail"] for c in step["checks"])
+
+
+@pytest.mark.parametrize("view", ["side", "quarter"])
+def test_near_opaque_design_alpha_reads_as_opaque(tileset_dir, view):
+    """image_gen's 252-253 on the face and 1-2 outside the diamond: 0/255 at 128 before the grid, as for characters."""
+    s = {**SETTINGS, "view": view}
+    save_spec(tileset_dir, s)
+    status.prepare(tileset_dir)
+    (tileset_dir / "01-design").mkdir()
+    img = sample(s)
+    noisy = img.copy()
+    noisy[..., 3] = np.where(img[..., 3] > 0, 252, 2)
+    noisy[100, 100, 3] = 128
+    Image.fromarray(noisy).save(tileset_dir / "01-design/picked.png")
+    status.finish(tileset_dir, "01-design", "done", [{"file": "01-design/picked.png", "label": "디자인"}])
+    assert pixel.run(tileset_dir) == 0, status.read_status(tileset_dir)["steps"]["02-pixel"]
+    assert np.array_equal(pixel.load_rgba(tileset_dir / "02-pixel/pixel.png"), img)
 
 
 def test_pixel_explains_empty_and_wrong_shape_samples():
