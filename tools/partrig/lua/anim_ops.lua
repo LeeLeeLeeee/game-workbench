@@ -188,14 +188,23 @@ function OPS.copy(spr, op, ctx)
   return { frame = op.frame, layer = layer.name, px = count_changes(old, img, spr.width, spr.height) }
 end
 
--- shift {frame, layer, dx, dy}: the layer's picture in one frame moves; pixels pushed off the canvas are lost.
+-- shift {frame, layer, dx, dy, rect?}: the layer's picture in one frame moves; pixels pushed off the canvas are lost.
+-- With rect only that area moves: it is cleared and its opaque pixels land over what is there (an arm a cell up).
 function OPS.shift(spr, op, ctx)
   check_frame(spr, op.frame)
   local layer = pick_layer(spr, op.layer)
   local old = canvas_image(spr, layer, op.frame)
+  local x0, y0, w, h = 0, 0, spr.width, spr.height
   local img = Image(spr.width, spr.height, ColorMode.RGB)
-  for y = 0, spr.height - 1 do
-    for x = 0, spr.width - 1 do
+  if op.rect then
+    x0, y0, w, h = rect_of(spr, op.rect)
+    img = old:clone()
+    for y = y0, y0 + h - 1 do
+      for x = x0, x0 + w - 1 do img:drawPixel(x, y, 0) end
+    end
+  end
+  for y = y0, y0 + h - 1 do
+    for x = x0, x0 + w - 1 do
       local v = old:getPixel(x, y)
       if PC.rgbaA(v) > 0 and inside(spr, x + op.dx, y + op.dy) then img:drawPixel(x + op.dx, y + op.dy, v) end
     end

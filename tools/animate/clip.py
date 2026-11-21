@@ -3,18 +3,29 @@ import argparse
 import hashlib
 import json
 import math
+import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-import numpy as np
-from PIL import Image, ImageSequence
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS / "make"))
+import aseprite_io  # standard library only until it is asked to build or export
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "make"))
-import aseprite_io
-import pixel
-import quality
-from pixel import HEIGHT_TOL, darkest, figure_height
+try:
+    import numpy as np
+    from PIL import Image, ImageSequence
+
+    import clean
+    import material
+    import pixel
+    import quality
+    from pixel import HEIGHT_TOL, darkest, figure_height
+except ImportError as error:  # main() still records why in status.json: the 2026-11-20 golem walk died before it could
+    np, IMPORT_ERROR = None, str(error)
+
+LIMIT_MINUTES = 15
 
 
 def digest(file):
@@ -170,29 +181,25 @@ def import_frames(folder, spec, args):
     for anim_copy: replacing wrong cuts keeps the right ones and the touch-up (2026-11-18)."""
     draft = folder / "draft.aseprite"
     only = sorted(set(args.only or []))
-    if not only and draft.exists() and args.restart:
-        # A retry whose pose changes starts a new draft from a new image; the inherited one (and partrig's history of
-        # it, which anim_undo would otherwise put back) is kept beside it (2026-11-18).
-        n = 1
-        while (folder / f"draft-previous-{n}.aseprite").exists():
-            n += 1
-        draft.replace(folder / f"draft-previous-{n}.aseprite")
-        if (folder / ".partrig-anim").exists():
-            (folder / ".partrig-anim").replace(folder / f".partrig-anim-previous-{n}")
-    if not only and draft.exists():
-        raise ValueError("draft.aseprite가 이미 있습니다. 손질한 파일을 덮지 않습니다. 틀린 프레임만 바꾸려면 --only와 --out을, "
-                         "자세가 바뀌는 수정 요청이면 --restart를 쓰세요.")
+    if not only:
+        fresh_draft(folder, args.restart, "틀린 프레임만 바꾸려면 --only와 --out을, ")
     if any(not 1 <= n <= spec["frameCount"] for n in only):
         raise ValueError(f"--only는 1..{spec['frameCount']} 프레임 번호입니다.")
-    raw = args.raw.resolve()
+    # A bare name is the work folder's raw-vN.png; a run that passed it from the repository root got "no file" (2026-11-18).
+    raw = args.raw if args.raw.is_absolute() or not (folder / args.raw).is_file() else folder / args.raw
+    raw = raw.resolve()
     if not raw.is_file():
         raise ValueError("생성 원본 파일이 없습니다.")
     reference = Image.open(folder / "reference.png") if args.fit else None
     frames, durations, fitted = extract(raw, spec, args.columns, args.box, args.pixel_scale, args.resize, reference, args.ground,
                                         args.alpha_threshold)
     frames, report = normalize(frames, spec["source"]["palette"], args.alpha_threshold)
+    cleaned = None
+    if not args.no_clean:
+        frames, cleaned = clean_frames(folder, spec, frames)
     record = {"version": 1, "raw": str(raw), "rawSha256": digest(raw), "columns": args.columns, "box": args.box,
-              "pixelScale": args.pixel_scale, "resize": args.resize, "fit": fitted or None, "durations": durations, **report}
+              "pixelScale": args.pixel_scale, "resize": args.resize, "fit": fitted or None, "durations": durations, **report,
+              "clean": cleaned}
     if only:
         if not args.out or not all(c.isalnum() or c in "-_" for c in args.out):
             raise ValueError("--only에는 작업 폴더 안의 새 폴더 이름 --out(영문·숫자·-·_)이 필요합니다.")
@@ -201,7 +208,7 @@ def import_frames(folder, spec, args):
         for n in only:
             frames[n - 1].save(out / f"frame-{n}.png")
         write_json(out / "import.json", {**record, "only": only})
-        return {"frames": [f"{args.out}/frame-{n}.png" for n in only], "fit": fitted or None}
+        return {"frames": [f"{args.out}/frame-{n}.png" for n in only], "fit": fitted or None, "clean": summary(cleaned)}
     paths = []
     for i, frame in enumerate(frames):
         file = folder / f"frame-{i}.png"
@@ -211,7 +218,139 @@ def import_frames(folder, spec, args):
     status(folder, "working", "프레임을 Aseprite로 가져오는 중입니다.")
     aseprite_io.build_animation(draft, paths, spec["source"]["palette"], durations)
     status(folder, "working", "프레임을 가져왔습니다. partrig anim_* 도구로 손질한 뒤 review 하세요.")
-    return {"fit": fitted or None}
+    return {"fit": fitted or None, "clean": summary(cleaned)}
+
+
+def fresh_draft(folder, restart, hint=""):
+    """draft.aseprite is made once: hand edits are never overwritten."""
+    draft = folder / "draft.aseprite"
+    if draft.exists() and restart:
+        # A retry whose pose changes starts a new draft from a new image; the inherited one (and partrig's history of
+        # it, which anim_undo would otherwise put back) is kept beside it (2026-11-18).
+        n = 1
+        while (folder / f"draft-previous-{n}.aseprite").exists():
+            n += 1
+        draft.replace(folder / f"draft-previous-{n}.aseprite")
+        if (folder / ".partrig-anim").exists():
+            (folder / ".partrig-anim").replace(folder / f".partrig-anim-previous-{n}")
+    if draft.exists():
+        raise ValueError(f"draft.aseprite가 이미 있습니다. 손질한 파일을 덮지 않습니다. {hint}"
+                         "자세가 바뀌는 수정 요청이면 --restart를 쓰세요.")
+
+
+def branch(spec):
+    """Which way to make the motion (2026-11-21, E1 accepted): a two- or four-legged idle moves the registered
+    original's own cells (hold); the others draw new poses (draw). The agent may take the other one and writes why in
+    plan.md."""
+    if spec["motion"] == "idle" and spec.get("body") in ("biped", "quadruped"):
+        return {"branch": "hold", "why": "두 발·네 발 대기: 등록 원본의 부위나 줄을 1~3칸 옮겨 만듭니다(clip.py hold)."}
+    return {"branch": "draw", "why": "새 자세를 그립니다(자세 → 생성 → 가져오기)."}
+
+
+def seam_fill(frame, base):
+    """Cells a move opened inside the figure (opaque above and below, or left and right) take the original's colour.
+    Outside the figure nothing comes back, so lowering a part leaves no copy of its old edge behind."""
+    on = frame[..., 3] > 0
+    acc = np.logical_or.accumulate
+    above, below = acc(on, axis=0), acc(on[::-1], axis=0)[::-1]
+    left, right = acc(on, axis=1), acc(on[:, ::-1], axis=1)[:, ::-1]
+    gap = ~on & (base[..., 3] > 0) & ((above & below) | (left & right))
+    frame[gap] = base[gap]
+    return int(gap.sum())
+
+
+def move_rows(frame, top, bottom, dy):
+    """Rows top..bottom moved by dy; their opaque cells land over what is there."""
+    band = frame[top:bottom + 1].copy()
+    frame[top:bottom + 1] = 0
+    h = frame.shape[0]
+    for y, row in enumerate(band, top + dy):
+        if 0 <= y < h:
+            frame[y][row[..., 3] > 0] = row[row[..., 3] > 0]
+
+
+def hold(folder, spec, file, restart):
+    """Branch hold (2026-11-21): every frame is the registered original with parts of it moved, so the look and the
+    clean cells stay the original's (E1: 0 outline clumps against 45-71 in generated frames). hold.json {frames: [{move
+    {bone: [dx, dy]} | rows [[top, bottom, dy]], recolor {"#from": "#to"}, ms, note}]}, one per frame. move moves rig/
+    parts (a child moves with its parent; no turning: rule 5), rows moves bands of rows. Then seams take the original's
+    colour, 03's clean-up runs and the recolour (a glow's pulse) comes last."""
+    path = Path(file) if Path(file).is_absolute() else folder / file
+    data = json.loads(path.read_text(encoding="utf-8"))
+    plan = data.get("frames") if isinstance(data, dict) else None
+    count, w, h = spec["frameCount"], spec["frameWidth"], spec["frameHeight"]
+    if not isinstance(plan, list) or len(plan) != count or not all(isinstance(p, dict) for p in plan):
+        raise ValueError(f"hold.json은 {{frames: [...]}}에 프레임 {count}개를 차례로 적습니다.")
+    palette = {c.lower() for c in spec["source"]["palette"]}
+
+    def ints(v, n):
+        return isinstance(v, list) and len(v) == n and all(isinstance(x, int) for x in v)
+    for i, p in enumerate(plan, 1):
+        if not set(p) <= {"move", "rows", "recolor", "ms", "note"} or ("move" in p and "rows" in p):
+            raise ValueError(f"{i}번: move(부위)와 rows(줄) 중 하나와 recolor, ms, note만 씁니다. 회전은 hold에서 하지 않습니다.")
+        if "move" in p and not (isinstance(p["move"], dict) and all(ints(v, 2) for v in p["move"].values())):
+            raise ValueError(f"{i}번 move는 {{뼈 이름: [dx, dy]}} 정수 칸입니다.")
+        if not all(ints(b, 3) and 0 <= b[0] <= b[1] < h for b in p.get("rows", [])):
+            raise ValueError(f"{i}번 rows는 [[위 행, 아래 행, dy]] 정수이고 행은 0..{h - 1}입니다.")
+        swap = p.get("recolor", {})
+        if not isinstance(swap, dict) or not {c.lower() for pair in swap.items() for c in pair} <= palette:
+            raise ValueError(f"{i}번 recolor는 {{\"#원래 색\": \"#바꿀 색\"}}이고 두 색 모두 요청 팔레트에 있어야 합니다.")
+        if not (isinstance(p.get("ms", 20), int) and 20 <= p.get("ms", 20) <= 60000):
+            raise ValueError(f"{i}번 ms는 20~60000 정수입니다.")
+    original = registered_original(folder, spec["asset"]) or folder / "reference.png"
+    base = np.array(Image.open(original).convert("RGBA"))
+    if base.shape[:2] != (h, w):
+        raise ValueError(f"{original.name} 크기가 요청 캔버스 {w}×{h}와 다릅니다.")
+    if any("move" in p for p in plan):
+        import rig2d
+        if not (folder / "rig" / "rig.json").is_file():
+            raise ValueError("부위(rig/)가 없는 에셋입니다. move 대신 rows로 줄을 옮기세요.")
+        rig, parts = rig2d.load(folder / "rig")
+        bones = {b["name"] for b in rig["bones"]}
+        unknown = sorted({b for p in plan for b in p.get("move", {})} - bones)
+        if unknown:
+            raise ValueError(f"없는 뼈 {', '.join(unknown)}. 뼈: {', '.join(sorted(bones))}")
+        differ = int((rig2d.compose(rig, parts, rig2d.SETUP)[0] != base).any(-1).sum())
+        if differ:
+            raise ValueError(f"부위를 합친 그림이 {original.name}와 {differ}칸 다릅니다. move 대신 rows로 줄을 옮기세요.")
+    frames, filled = [], []
+    for i, p in enumerate(plan, 1):
+        if "move" in p:
+            frame, _, clipped = rig2d.compose(rig, parts, rig2d.sample({"keys": [{"t": 0, "move": p["move"]}]}, 0))
+            if clipped:
+                raise ValueError(f"{i}번: 캔버스 밖으로 {clipped}칸 나갑니다.")
+        else:
+            frame = base.copy()
+            for band in p.get("rows", []):
+                move_rows(frame, *band)
+        filled.append(seam_fill(frame, base))
+        frames.append(Image.fromarray(frame))
+    frames, cleaned = clean_frames(folder, spec, frames)
+    for i, p in enumerate(plan):
+        a = np.array(frames[i])
+        out = a.copy()
+        for old, new in p.get("recolor", {}).items():
+            out[(a[..., 3] > 0) & np.all(a[..., :3] == tuple(bytes.fromhex(old[1:])), axis=-1), :3] = tuple(bytes.fromhex(new[1:]))
+        frames[i] = Image.fromarray(out)
+    if len({f.tobytes() for f in frames}) < 2:
+        raise ValueError("모든 프레임이 같습니다. 움직일 부위나 줄을 적으세요.")
+    durations = [p.get("ms", spec["durationMs"]) for p in plan]
+    fresh_draft(folder, restart)
+    paths = []
+    for i, frame in enumerate(frames):
+        frame.save(folder / f"frame-{i}.png")
+        paths.append(folder / f"frame-{i}.png")
+    write_json(folder / "import.json", {"version": 1, "hold": plan, "holdSha256": digest(path), "base": original.name,
+                                        "seamFilled": filled, "durations": durations, "clean": cleaned})
+    status(folder, "working", "등록 원본을 움직여 Aseprite 초안을 만드는 중입니다.")
+    aseprite_io.build_animation(folder / "draft.aseprite", paths, spec["source"]["palette"], durations)
+    status(folder, "working", "초안을 만들었습니다. partrig anim_* 도구로 손질한 뒤 review 하세요.")
+    return {"base": original.name, "seamFilled": filled, "clean": summary(cleaned)}
+
+
+def summary(cleaned):
+    """Cells the automatic clean-up changed per frame, for the command's output (import.json keeps every count)."""
+    return {"changedPx": [f["changedPx"] for f in cleaned["frames"]]} if cleaned else None
 
 
 def guide(folder, spec, columns, cell, use_poses):
@@ -295,37 +434,66 @@ def pose(folder, spec, file, list_only):
 
 
 def made_spec(folder, asset):
-    """spec.json of the make that became this asset (<make dir>/<char>/registered.json), None for other assets."""
+    """(make folder, spec.json) of the make that became this asset (<make dir>/<char>/registered.json), (None, None)
+    for other assets."""
     for rec in folder.parents[2].glob("*/registered.json"):
         if json.loads(rec.read_text(encoding="utf-8")).get("asset") == asset:
-            return json.loads((rec.parent / "spec.json").read_text(encoding="utf-8"))
-    return None
+            return rec.parent, json.loads((rec.parent / "spec.json").read_text(encoding="utf-8"))
+    return None, None
+
+
+def registered_original(folder, asset):
+    """The asset's confirmed picture (<game>/assets/<kind>/<asset>/기준그림.png), None when it has none."""
+    return next((folder.parents[4] / "assets").glob(f"*/{asset}/기준그림.png"), None)
+
+
+def clean_frames(folder, spec, frames):
+    """03's automatic clean-up (tools/make/clean.py) on every imported frame (2026-11-21): dots, 2 px outline, specks,
+    fragments, outer line gaps, with the make's outline rule and 꼭 남길 colours. Measured on the golem walk it took the
+    2x2 outline clumps from 34 to 10 a frame, where the agent's touch-up had changed 9-11 cells. Never after touch-up."""
+    make, made = made_spec(folder, spec["asset"])
+    colors = spec["source"]["palette"]
+    outline = made["criteria"]["outline"] if made else "darkest"
+    keep = [tuple(bytes.fromhex(c[1:])) for _, c in quality.keep_colours(made["criteria"].get("mustKeep", []))] if made else []
+    mats = material.load(make, made) if made else None
+    out, counts = [], []
+    for frame in frames:
+        a = np.array(frame.convert("RGBA"))
+        b, n = clean.clean(a, colors, outline, mats, False, keep)
+        out.append(Image.fromarray(b))
+        counts.append({"changedPx": int((a != b).any(-1).sum()), **n})
+    return out, {"outline": outline, "frames": counts}
 
 
 def frame_quality(folder, spec, images):
-    """Each frame against reference.png, warnings only (tools/make/quality.py): more 2x2 outline clumps or stray pixels
-    than the base is 손질 대상; a mustKeep colour below half its base cells or a standing height more than HEIGHT_TOL
-    off is to look at. The outline is the darkest colour the base uses."""
+    """Each frame against the asset's registered original (reference.png when it has none), warnings only
+    (tools/make/quality.py): more 2x2 outline clumps or stray pixels than the base is 손질 대상; a mustKeep colour below
+    half its base cells is to look at. The standing height is against reference.png, the pose the motion starts from:
+    a draft picked as reference no longer lowers the bar (2026-11-21, golem walk: 49 clumps passed as the base). The
+    outline is the darkest colour the request uses."""
     line = darkest(spec["source"]["palette"])
-    made = made_spec(folder, spec["asset"])
+    _, made = made_spec(folder, spec["asset"])
     keep = quality.keep_colours(made["criteria"]["mustKeep"]) if made else []
+    original = registered_original(folder, spec["asset"])
+    label = "등록 원본" if original else "기준"
 
     def measure(img):
         return {"outlineClumps": quality.outline_clumps(img, line), "strayPixels": quality.stray_pixels(img, line),
                 "height": figure_height(img), "mustKeep": quality.colour_counts(img, [c for _, c in keep])}
 
-    base = measure(np.array(Image.open(folder / "reference.png").convert("RGBA")))
+    start_pose = measure(np.array(Image.open(folder / "reference.png").convert("RGBA")))
+    base = {**(measure(np.array(Image.open(original).convert("RGBA"))) if original else start_pose), "height": start_pose["height"]}
     frames = []
     for i, image in enumerate(images, 1):
         m = measure(np.array(image.convert("RGBA")))
-        notes = [f"{name} {m[k]}개 (기준 {base[k]}개): 손질 대상" for k, name in
+        notes = [f"{name} {m[k]}개 ({label} {base[k]}개): 손질 대상" for k, name in
                  (("outlineClumps", "2×2 외곽선 덩어리"), ("strayPixels", "둘레 8칸과 색이 다른 칸")) if m[k] > base[k]]
         if abs(m["height"] - base["height"]) > HEIGHT_TOL:
             notes.append(f"키 {m['height']}칸 (기준 {base['height']}칸)")
-        notes += [f"{text} {c} {m['mustKeep'][c]}칸 (기준 {base['mustKeep'][c]}칸)" for text, c in keep
+        notes += [f"{text} {c} {m['mustKeep'][c]}칸 ({label} {base['mustKeep'][c]}칸)" for text, c in keep
                   if 2 * m["mustKeep"][c] < base["mustKeep"][c]]
         frames.append({"frame": i, **m, "warnings": notes})
-    return {"base": base, "frames": frames}
+    return {"base": base, "baseFile": "기준그림.png" if original else "reference.png", "frames": frames}
 
 
 def reference_nudged(a, ref, reach=3, share=0.75):
@@ -341,10 +509,11 @@ def reference_nudged(a, ref, reach=3, share=0.75):
     return False
 
 
-def motion_warnings(spec, images, base_box, base_px, reference):
+def motion_warnings(spec, images, base_box, base_px, reference, held=False):
     """Numbers against reference.png that point at frames to look at (2026-11-18), never a block: width and painted
     cells far off, the lowest row off the ground, half a loop later the same picture (a step not alternated), and a
-    loop's last→first change much bigger than the others. Frame 0 = the whole motion."""
+    loop's last→first change much bigger than the others. Frame 0 = the whole motion. A draft made by hold is the
+    reference moved on purpose, so that one is not said (held)."""
     out = []
     arrays = [np.array(im.convert("RGBA")) for im in images]
     bw, bpx = (base_box[3] - base_box[2] + 1, base_px) if base_box else (0, 0)
@@ -360,7 +529,7 @@ def motion_warnings(spec, images, base_box, base_px, reference):
         if abs(box[1] - base_box[1]) > 1:
             out.append({"frame": i, "text": f"가장 낮은 칸 {box[1]}행 (기준 바닥 {base_box[1]}행): 의도한 공중·웅크림이 아니면 고치세요"})
     masks = [a[..., 3] > 0 for a in arrays]
-    nudged = [i for i, a in enumerate(arrays, 1) if reference_nudged(a, reference)]
+    nudged = [] if held else [i for i, a in enumerate(arrays, 1) if reference_nudged(a, reference)]
     if nudged:
         out.append({"frame": 0, "text": f"{', '.join(map(str, nudged))}번이 기준 그림을 몇 칸 옮긴 것과 거의 같습니다: "
                                         "새로 그린 동작이 아닙니다"})
@@ -383,10 +552,43 @@ def motion_warnings(spec, images, base_box, base_px, reference):
     return out
 
 
+def started(folder, spec):
+    """When this run began: `clip.py start` writes run.json. Requests from before it count from saving the request,
+    which put a failed first run and the user's wait into the 15 minutes (2026-11-20 golem walk: 5 minutes of work
+    ended as "15분 한도")."""
+    run = folder / "run.json"
+    at = json.loads(run.read_text(encoding="utf-8")).get("startedAt") if run.is_file() else spec.get("createdAt")
+    return datetime.fromisoformat(at.replace("Z", "+00:00")) if at else None
+
+
+def elapsed(folder, spec):
+    """{minutes, left} of this run's LIMIT_MINUTES, None before it has a start."""
+    since = started(folder, spec)
+    if since is None:
+        return None
+    minutes = round((datetime.now(timezone.utc) - since).total_seconds() / 60)
+    return {"minutes": minutes, "left": max(0, LIMIT_MINUTES - minutes)}
+
+
+def start(folder, spec):
+    """The run's clock, the branch to take, and what it needs, checked before any work: Aseprite by a real round trip in
+    the folder, and the partrig server the anim_* tools come from (it needs the same packages). Raises OSError with the
+    fix."""
+    write_json(folder / "run.json", {"version": 1, "startedAt": datetime.now(timezone.utc).isoformat()})
+    aseprite = aseprite_io.check(folder)
+    env = {**os.environ, "PYTHONPATH": str(TOOLS / "partrig"), "PYTHONDONTWRITEBYTECODE": "1"}
+    probe = subprocess.run([sys.executable, "-c", "import partrig.mcp"], env=env, capture_output=True, text=True, timeout=60)
+    if probe.returncode:
+        last = (probe.stderr.strip().splitlines() or ["알 수 없는 오류"])[-1]
+        raise OSError(f"partrig 서버를 불러오지 못해 anim_* 손질을 쓸 수 없습니다: {last}")
+    return {"limitMinutes": LIMIT_MINUTES, "aseprite": aseprite["route"], "partrig": "ok",
+            "rig": (folder / "rig" / "rig.json").is_file(), **branch(spec)}
+
+
 def metrics(folder, spec):
-    """How long and how much (2026-11-18): minutes since the request, image generations (raw-v<n>.png), and the
+    """How long and how much (2026-11-18): minutes since this run started, image generations (raw-v<n>.png), and the
     partrig anim_* edits from .partrig-anim/log.jsonl."""
-    created = datetime.fromisoformat(spec["createdAt"].replace("Z", "+00:00")) if spec.get("createdAt") else None
+    created = started(folder, spec)
     raws = [f for f in folder.glob("raw-v*.png") if f.stem[5:].isdigit()]
     edits = touched = undos = 0
     log = folder / ".partrig-anim" / "log.jsonl"
@@ -448,7 +650,9 @@ def review(folder, spec, notes, verdict, open_items):
     frames = frame_quality(folder, spec, images)
     ref = np.array(Image.open(folder / "reference.png").convert("RGBA"))
     warnings = [{"frame": f["frame"], "text": t} for f in frames["frames"] for t in f["warnings"]]
-    warnings += motion_warnings(spec, images, figure_box(ref), int((ref[..., 3] > 0).sum()), ref)
+    made = folder / "import.json"
+    held = made.is_file() and "hold" in json.loads(made.read_text(encoding="utf-8"))
+    warnings += motion_warnings(spec, images, figure_box(ref), int((ref[..., 3] > 0).sum()), ref, held)
     measured = metrics(folder, spec)
     sheet.save(folder / "sheet.png")
     write_json(folder / "result.json", {"version": 1, "requestSha256": digest(folder / "request.json"),
@@ -463,7 +667,7 @@ def review(folder, spec, notes, verdict, open_items):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("start", "heartbeat", "fail", "import", "review", "guide", "pose"):
+    for command in ("start", "heartbeat", "fail", "import", "hold", "review", "guide", "pose"):
         p = sub.add_parser(command)
         p.add_argument("folder", type=Path)
         if command == "fail":
@@ -484,6 +688,10 @@ def main():
             p.add_argument("--out")
             p.add_argument("--restart", action="store_true", help="수정 요청에서 이어받은 draft를 draft-previous-N으로 두고 새로 가져옴")
             p.add_argument("--alpha-threshold", type=int, default=128, choices=range(1, 256))
+            p.add_argument("--no-clean", action="store_true", help="03 자동 정리를 하지 않음(이미 손질한 PNG를 가져올 때)")
+        if command == "hold":
+            p.add_argument("plan", type=Path, help="hold.json (작업 폴더 기준)")
+            p.add_argument("--restart", action="store_true", help="수정 요청에서 이어받은 draft를 draft-previous-N으로 두고 새로 만듦")
         if command == "guide":
             p.add_argument("--columns", type=int, required=True)
             p.add_argument("--cell", type=int, default=512)
@@ -495,12 +703,22 @@ def main():
     folder, extra = None, {}
     try:
         folder, spec = load(args.folder)
-        if args.command in ("start", "heartbeat"):
+        if np is None and args.command != "fail":
+            missing = ", ".join(aseprite_io.missing_packages()) or IMPORT_ERROR
+            raise OSError(f"이 python3({sys.executable})로 제작 도구를 불러오지 못했습니다: {missing}. 터미널에서 "
+                          "python3 -m pip install -r tools/make/requirements.txt 로 설치한 뒤 앱에서 다시 실행하세요.")
+        if args.command == "start":
+            extra = start(folder, spec)
             status(folder, "working", "에이전트가 제작 중입니다.")
+        elif args.command == "heartbeat":
+            status(folder, "working", "에이전트가 제작 중입니다.")
+            extra = elapsed(folder, spec) or {}
         elif args.command == "fail":
             status(folder, "failed", args.reason)
         elif args.command == "import":
             extra = import_frames(folder, spec, args)
+        elif args.command == "hold":
+            extra = hold(folder, spec, args.plan, args.restart)
         elif args.command == "guide":
             extra = guide(folder, spec, args.columns, args.cell, args.poses)
         elif args.command == "pose":
@@ -510,9 +728,9 @@ def main():
         else:
             extra = review(folder, spec, args.notes, args.verdict, args.open)
         print(json.dumps({"ok": True, "command": args.command, **extra}, ensure_ascii=False))
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        # A guide, a pose or a replacement frame that fails leaves the job as it was: the agent tries again.
-        if folder and args.command not in ("guide", "pose") and not getattr(args, "only", None):
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+        # A guide, a pose, a hold plan or a replacement frame that fails leaves the job as it was: the agent tries again.
+        if folder and args.command not in ("guide", "pose", "hold") and not getattr(args, "only", None):
             status(folder, "failed", str(error))
         print(json.dumps({"ok": False, "error": str(error)}, ensure_ascii=False))
         raise SystemExit(1)

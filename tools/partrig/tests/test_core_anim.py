@@ -97,9 +97,13 @@ class Anim(unittest.TestCase):
         env, _ = self.ok("anim_shift", base_sha256=env["sha256"], frames=[1], dx=1, dy=0)
         self.assertEqual(self.ok("anim_pixels", frame=1, rect=[1, 1, 2, 1])[0]["rows"], [".a"])
         self.error("anim_shift", "E_NO_EFFECT", base_sha256=env["sha256"], frames=[1], dx=0, dy=0)
+        # Only the area moves: frame 2's dark cell (2, 2) goes up over the red one, which the area does not hold.
+        env, _ = self.ok("anim_shift", base_sha256=env["sha256"], frames=[2], dx=0, dy=-1, rect=[2, 2, 1, 1])
+        rows = self.ok("anim_pixels", frame=2, rect=[2, 1, 1, 2])[0]
+        self.assertEqual([rows["legend"].get(c, c) for c in "".join(rows["rows"])], [DARK, "."])
         env, _ = self.ok("anim_timing", base_sha256=env["sha256"], frames=[2], ms=60)
         self.assertEqual(self.ok("anim_read")[0]["frames"][1]["ms"], 60)
-        self.assertEqual(len(list((self.root / ".partrig-anim" / "history").glob("*.aseprite"))), 3)
+        self.assertEqual(len(list((self.root / ".partrig-anim" / "history").glob("*.aseprite"))), 4)
 
     def test_pose_renders_and_a_whole_reference_are_not_frames(self):
         sha = self.ok("anim_read")[0]["sha256"]

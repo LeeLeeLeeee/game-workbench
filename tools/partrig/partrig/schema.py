@@ -192,9 +192,11 @@ TOOLS: dict[str, tuple[str, dict]] = {
                   "copies transparent pixels, over only opaque ones).",
                   _aedit({"frame": AFRAME, "from": {"anyOf": [AFRAME, {"enum": ["reference"]}, APNG]}, "rect": RECT, "at": PT,
                           "mode": {"enum": ["exact", "over"]}, "layer": ALAYER}, ["frame", "from", "rect"])),
-    "anim_shift": ("Move the whole picture of some frames by dx, dy (pixels pushed off the canvas are lost).",
-                   _aedit({"frames": {"type": "array", "items": AFRAME, "minItems": 1}, "dx": INT, "dy": INT, "layer": ALAYER},
-                          ["frames", "dx", "dy"])),
+    "anim_shift": ("Move the picture of some frames by dx, dy (pixels pushed off the canvas are lost). With rect only that "
+                   "area moves (an arm a cell up): it is cleared and its opaque pixels land over what is there; patch the "
+                   "seam it leaves.",
+                   _aedit({"frames": {"type": "array", "items": AFRAME, "minItems": 1}, "dx": INT, "dy": INT, "rect": RECT,
+                           "layer": ALAYER}, ["frames", "dx", "dy"])),
     "anim_timing": ("Set frame durations in ms (all frames when frames is left out).",
                     _aedit({"frames": {"type": "array", "items": AFRAME, "minItems": 1},
                             "ms": {"type": "integer", "minimum": 20, "maximum": 60000}}, ["ms"])),

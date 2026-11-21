@@ -266,7 +266,8 @@ def t_copy(a: dict) -> dict:
 
 
 def t_shift(a: dict) -> dict:
-    return _edit(a, [{"op": "shift", "frame": n, "layer": a.get("layer"), "dx": a["dx"], "dy": a["dy"]} for n in a["frames"]], "anim_shift")
+    return _edit(a, [{"op": "shift", "frame": n, "layer": a.get("layer"), "dx": a["dx"], "dy": a["dy"], "rect": a.get("rect")}
+                     for n in a["frames"]], "anim_shift")
 
 
 def t_timing(a: dict) -> dict:
