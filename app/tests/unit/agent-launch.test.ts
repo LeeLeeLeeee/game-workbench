@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -100,12 +100,21 @@ describe('finding the agent CLI', () => {
     })
   })
 
-  it('starts the agent with its own folder first on PATH and without a parent Claude Code session', async () => {
+  it('starts the agent with the terminal PATH first, its own folder last, and without a parent Claude Code session', async () => {
     process.env.SHELL = '/bin/sh'
     const env = await agentEnv('/opt/agents/bin/codex', { PATH: '/usr/bin:/bin', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'x', ANTHROPIC_API_KEY: 'k' })
-    expect(env.PATH?.split(':').slice(0, 3)).toEqual(['/opt/agents/bin', '/usr/bin', '/bin'])
+    expect(env.PATH?.split(':').slice(0, 2)).toEqual(['/usr/bin', '/bin'])
+    expect(env.PATH?.split(':').at(-1)).toBe('/opt/agents/bin')
     expect(env.CLAUDECODE).toBeUndefined()
     expect(env.CLAUDE_CODE_SESSION_ID).toBeUndefined()
     expect(env.ANTHROPIC_API_KEY).toBe('k')
+  })
+
+  it('finds the terminal python3 before a python3 that sits next to the agent (Homebrew claude)', async () => {
+    const claude = bin(join(root, 'brew-bin'), 'claude')
+    bin(join(root, 'brew-bin'), 'python3')
+    const terminal = bin(join(root, 'pyenv-shims'), 'python3')
+    const env = await agentEnv(claude, { PATH: join(root, 'pyenv-shims') })
+    expect((env.PATH ?? '').split(':').map((d) => join(d, 'python3')).find((f) => existsSync(f))).toBe(terminal)
   })
 })

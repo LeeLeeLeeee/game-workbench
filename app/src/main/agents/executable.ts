@@ -103,12 +103,13 @@ export async function toolEnv(base: NodeJS.ProcessEnv = process.env): Promise<No
 const PARENT_SESSION = ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_PID']
 
 /**
- * The agent's environment: the executable's folder first (`codex` is a `#!/usr/bin/env node` script next to nvm's node),
- * then the login shell's PATH, so python3, aseprite and the codex that gen.sh calls are found as in a terminal.
+ * The agent's environment: the login shell's PATH, so python3, aseprite and the codex that gen.sh calls are found as in
+ * a terminal, then the executable's folder (`codex` is a `#!/usr/bin/env node` script next to nvm's node). The folder
+ * goes last: first, its own python3 (Homebrew's, without numpy/Pillow) hid the terminal's (2026-11-20).
  */
 export async function agentEnv(executablePath: string, base: NodeJS.ProcessEnv = process.env): Promise<NodeJS.ProcessEnv> {
   const env: NodeJS.ProcessEnv = { ...base }
   for (const name of PARENT_SESSION) delete env[name]
-  env.PATH = unique([dirname(executablePath), ...searchDirs({ env: base.PATH, shell: await loginShellPath(), home: homedir() })]).join(delimiter)
+  env.PATH = unique([...searchDirs({ env: base.PATH, shell: await loginShellPath(), home: homedir() }), dirname(executablePath)]).join(delimiter)
   return env
 }
