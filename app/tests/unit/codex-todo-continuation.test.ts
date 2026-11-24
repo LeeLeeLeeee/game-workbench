@@ -35,10 +35,11 @@ vi.mock('../../src/main/maker/usecases', () => ({ getMake: h.getMake }))
 vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: vi.fn() }))
 vi.mock('../../src/main/gym/experiments', () => ({ attemptRunLaunch: vi.fn() }))
 vi.mock('../../src/main/assets/transfer', () => ({ registerMake: h.register }))
-vi.mock('../../src/main/todo', () => ({ todoList: () => ({ items: [] }) }))
+vi.mock('../../src/main/todo', () => ({ createTodo: () => ({ todoList: () => ({ items: [] }) }) }))
 import { registerAgentIpc } from '../../src/main/agents/ipc'
 import { createAgentOrchestrator, type AgentOrchestrator } from '../../src/main/agents/orchestrator'
 import { finishMake } from '../../src/main/maker/finish'
+import { defaultTargets } from '../../src/main/targets'
 
 let serial = 0
 let continueAgent: AgentOrchestrator['continueAfterDecision']
@@ -65,7 +66,7 @@ beforeEach(() => {
   h.exec.mockImplementation((_exe, _args, _opts, callback) => callback(null, '{"stop":"모두 끝났습니다"}', ''))
   exitListeners = process.listeners('exit')
   const ctx: MainContext = { emit: () => undefined, getWindow: () => null }
-  const agents = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user' })
+  const agents = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user', targets: defaultTargets(), assetOverview: () => { throw new Error('not used') } })
   continueAgent = agents.continueAfterDecision
   registerAgentIpc(agents)
 })

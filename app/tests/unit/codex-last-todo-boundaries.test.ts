@@ -6,13 +6,17 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate } from '../../src/main/maker/usecases'
-import { todoList } from '../../src/main/todo'
+import { createTodo } from '../../src/main/todo'
+import { defaultTargets } from '../../src/main/targets'
 import { writeSettings } from '../../src/main/workbench'
 import { runSinceDecision, agentTargetKey, START_FAILED, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
 import type { DecisionsFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS, type StepId } from '../../src/shared/maker/steps'
 import { newManifest } from './fixtures/maker/v3'
+
+// 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
+const { todoList } = createTodo(defaultTargets())
 
 const NOW = '2026-11-14T09:00:00.000Z'
 const OLD = '2026-11-14T08:00:00.000Z'

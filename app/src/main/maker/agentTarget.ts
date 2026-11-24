@@ -1,0 +1,140 @@
+// 만들기 as an agent target: how a run of it starts and what 할 일 and 에셋 목록 say about each made asset.
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { agentLiveness, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
+import { currentStage, failureRoute, finishing, makerStages, STAGE_TIERS, stageTask } from '../../shared/maker/stages'
+import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { CHAR_NAME } from '../../shared/maker/spec'
+import type { TodoItem } from '../../shared/todo'
+import type { AgentTargetAdapter } from '../agents/targetRegistry'
+import { registeredCurrent, registeredFromMake } from '../assets/transfer'
+import { getGame } from '../config'
+import { activity, item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
+import { makeLaunch } from './commands'
+import { makeDisplayName } from './management'
+import { createMakeStore, makeDir } from './store'
+import { getMake, type MakeStore } from './usecases'
+
+/** Where one made asset is: on 할 일 (its item), a draft whose request is not saved yet, or already in the game. */
+export interface MakeEntry {
+  char: string
+  title: string
+  kind: ReadyAssetKind | null
+  stage: string | null
+  place: 'todo' | 'draft' | 'registered'
+  item: TodoItem | null
+  updatedAt: string
+  /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
+  waitsForRun?: boolean
+}
+
+function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry | null {
+  const target: AgentTarget = { kind: 'make', gameId, char }
+  const lastRun = runOf(target)
+  let title = char
+  try { title = makeDisplayName(game, char) } catch { /* the folder name */ }
+  const entry = (item: TodoItem, kind: ReadyAssetKind | null = null, stage: string | null = null): MakeEntry => ({ char, title, kind, stage, place: 'todo', item, updatedAt: item.updatedAt })
+  try {
+    // getMake reads an unreadable spec.json as "no asset"; here it is an asset that stopped. A folder that lost it but
+    // keeps its request or progress is one too.
+    if (store.readSpec(char) === null) {
+      const folder = join(makeDir(game), char)
+      if (!['status.json', 'decisions.json', 'requests'].some((file) => existsSync(join(folder, file)))) return null
+      return entry(stopped(target, title, '이 에셋의 설정 파일(spec.json)이 없습니다', `art/make/${char}/spec.json을 되살리거나 에셋을 지우세요`, lastRun, ''))
+    }
+  } catch (error) {
+    return entry(stopped(target, title, `설정 파일(spec.json)을 읽을 수 없습니다: ${messageOf(error)}`, `art/make/${char}/spec.json을 고치세요`, lastRun, ''))
+  }
+  let view
+  try {
+    view = getMake(store, char, now)
+  } catch (error) {
+    return entry(stopped(target, title, `만든 기록 파일을 읽을 수 없습니다: ${messageOf(error)}`, '에셋 화면에서 ‘자세히’를 눌러 이유를 보세요', lastRun, ''))
+  }
+  if (view === null) return null
+  // A run that ended before the decision now waiting neither blocks (its refused commands) nor explains the wait.
+  const run = runSinceDecision(lastRun, view.job.steps.find((s) => s.waiting !== null)?.waiting ?? null)
+  const kind = kindOf(view.spec)
+  const updatedAt = view.job.updatedAt ?? ''
+  if (!view.job.sent && view.fileProblem === null) return { char, title, kind, stage: null, place: 'draft', item: null, updatedAt: view.spec.createdAt }
+  if (view.fileProblem || view.job.broken) return entry(stopped(target, title, '만든 기록 파일을 읽을 수 없습니다', '에셋 화면에서 ‘자세히’를 눌러 이유를 보세요', run, updatedAt), kind)
+  if (view.stale) return entry(item(target, 'stopped', title, view.job.hint, run, updatedAt), kind)
+  const agent = agentLiveness(lastRun, view.job.updatedAt)
+  const stage = currentStage(makerStages(view.job, now, agent))
+  const at = (made: TodoItem): MakeEntry => entry(made, kind, stage.id === 'complete' ? null : stage.label)
+  const progressed = run === null || (runProgressed(run, view.job.updatedAt) && STAGE_TIERS[stage.state] !== 'stopped')
+  if (stage.state === 'done') {
+    const outputs = view.job.steps.at(-1)?.outputs.map((o) => o.file) ?? []
+    const registered = registeredFromMake(game, char, outputs)
+    // Parts made again after the asset went in the game (2026-11-21): 게임에 넣기 puts the new ones in.
+    if (registered === true && !registeredCurrent(game, char, view.job.steps.at(-1)?.id ?? '')) {
+      return at(item(target, 'review', title, '다시 만든 결과를 게임에 반영하세요(게임에 넣기)', run, updatedAt))
+    }
+    if (registered === true) return { char, title, kind, stage: null, place: 'registered', item: null, updatedAt }
+    if (registered === false) return at(stopped(target, title, '같은 이름의 에셋이 이미 게임에 들어 있습니다', '기존 에셋의 이름을 바꾸거나 옮긴 뒤 게임에 넣기를 다시 누르세요', run, updatedAt))
+    return at(item(target, 'review', title, '완성했습니다. 게임에 넣으세요', run, updatedAt))
+  }
+  if (stage.state === 'running') return at(item(target, 'running', title, `${stage.label} · ${activity(run, '에이전트가 작업 중입니다')}`, run, updatedAt))
+  if (stage.state === 'review') return at(item(target, 'review', title, stageTask(stage, agent, auto), run, updatedAt, progressed))
+  if (stage.state === 'waiting') return null
+  // 대기: the automatic run waits for a free agent (AUTO_RUN_LIMIT); nothing for the user to do.
+  const waiting = queued(target)
+  if (waiting !== null && (stage.state === 'before_run' || stage.state === 'agent_turn')) {
+    return at({ ...item(target, 'running', title, `${stage.label} · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, updatedAt), queued: waiting })
+  }
+  const next = stageTask(stage, agent, auto, false, startFailed(run))
+  if (stage.state === 'failed') {
+    // The redo follows the recorded cause (size/tool → 픽셀 그림 again, design → 디자인).
+    const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
+    return at(stopped(target, title, `${stage.label} 실패: ${stage.reason ?? '이유가 기록되지 않았습니다'}`, action, run, updatedAt))
+  }
+  // A recorded last confirm says itself why it waits (확정했지만 게임에 넣지 못했습니다).
+  const reason = finishing(stage) ? null : runReason(run) ?? (stage.state === 'before_run' ? '실행 전입니다' : null)
+  const last = at(reason ? stopped(target, title, reason, next, run, updatedAt) : item(target, 'stopped', title, next, run, updatedAt))
+  // Nothing went wrong (no failed or stopped run, no refused command, not a confirm left out of the game): it waits for a run.
+  const denied = run !== null && run.state !== 'running' && run.denied.length > 0
+  const idle = stage.state === 'before_run' || stage.state === 'agent_turn'
+  return { ...last, waitsForRun: idle && !finishing(stage) && runReason(run) === null && !denied }
+}
+
+export function makeEntries(gameId: string, game: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry[] {
+  const store = createMakeStore(game)
+  return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued) ?? [])
+}
+
+/** The make job's view now, or null when it cannot be read (a removed game, a broken file). */
+function viewOf(target: Extract<AgentTarget, { kind: 'make' }>) {
+  try {
+    return getMake(createMakeStore(getGame(target.gameId).path), target.char, new Date().toISOString())
+  } catch {
+    return null
+  }
+}
+
+export const makeTarget: AgentTargetAdapter<'make'> = {
+  kind: 'make',
+  buildLaunch: (target, gamePath, repoDir) => {
+    if (!CHAR_NAME.test(target.char)) throw new Error('에셋 이름이 올바르지 않습니다.')
+    const charDir = join(makeDir(gamePath), target.char)
+    if (!existsSync(join(charDir, 'requests', 'manifest.json'))) throw new Error('아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요.')
+    return makeLaunch(repoDir, charDir)
+  },
+  lastDecision: (target) => {
+    try {
+      const last = createMakeStore(getGame(target.gameId).path).readDecisions(target.char).decisions.at(-1)
+      return last === undefined ? null : { id: last.id, at: last.at }
+    } catch {
+      return undefined
+    }
+  },
+  // A saved request not started yet, or a decision not handled; a make that cannot be read wants nothing.
+  wantsAgent: (target) => {
+    const view = viewOf(target)
+    return view !== null && view.job.sent && !view.stale && (!view.job.started || view.job.steps.some((s) => s.waiting !== null))
+  },
+  isStillAgentTurn: (target) => {
+    const view = viewOf(target)
+    return view !== null && view.job.steps.some((s) => s.waiting !== null)
+  },
+  collectTodoItems: (gameId, gamePath, q) => makeEntries(gameId, gamePath, q.runOf, q.now, q.auto, q.queued).flatMap((entry) => entry.item ?? [])
+}

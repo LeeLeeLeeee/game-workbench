@@ -2,6 +2,8 @@ import { app, BrowserWindow } from 'electron'
 import { dirname, join } from 'node:path'
 import { registerAgentIpc } from './agents/ipc'
 import { createAgentOrchestrator } from './agents/orchestrator'
+import { assetOverview } from './assets/overview'
+import { defaultTargets } from './targets'
 import { registerAssetsIpc } from './assets/ipc'
 import { registerConfigIpc } from './config'
 import { createContext } from './context'
@@ -46,7 +48,7 @@ function createWindow(): void {
 app.whenReady().then(() => {
   configureAsepriteBridge(join(app.getAppPath(), '..'), runReview)
   // One orchestrator for every agent run; the IPC modules get it here and never import each other.
-  const agents = createAgentOrchestrator({ ctx, repoDir: dirname(app.getAppPath()), userDataDir: app.getPath('userData') })
+  const agents = createAgentOrchestrator({ ctx, repoDir: dirname(app.getAppPath()), userDataDir: app.getPath('userData'), targets: defaultTargets(), assetOverview })
   // The game list at start and after each change: the Aseprite bridge hosts, then the file watchers.
   registerConfigIpc(ctx, agents.reviewCount, (games) => { syncAsepriteHosts(games); syncWatchers(games) })
   registerAssetsIpc(agents)

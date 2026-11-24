@@ -8,11 +8,15 @@ import { createAnimation } from '../../src/main/assets/animation'
 import { asepriteAssetFile, openAssetInAseprite } from '../../src/main/assets/aseprite'
 import { getCharacter, listCharacters } from '../../src/main/assets/scan'
 import { registerMake, registeredCurrent } from '../../src/main/assets/transfer'
-import { todoList } from '../../src/main/todo'
+import { createTodo } from '../../src/main/todo'
+import { defaultTargets } from '../../src/main/targets'
 import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS, PICTURE_STEPS } from '../../src/shared/maker/steps'
 import { newManifest, newStatus } from './fixtures/maker/v3'
 import { readSettings } from '../../src/main/workbench'
+
+// 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
+const { todoList } = createTodo(defaultTargets())
 
 let game = ''
 const char = 'test_hero'

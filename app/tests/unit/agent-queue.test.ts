@@ -31,7 +31,7 @@ vi.mock('../../src/main/maker/usecases', () => ({ getMake: () => ({ stale: false
 vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: vi.fn() }))
 vi.mock('../../src/main/gym/experiments', () => ({ attemptRunLaunch: vi.fn() }))
 vi.mock('../../src/main/assets/transfer', () => ({ registerMake: vi.fn() }))
-vi.mock('../../src/main/todo', () => ({ todoList: () => ({ items: [] }) }))
+vi.mock('../../src/main/todo', () => ({ createTodo: () => ({ todoList: () => ({ items: [] }) }) }))
 type Ipc = AgentOrchestrator
 // The line lives in the module: each test loads it fresh.
 let continueAgent: Ipc['continueAfterDecision']
@@ -53,7 +53,7 @@ beforeEach(async () => {
   const { createAgentOrchestrator } = await import('../../src/main/agents/orchestrator')
   const { registerAgentIpc } = await import('../../src/main/agents/ipc')
   const ctx: MainContext = { emit: (_channel, payload) => { h.emitted.push(payload) }, getWindow: () => null }
-  const ipc = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user' })
+  const ipc = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user', targets: (await import('../../src/main/targets')).defaultTargets(), assetOverview: () => { throw new Error('not used') } })
   continueAgent = ipc.continueAfterDecision
   queuedOf = ipc.queuedOf
   h.runs.clear()

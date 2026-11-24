@@ -69,7 +69,7 @@ type Modules = {
   config: typeof import('../../src/main/config')
   usecases: typeof import('../../src/main/maker/usecases')
   store: typeof import('../../src/main/maker/store')
-  todo: typeof import('../../src/main/todo')
+  overview: typeof import('../../src/main/assets/overview')
 }
 let m: Modules
 const todoItem = (char: string) => (h.handles.get('todoList')!('g') as { items: { key: string; group: string; task: string }[] }).items.find((i) => i.key === agentTargetKey(target(char)))
@@ -83,9 +83,10 @@ beforeAll(async () => {
     agents: { ...DEFAULT_AGENT_SETTINGS, defaultAgent: 'claude', autoContinue: true, notify: false } }))
   m = {
     // The orchestrator as main/index.ts makes it: repository above app/, run records under userData.
-    ipc: (await import('../../src/main/agents/orchestrator')).createAgentOrchestrator({ ctx: { emit: () => undefined }, repoDir: join(__dirname, '..', '..', '..'), userDataDir: h.dir }),
+    ipc: (await import('../../src/main/agents/orchestrator')).createAgentOrchestrator({ ctx: { emit: () => undefined }, repoDir: join(__dirname, '..', '..', '..'), userDataDir: h.dir,
+      targets: (await import('../../src/main/targets')).defaultTargets(), assetOverview: (await import('../../src/main/assets/overview')).assetOverview }),
     config: await import('../../src/main/config'),
-    usecases: await import('../../src/main/maker/usecases'), store: await import('../../src/main/maker/store'), todo: await import('../../src/main/todo')
+    usecases: await import('../../src/main/maker/usecases'), store: await import('../../src/main/maker/store'), overview: await import('../../src/main/assets/overview')
   }
   const { registerAgentIpc } = await import('../../src/main/agents/ipc')
   registerAgentIpc(m.ipc)
@@ -110,7 +111,7 @@ describe('1. an automatic start that fails', () => {
     expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: expect.stringContaining('에이전트를 시작하지 못했습니다: Claude Code(claude)를 찾지 못했습니다') })
     expect(todoItem('potion')?.task).not.toContain('권한이 없어')
     // The asset list card says the same (멈춤 with that reason).
-    expect(m.todo.assetOverview('g', game, m.ipc.runOf, undefined, true).makes.find((r) => r.char === 'potion'))
+    expect(m.overview.assetOverview('g', game, m.ipc.runOf, undefined, true).makes.find((r) => r.char === 'potion'))
       .toMatchObject({ state: 'stopped', task: expect.stringContaining('에이전트를 시작하지 못했습니다') })
   })
 })

@@ -9,7 +9,9 @@ import { createLineReader, plainText } from '../../src/main/agents/activity'
 import { registerMake } from '../../src/main/assets/transfer'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate, getMake } from '../../src/main/maker/usecases'
-import { assetOverview, todoList } from '../../src/main/todo'
+import { assetOverview } from '../../src/main/assets/overview'
+import { createTodo } from '../../src/main/todo'
+import { defaultTargets } from '../../src/main/targets'
 import { writeSettings } from '../../src/main/workbench'
 import { agentTargetKey, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
 import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
@@ -17,6 +19,9 @@ import { newSpec } from '../../src/shared/maker/spec'
 import { currentStage, makerStages, stageNote, stageTask } from '../../src/shared/maker/stages'
 import { ITEM_STEPS, type StepId } from '../../src/shared/maker/steps'
 import { newManifest } from './fixtures/maker/v3'
+
+// 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
+const { todoList } = createTodo(defaultTargets())
 
 const NOW = '2026-11-14T09:00:00.000Z'
 const OLD = '2026-11-14T08:00:00.000Z'

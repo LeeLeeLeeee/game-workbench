@@ -5,10 +5,15 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, getMake, saveCriteria, sendToAgent } from '../../src/main/maker/usecases'
-import { assetOverview, todoList } from '../../src/main/todo'
+import { assetOverview } from '../../src/main/assets/overview'
+import { createTodo } from '../../src/main/todo'
+import { defaultTargets } from '../../src/main/targets'
 import { writeSettings } from '../../src/main/workbench'
 import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { KIND_STEPS, type StepId } from '../../src/shared/maker/steps'
+
+// 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
+const { todoList } = createTodo(defaultTargets())
 
 // The old 에셋 목록 (listMakes, removed 2026-11-15) had these two checks; they now go through 에셋 목록's own read
 // (assetOverview, the assetOverview IPC) with real files.

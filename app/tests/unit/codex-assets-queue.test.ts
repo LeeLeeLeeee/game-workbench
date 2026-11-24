@@ -37,7 +37,7 @@ vi.mock('../../src/main/maker/usecases', () => ({ getMake: (_store: unknown, cha
 vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: vi.fn() }))
 vi.mock('../../src/main/gym/experiments', () => ({ attemptRunLaunch: vi.fn() }))
 vi.mock('../../src/main/assets/transfer', () => ({ registerMake: vi.fn() }))
-vi.mock('../../src/main/todo', () => ({ todoList: () => ({ items: [] }), assetOverview: () => ({ assets: [] }) }))
+vi.mock('../../src/main/todo', () => ({ createTodo: () => ({ todoList: () => ({ items: [] }) }) }))
 
 let ipc: AgentOrchestrator
 let exitListeners: ReturnType<typeof process.listeners>
@@ -55,7 +55,7 @@ async function register(): Promise<void> {
   const { createAgentOrchestrator } = await import('../../src/main/agents/orchestrator')
   const { registerAgentIpc } = await import('../../src/main/agents/ipc')
   const ctx: MainContext = { emit: (_channel, payload) => { h.emitted.push(payload) }, getWindow: () => null }
-  ipc = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user' })
+  ipc = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user', targets: (await import('../../src/main/targets')).defaultTargets(), assetOverview: () => { throw new Error('not used') } })
   registerAgentIpc(ipc)
 }
 async function fill(total = 6): Promise<void> {

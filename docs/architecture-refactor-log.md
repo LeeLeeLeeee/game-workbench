@@ -119,3 +119,20 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - 테스트 바꾼 곳: `watch-open-files.test.ts`는 `index.ts`처럼 `syncAsepriteHosts`를 직접 부른다. `real-run-followups.test.ts`는 `registerConfigIpc`에 빈 콜백을 넘긴다. 새 `path-guard.test.ts` 6건: `..`, 절대 경로, 게임 폴더 자체, 안쪽 심볼릭 링크, 아직 없는 경로의 링크된 부모, `realInside`/`within`, `assertSafeSegment`.
 - 테스트 결과: main 타입 검사 통과. codex-a가 진행 중인 WP-1.2의 `mcp/ops.ts`·`shared/mcpSchemas.ts` 오류는 내 변경과 무관하다. 바꾼 모듈을 쓰는 단위 테스트 53파일 738건 통과(`architecture-cycles`, `path-guard` 포함), `npm run test:godot` 5파일 13건 통과. 전체 `npm test`는 WP-1.2가 진행 중이라 돌리지 않았다(게이트 몫).
 - 커밋: 코드는 `471310e`. 이 절은 WP-1.2 커밋 `3cf16f1`에 같이 들어갔다(같은 파일이라 `git commit --only`가 함께 담음). 이 줄만 뒤 커밋에서 고쳤다.
+
+## WP-2.1 · AgentProvider·AgentTargetAdapter
+
+리드 결정으로 두 커밋으로 나눈다: provider는 `refactor(wp-2.1a)`, target adapter는 `refactor(wp-2.1b)`.
+
+- 끝난 것(provider): 새 `main/agents/providers/{types,claude,codex,index}.ts`. 에이전트마다 다른 것을 provider가 맡는다: 실행 인자, 복사 명령, 실행 전 거절 이유(Claude 권한 규칙), 판단 실행 준비·인자·답 읽기, 활동 줄 해석, 모델 목록, 두 번째 판단 모델(`reviewModel`). `providerOf(id)`, `manualCommands(launch)`, `isAgentId`를 둔다.
+  - `config.ts`의 `setModelChoices` 전역 상태를 없앴다. `launch.ts`의 인자·명령 함수는 `ModelChoice`를 꼭 받는다. 실행은 `modelChoiceOf(settings, agent)`(새 순수 함수, `shared/agents.ts`)로 그때 설정을 읽는다. 복사 명령은 `config.modelChoice(agent)`로 읽는데, config.json을 읽기 전에는 프로그램 기본값이다(예전 전역 상태가 로드 전에 그랬다).
+  - 설정의 에이전트별 필드(`claudePath` 등)를 고르는 일은 `shared/agents.ts`의 `agentPathOf`·`modelChoiceOf`가 한다. 명세는 이 매핑을 `config.ts`에 두라고 했지만, config를 가짜로 바꾸는 테스트가 많아 순수 함수로 shared에 두었다.
+  - `gym/skillLook.ts`의 모델 이름(`gpt-6.2-astra`, `claude-fable-5-2`)은 provider의 `reviewModel`로 옮겼다. 판단자는 작성자가 아닌 다른 에이전트다.
+  - `providers/` 밖의 `agent === 'claude'`·`'codex'` 비교는 0건이다(`accounts.ts`, `infra/reviewBridge.ts`는 `isAgentId`로 바꿨다).
+  - 테스트: `agent-launch`, `agent-runner-real`, `codex-agent-policy`는 `PROGRAM_DEFAULT`를 넘긴다. `agent-model-choice`, `codex-last-models`는 `config.modelChoice(...)`를 넘긴다. `agent-models`는 `listClaudeModels`/`listCodexModels`를 쓴다. 관련 단위 테스트 39파일 중 38파일 379건 통과, 1파일은 원래 건너뛴다(`agent-runner-real`). main 타입 검사 통과.
+- target adapter(2.1b): 새 `agents/targetRegistry.ts`(`AgentTargetAdapter`, `createTargetRegistry`, `withAdapter`)와 종류별 어댑터 `maker/agentTarget.ts`·`assets/animationTarget.ts`·`gym/experimentTarget.ts`를 만들었다. 묶는 일은 `main/targets.ts`의 `defaultTargets()`가 한다(만들기 → 애니메이션 → 실험 순서, 할 일 정렬 전 순서와 같다). 할 일 한 줄 도우미(`item`, `stopped`, `runReason` 등)는 `main/todoItems.ts`로 옮겼다. `todo.ts`는 `createTodo(targets)`만 남는다. 에셋 목록(`assetOverview`)은 `assets/overview.ts`로 옮겼고, `index.ts`가 orchestrator에 함수로 넘긴다(리드 지시).
+  - `orchestrator.ts`의 실행 준비, 마지막 결정, 대기 줄 판단(`agentWanted`), 이어 실행 판단(`stillAgentTurn`)은 어댑터를 부른다. `agents/`와 `todo.ts`는 `maker/`·`assets/`·`gym/`을 타입까지 포함해 import하지 않는다. `architecture-cycles.test.ts`에 ④ 규칙으로 더했다.
+  - 명세와 다른 점: `lastDecision`·`wantsAgent`·`isStillAgentTurn`은 게임 경로 대신 대상만 받고, 어댑터가 `getGame`으로 경로를 찾는다. 예전에는 게임이 지워진 뒤에도 대기 중인 애니메이션·실험이 "원함"으로 남아 실행 실패로 기록됐다. orchestrator가 경로를 먼저 찾으면 이 동작이 바뀌어서 이렇게 했다. `wantsAgent`는 명세에 없지만 대기 줄 판단에 필요해서 더했다.
+  - 테스트 바꾼 곳: `todoList`·`assetOverview`를 직접 부르던 7파일은 `createTodo(defaultTargets())`와 `assets/overview`를 쓴다. orchestrator를 만드는 6파일은 `targets`와 `assetOverview`를 넘긴다. `todo` 모듈을 가짜로 바꾸던 5파일은 `createTodo`를 가짜로 바꾼다.
+- 테스트(2.1a+2.1b): main 타입 검사 통과. 관련 단위 테스트 40파일 중 39파일 382건 통과, 1파일은 원래 건너뛴다. 전체 `vitest run`은 123파일 중 1건 실패다. `maker-imports`가 `shared/maker/files.ts`의 `../validators` import를 막는데, 이 import는 WP-1.1(커밋 `80b610f`)에서 들어왔고 이번 변경과는 무관하다.
+- 커밋: 2.1a `9ab7b30`(provider), 2.1b는 `refactor(wp-2.1b)` 커밋(adapter). 이 절은 2.1b 커밋에 들어 있다.

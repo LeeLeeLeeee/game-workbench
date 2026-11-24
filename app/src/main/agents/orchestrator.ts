@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, Notification } from 'electron'
 import { AGENT_IDS, AUTO_RUN_LIMIT, agentPathOf, agentTargetKey, modelChoiceOf, type AgentId, type AgentModelsView, type AgentRunLog, type AgentRunView, type AgentSettings, type AgentSettingsView, type AgentStartResult, type AgentTarget, type AutoRun, type DecisionMark } from '../../shared/agents'
@@ -6,21 +5,16 @@ import type { TodoView } from '../../shared/todo'
 import type { ActionResult } from '../../shared/types'
 import type { AssetOverview } from '../../shared/overview'
 import { EVENTS } from '../../shared/ipc'
-import { CHAR_NAME } from '../../shared/maker/spec'
-import { animationRunLaunch } from '../assets/animation'
 import { agentSettings, getGame, setAgentSettings } from '../config'
 import type { MainContext } from '../context'
-import { attemptRunLaunch } from '../gym/experiments'
-import { makeLaunch } from '../maker/commands'
-import { createMakeStore, makeDir } from '../maker/store'
-import { getMake } from '../maker/usecases'
-import { assetOverview, todoList } from '../todo'
+import { createTodo, type QueuedOf, type RunOf } from '../todo'
 import { runAccountEnv, teamAccounts } from './accounts'
 import { agentEnv, findAgent } from './executable'
 import { agentScopeEnv, choiceText, type AgentLaunch } from './launch'
 import { NO_MODEL_LISTS, readModelLists, refreshModelLists } from './models'
 import { providerOf } from './providers'
 import { createAgentRunner } from './runner'
+import { withAdapter, type TargetRegistry } from './targetRegistry'
 
 /**
  * Agent runs of the whole app: starting and stopping them, the 대기 line of automatic runs (확정하면 자동으로 이어서
@@ -59,8 +53,19 @@ export interface AgentOrchestrator {
 
 const STOPPED_BEFORE_START = '실행하기 전에 멈췄습니다.'
 
-export function createAgentOrchestrator(deps: { ctx: Pick<MainContext, 'emit'>; repoDir: string; userDataDir: string }): AgentOrchestrator {
-  const { ctx, repoDir } = deps
+/** 에셋 목록 of one game (assets/overview), handed in by main/index.ts. */
+export type AssetOverviewOf = (gameId: string, game: string, runOf: RunOf, now?: string, auto?: boolean, queued?: QueuedOf) => AssetOverview
+
+export function createAgentOrchestrator(deps: {
+  ctx: Pick<MainContext, 'emit'>
+  repoDir: string
+  userDataDir: string
+  /** The kinds of targets (main/targets defaultTargets). */
+  targets: TargetRegistry
+  assetOverview: AssetOverviewOf
+}): AgentOrchestrator {
+  const { ctx, repoDir, targets } = deps
+  const { todoList } = createTodo(targets)
   const runner = createAgentRunner({ dir: join(deps.userDataDir, 'agent-runs'), onUpdate: (run) => { ctx.emit(EVENTS.agentRun, run); runEnded(run) } })
   // Joining or leaving the 대기 line changes no file: 할 일 and 에셋 read it again.
   const notifyQueue = (target: AgentTarget): void => ctx.emit(EVENTS.changed, { gameId: target.gameId, scope: 'maker' })
@@ -68,28 +73,15 @@ export function createAgentOrchestrator(deps: { ctx: Pick<MainContext, 'emit'>; 
   const runOf = (target: AgentTarget): AgentRunView | null => runner.get(agentTargetKey(target)) ?? null
 
   /** The same folders, instruction and permissions as the copyable commands of that screen. */
-  function launchFor(target: AgentTarget): AgentLaunch {
-    const game = getGame(target.gameId).path
-    if (target.kind === 'animation') return animationRunLaunch(game, target.asset, target.id, repoDir)
-    if (target.kind === 'experiment') return attemptRunLaunch(game, repoDir, target.experiment, target.attempt)
-    if (!CHAR_NAME.test(target.char)) throw new Error('에셋 이름이 올바르지 않습니다.')
-    const charDir = join(makeDir(game), target.char)
-    if (!existsSync(join(charDir, 'requests', 'manifest.json'))) throw new Error('아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요.')
-    return makeLaunch(repoDir, charDir)
-  }
+  const launchFor = (target: AgentTarget): AgentLaunch =>
+    withAdapter(targets, target, (adapter, t) => adapter.buildLaunch(t, getGame(target.gameId).path, repoDir))
 
   /**
    * A make target's last saved decision, kept in the run that starts now (AgentRunView.decision); undefined for other
    * targets or an unreadable decisions.json (the screens compare times then).
    */
   function lastDecision(target: AgentTarget): DecisionMark | null | undefined {
-    if (target.kind !== 'make') return undefined
-    try {
-      const last = createMakeStore(getGame(target.gameId).path).readDecisions(target.char).decisions.at(-1)
-      return last === undefined ? null : { id: last.id, at: last.at }
-    } catch {
-      return undefined
-    }
+    return withAdapter(targets, target, (adapter, t) => adapter.lastDecision?.(t))
   }
 
   /** Starts still finding the executable, by target key: 멈추기 cancels one, and a decision meanwhile waits for it. */
@@ -168,13 +160,7 @@ export function createAgentOrchestrator(deps: { ctx: Pick<MainContext, 'emit'>; 
    * decides). A game removed meanwhile, or a make that cannot be read, wants nothing; it never stops the line.
    */
   function agentWanted(target: AgentTarget): boolean {
-    if (target.kind !== 'make') return true
-    try {
-      const view = getMake(createMakeStore(getGame(target.gameId).path), target.char, new Date().toISOString())
-      return view !== null && view.job.sent && !view.stale && (!view.job.started || view.job.steps.some((s) => s.waiting !== null))
-    } catch {
-      return false
-    }
+    return withAdapter(targets, target, (adapter, t) => adapter.wantsAgent(t))
   }
 
   /** Drops the whole line (자동 이어서 실행 turned off), telling the screens. */
@@ -205,13 +191,7 @@ export function createAgentOrchestrator(deps: { ctx: Pick<MainContext, 'emit'>; 
 
   /** A make job with a decision its agent has not handled yet. Animation and experiment decisions make a new target. */
   function stillAgentTurn(target: AgentTarget): boolean {
-    if (target.kind !== 'make') return false
-    try {
-      const view = getMake(createMakeStore(getGame(target.gameId).path), target.char, new Date().toISOString())
-      return view !== null && view.job.steps.some((s) => s.waiting !== null)
-    } catch {
-      return false
-    }
+    return withAdapter(targets, target, (adapter, t) => adapter.isStillAgentTurn(t))
   }
 
   /**
@@ -311,7 +291,7 @@ export function createAgentOrchestrator(deps: { ctx: Pick<MainContext, 'emit'>; 
     continueAfterDecision,
     logOf: (target) => runner.log(agentTargetKey(target)),
     todoOf,
-    assetOverviewOf: (gameId) => assetOverview(gameId, getGame(gameId).path, runOf, undefined, agentSettings().autoContinue, queuedOf),
+    assetOverviewOf: (gameId) => deps.assetOverview(gameId, getGame(gameId).path, runOf, undefined, agentSettings().autoContinue, queuedOf),
     settingsView,
     saveSettings: (settings) => {
       setAgentSettings(settings)

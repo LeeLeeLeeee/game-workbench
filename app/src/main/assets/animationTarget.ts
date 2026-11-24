@@ -1,0 +1,66 @@
+// A new animation request as an agent target: how its run starts and its lines on 할 일.
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { AgentTarget } from '../../shared/agents'
+import type { TodoItem } from '../../shared/todo'
+import type { AgentTargetAdapter } from '../agents/targetRegistry'
+import { makeDir } from '../maker/store'
+import { item, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
+import { animationRunLaunch, animationTodoRows } from './animation'
+
+/** Registered assets that have animation requests (art/make/.animations/<hash>/<id>/request.json names the asset). */
+function animationAssets(game: string): string[] {
+  const root = join(makeDir(game), '.animations')
+  if (!existsSync(root)) return []
+  const names = new Set<string>()
+  for (const hash of readdirSync(root, { withFileTypes: true })) {
+    if (!hash.isDirectory()) continue
+    for (const id of readdirSync(join(root, hash.name), { withFileTypes: true })) {
+      if (!id.isDirectory()) continue
+      try {
+        const asset = (JSON.parse(readFileSync(join(root, hash.name, id.name, 'request.json'), 'utf8')) as { asset?: unknown }).asset
+        if (typeof asset === 'string') names.add(asset)
+        break
+      } catch { /* the next request folder names the asset */ }
+    }
+  }
+  return [...names]
+}
+
+export function animationTodoItems(gameId: string, game: string, runOf: RunOf, queued: QueuedOf): TodoItem[] {
+  return animationAssets(game).flatMap((asset) => {
+    let rows
+    try {
+      rows = animationTodoRows(game, asset, (id) => runOf({ kind: 'animation', gameId, asset, id }))
+    } catch {
+      return [] // the asset name itself is not a registered asset folder: nothing here can be approved
+    }
+    return rows.flatMap((row): TodoItem[] => {
+      if (row.state === 'published' || row.superseded) return []
+      const target: AgentTarget = { kind: 'animation', gameId, asset, id: row.id }
+      const title = `${asset} · ${row.motion ?? row.id.slice(0, 8)}`
+      const run = runOf(target)
+      const at = row.createdAt
+      if (row.motion === null) return [stopped(target, title, row.message, '에셋 화면에서 새 동작을 다시 요청하세요', run, at)]
+      if (run?.state === 'running') return [item(target, 'running', title, `새 동작 · ${run.activity}`, run, at)]
+      if (row.stale) return [item(target, 'stopped', title, row.message, run, at)]
+      if (row.state === 'review') return [item(target, 'review', title, '새 동작을 재생해 보고 확정하세요', run, at)]
+      if (row.state === 'failed') return [stopped(target, title, row.message || '에이전트가 이 단계를 마치지 못했습니다', '아래 이유를 보고 다시 요청하세요', run, at)]
+      const waiting = queued(target)
+      if (row.state === 'requested' && waiting !== null) return [{ ...item(target, 'running', title, `새 동작 · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, at), queued: waiting }]
+      if (row.state === 'requested') return [stopped(target, title, runReason(run) ?? '실행 전입니다', '실행하세요', run, at)]
+      const cut = run !== null || row.message.startsWith('20분')
+      return [cut ? stopped(target, title, row.message || '작업이 멈췄습니다', '작업 기록을 확인하고 다시 실행하세요', run, at)
+        : item(target, 'running', title, row.message || '에이전트가 작업 중입니다', run, at)]
+    })
+  })
+}
+
+export const animationTarget: AgentTargetAdapter<'animation'> = {
+  kind: 'animation',
+  buildLaunch: (target, gamePath, repoDir) => animationRunLaunch(gamePath, target.asset, target.id, repoDir),
+  wantsAgent: () => true,
+  // A decision on an animation makes a new request (a new target), so a run never continues after one.
+  isStillAgentTurn: () => false,
+  collectTodoItems: (gameId, gamePath, q) => animationTodoItems(gameId, gamePath, q.runOf, q.queued)
+}

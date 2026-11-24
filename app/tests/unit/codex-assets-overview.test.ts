@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { registerMake } from '../../src/main/assets/transfer'
 import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset } from '../../src/main/maker/usecases'
-import { assetOverview, todoList } from '../../src/main/todo'
+import { assetOverview } from '../../src/main/assets/overview'
+import { createTodo } from '../../src/main/todo'
+import { defaultTargets } from '../../src/main/targets'
 import { writeSettings } from '../../src/main/workbench'
 import { agentTargetKey, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
 import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
@@ -16,6 +18,9 @@ import { READY_ASSET_KINDS, type ReadyAssetKind } from '../../src/shared/maker/k
 import { newSpec, type SpecStart } from '../../src/shared/maker/spec'
 import { KIND_STEPS, STEP_STATES, type StepId } from '../../src/shared/maker/steps'
 import { newManifest } from './fixtures/maker/v3'
+
+// 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
+const { todoList } = createTodo(defaultTargets())
 
 const NOW = '2026-11-15T00:00:00Z', OLD = '2026-11-14T23:59:00Z'
 const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')

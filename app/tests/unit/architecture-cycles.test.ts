@@ -106,3 +106,15 @@ test('no main module but index.ts imports a */ipc.ts module', () => {
     .flatMap((file) => importedFiles(file, files).filter(isIpc).map((ipc) => `${relative(src, file)} → ${relative(src, ipc)}`))
   expect(imports).toEqual([])
 })
+
+// ④ (WP-2.1): agents/ and todo.ts reach makes, animation requests and experiments only through the target adapters
+// main/index.ts registers (agents/targetRegistry), never by importing maker/, assets/ or gym/ (type imports included).
+test('agents/ and todo.ts import nothing from maker/, assets/ or gym/', () => {
+  const main = resolve(src, 'main')
+  const files = new Set(sourceFiles(main))
+  const domain = ['maker', 'assets', 'gym'].map((dir) => resolve(main, dir) + '/')
+  const checked = [...files].filter((file) => file.startsWith(resolve(main, 'agents') + '/') || file === resolve(main, 'todo.ts'))
+  const imports = checked.flatMap((file) => importedFiles(file, files).filter((dep) => domain.some((dir) => dep.startsWith(dir)))
+    .map((dep) => `${relative(src, file)} → ${relative(src, dep)}`))
+  expect(imports).toEqual([])
+})
