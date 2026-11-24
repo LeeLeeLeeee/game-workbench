@@ -51,7 +51,7 @@ describe('workbench store', () => {
     const text = readFileSync(join(game, '.workbench/settings.json'), 'utf8')
     expect(text).toContain('\n  "characterDir": "assets/characters",\n')
     expect(readFileSync(join(game, '.workbench/.gitignore'), 'utf8')).toBe('runs/\nattempts/\n')
-    expect(readSettings(game)).toEqual({ characterDir: 'assets/characters', palette: 'palettes/p.gpl' })
+    expect(readSettings(game)).toEqual({ characterDir: 'assets/characters', palette: 'palettes/p.gpl', view: 'side' })
   })
 
   it('normalizes missing settings fields and ignores legacy game-wide frame fields', () => {
@@ -59,6 +59,7 @@ describe('workbench store', () => {
     expect(readSettings(game)).toEqual({
       characterDir: null,
       palette: null,
+      view: 'side',
     })
   })
 

@@ -5,6 +5,7 @@ import { errorText } from '../../input'
 import { Button, Icon, Spinner } from '../../ui'
 import { AssetLibrary } from '../AssetLibrary'
 import { PlayNew } from './PlayNew'
+import { SkillTable } from './SkillTable'
 import { EffectSheet } from '../../skills/EffectSheet'
 import { SkillSheet } from '../../skills/SkillSheet'
 
@@ -46,7 +47,8 @@ export function PlayLibrary({ gameId, gameName, initial, onOpenSettings, onComba
   const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); void loadPlays() }
 
   if (play === null) return <AssetLibrary gameName={gameName} notice={error} onOpenSettings={onOpenSettings} onNew={(kind) => setPlay({ kind, id: null })}
-    plays={plays} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree} />
+    plays={plays} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree}
+    skillTable={(skills) => <SkillTable gameId={gameId} skills={skills} effects={plays?.effects ?? []} characters={rows} onOpen={(id) => setPlay({ kind: 'skill', id })} onSaved={() => void loadPlays()} />} />
   if (play.id === null) return <PlayNew gameId={gameId} kind={play.kind} characters={rows.filter(isCharacter)} onClose={back} onCreated={(id) => open({ kind: play.kind, id })} />
   if (!plays) return <main className="detail-col placeholder" role="status"><Spinner />불러오는 중…</main>
   const effect = play.kind === 'effect' ? plays.effects.find((entry) => entry.id === play.id) : undefined

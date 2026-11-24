@@ -73,6 +73,15 @@ def check_bundle(bundle, previous=None):
     if not isinstance(bundle, dict) or not isinstance(bundle.get('skill'), dict) or not isinstance(bundle.get('effects'), list):
         raise Fail('묶음은 {"skill": {...}, "effects": [...]} 형식이어야 합니다.')
     skill = bundle['skill']
+    if skill.get('version', 1) not in (1, 2):
+        raise Fail('skill.version은 1 또는 2여야 합니다.')
+    if skill.get('version') == 2:
+        combat = skill.get('combat')
+        delivery = combat.get('delivery') if isinstance(combat, dict) else None
+        if not isinstance(delivery, dict) or delivery.get('kind') not in ('melee', 'dash', 'projectile', 'area'):
+            raise Fail('skill.combat.delivery.kind가 올바르지 않습니다.')
+        if not isinstance(skill.get('hitboxes'), list):
+            raise Fail('skill.hitboxes는 목록이어야 합니다.')
     if 'sounds' not in skill and previous and 'sounds' in previous['skill']:
         skill['sounds'] = previous['skill']['sounds']
     for key in ('id', 'name', 'character', 'motion'):
@@ -85,9 +94,20 @@ def check_bundle(bundle, previous=None):
         raise Fail('발동 시작 ≤ 맞는 프레임 ≤ 발동 끝이어야 합니다.')
     ids = set()
     for effect in bundle['effects']:
-        if not isinstance(effect, dict) or not ID.match(str(effect.get('id', ''))) or effect.get('style') not in STYLES:
+        if not isinstance(effect, dict) or not ID.fullmatch(str(effect.get('id', ''))):
+            raise Fail(f'이펙트 정의가 올바르지 않습니다: {effect}')
+        version = effect.get('version', 1)
+        if version == 2:
+            layers = effect.get('layers')
+            if not isinstance(layers, list) or not layers or any(
+                not isinstance(layer, dict) or layer.get('style') not in STYLES for layer in layers
+            ):
+                raise Fail(f"이펙트 {effect['id']}의 층에 올바른 재료가 필요합니다.")
+        elif version != 1 or effect.get('style') not in STYLES:
             raise Fail(f'이펙트 정의가 올바르지 않습니다: {effect}')
         ids.add(effect['id'])
+    if skill.get('version') == 2 and delivery.get('bodyEffect') is not None and delivery['bodyEffect'] not in ids:
+        raise Fail('skill.combat.delivery.bodyEffect가 묶음에 없는 이펙트를 참조합니다.')
     refs = skill.get('effects')
     if not isinstance(refs, list):
         raise Fail('skill.effects는 목록이어야 합니다.')
@@ -131,7 +151,10 @@ def staging_files(game, data, bundle):
         metadata = f'{char_dir}/{name}/asset.json'
         if os.path.isfile(os.path.join(game, metadata)):
             paths.append(metadata)
-    paths += [f"assets/effects/{effect['id']}/sheet.png" for effect in bundle['effects'] if effect['style'] == 'sheet']
+    for effect in bundle['effects']:
+        layers = effect['layers'] if effect.get('version', 1) == 2 else [effect]
+        if any(layer['style'] == 'sheet' for layer in layers):
+            paths.append(f"assets/effects/{effect['id']}/sheet.png")
     for ref in skill.get('sounds', []):
         metadata = f"assets/sounds/{ref['sound']}/sound.json"
         file_ref(game, metadata)

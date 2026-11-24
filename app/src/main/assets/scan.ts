@@ -225,6 +225,8 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     framesLabel: analysis.framesLabel,
     fps: ctx.judgments.fps[key] ?? DEFAULT_FPS,
     durations: layout.durations,
+    hurtboxes: layout.hurtboxes,
+    hurtboxProblem: layout.hurtboxProblem,
     loop: layout.loop,
     frameIntents: layout.frameIntents?.length === analysis.frameCount ? layout.frameIntents : undefined,
     keyPoses: normalImage && layout.frameCount === analysis.frameCount ? readKeyPoses(dirname(file), layout) : undefined,

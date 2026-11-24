@@ -256,6 +256,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const saveSkillStaging = async (asNew: string | null): Promise<string> => {
     if (!skill || !trial) return '스킬을 고르세요.'
     const staging: SkillStaging = profileToStaging(trial[slot])
+    if (skill.version === 1) return '스킬 편집에서 공격 방식을 골라 저장한 뒤 다시 시도하세요.'
     const result = asNew === null ? await window.wb.saveSkill(gameId, { ...skill, staging })
       : await window.wb.createSkill(gameId, { ...skill, name: asNew.trim() || `${skill.name} ${slot}`.slice(0, 40), staging })
     if (!result.ok) return `저장하지 못했습니다: ${result.message}`

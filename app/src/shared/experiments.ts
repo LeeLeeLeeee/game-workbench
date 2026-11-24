@@ -4,7 +4,7 @@
  * App-owned: experiment.json (verdicts, feedback, adoption) and each attempt's request/input. Agent-owned: agent.json,
  * result.json inside one attempt folder. Pure helpers only.
  */
-import { canonical, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, type PlayBundle } from './playAssets'
+import { canonical, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillEffectIds, type PlayBundle } from './playAssets'
 import type { CombatScene } from './combat'
 
 export type ExperimentKind = 'staging' | 'logic'
@@ -166,7 +166,7 @@ export function parseBundle(value: unknown): { bundle: PlayBundle } | { problem:
   const bad = effects.find((item) => !item.ok)
   if (bad && !bad.ok) return { problem: bad.problems.join(' · ') }
   const list = effects.flatMap((item) => item.ok ? [item.value] : [])
-  const missing = skill.value.effects.map((item) => item.effect).filter((id) => !list.some((effect) => effect.id === id))
+  const missing = skillEffectIds(skill.value).filter((id) => !list.some((effect) => effect.id === id))
   if (missing.length) return { problem: `묶음에 없는 이펙트를 참조합니다: ${[...new Set(missing)].join(', ')}` }
   return { bundle: { skill: skill.value, effects: list } }
 }

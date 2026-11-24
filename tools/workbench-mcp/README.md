@@ -41,6 +41,14 @@ codex mcp get workbench
 | `list_effects_skills` | 이펙트·스킬 정의, 문제, 사용처 |
 | `save_effect` | 고리·먼지·반짝임·잔상 이펙트 만들기·고치기 (PNG 시트는 앱에서) |
 | `save_skill` | 스킬 만들기·고치기 |
+| `bake_effect` | 저장한 이펙트를 고정 시드로 구워 층별 PNG 시트·Godot SpriteFrames·건너뛴 이유 반환 |
+| `propose_skill_boxes` | 등록 동작의 프레임별 공격 범위·맞는 범위·바닥점 제안 |
+| `propose_skill_cases` | 스킬 판정을 확인할 상황과 기대값 제안 |
+| `save_skill_checks` | 검사 배치와 기대값 저장 |
+| `run_skill_cases` | Godot 판정 검사, 앱 비교, 스킬 변형 검출 확인 |
+| `save_input` | 로직 검사 입력을 새 기록으로 저장 |
+| `run_gym` | 저장한 입력 또는 검사 장면을 Godot에서 실행 |
+| `capture_gym_frames` | Godot 게임 프레임을 재현해 PNG와 값 저장 |
 | `list_experiments` | Gym 실험 목록 |
 | `get_experiment` | 시도별 상태·요청·피드백·결과 요약·채택이 막힌 이유 |
 | `create_experiment` | 저장된 스킬과 피격자로 연출 실험 만들기(+첫 요청) |
@@ -61,7 +69,7 @@ codex mcp get workbench
 
 - 채택·스킬 반영·에셋 등록: 앱에서 사용자가 합니다.
 - 새 캐릭터·애니메이션 그림 제작, PNG 프레임 시트 가져오기: 기존 제작 화면과 요청 전달을 씁니다.
-- 로직 검사 실험 만들기와 Godot 실행: 로직 검사 화면에서 사용자가 실행합니다.
+- 로직 검사 실험 요청은 로직 검사 화면에서 저장합니다.
 - 앱 안의 채팅·자체 AI 실행: 요청은 연결한 Codex·Claude 대화에 씁니다.
 
 캡처는 앱 미리보기를 지정 시점에 다시 그린 화면입니다. Godot 게임의 판정·물리 결과가 아닙니다. 사용자가 앱에서 저장하지 않은 편집이 있으면 화면 이동과 같은 이펙트·스킬 덮어쓰기를 거절하고, 앱 화면 상태를 확인할 수 없을 때도 기존 이펙트·스킬은 덮어쓰지 않습니다(조회·새로 만들기는 됨).

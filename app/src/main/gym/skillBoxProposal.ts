@@ -1,0 +1,140 @@
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { z } from 'zod'
+import { parseSkill, type SkillFile } from '../../shared/playAssets'
+import type { SkillBoxParts, SkillBoxPartsResult, SkillBoxProposalInput, SkillBoxProposalResult } from '../../shared/skillAgentTools'
+import type { CombatBox } from '../../shared/combat'
+import { getCharacter } from '../assets/scan'
+import { assetFile } from '../assets/transfer'
+import { makeDir } from '../maker/store'
+
+const partId = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
+const coord = z.tuple([z.number().int(), z.number().int()])
+const rigInfo = z.object({ canvas: coord, base_tag: partId, ground_y: z.number().int(), facing: z.enum(['left', 'right']).optional(),
+  symbols: z.record(z.string(), z.string()) })
+const poses = z.object({ frames: z.array(z.object({ parts: z.array(z.object({ part: partId, variant: partId, pos: coord })) })) })
+const tileInfo = z.object({ rows: z.array(z.string()), ref: coord })
+const seal = z.object({ motion: z.string() })
+const checksum = z.object({ pngSha256: z.string() })
+type Rig = { dir: string; info: z.infer<typeof rigInfo>; poses: z.infer<typeof poses>['frames'] }
+type Point = [number, number]
+
+const digest = (value: string | Buffer): string => createHash('sha256').update(value).digest('hex')
+function directories(dir: string): string[] {
+  return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => join(dir, d.name)) : []
+}
+function json<T>(game: string, path: string, schema: z.ZodType<T>): T | undefined {
+  const file = assetFile(game, path)
+  if (!file) return undefined
+  const value = schema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
+  return value.success ? value.data : undefined
+}
+
+// Only reuse a published rig when its exported sheet is the one displayed now.
+function publishedRig(game: string, skill: SkillFile, png: Buffer, size: { frameWidth: number; frameHeight: number; frameCount: number }): Rig | null {
+  const jobs = join(makeDir(game), '.animations', digest(skill.character).slice(0, 16))
+  const pngHash = digest(png)
+  for (const job of directories(jobs)) {
+    if (json(game, join(job, 'published.json'), seal)?.motion !== skill.motion ||
+        json(game, join(job, 'request.json'), seal)?.motion !== skill.motion ||
+        json(game, join(job, 'result.json'), checksum)?.pngSha256 !== pngHash) continue
+    for (const dir of directories(join(job, 'parts-rig'))) {
+      const info = json(game, join(dir, 'parts/parts.json'), rigInfo)
+      if (!info || info.canvas[0] !== size.frameWidth || info.canvas[1] !== size.frameHeight) continue
+      const frames = json(game, join(dir, 'motions', info.base_tag + '.json'), poses)?.frames
+      if (frames?.length === size.frameCount) return { dir, info, poses: frames }
+    }
+  }
+  return null
+}
+
+function source(game: string, skill: SkillFile) {
+  const parsed = parseSkill(skill)
+  if (!parsed.ok) throw new Error(parsed.problems.join(' · '))
+  const motion = getCharacter(game, parsed.value.character)?.motions.find((m) => m.name === parsed.value.motion)
+  const file = motion && assetFile(game, motion.file)
+  if (!motion || !file) throw new Error('스킬의 등록 동작을 찾지 못했습니다.')
+  const png = readFileSync(file)
+  if (motion.sheet.frameCount > 256) throw new Error('256프레임 이하의 동작에서 상자를 제안할 수 있습니다.')
+  const rig = publishedRig(game, parsed.value, png, motion.sheet)
+  const names = [...new Set(rig?.poses.flatMap(({ parts }) => parts.map(({ part }) => part)))].sort()
+  const parts = names.map((id) => ({ id, label: id === 'torso' ? '몸통' : id }))
+  const front = names.filter((id) => /^leg1_(near|far)_lo$/.test(id))
+  if (front.length > 0) parts.unshift({ id: 'front-tips', label: '앞다리 끝' })
+  const attackPart = names.find((id) => /weapon|sword|axe|blade|spear/.test(id)) ??
+    (front.length ? 'front-tips' : names.find((id) => /foot|hand|claw/.test(id)) ?? names[0] ?? '')
+  const options: SkillBoxParts = { source: rig && parts.length ? 'rig' : 'frames', parts,
+    attackPart, hurtPart: names.includes('torso') ? 'torso' : names[0] ?? '', currentHurtboxes: motion.hurtboxes ?? [] }
+  return { png, rig: options.source === 'rig' ? rig : null, front, options, sheet: motion.sheet }
+}
+
+export function skillBoxParts(game: string, skill: SkillFile): SkillBoxPartsResult {
+  try { return { ok: true, parts: source(game, skill).options } }
+  catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
+}
+
+function bounds(points: Point[], width: number, height: number): CombatBox | null {
+  if (!points.length) return null
+  let x = width, y = height, right = 0, bottom = 0
+  for (const [px, py] of points) {
+    x = Math.min(x, px); y = Math.min(y, py); right = Math.max(right, px + 1); bottom = Math.max(bottom, py + 1)
+  }
+  const box = { x: Math.round(x - width / 2), y: y - height, width: right - x, height: bottom - y }
+  if (Math.abs(box.x) > 256 || Math.abs(box.y) > 256 || box.width > 256 || box.height > 256) {
+    throw new Error('그림의 범위가 상자로 저장할 수 있는 크기(256px)를 넘습니다.')
+  }
+  return box
+}
+
+function framePixels(png: PNG, frame: number, width: number, height: number, compare?: number): Point[] {
+  const out: Point[] = []
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = (y * png.width + frame * width + x) * 4
+    if (!png.data[i + 3]) continue
+    const j = compare === undefined ? -1 : (y * png.width + compare * width + x) * 4
+    if (j < 0 || !png.data.subarray(i, i + 4).equals(png.data.subarray(j, j + 4))) out.push([x, y])
+  }
+  return out
+}
+
+export function proposeSkillBoxes(game: string, { skill, attackPart, hurtPart }: SkillBoxProposalInput): SkillBoxProposalResult {
+  try {
+    const { png, rig, front, options, sheet } = source(game, skill)
+    const { frameWidth: width, frameHeight: height, frameCount: count } = sheet
+    const attackId = attackPart ?? options.attackPart
+    const hurtId = hurtPart ?? options.hurtPart
+    if (rig && [attackId, hurtId].some((id) => !options.parts.some((p) => p.id === id))) throw new Error('동작에 있는 부위를 골라 주세요.')
+    const raster = rig ? null : PNG.sync.read(png)
+    const tiles = new Map<string, z.infer<typeof tileInfo>>()
+    function pixels(frame: number, ids: string[], attack: boolean): Point[] {
+      if (!rig) return []
+      return rig.poses[frame].parts.filter((p) => ids.includes(p.part)).flatMap(({ part, variant, pos }) => {
+        const key = part + '.' + variant
+        const tile = tiles.get(key) ?? json(game, join(rig.dir, 'parts', key + '.json'), tileInfo)
+        if (!tile) throw new Error(`${part} 부위의 그림을 읽지 못했습니다.`)
+        tiles.set(key, tile)
+        const visible: Point[] = []
+        for (const [y, row] of tile.rows.entries()) for (const [x, symbol] of [...row].entries()) {
+          if (rig.info.symbols[symbol] !== 'transparent' && symbol !== '.') visible.push([x, y])
+        }
+        const distance = ([x, y]: Point): number => (x - tile.ref[0]) ** 2 + (y - tile.ref[1]) ** 2
+        const end = visible.length && attack && /leg.*_lo$/.test(part)
+          ? visible.reduce((a, b) => distance(a) >= distance(b) ? a : b) : null
+        return (end ? visible.filter(([x, y]) => (x - end[0]) ** 2 + (y - end[1]) ** 2 <= 25) : visible)
+          .map(([x, y]): Point => [x + pos[0], y + pos[1]])
+          .filter(([x, y]) => x >= 0 && x < width && y >= 0 && y < height)
+          .map(([x, y]): Point => [rig.info.facing === 'left' ? width - 1 - x : x, y])
+      })
+    }
+    const frames = Array.from({ length: count }, (_, frame) => {
+      const attack = bounds(raster ? framePixels(raster, frame, width, height, count === 1 ? undefined : frame === 0 ? 1 : frame - 1)
+        : pixels(frame, attackId === 'front-tips' ? front : [attackId], true), width, height)
+      const hurt = bounds(raster ? framePixels(raster, frame, width, height) : pixels(frame, hurtId === 'front-tips' ? front : [hurtId], false), width, height)
+      const groundY = rig ? rig.info.ground_y + 1 - height : hurt ? hurt.y + hurt.height : 0
+      return { frame, attack, hurt, ground: { frame, x: attack ? Math.round(attack.x + attack.width / 2) : 0, y: groundY } }
+    })
+    return { ok: true, frames }
+  } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
+}

@@ -53,3 +53,40 @@
 .al-thumb-dark { background: #0b0f15; }
 @media (max-width: 1279px) {  .pa-page { padding: 10px 12px; } }
 
+/* S1 새 스킬: 공격 방식이 첫 선택. 고른 칸은 흰 테두리 + 고른 상태(radio). */
+.pa-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pa-way { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 10px 12px; border: 1px solid var(--graphite); border-radius: 10px; background: transparent; color: var(--white); text-align: left; cursor: pointer; }
+.pa-way b { font-size: 13px; font-weight: 600; }
+.pa-way[aria-checked='true'] { border-color: var(--white); background: var(--charcoal); }
+.pa-way-layout { min-height: 18px; }
+@media (max-width: 1023px) { .pa-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* S5 스킬 표(스킬·이펙트 목록의 '목록' 보기). 줄 높이 40px 고정, 입력칸 열만 입력칸 모양, 계산 열은 글자. 색으로 상태를 말하지 않음. */
+.st { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.st-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.st-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
+.st-table th, .st-table td { height: 40px; padding: 0 6px; border-bottom: 1px solid var(--charcoal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.st-table thead th { height: 32px; color: var(--fog); font-weight: 400; border-bottom-color: var(--graphite); }
+.st-table .num { text-align: right; }
+.st-table tbody tr { cursor: pointer; }
+.st-table tbody tr:hover td { background: #0d0d0d; }
+.st-table .fx-num { width: 100%; max-width: 64px; height: 26px; padding: 0 6px; text-align: right; }
+.st-c-char { width: 11%; } .st-c-name { width: 17%; } .st-c-way { width: 10%; } .st-c-meter { width: 11%; } .st-c-reach { width: 10%; }
+.st-c-dmg { width: 7%; } .st-c-ready { width: 11%; } .st-c-cd { width: 8%; } .st-c-dps { width: 6%; } .st-c-fx { width: 9%; }
+.st-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.st-sort:hover { color: var(--white); }
+.st-name-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.st-name { min-width: 0; padding: 0; border: 0; background: none; color: var(--white); font: inherit; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.st-save { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--fog); font-weight: 400; }
+.st-mono { word-spacing: 2px; }
+.st-problem { color: var(--white); }
+.st-foot { min-height: 18px; margin: 0; color: var(--white); }
+
+/* E5 새 이펙트 종류: 칩 줄 + 고른 종류의 설명 칸(높이 고정). 고른 칩은 흰 테두리 + 고른 상태(radio). */
+.pa-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.pa-kind { height: 28px; padding: 0 12px; border: 1px solid var(--graphite); border-radius: var(--radius-pill); background: transparent; color: var(--pearl); font: inherit; font-size: 13px; cursor: pointer; }
+.pa-kind:hover { color: var(--white); }
+.pa-kind[aria-checked='true'] { border-color: var(--white); background: var(--charcoal); color: var(--white); }
+.pa-kind-detail { display: flex; align-items: center; gap: 12px; height: 80px; padding: 8px; border: 1px solid var(--graphite); border-radius: 8px; box-sizing: border-box; }
+.pa-kind-detail .pa-template-thumb { width: 96px; flex: none; }
+.pa-kind-text { display: grid; gap: 4px; min-width: 0; }

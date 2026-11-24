@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react'
+import type { ArenaTarget, CombatEvent } from '../../shared/arena'
+import type { CaseActual, CombatCheck } from '../../shared/combat'
+import { eventTitle } from './combatPlayback'
 import { formatSigned, formatValue } from '../../shared/status'
 import type { GraphView, GymValue } from '../../shared/types'
 
@@ -323,4 +326,86 @@ function frameWindow({ frames, whenFrame, within, judgeFrame, stoppedAt }: Graph
     return { start, end: Math.max(stoppedAt + 3, start + 1) }
   }
   return { start: 0, end: last }
+}
+
+export function CombatHpGraph({ targets, events, selected, time, total }: {
+  targets: ArenaTarget[]; events: CombatEvent[]; selected: CombatEvent | null; time: number; total: number
+}) {
+  const width = 400, height = 20
+  const xAt = (ms: number): number => Math.min(width, Math.max(0, ms / total * width))
+  return <div className="combat-hp-graph" aria-label="같은 시점의 HP 값 그래프">
+    {targets.length === 0 && <span>HP 기록 없음</span>}
+    {targets.map((target) => {
+      const yAt = (hp: number): number => 2 + (1 - hp / Math.max(target.hp, 1)) * (height - 4)
+      const changes = events.filter((event) => event.targetId === target.id && event.hpAfter !== null && event.hpBefore !== event.hpAfter)
+      const hp = (selected?.targetId === target.id ? selected.hpAfter : null) ??
+        changes.findLast((event) => event.timeMs < time || (event.timeMs === time && (!selected || event.seq <= selected.seq)))?.hpAfter ?? target.hp
+      const path = `M0 ${yAt(target.hp)} ${changes.map((event) => `H${xAt(event.timeMs)} V${yAt(event.hpAfter!)}`).join(' ')} H${width}`
+      const x = Math.max(0.5, Math.min(width - 0.5, xAt(time)))
+      return <div className="combat-hp-lane" key={target.id}>
+        <span>{target.id} · HP {hp}</span>
+        <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`${target.id} HP ${hp} · ${Math.floor(time)}ms`}>
+          <path d={path} fill="none" stroke="#d4d4d5" vectorEffect="non-scaling-stroke" />
+          <line x1={x} x2={x} y1={0} y2={height} stroke="white" vectorEffect="non-scaling-stroke" />
+          <circle cx={x} cy={yAt(hp)} r={1.5} fill="white" />
+        </svg>
+      </div>
+    })}
+  </div>
+}
+
+export function CombatEvents({ events, selected, onSelect, compare }: {
+  events: CombatEvent[]; selected: CombatEvent | null; onSelect: (event: CombatEvent) => void; compare?: CombatCheck
+}) {
+  const appEvents = compare?.appActual?.events
+  const godotEvents = compare?.godotActual?.events
+  const appIndex = selected ? appEvents?.indexOf(selected) ?? -1 : -1
+  const godotIndex = selected ? godotEvents?.indexOf(selected) ?? -1 : -1
+  const index = Math.max(appIndex, godotIndex)
+  const other = godotEvents?.[index]
+  const appEvent = appEvents?.[index]
+  const shape = (entry: CombatEvent | null | undefined): string => entry?.attackShape?.kind === 'circle' ? '원' : entry?.attackShape ? '상자' : '도형 없음'
+  const point = (entry: CombatEvent | null | undefined): string => {
+    const point = entry?.contact
+    return point ? `접점 (${point.x.toFixed(1)}, ${point.y.toFixed(1)})` : ''
+  }
+  const hp = (entry: CombatEvent | null | undefined): string =>
+    entry?.hpBefore != null && entry.hpAfter != null ? `HP ${entry.hpBefore} → ${entry.hpAfter} (피해 ${entry.hpBefore - entry.hpAfter})` : 'HP 변화 없음'
+  const xy = (at: { x: number; y: number }): string => `(${at.x.toFixed(1)}, ${at.y.toFixed(1)})`
+  const bounds = (s: CombatEvent['attackShape']): string => !s ? '' : s.kind === 'circle' ?
+    `원 ${xy(s)} 반지름 ${s.radius}` : `상자 ${s.corners.map(xy).join(' ')}`
+  const eventLine = (event: CombatEvent | undefined): string => event ?
+    [eventTitle(event), hp(event), point(event), bounds(event.attackShape), bounds(event.hurtShape)].filter(Boolean).join(' · ') : '해당 사건 없음'
+  const delta = appEvent && other?.kind === appEvent.kind ? other.timeMs - appEvent.timeMs : 0
+  const comparison = !compare ? '앱에서 계산한 사건입니다.' : compare.parity ? 'Godot 결과와 같음' :
+    selected ? `앱 ${eventLine(appEvent)} / Godot ${eventLine(other)}${delta ? ` · 앱보다 ${Math.abs(delta)}ms ${delta > 0 ? '늦음' : '빠름'}` : ''}` :
+    compare.differenceIndex === undefined && compare.appActual && compare.godotActual ?
+      `끝 위치·HP가 다름. 앱 ${endState(compare.appActual)} / Godot ${endState(compare.godotActual)}` :
+      '앱과 Godot의 사건 기록이 다릅니다.'
+  const chain = selected ? [
+    `시전 ${selected.castId}`,
+    selected.attackId ? `공격 물체 ${selected.attackId}${selected.group === null ? '' : ` · 그룹 ${selected.group}`}` : '공격 물체 없음',
+    selected.targetId ? `대상 ${selected.targetId}` : '대상 없음',
+    selected.attackShape ? `${shape(selected)}${selected.hurtShape ? '와 맞는 상자' : ''}` : '판정 모양 없음',
+    selected.kind === 'invincible' ? '겹쳤지만 무적 시간이라 피해 0' : hp(selected)
+  ].join(' → ') : ''
+  const differingAppEvent = compare?.differenceIndex === undefined ? undefined : appEvents?.[compare.differenceIndex]
+  const options = differingAppEvent && !events.includes(differingAppEvent) ? [...events, differingAppEvent] : events
+  return <section className="combat-inspection" aria-label="사건 줄">
+    <div className="combat-events combat-event-strip">
+      {options.length ? options.map((event) => <button key={event === differingAppEvent && !events.includes(event) ? 'app-difference' : event.seq} type="button" aria-pressed={selected === event} onClick={() => onSelect(event)}>
+        {event === differingAppEvent && !events.includes(event) ? '앱 · ' : ''}{eventTitle(event)}
+      </button>) : <span className="caption">기록을 재생하거나 Godot로 검사하면 사건이 쌓입니다</span>}
+    </div>
+    <div className="combat-event-detail" aria-label="고른 사건">
+      <p>{selected ? <><strong>{eventTitle(selected)}</strong>{selected.animFrame === null ? '' : ` · ${selected.animFrame + 1}번 그림`}</> : '사건을 고르면 왜 맞았는지 나옵니다'}</p>
+      <p>{chain || '\u00a0'}</p>
+      <p className="caption">{comparison}</p>
+    </div>
+  </section>
+}
+
+function endState(actual: CaseActual): string {
+  const at = (actor: { x: number; y: number }): string => `(${actor.x.toFixed(1)}, ${actor.y.toFixed(1)})`
+  return [`공격자 ${at(actual)}`, ...actual.targets.map((target) => `${target.id} ${at(target)} · HP ${target.hp}`)].join(' · ')
 }

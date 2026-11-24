@@ -17,6 +17,7 @@ import {
   type RunFacts,
   type SavedInputFacts
 } from '../../shared/status'
+import type { GymInput } from '../../shared/gymInput'
 import type {
   AttemptRow,
   BadgeView,
@@ -64,7 +65,7 @@ export const IDLE: ItemLive = { running: null, lastPlayEmpty: false, otherWindow
 
 export interface ItemData {
   def: ItemDef
-  inputs: SavedInput[]
+  inputs: GymInput[]
   /** Newest first. */
   metas: RunMeta[]
   /** Newest first; only sessions with attempts. */
@@ -131,14 +132,14 @@ export function pairRepro(pair: { outcome: string; judgeFrame: number | null }[]
 }
 
 /** The saved input an attempt became, if any. */
-export function savedAsOf(inputs: SavedInput[], session: string, attempt: number): string | null {
-  return inputs.find((i) => i.savedFrom.session === session && i.savedFrom.attempt === attempt)?.name ?? null
+export function savedAsOf(inputs: GymInput[], session: string, attempt: number): string | null {
+  return inputs.find((i) => !i.baseInput && i.savedFrom.session === session && i.savedFrom.attempt === attempt)?.name ?? null
 }
 
 export interface ItemFactsBundle {
   facts: GymItemFacts
   /** Same order as data.inputs. */
-  inputs: { input: SavedInput; facts: SavedInputFacts }[]
+  inputs: { input: GymInput; facts: SavedInputFacts }[]
 }
 
 export async function itemFacts(data: ItemData, live: ItemLive, load: ResultLoader): Promise<ItemFactsBundle> {
@@ -284,7 +285,7 @@ function sessionView(data: ItemData, primarySave: boolean): PlaySessionView | nu
   }
 }
 
-function savedInputRow(input: SavedInput, f: SavedInputFacts, sessions: SessionOnDisk[]): SavedInputRow {
+function savedInputRow(input: GymInput, f: SavedInputFacts, sessions: SessionOnDisk[]): SavedInputRow {
   const sessionStart = sessions.find((s) => s.session === input.savedFrom.session)?.startedAt
   const time = formatTime(sessionStart ?? input.savedAt)
   const latest = f.latest
@@ -294,9 +295,13 @@ function savedInputRow(input: SavedInput, f: SavedInputFacts, sessions: SessionO
     const parts = f.lastPair.map((r) => runBadge(r.outcome).text + (r.judgeFrame !== null ? `(프레임 ${r.judgeFrame})` : ''))
     note = `두 번 돌린 결과가 달랐습니다: ${parts.join(' / ')}`
   }
+  const length = formatSeconds(f.lengthSec)
+  const source = input.baseInput
+    ? `${input.baseInput.name}의 게임 프레임 ${input.baseInput.frame}에서 · ${length}`
+    : input.savedFrom.session === 'agent' ? length : `${time} 시도 ${input.savedFrom.attempt} · ${length}`
   return {
     name: input.name,
-    meta: `${time} 시도 ${input.savedFrom.attempt} · ${formatSeconds(f.lengthSec)}`,
+    meta: input.savedFrom.session === 'agent' ? `에이전트 · ${source}` : source,
     repro: f.repro,
     reproBadge: reproBadge(f.repro),
     result: latest ? runBadge(latest.outcome) : null,

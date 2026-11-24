@@ -54,6 +54,7 @@ export function normalizeSettings(raw: unknown): GameSettings {
   return {
     characterDir: text(o.characterDir),
     palette: text(o.palette),
+    view: o.view === 'top' ? 'top' : 'side',
   }
 }
 
@@ -63,7 +64,7 @@ export function readSettings(gamePath: string): GameSettings {
 
 export function writeSettings(gamePath: string, settings: GameSettings): void {
   ensureWorkbenchDir(gamePath)
-  writeJsonAtomic(settingsPath(gamePath), normalizeSettings(settings))
+  writeJsonAtomic(settingsPath(gamePath), normalizeSettings({ ...settings, view: settings.view ?? readSettings(gamePath).view }))
 }
 
 export function readJudgments(gamePath: string): Judgments {

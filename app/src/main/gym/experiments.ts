@@ -12,6 +12,7 @@ import { createEffect, createSkill, deleteEffect, listPlayAssets, saveSkill } fr
 import { soundFiles } from '../assets/sounds'
 import { readSettings, writeJsonAtomic } from '../workbench'
 import { claudeCommand, codexCommand, GYM_COMMANDS, type AgentLaunch } from '../agents/launch'
+import { skillSoundIds } from '../../shared/skillFeedback'
 
 // <game>/gym/experiments/<id>/experiment.json + attempts/<aN>/{request.json,request.md,input.json} (app) and
 // attempts/<aN>/{agent.json,result.json} (agent, tools/gym/gym.py). gym/*.tscn discovery only reads the top level.
@@ -90,7 +91,7 @@ function stagingFiles(game: string, bundle: PlayBundle, target: { name: string; 
   const dir = readSettings(game).characterDir ?? 'assets/characters'
   const paths = [`${dir}/${bundle.skill.character}/${bundle.skill.motion}.png`, `${dir}/${target.name}/${target.motion}.png`,
     `${dir}/${bundle.skill.character}/asset.json`, `${dir}/${target.name}/asset.json`,
-    ...soundFiles(game, (bundle.skill.sounds ?? []).map((ref) => ref.sound)),
+    ...soundFiles(game, skillSoundIds(bundle.skill)),
     ...bundle.effects.filter((effect) => effect.style === 'sheet').map((effect) => `assets/effects/${effect.id}/sheet.png`)]
   if (combat) {
     for (const name of [combat.map, combat.prop]) {
@@ -434,6 +435,7 @@ export function applyAttempt(game: string, repo: string, id: string, attempt: st
       if (mode === 'skill') undoAdoption(game, id, attempt)
       return { ok: false, message }
     }
+    if (bundle.skill.version === 1) return undo('결과의 스킬에서 공격 방식을 명시하고 v2로 저장하세요.')
     for (const effect of bundle.effects) {
       const current = assets.get(effect.id)
       if (current && canonical(current) === canonical(effect)) continue
@@ -451,6 +453,10 @@ export function applyAttempt(game: string, repo: string, id: string, attempt: st
     }
     const proposed = target && input ? mergeChanges(input.skill, target, bundle.skill) : bundle.skill
     const skill = { ...proposed, effects: proposed.effects.map((item) => ({ ...item, effect: rename.get(item.effect) ?? item.effect })) }
+    const delivery = skill.combat?.delivery
+    if (delivery && 'bodyEffect' in delivery && delivery.bodyEffect && skill.combat) {
+      skill.combat = { ...skill.combat, delivery: { ...delivery, bodyEffect: rename.get(delivery.bodyEffect) ?? delivery.bodyEffect } }
+    }
     const result = mode === 'skill'
       ? saveSkill(game, { ...skill, id: experiment.target.skill ?? skill.id })
       : createSkill(game, { ...skill, name: name.trim().slice(0, 40) || `${skill.name} 새 버전`.slice(0, 40) })

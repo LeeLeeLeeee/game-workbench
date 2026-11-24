@@ -1,0 +1,184 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { CombatBox, FrameBox } from '../../shared/combat'
+import { canonical, parseSkill, skillDefinition, type AttackBox, type SkillFile } from '../../shared/playAssets'
+import type { SkillBoxFrame, SkillBoxParts } from '../../shared/skillAgentTools'
+import { errorText } from '../input'
+import { Button, Spinner } from '../ui'
+import { boxesAt, editableBoxes, groundAt, isActive, nextBoxId, wayOf } from './skillRange'
+import './skillAgentTools.css'
+
+type Display = 'current' | 'proposal' | 'alternate'
+interface ProposalState {
+  opened: boolean
+  busy: boolean
+  message: string
+  parts?: SkillBoxParts
+  frames: SkillBoxFrame[]
+  changed: boolean
+  display: Display
+}
+const initial: ProposalState = { opened: false, busy: false, message: '', frames: [], changed: false, display: 'proposal' }
+const Proposal = createContext<{
+  state: ProposalState
+  setState: React.Dispatch<React.SetStateAction<ProposalState>>
+  request: (attack?: string, hurt?: string) => Promise<void>
+} | null>(null)
+
+export function AgentBoxProvider({ gameId, skill, enabled, children }: { gameId: string; skill: SkillFile; enabled: boolean; children: ReactNode }) {
+  const [state, setState] = useState(initial)
+  const request = async (attack?: string, hurt?: string): Promise<void> => {
+    setState((previous) => ({ ...previous, opened: true, busy: true, message: '', frames: [], changed: false }))
+    try {
+      const choices = state.parts ? { ok: true as const, parts: state.parts } : await window.wb.gymSkillBoxParts(gameId, skill)
+      if (!choices.ok) throw new Error(choices.message)
+      const parts = { ...choices.parts, attackPart: attack ?? choices.parts.attackPart, hurtPart: hurt ?? choices.parts.hurtPart }
+      setState((previous) => ({ ...previous, parts }))
+      const result = await window.wb.gymProposeSkillBoxes(gameId, { skill, attackPart: parts.attackPart, hurtPart: parts.hurtPart })
+      if (!result.ok) throw new Error(result.message)
+      setState((previous) => ({ ...previous, frames: result.frames, display: 'proposal', busy: false }))
+    } catch (error) {
+      setState((previous) => ({ ...previous, message: `멈춤 · ${errorText(error)}`, busy: false }))
+    }
+  }
+  return <Proposal.Provider value={enabled ? { state, setState, request } : null}>{children}</Proposal.Provider>
+}
+
+export function AgentBoxButton() {
+  const proposal = useContext(Proposal)
+  if (!proposal) return null
+  return <Button disabled={proposal.state.busy} onClick={() => void proposal.request()}>부위에서 제안</Button>
+}
+
+const hasAttackBoxes = (skill: SkillFile): boolean => {
+  const way = wayOf(skill)
+  return way === 'dash' || way === 'melee' || way === null
+}
+
+export function AgentBoxOverlay({ skill, frame, layout, scale }: {
+  skill: SkillFile; frame: number; layout: { width: number; height: number; ax: number; floor: number }; scale: number
+}) {
+  const proposal = useContext(Proposal)
+  const display = proposal?.state.display
+  const [alternate, setAlternate] = useState(true)
+  const drag = useRef<{ x: number; y: number; start: CombatBox } | null>(null)
+  useEffect(() => {
+    if (display !== 'alternate') return
+    setAlternate(true)
+    const timer = window.setInterval(() => setAlternate((visible) => !visible), 850)
+    return () => window.clearInterval(timer)
+  }, [display])
+  if (!proposal || display === 'current' || (display === 'alternate' && !alternate)) return null
+  const item = proposal.state.frames.find((value) => value.frame === frame)
+  if (!item) return null
+  const attack = hasAttackBoxes(skill) ? item.attack : null
+  const update = (width: number, height: number): void => {
+    if (!attack) return
+    const clamp = (n: number): number => Math.max(1, Math.min(256, n))
+    proposal.setState((previous) => ({ ...previous, changed: true, frames: previous.frames.map((row) =>
+      row.frame === frame ? { ...row, attack: { ...attack, width: clamp(width), height: clamp(height) } } : row) }))
+  }
+  const position = (x: number, y: number) => ({ left: (layout.ax + x) * scale, top: (layout.floor + y) * scale })
+  const rect = (box: CombatBox) => ({ ...position(box.x, box.y), width: box.width * scale, height: box.height * scale })
+  return <div className="sk-box-suggestions" style={{ width: layout.width * scale, height: layout.height * scale }}>
+    {item.hurt && <div className="sk-box-suggestion sk-body-suggestion" style={rect(item.hurt)}><span>제안 · 몸</span></div>}
+    <div className="sk-ground-suggestion" style={position(item.ground.x, item.ground.y)}><span>제안 · 바닥점</span></div>
+    {attack && <div className="sk-box-suggestion" style={rect(attack)}><span>제안 · 공격</span>
+      <button type="button" className="sk-proposal-handle" aria-label={`${frame + 1}번 제안 공격 상자 크기 조절`}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, start: attack } }}
+        onPointerMove={(e) => {
+          const from = drag.current
+          if (from) update(from.start.width + Math.round((e.clientX - from.x) / scale), from.start.height + Math.round((e.clientY - from.y) / scale))
+        }}
+        onLostPointerCapture={() => { drag.current = null }}
+        onKeyDown={(e) => {
+          const delta = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[e.key]
+          if (!delta) return
+          e.preventDefault()
+          e.stopPropagation()
+          const step = e.shiftKey ? 4 : 1
+          update(attack.width + delta[0] * step, attack.height + delta[1] * step)
+        }} />
+    </div>}
+  </div>
+}
+
+function proposedAttack(skill: SkillFile, frames: SkillBoxFrame[]): AttackBox[] {
+  let boxes = editableBoxes(skill)
+  const group = boxes.length ? Math.min(...boxes.map((b) => b.group)) : 1
+  for (const { frame, attack } of frames) {
+    if (!attack || !isActive(skill, frame)) continue
+    const at = boxesAt(skill, frame, boxes).filter((b) => b.group === group)
+    const used = [...boxes]
+    const id = nextBoxId(used, 'part')
+    boxes = [...boxes.flatMap((b) => {
+      if (!at.includes(b)) return [b]
+      const tail = { ...b, id: b.from < frame ? nextBoxId(used, 'part-tail') : b.id, from: frame + 1 }
+      used.push(tail)
+      return [...(b.from < frame ? [{ ...b, to: frame - 1 }] : []), ...(b.to > frame ? [tail] : [])]
+    }), { id, group, from: frame, to: frame, box: attack }]
+  }
+  return boxes.sort((a, b) => a.group - b.group || a.from - b.from)
+}
+
+const boxText = (box: CombatBox | undefined | null): string => box ? `x ${box.x} y ${box.y} ${box.width}×${box.height}` : '없음'
+const displays: [Display, string][] = [['current', '지금 값'], ['proposal', '에이전트 제안'], ['alternate', '번갈아 보기']]
+
+export function AgentBoxCard({ gameId, skill, set, frame, characterTitle }: {
+  gameId: string; skill: SkillFile; set: (patch: Partial<SkillFile>) => void; frame: number; characterTitle: string
+}) {
+  const proposal = useContext(Proposal)
+  const [takeHurt, setTakeHurt] = useState(false)
+  if (!proposal?.state.opened) return null
+  const { state, setState, request } = proposal
+  const { parts, frames } = state
+  const item = frames.find((row) => row.frame === frame)
+  const hasAttack = hasAttackBoxes(skill)
+  const hurtboxes: FrameBox[] = frames.flatMap(({ frame, hurt }) => hurt ? [{ id: `body-${frame + 1}`, from: frame, to: frame, box: hurt }] : [])
+  const currentAttack = boxesAt(skill, frame).sort((a, b) => a.group - b.group)[0]
+  const ground = groundAt(skill, frame)
+  const accept = async (): Promise<void> => {
+    const hitboxes = hasAttack ? proposedAttack(skill, frames) : []
+    const patch = { hitboxes, hitbox: hitboxes[0]?.box ?? skill.hitbox,
+      anchors: { ...skill.anchors, ground: frames.filter((row) => row.frame <= 63).map((row) => row.ground) } }
+    const parsed = parseSkill(skillDefinition({ ...skill, ...patch }))
+    if (!parsed.ok) { setState({ ...state, message: parsed.problems.join(' · ') }); return }
+    setState({ ...state, busy: true, message: '' })
+    if (takeHurt) {
+      try {
+        const saved = await window.wb.saveHurtboxes(gameId, skill.character, skill.motion, hurtboxes)
+        if (!saved.ok) throw new Error(saved.message)
+      } catch (error) { setState({ ...state, message: errorText(error) }); return }
+    }
+    set(patch)
+    setTakeHurt(false)
+    setState({ ...initial, opened: true, message: '제안을 받았습니다.' })
+  }
+  const hasChanges = frames.length > 0
+  return <section className="sk-card" aria-label={hasChanges ? '바뀐 곳' : '부위에서 제안'}>
+    <div className="sk-card-head"><h2 className="sk-card-title">{hasChanges ? '바뀐 곳 · 부위에서 제안' : '부위에서 제안'}</h2>
+      {state.changed && <span className="sk-meta">제안을 고침</span>}</div>
+    {parts?.source === 'frames' && <p className="sk-meta">부위 리그가 없어 앞뒤 프레임에서 달라진 곳으로 제안합니다.</p>}
+    {parts?.source === 'rig' && <div className="sk-row">
+      <label className="sk-inline">공격 부위 <select className="input" aria-label="공격 부위" value={parts.attackPart} disabled={state.busy} onChange={(e) => void request(e.target.value, parts.hurtPart)}>
+        {parts.parts.map((part) => <option key={part.id} value={part.id}>{part.label}</option>)}</select></label>
+      <label className="sk-inline">맞는 범위 <select className="input" aria-label="맞는 범위" value={parts.hurtPart} disabled={state.busy} onChange={(e) => void request(parts.attackPart, e.target.value)}>
+        {parts.parts.map((part) => <option key={part.id} value={part.id}>{part.label}</option>)}</select></label>
+    </div>}
+    {item && <ul className="sk-meta sk-proposal-changes">
+      {hasAttack && item.attack && <li>공격 {currentAttack?.group ?? 1} · {frame + 1}번 상자 {boxText(currentAttack?.box)} → {boxText(item.attack)}
+        {!isActive(skill, frame) && ' · 판정이 꺼져 있어 이 상자는 저장 대상에서 빠집니다.'}</li>}
+      {item.hurt && <li>{characterTitle} {skill.motion} 맞는 범위 ({frame + 1}번) · {boxText(parts?.currentHurtboxes.find((b) => frame >= b.from && frame <= b.to)?.box)} → {boxText(item.hurt)}<br />{characterTitle}을 맞히는 모든 스킬에 쓰입니다.</li>}
+      {frame <= 63 && <li>바닥점 {frame + 1}번 · x {ground.x} y {ground.y} → x {item.ground.x} y {item.ground.y}</li>}
+    </ul>}
+    {hasChanges && <>
+      <div className="sk-seg" role="group" aria-label="부위 제안 비교">{displays.map(([id, label]) =>
+        <button key={id} type="button" aria-pressed={state.display === id} onClick={() => setState({ ...state, display: id })}>{label}</button>)}</div>
+      {hurtboxes.length > 0 && <label className="fx-check"><input type="checkbox" checked={takeHurt} onChange={(e) => setTakeHurt(e.target.checked)} />캐릭터의 맞는 범위도 받기</label>}
+      {skill.version === 1 && <p className="sk-meta">새 형식으로 옮기면 제안을 받을 수 있습니다.</p>}
+      <div className="sk-row"><Button variant="primary" disabled={state.busy || skill.version === 1} onClick={() => void accept()}>제안 받기</Button>
+        <Button disabled={state.busy} onClick={() => { setTakeHurt(false); setState(initial) }}>버리기</Button></div>
+    </>}
+    {state.busy && <p className="sk-meta" role="status"><Spinner />에이전트 작업 중</p>}
+    {state.message && <p className="sk-meta" role="status">{state.message}</p>}
+  </section>
+}

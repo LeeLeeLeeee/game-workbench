@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { addFeedback, applyAttempt, attemptRunLaunch, createExperiment, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { createEffect, createSkill, listPlayAssets } from '../../src/main/assets/playAssets'
-import { newSkill, TEMPLATES, type PlayBundle } from '../../src/shared/playAssets'
+import { effectDefinition, newSkill, TEMPLATES, type PlayBundle } from '../../src/shared/playAssets'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 
 const REPO = join(__dirname, '..', '..', '..')
@@ -25,7 +25,7 @@ beforeEach(() => {
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
   const ring = createEffect(game, { version: 1, id: 'x', name: '고리', description: '', ...TEMPLATES.ring })
   if (!ring.ok) throw new Error(ring.message)
-  const skill = createSkill(game, { ...newSkill('x', '물기', 'bat_cave', 'attack', 8, 4), effects: [{ effect: ring.id, at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }] })
+  const skill = createSkill(game, { ...newSkill('x', '물기', 'bat_cave', 'attack', 8, 4, 'melee'), effects: [{ effect: ring.id, at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }] })
   if (!skill.ok) throw new Error(skill.message)
   const list = listPlayAssets(game)
   const s = list.skills[0].skill
@@ -58,8 +58,9 @@ describe('gym experiments', () => {
     writeFileSync(join(prop, 'prop.json'), JSON.stringify({ anchor: [8, 24], collision: { x: 3, y: 21, width: 10, height: 3 } }))
     copyFileSync(join(CHARS, 'slime_lava/idle.png'), join(prop, 'prop.png'))
     const combat = { ...DEFAULT_SCENE, prop: 'rock', reactions: { ...DEFAULT_SCENE.reactions, light: 'idle' } }
+    const skillCombat = { ...DEFAULT_COMBAT, delivery: { kind: 'melee' as const } }
     const created = createExperiment(game, { name: '실제 피격', kind: 'staging', targetLabel: '피격', scene: null, importedFrom: null,
-      staging: { bundle: { ...bundle, skill: { ...bundle.skill, combat: DEFAULT_COMBAT } }, conditions: { target: { name: 'slime_lava', motion: 'idle', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 42, combat } } })
+      staging: { bundle: { ...bundle, skill: { ...bundle.skill, combat: skillCombat } }, conditions: { target: { name: 'slime_lava', motion: 'idle', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 42, combat } } })
     if (!created.ok) throw new Error(created.message)
     const dir = join(game, 'gym/experiments', created.id, 'attempts/a1')
     saveRequest(game, REPO, created.id, { want: '더 오래 경직', problem: '', keep: '거리 고정' }, null)
@@ -68,7 +69,7 @@ describe('gym experiments', () => {
     expect(view.attempts[0].input?.staging?.files.map((f) => f.path)).toContain('assets/characters/rock/prop.json')
     expect(readFileSync(join(dir, 'request.md'), 'utf8')).toContain('고정 비교 조건')
     result(dir, 100, '정지 변경')
-    expect(getExperiment(game, REPO, created.id).attempts[0].result?.bundle?.skill.combat).toEqual(DEFAULT_COMBAT)
+    expect(getExperiment(game, REPO, created.id).attempts[0].result?.bundle?.skill.combat).toEqual(skillCombat)
     writeFileSync(join(prop, 'prop.json'), '{}')
     view = getExperiment(game, REPO, created.id)
     expect(view.attempts[0].adoptBlock).toContain('rock/prop.json')
@@ -150,7 +151,17 @@ describe('gym experiments', () => {
     saveRequest(game, REPO, id, { want: 'x', problem: '', keep: '' }, null)
     const work = join(dir('a1'), 'work')
     mkdirSync(work)
-    const changed = { ...bundle, effects: bundle.effects.map((e) => e.style === 'ring' ? { ...e, params: { ...e.params, endRadius: 30 } } : e) }
+    const changed = {
+      ...bundle,
+      effects: bundle.effects.map((entry) => {
+        const effect = effectDefinition(entry)
+        if (effect.version !== 2) return effect
+        return {
+          ...effect,
+          layers: effect.layers.map((layer) => layer.style === 'ring' ? { ...layer, params: { ...layer.params, endRadius: 30 } } : layer)
+        }
+      })
+    }
     writeFileSync(join(work, 'bundle.json'), JSON.stringify(changed))
     tool('result', dir('a1'), '--bundle', join(work, 'bundle.json'), '--summary', '큰 고리')
     expect(() => tool('adopt', dir('a1'))).toThrow()

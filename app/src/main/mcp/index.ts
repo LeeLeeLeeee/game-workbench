@@ -5,8 +5,9 @@ import { app } from 'electron'
 import { EVENTS } from '../../shared/ipc'
 import { MCP_SCRIPT, MCP_SERVER_NAME } from '../../shared/mcpCatalog'
 import type { AppControlCommand, AppControlReply, McpInfo } from '../../shared/types'
-import { loadConfig } from '../config'
+import { godotPathFor, loadConfig } from '../config'
 import { handle, type MainContext } from '../context'
+import { gymServiceFor } from '../gym/service'
 import { discoveryPath, startBridge, type Bridge } from './bridge'
 import { createToolHandler } from './ops'
 
@@ -65,6 +66,7 @@ export function startWorkbenchMcp(ctx: MainContext): void {
     python: 'python3',
     appVersion: app.getVersion(),
     renderer,
+    gym: gymServiceFor(ctx), gymGodot: godotPathFor,
     reveal: () => {
       const win = ctx.getWindow()
       if (!win || win.isDestroyed()) return

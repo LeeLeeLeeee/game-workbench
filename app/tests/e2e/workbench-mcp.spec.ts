@@ -1,3 +1,4 @@
+import { DEFAULT_COMBAT } from '../../src/shared/combat'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -142,10 +143,11 @@ test('effects and skills are saved through the app’s own rules', async () => {
   expect(get(dust.json, 'id')).toBe('dust-1')
 
   const skill = { name: '용암 내려찍기', character: 'slime_lava', motion: 'attack', activeStart: 3, hitFrame: 4, activeEnd: 5,
-    hitbox: { x: 8, y: -40, width: 24, height: 28 }, damage: 1, cooldownMs: 600,
+    hitboxes: [{ id: 'attack', from: 3, to: 5, group: 1, box: { x: 8, y: -40, width: 24, height: 28 } }],
+    combat: { ...DEFAULT_COMBAT, delivery: { kind: 'melee' } }, damage: 1, cooldownMs: 600,
     staging: { hitstop: 70, flash: 90, knockback: 8, shake: 2, shakeMs: 160, screenFlash: 0, soundOffset: 0, volume: 60 },
     effects: [{ effect: 'ring-1', at: 'hit', when: 'hit', attach: 'contact' }, { effect: 'dust-1', at: 'frame', frame: 5, when: 'always', attach: 'ground' }] }
-  const tooLate = await call('save_skill', { gameId: 'sprite-lab', skill: { ...skill, activeStart: 9, hitFrame: 9, activeEnd: 9 } })
+  const tooLate = await call('save_skill', { gameId: 'sprite-lab', skill: { ...skill, activeStart: 9, hitFrame: 9, activeEnd: 9, hitboxes: skill.hitboxes.map((box) => ({ ...box, from: 9, to: 9 })) } })
   expect(tooLate.isError).toBe(true)
   expect(tooLate.text).toContain('프레임 수(8)')
   const saved = await call('save_skill', { gameId: 'sprite-lab', skill })

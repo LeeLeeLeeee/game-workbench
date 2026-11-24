@@ -1,8 +1,10 @@
 import type { SkillFile } from './playAssets'
-import { arenaProblems, deliveryProblems, type ArenaScene, type Delivery } from './arena'
+import { arenaProblems, deliveryOf, deliveryProblems, simulateArena, type ArenaPoint, type ArenaScene, type ArenaRules, type ArenaShape, type CombatEvent, type SkillDelivery } from './arena'
+import { arenaRules, feedbackTimeBudget, laneArena } from './arenaCombat'
+import { attackBoxes } from './playAssets'
 
 export interface CombatSettings {
-  delivery?: Delivery
+  delivery?: SkillDelivery | null
   dashDistance: number
   dashMs: number
   hitstopTarget: 'both' | 'attacker' | 'target'
@@ -20,6 +22,8 @@ export const DEFAULT_COMBAT: CombatSettings = {
   knockMs: 220, knockEase: 'out', knockDirection: 'away', reaction: 'light', flashColor: '#ffffff', flashStrength: 55
 }
 export interface CombatBox { x: number; y: number; width: number; height: number }
+export type CombatView = 'side' | 'top'
+export interface FrameBox { id: string; from: number; to: number; box: CombatBox }
 export interface CombatScene {
   arena?: ArenaScene
   attackerX: number
@@ -55,10 +59,12 @@ export interface CombatSample {
   targetState: 'idle' | 'stunned' | 'dead'
   phase: string; next: string; hitstop: boolean; targetCanAct: boolean
   hitbox: CombatBox; hurtbox: CombatBox
+  attackShapes?: ArenaShape[]; hurtShapes?: ArenaShape[]; targetClock?: number; shots?: import('./arena').ArenaShot[]
 }
 export interface CombatReplayData {
   samples: CombatSample[]; hitAt: number | null; wallAt: number | null; total: number
   events: { time: number; label: string }[]
+  contacts?: CombatEvent[]; frameEntries?: CombatEvent[]
 }
 export function frameAt(time: number, durations: number[]): number {
   let edge = 0
@@ -71,32 +77,65 @@ export function overlaps(a: CombatBox, b: CombatBox): boolean {
 export function worldBox(box: CombatBox, x: number, direction = 1): CombatBox {
   return { ...box, x: x + (direction > 0 ? box.x : -box.x - box.width), y: COMBAT_FLOOR + box.y }
 }
-export function combatSettingsProblems(value: unknown): string[] {
+export function combatSettingsProblems(value: unknown, version = 1): string[] {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return ['combat: 객체여야 합니다']
   const v = value as Record<string, unknown>
   const errors: string[] = []
   const ranges = { dashDistance: [0, 256], dashMs: [1, 2000], stunMs: [0, 3000], recoveryMs: [0, 3000], knockMs: [1, 2000], flashStrength: [0, 100] }
   for (const [key, [min, max]] of Object.entries(ranges)) {
     const n = v[key]
+    if (version === 2 && n === undefined && (key === 'dashMs' || key === 'dashDistance') &&
+        !(typeof v.delivery === 'object' && v.delivery !== null && 'kind' in v.delivery && v.delivery.kind === 'dash')) continue
     if (typeof n !== 'number' || !Number.isInteger(n) || n < min || n > max) errors.push(`combat.${key}: ${min}–${max} 정수여야 합니다`)
   }
   for (const [key, values] of Object.entries({ hitstopTarget: ['both', 'attacker', 'target'], knockEase: ['linear', 'out'], knockDirection: ['away', 'toward'], reaction: ['light', 'heavy', 'down'] })) {
     if (!values.includes(String(v[key]))) errors.push(`combat.${key}: ${values.join('/')} 중 하나여야 합니다`)
   }
   if (typeof v.flashColor !== 'string' || !/^#[0-9a-f]{6}$/.test(v.flashColor)) errors.push('combat.flashColor: #rrggbb 색이어야 합니다')
-  if (v.delivery !== undefined) errors.push(...deliveryProblems(v.delivery))
+  if (version === 2 || v.delivery != null) errors.push(...deliveryProblems(v.delivery, version))
+  if (version === 2 && typeof v.delivery === 'object' && v.delivery !== null && 'kind' in v.delivery && v.delivery.kind === 'dash' && v.dashDistance === 0) errors.push('combat.dashDistance: 돌진 거리는 0보다 커야 합니다.')
   return errors
 }
 
 /** Single cast on a horizontal lane. 1ms integration prevents a fast dash tunnelling through a narrow hurtbox.
  * Visual preview only; Godot's independent physics probe is run separately. Timers use their own actor clocks.
  */
-export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: number[], obstacle: CombatBox | null = null, facing = 1): CombatReplayData {
+export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: number[], obstacle: CombatBox | null = null, facing = 1, rules?: ArenaRules): CombatReplayData {
   const c = skill.combat ?? DEFAULT_COMBAT
   const times = durations.length ? durations : [100]
   const start = times.slice(0, skill.activeStart).reduce((a, b) => a + b, 0)
   const motionEnd = times.reduce((a, b) => a + b, 0)
   const total = Math.max(motionEnd + c.recoveryMs + skill.staging.hitstop, skill.cooldownMs, start + c.dashMs + c.stunMs + c.knockMs + 500)
+  const delivery = deliveryOf(skill)
+  const activeRules = rules ?? (skill.version === 2 ? arenaRules('side', scene) : undefined)
+  if (activeRules && delivery) {
+    const object = delivery.kind === 'projectile' || delivery.kind === 'area'
+    const groups = object ? skill.version === 2 ? skill.hits?.length ?? 1 : 1 : new Set(attackBoxes(skill).map(({ group }) => group)).size
+    const base = object ? Math.max(total, start + delivery.lifetimeMs + c.knockMs + c.stunMs + skill.staging.hitstop) :
+      total + Math.max(0, groups - 1) * skill.staging.hitstop
+    const length = skill.version === 2 ? Math.min(15000, base + feedbackTimeBudget(skill, groups)) : base
+    const states = simulateArena(skill, c, laneArena(scene, length + 1, obstacle, facing), times, activeRules, false, true)
+    const final = states.at(-1)!
+    const contacts = final.eventsV2 ?? []
+    const hitAt = contacts.find((event) => event.kind === 'hit')?.time ?? null
+    const wallAt = contacts.find((event) => event.kind === 'wall')?.time ?? null
+    const samples = states.map((state): CombatSample => {
+      const target = state.targets[0], clock = state.clock ?? 0
+      const hitstop = (state.stopUntil > 0 && state.time <= state.stopUntil) || (target.stopUntil > 0 && state.time <= target.stopUntil)
+      const targetState = target.hp === 0 ? 'dead' : state.time < target.stunUntil ? 'stunned' : 'idle'
+      const active = !!state.attackShapes?.length
+      const phase = hitstop ? '타격 정지' : clock < start ? '준비' : targetState === 'dead' ? '사망' :
+        targetState === 'stunned' ? '피격·밀려남' : active ? '발동' : state.time < state.readyAt ? '회복' : '대기'
+      return { time: state.time, attackerX: state.x, targetX: target.x, attackerTime: clock, targetTime: target.age ?? 0,
+        frame: frameAt(clock, times), hp: target.hp, cooldown: Math.max(0, state.readyAt - state.time), active,
+        targetState, phase, next: targetState === 'dead' ? '사망 유지' : targetState === 'stunned' ? `${target.stunUntil - state.time}ms 후 행동 가능` :
+          active ? '공격 판정 중' : state.time < state.readyAt ? '다시 시전할 수 있을 때까지 대기' : '다시 시전 가능',
+        hitstop, targetCanAct: targetState === 'idle' && state.time >= target.stopUntil,
+        hitbox: worldBox(skill.hitbox, state.x, facing), hurtbox: worldBox(scene.hurtbox, target.x),
+        attackShapes: state.attackShapes, hurtShapes: state.hurtShapes, targetClock: target.clock, shots: state.shots }
+    })
+    return { samples, hitAt, wallAt, total: length, events: contacts, contacts, frameEntries: final.frameEntries }
+  }
   let ax = scene.attackerX, tx = scene.targetX, at = 0, tt = 0, hp = scene.targetHp
   let hitAt: number | null = null, wallAt: number | null = null, knockOrigin = tx, contactClock = 0
   const samples: CombatSample[] = [], events: CombatReplayData['events'] = [{ time: 0, label: '준비' }]
@@ -156,13 +195,52 @@ export function combatSample(replay: CombatReplayData, time: number): CombatSamp
   return replay.samples[low]
 }
 
+export interface TargetExpectation {
+  hpAfter?: number; damageTaken?: number; hitCount?: number; blockCount?: number
+  endX?: number; endY?: number; unchangedPosition?: boolean
+}
+interface EventExpectation {
+  kind: CombatEvent['kind']; targetId?: string; group?: number; frame?: number; motionId?: string; count: number
+}
+export interface Expectation {
+  targets?: Record<string, TargetExpectation>
+  events?: EventExpectation[]
+  wall?: { targetId: string; edgeX?: number; edgeY?: number }
+}
+export interface SkillCase {
+  id: string; name: string; view: CombatView; targetAsset: string; scene: ArenaScene; expect: Expectation
+}
+export interface CaseActual {
+  x: number; y: number; targets: (ArenaPoint & { id: string; hp: number; hits: number })[]; events: CombatEvent[]
+}
+export interface UnavailableCase { id: string; name: string; view: CombatView; reason: string }
+
+export interface SkillChecksFile {
+  version: 1; cases: SkillCase[]; unavailable?: UnavailableCase[]; skillSha256?: string; createdAt?: string
+}
+export type CombatPrepareResult = { ok: false; message: string } | {
+  ok: true; saved: boolean; cases: SkillCase[]; unavailable: UnavailableCase[]; fingerprint: string
+  placementOutdated: boolean; createdAt?: string; skillSha256: string
+}
+export interface CombatProgressEvent {
+  gameId: string; requestId: string; done: number; total: number; check: CombatCheck
+}
 export interface CombatRunInput {
   bundle: import('./playAssets').PlayBundle
   scene: CombatScene
   target: string
+  requestId?: string
+  /** G5: where to run. 'workbench' (default) is the temporary test project; 'game' runs the game's own combat scene through addons/workbench_play. */
+  venue?: 'workbench' | 'game'
 }
-export interface CombatCheck { name: string; passed: boolean; detail: string }
-export type CombatRunResult = { ok: false; message: string } | { ok: true; dir: string; passed: boolean; checks: CombatCheck[] }
+export interface CombatCheck {
+  name: string; passed: boolean; detail: string
+  scope?: 'skill' | 'common'; caseId?: string; skillId?: string; view?: CombatView
+  status?: 'not-applicable'; expected?: unknown; actual?: unknown; expectedPassed?: boolean; parity?: boolean
+  appActual?: CaseActual; godotActual?: CaseActual; differenceIndex?: number
+  inputPath?: string; logPath?: string
+}
+export type CombatRunResult = { ok: false; message: string; cancelled?: boolean } | { ok: true; dir: string; passed: boolean; checks: CombatCheck[]; fingerprint?: string; outdated?: boolean; changed?: string[] }
 
 export function combatSceneProblems(value: unknown): string[] {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return ['장면 설정이 없습니다.']

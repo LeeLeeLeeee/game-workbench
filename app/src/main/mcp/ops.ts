@@ -1,18 +1,25 @@
 import { execFile } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ATTEMPT_LABEL, EXPERIMENT_LABEL, parseBundle } from '../../shared/experiments'
 import type { McpToolName } from '../../shared/mcpCatalog'
 import { parseToolArgs, type ToolArgs } from '../../shared/mcpSchemas'
-import { bundleOf, parseEffect, parseSkill, preserveSkillSounds, skillIssues, STYLE_LABEL, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
+import { bundleOf, effectDefinition, effectLayers, parseEffect, parseSkill, preserveSkillSounds, skillDefinition, skillIssues, STYLE_LABEL, withEffectLayers, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { AppControlCommand, AppControlReply, AttemptView, GameEntry, StageTarget } from '../../shared/types'
 import { createEffect, createSkill, listPlayAssets, saveEffect, saveSkill } from '../assets/playAssets'
+import { bakeEffect } from '../assets/effectBake'
 import { listSounds } from '../assets/sounds'
 import { getCharacter, listCharacters } from '../assets/scan'
+import { CheckConflict, writeSkillChecks } from '../gym/checks'
 import { addFeedback, attemptDir, createExperiment, getExperiment, listExperiments, saveRequest } from '../gym/experiments'
-import { writeJsonAtomic } from '../workbench'
+import { saveAgentInput } from '../gym/inputs'
+import { createGymService, type GymGame, type GymService } from '../gym/service'
+import { proposeSkillCases, runSkillCases } from '../gym/skillAgent'
+import { proposeSkillBoxes, skillBoxParts } from '../gym/skillBoxProposal'
+import { readSettings, writeJsonAtomic } from '../workbench'
 import type { ToolOutcome } from './bridge'
+import { skillSoundIds } from '../../shared/skillFeedback'
 
 // One handler per Workbench MCP tool. Every call is parsed with the tool's schema first, then goes through the same
 // domain functions as the app's IPC (path checks, atomic writes, reference rules). Attempt progress and results run
@@ -30,6 +37,8 @@ export interface OpsDeps {
   reveal: () => void
   /** The whole window as PNG base64; null when it cannot be captured (minimized, hidden). */
   captureWindow: () => Promise<string | null>
+  gym?: GymService
+  gymGodot?: (game: GameEntry) => string | null
 }
 
 class Refusal extends Error {
@@ -165,6 +174,11 @@ async function ensureNotEditing(deps: OpsDeps, key: string, what: '이펙트' | 
 type Handlers = { [T in McpToolName]: (args: ToolArgs<T>) => Promise<ToolOutcome> }
 
 export function createToolHandler(deps: OpsDeps): (tool: McpToolName, raw: unknown) => Promise<ToolOutcome> {
+  const gym = deps.gym ?? createGymService({ emit: () => {} })
+  const gymGame = (id: string): GymGame => {
+    const game = gameOf(deps, id)
+    return { id, name: game.name, path: game.path, godot: deps.gymGodot?.(game) ?? null, view: readSettings(game.path).view }
+  }
   const handlers: Handlers = {
     workbench_status: async () => {
       const reply = await deps.renderer({ kind: 'state' }, 5000)
@@ -204,7 +218,7 @@ export function createToolHandler(deps: OpsDeps): (tool: McpToolName, raw: unkno
         sounds: list.sounds ?? [],
         effects: list.effects.map((entry) => ({
           id: entry.id, name: entry.effect?.name ?? entry.id, style: entry.effect?.style ?? null, styleLabel: entry.effect ? STYLE_LABEL[entry.effect.style] : null,
-          problem: entry.problem, usedBy: entry.usedBy, hasSheet: entry.sheetImage !== null, file: `${entry.dir}/effect.json`, definition: entry.effect
+          problem: entry.problem, usedBy: entry.usedBy, hasSheet: entry.sheetImage !== null, file: `${entry.dir}/effect.json`, definition: entry.effect ? effectDefinition(entry.effect) : null
         })),
         skills: list.skills.map((entry) => ({
           id: entry.id, name: entry.skill?.name ?? entry.id, character: entry.skill?.character ?? null, motion: entry.skill?.motion ?? null,
@@ -218,24 +232,40 @@ export function createToolHandler(deps: OpsDeps): (tool: McpToolName, raw: unkno
       const list = listPlayAssets(game.path)
       const existing = effect.id ? list.effects.find((entry) => entry.id === effect.id) : undefined
       if (effect.id && !existing) throw new Refusal('unknown-effect', `이펙트 ${effect.id}가 없습니다.`, '새로 만들려면 id를 빼세요.')
-      if (existing?.effect?.style === 'sheet') throw new Refusal('unsupported', 'PNG 프레임 이미지 이펙트는 앱의 이펙트 편집에서 고칩니다.')
-      const file: EffectFile = { version: 1, id: effect.id ?? 'new', name: effect.name, description: effect.description, ...(effect.style === 'ring' ? { style: 'ring', params: effect.params }
-        : effect.style === 'dust' ? { style: 'dust', params: effect.params } : effect.style === 'sparks' ? { style: 'sparks', params: effect.params } : { style: 'trail', params: effect.params }) }
-      const parsed = parseEffect(file)
+      if (existing?.effect?.version === 1) throw new Refusal('legacy-effect', '옛 형식 이펙트는 복제본에서 고칠 수 있습니다.')
+      if (existing && !('layers' in effect) && existing.effect?.version === 2 && (existing.effect.layers.length !== 1 || existing.effect.style === 'sheet')) {
+        throw new Refusal('invalid', '기존 층을 편집하려면 v2의 layers 전체를 보내세요.')
+      }
+      const parsed = parseEffect({ version: 1, ...effect, id: effect.id ?? 'new' })
       if (!parsed.ok) throw new Refusal('invalid', parsed.problems.join(' · '))
+      const next = withEffectLayers(parsed.value, [...effectLayers(parsed.value)])
+      const warnings = next.layers.flatMap((layer) => [
+        ...(layer.trigger !== 'inherit' && layer.trigger.kind === 'motion' ? [`${layer.id}: 동작 사건은 시전·명중 기준으로 미리 재생합니다.`] : []),
+        ...(layer.colorRamp?.some(({ color }) => typeof color !== 'string' && color.palette !== 'game')
+          ? [`${layer.id}: 공격자·피격자 팔레트는 재생할 때 확인합니다.`] : [])
+      ])
       if (existing) {
         await ensureNotEditing(deps, `effect:${existing.id}`, '이펙트')
         // A new style must still fit every skill that references this effect.
         const frames = motionFrames(game.path)
-        const after = new Map(effectsOf(game.path)).set(existing.id, parsed.value)
+        const after = new Map(effectsOf(game.path)).set(existing.id, next)
         const broken = list.skills.flatMap((entry) => entry.skill && entry.skill.effects.some((item) => item.effect === existing.id)
           ? skillIssues(entry.skill, frames(entry.skill.character, entry.skill.motion), after).map((issue) => `${entry.skill?.name}: ${issue}`) : [])
         if (broken.length) throw new Refusal('breaks-skills', `이 변경은 이 이펙트를 쓰는 스킬의 규칙에 맞지 않습니다: ${broken.join(' · ')}`)
       }
-      const saved = existing ? saveEffect(game.path, parsed.value, false) : createEffect(game.path, parsed.value)
+      const saved = existing ? saveEffect(game.path, next, false) : createEffect(game.path, next)
       if (!saved.ok) throw new Refusal('save-failed', saved.message)
-      return ok({ id: saved.id, created: !existing, file: `assets/effects/${saved.id}/effect.json`, usedBy: existing?.usedBy ?? [],
+      const path = `assets/effects/${saved.id}/effect.json`
+      const sha256 = createHash('sha256').update(readFileSync(join(game.path, path))).digest('hex')
+      return ok({ id: saved.id, created: !existing, path, file: path, version: 2, sha256, warnings, usedBy: existing?.usedBy ?? [],
         next: existing ? '이 이펙트를 참조한 스킬은 바뀐 정의를 읽습니다. 진행 중인 실험 시도의 묶음은 저장 당시 사본이라 바뀌지 않습니다.' : 'save_skill로 스킬에 참조를 추가하세요.' })
+    },
+
+    bake_effect: async ({ gameId, ...input }) => {
+      const result = bakeEffect(gameOf(deps, gameId).path, input)
+      if (!result.ok) throw new Refusal('bake-failed', result.message)
+      const { effectId, sourceHash, layers, warnings } = result.record
+      return ok({ effectId, sourceHash, layers, warnings })
     },
 
     save_skill: async ({ gameId, skill }) => {
@@ -244,18 +274,60 @@ export function createToolHandler(deps: OpsDeps): (tool: McpToolName, raw: unkno
       const existing = skill.id ? list.skills.find((entry) => entry.id === skill.id) : undefined
       if (skill.id && !existing) throw new Refusal('unknown-skill', `스킬 ${skill.id}가 없습니다.`, '새로 만들려면 id를 빼세요.')
       const { id, ...body } = skill
-      const draft = { version: 1 as const, id: id ?? 'new', ...body }
-      const parsed = parseSkill(existing?.skill ? preserveSkillSounds(draft, existing.skill) : draft)
+      const draft = { ...body, version: 2, id: id ?? 'new', sounds: body.sounds ?? existing?.skill?.sounds }
+      const parsed = parseSkill(draft)
       if (!parsed.ok) throw new Refusal('invalid', parsed.problems.join(' · '))
       const problems = skillProblems(parsed.value, motionFrames(game.path), effectsOf(game.path))
       const knownSounds = new Set(listSounds(game.path).filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
-      problems.push(...(parsed.value.sounds ?? []).filter((ref) => !knownSounds.has(ref.sound)).map((ref) => `소리 파일이 없습니다: ${ref.sound}`))
+      problems.push(...skillSoundIds(parsed.value).filter((id) => !knownSounds.has(id)).map((id) => `소리 파일이 없습니다: ${id}`))
       if (problems.length) throw new Refusal('invalid', problems.join(' · '))
       if (existing) await ensureNotEditing(deps, `skill:${existing.id}`, '스킬')
       const saved = existing ? saveSkill(game.path, parsed.value) : createSkill(game.path, parsed.value)
       if (!saved.ok) throw new Refusal('save-failed', saved.message)
-      return ok({ id: saved.id, created: !existing, file: `assets/skills/${saved.id}/skill.json`, next: 'create_experiment로 이 스킬의 연출 실험을 만들 수 있습니다.' })
+      const path = `assets/skills/${saved.id}/skill.json`
+      const sha256 = createHash('sha256').update(readFileSync(join(game.path, path))).digest('hex')
+      return ok({ id: saved.id, created: !existing, path, file: path, version: 2, sha256, warnings: [] })
     },
+
+    propose_skill_boxes: async ({ gameId, skillId, ...selection }) => {
+      const game = gameOf(deps, gameId)
+      const skill = listPlayAssets(game.path).skills.find((entry) => entry.id === skillId)?.skill
+      if (!skill) throw new Refusal('unknown-skill', '저장한 스킬을 찾지 못했습니다.')
+      const parts = skillBoxParts(game.path, skill)
+      if (!parts.ok) throw new Refusal('invalid', parts.message)
+      const result = proposeSkillBoxes(game.path, { skill, ...selection })
+      if (!result.ok) throw new Refusal('invalid', result.message)
+      return ok({ ...parts.parts, frames: result.frames })
+    },
+
+    propose_skill_cases: async ({ gameId, ...args }) => {
+      const result = proposeSkillCases(gymGame(gameId), args)
+      gym.notifyAgentChange(gameId)
+      return ok(result)
+    },
+
+    save_skill_checks: async ({ gameId, skillId, checks, baseSha256 }) => {
+      const result = writeSkillChecks(gameOf(deps, gameId).path, skillId, checks, baseSha256)
+      gym.notifyAgentChange(gameId)
+      return ok(result)
+    },
+
+    run_skill_cases: async ({ gameId, ...args }) => {
+      const result = await runSkillCases(gymGame(gameId), deps.repo, args)
+      gym.notifyAgentChange(gameId)
+      return ok(result)
+    },
+
+    save_input: async ({ gameId, ...args }) => {
+      const result = await saveAgentInput(gameOf(deps, gameId).path, args)
+      gym.notifyAgentChange(gameId)
+      return ok(result)
+    },
+
+    run_gym: async ({ gameId, item, input }) => ok(await gym.runAgent(gymGame(gameId), item, input)),
+
+    capture_gym_frames: async ({ gameId, item, runId, frames }) =>
+      ok(await gym.captureAgentFrames(gymGame(gameId), item, runId, frames)),
 
     list_experiments: async ({ gameId, includeArchived }) => {
       const game = gameOf(deps, gameId)
@@ -347,7 +419,10 @@ export function createToolHandler(deps: OpsDeps): (tool: McpToolName, raw: unkno
       if (attempt.result || attempt.agent?.status === 'done') throw new Refusal('already-saved', `시도 ${attempt.record.n}에는 이미 결과가 있어 덮어쓰지 않습니다.`, 'request_attempt(fromAttempt)로 새 시도를 만드세요.')
       const start = attempt.input?.staging
       if (!start) throw new Refusal('invalid-attempt', attempt.resultProblem ?? '이 시도의 입력을 읽을 수 없습니다.', '새 시도를 만드세요.')
-      const normal: PlayBundle = { skill: { ...bundle.skill, version: 1 }, effects: bundle.effects.map((effect) => ({ ...effect, version: 1 })) }
+      const normal = {
+        skill: { ...bundle.skill, version: bundle.skill.version ?? start.bundle.skill.version },
+        effects: bundle.effects.map((effect) => ({ ...effect, version: effect.version ?? 1 }))
+      }
       const parsed = parseBundle(normal)
       if ('problem' in parsed) throw new Refusal('invalid', `묶음을 쓸 수 없습니다: ${parsed.problem}`, '아직 아무것도 저장하지 않았습니다. 고쳐서 다시 호출하세요.')
       const result = { ...parsed.bundle, skill: preserveSkillSounds(parsed.bundle.skill, start.bundle.skill) }
@@ -356,14 +431,14 @@ export function createToolHandler(deps: OpsDeps): (tool: McpToolName, raw: unkno
       }
       const problems = skillProblems(result.skill, motionFrames(game.path), new Map(result.effects.map((effect) => [effect.id, effect])))
       const knownSounds = new Set(listSounds(game.path).filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
-      problems.push(...(result.skill.sounds ?? []).filter((ref) => !knownSounds.has(ref.sound)).map((ref) => `소리 파일이 없습니다: ${ref.sound}`))
+      problems.push(...skillSoundIds(result.skill).filter((id) => !knownSounds.has(id)).map((id) => `소리 파일이 없습니다: ${id}`))
       if (problems.length) throw new Refusal('invalid', problems.join(' · '), '아직 아무것도 저장하지 않았습니다. 고쳐서 다시 호출하세요.')
       const dir = attemptDir(game.path, experimentId, attemptId)
       const work = join(dir, 'work')
       if (existsSync(work) && (lstatSync(work).isSymbolicLink() || !lstatSync(work).isDirectory())) throw new Refusal('unsafe-path', 'work 폴더가 일반 폴더가 아닙니다.')
       mkdirSync(work, { recursive: true })
       const file = join(work, `mcp-result-${randomUUID().slice(0, 8)}.json`)
-      writeJsonAtomic(file, result)
+      writeJsonAtomic(file, { skill: skillDefinition(result.skill), effects: result.effects.map(effectDefinition) })
       const changeArgs = changes.flatMap((change) => ['--change', change.animFrame ? `${change.animFrame}:${change.text}` : /^\s*\d+\s*:/.test(change.text) ? `· ${change.text}` : change.text])
       await runGym(deps, ['result', dir, '--bundle', file, '--summary', summary, ...changeArgs])
       const after = attemptOf(experimentOf(game.path, deps.repo, experimentId), attemptId)
@@ -416,6 +491,7 @@ export function createToolHandler(deps: OpsDeps): (tool: McpToolName, raw: unkno
       return await handler(parsed.value)
     } catch (error) {
       if (error instanceof Refusal) return { ok: false, code: error.code, message: error.message, hint: error.hint }
+      if (error instanceof CheckConflict) return { ok: false, code: 'conflict', message: error.message }
       return { ok: false, code: 'internal', message: error instanceof Error ? error.message : String(error) }
     }
   }

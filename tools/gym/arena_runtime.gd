@@ -13,6 +13,8 @@ var textures: Dictionary = {}
 var checking = false
 var snapshot_path = "res://gym/workbench_arena/default.json"
 var replaying = false
+var modern = null
+var judgment = null
 
 func _ready():
 	for arg in OS.get_cmdline_user_args():
@@ -23,6 +25,8 @@ func _ready():
 		check_cases()
 		return
 	reset(payload)
+	var drawing_path = get_script().resource_path.get_base_dir().path_join("judgment_draw.gd")
+	if ResourceLoader.exists(drawing_path): judgment = load(drawing_path)
 	get_window().title = "Sprite Lab · 원거리 스킬 Gym · WASD 이동 / 마우스 조준 / Space 발사 / R 초기화 / P 기록 재생 / Esc 종료"
 	get_window().size = Vector2i(1120, 810)
 	get_viewport().canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
@@ -36,12 +40,25 @@ func reset(p: Dictionary):
 	skill = p.skill.duplicate(true)
 	combat = skill.combat
 	delivery = combat.delivery
+	modern = null
+	if p.get("rules"):
+		modern = load(get_script().resource_path.get_base_dir().path_join("arena_combat.gd")).new(self, p.rules)
 	durations = p.durations
 	state = {"time":0,"x":scene.attacker.x,"y":scene.attacker.y,"aimX":scene.aim.x,"aimY":scene.aim.y,"castAt":-10000,"readyAt":0,"stopUntil":0,"shots":[],"targets":[],"events":[],"serial":0}
 	for t in scene.targets:
 		var v: Dictionary = t.duplicate(true)
 		v.merge({"stunUntil":0,"stopUntil":0,"hits":0,"lastHit":-10000,"vx":0.0,"vy":0.0})
+		if modern:
+			if v.has("facing"):
+				v.initialFacing = v.facing
+				v.erase("facing")
+			v.clock = 0
+			v.age = 0
 		state.targets.append(v)
+	if modern:
+		state.casts = []
+		state.facing = Vector2.RIGHT
+		state.clock = 0
 	budget = 0.0
 
 func blocked(x: float, y: float, radius: float) -> bool:
@@ -64,6 +81,9 @@ func event(kind: String, label: String, x: float, y: float, target = "", damage 
 	state.events.append({"time":state.time,"kind":kind,"label":label,"x":x,"y":y,"target":target,"damage":damage})
 
 func step(input: Dictionary):
+	if modern:
+		modern.step(input)
+		return
 	var s = state
 	var start = 0.0
 	var finish = 0.0
@@ -148,6 +168,10 @@ func check_cases():
 	for entry in payload.cases:
 		reset(entry)
 		while state.time < scene.durationMs: step(recorded_input(state.time))
+		if modern:
+			checks.append({"caseId":entry.caseId,"actual":{"x":state.x,"y":state.y,"events":state.events,
+				"targets":state.targets.map(func(t): return {"id":t.id,"hp":t.hp,"x":t.x,"y":t.y,"hits":t.hits})}})
+			continue
 		var expected: Dictionary = entry.expected
 		var matches = absf(state.x - expected.x) < 0.05 and absf(state.y - expected.y) < 0.05
 		for i in state.targets.size():
@@ -168,7 +192,8 @@ func check_cases():
 func _process(delta):
 	if checking: return
 	budget += minf(delta * 1000, 80)
-	while budget >= STEP:
+	var tick = 1 if modern else STEP
+	while budget >= tick:
 		var input: Dictionary
 		if replaying:
 			if state.time >= scene.durationMs: replaying = false
@@ -176,7 +201,7 @@ func _process(delta):
 		else:
 			var aim = (get_global_mouse_position() - Vector2(20, 48)) / 3.0
 			input = {"time":state.time,"dx":int(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),"dy":int(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)),"fire":Input.is_physical_key_pressed(KEY_SPACE),"aimX":clampf(aim.x,6,314),"aimY":clampf(aim.y,6,202)}
-		step(input); budget -= STEP
+		step(input); budget -= tick
 	queue_redraw()
 
 func _unhandled_key_input(event_key):
@@ -228,24 +253,33 @@ func _draw():
 		draw_rect(Rect2(b.x,b.y,b.width,b.height),Color("4e5862"))
 		if b.kind == "prop" and textures.has("prop"):
 			draw_texture_rect(textures.prop,Rect2(b.x-6,b.y-15,b.width+12,b.height+15),false)
-		draw_rect(Rect2(b.x,b.y,b.width,b.height),Color("dca773"),false,0.5)
+		draw_rect(Rect2(b.x,b.y,b.width,b.height),Color("b8b8ba"),false,0.5)
 	for t in state.targets:
-		var color = Color("c08cf2") if t.defense == "invincible" and state.time < t.invincibleMs else Color("f2ce78") if t.defense == "block" else Color("88bede")
-		draw_arc(Vector2(t.x,t.y),8,0,TAU,24,color,0.5)
 		draw_actor("target",t.x,t.y,0 if state.time < t.stunUntil else state.time,true,1.0 if t.hp > 0 else 0.2)
-		draw_string(ThemeDB.fallback_font,Vector2(t.x-12,t.y+12),t.id+" · "+str(t.hp),HORIZONTAL_ALIGNMENT_LEFT,-1,6,color)
+		draw_string(ThemeDB.fallback_font,Vector2(t.x-12,t.y+12),t.id+" · "+str(t.hp),HORIZONTAL_ALIGNMENT_LEFT,-1,6,Color("d4d4d5"))
 	var total = 0.0
 	for ms in durations: total += ms
-	var casting = state.time - state.castAt < total
-	draw_actor("attack" if casting else "idle",state.x,state.y,state.time-state.castAt if casting else state.time,state.aimX < state.x)
-	for shot in state.shots:
-		var age = state.time - shot.born
-		if shot.kind == "area":
-			draw_circle(Vector2(shot.x,shot.y),delivery.radius,Color("e8742c33"))
-			draw_arc(Vector2(shot.x,shot.y),delivery.radius,0,TAU,48,Color("ffbd6070") if age < 0 else Color("ffbd60"),0.6)
-		elif age >= 0:
-			draw_circle(Vector2(shot.x,shot.y-12),delivery.radius,Color("e8742c"))
-			draw_circle(Vector2(shot.x-1,shot.y-13),2,Color("ffe4a0"))
+	var clock = state.clock if modern else state.time - state.castAt
+	var casting = state.castAt >= 0 and clock < total
+	draw_actor("attack" if casting else "idle",state.x,state.y,clock if casting else state.time,state.facing.x < 0 if modern else state.aimX < state.x)
+	if modern and judgment:
+		for t in state.targets:
+			if t.has("facing") and t.hp > 0:
+				for hurt in modern.hurt_shapes(t): judgment.shape(self, hurt.shape, t.id + " 몸통", Color("d4d4d5"), 0.5, 6)
+		for shape in state.get("attackShapes", []): judgment.shape(self, shape, "공격" if shape.kind == "rect" else "공격 물체", Color.WHITE, 0.6, 6)
+		for i in range(state.events.size()-1, -1, -1):
+			var event: Dictionary = state.events[i]
+			if state.time - event.time > 120: break
+			if event.get("contact") and event.get("attackShape") and event.get("hurtShape"):
+				judgment.shape(self, event.hurtShape, event.targetId + " 몸통", Color("d4d4d5"), 0.6, 6)
+				judgment.shape(self, event.attackShape, "공격", Color.WHITE, 0.7, 6)
+				judgment.cross_at(self, modern.vec(event.contact), 2, 0.6)
+				judgment.cross_at(self, modern.vec(event.anchors.ground), 2, 0.6)
+				break
+	else:
+		for shot in state.shots:
+			var y = shot.y if modern or shot.kind == "area" else shot.y-12
+			draw_arc(Vector2(shot.x,y),delivery.radius,0,TAU,48,Color.WHITE,0.6)
 	draw_line(Vector2(state.aimX-4,state.aimY),Vector2(state.aimX+4,state.aimY),Color("d4e5ed"),0.5)
 	draw_line(Vector2(state.aimX,state.aimY-4),Vector2(state.aimX,state.aimY+4),Color("d4e5ed"),0.5)
 	var line = 0

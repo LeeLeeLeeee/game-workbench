@@ -10,6 +10,7 @@ import './settings.css'
 interface Form {
   characterDir: string
   palette: string
+  view: NonNullable<GameSettings['view']>
 }
 
 
@@ -17,6 +18,7 @@ function toForm(settings: GameSettings): Form {
   return {
     characterDir: settings.characterDir ?? '',
     palette: settings.palette ?? '',
+    view: settings.view ?? 'side',
   }
 }
 
@@ -24,6 +26,7 @@ function toSettings(form: Form): GameSettings {
   return {
     characterDir: form.characterDir.trim() || null,
     palette: form.palette.trim() || null,
+    view: form.view,
   }
 }
 
@@ -191,6 +194,14 @@ export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }
             <p id={`${id}-chars-help`} className="field-help">
               에셋마다 폴더 하나, 동작마다 PNG 하나(<span className="mono">&lt;에셋&gt;/&lt;동작&gt;.png</span>)가 들어갑니다. PNG는 프레임을 가로로 이어 붙인 것입니다.
             </p>
+          </div>
+
+          <div className="field">
+            <label htmlFor={`${id}-view`} className="field-label">전투 시점</label>
+            <select id={`${id}-view`} className="input" value={form.view} onChange={(e) => update({ view: e.target.value === 'top' ? 'top' : 'side' })}>
+              <option value="side">옆보기</option>
+              <option value="top">위보기</option>
+            </select>
           </div>
 
           <section className="field wide" aria-label="게임 팔레트">

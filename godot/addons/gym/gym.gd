@@ -3,6 +3,8 @@ extends Node
 ## --gym-mode=<play|replay|run> --gym-item=<item> [--gym-input=<json>] [--gym-out=<path>] [--gym-seed=1234]
 ## play: records every attempt (F5 = new attempt, window close = last attempt) into the --gym-out session dir.
 ## replay: plays --gym-input in a window (Space pause, Right one frame, F5 restart); pauses where run would stop.
+## With --gym-start-frame=<n> and --fixed-fps 60, replay runs without drawing and opens paused at frame n.
+## With --gym-capture=<n,n,...>, replay writes the requested frames as PNGs under --gym-out and quits.
 ## run: headless; plays --gym-input (or no input), judges, writes a RunResult to the --gym-out file and quits.
 
 const VERSION := "0.1.0"
@@ -37,6 +39,11 @@ var _open := {}
 var _series := {}
 var _stepping := false
 var _overlay: Overlay = null
+var _seek_frame := -1
+var _fixed_replay := false
+var _replay_tick := 0
+var _window_mode := Window.MODE_WINDOWED
+var _capture_frames: Array[int] = []
 
 
 ## Runs after the game nodes each physics frame.
@@ -61,6 +68,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	set_process(false)
 	if mode == "":
 		set_physics_process(false)
 		set_process_input(false)
@@ -93,7 +101,22 @@ func _ready() -> void:
 		for a in _actions:
 			InputMap.action_erase_events(a)
 		get_window().title = "다시 보기 · %s (지금 코드)" % input_name
-	if mode != "run":
+		if _args.has("gym-capture"):
+			if _out.is_empty():
+				push_error("gym: capture needs --gym-out")
+				get_tree().quit(1)
+				return
+			for text in String(_args["gym-capture"]).split(",", false):
+				_capture_frames.append(int(text))
+			RenderingServer.render_loop_enabled = false
+		elif _args.has("gym-start-frame"):
+			_fixed_replay = true
+			_seek_frame = maxi(0, int(_args["gym-start-frame"]))
+			_window_mode = get_window().mode
+			get_window().mode = Window.MODE_MINIMIZED
+			RenderingServer.render_loop_enabled = false
+			set_process(true)
+	if mode != "run" and not _args.has("gym-capture"):
 		_overlay = Overlay.new()
 		add_child(_overlay)
 	get_tree().node_added.connect(_on_node_added)
@@ -178,6 +201,16 @@ func _physics_process(_delta: float) -> void:
 		_record(a, down)
 
 
+## The fixed clock keeps the same physics delta as a headless run. Pace it only after seeking.
+func _process(_delta: float) -> void:
+	if not _fixed_replay or _seek_frame >= 0:
+		return
+	var remaining := int(1000000.0 / FPS) - (Time.get_ticks_usec() - _replay_tick)
+	if remaining > 0:
+		OS.delay_usec(remaining)
+	_replay_tick = Time.get_ticks_usec()
+
+
 func _record(action: String, down: bool) -> void:
 	if down == _open.has(action):
 		return
@@ -196,6 +229,9 @@ func _end_frame() -> void:
 	_append_series(judge.frame_values)
 	judge.step(frame)
 	frame += 1
+	if _capture_frames.has(frame - 1):
+		_capture_frame(frame - 1)
+		return
 	if mode != "play":
 		# Pressed between frames, like a real key event, so is_action_just_pressed() is true on the start frame.
 		_apply_presses(frame)
@@ -204,8 +240,37 @@ func _end_frame() -> void:
 		get_tree().paused = true
 	if mode == "run" and _run_done():
 		_finish_run()
+	elif _seek_frame >= 0:
+		var gym_item := scene as GymItem
+		var max_frames := gym_item.max_frames if gym_item else 600
+		if frame > _seek_frame or frame >= max_frames:
+			_seek_frame = -1
+			get_tree().paused = true
+			RenderingServer.render_loop_enabled = true
+			get_window().mode = _window_mode
 	elif mode == "replay" and _run_done():
-		get_tree().paused = true
+		if _args.has("gym-capture"):
+			get_tree().quit()
+		else:
+			get_tree().paused = true
+
+
+func _capture_frame(index: int) -> void:
+	get_tree().paused = true
+	RenderingServer.render_loop_enabled = true
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	if image == null or image.is_empty() or image.save_png(_out.path_join("%d.png" % index)) != OK:
+		push_error("gym: could not draw frame %d" % index)
+	else:
+		_write_json(_out.path_join("%d.json" % index), judge.frame_values)
+	_capture_frames.erase(index)
+	if _capture_frames.is_empty() or _run_done():
+		get_tree().quit()
+		return
+	RenderingServer.render_loop_enabled = false
+	_apply_presses(frame)
+	get_tree().paused = false
 
 
 func _collect_values() -> Dictionary:
@@ -324,6 +389,8 @@ func _write_json(path: String, data: Dictionary) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if _seek_frame >= 0 or _args.has("gym-capture"):
+		return
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return

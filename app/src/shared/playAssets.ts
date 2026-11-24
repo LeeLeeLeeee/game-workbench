@@ -4,12 +4,14 @@
  * seeded shapes of procedural effects. Shared by main (files), renderer (editors, Gym) and tests.
  */
 
-import { combatSettingsProblems, type CombatSettings } from './combat'
+import { DEFAULT_COMBAT, combatSettingsProblems, type CombatBox, type CombatSettings, type FrameBox } from './combat'
+import { DEFAULT_DELIVERY, deliveryOf, type Delivery, type SkillDelivery } from './arena'
+import { feedbackEffectIds, feedbackIssues, readFeedbackFields, type FeedbackFields } from './skillFeedback'
 
 export const PLAY_ID = /^[a-z][a-z0-9-]{0,47}$/
 export const HEX = /^#[0-9a-f]{6}$/
 
-export type ProceduralStyle = 'ring' | 'dust' | 'sparks' | 'trail'
+export type ProceduralStyle = 'ring' | 'dust' | 'sparks' | 'trail' | 'slash' | 'lines' | 'orb' | 'streak'
 export type EffectStyle = ProceduralStyle | 'sheet'
 
 export interface RingParams { color: string; lifeMs: number; startRadius: number; endRadius: number; thickness: number; squash: number }
@@ -23,6 +25,15 @@ export interface SparksParams {
   shape: 'square' | 'star'
 }
 export interface TrailParams { lifeMs: number; count: number; gapMs: number; alpha: number; tint: string; tintAmount: number }
+// E5 새 재료(물결 3). 각도는 0° = 바라보는 앞, +는 아래로(화면 y가 아래로 늘어남).
+/** 휘두르기 궤적: fromDeg에서 toDeg로 쓸고 지나가는 호. 수명의 sweep%에 끝까지 쓸고, 남은 시간에 꼬리부터 줄어든다. */
+export interface SlashParams { color: string; lifeMs: number; radius: number; thickness: number; fromDeg: number; toDeg: number; sweep: number; squash: number }
+/** 충격선: 한 점에서 바깥으로 뻗어 나가며 짧아지는 선. */
+export interface LinesParams { color: string; lifeMs: number; count: number; inner: number; length: number; speed: number; spreadDeg: number }
+/** 투사체 몸통: 공격 물체 자리의 둥근 덩어리. 가운데 색(core)과 맥동. */
+export interface OrbParams { color: string; core: string; lifeMs: number; radius: number; pulse: number; pulseMs: number }
+/** 투사체 꼬리: 나아가는 방향 뒤로 끌리는 줄. 끝으로 갈수록 옅어진다. */
+export interface StreakParams { color: string; lifeMs: number; length: number; thickness: number; fade: number }
 export interface SheetSpec {
   file: 'sheet.png'
   frameWidth: number; frameHeight: number; frameCount: number
@@ -37,13 +48,56 @@ export type EffectBody =
   | { style: 'dust'; params: DustParams }
   | { style: 'sparks'; params: SparksParams }
   | { style: 'trail'; params: TrailParams }
+  | { style: 'slash'; params: SlashParams }
+  | { style: 'lines'; params: LinesParams }
+  | { style: 'orb'; params: OrbParams }
+  | { style: 'streak'; params: StreakParams }
   | { style: 'sheet'; sheet: SheetSpec }
-
-export type EffectFile = { version: 1; id: string; name: string; description: string } & EffectBody
 
 export type EffectAt = 'start' | 'frame' | 'hit'
 export type EffectWhen = 'always' | 'hit'
 export type EffectAttach = 'attacker' | 'target' | 'contact' | 'ground'
+export const EFFECT_EVENTS = ['cast', 'hit', 'block', 'kill', 'miss'] as const
+export const EFFECT_PALETTES = ['game', 'attacker', 'target'] as const
+export type EffectEventKind = typeof EFFECT_EVENTS[number]
+export type EffectTrigger = 'inherit' | { kind: EffectEventKind } | { kind: 'motion'; id: string }
+export type EffectPalette = typeof EFFECT_PALETTES[number]
+export type EffectColor = string | { palette: EffectPalette; index: number }
+export type EffectPalettes = Partial<Record<EffectPalette, readonly string[]>>
+export interface CurvePoint { t: number; value: number }
+export interface ColorStop { t: number; color: EffectColor }
+export type EffectLayer = EffectBody & {
+  id: string; trigger: EffectTrigger; delayMs: number; attach?: EffectAttach; follow: 'world' | 'anchor'
+  order: number; offsetX: number; offsetY: number; scale: number
+  curves?: { size?: CurvePoint[]; opacity?: CurvePoint[] }; colorRamp?: ColorStop[]
+}
+type EffectHeader = { id: string; name: string; description: string }
+type LayerEffectDefinition = EffectHeader & { version: 2; layers: EffectLayer[] }
+// The representative material keeps existing labels and single-material readers working.
+export type EffectFile = (EffectHeader & { version: 1 } & EffectBody) | (LayerEffectDefinition & EffectBody)
+
+export function newEffectLayer(id: string, material: EffectBody): EffectLayer {
+  const body: EffectBody = material.style === 'sheet' ? { style: material.style, sheet: material.sheet }
+    : { style: material.style, params: material.params } as EffectBody
+  return { ...body, id, trigger: 'inherit', delayMs: 0, follow: 'world', order: material.style === 'trail' ? -1 : 0, offsetX: 0, offsetY: 0, scale: 1 }
+}
+
+export function effectLayers(effect: EffectFile): readonly EffectLayer[] {
+  return effect.version === 2 ? effect.layers : [newEffectLayer('layer-1', effect)]
+}
+
+export function withEffectLayers(effect: EffectHeader, layers: EffectLayer[]): LayerEffectDefinition & EffectBody {
+  const primary = layers.find((layer) => layer.style === 'sheet') ?? layers.find((layer) => layer.style !== 'trail') ?? layers[0]
+  const body = primary.style === 'sheet' ? { style: primary.style, sheet: primary.sheet }
+    : { style: primary.style, params: primary.params } as EffectBody
+  return { id: effect.id, name: effect.name, description: effect.description, version: 2, layers, ...body }
+}
+
+export function effectDefinition(effect: EffectFile): LayerEffectDefinition | (EffectHeader & { version: 1 } & EffectBody) {
+  if (effect.version === 1) return effect
+  const { version, id, name, description, layers } = effect
+  return { version, id, name, description, layers }
+}
 
 export interface SkillEffect {
   effect: string
@@ -71,8 +125,12 @@ export interface SkillSound {
   volume: number
 }
 
-export interface SkillFile {
-  version: 1
+export interface AttackBox extends FrameBox { group: number }
+export interface AnchorKey { frame: number; x: number; y: number }
+
+/** S4 필드(motionEvents·hits·feedbacks)는 FeedbackFields(shared/skillFeedback.ts). v2에서만 읽는다. */
+export interface SkillFile extends FeedbackFields {
+  version: 1 | 2
   id: string
   name: string
   description: string
@@ -83,6 +141,8 @@ export interface SkillFile {
   hitFrame: number
   /** Relative to the attacker frame's bottom centre: +x forward, +y down (px). */
   hitbox: { x: number; y: number; width: number; height: number }
+  hitboxes?: AttackBox[]
+  anchors?: Record<string, AnchorKey[]>
   damage: number
   cooldownMs: number
   staging: SkillStaging
@@ -99,7 +159,15 @@ export interface PlayBundle { skill: SkillFile; effects: EffectFile[] }
 
 export interface NumSpec { key: string; label: string; unit: string; min: number; max: number; step: number }
 
-export const STYLE_LABEL: Record<EffectStyle, string> = { ring: '충격파 고리', dust: '바닥 먼지', sparks: '반짝임·접촉 파편', trail: '이동 잔상', sheet: '프레임 이미지' }
+export const STYLE_LABEL: Record<EffectStyle, string> = { ring: '충격파 고리', dust: '바닥 먼지', sparks: '반짝임·접촉 파편', trail: '이동 잔상',
+  slash: '휘두르기 궤적', lines: '충격선', orb: '투사체 몸통', streak: '투사체 꼬리', sheet: '프레임 이미지' }
+/** 종류 고르기의 한 줄 설명. */
+export const STYLE_HINT: Record<EffectStyle, string> = {
+  ring: '타격 지점의 퍼지는 고리', dust: '착지·밀림 때 바닥에서 이는 먼지', sparks: '접촉점에서 튀는 반짝임·파편', trail: '빠르게 움직이는 캐릭터 뒤의 잔상',
+  slash: '무기 끝이 지나간 호. 무기 그림과 다른 층(fx.<이름>)에 둡니다', lines: '맞은 자리에서 바깥으로 뻗는 짧은 선',
+  orb: '날아가는 공격 물체의 몸통. 스킬의 날아가는 몸통 이펙트로 씁니다', streak: '날아가는 공격 물체 뒤로 끌리는 꼬리. 몸통과 같은 이펙트의 다른 층으로 둡니다',
+  sheet: '직접 그린 PNG 프레임 시트'
+}
 
 export const PARAM_SPECS: Record<ProceduralStyle, NumSpec[]> = {
   ring: [
@@ -130,6 +198,35 @@ export const PARAM_SPECS: Record<ProceduralStyle, NumSpec[]> = {
     { key: 'gapMs', label: '간격', unit: 'ms', min: 10, max: 160, step: 5 },
     { key: 'alpha', label: '진하기', unit: '%', min: 5, max: 80, step: 5 },
     { key: 'tintAmount', label: '색 입힘', unit: '%', min: 0, max: 100, step: 5 }
+  ],
+  slash: [
+    { key: 'lifeMs', label: '수명', unit: 'ms', min: 60, max: 1000, step: 10 },
+    { key: 'radius', label: '반지름', unit: 'px', min: 4, max: 64, step: 1 },
+    { key: 'thickness', label: '두께', unit: 'px', min: 1, max: 6, step: 1 },
+    { key: 'fromDeg', label: '시작 각도', unit: '°', min: -180, max: 180, step: 5 },
+    { key: 'toDeg', label: '끝 각도', unit: '°', min: -180, max: 180, step: 5 },
+    { key: 'sweep', label: '쓸고 가는 시간', unit: '%', min: 10, max: 100, step: 5 },
+    { key: 'squash', label: '세로 비율', unit: '%', min: 20, max: 100, step: 5 }
+  ],
+  lines: [
+    { key: 'lifeMs', label: '수명', unit: 'ms', min: 60, max: 1000, step: 10 },
+    { key: 'count', label: '선 수', unit: '개', min: 2, max: 16, step: 1 },
+    { key: 'inner', label: '안쪽 빈 곳', unit: 'px', min: 0, max: 32, step: 1 },
+    { key: 'length', label: '선 길이', unit: 'px', min: 2, max: 48, step: 1 },
+    { key: 'speed', label: '뻗는 속도', unit: 'px/s', min: 0, max: 300, step: 5 },
+    { key: 'spreadDeg', label: '퍼짐 각도', unit: '°', min: 20, max: 360, step: 5 }
+  ],
+  orb: [
+    { key: 'lifeMs', label: '수명', unit: 'ms', min: 100, max: 6000, step: 50 },
+    { key: 'radius', label: '반지름', unit: 'px', min: 1, max: 12, step: 1 },
+    { key: 'pulse', label: '맥동', unit: '%', min: 0, max: 100, step: 5 },
+    { key: 'pulseMs', label: '맥동 주기', unit: 'ms', min: 40, max: 1000, step: 10 }
+  ],
+  streak: [
+    { key: 'lifeMs', label: '수명', unit: 'ms', min: 100, max: 6000, step: 50 },
+    { key: 'length', label: '길이', unit: 'px', min: 2, max: 64, step: 1 },
+    { key: 'thickness', label: '두께', unit: 'px', min: 1, max: 4, step: 1 },
+    { key: 'fade', label: '끝 옅어짐', unit: '%', min: 0, max: 100, step: 5 }
   ]
 }
 
@@ -150,7 +247,11 @@ export const TEMPLATES: { [S in ProceduralStyle]: Extract<EffectBody, { style: S
   ring: { style: 'ring', params: { color: '#ffffff', lifeMs: 220, startRadius: 2, endRadius: 14, thickness: 1, squash: 80 } },
   dust: { style: 'dust', params: { color: '#c4bcb0', lifeMs: 420, count: 6, spread: 18, rise: 6, size: 2 } },
   sparks: { style: 'sparks', params: { colorSource: 'target', colors: ['#ffd27a', '#ffffff'], lifeMs: 380, count: 12, speed: 90, gravity: 300, spreadDeg: 160, size: 1, shape: 'star' } },
-  trail: { style: 'trail', params: { lifeMs: 420, count: 3, gapMs: 40, alpha: 35, tint: '#9fb4ff', tintAmount: 30 } }
+  trail: { style: 'trail', params: { lifeMs: 420, count: 3, gapMs: 40, alpha: 35, tint: '#9fb4ff', tintAmount: 30 } },
+  slash: { style: 'slash', params: { color: '#ffffff', lifeMs: 220, radius: 20, thickness: 3, fromDeg: -70, toDeg: 70, sweep: 40, squash: 100 } },
+  lines: { style: 'lines', params: { color: '#ffffff', lifeMs: 240, count: 8, inner: 6, length: 10, speed: 60, spreadDeg: 360 } },
+  orb: { style: 'orb', params: { color: '#f4b56c', core: '#ffffff', lifeMs: 1600, radius: 3, pulse: 30, pulseMs: 200 } },
+  streak: { style: 'streak', params: { color: '#f4b56c', lifeMs: 1600, length: 14, thickness: 2, fade: 80 } }
 }
 
 export const ATTACH_LABEL: Record<EffectAttach, string> = { attacker: '공격자', target: '피격자', contact: '접촉점', ground: '바닥(접촉 아래)' }
@@ -165,7 +266,7 @@ export function allowedAttach(style: EffectStyle): EffectAttach[] {
 }
 
 export function defaultAttach(style: EffectStyle): EffectAttach {
-  return style === 'trail' ? 'attacker' : style === 'dust' ? 'ground' : 'contact'
+  return style === 'trail' || style === 'slash' || style === 'orb' || style === 'streak' ? 'attacker' : style === 'dust' ? 'ground' : 'contact'
 }
 
 // ───────────────────────── Validation ─────────────────────────
@@ -240,6 +341,15 @@ function readParams(style: ProceduralStyle, source: Record<string, unknown>, out
     if (colors.length === 0 || !colors.every((c) => typeof c === 'string' && HEX.test(c))) r.problems.push('params.colors: #rrggbb 색 1–4개여야 합니다')
     body = { style, params: { colorSource: r.oneOf('colorSource', ['fixed', 'target'] as const), colors: colors.filter((c): c is string => typeof c === 'string'),
       lifeMs: nums.lifeMs, count: nums.count, speed: nums.speed, gravity: nums.gravity, spreadDeg: nums.spreadDeg, size: nums.size, shape: r.oneOf('shape', ['square', 'star'] as const) } }
+  } else if (style === 'slash') {
+    body = { style, params: { color: r.color('color'), lifeMs: nums.lifeMs, radius: nums.radius, thickness: nums.thickness, fromDeg: nums.fromDeg, toDeg: nums.toDeg, sweep: nums.sweep, squash: nums.squash } }
+    if (nums.fromDeg === nums.toDeg) r.problems.push('params: 시작 각도와 끝 각도가 달라야 합니다')
+  } else if (style === 'lines') {
+    body = { style, params: { color: r.color('color'), lifeMs: nums.lifeMs, count: nums.count, inner: nums.inner, length: nums.length, speed: nums.speed, spreadDeg: nums.spreadDeg } }
+  } else if (style === 'orb') {
+    body = { style, params: { color: r.color('color'), core: r.color('core'), lifeMs: nums.lifeMs, radius: nums.radius, pulse: nums.pulse, pulseMs: nums.pulseMs } }
+  } else if (style === 'streak') {
+    body = { style, params: { color: r.color('color'), lifeMs: nums.lifeMs, length: nums.length, thickness: nums.thickness, fade: nums.fade } }
   } else {
     body = { style, params: { lifeMs: nums.lifeMs, count: nums.count, gapMs: nums.gapMs, alpha: nums.alpha, tint: r.color('tint'), tintAmount: nums.tintAmount } }
   }
@@ -266,16 +376,103 @@ function readSheet(source: Record<string, unknown>, out: string[]): SheetSpec {
 }
 
 /** Strict: a value out of range is a problem, never silently clamped. */
+function readEffectBody(r: Reader, problems: string[]): EffectBody {
+  const style = r.oneOf('style', ['ring', 'dust', 'sparks', 'trail', 'slash', 'lines', 'orb', 'streak', 'sheet'] as const)
+  return style === 'sheet' ? { style, sheet: readSheet(r.record('sheet'), problems) } : readParams(style, r.record('params'), problems)
+}
+
+function checkTimes(points: readonly { t: number }[], label: string, problems: string[]): void {
+  if (points[0]?.t !== 0 || points.at(-1)?.t !== 1 || points.some(({ t }, index) => index > 0 && t <= points[index - 1].t)) {
+    problems.push(`${label}: 시간은 0에서 1까지 순서대로 늘어나야 합니다`)
+  }
+}
+
+function readEffectLayer(value: unknown, index: number, out: string[]): EffectLayer {
+  const source = isRecord(value) ? value : {}
+  const r = new Reader(source, '')
+  const body = readEffectBody(r, r.problems)
+  let trigger: EffectTrigger = 'inherit'
+  if (source.trigger !== undefined && source.trigger !== 'inherit') {
+    const reader = new Reader(r.record('trigger'), 'trigger.')
+    const kind = reader.oneOf('kind', [...EFFECT_EVENTS, 'motion'] as const)
+    trigger = kind === 'motion' ? { kind, id: reader.text('id', 1, 48) } : { kind }
+    r.problems.push(...reader.problems)
+  }
+  const attach = source.attach === undefined ? undefined : r.oneOf('attach', ['attacker', 'target', 'contact', 'ground'] as const)
+  if (attach !== undefined && !allowedAttach(body.style).includes(attach)) r.problems.push(`attach: ${STYLE_LABEL[body.style]}에 ${ATTACH_LABEL[attach]}을 쓸 수 없습니다`)
+  const layer: EffectLayer = {
+    ...body, id: r.id('id'), trigger, delayMs: r.int('delayMs', 0, Number.MAX_SAFE_INTEGER),
+    ...(attach === undefined ? {} : { attach }), follow: r.oneOf('follow', ['world', 'anchor'] as const),
+    order: r.int('order', -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
+    offsetX: r.num('offsetX', -Infinity, Infinity), offsetY: r.num('offsetY', -Infinity, Infinity),
+    scale: r.num('scale', Number.MIN_VALUE, Infinity)
+  }
+  if (source.curves !== undefined) {
+    const curves = r.record('curves')
+    layer.curves = {}
+    for (const property of ['size', 'opacity'] as const) {
+      if (curves[property] === undefined) continue
+      const key = `curves.${property}`
+      const raw = curves[property]
+      if (!Array.isArray(raw) || raw.length !== 3) { r.problems.push(`${key}: 점 3개가 필요합니다`); continue }
+      const points = raw.map((point, i) => {
+        const reader = new Reader(isRecord(point) ? point : {}, `${key}[${i}].`)
+        const result = { t: reader.num('t', 0, 1), value: reader.num('value', 0, property === 'opacity' ? 1 : Infinity) }
+        r.problems.push(...reader.problems)
+        return result
+      })
+      checkTimes(points, key, r.problems)
+      layer.curves[property] = points
+    }
+  }
+  if (source.colorRamp !== undefined) {
+    if (body.style === 'sheet') r.problems.push('colorRamp: 프레임 이미지는 시트 색을 씁니다')
+    layer.colorRamp = r.list('colorRamp', Infinity).map((stop, i) => {
+      const reader = new Reader(isRecord(stop) ? stop : {}, `colorRamp[${i}].`)
+      const t = reader.num('t', 0, 1)
+      let color: EffectColor
+      if (isRecord(stop) && isRecord(stop.color)) {
+        const slot = new Reader(stop.color, `colorRamp[${i}].color.`)
+        color = { palette: slot.oneOf('palette', EFFECT_PALETTES), index: slot.int('index', 0, Number.MAX_SAFE_INTEGER) }
+        r.problems.push(...slot.problems)
+      } else color = reader.color('color')
+      r.problems.push(...reader.problems)
+      return { t, color }
+    })
+    checkTimes(layer.colorRamp, 'colorRamp', r.problems)
+  }
+  out.push(...r.problems.map((problem) => `layers[${index}].${problem}`))
+  return layer
+}
+
+export function resolveEffectColor(color: EffectColor, palettes: EffectPalettes): string | null {
+  const hex = typeof color === 'string' ? color : palettes[color.palette]?.[color.index]
+  return hex && HEX.test(hex) ? hex : null
+}
+
+export function effectPaletteProblems(effect: EffectFile, palettes: EffectPalettes): string[] {
+  return effectLayers(effect).flatMap((layer) => (layer.colorRamp ?? []).flatMap(({ color }) =>
+    typeof color !== 'string' && palettes[color.palette] && !resolveEffectColor(color, palettes)
+      ? [`${layer.id}: ${color.palette} 팔레트 ${color.index + 1}번 없음`] : []))
+}
+
+/** Strict: a value out of range is a problem, never silently clamped. */
 export function parseEffect(value: unknown): Parsed<EffectFile> {
   if (!isRecord(value)) return { ok: false, problems: ['JSON 객체가 아닙니다'] }
   const r = new Reader(value, '')
   const problems: string[] = []
-  if (value.version !== 1) problems.push('version: 1이어야 합니다')
-  const head = { version: 1 as const, id: r.id('id'), name: r.text('name', 1, 40), description: typeof value.description === 'string' ? value.description.slice(0, 300) : '' }
-  const style = r.oneOf('style', ['ring', 'dust', 'sparks', 'trail', 'sheet'] as const)
-  const body: EffectBody = style === 'sheet' ? { style, sheet: readSheet(r.record('sheet'), problems) } : readParams(style, r.record('params'), problems)
+  const head = { id: r.id('id'), name: r.text('name', 1, 40), description: typeof value.description === 'string' ? value.description.slice(0, 300) : '' }
+  if (value.version === 2) {
+    const layers = r.list('layers', Infinity).map((layer, index) => readEffectLayer(layer, index, problems))
+    if (!layers.length) problems.push('layers: 층이 하나 이상 필요합니다')
+    if (new Set(layers.map(({ id }) => id)).size !== layers.length) problems.push('layers: 층 ID가 겹칩니다')
+    problems.unshift(...r.problems)
+    return problems.length ? { ok: false, problems } : { ok: true, value: withEffectLayers(head, layers) }
+  }
+  if (value.version !== 1) problems.push('version: 1 또는 2여야 합니다')
+  const body = readEffectBody(r, problems)
   problems.unshift(...r.problems)
-  return problems.length ? { ok: false, problems } : { ok: true, value: { ...head, ...body } }
+  return problems.length ? { ok: false, problems } : { ok: true, value: { ...head, version: 1, ...body } }
 }
 
 function readSkillEffect(value: unknown, index: number, out: string[]): SkillEffect {
@@ -289,19 +486,58 @@ function readSkillEffect(value: unknown, index: number, out: string[]): SkillEff
   return item
 }
 
+const DEFAULT_BOX: CombatBox = { x: 8, y: -40, width: 24, height: 28 }
+
+function readBox(value: Record<string, unknown>, path: string, problems: string[]): CombatBox {
+  const r = new Reader(value, path)
+  const box = { x: r.int('x', -256, 256), y: r.int('y', -256, 256), width: r.int('width', 1, 256), height: r.int('height', 1, 256) }
+  problems.push(...r.problems)
+  return box
+}
+
+export function attackBoxes(skill: SkillFile): AttackBox[] {
+  return skill.version === 1 ? [{ id: 'legacy', from: skill.activeStart, to: skill.activeEnd, group: 1, box: skill.hitbox }] : skill.hitboxes ?? []
+}
+
+export function skillEffectIds(skill: SkillFile): string[] {
+  const body = deliveryOf(skill)?.bodyEffect
+  return [...new Set([...skill.effects.map((item) => item.effect), ...feedbackEffectIds(skill), ...(body ? [body] : [])])]
+}
+
+export function withDelivery(skill: SkillFile, kind: Delivery['kind']): SkillFile {
+  const previous = deliveryOf(skill) ?? DEFAULT_DELIVERY
+  const { speed, radius, lifetimeMs, pierce, origin, bodyEffect } = previous
+  const delivery: SkillDelivery = kind === 'projectile' ? { kind, speed, radius, lifetimeMs, pierce, origin, bodyEffect } :
+    kind === 'area' ? { kind, radius, lifetimeMs, origin } : { kind }
+  const combat = { ...DEFAULT_COMBAT, ...skill.combat, delivery }
+  if (kind === 'dash' && !combat.dashDistance) combat.dashDistance = DEFAULT_COMBAT.dashDistance
+  const retime = <T extends Pick<SkillEffect, 'at' | 'frame' | 'when'>>(ref: T): T =>
+    skill.version === 1 && ref.at === 'hit' && ref.when === 'always' ? { ...ref, at: 'frame', frame: skill.hitFrame } : ref
+  const boxes = attackBoxes(skill)
+  return { ...skill, version: 2, combat, effects: skill.effects.map(retime), sounds: skill.sounds?.map(retime),
+    hitboxes: kind === 'projectile' || kind === 'area' ? [] : boxes.length ? boxes : [{ id: 'attack', from: skill.activeStart, to: skill.activeEnd, group: 1, box: skill.hitbox }] }
+}
+
+/** The single-box preview is derived when v2 is read and is not part of the v2 disk format. */
+export function skillDefinition(skill: SkillFile): Omit<SkillFile, 'hitbox'> & { hitbox?: CombatBox } {
+  if (skill.version === 1) return skill
+  const { hitbox: _preview, ...definition } = skill
+  return definition
+}
+
 export function parseSkill(value: unknown): Parsed<SkillFile> {
   if (!isRecord(value)) return { ok: false, problems: ['JSON 객체가 아닙니다'] }
   const r = new Reader(value, '')
   const problems: string[] = []
-  if (value.version !== 1) problems.push('version: 1이어야 합니다')
-  const box = new Reader(r.record('hitbox'), 'hitbox.')
+  if (value.version !== 1 && value.version !== 2) problems.push('version: 1 또는 2여야 합니다')
+  const version = value.version === 2 ? 2 : 1
   const st = new Reader(r.record('staging'), 'staging.')
   const staging = Object.fromEntries(STAGING_SPECS.map((spec) => [spec.key, st.int(spec.key, spec.min, spec.max)])) as unknown as SkillStaging // keys come from STAGING_SPECS
   const skill: SkillFile = {
-    version: 1, id: r.id('id'), name: r.text('name', 1, 40), description: typeof value.description === 'string' ? value.description.slice(0, 300) : '',
+    version, id: r.id('id'), name: r.text('name', 1, 40), description: typeof value.description === 'string' ? value.description.slice(0, 300) : '',
     character: r.text('character', 1, 120), motion: r.text('motion', 1, 120),
     activeStart: r.int('activeStart', 0, 63), activeEnd: r.int('activeEnd', 0, 63), hitFrame: r.int('hitFrame', 0, 63),
-    hitbox: { x: box.int('x', -256, 256), y: box.int('y', -256, 256), width: box.int('width', 1, 256), height: box.int('height', 1, 256) },
+    hitbox: version === 1 ? readBox(r.record('hitbox'), 'hitbox.', problems) : { ...DEFAULT_BOX },
     damage: r.int('damage', 0, 9999), cooldownMs: r.int('cooldownMs', 0, 60000), staging,
     effects: r.list('effects', 16).map((item, index) => readSkillEffect(item, index, problems))
   }
@@ -315,12 +551,53 @@ export function parseSkill(value: unknown): Parsed<SkillFile> {
     })
   }
   if (!(skill.activeStart <= skill.hitFrame && skill.hitFrame <= skill.activeEnd)) problems.push('발동 시작 ≤ 맞는 프레임 ≤ 발동 끝이어야 합니다')
-  if (value.combat !== undefined) {
-    const combatProblems = combatSettingsProblems(value.combat)
+  if (version === 2 || value.combat !== undefined) {
+    const combatProblems = combatSettingsProblems(value.combat, version)
     problems.push(...combatProblems)
-    if (!combatProblems.length) skill.combat = structuredClone(value.combat) as CombatSettings
+    if (!combatProblems.length) skill.combat = version === 2
+      ? { ...DEFAULT_COMBAT, ...structuredClone(value.combat) as CombatSettings }
+      : structuredClone(value.combat) as CombatSettings
   }
-  problems.unshift(...r.problems, ...box.problems, ...st.problems)
+  if (version === 2) {
+    const kind = skill.combat?.delivery?.kind
+    const ids = new Set<string>()
+    skill.hitboxes = r.list('hitboxes', 256).map((item, index) => {
+      const path = `hitboxes[${index}].`
+      const b = new Reader(isRecord(item) ? item : {}, path)
+      const id = b.id('id'), from = b.int('from', skill.activeStart, skill.activeEnd), to = b.int('to', from, skill.activeEnd)
+      const group = b.int('group', 1, Number.MAX_SAFE_INTEGER)
+      if (ids.has(id)) problems.push(`${path}id: 중복 ID입니다`)
+      ids.add(id)
+      const box = readBox(b.record('box'), `${path}box.`, problems)
+      problems.push(...b.problems)
+      return { id, from, to, group, box }
+    })
+    if ((kind === 'melee' || kind === 'dash') && !skill.hitboxes.length) problems.push('hitboxes: 공격 상자를 한 개 이상 지정하세요')
+    if ((kind === 'projectile' || kind === 'area') && skill.hitboxes.length) problems.push('hitboxes: 투사체와 장판은 빈 배열을 사용합니다')
+    skill.hitbox = skill.hitboxes[0]?.box ?? skill.hitbox
+    if (value.anchors !== undefined) {
+      skill.anchors = Object.fromEntries(Object.entries(r.record('anchors')).map(([name, keys]) => {
+        if (!/^[a-z][a-z0-9_-]{0,47}$/.test(name)) problems.push(`anchors.${name}: 기준점 이름이 올바르지 않습니다`)
+        if (!Array.isArray(keys)) { problems.push(`anchors.${name}: 목록이어야 합니다`); return [name, []] }
+        let previous = -1
+        const parsed = keys.map((item, index) => {
+          const a = new Reader(isRecord(item) ? item : {}, `anchors.${name}[${index}].`)
+          const frame = a.int('frame', previous + 1, 63)
+          previous = frame
+          const key = { frame, x: a.num('x', -256, 256), y: a.num('y', -256, 256) }
+          problems.push(...a.problems)
+          return key
+        })
+        return [name, parsed]
+      }))
+    }
+    const delivery = deliveryOf(skill)
+    if (delivery?.origin !== undefined && (typeof delivery.origin !== 'string' || !Object.hasOwn(skill.anchors ?? {}, delivery.origin))) problems.push('combat.delivery.origin: 등록한 기준점이 필요합니다')
+    if (delivery?.bodyEffect !== undefined && (typeof delivery.bodyEffect !== 'string' || !PLAY_ID.test(delivery.bodyEffect))) problems.push('combat.delivery.bodyEffect: 이펙트 ID가 올바르지 않습니다')
+    Object.assign(skill, readFeedbackFields(value, { hitboxes: skill.hitboxes, anchors: skill.anchors, delivery: delivery?.kind ?? null,
+      lifetimeMs: delivery && (delivery.kind === 'projectile' || delivery.kind === 'area') ? delivery.lifetimeMs : null }, problems))
+  }
+  problems.unshift(...r.problems, ...st.problems)
   return problems.length ? { ok: false, problems } : { ok: true, value: skill }
 }
 
@@ -331,11 +608,19 @@ export function parseSkill(value: unknown): Parsed<SkillFile> {
 export function skillIssues(skill: SkillFile, frameCount: number | null, effects: ReadonlyMap<string, EffectFile>): string[] {
   const issues: string[] = []
   if (frameCount !== null && skill.activeEnd >= frameCount) issues.push(`발동 끝이 동작의 프레임 수(${frameCount})를 넘습니다`)
+  for (const [name, keys] of Object.entries(skill.anchors ?? {})) {
+    if (frameCount !== null && keys.some((key) => key.frame >= frameCount)) issues.push(`anchors.${name}: 동작에 없는 프레임입니다`)
+  }
+  const body = deliveryOf(skill)?.bodyEffect
+  if (body && !effects.has(body)) issues.push(`combat.delivery.bodyEffect: '${body}' 이펙트가 없습니다`)
   skill.effects.forEach((item, index) => {
     const name = `이펙트 ${index + 1}`
     const effect = effects.get(item.effect)
     if (!effect) { issues.push(`${name}: '${item.effect}' 이펙트가 없습니다`); return }
-    if (!allowedAttach(effect.style).includes(item.attach)) issues.push(`${name}(${effect.name}): ${STYLE_LABEL[effect.style]}은 ${ATTACH_LABEL[item.attach]}에 붙일 수 없습니다`)
+    for (const layer of effectLayers(effect)) {
+      const attach = layer.attach ?? item.attach
+      if (!allowedAttach(layer.style).includes(attach)) issues.push(`${name}(${effect.name}): ${STYLE_LABEL[layer.style]}은 ${ATTACH_LABEL[attach]}에 붙일 수 없습니다`)
+    }
     if (item.at === 'frame' && frameCount !== null && item.frame >= frameCount) issues.push(`${name}(${effect.name}): 프레임 ${item.frame + 1}이 동작에 없습니다`)
     const before = item.at === 'start' || (item.at === 'frame' && item.frame < skill.hitFrame)
     if (item.when === 'hit' && before) issues.push(`${name}(${effect.name}): 맞았을 때 조건은 맞는 순간 이후에만 둘 수 있습니다`)
@@ -346,15 +631,20 @@ export function skillIssues(skill: SkillFile, frameCount: number | null, effects
     const before = item.at === 'start' || (item.at === 'frame' && item.frame < skill.hitFrame)
     if (item.when === 'hit' && before) issues.push(`${name}: 맞았을 때 조건은 맞는 순간 이후에만 둘 수 있습니다`)
   })
+  issues.push(...feedbackIssues(skill, frameCount, (id) => effects.has(id)))
   return issues
 }
 
 // ───────────────────────── Timing ─────────────────────────
 
 export function effectLife(effect: EffectFile, untilEnd: number): number {
-  if (effect.style !== 'sheet') return effect.params.lifeMs
-  const once = effect.sheet.durations.reduce((sum, ms) => sum + ms, 0)
-  return effect.sheet.loop ? Math.max(once, untilEnd) : once
+  return Math.max(...effectLayers(effect).map((layer) => layer.delayMs + materialLife(layer, untilEnd - layer.delayMs)))
+}
+
+export function materialLife(body: EffectBody, untilEnd = 0): number {
+  if (body.style !== 'sheet') return body.params.lifeMs
+  const once = body.sheet.durations.reduce((sum, ms) => sum + ms, 0)
+  return body.sheet.loop ? Math.max(once, untilEnd) : once
 }
 
 export interface PlayWindow {
@@ -399,12 +689,21 @@ export function preserveSkillSounds(skill: SkillFile, previous: SkillFile): Skil
  */
 export function playWindows(skill: SkillFile, effects: ReadonlyMap<string, EffectFile>, durations: readonly number[], hitstop: number, contact: boolean): PlayWindow[] {
   const { motionEnd, start, real } = playTiming(skill, durations, hitstop, contact)
+  const hitBase = start({ at: 'hit', frame: 0 })
   const out: PlayWindow[] = []
   skill.effects.forEach((ref, index) => {
     const effect = effects.get(ref.effect)
     if (!effect || (ref.when === 'hit' && !contact)) return
     const startBase = start(ref)
-    const endBase = startBase + effectLife(effect, motionEnd - startBase)
+    const endBase = effectLayers(effect).reduce((end, layer) => {
+      const trigger = layer.trigger
+      const eventAt = trigger === 'inherit' || trigger.kind === 'motion' ? startBase
+        : trigger.kind === 'cast' ? 0 : trigger.kind === (contact ? 'hit' : 'miss') ? hitBase : -1
+      if (eventAt < startBase) return end
+      const began = eventAt + layer.delayMs
+      return Math.max(end, began + materialLife(layer, motionEnd - began))
+    }, startBase)
+    if (endBase === startBase) return
     out.push({ index, ref, effect, startBase, endBase, t0: real(startBase, true), t1: real(endBase, false) })
   })
   return out
@@ -540,12 +839,13 @@ export function mergeBundles(base: PlayBundle, current: PlayBundle, proposal: Pl
 
 /** A skill with the effect definitions it references (missing ones are left out; callers report them). */
 export function bundleOf(skill: SkillFile, effects: ReadonlyMap<string, EffectFile>): PlayBundle {
-  const used = [...new Set(skill.effects.map((item) => item.effect))].flatMap((id) => effects.get(id) ?? [])
+  const used = skillEffectIds(skill).flatMap((id) => effects.get(id) ?? [])
   return { skill, effects: used }
 }
 
-export function newSkill(id: string, name: string, character: string, motion: string, frameCount: number, hitFrame: number): SkillFile {
+export function newSkill(id: string, name: string, character: string, motion: string, frameCount: number, hitFrame: number, kind?: Delivery['kind']): SkillFile {
   const hit = Math.max(0, Math.min(frameCount - 1, hitFrame))
-  return { version: 1, id, name, description: '', character, motion, activeStart: hit, activeEnd: hit, hitFrame: hit,
-    hitbox: { x: 8, y: -40, width: 24, height: 28 }, damage: 1, cooldownMs: 600, staging: { ...DEFAULT_STAGING }, effects: [] }
+  const skill: SkillFile = { version: 1, id, name, description: '', character, motion, activeStart: hit, activeEnd: hit, hitFrame: hit,
+    hitbox: { ...DEFAULT_BOX }, damage: 1, cooldownMs: 600, staging: { ...DEFAULT_STAGING }, effects: [] }
+  return kind ? withDelivery(skill, kind) : skill
 }

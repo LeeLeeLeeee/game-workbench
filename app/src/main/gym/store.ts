@@ -1,7 +1,8 @@
 // Gym files inside a game folder (spec §2): saved inputs, attempt sessions, runs (+ app sidecars), gym judgments.
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Attempt, GymJudgment, RunMeta, RunResult, SavedInput, Verdict } from '../../shared/types'
+import type { GymInput } from '../../shared/gymInput'
+import type { Attempt, GymJudgment, RunMeta, RunResult, Verdict } from '../../shared/types'
 import { isRecord, readJudgments, updateJudgments } from '../workbench'
 
 export const paths = {
@@ -49,18 +50,18 @@ function inputPattern(item: string): RegExp {
   return new RegExp(`^${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(\\d+)\\.json$`)
 }
 
-function isSavedInput(v: unknown): v is SavedInput {
+export function isSavedInput(v: unknown): v is GymInput {
   return isRecord(v) && typeof v.name === 'string' && Array.isArray(v.presses) && typeof v.frames === 'number' && isRecord(v.savedFrom)
 }
 
 /** `gym/inputs/<item>-<n>.json`, ordered by n. Unreadable files are skipped. */
-export async function listSavedInputs(game: string, item: string): Promise<SavedInput[]> {
+export async function listSavedInputs(game: string, item: string): Promise<GymInput[]> {
   const pattern = inputPattern(item)
   const files = (await listDir(paths.inputs(game)))
     .map((f) => ({ f, n: Number(pattern.exec(f)?.[1]) }))
     .filter((x) => Number.isInteger(x.n))
     .sort((a, b) => a.n - b.n)
-  const out: SavedInput[] = []
+  const out: GymInput[] = []
   for (const { f } of files) {
     const v = await readJson(join(paths.inputs(game), f))
     if (isSavedInput(v)) out.push({ ...v, name: f.slice(0, -5) })
@@ -75,6 +76,29 @@ export async function nextInputName(game: string, item: string): Promise<string>
   const files = [...(await listDir(paths.inputs(game))), ...ran]
   const used = files.map((f) => Number(pattern.exec(f)?.[1])).filter(Number.isInteger)
   return `${item}-${Math.max(0, ...used) + 1}`
+}
+
+/** Publish the complete input under an unused name, even when two saves start together. */
+export async function writeSavedInput(game: string, item: string, input: Omit<GymInput, 'name'>): Promise<GymInput> {
+  const dir = paths.inputs(game)
+  await mkdir(dir, { recursive: true })
+  const temp = await mkdtemp(join(dir, '.save-'))
+  const file = join(temp, 'input.json')
+  try {
+    for (;;) {
+      const name = await nextInputName(game, item)
+      const saved = { ...input, name }
+      await writeFile(file, `${JSON.stringify(saved, null, 2)}\n`)
+      try {
+        await link(file, paths.input(game, name))
+        return saved
+      } catch (error) {
+        if (!isRecord(error) || error.code !== 'EEXIST') throw error
+      }
+    }
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
 }
 
 // ───────────── Attempt sessions ─────────────

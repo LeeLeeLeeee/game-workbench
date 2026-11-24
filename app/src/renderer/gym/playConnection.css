@@ -1,0 +1,38 @@
+.gym-play-connection {
+  margin-block: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line, #3b3b3b);
+  border-radius: 8px;
+  text-align: start;
+}
+.gym-play-connection > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.gym-play-connection ol {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.gym-play-connection li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 9px 0;
+}
+.gym-play-connection li + li {
+  border-top: 1px solid var(--line, #3b3b3b);
+}
+.gym-play-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gym-play-reason {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

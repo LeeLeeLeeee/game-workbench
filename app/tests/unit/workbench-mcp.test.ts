@@ -1,3 +1,4 @@
+import { DEFAULT_COMBAT } from '../../src/shared/combat'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,8 +21,8 @@ describe('one tool list', () => {
     const readme = readFileSync(join(REPO, 'tools/workbench-mcp/README.md'), 'utf8')
     for (const name of MCP_TOOL_NAMES) expect(readme).toContain(`\`${name}\``)
     for (const line of MCP_NOT_SUPPORTED) expect(readme).toContain(line)
-    for (const style of ['ring', 'dust', 'sparks', 'trail'] as const) {
-      const numeric = Object.keys(PARAM_SCHEMAS[style].shape).filter((key) => !['color', 'tint', 'colorSource', 'colors', 'shape'].includes(key)).sort()
+    for (const style of ['ring', 'dust', 'sparks', 'trail', 'slash', 'lines', 'orb', 'streak'] as const) {
+      const numeric = Object.keys(PARAM_SCHEMAS[style].shape).filter((key) => !['color', 'core', 'tint', 'colorSource', 'colors', 'shape'].includes(key)).sort()
       expect(numeric).toEqual(PARAM_SPECS[style].map((spec) => spec.key).sort())
       expect(PARAM_SCHEMAS[style].safeParse(TEMPLATES[style].params).success).toBe(true)
     }
@@ -104,7 +105,8 @@ describe('tool handler', () => {
     return outcome.result as Record<string, unknown>
   }
   const ring = { name: '고리', style: 'ring', params: { color: '#ff8a2a', lifeMs: 220, startRadius: 2, endRadius: 14, thickness: 1, squash: 80 } }
-  const skill = { name: '내려찍기', character: 'slime_lava', motion: 'attack', activeStart: 3, hitFrame: 4, activeEnd: 5, hitbox: { x: 8, y: -40, width: 24, height: 28 },
+  const skill = { name: '내려찍기', character: 'slime_lava', motion: 'attack', activeStart: 3, hitFrame: 4, activeEnd: 5, hitboxes: [{ id: 'attack', from: 3, to: 5, group: 1, box: { x: 8, y: -40, width: 24, height: 28 } }],
+    combat: { ...DEFAULT_COMBAT, delivery: { kind: 'melee' } },
     damage: 1, cooldownMs: 600, staging: { hitstop: 70, flash: 90, knockback: 8, shake: 2, shakeMs: 160, screenFlash: 0, soundOffset: 0, volume: 60 },
     effects: [{ effect: 'ring-1', at: 'hit', when: 'hit', attach: 'contact' }] }
 

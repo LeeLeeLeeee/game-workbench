@@ -1,8 +1,8 @@
-import { DEFAULT_COMBAT } from '../../shared/combat'
+import { DEFAULT_COMBAT, type FrameBox } from '../../shared/combat'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import type { CaptureMoment, MotionView, StageState, StageTarget, StageTimeline } from '../../shared/types'
 import { registerStage, type PlaybackChange } from '../control/appControl'
-import { AT_LABEL, ATTACH_LABEL, playWindows, soundWindows, WHEN_LABEL, type EffectFile, type PlayWindow, type SkillFile, type SoundWindow } from '../../shared/playAssets'
+import { AT_LABEL, ATTACH_LABEL, attackBoxes, playWindows, type EffectAttach, type EffectPalettes, soundWindows, WHEN_LABEL, type EffectFile, type PlayWindow, type SkillFile, type SoundWindow } from '../../shared/playAssets'
 import type { SoundAudio } from '../assets/sound/useSoundAudio'
 import { readPixels, useSheetBitmap } from '../assets/sprite'
 import { Button, Icon, Spinner } from '../ui'
@@ -13,6 +13,8 @@ import {
   type Box, type EffectProfile, type Scene, type SceneInput, type StageLayout, type Timeline
 } from './effects'
 import { drawStage, sparkColors, sprite, type ActorSprite } from './effectsDraw'
+import type { PreviewResult } from '../../shared/skillFeedback'
+import { feedbackProfile, feedbackSounds, feedbackWindows } from '../skills/feedbackPlay'
 import { decodeImage, drawEffect } from './playDraw'
 
 const SOUND_OFFSET = PARAMS.find((spec) => spec.key === 'soundOffset') ?? PARAMS[0]
@@ -207,11 +209,25 @@ export interface StageViewProps {
   /** A new value seeks to contact; otherwise changes keep the same moment. */
   seekKey: string
   showHitbox?: boolean
+  /** Game, attacker and target palettes for effect colour ramps that name a palette slot. */
+  palettes?: EffectPalettes
   /** Extra tag on the stage (e.g. 시도 2 결과). */
   tag?: string
   keyHints?: ReactNode
   /** Registers this stage for Workbench MCP app control (Gym experiment review). */
   control?: StageTarget | null
+  /** S5 조건 반복표의 거리(px): 피격자 발밑 가운데를 공격자 발밑 가운데(맞는 순간 자리)에서 이만큼 앞에 둔다. */
+  targetGap?: number | null
+  /** S4 결과(맞음·막힘·죽임·빗나감): 그 결과에서 일어나는 연출 조각만 재생. 없으면 scene에서(맞음/빗나감). */
+  result?: PreviewResult
+  /** S4: 스킬 화면이 그리는 끄는 타임라인. 주면 기본 타임라인 대신 이것을 그린다. */
+  renderTimeline?: (context: StageTimelineContext) => ReactNode
+}
+
+/** 바깥 타임라인이 무대와 같은 시계·커서를 쓰도록 넘기는 것. */
+export interface StageTimelineContext {
+  playhead: Playhead; tl: Timeline; profile: EffectProfile; cursorRef: RefObject<HTMLDivElement | null>
+  windows: PlayWindow[]; sounds: SoundWindow[]; phase: (frame: number) => string; onSeek: (t: number) => void; onFrame: (frame: number) => void
 }
 
 interface Live {
@@ -233,6 +249,9 @@ interface Live {
   attachedOn: boolean
   alternate: boolean
   showHitbox: boolean
+  /** The target motion's hurt boxes (undefined: the default side-view box). */
+  hurtboxes?: FrameBox[]
+  palettes?: EffectPalettes
 }
 
 const effectFree = (profile: EffectProfile): EffectProfile => ({ ...profile, particles: 0, ring: false, trail: false, dust: false })
@@ -244,7 +263,8 @@ function activeWindows(windows: PlayWindow[], t: number): PlayWindow[] {
 
 export function StageView(props: StageViewProps) {
   const { playhead, attacker, target, hitFrame, scene, seed, play } = props
-  const profile = useMemo(() => play ? effectFree(props.profile) : props.profile, [play, props.profile])
+  const result: PreviewResult = props.result ?? (scene === 'hit' ? 'hit' : 'miss')
+  const profile = useMemo(() => play ? feedbackProfile(effectFree(props.profile), play.skill, result) : props.profile, [play, props.profile, result])
   const [speed, setSpeed] = useState(1)
   const [loop, setLoop] = useState(true)
   const [stageWidth, setStageWidth] = useState(0)
@@ -269,24 +289,29 @@ export function StageView(props: StageViewProps) {
   const aFacesLeft = attacker?.facesLeft ?? false
   const tFacesLeft = target?.facesLeft ?? false
 
-  const layout = useMemo(() => {
-    if (!aMotion || !tMotion || !aInfo || !tInfo) return null
-    return layoutStage(
+  const placed = useMemo(() => {
+    if (!aMotion || !tMotion || !aInfo || !tInfo) return { layout: null, apart: null }
+    const base = layoutStage(
       { width: aMotion.sheet.frameWidth, height: aMotion.sheet.frameHeight, box: aInfo.bounds[hitFrame] ?? null, facesLeft: aFacesLeft },
       { width: tMotion.sheet.frameWidth, height: tMotion.sheet.frameHeight, box: unionBox(tInfo.bounds), facesLeft: tFacesLeft })
-  }, [aMotion, tMotion, aInfo, tInfo, hitFrame, aFacesLeft, tFacesLeft])
+    const fitted = play ? placeTarget(base, play.skill, hitFrame, tMotion.hurtboxes) : { layout: base, apart: null }
+    return props.targetGap == null ? fitted : { layout: atGap(fitted.layout, props.targetGap), apart: null }
+  }, [aMotion, tMotion, aInfo, tInfo, hitFrame, aFacesLeft, tFacesLeft, play, props.targetGap])
+  const layout = placed.layout
   const durations = useMemo(() => aMotion ? motionDurations({ durations: aMotion.durations, fps: aMotion.fps, frameCount: aMotion.sheet.frameCount }) : null, [aMotion])
   const targetDurations = useMemo(() => tMotion ? motionDurations({ durations: tMotion.durations, fps: tMotion.fps, frameCount: tMotion.sheet.frameCount }) : null, [tMotion])
   const contact = scene === 'hit'
-  const windows = useMemo(() => play && durations ? playWindows(play.skill, play.effects, durations, profile.hitstop, contact) : [], [play, durations, profile.hitstop, contact])
-  const sounds = useMemo(() => play && durations ? soundWindows(play.skill, durations, profile.hitstop, contact) : [], [play, durations, profile.hitstop, contact])
+  const windows = useMemo(() => play && durations ? [...playWindows(play.skill, play.effects, durations, profile.hitstop, contact),
+    ...feedbackWindows(play.skill, play.effects, durations, profile.hitstop, result)] : [], [play, durations, profile.hitstop, contact, result])
+  const sounds = useMemo(() => play && durations ? [...soundWindows(play.skill, durations, profile.hitstop, contact),
+    ...feedbackSounds(play.skill, durations, profile.hitstop, result)].sort((a, b) => a.t0 - b.t0) : [], [play, durations, profile.hitstop, contact, result])
   const decoded = props.attachedAudio?.items
   const knock = play ? play.skill.combat ?? DEFAULT_COMBAT : undefined
   const tl = useMemo(() => {
     const end = windows.reduce((end, w) => Math.max(end, w.t1), 0)
     return durations ? buildTimeline(durations, hitFrame, profile, contact, props.attachedAudio?.end(sounds, end) ?? end, knock) : null
   }, [durations, hitFrame, profile, contact, windows, sounds, decoded, knock])
-  const soundKey = JSON.stringify([play?.skill, props.profile, props.tag, props.slot, props.seekKey, scene, speed, loop, props.attachedOn])
+  const soundKey = JSON.stringify([play?.skill, props.profile, props.tag, props.slot, props.seekKey, scene, result, speed, loop, props.attachedOn])
   useLayoutEffect(() => {
     const audio = props.attachedAudio
     audio?.stop()
@@ -342,7 +367,7 @@ export function StageView(props: StageViewProps) {
   useLayoutEffect(() => {
     live.current = tl && layout && aBitmap && tBitmap && aMotion && tMotion && tInfo && targetDurations ? {
       input: { tl, profile, layout, scene, seed, targetDurations }, windows, play, bitmaps, reduced, scale, speed, loop,
-      soundOn: props.soundOn, alternate: props.alternate ?? false, showHitbox: props.showHitbox ?? false,
+      soundOn: props.soundOn, alternate: props.alternate ?? false, showHitbox: props.showHitbox ?? false, hurtboxes: tMotion.hurtboxes, palettes: props.palettes,
       sounds, attachedAudio: props.attachedAudio, attachedOn: props.attachedOn ?? false,
       attacker: { bitmap: aBitmap, frameWidth: aMotion.sheet.frameWidth, frameHeight: aMotion.sheet.frameHeight },
       target: { bitmap: tBitmap, frameWidth: tMotion.sheet.frameWidth, frameHeight: tMotion.sheet.frameHeight },
@@ -389,18 +414,51 @@ export function StageView(props: StageViewProps) {
         const frame = sceneAt(current.input, t)
         const base = baseAt(tl, t)
         const active = activeWindows(current.windows, t)
+        const pointAt = (attach: EffectAttach, time: number): { x: number; y: number } => {
+          const at = sceneAt(current.input, time)
+          if (attach === 'ground' && current.play?.skill.anchors?.ground?.length) {
+            // 동작의 바닥점(anchors.ground): 그 시각 공격자 그림에 걸린 키, 없으면 아래 기본값.
+            const f = frameAt(tl, time)
+            let key: { x: number; y: number } | null = null
+            for (const k of current.play.skill.anchors.ground) if (k.frame <= f) key = k
+            if (key) return { x: at.attacker.x + lay.attacker.width / 2 + key.x, y: lay.floor + key.y }
+          }
+          return attach === 'attacker' ? { x: at.attacker.x + lay.attacker.width / 2, y: lay.floor }
+            : attach === 'target' ? { x: at.target.x + lay.target.width / 2, y: lay.floor }
+              : attach === 'contact' ? lay.contact : { x: lay.contact.x, y: lay.floor }
+        }
         const anchors = (w: PlayWindow): { x: number; y: number } => {
-          const at = sceneAt(current.input, w.t0)
-          const point = w.ref.attach === 'attacker' ? { x: at.attacker.x + lay.attacker.width / 2, y: lay.floor }
-            : w.ref.attach === 'target' ? { x: at.target.x + lay.target.width / 2, y: lay.floor }
-              : w.ref.attach === 'contact' ? lay.contact : { x: lay.contact.x, y: lay.floor }
+          const point = pointAt(w.ref.attach, w.t0)
           return { x: point.x + w.ref.offsetX * facing, y: point.y + w.ref.offsetY }
         }
+        // E1 층 재생 (playDraw.ts): 층마다 붙는 곳·뒤/앞·사건. 시간은 호출(w) 기준 ms, 맞음 사건은 실제 접촉일 때만.
+        const layered = (c: CanvasRenderingContext2D, w: PlayWindow, pass: 'behind' | 'front'): void => {
+          const offset = { x: w.ref.offsetX * facing, y: w.ref.offsetY }
+          drawEffect(c, w.effect, base - w.startBase, anchors(w), { seed: sd * 1009 + w.index, scale: w.ref.scale, flip: w.ref.flip !== lay.attacker.flip,
+            targetColors: current.sparks, sheet: current.bitmaps.get(w.effect.id) ?? null, pass, untilEnd: w.endBase - w.startBase, palettes: current.palettes,
+            // 호출 기준 사건: 0ms 호출이면 시전, 맞는 순간에는 접촉이면 맞음·아니면 빗나감. 호출보다 앞선 사건은 넘기지 않는다.
+            events: [...(w.startBase === 0 ? [{ id: 'cast', kind: 'cast' as const, time: 0 }] : []),
+              ...(tl.hitBase >= w.startBase ? [{ id: tl.contact ? 'hit' : 'miss', kind: tl.contact ? 'hit' as const : 'miss' as const, time: tl.hitBase - w.startBase }] : [])],
+            layerOrigin: (layer, _event, time) => {
+              const attach = layer.attach ?? w.ref.attach
+              // 빈 바닥(접촉 없음)에서는 v2 층의 피격자·닿은 점이 없다.
+              if (!tl.contact && w.effect.version === 2 && (attach === 'target' || attach === 'contact')) return null
+              const p = pointAt(attach, w.t0 + time)
+              return { x: p.x + offset.x, y: p.y + offset.y }
+            },
+            layerOffset: (layer) => ({ x: layer.offsetX * facing, y: layer.offsetY }),
+            trailAt: (time) => {
+              const at = w.startBase + time
+              return { actor: current.attacker, frame: frameAtBase(tl.durations, at), x: attackerX(lay, sc, at, tl.hitBase), y: lay.attacker.y, flip: lay.attacker.flip }
+            } })
+        }
+        const v1Trail = (w: PlayWindow): boolean => w.effect.version === 1 && w.effect.style === 'trail'
         drawStage(ctx, current.scale * (window.devicePixelRatio || 1), {
           layout: lay, attacker: current.attacker, target: current.target, frame, sparks: current.sparks, reduced: current.reduced,
           under: (c) => {
+            for (const w of active) if (!v1Trail(w)) layered(c, w, 'behind')
             for (const w of active) {
-              if (w.effect.style !== 'trail') continue
+              if (w.effect.version !== 1 || w.effect.style !== 'trail') continue
               const p = w.effect.params
               const age = base - w.startBase
               const fade = age > p.lifeMs * 0.7 ? 1 - (age - p.lifeMs * 0.7) / (p.lifeMs * 0.3) : 1
@@ -417,24 +475,37 @@ export function StageView(props: StageViewProps) {
             }
           },
           over: (c) => {
-            for (const w of active) {
-              if (w.effect.style === 'trail') continue
-              const origin = anchors(w)
-              drawEffect(c, w.effect, base - w.startBase, origin, { seed: sd * 1009 + w.index, scale: w.ref.scale, flip: w.ref.flip !== lay.attacker.flip,
-                targetColors: current.sparks, sheet: current.bitmaps.get(w.effect.id) ?? null })
-            }
+            for (const w of active) if (!v1Trail(w)) layered(c, w, 'front')
             if (current.showHitbox && current.play) {
-              const { hitbox, activeStart, activeEnd } = current.play.skill
+              // 판정 그림 (design.md 결정 1): 공격 = 흰 실선, 맞는 범위 = pearl 실선, 바닥점 = 흰 십자, 늘 글자.
+              const skill = current.play.skill
               const f = frameAt(tl, t)
-              const left = frame.attacker.x + lay.attacker.width / 2 + (lay.attacker.flip ? -hitbox.x - hitbox.width : hitbox.x)
-              const live = f >= activeStart && f <= activeEnd
-              c.fillStyle = live ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.06)'
-              c.fillRect(left, lay.floor + hitbox.y, hitbox.width, hitbox.height)
-              c.fillStyle = live ? '#ffffff' : '#737373'
-              c.fillRect(left, lay.floor + hitbox.y, hitbox.width, 1)
-              c.fillRect(left, lay.floor + hitbox.y + hitbox.height - 1, hitbox.width, 1)
-              c.fillRect(left, lay.floor + hitbox.y, 1, hitbox.height)
-              c.fillRect(left + hitbox.width - 1, lay.floor + hitbox.y, 1, hitbox.height)
+              const px = 1 / current.scale
+              c.font = `${11 * px}px Inter, "Noto Sans KR", sans-serif`
+              const outline = (x: number, y: number, w: number, h: number, color: string, label: string, below: boolean): void => {
+                c.fillStyle = color
+                c.fillRect(x, y, w, px); c.fillRect(x, y + h - px, w, px); c.fillRect(x, y, px, h); c.fillRect(x + w - px, y, px, h)
+                c.textBaseline = below ? 'top' : 'bottom'
+                c.fillText(label, x + px, below ? y + h + 2 * px : y - 2 * px)
+              }
+              const foot = frame.attacker.x + lay.attacker.width / 2
+              const live = f >= skill.activeStart && f <= skill.activeEnd
+              const boxes = attackBoxes(skill)
+              if (live) boxes.forEach((b, index) => {
+                if (f < b.from || f > b.to) return
+                const left = foot + b.box.x
+                outline(left, lay.floor + b.box.y, b.box.width, b.box.height, '#ffffff', `공격 ${b.group} · 상자 ${index + 1}`, false)
+              })
+              const tFoot = frame.target.x + lay.target.width / 2
+              const hurt = current.hurtboxes ? current.hurtboxes.filter((b) => frame.target.frame >= b.from && frame.target.frame <= b.to).map((b) => b.box) : [{ x: -12, y: -30, width: 24, height: 30 }]
+              for (const b of hurt) outline(tFoot - b.x - b.width, lay.floor + b.y, b.width, b.height, '#d4d4d5', current.hurtboxes ? '몸' : '몸 · 기본값', true)
+              let ground: { x: number; y: number } | null = null
+              for (const key of skill.anchors?.ground ?? []) if (key.frame <= f) ground = key
+              if (ground) {
+                const gx = foot + ground.x, gy = lay.floor + ground.y
+                c.fillStyle = '#ffffff'; c.fillRect(gx - 5 * px, gy, 11 * px, px); c.fillRect(gx, gy - 5 * px, px, 11 * px)
+                c.textBaseline = 'top'; c.fillText('바닥점', gx + 6 * px, gy + 3 * px)
+              }
             }
           }
         })
@@ -587,13 +658,14 @@ export function StageView(props: StageViewProps) {
         {play && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
         <span className="fx-grow" />
         <span className="fx-tag">앱이 그린 미리보기 · 다가가는 길과 닿는 순간은 실제 계산이 아님</span>
+        {layout && <span>{scale}배</span>}
       </div>
       <div className="fx-stage" ref={stageRef}>
         <canvas ref={canvasRef} role="img" aria-label={`공격자 ${aTitle}, 피격자 ${tTitle} 연출 미리보기`}
           data-contact-x={layout ? layout.contact.x * scale : undefined} data-world-width={layout?.width}
           style={layout ? { width: layout.width * scale, height: layout.height * scale } : { width: 0, height: 0 }} />
         {props.slot && <span className="fx-slot-mark" aria-label={`지금 보는 쪽 ${props.slot}`}>{props.slot}</span>}
-        {(scene === 'miss' || props.tag) && <span className="fx-miss-tag">{[props.tag, scene === 'miss' ? '빗나감 장면' : ''].filter(Boolean).join(' · ')}</span>}
+        {(scene === 'miss' || props.tag || (placed.apart && props.showHitbox)) && <span className="fx-miss-tag">{[props.tag, scene === 'miss' ? '빗나감 장면' : placed.apart && props.showHitbox ? placed.apart : ''].filter(Boolean).join(' · ')}</span>}
         {(!ready || props.waiting) && <span className="fx-stage-wait" role="status">{(props.waiting ?? '').endsWith('중…') || !props.waiting ? <Spinner /> : null}{props.waiting ?? '스프라이트를 불러오는 중…'}</span>}
       </div>
       <div className="fx-cast-row">
@@ -606,10 +678,46 @@ export function StageView(props: StageViewProps) {
     {props.attachedOn && props.attachedAudio?.loading && <p className="caption" role="status"><Spinner />소리를 불러오는 중</p>}
     {props.attachedOn && [...(decoded?.values() ?? [])].some((item) => item.problem) && <p className="caption fx-problem" role="status">{[...new Set([...(decoded?.values() ?? [])].flatMap((item) => item.problem ? [item.problem] : []))].join(' · ')}</p>}
     {tl && <IntentPanel playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} skill={play !== null} />}
-    {tl && <TimelineView playhead={playhead} tl={tl} profile={profile} soundOn={props.soundOn} cursorRef={cursorRef} play={play} windows={windows} sounds={sounds} attachedAudio={props.attachedAudio} attachedOn={props.attachedOn ?? false}
+    {tl && props.renderTimeline?.({ playhead, tl, profile, cursorRef, windows, sounds, phase, onSeek: (t) => playhead.seek(t), onFrame: goFrame })}
+    {tl && !props.renderTimeline && <TimelineView playhead={playhead} tl={tl} profile={profile} soundOn={props.soundOn} cursorRef={cursorRef} play={play} windows={windows} sounds={sounds} attachedAudio={props.attachedAudio} attachedOn={props.attachedOn ?? false}
       phase={phase} onSeek={(t) => playhead.seek(t)} onFrame={goFrame} />}
     {props.keyHints}
   </>
+}
+const DEFAULT_SIDE_HURT = { x: -12, y: -30, width: 24, height: 30 }
+/**
+ * 맞음 장면이 "안 닿았는데 맞음"으로 읽히지 않게: 맞는 프레임의 공격 상자와 피격자 몸 상자가 실제로 겹치는 자리에 피격자를 세운다.
+ * The attacker faces right (+x forward); the target faces back, so its boxes mirror. Heights that never meet are said in words.
+ */
+export function placeTarget(lay: StageLayout, skill: SkillFile, hitFrame: number, hurtboxes: FrameBox[] | undefined): { layout: StageLayout; apart: string | null } {
+  const boxes = hitFrame >= skill.activeStart && hitFrame <= skill.activeEnd ? attackBoxes(skill).filter((b) => hitFrame >= b.from && hitFrame <= b.to).map((b) => b.box) : []
+  const hurt = hurtboxes ? hurtboxes.filter((b) => b.from <= 0 && 0 <= b.to).map((b) => b.box) : [DEFAULT_SIDE_HURT]
+  if (!boxes.length) return { layout: lay, apart: '맞는 프레임에 공격 상자가 없어 상자가 겹치지 않음' }
+  if (!hurt.length) return { layout: lay, apart: '피격자 몸 상자가 없어 상자가 겹치지 않음' }
+  const foot = lay.attacker.path.hit.hit + lay.attacker.width / 2
+  let best: { tFoot: number; a: typeof boxes[number]; h: typeof hurt[number] } | null = null
+  for (const a of boxes) for (const h of hurt) {
+    if (!(a.y < h.y + h.height && h.y < a.y + a.height)) continue
+    const depth = Math.max(1, Math.min(4, a.width, h.width))
+    const tFoot = foot + a.x + a.width - depth + h.x + h.width
+    if (!best || tFoot > best.tFoot) best = { tFoot, a, h }
+  }
+  if (!best) return { layout: lay, apart: '공격 상자와 몸 상자의 높이가 겹치지 않음 · 맞음은 맞는 프레임 기준으로 그림' }
+  const x = Math.round(best.tFoot - lay.target.width / 2)
+  const dx = x - lay.target.x
+  const aL = foot + best.a.x, aR = aL + best.a.width
+  const hL = x + lay.target.width / 2 - best.h.x - best.h.width, hR = hL + best.h.width
+  const top = Math.max(best.a.y, best.h.y), bottom = Math.min(best.a.y + best.a.height, best.h.y + best.h.height)
+  return { apart: null, layout: { ...lay, width: Math.max(lay.width, x + lay.target.width + 52), target: { ...lay.target, x, front: lay.target.front + dx },
+    contact: { x: Math.round((Math.max(aL, hL) + Math.min(aR, hR)) / 2), y: Math.round(lay.floor + (top + bottom) / 2) } } }
+}
+/** 거리를 정해 둔 미리보기(S5): 맞음·빗나감 모두 공격자는 같은 자리로 다가가고, 닿는지는 거리가 정한다. */
+export function atGap(lay: StageLayout, gap: number): StageLayout {
+  const foot = lay.attacker.path.hit.hit + lay.attacker.width / 2
+  const x = Math.round(foot + gap - lay.target.width / 2)
+  return { ...lay, width: Math.max(lay.width, x + lay.target.width + 52),
+    attacker: { ...lay.attacker, path: { ...lay.attacker.path, miss: lay.attacker.path.hit } },
+    target: { ...lay.target, x, front: lay.target.front + x - lay.target.x } }
 }
 const EMPTY_SHEETS: ReadonlyMap<string, string> = new Map()
 

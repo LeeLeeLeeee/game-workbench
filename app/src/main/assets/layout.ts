@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { AssetManifest, FrameIntent, KeyPoseLayout, SheetLayout } from '../../shared/types'
 import { ASSET_KINDS, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
+import type { FrameBox } from '../../shared/combat'
 
 export const UNKNOWN_LAYOUT: SheetLayout = { frameWidth: null, frameHeight: null, frameCount: null }
 
@@ -56,6 +57,26 @@ function keyPoses(value: unknown, count: number): KeyPoseLayout | undefined {
   return { file: value.file, columns: value.columns, frames }
 }
 
+function hurtboxes(value: unknown, count: number, path: string): Pick<SheetLayout, 'hurtboxes' | 'hurtboxProblem'> {
+  if (value === undefined) return {}
+  if (!Array.isArray(value)) return { hurtboxProblem: `${path}: 배열이어야 합니다.` }
+  const result: FrameBox[] = []
+  const ids = new Set<string>()
+  for (const [index, entry] of value.entries()) {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id.trim() || ids.has(entry.id) ||
+        typeof entry.from !== 'number' || !Number.isSafeInteger(entry.from) || entry.from < 0 ||
+        typeof entry.to !== 'number' || !Number.isSafeInteger(entry.to) || entry.to < entry.from || entry.to >= count ||
+        !isRecord(entry.box)) return { hurtboxProblem: `${path}[${index}]: ID, 프레임 범위 또는 상자를 확인하세요.` }
+    const { x, y, width, height } = entry.box
+    if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y) ||
+        typeof width !== 'number' || !Number.isFinite(width) || width <= 0 ||
+        typeof height !== 'number' || !Number.isFinite(height) || height <= 0) return { hurtboxProblem: `${path}[${index}].box: 좌표와 양수 크기가 필요합니다.` }
+    ids.add(entry.id)
+    result.push({ id: entry.id, from: entry.from, to: entry.to, box: { x, y, width, height } })
+  }
+  return { hurtboxes: result }
+}
+
 /** Missing metadata keeps the whole PNG visible; malformed metadata is reported, never guessed. */
 export function readAssetLayout(dir: string): LayoutFile {
   const file = join(dir, 'asset.json')
@@ -74,6 +95,7 @@ export function readAssetLayout(dir: string): LayoutFile {
       const notes = frameIntents(value.frameIntents, value.frameCount)
       const poses = keyPoses(value.keyPoses, value.frameCount)
       motions[name] = { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
+        ...hurtboxes(value.hurtboxes, value.frameCount, `motions.${name}.hurtboxes`),
         ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),
         ...(value.loop === undefined ? {} : { loop: value.loop }),
         ...(notes === undefined ? {} : { frameIntents: notes }),

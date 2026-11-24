@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CharacterRow, CharacterView } from '../../../shared/types'
-import { effectLife, HEX, PARAM_SPECS, type EffectFile, type NumSpec, type SheetSpec } from '../../../shared/playAssets'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { CharacterView } from '../../../shared/types'
+import { allowedAttach, ATTACH_LABEL, EFFECT_EVENTS, EFFECT_PALETTES, effectLife, effectLayers, HEX, materialLife, PARAM_SPECS, resolveEffectColor, STYLE_LABEL, withEffectLayers, type ColorStop, type CurvePoint, type EffectFile, type EffectLayer, type EffectPalettes, type NumSpec, type SheetSpec, type SkillFile } from '../../../shared/playAssets'
 import { Button, Icon } from '../../ui'
-import { decodeImage, drawEffect } from '../../gym/playDraw'
+import { decodeImage, drawEffect, type EffectDrawOptions } from '../../gym/playDraw'
 import { sprite } from '../../gym/effectsDraw'
-import { NumberInput } from '../../gym/StageView'
+import { NumberInput, Playhead, StageView, type StagePlay } from '../../gym/StageView'
+import { stagingToProfile } from '../../gym/bundles'
+import type { Scene } from '../../gym/effects'
 import { useSheetBitmap } from '../sprite'
+import '../../gym/effects.css'
 import './play.css'
 
 // An effect's fields and preview, used by 이펙트 한 장 (the earlier 이펙트 편집 screen is gone, 2026-11-15).
@@ -25,8 +28,8 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   return <label className="pa-color"><span className="fx-lbl">{label}</span><input type="color" aria-label={label} value={HEX.test(value) ? value : '#ffffff'} onChange={(event) => onChange(event.target.value)} /><span className="mono caption">{value}</span></label>
 }
 
-export function ParamsEditor({ gameId, draft, onChange, imported, onImported, existing }: {
-  gameId: string; draft: EffectFile; onChange: (next: EffectFile) => void
+export function ParamsEditor({ gameId, effectId, draft, onChange, imported, onImported, existing }: {
+  gameId: string; effectId: string; draft: EffectLayer; onChange: (next: EffectLayer) => void
   imported: { width: number; height: number; image: string } | null; onImported: (next: { width: number; height: number; image: string } | null) => void; existing: string | null
 }) {
   const [message, setMessage] = useState('')
@@ -47,7 +50,7 @@ export function ParamsEditor({ gameId, draft, onChange, imported, onImported, ex
     }
     const mismatch = size && (size.width !== sheet.frameWidth * sheet.frameCount || size.height !== sheet.frameHeight)
     return <div className="pa-params">
-      <div className="pa-row"><Button onClick={() => void window.wb.importEffectSheet(gameId, draft.id).then((result) => {
+      <div className="pa-row"><Button onClick={() => void window.wb.importEffectSheet(gameId, effectId).then((result) => {
         if (result === null) return
         if (!result.ok) { setMessage(result.message); return }
         setMessage(`가져옴 ${result.width}×${result.height}. 프레임 정보를 맞춘 뒤 저장하면 이펙트 폴더에 sheet.png로 복사됩니다. 원본 파일은 그대로입니다.`)
@@ -76,7 +79,7 @@ export function ParamsEditor({ gameId, draft, onChange, imported, onImported, ex
   }
   const params = new Map<string, unknown>(Object.entries(draft.params))
   const num = (key: string): number => { const value = params.get(key); return typeof value === 'number' ? value : 0 }
-  const setParam = (key: string, value: unknown): void => onChange({ ...draft, params: { ...draft.params, [key]: value } } as EffectFile) // same style, one field replaced
+  const setParam = (key: string, value: unknown): void => onChange({ ...draft, params: { ...draft.params, [key]: value } } as EffectLayer) // same style, one field replaced
   const sparks = draft.style === 'sparks' ? draft.params : null
   const palette = sparks && (<div className="pa-palette">{sparks.colors.map((color, index) => <span key={index} className="pa-swatch">
         <input type="color" aria-label={`색 ${index + 1}`} value={color} onChange={(event) => setParam('colors', sparks.colors.map((old, i) => i === index ? event.target.value : old))} />
@@ -86,6 +89,13 @@ export function ParamsEditor({ gameId, draft, onChange, imported, onImported, ex
     {draft.style === 'ring' && <ColorField label="색" value={draft.params.color} onChange={(value) => setParam('color', value)} />}
     {draft.style === 'dust' && <ColorField label="색" value={draft.params.color} onChange={(value) => setParam('color', value)} />}
     {draft.style === 'trail' && <ColorField label="입힐 색" value={draft.params.tint} onChange={(value) => setParam('tint', value)} />}
+    {(draft.style === 'slash' || draft.style === 'lines' || draft.style === 'streak') && <ColorField label="색" value={draft.params.color} onChange={(value) => setParam('color', value)} />}
+    {draft.style === 'orb' && <>
+      <ColorField label="바깥 색" value={draft.params.color} onChange={(value) => setParam('color', value)} />
+      <ColorField label="가운데 색" value={draft.params.core} onChange={(value) => setParam('core', value)} />
+    </>}
+    {draft.style === 'slash' && <p className="caption">각도는 0° = 바라보는 앞, +는 아래쪽입니다. 휘두르기 궤적은 무기 그림과 다른 층(fx.&lt;이름&gt;)에 둡니다.</p>}
+    {(draft.style === 'orb' || draft.style === 'streak') && <p className="caption">스킬의 ‘날아가는 몸통 이펙트’로 붙이면 공격 물체를 따라 그려집니다. 수명은 공격 물체 수명 이상으로 두세요. 꼬리는 나아가는 방향 뒤로 끌립니다.</p>}
     {draft.style === 'sparks' && <>
       <label className="xp-field"><span className="fx-lbl">색 출처</span><select className="input" aria-label="색 출처" value={draft.params.colorSource} onChange={(event) => setParam('colorSource', event.target.value === 'target' ? 'target' : 'fixed')}>
         <option value="target">맞는 캐릭터의 색 (없으면 아래 색)</option><option value="fixed">아래 고정 색</option></select></label>
@@ -101,92 +111,328 @@ export function ParamsEditor({ gameId, draft, onChange, imported, onImported, ex
   </div>
 }
 
-export function EffectPreview({ gameId, effect, sheet, characters }: { gameId: string; effect: EffectFile; sheet: string | null; characters: CharacterRow[] }) {
+const TRIGGER_LABEL = { inherit: '이펙트를 부른 사건', cast: '시전', hit: '명중', block: '막힘', kill: '쓰러짐', miss: '빗나감', motion: '동작 사건' }
+const PALETTE_LABEL = { game: '게임 팔레트', attacker: '공격자 색', target: '피격자 색' }
+
+export function LayerFields({ layer, onChange }: { layer: EffectLayer; onChange: (layer: EffectLayer) => void }) {
+  const trigger = layer.trigger
+  return <div className="fx-layer-grid">
+    <label className="xp-field"><span className="fx-lbl">시작 사건</span><select className="input" value={trigger === 'inherit' ? trigger : trigger.kind} onChange={(event) => {
+      const kind = EFFECT_EVENTS.find((value) => value === event.target.value)
+      onChange({ ...layer, trigger: kind ? { kind } : event.target.value === 'motion' ? { kind: 'motion', id: 'contact' } : 'inherit' })
+    }}>{(['inherit', ...EFFECT_EVENTS, 'motion'] as const).map((key) => <option key={key} value={key}>{TRIGGER_LABEL[key]}</option>)}</select></label>
+    <label className="xp-field"><span className="fx-lbl">지연 (ms)</span><NumberInput value={layer.delayMs} min={0} max={Number.MAX_SAFE_INTEGER} label="지연 (ms)" onCommit={(delayMs) => onChange({ ...layer, delayMs })} /></label>
+    {trigger !== 'inherit' && trigger.kind === 'motion' && <label className="xp-field fx-layer-wide"><span className="fx-lbl">동작 사건 ID</span><input className="input" maxLength={48} value={trigger.id} onChange={(event) => onChange({ ...layer, trigger: { kind: 'motion', id: event.target.value } })} /></label>}
+    <label className="xp-field"><span className="fx-lbl">기준점</span><select className="input" value={layer.attach ?? ''} onChange={(event) => {
+      const attach = allowedAttach(layer.style).find((value) => value === event.target.value)
+      const { attach: _old, ...rest } = layer
+      onChange(attach ? { ...rest, attach } : rest)
+    }}><option value="">스킬이 정한 위치</option>{allowedAttach(layer.style).map((value) => <option key={value} value={value}>{ATTACH_LABEL[value]}</option>)}</select></label>
+    <label className="xp-field"><span className="fx-lbl">움직임</span><select className="input" value={layer.follow} onChange={(event) => onChange({ ...layer, follow: event.target.value === 'anchor' ? 'anchor' : 'world' })}><option value="world">그 자리에 남음</option><option value="anchor">따라감</option></select></label>
+    <label className="xp-field"><span className="fx-lbl">앞뒤</span><select className="input" value={layer.order < 0 ? 'behind' : 'front'} onChange={(event) => onChange({ ...layer, order: event.target.value === 'behind' ? -1 : 0 })}><option value="behind">캐릭터 뒤</option><option value="front">캐릭터 앞</option></select></label>
+    <label className="xp-field"><span className="fx-lbl">배율</span><input className="input" type="number" min={0.01} step={0.05} value={layer.scale} onChange={(event) => { if (event.target.valueAsNumber > 0) onChange({ ...layer, scale: event.target.valueAsNumber }) }} /></label>
+    {(['offsetX', 'offsetY'] as const).map((key, i) => <label className="xp-field" key={key}><span className="fx-lbl">오프셋 {i ? 'Y' : 'X'} (px)</span><input className="input" type="number" step={0.1} value={layer[key]} onChange={(event) => { if (Number.isFinite(event.target.valueAsNumber)) onChange({ ...layer, [key]: event.target.valueAsNumber }) }} /></label>)}
+  </div>
+}
+
+export function LayerTimeline({ layers }: { layers: readonly EffectLayer[] }) {
+  const ends = layers.map((layer) => layer.delayMs + materialLife(layer))
+  const total = Math.max(...ends)
+  return <section className="fx-layer-timeline" aria-label="층 타임라인">
+    <p className="caption">층 타임라인 · 각 시작 사건 기준 · 0–{total}ms</p>
+    {layers.map((layer, i) => {
+      const text = `${layer.delayMs}–${ends[i]}ms`
+      return <div key={layer.id} className="fx-lane"><span className="fx-lane-lbl" title={STYLE_LABEL[layer.style]}>{STYLE_LABEL[layer.style]}</span>
+        <div className="fx-lane-track"><span className="fx-ev fx-band soft fx-band-effect" style={{ left: `${layer.delayMs / total * 100}%`, width: `${(ends[i] - layer.delayMs) / total * 100}%` }} title={text}><i>{text}</i></span></div>
+      </div>
+    })}
+  </section>
+}
+
+type LayerPreview = { layer: EffectLayer; palettes: EffectPalettes; sheet: string | null; attacker: CharacterView | null }
+
+export function LayerCurves({ layer, palettes, sheet, attacker, onChange }: LayerPreview & { onChange: (layer: EffectLayer) => void }) {
+  const life = materialLife(layer)
+  return <div className="fx-layer-curves">
+    {(['size', 'opacity'] as const).map((key) => <CurveEditor key={key} name={key} life={life} points={layer.curves?.[key]} onChange={(points) => onChange({ ...layer, curves: { ...layer.curves, [key]: points } })}>
+      {key === 'size' && <SizeStrip layer={layer} palettes={palettes} sheet={sheet} attacker={attacker} />}
+    </CurveEditor>)}
+    {layer.style === 'sheet' ? <p className="caption">프레임 이미지는 시트 색 그대로 재생합니다.</p> : <RampEditor stops={layer.colorRamp} palettes={palettes} color={layer.style === 'sparks' ? layer.params.colors[0] : layer.style === 'trail' ? layer.params.tint : layer.params.color} onChange={(colorRamp) => onChange({ ...layer, colorRamp })} />}
+  </div>
+}
+
+function CurveEditor({ name, life, points, onChange, children }: { name: 'size' | 'opacity'; life: number; points?: CurvePoint[]; onChange: (points?: CurvePoint[]) => void; children?: ReactNode }) {
+  const size = name === 'size'
+  const label = size ? '크기' : '진하기'
+  const [dragHigh, setDragHigh] = useState<number | null>(null)
+  const high = dragHigh ?? (size ? Math.max(2, ...((points ?? []).map((point) => point.value * 1.25))) : 1)
+  const set = (index: number, next: Partial<CurvePoint>): void => onChange(points?.map((point, i) => i === index ? { ...point, ...next } : point))
+  return <details className="fx-layer-curve"><summary>{label} 곡선{points ? '' : ' · 기본 모양'}</summary>
+    {points ? <>
+      <svg className="fx-layer-plot" viewBox="0 0 220 64" role="img" aria-label={`${label} 곡선 그래프`}>
+        <line x1="8" y1="56" x2="212" y2="56" />
+        <polyline points={points.map(({ t, value }) => `${8 + t * 204},${56 - value / high * 48}`).join(' ')} />
+        {points.map(({ t, value }, i) => {
+          const position = { cx: 8 + t * 204, cy: 56 - value / high * 48 }
+          if (i !== 1) return <circle key={i} {...position} r="3" />
+          return <circle key={i} {...position} r="6" className="fx-curve-handle"
+            onPointerDown={(event) => {
+              if (event.button !== 0) return
+              event.currentTarget.setPointerCapture(event.pointerId)
+              setDragHigh(high)
+            }}
+            onPointerMove={(event) => {
+              if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+              const matrix = event.currentTarget.getScreenCTM()
+              if (!matrix) return
+              const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+              const t = Math.max(0.01, Math.min(0.99, Math.round((point.x - 8) / 2.04) / 100))
+              const value = Math.max(0, Math.min(high, Math.round((56 - point.y) / 48 * high * 100) / 100))
+              set(1, { t, value })
+            }}
+            onLostPointerCapture={() => setDragHigh(null)} />
+        })}
+      </svg>
+      {children}
+      <label className="fx-layer-range"><span>가운데 점 {Math.round(points[1].t * life)}ms</span><input type="range" min={0.01} max={0.99} step={0.01} value={points[1].t} onChange={(event) => set(1, { t: event.target.valueAsNumber })} /></label>
+      <div className="fx-layer-grid fx-layer-three">{points.map(({ t, value }, i) => <label className="xp-field" key={i}><span className="fx-lbl">{Math.round(t * life)}ms ({size ? '배' : '%'})</span>
+        <input className="input" type="number" min={0} max={size ? undefined : 100} step={size ? 0.05 : 1} value={size ? value : Math.round(value * 100)} onChange={(event) => {
+          const number = event.target.valueAsNumber
+          if (number >= 0 && (size || number <= 100)) set(i, { value: size ? number : number / 100 })
+        }} /></label>)}</div>
+      <Button variant="text" onClick={() => onChange()}>기본 모양으로</Button>
+    </> : <Button variant="text" onClick={() => onChange([{ t: 0, value: 1 }, { t: 0.5, value: size ? 1 : 0.5 }, { t: 1, value: size ? 1 : 0 }])}>{label} 곡선 추가</Button>}
+  </details>
+}
+
+const STRIP_CELL = 64
+const STRIP_FRAMES = 7
+
+function SizeStrip({ layer, palettes, sheet, attacker }: LayerPreview) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const bitmap = useSheetBitmap(layer.style === 'sheet' ? sheet : null)
+  const motion = attacker?.motions.find((item) => item.name === 'walk') ?? attacker?.motions[0]
+  const figure = useSheetBitmap(layer.style === 'trail' ? motion?.sheet.image ?? null : null)
+  useEffect(() => {
+    const ctx = canvas.current?.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+    ctx.imageSmoothingEnabled = false
+    const effect = withEffectLayers({ id: 'size-preview', name: '', description: '' }, [{ ...layer, delayMs: 0, offsetX: 0, offsetY: 0 }])
+    const life = materialLife(layer)
+    for (let i = 0; i < STRIP_FRAMES; i++) {
+      const left = i * STRIP_CELL
+      const origin = { x: left + STRIP_CELL / 2, y: layer.style === 'dust' || layer.style === 'trail' ? STRIP_CELL - 4 : STRIP_CELL / 2 }
+      const age = (life - 1) * i / (STRIP_FRAMES - 1)
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(left, 0, STRIP_CELL, STRIP_CELL)
+      ctx.clip()
+      drawEffect(ctx, effect, age, origin, {
+        seed: 1, scale: 1, flip: false, sheet: bitmap, targetColors: palettes.target ?? [], palettes,
+        trailAt: (time) => {
+          if (!figure || !motion) return null
+          const { frameWidth, frameHeight, frameCount } = motion.sheet
+          return { actor: { bitmap: figure, frameWidth, frameHeight }, frame: Math.floor(time / 90) % frameCount,
+            x: origin.x - frameWidth / 2, y: origin.y - frameHeight, flip: false }
+        }
+      })
+      ctx.restore()
+    }
+  }, [layer, bitmap, motion, figure, palettes])
+  return <figure className="fx-size-strip">
+    <figcaption className="caption">실제 크기 띠 · 1배</figcaption>
+    <canvas ref={canvas} width={STRIP_CELL * STRIP_FRAMES} height={STRIP_CELL} role="img" aria-label="시간 순서대로 본 실제 크기" />
+  </figure>
+}
+
+function RampEditor({ stops, palettes, color, onChange }: { stops?: ColorStop[]; palettes: EffectPalettes; color: string; onChange: (stops?: ColorStop[]) => void }) {
+  const set = (index: number, next: Partial<ColorStop>): void => onChange(stops?.map((stop, i) => i === index ? { ...stop, ...next } : stop))
+  const add = (): void => {
+    if (!stops) { onChange([{ t: 0, color }, { t: 1, color }]); return }
+    const end = stops.reduce((best, stop, i) => i > 0 && stop.t - stops[i - 1].t > stops[best].t - stops[best - 1].t ? i : best, 1)
+    const t = (stops[end - 1].t + stops[end].t) / 2
+    if (t !== stops[end - 1].t && t !== stops[end].t) onChange([...stops.slice(0, end), { t, color: stops[end - 1].color }, ...stops.slice(end)])
+  }
+  const strip = stops?.map((stop) => `${resolveEffectColor(stop.color, palettes) ?? color} ${stop.t * 100}%`).join(', ')
+  return <details className="fx-layer-curve"><summary>색 띠{stops ? '' : ' · 재료 기본색'}</summary>
+    {strip && <div className="fx-layer-strip" aria-hidden="true" style={{ background: `linear-gradient(90deg, ${strip})` }} />}
+    {stops?.map((stop, index) => {
+      const resolved = resolveEffectColor(stop.color, palettes)
+      const palette = typeof stop.color === 'string' ? null : stop.color
+      const end = index === 0 || index === stops.length - 1
+      const swatches = palette ? palettes[palette.palette] ?? [] : []
+      return <div className="fx-layer-stop" key={index}>
+        <label className="fx-layer-range"><span>위치 {Math.round(stop.t * 100)}%</span>{!end && <input type="range" min={stops[index - 1].t} max={stops[index + 1].t} step="any" value={stop.t} onChange={(event) => {
+          const t = event.target.valueAsNumber
+          if (t > stops[index - 1].t && t < stops[index + 1].t) set(index, { t })
+        }} />}</label>
+        <label className="xp-field"><span className="fx-lbl">색 출처</span><select className="input" value={palette?.palette ?? 'literal'} onChange={(event) => {
+          const source = EFFECT_PALETTES.find((value) => value === event.target.value)
+          if (source) set(index, { color: { palette: source, index: 0 } })
+          else set(index, { color: resolved ?? color })
+        }}><option value="literal">직접 고른 색</option>{EFFECT_PALETTES.map((value) => <option key={value} value={value}>{PALETTE_LABEL[value]}</option>)}</select></label>
+        {palette && !swatches.length ? <label className="xp-field"><span className="fx-lbl">색 자리</span>
+          <NumberInput value={palette.index + 1} min={1} max={Number.MAX_SAFE_INTEGER} label="색 자리" onCommit={(number) => set(index, { color: { ...palette, index: number - 1 } })} />
+        </label> : palette ? <label className="xp-field"><span className="fx-lbl">색 자리</span><select className="input" value={palette.index} onChange={(event) => set(index, { color: { ...palette, index: Number(event.target.value) } })}>
+          {palette.index >= swatches.length && <option value={palette.index}>{palette.index + 1}번 없음</option>}
+          {swatches.map((hex, i) => <option key={i} value={i}>{i + 1}번 · {hex}</option>)}
+          </select></label> : <ColorField label={`색 띠 ${index + 1}번째 색`} value={resolved ?? color} onChange={(hex) => set(index, { color: hex })} />}
+        <span className="fx-layer-swatch caption">{resolved ? <><span style={{ background: resolved }} />{resolved}{!palette && !!palettes.game?.length && !palettes.game.includes(resolved) ? ' · 팔레트 밖' : ''}</> : '색을 읽을 수 없음'}</span>
+        {!end && <Button variant="text" onClick={() => onChange(stops.filter((_, i) => i !== index))}>이 색 빼기</Button>}
+      </div>
+    })}
+    <Button variant="text" onClick={add}>{stops ? '색 추가' : '색 띠 추가'}</Button>
+    {stops && <Button variant="text" onClick={() => onChange()}>재료 기본색으로</Button>}
+  </details>
+}
+
+interface EffectPreviewProps {
+  effect: EffectFile
+  sheet: string | null
+  palettes: EffectPalettes
+  attacker: CharacterView | null
+  target: CharacterView | null
+  map: CharacterView | null
+  mapName: string
+  skill: SkillFile | null
+  skills: { id: string; name: string }[]
+  skillId: string
+  onSkill: (id: string) => void
+}
+
+type PreviewMode = 'original' | 'actors' | 'map'
+
+export function EffectPreview({ effect, sheet, palettes, attacker, target, map, mapName, skill, skills, skillId, onSkill }: EffectPreviewProps) {
+  const [mode, setMode] = useState<PreviewMode>('original')
+  const [scene, setScene] = useState<Scene>('hit')
+  const [playhead] = useState(() => new Playhead())
+  const preview = mode === 'actors' && !skills.length || mode === 'map' && !mapName ? 'original' : mode
+  const motion = attacker?.motions.find((item) => item.name === skill?.motion)
+  const targetMotion = target?.motions.find((item) => item.name === 'idle') ?? target?.motions[0]
+  const stagePlay = useMemo((): StagePlay | null => skill && ({
+    skill: { ...skill, effects: skill.effects.filter((ref) => ref.effect === effect.id) },
+    effects: new Map([[effect.id, effect]]),
+    sheets: sheet ? new Map([[effect.id, sheet]]) : new Map()
+  }), [skill, effect, sheet])
+  const mapMotion = map?.motions.find((item) => item.name === 'map-preview') ?? map?.motions[0]
+  const mapScale = stagePlay?.skill.effects[0]?.scale ?? 1
+  const reasonId = useId()
+  const reason = [!skills.length && '이 이펙트를 쓰는 스킬이 없습니다.', !mapName && '등록한 맵이 없습니다.'].filter(Boolean).join(' ')
+  return <>
+    <div className="fx-stage-bar fx-effect-choices">
+      <div className="fx-seg" role="group" aria-label="이펙트 보기" aria-describedby={reason ? reasonId : undefined}>
+        <Button variant="segment" pressed={preview === 'original'} onClick={() => setMode('original')}>원본 크기</Button>
+        <Button variant="segment" pressed={preview === 'actors'} disabled={!skills.length} onClick={() => setMode('actors')}>거미와 기사</Button>
+        <Button variant="segment" pressed={preview === 'map'} disabled={!mapName} onClick={() => setMode('map')}>게임 바닥</Button>
+      </div>
+      {preview !== 'actors' && <span className="caption fx-effect-scale" title={preview === 'map' ? map?.displayName ?? mapName : undefined}>{preview === 'map' ? mapScale : 1}배</span>}
+    </div>
+    <p id={reasonId} className="caption fx-effect-reason" role="status">{reason}</p>
+    <div className="fx-effect-viewport">
+      {preview === 'actors' && <div className="fx-stage-bar">
+        <label className="fx-preview-skill">스킬 <select className="input" value={skillId} onChange={(event) => onSkill(event.target.value)}>
+          {skills.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+        <div className="fx-seg" role="group" aria-label="결과">
+          <Button variant="segment" pressed={scene === 'miss'} onClick={() => setScene('miss')}>빈 바닥</Button>
+          <Button variant="segment" pressed={scene === 'hit'} onClick={() => setScene('hit')}>{target?.displayName ?? '기사'} 명중</Button>
+        </div>
+      </div>}
+      {preview === 'actors' ? stagePlay && attacker && motion && target && targetMotion
+        ? <StageView playhead={playhead} attacker={{ title: attacker.displayName ?? attacker.name, motion, facesLeft: false }}
+            target={{ title: target.displayName ?? target.name, motion: targetMotion, facesLeft: true }}
+            waiting={null} hitFrame={stagePlay.skill.hitFrame} scene={scene} seed={1}
+            profile={stagingToProfile(stagePlay.skill.staging)} play={stagePlay} palettes={palettes} slot={null}
+            soundOn={false} onSound={() => undefined} seekKey={skillId + scene} />
+        : <p className="fx-effect-message" role="status">스킬의 공격 동작과 피격자를 읽을 수 없습니다.</p>
+        : <EffectCanvas effect={effect} sheet={sheet} palettes={palettes} attacker={attacker}
+            scale={preview === 'map' ? mapScale : 1}
+            mapImage={preview === 'map' ? mapMotion?.sheet.image ?? null : undefined} />}
+    </div>
+    <LayerTimeline layers={effectLayers(effect)} />
+  </>
+}
+
+function EffectCanvas({ effect, sheet, palettes, attacker, mapImage, scale }: Pick<EffectPreviewProps, 'effect' | 'sheet' | 'palettes' | 'attacker'> & { mapImage?: string | null; scale: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const wrap = useRef<HTMLDivElement>(null)
   const timeRef = useRef<HTMLInputElement>(null)
   const readRef = useRef<HTMLSpanElement>(null)
   const age = useRef(0)
   const [playing, setPlaying] = useState(true)
-  const [fit, setFit] = useState(true)
   const [light, setLight] = useState(false)
   const [seed, setSeed] = useState(1)
-  const [width, setWidth] = useState(0)
-  const [bitmap, setBitmap] = useState<ImageBitmap | null>(null)
-  const [refName, setRefName] = useState(characters[0]?.name ?? '')
-  const [refView, setRefView] = useState<CharacterView | null>(null)
-  const refMotion = refView?.motions.find((m) => m.name === 'walk') ?? refView?.motions.find((m) => m.sheet.frameCount > 1) ?? refView?.motions[0] ?? null
-  const refBitmap = useSheetBitmap(effect.style === 'trail' ? refMotion?.sheet.image ?? null : null)
+  const bitmap = useSheetBitmap(sheet)
+  const terrain = useSheetBitmap(mapImage ?? null)
+  const layers = effectLayers(effect)
+  const hasTrail = layers.some((layer) => layer.style === 'trail')
+  const motion = attacker?.motions.find((item) => item.name === 'walk') ?? attacker?.motions.find((item) => item.sheet.frameCount > 1) ?? attacker?.motions[0]
+  const figure = useSheetBitmap(hasTrail ? motion?.sheet.image ?? null : null)
   const life = effectLife(effect, 800)
-  const scale = fit ? Math.max(1, Math.floor(Math.min(width / WORLD.w, 420 / WORLD.h))) : 1
-
-  useEffect(() => {
-    if (!sheet) { setBitmap(null); return }
-    let alive = true
-    void decodeImage(sheet).then((next) => { if (alive) setBitmap(next) })
-    return () => { alive = false }
-  }, [sheet])
-  useEffect(() => {
-    if (effect.style !== 'trail' || !refName) return
-    let alive = true
-    void window.wb.getCharacter(gameId, refName).then((next) => { if (alive) setRefView(next) })
-    return () => { alive = false }
-  }, [gameId, refName, effect.style])
-  useEffect(() => {
-    const element = wrap.current
-    if (!element) return
-    const observer = new ResizeObserver(() => setWidth(element.clientWidth))
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
+  const width = Math.max(WORLD.w, ...layers.map((layer) => layer.style === 'sheet' ? layer.sheet.frameWidth * 2 : 0), figure && motion ? motion.sheet.frameWidth + 48 : 0, terrain?.width ?? 0)
+  const height = Math.max(WORLD.h, ...layers.map((layer) => layer.style === 'sheet' ? layer.sheet.frameHeight * 2 : 0), figure && motion ? motion.sheet.frameHeight + 20 : 0, terrain?.height ?? 0)
+  const ground = height - (WORLD.h - WORLD.ground)
 
   const draw = useMemo(() => (): void => {
     const ctx = ref.current?.getContext('2d')
     if (!ctx) return
     const dpr = window.devicePixelRatio || 1
-    if (ctx.canvas.width !== WORLD.w * scale * dpr) { ctx.canvas.width = WORLD.w * scale * dpr; ctx.canvas.height = WORLD.h * scale * dpr }
-    ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0)
+    if (ctx.canvas.width !== Math.round(width * dpr) || ctx.canvas.height !== Math.round(height * dpr)) {
+      ctx.canvas.width = Math.round(width * dpr)
+      ctx.canvas.height = Math.round(height * dpr)
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.imageSmoothingEnabled = false
     ctx.fillStyle = light ? '#e8e8e8' : '#0b0f15'
-    ctx.fillRect(0, 0, WORLD.w, WORLD.h)
-    ctx.fillStyle = light ? '#b0b0b0' : '#2b323d'
-    ctx.fillRect(0, WORLD.ground, WORLD.w, 1)
-    const a = age.current
-    const origin = { x: 80, y: effect.style === 'dust' ? WORLD.ground : effect.style === 'sheet' ? 64 : 56 }
-    // Attach point marker: a 3px cross (ground for dust).
+    ctx.fillRect(0, 0, width, height)
+    if (terrain) {
+      const x = Math.round((width - terrain.width) / 2)
+      const y = Math.round((height - terrain.height) / 2)
+      ctx.drawImage(terrain, x, y)
+    } else {
+      ctx.fillStyle = light ? '#b0b0b0' : '#2b323d'
+      ctx.fillRect(0, ground, width, 1)
+    }
+    const origin = { x: width / 2, y: !terrain && effect.style === 'dust' ? ground : height / 2 }
     ctx.fillStyle = light ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.35)'
     ctx.fillRect(origin.x - 1, origin.y, 3, 1)
     ctx.fillRect(origin.x, origin.y - 1, 1, 3)
-    if (effect.style === 'trail') {
-      if (!refBitmap || !refMotion) return
-      const { frameWidth: w, frameHeight: h, frameCount } = refMotion.sheet
-      const p = effect.params
-      const x = (t: number): number => Math.round(16 + (WORLD.w - w - 32) * Math.min(1, Math.max(0, t / p.lifeMs)))
-      const frame = (t: number): number => Math.floor(t / 90) % frameCount
-      const actor = { bitmap: refBitmap, frameWidth: w, frameHeight: h }
-      const n = Number.parseInt(p.tint.slice(1), 16)
-      for (let k = p.count; k >= 1; k--) {
-        const earlier = a - k * p.gapMs
-        if (earlier < 0) continue
-        sprite(ctx, actor, frame(earlier), x(earlier), WORLD.ground - h, false, p.tintAmount / 100, (p.alpha / 100) * (1 - (k - 1) / p.count), `${n >> 16},${(n >> 8) & 255},${n & 255}`)
-      }
-      sprite(ctx, actor, frame(a), x(a), WORLD.ground - h, false, 0)
-      return
+    const trailAt: EffectDrawOptions['trailAt'] = (time) => {
+      if (!figure || !motion) return null
+      const { frameWidth, frameHeight, frameCount } = motion.sheet
+      return { actor: { bitmap: figure, frameWidth, frameHeight }, frame: Math.floor(time / 90) % frameCount,
+        x: Math.round((width - frameWidth) * (0.2 + 0.6 * Math.min(1, time / life))),
+        y: (terrain ? origin.y : ground) - frameHeight, flip: false }
     }
-    drawEffect(ctx, effect, a, origin, { seed, scale: 1, flip: false, targetColors: ['#ffd27a', '#ff9a3c', '#ffffff'], sheet: bitmap })
-  }, [effect, bitmap, light, scale, seed, refBitmap, refMotion])
+    const options: EffectDrawOptions = {
+      seed, scale, flip: false, targetColors: palettes.target ?? [], sheet: bitmap, palettes, untilEnd: life, trailAt,
+      layerOrigin: (layer, _event, time) => {
+        const pose = layer.attach === 'attacker' ? trailAt(time) : null
+        if (pose) return { x: pose.x + pose.actor.frameWidth / 2, y: pose.y + pose.actor.frameHeight }
+        return { ...origin, y: !terrain && (layer.attach === 'ground' || layer.style === 'dust') ? ground : origin.y }
+      }
+    }
+    drawEffect(ctx, effect, age.current, origin, { ...options, pass: 'behind' })
+    const pose = trailAt(age.current)
+    if (pose) sprite(ctx, pose.actor, pose.frame, pose.x, pose.y, pose.flip, 0)
+    drawEffect(ctx, effect, age.current, origin, { ...options, pass: 'front' })
+  }, [effect, bitmap, terrain, light, seed, motion, figure, life, palettes, width, height, ground, scale])
+
+  const updateReadout = (): void => {
+    const time = Math.round(Math.min(age.current, life))
+    if (timeRef.current) timeRef.current.value = String(time)
+    if (readRef.current) readRef.current.textContent = `${time} / ${life}ms${age.current >= life ? ' · 끝남' : ''}`
+  }
 
   useEffect(() => {
     let raf = 0
     let last = 0
-    const total = life + 300
     const tick = (now: number): void => {
       if (playing) {
-        age.current = (age.current + (last ? Math.min(64, now - last) : 0)) % total
+        age.current = (age.current + (last ? Math.min(64, now - last) : 0)) % (life + 300)
         last = now
       }
-      if (timeRef.current) timeRef.current.value = String(Math.round(Math.min(age.current, life)))
-      if (readRef.current) readRef.current.textContent = `${Math.round(age.current)} / ${life}ms${age.current >= life ? ' · 끝남' : ''}`
+      updateReadout()
       draw()
       if (playing) raf = requestAnimationFrame(tick)
     }
@@ -195,24 +441,21 @@ export function EffectPreview({ gameId, effect, sheet, characters }: { gameId: s
   }, [playing, draw, life])
 
   return <>
-    <div className="pa-stage" ref={wrap}>
-      <canvas ref={ref} role="img" aria-label={`${effect.name} 미리보기`} style={{ width: WORLD.w * scale, height: WORLD.h * scale }} />
+    <div className="pa-stage fx-effect-canvas">
+      <canvas ref={ref} role="img" aria-label={`${effect.name} 미리보기`} style={{ width, height }} />
+      {mapImage === null && <span className="caption fx-effect-message" role="status">등록한 맵의 그림을 읽을 수 없습니다.</span>}
     </div>
-    <div className="fx-transport pa-transport">
+    <div className="fx-transport pa-transport fx-effect-transport">
       <Button variant="icon" className="fx-play" aria-label={playing ? '일시정지' : '재생'} icon={<Icon name={playing ? 'pause' : 'play'} />} onClick={() => setPlaying((value) => !value)} />
-      <input ref={timeRef} type="range" aria-label="시간 (ms)" min={0} max={life} step={10} defaultValue={0} className="pa-time"
-        onChange={(event) => { setPlaying(false); age.current = Number(event.target.value); draw(); if (readRef.current) readRef.current.textContent = `${age.current} / ${life}ms` }} />
+      <input ref={timeRef} type="range" aria-label="시간 (ms)" min={0} max={life} step={1} defaultValue={0} className="pa-time"
+        onChange={(event) => { setPlaying(false); age.current = event.target.valueAsNumber; updateReadout(); draw() }} />
       <span ref={readRef} className="caption fx-readout" />
-      <span className="fx-grow" />
-      <div className="fx-seg" role="group" aria-label="배율"><Button variant="segment" pressed={!fit} onClick={() => setFit(false)}>1×</Button><Button variant="segment" pressed={fit} onClick={() => setFit(true)}>맞춰 보기 {scale}×</Button></div>
-      <div className="fx-seg" role="group" aria-label="바탕"><Button variant="segment" pressed={!light} onClick={() => setLight(false)}>어두운 바탕</Button><Button variant="segment" pressed={light} onClick={() => setLight(true)}>밝은 바탕</Button></div>
+      {mapImage === undefined && <div className="fx-seg" role="group" aria-label="바탕"><Button variant="segment" pressed={!light} onClick={() => setLight(false)}>어두운 바탕</Button><Button variant="segment" pressed={light} onClick={() => setLight(true)}>밝은 바탕</Button></div>}
     </div>
     <div className="pa-preview-notes">
-      <span className="caption">시작 → {effect.style === 'ring' ? '퍼짐 → 옅어짐' : effect.style === 'dust' ? '바닥에서 옆으로 퍼짐·떠오름 → 사라짐' : effect.style === 'sparks' ? '튀어 오름 → 떨어지며 사라짐' : effect.style === 'trail' ? '이동하는 동안 뒤에 남음 → 사라짐' : '프레임 순서대로'} · 수명 {life}ms · 가운데 표시가 붙는 위치</span>
-      {effect.style === 'sparks' && effect.params.colorSource === 'target' && <span className="caption">예시 캐릭터 색으로 미리 봅니다. 게임에서는 맞는 캐릭터의 색을 씁니다.</span>}
-      {(effect.style === 'dust' || effect.style === 'sparks') && <label className="pa-seed">시드 (같은 번호면 흩어지는 모양이 같음) <NumberInput value={seed} min={0} max={99999} label="미리보기 시드" onCommit={setSeed} /></label>}
-      {effect.style === 'trail' && <label className="xp-field pa-ref"><span className="fx-lbl">미리보기에 세울 캐릭터 (이펙트에는 저장되지 않음)</span>
-        <select className="input" aria-label="미리보기에 세울 캐릭터" value={refName} onChange={(event) => setRefName(event.target.value)}>{characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>}
+      <span className="caption">수명 {life}ms · 십자 표시가 붙는 위치</span>
+      {hasTrail && !motion && <span className="caption">잔상을 미리 보려면 등록 캐릭터가 필요합니다.</span>}
+      {layers.some((layer) => layer.style === 'dust' || layer.style === 'sparks' || layer.style === 'lines') && <label className="pa-seed">흩어지는 모양의 시드 <NumberInput value={seed} min={0} max={99999} label="미리보기 시드" onCommit={setSeed} /></label>}
     </div>
   </>
 }

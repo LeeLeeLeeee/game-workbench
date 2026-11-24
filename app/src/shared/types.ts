@@ -22,16 +22,19 @@ import type { MakeJob } from './maker/job'
 import type { RequestSet } from './maker/requests'
 import type { Problem } from './maker/result'
 import type { EffectFile, SkillFile, PlayBundle } from './playAssets'
+import type { EffectBakeInput, EffectBakeResult, EffectBakeStatus } from './effectBake'
 import type { AgentStatus, AttemptInput, AttemptResult, AttemptState, ExperimentFile, ExperimentKind, ExperimentRequest, ExperimentState, Feedback, StagingConditions } from './experiments'
 import type { SideSkeleton } from './maker/projection'
 import type { BodyKind, Skeleton } from './maker/skeleton3d'
 import type { AssetSetup, SpecStart } from './maker/spec'
 import type { StepId } from './maker/steps'
+import type { CombatView, FrameBox } from './combat'
 
 // ───────────────────────── Game folder files (spec §2) ─────────────────────────
 
 /** `<game>/.workbench/settings.json`, normalized: a missing field is `null`. */
 export interface GameSettings {
+  view?: CombatView
   /** Relative to the game folder, e.g. `assets/characters`. */
   characterDir: string | null
   /** Relative path to a GIMP `.gpl` palette, e.g. `palettes/pixel-knights-24.gpl`. */
@@ -59,6 +62,8 @@ export interface SheetLayout {
   frameHeight: number | null
   frameCount: number | null
   durations?: number[]
+  hurtboxes?: FrameBox[]
+  hurtboxProblem?: string
   loop?: boolean
   frameIntents?: FrameIntent[]
   keyPoses?: KeyPoseLayout
@@ -398,6 +403,8 @@ export interface MotionView {
   /** Remembered FPS, else 12. */
   fps: number
   durations?: number[]
+  hurtboxes?: FrameBox[]
+  hurtboxProblem?: string
   loop?: boolean
   frameIntents?: FrameIntent[]
   keyPoses?: KeyPoseLayout & { image: string }
@@ -1053,6 +1060,14 @@ export interface WorkbenchApi {
   /** R: runs every saved input (or one no-input run). Resolves when finished. */
   gymArenaPlay(gameId: string, input: import('./combat').CombatRunInput): Promise<import('./arena').ArenaPlayResult>
   gymCombatRun(gameId: string, input: import('./combat').CombatRunInput): Promise<import('./combat').CombatRunResult>
+  /** S2: replaces motions.<motion>.hurtboxes in a registered character's asset.json (main/assets/hurtboxes.ts). */
+  saveHurtboxes(gameId: string, character: string, motion: string, hurtboxes: FrameBox[]): Promise<ActionResult>
+  /** G1: writes assets/skills/<skillId>/checks.json (main/gym/checks.ts). The file is validated in main, so the renderer passes it as unknown. */
+  saveSkillChecks(gameId: string, skillId: string, checks: unknown): Promise<ActionResult>
+  /** G1: reads the cases a run would use (saved checks.json or the default placement) without running Godot. */
+  gymCombatPrepare(gameId: string, input: import('./combat').CombatRunInput): Promise<import('./combat').CombatPrepareResult>
+  /** G1: cancels the running gymCombatRun with this request id. */
+  gymCombatCancel(gameId: string, requestId: string): Promise<ActionResult>
   gymRun(gameId: string, item: string): Promise<ActionResult>
   /** Shift+R: every item with R enabled, sequentially. Resolves when finished or cancelled. */
   gymRunAll(gameId: string): Promise<ActionResult>
@@ -1063,6 +1078,32 @@ export interface WorkbenchApi {
   gymCancelRunAll(gameId: string): Promise<void>
   /** Windowed replay of a saved input with the current code. */
   gymReplay(gameId: string, item: string, inputName: string): Promise<ActionResult>
+  /** G3: one input record of a gym item as a frame × button table. Result types live in shared/gymInput.ts. */
+  getGymInput(gameId: string, item: string, name: string): Promise<import('./gymInput').GymInputResult>
+  /** G3: saves presses up to `frame` as a new record; the source record stays. `sourceHash` guards against a changed source. */
+  gymForkInput(gameId: string, item: string, name: string, frame: number, presses: InputPress[], sourceHash: string): Promise<import('./gymInput').GymForkResult>
+  /** G3: runs the edited presses headless in Godot and returns the judgment and graphs. */
+  gymRunInput(gameId: string, item: string, name: string, presses: InputPress[], sourceHash: string): Promise<import('./gymInput').GymInputRunResult>
+  /** G3: opens Godot after fast-forwarding the edited presses to `frame`. */
+  gymReplayInput(gameId: string, item: string, name: string, frame: number, presses: InputPress[], sourceHash: string): Promise<ActionResult>
+  /** G5: the 4-step 게임과 연결 state of a game (types in shared/gymPlayConnection.ts). */
+  gymPlayConnection(gameId: string): Promise<import('./gymPlayConnection').GymPlayConnection>
+  /** G5: runs one 게임과 연결 step (install addon, pick the game's combat scene, ...). */
+  gymPlayConnect(gameId: string, action: import('./gymPlayConnection').GymPlayConnectionAction): Promise<import('./gymPlayConnection').GymPlayConnectionResult>
+  /** A3: the latest agent case report for a skill (에이전트가 찾은 배치). Types in shared/gymAgent.ts. */
+  gymSkillAgentReport(gameId: string, skillId: string): Promise<import('./gymAgent').SkillAgentReport | null>
+  /** A4: the latest agent play report for a logic-check item (에이전트 보고). */
+  gymLogicAgentReport(gameId: string, item: string): Promise<import('./gymAgent').LogicAgentReport | null>
+  /** A4: saves a 말로 조건 쓰기 request file only; unlike saveExperimentRequest it starts no agent run. */
+  gymSaveConditionRequest(gameId: string, item: string, want: string): Promise<ActionResult>
+  /** A1: the rig parts a skill's attack boxes can be proposed from (types in shared/skillAgentTools.ts). */
+  gymSkillBoxParts(gameId: string, skill: import('./playAssets').SkillFile): Promise<import('./skillAgentTools').SkillBoxPartsResult>
+  /** A1: per-frame attack/hurt box proposal from the part rig; never writes the skill file. */
+  gymProposeSkillBoxes(gameId: string, input: import('./skillAgentTools').SkillBoxProposalInput): Promise<import('./skillAgentTools').SkillBoxProposalResult>
+  /** A2: the latest 그림으로 읽은 공격 report of a skill. */
+  gymSkillLook(gameId: string, skillId: string): Promise<import('./skillAgentTools').SkillLookReport | null>
+  /** A2: asks a model that does not know the plan to read captures of the skill. */
+  gymReadSkillLook(gameId: string, input: import('./skillAgentTools').SkillLookInput): Promise<import('./skillAgentTools').SkillLookResult>
   /** Moves gym/inputs/<inputName>.json to the OS trash. */
   gymDeleteInput(gameId: string, item: string, inputName: string): Promise<void>
   setGymJudgment(gameId: string, item: string, session: string, verdict: Verdict | null, memo: string): Promise<void>
@@ -1157,6 +1198,8 @@ export interface WorkbenchApi {
   createEffect(gameId: string, draft: EffectFile): Promise<PlaySaveResult>
   /** `useImported` moves the sheet picked by importEffectSheet into place (checked against the frame fields first). */
   saveEffect(gameId: string, effect: EffectFile, useImported: boolean): Promise<PlaySaveResult>
+  effectBakeStatus(gameId: string, input: EffectBakeInput): Promise<EffectBakeStatus>
+  bakeEffect(gameId: string, input: EffectBakeInput): Promise<EffectBakeResult>
   /** PNG open dialog; copies the file as the effect's pending sheet. null when cancelled. */
   importEffectSheet(gameId: string, id: string): Promise<SheetImport | null>
   duplicateEffect(gameId: string, id: string): Promise<PlaySaveResult>
@@ -1212,6 +1255,8 @@ export interface WorkbenchApi {
   // Events — each returns an unsubscribe function
   onChanged(listener: (event: ChangedEvent) => void): () => void
   onGymProgress(listener: (event: GymProgressEvent) => void): () => void
+  /** G1: per-case progress of gymCombatRun. Separate from onGymProgress, which the general gym detail consumes. */
+  onGymCombatProgress(listener: (event: import('./combat').CombatProgressEvent) => void): () => void
   onGymPlayEnded(listener: (event: GymPlayEndedEvent) => void): () => void
   onAppControl(listener: (request: AppControlRequest) => void): () => void
   /** Every change of a run: start, activity, stop, end. */

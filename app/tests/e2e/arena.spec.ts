@@ -26,7 +26,7 @@ test.beforeAll(async () => {
   const source = join(REPO, 'examples/sprite-lab/assets'), userData = join(root, 'userData')
   for (const name of ['knight', 'slime_lava', 'lava_shaman', 'draft_cave_arena', 'draft_cave_rock']) cpSync(join(source, 'characters', name), join(game, 'assets/characters', name), { recursive: true })
   for (const kind of ['effects', 'skills']) cpSync(join(source, kind), join(game, 'assets', kind), { recursive: true })
-  mkdirSync(join(game, '.workbench')); writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
+  mkdirSync(join(game, '.workbench')); writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', view: 'top', defaultFps: 10 }))
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Arena test"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
   mkdirSync(userData); mkdirSync(SHOTS, { recursive: true })
   const godotPath = '/Applications/Godot_mono.app/Contents/MacOS/Godot'

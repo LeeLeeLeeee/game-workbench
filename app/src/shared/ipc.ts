@@ -1,8 +1,9 @@
 import type { AgentRunView } from './agents'
+import type { CombatProgressEvent } from './combat'
 import type { AppControlRequest, ChangedEvent, GymPlayEndedEvent, GymProgressEvent, WorkbenchApi } from './types'
 
 /** Event methods of WorkbenchApi; every other method is an invoke channel. */
-type EventMethod = 'onChanged' | 'onGymProgress' | 'onGymPlayEnded' | 'onAppControl' | 'onAgentRun'
+type EventMethod = 'onChanged' | 'onGymProgress' | 'onGymCombatProgress' | 'onGymPlayEnded' | 'onAppControl' | 'onAgentRun'
 
 export type InvokeMethod = Exclude<keyof WorkbenchApi, EventMethod>
 
@@ -40,6 +41,10 @@ export const IPC = {
   gymPlay: 'wb:gym-play',
   gymSaveAttempt: 'wb:gym-save-attempt',
   gymCombatRun: 'wb:gym-combat-run',
+  saveHurtboxes: 'wb:save-hurtboxes',
+  saveSkillChecks: 'wb:save-skill-checks',
+  gymCombatPrepare: 'wb:gym-combat-prepare',
+  gymCombatCancel: 'wb:gym-combat-cancel',
   gymArenaPlay: 'wb:gym-arena-play',
   gymRun: 'wb:gym-run',
   gymRunAll: 'wb:gym-run-all',
@@ -49,6 +54,19 @@ export const IPC = {
   gymRunFixedBugs: 'wb:gym-run-fixed-bugs',
   gymCancelRunAll: 'wb:gym-cancel-run-all',
   gymReplay: 'wb:gym-replay',
+  getGymInput: 'wb:get-gym-input',
+  gymForkInput: 'wb:gym-fork-input',
+  gymRunInput: 'wb:gym-run-input',
+  gymReplayInput: 'wb:gym-replay-input',
+  gymPlayConnection: 'wb:gym-play-connection',
+  gymPlayConnect: 'wb:gym-play-connect',
+  gymSkillAgentReport: 'wb:gym-skill-agent-report',
+  gymLogicAgentReport: 'wb:gym-logic-agent-report',
+  gymSaveConditionRequest: 'wb:gym-save-condition-request',
+  gymSkillBoxParts: 'wb:gym-skill-box-parts',
+  gymProposeSkillBoxes: 'wb:gym-propose-skill-boxes',
+  gymSkillLook: 'wb:gym-skill-look',
+  gymReadSkillLook: 'wb:gym-read-skill-look',
   gymDeleteInput: 'wb:gym-delete-input',
   setGymJudgment: 'wb:set-gym-judgment',
   gymNewItem: 'wb:gym-new-item',
@@ -92,6 +110,8 @@ export const IPC = {
   saveSound: 'wb:save-sound',
   createEffect: 'wb:create-effect',
   saveEffect: 'wb:save-effect',
+  effectBakeStatus: 'wb:effect-bake-status',
+  bakeEffect: 'wb:bake-effect',
   importEffectSheet: 'wb:import-effect-sheet',
   duplicateEffect: 'wb:duplicate-effect',
   deleteEffect: 'wb:delete-effect',
@@ -129,6 +149,7 @@ export const IPC = {
 export const EVENTS = {
   changed: 'wb:changed',
   gymProgress: 'wb:gym-progress',
+  gymCombatProgress: 'wb:gym-combat-progress',
   gymPlayEnded: 'wb:gym-play-ended',
   appControl: 'wb:app-control',
   agentRun: 'wb:agent-run'
@@ -137,6 +158,7 @@ export const EVENTS = {
 export interface EventPayloads {
   [EVENTS.changed]: ChangedEvent
   [EVENTS.gymProgress]: GymProgressEvent
+  [EVENTS.gymCombatProgress]: CombatProgressEvent
   [EVENTS.gymPlayEnded]: GymPlayEndedEvent
   [EVENTS.appControl]: AppControlRequest
   [EVENTS.agentRun]: AgentRunView

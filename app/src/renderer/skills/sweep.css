@@ -1,0 +1,18 @@
+/* S5 조건 바꿔 돌리기: 표 자리는 돌리기 전·중·후 같은 높이(재생·선택 중 화면이 움직이지 않음). 칸은 글자만, 색 없음. */
+.sw-card { flex-shrink: 0; }
+.sw-action { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 28px; }
+.sw-action .spinner { margin-right: var(--space-1); }
+.sw-body { min-height: 132px; }
+.sw-body > p { margin: 0; }
+.sw-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.sw-table th, .sw-table td { height: 32px; padding: 0 2px; border-bottom: 1px solid var(--charcoal); white-space: nowrap; overflow: hidden; }
+.sw-table thead th { height: 28px; color: var(--fog); font-weight: 400; border-bottom-color: var(--graphite); }
+.sw-table thead th:first-child { width: 64px; text-align: left; }
+.sw-table tbody th { color: var(--pearl); font-weight: 400; text-align: left; }
+.sw-table .num { text-align: center; }
+.sw-wait { color: var(--ash); }
+.sw-cell { width: 100%; height: 26px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-key); background: transparent; color: var(--white); font: inherit; cursor: pointer; }
+.sw-cell:hover { background: var(--charcoal); }
+.sw-cell[aria-pressed='true'] { background: var(--graphite); border-color: var(--pearl); }
+.sw-cell:focus-visible { outline: 2px solid var(--pearl); outline-offset: 1px; }
+.sw-foot { min-height: 18px; }

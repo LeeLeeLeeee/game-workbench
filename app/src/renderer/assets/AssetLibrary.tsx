@@ -23,10 +23,12 @@ interface Props {
   plays: PlayAssetList | null
   onEffect: (id: string) => void
   onSkill: (id: string) => void
+  /** S5: in the 목록 view the skill group is this table (computed and directly edited columns) instead of rows. */
+  skillTable?: (skills: SkillEntry[]) => ReactNode
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill assets with search, kind and state filters, as cards or rows. */
-export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, onEffect, onSkill, onFree }: Props) {
+export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, onEffect, onSkill, onFree, skillTable }: Props) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
   const [state, setState] = useState('all')
@@ -77,7 +79,7 @@ export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, o
       <div className={`al-scroll al-${view}`}>
         {visibleSkills.length > 0 && <>
           <h3 className="al-group">스킬 <span>{visibleSkills.length}</span></h3>
-          <div className="al-items">
+          {view === 'list' && skillTable ? skillTable(visibleSkills) : <div className="al-items">
             {visibleSkills.map((entry) => {
               // A card without a problem has no badge: its kind is already on it.
               const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.missing.length ? { text: '붙인 이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일이 없습니다', tier: 'attention' } : null
@@ -85,7 +87,7 @@ export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, o
                 subtitle={entry.skill ? entry.skill.description || `${entry.skill.character} ${entry.skill.motion} · 이펙트 ${entry.skill.effects.length}개` : entry.problem ?? ''}
                 thumb={<span className="al-placeholder">스</span>} />
             })}
-          </div>
+          </div>}
         </>}
         {visibleEffects.length > 0 && <>
           <h3 className="al-group">이펙트 <span>{visibleEffects.length}</span></h3>

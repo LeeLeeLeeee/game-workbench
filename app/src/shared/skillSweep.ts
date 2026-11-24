@@ -1,0 +1,74 @@
+import { DEFAULT_SCENE, simulateCombat, type CombatScene, type CombatView } from './combat'
+import { deliveryOf, type ArenaRules } from './arena'
+import { arenaRules } from './arenaCombat'
+import type { SkillFile } from './playAssets'
+
+// S5 조건 반복표: 공격자와 피격자 사이 거리 × 피격자 HP를 바꿔 가며 앱 판정 계산(simulateCombat)을 한 번씩 돌린다.
+// 판정 규칙은 shared/combat·arena를 그대로 쓰고, 여기서는 장면을 만들고 결과를 글자로 줄일 뿐이다.
+
+/** 거리 0~96px, 8px 간격: 공격자 발밑 가운데에서 피격자 발밑 가운데까지. */
+export const SWEEP_DISTANCES: readonly number[] = Array.from({ length: 13 }, (_, i) => i * 8)
+/** 공격자가 서는 자리. 96px 뒤에도 밀림·투사체가 벽(280)에 닿기 전까지 여유가 있다. */
+export const SWEEP_ATTACKER_X = 60
+
+/** 피격자 HP 3단계: 한 번에 죽는 HP, 기본 장면 HP, 맵 시험 HP. */
+export function sweepHps(damage: number): number[] {
+  const one = Math.max(1, damage)
+  return [one, Math.max(DEFAULT_SCENE.targetHp, one + 1), Math.max(60, one + 31)]
+}
+
+export type SweepOutcome = 'hit' | 'miss' | 'kill'
+export const SWEEP_WORD: Record<SweepOutcome, string> = { hit: '맞음', miss: '빗나감', kill: '죽음' }
+
+export interface SweepCell {
+  distance: number
+  hp: number
+  outcome: SweepOutcome
+  /** 맞은 횟수(바닥에 깔림은 여러 번일 수 있음). */
+  hits: number
+  hpAfter: number
+  /** 첫 명중 시각(ms), 빗나가면 null. */
+  hitAtMs: number | null
+}
+
+/** 반복표 한 칸의 장면: 기본 장면에서 피격자 자리와 HP만 바꾼다. */
+export function sweepScene(distance: number, hp: number, base: CombatScene = DEFAULT_SCENE): CombatScene {
+  return { ...base, arena: undefined, map: null, prop: null, attackerX: SWEEP_ATTACKER_X, targetX: SWEEP_ATTACKER_X + distance, targetHp: hp }
+}
+
+/** 공격 방식이 정해진 스킬만 돌릴 수 있다(방식이 없으면 앱 판정이 옛 계산으로 빠진다). */
+export const canSweep = (skill: SkillFile): boolean => skill.version === 2 && deliveryOf(skill) !== null
+
+export function sweepCell(skill: SkillFile, durations: number[], distance: number, hp: number, rules: ArenaRules): SweepCell {
+  const replay = simulateCombat(skill, sweepScene(distance, hp), durations, null, 1, rules)
+  const contacts = replay.contacts ?? []
+  // 죽음(kill)은 그 명중(hit) 뒤에 따로 기록되므로 명중만 센다.
+  const hits = contacts.filter((event) => event.kind === 'hit').length
+  const hpAfter = replay.samples.at(-1)?.hp ?? hp
+  const outcome: SweepOutcome = replay.hitAt === null && hits === 0 ? 'miss' : hpAfter === 0 ? 'kill' : 'hit'
+  return { distance, hp, outcome, hits, hpAfter, hitAtMs: replay.hitAt }
+}
+
+/** 피격자 동작(맞는 범위·경직 동작)을 반영한 판정 규칙. target은 등록 캐릭터 보기. */
+export function sweepRules(view: CombatView, target: Parameters<typeof arenaRules>[2]): ArenaRules {
+  return arenaRules(view, DEFAULT_SCENE, target)
+}
+
+/** 모든 칸의 계산 목록(행 = HP, 열 = 거리). 화면은 이것을 조금씩 나눠 돌려 진행을 보인다. */
+export function sweepJobs(skill: SkillFile): { distance: number; hp: number }[] {
+  return sweepHps(skill.damage).flatMap((hp) => SWEEP_DISTANCES.map((distance) => ({ distance, hp })))
+}
+
+/** 표 아래 한 줄: 맞는 가장 먼 거리와 그 다음부터 빗나감. 가장 높은 HP 줄 기준(죽음으로 줄이 바뀌지 않게). */
+export function sweepSummary(cells: readonly SweepCell[]): string {
+  const hps = [...new Set(cells.map((cell) => cell.hp))]
+  const row = cells.filter((cell) => cell.hp === Math.max(...hps)).sort((a, b) => a.distance - b.distance)
+  const hit = row.filter((cell) => cell.outcome !== 'miss')
+  if (!row.length) return '계산한 칸이 없습니다'
+  if (!hit.length) return '모든 거리에서 빗나감'
+  const far = hit.at(-1)!.distance
+  const gaps = row.filter((cell) => cell.outcome === 'miss' && cell.distance < far)
+  const next = row.find((cell) => cell.distance > far)
+  const reach = next ? `${far}px까지 맞음 · ${next.distance}px부터 빗나감` : `${far}px까지 모두 맞음`
+  return gaps.length ? `${reach} · 그 안에서도 ${gaps.map((cell) => `${cell.distance}`).join('·')}px는 빗나감` : reach
+}

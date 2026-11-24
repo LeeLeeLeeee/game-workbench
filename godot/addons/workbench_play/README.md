@@ -1,0 +1,54 @@
+# Workbench Play 연결
+
+`addons/workbench_play`를 게임 프로젝트에 넣고 공격자마다 `workbench_play.gd` 노드를 하나 둡니다. 씬에서 노드의 `terrain_mask`를 벽과 프롭의 충돌 레이어에 맞춥니다. 캐릭터 노드의 원점은 발밑에 두고, JSON의 좌표와 Godot 월드 좌표는 픽셀 단위를 맞춥니다. 내보내기 프리셋의 리소스 필터에는 `*.json`을 추가합니다.
+
+## 공격 시작과 피격 처리
+
+```gdscript
+const WorkbenchPlay = preload("res://addons/workbench_play/workbench_play.gd")
+
+func bind_combat(attacker: Node2D, target: Node2D, hp: int,
+        skill_path: String, attacker_asset: String, target_asset: String,
+        options: Dictionary, target_options: Dictionary):
+    var play := WorkbenchPlay.new()
+    add_child(play)
+    if not play.configure(attacker, skill_path, attacker_asset, options):
+        play.queue_free()
+        return null
+    if not play.add_target("A", target, target_asset, hp, target_options):
+        play.queue_free()
+        return null
+    play.hit_received.connect(_on_combat_hit)
+    play.attack_frame.connect(_on_attack_frame)
+    return play
+```
+
+`configure`에 저장한 v2 `skill.json`과 공격자 `asset.json`의 `res://` 경로를 넘깁니다. `options`의 `view`는 `side` 또는 `top`입니다. `fps`는 동작에 프레임별 시간이 없을 때 사용합니다. 옆보기 바닥 높이는 `floorY`로 지정할 수 있습니다. `hurtbox`는 캐릭터의 맞는 범위가 비어 있을 때 쓰는 사각형입니다.
+
+- 공격 입력에서 `play.cast(aim_global_position)`을 부릅니다. `attack_frame(motion, frame, facing)`을 게임 애니메이터에 이어 0부터 세는 프레임을 표시합니다. 공격이나 타격 정지 중에는 `play.can_act()`가 `false`입니다.
+- 피격자를 `add_target`으로 등록합니다. 각 캐릭터의 `asset.json`에서 동작별 맞는 범위를 읽습니다. 기본 동작은 `motion`, 프레임 속도는 `fps` 또는 동작별 `motionFps`, 피격·막기·밀림·사망 동작 이름은 `reactions`로 넘길 수 있습니다. 게임이 피격자의 동작과 프레임을 직접 바꿀 때는 `target_pose(id, motion, frame, facing)`을 호출합니다.
+- `hit_received(target, event)`를 받으면 피격자의 게임 HP를 `event.hpAfter`로 갱신합니다. `event.kind`로 `hit`, `block`, `invincible`을 구분합니다. 회복처럼 외부에서 HP를 바꿀 때는 `set_target_hp(id, hp)`도 호출합니다. `can_act(id)`가 `false`인 동안에는 그 캐릭터의 이동 입력과 AI 행동을 멈춥니다. 밀림은 애드온이 적용합니다. 캐릭터를 씬에서 제거할 때는 `remove_target(id)`를 호출합니다.
+
+공격 상자는 `Area2D`로 현재 공격 프레임을 따라갑니다. 직접 때림, 돌진, 투사체, 장판은 맵 검사와 같은 판정 코드로 맞는 범위·방어·공격 그룹을 처리합니다. `combat_event`를 연결하면 전투 기록을 받을 수 있습니다. `draw_judgment`를 켜면 공격·피격 범위와 접촉점이 무채색으로 그려집니다.
+
+`sounds`에 적은 소리는 `res://assets/sounds/<id>/sound.json`의 `file`에서 읽습니다. 이펙트 화면의 **Godot용 시트 굽기**로 만든 층은 해당 이펙트의 `baked/latest.json`에 지정된 SpriteFrames를 재생합니다. 효과가 시작하는 사건, 지연, 기준점과 따라가기, 그리기 순서는 저장한 층 정의를 따릅니다. 원본을 바꾸면 다시 구우세요. 쓸 굽기가 없으면 `구운 이펙트 없음`을 기록합니다. 기존 `effect_requested` 신호는 호출 위치와 사건을 계속 보냅니다.
+
+이름을 붙인 동작 사건은 `combat_event`에 `kind: "motion"`과 `motionId`로 들어옵니다. 연출 조각은 실행할 때 `kind: "feedback"`으로 오며 `feedback`에 조각의 설정, `causeSeq`에 원인 사건 번호가 들어갑니다. 애드온은 타격 정지·소리·구운 이펙트를 적용합니다. 게임은 이 신호에 카메라 흔들림과 캐릭터 번쩍임을 연결하고, `hit`이나 `block`의 `replaces`에 해당 종류가 있으면 게임의 기본 연출을 건너뜁니다.
+
+게임을 내보낼 때 동적으로 읽는 `assets/effects`의 PNG와 SpriteFrames도 내보낼 리소스에 포함합니다. 이 기능이 추가되기 전에 설치한 애드온을 갱신할 때는 게임에서 손본 코드를 보존할 수 있도록 두 버전을 비교해 합칩니다.
+
+## 앱에 전투 장면 등록
+
+앱이 고른 `.tscn`의 루트 스크립트에 다음 함수를 둡니다. 함수 안에서 배치와 검사에 쓸 캐릭터를 준비하고, 위에서 게임에 연결한 `bind_combat`과 같은 경로로 Workbench Play를 설정합니다. 반환하는 노드는 선택한 씬의 자식이어야 합니다.
+
+```gdscript
+func workbench_combat_case(case: Dictionary, skill_path: String,
+        attacker_asset: String, target_asset: String):
+    # 이 게임의 전투 캐릭터와 지형을 case.scene에 맞춰 배치합니다.
+    # 이 게임의 설정 함수로 잇고 Workbench Play 노드를 반환합니다.
+    return set_up_battle_for_check(case, skill_path, attacker_asset, target_asset)
+```
+
+`case.scene`에는 공격자와 피격자의 위치, 조준점, 벽·프롭, 시작 HP와 방어 설정이 들어옵니다. `case.view`, `case.rules.floorY`, `case.rules.hurtbox`, `case.attackerFps`를 `configure`에 넘기고, `case.targetFps`는 피격자의 `motionFps`에, `case.reactions`는 `reactions`에 넘깁니다. 검사 중 앱이 입력과 시계를 담당하므로 장면의 일반 조작과 AI는 잠시 끕니다.
+
+로직 검사에서 두 애드온을 넣고 코드 연결을 확인한 뒤, 04에서 이 장면을 고릅니다. 스킬 화면에서 **Godot에서 맞는지 검사 → 실행할 곳 → 내 게임의 전투 장면**을 선택해 실행합니다.

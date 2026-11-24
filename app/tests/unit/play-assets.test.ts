@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEffect, createSkill, deleteEffect, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect } from '../../src/main/assets/playAssets'
 import { listCharacters } from '../../src/main/assets/scan'
 import {
-  dustAt, newSkill, parseEffect, parseSkill, playWindows, skillIssues, sparksAt, TEMPLATES, type EffectFile, type SkillFile
+  dustAt, effectDefinition, newEffectLayer, newSkill, parseEffect, parseSkill, playWindows, skillIssues, sparksAt, TEMPLATES, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile
 } from '../../src/shared/playAssets'
 
 const ring: EffectFile = { version: 1, id: 'ring-1', name: '고리', description: '', ...TEMPLATES.ring }
@@ -83,11 +83,17 @@ describe('effect/skill file store', () => {
   afterEach(() => rmSync(game, { recursive: true, force: true }))
 
   it('creates with fresh IDs, protects referenced effects, duplicates with a new ID and lists a broken file without rewriting it', () => {
-    const a = createEffect(game, ring)
-    const b = createEffect(game, ring)
+    const layer = { ...newEffectLayer('layer-1', TEMPLATES.ring), ...TEMPLATES.ring }
+    const layeredRing = withEffectLayers(ring, [layer])
+    const a = createEffect(game, layeredRing)
+    const b = createEffect(game, layeredRing)
     expect(a).toEqual({ ok: true, id: 'ring-1' })
     expect(b).toEqual({ ok: true, id: 'ring-2' })
-    const skill = createSkill(game, { ...newSkill('x', '내려찍기', 'slime', 'attack', 8, 4), effects: [{ effect: 'ring-1', at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }] })
+    expect(listCharacters(game).characters.map((c) => c.name)).toEqual([])
+    const source = join(__dirname, '../../../examples/sprite-lab/assets/characters/slime_lava')
+    mkdirSync(join(game, 'assets/slime'))
+    for (const file of ['attack.png', 'asset.json']) copyFileSync(join(source, file), join(game, 'assets/slime', file))
+    const skill = createSkill(game, { ...newSkill('x', '내려찍기', 'slime', 'attack', 8, 4, 'melee'), effects: [{ effect: 'ring-1', at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }] })
     expect(skill.ok).toBe(true)
     const blocked = deleteEffect(game, 'ring-1')
     expect(blocked.ok).toBe(false)
@@ -96,7 +102,7 @@ describe('effect/skill file store', () => {
     const copy = duplicateEffect(game, 'ring-1')
     expect(copy).toEqual({ ok: true, id: 'ring-2' })
     // Renaming keeps the id, so the skill reference still resolves.
-    expect(saveEffect(game, { ...ring, id: 'ring-1', name: '새 이름' }, false).ok).toBe(true)
+    expect(saveEffect(game, { ...layeredRing, name: '새 이름' }, false).ok).toBe(true)
     const list = listPlayAssets(game)
     expect(list.effects.find((e) => e.id === 'ring-1')?.usedBy.map((u) => u.name)).toEqual(['내려찍기'])
     expect(list.skills[0].missing).toEqual([])
@@ -107,41 +113,64 @@ describe('effect/skill file store', () => {
     expect(again.effects.find((e) => e.id === 'ring-2')?.problem).toContain('JSON')
     expect(readFileSync(broken, 'utf8')).toBe('{ not json')
     // An out-of-range save is refused and the file is untouched.
-    expect(saveEffect(game, { version: 1, id: 'ring-1', name: '고리', description: '', style: 'ring', params: { color: '#ffffff', lifeMs: 220, startRadius: 2, endRadius: 999, thickness: 1, squash: 80 } }, false).ok).toBe(false)
+    const saved = join(game, 'assets/effects/ring-1/effect.json')
+    const before = readFileSync(saved, 'utf8')
+    const invalid = { ...layer, params: { ...layer.params, endRadius: 999 } }
+    expect(saveEffect(game, withEffectLayers(layeredRing, [invalid]), false).ok).toBe(false)
+    expect(readFileSync(saved, 'utf8')).toBe(before)
     expect(readdirSync(join(game, 'assets/effects/ring-1')).filter((f) => f.endsWith('.tmp'))).toEqual([])
+    const legacy = { ...ring, id: 'ring-3' }
+    const legacyDir = join(game, 'assets/effects', legacy.id)
+    const legacyFile = join(legacyDir, 'effect.json')
+    mkdirSync(legacyDir)
+    writeFileSync(legacyFile, JSON.stringify(legacy))
+    expect(listPlayAssets(game).effects.find((e) => e.id === legacy.id)?.effect?.version).toBe(1)
+    expect(saveEffect(game, withEffectLayers(legacy, [layer]), false)).toMatchObject({ ok: false, message: expect.stringContaining('옛 형식') })
+    expect(readFileSync(legacyFile, 'utf8')).toBe(JSON.stringify(legacy))
     // characterDir `assets`: effects/skills are never characters.
-    expect(listCharacters(game).characters.map((c) => c.name)).toEqual([])
+    expect(listCharacters(game).characters.map((c) => c.name)).toEqual(['slime'])
   })
 
   it('keeps a missing reference visible and refuses a symlinked folder that leaves the game', () => {
-    createSkill(game, { ...newSkill('x', 's', 'bat', 'attack', 8, 4), effects: [{ effect: 'dust-9', at: 'hit', frame: 0, when: 'hit', attach: 'ground', offsetX: 0, offsetY: 0, scale: 1, flip: false }] })
+    const legacy = { ...newSkill('skill-1', 's', 'bat', 'attack', 8, 4), effects: [{ effect: 'dust-9', at: 'hit', frame: 0, when: 'hit', attach: 'ground', offsetX: 0, offsetY: 0, scale: 1, flip: false }] }
+    const dir = join(game, 'assets/skills/skill-1')
+    mkdirSync(dir, { recursive: true })
+    const original = JSON.stringify(legacy)
+    writeFileSync(join(dir, 'skill.json'), original)
     expect(listPlayAssets(game).skills[0].missing).toEqual(['dust-9'])
+    expect(readFileSync(join(dir, 'skill.json'), 'utf8')).toBe(original)
     const outside = mkdtempSync(join(tmpdir(), 'wb-out-'))
     rmSync(join(game, 'assets/skills'), { recursive: true })
     symlinkSync(outside, join(game, 'assets/skills'))
-    const result = createSkill(game, newSkill('x', 's', 'bat', 'attack', 8, 4))
+    const result = createSkill(game, newSkill('x', 's', 'bat', 'attack', 8, 4, 'melee'))
     expect(result.ok).toBe(false)
     expect(readdirSync(outside)).toEqual([])
     rmSync(outside, { recursive: true, force: true })
   })
 
   it('imports a PNG sheet as pending, keeps the source, and saves only when the frames match', () => {
-    const created = createEffect(game, { version: 1, id: 'x', name: '불꽃', description: '', style: 'sheet',
-      sheet: { file: 'sheet.png', frameWidth: 32, frameHeight: 32, frameCount: 1, durations: [100], loop: false, anchor: { x: 16, y: 16 } } })
-    if (!created.ok) throw new Error(created.message)
+    const header = { id: 'sheet-1', name: '불꽃', description: '' }
+    const withSheet = (sheet: SheetSpec) => withEffectLayers(header, [newEffectLayer('layer-1', { style: 'sheet', sheet })])
+    const dir = join(game, 'assets/effects', header.id)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'effect.json'), JSON.stringify(effectDefinition(withSheet({
+      file: 'sheet.png', frameWidth: 32, frameHeight: 32, frameCount: 1, durations: [100], loop: false, anchor: { x: 16, y: 16 }
+    }))))
     const source = join(__dirname, '../../../examples/sprite-lab/assets/characters/slime_lava/attack.png') // 576×64 = 8 × 72×64
     const before = readFileSync(source)
-    const imported = importEffectSheet(game, created.id, source)
+    const imported = importEffectSheet(game, header.id, source)
     expect(imported).toMatchObject({ ok: true, width: 576, height: 64 })
-    const wrong = saveEffect(game, { version: 1, id: created.id, name: '불꽃', description: '', style: 'sheet',
-      sheet: { file: 'sheet.png', frameWidth: 64, frameHeight: 64, frameCount: 8, durations: Array(8).fill(80), loop: false, anchor: { x: 32, y: 60 } } }, true)
+    const wrong = saveEffect(game, withSheet({
+      file: 'sheet.png', frameWidth: 64, frameHeight: 64, frameCount: 8, durations: Array(8).fill(80), loop: false, anchor: { x: 32, y: 60 }
+    }), true)
     expect(wrong.ok).toBe(false)
     if (!wrong.ok) expect(wrong.message).toContain('576×64')
-    expect(existsSync(join(game, 'assets/effects', created.id, 'sheet.png'))).toBe(false)
-    const right = saveEffect(game, { version: 1, id: created.id, name: '불꽃', description: '', style: 'sheet',
-      sheet: { file: 'sheet.png', frameWidth: 72, frameHeight: 64, frameCount: 8, durations: [100, 180, 60, 50, 150, 90, 120, 200], loop: false, anchor: { x: 36, y: 60 } } }, true)
+    expect(existsSync(join(dir, 'sheet.png'))).toBe(false)
+    const right = saveEffect(game, withSheet({
+      file: 'sheet.png', frameWidth: 72, frameHeight: 64, frameCount: 8, durations: [100, 180, 60, 50, 150, 90, 120, 200], loop: false, anchor: { x: 36, y: 60 }
+    }), true)
     expect(right.ok).toBe(true)
-    expect(readFileSync(join(game, 'assets/effects', created.id, 'sheet.png'))).toEqual(before)
+    expect(readFileSync(join(dir, 'sheet.png'))).toEqual(before)
     expect(readFileSync(source)).toEqual(before)
     expect(listPlayAssets(game).effects[0].problem).toBeNull()
   })

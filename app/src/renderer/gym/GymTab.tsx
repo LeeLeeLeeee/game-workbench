@@ -4,6 +4,7 @@ import type { BugMemoEntry } from '../../shared/bugMemos'
 import { errorText } from '../input'
 import { Badge, Button, Icon, Keycap, RichText } from '../ui'
 import { GymItemPage, ignoreKey } from './GymItemPage'
+import { PlayConnection } from './PlayConnection'
 import type { AssetLocation } from '../assets/AssetsTab'
 import { EffectsLab, type ExperimentStart, type PlayLocation } from './EffectsLab'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
@@ -259,7 +260,8 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
           <p className="secondary">
             게임의 <span className="mono">addons/</span>에 gym 폴더를 넣으면, Godot에서 한 조작을 기록해 두고 같은 조작으로 다시 검사할 수 있습니다.
           </p>
-          <ol className="gym-connect-steps"><li><strong>01 · 애드온 복사</strong><span>아래 폴더의 gym을 게임의 addons/ 안에 넣으세요.</span></li><li><strong>02 · 검사 장면 만들기</strong><span>Godot에서 확인할 상황을 gym/ 장면으로 만드세요.</span></li><li><strong>03 · 조작 기록 → 자동 확인</strong><span>직접 조작한 기록을 저장해 두면, 게임을 고친 뒤 같은 조작으로 다시 검사합니다.</span></li></ol><Button variant="primary" icon={<Icon name="folder" />} onClick={() => void window.wb.revealAddon()}>
+          <PlayConnection key={gameId} gameId={gameId} />
+          <Button icon={<Icon name="folder" />} onClick={() => void window.wb.revealAddon()}>
             파일 위치 열기
           </Button>
         </div>
@@ -280,6 +282,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
           )}
           {creating && <NewItemForm gameId={gameId} onDone={created} onCancel={() => setCreating(false)} />}
           <p className="caption">에이전트가 게임의 gym 폴더에 장면을 만들어도 여기에 바로 나옵니다.</p>
+          <PlayConnection key={gameId} gameId={gameId} />
         </div>
       </main>
     )
@@ -346,9 +349,9 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
       </section>
 
       {view && view.name === selected ? (
-        <GymItemPage key={view.name} gameId={gameId} view={view} selectRun={setRunId} refresh={() => refreshRef.current()} />
+        <GymItemPage key={`${gameId}:${view.name}`} gameId={gameId} view={view} selectRun={setRunId} refresh={() => refreshRef.current()} />
       ) : (
-        <main className="detail-col gym-detail" />
+        <main className="detail-col gym-detail"><PlayConnection key={gameId} gameId={gameId} /></main>
       )}
     </>
   )

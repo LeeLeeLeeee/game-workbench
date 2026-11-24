@@ -1,10 +1,12 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import { canonical, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, type EffectFile, type SkillFile } from '../../shared/playAssets'
+import { canonical, effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SkillFile } from '../../shared/playAssets'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SheetImport, SkillEntry } from '../../shared/types'
-import { writeJsonAtomic } from '../workbench'
+import { readSettings, writeJsonAtomic } from '../workbench'
 import { decodePng } from './checks'
 import { listSounds } from './sounds'
+import { getCharacter, readPalette } from './scan'
+import { skillSoundIds } from '../../shared/skillFeedback'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
 // Every path is checked to stay a real folder inside the game (no symlink escapes); writes are atomic.
@@ -68,19 +70,22 @@ const dataUrl = (file: string): string => `data:image/png;base64,${readFileSync(
 
 /** Sheet problems against the actual PNG: missing file, unreadable, or a size that does not match the frames. */
 function sheetProblem(file: string, effect: EffectFile): string | null {
-  if (effect.style !== 'sheet') return null
+  const layers = effectLayers(effect).filter((layer) => layer.style === 'sheet')
+  if (!layers.length) return null
   if (!plainFile(file)) return 'sheet.png가 없습니다. 프레임 시트를 가져오세요.'
   try {
     const png = decodePng(readFileSync(file))
-    const { frameWidth: w, frameHeight: h, frameCount: n } = effect.sheet
-    if (png.width !== w * n || png.height !== h) return `sheet.png는 ${png.width}×${png.height}인데 프레임 정보는 ${w * n}×${h}(${w}×${h} × ${n})입니다.`
+    for (const layer of layers) {
+      const { frameWidth: w, frameHeight: h, frameCount: n } = layer.sheet
+      if (png.width !== w * n || png.height !== h) return `${layer.id}: sheet.png는 ${png.width}×${png.height}인데 프레임 정보는 ${w * n}×${h}(${w}×${h} × ${n})입니다.`
+    }
   } catch {
     return 'sheet.png를 PNG로 읽을 수 없습니다.'
   }
   return null
 }
 
-function readEffect(game: string, id: string): EffectEntry {
+export function readEffect(game: string, id: string): EffectEntry {
   const dir = entryDir(game, 'effects', id)
   const rel = relative(game, dir).split(sep).join('/')
   const base = { id, dir: rel, effect: null, sheetImage: null, aseprite: null, usedBy: [] }
@@ -115,9 +120,10 @@ export function listPlayAssets(game: string): PlayAssetList {
   const known = new Set(effects.map((entry) => entry.id))
   for (const skill of skills) {
     if (!skill.skill) continue
-    skill.missingSounds = [...new Set((skill.skill.sounds ?? []).map((ref) => ref.sound).filter((id) => !knownSounds.has(id)))]
-    skill.missing = [...new Set(skill.skill.effects.map((item) => item.effect).filter((effect) => !known.has(effect)))]
-    for (const effect of effects) if (skill.skill.effects.some((item) => item.effect === effect.id)) effect.usedBy.push({ id: skill.id, name: skill.skill.name })
+    skill.missingSounds = skillSoundIds(skill.skill).filter((id) => !knownSounds.has(id))
+    const refs = skillEffectIds(skill.skill)
+    skill.missing = refs.filter((effect) => !known.has(effect))
+    for (const effect of effects) if (refs.includes(effect.id)) effect.usedBy.push({ id: skill.id, name: skill.skill.name })
   }
   return { effects, skills, ...(sounds.length ? { sounds } : {}) }
 }
@@ -150,13 +156,28 @@ function claim(game: string, kind: PlayKind, prefix: string): { id: string; dir:
 
 const fail = (error: unknown): PlaySaveResult => ({ ok: false, message: error instanceof Error ? error.message : String(error) })
 
+function gameColorProblems(game: string, effect: EffectFile): string[] {
+  if (!effectLayers(effect).some((layer) => layer.colorRamp?.some(({ color }) => typeof color !== 'string' && color.palette === 'game'))) return []
+  const { palette } = readPalette(game, readSettings(game).palette)
+  return effectPaletteProblems(effect, { game: palette ?? [] })
+}
+
 export function createEffect(game: string, draft: EffectFile): PlaySaveResult {
   try {
-    const { id, dir } = claim(game, 'effects', draft.style)
-    const effect: EffectFile = { ...draft, id }
-    const parsed = parseEffect(effect)
-    if (!parsed.ok) { rmSync(dir, { recursive: true }); return { ok: false, message: parsed.problems.join(' · ') } }
-    writeJsonAtomic(join(dir, FILE.effects), parsed.value)
+    const parsed = parseEffect({ ...draft, id: 'new' })
+    if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
+    const next = withEffectLayers(parsed.value, [...effectLayers(parsed.value)])
+    const colorProblems = gameColorProblems(game, next)
+    if (colorProblems.length) return { ok: false, message: colorProblems.join(' · ') }
+    // The app creates a sheet placeholder before the user selects a PNG.
+    if (draft.version === 2 && next.style === 'sheet') return { ok: false, message: '앱에서 프레임 이미지 이펙트를 만든 뒤 시트를 가져오세요.' }
+    const { id, dir } = claim(game, 'effects', next.style)
+    try {
+      writeJsonAtomic(join(dir, FILE.effects), effectDefinition({ ...next, id }))
+    } catch (error) {
+      rmSync(dir, { recursive: true })
+      throw error
+    }
     return { ok: true, id }
   } catch (error) { return fail(error) }
 }
@@ -168,16 +189,23 @@ export function createEffect(game: string, draft: EffectFile): PlaySaveResult {
 export function saveEffect(game: string, effect: EffectFile, useImported: boolean): PlaySaveResult {
   try {
     const dir = entryDir(game, 'effects', effect.id)
-    if (!plainFile(join(dir, FILE.effects))) return { ok: false, message: `${effect.id} 이펙트 파일이 없습니다. 목록을 새로 고치세요.` }
+    const file = join(dir, FILE.effects)
+    const previous = readJson(file)
+    if ('problem' in previous) return { ok: false, message: previous.problem }
+    const saved = parseEffect(previous.value)
+    if (!saved.ok) return { ok: false, message: saved.problems.join(' · ') }
+    if (saved.value.version === 1 || effect.version !== 2) return { ok: false, message: '옛 형식 이펙트는 복제본에서 고칠 수 있습니다.' }
     const parsed = parseEffect(effect)
     if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
+    const colorProblems = gameColorProblems(game, parsed.value)
+    if (colorProblems.length) return { ok: false, message: colorProblems.join(' · ') }
     const pending = join(dir, PENDING)
     const sheet = useImported ? pending : join(dir, 'sheet.png')
     if (useImported && !plainFile(pending)) return { ok: false, message: '가져온 시트를 찾을 수 없습니다. 다시 가져오세요.' }
     const problem = sheetProblem(sheet, parsed.value)
     if (problem) return { ok: false, message: problem }
     if (useImported) renameSync(pending, join(dir, 'sheet.png'))
-    writeJsonAtomic(join(dir, FILE.effects), parsed.value)
+    writeJsonAtomic(file, effectDefinition(parsed.value))
     return { ok: true, id: effect.id }
   } catch (error) { return fail(error) }
 }
@@ -186,6 +214,7 @@ export function saveEffect(game: string, effect: EffectFile, useImported: boolea
 export function importEffectSheet(game: string, id: string, source: string): SheetImport {
   try {
     const dir = entryDir(game, 'effects', id)
+    if (readEffect(game, id).effect?.version !== 2) return { ok: false, message: '옛 형식 이펙트는 복제본에서 시트를 가져올 수 있습니다.' }
     const bytes = readFileSync(source)
     const png = decodePng(bytes)
     const tmp = join(dir, `${PENDING}.${process.pid}.tmp`)
@@ -204,7 +233,8 @@ export function duplicateEffect(game: string, id: string): PlaySaveResult {
     const { id: copy, dir } = claim(game, 'effects', source.effect.style)
     const from = entryDir(game, 'effects', id)
     for (const file of ['sheet.png', 'sheet.aseprite']) if (plainFile(join(from, file))) copyFileSync(join(from, file), join(dir, file))
-    writeJsonAtomic(join(dir, FILE.effects), { ...source.effect, id: copy, name: `${source.effect.name} 복사`.slice(0, 40) })
+    const effect = withEffectLayers({ ...source.effect, id: copy, name: `${source.effect.name} 복사`.slice(0, 40) }, [...effectLayers(source.effect)])
+    writeJsonAtomic(join(dir, FILE.effects), effectDefinition(effect))
     return { ok: true, id: copy }
   } catch (error) { return fail(error) }
 }
@@ -213,7 +243,7 @@ export function duplicateEffect(game: string, id: string): PlaySaveResult {
 export function deleteEffect(game: string, id: string): PlaySaveResult {
   try {
     const list = listPlayAssets(game)
-    const users = list.skills.filter((skill) => skill.skill?.effects.some((item) => item.effect === id))
+    const users = list.skills.filter((entry) => entry.skill && skillEffectIds(entry.skill).includes(id))
     if (users.length) return { ok: false, message: `이 이펙트를 쓰는 스킬이 있어 지울 수 없습니다: ${users.map((skill) => skill.skill?.name ?? skill.id).join(', ')}` }
     rmSync(entryDir(game, 'effects', id), { recursive: true })
     return { ok: true, id }
@@ -222,24 +252,42 @@ export function deleteEffect(game: string, id: string): PlaySaveResult {
 
 export function createSkill(game: string, draft: SkillFile): PlaySaveResult {
   try {
+    if (draft.version !== 2) return { ok: false, message: '공격 방식을 선택한 뒤 v2로 저장하세요.' }
     const { id, dir } = claim(game, 'skills', 'skill')
     const parsed = parseSkill({ ...draft, id })
     if (!parsed.ok) { rmSync(dir, { recursive: true }); return { ok: false, message: parsed.problems.join(' · ') } }
-    writeJsonAtomic(join(dir, FILE.skills), parsed.value)
+    const problems = validateSkillReferences(game, parsed.value)
+    if (problems.length) { rmSync(dir, { recursive: true }); return { ok: false, message: problems.join(' · ') } }
+    writeJsonAtomic(join(dir, FILE.skills), skillDefinition(parsed.value))
     return { ok: true, id }
   } catch (error) { return fail(error) }
 }
 
 export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
   try {
+    if (skill.version !== 2) return { ok: false, message: '공격 방식을 선택한 뒤 v2로 저장하세요.' }
     const dir = entryDir(game, 'skills', skill.id)
     if (!plainFile(join(dir, FILE.skills))) return { ok: false, message: `${skill.id} 스킬 파일이 없습니다. 목록을 새로 고치세요.` }
     const previous = readSkill(game, skill.id).skill
     const parsed = parseSkill(previous ? preserveSkillSounds(skill, previous) : skill)
     if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
-    writeJsonAtomic(join(dir, FILE.skills), parsed.value)
+    const problems = validateSkillReferences(game, parsed.value)
+    if (problems.length) return { ok: false, message: problems.join(' · ') }
+    writeJsonAtomic(join(dir, FILE.skills), skillDefinition(parsed.value))
     return { ok: true, id: skill.id }
   } catch (error) { return fail(error) }
+}
+
+function validateSkillReferences(game: string, skill: SkillFile): string[] {
+  const motion = getCharacter(game, skill.character)?.motions.find((m) => m.name === skill.motion)
+  if (!motion) return ['등록한 캐릭터와 동작을 선택하세요.']
+  const effects = new Map(skillEffectIds(skill).flatMap((id) => {
+    const effect = readEffect(game, id).effect
+    return effect ? [[id, effect] as const] : []
+  }))
+  const sounds = new Set(listSounds(game).filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
+  return [...skillIssues(skill, motion.sheet.frameCount, effects),
+    ...skillSoundIds(skill).filter((id) => !sounds.has(id)).map((id) => `소리 파일이 없습니다: ${id}`)]
 }
 
 export function deleteSkill(game: string, id: string): PlaySaveResult {
@@ -251,7 +299,7 @@ export function deleteSkill(game: string, id: string): PlaySaveResult {
 
 /** Effect definitions differ from the asset file (canonical JSON). */
 export function sameEffect(a: EffectFile, b: EffectFile): boolean {
-  return canonical(a) === canonical(b)
+  return canonical(effectDefinition(a)) === canonical(effectDefinition(b))
 }
 
 export function effectSheetPath(game: string, id: string): string {

@@ -1,0 +1,239 @@
+import { createHash } from 'node:crypto'
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { layerPaint, paintMaterial, pixelOpacity, type PaintPixel } from '../../shared/effectPixels'
+import type { BakedEffectLayer, EffectBakeInput, EffectBakeRecord, EffectBakeResult, EffectBakeStatus } from '../../shared/effectBake'
+import { canonical, effectDefinition, effectLayers, HEX, materialLife, PLAY_ID, resolveEffectColor, sheetFrameAt, type EffectLayer, type EffectPalettes } from '../../shared/playAssets'
+import { readSettings, writeJsonAtomic } from '../workbench'
+import { readEffect } from './playAssets'
+import { readPalette } from './scan'
+
+const RENDERER_VERSION = 1
+const TEXTURE_EDGE = 4096
+const MAX_FRAMES = 2048
+const FPS = 60
+const ORIGIN = { x: 0, y: 0 }
+const HASH = /^[a-f0-9]{64}$/
+const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
+
+function plainFile(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false })?.isFile() ?? false
+}
+
+function directory(path: string): boolean {
+  const stat = lstatSync(path, { throwIfNoEntry: false })
+  if (!stat) return false
+  if (!stat.isDirectory()) throw new Error(`일반 폴더가 아닙니다: ${path}`)
+  return true
+}
+
+function bakeSource(game: string, input: EffectBakeInput) {
+  const { effectId, seed, sampleMs } = input
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('시드는 0~4294967295 사이의 정수여야 합니다.')
+  if (!Number.isInteger(sampleMs) || sampleMs < 1 || sampleMs > 1000) throw new Error('샘플 간격은 1~1000ms 사이의 정수여야 합니다.')
+  const attacker = input.paletteContext?.attacker
+  if (attacker !== undefined && (!Array.isArray(attacker) || attacker.length > 256 || !attacker.every((color) => HEX.test(color)))) {
+    throw new Error('공격자 팔레트는 #rrggbb 형식의 색을 최대 256개 담을 수 있습니다.')
+  }
+
+  const entry = readEffect(game, effectId)
+  if (!entry.effect) throw new Error(entry.problem ?? '이펙트를 읽을 수 없습니다.')
+  const layers = effectLayers(entry.effect)
+  const used = new Set(layers.flatMap((layer) => (layer.colorRamp ?? []).flatMap(({ color }) => typeof color === 'string' ? [] : [color.palette])))
+  const gamePalette = used.has('game') ? readPalette(game, readSettings(game).palette).palette : null
+  const palettes = { ...(gamePalette ? { game: gamePalette } : {}), ...(used.has('attacker') && attacker ? { attacker } : {}) }
+  const dir = join(game, entry.dir)
+  const sheet = entry.sheetImage ? Buffer.from(entry.sheetImage.slice('data:image/png;base64,'.length), 'base64') : null
+  const sourceHash = sha256(canonical({
+    effect: effectDefinition(entry.effect), sheet: sheet && sha256(sheet), palettes, seed, sampleMs, rendererVersion: RENDERER_VERSION
+  }))
+  return {
+    layers, palettes, sourceHash, sheet, sheetProblem: entry.problem, resourceDir: entry.dir, baked: join(dir, 'baked'),
+    effectFileHash: sha256(readFileSync(join(dir, 'effect.json')))
+  }
+}
+
+function latestHash(baked: string): string | null {
+  const file = join(baked, 'latest.json')
+  if (!plainFile(file)) return null
+  const pointer = JSON.parse(readFileSync(file, 'utf8')) as { sourceHash?: unknown }
+  return typeof pointer?.sourceHash === 'string' && HASH.test(pointer.sourceHash) ? pointer.sourceHash : null
+}
+
+function readRecord(baked: string, hash: string): EffectBakeRecord | null {
+  const dir = join(baked, hash)
+  if (!directory(dir)) return null
+  const file = join(dir, 'manifest.json')
+  if (plainFile(file)) {
+    const record = JSON.parse(readFileSync(file, 'utf8')) as EffectBakeRecord | null
+    if (record?.sourceHash === hash && Array.isArray(record.layers) && Array.isArray(record.warnings) &&
+      record.layers.every((layer) => PLAY_ID.test(layer.id) &&
+        layer.png === `baked/${hash}/${layer.id}.png` && layer.spriteFrames === `baked/${hash}/${layer.id}.tres` &&
+        plainFile(join(dir, `${layer.id}.png`)) && plainFile(join(dir, `${layer.id}.tres`)))) return record
+  }
+  throw new Error(`이전 굽기 기록이나 파일이 빠져 있습니다. 기존 파일을 보존했습니다: ${hash}`)
+}
+
+export function effectBakeStatus(game: string, input: EffectBakeInput): EffectBakeStatus {
+  const source = bakeSource(game, input)
+  if (!directory(source.baked)) return { latest: null, matches: false }
+  const hash = latestHash(source.baked)
+  const latest = hash ? readRecord(source.baked, hash) : null
+  return { latest, matches: latest?.sourceHash === source.sourceHash }
+}
+
+function skipReason(layer: EffectLayer, palettes: EffectPalettes, sheetProblem: string | null): string | null {
+  const colors = (layer.colorRamp ?? []).map((stop) => stop.color)
+  if ((layer.style === 'sparks' && layer.params.colorSource === 'target') ||
+    colors.some((color) => typeof color !== 'string' && color.palette === 'target')) return '피격자 색을 실행 중에 결정하는 층입니다.'
+  if (layer.style === 'trail') return '공격자의 이동·동작 프레임 이력이 필요합니다.'
+  const unresolved = colors.find((color) => !resolveEffectColor(color, palettes))
+  if (unresolved !== undefined && typeof unresolved !== 'string') return `${unresolved.palette} 팔레트 ${unresolved.index + 1}번 색이 필요합니다.`
+  return layer.style === 'sheet' ? sheetProblem : null
+}
+
+function frameTimes(layer: EffectLayer, life: number, sampleMs: number): number[] {
+  const points = new Set([0, life])
+  if (layer.style !== 'sheet' || layer.curves?.size || layer.curves?.opacity) {
+    if (Math.ceil(life / sampleMs) > MAX_FRAMES) throw new Error('샘플 간격을 늘려 프레임 수를 2048장 이하로 줄이세요.')
+    for (let age = sampleMs; age < life; age += sampleMs) points.add(age)
+  }
+  if (layer.style === 'sheet') {
+    let age = 0
+    for (const duration of layer.sheet.durations) {
+      age += duration
+      points.add(age)
+    }
+  }
+  return [...points].sort((a, b) => a - b)
+}
+
+function composite(data: Buffer, i: number, r: number, g: number, b: number, alpha: number): void {
+  const rest = data[i + 3] / 255 * (1 - alpha)
+  const out = alpha + rest
+  if (out <= 0) return
+  data[i] = Math.round((r * alpha + data[i] * rest) / out)
+  data[i + 1] = Math.round((g * alpha + data[i + 1] * rest) / out)
+  data[i + 2] = Math.round((b * alpha + data[i + 2] * rest) / out)
+  data[i + 3] = Math.round(out * 255)
+}
+
+function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: EffectPalettes, sheet: PNG | null) {
+  const life = materialLife(layer)
+  const times = frameTimes(layer, life, input.sampleMs)
+  const durations = times.slice(1).map((time, i) => time - times[i])
+  const frameCount = durations.length
+  if (frameCount > MAX_FRAMES) throw new Error('샘플 간격을 늘려 프레임 수를 2048장 이하로 줄이세요.')
+  const styles = times.slice(0, -1).map((age) => layerPaint(layer, age, life, palettes))
+  if (styles.some(({ scale }) => !Number.isFinite(scale) || scale > TEXTURE_EDGE)) throw new Error('층의 크기를 줄이세요.')
+  const procedural = (frame: number, paint: PaintPixel) => {
+    const { scale, color, alpha } = styles[frame]
+    if (scale <= 0 || alpha === 0) return
+    paintMaterial(layer, times[frame], ORIGIN, scale, input.seed, false, [], color, alpha, paint)
+  }
+  const sheetRect = (spec: { frameWidth: number; frameHeight: number; anchor: { x: number; y: number } }, scale: number) => ({
+    x: Math.round(-spec.anchor.x * scale), y: Math.round(-spec.anchor.y * scale),
+    w: Math.floor(spec.frameWidth * scale + 0.5), h: Math.floor(spec.frameHeight * scale + 0.5)
+  })
+  let left = 0, top = 0, right = 1, bottom = 1
+  const bounds = (x: number, y: number, w: number, h: number) => {
+    left = Math.min(left, x)
+    top = Math.min(top, y)
+    right = Math.max(right, x + w)
+    bottom = Math.max(bottom, y + h)
+  }
+  for (let frame = 0; frame < frameCount; frame++) {
+    if (layer.style === 'sheet') {
+      const { x, y, w, h } = sheetRect(layer.sheet, styles[frame].scale)
+      bounds(x, y, w, h)
+    } else procedural(frame, bounds)
+  }
+  const cellWidth = right - left, cellHeight = bottom - top
+  if (cellWidth > TEXTURE_EDGE || cellHeight > TEXTURE_EDGE) throw new Error('이펙트 한 칸이 4096×4096px을 넘습니다.')
+  const columns = Math.min(frameCount, Math.floor(TEXTURE_EDGE / cellWidth))
+  const rows = Math.ceil(frameCount / columns)
+  if (cellHeight * rows > TEXTURE_EDGE) throw new Error('시트가 4096×4096px을 넘습니다. 샘플 간격을 늘리거나 크기를 줄이세요.')
+  const png = new PNG({ width: columns * cellWidth, height: rows * cellHeight })
+  for (let frame = 0; frame < frameCount; frame++) {
+    const tx = frame % columns * cellWidth - left
+    const ty = Math.floor(frame / columns) * cellHeight - top
+    const index = (x: number, y: number) => ((ty + y) * png.width + tx + x) * 4
+    if (layer.style === 'sheet' && sheet) {
+      const spec = layer.sheet
+      const { scale, alpha = 1 } = styles[frame]
+      if (scale <= 0 || alpha <= 0) continue
+      const { x, y, w, h } = sheetRect(spec, scale)
+      const sx = sheetFrameAt(spec, times[frame]) * spec.frameWidth
+      for (let py = 0; py < h; py++) {
+        for (let px = 0; px < w; px++) {
+          const ix = Math.min(spec.frameWidth - 1, Math.floor((px + 0.5) / scale))
+          const iy = Math.min(spec.frameHeight - 1, Math.floor((py + 0.5) / scale))
+          const src = (iy * sheet.width + sx + ix) * 4
+          composite(png.data, index(x + px, y + py), sheet.data[src], sheet.data[src + 1], sheet.data[src + 2], sheet.data[src + 3] / 255 * alpha)
+        }
+      }
+    } else procedural(frame, (x, y, w, h, color, opacity) => {
+      const ink = Number.parseInt(color.slice(1), 16)
+      const alpha = Number(pixelOpacity(opacity).toFixed(3))
+      if (alpha <= 0) return
+      for (let py = y; py < y + h; py++) {
+        for (let px = x; px < x + w; px++) composite(png.data, index(px, py), ink >> 16, (ink >> 8) & 255, ink & 255, alpha)
+      }
+    })
+  }
+  return { png, cellWidth, cellHeight, columns, frameCount, durations, anchor: { x: -left || 0, y: -top || 0 }, loop: layer.style === 'sheet' && layer.sheet.loop }
+}
+
+function spriteFrames(layer: BakedEffectLayer, path: string): string {
+  const cells = layer.durations.map((_, i) => {
+    const x = i % layer.columns * layer.cellWidth
+    const y = Math.floor(i / layer.columns) * layer.cellHeight
+    return `[sub_resource type="AtlasTexture" id="frame_${i}"]\natlas = ExtResource("1")\nregion = Rect2(${x}, ${y}, ${layer.cellWidth}, ${layer.cellHeight})\nfilter_clip = true\n`
+  })
+  const frames = layer.durations.map((ms, i) => `{ "duration": ${ms * FPS / 1000}, "texture": SubResource("frame_${i}") }`)
+  return `[gd_resource type="SpriteFrames" load_steps=${cells.length + 2} format=3]\n\n[ext_resource type="Texture2D" path="${path}" id="1"]\n\n${cells.join('\n')}\n[resource]\nanimations = [{ "frames": [${frames.join(',\n')}], "loop": ${layer.loop}, "name": &"default", "speed": ${FPS}.0 }]\n`
+}
+
+export function bakeEffect(game: string, input: EffectBakeInput): EffectBakeResult {
+  try {
+    const { effectId, seed, sampleMs } = input
+    const source = bakeSource(game, input)
+    const { baked, sourceHash, effectFileHash, palettes } = source
+    if (!directory(baked)) mkdirSync(baked)
+    let record = readRecord(baked, sourceHash)
+    if (!record) {
+      record = { effectId, sourceHash, effectFileHash, rendererVersion: RENDERER_VERSION, seed, sampleMs, resolution: 1,
+        palettes, bakedAt: new Date().toISOString(), layers: [], warnings: [] }
+      const staging = mkdtempSync(join(baked, '.tmp-'))
+      try {
+        const sheet = source.sheet && !source.sheetProblem ? PNG.sync.read(source.sheet) : null
+        for (const layer of source.layers) {
+          const reason = skipReason(layer, palettes, source.sheetProblem)
+          if (reason) {
+            record.warnings.push({ layerId: layer.id, reason })
+            continue
+          }
+          const { png, ...cells } = rasterLayer(layer, input, palettes, sheet)
+          const entry: BakedEffectLayer = { id: layer.id, png: `baked/${sourceHash}/${layer.id}.png`,
+            spriteFrames: `baked/${sourceHash}/${layer.id}.tres`, ...cells }
+          writeFileSync(join(staging, `${layer.id}.png`), PNG.sync.write(png))
+          writeFileSync(join(staging, `${layer.id}.tres`), spriteFrames(entry, `res://${source.resourceDir}/${entry.png}`))
+          record.layers.push(entry)
+        }
+        writeJsonAtomic(join(staging, 'manifest.json'), record)
+        renameSync(staging, join(baked, sourceHash))
+      } finally {
+        rmSync(staging, { recursive: true, force: true })
+      }
+    }
+    const latest = join(baked, 'latest.json')
+    if (lstatSync(latest, { throwIfNoEntry: false }) && !plainFile(latest)) throw new Error('baked/latest.json은 일반 파일이어야 합니다.')
+    const pointer = { sourceHash, effectFileHash, sheetFileHash: source.sheet && sha256(source.sheet) }
+    const previous = plainFile(latest) ? readFileSync(latest, 'utf8') : ''
+    if (previous !== `${JSON.stringify(pointer, null, 2)}\n`) writeJsonAtomic(latest, pointer)
+    return { ok: true, record }
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  }
+}

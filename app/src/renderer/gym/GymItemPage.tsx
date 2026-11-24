@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { ActionResult, GymItemView, PlaySessionView, Verdict } from '../../shared/types'
+import type { LogicAgentReport } from '../../shared/gymAgent'
 import { blurOnEscape, errorText } from '../input'
 import { Badge, Button, Card, Chip, FloatingPanel, Icon, Keycap, RichText, ValueChip } from '../ui'
 import { ValueGraph } from './ValueGraph'
@@ -7,6 +8,8 @@ import { autoRunNotice } from '../../shared/agents'
 import { EXPERIMENT_LABEL } from '../../shared/experiments'
 import type { ExperimentRow } from '../../shared/types'
 import { BugMemoPanel, type BugMemoSelection, type BugMemoStart } from './BugMemoPanel'
+import { InputTable } from './InputTable'
+import { PlayConnection } from './PlayConnection'
 
 interface Props {
   gameId: string
@@ -33,6 +36,8 @@ export function GymItemPage({ gameId, view, selectRun, refresh }: Props) {
   const [bugStart, setBugStart] = useState<BugMemoStart | null>(null)
   const [bug, setBug] = useState<BugMemoSelection>({ entry: null, dirty: false })
   const [configOpen, setConfigOpen] = useState(false)
+  const [openedInput, setOpenedInput] = useState<string | null>(null)
+  const inputCard = useRef<HTMLDivElement>(null)
   const memoRef = useRef<HTMLInputElement>(null)
   /** Actions still waiting for main: a double-click or a repeated key must not start them twice. */
   const pending = useRef(new Set<Lane>())
@@ -134,6 +139,8 @@ export function GymItemPage({ gameId, view, selectRun, refresh }: Props) {
         </div>
       </div>
 
+      <PlayConnection gameId={gameId} />
+
       <Card className="gym-status" aria-label="상태">
         <div className="gym-status-text">
           <div className="gym-line">
@@ -192,9 +199,18 @@ export function GymItemPage({ gameId, view, selectRun, refresh }: Props) {
           memoRef={memoRef}
           onReplay={(name) => void replay(name)}
           onBug={(input) => setBugStart((current) => ({ nonce: (current?.nonce ?? 0) + 1, input }))}
+          opened={openedInput}
+          setOpened={setOpenedInput}
+          cardRef={inputCard}
         />
         <ResultCard gameId={gameId} view={view} selectRun={selectRun} />
         </>}
+        <LogicAgentCard gameId={gameId} item={view.name} canOpen={(name) => view.savedInputs.some((row) => row.name === name)}
+          onOpen={(name, runId) => {
+            setOpenedInput(name)
+            selectRun(runId)
+            inputCard.current?.scrollIntoView({ block: 'nearest' })
+          }} />
         <BugMemoPanel gameId={gameId} view={view} start={bugStart} onSelect={setBug} onReplay={(input) => void replay(input)} />
       </div>
       {/* Inside the page, so its keys are ignored like the page's other dialogs (ignoreKey). */}
@@ -295,9 +311,12 @@ interface InputCardProps {
   memoRef: RefObject<HTMLInputElement | null>
   onReplay: (inputName: string) => void
   onBug: (inputName: string) => void
+  opened: string | null
+  setOpened: (name: string | null) => void
+  cardRef: RefObject<HTMLDivElement | null>
 }
 
-function InputCard({ gameId, view, saving, onSave, selectRun, refresh, judgment, memoRef, onReplay, onBug }: InputCardProps) {
+function InputCard({ gameId, view, saving, onSave, selectRun, refresh, judgment, memoRef, onReplay, onBug, opened, setOpened, cardRef }: InputCardProps) {
   const { session, savedInputs } = view
 
   if (!view.usesInput) {
@@ -313,13 +332,14 @@ function InputCard({ gameId, view, saving, onSave, selectRun, refresh, judgment,
 
   const remove = async (name: string): Promise<void> => {
     await window.wb.gymDeleteInput(gameId, view.name, name)
+    if (name === opened) setOpened(null)
     selectRun(null)
     refresh()
   }
 
   return (
     <Card aria-label="입력">
-      <div className="gym-card-head">
+      <div className="gym-card-head" ref={cardRef}>
         <h2 className="h-card">입력</h2>
         {savedInputs.length > 0 && <span className="caption">R은 저장한 입력을 모두 돌립니다.</span>}
       </div>
@@ -329,15 +349,18 @@ function InputCard({ gameId, view, saving, onSave, selectRun, refresh, judgment,
           <span className="eyebrow">저장한 입력</span>
           <Chip count={savedInputs.length} />
         </div>
-        {savedInputs.length === 0 && <p className="gym-muted">아직 없습니다. 직접 해 본 시도를 저장하면 여기에 생깁니다.</p>}
+        {savedInputs.length === 0 && <p className="gym-muted">직접 해 본 시도를 저장하면 입력 표가 생깁니다.</p>}
         {savedInputs.map((row) => (
           <div key={row.name} className="gym-block">
-            <div className="gym-input-row" aria-current={row.latestRunId !== null && row.latestRunId === view.result?.runId ? 'true' : undefined}>
+            <div className="gym-input-row" aria-current={(opened ? opened === row.name : row.latestRunId !== null && row.latestRunId === view.result?.runId) ? 'true' : undefined}>
               <button
                 type="button"
                 className="gym-input-select"
-                disabled={row.latestRunId === null}
-                onClick={() => selectRun(row.latestRunId)}
+                aria-expanded={opened === row.name}
+                onClick={() => {
+                  setOpened(opened === row.name ? null : row.name)
+                  selectRun(row.latestRunId)
+                }}
               >
                 <span className="gym-input-name">{row.name}</span>
                 <span className="caption">{row.meta}</span>
@@ -368,6 +391,11 @@ function InputCard({ gameId, view, saving, onSave, selectRun, refresh, judgment,
           </div>
         ))}
         {savedInputs.length > 0 && <p className="caption">다시 보기는 이 입력을 지금 코드로 Godot 창에서 재생합니다. 지우면 휴지통으로 옮깁니다.</p>}
+        {opened && <InputTable key={opened} gameId={gameId} item={view.name} name={opened} onFork={(name) => {
+          setOpened(name)
+          selectRun(null)
+          refresh()
+        }} />}
       </div>
 
       <div aria-hidden="true" className="divider" />
@@ -622,6 +650,70 @@ function ConfigCard({ view, onOpenEditor }: { view: GymItemView; onOpenEditor: (
  * 에이전트에게 고쳐 달라고 하기: a logic experiment on this scene (it was made in 실험's 새 실험 before, 2026-11-15). The
  * agent runs as 자동 이어서 실행 says; its result is decided in 할 일 after a real Godot check here.
  */
+function LogicAgentCard({ gameId, item, canOpen, onOpen }: { gameId: string; item: string;
+  canOpen: (name: string) => boolean; onOpen: (name: string, runId: string) => void
+}) {
+  const [report, setReport] = useState<LogicAgentReport | null>(null)
+  const [want, setWant] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let active = true, serial = 0
+    const load = (): void => {
+      const revision = ++serial
+      void window.wb.gymLogicAgentReport?.(gameId, item).then(
+        (next) => { if (active && serial === revision) setReport(next) },
+        () => { if (active && serial === revision) setReport(null) }
+      )
+    }
+    load()
+    const off = window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'gym') load() })
+    return () => { active = false; off() }
+  }, [gameId, item])
+  const save = async (): Promise<void> => {
+    if (busy || !want.trim()) return
+    setBusy(true)
+    setNotice('')
+    try {
+      const result = await window.wb.gymSaveConditionRequest(gameId, item, want)
+      if (result.ok) setWant('')
+      setNotice(result.ok ? '조건 요청을 저장했습니다.' : result.message)
+    } catch (error) { setNotice(errorText(error)) }
+    finally { setBusy(false) }
+  }
+  const runs = report?.runs ?? []
+  const exceptions = runs.filter((row) => row.verdict !== 'pass')
+  return <Card aria-label="에이전트 보고">
+    <div className="gym-card-head">
+      <h2 className="h-card">에이전트 보고</h2>
+      {runs.length > 0 && <span className="caption">대신 싸워 보기 {runs.length}건 중 {exceptions.length}건 확인 필요</span>}
+    </div>
+    {runs.length === 0 && <p className="gym-muted">이 장면의 에이전트 실행 기록이 없습니다.</p>}
+    {exceptions.map((row) => <div key={row.runId} className="gym-block">
+      <div className="gym-line">
+        <strong>{row.verdict === 'error' ? '실행 오류' : row.verdict === 'fail' ? '실패' : row.verdict === 'no_judge' ? '판정 없음' : '조건을 타지 못함'}</strong>
+        <span>{[
+          row.error?.line,
+          ...Object.entries(row.reason?.values ?? {}).map(([name, value]) => `${name} = ${value}`),
+          row.input,
+          row.judgeFrame === null ? null : `게임 프레임 ${row.judgeFrame}`
+        ].filter(Boolean).join(' · ')}</span>
+      </div>
+      <div className="gym-actions">
+        {row.capture?.frames.map(({ frame, path }) => <Button key={frame} onClick={() => void window.wb.revealInFinder(gameId, path)}>프레임 {frame} 캡처 ›</Button>)}
+        {row.input && canOpen(row.input) && <Button onClick={() => { if (row.input) onOpen(row.input, row.runId) }}>이 기록 열기 ›</Button>}
+      </div>
+      {row.capture?.missing.map(({ frame, reason }) => <p key={frame} className="caption">프레임 {frame} · {reason}</p>)}
+    </div>)}
+    <form className="gym-logic-request" onSubmit={(event) => { event.preventDefault(); void save() }}>
+      <input className="input" aria-label="말로 조건 쓰기" value={want} maxLength={2000}
+        placeholder="점프를 누르고 4프레임 안에 위로 움직여야 함" onChange={(event) => setWant(event.target.value)} />
+      <Button type="submit" disabled={busy || !want.trim()}>말로 조건 쓰기</Button>
+      {notice && <span role="status" className="caption">{notice}</span>}
+    </form>
+  </Card>
+}
+
 function LogicRequest({ gameId, scene, bug }: { gameId: string; scene: string; bug: BugMemoSelection }) {
   const [want, setWant] = useState('')
   const [message, setMessage] = useState('')

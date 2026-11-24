@@ -1,20 +1,30 @@
 import { fixedBugScenes, listBugMemos, requestBugFix, saveBugMemo } from './bugMemos'
 import { EVENTS } from '../../shared/ipc'
-import { app, shell } from 'electron'
+import type { GymPlayConnectionResult } from '../../shared/gymPlayConnection'
+import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { runArena } from './arena'
-import { runCombat } from './combat'
-import { dirname } from 'node:path'
+import { cancelCombat, prepareCombat, runCombat } from './combat'
+import { saveSkillChecks } from './checks'
+import { dirname, join } from 'node:path'
 import { addFeedback, applyAttempt, createExperiment, duplicateExperiment, getExperiment, listExperiments, saveRequest, setVerdict, updateExperiment } from './experiments'
 import { continueAgent } from '../agents/ipc'
 import { getGame, godotPathFor } from '../config'
 import type { MainContext } from '../context'
 import { handle } from '../context'
-import { createGymService, type GymGame } from './service'
+import { gymServiceFor, type GymGame } from './service'
+import { adoptSkillCase, readSkillAgentReport } from './skillAgent'
+import { readLogicAgentReport } from './logicAgent'
+import { skillBoxParts, proposeSkillBoxes } from './skillBoxProposal'
+import { checkSkillLook, readSkillLook } from './skillLook'
+import { validItemName } from './inputs'
+import { loadItem } from './item'
+import { readSettings } from '../workbench'
+import { connectPlay, readPlayConnection, validatePlayConnection } from './playConnection'
 
 /** Game entry + effective Godot path (per-game override, else global). */
 function resolveGame(gameId: string): GymGame {
   const entry = getGame(gameId)
-  return { id: entry.id, path: entry.path, name: entry.name, godot: godotPathFor(entry) }
+  return { id: entry.id, path: entry.path, name: entry.name, godot: godotPathFor(entry), view: readSettings(entry.path).view }
 }
 
 /**
@@ -22,7 +32,7 @@ function resolveGame(gameId: string): GymGame {
  * gymReplay, gymDeleteInput, setGymJudgment, gymNewItem, gymLog. Emits EVENTS.gymProgress / EVENTS.gymPlayEnded.
  */
 export function registerGymIpc(ctx: MainContext): void {
-  const gym = createGymService(ctx)
+  const gym = gymServiceFor(ctx)
   handle('listGymItems', (gameId) => gym.listGymItems(resolveGame(gameId)))
   handle('getGymItem', (gameId, item, runId) => gym.getGymItem(resolveGame(gameId), item, runId ?? null))
   handle('gymPlay', (gameId, item) => gym.play(resolveGame(gameId), item))
@@ -31,6 +41,10 @@ export function registerGymIpc(ctx: MainContext): void {
   handle('gymRunAll', (gameId) => gym.runAll(resolveGame(gameId)))
   handle('gymCancelRunAll', (gameId) => gym.cancelRunAll(gameId))
   handle('gymReplay', (gameId, item, inputName) => gym.replay(resolveGame(gameId), item, inputName))
+  handle('getGymInput', (gameId, item, name) => gym.getInput(resolveGame(gameId), item, name))
+  handle('gymForkInput', (gameId, item, name, frame, presses, hash) => gym.forkInput(resolveGame(gameId), item, name, frame, presses, hash))
+  handle('gymRunInput', (gameId, item, name, presses, hash) => gym.runInput(resolveGame(gameId), item, name, presses, hash))
+  handle('gymReplayInput', (gameId, item, name, frame, presses, hash) => gym.replayInput(resolveGame(gameId), item, name, frame, presses, hash))
   handle('gymDeleteInput', (gameId, item, inputName) =>
     gym.deleteInput(resolveGame(gameId), item, inputName, (path) => shell.trashItem(path))
   )
@@ -60,7 +74,53 @@ export function registerGymIpc(ctx: MainContext): void {
     return gym.runAll(resolveGame(gameId), scenes)
   })
   handle('gymArenaPlay', (gameId, input) => runArena(resolveGame(gameId), repo, input, true))
-  handle('gymCombatRun', (gameId, input) => runCombat(resolveGame(gameId), repo, input))
+  handle('gymPlayConnection', (gameId) => validatePlayConnection(resolveGame(gameId)))
+  handle('gymPlayConnect', async (gameId, action): Promise<GymPlayConnectionResult> => {
+    const entry = resolveGame(gameId)
+    if (action === 'open-guide') {
+      const message = await shell.openPath(join(repo, 'godot/addons/workbench_play/README.md'))
+      return message ? { ok: false, message } : { ok: true, connection: readPlayConnection(entry) }
+    }
+    let chosen: string | undefined
+    if (action === 'pick-scene') {
+      const options: OpenDialogOptions = { title: '내 게임 전투 장면 고르기', defaultPath: entry.path,
+        properties: ['openFile'], filters: [{ name: 'Godot 전투 장면', extensions: ['tscn'] }] }
+      const window = BrowserWindow.getFocusedWindow()
+      const result = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options))
+      if (!result.canceled) chosen = result.filePaths[0]
+    }
+    const result = await connectPlay(entry, repo, action, chosen)
+    if (result.ok && (action !== 'pick-scene' || chosen)) ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    return result
+  })
+  handle('gymSkillBoxParts', (gameId, skill) => skillBoxParts(game(gameId), skill))
+  handle('gymProposeSkillBoxes', (gameId, input) => proposeSkillBoxes(game(gameId), input))
+  handle('gymSkillLook', (gameId, skillId) => readSkillLook(game(gameId), skillId))
+  handle('gymReadSkillLook', (gameId, input) => checkSkillLook(game(gameId), input))
+  handle('gymCombatPrepare', (gameId, input) => prepareCombat(resolveGame(gameId), input))
+  handle('gymCombatRun', (gameId, input) => runCombat(resolveGame(gameId), repo, input, (event) => ctx.emit(EVENTS.gymCombatProgress, event)))
+  handle('gymCombatCancel', (gameId, requestId) => cancelCombat(gameId, requestId))
+  handle('saveSkillChecks', (gameId, skillId, checks) => {
+    const path = game(gameId)
+    if (typeof checks === 'object' && checks !== null && 'adopt' in checks && 'skillSha256' in checks && 'proposedAt' in checks) {
+      const result = adoptSkillCase(path, skillId, checks.adopt, checks.skillSha256, checks.proposedAt)
+      if (result.ok) gym.notifyAgentChange(gameId)
+      return result
+    }
+    return saveSkillChecks(path, skillId, checks)
+  })
+  handle('gymSkillAgentReport', (gameId, skillId) => readSkillAgentReport(game(gameId), skillId))
+  handle('gymLogicAgentReport', (gameId, item) => readLogicAgentReport(game(gameId), item))
+  handle('gymSaveConditionRequest', async (gameId, item, want) => {
+    const path = game(gameId)
+    if (typeof want !== 'string' || !want.trim() || want.length > 2000) return { ok: false, message: '원하는 조건을 1~2000자로 적으세요.' }
+    if (!validItemName(item) || !(await loadItem(path, item))) return { ok: false, message: '장면을 찾을 수 없습니다.' }
+    const draft = createExperiment(path, { name: `${item} 조건 쓰기`, kind: 'logic', targetLabel: item, scene: item, staging: null, importedFrom: null })
+    if (!draft.ok) return draft
+    const result = saveRequest(path, repo, draft.id, { want: want.trim(), keep: '', problem: '' }, null)
+    if (result.ok) gym.notifyAgentChange(gameId)
+    return result
+  })
   handle('listExperiments', (gameId) => listExperiments(game(gameId)))
   handle('getExperiment', (gameId, id) => getExperiment(game(gameId), repo, id))
   handle('createExperiment', (gameId, draft) => createExperiment(game(gameId), draft))

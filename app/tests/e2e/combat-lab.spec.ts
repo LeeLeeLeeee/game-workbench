@@ -1,3 +1,4 @@
+import { skillDefinition, withDelivery } from '../../src/shared/playAssets'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { execFileSync } from 'node:child_process'
@@ -54,7 +55,7 @@ test.beforeAll(async () => {
   for (const kind of ['effects', 'skills']) cpSync(join(source, kind), join(game, 'assets', kind), { recursive: true })
   const file = join(game, 'assets/skills/skill-1/skill.json')
   const skill = JSON.parse(readFileSync(file, 'utf8')) as PlayBundle['skill']
-  writeFileSync(file, JSON.stringify({ ...skill, name: '기사 돌진', activeStart: 1, activeEnd: 3, hitFrame: 2, hitbox: { x: 4, y: -30, width: 28, height: 28 } }))
+  writeFileSync(file, JSON.stringify(skillDefinition(withDelivery({ ...skill, name: '기사 돌진', activeStart: 1, activeEnd: 3, hitFrame: 2, hitbox: { x: 4, y: -30, width: 28, height: 28 } }, 'dash'))))
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
   mkdirSync(userData)
@@ -77,7 +78,7 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
   await expect(lab.getByLabel('판정 스킬')).toHaveValue('skill-1')
   const replay = lab.getByRole('region', { name: '스킬 판정 재생' })
-  await expect(replay).toContainText('공격 영역이 피격 영역에 닿아 한 번 맞음')
+  await expect(replay).toContainText(/\d+ms에 공격 영역이 피격 영역에 닿음/)
   await painted(replay)
   await seek(replay, 1200)
   await expect(replay.locator('.combat-readout')).toContainText('HP 20/30')

@@ -1,41 +1,84 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CharacterView, MotionView, StageTarget } from '../../shared/types'
-import { ARENA_H, ARENA_STEP, ARENA_W, createArena, deliveryOf, simulateArena, stepArena, type ArenaInput, type ArenaScene, type ArenaState } from '../../shared/arena'
-import { DEFAULT_COMBAT, frameAt, type CombatScene } from '../../shared/combat'
+import { ARENA_H, ARENA_STEP, ARENA_W, createArena, deliveryOf, legacyArenaDelivery, simulateArena, stepArena, type ArenaInput, type ArenaScene, type ArenaState, type CombatEvent } from '../../shared/arena'
+import { activeHurtboxes, arenaRules } from '../../shared/arenaCombat'
+import { rectangle } from '../../shared/arenaGeometry'
+import { COMBAT_FLOOR, DEFAULT_COMBAT, frameAt, type CombatCheck, type CombatScene, type CombatView } from '../../shared/combat'
 import type { PlayBundle } from '../../shared/playAssets'
+import type { SkillLookCapture } from '../../shared/skillAgentTools'
 import { useSheetBitmap } from '../assets/sprite'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
-import { Playhead, usePlayhead } from './StageView'
+import { Playhead, useBitmaps, usePlayhead } from './StageView'
 import { sprite } from './effectsDraw'
-import { decodeImage, drawEffect } from './playDraw'
+import { decodeImage, drawEffect, type EffectDrawOptions } from './playDraw'
+import { CombatEvents, CombatHpGraph } from './ValueGraph'
+import { combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView, type CombatOverlay } from './combatPlayback'
 
 export interface ArenaReplayProps {
-  bundle: PlayBundle; scene: CombatScene; attacker: CharacterView | null; target: CharacterView | null
+  gameId?: string; bundle: PlayBundle; scene: CombatScene; attacker: CharacterView | null; target: CharacterView | null
   map?: CharacterView | null; prop?: CharacterView | null; playhead: Playhead
   effectSheets?: ReadonlyMap<string, string>; control?: StageTarget | null
+  inspect?: boolean; caseView?: CombatView; placementOnly?: boolean; comparison?: CombatCheck; focus?: { time: number; event: CombatEvent | null }
+  onLookFrames?: (frames: SkillLookCapture[]) => void
   onRecord?: (arena: ArenaScene) => void; onCell?: (x: number, y: number) => void
 }
 const durationsOf = (m: MotionView): number[] => m.durations ?? Array.from({ length: m.sheet.frameCount }, () => Math.round(1000 / (m.fps || 10)))
 const EMPTY = new Map<string, string>()
-export function ArenaReplay({ bundle, scene, attacker, target, map = null, prop = null, playhead, effectSheets = EMPTY, control, onRecord, onCell }: ArenaReplayProps & { scene: CombatScene & { arena: ArenaScene } }) {
-  const arena = scene.arena, skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT, d = deliveryOf(skill)
+type ArenaPose = Pick<ArenaState, 'time' | 'x' | 'y' | 'aimX' | 'clock' | 'castAt'> & {
+  facing?: Pick<NonNullable<ArenaState['facing']>, 'x'>
+  targets: Pick<ArenaState['targets'][number], 'id' | 'x' | 'y'>[]
+  shots: Pick<ArenaState['shots'][number], 'id' | 'x' | 'y'>[]
+}
+export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = null, prop = null, playhead, effectSheets = EMPTY, control, onRecord, onCell, inspect, caseView, placementOnly, comparison, focus, onLookFrames }: ArenaReplayProps & { scene: CombatScene & { arena: ArenaScene } }) {
+  const arena = scene.arena, skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT, d = legacyArenaDelivery(skill)
+  const gameView = useCombatView(gameId)
+  const view = caseView ?? gameView
+  const exact = !!inspect && !!deliveryOf(skill)
+  const rules = useMemo(() => arenaRules(view, scene, target), [view, scene, target])
   const attack = attacker?.motions.find((m) => m.name === skill.motion) ?? null
   const idle = attacker?.motions.find((m) => m.name === 'idle') ?? attack
   const victim = target?.motions.find((m) => m.name === 'idle') ?? target?.motions[0] ?? null
   const attackImage = useSheetBitmap(attack?.sheet.image ?? null), idleImage = useSheetBitmap(idle?.sheet.image ?? null)
   const targetImage = useSheetBitmap(victim?.sheet.image ?? null), propImage = useSheetBitmap(prop?.motions[0]?.sheet.image ?? null)
+  const targetSheets = useMemo(() => new Map(target?.motions.map((motion) => [motion.name, motion.sheet.image])), [target])
+  const targetImages = useBitmaps(targetSheets)
   const durations = useMemo(() => attack ? durationsOf(attack) : [100], [attack])
-  const replay = useMemo(() => simulateArena(skill, c, arena, durations), [skill, c, arena, durations])
-  const paintRef = useRef<() => boolean>(() => false)
+  const replay = useMemo(() => {
+    if (!placementOnly) return simulateArena(skill, c, arena, durations, rules, false, exact)
+    const placement = createArena(arena)
+    placement.hurtShapes = placement.targets.flatMap((t) => activeHurtboxes(t, rules).map(({ box }) =>
+      rectangle(box, t, t.facing ?? { x: -1, y: 0 }, view)))
+    return [placement]
+  }, [skill, c, arena, durations, rules, exact, placementOnly, view])
+  const paintRef = useRef<(at?: number) => boolean>(() => false)
+  const captured = useRef(false)
   const canvas = useRef<HTMLCanvasElement>(null), liveState = useRef<ArenaState | null>(null)
+  const overlayCanvas = useRef<HTMLCanvasElement>(null)
+  const livePoses = useRef<ArenaPose[]>([])
   const keys = useRef(new Set<string>()), aim = useRef(arena.aim), inputs = useRef<ArenaInput[]>([])
-  const [live, setLive] = useState(false), [liveTick, setLiveTick] = useState(0), [boxes, setBoxes] = useState(true)
+  const [live, setLive] = useState(false), [, setLiveTick] = useState(0), [showBoxes, setBoxes] = useState(true)
+  const boxes = showBoxes && !onLookFrames
   const [effectImages, setEffectImages] = useState<ReadonlyMap<string, ImageBitmap>>(new Map())
   const [speed, setSpeed] = useState(1), [loop, setLoop] = useState(false)
   const settings = useRef({ speed, loop }); settings.current = { speed, loop }
   const time = usePlayhead(playhead)
-  const state = live && liveState.current ? liveState.current : replay[Math.min(replay.length - 1, Math.max(0, Math.floor(time / ARENA_STEP)))]
+  const godotEvents = comparison?.godotActual?.events
+  const appEvents = comparison?.appActual?.events
+  const events = godotEvents ?? appEvents ?? replay.at(-1)?.eventsV2 ?? EMPTY_EVENTS
+  const camera = useMemo(() => caseView ? caseCamera(arena, godotEvents ?? EMPTY_EVENTS) : null, [arena, caseView, godotEvents])
+  const [picked, setPicked] = useState<CombatEvent | null>(focus?.event ?? null)
+  const selected = !live && !playhead.playing && picked?.timeMs === time && (events.includes(picked) || appEvents?.includes(picked)) ? picked : null
+  const hpEvents = selected && appEvents?.includes(selected) ? appEvents : godotEvents
+  const targetHp = (t: ArenaState['targets'][number], at: number): number => {
+    if (!hpEvents) return t.hp
+    for (let i = hpEvents.length - 1; i >= 0; i--) {
+      const event = hpEvents[i]
+      if (event.targetId === t.id && event.timeMs <= at && event.hpAfter !== null) return event.hpAfter
+    }
+    return arena.targets.find(({ id }) => id === t.id)?.hp ?? t.hp
+  }
+  const state = live && liveState.current ? liveState.current : sampleArena(replay, time, arena.durationMs)
   const stop = (): void => {
     const s = liveState.current
     if (!s) return
@@ -54,9 +97,12 @@ export function ArenaReplay({ bundle, scene, attacker, target, map = null, prop 
     return () => { alive = false; loaded.forEach((image) => image.close()) }
   }, [effectSheets])
   useEffect(() => {
+    if (onLookFrames) return
     let raf = 0, last = 0, budget = 0
-    playhead.describe = (t) => `${Math.floor(t / 40)}`
+    playhead.describe = (t) => inspect && !playhead.playing ? String(Math.floor(t)) : String(sampleArena(replay, t, arena.durationMs).time)
     playhead.request = () => playhead.publish()
+    playhead.t = Math.min(playhead.t, arena.durationMs)
+    playhead.publish()
     const tick = (now: number): void => {
       const delta = last ? Math.min(80, now - last) : 0; last = now
       if (live && liveState.current) {
@@ -66,7 +112,10 @@ export function ArenaReplay({ bundle, scene, attacker, target, map = null, prop 
           const input: ArenaInput = { time: s.time, dx: Number(k.has('d') || k.has('ArrowRight')) - Number(k.has('a') || k.has('ArrowLeft')), dy: Number(k.has('s') || k.has('ArrowDown')) - Number(k.has('w') || k.has('ArrowUp')), fire: k.has(' '), aimX: aim.current.x, aimY: aim.current.y }
           const prev = inputs.current.at(-1)
           if (!prev || prev.dx !== input.dx || prev.dy !== input.dy || prev.fire !== input.fire || Math.hypot(prev.aimX - input.aimX, prev.aimY - input.aimY) >= 1) inputs.current.push(input)
-          stepArena(s, arena, skill, c, durations, input); budget -= ARENA_STEP
+          livePoses.current.push({ time: s.time, x: s.x, y: s.y, aimX: s.aimX, clock: s.clock, castAt: s.castAt,
+            facing: s.facing && { x: s.facing.x }, targets: s.targets.map(({ id, x, y }) => ({ id, x, y })),
+            shots: s.shots.map(({ id, x, y }) => ({ id, x, y })) })
+          stepArena(s, arena, skill, c, durations, input, rules); budget -= ARENA_STEP
         }
         setLiveTick(liveState.current.time)
         if (liveState.current.time >= 15000) stopRef.current()
@@ -79,13 +128,51 @@ export function ArenaReplay({ bundle, scene, attacker, target, map = null, prop 
     }
     raf = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(raf); keys.current.clear(); playhead.request = () => undefined }
-  }, [live, arena, skill, c, durations, playhead])
+  }, [live, arena, skill, c, durations, playhead, rules, replay, inspect, onLookFrames])
   useEffect(() => {
-    paintRef.current = () => {
-    const state = live && liveState.current ? liveState.current : replay[Math.min(replay.length - 1, Math.max(0, Math.floor(playhead.t / ARENA_STEP)))]
-    const ctx = canvas.current?.getContext('2d'); if (!ctx || !attackImage || !targetImage) return false
-    ctx.setTransform(3, 0, 0, 3, 0, 0); ctx.imageSmoothingEnabled = false
+    if (!focus) return
+    setPicked(focus.event)
+    playhead.seek(focus.time)
+  }, [focus, playhead])
+  useEffect(() => {
+    const stage = canvas.current
+    if (onLookFrames || !stage || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => paintRef.current())
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [onLookFrames])
+  useEffect(() => {
+    paintRef.current = (at = playhead.t) => {
+    const state = live && liveState.current ? liveState.current : sampleArena(replay, at, arena.durationMs)
+    const log = state.eventsV2
+    const shake = selected || !log ? { x: 0, y: 0 } : feedbackShake(log, state.time, skill.staging.shakeMs, skill.staging.shake)
+    const ctx = canvas.current?.getContext('2d')
+    if (!ctx || (!attackImage && !idleImage) || (arena.targets.length > 0 && !targetImage)) return false
+    const surface = overlayCanvas.current
+    const annotations = surface?.getContext('2d')
+    const width = surface?.clientWidth ?? 0, height = surface?.clientHeight ?? 0
+    const scale = width / (camera?.width ?? ARENA_W)
+    const sy = height / (camera?.height ?? ARENA_H)
+    const overlay: CombatOverlay = { width, below: true, point: ({ x, y }) => ({
+      x: Math.round((x + shake.x - (camera?.x ?? 0)) * scale) + 0.5,
+      y: Math.round((y + shake.y - (camera?.y ?? 0)) * sy) + 0.5
+    }) }
+    if (surface && annotations && width && height) {
+      const pixelRatio = window.devicePixelRatio || 1
+      const pixelsWide = Math.round(width * pixelRatio), pixelsHigh = Math.round(height * pixelRatio)
+      if (surface.width !== pixelsWide) surface.width = pixelsWide
+      if (surface.height !== pixelsHigh) surface.height = pixelsHigh
+      annotations.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      annotations.clearRect(0, 0, width, height)
+    }
+    const label = (text: string, x: number, y: number, dx = 0, dy = 0): void => {
+      if (!annotations) return
+      const p = overlay.point({ x, y })
+      combatLabel(annotations, text, p.x + dx, p.y + dy, width)
+    }
+    ctx.setTransform(3, 0, 0, 3, -(camera?.x ?? 0) * 3, -(camera?.y ?? 0) * 3); ctx.imageSmoothingEnabled = false
     ctx.fillStyle = '#121b24'; ctx.fillRect(0, 0, ARENA_W, ARENA_H)
+    ctx.translate(shake.x, shake.y)
     const data = map?.presentation?.kind === 'map' ? map.presentation.data : null
     if (data) {
       const [cols, rows] = data.size
@@ -101,64 +188,157 @@ export function ArenaReplay({ bundle, scene, attacker, target, map = null, prop 
     for (const b of arena.obstacles) {
       ctx.fillStyle = b.kind === 'prop' ? '#584e68' : '#475460'; ctx.fillRect(b.x, b.y, b.width, b.height)
       if (b.kind === 'prop' && propImage) ctx.drawImage(propImage, 0, 0, propImage.width, propImage.height, b.x - 6, b.y - 15, b.width + 12, b.height + 15)
-      if (boxes) { ctx.strokeStyle = '#dca773'; ctx.strokeRect(b.x, b.y, b.width, b.height) }
+      if (boxes && annotations) {
+        const start = overlay.point(b), end = overlay.point({ x: b.x + b.width, y: b.y + b.height })
+        annotations.strokeStyle = '#d4d4d5'; annotations.lineWidth = 1
+        annotations.strokeRect(start.x, start.y, end.x - start.x, end.y - start.y)
+        label(b.kind === 'prop' ? '프롭' : '지형', b.x, b.y, 3, 13)
+      }
     }
-    const actor = (image: ImageBitmap | null, m: MotionView | null, x: number, y: number, clock: number, flip: boolean, flash = 0, alpha = 1): void => {
+    const actor = (image: ImageBitmap | null, m: MotionView | null, x: number, y: number, clock: number, flip: boolean, flash: { strength: number; color: string }, alpha = 1, frame?: number): void => {
       if (!image || !m) return
       ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(0.5, 0.5)
-      sprite(ctx, { bitmap: image, frameWidth: m.sheet.frameWidth, frameHeight: m.sheet.frameHeight }, frameAt(clock, durationsOf(m)), -m.sheet.frameWidth / 2, -m.sheet.frameHeight, flip, flash, alpha)
+      sprite(ctx, { bitmap: image, frameWidth: m.sheet.frameWidth, frameHeight: m.sheet.frameHeight }, frame ?? frameAt(clock, durationsOf(m)), -m.sheet.frameWidth / 2, -m.sheet.frameHeight, flip, flash.strength, alpha, flashRgb(flash.color))
       ctx.restore()
     }
+    const palettes = { game: attacker?.gamePalette?.swatches, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }
+    const poseAt = (at: number): ArenaPose => live
+      ? at >= state.time || !livePoses.current.length ? state : sampleArena(livePoses.current, at, state.time)
+      : sampleArena(replay, at, arena.durationMs)
+    const layerSample = (at: number, targetId: string | null, shotId?: number) => {
+      const pose = poseAt(at)
+      return { attacker: pose, target: pose.targets.find((victim) => victim.id === targetId) ?? null,
+        projectile: pose.shots.find((shot) => shot.id === shotId), frame: frameAt(pose.clock ?? at - pose.castAt, durations) }
+    }
+    const attackDuration = durations.reduce((a, b) => a + b, 0)
+    const idleDurations = idle ? durationsOf(idle) : [100]
+    const idleDuration = idleDurations.reduce((a, b) => a + b, 0)
+    const trail = (at: number) => {
+      const pose = poseAt(at)
+      const clock = pose.clock ?? pose.time - pose.castAt
+      const casting = clock < attackDuration
+      const motion = casting ? attack : idle, bitmap = casting ? attackImage : idleImage
+      if (!motion || !bitmap) return null
+      const actor = { bitmap, frameWidth: motion.sheet.frameWidth, frameHeight: motion.sheet.frameHeight }
+      return { actor, frame: casting ? frameAt(clock, durations) : frameAt(pose.time % idleDuration, idleDurations),
+        x: Math.round(pose.x) - actor.frameWidth / 4, y: Math.round(pose.y) - actor.frameHeight / 2,
+        flip: (pose.facing?.x ?? pose.aimX - pose.x) < 0, scale: 0.5 }
+    }
+    const cues = skill.effects.map((ref) => ({ ref, entries: log ? combatEffectEvents(skill, ref, log, state.frameEntries ?? []) : [] }))
+    for (const { ref, event, origin } of feedbackEffects(log ?? [])) cues.push({ ref, entries: [{ event, origin }] })
+    let missingAnchor = false
+    const drawEffects = (pass: EffectDrawOptions['pass']): void => {
+      for (const [i, { ref, entries }] of cues.entries()) {
+        const effect = bundle.effects.find((entry) => entry.id === ref.effect)
+        if (!effect) continue
+        const options = { seed: 42 + i, scale: ref.scale, flip: ref.flip, targetColors: palettes.target ?? [],
+          sheet: effectImages.get(effect.id) ?? null, pass, palettes }
+        if (log) {
+          for (const { event, origin } of entries) {
+            const base = origin ?? (effect.version === 2 ? event.anchors.attacker : null)
+            if (!base) { missingAnchor = true; continue }
+            const layers = effect.version === 2 ? { ...combatLayerOptions(skill, ref, event, log, layerSample),
+              trailAt: (age: number) => trail(event.time + age) } : {}
+            drawEffect(ctx, effect, state.time - event.time, base, { ...options, untilEnd: arena.durationMs - event.time, ...layers })
+          }
+        } else for (const event of state.events) {
+          if (!(event.kind === 'cast' && ref.at === 'start' || (event.kind === 'hit' || event.kind === 'block') && ref.at === 'hit')) continue
+          if (ref.attach === 'attacker' && event.kind !== 'cast' || (ref.attach === 'target' || ref.attach === 'contact') && !event.target) {
+            missingAnchor = true
+            continue
+          }
+          drawEffect(ctx, effect, state.time - event.time, { x: event.x + ref.offsetX, y: (ref.attach === 'ground' && view === 'side' ? COMBAT_FLOOR : event.y) + ref.offsetY },
+            { ...options, untilEnd: arena.durationMs - event.time, ...(effect.version === 2 && { trailAt: (age: number) => trail(event.time + age) }) })
+        }
+      }
+    }
+    const body = bundle.effects.find((effect) => effect.id === d.bodyEffect)
+    const drawShots = (pass: EffectDrawOptions['pass']): void => {
+      for (const shot of state.shots) {
+        if (shot.kind === 'area') {
+          if (pass === 'front' && boxes && !state.attackShapes && annotations) drawCombatShapes(annotations, [{ kind: 'circle', x: shot.x, y: shot.y, radius: d.radius }], 'attack', undefined, overlay)
+          if (body?.version !== 2) continue
+        }
+        const age = state.time - shot.born
+        if (age < 0) continue
+        if (body) {
+          const spawn = log?.find((event) => event.kind === 'spawn' && event.attackId === shot.id)
+          const layers = body.version === 2 && spawn && log ? { ...combatLayerOptions(skill, null, spawn, log, (at, id) => layerSample(at, id, shot.id)),
+            trailAt: (age: number) => trail(shot.born + age) } : {}
+          drawEffect(ctx, body, age, shot, { seed: shot.id, scale: 1, flip: shot.vx < 0, targetColors: palettes.target ?? [],
+            sheet: effectImages.get(body.id) ?? null, pass, palettes, untilEnd: d.lifetimeMs, ...layers })
+        } else if (pass === 'front') {
+          ctx.beginPath(); ctx.arc(shot.x, shot.y, d.radius, 0, Math.PI * 2)
+          ctx.fillStyle = '#d4d4d5'; ctx.fill()
+        }
+        if (shot.kind !== 'area' && pass === 'front' && boxes && !state.attackShapes && annotations) drawCombatShapes(annotations, [{ kind: 'circle', x: shot.x, y: shot.y, radius: d.radius }], 'attack', undefined, overlay)
+      }
+    }
+    drawShots('behind')
+    drawEffects('behind')
     for (const t of [...state.targets].sort((a, b) => a.y - b.y)) {
-      const invincible = t.defense === 'invincible' && state.time < t.invincibleMs
-      const color = invincible ? '#c08cf2' : t.defense === 'block' ? '#f2ce78' : '#88bede'
-      ctx.strokeStyle = color; ctx.beginPath(); ctx.ellipse(t.x, t.y, 9, 4, 0, 0, Math.PI * 2); ctx.stroke()
-      const cycle = victim ? durationsOf(victim).reduce((a, b) => a + b, 0) : 100
-      actor(targetImage, victim, t.x, t.y, state.time < t.stunUntil ? 0 : state.time % cycle, true, state.time - t.lastHit < skill.staging.flash ? c.flashStrength / 100 : 0, t.hp ? 1 : 0.2)
-      ctx.fillStyle = '#0c1118'; ctx.fillRect(t.x - 12, t.y + 4, 24, 2)
-      ctx.fillStyle = color; ctx.fillRect(t.x - 12, t.y + 4, 24 * t.hp / (arena.targets.find((v) => v.id === t.id)?.hp ?? 1), 2)
-      ctx.font = '5px sans-serif'; ctx.fillText(`${t.id} ${Math.round(t.hp)}`, t.x - 12, t.y + 13)
+      const anchor = selected?.targetId === t.id ? selected.anchors.target : null
+      const { x, y } = anchor ?? t
+      const motion = target?.motions.find((m) => m.name === (t.reaction && scene.reactions[t.reaction])) ?? victim
+      const cycle = motion ? durationsOf(motion).reduce((a, b) => a + b, 0) : 100
+      const clock = motion !== victim ? t.age ?? 0 : (t.clock ?? state.time) % cycle
+      const hp = (selected?.targetId === t.id ? selected.hpAfter : null) ?? targetHp(t, at)
+      const flash = log ? feedbackFlash(log, state.time, t.id, skill.staging.flash, c.flashStrength / 100, c.flashColor) :
+        { strength: state.time - t.lastHit < skill.staging.flash ? c.flashStrength / 100 : 0, color: c.flashColor }
+      actor(targetImages.get(motion?.name ?? '') ?? targetImage, motion, x, y, clock, (t.facing?.x ?? -1) < 0, flash, hp ? 1 : 0.2)
+      if (!annotations) continue
+      drawCombatCross(annotations, { x, y }, '', overlay)
+      label(`${t.id} · HP ${hp}`, x, y, -12, 27)
     }
-    const casting = state.time - state.castAt < durations.reduce((a, b) => a + b, 0)
-    const idleDur = idle ? durationsOf(idle).reduce((a, b) => a + b, 0) : 100
-    actor(casting ? attackImage : idleImage, casting ? attack : idle, state.x, state.y, casting ? state.time - state.castAt : state.time % idleDur, state.aimX < state.x)
-    ctx.strokeStyle = '#92dbb7'; ctx.beginPath(); ctx.ellipse(state.x, state.y, 6, 3, 0, 0, Math.PI * 2); ctx.stroke()
-    for (const shot of state.shots) {
-      const age = state.time - shot.born
-      ctx.beginPath(); ctx.arc(shot.x, shot.y, d.radius, 0, Math.PI * 2)
-      ctx.strokeStyle = age < 0 ? '#ffc15f88' : '#ffbd60'; ctx.fillStyle = '#ed743c33'
-      if (shot.kind === 'area') { ctx.fill(); ctx.stroke() }
-      else if (age >= 0) {
-        ctx.fillStyle = '#ed743c'; ctx.beginPath(); ctx.arc(shot.x, shot.y - 12, d.radius, 0, Math.PI * 2); ctx.fill()
-        ctx.fillStyle = '#ffe4a0'; ctx.fillRect(shot.x - 2, shot.y - 14, 3, 3)
-        if (boxes) { ctx.strokeStyle = '#ffbd6066'; ctx.beginPath(); ctx.arc(shot.x, shot.y, d.radius, 0, Math.PI * 2); ctx.stroke() }
-      }
+    const castClock = state.clock ?? state.time - state.castAt
+    const casting = castClock < attackDuration
+    const source = selected?.anchors.attacker ?? state
+    const picturedFrame = selected?.animFrame ?? undefined
+    const showAttack = casting || picturedFrame !== undefined
+    actor(showAttack ? attackImage : idleImage, showAttack ? attack : idle, source.x, source.y, casting ? castClock : state.time % idleDuration,
+      (selected?.direction.x ?? state.facing?.x ?? state.aimX - state.x) < 0,
+      feedbackFlash(log, state.time, null, 0, 0, c.flashColor), 1, picturedFrame)
+    if (annotations) {
+      drawCombatCross(annotations, source, '', overlay)
+      label('공격자', source.x, source.y, -29, 27)
     }
-    ctx.strokeStyle = '#d4e5ed99'; ctx.beginPath(); ctx.moveTo(state.aimX - 4, state.aimY); ctx.lineTo(state.aimX + 4, state.aimY); ctx.moveTo(state.aimX, state.aimY - 4); ctx.lineTo(state.aimX, state.aimY + 4); ctx.stroke()
-    for (const event of state.events.filter((e) => state.time - e.time < 1000)) {
+    drawShots('front')
+    if (annotations && (d.kind === 'area' || d.kind === 'projectile' || live)) drawCombatCross(annotations, { x: state.aimX, y: state.aimY }, '조준점', overlay)
+    drawEffects('front')
+    if (!annotations) return true
+    if (missingAnchor) combatLabel(annotations, '기준점을 찾을 수 없는 이펙트가 있습니다.', 7, height - 7, width)
+    if (!inspect) for (const event of state.events) {
       const age = state.time - event.time
-      for (const [i, ref] of skill.effects.entries()) {
-        if (event.kind !== 'hit' && event.kind !== 'block' && !(event.kind === 'cast' && ref.at === 'start')) continue
-        if (event.kind !== 'cast' && ref.at !== 'hit') continue
-        const effect = bundle.effects.find((e) => e.id === ref.effect)
-        if (effect) drawEffect(ctx, effect, age, { x: event.x + ref.offsetX, y: event.y - 12 + ref.offsetY }, { seed: 42 + i, scale: ref.scale, flip: ref.flip, targetColors: target?.paletteSwatches ?? [], sheet: effectImages.get(effect.id) ?? null })
-      }
       if (event.damage === undefined || age > 700) continue
-      ctx.fillStyle = event.kind === 'invincible' ? '#bf91ef' : '#ffe6b8'; ctx.font = '7px sans-serif'
-      ctx.fillText(event.kind === 'invincible' ? '무적' : `−${event.damage}`, event.x - 6, event.y - 28 - age / 50)
+      label(event.kind === 'invincible' ? '무적' : `−${event.damage}`, event.x - 6, event.y - 28 - age / 50)
     }
-    ctx.fillStyle = '#a5b2be'; ctx.font = '5px sans-serif'; ctx.fillText('평면 충돌 맵 · 조준점은 바닥 좌표', 5, 8)
+    if (boxes) {
+      if (selected && (selected.attackShape || selected.hurtShape || selected.contact)) drawEventShapes(annotations, selected, overlay, !caseView)
+      else {
+        drawCombatShapes(annotations, state.hurtShapes ?? [], 'hurt', caseView ? undefined : '몸', overlay)
+        drawCombatShapes(annotations, state.attackShapes ?? [], 'attack', undefined, { ...overlay, below: false })
+      }
+    }
+    if (caseView) combatLabel(annotations, view === 'side' ? '옆보기' : '위보기', 7, 17, width)
     return true
     }
-    paintRef.current()
-  }, [live, replay, playhead, state, liveTick, arena, attack, idle, victim, attackImage, idleImage, targetImage, propImage, map, target, skill, c, d, bundle, durations, boxes, effectImages])
+    if (!onLookFrames) { paintRef.current(); return }
+    const image = canvas.current
+    if (captured.current || !image || !attackImage || !idleImage ||
+        (arena.targets.length > 0 && (!targetImage || targetImages.size < targetSheets.size)) ||
+        effectImages.size < effectSheets.size) return
+    captured.current = true
+    const captures = lookSamples(replay, durations, arena.durationMs).flatMap(({ timeMs, frame }) =>
+      paintRef.current(timeMs) ? [{ timeMs, frame, image: image.toDataURL('image/png') }] : [])
+    onLookFrames(captures)
+  })
   useEffect(() => {
     if (!control) return
     return registerStage({ target: control,
       status: () => attackImage && targetImage ? { ready: true } : { ready: false, reason: '그림을 불러오는 중입니다.', hard: false },
       state: () => {
-        const sample = live && liveState.current ? liveState.current : replay[Math.min(replay.length - 1, Math.max(0, Math.floor(playhead.t / ARENA_STEP)))]
-        const age = sample.time - sample.castAt, casting = age < durations.reduce((a, b) => a + b, 0)
+        const sample = live && liveState.current ? liveState.current : sampleArena(replay, playhead.t, arena.durationMs)
+        const age = sample.clock ?? sample.time - sample.castAt, casting = age < durations.reduce((a, b) => a + b, 0)
         const frame = casting ? frameAt(age, durations) : 0, intent = casting ? attack?.frameIntents?.[frame] : null
         return { target: control, showing: '맵 전투', playing: live || playhead.playing, loop, speed, timeMs: sample.time, totalMs: arena.durationMs, animFrame: frame + 1, frames: durations.length,
           phase: casting ? '시전 동작' : sample.shots.length ? '공격 진행' : '이동·대기', frozen: sample.time < sample.stopUntil, intent: intent?.intent ?? null, next: intent?.next ?? null,
@@ -179,15 +359,104 @@ export function ArenaReplay({ bundle, scene, attacker, target, map = null, prop 
       apply: (change: PlaybackChange) => { if (change.speed !== null) setSpeed(change.speed); if (change.loop !== null) setLoop(change.loop); if (change.action === 'play') playhead.play(playhead.t >= arena.durationMs ? 0 : playhead.t); if (change.action === 'pause') playhead.seek(playhead.t) },
       applied: (change) => (change.loop === null || settings.current.loop === change.loop) && (change.speed === null || settings.current.speed === change.speed), reveal: () => canvas.current?.scrollIntoView({ block: 'nearest' }),
       seek: (t) => playhead.seek(t), paint: () => paintRef.current(),
-      png: () => canvas.current?.toDataURL('image/png').split(',')[1] ?? null
+      png: () => {
+        const stage = canvas.current, overlay = overlayCanvas.current
+        if (!stage) return null
+        const frame = document.createElement('canvas')
+        frame.width = stage.width; frame.height = stage.height
+        const ctx = frame.getContext('2d')
+        if (!ctx) return null
+        ctx.drawImage(stage, 0, 0)
+        if (overlay?.width && overlay.height) ctx.drawImage(overlay, 0, 0, stage.width, stage.height)
+        return frame.toDataURL('image/png').split(',')[1] ?? null
+      }
     })
   }, [control, attackImage, targetImage, attack, live, playhead, arena.durationMs, durations, replay, skill.staging.hitstop, loop, speed])
-  return <div className="combat-replay arena-replay">
-    <div className="combat-stage"><canvas ref={canvas} width={ARENA_W * 3} height={ARENA_H * 3} tabIndex={0} aria-label="맵 전투 화면" onKeyDown={(e) => { if (!live) return; if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(e.key)) { e.preventDefault(); keys.current.add(e.key) } }} onKeyUp={(e) => keys.current.delete(e.key)} onBlur={() => keys.current.clear()} onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); aim.current = { x: Math.max(6, Math.min(314, (e.clientX - r.left) / r.width * ARENA_W)), y: Math.max(6, Math.min(202, (e.clientY - r.top) / r.height * ARENA_H)) } }} onClick={(e) => { if (live || !onCell) return; const r = e.currentTarget.getBoundingClientRect(); onCell((e.clientX - r.left) / r.width * ARENA_W, (e.clientY - r.top) / r.height * ARENA_H) }} /></div>
-    <div className="combat-toolbar"><Button disabled={live} onClick={() => playhead.playing ? playhead.seek(playhead.t) : playhead.play(playhead.t >= arena.durationMs ? 0 : playhead.t)}>{playhead.playing ? '일시정지' : '기록 재생'}</Button><Button disabled={live} variant="text" onClick={() => playhead.seek(0)}>처음</Button>{onRecord && <Button onClick={() => { if (live) { stop(); return }; playhead.seek(0); liveState.current = createArena(arena); inputs.current = []; aim.current = arena.aim; setLive(true); canvas.current?.focus() }}>{live ? '조작 끝내기 (기록 저장)' : '직접 조작해 기록하기'}</Button>}<label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 영역 보기</label></div>
-    <p className="caption">{live ? '장면을 한 번 클릭한 뒤 조작하세요 · WASD/방향키 이동 · 마우스 조준 · Space 발사(누르고 있으면 계속 쏨) · 15초 뒤 저절로 끝남' : '조작 기록을 재생하거나 직접 움직여 보세요. 지형 편집 중에는 칸을 눌러 통행을 막습니다.'}</p>
-    {!live && <input type="range" aria-label="맵 전투 시점" min={0} max={arena.durationMs} value={Math.min(time, arena.durationMs)} onChange={(e) => playhead.seek(Number(e.target.value))} />}
-    <div className="combat-readout"><b>{Math.round(state.time)}ms</b><span>재사용까지 {Math.max(0, state.readyAt - state.time)}ms</span>{state.targets.map((t) => <span key={t.id}>{t.id} · HP {Math.round(t.hp)} · {t.hits}회 접촉{state.time < t.stunUntil ? ' · 경직' : ''}</span>)}</div>
-    <div className="arena-log" aria-label="맵 전투 접촉 기록">{state.events.slice(-8).map((e, i) => <span key={`${e.time}-${i}`}>{e.time}ms · {e.label}</span>)}</div>
-  </div>
+  if (onLookFrames) return <canvas hidden ref={canvas} width={ARENA_W * 3} height={ARENA_H * 3} />
+  return <section className="combat-replay arena-replay" aria-label={caseView ? '스킬 판정 재생' : '맵 전투 재생'}>
+    {inspect && !caseView && <p className="caption combat-view-mode">{view === 'side' ? '옆보기' : '위보기'}</p>}
+    <div className="combat-stage"><div className="arena-stage-paint"><canvas ref={canvas} width={(camera?.width ?? ARENA_W) * 3} height={(camera?.height ?? ARENA_H) * 3} tabIndex={placementOnly ? undefined : 0} aria-label={caseView ? '스킬 판정 화면' : '맵 전투 화면'} onKeyDown={(e) => { if (!live) return; if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(e.key)) { e.preventDefault(); keys.current.add(e.key) } }} onKeyUp={(e) => keys.current.delete(e.key)} onBlur={() => keys.current.clear()} onPointerMove={(e) => { if (!live) return; const r = e.currentTarget.getBoundingClientRect(); aim.current = { x: Math.max(6, Math.min(314, (e.clientX - r.left) / r.width * ARENA_W)), y: Math.max(6, Math.min(202, (e.clientY - r.top) / r.height * ARENA_H)) } }} onClick={(e) => { if (live || !onCell) return; const r = e.currentTarget.getBoundingClientRect(); onCell((e.clientX - r.left) / r.width * ARENA_W, (e.clientY - r.top) / r.height * ARENA_H) }} /><canvas ref={overlayCanvas} className="arena-stage-overlay" aria-hidden="true" /></div></div>
+    {placementOnly ? <div className="combat-readout"><b>실행 전 배치</b>{arena.targets.map((t) => <span key={t.id}>{t.id} · HP {t.hp}</span>)}</div> : <>
+    <div className="combat-toolbar"><Button disabled={live} onClick={() => playhead.playing ? playhead.seek(playhead.t) : playhead.play(playhead.t >= arena.durationMs ? 0 : playhead.t)}>{playhead.playing ? '일시정지' : '기록 재생'}</Button><Button disabled={live} variant="text" onClick={() => playhead.seek(0)}>처음</Button>{onRecord && <Button onClick={() => { if (live) { stop(); return }; playhead.seek(0); liveState.current = createArena(arena); livePoses.current = []; inputs.current = []; aim.current = arena.aim; setLive(true); canvas.current?.focus() }}>{live ? '조작 끝내기 (기록 저장)' : '직접 조작해 기록하기'}</Button>}<label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 영역 보기</label></div>
+    {onRecord && <p className="caption">{live ? '장면을 한 번 클릭한 뒤 조작하세요 · WASD/방향키 이동 · 마우스 조준 · Space 발사(누르고 있으면 계속 쏨) · 15초 뒤 저절로 끝남' : '조작 기록을 재생하거나 직접 움직여 보세요. 지형 편집 중에는 칸을 눌러 통행을 막습니다.'}</p>}
+    {!live && <input type="range" aria-label={caseView ? '스킬 시점' : '맵 전투 시점'} min={0} max={arena.durationMs} value={Math.min(time, arena.durationMs)} onChange={(e) => playhead.seek(Number(e.target.value))} />}
+    <div className="combat-readout"><b>{Math.round(hpEvents ? time : state.time)}ms</b><span>재사용까지 {Math.max(0, state.readyAt - state.time)}ms</span>{state.targets.map((t) => <span key={t.id}>{t.id} · HP {Math.round((selected?.targetId === t.id ? selected.hpAfter : null) ?? targetHp(t, time))} · {t.hits}회 접촉{state.time < t.stunUntil ? ' · 경직' : ''}</span>)}</div>
+    {inspect && !live ? <>
+      <CombatEvents events={events} selected={selected} compare={comparison} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
+      <CombatHpGraph targets={arena.targets} events={hpEvents ?? events}
+        selected={selected} time={Math.min(time, arena.durationMs)} total={arena.durationMs} />
+    </> : <div className="arena-log" aria-label="맵 전투 접촉 기록">{state.events.slice(-8).map((e, i) => <span key={`${e.time}-${i}`}>{e.time}ms · {e.label}</span>)}</div>}
+    </>}
+  </section>
+}
+
+const EMPTY_EVENTS: CombatEvent[] = []
+
+function caseCamera(arena: ArenaScene, events: CombatEvent[]) {
+  const points = [arena.attacker, ...arena.targets]
+  for (const event of events) for (const key of ['attacker', 'target', 'projectile']) {
+    const point = event.anchors[key]
+    if (point) points.push(point)
+  }
+  const left = Math.min(...points.map((point) => point.x)) - 28, right = Math.max(...points.map((point) => point.x)) + 28
+  const top = Math.min(...points.map((point) => point.y)) - 52, bottom = Math.max(...points.map((point) => point.y)) + 25
+  const width = Math.min(ARENA_W, Math.ceil(Math.max(136, right - left, (bottom - top) * 320 / 186)))
+  const height = Math.round(width * 186 / 320)
+  const x = Math.round(Math.max(0, Math.min(ARENA_W - width, (left + right - width) / 2)))
+  const y = Math.round(Math.max(0, Math.min(ARENA_H - height, (top + bottom - height) / 2)))
+  return { x, y, width, height }
+}
+
+// Keep the first attack, including any time a shot travels after the attacker returns to idle.
+function lookSamples(replay: ArenaState[], durations: number[], duration: number): Omit<SkillLookCapture, 'image'>[] {
+  const log = replay.at(-1)?.events ?? []
+  const cast = log.find((e) => e.kind === 'cast')
+  if (!cast) return []
+  const nextCast = log.find((e) => e.kind === 'cast' && e.time > cast.time)
+  const end = nextCast ? nextCast.time - ARENA_STEP : duration
+  const contact = log.find((e) => e.target && e.time >= cast.time && e.time <= end &&
+    (e.kind === 'hit' || e.kind === 'block' || e.kind === 'kill'))
+  const total = durations.reduce((sum, d) => sum + d, 0)
+  const poses = new Map<number, ArenaState>()
+  let lastAttackTime = cast.time
+  for (const pose of replay) {
+    if (pose.time < cast.time || pose.time > end) continue
+    const clock = pose.clock ?? pose.time - pose.castAt
+    if (clock >= total && !pose.shots.length) continue
+    lastAttackTime = pose.time
+    if (clock >= total) continue
+    const frame = frameAt(clock, durations)
+    if (!poses.has(frame)) poses.set(frame, pose)
+  }
+  const times = new Set([Math.max(0, cast.time - ARENA_STEP), cast.time, lastAttackTime])
+  if (contact) {
+    times.add(Math.max(cast.time, contact.time - ARENA_STEP))
+    times.add(contact.time)
+    times.add(Math.min(end, contact.time + 64))
+  }
+  const spawn = log.find((e) => e.kind === 'spawn' && e.time >= cast.time && e.time <= end)
+  if (spawn) {
+    times.add(spawn.time)
+    const travel = Math.min(contact?.time ?? lastAttackTime, end)
+    if (travel > spawn.time + ARENA_STEP) times.add(spawn.time + Math.floor((travel - spawn.time) / (2 * ARENA_STEP)) * ARENA_STEP)
+  }
+  const middle = [...poses.values()].map(({ time }) => time).filter((t) => !times.has(t))
+  const slots = Math.min(8 - times.size, middle.length)
+  for (let i = 0; i < slots; i++) times.add(middle[Math.floor((i + 0.5) * middle.length / slots)])
+  return [...times].sort((a, b) => a - b).map((timeMs) => {
+    const state = sampleArena(replay, timeMs, duration)
+    const clock = state.clock ?? state.time - state.castAt
+    return { timeMs, frame: timeMs < cast.time || clock >= total ? null : frameAt(clock, durations) }
+  })
+}
+
+function sampleArena<T extends { time: number }>(replay: T[], time: number, duration: number): T {
+  if (time >= duration) return replay.at(-1)!
+  let low = 0, high = replay.length - 1
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
+    if (replay[mid].time <= time) low = mid
+    else high = mid - 1
+  }
+  return replay[low]
 }

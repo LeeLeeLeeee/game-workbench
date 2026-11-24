@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Delivery } from '../../shared/arena'
+import { deliveryOf, type Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT } from '../../shared/combat'
 import { AT_LABEL, ATTACH_LABEL, sameValue, STAGING_SPECS, WHEN_LABEL, type PlayBundle, type SkillEffect, type SkillSound } from '../../shared/playAssets'
+import { feedbackDiff } from '../../shared/skillFeedback'
 import type { AttemptView, CharacterView, ExperimentView, MotionView, StageTarget } from '../../shared/types'
 import { useUnsaved } from '../control/appControl'
 import { useSoundAudio } from '../assets/sound/useSoundAudio'
@@ -51,10 +52,10 @@ export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
     if (a !== b) out.push(`${combatLabels[key]} ${valueLabels[a] ?? a}→${valueLabels[b] ?? b}`)
   }
   // In words, as 맵 전투 names it (2026-11-22: the list showed the JSON).
-  const kinds: Record<Delivery['kind'], string> = { projectile: '날아가는 투사체', area: '조준 위치에 범위 공격', melee: '가까운 곳에 돌진 공격' }
-  const delivery = (d: Delivery | undefined): string => d === undefined ? '기본'
+  const kinds: Record<Delivery['kind'], string> = { projectile: '날아가는 투사체', area: '조준 위치에 범위 공격', melee: '근접 공격', dash: '돌진 공격' }
+  const delivery = (d: Delivery | null): string => d === null ? '미정' : d.kind === 'melee' || d.kind === 'dash' ? kinds[d.kind]
     : `${kinds[d.kind]} (속도 ${d.speed}px/s, 반경 ${d.radius}px, 수명 ${d.lifetimeMs}ms${d.pierce ? ', 관통' : ''}${d.maxHits > 1 ? `, 최대 ${d.maxHits}타 · 간격 ${d.intervalMs}ms` : ''})`
-  if (!sameValue(before.skill.combat?.delivery ?? null, after.skill.combat?.delivery ?? null)) out.push(`공격 방식: ${delivery(before.skill.combat?.delivery)} → ${delivery(after.skill.combat?.delivery)}`)
+  if (!sameValue(deliveryOf(before.skill), deliveryOf(after.skill))) out.push(`공격 방식: ${delivery(deliveryOf(before.skill))} → ${delivery(deliveryOf(after.skill))}`)
   if (before.skill.hitFrame !== after.skill.hitFrame) out.push(`맞는 프레임 ${before.skill.hitFrame + 1}→${after.skill.hitFrame + 1}`)
   const name = (bundle: PlayBundle, id: string): string => bundle.effects.find((effect) => effect.id === id)?.name ?? id
   // Every field of a placement counts; two effects with one name are told apart by their IDs.
@@ -79,6 +80,7 @@ export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
     if (sameValue(a, b)) continue
     out.push(`붙인 소리 · ${a ? soundText(a) : '없음'} → ${b ? soundText(b) : '없음'}`)
   }
+  out.push(...feedbackDiff(before.skill, after.skill))
   for (const effect of after.effects) {
     const old = before.effects.find((item) => item.id === effect.id)
     if (old && !sameValue(old, effect)) out.push(`${effect.name} 값이 바뀜(이 결과 안에서만, 원래 이펙트는 그대로)`)
@@ -175,7 +177,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
     </div>
     {attempt.changedFiles.length > 0 && <p className="caption fx-problem" role="alert">결과가 쓰던 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 지금 화면은 결과를 만들 때와 다를 수 있어 확정할 수 없습니다. 다시 요청하세요.</p>}
     {!mine && <p className="caption">아직 결과가 없어 요청하기 전 값을 재생합니다.</p>}
-    {conditions.combat && bundle ? <CombatReplay bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null} prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets}
+    {conditions.combat && bundle ? <CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null} prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets}
       control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt', compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} /> : <StageView playhead={playhead} attacker={aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft } : null}
       target={tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null}
       waiting={missing} hitFrame={bundle?.skill.hitFrame ?? 0} scene={conditions.scene} seed={conditions.seed}

@@ -1,0 +1,363 @@
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
+import type { CombatBox, FrameBox } from '../../shared/combat'
+import type { AttackBox, SkillFile } from '../../shared/playAssets'
+import type { MotionView } from '../../shared/types'
+import { Button, Spinner } from '../ui'
+import { AgentBoxButton, AgentBoxOverlay } from './AgentBoxProposal'
+import {
+  boxesAt, DEFAULT_HURTBOX, editableBoxes, firstContact, groundAt, insideDistance, isActive, nextBoxId, outsideBoxes,
+  setGround, splitBox, toggleActive, wayOf
+} from './skillRange'
+
+// S2 공격 범위: 그림 위에서 프레임별 공격 상자, 피격자의 맞는 범위, 바닥점을 고친다. 공격 = 흰 실선, 맞는 범위 = pearl 실선,
+// 바닥점 = 흰 십자, 늘 글자를 붙인다 (design.md 2-5 결정 1).
+
+export type RangeTool = 'attack' | 'hurt' | 'ground'
+export interface RangeState {
+  frame: number
+  tool: RangeTool
+  selected: string | null
+  onion: boolean
+  /** Hurt boxes edited but not saved to the target's asset.json; null when untouched. */
+  hurt: FrameBox[] | null
+  /** Hurt boxes saved from here (the character list is not re-read until the sheet reopens). */
+  savedHurt: FrameBox[] | null
+  note: string
+}
+export const initialRange = (skill: SkillFile): RangeState => ({ frame: skill.hitFrame, tool: 'attack', selected: null, onion: true, hurt: null, savedHurt: null, note: '' })
+
+export interface RangeTarget { character: string; title: string; motion: MotionView | null }
+
+type Patch = (patch: Partial<SkillFile>) => void
+
+const PEARL = '#d4d4d5'
+const FONT = '11px Inter, "Noto Sans KR", sans-serif'
+const MARGIN = 12
+const BAND = 14
+
+function useImage(src: string | null): HTMLImageElement | null {
+  const [image, setImage] = useState<HTMLImageElement | null>(null)
+  useEffect(() => {
+    if (!src) { setImage(null); return }
+    let alive = true
+    const next = new Image()
+    next.onload = () => { if (alive) setImage(next) }
+    next.src = src
+    return () => { alive = false }
+  }, [src])
+  return image
+}
+
+/** The editable hurt boxes: the edit in progress, else the motion's own, else one default box over every frame. */
+export function hurtList(target: RangeTarget, state: RangeState): { boxes: FrameBox[]; fallback: boolean } {
+  if (state.hurt) return { boxes: state.hurt, fallback: false }
+  const own = state.savedHurt ?? target.motion?.hurtboxes
+  if (own) return { boxes: own, fallback: false }
+  return { boxes: [{ id: 'body', from: 0, to: Math.max(0, (target.motion?.sheet.frameCount ?? 1) - 1), box: { ...DEFAULT_HURTBOX } }], fallback: true }
+}
+
+interface Layout { width: number; height: number; floor: number; ax: number; tx: number }
+function layoutOf(a: MotionView, t: MotionView | null, distance: number): Layout {
+  const h = Math.max(a.sheet.frameHeight, t?.sheet.frameHeight ?? 0)
+  const ax = MARGIN + Math.ceil(a.sheet.frameWidth / 2)
+  const tx = ax + distance
+  const width = Math.max(ax + Math.ceil(a.sheet.frameWidth / 2), tx + Math.ceil((t?.sheet.frameWidth ?? 0) / 2)) + MARGIN
+  return { width, height: h + BAND + 6, floor: h + 6, ax, tx }
+}
+
+type Drag = { kind: 'box'; id: string; mode: 'move' | 'resize' | 'new'; x: number; y: number; start: CombatBox } |
+  { kind: 'hurt'; id: string; mode: 'move' | 'resize'; x: number; y: number; start: CombatBox }
+
+/** 공격 범위 보기 (무대 열). */
+export function RangeView({ skill, set, attacker, target, state, setState }: {
+  skill: SkillFile; set: Patch; attacker: MotionView | null; target: RangeTarget; state: RangeState; setState: (next: RangeState) => void
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  const viewport = useSyncExternalStore((fn) => { window.addEventListener('resize', fn); return () => window.removeEventListener('resize', fn) }, () => window.innerHeight)
+  const drag = useRef<Drag | null>(null)
+  const aImage = useImage(attacker?.sheet.image ?? null)
+  const tImage = useImage(target.motion?.sheet.image ?? null)
+  const way = wayOf(skill)
+  const legacy = skill.version === 1
+  const boxless = way === 'projectile' || way === 'area'
+  const boxes = editableBoxes(skill)
+  const frame = Math.min(state.frame, (attacker?.sheet.frameCount ?? 1) - 1)
+  const distance = insideDistance(skill)
+  const lay = attacker ? layoutOf(attacker, target.motion, distance) : null
+  const scale = lay ? Math.max(1, Math.min(6, Math.floor(Math.min((width - 2) / lay.width, Math.max(180, viewport * 0.4) / lay.height)))) : 1
+  const hurt = hurtList(target, state)
+  const hurtNow = hurt.boxes.filter((b) => b.from <= 0 && 0 <= b.to)
+
+  useLayoutEffect(() => {
+    const element = wrapRef.current
+    if (!element) return
+    const observer = new ResizeObserver(() => setWidth(element.clientWidth))
+    observer.observe(element)
+    setWidth(element.clientWidth)
+    return () => observer.disconnect()
+  }, [])
+
+  // World → screen: attack boxes from the attacker's foot (+x forward), hurt boxes from the target's foot, mirrored (it faces back).
+  const attackRect = (b: CombatBox, l: Layout): CombatBox => ({ x: l.ax + b.x, y: l.floor + b.y, width: b.width, height: b.height })
+  const hurtRect = (b: CombatBox, l: Layout): CombatBox => ({ x: l.tx - b.x - b.width, y: l.floor + b.y, width: b.width, height: b.height })
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || !lay || !attacker) return
+    const s = scale, dpr = window.devicePixelRatio || 1
+    canvas.width = Math.round(lay.width * s * dpr); canvas.height = Math.round(lay.height * s * dpr)
+    canvas.style.width = `${lay.width * s}px`; canvas.style.height = `${lay.height * s}px`
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.imageSmoothingEnabled = false
+    ctx.fillStyle = '#0b0f15'; ctx.fillRect(0, 0, lay.width * s, lay.height * s)
+    ctx.fillStyle = '#1a202a'; ctx.fillRect(0, lay.floor * s, lay.width * s, (lay.height - lay.floor) * s)
+    ctx.fillStyle = '#2b323d'; ctx.fillRect(0, lay.floor * s, lay.width * s, 1)
+    const fw = attacker.sheet.frameWidth, fh = attacker.sheet.frameHeight
+    const drawAttacker = (f: number, alpha: number): void => {
+      if (!aImage) return
+      ctx.globalAlpha = alpha
+      ctx.drawImage(aImage, f * fw, 0, fw, fh, (lay.ax - fw / 2) * s, (lay.floor - fh) * s, fw * s, fh * s)
+      ctx.globalAlpha = 1
+    }
+    if (state.onion && frame > 0) drawAttacker(frame - 1, 0.3)
+    drawAttacker(frame, 1)
+    const tm = target.motion
+    if (tImage && tm) {
+      const w = tm.sheet.frameWidth, h = tm.sheet.frameHeight
+      ctx.save(); ctx.translate((lay.tx + w / 2) * s, 0); ctx.scale(-1, 1)
+      ctx.drawImage(tImage, 0, 0, w, h, 0, (lay.floor - h) * s, w * s, h * s)
+      ctx.restore()
+    }
+    const rect = (r: CombatBox, color: string, label: string, below: boolean, right: boolean, alpha = 1): void => {
+      ctx.globalAlpha = alpha
+      ctx.strokeStyle = color; ctx.lineWidth = 1
+      ctx.strokeRect(Math.round(r.x * s) + 0.5, Math.round(r.y * s) + 0.5, Math.max(1, Math.round(r.width * s) - 1), Math.max(1, Math.round(r.height * s) - 1))
+      if (label) {
+        ctx.font = FONT; ctx.fillStyle = color; ctx.textBaseline = below ? 'top' : 'bottom'; ctx.textAlign = right ? 'right' : 'left'
+        ctx.fillText(label, right ? Math.round((r.x + r.width) * s) - 1 : Math.round(r.x * s) + 1, below ? Math.round((r.y + r.height) * s) + 2 : Math.round(r.y * s) - 2)
+        ctx.textAlign = 'left'
+      }
+      ctx.globalAlpha = 1
+    }
+    if (!boxless) {
+      if (state.onion && frame > 0) for (const b of boxesAt(skill, frame - 1, boxes)) rect(attackRect(b.box, lay), '#ffffff', '', false, false, 0.35)
+      for (const b of boxesAt(skill, frame, boxes)) rect(attackRect(b.box, lay), '#ffffff', `공격 ${b.group} · 상자 ${boxes.indexOf(b) + 1}${state.selected === b.id && state.tool === 'attack' ? ' · 고름' : ''}`, false, false)
+    }
+    for (const b of hurtNow) rect(hurtRect(b.box, lay), PEARL, `${target.title} 몸${hurt.fallback ? ' · 기본값' : ''}`, true, true)
+    const g = groundAt(skill, frame)
+    const gx = Math.round((lay.ax + g.x) * s) + 0.5, gy = Math.round((lay.floor + g.y) * s) + 0.5
+    ctx.strokeStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(gx - 5, gy); ctx.lineTo(gx + 5, gy); ctx.moveTo(gx, gy - 5); ctx.lineTo(gx, gy + 5); ctx.stroke()
+    ctx.font = FONT; ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'top'; ctx.fillText(g.set ? '바닥점' : '발밑', gx + 6, gy + 3)
+  })
+
+  if (!attacker) return <p className="sk-meta" role="status">공격자 동작을 불러오는 중…</p>
+  const count = attacker.sheet.frameCount
+  const toWorld = (event: PointerEvent<HTMLCanvasElement>): { x: number; y: number } => {
+    const r = event.currentTarget.getBoundingClientRect()
+    return { x: (event.clientX - r.left) / scale, y: (event.clientY - r.top) / scale }
+  }
+  const patchBoxes = (next: AttackBox[]): void => set({ hitboxes: next, hitbox: next[0]?.box ?? skill.hitbox })
+  const setHurt = (next: FrameBox[]): void => setState({ ...state, hurt: next, note: '' })
+  const locked = legacy ? '공격 방식을 고르면 고칠 수 있습니다 (옛 형식 스킬)' : null
+
+  const onDown = (event: PointerEvent<HTMLCanvasElement>): void => {
+    if (!lay) return
+    const p = toWorld(event), tol = 6 / scale
+    event.currentTarget.setPointerCapture(event.pointerId)
+    if (state.tool === 'ground') {
+      if (locked) { setState({ ...state, note: locked }); return }
+      set({ anchors: setGround(skill, { frame, x: Math.round(p.x - lay.ax), y: Math.round(p.y - lay.floor) }) })
+      return
+    }
+    if (state.tool === 'hurt') {
+      for (const b of hurtNow) {
+        const r = hurtRect(b.box, lay)
+        const corner = Math.abs(p.x - (r.x + r.width)) < tol && Math.abs(p.y - (r.y + r.height)) < tol
+        const inside = p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height
+        if (corner || inside) { if (!state.hurt) setHurt(hurt.boxes); drag.current = { kind: 'hurt', id: b.id, mode: corner ? 'resize' : 'move', x: p.x, y: p.y, start: { ...b.box } }; return }
+      }
+      return
+    }
+    if (locked || boxless) { setState({ ...state, note: locked ?? '이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다.' }); return }
+    if (!isActive(skill, frame)) { setState({ ...state, note: `${frame + 1}번은 판정이 꺼져 있습니다 · 아래에서 켜세요` }); return }
+    for (const b of [...boxesAt(skill, frame, boxes)].reverse()) {
+      const r = attackRect(b.box, lay)
+      const corner = Math.abs(p.x - (r.x + r.width)) < tol && Math.abs(p.y - (r.y + r.height)) < tol
+      if (corner || (p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height)) {
+        drag.current = { kind: 'box', id: b.id, mode: corner ? 'resize' : 'move', x: p.x, y: p.y, start: { ...b.box } }
+        setState({ ...state, selected: b.id, note: '' })
+        return
+      }
+    }
+    const group = boxes.find((b) => b.id === state.selected)?.group ?? 1
+    const box: AttackBox = { id: nextBoxId(boxes), group, from: frame, to: frame, box: { x: Math.round(p.x - lay.ax), y: Math.round(p.y - lay.floor), width: 1, height: 1 } }
+    drag.current = { kind: 'box', id: box.id, mode: 'new', x: p.x, y: p.y, start: { ...box.box } }
+    patchBoxes([...boxes, box])
+    setState({ ...state, selected: box.id, note: '' })
+  }
+  const onMove = (event: PointerEvent<HTMLCanvasElement>): void => {
+    const d = drag.current
+    if (!d) return
+    const p = toWorld(event), dx = Math.round(p.x - d.x), dy = Math.round(p.y - d.y)
+    if (d.kind === 'hurt') {
+      // The target faces back: dragging right moves its box toward its back (smaller local x).
+      const w = Math.max(1, d.start.width + dx)
+      const box = d.mode === 'move' ? { ...d.start, x: d.start.x - dx, y: d.start.y + dy } : { ...d.start, x: d.start.x + d.start.width - w, width: w, height: Math.max(1, d.start.height + dy) }
+      setHurt((state.hurt ?? hurt.boxes).map((b) => b.id === d.id ? { ...b, box } : b))
+      return
+    }
+    const box = d.mode === 'move' ? { ...d.start, x: d.start.x + dx, y: d.start.y + dy } : { ...d.start, width: Math.max(1, d.start.width + dx), height: Math.max(1, d.start.height + dy) }
+    patchBoxes(editableBoxes(skill).map((b) => b.id === d.id ? { ...b, box } : b))
+  }
+  const onUp = (): void => {
+    const d = drag.current
+    drag.current = null
+    if (d?.kind === 'box' && d.mode === 'new') {
+      const made = editableBoxes(skill).find((b) => b.id === d.id)
+      if (made && made.box.width < 3 && made.box.height < 3) patchBoxes(editableBoxes(skill).filter((b) => b.id !== d.id))
+    }
+  }
+  const onKey = (event: KeyboardEvent<HTMLCanvasElement>): void => {
+    const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[event.key]
+    if (!step) return
+    event.preventDefault()
+    event.stopPropagation()
+    const n = event.shiftKey ? 4 : 1
+    if (state.tool === 'hurt') {
+      const id = hurtNow[0]?.id
+      if (id) setHurt((state.hurt ?? hurt.boxes).map((b) => b.id === id ? { ...b, box: { ...b.box, x: b.box.x - step[0] * n, y: b.box.y + step[1] * n } } : b))
+      return
+    }
+    if (locked || !state.selected) return
+    patchBoxes(boxes.map((b) => b.id === state.selected ? { ...b, box: { ...b.box, x: b.box.x + step[0] * n, y: b.box.y + step[1] * n } } : b))
+  }
+  const toggle = (on: boolean): void => {
+    const next = toggleActive(skill, frame, on)
+    if (!next) { setState({ ...state, note: '판정 구간은 이어져야 합니다 · 구간 양 끝에서만 늘리고 줄입니다' }); return }
+    set(next)
+  }
+  const contact = firstContact(skill, distance, hurtNow.map((b) => b.box), boxes)
+  const diff = boxless ? '이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다.'
+    : contact === null ? `${target.title}(${distance}px)에 닿지 않습니다 · 공격 범위나 맞는 범위를 확인하세요`
+      : contact < skill.hitFrame ? `${contact + 1}번에도 ${target.title}에 닿습니다 · 맞는 프레임은 ${skill.hitFrame + 1}번`
+        : `${target.title}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임과 같음`
+  const phase = (f: number): string => f < skill.activeStart ? '준비' : f <= skill.activeEnd ? '판정' : '회복'
+
+  return <div className="sk-view sk-range">
+    <div className="fx-stage-card">
+      <div className="fx-stage-bar">
+        {state.tool === 'hurt' ? <span><b>{target.title} {target.motion?.name ?? ''}의 맞는 범위</b> · {target.title}을 맞히는 모든 스킬에 쓰입니다</span>
+          : <span><b>{attacker.name} {frame + 1}번</b> · {attacker.durations?.[frame] ?? Math.round(1000 / attacker.fps)}ms · 판정 {isActive(skill, frame) ? '켜짐' : '꺼짐'}</span>}
+        <span className="fx-grow" />
+        <span>{scale}배</span>
+        <label className="fx-check"><input type="checkbox" checked={state.onion} onChange={(event) => setState({ ...state, onion: event.target.checked })} />앞 프레임 겹쳐 보기</label>
+      </div>
+      <div className="fx-stage" ref={wrapRef}>
+        <canvas ref={canvasRef} tabIndex={0} role="img" aria-label={`공격 범위 편집 무대 · ${frame + 1}번 그림. 끌어서 상자를 그리고, 화살표로 1px, Shift와 함께 4px 옮깁니다`}
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onKeyDown={onKey} />
+        {lay && <AgentBoxOverlay skill={skill} frame={frame} layout={lay} scale={scale} />}
+      </div>
+    </div>
+    <div className="sk-range-tools">
+      <span className="sk-meta">도구</span>
+      <div className="sk-seg" role="group" aria-label="도구">
+        {([['attack', '공격 범위 그리기'], ['hurt', '맞는 범위'], ['ground', '바닥점 찍기']] as const).map(([id, label]) =>
+          <button key={id} type="button" aria-pressed={state.tool === id} onClick={() => setState({ ...state, tool: id, note: '' })}>{label}</button>)}
+      </div>
+      <span className="sk-meta">← → 1px · Shift 4px</span>
+      <AgentBoxButton />
+    </div>
+    <div className="sk-range-frames" role="group" aria-label="프레임">
+      {Array.from({ length: count }, (_, f) => <button key={f} type="button" className="sk-range-frame" aria-current={f === frame} aria-label={`${f + 1}번 ${phase(f)}${f === skill.hitFrame ? ' 맞는 프레임' : ''}`}
+        onClick={() => setState({ ...state, frame: f, note: '' })}><b>{f + 1}</b><span>{phase(f)}{f === skill.hitFrame ? ' · 맞는 프레임' : ''}</span></button>)}
+    </div>
+    <div className="sk-row">
+      <span className="sk-meta">{frame + 1}번 판정</span>
+      <button type="button" className="sk-mini" disabled={Boolean(locked) || isActive(skill, frame)} onClick={() => toggle(true)}>켜기</button>
+      <button type="button" className="sk-mini" disabled={Boolean(locked) || !isActive(skill, frame) || skill.activeStart === skill.activeEnd} onClick={() => toggle(false)}>끄기</button>
+      <button type="button" className="sk-mini" disabled={Boolean(locked) || !isActive(skill, frame) || frame === skill.hitFrame} onClick={() => set({ hitFrame: frame })}>맞는 프레임으로</button>
+      <span className="sk-meta">판정 구간은 양 끝에서만 늘리고 줄입니다</span>
+    </div>
+    <p className="sk-range-line" role="status">{state.note || diff}</p>
+  </div>
+}
+
+/** 공격 범위 카드 (오른쪽 열): 공격 번호별 상자, 맞는 범위와 그 저장 확인, 바닥점. */
+export function RangeCard({ gameId, skill, set, target, state, setState, onTool }: {
+  gameId: string; skill: SkillFile; set: Patch; target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; onTool: (tool: RangeTool) => void
+}) {
+  const [saving, setSaving] = useState(false)
+  const [note, setNote] = useState('')
+  const way = wayOf(skill)
+  if (way === 'projectile' || way === 'area') {
+    return <section className="sk-card" aria-label="공격 물체"><h2 className="sk-card-title">공격 물체</h2>
+      <p className="sk-meta">이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다. 반경·수명은 ‘모든 값’에서 고칩니다.</p></section>
+  }
+  const boxes = editableBoxes(skill)
+  const outside = outsideBoxes(skill, boxes)
+  const groups = [...new Set(boxes.map((b) => b.group))].sort((a, b) => a - b)
+  const frame = state.frame
+  const locked = skill.version === 1
+  const patchBoxes = (next: AttackBox[]): void => set({ hitboxes: next, hitbox: next[0]?.box ?? skill.hitbox })
+  const add = (group: number): void => {
+    const box: AttackBox = { id: nextBoxId(boxes), group, from: frame, to: frame, box: { x: 8, y: -24, width: 16, height: 16 } }
+    patchBoxes([...boxes, box])
+    setState({ ...state, selected: box.id, tool: 'attack' })
+    onTool('attack')
+  }
+  const hurt = hurtList(target, state)
+  const own = state.savedHurt ?? target.motion?.hurtboxes
+  const changed = state.hurt !== null && JSON.stringify(state.hurt) !== JSON.stringify(own ?? null)
+  const first = hurt.boxes[0]?.box
+  const keys = skill.anchors?.ground ?? []
+  const save = async (): Promise<void> => {
+    if (!state.hurt || !target.motion) return
+    setSaving(true)
+    const result = await window.wb.saveHurtboxes(gameId, target.character, target.motion.name, state.hurt).catch((e: unknown) => ({ ok: false as const, message: String(e) }))
+    setSaving(false)
+    setState({ ...state, hurt: result.ok ? null : state.hurt, savedHurt: result.ok ? state.hurt : state.savedHurt, note: '' })
+    setNote(result.ok ? `${target.title} ${target.motion.name} 맞는 범위 저장함 · ${target.title}을 맞히는 모든 스킬에 쓰임` : `저장 못 함 · ${result.message}`)
+  }
+  return <section className="sk-card sk-range-card" aria-label="공격 범위">
+    <div className="sk-card-head"><h2 className="sk-card-title">공격 범위</h2><span className="sk-meta">{locked ? '옛 형식 · 공격 방식을 고르면 고칠 수 있음' : outside.length ? '저장 못 함 · 판정 구간 밖 상자' : ''}</span></div>
+    {groups.map((group) => <div key={group} className="sk-range-group">
+      <p className="sk-meta">공격 {group} · 같은 적에게 한 번</p>
+      {boxes.filter((b) => b.group === group).map((b) => {
+        const n = boxes.indexOf(b) + 1
+        const out = outside.includes(b)
+        return <div key={b.id} className="sk-range-box" aria-current={state.selected === b.id}>
+          <button type="button" className="sk-range-pick" onClick={() => { setState({ ...state, selected: b.id, tool: 'attack', frame: frame >= b.from && frame <= b.to ? frame : b.from }); onTool('attack') }}>
+            상자 {n}{state.selected === b.id ? ' · 고름' : ''}</button>
+          <span>{b.from === b.to ? `${b.from + 1}번` : `${b.from + 1}~${b.to + 1}번`}</span>
+          <span className="sk-range-vals">x {b.box.x} y {b.box.y} 폭 {b.box.width} 높이 {b.box.height}</span>
+          <span className="sk-row">
+            {b.from !== b.to && frame >= b.from && frame <= b.to && <button type="button" className="sk-mini" disabled={locked} onClick={() => patchBoxes(splitBox(boxes, b.id, frame))}>{frame + 1}번만 따로</button>}
+            <button type="button" className="sk-mini" disabled={locked || boxes.length < 2} onClick={() => patchBoxes(boxes.filter((x) => x.id !== b.id))}>지우기</button>
+          </span>
+          {out && <p className="sk-problem sk-range-out">{b.to > skill.activeEnd ? b.to + 1 : b.from + 1}번은 판정이 꺼져 있습니다 · 상자 구간을 줄이세요</p>}
+        </div>
+      })}
+    </div>)}
+    <div className="sk-row">
+      <button type="button" className="sk-mini" disabled={locked || !isActive(skill, frame)} onClick={() => add(boxes.find((b) => b.id === state.selected)?.group ?? 1)}>+ 이 공격에 상자 더하기 ({frame + 1}번)</button>
+      <button type="button" className="sk-mini" disabled={locked || !isActive(skill, frame)} onClick={() => add(Math.max(0, ...boxes.map((b) => b.group)) + 1)}>+ 새 공격 (따로 피해)</button>
+    </div>
+    <div className="sk-value"><span>맞는 범위 · {target.title} {target.motion?.name ?? ''}</span>
+      <span className="sk-meta">{first ? `${first.width}×${first.height}` : '없음'}{changed ? ' · 저장 전' : hurt.fallback ? ' (기본값 · 캐릭터 동작에 아직 없음)' : ''}</span></div>
+    <button type="button" className="sk-link" disabled={!target.motion} onClick={() => { setState({ ...state, tool: 'hurt' }); onTool('hurt') }}>{target.title} 동작에서 고치기 ›</button>
+    <div className="sk-value"><span>바닥점</span><span className="sk-meta">{keys.length ? keys.map((k) => `${k.frame + 1}번부터 x ${k.x} y ${k.y}`).join(' · ') + (keys[0].frame > 0 ? ` (${keys[0].frame}번까지는 발밑)` : '') : '없음 · 발밑 가운데 사용'}</span></div>
+    {keys.length > 0 && <button type="button" className="sk-link" disabled={locked} onClick={() => set({ anchors: { ...skill.anchors, ground: keys.filter((k) => k.frame !== frame) } })}>{frame + 1}번 바닥점 지우기</button>}
+    <div className="sk-range-confirm">
+      {changed ? <>
+        <span><b>등록 캐릭터 파일을 고칩니다</b> · {target.character}/asset.json {target.motion?.name} 맞는 범위 · {target.title}을 맞히는 모든 스킬에 쓰임</span>
+        <span className="sk-row"><Button disabled={saving} icon={saving ? <Spinner /> : undefined} onClick={() => void save()}>저장</Button>
+          <Button variant="text" disabled={saving} onClick={() => setState({ ...state, hurt: null })}>되돌리기</Button></span>
+      </> : <span className="sk-meta" role="status">{note || '맞는 범위를 고치면 여기서 한 번 확인하고 저장합니다.'}</span>}
+    </div>
+  </section>
+}
+

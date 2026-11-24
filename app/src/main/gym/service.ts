@@ -3,13 +3,16 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
+import type { LogicAgentRun } from '../../shared/gymAgent'
 import { runAllLabel, worstOutcome, type RunAllFacts } from '../../shared/status'
+import type { GymInputRunResult } from '../../shared/gymInput'
 import type {
   ActionResult,
   GymActivity,
   GymItemView,
   GymListView,
+  InputPress,
   NewItemResult,
   RunAllView,
   RunKind,
@@ -22,23 +25,27 @@ import type { MainContext } from '../context'
 import { ensureWorkbenchDir, writeJsonAtomic } from '../workbench'
 import { loadItem, readAddonInfo } from './item'
 import { openEditor, openWindow, runHeadless } from './runner'
+import { checkInputEdit, forkInput, getInput, temporaryInput, validItemName } from './inputs'
+import { captureLogicRun, writeLogicAgentRun } from './logicAgent'
 import {
   countAttempts,
   isAttempt,
   listItemNames,
   listRunMetas,
   listSavedInputs,
-  nextInputName,
   paths,
   readJson,
+  readRunResult,
   runId as makeRunId,
   sessionId,
-  upsertGymJudgment
+  upsertGymJudgment,
+  writeSavedInput
 } from './store'
 import { gymItemView, gymListRow, latestPair, loadItemData, pairRepro, runEnabled, type ItemData, type ItemLive } from './view'
 
 /** A game as the gym needs it. */
 export interface GymGame {
+  view?: import('../../shared/combat').CombatView
   id: string
   path: string
   name: string
@@ -48,7 +55,7 @@ export interface GymGame {
 
 type Running = NonNullable<ItemLive['running']>
 
-function fail(message: string): ActionResult {
+function fail(message: string): Extract<ActionResult, { ok: false }> {
   return { ok: false, message }
 }
 
@@ -87,8 +94,9 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
   }
 
   /** One headless run; writes the RunMeta sidecar next to the add-on's RunResult. */
-  async function runOnce(game: GymGame, godot: string, item: string, fp: string, input: SavedInput | null, kind: RunKind, pairId: string | null): Promise<RunMeta> {
-    const inputSha256 = input ? createHash('sha256').update(await readFile(paths.input(game.path, input.name))).digest('hex') : undefined
+  async function runOnce(game: GymGame, godot: string, item: string, fp: string, input: SavedInput | null, kind: RunKind, pairId: string | null,
+    snapshot?: { file: string; hash: string }): Promise<RunMeta> {
+    const inputSha256 = snapshot?.hash ?? (input ? createHash('sha256').update(await readFile(paths.input(game.path, input.name))).digest('hex') : undefined)
     const at = new Date()
     const id = makeRunId(at, input?.name ?? null)
     ensureWorkbenchDir(game.path)
@@ -97,7 +105,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       godot,
       gamePath: game.path,
       item,
-      inputPath: input ? paths.input(game.path, input.name) : null,
+      inputPath: snapshot?.file ?? (input ? paths.input(game.path, input.name) : null),
       outPath: paths.runResult(game.path, item, id)
     })
     const meta: RunMeta = {
@@ -212,34 +220,32 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       if (headless.has(k)) return fail('확인하는 중입니다.')
       const godot = godotOf(game)
       if (!godot) return fail(NO_GODOT)
-      const a = await readJson(paths.attempt(game.path, item, session, attempt))
-      if (!isAttempt(a)) return fail('시도 파일을 찾을 수 없습니다.')
-      const inputs = await listSavedInputs(game.path, item)
-      if (inputs.some((i) => i.savedFrom.session === session && i.savedFrom.attempt === attempt)) return fail('이미 저장한 시도입니다.')
-      const def = await loadItem(game.path, item)
-      if (!def) return fail('항목을 찾을 수 없습니다.')
-      const name = await nextInputName(game.path, item)
-      const saved: SavedInput = {
-        version: 1,
-        item,
-        fps: a.fps,
-        seed: a.seed,
-        frames: a.frames,
-        actions: a.actions,
-        presses: a.presses,
-        name,
-        savedFrom: { session, attempt },
-        fingerprint: def.fingerprint,
-        savedAt: new Date().toISOString()
-      }
-      writeJsonAtomic(paths.input(game.path, name), saved)
-      const state: Running = { activity: 'save_check', done: 0, total: 2, checkingInput: name }
+      const state: Running = { activity: 'save_check', done: 0, total: 2, checkingInput: null }
       headless.set(k, state)
-      lastPlayEmpty.delete(k)
-      progress(game.id, item, 'save_check', 0, 2, false)
-      changed(game.id)
-      const pairId = randomUUID()
       try {
+        const a = await readJson(paths.attempt(game.path, item, session, attempt))
+        if (!isAttempt(a)) return fail('시도 파일을 찾을 수 없습니다.')
+        const inputs = await listSavedInputs(game.path, item)
+        if (inputs.some((i) => !i.baseInput && i.savedFrom.session === session && i.savedFrom.attempt === attempt)) return fail('이미 저장한 시도입니다.')
+        const def = await loadItem(game.path, item)
+        if (!def) return fail('항목을 찾을 수 없습니다.')
+        const saved = await writeSavedInput(game.path, item, {
+          version: 1,
+          item,
+          fps: a.fps,
+          seed: a.seed,
+          frames: a.frames,
+          actions: a.actions,
+          presses: a.presses,
+          savedFrom: { session, attempt },
+          fingerprint: def.fingerprint,
+          savedAt: new Date().toISOString()
+        })
+        state.checkingInput = saved.name
+        lastPlayEmpty.delete(k)
+        progress(game.id, item, 'save_check', 0, 2, false)
+        changed(game.id)
+        const pairId = randomUUID()
         for (let i = 0; i < 2; i++) {
           await runOnce(game, godot, item, def.fingerprint, saved, 'save_check', pairId)
           state.done++
@@ -248,8 +254,10 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
         }
       } finally {
         headless.delete(k)
-        progress(game.id, item, 'save_check', state.done, 2, true)
-        changed(game.id, true)
+        if (state.checkingInput) {
+          progress(game.id, item, 'save_check', state.done, 2, true)
+          changed(game.id, true)
+        }
       }
       return { ok: true }
     },
@@ -270,6 +278,54 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
         return { ok: true }
       } finally {
         headless.delete(k)
+      }
+    },
+
+    notifyAgentChange(gameId: string) {
+      changed(gameId, true)
+    },
+
+    async runAgent(game: GymGame, item: string, name?: string) {
+      if (!validItemName(item)) throw new Error('장면 이름을 확인하세요.')
+      const k = key(game.id, item)
+      if (headless.has(k) || runAlls.get(game.id)?.running) throw new Error('이미 장면을 검사 중입니다.')
+      const godot = godotOf(game)
+      if (!godot) throw new Error(NO_GODOT)
+      headless.set(k, { activity: 'auto', done: 0, total: 1, checkingInput: name ?? null })
+      changed(game.id)
+      let draft: Awaited<ReturnType<typeof temporaryInput>> | undefined
+      try {
+        const def = await loadItem(game.path, item)
+        if (!def) throw new Error('항목을 찾을 수 없습니다.')
+        if (def.usesInput !== (name !== undefined)) throw new Error(def.usesInput ? '저장한 입력을 고르세요.' : '입력 없이 검사하는 장면입니다.')
+        const source = name === undefined ? null : await getInput(game.path, item, name)
+        if (source && !source.ok) throw new Error(source.message)
+        if (source?.sceneChanged) throw new Error('입력 저장 뒤 맵이나 배치가 바뀌었습니다.')
+        if (source) draft = await temporaryInput(source.input, source.input.presses)
+        const meta = await runOnce(game, godot, item, def.fingerprint, source?.input ?? null, 'auto', null,
+          draft && source ? { file: draft.file, hash: source.sourceHash } : undefined)
+        const result = await readRunResult(game.path, item, meta.runId)
+        const report: LogicAgentRun = { runId: meta.runId, input: meta.input, verdict: meta.outcome, judgeFrame: meta.judgeFrame, reason: result?.reason ?? null,
+          ...(meta.error ? { error: meta.error } : {}) }
+        writeLogicAgentRun(game.path, item, report)
+        if (meta.error || !result) return { ...report, item, message: meta.error?.line ?? 'Godot 실행 결과가 없습니다.' }
+        return { ...report, item, seed: result.seed, frames: result.frames, series: result.series,
+          resultPath: relative(game.path, paths.runResult(game.path, item, meta.runId)), inputSha256: meta.inputSha256 ?? null, fingerprint: meta.fingerprint }
+      } finally {
+        headless.delete(k)
+        changed(game.id, true)
+        await draft?.cleanup()
+      }
+    },
+
+    async captureAgentFrames(game: GymGame, item: string, runId: string, frames: number[]) {
+      if (window) return { runId, frames: [], missing: frames.map((frame) => ({ frame, reason: 'Godot 검사 창이 이미 열려 있습니다.' })) }
+      window = { gameId: game.id, item, activity: 'replay' }
+      try {
+        return await captureLogicRun(game, item, runId, frames)
+      } finally {
+        window = null
+        changed(game.id)
       }
     },
 
@@ -316,6 +372,75 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
     cancelRunAll(gameId: string): void {
       const s = runAlls.get(gameId)
       if (s?.running) s.cancelled = true
+    },
+
+    getInput(game: GymGame, item: string, name: string) {
+      return getInput(game.path, item, name)
+    },
+
+    async forkInput(game: GymGame, item: string, name: string, frame: number, presses: InputPress[], hash: string) {
+      const result = await forkInput(game.path, item, name, frame, presses, hash)
+      if (result.ok) changed(game.id)
+      return result
+    },
+
+    async runInput(game: GymGame, item: string, name: string, presses: InputPress[], hash: string): Promise<GymInputRunResult> {
+      const k = key(game.id, item)
+      if (headless.has(k)) return fail('확인하는 중입니다.')
+      const godot = godotOf(game)
+      if (!godot) return fail(NO_GODOT)
+      headless.set(k, { activity: 'auto', done: 0, total: 1, checkingInput: null })
+      try {
+        const source = await getInput(game.path, item, name)
+        if (!source.ok) return source
+        const draft = await temporaryInput(source.input, checkInputEdit(source, presses, hash))
+        try {
+          const out = await runHeadless({ godot, gamePath: game.path, item, inputPath: draft.file, outPath: draft.out })
+          if (out.error) return fail(out.error.line)
+          return out.result ? { ok: true, result: out.result } : fail('Godot 실행 결과가 없습니다.')
+        } finally {
+          await draft.cleanup()
+        }
+      } catch (error) {
+        return fail(error instanceof Error ? error.message : String(error))
+      } finally {
+        headless.delete(k)
+      }
+    },
+
+    async replayInput(game: GymGame, item: string, name: string, frame: number, presses: InputPress[], hash: string): Promise<ActionResult> {
+      if (window) return fail('창이 열려 있습니다.')
+      const godot = godotOf(game)
+      if (!godot) return fail(NO_GODOT)
+      window = { gameId: game.id, item, activity: 'replay' }
+      let draft: Awaited<ReturnType<typeof temporaryInput>> | undefined
+      let started = false
+      try {
+        const source = await getInput(game.path, item, name)
+        if (!source.ok) return source
+        if (!Number.isSafeInteger(frame) || frame >= source.maxFrames) return fail(`이 장면은 게임 프레임 ${source.maxFrames - 1}까지 실행합니다.`)
+        const edited = checkInputEdit(source, presses, hash, frame)
+        const addon = await readFile(join(game.path, 'addons', 'gym', 'gym.gd'), 'utf8').catch(() => '')
+        if (!addon.includes('"gym-start-frame"')) return fail('고른 프레임에서 열려면 게임의 addons/gym을 최신 버전으로 바꾸세요.')
+        draft = await temporaryInput(source.input, edited)
+        const { cleanup } = draft
+        const handle = await openWindow(godot, { gamePath: game.path, item, mode: 'replay', input: draft.file, startFrame: frame })
+        started = true
+        changed(game.id)
+        void handle.exited.then(() => {
+          window = null
+          changed(game.id)
+          return cleanup()
+        }).catch(console.error)
+        return { ok: true }
+      } catch (error) {
+        return fail(error instanceof Error ? error.message : String(error))
+      } finally {
+        if (!started) {
+          window = null
+          await draft?.cleanup()
+        }
+      }
     },
 
     async replay(game: GymGame, item: string, inputName: string): Promise<ActionResult> {
@@ -394,3 +519,12 @@ function isInputOf(item: string, inputName: string): boolean {
 }
 
 export type GymService = ReturnType<typeof createGymService>
+
+const services = new WeakMap<Pick<MainContext, 'emit'>, GymService>()
+export function gymServiceFor(ctx: Pick<MainContext, 'emit'>): GymService {
+  const current = services.get(ctx)
+  if (current) return current
+  const gym = createGymService(ctx)
+  services.set(ctx, gym)
+  return gym
+}

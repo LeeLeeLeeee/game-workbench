@@ -1,3 +1,4 @@
+import { ringPixels } from '../../shared/effectPixels'
 import type { SceneFrame, StageLayout } from './effects'
 
 export interface ActorSprite {
@@ -52,13 +53,8 @@ export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: num
   ctx.restore()
 }
 
-/** Pixel ring: one world pixel per step around the circle; `squash` is the vertical ratio. */
 export function ring(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, squash = 0.8): void {
-  const steps = Math.max(12, Math.round(r * 7))
-  for (let i = 0; i < steps; i++) {
-    const a = (i / steps) * Math.PI * 2
-    ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r * squash), 1, 1)
-  }
+  ringPixels(cx, cy, r, squash, (x, y) => ctx.fillRect(x, y, 1, 1))
 }
 
 /** Draws the whole stage in world pixels; `scale` = device pixels per world pixel. */

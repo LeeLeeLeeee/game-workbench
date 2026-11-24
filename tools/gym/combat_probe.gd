@@ -98,11 +98,14 @@ func run_case(c):
 		if state == "stunned":
 			blocked_action = true
 	var e = c.expected
-	var passed = (hit_at >= 0) == e.hit and hp == e.hp and absf(target.position.x - e.x) < 0.15 and state == e.state and wall == e.wall
-	if c.name.begins_with("경직"):
+	var hits = int(hit_at >= 0)
+	var x = target.position.x
+	var passed = hits == e.hits and hp == e.hp and absf(x - e.x) <= 0.15 and state == e.state and wall == e.wall
+	if e.get("blockedAction", false):
 		passed = passed and blocked_action and state == "idle"
 	var detail = "명중 %s · HP %s · 대상 %.2fpx · %s · 충돌 %s" % [str(hit_at >= 0), str(hp), target.position.x, state, str(wall)]
 	for body in bodies:
 		body.queue_free()
 	await process_frame
-	return {"name": c.name, "passed": passed, "detail": detail}
+	return {"name":c.name,"caseId":c.caseId,"scope":"common","skillId":"probe-dash","view":"side",
+		"passed":passed,"detail":detail,"expected":e,"actual":{"hits":hits,"hp":hp,"x":x,"state":state,"wall":wall,"blockedAction":blocked_action}}

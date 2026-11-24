@@ -17,15 +17,20 @@ export interface GymArgs {
   mode: GymMode
   input?: string | null
   out?: string | null
+  startFrame?: number
+  capture?: { seed: number; frames: number[] }
 }
 
 /** `--path <game> [--headless --fixed-fps 60] res://gym/<item>.tscn -- --gym-mode=… --gym-item=… [--gym-input=…] [--gym-out=…]` */
 export function gymArgs(a: GymArgs): string[] {
   const args = ['--path', a.gamePath]
   if (a.mode === 'run') args.push('--headless', '--fixed-fps', '60')
+  if (a.mode === 'replay' && (a.startFrame !== undefined || a.capture)) args.push('--fixed-fps', '60', '--disable-vsync')
   args.push(`res://gym/${a.item}.tscn`, '--', `--gym-mode=${a.mode}`, `--gym-item=${a.item}`)
   if (a.input) args.push(`--gym-input=${a.input}`)
   if (a.out) args.push(`--gym-out=${a.out}`)
+  if (a.mode === 'replay' && a.startFrame !== undefined) args.push(`--gym-start-frame=${a.startFrame}`)
+  if (a.mode === 'replay' && a.capture) args.push(`--gym-capture=${a.capture.frames.join(',')}`, `--gym-seed=${a.capture.seed}`)
   return args
 }
 
@@ -129,6 +134,20 @@ export async function openWindow(godot: string, args: GymArgs): Promise<WindowHa
     child.once('error', reject)
   })
   return { exited: new Promise((resolve) => child.once('close', () => resolve())) }
+}
+
+export async function drawGymFrames(godot: string, args: Omit<GymArgs, 'mode' | 'startFrame' | 'capture'>, seed: number, frames: number[]): Promise<string | null> {
+  await ensureImported(godot, args.gamePath)
+  const cmd = gymArgs({ ...args, mode: 'replay', capture: { seed, frames } })
+  const child = spawn(godot, cmd, { stdio: ['ignore', 'ignore', 'pipe'] })
+  let log = ''
+  child.stderr?.setEncoding('utf8').on('data', (chunk: string) => { log = (log + chunk).slice(-2000) })
+  const exit = await waitExit(child, RUN_TIMEOUT_MS)
+  if (exit.spawnError) return `Godot을 실행하지 못했습니다 · ${exit.spawnError.message}`
+  if (exit.timedOut) return 'Godot 캡처가 시간 안에 끝나지 않았습니다.'
+  const error = readRunStderr(log.split('\n')).error
+  if (error || exit.code !== 0) return error?.line ?? (log.trim() || `Godot이 캡처를 마치지 못했습니다 · 종료 코드 ${exit.code}`)
+  return null
 }
 
 /** `godot --path <game> -e [resPath]`, detached. Resolves once started; rejects when it could not start. */

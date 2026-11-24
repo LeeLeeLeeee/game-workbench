@@ -1,4 +1,6 @@
 import { getSound, importSound, saveSound } from './sounds'
+import { saveHurtboxes } from './hurtboxes'
+import { bakeEffect, effectBakeStatus } from './effectBake'
 import { agentRunOf, agentWaiting, continueAgent } from '../agents/ipc'
 import type { AnimationResult } from '../../shared/animation'
 import { getGame } from '../config'
@@ -81,6 +83,9 @@ export function registerAssetsIpc(): void {
   handle('listPlayAssets', (gameId) => listPlayAssets(getGame(gameId).path))
   handle('createEffect', (gameId, draft) => createEffect(getGame(gameId).path, draft))
   handle('saveEffect', (gameId, effect, useImported) => saveEffect(getGame(gameId).path, effect, useImported))
+  handle('effectBakeStatus', (gameId, input) => effectBakeStatus(getGame(gameId).path, input))
+  handle('bakeEffect', (gameId, input) => bakeEffect(getGame(gameId).path, input))
+  handle('saveHurtboxes', (gameId, character, motion, hurtboxes) => saveHurtboxes(getGame(gameId).path, character, motion, hurtboxes))
   handle('importEffectSheet', async (gameId, id) => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const options = { title: '이펙트 프레임 시트(PNG) 고르기', filters: [{ name: 'PNG', extensions: ['png'] }], properties: ['openFile' as const] }

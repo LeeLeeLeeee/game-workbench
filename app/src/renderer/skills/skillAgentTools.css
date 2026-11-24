@@ -1,0 +1,15 @@
+.sk-box-suggestions { position: absolute; inset-block-start: 0; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.sk-box-suggestion, .sk-ground-suggestion { position: absolute; color: #eee; font-size: 11px; text-shadow: 0 1px 2px #000, 0 -1px 2px #000; }
+.sk-box-suggestion { border: 1px dashed currentColor; box-sizing: border-box; }
+.sk-box-suggestion > span { position: absolute; top: -15px; right: 0; white-space: nowrap; }
+.sk-body-suggestion { color: #c2c2c2; }
+.sk-body-suggestion > span { top: 100%; left: 0; right: auto; }
+.sk-ground-suggestion::before, .sk-ground-suggestion::after { content: ''; background: currentColor; position: absolute; }
+.sk-ground-suggestion::before { width: 11px; height: 1px; left: -5px; }
+.sk-ground-suggestion::after { width: 1px; height: 11px; top: -5px; }
+.sk-ground-suggestion > span { position: absolute; top: 3px; left: 7px; white-space: nowrap; }
+.sk-proposal-handle { position: absolute; right: -4px; bottom: -4px; width: 9px; height: 9px; border: 1px solid #181b22; background: #ddd; padding: 0; pointer-events: auto; cursor: nwse-resize; touch-action: none; }
+.sk-proposal-changes { margin: 0; padding-inline-start: 18px; }
+.sk-look-captures { margin: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.sk-look-captures figure { margin: 0; }
+.sk-look-captures img { width: 100%; height: auto; display: block; image-rendering: pixelated; }

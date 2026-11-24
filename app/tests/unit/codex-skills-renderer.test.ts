@@ -51,7 +51,7 @@ vi.mock('../../src/renderer/skills/AttemptStage', async (original) => ({ ...awai
 vi.mock('../../src/renderer/gym/StageView', () => ({
   NumberInput: () => null, StageView: () => null, Playhead: class { seek() {} }, useHitSound: () => ({ play: vi.fn(), unlock: vi.fn() })
 }))
-import { newSkill, TEMPLATES } from '../../src/shared/playAssets'
+import { newEffectLayer, newSkill, TEMPLATES, withEffectLayers } from '../../src/shared/playAssets'
 import { RefinePanel, type RequestPlan } from '../../src/renderer/skills/RefinePanel'
 import { SkillSheet } from '../../src/renderer/skills/SkillSheet'
 import { ExperimentSheet } from '../../src/renderer/skills/ExperimentSheet'
@@ -120,7 +120,7 @@ function press(tag: string, extra: Partial<KeyboardEvent> = {}): void {
 }
 beforeEach(() => {
   vi.useFakeTimers(); h.cursor = 0; h.slots = []; h.pending = []; h.run = null; h.queued = null; changes = new Set(); keys = new Set()
-  base = { skill: newSkill('skill-1', '시험', 'hero', 'idle', 8, 3), effects: [{ version: 1, id: 'effect-1', name: '고리', description: '', ...TEMPLATES.ring }] }
+  base = { skill: newSkill('skill-1', '시험', 'hero', 'idle', 8, 3, 'melee'), effects: [{ version: 1, id: 'effect-1', name: '고리', description: '', ...TEMPLATES.ring }] }
   base.skill.effects = [{ effect: 'effect-1', at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }]
   const proposed = structuredClone(base); proposed.skill.staging.hitstop = 130
   view = { experiment: { version: 1, id: 'exp-1', name: '실험', kind: 'staging', target: { skill: 'skill-1', scene: null, label: '시험' }, archived: false,
@@ -438,8 +438,10 @@ describe('independent numeric field save boundary', () => {
 
 describe('independent effect sheet image save race', () => {
   it('retains an image imported while an older save is in flight', async () => {
-    plays.effects[0].effect = { version: 1, id: 'effect-1', name: '시트', description: '', style: 'sheet',
-      sheet: { file: 'sheet.png', frameWidth: 1, frameHeight: 1, frameCount: 1, durations: [100], loop: false, anchor: { x: 0, y: 0 } } }
+    plays.effects[0].effect = withEffectLayers({ id: 'effect-1', name: '시트', description: '' }, [
+      newEffectLayer('layer-1', { style: 'sheet',
+        sheet: { file: 'sheet.png', frameWidth: 1, frameHeight: 1, frameCount: 1, durations: [100], loop: false, anchor: { x: 0, y: 0 } } })
+    ])
     let complete!: (result: { ok: true; id: string }) => void
     wb.saveEffect.mockImplementationOnce(() => new Promise((resolve) => { complete = resolve }))
     component = () => EffectSheet({ gameId: 'g', entry: plays.effects[0], characters: [], onClose: vi.fn(), onOpenSkill: vi.fn(), onDuplicated: vi.fn(), onDeleted: vi.fn() })
@@ -499,6 +501,9 @@ describe('skill and effect sheet panels', () => {
     component = () => SoundPage({ gameId: 'g', id: 'sound-1', embedded: true }); render(); await flush()
     expect((tree as Node).type).toBe('section'); expect(text()).not.toContain('에셋 목록')
     for (const slot of h.slots) slot.cleanup?.(); h.slots = []
+    plays.effects[0].effect = withEffectLayers({ id: 'effect-1', name: '고리', description: '' }, [
+      newEffectLayer('layer-1', TEMPLATES.ring)
+    ])
     component = () => EffectSheet({ gameId: 'g', entry: plays.effects[0], characters: [], embedded: true, onDuplicated: vi.fn(), onDeleted: vi.fn() }); render()
     expect((tree as Node).type).toBe('section')
     expect(text()).not.toContain('에이전트와 다듬기'); expect(text()).not.toContain('스킬·이펙트')
