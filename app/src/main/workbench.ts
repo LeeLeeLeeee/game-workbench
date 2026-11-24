@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { readJsonOptional, writeJsonAtomic } from './infra/jsonStore'
 import type { GameSettings, Judgments } from '../shared/types'
 
 // <game>/.workbench/{settings,judgments}.json (spec §2). Sync I/O: the files are small, and a sync
@@ -17,13 +18,8 @@ export function judgmentsPath(gamePath: string): string {
   return join(workbenchDir(gamePath), 'judgments.json')
 }
 
-/** UTF-8, 2-space JSON written to a temp file and renamed over the target. */
-export function writeJsonAtomic(file: string, data: unknown): void {
-  mkdirSync(dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
-  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8')
-  renameSync(tmp, file)
-}
+// The atomic JSON write lives in infra/jsonStore; kept here for the modules that import it from workbench.
+export { writeJsonAtomic }
 
 /** Creates `.workbench/` and its `.gitignore` (runs/, attempts/) when missing. */
 export function ensureWorkbenchDir(gamePath: string): void {
@@ -34,11 +30,7 @@ export function ensureWorkbenchDir(gamePath: string): void {
   writeFileSync(gitignore, 'runs/\nattempts/\n', 'utf8')
 }
 
-/** Parsed JSON, or undefined when the file does not exist. Invalid JSON throws (never overwrite a file we cannot read). */
-function readJson(file: string): unknown {
-  if (!existsSync(file)) return undefined
-  return JSON.parse(readFileSync(file, 'utf8'))
-}
+const readJson = readJsonOptional
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

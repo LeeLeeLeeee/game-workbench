@@ -1,16 +1,17 @@
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { MakerActionResult } from '../../shared/types'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { makeDir } from './store'
+import { realInside } from '../infra/pathGuard'
 
 function assetDirectory(gamePath: string, char: string): string {
   if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
   const dir = join(makeDir(gamePath), char)
   if (!existsSync(dir)) throw new Error('없는 에셋입니다.')
   const stat = lstatSync(dir)
-  if (stat.isSymbolicLink() || !stat.isDirectory() || !realpathSync(dir).startsWith(realpathSync(gamePath) + sep)) {
+  if (stat.isSymbolicLink() || !stat.isDirectory() || !realInside(dir, gamePath)) {
     throw new Error('게임 폴더 안의 에셋만 관리할 수 있습니다.')
   }
   return dir

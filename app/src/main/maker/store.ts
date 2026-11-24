@@ -3,7 +3,7 @@
 // step folders are the agent's and are only read here.
 import { PNG } from 'pngjs'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
   STYLE_REF_FILE,
@@ -24,6 +24,7 @@ import { registeredBasePicture, styleRefOptions } from '../assets/scan'
 import { readPaletteFile } from './palette'
 import { stickFigurePng } from './stickFigurePng'
 import type { MakeStore } from './usecases'
+import { realInside, within } from '../infra/pathGuard'
 
 export function makeDir(gamePath: string): string {
   return resolve(gamePath, 'art', 'make')
@@ -63,8 +64,8 @@ export function createMakeStore(gamePath: string): MakeStore {
   const inside = (char: string, relPath: string): string | null => {
     const base = dir(char)
     const file = resolve(base, relPath)
-    if (!file.startsWith(base + sep) || !existsSync(file)) return null
-    return realpathSync(file).startsWith(realpathSync(base) + sep) ? file : null
+    if (!within(file, base, false) || !existsSync(file)) return null
+    return realInside(file, base) ? file : null
   }
 
   const store: MakeStore = {
@@ -154,15 +155,15 @@ export function createMakeStore(gamePath: string): MakeStore {
     readImage(char, relPath) {
       const base = dir(char)
       const file = resolve(base, relPath)
-      if (!file.startsWith(base + sep) || !file.toLowerCase().endsWith('.png') || !existsSync(file)) return null
-      if (!realpathSync(file).startsWith(realpathSync(base) + sep)) return null
+      if (!within(file, base, false) || !file.toLowerCase().endsWith('.png') || !existsSync(file)) return null
+      if (!realInside(file, base)) return null
       return `data:image/png;base64,${readFileSync(file).toString('base64')}`
     },
     readJson(char, relPath) {
       const base = dir(char)
       const file = resolve(base, relPath)
-      if (!file.startsWith(base + sep) || !file.toLowerCase().endsWith('.json') || !existsSync(file)) return null
-      if (!realpathSync(file).startsWith(realpathSync(base) + sep)) return null
+      if (!within(file, base, false) || !file.toLowerCase().endsWith('.json') || !existsSync(file)) return null
+      if (!realInside(file, base)) return null
       try {
         return JSON.parse(readFileSync(file, 'utf8')) as unknown
       } catch {

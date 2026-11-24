@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, isAbsolute, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { deliveryOf } from '../../shared/arena'
 import { canonical, parseSkill, PLAY_ID, skillDefinition } from '../../shared/playAssets'
@@ -9,6 +9,7 @@ import { runReview, type Reviewer } from '../agents/review'
 import { assetFile } from '../assets/transfer'
 import { agentSettings } from '../config'
 import { workbenchDir, writeJsonAtomic } from '../workbench'
+import { within } from '../infra/pathGuard'
 
 const deliveries = ['melee', 'dash', 'projectile', 'area', 'unknown'] as const
 const agent = z.enum(['codex', 'claude'])
@@ -31,8 +32,7 @@ function pathFor(game: string, skill: string): string {
   const file = join(workbenchDir(game), 'skill-look', skill + '.json')
   let parent = dirname(file)
   while (!existsSync(parent)) parent = dirname(parent)
-  const fromGame = relative(realpathSync(game), realpathSync(parent))
-  if (isAbsolute(fromGame) || fromGame === '..' || fromGame.startsWith('..' + sep)) throw new Error('게임 폴더 안에 판독을 저장할 수 있습니다.')
+  if (!within(realpathSync(parent), realpathSync(game))) throw new Error('게임 폴더 안에 판독을 저장할 수 있습니다.')
   return file
 }
 

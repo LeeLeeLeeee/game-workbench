@@ -5,7 +5,6 @@ import { EVENTS } from '../shared/ipc'
 import type { ChangeScope, GameEntry } from '../shared/types'
 import type { MainContext } from './context'
 import { makeDir } from './maker/store'
-import { syncAsepriteHosts } from './maker/asepriteBridge'
 import { readSettings, settingsPath } from './workbench'
 
 // chokidar on each game's <characterDir>, gym/, art/make/ and .workbench/settings.json (spec §3 File watching):
@@ -197,7 +196,6 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
 
 /** Arms watchers for the current games, closes the ones of removed games, re-arms moved folders. */
 export function syncWatchers(games: GameEntry[]): void {
-  syncAsepriteHosts(games)
   const ids = new Set(games.map((g) => g.id))
   for (const [id, current] of watches) {
     if (ids.has(id)) continue

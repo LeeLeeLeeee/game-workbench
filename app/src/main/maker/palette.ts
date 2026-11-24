@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import type { PalettePickResult, PaletteReadResult } from '../../shared/types'
 import { parseGpl } from '../assets/checks'
+import { realInside, within } from '../infra/pathGuard'
 
 const OUTSIDE = '게임 폴더 안의 파일만 읽습니다.'
 
@@ -56,7 +57,7 @@ export function importPaletteFile(gamePath: string, picked: string): PalettePick
   } catch {
     return fail('파일을 찾을 수 없습니다.')
   }
-  const base = [resolve(gamePath), root].find((r) => chosen.startsWith(r + sep))
+  const base = [resolve(gamePath), root].find((r) => within(chosen, r, false))
   if (base !== undefined) {
     const file = relative(base, chosen).split(sep).join('/')
     const read = readPaletteFile(gamePath, file)
@@ -67,7 +68,7 @@ export function importPaletteFile(gamePath: string, picked: string): PalettePick
   const dir = join(root, 'palettes')
   mkdirSync(dir, { recursive: true })
   // palettes/ itself may be a link out of the game: then nothing is copied there.
-  if (!realpathSync(dir).startsWith(root + sep)) return fail(OUTSIDE)
+  if (!within(realpathSync(dir), root, false)) return fail(OUTSIDE)
   const ext = extname(chosen)
   const stem = basename(chosen, ext)
   const numbered = new RegExp(`^${escapeRe(stem)}(-\\d+)?${escapeRe(ext)}$`)
@@ -90,12 +91,12 @@ export function readPaletteFile(gamePath: string, file: string): PaletteReadResu
   if (file.trim() === '') return fail('팔레트 파일 경로를 적습니다.')
   const root = resolve(gamePath)
   const path = resolve(root, file)
-  if (!path.startsWith(root + sep)) return fail(OUTSIDE)
+  if (!within(path, root, false)) return fail(OUTSIDE)
   if (!existsSync(path)) return fail('파일을 찾을 수 없습니다.')
   let text: string
   try {
     // A link inside the folder may still point outside it.
-    if (!realpathSync(path).startsWith(realpathSync(root) + sep)) return fail(OUTSIDE)
+    if (!realInside(path, root)) return fail(OUTSIDE)
     text = readFileSync(path, 'utf8')
   } catch {
     return fail('파일을 읽을 수 없습니다.')

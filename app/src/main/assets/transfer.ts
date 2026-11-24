@@ -9,12 +9,13 @@ import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
 import { readSettings, writeJsonAtomic, writeSettings } from '../workbench'
 import { readAssetLayout } from './layout'
+import { realInside, within } from '../infra/pathGuard'
 
 /** Resolve only existing, ordinary files inside this game's folder. */
 export function assetFile(gamePath: string, file: string): string | null {
   const path = resolve(gamePath, file)
   if (!existsSync(path)) return null
-  if (!lstatSync(path).isFile() || !realpathSync(path).startsWith(realpathSync(gamePath) + sep)) {
+  if (!lstatSync(path).isFile() || !realInside(path, gamePath)) {
     throw new Error('게임 폴더 안의 일반 파일만 열 수 있습니다.')
   }
   return path
@@ -23,18 +24,18 @@ export function assetFile(gamePath: string, file: string): string | null {
 export function registeredDirectory(gamePath: string, name: string): string {
   if (name === '' || name === '.' || name === '..' || /[\\/\u0000]/.test(name)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
   const root = resolve(gamePath, readSettings(gamePath).characterDir ?? 'assets/characters')
-  if (!root.startsWith(resolve(gamePath) + sep)) throw new Error('등록 폴더는 게임 폴더 안에 있어야 합니다.')
+  if (!within(root, resolve(gamePath), false)) throw new Error('등록 폴더는 게임 폴더 안에 있어야 합니다.')
   let parent = root
   while (!existsSync(parent)) parent = dirname(parent)
   const realParent = realpathSync(parent)
   const realGame = realpathSync(gamePath)
-  if (realParent !== realGame && !realParent.startsWith(realGame + sep)) throw new Error('등록 폴더는 게임 폴더 안에 있어야 합니다.')
+  if (!within(realParent, realGame)) throw new Error('등록 폴더는 게임 폴더 안에 있어야 합니다.')
   return join(root, name)
 }
 
 function copyTree(gamePath: string, from: string, to: string): void {
   const stat = lstatSync(from)
-  if (stat.isSymbolicLink() || !realpathSync(from).startsWith(realpathSync(gamePath) + sep)) throw new Error('제작 파일에 바로가기가 있어 등록할 수 없습니다.')
+  if (stat.isSymbolicLink() || !realInside(from, gamePath)) throw new Error('제작 파일에 바로가기가 있어 등록할 수 없습니다.')
   if (stat.isDirectory()) {
     mkdirSync(to, { recursive: true })
     for (const name of readdirSync(from)) {
@@ -58,7 +59,7 @@ function treeHashes(gamePath: string, dir: string): Map<string, string> | null {
   const out = new Map<string, string>()
   const walk = (from: string, rel: string): void => {
     const stat = lstatSync(from)
-    if (stat.isSymbolicLink() || !realpathSync(from).startsWith(realpathSync(gamePath) + sep)) throw new Error('제작 파일에 바로가기가 있어 등록할 수 없습니다.')
+    if (stat.isSymbolicLink() || !realInside(from, gamePath)) throw new Error('제작 파일에 바로가기가 있어 등록할 수 없습니다.')
     if (stat.isDirectory()) {
       for (const name of readdirSync(from)) {
         if (name === 'review' || name.startsWith('_attempt-')) continue
@@ -199,7 +200,7 @@ export function registerMake(gamePath: string, char: string): ActionResult {
     const files = final.outputs.map((o) => o.file).filter((file) => !file.includes('/review/') && !file.includes('\\'))
     for (const file of files) {
       const from = assetFile(gamePath, join(maker, file))
-      if (!from || !from.startsWith(resolve(maker) + sep)) throw new Error(`완성 파일을 찾을 수 없습니다: ${file}`)
+      if (!from || !within(from, resolve(maker), false)) throw new Error(`완성 파일을 찾을 수 없습니다: ${file}`)
       copyTree(gamePath, from, join(staging, relative(maker, from)))
     }
     if (view.job.kind === 'character') {

@@ -1,5 +1,5 @@
 import { combatSceneProblems, type CombatScene } from '../../shared/combat'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import {
@@ -13,19 +13,20 @@ import { soundFiles } from '../assets/sounds'
 import { readSettings, writeJsonAtomic } from '../workbench'
 import { claudeCommand, codexCommand, GYM_COMMANDS, type AgentLaunch } from '../agents/launch'
 import { skillSoundIds } from '../../shared/skillFeedback'
+import { sha256 } from '../infra/jsonStore'
+import { within } from '../infra/pathGuard'
 
 // <game>/gym/experiments/<id>/experiment.json + attempts/<aN>/{request.json,request.md,input.json} (app) and
 // attempts/<aN>/{agent.json,result.json} (agent, tools/gym/gym.py). gym/*.tscn discovery only reads the top level.
 
 const quote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
-const sha = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
+const sha = sha256
 const now = (): string => new Date().toISOString()
-const inside = (path: string, root: string): boolean => path === root || path.startsWith(root + sep)
 const fail = (error: unknown): { ok: false; message: string } => ({ ok: false, message: error instanceof Error ? error.message : String(error) })
 
 function realDir(game: string, dir: string): void {
   const stat = lstatSync(dir)
-  if (stat.isSymbolicLink() || !stat.isDirectory() || !inside(realpathSync(dir), realpathSync(game))) throw new Error(`${relative(game, dir)}는 게임 안의 일반 폴더여야 합니다.`)
+  if (stat.isSymbolicLink() || !stat.isDirectory() || !within(realpathSync(dir), realpathSync(game))) throw new Error(`${relative(game, dir)}는 게임 안의 일반 폴더여야 합니다.`)
 }
 
 export function experimentsRoot(game: string, create: boolean): string | null {
@@ -81,8 +82,8 @@ function writeExperiment(game: string, experiment: ExperimentFile): void {
 
 function fileRef(game: string, rel: string): FileRef | null {
   const file = resolve(game, rel)
-  if (!inside(file, resolve(game)) || !existsSync(file)) return null
-  if (!inside(realpathSync(file), realpathSync(game)) || !lstatSync(file).isFile()) return null
+  if (!within(file, resolve(game)) || !existsSync(file)) return null
+  if (!within(realpathSync(file), realpathSync(game)) || !lstatSync(file).isFile()) return null
   return { path: rel, sha256: sha(readFileSync(file)) }
 }
 

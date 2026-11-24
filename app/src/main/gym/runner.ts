@@ -1,13 +1,11 @@
 // Godot processes for gym (spec §4 Launch): import, headless run, windowed play/replay, editor.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import type { RunError, RunResult } from '../../shared/types'
 import { readRunStderr, tailLines } from './stderr'
 import { readJson, isRunResult } from './store'
+import { ensureGodotImported, runGodotHeadless } from '../infra/godotRunner'
 
 export const RUN_TIMEOUT_MS = 30_000
-const IMPORT_TIMEOUT_MS = 120_000
 
 export type GymMode = 'play' | 'replay' | 'run'
 
@@ -52,21 +50,8 @@ function waitExit(child: ChildProcess, timeoutMs: number): Promise<{ code: numbe
   })
 }
 
-const importing = new Map<string, Promise<void>>()
-
-/** `godot --headless --path <game> --import` once, when `<game>/.godot` is missing. */
-export function ensureImported(godot: string, gamePath: string): Promise<void> {
-  // Before the .godot check: the import creates .godot long before it finishes.
-  const running = importing.get(gamePath)
-  if (running) return running
-  if (existsSync(join(gamePath, '.godot'))) return Promise.resolve()
-  const child = spawn(godot, ['--headless', '--path', gamePath, '--import'], { stdio: 'ignore' })
-  const done = waitExit(child, IMPORT_TIMEOUT_MS).then(() => {
-    importing.delete(gamePath)
-  })
-  importing.set(gamePath, done)
-  return done
-}
+/** `godot --headless --path <game> --import` once, when `<game>/.godot` is missing (infra/godotRunner). */
+export const ensureImported = ensureGodotImported
 
 export interface HeadlessOutcome {
   result: RunResult | null
@@ -89,21 +74,13 @@ export async function runHeadless(o: {
   outPath: string
   timeoutMs?: number
 }): Promise<HeadlessOutcome> {
-  await ensureImported(o.godot, o.gamePath)
-  const child = spawn(o.godot, gymArgs({ gamePath: o.gamePath, item: o.item, mode: 'run', input: o.inputPath, out: o.outPath }), {
-    stdio: ['ignore', 'pipe', 'pipe']
+  const exit = await runGodotHeadless({
+    executable: o.godot, args: gymArgs({ gamePath: o.gamePath, item: o.item, mode: 'run', input: o.inputPath, out: o.outPath }),
+    timeoutMs: o.timeoutMs ?? RUN_TIMEOUT_MS, ensureImportGamePath: o.gamePath
   })
-  const lines: string[] = []
-  let partial = ''
-  child.stdout?.resume()
-  child.stderr?.setEncoding('utf8')
-  child.stderr?.on('data', (chunk: string) => {
-    const parts = (partial + chunk).split('\n')
-    partial = parts.pop() ?? ''
-    lines.push(...parts)
-  })
-  const exit = await waitExit(child, o.timeoutMs ?? RUN_TIMEOUT_MS)
-  if (partial) lines.push(partial)
+  // Whole lines; a last line without a newline counts too.
+  const lines = exit.stderr.split('\n')
+  if (lines.at(-1) === '') lines.pop()
   const stderr = readRunStderr(lines)
   const log = tailLines(stderr.lines)
 

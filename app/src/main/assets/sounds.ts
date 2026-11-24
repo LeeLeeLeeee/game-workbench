@@ -4,6 +4,7 @@ import { PLAY_ID } from '../../shared/playAssets'
 import { parseSound, type SoundDetail, type SoundEntry, type SoundFile, type SoundImport } from '../../shared/sounds'
 import type { PlaySaveResult } from '../../shared/types'
 import { writeJsonAtomic } from '../workbench'
+import { within } from '../infra/pathGuard'
 
 function root(game: string, create: boolean): string | null {
   const realGame = realpathSync(game)
@@ -14,7 +15,7 @@ function root(game: string, create: boolean): string | null {
     if (missing && !create) return null
     if (missing) mkdirSync(dir)
     const stat = lstatSync(dir)
-    if (!stat.isDirectory() || stat.isSymbolicLink() || !realpathSync(dir).startsWith(realGame + sep)) throw new Error('소리 폴더는 게임 안의 일반 폴더여야 합니다.')
+    if (!stat.isDirectory() || stat.isSymbolicLink() || !within(realpathSync(dir), realGame, false)) throw new Error('소리 폴더는 게임 안의 일반 폴더여야 합니다.')
   }
   return dir
 }

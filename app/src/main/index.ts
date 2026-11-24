@@ -7,9 +7,9 @@ import { registerConfigIpc } from './config'
 import { createContext } from './context'
 import { registerGymIpc } from './gym/ipc'
 import { registerMakerIpc } from './maker/ipc'
-import { configureAsepriteBridge } from './maker/asepriteBridge'
+import { configureAsepriteBridge, syncAsepriteHosts } from './maker/asepriteBridge'
 import { runReview } from './agents/review'
-import { startWatchers } from './watch'
+import { startWatchers, syncWatchers } from './watch'
 import { startWorkbenchMcp } from './mcp'
 
 // Tests point userData at a temp folder so they never touch the real config.
@@ -47,7 +47,8 @@ app.whenReady().then(() => {
   configureAsepriteBridge(join(app.getAppPath(), '..'), runReview)
   // One orchestrator for every agent run; the IPC modules get it here and never import each other.
   const agents = createAgentOrchestrator({ ctx, repoDir: dirname(app.getAppPath()), userDataDir: app.getPath('userData') })
-  registerConfigIpc(ctx, agents.reviewCount)
+  // The game list at start and after each change: the Aseprite bridge hosts, then the file watchers.
+  registerConfigIpc(ctx, agents.reviewCount, (games) => { syncAsepriteHosts(games); syncWatchers(games) })
   registerAssetsIpc(agents)
   registerGymIpc(ctx, agents)
   registerMakerIpc(agents)

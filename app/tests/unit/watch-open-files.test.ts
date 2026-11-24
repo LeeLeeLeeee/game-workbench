@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
-import { configureAsepriteBridge } from '../../src/main/maker/asepriteBridge'
+import { configureAsepriteBridge, syncAsepriteHosts } from '../../src/main/maker/asepriteBridge'
 import { startWatchers, syncWatchers } from '../../src/main/watch'
 import { writeSettings } from '../../src/main/workbench'
 
@@ -22,6 +22,7 @@ vi.mock('chokidar', async (real) => {
 
 let game = ''
 afterEach(() => {
+  syncAsepriteHosts([])
   syncWatchers([])
   rmSync(game, { recursive: true, force: true })
 })
@@ -38,7 +39,10 @@ it('watches only the files whose change is used: .json in art/make, request.json
   writeSettings(game, { characterDir: 'assets/characters', palette: null, defaultFps: null })
   configureAsepriteBridge(game)
   startWatchers({ getWindow: (): BrowserWindow | null => null, emit: () => undefined })
-  syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+  // What main/index.ts does with the game list: the bridge hosts, then the watchers.
+  const games = [{ id: 'g1', path: game, name: 'Game', godotPath: null }]
+  syncAsepriteHosts(games)
+  syncWatchers(games)
 
   const of = (found: { ignored: unknown } | undefined): ((path: string) => boolean) => {
     const ignore = found?.ignored as Ignore

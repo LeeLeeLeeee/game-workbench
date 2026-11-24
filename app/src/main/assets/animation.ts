@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { agentLiveness, type AgentRunView } from '../../shared/agents'
 import type { AnimationRequest, AnimationResult, AnimationReviewFacts, AnimationSpec, AnimationView } from '../../shared/animation'
@@ -11,6 +11,7 @@ import { asepriteBinary } from '../maker/asepriteBridge'
 import { readAssetLayout } from './layout'
 import { getCharacter } from './scan'
 import { assetFile, registeredDirectory } from './transfer'
+import { within } from '../infra/pathGuard'
 
 const hash = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 const quote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
@@ -25,7 +26,7 @@ function safe(game: string, path: string): string {
     parent = next
   }
   const realGame = realpathSync(game)
-  if (realpathSync(parent) !== realGame && !realpathSync(parent).startsWith(realGame + sep)) throw new Error('게임 안의 일반 제작 폴더만 사용합니다.')
+  if (!within(realpathSync(parent), realGame)) throw new Error('게임 안의 일반 제작 폴더만 사용합니다.')
   return path
 }
 

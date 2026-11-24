@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { GYM_NAME, GYM_RUN_ID, parseBugMemo, type BugMemo, type BugMemoDraft, type BugMemoEntry } from '../../shared/bugMemos'
 import { PLAY_ID } from '../../shared/playAssets'
 import type { ExperimentRequest } from '../../shared/experiments'
@@ -9,9 +9,11 @@ import { writeJsonAtomic } from '../workbench'
 import { createExperiment, getExperiment, saveRequest } from './experiments'
 import { loadItem } from './item'
 import { listRunMetas, listSavedInputs, paths, readRunResult } from './store'
+import { realInside } from '../infra/pathGuard'
+import { sha256File } from '../infra/jsonStore'
 
 const message = (error: unknown): string => error instanceof Error ? error.message : String(error)
-const hash = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex')
+const hash = sha256File
 
 function folder(game: string, create = false): string | null {
   let dir = game
@@ -21,7 +23,7 @@ function folder(game: string, create = false): string | null {
     if (missing && !create) return null
     if (missing) mkdirSync(dir)
     const stat = lstatSync(dir)
-    if (stat.isSymbolicLink() || !stat.isDirectory() || !realpathSync(dir).startsWith(realpathSync(game) + sep)) throw new Error('메모 폴더는 게임 안의 일반 폴더여야 합니다.')
+    if (stat.isSymbolicLink() || !stat.isDirectory() || !realInside(dir, game)) throw new Error('메모 폴더는 게임 안의 일반 폴더여야 합니다.')
   }
   return dir
 }
@@ -42,7 +44,7 @@ async function connection(game: string, memo: BugMemo): Promise<string | null> {
   if (memo.input !== null && !(await listSavedInputs(game, memo.item)).some((input) => input.name === memo.input)) return '입력이 없습니다'
   if (memo.input !== null) {
     const file = paths.input(game, memo.input)
-    if (lstatSync(file).isSymbolicLink() || !realpathSync(file).startsWith(realpathSync(game) + sep)) return '입력이 없습니다'
+    if (lstatSync(file).isSymbolicLink() || !realInside(file, game)) return '입력이 없습니다'
   }
   return null
 }

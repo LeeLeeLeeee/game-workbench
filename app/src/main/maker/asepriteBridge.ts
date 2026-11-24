@@ -5,9 +5,9 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { watch, type FSWatcher } from 'chokidar'
 import { PNG } from 'pngjs'
-import { AGENT_EFFORTS } from '../../shared/agents'
 import type { GameEntry } from '../../shared/types'
 import type { Reviewer } from '../agents/review'
+import { parseReviewRequest, runReviewJob, type ReviewRequest } from '../infra/reviewBridge'
 import { makeDir } from './store'
 
 type BuildRequest = { operation: 'build'; canvas: [number, number]; palette: string[]; layers: string[] }
@@ -20,9 +20,8 @@ type RigBuildRequest = {
   frames: { ms: number; fx: number[] }[]
   tags: { name: string; from: number; to: number }[]
 }
-/** A model review for a run whose commands have no network (2026-11-24): pictures are picture-<i>.png in the job. */
-type ReviewRequest = { operation: 'review'; by: 'claude' | 'codex'; model: string; effort: string | null; prompt: string; schema: Record<string, unknown>; pictures: number }
-type Request = BuildRequest | AnimationRequest | RigBuildRequest | ReviewRequest | { operation: 'export' } | { operation: 'animation-export' }
+type AsepriteRequest = BuildRequest | AnimationRequest | RigBuildRequest | { operation: 'export' } | { operation: 'animation-export' }
+type Request = AsepriteRequest | ReviewRequest
 type Result = { ok: boolean; error?: string; stdout?: string; stderr?: string; code?: string | number | null }
 type Runner = (args: string[]) => Promise<void>
 
@@ -38,16 +37,7 @@ function parse(value: unknown, session: string): Request {
   if (!record(value) || value.version !== 1 || value.session !== session) throw new Error('만료되거나 잘못된 Aseprite 요청')
   if (value.operation === 'export') return { operation: 'export' }
   if (value.operation === 'animation-export') return { operation: 'animation-export' }
-  if (value.operation === 'review') {
-    const { by, model, effort, prompt, schema, pictures } = value
-    if (by !== 'claude' && by !== 'codex') throw new Error('판단할 프로그램이 claude·codex가 아닙니다')
-    if (typeof model !== 'string' || !/^[A-Za-z0-9][\w.-]{0,63}$/.test(model)) throw new Error('잘못된 판단 모델')
-    if (effort !== null && (typeof effort !== 'string' || !AGENT_EFFORTS[by].includes(effort))) throw new Error('잘못된 판단 깊이')
-    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 200_000) throw new Error('잘못된 판단 질문')
-    if (!record(schema) || JSON.stringify(schema).length > 100_000) throw new Error('잘못된 답 형식')
-    if (typeof pictures !== 'number' || !Number.isInteger(pictures) || pictures < 1 || pictures > 16) throw new Error('잘못된 그림 수')
-    return { operation: 'review', by, model, effort, prompt, schema, pictures }
-  }
+  if (value.operation === 'review') return parseReviewRequest(value)
   if (value.operation !== 'build' && value.operation !== 'animation' && value.operation !== 'rig-build') throw new Error('지원하지 않는 Aseprite 작업')
   const { canvas, palette, layers } = value
   if (!Array.isArray(canvas) || canvas.length !== 2 || !canvas.every((n: unknown) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 4096)) throw new Error('잘못된 캔버스')
@@ -114,7 +104,10 @@ function execute(args: string[]): Promise<void> {
   })
 }
 
-/** Fixed operation and filenames only. The agent cannot supply a command or Lua script. */
+/**
+ * One bridge job, routed by its operation: a model review (infra/reviewBridge) or an Aseprite run. Fixed operation and
+ * filenames only. The agent cannot supply a command or Lua script.
+ */
 export async function processAsepriteJob(root: string, path: string, session: string, script: string, run: Runner = execute,
   review: Reviewer | null = reviewer): Promise<void> {
   const job = dirname(resolve(path))
@@ -128,56 +121,10 @@ export async function processAsepriteJob(root: string, path: string, session: st
       catch (error) { if (!record(error) || error.code !== 'ENOENT') throw error }
     }
     if (request.operation === 'review') {
-      if (review === null) throw new Error('이 앱은 판단을 실행할 수 없습니다')
-      const pictures = Array.from({ length: request.pictures }, (_, i) => input(job, `picture-${i}.png`))
-      const out = await review({ by: request.by, model: request.model, effort: request.effort, prompt: request.prompt, schema: request.schema, dir: job, pictures })
-      writeFileSync(join(job, 'log.txt'), out.log)
-      atomic(join(job, 'result.json'), { ok: true, text: out.text, returncode: out.returncode })
+      atomic(join(job, 'result.json'), await runReviewJob(job, request, review, (name) => input(job, name)))
       return
     }
-    if (request.operation === 'export' || request.operation === 'animation-export') {
-      const source = input(job, 'source.aseprite')
-      await run(request.operation === 'export' ? ['-b', source, '--save-as', join(job, 'output.png')] :
-        ['-b', source, '--sheet-type', 'horizontal', '--format', 'json-array', '--sheet', join(job, 'output.png'), '--data', join(job, 'output.json')])
-      input(job, 'output.png')
-      if (request.operation === 'animation-export') input(job, 'output.json')
-    } else if (request.operation === 'rig-build') {
-      const png = (name: string): string => {
-        const file = input(job, name)
-        const image = PNG.sync.read(readFileSync(file))
-        if (image.width !== request.canvas[0] || image.height !== request.canvas[1]) throw new Error('프레임과 캔버스 크기가 다릅니다')
-        return file
-      }
-      const frames = request.frames.map((frame, i) => ({
-        ms: frame.ms,
-        body: png(`body-${i}.png`),
-        fx: Object.fromEntries(frame.fx.map((index) => [request.fx[index], png(`fx-${i}-${index}.png`)]))
-      }))
-      const payload = { file: join(job, 'output.aseprite'), canvas: request.canvas, palette: request.palette, fx: request.fx, frames, tags: request.tags }
-      writeFileSync(join(job, 'in.json'), JSON.stringify(payload), { flag: 'wx' })
-      await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', join(dirname(script), 'build.lua')])
-      input(job, 'output.aseprite')
-    } else if (request.operation === 'animation') {
-      const frames = request.durations.map((duration, i) => {
-        const png = input(job, `frame-${i}.png`)
-        const image = PNG.sync.read(readFileSync(png))
-        if (image.width !== request.canvas[0] || image.height !== request.canvas[1]) throw new Error('프레임과 캔버스 크기가 다릅니다')
-        return { png, duration }
-      })
-      atomic(join(job, 'in.json'), { file: join(job, 'output.aseprite'), canvas: request.canvas, palette: request.palette, frames })
-      await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', script])
-      input(job, 'output.aseprite')
-    } else {
-      const layers = request.layers.map((name, i) => {
-        const png = input(job, `layer-${i}.png`)
-        const image = PNG.sync.read(readFileSync(png))
-        if (image.width !== request.canvas[0] || image.height !== request.canvas[1]) throw new Error('레이어와 캔버스 크기가 다릅니다')
-        return { name, png }
-      })
-      atomic(join(job, 'in.json'), { file: join(job, 'output.aseprite'), canvas: request.canvas, palette: request.palette, layers })
-      await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', script])
-      input(job, 'output.aseprite')
-    }
+    await runAsepriteJob(job, request, script, run)
     atomic(join(job, 'result.json'), { ok: true })
   } catch (error) {
     const detail: Result = { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -188,6 +135,53 @@ export async function processAsepriteJob(root: string, path: string, session: st
       if (typeof error.signal === 'string') detail.error += ` (${error.signal})`
     }
     atomic(join(job, 'result.json'), detail)
+  }
+}
+
+/** The Aseprite operations: the fixed Lua script with the job's checked pictures, then the output it must leave. */
+async function runAsepriteJob(job: string, request: AsepriteRequest, script: string, run: Runner): Promise<void> {
+  if (request.operation === 'export' || request.operation === 'animation-export') {
+    const source = input(job, 'source.aseprite')
+    await run(request.operation === 'export' ? ['-b', source, '--save-as', join(job, 'output.png')] :
+      ['-b', source, '--sheet-type', 'horizontal', '--format', 'json-array', '--sheet', join(job, 'output.png'), '--data', join(job, 'output.json')])
+    input(job, 'output.png')
+    if (request.operation === 'animation-export') input(job, 'output.json')
+  } else if (request.operation === 'rig-build') {
+    const png = (name: string): string => {
+      const file = input(job, name)
+      const image = PNG.sync.read(readFileSync(file))
+      if (image.width !== request.canvas[0] || image.height !== request.canvas[1]) throw new Error('프레임과 캔버스 크기가 다릅니다')
+      return file
+    }
+    const frames = request.frames.map((frame, i) => ({
+      ms: frame.ms,
+      body: png(`body-${i}.png`),
+      fx: Object.fromEntries(frame.fx.map((index) => [request.fx[index], png(`fx-${i}-${index}.png`)]))
+    }))
+    const payload = { file: join(job, 'output.aseprite'), canvas: request.canvas, palette: request.palette, fx: request.fx, frames, tags: request.tags }
+    writeFileSync(join(job, 'in.json'), JSON.stringify(payload), { flag: 'wx' })
+    await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', join(dirname(script), 'build.lua')])
+    input(job, 'output.aseprite')
+  } else if (request.operation === 'animation') {
+    const frames = request.durations.map((duration, i) => {
+      const png = input(job, `frame-${i}.png`)
+      const image = PNG.sync.read(readFileSync(png))
+      if (image.width !== request.canvas[0] || image.height !== request.canvas[1]) throw new Error('프레임과 캔버스 크기가 다릅니다')
+      return { png, duration }
+    })
+    atomic(join(job, 'in.json'), { file: join(job, 'output.aseprite'), canvas: request.canvas, palette: request.palette, frames })
+    await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', script])
+    input(job, 'output.aseprite')
+  } else {
+    const layers = request.layers.map((name, i) => {
+      const png = input(job, `layer-${i}.png`)
+      const image = PNG.sync.read(readFileSync(png))
+      if (image.width !== request.canvas[0] || image.height !== request.canvas[1]) throw new Error('레이어와 캔버스 크기가 다릅니다')
+      return { name, png }
+    })
+    atomic(join(job, 'in.json'), { file: join(job, 'output.aseprite'), canvas: request.canvas, palette: request.palette, layers })
+    await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', script])
+    input(job, 'output.aseprite')
   }
 }
 

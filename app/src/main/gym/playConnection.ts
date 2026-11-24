@@ -1,10 +1,11 @@
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import type { GymPlayConnection, GymPlayConnectionAction, GymPlayConnectionResult } from '../../shared/gymPlayConnection'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { runHeadless } from './arenaRuntime'
 import { hasGymAutoload } from './tscn'
 import type { GymGame } from './service'
+import { within } from '../infra/pathGuard'
 
 const runtime = 'addons/workbench_play'
 const runtimeScripts = ['assets.gd', 'baked_effects.gd', 'check.gd', 'combat.gd', 'judgment_draw.gd', 'workbench_play.gd']
@@ -23,11 +24,9 @@ function readSetup(root: string): Setup {
 }
 
 export function gameResource(root: string, file: string): string {
-  const path = relative(realpathSync(root), realpathSync(file))
-  if (!path || isAbsolute(path) || path === '..' || path.startsWith('..' + sep) || !statSync(file).isFile()) {
-    throw new Error('게임 폴더 안의 파일을 고르세요.')
-  }
-  return path.split(sep).join('/')
+  const [base, real] = [realpathSync(root), realpathSync(file)]
+  if (!within(real, base, false) || !statSync(file).isFile()) throw new Error('게임 폴더 안의 파일을 고르세요.')
+  return relative(base, real).split(sep).join('/')
 }
 
 export function readPlayConnection(game: GymGame): GymPlayConnection {

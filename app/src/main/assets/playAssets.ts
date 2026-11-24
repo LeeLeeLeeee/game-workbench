@@ -7,6 +7,7 @@ import { decodePng } from './checks'
 import { listSounds } from './sounds'
 import { getCharacter, readPalette } from './scan'
 import { skillSoundIds } from '../../shared/skillFeedback'
+import { within } from '../infra/pathGuard'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
 // Every path is checked to stay a real folder inside the game (no symlink escapes); writes are atomic.
@@ -15,7 +16,6 @@ export type PlayKind = 'effects' | 'skills'
 const FILE: Record<PlayKind, string> = { effects: 'effect.json', skills: 'skill.json' }
 const PENDING = '.import-sheet.png'
 
-const inside = (path: string, root: string): boolean => path === root || path.startsWith(root + sep)
 
 /** `<game>/assets/<kind>`, created on demand; refuses a symlinked or escaping folder. */
 export function playRoot(game: string, kind: PlayKind, create: boolean): string | null {
@@ -28,7 +28,7 @@ export function playRoot(game: string, kind: PlayKind, create: boolean): string 
       mkdirSync(dir)
     }
     const stat = lstatSync(dir)
-    if (stat.isSymbolicLink() || !stat.isDirectory() || !inside(realpathSync(dir), realGame)) throw new Error(`${relative(game, dir)}는 게임 안의 일반 폴더여야 합니다.`)
+    if (stat.isSymbolicLink() || !stat.isDirectory() || !within(realpathSync(dir), realGame)) throw new Error(`${relative(game, dir)}는 게임 안의 일반 폴더여야 합니다.`)
   }
   return dir
 }

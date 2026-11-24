@@ -11,7 +11,6 @@ import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
 import { openEditor } from './gym/runner'
-import { syncWatchers } from './watch'
 import { readSettings, writeJsonAtomic, writeSettings } from './workbench'
 
 // App config in app.getPath('userData')/config.json (spec §2) and the app-shell IPC methods.
@@ -190,7 +189,8 @@ async function openGodotEditor(game: GameEntry, resPath?: string): Promise<Actio
  * getState, addGame, removeGame, setLast, pickGodotPath, setGodotPath, pickGamePath,
  * getSettings, saveSettings, openGodotEditor, revealInFinder, revealAddon.
  */
-export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) => number): void {
+/** `gamesChanged` gets the game list at start and after every add, move or remove (main/index.ts arms watchers with it). */
+export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) => number, gamesChanged: (games: GameEntry[]) => void): void {
   const view = (game: GameEntry): Promise<GameView> => gameView(game, reviews)
   const pick = async (options: OpenDialogOptions): Promise<string | null> => {
     const win = ctx.getWindow()
@@ -198,8 +198,8 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
     if (result.canceled) return null
     return result.filePaths[0] ?? null
   }
-  const gamesChanged = (): void => {
-    syncWatchers(loadConfig().games)
+  const changed = (): void => {
+    gamesChanged(loadConfig().games)
     ctx.emit(EVENTS.changed, { gameId: null, scope: 'games' })
   }
 
@@ -223,7 +223,7 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
     const game: GameEntry = { id: randomUUID(), path: folder, name: gameName(folder, project), godotPath: null }
     loadConfig().games.push(game)
     saveConfig()
-    gamesChanged()
+    changed()
     return { game: await view(game) }
   })
 
@@ -232,7 +232,7 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
     current.games = current.games.filter((g) => g.id !== gameId)
     if (current.last.gameId === gameId) current.last = { ...current.last, gameId: null, item: null }
     saveConfig()
-    gamesChanged()
+    changed()
   })
 
   handle('setLast', (last) => {
@@ -245,13 +245,13 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
     if (picked === null) return null
     const path = bundleExecutable(picked)
     setGodotPath(gameId, path)
-    gamesChanged()
+    changed()
     return path
   })
 
   handle('setGodotPath', (gameId, path) => {
     setGodotPath(gameId, path)
-    gamesChanged()
+    changed()
   })
 
   handle('pickGamePath', async (gameId) => {
@@ -263,7 +263,7 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
     game.path = folder
     game.name = gameName(folder, project)
     saveConfig()
-    gamesChanged()
+    changed()
     return view(game)
   })
 
@@ -295,5 +295,5 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
   // The add-on source bundled with the app: <repo>/godot/addons/gym next to app/.
   handle('revealAddon', () => shell.showItemInFolder(resolve(app.getAppPath(), '..', 'godot', 'addons', 'gym')))
 
-  syncWatchers(loadConfig().games)
+  gamesChanged(loadConfig().games)
 }
