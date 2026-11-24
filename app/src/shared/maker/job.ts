@@ -3,7 +3,7 @@
 import { isFixEdits } from './files'
 import type { FixEdits, Decision, DecisionKind, DecisionsFile, ManifestFile, SpecFile, StatusFile, StepCheck, StepOutput } from './files'
 import { fail, ok, type Result } from './result'
-import { kindOf, type ReadyAssetKind } from './kinds'
+import { KIND_POLICY, kindOf, READY_ASSET_KINDS, type ReadyAssetKind } from './kinds'
 import { KIND_STEPS, requestSteps, stepById, type FailureCause, type StepId, type StepState } from './steps'
 
 export interface JobStep {
@@ -119,7 +119,9 @@ function orderProblem(steps: BaseStep[]): string | null {
 }
 
 export function mergeJob(manifest: ManifestFile | null, status: StatusFile | null, decisions: DecisionsFile, now: string, asset?: ReadyAssetKind | SpecFile): MakeJob {
-  const kind = typeof asset === 'object' ? kindOf(asset) : asset ?? (manifest?.steps.some((s) => s.id === '05-item') ? 'item' : manifest?.steps.some((s) => s.id === '05-prop') ? 'prop' : manifest?.steps.some((s) => s.id === '05-material') ? 'material' : manifest?.steps.some((s) => s.id === '05-tileset') ? 'tileset' : manifest?.steps.some((s) => s.id === '05-map') ? 'map' : 'character')
+  // Without a spec, an old manifest names its kind by the finishing step only that kind has.
+  const listed = (kind: ReadyAssetKind): boolean => manifest?.steps.some((s) => s.id === KIND_POLICY[kind].finishStepId) ?? false
+  const kind = typeof asset === 'object' ? kindOf(asset) : asset ?? READY_ASSET_KINDS.find((k) => KIND_POLICY[k].finishStepId !== null && listed(k)) ?? 'character'
   const definitions = manifest?.steps.map((s) => ({ ...stepById(s.id, kind), gate: s.gate ? stepById(s.id, kind).gate : null })) ?? (typeof asset === 'object' ? requestSteps(asset) : KIND_STEPS[kind])
   const handled = new Set(status === null ? [] : definitions.flatMap((s) => status.steps[s.id]?.handled ?? []))
   const base: BaseStep[] = definitions.map((def) => {

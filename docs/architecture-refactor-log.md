@@ -144,3 +144,13 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - `vlm_review.py`가 모델 선택, 두 라운드 병렬 실행, 응답 검사와 결과 병합을 맡는다. 실행 함수는 호출부에서 `model_review.py`의 함수를 넘긴다. 제작 검수는 같은 부위·문제 종류를 묶고, 모션 검수는 프레임이 한 칸 이내인 문제만 짝지어 처리한다.
 - `pytest tools/make/tests tools/animate tools/partrig/tests`에서 788건이 통과했다. 마지막 변경과 관련된 이미지·부품 테스트 32건이 통과했다. partrig의 두 실패를 따로 확인했다. 바이트코드 캐시 검사는 캐시 없는 복사본에서 통과했다. 도구 목록 검사는 기준 커밋 `d55fd5f`에서도 같은 `anim_*` 8개 차이로 실패했다.
 - 이 절은 `refactor(wp-2.4)` 커밋에 담았다.
+
+## WP-2.3a · KIND_POLICY (TS shared)
+
+- `shared/maker/kinds.ts`에 `KindPolicy`와 `KIND_POLICY`를 두었다. 종류마다 다음을 적는다: 한 칸 크기를 쓰는지, 외곽선을 거절하는 문장, 장비 줄을 쓰는지, 설명 길이 제한, 격자 규칙 문장, 그 종류에만 있는 마무리 단계. `usesGameTileSize`는 이 표를 읽는다.
+- `job.ts` `mergeJob`: spec이 없는 옛 manifest의 종류를 다섯 겹 삼항 대신 `finishStepId` 역조회로 찾는다.
+- `spec.ts` `setCriteria`: 격자 문장·외곽선·설명 길이·장비 분기를 `KIND_POLICY`로 바꿨다. 종류별로 계산이 다른 격자 크기(`derived`)와 맵 설명 복사는 타입으로 좁혀야 하는 필드를 읽어서 그대로 두었다.
+- 명세와 다른 점: `usesOutline`·`maxDescriptionLength` 대신 거절 문장과 제한을 함께 담았다(문장도 종류마다 달라서). `usesSkeleton`은 쓰는 곳이 없어 넣지 않았다(`isCharacter`가 맡는다). `finalStepId`는 캐릭터의 마지막 단계가 부위 여부로 달라져서, 그 종류에만 있는 마무리 단계 `finishStepId`(캐릭터는 null)로 두었다. `requests.ts`의 `buildRequests` 컨텍스트 객체 정리는 하지 않았다.
+- 남은 것: renderer(`kindScreens`·`NewAsset`·`KindSettings`)는 다음 커밋(2.3b), Python `tools/make/kinds/`는 그다음.
+- 테스트: main·web 타입 검사 통과. `shared/maker`·`maker/usecases`를 쓰는 단위 테스트 40파일 785건, `architecture-cycles` 통과.
+- 커밋: `refactor(wp-2.3a)`. 이 절도 같은 커밋에 들어 있다.

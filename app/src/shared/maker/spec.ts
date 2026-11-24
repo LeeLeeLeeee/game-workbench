@@ -6,7 +6,7 @@ import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
 import { isTilesetSettings, tilesetCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
 import { isMaterialSettings, type MaterialSettings } from './material'
 import { isPropSettings, propCanvas, type PropSettings } from './prop'
-import { ITEM_SIZES, kindOf, type ReadyAssetKind } from './kinds'
+import { ITEM_SIZES, KIND_POLICY, kindOf, type ReadyAssetKind } from './kinds'
 import { projectSide, type SideSkeleton } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
 import { validateSkeleton, type Skeleton } from './skeleton3d'
@@ -258,15 +258,17 @@ export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Re
   const problems: Problem[] = []
   const { cols, rows } = criteria.grid
   const derived = spec.kind === 'map' ? spec.map.size : spec.kind === 'tileset' ? tilesetCanvas(spec.tileset) : spec.kind === 'material' ? [spec.material.tileSize * 2, spec.material.tileSize * 2] : spec.kind === 'prop' ? propCanvas(spec.prop) : null
-  if (derived && (cols !== derived[0] || rows !== derived[1])) return fail([{ field: 'criteria.grid', message: spec.kind === 'map' ? '격자는 맵의 가로·세로 칸 수로 정합니다.' : spec.kind === 'tileset' ? '격자는 경계 구성과 한 칸 크기로 정합니다.' : spec.kind === 'material' ? '격자는 한 칸 크기의 두 배로 정합니다.' : '격자는 차지하는 칸과 위쪽 여유로 정합니다.' }])
-  if ((spec.kind === 'material' || spec.kind === 'tileset' || spec.kind === 'map') && criteria.outline !== 'none') return fail([{ field: 'criteria.outline', message: spec.kind === 'map' ? '맵은 외곽선 없이 그립니다.' : '무늬는 외곽선 없이 그립니다.' }])
+  const policy = KIND_POLICY[kindOf(spec)]
+  if (derived && (cols !== derived[0] || rows !== derived[1])) return fail([{ field: 'criteria.grid', message: policy.gridRule ?? '' }])
+  if (policy.noOutline !== null && criteria.outline !== 'none') return fail([{ field: 'criteria.outline', message: policy.noOutline }])
   if (!derived && ![cols, rows].every((n) => Number.isInteger(n) && n >= 16 && n <= 256)) {
     problems.push({ field: 'criteria.grid', message: '격자 칸 수는 16–256 사이 정수로 정합니다.' })
   }
   if (colors.length === 1 || colors.length > 64) problems.push({ field: 'criteria.palette', message: '팔레트는 2–64색으로 정합니다.' })
   const bad = colors.filter((c) => !HEX_COLOR.test(c))
   if (bad.length > 0) problems.push({ field: 'criteria.palette', message: `색은 #rrggbb 꼴로 적습니다: ${bad.join(', ')}` })
-  if (spec.kind === 'map' && criteria.description.length > 2000) problems.push({ field: 'criteria.description', message: '맵 설명은 2000자 안으로 적으세요.' })
+  const limit = policy.descriptionLimit
+  if (limit !== null && criteria.description.length > limit.max) problems.push({ field: 'criteria.description', message: limit.message })
   const badKeep = keepItems(criteria.mustKeep).flatMap((m) => (m.color === null || HEX_COLOR.test(m.color) ? [] : [m.color]))
   if (badKeep.length > 0) problems.push({ field: 'criteria.mustKeep', message: `꼭 남길 디테일의 색은 #rrggbb 꼴로 적습니다: ${badKeep.join(', ')}` })
   if (problems.length > 0) return fail(problems)
@@ -277,7 +279,7 @@ export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Re
       ...criteria,
       palette: { file: criteria.palette.file, colors },
       description: criteria.description.trim(),
-      equipment: spec.kind === 'material' || spec.kind === 'tileset' || spec.kind === 'map' ? [] : lines(criteria.equipment),
+      equipment: policy.usesEquipment ? lines(criteria.equipment) : [],
       mustKeep: keepItems(criteria.mustKeep)
     }
   })

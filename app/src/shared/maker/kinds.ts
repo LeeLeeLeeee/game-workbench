@@ -1,3 +1,4 @@
+import type { StepId } from './steps'
 // Asset kinds and the game's view (docs/asset-kinds-plan.md): 새 에셋 picks a kind first, and every kind follows the
 // same request → 01–04 steps with its own setup and last step.
 
@@ -30,8 +31,34 @@ export const isReadyAssetKind = (value: unknown): value is ReadyAssetKind => REA
 /** Old specs without a kind are characters. */
 export const kindOf = (spec: { kind?: ReadyAssetKind }): ReadyAssetKind => spec.kind ?? 'character'
 
+/** What differs between the ready kinds in their spec and their record, looked up instead of comparing kinds. */
+export interface KindPolicy {
+  /** Made on the game's tile size (자세히 정하기's 한 칸 크기). */
+  readonly usesGameTileSize: boolean
+  /** Why an outline is refused (drawn without one); null when the kind takes one. */
+  readonly noOutline: string | null
+  /** 장비·소품 lines belong to it (a pattern or a map has none). */
+  readonly usesEquipment: boolean
+  /** The criteria description's limit and what to say past it; null = no limit. */
+  readonly descriptionLimit: { max: number; message: string } | null
+  /** What to say when the grid is not the one the kind derives (null: the grid is chosen). */
+  readonly gridRule: string | null
+  /** The finishing step only this kind has, by which an old manifest without a spec kind is recognised. */
+  readonly finishStepId: StepId | null
+}
+
+const PATTERN_OUTLINE = '무늬는 외곽선 없이 그립니다.'
+export const KIND_POLICY: Readonly<Record<ReadyAssetKind, KindPolicy>> = {
+  character: { usesGameTileSize: false, noOutline: null, usesEquipment: true, descriptionLimit: null, gridRule: null, finishStepId: null },
+  item: { usesGameTileSize: false, noOutline: null, usesEquipment: true, descriptionLimit: null, gridRule: null, finishStepId: '05-item' },
+  prop: { usesGameTileSize: true, noOutline: null, usesEquipment: true, descriptionLimit: null, gridRule: '격자는 차지하는 칸과 위쪽 여유로 정합니다.', finishStepId: '05-prop' },
+  material: { usesGameTileSize: true, noOutline: PATTERN_OUTLINE, usesEquipment: false, descriptionLimit: null, gridRule: '격자는 한 칸 크기의 두 배로 정합니다.', finishStepId: '05-material' },
+  tileset: { usesGameTileSize: true, noOutline: PATTERN_OUTLINE, usesEquipment: false, descriptionLimit: null, gridRule: '격자는 경계 구성과 한 칸 크기로 정합니다.', finishStepId: '05-tileset' },
+  map: { usesGameTileSize: true, noOutline: '맵은 외곽선 없이 그립니다.', usesEquipment: false, descriptionLimit: { max: 2000, message: '맵 설명은 2000자 안으로 적으세요.' }, gridRule: '격자는 맵의 가로·세로 칸 수로 정합니다.', finishStepId: '05-map' }
+}
+
 /** The kinds made on the game's tile size (자세히 정하기's 한 칸 크기). */
-export const usesGameTileSize = (kind: ReadyAssetKind): boolean => kind === 'prop' || kind === 'material' || kind === 'tileset' || kind === 'map'
+export const usesGameTileSize = (kind: ReadyAssetKind): boolean => KIND_POLICY[kind].usesGameTileSize
 
 export const ASSET_KIND_IDS: readonly AssetKind[] = ASSET_KINDS.map((k) => k.id)
 
