@@ -13,9 +13,6 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO / 'tools/make'), str(REPO / 'tools/animate')]
 import rig2d  # noqa: E402
 
-EYE, CORE = (0xe8, 0xc4, 0x5a), (0xc0, 0x60, 0x2e)
-
-
 def posed(rig, parts, key):
     """(posed RGBA, owner map of slot index or -1, slot names, slot angles, slot colours) for one pose key. Slot
     colours are every colour of the attached part (24-bit keys), hidden pixels included."""
@@ -56,8 +53,9 @@ def shifted(a, dx, dy, fill=0):
     return out
 
 
-def measure(frame, img, owner, names, angles, R=8, line=None):
-    """Per part: n, best offset, match and cover there, match at no offset, eye / core cells it should hold. With the
+def measure(frame, img, owner, names, angles, R=8, line=None, *,
+            landmarks: dict[str, tuple[int, int, int]] | None = None):
+    """Per part: n, best offset, match and cover there, match at no offset, and cells of any requested landmark. With the
     outline colour, a planned outline cell left out counts as covered: the 외곽선 기준 trims a doubled step there
     (2026-11-24); an opening it leaves is the outline check's to find."""
     rgb, on = frame[..., :3], frame[..., 3] > 0
@@ -84,7 +82,10 @@ def measure(frame, img, owner, names, angles, R=8, line=None):
                     best = (score, dx, dy, int(cov.sum()))
         (m, _), dx, dy, cov = best
         zero = int(((rgb[ys, xs] == want).all(1) & on[ys, xs]).sum())
-        marks = {k: int((want == c).all(1).sum()) for k, c in (("eye", EYE), ("core", CORE)) if (want == c).all(1).any()}
         rows[name] = {"n": n, "dx": dx, "dy": dy, "match": round(m / n, 3), "cover": round(cov / n, 3),
-                      "match0": round(zero / n, 3), "deg": angles.get(name, 0.0), **{f"want_{k}": v for k, v in marks.items()}}
+                      "match0": round(zero / n, 3), "deg": angles.get(name, 0.0)}
+        for label, color in (landmarks or {}).items():
+            count = int((want == color).all(1).sum())
+            if count:
+                rows[name][f"want_{label}"] = count
     return rows

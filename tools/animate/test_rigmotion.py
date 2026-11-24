@@ -34,6 +34,16 @@ def preview(root, char):
     return Path(root) / char / 'build' / 'preview' / 'frames'
 
 
+def test_part_measurement_only_counts_explicit_landmark_colors():
+    badge = (34, 56, 78)
+    frame = np.array([[(*bytes.fromhex(EYE[1:]), 255), (*bytes.fromhex(CORE[1:]), 255), (*badge, 255)]], np.uint8)
+    args = (frame, frame, np.zeros((1, 3), int), ['body'], {})
+    default = mc.pc.measure(*args, R=0)['body']
+    explicit = mc.pc.measure(*args, R=0, landmarks={'badge': badge, 'absent': (1, 2, 3)})['body']
+    assert not any(key.startswith('want_') for key in default)
+    assert explicit == {**default, 'want_badge': 1}
+
+
 class RigMotionTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -134,9 +144,11 @@ class RigMotionTests(unittest.TestCase):
         built = mc.built_reference(plan, self.root / 'golem', self.root / 'palettes' / 'golem.gpl')
         palette = {c for c in plan.rig['symbols'].values() if c}
         line = tuple(bytes.fromhex(min(palette, key=lambda c: sum(bytes.fromhex(c[1:])))[1:]))
-        fails, _, record, _ = mc.check_drawn(built, drawn, [EYE, CORE], palette, rgba(ORIGINAL), line)
+        fails, _, record, _ = mc.check_drawn(built, drawn, [EYE, CORE], palette, rgba(ORIGINAL), line,
+                                             landmarks={'chest': tuple(bytes.fromhex(CORE[1:]))})
         self.assertEqual([f for f in fails if f['rule'] in ('turned', 'rigid', 'joints', 'placement', 'jitter', 'same')], [])
         self.assertTrue(all(r['keep'][CORE][0] >= 9 for r in record))
+        self.assertGreaterEqual(record[0]['parts']['torso']['want_chest'], 9)
 
 
 if __name__ == '__main__':

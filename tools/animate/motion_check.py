@@ -644,8 +644,8 @@ def drawn_shimmer(plan, frames, rows, a, b):
     return total
 
 
-def measure_frame(plan, f, frame, line):
-    rows = pc.measure(frame, f['img'], f['owner'], f['names'], f['angles'], line=line)
+def measure_frame(plan, f, frame, line, *, landmarks=None):
+    rows = pc.measure(frame, f['img'], f['owner'], f['names'], f['angles'], line=line, landmarks=landmarks)
     edge_aware(f, frame, rows, line)
     for n, r in rows.items():
         r['seen'] = seen(f, n, rows)
@@ -719,12 +719,12 @@ def built_reference(plan, data_dir, palette_file):
 OUTLINE_COUNTS = {'clumps', 'stairs', 'thick', 'open'}
 
 
-def check_drawn(plan, frames, keep, palette, original, line, profile='repaint', outline_counts=True):
+def check_drawn(plan, frames, keep, palette, original, line, profile='repaint', outline_counts=True, *, landmarks=None):
     P = PROFILES[profile]
     fails, warns, record = [], [], []
     base = {k: size(v) for k, v in defects(original, line).items()}
     prev = None
-    allrows = [measure_frame(plan, f, a, line) for f, a in zip(plan.frames, frames)]
+    allrows = [measure_frame(plan, f, a, line, landmarks=landmarks) for f, a in zip(plan.frames, frames)]
     n_fr = len(frames)
     for k in range(n_fr):
         for j in (k - 1, k + 1):
