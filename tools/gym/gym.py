@@ -19,7 +19,7 @@ import sys
 from datetime import datetime, timezone
 
 ID = re.compile(r'^[a-z][a-z0-9-]{0,47}$')
-STYLES = {'ring', 'dust', 'sparks', 'trail', 'sheet'}
+STYLES = {'ring', 'dust', 'sparks', 'trail', 'slash', 'lines', 'orb', 'streak', 'sheet'}
 ATTACH = {'attacker', 'target', 'contact', 'ground'}
 
 
@@ -47,7 +47,7 @@ def read_json(path):
 def attempt(path):
     """The attempt folder, its input.json and the game folder (four levels up)."""
     folder = os.path.realpath(path)
-    if not re.match(r'^a[1-9][0-9]*$', os.path.basename(folder)) or os.path.basename(os.path.dirname(folder)) != 'attempts':
+    if not re.fullmatch(r'a[1-9][0-9]{0,3}', os.path.basename(folder)) or os.path.basename(os.path.dirname(folder)) != 'attempts':
         raise Fail(f'시도 폴더가 아닙니다: {path}')
     input_file = os.path.join(folder, 'input.json')
     if not os.path.isfile(input_file) or os.path.islink(input_file):
@@ -66,6 +66,45 @@ def status(folder, data, state, reason=''):
     write_json(os.path.join(folder, 'agent.json'), {
         'version': 1, 'experiment': data['experiment'], 'attempt': data['attempt'], 'inputHash': data['inputHash'],
         'status': state, 'reason': reason, 'at': now()})
+
+
+def check_feedbacks(feedbacks, effect_ids):
+    if not isinstance(feedbacks, list) or len(feedbacks) > 64:
+        raise Fail('skill.feedbacks는 64개 이하의 목록이어야 합니다.')
+
+    def integer(piece, key, maximum):
+        value = piece.get(key)
+        return type(value) is int and 0 <= value <= maximum
+
+    for index, piece in enumerate(feedbacks, 1):
+        path = f'skill.feedbacks[{index}]'
+        if not isinstance(piece, dict):
+            raise Fail(f'{path}는 객체여야 합니다.')
+        kind = piece.get('kind')
+        if kind == 'effect':
+            effect = piece.get('effect')
+            if not isinstance(effect, str) or effect not in effect_ids:
+                raise Fail(f'{path}.effect가 묶음에 없는 이펙트를 참조합니다.')
+            attach = piece.get('attach')
+            if not isinstance(attach, str) or attach not in ATTACH:
+                raise Fail(f'{path}.attach가 올바르지 않습니다.')
+        elif kind == 'sound':
+            sound = piece.get('sound')
+            if not isinstance(sound, str) or not ID.fullmatch(sound) or not integer(piece, 'volume', 100):
+                raise Fail(f'{path}의 소리 ID나 크기가 올바르지 않습니다.')
+        elif kind == 'hitstop':
+            if piece.get('target') not in ('both', 'attacker', 'target') or not integer(piece, 'ms', 1000):
+                raise Fail(f'{path}의 타격 정지 대상이나 시간이 올바르지 않습니다.')
+        elif kind == 'shake':
+            if not integer(piece, 'amount', 32) or not integer(piece, 'ms', 2000):
+                raise Fail(f'{path}의 흔들림 크기나 시간이 올바르지 않습니다.')
+        elif kind == 'flash':
+            color = piece.get('color')
+            if (piece.get('target') not in ('attacker', 'target') or not isinstance(color, str)
+                    or not re.fullmatch(r'#[0-9a-f]{6}', color) or not integer(piece, 'ms', 2000)):
+                raise Fail(f'{path}의 번쩍임 대상·색·시간이 올바르지 않습니다.')
+        else:
+            raise Fail(f'{path}.kind가 올바르지 않습니다.')
 
 
 def check_bundle(bundle, previous=None):
@@ -108,6 +147,8 @@ def check_bundle(bundle, previous=None):
         ids.add(effect['id'])
     if skill.get('version') == 2 and delivery.get('bodyEffect') is not None and delivery['bodyEffect'] not in ids:
         raise Fail('skill.combat.delivery.bodyEffect가 묶음에 없는 이펙트를 참조합니다.')
+    if skill.get('version') == 2 and 'feedbacks' in skill:
+        check_feedbacks(skill['feedbacks'], ids)
     refs = skill.get('effects')
     if not isinstance(refs, list):
         raise Fail('skill.effects는 목록이어야 합니다.')
@@ -155,13 +196,16 @@ def staging_files(game, data, bundle):
         layers = effect['layers'] if effect.get('version', 1) == 2 else [effect]
         if any(layer['style'] == 'sheet' for layer in layers):
             paths.append(f"assets/effects/{effect['id']}/sheet.png")
-    for ref in skill.get('sounds', []):
-        metadata = f"assets/sounds/{ref['sound']}/sound.json"
+    sound_ids = [ref['sound'] for ref in skill.get('sounds', [])]
+    if skill.get('version') == 2:
+        sound_ids.extend(piece['sound'] for piece in skill.get('feedbacks', []) if piece['kind'] == 'sound')
+    for sound_id in dict.fromkeys(sound_ids):
+        metadata = f'assets/sounds/{sound_id}/sound.json'
         file_ref(game, metadata)
         sound = read_json(os.path.join(game, metadata))
-        if sound.get('id') != ref['sound'] or sound.get('file') not in ('source.wav', 'source.ogg'):
+        if sound.get('id') != sound_id or sound.get('file') not in ('source.wav', 'source.ogg'):
             raise Fail('소리 파일 정보가 올바르지 않습니다.')
-        paths += [metadata, f"assets/sounds/{ref['sound']}/{sound['file']}"]
+        paths += [metadata, f"assets/sounds/{sound_id}/{sound['file']}"]
     combat = data['staging']['conditions'].get('combat')
     if combat:
         for name in (combat.get('map'), combat.get('prop')):
