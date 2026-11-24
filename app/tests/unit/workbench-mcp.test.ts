@@ -7,8 +7,8 @@ import { startBridge, type Bridge, type ToolOutcome } from '../../src/main/mcp/b
 import { createToolHandler, type OpsDeps } from '../../src/main/mcp/ops'
 import { callApp } from '../../src/mcp/bridgeClient'
 import { MCP_NOT_SUPPORTED, MCP_TOOL_NAMES, type McpToolName } from '../../src/shared/mcpCatalog'
-import { PARAM_SCHEMAS, TOOL_ARGS } from '../../src/shared/mcpSchemas'
-import { PARAM_SPECS, TEMPLATES } from '../../src/shared/playAssets'
+import { PARAM_SCHEMAS, parseToolArgs, TOOL_ARGS, TOOL_TEXT } from '../../src/shared/mcpSchemas'
+import { PARAM_SPECS, parseEffect, parseSkill, TEMPLATES } from '../../src/shared/playAssets'
 import type { AppControlCommand, AppControlReply, ScreenState } from '../../src/shared/types'
 
 const REPO = join(__dirname, '..', '..', '..')
@@ -16,6 +16,16 @@ const CHARS = join(REPO, 'examples/sprite-lab/assets/characters')
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 describe('one tool list', () => {
+  it.each([
+    ['save_effect', 'effect', parseEffect],
+    ['save_skill', 'skill', parseSkill]
+  ] as const)('%s documents a valid v2 example', (tool, field, parseFile) => {
+    const example = JSON.parse(TOOL_TEXT[tool].description.split('\n예시 ')[1]) as Record<string, unknown>
+    expect(example).toMatchObject({ version: 2 })
+    expect(parseToolArgs(tool, { gameId: 'g1', [field]: example })).toMatchObject({ ok: true })
+    expect(parseFile({ id: 'new', ...example })).toMatchObject({ ok: true })
+  })
+
   it('the schemas, the README and the ranges come from the same catalog', () => {
     expect(Object.keys(TOOL_ARGS).sort()).toEqual([...MCP_TOOL_NAMES].sort())
     const readme = readFileSync(join(REPO, 'tools/workbench-mcp/README.md'), 'utf8')

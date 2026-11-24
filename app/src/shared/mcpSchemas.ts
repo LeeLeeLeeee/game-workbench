@@ -4,6 +4,7 @@
  * editors and the file validation (parseEffect/parseSkill, still run by the app) stay one set of numbers.
  */
 import { z } from 'zod'
+import { DEFAULT_COMBAT } from './combat'
 import { EFFECT_EVENTS, EFFECT_PALETTES, HEX, newEffectLayer, PARAM_SPECS, PLAY_ID, STAGING_SPECS, STYLE_LABEL, TEMPLATES, type NumSpec, type ProceduralStyle, type SkillStaging } from './playAssets'
 import type { McpToolName } from './mcpCatalog'
 
@@ -68,13 +69,13 @@ const singleEffectInput = z.discriminatedUnion('style', [
   ...NEW_STYLES.map((style) => z.object({ id: assetId('저장할 기존 이펙트').optional(), ...head, style: z.literal(style), params: params[style] }))
 ])
 
-const curve = z.array(z.strictObject({ t: z.number().min(0).max(1), value: z.number().min(0) })).length(3)
+const curve = (value: z.ZodNumber) => z.array(z.strictObject({ t: z.number().min(0).max(1), value })).length(3)
 const layerFields = {
   id: assetId('층'),
   trigger: z.union([z.literal('inherit'), z.strictObject({ kind: z.enum(EFFECT_EVENTS) }), z.strictObject({ kind: z.literal('motion'), id: z.string().min(1).max(48) })]).optional(),
   delayMs: z.number().int().min(0), attach: z.enum(['attacker', 'target', 'contact', 'ground']).optional(),
   follow: z.enum(['world', 'anchor']), order: z.number().int(), offsetX: z.number(), offsetY: z.number(), scale: z.number().positive(),
-  curves: z.strictObject({ size: curve.optional(), opacity: curve.optional() }).optional(),
+  curves: z.strictObject({ size: curve(z.number().min(0)).optional(), opacity: curve(z.number().min(0).max(1)).optional() }).optional(),
   colorRamp: z.array(z.strictObject({ t: z.number().min(0).max(1), color: z.union([hex, z.strictObject({
     palette: z.enum(EFFECT_PALETTES), index: z.number().int().min(0)
   })]) })).min(2).optional()
@@ -120,10 +121,10 @@ const combat = z.object({
     lifetimeMs: z.number().int().optional(), pierce: z.boolean().optional(), origin: z.string().optional(),
     bodyEffect: assetId('공격 물체 이펙트').optional(), intervalMs: z.number().int().optional(), maxHits: z.number().int().optional()
   }).nullable().optional(),
-  dashDistance: z.number().int().optional(), dashMs: z.number().int().optional(), hitstopTarget: z.enum(['both', 'attacker', 'target']),
-  stunMs: z.number().int(), recoveryMs: z.number().int(), knockMs: z.number().int(), knockEase: z.enum(['linear', 'out']),
+  dashDistance: z.number().int().min(0).max(256).optional(), dashMs: z.number().int().min(1).max(2000).optional(), hitstopTarget: z.enum(['both', 'attacker', 'target']),
+  stunMs: z.number().int().min(0).max(3000), recoveryMs: z.number().int().min(0).max(3000), knockMs: z.number().int().min(1).max(2000), knockEase: z.enum(['linear', 'out']),
   knockDirection: z.enum(['away', 'toward']), reaction: z.enum(['light', 'heavy', 'down']),
-  flashColor: z.string(), flashStrength: z.number().int()
+  flashColor: hex, flashStrength: z.number().int().min(0).max(100)
 })
 
 // S4 (물결 3): 동작 사건·공격 번호별 피해·연출 조각. 세부 검사(사건 이름 참조, 상자 그룹, 수명)는 parseSkill이 한다.
@@ -144,8 +145,8 @@ const skillBody = {
   motionEvents: z.array(z.object({ id: eventId, frame: frame0('사건 프레임'), anchor: z.string().max(48).optional().describe('anchors의 이름. 없으면 발밑'),
     name: z.string().trim().min(1).max(24).optional().describe('화면에 보이는 이름. 판정·Godot는 id만 씀') }).strict()).max(32).optional()
     .describe('v2 동작 사건. 시전당 그 프레임에 들어갈 때 한 번'),
-  hits: z.array(z.object({ group: z.number().int().positive(), damage: z.number().int().min(0).max(9999).optional(),
-    fromAgeMs: z.number().int().min(0).optional(), toAgeMs: z.number().int().min(0).optional() }).strict()).max(32).optional()
+  hits: z.array(z.object({ group: z.number().int().min(1).max(9999), damage: z.number().int().min(0).max(9999).optional(),
+    fromAgeMs: z.number().int().min(0).max(600000).optional(), toAgeMs: z.number().int().min(0).max(600000).optional() }).strict()).max(32).optional()
     .describe('v2 공격 번호별 피해(없으면 damage). 투사체·장판은 물체 나이 [fromAgeMs,toAgeMs) 구간'),
   feedbacks: z.array(feedback).max(64).optional()
     .describe('v2 연출 조각. 같은 접촉 사건(맞음·막힘·죽임)에 같은 종류(hitstop·flash·shake·sound) 조각이 있으면 staging의 그 기본값을 대신함. HP는 명중에서 한 번만 줄어듦'),
@@ -159,7 +160,8 @@ const skillBody = {
   hitbox: box.optional().describe('v1 재생 기록의 공격 상자'),
   hitboxes: z.array(z.object({ id: assetId('공격 상자'), from: frame0('켜지는 첫 프레임'), to: frame0('켜지는 마지막 프레임'),
     group: z.number().int().positive(), box })).max(256).optional().describe('v2 공격 상자. 같은 그룹은 대상당 한 번만 피해를 줌'),
-  anchors: z.record(z.string(), z.array(z.object({ frame: frame0('기준점 프레임'), x: z.number(), y: z.number() }))).optional(),
+  anchors: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/),
+    z.array(z.object({ frame: frame0('기준점 프레임'), x: z.number().min(-256).max(256), y: z.number().min(-256).max(256) }))).optional(),
   combat: combat.optional(),
   damage: z.number().int().min(0).max(9999).describe('그룹당 피해량'),
   cooldownMs: z.number().int().min(0).max(60000),
@@ -192,6 +194,12 @@ const skillChecks = z.strictObject({
 })
 
 const effectExample = JSON.stringify({ version: 2, name: STYLE_LABEL.ring, layers: [newEffectLayer('layer-1', TEMPLATES.ring)] })
+const skillExample = JSON.stringify({
+  version: 2, name: '내려찍기', character: 'slime_lava', motion: 'attack', activeStart: 3, hitFrame: 4, activeEnd: 5,
+  hitboxes: [{ id: 'attack', from: 3, to: 5, group: 1, box: { x: 8, y: -40, width: 24, height: 28 } }],
+  combat: { ...DEFAULT_COMBAT, delivery: { kind: 'melee' } }, damage: 1, cooldownMs: 600,
+  staging: { hitstop: 90, flash: 90, knockback: 10, shake: 3, shakeMs: 160, screenFlash: 0, soundOffset: 0, volume: 60 }, effects: []
+})
 
 /** Arguments of every tool; unknown keys are refused. */
 export const TOOL_ARGS = {
@@ -263,7 +271,7 @@ export const TOOL_TEXT: Record<McpToolName, { description: string; destructive: 
   list_characters: { description: '등록 캐릭터(name·displayName)와 동작별 프레임 크기·수·프레임 시간(ms)·프레임 의도(애니 1부터)를 돌려줍니다. 그림 데이터는 넣지 않습니다.', destructive: false },
   list_effects_skills: { description: '이펙트·스킬의 전체 정의(파일 형식), 읽기 문제, 없는 참조, 캐릭터 기준 검사 결과, 이펙트를 쓰는 스킬을 돌려줍니다.', destructive: false },
   save_effect: { description: `이펙트 v2의 층과 곡선, 색 띠를 저장합니다. id를 생략하면 만들고, 기존 v2의 id를 주면 그 정의를 바꿉니다. 옛 형식은 다른 ID의 복제본에서 고칠 수 있습니다. 같은 이펙트를 사용자가 편집 중이면 거절합니다. 프레임 이미지 층은 기존 sheet.png를 쓰며, PNG는 앱에서 가져옵니다. 색 띠의 팔레트 index는 0부터 셉니다.\n예시 ${effectExample}`, destructive: true },
-  save_skill: { description: '스킬을 저장합니다. id가 없으면 새로 만들고, 있으면 그 스킬 파일을 고칩니다. 캐릭터·동작이 있어야 하고 프레임은 그 동작의 프레임 수 안이어야 하며, 참조한 이펙트가 있어야 합니다. 프레임 번호는 파일 형식(0부터)입니다. 예시: {"name":"내려찍기","character":"slime_lava","motion":"attack","activeStart":3,"hitFrame":4,"activeEnd":5,"hitbox":{"x":8,"y":-40,"width":24,"height":28},"damage":1,"cooldownMs":600,"staging":{"hitstop":90,"flash":90,"knockback":10,"shake":3,"shakeMs":160,"screenFlash":0,"soundOffset":0,"volume":60},"effects":[{"effect":"ring-1","at":"hit","when":"hit","attach":"contact"},{"effect":"dust-1","at":"frame","frame":5,"when":"always","attach":"ground"}]}', destructive: true },
+  save_skill: { description: `v2 스킬을 저장합니다. id가 없으면 새로 만들고, 있으면 그 스킬 파일을 고칩니다. 캐릭터·동작이 있어야 하고 프레임은 그 동작의 프레임 수 안이어야 하며, 참조한 이펙트가 있어야 합니다. 프레임 번호는 파일 형식(0부터)입니다.\n예시 ${skillExample}`, destructive: true },
   propose_skill_boxes: { description: '등록 스킬의 프레임마다 공격 범위·맞는 범위·바닥점을 제안합니다. 부위를 생략하면 기본 부위를 씁니다. 부위 리그가 없으면 프레임 차이로 제안합니다. 파일은 쓰지 않습니다.', destructive: false },
   propose_skill_cases: { description: '등록 스킬과 피격자의 배치·기대값을 제안합니다. intent에 원하는 판정 조건을 적을 수 있습니다. 제안은 스킬 화면에 표시됩니다.', destructive: false },
   save_skill_checks: { description: '검증한 기대값을 checks.json에 저장합니다. 기존 파일을 고칠 때는 그 파일의 현재 baseSha256이 필요합니다.', destructive: true },

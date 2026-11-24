@@ -26,7 +26,7 @@ export const MCP_TOOLS = [
   { name: 'workbench_status', group: '연결', title: '연결 확인', summary: '앱 실행 여부, 등록 게임 ID, 지금 앱 화면을 봅니다.', readOnly: true },
   { name: 'list_characters', group: '에셋', title: '캐릭터·동작 조회', summary: '등록 캐릭터와 동작의 프레임 크기·수·시간·프레임 의도를 봅니다.', readOnly: true },
   { name: 'list_effects_skills', group: '에셋', title: '이펙트·스킬 조회', summary: '이펙트·스킬 정의와 소리 정보, 문제, 사용처를 봅니다.', readOnly: true },
-  { name: 'save_effect', group: '에셋', title: '이펙트 만들기·저장', summary: '고리·먼지·반짝임·잔상 이펙트를 새로 만들거나 고칩니다(PNG 시트는 앱에서).', readOnly: false },
+  { name: 'save_effect', group: '에셋', title: '이펙트 만들기·저장', summary: '충격파 고리, 바닥 먼지, 반짝임·접촉 파편, 이동 잔상, 휘두르기 궤적, 충격선, 투사체 몸통·꼬리와 프레임 이미지 층을 저장합니다. PNG 시트는 앱에서 가져옵니다.', readOnly: false },
   { name: 'bake_effect', group: '에셋', title: 'Godot용 이펙트 굽기', summary: '저장한 이펙트 층의 PNG와 SpriteFrames를 만듭니다.', readOnly: false },
   { name: 'save_skill', group: '에셋', title: '스킬 만들기·저장', summary: '공격 방식과 프레임별 공격 상자를 명시한 v2 스킬을 저장합니다.', readOnly: false },
   { name: 'propose_skill_boxes', group: 'Gym 실험', title: '스킬 상자 제안', summary: '부위 리그에서 프레임별 공격 범위와 맞는 범위를 제안합니다.', readOnly: true },
