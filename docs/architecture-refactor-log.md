@@ -162,3 +162,12 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - `enemy_chase` e2e는 직전 테스트가 로직 검사 메뉴를 열었다고 가정하고 옛 화면 이름을 찾았다. 필요하면 메뉴를 열고 현재 이름인 `enemy_chase 검사 장면`을 찾는다.
 - partrig 도구 목록에 현재 계약의 `anim_*` 도구 8개를 더했다. 애니메이션 도구의 최상위 `file`은 기존 `.aseprite` 스키마와 일치해야 한다. 다른 필드에 대한 제한도 검사한다.
 - 확인한 테스트는 지정 e2e 3건과 partrig 스키마·애니메이션 단위 11건이다. 모두 통과했다.
+
+## WP-2.3b · 새 에셋 화면의 종류 분기 (renderer)
+
+- `assets/home/KindSettings.tsx`: 여섯 갈래 `if (kind === …)` 사슬을 종류별 폼 함수(`characterForm` … `mapForm`)와 `FORMS[kind]` 조회로 바꿨다. 폼은 컴포넌트로 올리지 않고 함수로 부른다. 그래서 화면 요소 트리와 상태가 예전과 같다.
+- `assets/home/NewAsset.tsx`: 외곽선을 쓰는 종류는 `KIND_POLICY[kind].noOutline === null`로 판단한다. 시작 값 만들기(`startOf`)는 종류별 표(`START_OF`)로 바꿨다.
+- 명세와 다른 점: 명세는 이것들을 `kindScreens.tsx`의 `KindScreen`(`outlined`, `extractSetup`, `SettingsForm` 등)에 넣으라고 했다. 하지만 폼이 쓰는 `Settings` 타입과 화면 조각이 `KindSettings`·`NewAsset` 쪽에 있어서, 옮기면 renderer 모듈끼리 서로 import하게 된다. 그래서 각 파일 안의 종류별 표로 두었다. `NewAsset`의 나머지 종류 분기(크기 문제 문장, 캐릭터 전용 뼈대·부위, 맵 설명)와 코드량 50% 축소 기준은 이번에 하지 않았다. WP-3.2(대형 컴포넌트 분해)에서 다시 본다.
+- 테스트: web 타입 검사 통과. `NewAsset`·`KindSettings`·`kindScreens`를 쓰는 단위 테스트 7파일 187건 통과. `electron-vite build` 뒤 e2e `maker.spec.ts`·`assets.spec.ts` 47건 통과.
+- 남은 WP-2.3: Python `tools/make/kinds/`(`finalize.py` 템플릿 메서드, `pixel.py` `place(ctx)`). 아직 하지 않았다.
+- 커밋: `refactor(wp-2.3b)`. 이 절도 같은 커밋에 들어 있다.

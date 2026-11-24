@@ -5,7 +5,7 @@ import { PaletteSwatches } from '../maker/CriteriaForm'
 import { materialStylePrompt } from '../../../shared/maker/requests'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
 import { CHARACTER_VIEWS, type CharacterView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
-import { ASSET_KINDS, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
+import { ASSET_KINDS, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { fitsMap, isMapSettings, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
 import { isPropSettings } from '../../../shared/maker/prop'
 import { projectSide } from '../../../shared/maker/projection'
@@ -55,7 +55,8 @@ type SaveField = 'description' | 'style' | 'palette' | 'outline' | 'setup'
 type DraftWrite = () => Promise<MakerActionResult>
 type FormField = SaveField | 'options'
 
-const outlined = (kind: ReadyAssetKind): boolean => kind === 'character' || kind === 'item' || kind === 'prop'
+/** The kinds drawn with an outline (the others refuse one, KIND_POLICY noOutline). */
+const outlined = (kind: ReadyAssetKind): boolean => KIND_POLICY[kind].noOutline === null
 /** The game's view and tile size on the kinds that follow them. */
 const withGame = (s: Settings, view: CameraView, tileSize: number): Settings => ({ ...s, prop: { ...s.prop, tileSize, view }, material: { ...s.material, tileSize, view },
   tileset: { ...s.tileset, tileSize, view }, map: { ...s.map, tileSize, view } })
@@ -64,17 +65,19 @@ const DETAIL_UNSAVED = '자세히 정하기에서 바꾼 내용을 저장하지 
 const DETAIL_WAIT_MS = 10_000
 const DETAIL_SLOW = '자세히 정하기의 저장이 10초 안에 끝나지 않아 멈췄습니다. 입력한 내용은 그대로 있습니다. 잠시 뒤 다시 눌러 주세요.'
 
-function startOf(kind: ReadyAssetKind, s: Settings, description: string): SpecStart {
-  if (kind === 'character') {
+/** Each kind's start from the form's settings (a map's description goes with its setup). */
+const START_OF: Record<ReadyAssetKind, (s: Settings, description: string) => SpecStart> = {
+  character: (s) => {
     const start: CharacterStart = s.template.kind === 'template' ? { kind: 'template', template: s.template.id } : { kind: 'preset', name: s.template.preset.name }
     return { kind: 'character', start }
-  }
-  if (kind === 'item') return { kind: 'item', item: s.item }
-  if (kind === 'prop') return { kind: 'prop', prop: s.prop }
-  if (kind === 'material') return { kind: 'material', material: s.material }
-  if (kind === 'tileset') return { kind: 'tileset', tileset: s.tileset }
-  return { kind: 'map', map: { ...s.map, description } }
+  },
+  item: (s) => ({ kind: 'item', item: s.item }),
+  prop: (s) => ({ kind: 'prop', prop: s.prop }),
+  material: (s) => ({ kind: 'material', material: s.material }),
+  tileset: (s) => ({ kind: 'tileset', tileset: s.tileset }),
+  map: (s, description) => ({ kind: 'map', map: { ...s.map, description } })
 }
+const startOf = (kind: ReadyAssetKind, s: Settings, description: string): SpecStart => START_OF[kind](s, description)
 
 /** A draft's own setup, saved again before its request (a character's skeleton is set when it is made). */
 function setupOf(kind: ReadyAssetKind, s: Settings, description: string): AssetSetup | null {
