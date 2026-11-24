@@ -19,7 +19,7 @@ import type {
   MotionView,
   PixelPos,
 } from '../../shared/types'
-import { blurOnEscape, errorText, positiveInt } from '../input'
+import { blurOnEscape, errorText, isEditableTarget, positiveInt } from '../input'
 import { Badge, Button, FloatingPanel, Icon, Keycap, Spinner } from '../ui'
 import { PaletteColors } from '../ui/PaletteColors'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
@@ -110,11 +110,6 @@ function pickCharacter(list: CharacterListView, wanted: string | null): string |
 function patchMotion(view: CharacterView | null, name: string, patch: (m: MotionView) => MotionView): CharacterView | null {
   if (!view) return view
   return { ...view, motions: view.motions.map((m) => (m.name === name ? patch(m) : m)) }
-}
-
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
 function highlightPixels(highlight: Highlight, motion: MotionView, bitmap: ImageBitmap | null): PixelPos[] {
@@ -339,7 +334,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
   // Registered once per mount; the handler reads this render's state through the ref.
   const playerKey = useRef<(e: KeyboardEvent) => void>(() => undefined)
   playerKey.current = (e) => {
-    if (!motion || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isTyping(e.target) || inAnimationPanel(e.target)) return
+    if (!motion || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isEditableTarget(e.target) || inAnimationPanel(e.target)) return
     // A focused light circle uses the arrows to move the light.
     if (e.code.startsWith('Arrow') && isLightHandle(e.target)) return
     switch (e.code) {

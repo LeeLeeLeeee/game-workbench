@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { Button } from './Button'
 import { Icon } from './Icon'
+import { isEditableTarget } from '../input'
 import './floating-panel.css'
 
 /** Where a panel sits and how big it is, in CSS pixels of the window. */
@@ -163,7 +164,7 @@ export function FloatingPanel({ id, title, onClose, children, size, minWidth = 3
     event.stopPropagation()
     const target = event.target
     // Esc in a field only leaves the field (what was typed stays); the next Esc closes the panel.
-    if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) {
+    if (isEditableTarget(target)) {
       root.current?.focus()
       return
     }

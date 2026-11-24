@@ -49,7 +49,7 @@ import { skeletonChangeRefusal } from '../../../shared/maker/job'
 import { generateSkeleton, templateById } from '../../../shared/maker/templates'
 import { IDENTITY, eulerDegFromQuat, length, quatFromEulerDeg, sub, type Quat, type Vec3 } from '../../../shared/maker/vec3'
 import type { CharacterMakerView } from '../../../shared/types'
-import { errorText } from '../../input'
+import { errorText, isEditableTarget } from '../../input'
 import { Button, Icon } from '../../ui'
 import { boneColours, cssColour, type ColourMode } from './boneColours'
 import { dropRefusal, parentChoices } from './parentDrop'
@@ -550,8 +550,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
   const undoKey = useRef<(e: globalThis.KeyboardEvent) => void>(() => undefined)
   undoKey.current = (e) => {
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
-    const t = e.target
-    if (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
+    if (isEditableTarget(e.target)) return
     if (e.shiftKey ? !canRedo : !canUndo) return
     e.preventDefault()
     if (e.shiftKey) redo()

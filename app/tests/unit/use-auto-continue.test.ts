@@ -1,14 +1,17 @@
-// WP-0.3 (2026-11-25): 확정하면 자동으로 이어서 실행 follows 설정 › 에이전트 as soon as it saves (agent-settings-saved),
-// not only when the screen opens. The hook runs with a small React stand-in (no DOM).
+// WP-0.3 (2026-11-25): 확정하면 자동으로 이어서 실행 follows 설정 › 에이전트 as soon as it saves, not only when the
+// screen opens. WP-1.5: the save reaches it through AgentSettingsContext instead of a window event. The hook runs with a
+// small React stand-in (no DOM).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettingsView } from '../../src/shared/agents'
 import { useAutoContinue } from '../../src/renderer/ui/useAutoContinue'
+import { createAgentSettingsHub, type AgentSettingsHub } from '../../src/renderer/wb/AgentSettingsContext'
 
 type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void }
-const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], effects: [] as (() => void)[] }))
+const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], effects: [] as (() => void)[], hub: null as unknown }))
 vi.mock('react', async (original) => {
   const slot = (): Slot => hooks.slots[hooks.cursor++] ??= {}
   return { ...await original<typeof import('react')>(),
+    useContext: () => hooks.hub,
     useState: (initial: unknown) => {
       const state = slot()
       if (!('value' in state)) state.value = initial
@@ -32,15 +35,13 @@ function render(): boolean {
   return value
 }
 const unmount = (): void => { for (const s of hooks.slots) s.cleanup?.() }
-const saved = (next: AgentSettingsView): void => { window.dispatchEvent(new CustomEvent('agent-settings-saved', { detail: next })) }
+const saved = (next: AgentSettingsView): void => { (hooks.hub as AgentSettingsHub).saved(next) }
 
 beforeEach(() => {
   hooks.slots = []
   hooks.effects = []
-  const target = new EventTarget()
-  vi.stubGlobal('window', Object.assign(target, {
-    wb: { getAgentSettings: () => new Promise<AgentSettingsView>((resolve) => { resolveFirst = resolve }) }
-  }))
+  hooks.hub = createAgentSettingsHub()
+  vi.stubGlobal('window', { wb: { getAgentSettings: () => new Promise<AgentSettingsView>((resolve) => { resolveFirst = resolve }) } })
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -76,5 +77,20 @@ describe('useAutoContinue', () => {
     unmount()
     saved(view(true))
     expect(render()).toBe(false)
+  })
+})
+
+describe('createAgentSettingsHub', () => {
+  it('hands saves to subscribers until they leave and opens 설정 through the given opener', () => {
+    const open = vi.fn()
+    const hub = createAgentSettingsHub(open)
+    const seen: boolean[] = []
+    const leave = hub.subscribe((v) => seen.push(v.settings.autoContinue))
+    hub.saved(view(true))
+    leave()
+    hub.saved(view(false))
+    expect(seen).toEqual([true])
+    hub.openAgentSettings()
+    expect(open).toHaveBeenCalledOnce()
   })
 })

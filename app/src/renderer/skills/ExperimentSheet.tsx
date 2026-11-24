@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { runBadge } from '../../shared/status'
 import type { CharacterRow, ExperimentView, PlayAssetList, RunOutcome } from '../../shared/types'
-import { errorText } from '../input'
 import { Playhead } from '../gym/StageView'
 import { Button, Icon, Spinner } from '../ui'
 import { FeedbackBox, StagingReview, type ExperimentFocus } from './AttemptStage'
 import { currentAttempt, RefinePanel } from './RefinePanel'
 import { SkillSheet } from './SkillSheet'
+import { useWorkbenchQuery } from '../wb/useWorkbenchQuery'
 import './skills.css'
 
 /** Skills, effects and registered assets for a sheet opened outside 스킬·이펙트 (할 일), kept fresh from file changes. */
@@ -56,20 +56,10 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
   onClose?: () => void
   onCombat?: (id: string) => void
 }) {
-  const [view, setView] = useState<ExperimentView | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
   // Only the latest read lands: an older one finishing late does not put back what a file change replaced.
-  const [reads] = useState({ latest: 0 })
+  const { data: view, error: problem, reload: load } = useWorkbenchQuery<ExperimentView>((wb) => wb.getExperiment(gameId, experimentId), [experimentId],
+    { gameId, scopes: ['gym', 'effects'] })
   const data = usePlayData(gameId)
-  const load = useCallback(() => {
-    const n = ++reads.latest
-    window.wb.getExperiment(gameId, experimentId).then((next) => { if (n === reads.latest) { setView(next); setProblem(null) } },
-      (e: unknown) => { if (n === reads.latest) setProblem(errorText(e)) })
-  }, [gameId, experimentId, reads])
-  useEffect(() => {
-    load()
-    return window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'gym' || event.scope === 'effects')) load() })
-  }, [gameId, load])
 
   if (problem) return <p role="alert" className="sk-problem">{problem}</p>
   if (!view || !data.plays) return <p className="sk-meta" role="status"><Spinner />결과를 불러오는 중…</p>

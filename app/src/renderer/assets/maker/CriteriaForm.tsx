@@ -5,7 +5,7 @@ import type { Problem } from '../../../shared/maker/result'
 import type { MakerActionResult, MakerView } from '../../../shared/types'
 import { errorText, positiveInt } from '../../input'
 import { Button, Icon } from '../../ui'
-import { useDebounced } from '../../useDebounced'
+import { useSaveQueue } from '../../wb/useSaveQueue'
 import { ColorPopover } from './ColorPopover'
 import { screenOf } from './kindScreens'
 
@@ -35,7 +35,7 @@ export function CriteriaForm({ gameId, view, onSaved, onNext, saves, saving, edi
   const [criteria, setCriteria] = useState<Criteria>(() => patchCriteria(view.spec.criteria, edits.current))
   const [gridText, setGridText] = useState({ cols: String(criteria.grid.cols), rows: String(criteria.grid.rows) })
   const [problems, setProblems] = useState<Problem[]>([])
-  const save = useDebounced()
+  const save = useSaveQueue()
   // Every render: the wait below sends a failed change again with this render's handlers.
   useEffect(() => {
     if (saves) saves.current = settle

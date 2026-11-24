@@ -3,9 +3,10 @@ import type { AnimationView } from '../../shared/animation'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
 import type { MakerView } from '../../shared/types'
 import { AnimationJobView } from '../assets/AnimationPanel'
+import { useWorkbenchQuery } from '../wb/useWorkbenchQuery'
 import { Progress } from '../assets/maker/Progress'
 import type { PlayLocation } from '../gym/EffectsLab'
-import { errorText } from '../input'
+import { errorText, isEditableTarget } from '../input'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
 import { Button, Spinner } from '../ui'
 import { useAutoContinue } from '../ui/useAutoContinue'
@@ -51,7 +52,6 @@ export function useTodo(gameId: string | null): TodoView | null {
   return todo
 }
 
-const typing = (target: EventTarget | null): boolean => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 
 /** Items shown as one row: one asset's animation requests in the same group ("slime_lava · 새 동작 15개"). */
 interface Bundle { id: string; items: TodoItem[] }
@@ -122,7 +122,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
+      if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isEditableTarget(e.target)) return
       if (e.target !== document.body && !list.current?.contains(e.target as Node)) return
       const at = items.findIndex((item) => item.key === current?.key)
       const next = items[at + (e.key === 'ArrowUp' ? -1 : 1)]
@@ -214,15 +214,8 @@ function MakeDecision({ item, gameId, char, onDecided, onOpen, onOpenSettings }:
 
 /** An animation request's playback review (애니메이션 만들기's AnimationJobView), read on its own. */
 function AnimationDecision({ item, gameId, asset, id, onDecided }: { item: TodoItem; gameId: string; asset: string; id: string; onDecided: () => void }) {
-  const [job, setJob] = useState<AnimationView | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const load = useCallback(async () => {
-    try { setJob(await window.wb.animationGet(gameId, asset, id)); setError(null) } catch (e) { setError(errorText(e)) }
-  }, [gameId, asset, id])
-  useEffect(() => {
-    void load()
-    return window.wb.onChanged((event) => { if (event.gameId === gameId && ['maker', 'assets'].includes(event.scope)) void load() })
-  }, [gameId, load])
+  const { data: job, error, reload: load } = useWorkbenchQuery<AnimationView>((wb) => wb.animationGet(gameId, asset, id), [asset, id],
+    { gameId, scopes: ['maker', 'assets'] })
   return <>
     <Head item={item} />
     {error && <p role="alert">{error}</p>}

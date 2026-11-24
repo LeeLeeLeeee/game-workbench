@@ -23,7 +23,7 @@ function listTime(iso: string): string {
  * the Godot path. A model is picked from the list its CLI gave (최신화) and saved at once, or typed under 직접 입력… and
  * saved on blur; a typed model that would not be one argument is refused with why.
  */
-export function AgentSettingsFields({ focusAgents = false }: { focusAgents?: boolean }) {
+export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAgents?: boolean; onSaved?: (view: AgentSettingsView) => void }) {
   const field = useRef<HTMLDivElement>(null)
   const [usage, setUsage] = useState<AgentUsage | null | undefined>(undefined)
   const id = useId()
@@ -65,7 +65,7 @@ export function AgentSettingsFields({ focusAgents = false }: { focusAgents?: boo
   const save = async (patch: Partial<AgentSettings>): Promise<void> => {
     const next = await window.wb.saveAgentSettings({ ...view.settings, ...patch })
     setView(next)
-    window.dispatchEvent(new CustomEvent('agent-settings-saved', { detail: next }))
+    onSaved?.(next)
   }
   const saveModel = (agent: AgentId): void => {
     const read = readModel(models[agent])

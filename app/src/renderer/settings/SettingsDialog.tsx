@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { GameSettings, SettingsView } from '../../shared/types'
 import { Button, Icon, Spinner } from '../ui'
 import { PaletteColors } from '../ui/PaletteColors'
-import { useDebounced } from '../useDebounced'
+import { useSaveQueue } from '../wb/useSaveQueue'
+import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { AgentSettingsFields } from './AgentSettingsFields'
 import './settings.css'
 
@@ -42,11 +43,12 @@ interface SettingsDialogProps {
 export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  const settingsHub = useAgentSettingsHub()
   const [view, setView] = useState<SettingsView | null>(null)
   const [form, setForm] = useState<Form | null>(null)
   const [godotPath, setGodotPath] = useState('')
   const savedGodotPath = useRef<string | null>(null)
-  const save = useDebounced()
+  const save = useSaveQueue()
 
   const load = useCallback(async () => {
     const next = await window.wb.getSettings(gameId)
@@ -176,7 +178,7 @@ export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }
           </div>
 
           <div aria-hidden="true" className="settings-divider" />
-          <AgentSettingsFields focusAgents={focusAgents} />
+          <AgentSettingsFields focusAgents={focusAgents} onSaved={settingsHub.saved} />
           <div aria-hidden="true" className="settings-divider" />
 
           <div className="field">

@@ -2,6 +2,65 @@
 
 WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 이유 · 테스트 결과 · 커밋 해시.
 
+## WP-0.1 · Gym v2 묶음 검증
+
+- `tools/gym/gym.py`에서 이펙트 재료 8종과 시트를 허용하고, 시도 번호를 네 자리까지 받는다. v2 연출 조각의 참조와 종류별 필수 값을 검사하고 결과에 소리 JSON·원본의 해시를 기록한다.
+- 명세의 `validate_bundle`에 해당하는 함수는 `check_bundle`이다. 연출 조각의 상한은 앱과 MCP 계약에 맞춰 64개로 적용했다. 명세에는 32개로 적혀 있다.
+- `tools/gym/test_gym.py`를 추가했다. `python3 -m pytest tools/gym/test_gym.py` 15건 통과.
+- 커밋 `cc3c7c0`.
+
+## WP-0.3 · renderer effect 6곳과 useAutoContinue
+
+- 키보드 리스너 3곳(`SkeletonEditor`의 ⌘Z, `AssetsTab`의 재생 키, `Progress`의 할 일 키)은 핸들러를 ref에 두고 마운트할 때 한 번만 `window`에 등록한다. 키 판단은 그대로다.
+- `SkeletonEditor` 작업 칸 높이: 명세는 의존성 `[]`를 제안했지만, 위쪽 막대·도구 줄의 글이 바뀌면 높이가 달라져서 렌더마다 재는 것은 남겼다. 바꾼 것은 구독이다. `window resize`와 패널 `ResizeObserver`는 마운트당 한 번만 만든다.
+- `AssetsTab` 스프라이트 위치(`spriteAt`): 명세가 예로 든 `[imgWidth, imgHeight, zoom]`은 코드에 없다. 위치는 무대 그리드와 그 안 항목들의 크기로 정해지므로, 무대와 자식 전부를 `ResizeObserver`로 본다. 비교 줄이 생기고 사라지는 `hasReference`가 바뀌면 다시 구독한다.
+- `StageView` `live.current` 동기화: 그리기에 쓰는 값만 의존성으로 둔다. 상위 컴포넌트가 무관하게 다시 그려져도 `playhead.request()`를 부르지 않는다. `props.renderTimeline`(SkillSheet가 매번 새 화살표 함수로 넘김)은 넣지 않았다. 커서 요소는 `tl`이 생길 때 같이 붙으므로 `tl` 의존성으로 다시 칠해진다.
+- `useAutoContinue`는 `useDestination`처럼 `agent-settings-saved`를 구독한다. 저장 이벤트가 첫 읽기보다 먼저 오면 저장 값을 남긴다.
+- 알려 둘 점: 리스너를 다시 등록하지 않으므로 같은 키를 받는 `window` 리스너 사이의 순서가 마운트 순서로 고정된다. 이전에는 마지막으로 렌더된 쪽이 뒤로 갔다. 겹치는 키는 `Progress`·`AnimationPanel`의 Enter·R뿐이고, 둘 다 `defaultPrevented`를 확인한다.
+- 바꾼 파일: `app/src/renderer/assets/maker/SkeletonEditor.tsx`, `app/src/renderer/assets/AssetsTab.tsx`, `app/src/renderer/assets/maker/Progress.tsx`, `app/src/renderer/gym/StageView.tsx`, `app/src/renderer/ui/useAutoContinue.ts`, 새 `app/tests/unit/use-auto-continue.test.ts`(4건).
+- 테스트: `npm run typecheck` 통과. 바꾼 파일을 쓰는 단위 테스트 15파일 277건 통과(새 테스트 포함). `SkeletonEditor`에서 드래그할 때 `ResizeObserver`가 한 번만 만들어지는지는 구조로 보장한다(`[]` 효과). 이를 따로 세는 테스트는 없다. 앱에서 손으로 확인하지 않았다.
+- 커밋 `9727f93`. 이 기록은 커밋에 넣지 않았다.
+- 회귀 수정(Phase 0 게이트, 커밋 `aac6316`): e2e `maker.spec.ts:397`이 실패했다. '옆' 미리보기를 끈 뒤 3D 화면이 '옆 보기'로 돌아갔다.
+  - 원인: 예전 효과는 렌더마다 `ResizeObserver`를 새로 만들었다. 새 관찰자는 레이아웃이 끝난 뒤 한 번 알려 주므로, 작업 칸 높이(`--mk-work-h`)와 그 높이로 정해지는 앞·옆·뒤 미리보기 크기를 렌더마다 한 번 더 쟀다. 관찰자를 한 번만 만들면서 이 다시 재기가 빠졌다. 렌더마다 다시 구독하도록 되돌리면 통과하는 것으로 확인했다. 그 결과 미리보기 크기가 달라져, 테스트의 끌기가 미리보기 안에서 끝나 클릭(방향 돌리기)이 된 것으로 본다.
+  - 고친 방법: 관찰자는 하나로 두고, 렌더마다 패널을 `unobserve`한 뒤 다시 `observe`한다. 그러면 레이아웃 뒤에 한 번 다시 알려 준다. 관찰자를 만드는 횟수는 마운트당 1회로 그대로다.
+  - 확인: `electron-vite build` 뒤 `playwright test tests/e2e/maker.spec.ts:397` 통과. `SkeletonEditor`를 쓰는 단위 테스트는 없다.
+
+## WP-0.2 · MCP v2 저장 예시와 입력 검사
+
+- `app/src/shared/mcpSchemas.ts`에서 스킬 저장 예시를 v2로 바꿨다. 공격 상자는 명세서 예시 대신 실제 계약의 `{id, from, to, group, box}`를 쓴다. 참조 이펙트 없이도 예시를 실행할 수 있도록 `effects`를 빈 배열로 뒀다.
+- 전투 설정, 불투명도, 피해 그룹, 물체 나이, 기준점 이름과 좌표의 입력 범위를 파일 계약에 맞췄다. `app/src/shared/mcpCatalog.ts`에 이펙트 재료 8종과 프레임 이미지 층을 표시했다.
+- `app/tests/unit/workbench-mcp.test.ts`에서 설명의 예시 두 개를 MCP 입력 검사와 파일 파서에 넣는다. 첫 실행에서 기존 8건이 통과했다. 파일 파서 검사에서 앱이 할당하는 ID를 빠뜨린 두 건을 수정해 다시 실행했고 둘 다 통과했다.
+- 커밋 `3cd0b9b`.
+
+## WP-0.4 · 동작 검사에서 기준점 색상 명시
+
+- `tools/animate/partcheck.py`와 `tools/animate/motion_check.py`에서 `landmarks` 색상 맵을 명시한 호출만 일치하는 픽셀을 `want_*`로 기록한다. 기본 검사에서 골렘 눈과 코어 색상을 제거했다.
+- 기존 동작 메타데이터와 CLI에는 이름이 있는 색상 맵이 없다. 이번 변경은 Python 호출 인자로 맵을 전달하며, 기존 팔레트 검사 옵션 `--keep`은 그대로 쓴다.
+- `tools/animate/test_rigmotion.py`에서 기본 검사에 옛 색상 기준점이 생기지 않고, 임의의 색상 맵은 측정과 동작 검사에 반영되는지 확인했다. `python3 -m pytest tools/animate` 37건 통과.
+- 커밋 `4bca421`.
+
+## WP-1.5 · renderer 공통 훅
+
+- 키 입력 가드: `input.ts`에 `isEditableTarget`을 두고 6곳에서 쓴다(`ui/decisionKeys.ts`, `ui/FloatingPanel.tsx`, `todo/TodoTab.tsx`, `assets/AssetsTab.tsx`, `assets/maker/SkeletonEditor.tsx`, `gym/GymItemPage.tsx`). `GymItemPage`는 조상 `input`·`dialog`까지 보는 자기 검사를 그대로 두고, 앞부분만 이 함수로 바꿨다.
+- 에이전트 설정: 새 `wb/AgentSettingsContext.tsx`가 저장 알림과 설정 창 열기를 맡는다. `window`의 `open-agent-settings`·`agent-settings-saved` 이벤트는 0건이다. App이 Provider를 두고, `SettingsDialog`가 `AgentSettingsFields`의 새 `onSaved`로 저장을 알린다. `Destination`의 `change` 표시는 `onChange` 콜백으로 바꿨다.
+  - 명세와 다른 점: 명세는 설정 값을 Context가 한 곳에 들고 있는 방식이다. 지금처럼 화면마다 열릴 때 새로 읽고 저장 알림을 따르게 했다(`useAgentSettings`). 값을 한 곳에 들면 나중에 열린 화면이 예전 값을 먼저 보여 주게 되어 동작이 바뀐다.
+- 새 `wb/WorkbenchClientContext.tsx`(`useWb`, Provider가 없으면 `window.wb`)와 `wb/useWorkbenchQuery.ts`. 읽기는 한 번에 하나만 돈다. 도는 중에 다시 읽으라는 요청이 오면 끝난 뒤 한 번 더 읽고, 마지막 결과만 반영한다. 실패해도 이전 값은 남는다. `TodoTab`의 애니메이션 확인 화면과 `ExperimentSheet` 두 곳에 먼저 적용했다. 나머지 20여 곳은 실패했을 때 값을 비우거나, 로딩 중을 `undefined`로 따로 나타내거나, `gameId === null` 변경도 받는다. 그래서 한 번에 바꾸지 않았다.
+  - 명세와 다른 점: 쓰는 곳이 없어 `debounceMs`·`enabled` 옵션은 만들지 않았다.
+- 저장 대기열: 새 `wb/useSaveQueue.ts`는 `useDebounced`를 바탕으로 한다. 400ms 동안 입력이 없으면 저장하고, 작업은 하나씩 차례로 실행하며, 화면을 닫을 때 남은 작업을 실행한다. 여기에 `idle`·`saving`·`saved`·`error` 상태를 더했다. 호출처 두 곳(`settings/SettingsDialog.tsx`, `assets/maker/CriteriaForm.tsx`)을 모두 옮겼고 `useDebounced.ts`는 지웠다.
+  - 명세와 다른 점(리드 판단, 2026-11-25): 명세가 꼽은 다섯 곳 중 `GymItemPage`·`NewAsset`에는 400ms 디바운스 저장이 없다. `skills/autosave.ts`(최신 하나로 합치고 `invalid` 상태가 있음)와 `SkeletonEditor` 저장 체인은 의미가 달라 그대로 두었다.
+- `ui/NumberField.tsx`는 만들지 않았다(리드 판단, 2026-11-25). 네 종류가 값을 반영하는 시점이 서로 다르다. `AssetsTab`은 칠 때마다, `SkeletonFields`는 Enter나 칸을 벗어날 때, `StageView`는 입력이 멈춘 뒤 범위 안으로 고쳐서 반영한다. `CombatLab`은 `StageView`의 입력을 감싼다. WP-3.2에서 컴포넌트를 나눌 때 다시 보고, 그때도 시점이 다르면 합치지 않는다.
+- 새 테스트: `input-guard.test.ts`(2건), `use-workbench-query.test.ts`(5건), `use-save-queue.test.ts`(4건). `use-auto-continue.test.ts`는 Context를 쓰도록 바꾸고 허브 테스트 1건을 더했다. `codex-skills-renderer.test.ts`의 가짜 React에 `useContext: () => null`을 더했다.
+- 테스트: `npm run typecheck` 통과. 바꾼 파일을 쓰는 단위 테스트 20파일 302건 통과.
+- 커밋: `refactor(wp-1.5)` 커밋(Phase 0 게이트 뒤). 이 절도 같은 커밋에 들어 있다.
+
+## WP-0.5 · 리그 저장을 Aseprite 브리지로 연결
+
+- `tools/make/rig2d.py`는 `aseprite_io.build_rig`를 호출한다. 브리지가 있으면 고정된 `rig-build` 작업을 보내고, 연결이 없으면 같은 `build.lua`를 로컬 Aseprite로 실행한다. 두 경로 모두 저장에 성공한 파일을 원자적으로 교체한다. 기존 `build.json`과 스트립 출력은 유지했다.
+- `app/src/main/maker/asepriteBridge.ts`에서 프레임 시간, 태그 범위와 FX 참조를 확인한다. 작업 폴더의 지정된 PNG를 읽고 치수를 검사한 뒤 몸체와 FX 레이어를 만드는 저장소의 `build.lua`를 실행한다.
+- 명세에 적힌 검색을 그대로 하면 기존 테스트의 Aseprite 직접 실행도 4곳 나온다. 테스트를 제외한 제작 코드에서는 `aseprite_io.py` 한 곳만 나온다.
+- `tools/make/tests/test_aseprite_io.py`와 `app/tests/unit/maker-aseprite-bridge.test.ts`에 회귀 검사를 추가했다. 제작 테스트 628건, 브리지 테스트 20건 통과. 제작 테스트에서 나온 Pillow 경고를 없앤 뒤 실제 Aseprite 왕복 검사 1건을 다시 실행해 통과했다. 새 브리지 작업은 단위 테스트에서 확인했다.
+- 커밋 `754aedf`.
+
 ## WP-1.1 · shared 런타임 순환 제거
 
 - 이름·색상·객체 검사와 `FieldReader`를 `validators.ts`로 옮겼다. `play/types.ts`에 전투 타입과 기본값을 모았다. 기존 모듈 9곳의 공개 이름과 import 경로를 확인했다.

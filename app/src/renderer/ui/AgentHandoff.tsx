@@ -3,6 +3,7 @@ import { AGENT_IDS, AGENT_LABELS, deniedText, startFailed, type AgentId, type Ag
 import { errorText } from '../input'
 import { TeamHandoff } from './TeamHandoff'
 import { Destination, useDestination } from './AgentDestination'
+import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { Badge } from './Badge'
 import { Button } from './Button'
 import { FloatingPanel } from './FloatingPanel'
@@ -75,6 +76,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   const running = run?.state === 'running'
   const minutes = useMinutesSince(running ? run.startedAt : null, running)
   const view = useDestination()
+  const settingsHub = useAgentSettingsHub()
   const localSelection = useState<AgentId | null>(null)
   const [override, setAgent] = selection ?? localSelection
   const agent = override ?? view?.settings.defaultAgent ?? null
@@ -125,7 +127,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
     </div> : <div className="handoff-run">
       {run && <Ended run={run} progressed={progressed} onOpenSettings={onOpenSettings} />}
       {run && <Denied run={run} progressed={progressed} />}
-      {showDestination && view && <Destination view={view} manual={agent} change />}
+      {showDestination && view && <Destination view={view} manual={agent} onChange={settingsHub.openAgentSettings} />}
       <div className="handoff-actions">
         <Button variant="primary" disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>
         <select className="input" aria-label="실행할 에이전트" value={agent ?? ''} disabled={busy || agent === null} onChange={(e) => setAgent(e.target.value as AgentId)}>

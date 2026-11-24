@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { ActionResult, GymItemView, PlaySessionView, Verdict } from '../../shared/types'
 import type { LogicAgentReport } from '../../shared/gymAgent'
-import { blurOnEscape, errorText } from '../input'
+import { blurOnEscape, errorText, isEditableTarget } from '../input'
 import { Badge, Button, Card, Chip, FloatingPanel, Icon, Keycap, RichText, ValueChip } from '../ui'
 import { ValueGraph } from './ValueGraph'
 import { autoRunNotice } from '../../shared/agents'
@@ -24,7 +24,7 @@ export function ignoreKey(event: KeyboardEvent): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return true
   const target = event.target
   if (!(target instanceof HTMLElement)) return false
-  if (target.isContentEditable) return true
+  if (isEditableTarget(target)) return true
   if (target.closest('input, textarea, select, dialog, [role="dialog"]')) return true
   return false
 }

@@ -36,6 +36,8 @@ vi.mock('react', async (original) => {
       return h.slots[at].value
     },
     useId: () => 'test-id',
+    // No providers here: useWb falls back to window.wb (WP-1.5 WorkbenchClientContext).
+    useContext: () => null,
     useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
       const at = h.cursor++, old = h.slots[at]
       if (same(old?.deps, deps)) return

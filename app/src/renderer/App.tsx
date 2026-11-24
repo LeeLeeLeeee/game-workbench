@@ -10,6 +10,7 @@ import { installAppControl, registerNavigator, type Navigator } from './control/
 import { GuideDialog } from './guide/GuideDialog'
 import { errorText } from './input'
 import { SettingsDialog } from './settings/SettingsDialog'
+import { AgentSettingsContext, createAgentSettingsHub } from './wb/AgentSettingsContext'
 import { StartScreen } from './start/StartScreen'
 import { TodoContext } from './todo/TodoContext'
 import { TodoTab, useTodo } from './todo/TodoTab'
@@ -139,11 +140,8 @@ export function App() {
     closeGuide: () => setGuideOpen(false)
   }
   useEffect(() => registerNavigator({ screen: () => navigation.current.screen(), open: (target) => navigation.current.open(target), closeGuide: () => navigation.current.closeGuide() }), [])
-  useEffect(() => {
-    const open = (): void => setSettingsOpen('agent')
-    window.addEventListener('open-agent-settings', open)
-    return () => window.removeEventListener('open-agent-settings', open)
-  }, [])
+  // 바꾸기 beside where a run goes opens 설정 on its 에이전트 part.
+  const [agentSettings] = useState(() => createAgentSettingsHub(() => setSettingsOpen('agent')))
   useEffect(() => installAppControl(), [])
 
   const running = todo?.items.filter((item) => item.group === 'running' && item.queued === undefined).length ?? 0
@@ -151,7 +149,7 @@ export function App() {
   const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0
 
   return (
-    <div className="app">
+    <AgentSettingsContext.Provider value={agentSettings}><div className="app">
       <header className="topbar">
         <div className="wordmark">Workbench</div>
         <nav aria-label="주 메뉴" className="tabs">
@@ -210,6 +208,6 @@ export function App() {
       {settingsOpen && game && (
         <SettingsDialog focusAgents={settingsOpen === 'agent'} gameId={game.id} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} />
       )}
-    </div>
+    </div></AgentSettingsContext.Provider>
   )
 }
