@@ -4,6 +4,7 @@
  * App-owned: experiment.json (verdicts, feedback, adoption) and each attempt's request/input. Agent-owned: agent.json,
  * result.json inside one attempt folder. Pure helpers only.
  */
+import playRules from './rules/playRules.json'
 import { canonical, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillEffectIds, type PlayBundle } from './playAssets'
 import type { CombatScene } from './combat'
 
@@ -136,7 +137,7 @@ export const EXPERIMENT_LABEL: Record<ExperimentState, string> = { draft: 'ìš”ì²
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export const EXPERIMENT_ID = PLAY_ID
-export const ATTEMPT_ID = /^a[1-9][0-9]{0,3}$/
+export const ATTEMPT_ID = new RegExp(playRules.attemptPattern)
 
 /** Agent status/result of one attempt as the app reads it: wrong experiment, attempt or input = not this attempt's. */
 export function checkResult(input: AttemptInput, value: unknown): { result: AttemptResult } | { problem: string } {

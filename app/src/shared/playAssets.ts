@@ -13,6 +13,7 @@ import type {
   EffectWhen, LayerEffectDefinition, PlayBundle, ProceduralStyle, RingParams, SheetSpec, SkillDelivery, SkillEffect,
   SkillFile, SkillSound, SkillStaging, SparksParams
 } from './play/types'
+import { ATTACH_MODES, EFFECT_STYLES, PLAY_LIMITS } from './rules/playRules'
 import { feedbackEffectIds, feedbackIssues, readFeedbackFields } from './skillFeedback'
 import { FieldReader, HEX_COLOR as HEX, isRecord, PLAY_ID } from './validators'
 
@@ -156,7 +157,7 @@ export const WHEN_LABEL: Record<EffectWhen, string> = { always: '항상', hit: '
 export function allowedAttach(style: EffectStyle): EffectAttach[] {
   if (style === 'trail') return ['attacker']
   if (style === 'dust') return ['attacker', 'target', 'ground']
-  return ['attacker', 'target', 'contact', 'ground']
+  return [...ATTACH_MODES]
 }
 
 export function defaultAttach(style: EffectStyle): EffectAttach {
@@ -244,7 +245,7 @@ function readSheet(source: Record<string, unknown>, out: string[]): SheetSpec {
 
 /** Strict: a value out of range is a problem, never silently clamped. */
 function readEffectBody(r: Reader, problems: string[]): EffectBody {
-  const style = r.oneOf('style', ['ring', 'dust', 'sparks', 'trail', 'slash', 'lines', 'orb', 'streak', 'sheet'] as const)
+  const style = r.oneOf('style', EFFECT_STYLES)
   return style === 'sheet' ? { style, sheet: readSheet(r.record('sheet'), problems) } : readParams(style, r.record('params'), problems)
 }
 
@@ -265,7 +266,7 @@ function readEffectLayer(value: unknown, index: number, out: string[]): EffectLa
     trigger = kind === 'motion' ? { kind, id: reader.text('id', 1, 48) } : { kind }
     r.problems.push(...reader.problems)
   }
-  const attach = source.attach === undefined ? undefined : r.oneOf('attach', ['attacker', 'target', 'contact', 'ground'] as const)
+  const attach = source.attach === undefined ? undefined : r.oneOf('attach', ATTACH_MODES)
   if (attach !== undefined && !allowedAttach(body.style).includes(attach)) r.problems.push(`attach: ${STYLE_LABEL[body.style]}에 ${ATTACH_LABEL[attach]}을 쓸 수 없습니다`)
   const layer: EffectLayer = {
     ...body, id: r.id('id'), trigger, delayMs: r.int('delayMs', 0, Number.MAX_SAFE_INTEGER),
@@ -346,7 +347,7 @@ function readSkillEffect(value: unknown, index: number, out: string[]): SkillEff
   const r = new Reader(isRecord(value) ? value : {}, `effects[${index + 1}].`)
   const item: SkillEffect = {
     effect: r.id('effect'), at: r.oneOf('at', ['start', 'frame', 'hit'] as const), frame: r.int('frame', 0, 63), when: r.oneOf('when', ['always', 'hit'] as const),
-    attach: r.oneOf('attach', ['attacker', 'target', 'contact', 'ground'] as const), offsetX: r.int('offsetX', -128, 128), offsetY: r.int('offsetY', -128, 128),
+    attach: r.oneOf('attach', ATTACH_MODES), offsetX: r.int('offsetX', -128, 128), offsetY: r.int('offsetY', -128, 128),
     scale: r.num('scale', 0.25, 4), flip: r.bool('flip')
   }
   out.push(...r.problems)
@@ -405,10 +406,10 @@ export function parseSkill(value: unknown): Parsed<SkillFile> {
     effects: r.list('effects', 16).map((item, index) => readSkillEffect(item, index, problems))
   }
   if (value.sounds !== undefined) {
-    skill.sounds = r.list('sounds', 16).map((value, index) => {
+    skill.sounds = r.list('sounds', PLAY_LIMITS.maxSounds).map((value, index) => {
       const s = new Reader(isRecord(value) ? value : {}, `sounds[${index + 1}].`)
       const sound: SkillSound = { sound: s.id('sound'), at: s.oneOf('at', ['start', 'frame', 'hit'] as const),
-        frame: s.int('frame', 0, 63), when: s.oneOf('when', ['always', 'hit'] as const), volume: s.int('volume', 0, 100) }
+        frame: s.int('frame', 0, PLAY_LIMITS.maxSoundFrame), when: s.oneOf('when', ['always', 'hit'] as const), volume: s.int('volume', 0, 100) }
       problems.push(...s.problems)
       return sound
     })

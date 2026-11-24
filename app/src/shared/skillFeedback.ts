@@ -3,6 +3,7 @@ import type {
   AnchorKey, AttackBox, Feedback, FeedbackFields, FeedbackKind, FeedbackTrigger,
   MotionEvent, SkillEffect, SkillHit, SkillSound, TriggerKind
 } from './play/types'
+import { ATTACH_MODES, PLAY_LIMITS } from './rules/playRules'
 import { EVENT_ID, FieldReader, HEX_COLOR, PLAY_ID } from './validators'
 
 export { FEEDBACK_KINDS, TRIGGER_KINDS } from './play/types'
@@ -59,8 +60,6 @@ export function eventIdFor(name: string, taken: readonly string[]): string {
 
 // ───────────────────────── 읽기·검증 ─────────────────────────
 
-const ATTACH = ['attacker', 'target', 'contact', 'ground'] as const
-
 function list(value: unknown, key: string, max: number, problems: string[]): unknown[] {
   if (!Array.isArray(value)) { problems.push(`${key}: 목록이어야 합니다`); return [] }
   if (value.length > max) problems.push(`${key}: ${max}개 이하여야 합니다`)
@@ -100,12 +99,12 @@ export function readFeedbackFields(value: Record<string, unknown>, context: {
     out.hits = list(value.hits, 'hits', 32, problems).map((item, index) => {
       const path = `hits[${index}].`
       const f = new FieldReader(item, problems, path)
-      const hit: SkillHit = { group: f.int('group', 1, 9999) }
+      const hit: SkillHit = { group: f.int('group', 1, PLAY_LIMITS.maxGroup) }
       if (groups.has(hit.group)) problems.push(`${path}group: 중복 번호입니다`)
       groups.add(hit.group)
       const damage = f.optInt('damage', 0, 9999)
       if (damage !== undefined) hit.damage = damage
-      const from = f.optInt('fromAgeMs', 0, 600000), to = f.optInt('toAgeMs', 0, 600000)
+      const from = f.optInt('fromAgeMs', 0, PLAY_LIMITS.maxAgeMs), to = f.optInt('toAgeMs', 0, PLAY_LIMITS.maxAgeMs)
       if (!object) {
         if (!boxGroups.has(hit.group)) problems.push(`${path}group: 이 번호를 쓰는 공격 상자가 없습니다`)
         if (from !== undefined || to !== undefined) problems.push(`${path}: 직접 때림·돌진은 구간을 쓰지 않습니다(상자의 프레임이 정함)`)
@@ -120,7 +119,7 @@ export function readFeedbackFields(value: Record<string, unknown>, context: {
   if (value.feedbacks !== undefined) {
     const ids = new Set<string>()
     const events = new Set((out.motionEvents ?? []).map((event) => event.id))
-    out.feedbacks = list(value.feedbacks, 'feedbacks', 64, problems).map((item, index) => {
+    out.feedbacks = list(value.feedbacks, 'feedbacks', PLAY_LIMITS.maxFeedbacks, problems).map((item, index) => {
       const path = `feedbacks[${index}].`
       const f = new FieldReader(item, problems, path)
       const id = f.str('id', { pattern: PLAY_ID, label: '영문 소문자·숫자·- ID여야 합니다' })
@@ -136,7 +135,7 @@ export function readFeedbackFields(value: Record<string, unknown>, context: {
       } else trigger = { kind }
       const base = { id, trigger, delayMs: f.int('delayMs', 0, 10000) }
       const piece = f.oneOf('kind', FEEDBACK_KINDS)
-      if (piece === 'effect') return { ...base, kind: piece, effect: f.str('effect', { pattern: PLAY_ID, label: '이펙트 ID여야 합니다' }), attach: f.oneOf('attach', ATTACH),
+      if (piece === 'effect') return { ...base, kind: piece, effect: f.str('effect', { pattern: PLAY_ID, label: '이펙트 ID여야 합니다' }), attach: f.oneOf('attach', ATTACH_MODES),
         offsetX: f.int('offsetX', -128, 128), offsetY: f.int('offsetY', -128, 128), scale: f.num('scale', 0.25, 4), flip: f.bool('flip', false) }
       if (piece === 'sound') return { ...base, kind: piece, sound: f.str('sound', { pattern: PLAY_ID, label: '소리 ID여야 합니다' }), volume: f.int('volume', 0, 100) }
       if (piece === 'hitstop') return { ...base, kind: piece, target: f.oneOf('target', ['both', 'attacker', 'target'] as const), ms: f.int('ms', 0, 1000) }

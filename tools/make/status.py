@@ -41,42 +41,18 @@ from material_geometry import valid_settings as valid_material_settings, valid_f
 from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix as valid_tileset_fix
 from map_geometry import valid_settings as valid_map_settings, valid_layout as valid_map_layout, valid_fix as valid_map_fix, apply_fix as apply_map_fix
 
-STEP_IDS = ("01-design", "02-pixel", "03-clean", "04-touch", "05-joints", "06-parts")
-KIND_STEPS = {"character": (STEP_IDS, STEP_IDS[:4]), "item": ((*STEP_IDS[:4], "05-item"),),
-              "prop": ((*STEP_IDS[:4], "05-prop"),), "material": ((*STEP_IDS[:4], "05-material"),), "tileset": ((*STEP_IDS[:4], "05-tileset"),), "map": (("01-design", "02-pixel", "05-map"),)}
-CAMERA_KINDS = frozenset(("item", "prop", "material", "tileset", "map"))
-SUPPORTED_STEPS = (*STEP_IDS, "05-item", "05-prop", "05-material", "05-tileset", "05-map")
-RETIRED_STEPS = ("05-split",)
+RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/rules/workflowRules.json").read_text(encoding="utf-8"))
+KIND_STEPS = {kind: (tuple(order),) for kind, order in RULES["kindSteps"].items()}
+STEP_IDS = KIND_STEPS["character"][0]
+KIND_STEPS["character"] += (tuple(RULES["pictureSteps"]),)
+CAMERA_KINDS = frozenset(RULES["cameraKinds"])
+RETIRED_STEPS = tuple(RULES["retiredSteps"])
 RETIRED_MESSAGE = ("옛 요청은 더 이상 지원하지 않습니다. 관절과 부위를 한 단계로 만들던 요청입니다. "
                    "앱에서 요청을 다시 저장하면 새 단계로 이어집니다.")
-CAUSES = ("design", "size", "tool")
-PICTURE_CHECKS = frozenset(("fits", "palette", "alpha", "outlineGaps"))
-STEP_RULES = {
-    "01-design": {"label": "디자인"},
-    "02-pixel": {"label": "픽셀 그림", "failureTarget": "디자인"},
-    "03-clean": {"label": "픽셀 그림"},
-    "04-touch": {"label": "픽셀 그림", "kindGates": {"material": ("fits", "alpha", "palette"), "tileset": ("fits", "alpha", "palette")}},
-    "05-joints": {"label": "관절", "local": True, "carry": "fit.json", "fix": "joints", "reset": ("06-parts",)},
-    "06-parts": {"label": "부위", "local": True, "carry": "edits.json", "fix": "cells", "gateChecks": ("recompose", "aseprite"),
-                 "gateMessage": "나눈 부위를 합친 그림이 확정한 원본과 다릅니다. 앱에서 부위를 다시 요청하세요."},
-    "05-map": {"label": "배치 초안", "local": True, "carry": "placement.json", "fix": "map", "gateChecks": "all",
-               "gateMessage": "지형·프롭·미리보기 검사를 통과한 뒤 확정하세요."},
-    "05-item": {"label": "마무리", "local": True, "carry": "grip.json", "fix": "grip",
-                "pictureChecks": PICTURE_CHECKS},
-    "05-prop": {"label": "마무리", "local": True, "carry": "placement.json", "fix": "prop",
-                "pictureChecks": PICTURE_CHECKS},
-    "05-tileset": {"label": "마무리", "local": True, "carry": "edits.json", "carryImages": ("tiles.png", "lower.png", "harmonize.json"), "fix": "tileset",
-                   "gateChecks": "all", "reasonCheck": "neighbours", "reasonLegacyFail": True,
-                   "reasonMessage": "이웃 경계를 고치거나 그대로 확정할 이유를 적어 주세요.", "pictureChecks": ("confirmedPicture",),
-                   "gateMessage": "타일 크기·색·빈 칸·연결·편집 파일 검사를 통과한 뒤 확정하세요.",
-                   "reviewMessage": "검사 결과를 확인하세요. 이웃 경계만 실패했다면 앱에서 그대로 확정할 이유를 적거나 고칠 타일을 보내세요."},
-    "05-material": {"label": "마무리", "local": True, "carry": "edits.json", "carryImage": "tiles.png", "fix": "material",
-                    "gateChecks": "all", "reasonCheck": "seams", "reasonLegacyFail": True,
-                    "reasonMessage": "이음새 실패를 고치거나 그대로 확정할 이유를 적어 주세요.",
-                    "gateMessage": "크기·색·빈 칸·변형·가장자리 검사를 통과한 뒤 확정하세요.",
-                    "pictureChecks": ("confirmedPicture",),
-                    "reviewMessage": "이음새와 변형을 확인하세요. 이음새만 실패했다면 앱에서 그대로 확정할 이유를 적거나 고칠 곳을 보내세요."},
-}
+CAUSES = tuple(RULES["causes"])
+PICTURE_CHECKS = frozenset(RULES["pictureChecks"])
+STEP_RULES = RULES["stepRules"]
+SUPPORTED_STEPS = tuple(STEP_RULES)
 STEP_LABELS = {sid: rule["label"] for sid, rule in STEP_RULES.items()}
 
 
@@ -477,7 +453,10 @@ def next_step(status, kind="character"):
             target = STEP_RULES[sid].get("failureTarget", step_label(sid, kind))
             if rec.get("cause") in ("size", "tool"):
                 target = step_label(sid, kind)
-            if any(c["id"] in STEP_RULES[sid].get("pictureChecks", ()) and not c["ok"] for c in rec["checks"]):
+            picture_checks = STEP_RULES[sid].get("pictureChecks", ())
+            if picture_checks == "picture":
+                picture_checks = PICTURE_CHECKS
+            if any(c["id"] in picture_checks and not c["ok"] for c in rec["checks"]):
                 target = "픽셀 그림"
             message = f"{step_label(sid, kind)} 제작이 실패했습니다. 앱에서 이유를 확인하고 {target}의 '다시 요청'에 이유를 적으세요."
             if sid == "02-pixel" and target != "디자인":

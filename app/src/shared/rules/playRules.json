@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "idPattern": "^[a-z][a-z0-9-]{0,47}$",
+  "attemptPattern": "^a[1-9][0-9]{0,3}$",
+  "proceduralStyles": ["ring", "dust", "sparks", "trail", "slash", "lines", "orb", "streak"],
+  "effectStyles": ["ring", "dust", "sparks", "trail", "slash", "lines", "orb", "streak", "sheet"],
+  "attachModes": ["attacker", "target", "contact", "ground"],
+  "deliveryKinds": ["melee", "dash", "projectile", "area"],
+  "limits": {
+    "maxSounds": 16,
+    "maxSoundFrame": 63,
+    "maxFeedbacks": 64,
+    "maxGroup": 9999,
+    "maxAgeMs": 600000
+  }
+}

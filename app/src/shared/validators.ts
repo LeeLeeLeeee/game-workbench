@@ -1,5 +1,7 @@
+import playRules from './rules/playRules.json'
+
 export const HEX_COLOR = /^#[0-9a-f]{6}$/
-export const PLAY_ID = /^[a-z][a-z0-9-]{0,47}$/
+export const PLAY_ID = new RegExp(playRules.idPattern)
 export const EVENT_ID = /^[a-z][a-z0-9_]{0,47}$/
 export const ASSET_NAME = /^[a-z][a-z0-9_]{1,31}$/
 

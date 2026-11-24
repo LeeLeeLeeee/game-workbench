@@ -7,12 +7,14 @@ import { z } from 'zod'
 import { DEFAULT_COMBAT } from './combat'
 import { EFFECT_EVENTS, EFFECT_PALETTES, HEX, newEffectLayer, PARAM_SPECS, PLAY_ID, STAGING_SPECS, STYLE_LABEL, TEMPLATES, type NumSpec, type ProceduralStyle, type SkillStaging } from './playAssets'
 import type { McpToolName } from './mcpCatalog'
+import { ATTACH_MODES, DELIVERY_KINDS, PLAY_LIMITS, PROCEDURAL_STYLES } from './rules/playRules'
+import playRules from './rules/playRules.json'
 
 z.config(z.locales.ko())
 
 const gameId = z.string().min(1).max(200).describe('앱에 등록된 게임 ID. workbench_status의 games[].id 값')
 const experimentId = z.string().regex(PLAY_ID).describe('실험 ID (list_experiments의 id)')
-const attemptId = z.string().regex(/^a[1-9][0-9]{0,3}$/).describe('시도 ID, 예: a1')
+const attemptId = z.string().regex(new RegExp(playRules.attemptPattern)).describe('시도 ID, 예: a1')
 const assetId = (what: string): z.ZodString => z.string().regex(PLAY_ID).describe(`${what} ID (영문 소문자·숫자·-)`)
 const int = (spec: NumSpec): z.ZodNumber => z.number().int().min(spec.min).max(spec.max).describe(`${spec.label} (${spec.unit}, ${spec.min}–${spec.max})`)
 const hex = z.string().regex(HEX).describe('#rrggbb (소문자 16진수)')
@@ -27,7 +29,7 @@ const st = (key: keyof SkillStaging): z.ZodNumber => {
   if (!spec) throw new Error(`STAGING_SPECS.${key}가 없습니다`)
   return int(spec)
 }
-const frame0 = (what: string): z.ZodNumber => z.number().int().min(0).max(63).describe(`${what} (파일 형식: 0부터 센 프레임. 앱 화면의 '애니 n'은 n-1)`)
+const frame0 = (what: string, max = 63): z.ZodNumber => z.number().int().min(0).max(max).describe(`${what} (파일 형식: 0부터 센 프레임. 앱 화면의 '애니 n'은 n-1)`)
 
 export const PARAM_SCHEMAS = {
   ring: z.object({ color: hex, lifeMs: p('ring', 'lifeMs'), startRadius: p('ring', 'startRadius'), endRadius: p('ring', 'endRadius'), thickness: p('ring', 'thickness'), squash: p('ring', 'squash') }),
@@ -45,8 +47,12 @@ export const PARAM_SCHEMAS = {
   orb: z.object({ color: hex, core: hex, lifeMs: p('orb', 'lifeMs'), radius: p('orb', 'radius'), pulse: p('orb', 'pulse'), pulseMs: p('orb', 'pulseMs') }),
   streak: z.object({ color: hex, lifeMs: p('streak', 'lifeMs'), length: p('streak', 'length'), thickness: p('streak', 'thickness'), fade: p('streak', 'fade') })
 }
-const NEW_STYLES = ['slash', 'lines', 'orb', 'streak'] as const
 const params = PARAM_SCHEMAS
+function proceduralSchemas<T>(make: (style: ProceduralStyle) => T): [T, ...T[]] {
+  const [first, ...rest] = PROCEDURAL_STYLES
+  if (first === undefined) throw new Error('playRules.proceduralStyles가 비어 있습니다')
+  return [make(first), ...rest.map(make)]
+}
 
 const sheet = z.object({
   file: z.literal('sheet.png'),
@@ -61,19 +67,14 @@ const sheet = z.object({
 const name = (max: number): z.ZodString => z.string().trim().min(1).max(max)
 const head = { name: name(40).describe('표시 이름. 바꿔도 ID는 그대로'), description: z.string().max(300).default('') }
 
-const singleEffectInput = z.discriminatedUnion('style', [
-  z.object({ id: assetId('저장할 기존 이펙트').optional(), ...head, style: z.literal('ring'), params: params.ring }),
-  z.object({ id: assetId('저장할 기존 이펙트').optional(), ...head, style: z.literal('dust'), params: params.dust }),
-  z.object({ id: assetId('저장할 기존 이펙트').optional(), ...head, style: z.literal('sparks'), params: params.sparks }),
-  z.object({ id: assetId('저장할 기존 이펙트').optional(), ...head, style: z.literal('trail'), params: params.trail }),
-  ...NEW_STYLES.map((style) => z.object({ id: assetId('저장할 기존 이펙트').optional(), ...head, style: z.literal(style), params: params[style] }))
-])
+const singleEffectInput = z.discriminatedUnion('style',
+  proceduralSchemas((style) => z.object({ id: assetId('저장할 기존 이펙트').optional(), ...head, style: z.literal(style), params: params[style] })))
 
 const curve = (value: z.ZodNumber) => z.array(z.strictObject({ t: z.number().min(0).max(1), value })).length(3)
 const layerFields = {
   id: assetId('층'),
   trigger: z.union([z.literal('inherit'), z.strictObject({ kind: z.enum(EFFECT_EVENTS) }), z.strictObject({ kind: z.literal('motion'), id: z.string().min(1).max(48) })]).optional(),
-  delayMs: z.number().int().min(0), attach: z.enum(['attacker', 'target', 'contact', 'ground']).optional(),
+  delayMs: z.number().int().min(0), attach: z.enum(ATTACH_MODES).optional(),
   follow: z.enum(['world', 'anchor']), order: z.number().int(), offsetX: z.number(), offsetY: z.number(), scale: z.number().positive(),
   curves: z.strictObject({ size: curve(z.number().min(0)).optional(), opacity: curve(z.number().min(0).max(1)).optional() }).optional(),
   colorRamp: z.array(z.strictObject({ t: z.number().min(0).max(1), color: z.union([hex, z.strictObject({
@@ -81,22 +82,14 @@ const layerFields = {
   })]) })).min(2).optional()
 }
 const layers = z.array(z.discriminatedUnion('style', [
-  z.strictObject({ ...layerFields, style: z.literal('ring'), params: params.ring }),
-  z.strictObject({ ...layerFields, style: z.literal('dust'), params: params.dust }),
-  z.strictObject({ ...layerFields, style: z.literal('sparks'), params: params.sparks }),
-  z.strictObject({ ...layerFields, style: z.literal('trail'), params: params.trail }),
-  ...NEW_STYLES.map((style) => z.strictObject({ ...layerFields, style: z.literal(style), params: params[style] })),
+  ...proceduralSchemas((style) => z.strictObject({ ...layerFields, style: z.literal(style), params: params[style] })),
   z.strictObject({ ...layerFields, style: z.literal('sheet'), sheet })
 ])).min(1)
 const layeredEffectFields = { version: z.literal(2), ...head, layers }
 const effectInput = z.union([z.strictObject({ ...layeredEffectFields, id: assetId('저장할 기존 이펙트').optional() }), singleEffectInput])
 
 const singleEffectDef = z.discriminatedUnion('style', [
-  z.object({ version: z.literal(1).optional(), id: assetId('이펙트'), ...head, style: z.literal('ring'), params: params.ring }),
-  z.object({ version: z.literal(1).optional(), id: assetId('이펙트'), ...head, style: z.literal('dust'), params: params.dust }),
-  z.object({ version: z.literal(1).optional(), id: assetId('이펙트'), ...head, style: z.literal('sparks'), params: params.sparks }),
-  z.object({ version: z.literal(1).optional(), id: assetId('이펙트'), ...head, style: z.literal('trail'), params: params.trail }),
-  ...NEW_STYLES.map((style) => z.object({ version: z.literal(1).optional(), id: assetId('이펙트'), ...head, style: z.literal(style), params: params[style] })),
+  ...proceduralSchemas((style) => z.object({ version: z.literal(1).optional(), id: assetId('이펙트'), ...head, style: z.literal(style), params: params[style] })),
   z.object({ version: z.literal(1).optional(), id: assetId('이펙트'), ...head, style: z.literal('sheet'), sheet })
 ])
 // Bundle input also accepts the representative material included in result objects.
@@ -107,7 +100,7 @@ const effectRef = z.object({
   at: z.enum(['start', 'frame', 'hit']).describe('start=동작 시작, frame=frame 프레임 시작, hit=맞는 순간'),
   frame: frame0('at=frame일 때의 프레임').default(0),
   when: z.enum(['always', 'hit']).describe('always=빗나가도 재생, hit=맞았을 때만(맞는 순간 이후에만 둘 수 있음)'),
-  attach: z.enum(['attacker', 'target', 'contact', 'ground']).describe('attacker=공격자 발밑, target=피격자 발밑, contact=접촉점, ground=접촉점 아래 바닥. 잔상은 attacker만, 먼지는 contact 불가'),
+  attach: z.enum(ATTACH_MODES).describe('attacker=공격자 발밑, target=피격자 발밑, contact=접촉점, ground=접촉점 아래 바닥. 잔상은 attacker만, 먼지는 contact 불가'),
   offsetX: z.number().int().min(-128).max(128).default(0).describe('px, +는 공격자가 보는 방향'),
   offsetY: z.number().int().min(-128).max(128).default(0).describe('px, +는 아래'),
   scale: z.number().min(0.25).max(4).default(1),
@@ -117,7 +110,7 @@ const effectRef = z.object({
 const box = z.object({ x: z.number().int().min(-256).max(256), y: z.number().int().min(-256).max(256), width: z.number().int().min(1).max(256), height: z.number().int().min(1).max(256) })
 const combat = z.object({
   delivery: z.object({
-    kind: z.enum(['melee', 'dash', 'projectile', 'area']), speed: z.number().int().optional(), radius: z.number().int().optional(),
+    kind: z.enum(DELIVERY_KINDS), speed: z.number().int().optional(), radius: z.number().int().optional(),
     lifetimeMs: z.number().int().optional(), pierce: z.boolean().optional(), origin: z.string().optional(),
     bodyEffect: assetId('공격 물체 이펙트').optional(), intervalMs: z.number().int().optional(), maxHits: z.number().int().optional()
   }).nullable().optional(),
@@ -133,7 +126,7 @@ const pieceTrigger = z.union([z.object({ kind: z.literal('motion'), id: eventId 
   .describe('붙는 사건: motion(동작 사건 이름) 또는 cast·hit(맞음)·block(막힘)·kill(죽임)·miss(빗나감)')
 const pieceHead = { id: assetId('연출 조각'), trigger: pieceTrigger, delayMs: z.number().int().min(0).max(10000).describe('사건 뒤 지연 ms') }
 const feedback = z.discriminatedUnion('kind', [
-  z.object({ ...pieceHead, kind: z.literal('effect'), effect: assetId('이펙트'), attach: z.enum(['attacker', 'target', 'contact', 'ground']),
+  z.object({ ...pieceHead, kind: z.literal('effect'), effect: assetId('이펙트'), attach: z.enum(ATTACH_MODES),
     offsetX: z.number().int().min(-128).max(128).default(0), offsetY: z.number().int().min(-128).max(128).default(0), scale: z.number().min(0.25).max(4).default(1), flip: z.boolean().default(false) }).strict(),
   z.object({ ...pieceHead, kind: z.literal('sound'), sound: assetId('소리'), volume: z.number().int().min(0).max(100) }).strict(),
   z.object({ ...pieceHead, kind: z.literal('hitstop'), target: z.enum(['both', 'attacker', 'target']), ms: z.number().int().min(0).max(1000) }).strict(),
@@ -145,13 +138,13 @@ const skillBody = {
   motionEvents: z.array(z.object({ id: eventId, frame: frame0('사건 프레임'), anchor: z.string().max(48).optional().describe('anchors의 이름. 없으면 발밑'),
     name: z.string().trim().min(1).max(24).optional().describe('화면에 보이는 이름. 판정·Godot는 id만 씀') }).strict()).max(32).optional()
     .describe('v2 동작 사건. 시전당 그 프레임에 들어갈 때 한 번'),
-  hits: z.array(z.object({ group: z.number().int().min(1).max(9999), damage: z.number().int().min(0).max(9999).optional(),
-    fromAgeMs: z.number().int().min(0).max(600000).optional(), toAgeMs: z.number().int().min(0).max(600000).optional() }).strict()).max(32).optional()
+  hits: z.array(z.object({ group: z.number().int().min(1).max(PLAY_LIMITS.maxGroup), damage: z.number().int().min(0).max(9999).optional(),
+    fromAgeMs: z.number().int().min(0).max(PLAY_LIMITS.maxAgeMs).optional(), toAgeMs: z.number().int().min(0).max(PLAY_LIMITS.maxAgeMs).optional() }).strict()).max(32).optional()
     .describe('v2 공격 번호별 피해(없으면 damage). 투사체·장판은 물체 나이 [fromAgeMs,toAgeMs) 구간'),
-  feedbacks: z.array(feedback).max(64).optional()
+  feedbacks: z.array(feedback).max(PLAY_LIMITS.maxFeedbacks).optional()
     .describe('v2 연출 조각. 같은 접촉 사건(맞음·막힘·죽임)에 같은 종류(hitstop·flash·shake·sound) 조각이 있으면 staging의 그 기본값을 대신함. HP는 명중에서 한 번만 줄어듦'),
-  sounds: z.array(z.object({ sound: assetId('소리'), at: z.enum(['start', 'frame', 'hit']), frame: frame0('소리 프레임'),
-    when: z.enum(['always', 'hit']), volume: z.number().int().min(0).max(100) })).max(16).optional().describe('소리 연결. 생략하면 기존 연결 유지, []이면 제거'),
+  sounds: z.array(z.object({ sound: assetId('소리'), at: z.enum(['start', 'frame', 'hit']), frame: frame0('소리 프레임', PLAY_LIMITS.maxSoundFrame),
+    when: z.enum(['always', 'hit']), volume: z.number().int().min(0).max(100) })).max(PLAY_LIMITS.maxSounds).optional().describe('소리 연결. 생략하면 기존 연결 유지, []이면 제거'),
   character: z.string().min(1).max(120).describe('등록 캐릭터 이름 (list_characters의 name)'),
   motion: z.string().min(1).max(120).describe('그 캐릭터의 동작 이름'),
   activeStart: frame0('발동 시작'),

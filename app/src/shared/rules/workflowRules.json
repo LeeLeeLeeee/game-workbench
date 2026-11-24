@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "kindSteps": {
+    "character": ["01-design", "02-pixel", "03-clean", "04-touch", "05-joints", "06-parts"],
+    "item": ["01-design", "02-pixel", "03-clean", "04-touch", "05-item"],
+    "prop": ["01-design", "02-pixel", "03-clean", "04-touch", "05-prop"],
+    "material": ["01-design", "02-pixel", "03-clean", "04-touch", "05-material"],
+    "tileset": ["01-design", "02-pixel", "03-clean", "04-touch", "05-tileset"],
+    "map": ["01-design", "02-pixel", "05-map"]
+  },
+  "pictureSteps": ["01-design", "02-pixel", "03-clean", "04-touch"],
+  "cameraKinds": ["item", "prop", "material", "tileset", "map"],
+  "retiredSteps": ["05-split"],
+  "pictureChecks": ["fits", "palette", "alpha", "outlineGaps"],
+  "causes": ["design", "size", "tool"],
+  "stepRules": {
+    "01-design": {
+      "label": "디자인"
+    },
+    "02-pixel": {
+      "label": "픽셀 그림",
+      "failureTarget": "디자인"
+    },
+    "03-clean": {
+      "label": "픽셀 그림"
+    },
+    "04-touch": {
+      "label": "픽셀 그림",
+      "kindGates": {
+        "material": ["fits", "palette", "alpha"],
+        "tileset": ["fits", "palette", "alpha"]
+      }
+    },
+    "05-joints": {
+      "label": "관절",
+      "local": true,
+      "carry": "fit.json",
+      "fix": "joints",
+      "reset": ["06-parts"]
+    },
+    "06-parts": {
+      "label": "부위",
+      "local": true,
+      "carry": "edits.json",
+      "fix": "cells",
+      "gateChecks": ["recompose", "aseprite"],
+      "gateMessage": "나눈 부위를 합친 그림이 확정한 원본과 다릅니다. 앱에서 부위를 다시 요청하세요."
+    },
+    "05-item": {
+      "label": "마무리",
+      "local": true,
+      "carry": "grip.json",
+      "fix": "grip",
+      "pictureChecks": "picture"
+    },
+    "05-prop": {
+      "label": "마무리",
+      "local": true,
+      "carry": "placement.json",
+      "fix": "prop",
+      "pictureChecks": "picture"
+    },
+    "05-material": {
+      "label": "마무리",
+      "local": true,
+      "carry": "edits.json",
+      "carryImage": "tiles.png",
+      "fix": "material",
+      "gateChecks": "all",
+      "reasonCheck": "seams",
+      "reasonLegacyFail": true,
+      "reasonMessage": "이음새 실패를 고치거나 그대로 확정할 이유를 적어 주세요.",
+      "gateMessage": "크기·색·빈 칸·변형·가장자리 검사를 통과한 뒤 확정하세요.",
+      "pictureChecks": ["confirmedPicture"],
+      "reviewMessage": "이음새와 변형을 확인하세요. 이음새만 실패했다면 앱에서 그대로 확정할 이유를 적거나 고칠 곳을 보내세요."
+    },
+    "05-tileset": {
+      "label": "마무리",
+      "local": true,
+      "carry": "edits.json",
+      "carryImages": ["tiles.png", "lower.png", "harmonize.json"],
+      "fix": "tileset",
+      "gateChecks": "all",
+      "reasonCheck": "neighbours",
+      "reasonLegacyFail": true,
+      "reasonMessage": "이웃 경계를 고치거나 그대로 확정할 이유를 적어 주세요.",
+      "pictureChecks": ["confirmedPicture"],
+      "gateMessage": "타일 크기·색·빈 칸·연결·편집 파일 검사를 통과한 뒤 확정하세요.",
+      "reviewMessage": "검사 결과를 확인하세요. 이웃 경계만 실패했다면 앱에서 그대로 확정할 이유를 적거나 고칠 타일을 보내세요."
+    },
+    "05-map": {
+      "label": "배치 초안",
+      "local": true,
+      "carry": "placement.json",
+      "fix": "map",
+      "gateChecks": "all",
+      "gateMessage": "지형·프롭·미리보기 검사를 통과한 뒤 확정하세요."
+    }
+  }
+}

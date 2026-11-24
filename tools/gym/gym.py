@@ -17,10 +17,15 @@ import os
 import re
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
-ID = re.compile(r'^[a-z][a-z0-9-]{0,47}$')
-STYLES = {'ring', 'dust', 'sparks', 'trail', 'slash', 'lines', 'orb', 'streak', 'sheet'}
-ATTACH = {'attacker', 'target', 'contact', 'ground'}
+RULES = json.loads((Path(__file__).resolve().parents[2] / 'app/src/shared/rules/playRules.json').read_text(encoding='utf-8'))
+ID = re.compile(RULES['idPattern'])
+ATTEMPT_ID = re.compile(RULES['attemptPattern'])
+STYLES = frozenset(RULES['effectStyles'])
+ATTACH = frozenset(RULES['attachModes'])
+DELIVERY_KINDS = tuple(RULES['deliveryKinds'])
+LIMITS = RULES['limits']
 
 
 class Fail(Exception):
@@ -47,7 +52,7 @@ def read_json(path):
 def attempt(path):
     """The attempt folder, its input.json and the game folder (four levels up)."""
     folder = os.path.realpath(path)
-    if not re.fullmatch(r'a[1-9][0-9]{0,3}', os.path.basename(folder)) or os.path.basename(os.path.dirname(folder)) != 'attempts':
+    if not ATTEMPT_ID.fullmatch(os.path.basename(folder)) or os.path.basename(os.path.dirname(folder)) != 'attempts':
         raise Fail(f'시도 폴더가 아닙니다: {path}')
     input_file = os.path.join(folder, 'input.json')
     if not os.path.isfile(input_file) or os.path.islink(input_file):
@@ -69,8 +74,9 @@ def status(folder, data, state, reason=''):
 
 
 def check_feedbacks(feedbacks, effect_ids):
-    if not isinstance(feedbacks, list) or len(feedbacks) > 64:
-        raise Fail('skill.feedbacks는 64개 이하의 목록이어야 합니다.')
+    maximum = LIMITS['maxFeedbacks']
+    if not isinstance(feedbacks, list) or len(feedbacks) > maximum:
+        raise Fail(f'skill.feedbacks는 {maximum}개 이하의 목록이어야 합니다.')
 
     def integer(piece, key, maximum):
         value = piece.get(key)
@@ -117,7 +123,7 @@ def check_bundle(bundle, previous=None):
     if skill.get('version') == 2:
         combat = skill.get('combat')
         delivery = combat.get('delivery') if isinstance(combat, dict) else None
-        if not isinstance(delivery, dict) or delivery.get('kind') not in ('melee', 'dash', 'projectile', 'area'):
+        if not isinstance(delivery, dict) or delivery.get('kind') not in DELIVERY_KINDS:
             raise Fail('skill.combat.delivery.kind가 올바르지 않습니다.')
         if not isinstance(skill.get('hitboxes'), list):
             raise Fail('skill.hitboxes는 목록이어야 합니다.')
@@ -158,14 +164,15 @@ def check_bundle(bundle, previous=None):
         if ref.get('attach') not in ATTACH:
             raise Fail(f'skill.effects[{index}].attach가 올바르지 않습니다.')
     sounds = skill.get('sounds', [])
-    if not isinstance(sounds, list) or len(sounds) > 16:
-        raise Fail('skill.sounds는 16개 이하의 목록이어야 합니다.')
+    maximum = LIMITS['maxSounds']
+    if not isinstance(sounds, list) or len(sounds) > maximum:
+        raise Fail(f'skill.sounds는 {maximum}개 이하의 목록이어야 합니다.')
     for ref in sounds:
         if not isinstance(ref, dict) or not ID.fullmatch(str(ref.get('sound', ''))):
             raise Fail('소리 참조가 올바르지 않습니다.')
         if ref.get('at') not in ('start', 'frame', 'hit') or ref.get('when') not in ('always', 'hit'):
             raise Fail('소리 시점과 재생 조건이 올바르지 않습니다.')
-        if type(ref.get('frame')) is not int or not 0 <= ref['frame'] <= 63 or type(ref.get('volume')) is not int or not 0 <= ref['volume'] <= 100:
+        if type(ref.get('frame')) is not int or not 0 <= ref['frame'] <= LIMITS['maxSoundFrame'] or type(ref.get('volume')) is not int or not 0 <= ref['volume'] <= 100:
             raise Fail('소리 프레임이나 크기가 올바르지 않습니다.')
     return bundle
 

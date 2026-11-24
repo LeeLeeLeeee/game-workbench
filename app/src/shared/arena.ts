@@ -3,6 +3,7 @@ import { blocked, deliveryOf, moveArena } from './play/combatPrimitives'
 import { ARENA_STEP, DEFAULT_DELIVERY } from './play/types'
 import type { ArenaInput, ArenaPoint, ArenaScene, ArenaTarget, CombatBox, CombatSettings, CombatView, Delivery, FrameBox, SkillFile } from './play/types'
 import type { DefaultRole, Feedback } from './skillFeedback'
+import { DELIVERY_KINDS } from './rules/playRules'
 import { isRecord } from './validators'
 
 export { blocked, deliveryOf, moveArena } from './play/combatPrimitives'
@@ -189,7 +190,7 @@ export function arenaProblems(value: unknown): string[] {
 export function deliveryProblems(v: unknown, version = 1): string[] {
   if (!isRecord(v)) return ['combat.delivery: 객체여야 합니다.']
   const d = v, errors: string[] = []
-  if (!['melee', 'dash', 'projectile', 'area'].includes(String(d.kind))) return ['combat.delivery.kind: 공격 방식이 올바르지 않습니다.']
+  if (!(DELIVERY_KINDS as readonly string[]).includes(String(d.kind))) return ['combat.delivery.kind: 공격 방식이 올바르지 않습니다.']
   if (version === 1 && d.kind === 'dash') errors.push('combat.delivery.kind: dash는 v2에서 사용합니다.')
   if ((version === 1 || d.kind === 'projectile') && typeof d.pierce !== 'boolean') errors.push('combat.delivery.pierce: 참/거짓이어야 합니다.')
   if (version === 2 && (d.intervalMs !== undefined || d.maxHits !== undefined)) errors.push('combat.delivery: v2에서는 intervalMs와 maxHits를 사용하지 않습니다.')

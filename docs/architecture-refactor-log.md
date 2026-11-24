@@ -90,4 +90,32 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - 가이드 e2e의 도구 수 16개는 예전 목록이다. 현재 MCP 카탈로그를 기준으로 도구 수와 이름을 확인한다. Gym smoke e2e도 현재 검사 장면 이름으로 찾아 저장·실패 재현·수정 뒤 통과를 확인한다. 이 실패는 전투 도구 작업 전부터 있었다.
 - 스킬 시점 비교는 기본 배치를 쓰는 새 Godot 검사 보기에서 저장된 장면을 여는 `open_attempt`로 옮겼다. 실험 전후 값을 650ms에서 비교하고, 원본 스킬 파일 보존과 앱을 다시 연 뒤 재생을 확인한다. 이 과정에서 `AttemptStage.tsx`가 캐릭터·맵·프롭 조회가 끝나기 전에 전투 무대를 등록해 MCP 요청이 '등록 동작 없음'으로 종료되는 버그를 확인했다. 조회가 끝난 뒤 무대를 등록하도록 고쳤다.
 - 테스트는 `codex-skills-adoption` 단위 8건과 대상 e2e 4건(`combat-lab`, `sounds`, `user-guide`, `smoke`)이 통과했다.
-- 커밋은 이 절을 추가한 `fix(wp-0.6)`이다.
+- 커밋 `13c260a`.
+
+## WP-1.2 · TypeScript와 Python의 규칙표 공유
+
+- `playRules.json`에서 전투 ID 형식, 이펙트 종류와 부착 기준, 공격 방식, 소리·연출 제한을 읽는다. TypeScript 저장 검사와 MCP 입력 스키마, Python Gym 검사에 연결했다.
+- `workflowRules.json`에 에셋 종류별 단계 순서, 실패 원인, 그림 검사, 재작업과 단계 확정 조건을 모았다. 부위 제작을 생략한 기존 캐릭터의 단계 순서와 다음 단계로 넘길 파일 규칙도 담았다.
+- 연출 조각 상한은 명세 예시의 32개에서 실제 저장 계약인 64개를 적용했다. 그룹 번호 상한 9,999는 타격 메타데이터에 적용하며, 공격 상자의 그룹 번호는 JavaScript의 안전한 정수 범위를 따른다. Python Gym은 번들의 구조와 참조를 검사하고, TypeScript와 MCP는 타격 필드까지 검사한다.
+- 새 교차 언어 테스트에서 규칙값과 소리·연출 제한의 경계, 제작 단계 순서와 확정 조건을 확인했다. 타입 검사, 관련 TypeScript 테스트 15파일 265건과 Python 테스트 405건이 통과했다.
+- 이 절은 `refactor(wp-1.2): share play and maker rules across TypeScript and Python` 커밋에 담았다.
+
+## WP-1.4 · main/infra
+
+- 새 `main/infra/` 파일 네 개:
+  - `pathGuard.ts`: `within`, `realInside`, `resolveInside`, `assertSafeSegment`.
+  - `jsonStore.ts`: `writeJsonAtomic`, `readJsonOptional`, `sha256`, `sha256File`.
+  - `godotRunner.ts`: `runGodotHeadless`, `ensureGodotImported`.
+  - `reviewBridge.ts`: 브리지의 모델 판단 요청 검사와 실행.
+- 경로 검사: 대상 파일 12개(`maker/{store,management,palette}`, `assets/{transfer,animation,playAssets,sounds}`, `gym/{experiments,bugMemos,playConnection,skillLook}`)의 손으로 쓴 `realpathSync(...).startsWith(... + sep)`·`relative` 검사와 파일별 `inside` 도우미를 `realInside`/`within`으로 바꿨다. 오류 문장과 흐름은 그대로다. `workbench.ts`는 JSON 쓰기·읽기를 `jsonStore`에 맡기고 `writeJsonAtomic`을 다시 내보낸다(import하는 곳 10곳은 그대로).
+- Godot: `gym/runner.ts`의 `runHeadless`와 `gym/arenaRuntime.ts`의 `runHeadless`가 둘 다 `runGodotHeadless` 하나로 실행한다. 바깥 모양(반환형, arena 쪽 SIGTERM·30초·두 출력 합친 마지막 30 000자, gym 쪽 SIGKILL·stderr 줄 단위 판정)은 그대로다. `ensureImported`는 `ensureGodotImported`를 가리키는 이름으로 남겼다. `arenaRuntime`의 `sha256`은 `jsonStore`에서 다시 내보낸다.
+- 브리지: `processAsepriteJob`이 작업 종류를 보고 나눈다. 모델 판단은 `infra/reviewBridge.runReviewJob`이, Aseprite 작업은 새 `runAsepriteJob(job, request, script, run)`이 맡는다. 판단 쪽은 `script`/`run`을 받지 않는다.
+- 게임 목록: `watch.ts`의 `syncWatchers`가 `syncAsepriteHosts`를 몰래 부르던 것을 없앴다. `registerConfigIpc`가 세 번째 인자 `gamesChanged(games)`로 시작할 때와 추가·이동·삭제 뒤에 알린다. `main/index.ts`가 그 콜백에서 `syncAsepriteHosts` → `syncWatchers` 순서로 부른다. 순서와 시점은 예전과 같다. `config.ts`는 이제 `watch.ts`를 import하지 않는다.
+- 명세와 다른 점:
+  - 기존 호출처는 `resolveInside`가 아니라 `realInside`/`within`으로 바꿨다. 파일마다 오류 문장과 "없으면 null" 같은 흐름이 달라서, `resolveInside`의 던지는 동작으로 바꾸면 화면 문구가 바뀐다. `resolveInside`는 계약대로 만들고 `path-guard.test.ts`로 검사했다. 새 코드(WP-2.x)에서 쓴다.
+  - `updateJsonAtomic`은 쓰는 곳이 없어 만들지 않았다.
+  - `runGodotHeadless`에 `killSignal`을 더했다. arena 검사는 지금처럼 SIGTERM으로 멈춰야 해서다. `cwd`는 선택 값이다(gym 실행은 지정하지 않았다). stdout은 끝부분만, stderr는 전부 남긴다(gym 오류 판정이 앞쪽 SCRIPT ERROR 줄을 봐야 한다). gym 실행의 stdout은 예전에는 버렸고, 이제는 끝 30 000자만 메모리에 남는다.
+  - 범위 밖에 남은 수동 검사: `assets/{metadata,scan,hurtboxes,aseprite}.ts`, `gym/inputs.ts`(비동기), `mcp/`. 명세의 대상 목록에 없어 손대지 않았다.
+- 테스트 바꾼 곳: `watch-open-files.test.ts`는 `index.ts`처럼 `syncAsepriteHosts`를 직접 부른다. `real-run-followups.test.ts`는 `registerConfigIpc`에 빈 콜백을 넘긴다. 새 `path-guard.test.ts` 6건: `..`, 절대 경로, 게임 폴더 자체, 안쪽 심볼릭 링크, 아직 없는 경로의 링크된 부모, `realInside`/`within`, `assertSafeSegment`.
+- 테스트 결과: main 타입 검사 통과. codex-a가 진행 중인 WP-1.2의 `mcp/ops.ts`·`shared/mcpSchemas.ts` 오류는 내 변경과 무관하다. 바꾼 모듈을 쓰는 단위 테스트 53파일 738건 통과(`architecture-cycles`, `path-guard` 포함), `npm run test:godot` 5파일 13건 통과. 전체 `npm test`는 WP-1.2가 진행 중이라 돌리지 않았다(게이트 몫).
+- 커밋: `refactor(wp-1.4)` 커밋. 이 절도 같은 커밋에 들어 있다.
