@@ -40,7 +40,11 @@
 
 ## Phase 상태
 
-- [ ] Phase 0 — 전체 게이트:
+- [ ] Phase 0 — 전체 게이트(754aedf, 2026-11-25): typecheck·Godot 통과. 실패는 직전(c987a5a)과 비교해 나눴다.
+  - 리팩터링 회귀 1건: e2e `maker.spec.ts:397`(WP-0.3, 뼈대 미리보기 끌기) → claude-b가 fix(wp-0.3).
+  - 전투 도구 작업이 남긴 회귀(a640d79에서는 통과): 단위 `codex-skills-adoption` 8건, e2e `combat-lab:70`·`sounds:87`·`user-guide:73` → codex-a WP-0.6.
+  - 그 전부터 실패: e2e `smoke:127`(gym play session), pytest `partrig test_core_sandbox` tool set 1건. pytest의 나머지 21건은 커밋되지 않은 예제(`examples/part-lab`)가 없는 폴더에서 돌려서 난 것이고 작업 폴더에서는 통과.
+  - 게이트 기준을 "직전보다 새 실패 없음"으로 보고, 기존 실패는 WP-0.6에서 고친다.
 - [ ] Phase 1 — 전체 게이트:
 - [ ] Phase 2 — 전체 게이트:
 - [ ] Phase 3 — 전체 게이트:
