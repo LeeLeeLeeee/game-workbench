@@ -141,7 +141,8 @@ const feedback = z.discriminatedUnion('kind', [
 ])
 const skillBody = {
   ...head,
-  motionEvents: z.array(z.object({ id: eventId, frame: frame0('사건 프레임'), anchor: z.string().max(48).optional().describe('anchors의 이름. 없으면 발밑') }).strict()).max(32).optional()
+  motionEvents: z.array(z.object({ id: eventId, frame: frame0('사건 프레임'), anchor: z.string().max(48).optional().describe('anchors의 이름. 없으면 발밑'),
+    name: z.string().trim().min(1).max(24).optional().describe('화면에 보이는 이름. 판정·Godot는 id만 씀') }).strict()).max(32).optional()
     .describe('v2 동작 사건. 시전당 그 프레임에 들어갈 때 한 번'),
   hits: z.array(z.object({ group: z.number().int().positive(), damage: z.number().int().min(0).max(9999).optional(),
     fromAgeMs: z.number().int().min(0).optional(), toAgeMs: z.number().int().min(0).optional() }).strict()).max(32).optional()

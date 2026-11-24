@@ -441,7 +441,7 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
 })
 
 test('S4: 결과 네 개 · 조각 더하기 saves a piece on that result, ←→ moves its delay, a motion event is added from the frame', async () => {
-  const file = (): { feedbacks?: { kind: string; trigger: { kind: string }; delayMs: number }[]; motionEvents?: { id: string; frame: number }[] } =>
+  const file = (): { feedbacks?: { kind: string; trigger: { kind: string; id?: string }; delayMs: number }[]; motionEvents?: { id: string; frame: number; name?: string }[] } =>
     read(join(game, 'assets/skills/lava-burst/skill.json'))
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()
@@ -458,9 +458,44 @@ test('S4: 결과 네 개 · 조각 더하기 saves a piece on that result, ←�
   // On 맞음 the block piece does not happen, and says so; the lane stays.
   await scene.getByRole('button', { name: '맞음' }).click()
   await expect(timeline.getByText('맞음에선 일어나지 않음')).toBeVisible()
+  // A motion event is chosen in a small window, never added without asking; Esc adds nothing.
   await timeline.getByRole('button', { name: /^\+ 동작 사건/ }).click()
-  await expect.poll(() => file().motionEvents?.map((event) => event.id)).toEqual(['foot_down'])
-  await expect(timeline.getByRole('button', { name: /^동작 사건 발이 바닥에 닿음/ })).toBeVisible()
+  const adding = page.getByRole('dialog', { name: '동작 사건 더하기' })
+  await expect(adding.getByRole('button', { name: '더하기' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(adding).toHaveCount(0)
+  // A press outside closes it like 그만두기.
+  await timeline.getByRole('button', { name: /^\+ 동작 사건/ }).click()
+  await expect(adding).toBeVisible()
+  await timeline.getByRole('heading', { name: '타격과 연출' }).click()
+  await expect(adding).toHaveCount(0)
+  expect(file().motionEvents).toBeUndefined()
+  await timeline.getByRole('button', { name: /^프레임 1로 이동/ }).click({ button: 'right' })
+  await adding.getByRole('radio', { name: '발이 바닥에 닿음' }).click()
+  await adding.getByRole('button', { name: '더하기' }).click()
+  await expect.poll(() => file().motionEvents).toEqual([{ id: 'foot_down', frame: 0 }])
+  await expect(timeline.getByRole('button', { name: /^동작 사건 발이 바닥에 닿음 · 1번 그림 · 연출 없음/ })).toBeVisible()
+  // 직접 이름: the visible name is kept, the code name is made from it.
+  await timeline.getByRole('button', { name: /^\+ 동작 사건/ }).click()
+  await expect(adding.getByRole('radio', { name: /발이 바닥에 닿음 · 이미 있음/ })).toBeDisabled()
+  await adding.getByRole('radio', { name: '직접 이름' }).click()
+  await adding.getByLabel('보이는 이름').fill('꼬리 휘두름')
+  await expect(adding).toContainText('kkori_hwidureum')
+  // While typing in the window, a press outside does not close it.
+  await timeline.getByRole('heading', { name: '타격과 연출' }).click()
+  await expect(adding).toBeVisible()
+  await adding.getByRole('button', { name: '더하기' }).click()
+  await expect.poll(() => file().motionEvents?.[1]).toMatchObject({ id: 'kkori_hwidureum', name: '꼬리 휘두름' })
+  // The picked event's values sit right under the head, with 이 순간에 연출 붙이기.
+  const values = timeline.getByLabel('고른 것의 값')
+  await expect(values).toContainText('동작 사건 · 꼬리 휘두름')
+  await expect(values).toBeInViewport()
+  await values.getByRole('group', { name: '이 순간에 연출 붙이기' }).getByRole('button', { name: '+ 흔들림' }).click()
+  await expect.poll(() => file().feedbacks?.at(-1)?.trigger).toEqual({ kind: 'motion', id: 'kkori_hwidureum' })
+  await expect(timeline.getByRole('button', { name: /^동작 사건 꼬리 휘두름 · \d+번 그림 · 붙은 연출 1개/ })).toBeVisible()
+  // 기본 연출 lanes go to their value on the right.
+  await timeline.getByRole('button', { name: '타격 정지 · 기본', exact: true }).click()
+  await expect(sheet().getByRole('region', { name: '값 직접 고치기' }).getByLabel('타격 정지 (ms)')).toBeFocused()
 })
 
 test('E5: 새 이펙트 shows nine kinds as chips with one description; a 휘두르기 궤적 is made and its values are shown', async () => {

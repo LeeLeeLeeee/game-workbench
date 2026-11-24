@@ -11,6 +11,8 @@ export interface MotionEvent {
   frame: number
   /** `anchors`의 이름(예: ground). 없으면 발밑. */
   anchor?: string
+  /** 화면에 보이는 이름(1–24자). 판정·Godot는 id만 쓴다. 없으면 MOTION_WORDS 이름표, 그것도 없으면 id. */
+  name?: string
 }
 
 export interface SkillHit {
@@ -46,8 +48,43 @@ export const TRIGGER_LABEL: Record<Exclude<TriggerKind, 'motion'>, string> = { c
 /** 동작 사건 코드 이름 → 사람 말(알려진 것만). 모르는 이름은 코드 이름 그대로. */
 export const MOTION_WORDS: Record<string, string> = { foot_down: '발이 바닥에 닿음', swing: '휘두름', release: '손을 놓음', land: '착지' }
 export const motionWord = (id: string): string => MOTION_WORDS[id] ?? id
-export function triggerText(trigger: FeedbackTrigger): string {
-  return trigger.kind === 'motion' ? motionWord(trigger.id) : TRIGGER_LABEL[trigger.kind]
+/** 사건의 보이는 이름: 적어 둔 name → 미리 정한 이름표 → 코드 이름. */
+export const eventWord = (event: MotionEvent): string => event.name ?? motionWord(event.id)
+export function triggerText(trigger: FeedbackTrigger, events: readonly MotionEvent[] = []): string {
+  if (trigger.kind !== 'motion') return TRIGGER_LABEL[trigger.kind]
+  const event = events.find((item) => item.id === trigger.id)
+  return event ? eventWord(event) : motionWord(trigger.id)
+}
+export const EVENT_NAME_MAX = 24
+/** 보이는 이름을 적을 때: 미리 정한 이름표와 같으면 name을 넣지 않는다(옛 파일과 같은 모양). */
+export function withEventName(event: MotionEvent, name: string): MotionEvent {
+  const { name: _old, ...rest } = event
+  const text = name.trim().slice(0, EVENT_NAME_MAX)
+  return text && text !== motionWord(event.id) ? { ...rest, name: text } : rest
+}
+
+// 한글 보이는 이름 → 코드 이름(로마자, 받침 소리 이음은 하지 않음). 예: 꼬리 휘두름 → kkori_hwidureum.
+const INITIAL = ['g', 'kk', 'n', 'd', 'tt', 'r', 'm', 'b', 'pp', 's', 'ss', '', 'j', 'jj', 'ch', 'k', 't', 'p', 'h']
+const MEDIAL = ['a', 'ae', 'ya', 'yae', 'eo', 'e', 'yeo', 'ye', 'o', 'wa', 'wae', 'oe', 'yo', 'u', 'wo', 'we', 'wi', 'yu', 'eu', 'ui', 'i']
+const FINAL = ['', 'k', 'k', 'k', 'n', 'n', 'n', 't', 'l', 'k', 'm', 'l', 'l', 'l', 'p', 'l', 'm', 'p', 'p', 't', 't', 'ng', 't', 't', 'k', 't', 'p', 't']
+function romanize(text: string): string {
+  let out = ''
+  for (const char of text.toLowerCase()) {
+    const code = char.codePointAt(0) ?? 0
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      const n = code - 0xac00
+      out += INITIAL[Math.floor(n / 588)] + MEDIAL[Math.floor((n % 588) / 28)] + FINAL[n % 28]
+    } else out += /[a-z0-9]/.test(char) ? char : '_'
+  }
+  return out
+}
+/** 보이는 이름에서 코드 이름을 만든다. 겹치면 _2, _3… */
+export function eventIdFor(name: string, taken: readonly string[]): string {
+  let base = romanize(name).replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 44).replace(/_$/, '')
+  if (!base) base = 'event'
+  else if (!/^[a-z]/.test(base)) base = `event_${base}`.slice(0, 44)
+  if (!taken.includes(base)) return base
+  for (let n = 2; ; n++) if (!taken.includes(`${base}_${n}`)) return `${base}_${n}`
 }
 
 // ───────────────────────── 읽기·검증 ─────────────────────────
@@ -114,6 +151,11 @@ export function readFeedbackFields(value: Record<string, unknown>, context: {
         event.anchor = f.match('anchor', /^[a-z][a-z0-9_-]{0,47}$/, '기준점 이름이어야 합니다')
         if (!Object.hasOwn(context.anchors ?? {}, event.anchor)) problems.push(`motionEvents[${index}].anchor: 등록한 기준점이 아닙니다`)
       }
+      if (f.source.name !== undefined) {
+        const name = typeof f.source.name === 'string' ? f.source.name.trim() : ''
+        if (!name || name.length > EVENT_NAME_MAX) problems.push(`motionEvents[${index}].name: 1–${EVENT_NAME_MAX}자 이름이어야 합니다`)
+        else event.name = name
+      }
       return event
     })
   }
@@ -176,7 +218,7 @@ export function readFeedbackFields(value: Record<string, unknown>, context: {
 export function feedbackIssues(fields: FeedbackFields, frameCount: number | null, hasEffect: (id: string) => boolean): string[] {
   const issues: string[] = []
   for (const event of fields.motionEvents ?? []) {
-    if (frameCount !== null && event.frame >= frameCount) issues.push(`동작 사건 ${motionWord(event.id)}: 프레임 ${event.frame + 1}이 동작에 없습니다`)
+    if (frameCount !== null && event.frame >= frameCount) issues.push(`동작 사건 ${eventWord(event)}: 프레임 ${event.frame + 1}이 동작에 없습니다`)
   }
   for (const piece of fields.feedbacks ?? []) {
     if (piece.kind === 'effect' && !hasEffect(piece.effect)) issues.push(`연출 조각 ${piece.id}: '${piece.effect}' 이펙트가 없습니다`)
@@ -264,17 +306,17 @@ export const pieceLength = (piece: Feedback): number | null => piece.kind === 'h
 // ───────────────────────── 바뀐 곳 (에이전트 제안 비교) ─────────────────────────
 
 /** 조각 한 줄: `피격 번쩍임 · 맞음 · 피격자 120ms`. */
-export function pieceText(piece: Feedback): string {
+export function pieceText(piece: Feedback, events: readonly MotionEvent[] = []): string {
   const value = piece.kind === 'effect' ? `${piece.effect} · ${piece.attach}` : piece.kind === 'sound' ? `${piece.sound} · 크기 ${piece.volume}`
     : piece.kind === 'hitstop' ? `${piece.ms}ms` : piece.kind === 'shake' ? `${piece.amount}px ${piece.ms}ms` : `${piece.target === 'target' ? '피격자' : '공격자'} ${piece.color} ${piece.ms}ms`
-  return `${FEEDBACK_LABEL[piece.kind]} · ${triggerText(piece.trigger)}${piece.delayMs ? ` 뒤 ${piece.delayMs}ms` : ''} · ${value}`
+  return `${FEEDBACK_LABEL[piece.kind]} · ${triggerText(piece.trigger, events)}${piece.delayMs ? ` 뒤 ${piece.delayMs}ms` : ''} · ${value}`
 }
 
 /** 동작 사건·공격 번호별 피해·연출 조각이 바뀐 곳을 사람 말로(사건 이름과 함께). */
 export function feedbackDiff(before: FeedbackFields & { damage: number }, after: FeedbackFields & { damage: number }): string[] {
   const out: string[] = []
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
-  const eventText = (event: MotionEvent): string => `${motionWord(event.id)} ${event.frame + 1}번 그림${event.anchor ? ` · ${event.anchor}` : ''}`
+  const eventText = (event: MotionEvent): string => `${eventWord(event)} ${event.frame + 1}번 그림${event.anchor ? ` · ${event.anchor}` : ''}`
   for (const id of new Set([...(before.motionEvents ?? []), ...(after.motionEvents ?? [])].map((event) => event.id))) {
     const a = before.motionEvents?.find((event) => event.id === id), b = after.motionEvents?.find((event) => event.id === id)
     if (same(a, b)) continue
@@ -288,7 +330,8 @@ export function feedbackDiff(before: FeedbackFields & { damage: number }, after:
   for (const id of new Set([...(before.feedbacks ?? []), ...(after.feedbacks ?? [])].map((piece) => piece.id))) {
     const a = before.feedbacks?.find((piece) => piece.id === id), b = after.feedbacks?.find((piece) => piece.id === id)
     if (same(a, b)) continue
-    out.push(a && b ? `${pieceText(a)} → ${pieceText(b)}` : a ? `빠짐 · ${pieceText(a)}` : `추가 · ${pieceText(b!)}`)
+    const was = before.motionEvents ?? [], now = after.motionEvents ?? []
+    out.push(a && b ? `${pieceText(a, was)} → ${pieceText(b, now)}` : a ? `빠짐 · ${pieceText(a, was)}` : `추가 · ${pieceText(b!, now)}`)
   }
   return out
 }

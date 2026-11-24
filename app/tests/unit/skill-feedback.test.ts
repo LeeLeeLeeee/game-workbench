@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newSkill, parseSkill, skillDefinition, skillEffectIds, skillIssues, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
-import { feedbackDiff, replacedDefaults, skillSoundIds, type Feedback } from '../../src/shared/skillFeedback'
+import { eventIdFor, eventWord, feedbackDiff, replacedDefaults, skillSoundIds, withEventName, type Feedback } from '../../src/shared/skillFeedback'
 import { simulateCombat } from '../../src/shared/combat'
 import { sweepRules, sweepScene } from '../../src/shared/skillSweep'
 import { parseToolArgs } from '../../src/shared/mcpSchemas'
@@ -52,6 +52,26 @@ describe('S4 형식', () => {
     const issues = skillIssues({ ...skill, motionEvents: [{ id: 'foot_down', frame: 9 }] }, 8, new Map())
     expect(issues).toContain("연출 조각 ring: 'ring-1' 이펙트가 없습니다")
     expect(issues).toContain('동작 사건 발이 바닥에 닿음: 프레임 10이 동작에 없습니다')
+  })
+
+  it('keeps a visible event name, reads old events by their preset label, and refuses a bad name', () => {
+    const named = { ...authored(), motionEvents: [{ id: 'kkori_hwidureum', frame: 4, name: '꼬리 휘두름' }], feedbacks: [] }
+    const parsed = parseSkill(JSON.parse(JSON.stringify(skillDefinition(named))))
+    expect(parsed.ok && parsed.value.motionEvents).toEqual([{ id: 'kkori_hwidureum', frame: 4, name: '꼬리 휘두름' }])
+    expect(eventWord({ id: 'foot_down', frame: 4 })).toBe('발이 바닥에 닿음')
+    expect(eventWord({ id: 'tail_hit', frame: 4 })).toBe('tail_hit')
+    const bad = parseSkill(JSON.parse(JSON.stringify({ ...skillDefinition(named), motionEvents: [{ id: 'a', frame: 1, name: 'x'.repeat(25) }] })))
+    expect(bad.ok ? '' : bad.problems.join('\n')).toContain('motionEvents[0].name: 1–24자')
+    expect(parseToolArgs('save_skill', { gameId: 'g', skill: { ...skillDefinition(named), id: 's' } }).ok).toBe(true)
+  })
+
+  it('makes a code name from a Korean name (겹치면 _2) and leaves out a name equal to the preset label', () => {
+    expect(eventIdFor('꼬리 휘두름', [])).toBe('kkori_hwidureum')
+    expect(eventIdFor('꼬리 휘두름', ['kkori_hwidureum'])).toBe('kkori_hwidureum_2')
+    expect(eventIdFor('2단 베기', [])).toBe('event_2dan_begi')
+    expect(eventIdFor('!!', [])).toBe('event')
+    expect(withEventName({ id: 'foot_down', frame: 4 }, '발이 바닥에 닿음')).toEqual({ id: 'foot_down', frame: 4 })
+    expect(withEventName({ id: 'foot_down', frame: 4 }, '앞발 쿵')).toEqual({ id: 'foot_down', frame: 4, name: '앞발 쿵' })
   })
 
   it('takes the new fields through the save_skill tool schema', () => {

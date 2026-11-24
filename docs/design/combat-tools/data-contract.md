@@ -16,7 +16,7 @@
 | `activeStart, activeEnd, hitFrame` | 양 끝을 포함하는 발동 구간과 대표 프레임. `0 ≤ activeStart ≤ hitFrame ≤ activeEnd < frameCount`. `hitFrame`은 대표 그림과 옛 연출 시간 해석에 쓰인다. |
 | `hitboxes` | `[{id, from, to, group, box}]`. `id`는 스킬 내 고유 ID, `group`은 양의 정수. `from..to`는 양 끝 포함이며 발동 구간 안에 둔다. 프레임 하나의 상자는 `from == to`. `melee/dash`는 하나 이상, `projectile/area`는 빈 배열을 쓴다. 후자의 판정은 공격 물체의 원으로 기록한다. |
 | `anchors` | 선택. `{"ground":[{frame, x, y}]}`처럼 이름별 키프레임을 오름차순으로 둔다. 키가 없는 프레임은 직전 값을 쓰고 첫 키 전에는 기본 발밑 `(0,0)`으로 읽는다. `ground`는 두 앞발이 닿는 바닥점처럼 캐릭터 발밑과 떨어진 점을 찍을 때 쓴다. |
-| `motionEvents` | 물결 3. `[{id,frame,anchor?}]`. 고유 ID(예: `foot_down`)는 시전당 해당 프레임에 들어갈 때 한 번 발생한다. 기준점을 쓸 때는 `anchors`의 이름을 가리킨다. |
+| `motionEvents` | 물결 3. `[{id,frame,anchor?,name?}]`. 고유 ID(예: `foot_down`)는 시전당 해당 프레임에 들어갈 때 한 번 발생한다. 기준점을 쓸 때는 `anchors`의 이름을 가리킨다. 선택 `name`: 화면에 보이는 이름(1–24자). 판정·Godot는 `id`만 쓴다. 없으면 미리 정한 이름표(예: `foot_down` → 발이 바닥에 닿음), 그것도 없으면 `id`로 보인다. |
 | `hits` | 물결 3. 생략하면 상자의 그룹 번호와 공통 `damage`를 사용한다. 명시하면 `[{group,damage?,fromAgeMs?,toAgeMs?}]`이며 그룹 번호는 고유하다. `melee/dash`에서는 상자가 참조하는 그룹별 피해만 재정의한다. `projectile/area`는 공격 물체의 수명 안에서 양의 길이의 `[fromAgeMs,toAgeMs)` 구간을 정한다. 생략 시 그룹 1이 수명 전체에 켜진다. 반복 피해에는 별도 번호를 쓴다. |
 | `damage, cooldownMs, staging, effects, sounds` | 기존 공통 피해, 재사용 제한, 연출 기본값과 참조를 유지한다. `effects` 및 `sounds`의 `start/frame/hit` 중 v2 `hit`은 실제 명중이다. `sounds`가 빠진 저장 요청은 직전 정의를 유지하며, `[]`는 명시 삭제다. |
 | `feedbacks` | 물결 3. `[{id, trigger, delayMs, kind, ...params}]`. `trigger`는 `{kind:"motion",id}` 또는 `{kind:"cast"\|"hit"\|"block"\|"kill"\|"miss"}`. 조각은 `effect`(이펙트 ID·attach·오프셋·배율), `sound`(소리 ID·볼륨), `hitstop`(대상·시간), `shake`(크기·시간), `flash`(대상·색·시간)를 쓴다. 지연은 0 이상이다. 해당 사건·종류에 조각을 추가하면 같은 역할의 기본 연출을 대체한다. 방어·사망 연출을 추가해도 HP 처리는 접촉 판정에서 한 번만 한다. |

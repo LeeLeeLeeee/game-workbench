@@ -1,22 +1,53 @@
-/* S4 끄는 타임라인. 기존 .fx-tl 부품을 그대로 쓰고, 끄는 손잡이·고른 띠·값 칸만 더한다. 상태는 글자로, 색 없음. */
+/* S4 끄는 타임라인. 기존 .fx-tl 부품을 그대로 쓰고, 끄는 손잡이·고른 띠·값 칸·묶음 머리·사건 고르기 창만 더한다. 상태는 글자로, 색 없음. */
+.tr { position: relative; }
 .tr-body { --lbl: 132px; }
 .tr-grow { flex: 1 1 auto; }
 .tr-readout { min-width: 180px; text-align: right; white-space: nowrap; }
-.tr-add { width: 150px; height: 28px; font-size: 12px; }
-.tr-add-event { height: 28px; font-size: 12px; }
+.tr-add { width: 140px; height: 24px; font-size: 12px; }
+.tr-add-event { height: 24px; font-size: 12px; }
 .tr-note { margin: 0; }
 .tr .fx-lane-track { cursor: col-resize; }
-.tr-mark { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: grab; }
+.tr-mark { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .tr-mark[aria-pressed='true'] i, .tr-piece[aria-pressed='true'] i { color: var(--white); font-weight: 600; text-decoration: underline; }
-.tr-piece { padding: 0; border: 0; font: inherit; cursor: grab; text-align: left; }
+.tr-piece { padding: 0; border: 0; font: inherit; cursor: pointer; text-align: left; }
 .tr-piece.fx-sound { background: none; color: inherit; }
-.tr-piece:focus-visible, .tr-mark:focus-visible { outline: 2px solid var(--pearl); outline-offset: 1px; }
+/* 끌 수 있는 것만 손잡이(⠿)와 끌기 커서. 보기만 하는 줄은 손잡이가 없다. */
+.tr-drag { cursor: grab; }
+.tr-drag:active { cursor: grabbing; }
+.tr-grip { margin-right: 3px; color: var(--fog); font-weight: 400; }
+.tr-piece:focus-visible, .tr-mark:focus-visible, .tr-jump:focus-visible, .tr-jump-lbl:focus-visible { outline: 2px solid var(--pearl); outline-offset: 1px; }
 .tr-handle { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: ew-resize; border-right: 2px solid var(--white); }
-.tr-detail { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 6px 12px; height: 112px; overflow-y: auto; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--graphite); border-radius: 10px; }
+/* 묶음 머리: 이 줄들을 어디서 고치는지 글자로. */
+.tr-group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 26px; padding: 4px 0 2px 10px; border-bottom: 1px solid #191919; font-size: var(--text-sm); }
+.tr-group:not(:first-child) { margin-top: 6px; }
+.tr-group b { color: var(--white); font-weight: 600; }
+.tr-group-hint { min-width: 0; }
+.tr-group-tools { display: inline-flex; gap: 6px; margin-left: auto; }
+/* 기본 연출 줄: 누르면 오른쪽 값 칸으로. */
+.tr-jump-lbl { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--iron); text-underline-offset: 2px; }
+.tr-jump-lbl:hover { color: var(--white); }
+.tr-jump { position: absolute; inset: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+/* 고른 것의 값 칸: 머리 바로 아래, 높이 고정. */
+.tr-detail { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 6px 12px; height: 132px; overflow-y: auto; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--graphite); border-radius: 10px; }
 .tr-detail-name { font-size: var(--text-md); }
 .tr-detail-note { flex-basis: 100%; margin: 0; }
 .tr-field { display: inline-flex; align-items: center; gap: 6px; }
 .tr-field .input { height: 26px; font-size: 12px; }
 .tr-field select.input { max-width: 180px; }
 .tr-field .fx-num { width: 72px; }
+.tr-name-input { width: 150px; }
 .tr-color { width: 32px; height: 26px; padding: 0; border: 1px solid var(--iron); border-radius: 6px; background: none; }
+.tr-attach, .tr-code { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tr-attach-btn { height: 24px; padding: 0 10px; font-size: 12px; }
+.tr-code code, .tr-pop code { font-family: var(--font-mono); color: var(--pearl); }
+.tr-code-input { width: 180px; height: 26px; font-family: var(--font-mono); font-size: 12px; }
+/* 동작 사건 더하기 창: 프레임 칸 아래에 떠서 아래를 밀지 않는다. */
+.tr-pop { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--iron); border-radius: var(--radius-card); background: var(--charcoal); box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
+.tr-pop-note { margin: 0; }
+.tr-pop-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.tr-choice { height: 26px; padding: 0 10px; font-size: 12px; }
+.tr-choice[aria-checked='true'] { background: var(--graphite); border-color: var(--white); color: var(--white); font-weight: 600; }
+.tr-pop-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tr-pop-custom > .input:first-child { flex: 1 1 100%; height: 28px; }
+.tr-pop-actions { display: flex; align-items: center; gap: 6px; }
+.tr-pop-why { flex: 1 1 auto; min-width: 0; }
