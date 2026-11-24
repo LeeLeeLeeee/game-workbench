@@ -368,7 +368,8 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
   // The 3D screen and tabs take the height left under them and the note row: the bar and toolbar above change height
   // with their captions, the note with its message. Inside 자세히 정하기 that is its panel's inside (2026-11-22: moved
   // or made smaller, the bottom row stays in it), measured again whenever the panel changes size; else the window's.
-  // Measured after every render (the captions above change with it); the window and panel are watched once per mount.
+  // Measured after every render (the captions above change with it), and again once that render's layout has settled:
+  // observing the panel anew makes its one ResizeObserver report after layout (what a new observer per render did).
   const fitWork = (): void => {
     const el = editorRef.current
     if (el === null) return
@@ -382,19 +383,26 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
   }
   const fitWorkRef = useRef(fitWork)
   fitWorkRef.current = fitWork
-  useLayoutEffect(() => fitWorkRef.current())
+  const panelWatch = useRef<{ watch: ResizeObserver; panel: HTMLElement } | null>(null)
+  useLayoutEffect(() => {
+    fitWorkRef.current()
+    const w = panelWatch.current
+    if (w === null) return
+    w.watch.unobserve(w.panel)
+    w.watch.observe(w.panel)
+  })
   useLayoutEffect(() => {
     const panel = editorRef.current?.closest<HTMLElement>('.floating-panel-body') ?? null
     const fit = (): void => fitWorkRef.current()
     window.addEventListener('resize', fit)
-    let watch: ResizeObserver | null = null
     if (panel !== null) {
-      watch = new ResizeObserver(fit)
-      watch.observe(panel)
+      panelWatch.current = { watch: new ResizeObserver(fit), panel }
+      panelWatch.current.watch.observe(panel)
     }
     return () => {
       window.removeEventListener('resize', fit)
-      watch?.disconnect()
+      panelWatch.current?.watch.disconnect()
+      panelWatch.current = null
     }
   }, [])
 
