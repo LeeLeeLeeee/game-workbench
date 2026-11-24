@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workbench · 전투 도구 시안</title>
+<link rel="stylesheet" href="proposal.css">
+</head>
+<body>
+<div class="review" role="region" aria-label="시안 검토 도구">
+  <b>디자인 시안</b>
+  <span class="rv-text">게임과 연결되지 않은 정적 시안입니다. 판정·결과·시간은 거미 skill-2 값으로 만든 설명용 예시입니다.</span>
+  <span class="grow"></span>
+  <div class="rv-group" role="group" aria-label="화면 바로 가기" id="rv-screens"></div>
+  <div class="rv-group" role="group" aria-label="상태 바로 보기" id="rv-states"></div>
+  <a href="design.md">설계 문서</a>
+</div>
+<div class="app">
+  <header class="topbar" id="topbar"></header>
+  <div class="body" id="body"></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="proposal.js"></script>
+</body>
+</html>
