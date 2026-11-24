@@ -1,7 +1,7 @@
-import { blocked, deliveryOf, moveArena, type ArenaCast, type ArenaInput, type ArenaMotion, type ArenaPoint, type ArenaRules, type ArenaScene, type ArenaShape, type ArenaState, type ArenaVictim, type CombatEvent } from './arena'
-import { DEFAULT_SCENE, COMBAT_FLOOR, frameAt, type CombatBox, type CombatScene, type CombatSettings, type CombatView } from './combat'
+import type { ArenaCast, ArenaMotion, ArenaRules, ArenaShape, ArenaState, ArenaVictim, CombatEvent } from './arena'
 import { contactPoint, forward, place, rectangle } from './arenaGeometry'
-import { attackBoxes, type SkillEffect, type SkillFile } from './playAssets'
+import { attackBoxes, blocked, deliveryOf, frameAt, moveArena } from './play/combatPrimitives'
+import { COMBAT_FLOOR, DEFAULT_SCENE, type ArenaInput, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatSettings, type CombatView, type SkillEffect, type SkillFile } from './play/types'
 import { FEEDBACK_LABEL, motionWord, pieceLength, type DefaultRole } from './skillFeedback'
 
 const point = (p: ArenaPoint): ArenaPoint => ({ x: p.x, y: p.y })

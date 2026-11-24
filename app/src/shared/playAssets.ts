@@ -4,77 +4,27 @@
  * seeded shapes of procedural effects. Shared by main (files), renderer (editors, Gym) and tests.
  */
 
-import { DEFAULT_COMBAT, combatSettingsProblems, type CombatBox, type CombatSettings, type FrameBox } from './combat'
-import { DEFAULT_DELIVERY, deliveryOf, type Delivery, type SkillDelivery } from './arena'
-import { feedbackEffectIds, feedbackIssues, readFeedbackFields, type FeedbackFields } from './skillFeedback'
+import { combatSettingsProblems } from './combat'
+import { attackBoxes, deliveryOf } from './play/combatPrimitives'
+import { DEFAULT_COMBAT, DEFAULT_DELIVERY, EFFECT_EVENTS, EFFECT_PALETTES } from './play/types'
+import type {
+  CombatBox, CombatSettings, Delivery, DustParams, EffectAt, EffectAttach, EffectBody, EffectColor, EffectFile,
+  EffectHeader, EffectLayer, EffectPalettes, EffectStyle, EffectTrigger,
+  EffectWhen, LayerEffectDefinition, PlayBundle, ProceduralStyle, RingParams, SheetSpec, SkillDelivery, SkillEffect,
+  SkillFile, SkillSound, SkillStaging, SparksParams
+} from './play/types'
+import { feedbackEffectIds, feedbackIssues, readFeedbackFields } from './skillFeedback'
+import { FieldReader, HEX_COLOR as HEX, isRecord, PLAY_ID } from './validators'
 
-export const PLAY_ID = /^[a-z][a-z0-9-]{0,47}$/
-export const HEX = /^#[0-9a-f]{6}$/
-
-export type ProceduralStyle = 'ring' | 'dust' | 'sparks' | 'trail' | 'slash' | 'lines' | 'orb' | 'streak'
-export type EffectStyle = ProceduralStyle | 'sheet'
-
-export interface RingParams { color: string; lifeMs: number; startRadius: number; endRadius: number; thickness: number; squash: number }
-export interface DustParams { color: string; lifeMs: number; count: number; spread: number; rise: number; size: number }
-export interface SparksParams {
-  /** fixed = `colors`; target = the hit character's own vivid colours (falls back to `colors`). */
-  colorSource: 'fixed' | 'target'
-  colors: string[]
-  lifeMs: number; count: number; speed: number; gravity: number; spreadDeg: number; size: number
-  /** star = four-point twinkle that shrinks; square = flying chip. */
-  shape: 'square' | 'star'
-}
-export interface TrailParams { lifeMs: number; count: number; gapMs: number; alpha: number; tint: string; tintAmount: number }
-// E5 새 재료(물결 3). 각도는 0° = 바라보는 앞, +는 아래로(화면 y가 아래로 늘어남).
-/** 휘두르기 궤적: fromDeg에서 toDeg로 쓸고 지나가는 호. 수명의 sweep%에 끝까지 쓸고, 남은 시간에 꼬리부터 줄어든다. */
-export interface SlashParams { color: string; lifeMs: number; radius: number; thickness: number; fromDeg: number; toDeg: number; sweep: number; squash: number }
-/** 충격선: 한 점에서 바깥으로 뻗어 나가며 짧아지는 선. */
-export interface LinesParams { color: string; lifeMs: number; count: number; inner: number; length: number; speed: number; spreadDeg: number }
-/** 투사체 몸통: 공격 물체 자리의 둥근 덩어리. 가운데 색(core)과 맥동. */
-export interface OrbParams { color: string; core: string; lifeMs: number; radius: number; pulse: number; pulseMs: number }
-/** 투사체 꼬리: 나아가는 방향 뒤로 끌리는 줄. 끝으로 갈수록 옅어진다. */
-export interface StreakParams { color: string; lifeMs: number; length: number; thickness: number; fade: number }
-export interface SheetSpec {
-  file: 'sheet.png'
-  frameWidth: number; frameHeight: number; frameCount: number
-  durations: number[]
-  loop: boolean
-  /** Pixel in the frame placed on the attach point. */
-  anchor: { x: number; y: number }
-}
-
-export type EffectBody =
-  | { style: 'ring'; params: RingParams }
-  | { style: 'dust'; params: DustParams }
-  | { style: 'sparks'; params: SparksParams }
-  | { style: 'trail'; params: TrailParams }
-  | { style: 'slash'; params: SlashParams }
-  | { style: 'lines'; params: LinesParams }
-  | { style: 'orb'; params: OrbParams }
-  | { style: 'streak'; params: StreakParams }
-  | { style: 'sheet'; sheet: SheetSpec }
-
-export type EffectAt = 'start' | 'frame' | 'hit'
-export type EffectWhen = 'always' | 'hit'
-export type EffectAttach = 'attacker' | 'target' | 'contact' | 'ground'
-export const EFFECT_EVENTS = ['cast', 'hit', 'block', 'kill', 'miss'] as const
-export const EFFECT_PALETTES = ['game', 'attacker', 'target'] as const
-export type EffectEventKind = typeof EFFECT_EVENTS[number]
-export type EffectTrigger = 'inherit' | { kind: EffectEventKind } | { kind: 'motion'; id: string }
-export type EffectPalette = typeof EFFECT_PALETTES[number]
-export type EffectColor = string | { palette: EffectPalette; index: number }
-export type EffectPalettes = Partial<Record<EffectPalette, readonly string[]>>
-export interface CurvePoint { t: number; value: number }
-export interface ColorStop { t: number; color: EffectColor }
-export type EffectLayer = EffectBody & {
-  id: string; trigger: EffectTrigger; delayMs: number; attach?: EffectAttach; follow: 'world' | 'anchor'
-  order: number; offsetX: number; offsetY: number; scale: number
-  curves?: { size?: CurvePoint[]; opacity?: CurvePoint[] }; colorRamp?: ColorStop[]
-}
-type EffectHeader = { id: string; name: string; description: string }
-type LayerEffectDefinition = EffectHeader & { version: 2; layers: EffectLayer[] }
-// The representative material keeps existing labels and single-material readers working.
-export type EffectFile = (EffectHeader & { version: 1 } & EffectBody) | (LayerEffectDefinition & EffectBody)
+export { attackBoxes } from './play/combatPrimitives'
+export { EFFECT_EVENTS, EFFECT_PALETTES } from './play/types'
+export { HEX_COLOR as HEX, PLAY_ID } from './validators'
+export type {
+  AnchorKey, AttackBox, ColorStop, CurvePoint, DustParams, EffectAt, EffectAttach, EffectBody, EffectColor,
+  EffectEventKind, EffectFile, EffectLayer, EffectPalette, EffectPalettes, EffectStyle, EffectTrigger,
+  EffectWhen, LinesParams, OrbParams, PlayBundle, ProceduralStyle, RingParams, SheetSpec, SkillEffect,
+  SkillFile, SkillSound, SkillStaging, SlashParams, SparksParams, StreakParams, TrailParams
+} from './play/types'
 
 export function newEffectLayer(id: string, material: EffectBody): EffectLayer {
   const body: EffectBody = material.style === 'sheet' ? { style: material.style, sheet: material.sheet }
@@ -98,62 +48,6 @@ export function effectDefinition(effect: EffectFile): LayerEffectDefinition | (E
   const { version, id, name, description, layers } = effect
   return { version, id, name, description, layers }
 }
-
-export interface SkillEffect {
-  effect: string
-  at: EffectAt
-  /** 0-based attacker frame when `at` is `frame`. */
-  frame: number
-  when: EffectWhen
-  attach: EffectAttach
-  /** px; +x = the attacker's facing direction, +y = down. */
-  offsetX: number
-  offsetY: number
-  scale: number
-  flip: boolean
-}
-
-export interface SkillStaging {
-  hitstop: number; flash: number; knockback: number; shake: number; shakeMs: number; screenFlash: number; soundOffset: number; volume: number
-}
-
-export interface SkillSound {
-  sound: string
-  at: EffectAt
-  frame: number
-  when: EffectWhen
-  volume: number
-}
-
-export interface AttackBox extends FrameBox { group: number }
-export interface AnchorKey { frame: number; x: number; y: number }
-
-/** S4 필드(motionEvents·hits·feedbacks)는 FeedbackFields(shared/skillFeedback.ts). v2에서만 읽는다. */
-export interface SkillFile extends FeedbackFields {
-  version: 1 | 2
-  id: string
-  name: string
-  description: string
-  character: string
-  motion: string
-  activeStart: number
-  activeEnd: number
-  hitFrame: number
-  /** Relative to the attacker frame's bottom centre: +x forward, +y down (px). */
-  hitbox: { x: number; y: number; width: number; height: number }
-  hitboxes?: AttackBox[]
-  anchors?: Record<string, AnchorKey[]>
-  damage: number
-  cooldownMs: number
-  staging: SkillStaging
-  effects: SkillEffect[]
-  sounds?: SkillSound[]
-  /** Optional for older visual-only skills. Used by the Gym dash collision test. */
-  combat?: CombatSettings
-}
-
-/** A skill with the effect definitions it plays: what the Gym and an experiment attempt replay. */
-export interface PlayBundle { skill: SkillFile; effects: EffectFile[] }
 
 // ───────────────────────── Ranges ─────────────────────────
 
@@ -273,30 +167,11 @@ export function defaultAttach(style: EffectStyle): EffectAttach {
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; problems: string[] }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-
-class Reader {
-  problems: string[] = []
-  constructor(private readonly source: Record<string, unknown>, private readonly where: string) {}
-  private fail(key: string, why: string): void { this.problems.push(`${this.where}${key}: ${why}`) }
+class Reader extends FieldReader {
+  constructor(source: unknown, where: string) { super(source, undefined, where) }
   text(key: string, min: number, max: number): string {
     const value = this.source[key]
     if (typeof value !== 'string' || value.trim().length < min || value.length > max) { this.fail(key, `${min}–${max}자 글자여야 합니다`); return '' }
-    return value
-  }
-  int(key: string, min: number, max: number): number {
-    const value = this.source[key]
-    if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) { this.fail(key, `${min}–${max} 정수여야 합니다`); return min }
-    return value
-  }
-  num(key: string, min: number, max: number): number {
-    const value = this.source[key]
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) { this.fail(key, `${min}–${max} 숫자여야 합니다`); return min }
-    return value
-  }
-  bool(key: string): boolean {
-    const value = this.source[key]
-    if (typeof value !== 'boolean') { this.fail(key, '참/거짓이어야 합니다'); return false }
     return value
   }
   color(key: string): string {
@@ -304,16 +179,8 @@ class Reader {
     if (typeof value !== 'string' || !HEX.test(value)) { this.fail(key, '#rrggbb 색이어야 합니다'); return '#ffffff' }
     return value
   }
-  oneOf<T extends string>(key: string, options: readonly T[]): T {
-    const value = this.source[key]
-    const found = options.find((option) => option === value)
-    if (found === undefined) { this.fail(key, `${options.join(' / ')} 중 하나여야 합니다`); return options[0] }
-    return found
-  }
   id(key: string): string {
-    const value = this.source[key]
-    if (typeof value !== 'string' || !PLAY_ID.test(value)) { this.fail(key, '영문 소문자·숫자·- ID여야 합니다'); return 'invalid' }
-    return value
+    return this.str(key, { pattern: PLAY_ID, label: '영문 소문자·숫자·- ID여야 합니다' })
   }
   record(key: string): Record<string, unknown> {
     const value = this.source[key]
@@ -493,10 +360,6 @@ function readBox(value: Record<string, unknown>, path: string, problems: string[
   const box = { x: r.int('x', -256, 256), y: r.int('y', -256, 256), width: r.int('width', 1, 256), height: r.int('height', 1, 256) }
   problems.push(...r.problems)
   return box
-}
-
-export function attackBoxes(skill: SkillFile): AttackBox[] {
-  return skill.version === 1 ? [{ id: 'legacy', from: skill.activeStart, to: skill.activeEnd, group: 1, box: skill.hitbox }] : skill.hitboxes ?? []
 }
 
 export function skillEffectIds(skill: SkillFile): string[] {

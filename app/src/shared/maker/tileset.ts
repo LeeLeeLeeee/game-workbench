@@ -1,4 +1,5 @@
 // One rule table is read by the renderer, request reference and Python assembler.
+import { ASSET_NAME, isRecord } from '../validators'
 import rules from './tilesetRules.json'
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView } from './kinds'
 import type { Point } from './projection'
@@ -21,11 +22,10 @@ export interface TileEntry { index: number; bitmask: number; atlas: Point; sourc
 export interface NeighbourMismatch { a: number; b: number; direction: 'right' | 'bottom'; pixels: number }
 export interface TilesetOutput { version: 1; layout: TilesetLayout; tileSize: number; view: CameraView; tileWidth: number; tileHeight: number; columns: number; tiles: TileEntry[]; mismatches: NeighbourMismatch[]; pairs: number; harmonized?: { changedPixels: number } }
 
-const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-const material = (v: unknown): v is TilesetMaterial => object(v) && (v.source === 'words' ? typeof v.description === 'string' && v.description.length <= 200 : v.source === 'asset' && typeof v.name === 'string' && /^[a-z][a-z0-9_]{1,31}$/.test(v.name))
+const material = (v: unknown): v is TilesetMaterial => isRecord(v) && (v.source === 'words' ? typeof v.description === 'string' && v.description.length <= 200 : v.source === 'asset' && typeof v.name === 'string' && ASSET_NAME.test(v.name))
 export const tilesetSizeProblem = (settings: Pick<TilesetSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(settings.view, settings.tileSize) ? '쿼터뷰는 반 칸씩 맞물려 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
-export const isTilesetSettings = (v: unknown, allowLegacySize = false): v is TilesetSettings => object(v) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && (allowLegacySize || !hasOddQuarterTileSize(v.view, v.tileSize)) && (v.layout === 16 || v.layout === 47) && material(v.upper) && material(v.lower)
-export const isTilesetFix = (v: unknown): v is TilesetFix => object(v) && Object.keys(v).length === 1 && Array.isArray(v.tiles) && v.tiles.length > 0 && v.tiles.length <= 48 && v.tiles.every((n) => Number.isInteger(n) && n >= -1 && n < 47) && new Set(v.tiles).size === v.tiles.length
+export const isTilesetSettings = (v: unknown, allowLegacySize = false): v is TilesetSettings => isRecord(v) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && (allowLegacySize || !hasOddQuarterTileSize(v.view, v.tileSize)) && (v.layout === 16 || v.layout === 47) && material(v.upper) && material(v.lower)
+export const isTilesetFix = (v: unknown): v is TilesetFix => isRecord(v) && Object.keys(v).length === 1 && Array.isArray(v.tiles) && v.tiles.length > 0 && v.tiles.length <= 48 && v.tiles.every((n) => Number.isInteger(n) && n >= -1 && n < 47) && new Set(v.tiles).size === v.tiles.length
 export const tilesetMaterialProblem = ({ upper, lower }: TilesetSettings): string | null => (upper.source === 'asset' && lower.source === 'asset' && upper.name === lower.name) || (upper.source === 'words' && lower.source === 'words' && upper.description.trim() !== '' && upper.description.trim() === lower.description.trim()) ? '위와 아래에 서로 다른 재질을 고르거나 설명하세요.' : null
 export const tilesetMaterialsReady = (settings: TilesetSettings): boolean => [settings.upper, settings.lower].every((m) => m.source === 'asset' || m.description.trim() !== '') && tilesetMaterialProblem(settings) === null
 export const tilesetMasks = (layout: TilesetLayout): readonly number[] => rules.layouts[layout]
@@ -105,13 +105,13 @@ export function tilesetReference(settings: TilesetSettings): ReferenceFigure {
 }
 
 export function readTilesetOutput(v: unknown, settings: TilesetSettings): TilesetOutput | null {
-  if (!object(v) || v.version !== 1 || v.layout !== settings.layout || v.tileSize !== settings.tileSize || v.view !== settings.view || v.columns !== 8) return null
+  if (!isRecord(v) || v.version !== 1 || v.layout !== settings.layout || v.tileSize !== settings.tileSize || v.view !== settings.view || v.columns !== 8) return null
   const [w, h] = tileDimensions(settings)
   if (v.tileWidth !== w || v.tileHeight !== h || !Number.isInteger(v.pairs) || Number(v.pairs) < 0 || !Array.isArray(v.tiles) || !Array.isArray(v.mismatches)) return null
   const point = (p: unknown): p is Point => Array.isArray(p) && p.length === 2 && p.every((n) => Number.isInteger(n) && n >= 0)
   const expected = tileEntries(settings)
-  if (v.tiles.length !== expected.length || !v.tiles.every((t: unknown, i) => object(t) && t.index === i && t.bitmask === expected[i].bitmask && point(t.atlas) && point(t.source) && t.atlas.join() === expected[i].atlas.join() && t.source.join() === expected[i].source.join())) return null
-  if (!v.mismatches.every((m: unknown) => object(m) && Number.isInteger(m.a) && Number(m.a) >= -1 && Number(m.a) < settings.layout && Number.isInteger(m.b) && Number(m.b) >= -1 && Number(m.b) < settings.layout && (m.direction === 'right' || m.direction === 'bottom') && Number.isInteger(m.pixels) && Number(m.pixels) > 0)) return null
-  if (v.harmonized !== undefined && (!object(v.harmonized) || !Number.isInteger(v.harmonized.changedPixels) || Number(v.harmonized.changedPixels) < 0)) return null
+  if (v.tiles.length !== expected.length || !v.tiles.every((t: unknown, i) => isRecord(t) && t.index === i && t.bitmask === expected[i].bitmask && point(t.atlas) && point(t.source) && t.atlas.join() === expected[i].atlas.join() && t.source.join() === expected[i].source.join())) return null
+  if (!v.mismatches.every((m: unknown) => isRecord(m) && Number.isInteger(m.a) && Number(m.a) >= -1 && Number(m.a) < settings.layout && Number.isInteger(m.b) && Number(m.b) >= -1 && Number(m.b) < settings.layout && (m.direction === 'right' || m.direction === 'bottom') && Number.isInteger(m.pixels) && Number(m.pixels) > 0)) return null
+  if (v.harmonized !== undefined && (!isRecord(v.harmonized) || !Number.isInteger(v.harmonized.changedPixels) || Number(v.harmonized.changedPixels) < 0)) return null
   return v as unknown as TilesetOutput // All output fields consumed by the renderer are checked above.
 }

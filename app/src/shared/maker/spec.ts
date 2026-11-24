@@ -1,5 +1,6 @@
 // CharacterSpec aggregate = spec.json (architecture §1-4). The 3D skeleton lives inside it and changes only through
 // replaceSkeleton; the side view the agent gets is computed from it (sideOf).
+import { ASSET_NAME, HEX_COLOR } from '../validators'
 import { CHARACTER_VIEWS, forSpec, isStyleRef, type CharacterSpecFile, type CharacterView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
 import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
 import { isTilesetSettings, tilesetCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
@@ -20,8 +21,7 @@ export type TilesetSpec = TilesetSpecFile
 export type MapSpec = MapSpecFile
 
 /** Folder name; cannot start with `_`, so it never meets `_presets`. */
-export const CHAR_NAME = /^[a-z][a-z0-9_]{1,31}$/
-export const ASSET_NAME = CHAR_NAME
+export { ASSET_NAME, ASSET_NAME as CHAR_NAME } from '../validators'
 
 /** Where a new character starts: a template, or a saved skeleton (내 뼈대) by name. */
 export type CharacterStart = { kind: 'template'; template: TemplateId } | { kind: 'preset'; name: string }
@@ -52,7 +52,6 @@ export type AssetSetup = SetupByKind[ReadyAssetKind]
 
 const NAME_PROBLEM: Problem = { field: 'char', message: '이름은 영어 소문자로 시작하고 소문자·숫자·밑줄(_)만 써서 2–32자로 짓습니다.' }
 const START_PROBLEM: Problem = { field: 'skeleton', message: '모르는 뼈대입니다.' }
-const COLOR = /^#[0-9a-f]{6}$/
 
 export const sideOf = (spec: CharacterSpec): SideSkeleton => projectSide(spec.skeleton)
 
@@ -265,10 +264,10 @@ export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Re
     problems.push({ field: 'criteria.grid', message: '격자 칸 수는 16–256 사이 정수로 정합니다.' })
   }
   if (colors.length === 1 || colors.length > 64) problems.push({ field: 'criteria.palette', message: '팔레트는 2–64색으로 정합니다.' })
-  const bad = colors.filter((c) => !COLOR.test(c))
+  const bad = colors.filter((c) => !HEX_COLOR.test(c))
   if (bad.length > 0) problems.push({ field: 'criteria.palette', message: `색은 #rrggbb 꼴로 적습니다: ${bad.join(', ')}` })
   if (spec.kind === 'map' && criteria.description.length > 2000) problems.push({ field: 'criteria.description', message: '맵 설명은 2000자 안으로 적으세요.' })
-  const badKeep = keepItems(criteria.mustKeep).flatMap((m) => (m.color === null || COLOR.test(m.color) ? [] : [m.color]))
+  const badKeep = keepItems(criteria.mustKeep).flatMap((m) => (m.color === null || HEX_COLOR.test(m.color) ? [] : [m.color]))
   if (badKeep.length > 0) problems.push({ field: 'criteria.mustKeep', message: `꼭 남길 디테일의 색은 #rrggbb 꼴로 적습니다: ${badKeep.join(', ')}` })
   if (problems.length > 0) return fail(problems)
   return ok({

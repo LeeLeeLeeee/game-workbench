@@ -1,3 +1,4 @@
+import { ASSET_NAME, HEX_COLOR, isRecord } from '../validators'
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView } from './kinds'
 import type { Point } from './projection'
 import type { TilesetSettings } from './tileset'
@@ -31,17 +32,16 @@ export function mapLine(from: Point, to: Point): Point[] {
 
 export const mapTerrainName = (terrain: MapTerrain, index: number): string => terrain.id.startsWith('color:') ? `색 ${index + 1}` : terrain.name
 
-const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const integer = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
-const name = (v: unknown): v is string => typeof v === 'string' && /^[a-z][a-z0-9_]{1,31}$/.test(v)
+const name = (v: unknown): v is string => typeof v === 'string' && ASSET_NAME.test(v)
 const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(name) && new Set(v).size === v.length
 const point = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(integer)
 export const mapSizeProblem = (s: Pick<MapSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(s.view, s.tileSize) ? '쿼터뷰는 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
-export const isMapSettings = (v: unknown): v is MapSettings => object(v) && point(v.size) && v.size.every((n) => n >= 8 && n <= 128) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
+export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && point(v.size) && v.size.every((n) => n >= 8 && n <= 128) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
 export function isMapFix(v: unknown): v is MapFix {
-  if (!object(v) || Object.keys(v).length !== 2 || !Array.isArray(v.terrain) || !Array.isArray(v.props) || v.terrain.length > 128 * 128 || v.props.length > 1024 || v.terrain.length + v.props.length === 0) return false
-  return v.terrain.every((t: unknown) => object(t) && integer(t.x) && integer(t.y) && t.x >= 0 && t.y >= 0 && typeof t.terrain === 'string' && t.terrain.length > 0)
-    && v.props.every((p: unknown) => object(p) && integer(p.index) && p.index >= 0 && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0)
+  if (!isRecord(v) || Object.keys(v).length !== 2 || !Array.isArray(v.terrain) || !Array.isArray(v.props) || v.terrain.length > 128 * 128 || v.props.length > 1024 || v.terrain.length + v.props.length === 0) return false
+  return v.terrain.every((t: unknown) => isRecord(t) && integer(t.x) && integer(t.y) && t.x >= 0 && t.y >= 0 && typeof t.terrain === 'string' && t.terrain.length > 0)
+    && v.props.every((p: unknown) => isRecord(p) && integer(p.index) && p.index >= 0 && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0)
     && new Set(v.terrain.map((t) => `${t.x},${t.y}`)).size === v.terrain.length && new Set(v.props.map((p) => p.index)).size === v.props.length
 }
 
@@ -62,13 +62,13 @@ export function mapCellAt(s: MapSettings, px: number, py: number): Point | null 
 }
 
 export function readMapOutput(v: unknown, s: MapSettings): MapOutput | null {
-  if (!object(v) || v.version !== 1 || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
-  if (!v.terrains.every((t: unknown) => object(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && /^#[0-9a-f]{6}$/.test(t.color))) return null
+  if (!isRecord(v) || v.version !== 1 || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
+  if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color))) return null
   const ids = new Set(v.terrains.map((t) => t.id as string))
   if (ids.size !== v.terrains.length || !Array.isArray(v.terrain) || v.terrain.length !== s.size[1] || !v.terrain.every((row: unknown) => Array.isArray(row) && row.length === s.size[0] && row.every((id) => typeof id === 'string' && ids.has(id)))) return null
-  if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => object(p) && typeof p.name === 'string' && s.props.includes(p.name) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
-  if (!Array.isArray(v.missingTilesets) || !v.missingTilesets.every((p: unknown) => object(p) && typeof p.a === 'string' && ids.has(p.a) && typeof p.b === 'string' && ids.has(p.b)) || !integer(v.junctions) || v.junctions < 0) return null
-  if (!object(v.preview) || !point(v.preview.size) || !v.preview.size.every((n) => n > 0) || !point(v.preview.origin) || !v.preview.origin.every((n) => n >= 0)) return null
+  if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && s.props.includes(p.name) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
+  if (!Array.isArray(v.missingTilesets) || !v.missingTilesets.every((p: unknown) => isRecord(p) && typeof p.a === 'string' && ids.has(p.a) && typeof p.b === 'string' && ids.has(p.b)) || !integer(v.junctions) || v.junctions < 0) return null
+  if (!isRecord(v.preview) || !point(v.preview.size) || !v.preview.size.every((n) => n > 0) || !point(v.preview.origin) || !v.preview.origin.every((n) => n >= 0)) return null
   return v as unknown as MapOutput // Every field used by the editor is checked above.
 }
 

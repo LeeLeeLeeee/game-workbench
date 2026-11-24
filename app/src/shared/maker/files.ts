@@ -1,5 +1,6 @@
 // File contract under <game>/art/make/ (architecture §4). Each file has one writer; the agent's tools read the same
 // shapes (fixtures in tests/unit/fixtures/maker). parse* take what JSON.parse returned and give the shape or Problems.
+import { isRecord } from '../validators'
 import { ART_STYLE_AXES, ART_STYLE_AXIS_IDS, ART_STYLE_IDS, type ArtStyleAxis, type ArtStyleId, type ArtStyleOverrides } from './artStyles'
 import type { IkChain, Point, SideBone, SideRest, SideSkeleton, Slot } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
@@ -334,7 +335,6 @@ export interface PoseFile {
 type Guard<T> = (v: unknown) => v is T
 type Fields<T> = { [K in keyof T]-?: Guard<T[K]> }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isStr = (v: unknown): v is string => typeof v === 'string'
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isInt = (v: unknown): v is number => Number.isInteger(v)
@@ -358,7 +358,7 @@ const arrayOf =
 const recordOf =
   <T>(g: Guard<T>): Guard<Record<string, T>> =>
   (v): v is Record<string, T> =>
-    isObj(v) && Object.values(v).every(g)
+    isRecord(v) && Object.values(v).every(g)
 const pair =
   <A, B>(a: Guard<A>, b: Guard<B>): Guard<[A, B]> =>
   (v): v is [A, B] =>
@@ -371,16 +371,16 @@ function badFields<T>(v: Record<string, unknown>, fields: Fields<T>): string[] {
 const shape =
   <T>(fields: Fields<T>): Guard<T> =>
   (v): v is T =>
-    isObj(v) && badFields(v, fields).length === 0
+    isRecord(v) && badFields(v, fields).length === 0
 
 const VERSION = oneOf([1] as const)
 const isArtStyleOverrides = (v: unknown): v is ArtStyleOverrides =>
-  isObj(v) && Object.entries(v).every(([key, value]) =>
+  isRecord(v) && Object.entries(v).every(([key, value]) =>
     ART_STYLE_AXIS_IDS.includes(key as ArtStyleAxis) && ART_STYLE_AXES[key as ArtStyleAxis].options.some((o) => o.id === value)
   )
 const isPoint = pair(isInt, isInt)
 const isBoneName = (v: unknown): v is string => isStr(v) && BONE_NAME.test(v)
-const isBoneOp = (v: unknown): v is BoneOp => isObj(v) && (v.op === 'remove'
+const isBoneOp = (v: unknown): v is BoneOp => isRecord(v) && (v.op === 'remove'
   ? Object.keys(v).length === 2 && isBoneName(v.name)
   : v.op === 'join'
     ? Object.keys(v).length === 3 && isBoneName(v.name) && (v.into === null || isBoneName(v.into))
@@ -443,11 +443,11 @@ const isStepRecord = shape<StepRecord>({
 })
 
 const isSteps = (v: unknown): v is Record<string, StepRecord> =>
-  isObj(v) && Object.keys(v).length > 0 && Object.entries(v).every(([id, record]) => isStepId(id) && isStepRecord(record))
+  isRecord(v) && Object.keys(v).length > 0 && Object.entries(v).every(([id, record]) => isStepId(id) && isStepRecord(record))
 
 /** Fixes are deliberately step-specific; old confirm/redo/pick records need no new fields. */
 export function isFixEdits(step: StepId, v: unknown): v is FixEdits {
-  if (!isObj(v)) return false
+  if (!isRecord(v)) return false
   const fix = stepById(step).fix
   return fix !== null && FIX_PARSERS[fix](v)
 }
@@ -459,7 +459,7 @@ const FIX_PARSERS: Record<FixType, (v: Record<string, unknown>) => boolean> = {
     return arrayOf(isBoneOp)(v.bones) && v.bones.length > 0
   },
   cells: (v) => 'moves' in v
-    ? Object.keys(v).length === 1 && Array.isArray(v.moves) && v.moves.length > 0 && v.moves.every((m: unknown) => isObj(m) && Object.keys(m).length === 2 && isPartMove(m))
+    ? Object.keys(v).length === 1 && Array.isArray(v.moves) && v.moves.length > 0 && v.moves.every((m: unknown) => isRecord(m) && Object.keys(m).length === 2 && isPartMove(m))
     : Object.keys(v).length === 2 && isPartMove(v),
   grip: (v) => Object.keys(v).length === 1 && isPoint(v.grip),
   prop: isPropFix,
@@ -472,7 +472,7 @@ const isDecision: Guard<Decision> = (v): v is Decision => {
   if (!shape<Decision>({
     id: isStr, step: isStepId, kind: oneOf(['confirm', 'redo', 'pick', 'fix'] as const),
     reason: nullable(isStr), choice: nullable(isStr), at: isStr,
-    edits: optional((edits): edits is FixEdits => isObj(v) && isStepId(v.step) && isFixEdits(v.step, edits)),
+    edits: optional((edits): edits is FixEdits => isRecord(v) && isStepId(v.step) && isFixEdits(v.step, edits)),
     skeletonChange: optional(shape<NonNullable<Decision['skeletonChange']>>({ specSha256: isStr }))
   })(v)) return false
   if (v.skeletonChange !== undefined && v.kind !== 'redo') return false
@@ -480,7 +480,7 @@ const isDecision: Guard<Decision> = (v): v is Decision => {
 }
 
 function parseFile<T>(v: unknown, fields: Fields<T>): Result<T> {
-  if (!isObj(v)) return fail([{ field: '', message: '파일 내용이 JSON 객체가 아닙니다.' }])
+  if (!isRecord(v)) return fail([{ field: '', message: '파일 내용이 JSON 객체가 아닙니다.' }])
   if (isNum(v.version) && v.version > 1) return fail([{ field: 'version', message: '이 앱보다 새 형식입니다. 앱을 새로 받습니다.' }])
   if (shape(fields)(v)) return ok(v)
   return fail(badFields(v, fields).map((field) => ({ field, message: `${field} 값이 없거나 형식이 틀립니다.` })))
@@ -502,7 +502,7 @@ const isCriteria = shape<Criteria>({
 
 /** An old spec's plain mustKeep strings as `{ text, color: null }`, so the shape check sees one form; the file is not rewritten. */
 function upgradeMustKeep(v: unknown): unknown {
-  if (!isObj(v) || !isObj(v.criteria) || !Array.isArray(v.criteria.mustKeep)) return v
+  if (!isRecord(v) || !isRecord(v.criteria) || !Array.isArray(v.criteria.mustKeep)) return v
   const mustKeep: unknown[] = v.criteria.mustKeep.map((item: unknown) => (isStr(item) ? { text: item, color: null } : item))
   return { ...v, criteria: { ...v.criteria, mustKeep } }
 }
@@ -533,7 +533,7 @@ export const SPEC_PARSERS: { [K in ReadyAssetKind]: (v: unknown) => Result<SpecB
 }
 
 export function parseSpec(v: unknown): Result<SpecFile> {
-  const kind = isObj(v) ? v.kind ?? 'character' : 'character'
+  const kind = isRecord(v) ? v.kind ?? 'character' : 'character'
   if (!isReadyAssetKind(kind)) return fail([{ field: 'kind', message: '아직 만들 수 없는 종류입니다.' }])
   return SPEC_PARSERS[kind](v)
 }
@@ -557,10 +557,10 @@ export const parseSkeleton = (v: unknown): Result<SkeletonFile> =>
 /** A file of the old 05-split request names that step: refused as a whole, before its shape is read. */
 const OLD_SPLIT: Problem = { field: 'steps', message: OLD_REQUEST }
 const namesOldSplit = (items: unknown, at: (item: Record<string, unknown>) => unknown): boolean =>
-  Array.isArray(items) && items.some((item) => isObj(item) && at(item) === OLD_SPLIT_STEP)
+  Array.isArray(items) && items.some((item) => isRecord(item) && at(item) === OLD_SPLIT_STEP)
 
 export function parseManifest(v: unknown): Result<ManifestFile> {
-  if (isObj(v) && namesOldSplit(v.steps, (s) => s.id)) return fail([OLD_SPLIT])
+  if (isRecord(v) && namesOldSplit(v.steps, (s) => s.id)) return fail([OLD_SPLIT])
   const result = parseFile<ManifestFile>(v, {
     version: VERSION,
     char: isStr,
@@ -576,7 +576,7 @@ export function parseManifest(v: unknown): Result<ManifestFile> {
 }
 
 export function parseDecisions(v: unknown): Result<DecisionsFile> {
-  if (isObj(v) && namesOldSplit(v.decisions, (d) => d.step)) return fail([OLD_SPLIT])
+  if (isRecord(v) && namesOldSplit(v.decisions, (d) => d.step)) return fail([OLD_SPLIT])
   return parseFile<DecisionsFile>(v, {
     version: VERSION,
     char: isStr,
@@ -585,7 +585,7 @@ export function parseDecisions(v: unknown): Result<DecisionsFile> {
 }
 
 export function parseStatus(v: unknown): Result<StatusFile> {
-  if (isObj(v) && isObj(v.steps) && Object.hasOwn(v.steps, OLD_SPLIT_STEP)) return fail([OLD_SPLIT])
+  if (isRecord(v) && isRecord(v.steps) && Object.hasOwn(v.steps, OLD_SPLIT_STEP)) return fail([OLD_SPLIT])
   return parseFile<StatusFile>(v, { version: VERSION, char: isStr, manifestSha256: isStr, updatedAt: isStr, steps: isSteps })
 }
 

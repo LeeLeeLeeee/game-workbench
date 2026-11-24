@@ -1,28 +1,14 @@
-import type { CombatBox, CombatSettings, CombatView, FrameBox } from './combat'
-import type { SkillFile } from './playAssets'
-import type { DefaultRole, Feedback } from './skillFeedback'
 import { stepCombatArena } from './arenaCombat'
+import { blocked, deliveryOf, moveArena } from './play/combatPrimitives'
+import { ARENA_STEP, DEFAULT_DELIVERY } from './play/types'
+import type { ArenaInput, ArenaPoint, ArenaScene, ArenaTarget, CombatBox, CombatSettings, CombatView, Delivery, FrameBox, SkillFile } from './play/types'
+import type { DefaultRole, Feedback } from './skillFeedback'
+import { isRecord } from './validators'
 
-export interface Delivery {
-  kind: 'melee' | 'dash' | 'projectile' | 'area'
-  speed: number; lifetimeMs: number; radius: number; pierce: boolean
-  intervalMs: number; maxHits: number
-  origin?: string
-  bodyEffect?: string
-}
-export type SkillDelivery = Delivery | Pick<Delivery, 'kind'> & { kind: 'melee' | 'dash' } |
-  Pick<Delivery, 'radius' | 'lifetimeMs' | 'origin'> & { kind: 'area' } |
-  Pick<Delivery, 'speed' | 'radius' | 'lifetimeMs' | 'pierce' | 'origin' | 'bodyEffect'> & { kind: 'projectile' }
-export const DEFAULT_DELIVERY: Delivery = { kind: 'projectile', speed: 160, lifetimeMs: 1600, radius: 6, pierce: false, intervalMs: 240, maxHits: 1 }
-export interface ArenaPoint { x: number; y: number }
-export interface ArenaTarget extends ArenaPoint { id: string; hp: number; resistance: number; defense: 'normal' | 'block' | 'invincible'; blockPercent: number; invincibleMs: number; facing?: ArenaPoint }
-export interface ArenaInput { time: number; dx: number; dy: number; fire: boolean; aimX: number; aimY: number }
-export interface ArenaScene {
-  attacker: { x: number; y: number }; aim: { x: number; y: number }
-  targets: ArenaTarget[]; obstacles: (CombatBox & { kind: 'terrain' | 'prop' })[]
-  inputs: ArenaInput[]; durationMs: number
-}
-export const ARENA_W = 320, ARENA_H = 208, ARENA_STEP = 8
+export { blocked, deliveryOf, moveArena } from './play/combatPrimitives'
+export { ARENA_H, ARENA_STEP, ARENA_W, DEFAULT_DELIVERY } from './play/types'
+export type { ArenaInput, ArenaPoint, ArenaScene, ArenaTarget, Delivery, SkillDelivery } from './play/types'
+
 // A skill can have 256 distinct hit groups, each dealing up to 9999 damage.
 const MAX_ARENA_HP = 256 * 9999 + 1
 export interface ArenaMotion { durations: number[]; hurtboxes?: FrameBox[]; loop?: boolean }
@@ -71,13 +57,6 @@ export interface ArenaState {
   pendingFeedback?: { at: number; source: CombatEvent; piece: Feedback }[]
   attackShapes?: ArenaShape[]; hurtShapes?: ArenaShape[]
 }
-export function deliveryOf(skill: SkillFile): Delivery | null {
-  const delivery = skill.combat?.delivery
-  if (!delivery) return null
-  const kind = skill.version === 1 && delivery.kind === 'melee' && (skill.combat?.dashDistance ?? 0) > 0 ? 'dash' : delivery.kind
-  return { ...DEFAULT_DELIVERY, ...delivery, kind }
-}
-
 export const legacyArenaDelivery = (skill: SkillFile): Delivery => {
   const delivery = deliveryOf(skill) ?? DEFAULT_DELIVERY
   return skill.version === 1 && delivery.kind === 'dash' ? { ...delivery, kind: 'melee' } : delivery
@@ -85,15 +64,6 @@ export const legacyArenaDelivery = (skill: SkillFile): Delivery => {
 export function createArena(scene: ArenaScene): ArenaState {
   return { time: 0, x: scene.attacker.x, y: scene.attacker.y, aimX: scene.aim.x, aimY: scene.aim.y, castAt: -10000, readyAt: 0, stopUntil: 0,
     shots: [], targets: scene.targets.map((t) => ({ ...t, stunUntil: 0, stopUntil: 0, hits: 0, lastHit: -10000, vx: 0, vy: 0 })), events: [], serial: 0 }
-}
-export const blocked = (x: number, y: number, radius: number, boxes: CombatBox[]): boolean => x < radius || y < radius || x > ARENA_W - radius || y > ARENA_H - radius || boxes.some((b) => x + radius > b.x && x - radius < b.x + b.width && y + radius > b.y && y - radius < b.y + b.height)
-/** Substeps prevent fast movement crossing a thin terrain wall. Sliding is resolved per axis. */
-export function moveArena(p: { x: number; y: number }, dx: number, dy: number, radius: number, boxes: CombatBox[]): void {
-  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2))
-  for (let i = 0; i < steps; i++) {
-    if (!blocked(p.x + dx / steps, p.y, radius, boxes)) p.x += dx / steps
-    if (!blocked(p.x, p.y + dy / steps, radius, boxes)) p.y += dy / steps
-  }
 }
 const unit = (x: number, y: number): [number, number] => { const d = Math.hypot(x, y); return d ? [x / d, y / d] : [1, 0] }
 /** Fixed 8ms rules used by the interactive stage and immutable input replay. Each cast owns its own hit ledger. */
@@ -196,21 +166,20 @@ export function arenaProblems(value: unknown): string[] {
   if (!value || typeof value !== 'object') return ['맵 전투 설정이 없습니다.']
   const a = value as Record<string, unknown>, errors: string[] = []
   const finite = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max
-  const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-  const point = (v: unknown): boolean => obj(v) && finite(v.x, 6, 314) && finite(v.y, 6, 202)
+  const point = (v: unknown): boolean => isRecord(v) && finite(v.x, 6, 314) && finite(v.y, 6, 202)
   if (!point(a.attacker) || !point(a.aim)) errors.push('공격자·조준점은 맵 안에 있어야 합니다.')
   if (!finite(a.durationMs, 500, 15000) || !Number.isInteger(a.durationMs)) errors.push('재생 시간: 500–15000ms 정수')
   if (!Array.isArray(a.targets) || a.targets.length > 8) errors.push('대상은 최대 8개입니다.')
   else {
     const ids = new Set<string>()
     for (const t of a.targets) {
-      if (!obj(t) || !point(t) || typeof t.id !== 'string' || !/^[A-Z0-9]{1,4}$/.test(t.id) || ids.has(t.id) || !finite(t.hp, 1, MAX_ARENA_HP) || !finite(t.resistance, 0, 100) || !['normal', 'block', 'invincible'].includes(String(t.defense)) || !finite(t.blockPercent, 0, 100) || !finite(t.invincibleMs, 0, 15000)) { errors.push('대상 위치·HP·방어 설정이 올바르지 않습니다.'); continue }
+      if (!isRecord(t) || !point(t) || typeof t.id !== 'string' || !/^[A-Z0-9]{1,4}$/.test(t.id) || ids.has(t.id) || !finite(t.hp, 1, MAX_ARENA_HP) || !finite(t.resistance, 0, 100) || !['normal', 'block', 'invincible'].includes(String(t.defense)) || !finite(t.blockPercent, 0, 100) || !finite(t.invincibleMs, 0, 15000)) { errors.push('대상 위치·HP·방어 설정이 올바르지 않습니다.'); continue }
       ids.add(t.id)
-      if (t.facing !== undefined && (!obj(t.facing) || !finite(t.facing.x, -1, 1) || !finite(t.facing.y, -1, 1) || (!t.facing.x && !t.facing.y))) errors.push(`대상 ${t.id}의 방향이 올바르지 않습니다.`)
+      if (t.facing !== undefined && (!isRecord(t.facing) || !finite(t.facing.x, -1, 1) || !finite(t.facing.y, -1, 1) || (!t.facing.x && !t.facing.y))) errors.push(`대상 ${t.id}의 방향이 올바르지 않습니다.`)
     }
   }
-  if (!Array.isArray(a.obstacles) || a.obstacles.length > 512 || a.obstacles.some((b) => !obj(b) || !finite(b.x, 0, 320) || !finite(b.y, 0, 208) || !finite(b.width, 1, 320) || !finite(b.height, 1, 208) || !['terrain', 'prop'].includes(String(b.kind)))) errors.push('충돌 지형 설정이 올바르지 않습니다.')
-  if (!Array.isArray(a.inputs) || a.inputs.length > 2000 || a.inputs.some((i, n, all) => !obj(i) || !finite(i.time, 0, 15000) || !Number.isInteger(i.time) || (n > 0 && i.time < all[n - 1].time) || !finite(i.dx, -1, 1) || !finite(i.dy, -1, 1) || typeof i.fire !== 'boolean' || !finite(i.aimX, 6, 314) || !finite(i.aimY, 6, 202))) errors.push('조작 기록이 올바르지 않습니다.')
+  if (!Array.isArray(a.obstacles) || a.obstacles.length > 512 || a.obstacles.some((b) => !isRecord(b) || !finite(b.x, 0, 320) || !finite(b.y, 0, 208) || !finite(b.width, 1, 320) || !finite(b.height, 1, 208) || !['terrain', 'prop'].includes(String(b.kind)))) errors.push('충돌 지형 설정이 올바르지 않습니다.')
+  if (!Array.isArray(a.inputs) || a.inputs.length > 2000 || a.inputs.some((i, n, all) => !isRecord(i) || !finite(i.time, 0, 15000) || !Number.isInteger(i.time) || (n > 0 && i.time < all[n - 1].time) || !finite(i.dx, -1, 1) || !finite(i.dy, -1, 1) || typeof i.fire !== 'boolean' || !finite(i.aimX, 6, 314) || !finite(i.aimY, 6, 202))) errors.push('조작 기록이 올바르지 않습니다.')
   if (!errors.length) {
     const scene = value as ArenaScene
     if ([scene.attacker, ...scene.targets].some((p) => blocked(p.x, p.y, 8, scene.obstacles))) errors.push('시작 위치가 지형 안에 있습니다.')
@@ -218,8 +187,8 @@ export function arenaProblems(value: unknown): string[] {
   return errors
 }
 export function deliveryProblems(v: unknown, version = 1): string[] {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return ['combat.delivery: 객체여야 합니다.']
-  const d = v as Record<string, unknown>, errors: string[] = []
+  if (!isRecord(v)) return ['combat.delivery: 객체여야 합니다.']
+  const d = v, errors: string[] = []
   if (!['melee', 'dash', 'projectile', 'area'].includes(String(d.kind))) return ['combat.delivery.kind: 공격 방식이 올바르지 않습니다.']
   if (version === 1 && d.kind === 'dash') errors.push('combat.delivery.kind: dash는 v2에서 사용합니다.')
   if ((version === 1 || d.kind === 'projectile') && typeof d.pierce !== 'boolean') errors.push('combat.delivery.pierce: 참/거짓이어야 합니다.')

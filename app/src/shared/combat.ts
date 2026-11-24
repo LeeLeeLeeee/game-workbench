@@ -1,50 +1,13 @@
-import type { SkillFile } from './playAssets'
-import { arenaProblems, deliveryOf, deliveryProblems, simulateArena, type ArenaPoint, type ArenaScene, type ArenaRules, type ArenaShape, type CombatEvent, type SkillDelivery } from './arena'
+import { arenaProblems, deliveryProblems, simulateArena, type ArenaRules, type ArenaShape, type CombatEvent } from './arena'
 import { arenaRules, feedbackTimeBudget, laneArena } from './arenaCombat'
-import { attackBoxes } from './playAssets'
+import { attackBoxes, deliveryOf, frameAt } from './play/combatPrimitives'
+import { COMBAT_FLOOR, DEFAULT_COMBAT, type ArenaPoint, type ArenaScene, type CombatBox, type CombatScene, type CombatView, type SkillFile } from './play/types'
+import { HEX_COLOR, isRecord } from './validators'
 
-export interface CombatSettings {
-  delivery?: SkillDelivery | null
-  dashDistance: number
-  dashMs: number
-  hitstopTarget: 'both' | 'attacker' | 'target'
-  stunMs: number
-  recoveryMs: number
-  knockMs: number
-  knockEase: 'linear' | 'out'
-  knockDirection: 'away' | 'toward'
-  reaction: 'light' | 'heavy' | 'down'
-  flashColor: string
-  flashStrength: number
-}
-export const DEFAULT_COMBAT: CombatSettings = {
-  dashDistance: 48, dashMs: 180, hitstopTarget: 'both', stunMs: 320, recoveryMs: 180,
-  knockMs: 220, knockEase: 'out', knockDirection: 'away', reaction: 'light', flashColor: '#ffffff', flashStrength: 55
-}
-export interface CombatBox { x: number; y: number; width: number; height: number }
-export type CombatView = 'side' | 'top'
-export interface FrameBox { id: string; from: number; to: number; box: CombatBox }
-export interface CombatScene {
-  arena?: ArenaScene
-  attackerX: number
-  targetX: number
-  targetHp: number
-  resistance: number
-  hurtbox: CombatBox
-  wallX: number
-  map: string | null
-  prop: string | null
-  propX: number
-  /** Actual registered motion names; null means no drawing is linked. */
-  reactions: Record<'light' | 'heavy' | 'down' | 'death', string | null>
-}
-export const DEFAULT_SCENE: CombatScene = {
-  attackerX: 60, targetX: 150, targetHp: 30, resistance: 0,
-  hurtbox: { x: -12, y: -30, width: 24, height: 30 }, wallX: 280,
-  map: null, prop: null, propX: 230, reactions: { light: null, heavy: null, down: null, death: null }
-}
-export const COMBAT_WIDTH = 320
-export const COMBAT_FLOOR = 146
+export { frameAt } from './play/combatPrimitives'
+export { COMBAT_FLOOR, COMBAT_WIDTH, DEFAULT_COMBAT, DEFAULT_SCENE } from './play/types'
+export type { CombatBox, CombatScene, CombatSettings, CombatView, FrameBox } from './play/types'
+
 export function combatPlacementProblems(scene: CombatScene, obstacle: CombatBox | null): string[] {
   if (!obstacle || obstacle.y >= COMBAT_FLOOR + 4 || obstacle.y + obstacle.height <= COMBAT_FLOOR - 4) return []
   const inside = [scene.attackerX, scene.targetX].some((x, i) => {
@@ -66,11 +29,6 @@ export interface CombatReplayData {
   events: { time: number; label: string }[]
   contacts?: CombatEvent[]; frameEntries?: CombatEvent[]
 }
-export function frameAt(time: number, durations: number[]): number {
-  let edge = 0
-  for (let i = 0; i < durations.length; i++) { edge += durations[i]; if (time < edge) return i }
-  return Math.max(0, durations.length - 1)
-}
 export function overlaps(a: CombatBox, b: CombatBox): boolean {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 }
@@ -78,8 +36,8 @@ export function worldBox(box: CombatBox, x: number, direction = 1): CombatBox {
   return { ...box, x: x + (direction > 0 ? box.x : -box.x - box.width), y: COMBAT_FLOOR + box.y }
 }
 export function combatSettingsProblems(value: unknown, version = 1): string[] {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return ['combat: 객체여야 합니다']
-  const v = value as Record<string, unknown>
+  if (!isRecord(value)) return ['combat: 객체여야 합니다']
+  const v = value
   const errors: string[] = []
   const ranges = { dashDistance: [0, 256], dashMs: [1, 2000], stunMs: [0, 3000], recoveryMs: [0, 3000], knockMs: [1, 2000], flashStrength: [0, 100] }
   for (const [key, [min, max]] of Object.entries(ranges)) {
@@ -91,7 +49,7 @@ export function combatSettingsProblems(value: unknown, version = 1): string[] {
   for (const [key, values] of Object.entries({ hitstopTarget: ['both', 'attacker', 'target'], knockEase: ['linear', 'out'], knockDirection: ['away', 'toward'], reaction: ['light', 'heavy', 'down'] })) {
     if (!values.includes(String(v[key]))) errors.push(`combat.${key}: ${values.join('/')} 중 하나여야 합니다`)
   }
-  if (typeof v.flashColor !== 'string' || !/^#[0-9a-f]{6}$/.test(v.flashColor)) errors.push('combat.flashColor: #rrggbb 색이어야 합니다')
+  if (typeof v.flashColor !== 'string' || !HEX_COLOR.test(v.flashColor)) errors.push('combat.flashColor: #rrggbb 색이어야 합니다')
   if (version === 2 || v.delivery != null) errors.push(...deliveryProblems(v.delivery, version))
   if (version === 2 && typeof v.delivery === 'object' && v.delivery !== null && 'kind' in v.delivery && v.delivery.kind === 'dash' && v.dashDistance === 0) errors.push('combat.dashDistance: 돌진 거리는 0보다 커야 합니다.')
   return errors
@@ -243,8 +201,8 @@ export interface CombatCheck {
 export type CombatRunResult = { ok: false; message: string; cancelled?: boolean } | { ok: true; dir: string; passed: boolean; checks: CombatCheck[]; fingerprint?: string; outdated?: boolean; changed?: string[] }
 
 export function combatSceneProblems(value: unknown): string[] {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return ['장면 설정이 없습니다.']
-  const s = value as Record<string, unknown>
+  if (!isRecord(value)) return ['장면 설정이 없습니다.']
+  const s = value
   const errors: string[] = []
   if (s.arena !== undefined) errors.push(...arenaProblems(s.arena))
   for (const [key, min, max] of [['attackerX', 8, 312], ['targetX', 8, 312], ['wallX', 16, 312], ['propX', 8, 312], ['targetHp', 1, 9999], ['resistance', 0, 100]] as const) {
@@ -253,16 +211,16 @@ export function combatSceneProblems(value: unknown): string[] {
   }
   for (const key of ['map', 'prop']) if (s[key] !== null && (typeof s[key] !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(s[key] as string))) errors.push(`${key}: 등록 에셋 이름이 아닙니다`)
   const box = s.hurtbox
-  if (typeof box !== 'object' || box === null || Array.isArray(box)) return [...errors, '피격 영역이 없습니다.']
-  const b = box as Record<string, unknown>
+  if (!isRecord(box)) return [...errors, '피격 영역이 없습니다.']
+  const b = box
   for (const key of ['x', 'y', 'width', 'height']) {
     const n = b[key], min = key === 'width' || key === 'height' ? 1 : -256
     if (typeof n !== 'number' || !Number.isInteger(n) || n < min || n > 256) errors.push(`hurtbox.${key}: ${min}–256 정수여야 합니다`)
   }
   const reactions = s.reactions
-  if (typeof reactions !== 'object' || reactions === null || Array.isArray(reactions)) return [...errors, '피격 동작 연결 정보가 없습니다.']
+  if (!isRecord(reactions)) return [...errors, '피격 동작 연결 정보가 없습니다.']
   for (const key of ['light', 'heavy', 'down', 'death']) {
-    const name = (reactions as Record<string, unknown>)[key]
+    const name = reactions[key]
     if (name !== null && (typeof name !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(name))) errors.push(`reactions.${key}: 동작 이름이 아닙니다`)
   }
   if (typeof s.wallX === 'number' && typeof s.attackerX === 'number' && s.attackerX + 7 > s.wallX) errors.push('공격자는 벽 안쪽에서 시작해야 합니다.')

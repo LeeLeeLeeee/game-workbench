@@ -1,45 +1,15 @@
-import type { AnchorKey, AttackBox, EffectAttach, SkillEffect, SkillSound } from './playAssets'
+import { FEEDBACK_KINDS, TRIGGER_KINDS } from './play/types'
+import type {
+  AnchorKey, AttackBox, Feedback, FeedbackFields, FeedbackKind, FeedbackTrigger,
+  MotionEvent, SkillEffect, SkillHit, SkillSound, TriggerKind
+} from './play/types'
+import { EVENT_ID, FieldReader, HEX_COLOR, PLAY_ID } from './validators'
+
+export { FEEDBACK_KINDS, TRIGGER_KINDS } from './play/types'
+export type { Feedback, FeedbackFields, FeedbackKind, FeedbackTrigger, MotionEvent, SkillHit, TriggerKind } from './play/types'
 
 // S4 (물결 3): 스킬 v2의 동작 사건(motionEvents), 여러 타(hits), 연출 조각(feedbacks).
-// 읽기·검증은 parseSkill이, 저장은 그대로(정의에 필드가 있으면 남음) 한다. 이 파일은 형식과 결과별 실행 규칙만 둔다.
-// playAssets와 값을 주고받지 않도록 타입만 가져온다(순환 실행 의존 없음).
-
-export interface MotionEvent {
-  /** 시전당 그 프레임에 들어갈 때 한 번(예: foot_down). */
-  id: string
-  /** 0부터 센 공격자 동작 프레임. */
-  frame: number
-  /** `anchors`의 이름(예: ground). 없으면 발밑. */
-  anchor?: string
-  /** 화면에 보이는 이름(1–24자). 판정·Godot는 id만 쓴다. 없으면 MOTION_WORDS 이름표, 그것도 없으면 id. */
-  name?: string
-}
-
-export interface SkillHit {
-  group: number
-  /** 없으면 스킬 공통 피해. */
-  damage?: number
-  /** 투사체·장판: 공격 물체 나이 [fromAgeMs, toAgeMs) 동안 이 번호가 켜짐. */
-  fromAgeMs?: number
-  toAgeMs?: number
-}
-
-export const TRIGGER_KINDS = ['motion', 'cast', 'hit', 'block', 'kill', 'miss'] as const
-export type TriggerKind = typeof TRIGGER_KINDS[number]
-export type FeedbackTrigger = { kind: 'motion'; id: string } | { kind: Exclude<TriggerKind, 'motion'> }
-
-export const FEEDBACK_KINDS = ['effect', 'sound', 'hitstop', 'shake', 'flash'] as const
-export type FeedbackKind = typeof FEEDBACK_KINDS[number]
-
-interface FeedbackBase { id: string; trigger: FeedbackTrigger; delayMs: number }
-export type Feedback = FeedbackBase & (
-  | { kind: 'effect'; effect: string; attach: EffectAttach; offsetX: number; offsetY: number; scale: number; flip: boolean }
-  | { kind: 'sound'; sound: string; volume: number }
-  | { kind: 'hitstop'; target: 'both' | 'attacker' | 'target'; ms: number }
-  | { kind: 'shake'; amount: number; ms: number }
-  | { kind: 'flash'; target: 'attacker' | 'target'; color: string; ms: number })
-
-export interface FeedbackFields { motionEvents?: MotionEvent[]; hits?: SkillHit[]; feedbacks?: Feedback[] }
+// parseSkill이 검증을 호출하고, 저장할 때 정의에 있는 필드는 그대로 남긴다.
 
 // ───────────────────────── 화면 말 ─────────────────────────
 
@@ -89,43 +59,7 @@ export function eventIdFor(name: string, taken: readonly string[]): string {
 
 // ───────────────────────── 읽기·검증 ─────────────────────────
 
-const EVENT_ID = /^[a-z][a-z0-9_]{0,47}$/
-const PIECE_ID = /^[a-z][a-z0-9-]{0,47}$/
-const HEX = /^#[0-9a-f]{6}$/
 const ATTACH = ['attacker', 'target', 'contact', 'ground'] as const
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-
-class Fields {
-  constructor(readonly source: Record<string, unknown>, readonly path: string, readonly problems: string[]) {}
-  private fail(key: string, why: string): void { this.problems.push(`${this.path}${key}: ${why}`) }
-  int(key: string, min: number, max: number): number {
-    const v = this.source[key]
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) { this.fail(key, `${min}–${max} 정수여야 합니다`); return min }
-    return v
-  }
-  optInt(key: string, min: number, max: number): number | undefined { return this.source[key] === undefined ? undefined : this.int(key, min, max) }
-  num(key: string, min: number, max: number): number {
-    const v = this.source[key]
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) { this.fail(key, `${min}–${max} 숫자여야 합니다`); return min }
-    return v
-  }
-  match(key: string, pattern: RegExp, why: string): string {
-    const v = this.source[key]
-    if (typeof v !== 'string' || !pattern.test(v)) { this.fail(key, why); return 'invalid' }
-    return v
-  }
-  oneOf<T extends string>(key: string, options: readonly T[]): T {
-    const found = options.find((option) => option === this.source[key])
-    if (found === undefined) { this.fail(key, `${options.join(' / ')} 중 하나여야 합니다`); return options[0] }
-    return found
-  }
-  bool(key: string, fallback: boolean): boolean {
-    const v = this.source[key]
-    if (v === undefined) return fallback
-    if (typeof v !== 'boolean') { this.fail(key, '참/거짓이어야 합니다'); return fallback }
-    return v
-  }
-}
 
 function list(value: unknown, key: string, max: number, problems: string[]): unknown[] {
   if (!Array.isArray(value)) { problems.push(`${key}: 목록이어야 합니다`); return [] }
@@ -142,13 +76,13 @@ export function readFeedbackFields(value: Record<string, unknown>, context: {
   if (value.motionEvents !== undefined) {
     const ids = new Set<string>()
     out.motionEvents = list(value.motionEvents, 'motionEvents', 32, problems).map((item, index) => {
-      const f = new Fields(isRecord(item) ? item : {}, `motionEvents[${index}].`, problems)
-      const id = f.match('id', EVENT_ID, '영문 소문자로 시작하는 a-z·0-9·_ 이름이어야 합니다')
+      const f = new FieldReader(item, problems, `motionEvents[${index}].`)
+      const id = f.str('id', { pattern: EVENT_ID, label: '영문 소문자로 시작하는 a-z·0-9·_ 이름이어야 합니다' })
       if (ids.has(id)) problems.push(`motionEvents[${index}].id: 중복 이름입니다`)
       ids.add(id)
       const event: MotionEvent = { id, frame: f.int('frame', 0, 63) }
       if (f.source.anchor !== undefined) {
-        event.anchor = f.match('anchor', /^[a-z][a-z0-9_-]{0,47}$/, '기준점 이름이어야 합니다')
+        event.anchor = f.str('anchor', { pattern: /^[a-z][a-z0-9_-]{0,47}$/, label: '기준점 이름이어야 합니다' })
         if (!Object.hasOwn(context.anchors ?? {}, event.anchor)) problems.push(`motionEvents[${index}].anchor: 등록한 기준점이 아닙니다`)
       }
       if (f.source.name !== undefined) {
@@ -165,7 +99,7 @@ export function readFeedbackFields(value: Record<string, unknown>, context: {
     const object = context.delivery === 'projectile' || context.delivery === 'area'
     out.hits = list(value.hits, 'hits', 32, problems).map((item, index) => {
       const path = `hits[${index}].`
-      const f = new Fields(isRecord(item) ? item : {}, path, problems)
+      const f = new FieldReader(item, problems, path)
       const hit: SkillHit = { group: f.int('group', 1, 9999) }
       if (groups.has(hit.group)) problems.push(`${path}group: 중복 번호입니다`)
       groups.add(hit.group)
@@ -188,26 +122,26 @@ export function readFeedbackFields(value: Record<string, unknown>, context: {
     const events = new Set((out.motionEvents ?? []).map((event) => event.id))
     out.feedbacks = list(value.feedbacks, 'feedbacks', 64, problems).map((item, index) => {
       const path = `feedbacks[${index}].`
-      const f = new Fields(isRecord(item) ? item : {}, path, problems)
-      const id = f.match('id', PIECE_ID, '영문 소문자·숫자·- ID여야 합니다')
+      const f = new FieldReader(item, problems, path)
+      const id = f.str('id', { pattern: PLAY_ID, label: '영문 소문자·숫자·- ID여야 합니다' })
       if (ids.has(id)) problems.push(`${path}id: 중복 ID입니다`)
       ids.add(id)
-      const t = new Fields(isRecord(f.source.trigger) ? f.source.trigger : {}, `${path}trigger.`, problems)
+      const t = new FieldReader(f.source.trigger, problems, `${path}trigger.`)
       const kind = t.oneOf('kind', TRIGGER_KINDS)
       let trigger: FeedbackTrigger
       if (kind === 'motion') {
-        const motion = t.match('id', EVENT_ID, '동작 사건 이름이어야 합니다')
+        const motion = t.str('id', { pattern: EVENT_ID, label: '동작 사건 이름이어야 합니다' })
         if (!events.has(motion)) problems.push(`${path}trigger.id: motionEvents에 없는 동작 사건입니다`)
         trigger = { kind, id: motion }
       } else trigger = { kind }
       const base = { id, trigger, delayMs: f.int('delayMs', 0, 10000) }
       const piece = f.oneOf('kind', FEEDBACK_KINDS)
-      if (piece === 'effect') return { ...base, kind: piece, effect: f.match('effect', PIECE_ID, '이펙트 ID여야 합니다'), attach: f.oneOf('attach', ATTACH),
+      if (piece === 'effect') return { ...base, kind: piece, effect: f.str('effect', { pattern: PLAY_ID, label: '이펙트 ID여야 합니다' }), attach: f.oneOf('attach', ATTACH),
         offsetX: f.int('offsetX', -128, 128), offsetY: f.int('offsetY', -128, 128), scale: f.num('scale', 0.25, 4), flip: f.bool('flip', false) }
-      if (piece === 'sound') return { ...base, kind: piece, sound: f.match('sound', PIECE_ID, '소리 ID여야 합니다'), volume: f.int('volume', 0, 100) }
+      if (piece === 'sound') return { ...base, kind: piece, sound: f.str('sound', { pattern: PLAY_ID, label: '소리 ID여야 합니다' }), volume: f.int('volume', 0, 100) }
       if (piece === 'hitstop') return { ...base, kind: piece, target: f.oneOf('target', ['both', 'attacker', 'target'] as const), ms: f.int('ms', 0, 1000) }
       if (piece === 'shake') return { ...base, kind: piece, amount: f.int('amount', 0, 32), ms: f.int('ms', 0, 2000) }
-      const flash = { ...base, kind: piece, target: f.oneOf('target', ['attacker', 'target'] as const), color: f.match('color', HEX, '#rrggbb 색이어야 합니다'), ms: f.int('ms', 0, 2000) }
+      const flash = { ...base, kind: piece, target: f.oneOf('target', ['attacker', 'target'] as const), color: f.str('color', { pattern: HEX_COLOR, label: '#rrggbb 색이어야 합니다' }), ms: f.int('ms', 0, 2000) }
       return flash
     })
   }
