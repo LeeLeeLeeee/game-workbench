@@ -368,19 +368,24 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
   // The 3D screen and tabs take the height left under them and the note row: the bar and toolbar above change height
   // with their captions, the note with its message. Inside 자세히 정하기 that is its panel's inside (2026-11-22: moved
   // or made smaller, the bottom row stays in it), measured again whenever the panel changes size; else the window's.
-  useLayoutEffect(() => {
+  // Measured after every render (the captions above change with it); the window and panel are watched once per mount.
+  const fitWork = (): void => {
     const el = editorRef.current
     if (el === null) return
     const panel = el.closest<HTMLElement>('.floating-panel-body')
-    const fit = (): void => {
-      const foot = (footRef.current?.offsetHeight ?? 36) + FOOT
-      const room =
-        panel === null
-          ? window.innerHeight - (el.getBoundingClientRect().top + window.scrollY)
-          : panel.clientHeight - (el.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop)
-      el.style.setProperty('--mk-work-h', `${Math.round(Math.min(900, Math.max(320, room - foot)))}px`)
-    }
-    fit()
+    const foot = (footRef.current?.offsetHeight ?? 36) + FOOT
+    const room =
+      panel === null
+        ? window.innerHeight - (el.getBoundingClientRect().top + window.scrollY)
+        : panel.clientHeight - (el.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop)
+    el.style.setProperty('--mk-work-h', `${Math.round(Math.min(900, Math.max(320, room - foot)))}px`)
+  }
+  const fitWorkRef = useRef(fitWork)
+  fitWorkRef.current = fitWork
+  useLayoutEffect(() => fitWorkRef.current())
+  useLayoutEffect(() => {
+    const panel = editorRef.current?.closest<HTMLElement>('.floating-panel-body') ?? null
+    const fit = (): void => fitWorkRef.current()
     window.addEventListener('resize', fit)
     let watch: ResizeObserver | null = null
     if (panel !== null) {
@@ -391,7 +396,7 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
       window.removeEventListener('resize', fit)
       watch?.disconnect()
     }
-  })
+  }, [])
 
   const save = (sk: Skeleton): void => {
     if (view.locked) return   // 뼈대 고치기: kept on this screen until it is sent with its redo (sendChange)
@@ -533,19 +538,22 @@ export function SkeletonEditor({ gameId, view, onSaved, saving, onNext, changeAs
   }
 
   // Cmd+Z / Shift+Cmd+Z (Ctrl on other systems) as the 되돌리기 / 다시 buttons; a text field keeps its own.
+  // Registered once per mount; the handler reads this render's history through the ref.
+  const undoKey = useRef<(e: globalThis.KeyboardEvent) => void>(() => undefined)
+  undoKey.current = (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
+    const t = e.target
+    if (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
+    if (e.shiftKey ? !canRedo : !canUndo) return
+    e.preventDefault()
+    if (e.shiftKey) redo()
+    else undo()
+  }
   useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
-      const t = e.target
-      if (t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
-      if (e.shiftKey ? !canRedo : !canUndo) return
-      e.preventDefault()
-      if (e.shiftKey) redo()
-      else undo()
-    }
+    const onKey = (e: globalThis.KeyboardEvent): void => undoKey.current(e)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  })
+  }, [])
 
   // Esc cancels 뼈 추가 놓기 wherever the focus is. Caught before the page (capture) and marked handled, so the
   // 자세히 정하기 panel around the editor does not also close on it.

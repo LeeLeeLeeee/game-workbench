@@ -336,46 +336,49 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
   }
 
   // Keyboard per plan-v1 §3; never while typing in a field or using the 애니메이션 만들기 panel.
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent): void => {
-      if (!motion || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isTyping(e.target) || inAnimationPanel(e.target)) return
-      // A focused light circle uses the arrows to move the light.
-      if (e.code.startsWith('Arrow') && isLightHandle(e.target)) return
-      switch (e.code) {
-        case 'ArrowUp':
-          selectMotion(Math.max(0, motionIndex - 1))
-          break
-        case 'ArrowDown':
-          selectMotion(Math.min(motions.length - 1, motionIndex + 1))
-          break
-        case 'Space':
-          if (count < 2) return
-          if (!isCharacter) return
-          if (!playing && motion.loop === false && shown === count-1) setFrame(0)
-          setPlaying((p) => !p)
-          break
-        case 'ArrowLeft':
-          if (count < 2) return
-          if (!isCharacter) return
-          step(-1)
-          break
-        case 'ArrowRight':
-          if (count < 2) return
-          if (!isCharacter) return
-          step(1)
-          break
-        case 'KeyL':
-          if (!normalMaps) return
-          if (!e.repeat) setView(lit ? 'drawn' : 'light')
-          break
-        default:
-          return
-      }
-      e.preventDefault()
+  // Registered once per mount; the handler reads this render's state through the ref.
+  const playerKey = useRef<(e: KeyboardEvent) => void>(() => undefined)
+  playerKey.current = (e) => {
+    if (!motion || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isTyping(e.target) || inAnimationPanel(e.target)) return
+    // A focused light circle uses the arrows to move the light.
+    if (e.code.startsWith('Arrow') && isLightHandle(e.target)) return
+    switch (e.code) {
+      case 'ArrowUp':
+        selectMotion(Math.max(0, motionIndex - 1))
+        break
+      case 'ArrowDown':
+        selectMotion(Math.min(motions.length - 1, motionIndex + 1))
+        break
+      case 'Space':
+        if (count < 2) return
+        if (!isCharacter) return
+        if (!playing && motion.loop === false && shown === count-1) setFrame(0)
+        setPlaying((p) => !p)
+        break
+      case 'ArrowLeft':
+        if (count < 2) return
+        if (!isCharacter) return
+        step(-1)
+        break
+      case 'ArrowRight':
+        if (count < 2) return
+        if (!isCharacter) return
+        step(1)
+        break
+      case 'KeyL':
+        if (!normalMaps) return
+        if (!e.repeat) setView(lit ? 'drawn' : 'light')
+        break
+      default:
+        return
     }
+    e.preventDefault()
+  }
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => playerKey.current(e)
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  })
+  }, [])
 
   const rows = list?.characters ?? []
   if (list && rows.length === 0) return <main className="detail-col" aria-label="게임에 넣은 에셋"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button><p className="caption">등록 에셋을 찾을 수 없습니다.</p></main>
@@ -692,12 +695,21 @@ function Player(props: PlayerProps) {
     for (const el of [stage, actual, segment]) observer.observe(el)
     return () => observer.disconnect()
   }, [hasReference, count])
+  // The sprite's place in the stage grid follows the stage's and its grid items' sizes, so those are watched instead
+  // of measuring after every render. The comparison row comes and goes with hasReference.
   useLayoutEffect(() => {
-    const [stage, sprite] = [stageRef.current?.getBoundingClientRect(), spriteRef.current?.getBoundingClientRect()]
+    const [stage, sprite] = [stageRef.current, spriteRef.current]
     if (!stage || !sprite) return
-    const [x, y] = [sprite.left - stage.left, sprite.top - stage.top]
-    setSpriteAt((at) => (at.x === x && at.y === y ? at : { x, y }))
-  })
+    const measure = (): void => {
+      const [box, at] = [stage.getBoundingClientRect(), sprite.getBoundingClientRect()]
+      const [x, y] = [at.left - box.left, at.top - box.top]
+      setSpriteAt((was) => (was.x === x && was.y === y ? was : { x, y }))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    for (const el of [stage, ...stage.children]) observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasReference])
   const fittingScales = scaleOptions(Math.max(motion.sheet.frameWidth, showPoses ? 0 : reference?.sheet.frameWidth ?? 0), room, Math.max(motion.sheet.frameHeight, showPoses ? 0 : reference?.sheet.frameHeight ?? 0), Math.max(1, stageSize.height - 110))
   const scales = hasReference && !fittingScales.includes(1) ? [1, ...fittingScales.slice(-2)] : fittingScales
   const scale = scales.includes(props.scale) ? props.scale : scales[Math.floor(scales.length / 2)]

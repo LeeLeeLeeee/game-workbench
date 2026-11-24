@@ -459,24 +459,27 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   }
 
   // 할 일 keys: 1–9 pick that candidate, Enter confirms, R opens 다시 요청 (or sends it once a reason is written).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (decisionKeyIgnored(e) || frozen) return
-      const n = Number(e.key)
-      if (picking && pickStep.canPick && Number.isInteger(n) && n >= 1 && n <= pickStep.candidates.length) {
-        e.preventDefault()
-        pick(pickStep.candidates[n - 1])
-        return
-      }
-      if (e.key === 'Enter' && canConfirmNow) { e.preventDefault(); confirm(); return }
-      if (e.code !== 'KeyR' || !redoStep.canRedo || stage.id === 'complete') return
+  // Registered once per mount; the handler reads this render's state through the ref.
+  const decisionKey = useRef<(e: KeyboardEvent) => void>(() => undefined)
+  decisionKey.current = (e) => {
+    if (decisionKeyIgnored(e) || frozen) return
+    const n = Number(e.key)
+    if (picking && pickStep.canPick && Number.isInteger(n) && n >= 1 && n <= pickStep.candidates.length) {
       e.preventDefault()
-      if (requestOpen && reason.trim() !== '') void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason))
-      else focusReason()
+      pick(pickStep.candidates[n - 1])
+      return
     }
+    if (e.key === 'Enter' && canConfirmNow) { e.preventDefault(); confirm(); return }
+    if (e.code !== 'KeyR' || !redoStep.canRedo || stage.id === 'complete') return
+    e.preventDefault()
+    if (requestOpen && reason.trim() !== '') void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason))
+    else focusReason()
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => decisionKey.current(e)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  })
+  }, [])
 
   // 할 일: a main picture (640) takes the height the window gives it (todo.css), not the asset screen's 640×340 box.
   // `failed`: mark alpha problems on it (a candidate offered again after a failed 02 is not the failed picture).

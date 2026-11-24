@@ -364,6 +364,7 @@ export function StageView(props: StageViewProps) {
   const callbacks = useRef({ onWrap: props.onWrap, onSound: props.onSound })
   callbacks.current = { onWrap: props.onWrap, onSound: props.onSound }
 
+  // The paint's inputs only: an unrelated parent render does not ask for another frame.
   useLayoutEffect(() => {
     live.current = tl && layout && aBitmap && tBitmap && aMotion && tMotion && tInfo && targetDurations ? {
       input: { tl, profile, layout, scene, seed, targetDurations }, windows, play, bitmaps, reduced, scale, speed, loop,
@@ -380,7 +381,8 @@ export function StageView(props: StageViewProps) {
       return `${frameAt(tl, t)}|${frozenAt(tl, t) ? 1 : 0}|${activeEvents(tl, profile, t).join(',')}|${names}|${t <= 0 || t >= tl.total - 0.5 ? 1 : 0}`
     }
     playhead.request()
-  })
+  }, [tl, layout, aBitmap, tBitmap, aMotion, tMotion, tInfo, targetDurations, profile, scene, seed, windows, play, bitmaps, reduced, scale, speed, loop,
+    props.soundOn, props.alternate, props.showHitbox, props.palettes, sounds, props.attachedAudio, props.attachedOn, playhead])
 
   // One rAF loop: moves the clock while playing, paints, then stops when paused (no idle redraws).
   useEffect(() => {
