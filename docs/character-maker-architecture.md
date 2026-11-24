@@ -210,6 +210,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; problems: Problem[
 |---|---|
 | 확정(`confirm`)은 확인 지점 단계이고 상태가 `needs_review`이며 입력 변경 검사가 실패하지 않았을 때만. 새 관절·부위 단계는 앞 단계도 모두 끝나야 함 | `confirmGate` |
 | 다시(`redo`)는 이유가 비어 있지 않음(앞뒤 공백 제거 후 1–200자), 상태가 `needs_review`/`done`/`failed`일 때만 | `requestRedo` |
+| 뼈대 고치기(2026-11-22): 시작 뒤 뼈대를 바꾸면 첫 단계(디자인)의 `redo`에 `skeletonChange.specSha256`(새 `spec.json` 지문)을 싣습니다. 캐릭터만, 시작한 뒤에만, 작업 중인 단계·처리 안 된 결정이 없을 때만. 이유는 선택(비면 "뼈대를 고쳤습니다."). 앱은 먼저 `spec.json`·`skeleton.json`·`skeleton-ref.png`·요청을 새로 쓰고, `status.py`는 이 결정이 처리되기 전까지만 바뀐 요청(manifest)을 받아들여 디자인부터 다시 합니다. 그 앞의 관절 추가·삭제(`bones`)는 새 뼈대에 다시 적용하지 않습니다 | `skeletonChangeRefusal`, `requestSkeletonChange`, 유스케이스 `changeSkeleton` |
 | 고르기(`pick`)는 그 단계가 내놓은 후보 중 하나 | `pickCandidate` |
 | 위치·칸 수정(`fix`)은 새 관절·부위·아이템·프롭·재질·타일셋 마무리·맵 배치 초안 단계의 `needs_review`에서만. 좌표는 캔버스 안 정수이며, 관절·IK 끝·말단 끝·부위 이름이 실제로 있어야 함. 자료는 `joints`, `cells`·`part`, `grip`, `anchor`·`collision`, `edges`, `tiles`, 맵의 `terrain`·`props` 중 해당 단계의 필드만 허용. 재질의 `edges`는 선택한 반복 방향의 경계 이름만, 타일셋의 `tiles`는 경계 방식의 실제 인덱스만 허용. `grip`은 손에 드는 아이템만 허용. 이유는 생략 가능하고 적으면 공백 제거 후 200자 이하 | `requestFix`, 유스케이스의 `fixProblem` |
 | 작업 전체에 아직 처리되지 않은 결정은 하나뿐 (새 결정은 거절. 먼저 에이전트를 이어서 실행해야 함). 에이전트는 쌓인 결정을 id 순서로 다시 따져 보지 않고 처리하므로, 02 다시 + 04 확정 같은 묶음을 막음 | 네 함수 공통 |
@@ -587,7 +588,7 @@ export function bodySliders(sk: Skeleton): BodySlider[]
     01-design/<후보>.preview.json 에이전트 (후보마다 02 미리보기, 상태와 02-pixel/은 그대로)
     <단계>/diagnosis.md          에이전트 (실패 진단, status.json의 diagnosis가 가리킴)
     05-joints/fit.json           에이전트 (관절 맞춤, review/joints-8x.png)
-    06-parts/                   에이전트 (rig.json, edits.json, parts/, layers/, review/, recompose.png, checks.json)
+    06-parts/                   에이전트 (rig.json, edits.json, parts/, layers/, review/, recompose.png, checks.json, draw/ 가려진 곳 그리기)
     06-parts/<char>.aseprite     에이전트 (부위 레이어)
     05-item/                    아이템만: grip.json, checks.json, review/icon-{1,4}x-{light,dark}.png
     05-prop/                    프롭만: placement.json, checks.json, review/placement-{1,4}x-{light,dark}.png
@@ -706,6 +707,9 @@ export interface SkeletonFile {
     pivot: Point                           // 기준(조립) 자세의 관절 픽셀. 띠뼈는 부모와 같은 픽셀일 수 있음
     radius: number                         // 살 반두께, 정수 px
     part: string                           // 이 뼈의 픽셀이 들어갈 부위 = partOf ?? name
+    side?: 'near' | 'far' | 'center'       // 뼈의 쪽(Bone.side). 도구는 이 값을 먼저 읽고, 없으면 이름(`_far` 등)으로 짐작
+    group?: BoneGroup                      // 뼈의 묶음(Bone.group: head·neck·torso·arm·leg·foot·tail·weapon·other)
+                                           // side·group은 2026-11-22부터 씀. 그 전 파일에는 없고, 없어도 읽힘
   }[]
   ik: Record<string, { bones: [string, string]; end: Point; bend: 1 | -1 }>
   slots: { name: string; bone: string; part: string | null; bones: string[] }[]
@@ -745,6 +749,7 @@ export interface Decision {
   choice: string | null                    // pick일 때 후보 경로(캐릭터 폴더 기준)
   at: string
   edits?: FixEdits                         // fix만: 관절 위치·한 부위에 배정할 칸·아이템 잡는 점·프롭 위치/영역
+  skeletonChange?: { specSha256: string }  // 첫 단계 redo만(뼈대 고치기, 2026-11-22): 앱이 다시 쓴 spec.json의 지문
 }
 export type FixEdits = { joints: Record<string, Point>; bones?: BoneOp[] } | { cells: Point[]; part: string } | { grip: Point } | PropFix | MaterialFix
 // 관절 단계에서 추가·삭제한 관절(2026-11-18), 적은 순서대로. 앱이 요청의 옆모습에 차례로 적용해 skeleton.json을 다시 쓰고
@@ -1004,7 +1009,7 @@ export interface CandidatePreview {
 
 ### 5-2. 지켜야 할 것
 
-1. **읽는 순서:** `manifest.json` → `spec.json`(캐릭터만 `skeleton.json`도 읽음) → `status.json`(없으면 매니페스트 순서대로 `pending`을 만듦) → `decisions.json`. 단계 목록은 종류 등록표의 전체 순서(부위로 움직일 캐릭터 6·그 밖의 캐릭터 4·아이템 5·프롭 5·재질 5·타일셋 5·맵 3)여야 하고 진행 기록의 단계와 같아야 합니다. 앱과 Python 모두 빈 목록·중복·역순·중간 생략·새/옛 혼합을 거절합니다. `spec.json`의 지문이 `manifest.specSha256`과 다르면 아무것도 하지 않고 멈춥니다("앱에서 요청 다시 저장").
+1. **읽는 순서:** `manifest.json` → `spec.json`(캐릭터만 `skeleton.json`도 읽음) → `status.json`(없으면 매니페스트 순서대로 `pending`을 만듦) → `decisions.json`. 단계 목록은 종류 등록표의 전체 순서(부위로 움직일 캐릭터 6·그 밖의 캐릭터 4·아이템 5·프롭 5·재질 5·타일셋 5·맵 3)여야 하고 진행 기록의 단계와 같아야 합니다. 앱과 Python 모두 빈 목록·중복·역순·중간 생략·새/옛 혼합을 거절합니다. `spec.json`의 지문이 `manifest.specSha256`과 다르면 아무것도 하지 않고 멈춥니다("앱에서 요청 다시 저장"). 진행 기록의 `manifestSha256`이 지금 요청과 다르면 멈추되, 처리하지 않은 첫 단계 `redo`의 `skeletonChange.specSha256`이 요청의 `specSha256`과 같으면(뼈대 고치기) 새 요청을 받아들이고 그 `redo`로 디자인부터 다시 합니다.
 2. **결정 처리:** 처리하지 않은 결정을 id 순서로 처리하고 그 단계 `handled`에 id를 넣습니다.
    - `confirm` → 확인 대기인 그 단계 `done`. 새 관절·부위·아이템·프롭·재질·타일셋 마무리는 앞 단계가 모두 끝나고 입력 해시·기준 Aseprite가 바뀌지 않았을 때만 처리합니다. 실패한 입력 검사, 아이템·프롭 04의 `fits` 검사, 부위의 `recompose`·`aseprite` 검사는 확정을 막습니다. 재질 04는 `fits`·`palette`·`alpha`를 요구하며 Python도 같은 검사를 확인합니다. 타일셋 04는 전체 캔버스의 `fits`·`palette`·`alpha`, 05는 4-8절의 일곱 검사를 요구하며 이웃만 실패하면 공백 제거 후 1–200자 사용자 이유로 확정합니다. 재질 05는 이음새 외 검사가 모두 통과해야 하고, 이음새만 실패하면 같은 길이의 사용자 이유로 확정합니다(옛 severity 없는 이음새 실패 포함). 새 연결 검사 `severity: fail`도 같은 길이의 사용자 이유를 요구하며 주의와 severity가 없는 옛 연결 검사는 추가 이유를 요구하지 않습니다. 맵 05는 기준 색상표·선택 에셋 해시와 모든 검사가 통과해야 확정되며 Aseprite를 요구하지 않습니다. 확정 조건과 이유 입력 문구는 단계 등록표에서 읽습니다.
    - `pick` → 고른 후보를 그 단계 결과로 두고 `done`.
@@ -1029,7 +1034,7 @@ export interface CandidatePreview {
     `checks.json`의 `joints` 항목은 전체 `severity`·`angle`과 관절별 `width`·`radius`·`limits`·`wrongSide`·`present`·`restDetached`·`gap`·`detached`·`poses`·`image`를 남깁니다. 각 자세는 `angle`·`gap`·`interiorGap`·`detached`·`present`·`gapCells`·`detachedCells`를 기록합니다. `review/motion-<joint>.png`는 중심 주변 최대 25×25칸을 8배로 확대해 정지·음수·양수 각도를 숫자로 붙입니다. 틈은 자홍색, 분리 칸은 붉은색이며 앱에서 방향별 수치를 한국어로 보여 줍니다.
 
     배정 의심은 `material.py`의 팔레트 재질 이름으로 찾습니다. 보이는 부위의 외곽선·알 수 없는 재질·가려진 채움을 제외하고, 그 부위에서 20% 이하인 재질의 8칸 이하 연결 조각이 2칸 이웃의 다른 부위에서는 50% 이상이면 제안합니다. 후보가 여럿이면 닿는 칸 수, 앞 부위 순으로 고릅니다. `misassigned` 항목에 `parts: {부위: 칸 수}`와 `suspects: [{part, suggestedPart, material, cells}]`를 쓰고 의심 칸이 있으면 실패로 표시해 사람이 검토합니다. 자홍색 `review/misassigned-4x.png`와 부위 영역만 자른 뒤→앞 번호의 3열 `review/order.png`도 만듭니다. 앱의 겹침 순서는 같은 레이어를 한국어 이름과 번호가 붙은 격자로 그립니다. 교정 상수는 `QUALITY_LIMITS`에 모으며 RUNBOOK에 단위·해석을 적습니다. status는 선택 사항인 `severity`도 보존하고 나머지 추가 필드는 검사 파일에서 읽으므로 옛 검사와 함께 쓸 수 있습니다.
-**Aseprite 실행 사전 검사:** 실행 가능한 `prepare` 결과를 받은 뒤 제작 전에 `python3 tools/make/aseprite_io.py check D`로 실제 PNG → Aseprite → PNG 왕복을 확인합니다(맵 제외). Workbench가 살아 있으면 `art/make/.aseprite-bridge/host.json`의 세션·주기 갱신으로 연결하고 앱이 고정된 `build`·`export`만 실행합니다. 에이전트가 실행 파일·Lua·출력 경로를 지정하지 못하며 요청 폴더의 일반 파일·치수·팔레트를 검사합니다. 앱 연결이 없으면 로컬 CLI를 쓰되 macOS AppKit 초기화 중 abort가 나면 Workbench를 켜고 같은 검사를 재시도합니다. 샌드박스 권한을 완화하지 않습니다. 결과는 임시 파일에서 성공한 뒤 원자적으로 교체하므로 저장 실패가 기존 Aseprite를 손상하지 않습니다. exit/signal·stdout·stderr는 브리지 `result.json`, 04의 `aseprite-error.json`에 남습니다. 저장 실패 복구는 기존 02·03을 보존하고 해당 저장만 다시 실행하며 사용자 확정·다시 요청 결정을 대행하지 않습니다.
+**Aseprite 실행 사전 검사:** 실행 가능한 `prepare` 결과를 받은 뒤 제작 전에 `python3 tools/make/aseprite_io.py check D`로 실제 PNG → Aseprite → PNG 왕복을 확인합니다(맵 제외). Workbench가 살아 있으면 `art/make/.aseprite-bridge/host.json`의 세션·주기 갱신으로 연결하고 앱이 고정된 `build`·`export`만 실행합니다. 에이전트가 실행 파일·Lua·출력 경로를 지정하지 못하며 요청 폴더의 일반 파일·치수·팔레트를 검사합니다. 앱 연결이 없으면 로컬 CLI를 쓰되 macOS AppKit 초기화 중 abort가 나면 Workbench를 켜고 같은 검사를 재시도합니다. 샌드박스 권한을 완화하지 않습니다. 결과는 임시 파일에서 성공한 뒤 원자적으로 교체하므로 저장 실패가 기존 Aseprite를 손상하지 않습니다. exit/signal·stdout·stderr는 브리지 `result.json`, 04의 `aseprite-error.json`에 남습니다. 명령에 인터넷이 없는 실행(Codex의 쓰기 가능 샌드박스, `CODEX_SANDBOX_NETWORK_DISABLED=1`)에서는 다른 모델 판단(`tools/make/model_review.py`)도 같은 연결로 보내고, 앱이 정해진 읽기 전용 판단 명령(Codex `-s read-only`, Claude `Read`만)을 설정의 계정으로 실행해 답을 돌려줍니다(2026-11-24). 앱은 브리지 요청 폴더를 성공한 것은 10분, 실패한 것은 7일, 결과가 없는 것은 하루 뒤 지우고, 감시는 `request.json`만 합니다(쌓인 폴더의 파일을 모두 열어 두다 Aseprite를 띄우지 못함, 2026-11-24). 저장 실패 복구는 기존 02·03을 보존하고 해당 저장만 다시 실행하며 사용자 확정·다시 요청 결정을 대행하지 않습니다.
 
 11. **04는 Aseprite 파일에서:** 손질하는 곳은 `04-touch/base.aseprite`(RGB, 레이어 하나 `base`)이고 `touch.py`가 03 + `patches.json`으로 만든 뒤 `base.png`를 내보냅니다. 확정 전 사용자가 고치면(`touch.json`의 해시와 다름) 그 픽셀이 이기고 차이가 이유 "Aseprite에서 손질"로 패치에 덧붙습니다. CLI가 없으면 PNG로 만들고 검사에 적습니다. `hints.json`을 먼저 보고 리뷰 그림과 대조합니다. 새 요청은 04 확정 뒤 `base.*`를 잠그며, 05·06 실행과 다시 요청은 이를 바꾸지 않습니다. 이후 Aseprite 편집이 감지되면 픽셀 그림을 다시 요청하도록 멈춥니다. 04나 그 앞 단계를 다시 하면 04 전체를 보관하므로 이전 손질은 새 시도에 들어가지 않습니다.
 12. **다시 요청은 앱에서 먼저:** 실패·확인 대기·완료 단계의 일반 다시 요청은 이유가 필요합니다. 관절 이동·칸 배정 수정은 이유가 없어도 됩니다. `prepare`가 결정을 처리해야 `pending`과 새 시도가 됩니다. 에이전트는 끝난 단계의 결과를 임의로 덮지 않습니다. 새 05의 다시 요청·수정은 06도 자동으로 대기로 돌리므로, 관절 재확정 뒤 새로 자른 부위를 다시 확정해야 완성입니다. 결정 저장 직후에도 앱은 뒤 단계와 완성을 대기로 표시합니다.
