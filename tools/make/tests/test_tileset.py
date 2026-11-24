@@ -416,7 +416,7 @@ def test_a_p5_seamless_material_with_unequal_opposite_edges_is_harmonized(tilese
     assert read(tileset_dir / "tileset.json")["harmonized"]["changedPixels"] > 0
 
 
-@pytest.mark.parametrize("reason,accepted", [(None, False), ("  ", False), ("가" * 201, False), ("직접 확인했습니다", True), ("가" * 200, True)])
+@pytest.mark.parametrize("reason,accepted", [(None, False), ("  ", False), ("가" * 2000, True), ("직접 확인했습니다", True)])
 def test_hand_edit_is_not_reharmonized_and_only_neighbours_may_use_a_reason(tileset_dir, reason, accepted):
     base(tileset_dir)
     assert tileset.run(tileset_dir) == 0

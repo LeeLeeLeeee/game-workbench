@@ -1,7 +1,11 @@
 """quality.py on tiny synthetic grids: the measurements and the warning-only check entries."""
+import json
+
 import numpy as np
+from PIL import Image
 
 import quality
+from conftest import REPO
 
 LINE, A, B = (16, 16, 16), (160, 48, 48), (48, 160, 48)
 SPEC = {"criteria": {"mustKeep": []}}
@@ -101,6 +105,59 @@ def test_pixel_checks_skip_density_without_a_target():
     assert [c["id"] for c in quality.pixel_checks(img, SPEC, rec)] == ["clusters", "mustKeepColors"]
     rec["density"] = quality.density(2, 2)
     assert [c["id"] for c in quality.pixel_checks(img, SPEC, rec)] == ["density", "clusters", "mustKeepColors"]
+
+
+def test_touch_checks_point_at_the_cells_of_clumps_strays_and_near_colours():
+    near = (164, 50, 50)                                # next to A in dE00: a red that could be A
+    img = grid(["lllll.", "llaaal", "laablL", "laaanl", "lllll."], {"l": LINE, "a": A, "b": B, "L": LINE, "n": near})
+    by = {c["id"]: c for c in quality.touch_checks(img, LINE, SPEC)}
+    assert by["outlineClumps"]["cells"] == [[0, 0]]     # the 2x2 at the top left
+    assert by["strayPixels"]["cells"] == [[3, 2], [4, 3]]
+    assert by["nearColours"]["cells"] == [[4, 3]]       # the less used of the two
+
+
+def skeleton(ends, ground=40, height=36, bones=()):
+    """skeleton.json with one two-bone chain per end (end pixel), and bones [(name, parent, pivot)] under them."""
+    sk = {"ground_y": ground, "height": height, "bones": [{"name": "root", "parent": None, "pivot": [10, 10]}], "ik": {}}
+    for i, end in enumerate(ends):
+        sk["bones"] += [{"name": f"l{i}_up", "parent": "root", "pivot": [10, 20]}, {"name": f"l{i}_lo", "parent": f"l{i}_up", "pivot": [10, 30]}]
+        sk["ik"][f"l{i}"] = {"bones": [f"l{i}_up", f"l{i}_lo"], "end": end, "bend": 1}
+    for name, parent, pivot in bones:
+        sk["bones"].append({"name": name, "parent": parent, "pivot": pivot})
+    return sk
+
+
+def test_feet_count_the_skeletons_ground_ends_against_the_pictures_ground_pieces():
+    # an arm (end high up) is no foot; a leg whose foot bone reaches the ground is one
+    sk = skeleton([[5, 40], [20, 12], [30, 30]], bones=[("foot", "l2_lo", [32, 39])])
+    assert quality.ground_ends(sk) == 2
+    legs = lambda n: grid(["a" * (3 * n)] * 4 + ["a.." * n] * 5, {"a": A})   # a body over n feet 1 cell wide
+    assert quality.ground_pieces(legs(8)) == 8
+    # a piece in the lowest rows that does not reach the ground (a belly, a tail tip) is no foot
+    assert quality.ground_pieces(grid(["aaaaaaaa", "a.a.....", "a.a.....", "a.a...a.", "a.a.....", "a.a....."], {"a": A})) == 2
+    eight = skeleton([[x, 40] for x in range(8)])
+    assert quality.feet_check(legs(8), eight)["severity"] == "pass"
+    # a spider's template keeps every foot apart: one missing or one extra is a design to look at
+    for n in (6, 7, 9):
+        got = quality.feet_check(legs(n), eight)
+        assert (got["severity"], got["expected"], got["seen"]) == ("warning", 8, n), n
+    assert "뼈대 8개, 그림 7덩어리. 다리가 빠졌거나" in quality.feet_check(legs(7), eight)["detail"]
+    assert "더 그렸거나" in quality.feet_check(legs(9), eight)["detail"]
+    # two or four feet: a far foot behind a near one, or a toe apart, may be one off
+    four = skeleton([[x, 40] for x in range(4)])
+    assert [quality.feet_check(legs(n), four)["severity"] for n in (2, 3, 4, 5, 6)] == ["warning", "pass", "pass", "pass", "warning"]
+    assert quality.feet_check(legs(1), skeleton([[5, 10]])) is None           # nothing stands on the ground
+    rec = {"density": None, "clusters": quality.clusters(legs(6))}
+    assert [c["id"] for c in quality.pixel_checks(legs(6), SPEC, rec, eight)] == ["clusters", "mustKeepColors", "feet"]
+
+
+def test_feet_stay_quiet_on_the_registered_two_and_four_legged_examples():
+    examples = REPO / "examples/sprite-lab/art/make"
+    for name in ("rock_golem", "mouse", "mouse_2", "mouse_3"):
+        sk = json.loads((examples / name / "skeleton.json").read_text())
+        for picture in ("02-pixel/pixel.png", "03-clean/clean.png", "04-touch/base.png"):
+            img = np.array(Image.open(examples / name / picture).convert("RGBA"))
+            assert quality.feet_check(img, sk)["severity"] == "pass", (name, picture)
 
 
 def test_touch_checks_are_warnings_never_failures():

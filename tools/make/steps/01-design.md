@@ -52,7 +52,8 @@
    python3 tools/make/pixel.py D --preview 01-design/design-v1.main.png
    ```
 
-   후보 옆에 `design-v1.main.preview.json`(본체 한 장 요청은 `design-v1.preview.json`)(`ok`, `height`, `targetHeight`, `block`, `fits`, `problems`, 있으면 `density`·`clusters`)만 쓰며 `02-pixel/`과 상태는 바꾸지 않습니다. 맵 쿼터뷰에서 마름모를 자동으로 못 찾으면 02와 같은 `--box X Y W H`를 함께 줍니다. 앱이 이 값을 후보 아래에 보여 줍니다. `problems`가 빈 그림·불투명 배경·격자 없음처럼 그림 자체의 문제이면 순서 4의 기준대로 그 후보를 뺍니다. 크기 문제만 있으면 후보로 남기고 사용자가 화면에서 보고 고르게 합니다.
+   후보 옆에 `design-v1.main.preview.json`(본체 한 장 요청은 `design-v1.preview.json`)(`ok`, `height`, `targetHeight`, `block`, `fits`, `problems`, 있으면 `density`·`clusters`·`feet`)만 쓰며 `02-pixel/`과 상태는 바꾸지 않습니다. 맵 쿼터뷰에서 마름모를 자동으로 못 찾으면 02와 같은 `--box X Y W H`를 함께 줍니다. 앱이 이 값을 후보 아래에 보여 줍니다. `problems`가 빈 그림·불투명 배경·격자 없음처럼 그림 자체의 문제이면 순서 4의 기준대로 그 후보를 뺍니다. 크기 문제만 있으면 후보로 남기고 사용자가 화면에서 보고 고르게 합니다.
+   - **발 수(`feet`, 2026-11-22):** `problems`에 "바닥에 닿는 끝: 뼈대 N개, 그림 M덩어리"가 있으면 그림의 발 수가 뼈대와 다릅니다(거미 후보들이 무릎 8개에 발 6·9·7·7개였는데 관절 단계에서야 드러남). 바닥 끝이 5개 이상인 뼈대(거미)는 하나만 달라도, 4개 이하(두 발·네 발)는 둘 이상 다를 때 알립니다(먼 발이 가까운 발 뒤에 숨거나 발가락이 떨어져 하나 차이는 흔함). 그 후보의 바닥 쪽을 직접 세어 다리가 빠졌거나 더 있으면 순서 4대로 뺍니다.
 6. 끝내기:
    - 후보 2장 이상: `finish D 01-design needs_review --candidate 01-design/design-v1.main.png --candidate 01-design/design-v2.main.png --candidate 01-design/design-v3.main.png`(시트에서 자른 후보. 본체 한 장 요청은 `design-v<n>.png`). 사용자가 앱에서 고릅니다.
    - 타일셋 견본이 맞으면: `finish D 01-design needs_review --candidate 01-design/design-v1.png`로 견본 한 장의 확인을 기다립니다.

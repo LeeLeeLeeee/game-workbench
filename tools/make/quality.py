@@ -14,15 +14,28 @@ outline, and a map's colour table has no pixels of its own.
 - nearColours: partrig's A2 (dE00 below DUP_WARN) between colours the picture uses. The other A checks need named
   ramps, which a flat spec palette does not have, or hold by definition with the darkest-colour outline.
 - mustKeepColors: cells of each criteria.mustKeep colour ({"text", "color"} items; plain strings have none).
+- feet: the skeleton's ends on the ground (each IK chain whose end, or a bone under it such as a foot, is within
+  10 % of the height of the ground row in the registered pose) against the picture's feet: separate opaque pieces in
+  its lowest FEET_BAND rows that reach the lowest FEET_TOUCH rows (a belly or tail piece above the ground does not
+  count). A warning when they differ, fewer or more (2026-11-22 spider: designs drew 8 knees on 6, 9, 7 and 7 feet,
+  and nobody saw it before the joints). A skeleton with FEET_SPREAD or more ends (a spider, whose template keeps every
+  foot apart) must match; one with fewer may be one off (the mice show 3 to 5 of 4: a far foot hides behind a near one,
+  or a toe stands apart).
+- outlineClumps, strayPixels, nearColours carry the cells to look at (cells: [[x, y], …], the first CELLS_MAX).
 
 Thresholds calibrated on examples/sprite-lab (mouse, bat_cave, slime_lava, draft_cave_rock 04 base, knight idle):
 the mouse warns on clusters, the bat on outlineMix and valueRange, the rock on nothing.
 """
+import sys
+from pathlib import Path
+
 import numpy as np
 
-from pixel import N4, colour_keys, colour_pieces
-from colour.color_check import DUP_WARN, ISOLATED_WARN, isolated_pixels, outline_blocks
-from colour.colormath import de2000, rgbs
+from pixel_components import N4, colour_keys, colour_pieces, components
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "partrig"))
+from colour.color_check import DUP_WARN, ISOLATED_WARN, isolated_pixels, outline_blocks  # noqa: E402
+from colour.colormath import de2000, rgbs  # noqa: E402
 
 QUALITY_KINDS = ("character", "item", "prop")
 DENSITY_LOW, DENSITY_HIGH = 0.85, 1.25   # recovered / asked height outside this: drawn too coarse or too fine
@@ -35,6 +48,9 @@ THIN_MAX = 0.03                         # mouse whiskers and tail 0.016; a 1-cel
 CLUMPS_MAX = ISOLATED_WARN              # B6 warns per part on any block; a whole picture gets B7's budget of 8
 STRAYS_MAX = ISOLATED_WARN              # B7
 KEEP_MIN = 2                            # a mustKeep colour on fewer cells has nearly vanished
+FEET_BAND, FEET_TOUCH = 4, 2            # golem 2 of 2, mice 3, 5, 4 of 4; spider designs 6, 9, 7, 7, 8 of 8
+FEET_SPREAD = 5                         # ends from which no foot may be missing or extra
+CELLS_MAX = 40                          # cells listed per warning
 LUMA = np.array([0.2126, 0.7152, 0.0722])
 
 
@@ -123,15 +139,58 @@ def thin_parts(img):
     return round(float((op & ~kept).sum() / op.sum()), 3)
 
 
+def cells_of(mask):
+    """[[x, y], …] of a mask's cells, row by row, the first CELLS_MAX."""
+    return [[int(x), int(y)] for y, x in np.argwhere(mask)[:CELLS_MAX]]
+
+
+def clump_cells(img, line):
+    """The top-left cell of every 2x2 block of the outline colour (B6), a mask."""
+    return outline_blocks(colour_keys(img) == line_key(line))
+
+
+def stray_cells(img, line):
+    """Non-outline cells whose 8 neighbours all have another colour (B7), a mask."""
+    k = colour_keys(img)
+    return isolated_pixels(k, k >= 0, line_key(line))
+
+
 def outline_clumps(img, line):
     """2x2 blocks of the outline colour (B6)."""
-    return int(outline_blocks(colour_keys(img) == line_key(line)).sum())
+    return int(clump_cells(img, line).sum())
 
 
 def stray_pixels(img, line):
     """Non-outline cells whose 8 neighbours all have another colour (B7)."""
-    k = colour_keys(img)
-    return int(isolated_pixels(k, k >= 0, line_key(line)).sum())
+    return int(stray_cells(img, line).sum())
+
+
+def ground_ends(skeleton):
+    """IK chains of skeleton.json standing on the ground: the end, or a bone hanging under the lower bone (a foot),
+    within 10 % of the height (2 px at least) of ground_y."""
+    ground, height = skeleton["ground_y"], skeleton["height"]
+    pivot = {b["name"]: b["pivot"] for b in skeleton["bones"]}
+    kids = {}
+    for b in skeleton["bones"]:
+        kids.setdefault(b["parent"], []).append(b["name"])
+
+    def under(name):
+        return [y for c in kids.get(name, []) for y in [c, *under(c)]]
+    return sum(1 for c in skeleton.get("ik", {}).values()
+               if ground - max([c["end"][1], *(pivot[x][1] for x in under(c["bones"][1]))]) <= max(2, 0.1 * height))
+
+
+def ground_pieces(img):
+    """Separate opaque pieces (8-neighbours) in the lowest FEET_BAND rows that have paint, those reaching the lowest
+    FEET_TOUCH rows."""
+    op = img[..., 3] > 0
+    rows = np.nonzero(op.any(1))[0]
+    if not len(rows):
+        return 0
+    bottom = rows.max()
+    band = np.zeros_like(op)
+    band[bottom - FEET_BAND + 1:bottom + 1] = op[bottom - FEET_BAND + 1:bottom + 1]
+    return sum(1 for piece in components(band) if max(y for y, _ in piece) > bottom - FEET_TOUCH)
 
 
 def near_colours(img):
@@ -171,10 +230,23 @@ def must_keep_check(img, spec):
                  ", ".join(f"{text} {c} {counts[c]}칸" for text, c in colours))
 
 
-def pixel_checks(placed, spec, recovered):
+def feet_check(img, skeleton):
+    """The skeleton's feet on the ground against the picture's; None for a skeleton with none (a bat, a slime)."""
+    want = ground_ends(skeleton)
+    if not want:
+        return None
+    got = ground_pieces(img)
+    off = abs(got - want) > (0 if want >= FEET_SPREAD else 1)
+    why = ("다리가 빠졌거나 두 다리를 하나로 그렸는지" if got < want else "다리를 더 그렸거나 한 발이 갈라졌는지")
+    return check("feet", off, f"바닥에 닿는 끝: 뼈대 {want}개, 그림 {got}덩어리" + (f". {why} 그림에서 봄" if off else ""),
+                 expected=want, seen=got)
+
+
+def pixel_checks(placed, spec, recovered, skeleton=None):
     """02's warnings. recovered: convert's "quality" ({"density", "clusters"} of the recovered grid)."""
     out = [density_check(recovered["density"])] if recovered["density"] else []
-    return out + [clusters_check(placed, recovered["clusters"]), must_keep_check(placed, spec)]
+    feet = feet_check(placed, skeleton) if skeleton else None
+    return out + [clusters_check(placed, recovered["clusters"]), must_keep_check(placed, spec)] + ([feet] if feet else [])
 
 
 def touch_checks(img, line, spec):
@@ -182,7 +254,13 @@ def touch_checks(img, line, spec):
     inside, total = outline_mix(img, line)
     mix = inside / total if total else 0.0
     values = value_range(img, line)
-    thin, clumps, strays, near = thin_parts(img), outline_clumps(img, line), stray_pixels(img, line), near_colours(img)
+    thin, clumps, strays, near = thin_parts(img), clump_cells(img, line), stray_cells(img, line), near_colours(img)
+    k = colour_keys(img)
+    # cells of the less used colour of each near pair: where the picture uses the one that could be the other
+    rare = np.zeros(k.shape, bool)
+    for a, b, _ in near:
+        ka, kb = int(a[1:], 16), int(b[1:], 16)
+        rare |= k == (ka if (k == ka).sum() <= (k == kb).sum() else kb)
     return [
         clusters_check(img),
         check("outlineMix", mix > OUTLINE_MIX_MAX,
@@ -190,10 +268,12 @@ def touch_checks(img, line, spec):
         check("valueRange", values is not None and values[1] - values[0] < VALUE_SPAN_MIN,
               f"밝기 폭 {values[0]:.2f}–{values[1]:.2f}" if values else "외곽선 밖 칸 없음"),
         check("thinParts", thin > THIN_MAX, f"한 칸 두께로 튀어나온 칸 {thin:.1%}"),
-        check("outlineClumps", clumps > CLUMPS_MAX,
-              f"2×2 외곽선 덩어리 {clumps}곳" if line is not None else "외곽선 색 규칙 없음"),
-        check("strayPixels", strays > STRAYS_MAX, f"둘레 8칸과 색이 다른 칸 {strays}개"),
+        check("outlineClumps", int(clumps.sum()) > CLUMPS_MAX,
+              f"2×2 외곽선 덩어리 {int(clumps.sum())}곳 (cells = 덩어리 왼쪽 위 칸)" if line is not None else "외곽선 색 규칙 없음",
+              cells=cells_of(clumps)),
+        check("strayPixels", int(strays.sum()) > STRAYS_MAX, f"둘레 8칸과 색이 다른 칸 {int(strays.sum())}개", cells=cells_of(strays)),
         check("nearColours", bool(near),
-              "거의 같은 색 " + (", ".join(f"{a}·{b} (차이 {d})" for a, b, d in near) if near else "없음")),
+              "거의 같은 색 " + (", ".join(f"{a}·{b} (차이 {d})" for a, b, d in near) + " (cells = 둘 중 덜 쓴 색의 칸)" if near else "없음"),
+              cells=cells_of(rare)),
         must_keep_check(img, spec),
     ]

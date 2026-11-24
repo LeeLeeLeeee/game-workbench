@@ -8,12 +8,17 @@ import pytest
 
 import rig2d
 import status
-from conftest import APP_FIXTURE, FIXTURE, ITEM_FIXTURE, decide, read
+from conftest import APP_FIXTURE, APP_FIXTURES, FIXTURE, ITEM_FIXTURE, decide, read
 
 STATUS_FILES = sorted(p.name for p in FIXTURE.glob("status.*.json"))
 FIXTURE_STEPS = [s["id"] for s in read(FIXTURE / "requests" / "manifest.json")["steps"]]
 RECORD_KEYS = {"state", "attempt", "startedAt", "endedAt", "handled", "outputs", "candidates", "checks", "message"}
 OPTIONAL_KEYS = {"inputs", "cause", "diagnosis"}
+
+
+def test_every_kind_accepts_the_step_orders_in_the_app_contract():
+    orders = read(APP_FIXTURES / "step-orders.json")
+    assert status.KIND_STEPS == {kind: tuple(map(tuple, variants)) for kind, variants in orders.items()}
 
 
 def test_app_generated_item_fixture_has_the_same_contract_without_a_skeleton():
@@ -56,7 +61,8 @@ def test_skeleton_is_the_rig2d_skeleton():
     assert sk["ground_y"] == sk["canvas"][1] - 2
     seen = set()
     for b in sk["bones"]:
-        assert set(b) == {"name", "parent", "pivot", "radius", "part"}, "radius: flesh px, part: partOf or the name"
+        assert {"name", "parent", "pivot", "radius", "part"} <= set(b) <= {"name", "parent", "pivot", "radius", "part", "side", "group"}, \
+            "radius: flesh px, part: partOf or the name; side and group since 2026-11-22 (split.py reads them when there)"
         assert b["parent"] is None or b["parent"] in seen, "parents first"
         seen.add(b["name"])
     for c in sk["ik"].values():

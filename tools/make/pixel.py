@@ -4,7 +4,7 @@
                                               successful 02 it runs the 03 clean (clean.py) and records 03 too
   python3 tools/make/pixel.py <char_dir> --preview 01-design/<candidate>.png
       dry run on one design candidate: writes only <candidate>.preview.json next to it ({version, ok, height,
-      targetHeight, block, fits, problems, density, clusters}); nothing in 02-pixel/, no status change
+      targetHeight, block, fits, problems, density, clusters, feet}); nothing in 02-pixel/, no status change
 A failed 02 records its cause: design (blank picture, opaque background, no grid, bad ratio), size (the figure
 against the canvas or the asked height) or tool.
 
@@ -40,6 +40,7 @@ import numpy as np
 from PIL import Image
 
 import status
+from pixel_components import N4, N8, colour_keys, colour_pieces, components
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "partrig"))
 from colour.colormath import oklab, rgbs  # noqa: E402
@@ -52,13 +53,13 @@ SPECK_PX = 2          # 8-connected pieces this small are dropped before placeme
 HEIGHT_TOL = 2        # px the figure may be taller than asked (soles to the top of the head)
 FIT_MAX = 0.6         # larger reductions use area sampling instead of deleting rows
 SHORT_MAX = 0.15      # shorter figures are enlarged when outside this tolerance
+COARSE_SHARE = 0.5    # a recovered figure under this share of the asked height: the grid was found too coarse (grid fails)
+FINE_LO = 3.0         # px: the smallest block searched (image_gen draws 3.3 px blocks on a 208-cell-wide character)
 THIN_SLACK = 2        # lines removed so far may run this far ahead of or behind an even schedule
 SMALL_PIECE = 6       # a same-colour piece this small (eye, rivet, tusk) is detail the thinning keeps
 GUARD_C = 0.045       # OKLab chroma below which a source colour is grey
 GUARD_K, GUARD_MARGIN = 4.0, 0.02
 GAP_DE = 0.1          # OKLab distance from the outline colour beyond which an edge pixel leaves the outer line open
-N4 = ((-1, 0), (1, 0), (0, -1), (0, 1))
-N8 = tuple((dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
 
 
 def load_rgba(path):
@@ -165,7 +166,10 @@ def best_of(trials):
 
 def detect_grid(a, target_height=None):
     ex, ey = edge_profile(a, 1), edge_profile(a, 0)
-    cx, cy = spectral_periods(ex), spectral_periods(ey)
+    # Blocks of 3-4 px are searched apart and added: in the same search their peaks would push a real 4+ px grid out of
+    # the top k (2026-11-22 spider on a 208-cell canvas: 3.3 px blocks were never tried and an 11.1 px grid won).
+    cx = spectral_periods(ex) + [s for s in spectral_periods(ex, 2, FINE_LO, 4.0) if s < 4.0]
+    cy = spectral_periods(ey) + [s for s in spectral_periods(ey, 2, FINE_LO, 4.0) if s < 4.0]
     # Integer periods also matter: FFT estimates drift on large blocks and transparent margins.
     sizes = {(sx, sy) for sx in cx for sy in cy
              if abs(sx - sy) <= SQUARE_TOL * min(sx, sy)}
@@ -235,57 +239,6 @@ def outline_gaps(img, line):
     far = np.linalg.norm(oklab(img[..., :3].astype(np.float64)) - oklab(np.array(line, np.float64)), axis=-1) > GAP_DE
     ys, xs = np.nonzero(edge & far)
     return list(zip(ys.tolist(), xs.tolist()))
-
-
-def colour_keys(img):
-    """One int per pixel for its colour, -1 where transparent."""
-    k = (img[..., 0].astype(np.int64) << 16) | (img[..., 1].astype(np.int64) << 8) | img[..., 2]
-    return np.where(img[..., 3] > 0, k, -1)
-
-
-def colour_pieces(img, conn):
-    """Same-colour connected pieces of opaque pixels (conn = N4 or N8) as lists of (y, x)."""
-    k = colour_keys(img)
-    h, w = k.shape
-    seen = k < 0
-    out = []
-    for y0, x0 in zip(*np.nonzero(~seen)):
-        if seen[y0, x0]:
-            continue
-        stack, piece = [(y0, x0)], []
-        seen[y0, x0] = True
-        while stack:
-            y, x = stack.pop()
-            piece.append((int(y), int(x)))
-            for dy, dx in conn:
-                yy, xx = y + dy, x + dx
-                if 0 <= yy < h and 0 <= xx < w and not seen[yy, xx] and k[yy, xx] == k[y, x]:
-                    seen[yy, xx] = True
-                    stack.append((yy, xx))
-        out.append(piece)
-    return out
-
-
-def components(mask):
-    """8-connected pieces of a boolean mask as lists of (y, x)."""
-    h, w = mask.shape
-    seen = np.zeros_like(mask)
-    out = []
-    for y0, x0 in zip(*np.nonzero(mask)):
-        if seen[y0, x0]:
-            continue
-        stack, piece = [(y0, x0)], []
-        seen[y0, x0] = True
-        while stack:
-            y, x = stack.pop()
-            piece.append((y, x))
-            for yy in (y - 1, y, y + 1):
-                for xx in (x - 1, x, x + 1):
-                    if 0 <= yy < h and 0 <= xx < w and mask[yy, xx] and not seen[yy, xx]:
-                        seen[yy, xx] = True
-                        stack.append((yy, xx))
-        out.append(piece)
-    return out
 
 
 def drop_specks(fig):
@@ -716,17 +669,24 @@ def convert(spec, skeleton, source, offset=None):
         if not alpha["ok"]:
             alpha_detail = "견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다. 참조의 면만 불투명하게 채워 주세요." if spec["tileset"]["view"] == "quarter" else "견본 면에 빈 칸이 있습니다. 참조 프레임 전체를 불투명하게 채워 주세요."
     sb = grid["blockSize"]
+    # A grid found far too coarse makes a tiny figure that is then blown up: eyes and crowns vanish (2026-11-22 spider:
+    # 11.1 px blocks on a 3.5 px drawing, 23 rows stretched to 74). The real grid is never this far off the asked height.
+    coarse = character and figure_height(fig) < COARSE_SHARE * skeleton["height"]
+    grid_detail = f"격자 {sb[0]}×{sb[1]}px, 맞음 {grid['fitScore']}" + (" (정사각 격자로 다시 찾음)" if grid["squareSearch"] else "")
+    if coarse:
+        grid_detail = (f"격자를 너무 크게 잡은 것 같습니다: {sb[0]}px 칸으로 키 {figure_height(fig)}칸이 되어 기준 {skeleton['height']}칸까지 "
+                       f"{skeleton['height'] / max(1, figure_height(fig)):.1f}배 키워야 합니다(대비 {grid['gridContrast']}). 디자인의 실제 칸 크기를 확인하세요.")
     checks = [
         {"id": "size", "ok": placed.shape[:2] == (h, w), "detail": f"{placed.shape[1]}×{placed.shape[0]}"},
         {"id": "palette", "ok": bad == 0, "detail": f"팔레트 밖 색 {bad}개"},
         {"id": "alpha", "ok": bool((placed[..., 3] == 255).all() and (source[..., 3] == 255).all()) if material else tile_alpha if tileset else semi == 0,
          "detail": alpha_detail},
         shape_check,
-        {"id": "grid", "ok": grid["ok"] if material or tileset else bool(fig[..., 3].any()) if character else grid["gridContrast"] > 0,
-         "detail": f"격자 {sb[0]}×{sb[1]}px, 맞음 {grid['fitScore']}" + (" (정사각 격자로 다시 찾음)" if grid["squareSearch"] else "")},
+        {"id": "grid", "ok": grid["ok"] if material or tileset else bool(fig[..., 3].any()) and not coarse if character else grid["gridContrast"] > 0,
+         "detail": grid_detail},
     ]
     if "quality" in result:
-        checks += quality.pixel_checks(placed, spec, result["quality"])
+        checks += quality.pixel_checks(placed, spec, result["quality"], skeleton if character else None)
     ok = all(c["ok"] for c in checks)
     message = cause = None
     if not ok:
@@ -828,9 +788,13 @@ def preview(d, candidate, box=None):
             report["problems"] = [r["failure"]["message"]]
         else:
             size_ids = ("size", "height", "fits")
+            feet = next((c for c in r["checks"] if c["id"] == "feet"), None)
+            # a design short of feet is shown under the candidate before it is picked (the app lists problems)
             report.update(ok=r["ok"], fits=all(c["ok"] for c in r["checks"] if c["id"] in size_ids),
                           height=figure_height(r["placed"]) if target else None,
-                          problems=[c["detail"] for c in r["checks"] if not c["ok"]])
+                          problems=[c["detail"] for c in r["checks"] if not c["ok"] or c.get("severity") == "warning" and c["id"] == "feet"])
+            if feet:
+                report["feet"] = {"expected": feet["expected"], "seen": feet["seen"], "warning": feet["severity"] == "warning"}
     status.write_json_atomic(d / path.with_suffix(".preview.json"), report)
     print(json.dumps(report, ensure_ascii=False))
     return 0

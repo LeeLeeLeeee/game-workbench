@@ -391,9 +391,9 @@ def test_failed_final_checks_block_confirmation(material_dir, failure):
     assert status.read_status(material_dir)["steps"]["05-material"]["state"] == rec["state"]
 
 
-@pytest.mark.parametrize("reason,allowed", [(None, False), ("  ", False), ("x" * 201, False),
-                                           ("빛나는 테두리가 반복되는 의도한 무늬입니다.", True), ("x" * 200, True)])
-def test_seam_failure_alone_can_be_confirmed_with_a_short_reason(material_dir, texture_tiles, reason, allowed):
+@pytest.mark.parametrize("reason,allowed", [(None, False), ("  ", False), ("x" * 2000, True),
+                                           ("빛나는 테두리가 반복되는 의도한 무늬입니다.", True)])
+def test_seam_failure_alone_can_be_confirmed_with_a_reason(material_dir, texture_tiles, reason, allowed):
     spec = read(material_dir / "spec.json")
     spec["material"]["variants"] = 1
     spec["criteria"]["palette"]["colors"] = ["#3c4046", "#b4b4b4", "#141414"]

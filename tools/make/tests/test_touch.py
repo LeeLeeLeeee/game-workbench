@@ -4,6 +4,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -84,6 +85,26 @@ def test_without_the_cli_base_png_is_03_plus_patches(char_dir, monkeypatch):
     assert {"palette", "outline2px", "orphans", "outlineGaps", "patches", "hints"} <= set(checks(char_dir))
 
 
+def test_read_prints_cell_colours_of_03_plus_patches_and_changes_nothing(char_dir):
+    img = cleaned(char_dir)
+    line, fill = "#{:02x}{:02x}{:02x}".format(*img[20, 30, :3]), "#{:02x}{:02x}{:02x}".format(*img[25, 35, :3])
+    (char_dir / "04-touch").mkdir()
+    pf = char_dir / "04-touch" / "patches.json"
+    pf.write_text(json.dumps({"patches": [{"x": 31, "y": 21, "before": fill, "after": line, "reason": "test"}]}))
+    before = sorted((p, p.stat().st_mtime_ns) for p in char_dir.rglob("*") if p.is_file())
+    out = touch.read_cells(char_dir, [(30, 20), (31, 21), (0, 0), (999, 0)])
+    assert out[1:] == [f"30,20 {line}", f"31,21 {line}", "0,0 .", "999,0 캔버스 밖"]     # the patch is applied
+    box = touch.read_cells(char_dir, box=(29, 19, 4, 3))
+    assert box[3:6] == ["y19  ....", "y20  .aaa", "y21  .aab"] and box[6:] == [f"a {line}", f"b {fill}"]
+    assert sorted((p, p.stat().st_mtime_ns) for p in char_dir.rglob("*") if p.is_file()) == before
+    with pytest.raises(ValueError, match="64칸"):
+        touch.read_cells(char_dir, box=(0, 0, 65, 1))
+    # the same through the command line, the form tools/agent/run passes (target folder first)
+    run = subprocess.run([sys.executable, str(REPO / "tools/make/touch.py"), str(char_dir), "--read", "30,20"],
+                         capture_output=True, text=True)
+    assert run.returncode == 0 and run.stdout.splitlines()[-1] == f"30,20 {line}"
+
+
 def test_failed_save_can_retry_without_changing_prior_pixels(char_dir, monkeypatch):
     img = cleaned(char_dir)
     pixel = char_dir / "02-pixel" / "pixel.png"
@@ -156,3 +177,58 @@ def test_missing_colours_read_colour_words_in_english_and_korean():
     assert touch.missing_colours(keep, squad) == [("small fierce orange eyes", "orange"), ("brass belt buckle", "brass"),
                                                   ("주황 눈", "주황")]
     assert touch.missing_colours(keep, gob) == [("red loincloth", "red")]
+
+
+# ------------------------------------------- --outline (2026-11-22) ---
+
+EXAMPLES = REPO / "examples" / "sprite-lab" / "art" / "make"
+
+
+@pytest.mark.parametrize("name", ["rock_golem", "mouse", "bat_cave", "slime_lava"])
+def test_outline_tidy_thins_clumps_and_keeps_the_silhouette_height_and_details(tmp_path, name):
+    char = tmp_path / name
+    shutil.copytree(EXAMPLES / name, char)          # the examples are only read
+    spec = read(char / "spec.json")
+    line = touch.darkest(spec["criteria"]["palette"]["colors"])
+    _, now = touch.picture_now(char)
+    got = touch.outline_propose(char)
+    before, after = got["before"], got["after"]
+    assert after["outlineClumps"] <= before["outlineClumps"]
+    if before["outlineClumps"] > 8:                  # bat 34, slime 35: the warning goes away
+        assert after["outlineClumps"] <= 8
+    assert after["outlineGaps"] <= before["outlineGaps"] and after["height"] == before["height"]
+    # the candidates recompose the proposed picture: same silhouette, keep-list and accent colours where they were
+    done = touch.apply_patches(now, got["patches"])
+    assert (done[..., 3] == now[..., 3]).all()
+    assert touch.outline_measure(done, line) == after
+    protected = touch.outline_protected(now, spec)
+    for p in got["patches"]:
+        assert p["before"] != p["after"] and touch.key(now[p["y"], p["x"]]) not in protected
+    assert (char / "04-touch" / "review" / "outline-4x.png").exists()
+    assert not (EXAMPLES / name / "04-touch" / touch.OUTLINE_FILE).exists()
+
+
+def test_outline_accept_appends_the_candidates_but_the_skipped_and_stops_on_a_changed_cell(tmp_path):
+    char = tmp_path / "slime_lava"
+    shutil.copytree(EXAMPLES / "slime_lava", char)
+    pf = char / "04-touch" / "patches.json"
+    had = read(pf)["patches"]
+    got = touch.outline_propose(char)
+    first = got["patches"][0]
+    out = touch.outline_accept(char, [(first["x"], first["y"])])
+    assert out == {"added": len(got["patches"]) - 1, "skipped": 1, "patches": len(had) + len(got["patches"]) - 1,
+                   "next": "touch.py를 다시 돌립니다"}
+    assert read(pf)["patches"][:len(had)] == had and first not in read(pf)["patches"]
+    assert not (char / "04-touch" / touch.OUTLINE_FILE).exists()
+    # candidates made, then the picture changed under one of them: accepting stops and patches.json stays
+    got = touch.outline_propose(char)
+    if got["patches"]:
+        p = got["patches"][0]
+        write(pf, {"patches": read(pf)["patches"] + [{"x": p["x"], "y": p["y"], "before": p["before"], "after": ".", "reason": "test"}]})
+        kept = read(pf)
+        with pytest.raises(ValueError, match="--outline을 다시"):
+            touch.outline_accept(char)
+        assert read(pf) == kept
+    (char / "04-touch" / touch.OUTLINE_FILE).unlink(missing_ok=True)
+    with pytest.raises(ValueError, match="먼저 --outline"):
+        touch.outline_accept(char)

@@ -335,3 +335,40 @@ def test_every_step_has_the_instruction_file_prepare_names():
     for sid in steps:
         assert (REPO / status.guide(sid)).is_file(), status.guide(sid)
     assert status.guide("03-clean") == status.guide("02-pixel")
+
+
+def changed_skeleton(d, decision):
+    """As the app's 뼈대 고치기 leaves the folder: spec.json and the manifest saved again, and `decision` (or none)."""
+    spec = read(d / "spec.json")
+    spec["skeleton"]["bones"][1]["head"][0] += 1
+    status.write_json_atomic(d / "spec.json", spec)
+    manifest = read(d / "requests" / "manifest.json")
+    manifest["specSha256"] = status.sha256(d / "spec.json")
+    status.write_json_atomic(d / "requests" / "manifest.json", manifest)
+    dec = read(FIXTURE / "decisions.json")
+    dec["decisions"] = dec["decisions"][:3] + ([decision(manifest["specSha256"])] if decision else [])
+    status.write_json_atomic(d / "decisions.json", dec)
+
+
+def test_a_skeleton_changed_after_the_start_starts_again_from_the_design(char_dir):
+    """뼈대 고치기 (2026-11-22): the redo of the design that names the new spec.json takes the requests saved again."""
+    st = read(FIXTURE / "status.gate2.json")
+    status.write_json_atomic(char_dir / "status.json", st)
+    (char_dir / "02-pixel").mkdir()
+    (char_dir / "02-pixel" / "pixel.png").write_bytes(b"old")
+
+    changed_skeleton(char_dir, None)
+    assert "다른 요청" in status.prepare(char_dir)["stop"], "requests saved again without the decision stay refused"
+    changed_skeleton(char_dir, lambda sha: {"id": "d4", "step": "01-design", "kind": "redo", "reason": "뼈대를 고쳤습니다.",
+                                            "choice": None, "at": "2026-11-22T07:00:00.000Z", "skeletonChange": {"specSha256": "0" * 64}})
+    assert "다른 요청" in status.prepare(char_dir)["stop"], "a decision for another spec.json does not vouch for these"
+
+    changed_skeleton(char_dir, lambda sha: {"id": "d4", "step": "01-design", "kind": "redo", "reason": "뼈대를 고쳤습니다.",
+                                            "choice": None, "at": "2026-11-22T07:00:00.000Z", "skeletonChange": {"specSha256": sha}})
+    out = status.prepare(char_dir, now=NOW)
+    after = status.read_status(char_dir)
+    assert out["next"] == "01-design" and out["handled"] == ["d4"] and out["reasons"] == ["뼈대를 고쳤습니다."]
+    assert after["manifestSha256"] == status.sha256(char_dir / "requests" / "manifest.json")
+    assert all(rec["state"] == "pending" for rec in after["steps"].values())
+    assert (char_dir / "02-pixel" / "_attempt-1" / "pixel.png").read_bytes() == b"old"
+    assert status.prepare(char_dir, now=NOW)["next"] == "01-design", "handled: the next prepare reads the saved status"

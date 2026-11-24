@@ -22,6 +22,8 @@ picked design (02 again). Without a cause the step's failureTarget stays.
 The manifest supplies the step order: characters end at 04 or go on to 05-joints and 06-parts (spec "parts"); a
 manifest naming the retired 05-split is refused. A joint redo/fix also resets parts, carrying fit.json/edits.json;
 earlier and old redos reset all later steps, and so does a new pick after later steps ran. prepare applies fixes.
+A redo of the first step with "skeletonChange" (뼈대 고치기) makes the requests the app saved again after the start the
+job's while it is not handled (skeleton_changed()); like any first-step redo it starts again from the design.
 04-touch/base.aseprite counts as an input of 05 and 06 too: if its hash differs from 04-touch/touch.json after
 confirmation, new characters must request the pixel stage again instead of changing the locked base in 05/06.
 """
@@ -65,12 +67,12 @@ STEP_RULES = {
                 "pictureChecks": PICTURE_CHECKS},
     "05-tileset": {"label": "마무리", "local": True, "carry": "edits.json", "carryImages": ("tiles.png", "lower.png", "harmonize.json"), "fix": "tileset",
                    "gateChecks": "all", "reasonCheck": "neighbours", "reasonLegacyFail": True,
-                   "reasonMessage": "이웃 경계를 고치거나 그대로 확정할 이유를 적어 주세요 (200자 이내).", "pictureChecks": ("confirmedPicture",),
+                   "reasonMessage": "이웃 경계를 고치거나 그대로 확정할 이유를 적어 주세요.", "pictureChecks": ("confirmedPicture",),
                    "gateMessage": "타일 크기·색·빈 칸·연결·편집 파일 검사를 통과한 뒤 확정하세요.",
                    "reviewMessage": "검사 결과를 확인하세요. 이웃 경계만 실패했다면 앱에서 그대로 확정할 이유를 적거나 고칠 타일을 보내세요."},
     "05-material": {"label": "마무리", "local": True, "carry": "edits.json", "carryImage": "tiles.png", "fix": "material",
                     "gateChecks": "all", "reasonCheck": "seams", "reasonLegacyFail": True,
-                    "reasonMessage": "이음새 실패를 고치거나 그대로 확정할 이유를 적어 주세요 (200자 이내).",
+                    "reasonMessage": "이음새 실패를 고치거나 그대로 확정할 이유를 적어 주세요.",
                     "gateMessage": "크기·색·빈 칸·변형·가장자리 검사를 통과한 뒤 확정하세요.",
                     "pictureChecks": ("confirmedPicture",),
                     "reviewMessage": "이음새와 변형을 확인하세요. 이음새만 실패했다면 앱에서 그대로 확정할 이유를 적거나 고칠 곳을 보내세요."},
@@ -156,18 +158,31 @@ def load(d):
             raise Stop("시점이 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
     skeleton = read_json(d / "skeleton.json") if kind == "character" else None
     manifest_sha = sha256(d / "requests" / "manifest.json")
+    decisions = read_json(d / "decisions.json")["decisions"] if (d / "decisions.json").exists() else []
     if (d / "status.json").exists():
         status = read_json(d / "status.json")
         if status["manifestSha256"] != manifest_sha:
-            raise Stop("진행 기록(status.json)이 지금과 다른 요청으로 만들어졌습니다. 처음부터 다시 할지 사용자에게 묻습니다.")
+            if not skeleton_changed(status, decisions, manifest):
+                raise Stop("진행 기록(status.json)이 지금과 다른 요청으로 만들어졌습니다. 처음부터 다시 할지 사용자에게 묻습니다.")
+            status["manifestSha256"] = manifest_sha
         if set(status["steps"]) != set(step_ids):
             raise Stop("진행 기록과 저장한 요청의 단계가 다릅니다.")
         status["steps"] = {s: status["steps"][s] for s in step_ids}
     else:
         status = {"version": 1, "char": manifest["char"], "manifestSha256": manifest_sha, "updatedAt": "",
                   "steps": {s: blank_record() for s in step_ids}}
-    decisions = read_json(d / "decisions.json")["decisions"] if (d / "decisions.json").exists() else []
     return manifest, spec, skeleton, status, decisions
+
+
+def skeleton_changed(status, decisions, manifest):
+    """뼈대 고치기 (2026-11-22): after the start the app saved spec.json, skeleton.json and the requests again with a new
+    skeleton, and a redo of the first step that names the new spec.json's hash (skeletonChange.specSha256). Such a
+    decision, not handled yet, makes the new requests the job's: the redo starts again from the design."""
+    handled = {i for rec in status["steps"].values() for i in rec.get("handled", [])}
+    first = manifest["steps"][0]["id"]
+    return any(x.get("kind") == "redo" and x.get("step") == first and x["id"] not in handled
+               and isinstance(x.get("skeletonChange"), dict)
+               and x["skeletonChange"].get("specSha256") == manifest["specSha256"] for x in decisions)
 
 
 def save(d, status, now=None):
@@ -359,7 +374,7 @@ def apply_decisions(d, status, decisions, notes=None):
                 raise Stop(rule.get("gateMessage", "그림이 기준에 맞지 않습니다. 픽셀 그림을 다시 요청하세요."))
             needs_reason = any(c.get("id") == rule.get("reasonCheck") and (c.get("severity") == "fail"
                                or rule.get("reasonLegacyFail") and not c.get("ok")) for c in rec["checks"])
-            if needs_reason and not 1 <= len((dec.get("reason") or "").strip()) <= 200:
+            if needs_reason and not (dec.get("reason") or "").strip():
                 raise Stop(rule["reasonMessage"])
             if rule.get("local") and (rec["state"] != "needs_review"
                     or any(steps[s]["state"] != "done" for s in list(steps)[:list(steps).index(dec["step"])])

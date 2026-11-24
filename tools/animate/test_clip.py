@@ -1,5 +1,7 @@
 import argparse
 import json
+import re
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -114,6 +116,7 @@ class ClipTests(unittest.TestCase):
         sheet.paste(self.frame(2), (4, 0))
         data = {"frames": [{"frame": {"x": i*4, "y": 0, "w": 4, "h": 4}, "duration": ms}
                            for i, ms in enumerate([80, 160])]}
+        self.seen(natural=True)
         with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)):
             with self.assertRaisesRegex(ValueError, "남은 문제"):
                 clip.review(self.folder, self.spec, Path("review.md"), "draft", [])
@@ -127,6 +130,214 @@ class ClipTests(unittest.TestCase):
         with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)):
             with self.assertRaisesRegex(ValueError, "모든 프레임"):
                 clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
+
+    def seen(self, natural, problems=(), stage="frames", n=1):
+        """A look of the current draft by another model, as clip.look writes it."""
+        out = self.folder / "look" / f"{stage}-{n}"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "look.json").write_text(json.dumps({
+            "version": 1, "stage": stage, "by": "codex", "model": "m", "draftSha256": clip.digest(self.folder / "draft.aseprite"),
+            "frames": [], "readsAs": "내려치기", "matchesRequest": True, "problems": list(problems), "natural": natural}))
+
+    def test_look_rejects_a_missing_frames_summary(self):
+        out = self.folder / "look" / "frames-1"
+        out.mkdir(parents=True)
+        answer = {"readsAs": "내려치기", "matchesRequest": True, "natural": True, "problems": []}
+        with patch.object(clip, "run_review_command", return_value=(json.dumps(answer), 0)):
+            with self.assertRaisesRegex(ValueError, "필수 항목 frames"):
+                clip.look_ask("claude", "prompt", [], out)
+
+    def test_look_shows_another_model_only_the_request_and_the_pictures(self):
+        self.spec.update({"motion": "attack", "purpose": "한 번 치기", "brief": "두 손 내려찍기", "loop": False})
+        (self.folder / "draft.aseprite").write_bytes(b"draft")
+        (self.folder / "plan.md").write_text("먼 팔은 몸 뒤로 숨긴다")      # the agent's intent: never shown
+        sheet = Image.new("RGBA", (8, 4))
+        sheet.paste(self.frame(1), (0, 0))
+        sheet.paste(self.frame(2), (4, 0))
+        data = {"frames": [{"duration": 80}, {"duration": 160}]}
+        asked = []
+
+        def model(cmd, **kw):
+            asked.append(cmd)
+            # both answers see the far arm vanish (frames 1 apart); only the first one minds a small body wobble and sees
+            # a knee bend the wrong way, which shows at once
+            n = int(re.search(r"answer-(\d)", " ".join(cmd)).group(1)) if cmd[0] == "codex" else 2 - len(asked) % 2
+            vanish = {"kind": "읽힘", "part": "먼 쪽 팔", "severity": "visible", "frames": [2] if n == 1 else [1], "what": "뒤 팔이 사라짐"}
+            wobble = {"kind": "물리", "part": "몸통", "severity": "minor", "frames": [1], "what": "몸이 살짝 흔들림"}
+            knee = {"kind": "몸 구조", "part": "가까운 쪽 다리", "severity": "visible", "frames": [2], "what": "무릎이 반대로 꺾임"}
+            answer = {"frames": [{"frame": 1, "sees": "팔 둘"}, {"frame": 2, "sees": "팔 하나"}], "readsAs": "한 팔 휘두르기",
+                      "matchesRequest": False, "problems": [vanish, wobble, knee] if n == 1 else [vanish], "natural": False}
+            if cmd[0] == "codex":
+                Path(cmd[cmd.index("-o") + 1]).write_text(json.dumps(answer))
+                return argparse.Namespace(returncode=0, stdout="", stderr="")
+            return argparse.Namespace(returncode=0, stdout=json.dumps({"result": "답: " + json.dumps(answer, ensure_ascii=False)}), stderr="")
+        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, data)), patch.object(clip.subprocess, "run", side_effect=model):
+            got = clip.look(self.folder, self.spec, "frames", None, "codex")
+            again = clip.look(self.folder, self.spec, "frames", None, "claude")
+        self.assertEqual((got["natural"], got["problems"][0]["frames"], again["look"]), (False, [1, 2], "look/frames-2"))
+        self.assertEqual([(q["what"], q["both"]) for q in got["problems"]],
+                         [("뒤 팔이 사라짐", True), ("몸이 살짝 흔들림", False), ("무릎이 반대로 꺾임", False)])
+        self.assertEqual(len(asked), 4)                       # the same model twice, apart, for each look
+        codex, claude = asked[0], asked[2]
+        self.assertEqual(sorted(Path(c[c.index("-o") + 1]).name for c in asked[:2]), ["answer-1.json", "answer-2.json"])
+        prompt = codex[-1]
+        self.assertIn("그린 대상: hero", prompt)
+        self.assertIn("visible", prompt)
+        self.assertIn("두 손 내려찍기", prompt)
+        self.assertIn("80, 160", prompt)
+        self.assertIn("몸 구조", prompt)
+        self.assertNotIn("먼 팔은 몸 뒤로", prompt + claude[2])
+        pictures = [Path(codex[i + 1]).name for i, a in enumerate(codex) if a == "-i"]
+        self.assertEqual(pictures, ["strip.png", "onion.png"])
+        self.assertEqual(codex[codex.index("-s") + 1], "read-only")
+        self.assertEqual(Image.open(self.folder / "look/frames-1/strip.png").size[1] > 4 * 4, True)
+
+        # review takes the last look of this exact draft as it is: problems on top, never ready
+        (self.folder / "review.md").write_text("Checked contact, outline and recovery on both frames; no remaining issues.")
+        (self.folder / "request.json").write_text(json.dumps(self.spec))
+        self.frame(1).save(self.folder / "reference.png")
+        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, {"frames": [
+                {"frame": {"x": i * 4, "y": 0, "w": 4, "h": 4}, "duration": ms} for i, ms in enumerate([80, 160])]})):
+            clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
+            result = json.loads((self.folder / "result.json").read_text())
+            # the minor wobble only one answer saw is a note; the visible knee one answer saw is a problem all the same
+            self.assertEqual((result["verdict"], result["open"]), ("draft", [
+                "다른 모델: 요청과 다른 동작으로 보임 — 한 팔 휘두르기", "다른 모델(읽힘): 1, 2번: 뒤 팔이 사라짐", "다른 모델(몸 구조): 2번: 무릎이 반대로 꺾임"]))
+            # a remark the agent passes over, with its reason, is no longer open but shows as a warning: only on the
+            # frames it names
+            for frames, kept in (([5], True), ([2], False)):
+                (self.folder / "look-accepted.json").write_text(json.dumps([{"part": "먼 쪽 팔", "kind": "읽힘", "frames": frames, "reason": "몸 뒤로 도는 순간"}]))
+                with patch.object(clip.subprocess, "run", side_effect=model):
+                    accepted = clip.look(self.folder, self.spec, "frames", None, "codex")
+                self.assertEqual("accepted" not in accepted["problems"][0], kept)
+            (self.folder / "look-accepted.json").write_text(json.dumps([{"part": "먼 쪽 팔", "kind": "읽힘", "reason": "프레임 없음"}]))
+            with patch.object(clip.subprocess, "run", side_effect=model), self.assertRaisesRegex(ValueError, "프레임"):
+                clip.look(self.folder, self.spec, "frames", None, "codex")
+            (self.folder / "look-accepted.json").write_text(json.dumps([{"part": "먼 쪽 팔", "kind": "읽힘", "frames": [2], "reason": "몸 뒤로 도는 순간"}]))
+            clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
+            result = json.loads((self.folder / "result.json").read_text())
+            self.assertEqual(result["open"], ["다른 모델: 요청과 다른 동작으로 보임 — 한 팔 휘두르기", "다른 모델(몸 구조): 2번: 무릎이 반대로 꺾임"])
+            self.assertIn("넘어간 지적 — 다른 모델(읽힘): 1, 2번: 뒤 팔이 사라짐 — 이유: 몸 뒤로 도는 순간", [w["text"] for w in result["warnings"]])
+            (self.folder / "draft.aseprite").write_bytes(b"touched after the look")
+            clip.review(self.folder, self.spec, Path("review.md"), "ready", [])
+            result = json.loads((self.folder / "result.json").read_text())
+            self.assertEqual((result["verdict"], result["open"]), ("draft", ["다른 모델이 이 작업본을 보지 않았습니다(clip.py look frames)"]))
+
+    def test_look_names_what_was_drawn_from_the_make_request(self):
+        made = self.make / "hero_make"
+        made.mkdir()
+        (made / "registered.json").write_text(json.dumps({"asset": "hero"}))
+        (made / "spec.json").write_text(json.dumps({"criteria": {"description": "다리 8개 거미 마왕"}}))
+        (self.folder / "draft.aseprite").write_bytes(b"draft")
+        sheet = Image.new("RGBA", (8, 4))
+        sheet.paste(self.frame(1), (0, 0))
+        sheet.paste(self.frame(2), (4, 0))
+        prompts = []
+
+        def ask(by, prompt, pictures, out, n):
+            prompts.append(prompt)
+            return {"frames": [], "readsAs": "걷기", "matchesRequest": True, "problems": [], "natural": True}, "m"
+        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, {"frames": [{"duration": 80}, {"duration": 80}]})), \
+                patch.object(clip, "look_ask", side_effect=ask):
+            clip.look(self.folder, {**self.spec, "motion": "walk"}, "frames", None, "codex")
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("그린 대상: 다리 8개 거미 마왕\n", prompts[0])
+
+    def test_look_sheets_cut_to_the_box_every_frame_shares(self):
+        # a 4x6 figure stepping 3 cells on a 200x200 canvas: the whole canvas would show it at 1x
+        frames = []
+        for x in (100, 103):
+            image = Image.new("RGBA", (200, 200))
+            for y in range(150, 156):
+                for dx in range(4):
+                    image.putpixel((x + dx, y), (48, 64, 80, 255))
+            frames.append(image)
+        clip.look_sheets(frames, [100, 100], True, self.folder)
+        strip = Image.open(self.folder / "strip.png")
+        w, h = 7 + 4, 6 + 4                                  # columns 100-106 and rows 150-155, 2 cells round
+        self.assertEqual(strip.size, (2 * (w * 6 + 12), h * 6 + 24))
+        self.assertEqual(strip.getpixel((2 * 6 + 3, 20 + 2 * 6 + 3))[:3], (48, 64, 80))   # frame 1's first cell, 6x
+
+    def spider_rig(self):
+        """A part rig on the app's spider template (fixtures/spider-skeleton.json = its skeleton.json plus bone ends):
+        each part a capsule of its bones' flesh with an outline, lower legs pointed, far legs darker."""
+        sk = json.loads((Path(__file__).with_name("fixtures") / "spider-skeleton.json").read_text())
+        rig = {k: sk[k] for k in ("version", "char", "body", "canvas", "ground_y", "height", "bones", "ik", "slots", "rest")}
+        rig["symbols"] = {".": None, "1": "#101010", "2": "#806040", "3": "#504030"}
+        (self.folder / "rig" / "parts").mkdir(parents=True)
+        W, H = sk["canvas"]
+        yy, xx = np.mgrid[0:H, 0:W]
+        bones = {b["name"]: b for b in sk["bones"]}
+        for slot in sk["slots"]:
+            on = np.zeros((H, W), bool)
+            for name in slot["bones"]:
+                (ax, ay), (bx, by), r = bones[name]["pivot"], sk["ends"][name], bones[name]["radius"]
+                if r == 0:
+                    continue
+                t = np.clip(((xx - ax) * (bx - ax) + (yy - ay) * (by - ay)) / max(1, (bx - ax) ** 2 + (by - ay) ** 2), 0, 1)
+                taper = 1 - 0.8 * t if name.endswith("_lo") else 1      # a leg ends in a point, like a drawn spider's
+                on |= np.hypot(xx - ax - t * (bx - ax), yy - ay - t * (by - ay)) <= r * taper
+            on &= yy <= sk["ground_y"]
+            p = np.pad(on, 1)
+            edge = on & ~(p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:])
+            ys, xs = np.nonzero(on)
+            fill = "3" if "_far" in slot["name"] else "2"
+            rows = ["".join("." if not on[y, x] else "1" if edge[y, x] else fill for x in range(xs.min(), xs.max() + 1))
+                    for y in range(ys.min(), ys.max() + 1)]
+            (self.folder / "rig" / "parts" / f"{slot['part']}.json").write_text(json.dumps({"at": [int(xs.min()), int(ys.min())], "rows": rows}))
+        (self.folder / "rig" / "rig.json").write_text(json.dumps(rig))
+        return rig
+
+    def test_stride_shift_moves_a_whole_stride_inside_the_reach_once(self):
+        hip = np.array([50.0, 50.0])
+        # ground 30 below: the fold (inner 34) keeps |x - 50| >= 16, the reach (60) keeps it <= 51.96
+        self.assertEqual(clip.stride_shift(hip, (34, 60), 60, 8, 80, 1), 14)     # 52-60 too near: out to 66-74
+        self.assertEqual(clip.stride_shift(hip, (34, 60), 80, 8, 80, 1), 0)      # 72-80 already fits
+        self.assertEqual(clip.stride_shift(hip, (34, 60), 110, 8, 80, 1), -9)    # 102-110 too far: back to 93-101
+        self.assertEqual(clip.stride_shift(hip, (34, 60), 40, 8, 80, -1), -6)    # behind the hip, out the back
+        self.assertEqual(clip.stride_shift(hip, (34, 60), 60, 40, 80, 1), 0)     # longer than the band: left to pulled
+
+    def test_gait_writes_a_walk_plan_that_passes_the_plan_check_and_builds_on_the_ground(self):
+        import motion_check
+        rig = self.spider_rig()
+        spec = {**self.spec, "motion": "walk", "frameCount": 8, "loop": True, "frameWidth": rig["canvas"][0],
+                "frameHeight": rig["canvas"][1], "source": {"palette": [c for c in rig["symbols"].values() if c]}}
+        near = "leg1_near,leg3_near,leg2_far,leg4_far"
+        far = "leg2_near,leg4_near,leg1_far,leg3_far"
+        got = clip.gait(self.folder, spec, f"{near}|{far}", 2, 3, "poses.json")
+        self.assertEqual((got["centre"], got["planted"]), ("own", 5))   # a custom body steps round its own ends
+        # near 3 points almost at the camera (2026-11-22 anatomy template): short from the side, it stands at the edge of
+        # its fold, so its whole stride is moved out once and planted frames still go back 2 a frame
+        self.assertTrue(got["moved"] and all(m.split()[0] == "leg3_near" for m in got["moved"]), got["moved"])
+        # what is still pushed out alone is lifted (frames 6-8 of this group's turn), off the ground
+        self.assertTrue(all(p.split()[0] in ("6번", "7번", "8번") for p in got["pulled"]), got["pulled"])
+        plan = json.loads((self.folder / "poses.json").read_text())
+        self.assertEqual(([p["frame"] for p in plan["poses"]], plan["loop"], plan["travel"]), (list(range(1, 9)), True, 2))
+        ends = [p["ik"]["leg1_near"] for p in plan["poses"]]
+        rest = rig["ik"]["leg1_near"]["end"]
+        # planted frames 1-5 go back 2 cells a frame round the registered end; 6-8 lifted, highest in the middle
+        self.assertEqual([e[0] - rest[0] for e in ends[:5]], [4, 2, 0, -2, -4])
+        self.assertEqual([rest[1] - e[1] for e in ends[5:]], [2, 3, 2])
+        # the other group lands as this one lifts: four ends always down, eight at each change
+        self.assertEqual([p["note"].split(" · ")[0].count(",") + 1 for p in plan["poses"]], [8, 4, 4, 4, 8, 4, 4, 4])
+        # a planted end only rises where the built leg would reach under the ground (gait_settle), a cell or two
+        for p in plan["poses"]:
+            for c in p["note"].split(" · ")[0][len("디딤: "):].split(", "):
+                self.assertIn(rig["ik"][c]["end"][1] - p["ik"][c][1], (0, 1, 2), f"{p['frame']} {c}")
+        self.assertTrue(all(r.endswith("+1") for r in got["raised"]), got["raised"])
+        fails, _ = motion_check.check_plan(motion_check.Plan(self.folder / "rig", plan), True, None)
+        self.assertEqual(fails, [])
+        # built as rigbuild builds it, every frame stands on the ground row; turned thin legs break the 외곽선 기준
+        # (outline) until rigoutline tidies their shapes
+        Image.new("RGBA", tuple(rig["canvas"])).save(self.folder / "reference.png")
+        with patch.object(clip.aseprite_io, "build_animation"):
+            built = clip.rig_build(self.folder, spec, "poses.json", False)
+        self.assertTrue(built["plan"]["pass"], built["plan"]["fails"])
+        self.assertEqual(sorted(set(built["frames"]["failRules"]) - {"clean", "outline"}), [], built["frames"]["fails"])
+        with self.assertRaisesRegex(ValueError, "덮지 않습니다"):
+            clip.gait(self.folder, spec, f"{near}|{far}", 2, 3, "poses.json")
+        with self.assertRaisesRegex(ValueError, "없는 IK 사슬: leg9_near"):
+            clip.gait(self.folder, spec, "leg9_near|leg1_far", 2, 3, "other.json")
 
     def test_fit_ignores_a_faint_glow_and_scales_across_and_down_alike(self):
         # Reference: a 2x4 figure standing on row 6 of an 8x8 canvas.
@@ -229,6 +440,80 @@ class ClipTests(unittest.TestCase):
                                                              clip.figure_box(original), int((original[..., 3] > 0).sum()),
                                                              original, held)]
             self.assertEqual(any("옮긴 것" in t for t in texts), not held, texts)
+
+    def test_rig_branch_builds_the_planned_motion_from_the_part_rig_and_keeps_touch_ups(self):
+        repo = Path(__file__).resolve().parents[2]
+        golem = repo / "examples/sprite-lab/art/make/rock_golem"
+        original = repo / "examples/sprite-lab/assets/characters/rock_golem/기준그림.png"
+        home = Path(self.tmp.name) / "assets" / "characters" / "rock_golem"
+        home.mkdir(parents=True)
+        shutil.copy(original, home / "기준그림.png")
+        shutil.copytree(repo / "examples/part-lab/rock_golem/rig-a9", self.folder / "rig")   # the rig plan A9 was made on
+        made = self.make / "rock_golem"
+        made.mkdir()
+        shutil.copy(golem / "registered.json", made)
+        shutil.copy(golem / "spec.json", made)
+        plan = json.loads((repo / "examples/part-lab/rock_golem/plans/attack.json").read_text())
+        for p in plan["poses"]:                  # the near arm stays in front of the torso (A9 sent it behind: rule side)
+            for k in ("arm_near_up", "arm_near_lo"):
+                p.get("order", {}).pop(k, None)
+        (self.folder / "poses.json").write_text(json.dumps(plan))
+        symbols = json.loads((self.folder / "rig" / "rig.json").read_text())["symbols"]
+        w, h = Image.open(original).size
+        spec = {"asset": "rock_golem", "motion": "attack", "body": "biped", "frameCount": 8, "frameWidth": w,
+                "frameHeight": h, "durationMs": 100, "source": {"palette": sorted({c for c in symbols.values() if c})}}
+        self.assertEqual(clip.branch(spec, True)["branch"], "rig")
+        self.assertEqual(clip.branch({**spec, "motion": "idle"}, True)["branch"], "hold")
+        self.assertEqual(clip.branch(spec, False)["branch"], "draw")
+        self.assertTrue(clip.rig_plan(self.folder, spec, "poses.json")["pass"])
+
+        def build(restart=False):
+            with patch.object(clip.aseprite_io, "build_animation",
+                              side_effect=lambda draft, *_: Path(draft).write_bytes(b"built")) as aseprite:
+                got = clip.rig_build(self.folder, spec, "poses.json", restart)
+            return got, aseprite.call_args.args[3]
+        got, durations = build()
+        # Untouched turned parts still have the rotation's rough cells (the 외곽선 기준, clean): the touch-up is for that.
+        self.assertEqual([r for r in got["frames"]["failRules"] if r not in ("clean", "outline")], [], got["frames"]["fails"])
+        self.assertEqual(durations, [90, 90, 110, 60, 120, 150, 110, 110])
+        first = np.array(Image.open(self.folder / "frame-0.png").convert("RGBA"))
+        self.assertTrue(np.array_equal(first, np.array(Image.open(original).convert("RGBA"))))   # starts as registered
+        self.assertIn("rig", json.loads((self.folder / "import.json").read_text()))
+
+        # A cell of the chest core is found in its variant file; a touch-up there shows in the next build.
+        y, x = map(int, np.argwhere(np.all(first[..., :3] == (0xc0, 0x60, 0x2e), axis=-1) & (first[..., 3] > 0))[0])
+        where = clip.rig_where(self.folder, spec, 1, x, y)
+        at = where["front"]
+        self.assertEqual(where["legend"][at["symbol"]].split()[0], "#c0602e")
+        variant = self.folder / at["file"]
+        data = json.loads(variant.read_text())
+        row = list(data["rows"][at["row"]])
+        row[at["column"]] = "1"
+        data["rows"][at["row"]] = "".join(row)
+        variant.write_text(json.dumps(data))
+        got, _ = build()
+        self.assertEqual((json.loads(variant.read_text())["rows"][at["row"]][at["column"]], got["variants"]["new"]), ("1", []))
+        again = np.array(Image.open(self.folder / "frame-0.png").convert("RGBA"))
+        self.assertFalse(np.array_equal(again[y, x], first[y, x]))
+
+        # rigoutline holds turned shapes to the 외곽선 기준 (closed, one cell thick, no seam lines) and puts back what the
+        # registered pose shows: the chest touch-up above was on such a cell, so frame 1 is the original again.
+        def outline_faults(fails):
+            return sum(int(re.search(r"(\d+)곳", f).group(1)) for f in fails if "외곽선 기준" in f)
+        before = outline_faults(got["frames"]["fails"])
+        closed = clip.rig_outline(self.folder, spec)
+        self.assertTrue(closed["cells"] + closed["standard"]["cells"] > 0, closed)
+        self.assertGreaterEqual(closed["restored"], 1)
+        got, _ = build()
+        self.assertTrue(np.array_equal(np.array(Image.open(self.folder / "frame-0.png").convert("RGBA")), first))
+        self.assertLess(outline_faults(got["frames"]["fails"]), before)
+
+        # A draft changed after the build is not rebuilt over; --restart keeps it beside the new one.
+        (self.folder / "draft.aseprite").write_bytes(b"hand-edited")
+        with self.assertRaisesRegex(ValueError, "덮지 않습니다"):
+            build()
+        build(restart=True)
+        self.assertEqual((self.folder / "draft-previous-1.aseprite").read_bytes(), b"hand-edited")
 
     def test_frame_quality_flags_frames_against_the_base(self):
         made = self.make / "hero_make"

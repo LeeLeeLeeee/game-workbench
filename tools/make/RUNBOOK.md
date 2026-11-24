@@ -61,7 +61,7 @@ python3 tools/make/aseprite_io.py check D
 
 ## 4. 그림 생성 기록
 
-01 디자인의 생성(파생 후보 포함)은 Claude Code와 Codex 모두 같은 프롬프트·참조·PNG·기록을 남깁니다. 어떤 참조를 어떤 순서로 붙이고 어떤 배경을 요청하는지는 `steps/01-design.md`의 참조 표를 따릅니다.
+01 디자인의 생성(파생 후보 포함)은 Claude Code와 Codex 모두 같은 프롬프트·참조·PNG·기록을 남깁니다. 06 부위의 가려진 곳 그리기(`06-parts/draw/<부위>-v<n>`)도 같은 기록을 남기며, 붙일 그림과 순서는 `steps/06-parts.md`를 따릅니다. 어떤 참조를 어떤 순서로 붙이고 어떤 배경을 요청하는지는 `steps/01-design.md`의 참조 표를 따릅니다.
 
 - **Claude Code:** `tools/make/gen.sh D design-v<n> [추가 참조 PNG …]`을 **메인 세션에서만** 부릅니다. 하위 에이전트에서 부르지 않습니다(권한 분류기에 막힘). `gen.sh`가 아래 기록을 씁니다.
 - **Codex:** `gen.sh`로 다른 Codex를 다시 실행하지 않고 자신의 내장 `image_gen`을 직접 씁니다.

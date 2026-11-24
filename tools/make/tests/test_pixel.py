@@ -85,6 +85,30 @@ def test_detect_grid_reads_the_magnification_the_app_asks_for_a_small_canvas():
         assert info["logicalSize"] == [cols, rows]
 
 
+def test_detect_grid_finds_blocks_under_4_px_without_losing_larger_ones():
+    """2026-11-22 spider: a 208-cell-wide character comes as ~3.3 px blocks; the search began at 4 px and took 11.1."""
+    from PIL import Image
+    small = figure(60, 40)
+    for scale in (3.4, 3.6):
+        big = np.array(Image.fromarray(small).resize((round(small.shape[1] * scale), round(small.shape[0] * scale)), Image.NEAREST))
+        _, info = pixel.detect_grid(big)
+        assert info["blockSize"] == pytest.approx([scale, scale], abs=0.1), scale
+    _, info = pixel.detect_grid(small.repeat(5, 0).repeat(5, 1))
+    assert info["blockSize"] == pytest.approx([5, 5], abs=0.01)
+
+
+def test_a_grid_found_far_too_coarse_fails_02_and_shows_in_the_preview(char_dir):
+    """A figure under half the asked height means the grid was read too coarse; blowing it up loses eyes and crowns."""
+    spec, sk = read(char_dir / "spec.json"), read(char_dir / "skeleton.json")
+    tiny = figure(14, sk["height"] // 2 - 6)
+    r = pixel.convert(spec, sk, tiny.repeat(8, 0).repeat(8, 1))
+    grid = next(c for c in r["checks"] if c["id"] == "grid")
+    assert not grid["ok"] and "격자를 너무 크게" in grid["detail"] and not r["ok"]
+    candidate = picked_design(char_dir, tiny)
+    assert pixel.preview(char_dir, candidate) == 0
+    assert any("격자를 너무 크게" in p for p in read(char_dir / "01-design" / "design-v1.preview.json")["problems"])
+
+
 def test_to_palette_moves_every_colour_to_the_nearest_and_drops_half_alpha():
     img = np.array([[[200, 40, 40, 255], [20, 20, 25, 200], [240, 240, 230, 60], [0, 0, 0, 0]]], np.uint8)
     out = pixel.to_palette(img, PAL)
@@ -175,7 +199,8 @@ def test_preview_reports_one_candidate_and_writes_nothing_else(char_dir):
     assert report == {"version": 1, "ok": True, "height": pixel.figure_height(logical), "targetHeight": sk["height"],
                       "block": [8.0, 8.0], "fits": True, "problems": [],
                       "density": quality.density(sk["height"], pixel.figure_height(logical)),
-                      "clusters": quality.clusters(pixel.drop_specks(logical))}
+                      "clusters": quality.clusters(pixel.drop_specks(logical)),
+                      "feet": {"expected": 2, "seen": 1, "warning": False}}     # one short: a far foot may hide behind
     assert (char_dir / "status.json").read_bytes() == before
     assert not (char_dir / "02-pixel").exists()
     assert sorted(p.name for p in (char_dir / "01-design").iterdir()) == ["design-v1.png", "design-v1.preview.json"]

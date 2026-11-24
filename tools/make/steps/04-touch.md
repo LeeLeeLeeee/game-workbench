@@ -10,6 +10,8 @@
 
 ## 순서
 
+**외곽선만 다듬어 달라는 요청이면(2026-11-22) 칸을 하나씩 읽지 말고 먼저 `python3 tools/make/touch.py D --outline`을 돌립니다.** 2×2 외곽선 덩어리를 1칸으로, 짧게 끊긴 바깥 외곽선을 메우기, 외곽선 색이 아닌 1칸 튐 정리를 한 번에 후보로 만들어 `04-touch/outline-patches.json`(전후 `outlineClumps`·`strayPixels`·`outlineGaps`·키)과 `04-touch/review/outline-4x.png`(지금 | 제안 | 바뀐 칸 자홍)에 씁니다. 꼭 남길 디테일 색과 드문 강조색(눈·핵)은 바꾸지도 쓰지도 않고 실루엣은 그대로입니다. 그림을 보고 받아들이면 `--outline-accept`(뺄 칸은 `--skip X,Y …`)로 `patches.json`에 덧붙이고 1부터 이어 갑니다. 남은 곳만 아래 4처럼 손으로 고칩니다.
+
 1. `start D 04-touch`, 그다음 `python3 tools/make/touch.py D` → `04-touch/base.aseprite`(03 + 패치로 만듦), `base.png`(Aseprite로 내보냄), `04-touch/hints.json`, `04-touch/review/base-{1,4}x-{light,dark}.png`(같은 게임의 비교 대상과 나란히, 바닥 맞춤), `04-touch/checks.json`(`palette`, `outline2px`, `orphans`, `outlineGaps`는 0이어야 끝냄. `patches`, `hints`, `aseprite`). 캐릭터·아이템·프롭은 아래 [주의 검사](#주의-검사-캐릭터아이템프롭)와 `04-touch/review/silhouette-4x.png`·`gray-4x.png`도 만듭니다.
 2. **그림보다 `hints.json`을 먼저 봅니다.** `{"hints": [{"kind", "cells": [[x, y], …], "detail"}]}`: `outlineGap`(바깥 외곽선 빈 곳), `foreignSpeck`(주변에 없는 재질의 작은 조각, 예: 발에 낀 가죽 한 칸), `missingColour`(꼭 남길 디테일의 색이 팔레트에 없음, 예: "orange eyes"). 칸마다 고칠지 정합니다.
 3. 리뷰 그림 넷을 모두 봅니다. `04-touch/defects.md`에 결함 목록을 씁니다: 칸 좌표, 무엇이 틀렸나, 왜. 캐릭터 확인 목록:
@@ -20,7 +22,7 @@
    - 01에서 고른 원본과 02 후보(`candidate-*`)를 비교했을 때 눈 모양·발톱·분리된 팔다리가 남았나. 사라진 특징은 복원합니다.
    - 다른 캐릭터와 키·얼굴·외곽선이 맞나, `reasons`를 하나씩.
    - 실루엣·흑백 그림의 세 질문(아래)과 주의 검사가 가리키는 곳.
-4. **목표 크기로 다시 칠합니다(2026-11-18).** 디자인은 초안이고 픽셀 디테일은 여기서 만듭니다. 실루엣(바깥 모양)·비율·키·바닥선·색 배치는 03 결과를 따르되, 부서진 덩어리(주의 검사 `clusters`·`strayPixels`·`outlineClumps`가 가리키는 곳)와 얼굴·눈·꼭 남길 디테일은 목표 크기에 맞게 다시 칠합니다. 같은 재질은 큰 덩어리로 묶고, 밝은 면·그림자 면을 2~3단계로 정리하고, 외곽선은 1칸으로 고르게, 눈·핵 같은 강조는 의도한 몇 칸으로 또렷하게 둡니다. 칸 수 제한은 없지만 실루엣과 키·바닥선은 바꾸지 않습니다. 바꾼 칸은 모두 `04-touch/patches.json`의 `patches`에 `{x, y, before, after, reason}`으로 덧붙이고(색은 `#rrggbb`, 투명은 `.`, 같은 이유의 칸은 같은 `reason` 문구로 묶음), `touch.py`를 다시 돌립니다. `before`가 그림과 다르면 멈춥니다. 주의 검사가 줄어드는 것이 목표이며 남는 주의는 `defects.md`에 이유를 적습니다. 사용자가 Aseprite에서 `base.aseprite`를 고쳤으면(`04-touch/touch.json`의 해시와 다름) 다음 `touch.py`가 그 픽셀을 받아들이고 차이를 이유 "Aseprite에서 손질"로 `patches.json`에 덧붙입니다. 사용자가 픽셀 그림 손질이나 그 앞 단계를 "다시 요청"하면 `04-touch` 폴더가 통째로 `_attempt-<n>/`으로 옮겨져 그 손질은 새 시도에 들어가지 않습니다(앱의 "다시 요청" 칸에도 적혀 있음). 손질을 남기려면 "픽셀 그림 확정"을 누르게 합니다.
+4. **목표 크기로 다시 칠합니다(2026-11-18).** 디자인은 초안이고 픽셀 디테일은 여기서 만듭니다. 실루엣(바깥 모양)·비율·키·바닥선·색 배치는 03 결과를 따르되, 부서진 덩어리(주의 검사 `clusters`·`strayPixels`·`outlineClumps`가 가리키는 곳)와 얼굴·눈·꼭 남길 디테일은 목표 크기에 맞게 다시 칠합니다. 같은 재질은 큰 덩어리로 묶고, 밝은 면·그림자 면을 2~3단계로 정리하고, 외곽선은 1칸으로 고르게, 눈·핵 같은 강조는 의도한 몇 칸으로 또렷하게 둡니다. 칸 수 제한은 없지만 실루엣과 키·바닥선은 바꾸지 않습니다. 바꾼 칸은 모두 `04-touch/patches.json`의 `patches`에 `{x, y, before, after, reason}`으로 덧붙이고(색은 `#rrggbb`, 투명은 `.`, 같은 이유의 칸은 같은 `reason` 문구로 묶음), `touch.py`를 다시 돌립니다. `before`가 그림과 다르면 멈춥니다. **칸 색은 읽어서 적습니다(2026-11-22):** `python3 tools/make/touch.py D --read X,Y X,Y …`는 칸마다 지금 색을, `python3 tools/make/touch.py D --box X Y W H`(한 변 64칸까지)는 사각형을 글자 격자와 색 목록으로 출력합니다. "지금"은 03 + `patches.json`, 곧 새 패치의 `before`가 맞아야 하는 그림입니다(`--from base`는 마지막으로 내보낸 `base.png`). 읽기만 하고 그림·상태는 바꾸지 않으며, 앱 실행에서도 `tools/agent/run`을 붙여 그대로 씁니다. 주의 검사가 줄어드는 것이 목표이며 남는 주의는 `defects.md`에 이유를 적습니다. 사용자가 Aseprite에서 `base.aseprite`를 고쳤으면(`04-touch/touch.json`의 해시와 다름) 다음 `touch.py`가 그 픽셀을 받아들이고 차이를 이유 "Aseprite에서 손질"로 `patches.json`에 덧붙입니다. 사용자가 픽셀 그림 손질이나 그 앞 단계를 "다시 요청"하면 `04-touch` 폴더가 통째로 `_attempt-<n>/`으로 옮겨져 그 손질은 새 시도에 들어가지 않습니다(앱의 "다시 요청" 칸에도 적혀 있음). 손질을 남기려면 "픽셀 그림 확정"을 누르게 합니다.
 5. **자체 검토.** 손질을 마친 뒤 새 검토 차례로 처음부터 다시 봅니다. 하위 에이전트에 맡기지 않습니다.
    - [ ] 리뷰 그림 넷을 다시 열고 3의 확인 목록을 `defects.md`를 보지 않은 채 처음부터 대조했다.
    - [ ] 고른 디자인(설정 시트면 본체와 확대도)·02 후보와 나란히 봤을 때 꼭 남길 디테일과 장비가 1배에서 남아 있다.
@@ -47,10 +49,12 @@
 | `outlineMix` | 외곽선 색 칸 중 상하좌우가 모두 불투명한(안쪽) 칸의 비율 | 50% 초과: 외곽선 색을 명암으로 써서 탁해짐 |
 | `valueRange` | 외곽선 밖 칸의 밝기 폭(5–95%, 0–1) | 폭 0.4 미만: 밝은 면과 어두운 면이 갈리지 않음 |
 | `thinParts` | 한 칸 두께로 튀어나온 칸의 비율 | 3% 초과. 수염·꼬리처럼 의도한 것이면 그대로 둠 |
-| `outlineClumps` | 2×2로 뭉친 외곽선 색(partrig B6) | 8곳 초과 |
-| `strayPixels` | 둘레 8칸과 색이 모두 다른 칸, 외곽선 색 제외(partrig B7) | 8개 초과 |
-| `nearColours` | 그림에 쓴 색 중 거의 같은 두 색(partrig A2, CIEDE2000 4.5 미만) | 한 쌍이라도 |
+| `outlineClumps` | 2×2로 뭉친 외곽선 색(partrig B6). `cells` = 덩어리 왼쪽 위 칸 | 8곳 초과 |
+| `strayPixels` | 둘레 8칸과 색이 모두 다른 칸, 외곽선 색 제외(partrig B7). `cells` = 그 칸 | 8개 초과 |
+| `nearColours` | 그림에 쓴 색 중 거의 같은 두 색(partrig A2, CIEDE2000 4.5 미만). `cells` = 둘 중 덜 쓴 색의 칸 | 한 쌍이라도 |
 | `mustKeepColors` | 색을 정한 꼭 남길 디테일마다 그 색의 칸 수 | 하나라도 2칸 미만 |
+
+`cells`는 `[[x, y], …]`로 처음 40칸까지입니다. 그 칸 둘레를 `--box`로 읽고 고칩니다.
 
 외곽선 규칙이 `darkest`가 아니면 `outlineMix`·`outlineClumps`는 "외곽선 색 규칙 없음"으로 지나갑니다.
 

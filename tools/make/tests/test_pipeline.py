@@ -102,6 +102,12 @@ def test_design_to_parts(new_char, capsys):
     (char_dir / "05-joints").mkdir()
     (char_dir / "05-joints" / "fit.json").write_text("{}")
     assert split.run(char_dir, joints=True) == 0
+    joint_checks = {c["id"]: c for c in read(char_dir / "05-joints" / "checks.json")}
+    assert set(joint_checks) == {"boneOnFill", "offPicture", "sharedLine", "boneLength", "sides"}
+    assert all(c["ok"] for c in joint_checks.values()), "joint checks only inform"
+    assert split.run(char_dir, joints="leg_near") == 0 and (char_dir / "05-joints" / "review" / "joints-leg_near-16x.png").exists()
+    with pytest.raises(SystemExit, match="no_such"):
+        split.run(char_dir, joints="no_such")
     status.finish(char_dir, "05-joints", "needs_review", [{"file": "05-joints/fit.json", "label": "관절"}])
     decisions.append({"id": "d2", "step": "05-joints", "kind": "confirm", "reason": None, "choice": None, "at": "2026-11-03T06:10:00.000Z"})
     status.write_json_atomic(char_dir / "decisions.json", {"version": 1, "char": "goblin_sword", "decisions": decisions})
@@ -119,7 +125,11 @@ def test_design_to_parts(new_char, capsys):
     assert sorted(p.stem for p in (char_dir / "06-parts" / "parts").glob("*.json")) == sorted(s["part"] for s in sk["slots"])
     assert len(sk["slots"]) == 13
     assert {p.name for p in (char_dir / "06-parts" / "review").iterdir()} >= \
-        {"parts-sheet.png", "stand-4x.png", "joints-4x.png", "order.png", "misassigned-4x.png", "motion-weapon.png"}
+        {"parts-sheet.png", "stand-4x.png", "joints-4x.png", "order.png", "misassigned-4x.png", "motion-weapon.png",
+         "flex-4x.png"}
+    assert got["flex"]["ok"] and set(got["flex"]["limbs"]) == {"arm_far", "arm_near", "leg_far", "leg_near"}
+    assert [q["pose"] for q in got["flex"]["limbs"]["leg_near"]] == list(split.FLEX_POSES)
+    assert got["stub"]["ok"], "stubs only inform"
     if shutil.which("aseprite"):
         assert got["aseprite"]["ok"] and (char_dir / "06-parts" / "goblin_sword.aseprite").exists(), got
 
@@ -249,6 +259,36 @@ def test_gen_sh_follows_the_kind_and_attaches_the_style_reference_last(char_dir,
     assert background in lines[-1] and read(char_dir / "01-design" / "design-v1.json")["references"] == want
 
 
+@pytest.mark.skipif(not shutil.which("zsh"), reason="gen.sh is a zsh script")
+def test_gen_sh_for_a_part_drawing_attaches_only_the_given_pictures(char_dir, tmp_path):
+    """06-parts/draw (2026-11-23): the part to edit first, the whole sprite next; no skeleton or style reference."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "codex").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$GEN_ARGS"\ncp "$GEN_IMAGE" abdomen-v1.png\n')
+    (bin_dir / "codex").chmod(0o755)
+    img = tmp_path / "x.png"
+    Image.new("RGBA", (4, 4)).save(img)
+    for name in ("skeleton-ref.png", "style-ref.png"):
+        shutil.copy(img, char_dir / name)
+    draw = char_dir / "06-parts" / "draw"
+    args = tmp_path / "args.txt"
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "GEN_IMAGE": str(img), "GEN_ARGS": str(args)}
+    gen = ["zsh", str(MAKE / "gen.sh"), str(char_dir), "06-parts/draw/abdomen-v1"]
+    assert subprocess.run(gen, env=env, capture_output=True).returncode != 0   # no prompt file: nothing asked
+    draw.mkdir(parents=True)
+    (draw / "abdomen-v1.prompt.txt").write_text("Pixel art edit.\n")
+    for name in ("abdomen-v1.in.png", "whole.png"):
+        shutil.copy(img, draw / name)
+    out = subprocess.run(gen + [str(draw / "abdomen-v1.in.png"), str(draw / "whole.png")], env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    lines = args.read_text().splitlines()
+    want = [str(draw.resolve() / "abdomen-v1.in.png"), str(draw.resolve() / "whole.png")]
+    assert [lines[i + 1] for i, line in enumerate(lines) if line == "-i"] == want
+    assert "first reference image is the picture to edit" in lines[-1] and "transparent" in lines[-1]
+    rec = read(draw / "abdomen-v1.json")
+    assert (rec["asset"], rec["version"], rec["raw"], rec["references"]) == ("abdomen", 1, "abdomen-v1.png", want)
+
+
 def confirmed(char_dir, blade=False, joints=True):
     """04 confirmed by hand: the synthetic design, cleaned, is 04-touch/base.png; with joints, 05-joints is confirmed
     too, with 05-joints/fit.json as it is (an empty one when there is none). (skeleton, base)"""
@@ -342,15 +382,15 @@ def test_a_girdle_follows_its_limb_and_tips_end_open_bones(char_dir):
 
 def test_bones_join_into_parts_and_no_fill_goes_under_the_weapon(new_char):
     """13 parts by the slots' bones (root and the hip girdles in the torso, the neck in the head); the hidden fill of
-    the hand never goes under the held weapon; the stand preview is made. (The far upper arm starts inside the torso
-    and its hidden part is not filled, so boneOnPart reports it.)"""
+    the hand never goes under the held weapon; the stand preview is made. The far upper arm starts inside the torso;
+    made whole under it (split.whole), its bone line lies on its own cells."""
     char_dir = new_char
     sk, base = confirmed(char_dir, blade=True)
     split.run(char_dir)
     got = checks06(char_dir)
     assert all(got[k]["ok"] for k in ("recompose", "crumbs", "stand")), got
     assert got["joints"]["ok"], got["joints"]
-    assert got["boneOnPart"]["detail"].startswith("뼈 선이 제 부위 밖: arm_far_up"), got["boneOnPart"]
+    assert got["boneOnPart"]["severity"] == "pass" and got["whole"]["ok"], (got["boneOnPart"], got["whole"])
     assert sorted(p.stem for p in (char_dir / "06-parts" / "parts").glob("*.json")) == sorted(s["part"] for s in sk["slots"])
     piv = {b["name"]: b["pivot"] for b in sk["bones"]}
     assert layer(char_dir, "torso")[piv["root"][1], piv["root"][0]] and layer(char_dir, "head")[piv["head"][1], piv["head"][0]]

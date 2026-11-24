@@ -1,4 +1,6 @@
 """Manifest-driven joints/parts (characters requested with parts: conftest new_char), local fixes and a locked base."""
+from pathlib import Path
+
 import numpy as np
 import pytest
 from PIL import Image
@@ -103,7 +105,7 @@ def test_joints_review_is_eight_times_base_and_keeps_fit(new_char):
     assert split.run(new_char, proposal=True) == 0
     assert fit.read_bytes() == original
     w, h = read(new_char / "skeleton.json")["canvas"]
-    assert Image.open(new_char / "05-joints" / "review" / "joints-8x.png").size == (w * 8, h * 8)
+    assert Image.open(new_char / "05-joints" / "review" / "joints-8x.png").size == (w * 8 + 150, h * 8)   # + the legend
     assert "관절" in status.prepare(new_char)["stop"]
     assert not (new_char / "06-parts").exists()
     assert base_hashes(new_char) == before
@@ -155,6 +157,49 @@ def test_parts_rotation_findings_inform_without_failing_the_cut(new_char, fake_a
     for key in ("joints", "misassigned", "emptyParts", "tinyParts", "boneOnPart", "stand"):
         assert got[key]["ok"] and got[key]["severity"] in ("pass", "warning"), got[key]
     assert split.run(new_char) == (0 if all(got[k]["ok"] for k in ("recompose", "crumbs", "aseprite")) else 1)
+
+
+def test_parts_are_made_whole_and_another_model_judges_them_until_they_change(new_char, fake_aseprite, monkeypatch):
+    import json
+    import subprocess
+    parts_ready(new_char)
+    rig = read(new_char / "06-parts" / "rig.json")
+    assert rig["thickness"]   # measured once at the cut, so filling again does not grow the parts
+    asked = {}
+
+    def codex(cmd, **kw):
+        asked["cmd"] = cmd
+        Path(cmd[cmd.index("-o") + 1]).write_text(json.dumps({"whole": False, "parts": [
+            {"part": "torso", "kind": "잘린 면", "pose": "기본 자세", "severity": "minor",
+             "what": "등이 반듯함", "fix": "둥글게"}]}), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(split.subprocess, "run", codex)
+    split.run(new_char, by="codex")
+    cmd = asked["cmd"]
+    assert cmd[:2] == ["codex", "exec"] and cmd[cmd.index("-s") + 1] == "read-only" and cmd.count("-i") == 3   # + flex
+    assert "torso" in cmd[-1] and "whole-4x" not in cmd[-1]   # the part names, not our file names or findings
+    got = {c["id"]: c for c in read(new_char / "06-parts" / "checks.json")}
+    assert got["look"]["ok"] and got["look"]["severity"] == "warning" and got["look"]["problems"][0]["part"] == "torso"
+    assert got["look"]["problems"][0]["both"], "asked twice, named twice"
+    assert got["whole"]["ok"]
+
+    torso = new_char / "06-parts" / "parts" / "torso.json"
+    part = json.loads(torso.read_text())
+    part["rows"][0] += "."
+    torso.write_text(json.dumps(part))
+    split.run(new_char)
+    got = {c["id"]: c for c in read(new_char / "06-parts" / "checks.json")}
+    assert got["look"]["problems"] == [] and "보지 않았습니다" in got["look"]["detail"]
+
+
+def test_another_model_rejects_part_without_kind(new_char, fake_aseprite, monkeypatch):
+    import json
+    parts_ready(new_char)
+    answer = {"whole": False, "parts": [
+        {"part": "torso", "pose": "기본 자세", "severity": "minor", "what": "등이 반듯함", "fix": "둥글게"}]}
+    monkeypatch.setattr(split, "run_review_command", lambda *args, **kwargs: (json.dumps(answer), 0))
+    with pytest.raises(SystemExit, match=r"parts\[0\]\.kind"):
+        split.run(new_char, by="codex")
 
 
 @pytest.mark.parametrize("kind", ["fix", "redo"])

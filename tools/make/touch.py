@@ -1,6 +1,15 @@
 """04 손질: 03-clean/clean.png + 04-touch/patches.json -> 04-touch/base.aseprite, base.png, hints, review sheets, checks.
 
   python3 tools/make/touch.py <char_dir> [--with other.png ...]
+  python3 tools/make/touch.py <char_dir> --read X,Y [X,Y ...]      read only: each cell's colour now
+  python3 tools/make/touch.py <char_dir> --box X Y W H              read only: a rectangle as letters + legend
+  python3 tools/make/touch.py <char_dir> --outline                  outline tidy-up candidates (2026-11-22): 2x2 outline
+      clumps to 1 cell, short outer-line gaps closed, non-outline strays -> 04-touch/outline-patches.json and
+      review/outline-4x.png (now | proposed | changed cells, magenta); keep-list and rare accent colours untouched
+  python3 tools/make/touch.py <char_dir> --outline-accept [--skip X,Y ...]   those candidates appended to patches.json
+      "now" = 03-clean/clean.png with patches.json applied, the picture a new patch's before must match
+      (--from base reads 04-touch/base.png as last exported instead). A headless app run has no partrig to read cells
+      with (2026-11-22 spider: the agent read colours one cell at a time from before-mismatch errors).
 
 patches.json: {"patches": [{"x", "y", "before", "after", "reason"}]}, colours "#rrggbb" or "." (transparent), applied
 in order. A before that does not match the image stops the run (docs/asset-rules.md §2-4).
@@ -21,6 +30,7 @@ import argparse
 import json
 import re
 import subprocess
+from collections import Counter
 import sys
 from pathlib import Path
 
@@ -32,7 +42,7 @@ import aseprite_io
 import quality
 import status
 from clean import darkest, floating_dots, inner_doubles, key, neighbours
-from pixel import N8, components, colour_pieces, fits_check, load_rgba, off_palette, oklab, outline_gaps, prop_fits_check, rgbs
+from pixel import N4, N8, components, colour_pieces, fits_check, load_rgba, off_palette, oklab, outline_gaps, prop_fits_check, rgbs
 from item_preview import grip_sheet
 from prop_geometry import default_placement
 from prop_preview import collision_hint, tile_sheet
@@ -211,6 +221,177 @@ def comparison_items(d, spec):
         yield p
 
 
+LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+BOX_MAX = 64      # cells a side: a bigger box is read in pieces
+
+
+def picture_now(d, source="now"):
+    """(name, RGBA) the cells are read from: 03 + patches.json, or base.png with source "base"."""
+    if source == "base":
+        return f"{STEP}/base.png", load_rgba(d / STEP / "base.png")
+    pf = d / STEP / "patches.json"
+    patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
+    return f"03-clean/clean.png + {STEP}/patches.json ({len(patches)}칸)", apply_patches(load_rgba(d / "03-clean" / "clean.png"), patches)
+
+
+def read_cells(d, cells=(), box=None, source="now"):
+    """Lines of text: "x,y #rrggbb" (or "." transparent) per cell, or the box's rows as letters with a legend."""
+    name, img = picture_now(Path(d), source)
+    h, w = img.shape[:2]
+    out = [f"{name}, {w}×{h}"]
+    for x, y in cells:
+        out.append(f"{x},{y} {colour(img[y, x]) if 0 <= x < w and 0 <= y < h else '캔버스 밖'}")
+    if box:
+        x0, y0, bw, bh = box
+        if not (0 < bw <= BOX_MAX and 0 < bh <= BOX_MAX):
+            raise ValueError(f"상자는 한 변 1–{BOX_MAX}칸입니다. 나눠서 읽습니다.")
+        legend, rows = {}, []
+        for y in range(y0, y0 + bh):
+            row = ""
+            for x in range(x0, x0 + bw):
+                c = colour(img[y, x]) if 0 <= x < w and 0 <= y < h else " "
+                if c not in (".", " ") and c not in legend:
+                    legend[c] = LETTERS[len(legend) % len(LETTERS)]
+                row += legend.get(c, c)
+            rows.append(f"y{y:<4}{row}")
+        out += [f"상자 x {x0}–{x0 + bw - 1}, y {y0}–{y0 + bh - 1} (한 글자 = 한 칸, . 투명, 빈칸 캔버스 밖)",
+                f"     {''.join(str((x0 + i) % 10) for i in range(bw))}  (x 끝자리)", *rows,
+                *(f"{v} {c}" for c, v in legend.items())]
+    return out
+
+
+# ------------------------------------------- outline tidy-up (--outline) ---
+
+OUTLINE_FILE = "outline-patches.json"
+GAP_MAX = 2          # an outer-line gap this short (8-connected cells) is closed; a longer light edge may be meant
+REASON_CLUMP = "외곽선 2칸 → 1칸"
+REASON_GAP = "끊긴 외곽선 메움"
+REASON_STRAY = "튄 칸 정리"
+
+
+def luma(c):
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+def outline_protected(img, spec):
+    """Colours never changed nor used: the keep list's and rare accents (<= clean.ACCENT_SHARE of the figure: eyes, a
+    core), as 03 protects them."""
+    from clean import ACCENT_SHARE
+    op = img[..., 3] > 0
+    keys, counts = np.unique(img[op][:, :3], axis=0, return_counts=True)
+    rare = {tuple(int(v) for v in k) for k, n in zip(keys, counts) if n <= ACCENT_SHARE * op.sum()}
+    keep = {tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for _, c in quality.keep_colours(spec["criteria"]["mustKeep"])}
+    return keep | rare
+
+
+def outline_tidy(img, line, protected):
+    """(after, [(y, x, reason)]) on a copy of img: 2x2 outline clumps thinned (an inner cell, no transparent or protected
+    8-neighbour, takes its darkest fill neighbour), outer-line gaps of <= GAP_MAX cells closed with the outline colour
+    (opaque cells only: the silhouette stays), then non-outline strays (8 neighbours all other colours) off the edge
+    take their most common fill neighbour. Protected colours are neither changed nor used; transparency never changes."""
+    img = img.copy()
+    h, w = img.shape[:2]
+    done = []
+
+    def around(y, x):
+        return [n for n in neighbours(img, y, x, N8)]
+
+    def inner(y, x):
+        return 0 < y < h - 1 and 0 < x < w - 1 and None not in around(y, x) and not any(n in protected for n in around(y, x))
+
+    def fills(y, x):
+        return [n for n in around(y, x) if n is not None and n != line and n not in protected]
+
+    def paint(y, x, c, reason):
+        img[y, x] = (*c, 255)
+        done.append((y, x, reason))
+
+    # 1. clumps: one inner cell per block and pass, so a block is thinned once and the line stays joined
+    for _ in range(8):
+        changed = False
+        for by, bx in zip(*np.nonzero(quality.clump_cells(img, line))):
+            for y, x in ((by, bx), (by, bx + 1), (by + 1, bx), (by + 1, bx + 1)):
+                if key(img[y, x]) != line or not inner(y, x) or not fills(y, x):
+                    continue
+                # still in a 2x2 block of the outline colour (an earlier cell of this pass may have broken it)
+                if not quality.clump_cells(img[y - 1:y + 2, x - 1:x + 2], line).any():
+                    continue
+                paint(y, x, min(fills(y, x), key=luma), REASON_CLUMP)
+                changed = True
+                break
+        if not changed:
+            break
+    # 2. short gaps in the outer line
+    gap = np.zeros((h, w), bool)
+    for y, x in outline_gaps(img, line):
+        gap[y, x] = key(img[y, x]) not in protected
+    for piece in components(gap):
+        if len(piece) <= GAP_MAX:
+            for y, x in piece:
+                paint(y, x, line, REASON_GAP)
+    # 3. strays that are not outline, inside the silhouette (an edge cell turned to a lighter fill would open the line)
+    for y, x in zip(*np.nonzero(quality.stray_cells(img, line))):
+        if key(img[y, x]) in protected or None in neighbours(img, y, x, N4):
+            continue
+        options = fills(y, x)
+        if options:
+            paint(y, x, Counter(options).most_common(1)[0][0], REASON_STRAY)
+    return img, done
+
+
+def outline_measure(img, line):
+    op = img[..., 3] > 0
+    rows = np.nonzero(op.any(1))[0]
+    return {"outlineClumps": quality.outline_clumps(img, line), "strayPixels": quality.stray_pixels(img, line),
+            "outlineGaps": len(outline_gaps(img, line)), "height": int(rows[-1] - rows[0] + 1) if len(rows) else 0}
+
+
+def outline_propose(d):
+    """--outline: 04-touch/outline-patches.json (candidate patches against the picture now, with counts before and
+    after) and review/outline-4x.png (now | proposed | changed cells). Nothing else changes: the agent looks and accepts
+    them (--outline-accept), some left out with --skip."""
+    d = Path(d)
+    spec = json.loads((d / "spec.json").read_text(encoding="utf-8"))
+    if spec.get("kind") in ("material", "tileset", "map") or spec["criteria"]["outline"] != "darkest":
+        raise ValueError("외곽선 자동 다듬기는 외곽선 규칙이 '외곽선 1px'(가장 어두운 색)인 캐릭터·아이템·프롭에만 씁니다.")
+    line = darkest(spec["criteria"]["palette"]["colors"])
+    name, now = picture_now(d)
+    after, done = outline_tidy(now, line, outline_protected(now, spec))
+    patches = [{"x": int(x), "y": int(y), "before": colour(now[y, x]), "after": colour(after[y, x]), "reason": r} for y, x, r in done]
+    out = d / STEP
+    (out / "review").mkdir(parents=True, exist_ok=True)
+    marks = after.copy()
+    for y, x, _ in done:
+        marks[y, x] = (255, 0, 200, 255)
+    sheet([now, after, marks], 4, LIGHT).save(out / "review" / "outline-4x.png")
+    result = {"from": name, "patches": patches, "before": outline_measure(now, line), "after": outline_measure(after, line),
+              "counts": dict(Counter(r for _, _, r in done)), "review": f"{STEP}/review/outline-4x.png"}
+    status.write_json_atomic(out / OUTLINE_FILE, result)
+    return result
+
+
+def outline_accept(d, skip=()):
+    """--outline-accept: the candidates of outline-patches.json appended to patches.json, the --skip cells left out;
+    each before must still match the picture now (else it stops, like any patch)."""
+    d = Path(d)
+    out = d / STEP
+    cand = out / OUTLINE_FILE
+    if not cand.exists():
+        raise ValueError("먼저 --outline으로 후보를 만듭니다.")
+    _, now = picture_now(d)
+    left = set(skip)
+    every = json.loads(cand.read_text(encoding="utf-8"))["patches"]
+    take = [p for p in every if (p["x"], p["y"]) not in left]
+    for p in take:
+        if colour(now[p["y"], p["x"]]) != p["before"]:
+            raise ValueError(f"({p['x']}, {p['y']})의 지금 색이 {colour(now[p['y'], p['x']])}라 후보({p['before']})와 다릅니다. --outline을 다시 돌립니다.")
+    pf = out / "patches.json"
+    patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
+    status.write_json_atomic(pf, {"patches": patches + take})
+    cand.unlink()
+    return {"added": len(take), "skipped": len(every) - len(take), "patches": len(patches) + len(take), "next": "touch.py를 다시 돌립니다"}
+
+
 def run(d, others=()):
     d = Path(d)
     _, spec, _, progress, _ = status.load(d)
@@ -290,5 +471,38 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("char_dir", type=Path)
     ap.add_argument("--with", dest="others", nargs="*", default=[], type=Path)
+    ap.add_argument("--read", nargs="+", metavar="X,Y", help="이 칸들의 지금 색만 읽음(그림·상태는 그대로)")
+    ap.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="이 사각형의 색을 글자 격자로 읽음(그림·상태는 그대로)")
+    ap.add_argument("--outline", action="store_true",
+                    help="외곽선 자동 다듬기 후보: 04-touch/outline-patches.json과 review/outline-4x.png만 씀(patches.json은 그대로)")
+    ap.add_argument("--outline-accept", action="store_true", help="outline-patches.json의 후보를 patches.json에 덧붙임")
+    ap.add_argument("--skip", nargs="+", default=[], metavar="X,Y", help="--outline-accept에서 뺄 칸")
+    ap.add_argument("--from", dest="source", choices=("now", "base"), default="now",
+                    help="now: 03 + patches.json(새 패치의 before가 맞아야 하는 그림), base: 마지막으로 내보낸 base.png")
     a = ap.parse_args()
+    if a.outline or a.outline_accept:
+        try:
+            skip = [tuple(int(v) for v in c.split(",")) for c in a.skip]
+            assert all(len(c) == 2 for c in skip)
+        except (ValueError, AssertionError):
+            sys.exit("칸은 X,Y로 적습니다(예: --skip 30,41 31,41).")
+        try:
+            got = outline_accept(a.char_dir, skip) if a.outline_accept else outline_propose(a.char_dir)
+        except (ValueError, OSError) as e:
+            sys.exit(str(e))
+        if a.outline:
+            got = {k: v for k, v in got.items() if k != "patches"} | {"candidates": len(got["patches"])}
+        print(json.dumps(got, ensure_ascii=False, indent=1))
+        sys.exit(0)
+    if a.read or a.box:
+        try:
+            cells = [tuple(int(v) for v in c.split(",")) for c in a.read or []]
+            assert all(len(c) == 2 for c in cells)
+        except (ValueError, AssertionError):
+            sys.exit("칸은 X,Y로 적습니다(예: --read 30,41 31,41).")
+        try:
+            print("\n".join(read_cells(a.char_dir, cells, a.box, a.source)))
+        except (ValueError, OSError) as e:
+            sys.exit(str(e))
+        sys.exit(0)
     sys.exit(run(a.char_dir, a.others))

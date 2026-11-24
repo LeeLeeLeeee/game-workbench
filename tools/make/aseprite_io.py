@@ -77,7 +77,8 @@ def run(args):
     raise OSError(f"Aseprite exit={result.returncode}.{hint}\nstdout: {result.stdout[-8000:]}\nstderr: {result.stderr[-8000:]}")
 
 
-def request(file, operation, fill):
+def request(file, operation, fill, timeout=TIMEOUT, label="Aseprite"):
+    """One job for the Workbench app beside `file`; None when no app listens. `label` names it in errors."""
     connection = host(file)
     if connection is None:
         return None
@@ -88,18 +89,18 @@ def request(file, operation, fill):
     pending = job / "request.tmp"
     pending.write_text(json.dumps(payload), encoding="utf-8")
     pending.replace(job / "request.json")
-    deadline = time.monotonic() + TIMEOUT
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         result = job / "result.json"
         if result.exists():
             data = json.loads(result.read_text())
             if not data.get("ok"):
-                raise OSError(f"Workbench Aseprite: {data.get('error')}\nstdout: {data.get('stdout', '')}\nstderr: {data.get('stderr', '')}\n진단: {result}")
+                raise OSError(f"Workbench {label}: {data.get('error')}\nstdout: {data.get('stdout', '')}\nstderr: {data.get('stderr', '')}\n진단: {result}")
             return job
         if host(file) != connection:
             raise OSError(f"Workbench 연결이 끊겼습니다. 앱을 켜고 저장만 재시도하세요. 진단: {job}")
         time.sleep(.1)
-    raise OSError(f"Workbench Aseprite 응답 시간 초과. 앱을 확인하고 저장만 재시도하세요. 진단: {job}")
+    raise OSError(f"Workbench {label} 응답 시간 초과. 앱을 확인하고 저장만 재시도하세요. 진단: {job}")
 
 
 def copy_atomic(source, target):
