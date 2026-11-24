@@ -1,5 +1,7 @@
 import { skillDefinition, withDelivery } from '../../src/shared/playAssets'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { MANUAL_AGENTS } from './agents-off'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -34,6 +36,14 @@ async function seek(scope: Locator, time: number): Promise<void> {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, String(value))
     el.dispatchEvent(new Event('input', { bubbles: true }))
   }, time)
+}
+async function openReplay(experimentId: string): Promise<void> {
+  const client = new Client({ name: 'combat-lab-e2e', version: '1.0.0' })
+  try {
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(APP, 'out/main/mcp.js'), '--user-data', userData], cwd: tmpdir(), stderr: 'pipe' }))
+    const result = await client.callTool({ name: 'open_attempt', arguments: { gameId: 'sprite-lab', experimentId, attemptId: 'a1', show: 'result' } })
+    expect(result.isError, JSON.stringify(result.content)).not.toBe(true)
+  } finally { await client.close() }
 }
 const shot = (name: string): Promise<Buffer> => page.screenshot({ path: join(SHOTS, `${name}.png`), scale: 'css' })
 const painted = async (scope: Locator): Promise<void> => {
@@ -147,14 +157,17 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   for (const args of [['start', dir], ['result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', '경직 500ms', '--change', '3:경직만 연장']]) execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args])
   await expect(refine.getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
   await expect(work.getByRole('region', { name: '바뀐 곳' })).toContainText('320→500')
-  await work.getByRole('button', { name: 'Godot에서 맞는지 검사', exact: true }).click()
-  const review = work.getByRole('region', { name: '스킬 판정 재생' })
+  // Godot checks use their own case placements. Open the attempt to replay its captured scene.
+  await openReplay(id)
+  const resultView = work.getByRole('region', { name: '결과 재생' })
+  const review = resultView.getByRole('region', { name: '스킬 판정 재생' })
   await seek(review, 650)
   await expect(review.locator('.combat-readout')).toContainText('경직 · 행동 불가')
-  await work.getByRole('button', { name: '지금 값', exact: true }).click()
+  await resultView.getByRole('button', { name: '비교할 것', exact: true }).click()
+  await expect(resultView.getByRole('combobox', { name: '비교할 것' })).toHaveValue('input')
   await seek(review, 650)
   await expect(review.locator('.combat-readout')).toContainText('대상 행동 가능')
-  await work.getByRole('button', { name: '에이전트 제안', exact: true }).click()
+  await resultView.getByRole('button', { name: '결과 1', exact: true }).click()
   await seek(review, 650); await painted(review); await shot('1440-experiment-compare')
   expect(readFileSync(join(game, 'assets/skills/skill-1/skill.json'), 'utf8')).toBe(original)
   // After a restart the proposal is decided from 할 일, on the same sheet.
@@ -162,7 +175,10 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /기사 돌진 · 피격/ }).click()
   const decision = page.getByRole('main', { name: '결정' })
-  await decision.getByRole('button', { name: 'Godot에서 맞는지 검사', exact: true }).click()
-  await expect(decision.getByRole('region', { name: '스킬 판정 재생' })).toBeVisible()
+  await expect(decision.getByRole('region', { name: '바뀐 곳' })).toContainText('320→500')
+  await openReplay(id)
+  const reopened = page.getByRole('region', { name: '결과 재생' }).getByRole('region', { name: '스킬 판정 재생' })
+  await seek(reopened, 650)
+  await expect(reopened.locator('.combat-readout')).toContainText('경직 · 행동 불가')
   await noOverflow()
 })

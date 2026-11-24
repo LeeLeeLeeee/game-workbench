@@ -147,7 +147,8 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const bundle = side === 'mine' && mine ? mine : other
   const attachedAudio = useSoundAudio(gameId, input?.conditions.combat ? [] : (bundle?.skill.sounds ?? []).map((item) => item.sound))
   const conditions = input?.conditions
-  const views = useCharacters(gameId, [bundle?.skill.character ?? '', conditions?.target.name ?? '', conditions?.combat?.map ?? '', conditions?.combat?.prop ?? ''])
+  const assetNames = [bundle?.skill.character ?? '', conditions?.target.name ?? '', conditions?.combat?.map ?? '', conditions?.combat?.prop ?? '']
+  const views = useCharacters(gameId, assetNames)
   useEffect(() => {
     let alive = true
     void window.wb.listPlayAssets(gameId).then((list) => { if (alive) setSheets(new Map(list.effects.flatMap((entry) => entry.sheetImage ? [[entry.id, entry.sheetImage] as const] : []))) })
@@ -155,6 +156,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   }, [gameId])
   const play: StagePlay | null = useMemo(() => bundle ? { skill: bundle.skill, effects: new Map(bundle.effects.map((effect) => [effect.id, effect])), sheets } : null, [bundle, sheets])
   if (!input || !conditions) return <p className="caption">시작 조건이 없어 재생할 수 없습니다.</p>
+  if (conditions.combat && assetNames.some((name) => name && !(name in views))) return <p className="caption" role="status">전투 장면에 쓸 에셋을 불러오는 중입니다.</p>
   const aView = bundle ? views[bundle.skill.character] ?? null : null
   const tView = views[conditions.target.name] ?? null
   const aMotion: MotionView | null = bundle ? aView?.motions.find((m) => m.name === bundle.skill.motion) ?? null : null

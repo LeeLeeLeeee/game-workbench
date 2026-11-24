@@ -126,7 +126,7 @@ test('asset tab: motion checks and 확인 badge', async () => {
 
 test('gym: play session → save → reproduced failure → fix → R → 통과', async () => {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
-  const item = page.getByRole('main', { name: 'coyote_time 항목' })
+  const item = page.getByRole('main', { name: 'coyote_time 검사 장면' })
   await expect(item).toBeVisible()
   await expect(item.getByText('직접 해 보고, 실패한 시도를 저장합니다.')).toBeVisible()
   await expect(item.getByRole('region', { name: '상태' }).getByText('미확인')).toBeVisible()

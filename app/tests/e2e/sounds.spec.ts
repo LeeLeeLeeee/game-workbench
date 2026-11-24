@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
-import type { SkillFile } from '../../src/shared/playAssets'
+import { skillDefinition, withDelivery, type SkillFile } from '../../src/shared/playAssets'
 import type { SoundFile } from '../../src/shared/sounds'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -20,7 +20,8 @@ let ogg = ''
 let app: ElectronApplication
 let page: Page
 const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
-const skill = (): SkillFile => read<SkillFile>(join(game, 'assets/skills/lava-burst/skill.json'))
+const skillPath = (): string => join(game, 'assets/skills/lava-burst/skill.json')
+const skill = (): SkillFile => read<SkillFile>(skillPath())
 const menu = (name: string): Locator => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name, exact: true })
 const detail = (): Locator => page.getByRole('main', { name: '소리 상세' })
 const starts = (): Promise<number> => page.evaluate(() => window.soundPlayback.starts.length)
@@ -50,6 +51,7 @@ test.beforeAll(async () => {
   game = join(root, 'game')
   for (const name of ['lava_shaman', 'bat_cave']) cpSync(join(SOURCE, 'assets/characters', name), join(game, 'assets/characters', name), { recursive: true })
   for (const dir of ['skills/lava-burst', 'effects/lava-impact']) cpSync(join(SOURCE, 'assets', dir), join(game, 'assets', dir), { recursive: true })
+  writeFileSync(skillPath(), JSON.stringify(skillDefinition(withDelivery(skill(), 'area'))))
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Sound test"\n')

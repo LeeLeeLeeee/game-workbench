@@ -1,8 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createEffect, createSkill, listPlayAssets, saveSkill } from '../../src/main/assets/playAssets'
+import { importSound } from '../../src/main/assets/sounds'
 import { applyAttempt, createExperiment, getExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { newSkill, TEMPLATES, type PlayBundle } from '../../src/shared/playAssets'
 import type { AttemptInput, AttemptResult } from '../../src/shared/experiments'
@@ -13,14 +15,16 @@ beforeEach(() => {
   game = mkdtempSync(join(tmpdir(), 'codex-skills-adopt-'))
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
+  const idle = PNG.sync.write(new PNG({ width: 8, height: 1 }))
+  const manifest = JSON.stringify({ version: 1, motions: { idle: { frameWidth: 1, frameHeight: 1, frameCount: 8 } } })
   for (const actor of ['hero', 'target']) {
     mkdirSync(join(game, 'assets/characters', actor), { recursive: true })
-    writeFileSync(join(game, 'assets/characters', actor, 'idle.png'), 'immutable fixture bytes')
-    writeFileSync(join(game, 'assets/characters', actor, 'asset.json'), '{}')
+    writeFileSync(join(game, 'assets/characters', actor, 'idle.png'), idle)
+    writeFileSync(join(game, 'assets/characters', actor, 'asset.json'), manifest)
   }
   const effect = createEffect(game, { version: 1, id: 'unused', name: '고리', description: '', ...TEMPLATES.ring })
   if (!effect.ok) throw new Error(effect.message)
-  const skill = createSkill(game, { ...newSkill('unused', '스킬', 'hero', 'idle', 8, 3),
+  const skill = createSkill(game, { ...newSkill('unused', '스킬', 'hero', 'idle', 8, 3, 'melee'),
     effects: [{ effect: effect.id, at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }] })
   if (!skill.ok) throw new Error(skill.message)
   const assets = listPlayAssets(game), saved = assets.skills[0].skill
@@ -49,8 +53,10 @@ const apply = () => applyAttempt(game, repo, id, 'a1', 'skill', '')
 
 describe('independent skill confirmation on real temporary files', () => {
   it('preserves sounds added after an older proposal, and applies an explicit removal', () => {
-    const sounds = [{ sound: 'sound-1', at: 'hit' as const, frame: 0, when: 'hit' as const, volume: 100 }]
     proposal()
+    const sound = importSound(game, join(__dirname, 'fixtures/sounds/tone.ogg'))
+    if (!sound.ok) throw new Error(sound.message)
+    const sounds = [{ sound: sound.id, at: 'hit' as const, frame: 0, when: 'hit' as const, volume: 100 }]
     expect(saveSkill(game, { ...bundle.skill, sounds }).ok).toBe(true)
     expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
     expect(listPlayAssets(game).skills[0].skill?.sounds).toEqual(sounds)

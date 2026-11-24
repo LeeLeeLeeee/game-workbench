@@ -66,6 +66,7 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - 이름·색상·객체 검사와 `FieldReader`를 `validators.ts`로 옮겼다. `play/types.ts`에 전투 타입과 기본값을 모았다. 기존 모듈 9곳의 공개 이름과 import 경로를 확인했다.
 - 명세의 파일 분리에 더해 프레임 계산·공격 상자·공격 방식·이동 함수 다섯 개를 `play/combatPrimitives.ts`로 옮겼다. 이 함수들은 기존 코드에서 런타임에 서로 참조하던 모듈이 함께 쓴다.
 - `architecture-cycles.test.ts`에서 `shared`와 `main`의 런타임 순환은 0건이었다. `npm run typecheck`와 관련 단위 테스트 17파일 231건이 통과했다.
+- 커밋 `80b610f`.
 
 ## WP-1.3 · agents/orchestrator 분리
 
@@ -82,3 +83,11 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - `todo.ts`·`config.ts` 주석에 남은 "agents/ipc queuedOf / reviewCount"라는 말은 내 파일이 아니라 고치지 않았다.
 - 테스트: `npm run typecheck` 통과. `main/agents`·`*/ipc`·`maker/finish`·`architecture-cycles`를 쓰는 단위 테스트 22파일 중 21파일 177건 통과, 1파일은 원래 건너뛴다(`agent-runner-real`, 실제 CLI가 있을 때만 돈다). `agent-queue`·`agent-runner`·`agent-launch`도 포함된다. `agents/ipc`의 옛 함수를 직접 쓰던 테스트 8개(`agent-queue`, `codex-assets-queue`, `codex-last-agent-failure`, `codex-recheck-agent-waiting`, `codex-todo-continuation`, `real-run-followups`, `codex-final-management`, `codex-recheck-management`)는 orchestrator를 만들어 쓰거나, maker IPC에 가짜 orchestrator를 넘기도록 바꿨다. 앱 재시작 확인은 리드가 한다.
 - 커밋: `refactor(wp-1.3)` 커밋. 이 절도 같은 커밋에 들어 있다.
+
+## WP-0.6 · 전투 도구 작업의 회귀 수정
+
+- 채택 단위 테스트의 자료를 새 스킬 저장 계약에 맞췄다. 공격 방식을 명시한 v2 스킬, 유효한 동작 PNG와 `asset.json`, 등록한 소리를 사용한다. 소리 e2e도 수정할 임시 스킬을 v2로 저장한 뒤 가져오기, 프레임에 붙이기, 다시 열기, 재생과 정리를 검사한다. v2 저장 규칙과 등록 예제는 그대로다.
+- 가이드 e2e의 도구 수 16개는 예전 목록이다. 현재 MCP 카탈로그를 기준으로 도구 수와 이름을 확인한다. Gym smoke e2e도 현재 검사 장면 이름으로 찾아 저장·실패 재현·수정 뒤 통과를 확인한다. 이 실패는 전투 도구 작업 전부터 있었다.
+- 스킬 시점 비교는 기본 배치를 쓰는 새 Godot 검사 보기에서 저장된 장면을 여는 `open_attempt`로 옮겼다. 실험 전후 값을 650ms에서 비교하고, 원본 스킬 파일 보존과 앱을 다시 연 뒤 재생을 확인한다. 이 과정에서 `AttemptStage.tsx`가 캐릭터·맵·프롭 조회가 끝나기 전에 전투 무대를 등록해 MCP 요청이 '등록 동작 없음'으로 종료되는 버그를 확인했다. 조회가 끝난 뒤 무대를 등록하도록 고쳤다.
+- 테스트는 `codex-skills-adoption` 단위 8건과 대상 e2e 4건(`combat-lab`, `sounds`, `user-guide`, `smoke`)이 통과했다.
+- 커밋은 이 절을 추가한 `fix(wp-0.6)`이다.

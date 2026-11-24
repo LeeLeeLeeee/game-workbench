@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { MCP_TOOL_NAMES } from '../../src/shared/mcpCatalog'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -111,8 +112,8 @@ test('screen guide works without a game and preserves real MCP connection comman
   await guide.getByLabel('예시 요청', { exact: true }).selectOption('2')
   await guide.getByRole('button', { name: '타격감 개선 시도 복사' }).click()
   await expect.poll(() => app?.evaluate(({ clipboard }) => clipboard.readText())).toContain('새 Gym 시도')
-  await guide.getByText('AI가 이 앱에서 할 수 있는 일 · 16가지', { exact: true }).click()
-  await expect(guide.locator('.guide-table tr')).toHaveCount(16)
+  await guide.getByText(`AI가 이 앱에서 할 수 있는 일 · ${MCP_TOOL_NAMES.length}가지`, { exact: true }).click()
+  await expect(guide.locator('.guide-table th small')).toHaveText([...MCP_TOOL_NAMES])
   await expect(guide).toContainText('채택·스킬 반영·에셋 등록: 앱에서 사용자가 합니다.')
   await guide.getByText('연결이 안 될 때 · 빌드와 확인 명령', { exact: true }).click()
   await expect(guide.getByRole('button', { name: '빌드 복사', exact: true })).toBeVisible()
