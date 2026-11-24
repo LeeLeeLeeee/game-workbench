@@ -1,4 +1,4 @@
-// shared/maker is pure: it imports only its own files; only SkeletonViewport.tsx imports three (architecture §2-3).
+// shared/maker depends only on pure modules and data (architecture §2-3).
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { expect, it } from 'vitest'
@@ -8,11 +8,16 @@ const DIR = join(SRC, 'shared', 'maker')
 const specifiersOf = (file: string): string[] =>
   [...readFileSync(file, 'utf8').matchAll(/(?:^|\s)(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/gm)].map((m) => m[1])
 
-it('shared/maker/*.ts import only ./ files', () => {
+it('shared/maker/*.ts import only sibling files, shared validators and workflow rules', () => {
+  const validatorImports = specifiersOf(join(DIR, '..', 'validators.ts'))
+  expect(validatorImports.filter((s) => s !== './rules/playRules.json')).toEqual([])
   const files = readdirSync(DIR).filter((f) => f.endsWith('.ts'))
   expect(files.length).toBeGreaterThan(0)
   for (const f of files) {
-    for (const s of specifiersOf(join(DIR, f))) expect(`${f}: ${s}`).toMatch(/: \.\/[^/]+$/)
+    for (const s of specifiersOf(join(DIR, f))) {
+      if (s === '../validators' || s === '../rules/workflowRules.json') continue
+      expect(s, f).toMatch(/^\.\/[^/]+$/)
+    }
   }
 })
 
