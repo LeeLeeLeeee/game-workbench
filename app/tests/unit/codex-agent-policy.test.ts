@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentTargetKey, type AgentId, type AgentTarget } from '../../src/shared/agents'
-import { agentScopeEnv, ANIMATE_COMMANDS, claudeRules, claudeRunArgs, codexRunArgs, GYM_COMMANDS, MAKE_COMMANDS, type AgentLaunch } from '../../src/main/agents/launch'
+import { agentScopeEnv, ANIMATE_COMMANDS, claudeRules, claudeRunArgs, codexRunArgs, GYM_COMMANDS, MAKE_COMMANDS, type AgentLaunch, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
 import { makeLaunch } from '../../src/main/maker/commands'
 import { createAgentRunner, type AgentRunner } from '../../src/main/agents/runner'
 
@@ -37,7 +37,7 @@ describe('independent argument and permission audit', () => {
       const script = join(root, `${agent}.mjs`)
       writeFileSync(script, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(captured)}, JSON.stringify(process.argv.slice(2)))`)
       const launch: AgentLaunch = { cwd: root, prompt: value, dirs: [value], edit: [value], bash: MAKE_COMMANDS }
-      const args = agent === 'claude' ? claudeRunArgs(launch) : codexRunArgs(launch)
+      const args = agent === 'claude' ? claudeRunArgs(launch, PROGRAM_DEFAULT) : codexRunArgs(launch, PROGRAM_DEFAULT)
       expect(runner.start({ target, agent, executable: process.execPath, args: [script, ...args], cwd: root, env: { ...process.env } }).ok).toBe(true)
       await vi.waitFor(() => expect(runner.get(key)?.state).toBe('succeeded'))
       expect(JSON.parse(readFileSync(captured, 'utf8'))).toEqual(args)
@@ -53,8 +53,8 @@ describe('independent argument and permission audit', () => {
   ] as const)('uses dontAsk without bypass mode for %s and keeps parentheses and spaces in one rule', (_kind, bash) => {
     const dir = join(root, '게임 (copy)', 'asset')
     const launch: AgentLaunch = { cwd: root, prompt: 'work', dirs: [dir], edit: [dir], bash: [...bash] }
-    expect(claudeRunArgs(launch)).toContain('dontAsk')
-    expect(claudeRunArgs(launch)).not.toContain('bypassPermissions')
+    expect(claudeRunArgs(launch, PROGRAM_DEFAULT)).toContain('dontAsk')
+    expect(claudeRunArgs(launch, PROGRAM_DEFAULT)).not.toContain('bypassPermissions')
     expect(claudeRules(launch)).toContain(`Edit(/${dir}/**)`)
     expect(claudeRules(launch).filter((s) => s.startsWith('Bash('))).toEqual(bash.map((s) => `Bash(${s})`))
     expect(claudeRules(launch)).not.toContain('Bash')

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { agentTargetKey, type AgentId, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
 import { agentEnv, findAgent } from '../../src/main/agents/executable'
-import { agentScopeEnv, claudeRunArgs, codexRunArgs, type AgentLaunch } from '../../src/main/agents/launch'
+import { agentScopeEnv, claudeRunArgs, codexRunArgs, type AgentLaunch, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
 import { makeLaunch } from '../../src/main/maker/commands'
 import { createAgentRunner } from '../../src/main/agents/runner'
 
@@ -26,7 +26,7 @@ async function run(agent: AgentId, extra: string[]): Promise<{ run: AgentRunView
   const found = await findAgent(agent, null)
   if (found.path === null) throw new Error(found.problem ?? 'not found')
   const target: AgentTarget = { kind: 'make', gameId: 'real', char: dir }
-  const args = [...(agent === 'claude' ? claudeRunArgs(launch) : codexRunArgs(launch)), ...extra]
+  const args = [...(agent === 'claude' ? claudeRunArgs(launch, PROGRAM_DEFAULT) : codexRunArgs(launch, PROGRAM_DEFAULT)), ...extra]
   const started = runner.start({ target, agent, executable: found.path, args, cwd: launch.cwd, env: await agentEnv(found.path) })
   if (!started.ok) throw new Error(started.message)
   const key = agentTargetKey(target)
@@ -55,7 +55,7 @@ describe.skipIf(!process.env.WB_REAL_AGENTS)('real agent CLIs through the runner
     const found = await findAgent('claude', null)
     const launch: AgentLaunch = { cwd: root, prompt: 'Write the numbers from 1 to 3000, one per line, nothing else.', dirs: [], edit: [], bash: [] }
     const target: AgentTarget = { kind: 'make', gameId: 'real', char: 'stop' }
-    const started = runner.start({ target, agent: 'claude', executable: found.path!, args: [...claudeRunArgs(launch), '--model', 'haiku'], cwd: root, env: await agentEnv(found.path!) })
+    const started = runner.start({ target, agent: 'claude', executable: found.path!, args: [...claudeRunArgs(launch, PROGRAM_DEFAULT), '--model', 'haiku'], cwd: root, env: await agentEnv(found.path!) })
     if (!started.ok) throw new Error(started.message)
     const key = agentTargetKey(target)
     for (let i = 0; i < 120 && !runner.get(key)!.activity.startsWith('시작했습니다'); i++) await new Promise((resolve) => setTimeout(resolve, 250))
@@ -87,7 +87,7 @@ describe.skipIf(!process.env.WB_REAL_AGENTS)('real agent CLIs through the runner
     const runner = createAgentRunner({ dir: join(root, 'runs-scope'), onUpdate: () => undefined })
     const found = await findAgent('claude', null)
     const target: AgentTarget = { kind: 'make', gameId: 'real', char: 'scope' }
-    const started = runner.start({ target, agent: 'claude', executable: found.path!, args: [...claudeRunArgs(launch), '--model', 'haiku'], cwd: repo,
+    const started = runner.start({ target, agent: 'claude', executable: found.path!, args: [...claudeRunArgs(launch, PROGRAM_DEFAULT), '--model', 'haiku'], cwd: repo,
       env: { ...(await agentEnv(found.path!)), ...agentScopeEnv(launch) } })
     if (!started.ok) throw new Error(started.message)
     const key = agentTargetKey(target)

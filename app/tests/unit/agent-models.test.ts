@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentModelList } from '../../src/shared/agents'
-import { CLAUDE_FALLBACK, listAgentModels, NO_MODEL_LISTS, parseClaudeAliases, parseCodexModels, readModelLists, refreshModelLists } from '../../src/main/agents/models'
+import { CLAUDE_FALLBACK, listClaudeModels, listCodexModels, NO_MODEL_LISTS, parseClaudeAliases, parseCodexModels, readModelLists, refreshModelLists } from '../../src/main/agents/models'
 
 // The login shell is not asked in tests.
 vi.mock('../../src/main/agents/executable', () => ({ agentEnv: async () => ({ ...process.env }) }))
@@ -78,9 +78,9 @@ describe('one agent\'s list', () => {
   it('comes from the CLI when it answers', async () => {
     const claude = program('claude', HELP)
     const codex = program('codex', CATALOG)
-    expect(await listAgentModels('claude', { path: claude, problem: null })).toEqual({
+    expect(await listClaudeModels({ path: claude, problem: null })).toEqual({
       models: [{ value: 'fable', label: 'fable' }, { value: 'opus', label: 'opus' }, { value: 'sonnet', label: 'sonnet' }], problem: null })
-    const listed = await listAgentModels('codex', { path: codex, problem: null }, join(dir, 'none.json'))
+    const listed = await listCodexModels({ path: codex, problem: null }, join(dir, 'none.json'))
     expect(listed.problem).toBeNull()
     expect(listed.models.map((m) => m.value)).toEqual(['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-plain'])
   })
@@ -88,8 +88,8 @@ describe('one agent\'s list', () => {
   it('Claude Code: opus and sonnet with why, when the help names no alias or it cannot run', async () => {
     const quiet = program('claude', 'Options:\n  --model <model>  Model for the current session.')
     const fallback = CLAUDE_FALLBACK.map((value) => ({ value, label: value }))
-    expect(await listAgentModels('claude', { path: quiet, problem: null })).toEqual({ models: fallback, problem: 'Claude Code 도움말에서 모델 이름을 찾지 못해 opus, sonnet만 보여 줍니다.' })
-    const missing = await listAgentModels('claude', { path: null, problem: 'Claude Code(claude)를 찾지 못했습니다.' })
+    expect(await listClaudeModels({ path: quiet, problem: null })).toEqual({ models: fallback, problem: 'Claude Code 도움말에서 모델 이름을 찾지 못해 opus, sonnet만 보여 줍니다.' })
+    const missing = await listClaudeModels({ path: null, problem: 'Claude Code(claude)를 찾지 못했습니다.' })
     expect(missing).toEqual({ models: fallback, problem: 'Claude Code 도움말에서 모델 이름을 찾지 못해 opus, sonnet만 보여 줍니다: Claude Code(claude)를 찾지 못했습니다.' })
   })
 
@@ -97,12 +97,12 @@ describe('one agent\'s list', () => {
     const failing = program('codex', '', 2, 'error: unrecognized subcommand debug')
     const cache = join(dir, 'models_cache.json')
     writeFileSync(cache, JSON.stringify({ fetched_at: '2026-11-17T00:00:00Z', etag: 'x', ...JSON.parse(CATALOG) }))
-    const cached = await listAgentModels('codex', { path: failing, problem: null }, cache)
+    const cached = await listCodexModels({ path: failing, problem: null }, cache)
     expect(cached.models.map((m) => m.value)).toEqual(['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-plain'])
     expect(cached.problem).toBe('Codex 목록을 불러오지 못해 Codex가 저장해 둔 목록을 보여 줍니다: error: unrecognized subcommand debug')
-    expect(await listAgentModels('codex', { path: failing, problem: null }, join(dir, 'none.json'))).toEqual({ models: [], problem: 'Codex 목록을 불러오지 못했습니다: error: unrecognized subcommand debug' })
+    expect(await listCodexModels({ path: failing, problem: null }, join(dir, 'none.json'))).toEqual({ models: [], problem: 'Codex 목록을 불러오지 못했습니다: error: unrecognized subcommand debug' })
     const garbled = program('codex2', 'not json')
-    expect(await listAgentModels('codex', { path: garbled, problem: null }, join(dir, 'none.json'))).toEqual({ models: [], problem: 'Codex 목록을 불러오지 못했습니다: 목록을 읽을 수 없습니다.' })
+    expect(await listCodexModels({ path: garbled, problem: null }, join(dir, 'none.json'))).toEqual({ models: [], problem: 'Codex 목록을 불러오지 못했습니다: 목록을 읽을 수 없습니다.' })
   })
 })
 

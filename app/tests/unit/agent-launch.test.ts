@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { agentEnv, locateAgent } from '../../src/main/agents/executable'
-import { agentScopeEnv, claudeArgs, claudeCommand, claudeRuleProblem, claudeRules, claudeRunArgs, codexArgs, codexCommand, codexRunArgs, GYM_COMMANDS } from '../../src/main/agents/launch'
+import { agentScopeEnv, claudeArgs, claudeCommand, claudeRuleProblem, claudeRules, claudeRunArgs, codexArgs, codexCommand, codexRunArgs, GYM_COMMANDS, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
 import { makeLaunch } from '../../src/main/maker/commands'
 
 // Parse only: the shell receives the copied command's words without running any agent.
@@ -16,7 +16,7 @@ const PROMPT = `tools/make/RUNBOOK.md를 읽고 에셋 폴더 ${JSON.stringify(C
 
 describe('agent launch arguments', () => {
   it('spawns Claude Code headless with only the permissions the make RUNBOOK needs, tools through tools/agent/run', () => {
-    expect(claudeRunArgs(makeLaunch(REPO, CHAR))).toEqual([
+    expect(claudeRunArgs(makeLaunch(REPO, CHAR), PROGRAM_DEFAULT)).toEqual([
       '-p', PROMPT,
       '--output-format', 'stream-json', '--verbose',
       '--permission-mode', 'dontAsk',
@@ -40,33 +40,33 @@ describe('agent launch arguments', () => {
 
   it('spawns Codex with the copied command\'s sandbox and folders, printing JSON', () => {
     const launch = makeLaunch(REPO, CHAR)
-    expect(codexRunArgs(launch)).toEqual(['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', '-C', REPO,
+    expect(codexRunArgs(launch, PROGRAM_DEFAULT)).toEqual(['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', '-C', REPO,
       '--add-dir', CHAR, '--add-dir', '/games/my game/art/make/.aseprite-bridge', PROMPT])
-    expect(words(codexCommand(launch))).toEqual(['codex', ...codexArgs(launch)])
+    expect(words(codexCommand(launch, PROGRAM_DEFAULT))).toEqual(['codex', ...codexArgs(launch, PROGRAM_DEFAULT)])
   })
 
   it('gives both agents the run\'s MCP server and lets a headless Claude Code call only its listed tools', () => {
     const mcp = { name: 'partrig', command: 'python3', args: ['-m', 'partrig.mcp'], env: { PARTRIG_ROOT: '/g/a b' }, tools: ['anim_read', 'anim_patch'] }
     const launch = { cwd: REPO, prompt: 'p', dirs: ['/g/a b'], edit: ['/g/a b'], bash: GYM_COMMANDS, mcp }
-    const args = claudeRunArgs(launch)
+    const args = claudeRunArgs(launch, PROGRAM_DEFAULT)
     const at = args.indexOf('--mcp-config')
     // --mcp-config takes every following word: the next one must be a flag.
     expect(JSON.parse(args[at + 1])).toEqual({ mcpServers: { partrig: { type: 'stdio', command: 'python3', args: ['-m', 'partrig.mcp'], env: { PARTRIG_ROOT: '/g/a b' } } } })
     expect(args.slice(at + 2, at + 4)).toEqual(['--strict-mcp-config', '--permission-mode'])
     expect(claudeRules(launch)).toEqual(expect.arrayContaining(['mcp__partrig__anim_read', 'mcp__partrig__anim_patch']))
-    expect(claudeArgs(launch)).toContain('--strict-mcp-config')
-    const codex = codexArgs(launch)
+    expect(claudeArgs(launch, PROGRAM_DEFAULT)).toContain('--strict-mcp-config')
+    const codex = codexArgs(launch, PROGRAM_DEFAULT)
     expect(codex[codex.indexOf('-c') + 1]).toBe('mcp_servers.partrig={command="python3",args=["-m","partrig.mcp"],env={PARTRIG_ROOT="/g/a b"}}')
-    expect(words(codexCommand(launch))).toEqual(['codex', ...codex])
+    expect(words(codexCommand(launch, PROGRAM_DEFAULT))).toEqual(['codex', ...codex])
   })
 
   it('copies a Claude Code command whose prompt is not taken as another --add-dir folder', () => {
     const dir = "/games/it's `x` $(exit 9)/attempts/a1"
     const launch = { cwd: '/work/a b', prompt: `${dir}/request.md를 읽으세요.`, dirs: [dir], edit: [dir], bash: GYM_COMMANDS }
-    const copied = words(claudeCommand(launch).replace(/^cd (.+?) && /, ''))
-    expect(copied).toEqual(['claude', ...claudeArgs(launch)])
+    const copied = words(claudeCommand(launch, PROGRAM_DEFAULT).replace(/^cd (.+?) && /, ''))
+    expect(copied).toEqual(['claude', ...claudeArgs(launch, PROGRAM_DEFAULT)])
     expect(copied[1]).toBe(launch.prompt)
-    expect(claudeCommand(launch).startsWith("cd '/work/a b' && claude ")).toBe(true)
+    expect(claudeCommand(launch, PROGRAM_DEFAULT).startsWith("cd '/work/a b' && claude ")).toBe(true)
   })
 })
 

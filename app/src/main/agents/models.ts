@@ -81,15 +81,17 @@ function readText(file: string): string {
   }
 }
 
-/** One agent's list from its CLI (as found for running it); never throws. */
-export async function listAgentModels(agent: AgentId, found: AgentLocation, codexCache: string = codexCacheFile()): Promise<AgentModelList> {
-  if (agent === 'claude') {
-    const ran = await runFound(found, ['--help'])
-    const aliases = parseClaudeAliases(ran.stdout)
-    if (aliases.length > 0) return { models: aliases.map((value) => ({ value, label: value })), problem: null }
-    const why = ran.problem ? `: ${ran.problem}` : '.'
-    return { models: CLAUDE_FALLBACK.map((value) => ({ value, label: value })), problem: `Claude Code 도움말에서 모델 이름을 찾지 못해 ${CLAUDE_FALLBACK.join(', ')}만 보여 줍니다${why}` }
-  }
+/** Claude Code's list from its --help (as found for running it); never throws. */
+export async function listClaudeModels(found: AgentLocation): Promise<AgentModelList> {
+  const ran = await runFound(found, ['--help'])
+  const aliases = parseClaudeAliases(ran.stdout)
+  if (aliases.length > 0) return { models: aliases.map((value) => ({ value, label: value })), problem: null }
+  const why = ran.problem ? `: ${ran.problem}` : '.'
+  return { models: CLAUDE_FALLBACK.map((value) => ({ value, label: value })), problem: `Claude Code 도움말에서 모델 이름을 찾지 못해 ${CLAUDE_FALLBACK.join(', ')}만 보여 줍니다${why}` }
+}
+
+/** Codex's list from `codex debug models`, else the list Codex keeps (as found for running it); never throws. */
+export async function listCodexModels(found: AgentLocation, codexCache: string = codexCacheFile()): Promise<AgentModelList> {
   const ran = await runFound(found, ['debug', 'models'])
   const listed = ran.problem === null ? parseCodexModels(ran.stdout) : null
   if (listed !== null && listed.length > 0) return { models: listed, problem: null }

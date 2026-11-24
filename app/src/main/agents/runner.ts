@@ -8,7 +8,8 @@ import { join } from 'node:path'
 import { AGENT_IDS, agentTargetKey, type AgentActivityLine, type AgentId, type AgentRunLog, type AgentRunState, type AgentRunView, type AgentStartResult, type AgentTarget, type DecisionMark, START_FAILED } from '../../shared/agents'
 import type { ActionResult } from '../../shared/types'
 import { isRecord, writeJsonAtomic } from '../workbench'
-import { createLineReader, oneLine } from './activity'
+import { oneLine } from './activity'
+import { providerOf } from './providers'
 
 export interface RunSpec {
   target: AgentTarget
@@ -376,7 +377,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
         end: null, lastError: null, lastStderr: null, exit: null, killTimer: null, exited, resolveExited
       }
       live.set(key, l)
-      const read = createLineReader(spec.agent)
+      const read = providerOf(spec.agent).createActivityParser()
       lines(child.stdout!, (line, cut) => {
         writeOutput(l, line, cut)
         if (cut) return
@@ -404,7 +405,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
         l.killTimer ??= setTimeout(() => signalGroup(l, 'SIGKILL'), stopGraceMs)
       })
       child.on('close', () => void settle(l))
-      note(l, `${spec.agent === 'claude' ? 'Claude Code' : 'Codex'}를 시작합니다.${spec.choice ? ` (${spec.choice})` : ''}`)
+      note(l, `${providerOf(spec.agent).label}를 시작합니다.${spec.choice ? ` (${spec.choice})` : ''}`)
       save(l)
       emit(l)
       return { ok: true, run: view(l.record) }

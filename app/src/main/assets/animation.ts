@@ -6,7 +6,8 @@ import { agentLiveness, type AgentRunView } from '../../shared/agents'
 import type { AnimationRequest, AnimationResult, AnimationReviewFacts, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { makeDir } from '../maker/store'
-import { ANIMATE_COMMANDS, claudeCommand, codexCommand, type AgentLaunch, type McpLaunch } from '../agents/launch'
+import { ANIMATE_COMMANDS, type AgentLaunch, type McpLaunch } from '../agents/launch'
+import { manualCommands } from '../agents/providers'
 import { asepriteBinary } from '../maker/asepriteBridge'
 import { readAssetLayout } from './layout'
 import { getCharacter } from './scan'
@@ -366,7 +367,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
   const { facts, ...rest } = job
   return { spec: s, dir: relative(game, dir), ...rest, facts: { ...facts, styleLine: s.style ? null : planStyle(dir) }, attempt, running, label, reference,
     canPublish: job.state === 'review' && !job.stale,
-    commands: { codex: codexCommand(launch), claude: claudeCommand(launch), prompt: readFileSync(join(dir, 'request.md'), 'utf8') } }
+    commands: { ...manualCommands(launch), prompt: readFileSync(join(dir, 'request.md'), 'utf8') } }
 }
 
 const requestIds = (folder: string): string[] => existsSync(folder) ? readdirSync(folder).filter((id) => uuid.test(id)) : []

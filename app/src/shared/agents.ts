@@ -104,6 +104,20 @@ export function readModel(text: string | null | undefined): { model: string | nu
 export const readEffort = (agent: AgentId, value: unknown): string | null =>
   typeof value === 'string' && AGENT_EFFORTS[agent].includes(value) ? value : null
 
+/** The settings keep one field per agent (older config.json files have them so). */
+const PATH_FIELD: Record<AgentId, (s: AgentSettings) => string | null> = { claude: (s) => s.claudePath, codex: (s) => s.codexPath }
+const MODEL_FIELD: Record<AgentId, (s: AgentSettings) => string | null | undefined> = { claude: (s) => s.claudeModel, codex: (s) => s.codexModel }
+const EFFORT_FIELD: Record<AgentId, (s: AgentSettings) => string | null | undefined> = { claude: (s) => s.claudeEffort, codex: (s) => s.codexEffort }
+
+/** 설정's executable path of one agent (null: look it up). */
+export const agentPathOf = (settings: AgentSettings, agent: AgentId): string | null => PATH_FIELD[agent](settings)
+
+/** 설정's model and thinking depth of one agent for its commands; a hand-edited bad one is left out (null = default). */
+export function modelChoiceOf(settings: AgentSettings, agent: AgentId): { model: string | null; effort: string | null } {
+  const read = readModel(MODEL_FIELD[agent](settings))
+  return { model: 'model' in read ? read.model : null, effort: readEffort(agent, EFFORT_FIELD[agent](settings)) }
+}
+
 export interface AgentLocation { path: string | null; problem: string | null }
 
 export interface AgentAccount { name: string; kind: AgentId; standard: boolean; inherited: boolean }

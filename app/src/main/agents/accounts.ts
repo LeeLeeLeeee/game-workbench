@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, normalize } from 'node:path'
 import type { AgentAccount, AgentId, AgentSettings, AgentUsage } from '../../shared/agents'
+import { isAgentId } from './providers'
 
 const accountEnv = { claude: 'CLAUDE_CONFIG_DIR', codex: 'CODEX_HOME' } as const
 
@@ -10,7 +11,7 @@ export async function teamAccounts(home = homedir(), env = process.env): Promise
     const team = JSON.parse(await readFile(join(home, '.agent-team/team.json'), 'utf8'))
     if (!Array.isArray(team?.members)) return []
     return team.members.flatMap((m: { name?: unknown; kind?: unknown; home?: unknown } | null) => {
-      if (!m || typeof m.name !== 'string' || (m.kind !== 'claude' && m.kind !== 'codex') || typeof m.home !== 'string') return []
+      if (!m || typeof m.name !== 'string' || !isAgentId(m.kind) || typeof m.home !== 'string') return []
       const dir = normalize(m.home.startsWith('~/') ? join(home, m.home.slice(2)) : m.home)
       if (!isAbsolute(dir)) return []
       const standard = join(home, '.' + m.kind)

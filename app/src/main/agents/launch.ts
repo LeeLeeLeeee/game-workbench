@@ -1,6 +1,5 @@
 // One launch description per target gives both the copyable terminal commands and the argument arrays the runner
 // spawns, so the two cannot drift apart. Arguments are never joined into a shell string for spawning.
-import type { AgentId } from '../../shared/agents'
 
 export interface AgentLaunch {
   /** Working directory: the workbench repository (tools/ and the RUNBOOKs live there). */
@@ -77,49 +76,43 @@ export function shellQuote(value: string): string {
 
 const command = (program: string, args: readonly string[]): string => [program, ...args].map(shellQuote).join(' ')
 
-/** 설정's model and thinking depth of one agent; null = the program's own default (no argument). */
-export interface ModelChoice { model: string | null; effort: string | null }
-const PROGRAM_DEFAULT: ModelChoice = { model: null, effort: null }
-let choices: Record<AgentId, ModelChoice> = { claude: PROGRAM_DEFAULT, codex: PROGRAM_DEFAULT }
-
 /**
- * From now on every argument list and copied command below carries these (config gives them whenever the settings are
- * read or saved), so a run and its copied command never differ. Values are checked there (readModel, readEffort).
+ * 설정's model and thinking depth of one agent; null = the program's own default (no argument). Every argument list and
+ * copied command below takes the one config reads now (config modelChoice), so a run and its copied command never
+ * differ. Values are checked there (readModel, readEffort).
  */
-export function setModelChoices(next: Record<AgentId, ModelChoice>): void {
-  choices = next
-}
+export interface ModelChoice { model: string | null; effort: string | null }
+export const PROGRAM_DEFAULT: ModelChoice = { model: null, effort: null }
 
 /** `--model` and `--effort` (Claude Code 2.1.325 --help). */
-const claudeChoice = (): string[] => [...(choices.claude.model ? ['--model', choices.claude.model] : []), ...(choices.claude.effort ? ['--effort', choices.claude.effort] : [])]
+const claudeChoice = (c: ModelChoice): string[] => [...(c.model ? ['--model', c.model] : []), ...(c.effort ? ['--effort', c.effort] : [])]
 /** `-m` and `-c model_reasoning_effort="…"` (codex exec 0.168 --help; the -c value is read as TOML). */
-const codexChoice = (): string[] => [...(choices.codex.model ? ['-m', choices.codex.model] : []), ...(choices.codex.effort ? ['-c', `model_reasoning_effort="${choices.codex.effort}"`] : [])]
+const codexChoice = (c: ModelChoice): string[] => [...(c.model ? ['-m', c.model] : []), ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : [])]
 
 /** What a run was started with, for its first activity line; empty with the programs' defaults. */
-export function choiceText(agent: AgentId): string {
-  const { model, effort } = choices[agent]
+export function choiceText({ model, effort }: ModelChoice): string {
   return [model && `모델 ${model}`, effort && `생각하는 깊이 ${effort}`].filter(Boolean).join(' · ')
 }
 const addDirs = (dirs: readonly string[]): string[] => dirs.flatMap((dir) => ['--add-dir', dir])
 
 /** `codex exec` with the workspace-write sandbox in the repository and write access to the target folders. */
-export const codexArgs = (l: AgentLaunch): string[] => ['exec', ...codexChoice(), ...codexMcp(l), '-s', 'workspace-write', '-C', l.cwd, ...addDirs(l.dirs), l.prompt]
+export const codexArgs = (l: AgentLaunch, c: ModelChoice): string[] => ['exec', ...codexChoice(c), ...codexMcp(l), '-s', 'workspace-write', '-C', l.cwd, ...addDirs(l.dirs), l.prompt]
 
 /** The same, printing JSON events; the repository check is skipped because the app chose the folder. */
-export const codexRunArgs = (l: AgentLaunch): string[] => ['exec', '--json', '--skip-git-repo-check', ...codexArgs(l).slice(1)]
+export const codexRunArgs = (l: AgentLaunch, c: ModelChoice): string[] => ['exec', '--json', '--skip-git-repo-check', ...codexArgs(l, c).slice(1)]
 
 /** Interactive Claude Code. The prompt comes first: --add-dir takes every following word as another folder. */
-export const claudeArgs = (l: AgentLaunch): string[] => [l.prompt, ...claudeChoice(), ...claudeMcp(l), ...addDirs(l.dirs)]
+export const claudeArgs = (l: AgentLaunch, c: ModelChoice): string[] => [l.prompt, ...claudeChoice(c), ...claudeMcp(l), ...addDirs(l.dirs)]
 
 /**
  * Headless Claude Code. `dontAsk` refuses every tool call that no rule allows (nobody can answer a prompt), and the
  * rules allow only what the RUNBOOKs need: reading, writing inside the target folders, and the repository's tools.
  */
-export const claudeRunArgs = (l: AgentLaunch): string[] => [
+export const claudeRunArgs = (l: AgentLaunch, c: ModelChoice): string[] => [
   '-p', l.prompt,
   '--output-format', 'stream-json', '--verbose',
   // Before --allowedTools, which takes every following word as another rule.
-  ...claudeChoice(),
+  ...claudeChoice(c),
   ...claudeMcp(l),
   '--permission-mode', 'dontAsk',
   '--append-system-prompt', CLAUDE_HEADLESS,
@@ -135,5 +128,5 @@ export const claudeRules = (l: AgentLaunch): string[] => [
   ...(l.mcp?.tools.map((tool) => `mcp__${l.mcp?.name}__${tool}`) ?? [])
 ]
 
-export const codexCommand = (l: AgentLaunch): string => command('codex', codexArgs(l))
-export const claudeCommand = (l: AgentLaunch): string => `cd ${shellQuote(l.cwd)} && ${command('claude', claudeArgs(l))}`
+export const codexCommand = (l: AgentLaunch, c: ModelChoice): string => command('codex', codexArgs(l, c))
+export const claudeCommand = (l: AgentLaunch, c: ModelChoice): string => `cd ${shellQuote(l.cwd)} && ${command('claude', claudeArgs(l, c))}`

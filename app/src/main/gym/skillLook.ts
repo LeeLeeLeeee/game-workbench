@@ -6,6 +6,8 @@ import { deliveryOf } from '../../shared/arena'
 import { canonical, parseSkill, PLAY_ID, skillDefinition } from '../../shared/playAssets'
 import type { SkillLookInput, SkillLookReport, SkillLookResult } from '../../shared/skillAgentTools'
 import { runReview, type Reviewer } from '../agents/review'
+import { providerOf } from '../agents/providers'
+import { AGENT_IDS } from '../../shared/agents'
 import { assetFile } from '../assets/transfer'
 import { agentSettings } from '../config'
 import { workbenchDir, writeJsonAtomic } from '../workbench'
@@ -57,7 +59,10 @@ export async function checkSkillLook(game: string, input: SkillLookInput, review
       return { ok: false, message: '시각 순서대로 찍은 맵 재생 PNG 2~8장이 필요합니다.' }
     }
     const author = agent.safeParse(input.author)
-    const reviewer = (author.success ? author.data : agentSettings().defaultAgent) === 'codex' ? 'claude' : 'codex'
+    // The other agent than the author reads the pictures, with its provider's review model.
+    const by = author.success ? author.data : agentSettings().defaultAgent
+    const reviewer = AGENT_IDS.find((id) => id !== by) ?? by
+    const { model, effort } = providerOf(reviewer).reviewModel
     dir = mkdtempSync(join(tmpdir(), 'workbench-skill-look-'))
     const captureDir = dir
     const files = pictures.data.map(({ image }, i) => {
@@ -65,8 +70,7 @@ export async function checkSkillLook(game: string, input: SkillLookInput, review
       writeFileSync(file, Buffer.from(image.slice('data:image/png;base64,'.length), 'base64'))
       return file
     })
-    const output = await review({ by: reviewer, model: reviewer === 'codex' ? 'gpt-6.2-astra' : 'claude-fable-5-2',
-      effort: reviewer === 'codex' ? 'high' : null, picturesOnly: true, dir, pictures: files,
+    const output = await review({ by: reviewer, model, effort, picturesOnly: true, dir, pictures: files,
       prompt: '맵 전투 캡처를 번호순으로 보세요. 보이는 그림만으로 어떤 공격인지, 어느 장에서 처음 맞는지 한국어로 짧게 적으세요. delivery는 직접 때림 melee, 돌진 dash, 날아가는 물체 projectile, 범위에 남는 공격 area, 구별 불가 unknown입니다. shot에는 처음 맞는 그림의 번호(1부터)를 쓰고, 맞는 장면을 알아보기 어려우면 null을 쓰세요. 제공된 그림 외의 파일은 열지 마세요.',
       schema: { type: 'object', additionalProperties: false, required: ['description', 'delivery', 'shot'], properties: {
         description: { type: 'string' }, delivery: { type: 'string', enum: deliveries }, shot: { type: ['integer', 'null'] }

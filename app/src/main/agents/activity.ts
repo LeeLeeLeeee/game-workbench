@@ -1,7 +1,6 @@
 // Turns the line-delimited JSON of `claude -p --output-format stream-json --verbose` and `codex exec --json` into
 // short Korean activity lines. Formats were checked against Claude Code 2.1.325 and codex-cli 0.168.0; lines that are
 // not JSON and events this reader does not know are ignored.
-import type { AgentId } from '../../shared/agents'
 
 export interface LineEvent {
   /** One readable line for the screen. */
@@ -74,8 +73,11 @@ function unwrapShell(command: string): string {
   return match ? match[1].replaceAll("'\\''", "'") : command
 }
 
+/** The two stream formats; a provider picks its own (agents/providers). */
+export type StreamFormat = 'claude' | 'codex'
+
 /** One reader per run: Claude refusals refer back to the tool call by id. */
-export function createLineReader(agent: AgentId): (line: string) => LineEvent[] {
+export function createLineReader(format: StreamFormat): (line: string) => LineEvent[] {
   const tools = new Map<string, string>()
   const denied = new Set<string>()
   let lastMessage: string | null = null
@@ -154,6 +156,6 @@ export function createLineReader(agent: AgentId): (line: string) => LineEvent[] 
       return []
     }
     if (!isObject(event)) return []
-    return agent === 'claude' ? claude(event) : codex(event)
+    return { claude, codex }[format](event)
   }
 }

@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_EFFORTS } from '../../shared/agents'
+import { isAgentId } from '../agents/providers'
 import type { Reviewer } from '../agents/review'
 
 // The bridge's model review (2026-11-24): a Codex run's commands have no network, so tools/make/model_review.py asks
@@ -16,7 +17,7 @@ function record(value: unknown): value is Record<string, unknown> {
 /** The checked review fields of a request.json whose operation is `review`. */
 export function parseReviewRequest(value: Record<string, unknown>): ReviewRequest {
   const { by, model, effort, prompt, schema, pictures } = value
-  if (by !== 'claude' && by !== 'codex') throw new Error('판단할 프로그램이 claude·codex가 아닙니다')
+  if (!isAgentId(by)) throw new Error('판단할 프로그램이 claude·codex가 아닙니다')
   if (typeof model !== 'string' || !/^[A-Za-z0-9][\w.-]{0,63}$/.test(model)) throw new Error('잘못된 판단 모델')
   if (effort !== null && (typeof effort !== 'string' || !AGENT_EFFORTS[by].includes(effort))) throw new Error('잘못된 판단 깊이')
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 200_000) throw new Error('잘못된 판단 질문')

@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { app, dialog, shell, type OpenDialogOptions } from 'electron'
-import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, readEffort, readModel, type AgentSettings } from '../shared/agents'
+import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
 import { EVENTS } from '../shared/ipc'
 import type { ActionResult, AppConfig, GameEntry, GameView } from '../shared/types'
-import { setModelChoices } from './agents/launch'
+import { PROGRAM_DEFAULT, type ModelChoice } from './agents/launch'
 import { readPalette } from './assets/scan'
 import type { MainContext } from './context'
 import { handle } from './context'
@@ -46,7 +46,6 @@ function readSavedConfig(file: string): Partial<AppConfig> {
 export function loadConfig(): AppConfig {
   if (config) return config
   config = { ...defaultConfig(), ...readSavedConfig(configFile()) }
-  chooseModels()
   return config
 }
 
@@ -69,15 +68,11 @@ export function agentSettings(): AgentSettings {
   return { ...settings, claudeModel: savedModel(settings.claudeModel), codexModel: savedModel(settings.codexModel) }
 }
 
-/** The saved models and thinking depths go into every agent command (agents/launch); a hand-edited bad one is left out. */
-function chooseModels(): void {
-  const s = agentSettings()
-  const model = (text: string | null | undefined): string | null => { const read = readModel(text); return 'model' in read ? read.model : null }
-  setModelChoices({
-    claude: { model: model(s.claudeModel), effort: readEffort('claude', s.claudeEffort) },
-    codex: { model: model(s.codexModel), effort: readEffort('codex', s.codexEffort) }
-  })
-}
+/**
+ * 설정's model and thinking depth of one agent for the copied commands (agents/launch); the programs' defaults until
+ * config.json is read, as before the app loads it.
+ */
+export const modelChoice = (agent: AgentId): ModelChoice => (config === null ? PROGRAM_DEFAULT : modelChoiceOf(agentSettings(), agent))
 
 export function setAgentSettings(settings: AgentSettings): void {
   const before = agentSettings()
@@ -96,7 +91,6 @@ export function setAgentSettings(settings: AgentSettings): void {
     codexModel: model(settings.codexModel, before.codexModel),
     codexEffort: readEffort('codex', settings.codexEffort)
   }
-  chooseModels()
   saveConfig()
 }
 

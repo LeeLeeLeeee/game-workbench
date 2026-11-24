@@ -1,7 +1,9 @@
 import type { MakerView } from '../../shared/types'
 import { makeCommand } from '../../shared/maker/job'
 import { dirname, join } from 'node:path'
-import { codexCommand, MAKE_COMMANDS, type AgentLaunch } from '../agents/launch'
+import { MAKE_COMMANDS, type AgentLaunch } from '../agents/launch'
+import { providerOf } from '../agents/providers'
+import { modelChoice } from '../config'
 
 /** The agent works in the workbench and writes only the asset folder and its sibling Aseprite bridge. */
 export function makeLaunch(repoRoot: string, charDir: string): AgentLaunch {
@@ -11,5 +13,5 @@ export function makeLaunch(repoRoot: string, charDir: string): AgentLaunch {
 
 export function makeRunCommands(repoRoot: string, charDir: string, char: string): MakerView['runCommands'] {
   const launch = makeLaunch(repoRoot, charDir)
-  return { prompt: launch.prompt, claude: makeCommand(char), codex: codexCommand(launch) }
+  return { prompt: launch.prompt, claude: makeCommand(char), codex: providerOf('codex').buildManualCommand(launch, modelChoice('codex')) }
 }

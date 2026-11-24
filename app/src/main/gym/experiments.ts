@@ -11,7 +11,8 @@ import type { AttemptView, ExperimentRow, ExperimentView, NewExperiment, PlaySav
 import { createEffect, createSkill, deleteEffect, listPlayAssets, saveSkill } from '../assets/playAssets'
 import { soundFiles } from '../assets/sounds'
 import { readSettings, writeJsonAtomic } from '../workbench'
-import { claudeCommand, codexCommand, GYM_COMMANDS, type AgentLaunch } from '../agents/launch'
+import { GYM_COMMANDS, type AgentLaunch } from '../agents/launch'
+import { manualCommands } from '../agents/providers'
 import { skillSoundIds } from '../../shared/skillFeedback'
 import { sha256 } from '../infra/jsonStore'
 import { within } from '../infra/pathGuard'
@@ -172,7 +173,7 @@ function attemptLaunch(repo: string, game: string, experiment: ExperimentFile, d
 
 function commands(repo: string, game: string, experiment: ExperimentFile, dir: string, prompt: string): AttemptView['commands'] {
   const launch = attemptLaunch(repo, game, experiment, dir)
-  return { codex: codexCommand(launch), claude: claudeCommand(launch), prompt }
+  return { ...manualCommands(launch), prompt }
 }
 
 /** 실행 for one attempt; throws a Korean sentence for an unknown attempt or one that already has a result. */

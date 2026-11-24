@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserWindow, Notification } from 'electron'
-import { AGENT_IDS, AUTO_RUN_LIMIT, agentTargetKey, type AgentId, type AgentModelsView, type AgentRunLog, type AgentRunView, type AgentSettings, type AgentSettingsView, type AgentStartResult, type AgentTarget, type AutoRun, type DecisionMark } from '../../shared/agents'
+import { AGENT_IDS, AUTO_RUN_LIMIT, agentPathOf, agentTargetKey, modelChoiceOf, type AgentId, type AgentModelsView, type AgentRunLog, type AgentRunView, type AgentSettings, type AgentSettingsView, type AgentStartResult, type AgentTarget, type AutoRun, type DecisionMark } from '../../shared/agents'
 import type { TodoView } from '../../shared/todo'
 import type { ActionResult } from '../../shared/types'
 import type { AssetOverview } from '../../shared/overview'
@@ -17,8 +17,9 @@ import { getMake } from '../maker/usecases'
 import { assetOverview, todoList } from '../todo'
 import { runAccountEnv, teamAccounts } from './accounts'
 import { agentEnv, findAgent } from './executable'
-import { agentScopeEnv, choiceText, claudeRuleProblem, claudeRunArgs, codexRunArgs, type AgentLaunch } from './launch'
-import { listAgentModels, NO_MODEL_LISTS, readModelLists, refreshModelLists } from './models'
+import { agentScopeEnv, choiceText, type AgentLaunch } from './launch'
+import { NO_MODEL_LISTS, readModelLists, refreshModelLists } from './models'
+import { providerOf } from './providers'
 import { createAgentRunner } from './runner'
 
 /**
@@ -108,7 +109,8 @@ export function createAgentOrchestrator(deps: { ctx: Pick<MainContext, 'emit'>; 
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) }
     }
-    const ruleProblem = agent === 'claude' ? claudeRuleProblem(launch) : null
+    const provider = providerOf(agent)
+    const ruleProblem = provider.runProblem(launch)
     if (ruleProblem !== null) return { ok: false, message: ruleProblem }
     const start = { cancelled: false }
     starting.set(key, start)
@@ -116,13 +118,15 @@ export function createAgentOrchestrator(deps: { ctx: Pick<MainContext, 'emit'>; 
     notifyQueue(target)
     try {
       const settings = agentSettings()
-      const found = await findAgent(agent, agent === 'claude' ? settings.claudePath : settings.codexPath)
+      const found = await findAgent(agent, agentPathOf(settings, agent))
       if (found.path === null) return { ok: false, message: found.problem ?? '실행 파일을 찾지 못했습니다.' }
       const env = await runAccountEnv(agent, settings, await agentEnv(found.path))
       if (start.cancelled) return { ok: false, message: STOPPED_BEFORE_START }
       if (!wanted()) return { ok: false, message: '자동 실행이 꺼져 실행하지 않았습니다.' }
-      const args = agent === 'claude' ? claudeRunArgs(launch) : codexRunArgs(launch)
-      return runner.start({ target, agent, executable: found.path, args, cwd: launch.cwd, env: { ...env, ...agentScopeEnv(launch) }, choice: choiceText(agent), decision: lastDecision(target) })
+      // 설정's model as it is now: the copied commands read the same (config modelChoice).
+      const choice = modelChoiceOf(settings, agent)
+      const args = provider.buildRunArgs(launch, choice)
+      return runner.start({ target, agent, executable: found.path, args, cwd: launch.cwd, env: { ...env, ...agentScopeEnv(launch) }, choice: choiceText(choice), decision: lastDecision(target) })
     } finally {
       starting.delete(key)
       notifyQueue(target)
@@ -319,7 +323,7 @@ export function createAgentOrchestrator(deps: { ctx: Pick<MainContext, 'emit'>; 
     refreshModels: () => {
       refreshingModels ??= refreshModelLists(modelListsFile, async (agent) => {
         const settings = agentSettings()
-        return listAgentModels(agent, await findAgent(agent, agent === 'claude' ? settings.claudePath : settings.codexPath))
+        return providerOf(agent).listModels(await findAgent(agent, agentPathOf(settings, agent)))
       }).finally(() => { refreshingModels = null })
       return refreshingModels
     },
