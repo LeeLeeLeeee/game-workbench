@@ -118,4 +118,4 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
   - 범위 밖에 남은 수동 검사: `assets/{metadata,scan,hurtboxes,aseprite}.ts`, `gym/inputs.ts`(비동기), `mcp/`. 명세의 대상 목록에 없어 손대지 않았다.
 - 테스트 바꾼 곳: `watch-open-files.test.ts`는 `index.ts`처럼 `syncAsepriteHosts`를 직접 부른다. `real-run-followups.test.ts`는 `registerConfigIpc`에 빈 콜백을 넘긴다. 새 `path-guard.test.ts` 6건: `..`, 절대 경로, 게임 폴더 자체, 안쪽 심볼릭 링크, 아직 없는 경로의 링크된 부모, `realInside`/`within`, `assertSafeSegment`.
 - 테스트 결과: main 타입 검사 통과. codex-a가 진행 중인 WP-1.2의 `mcp/ops.ts`·`shared/mcpSchemas.ts` 오류는 내 변경과 무관하다. 바꾼 모듈을 쓰는 단위 테스트 53파일 738건 통과(`architecture-cycles`, `path-guard` 포함), `npm run test:godot` 5파일 13건 통과. 전체 `npm test`는 WP-1.2가 진행 중이라 돌리지 않았다(게이트 몫).
-- 커밋: `refactor(wp-1.4)` 커밋. 이 절도 같은 커밋에 들어 있다.
+- 커밋: 코드는 `471310e`. 이 절은 WP-1.2 커밋 `3cf16f1`에 같이 들어갔다(같은 파일이라 `git commit --only`가 함께 담음). 이 줄만 뒤 커밋에서 고쳤다.
