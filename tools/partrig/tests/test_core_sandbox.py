@@ -1,4 +1,4 @@
-"""Everything stays under PARTRIG_ROOT; no tool takes a path or runs code (spec 5-1, 9)."""
+"""Tools stay under PARTRIG_ROOT and expose no code execution (spec 5-1, 9)."""
 import sys
 
 sys.dont_write_bytecode = True
@@ -17,7 +17,8 @@ SPEC_TOOLS = {"rig_read", "variant_rows", "pick", "render", "rig_check", "color_
               "variant_new", "variant_patch", "variant_remove", "variant_rename", "anchor_set", "meta_set",
               "part_move", "part_place", "variant_swap", "part_order", "frame_add", "frame_remove",
               "frame_duration", "ramp_set", "palette_remap", "palette_reorder", "accept", "cand_reset", "rig_new",
-              "preview_data", "rig_build"}
+              "preview_data", "rig_build",
+              "anim_read", "anim_render", "anim_pixels", "anim_patch", "anim_copy", "anim_shift", "anim_timing", "anim_undo"}
 
 
 class Sandbox(CoreCase):
@@ -25,8 +26,14 @@ class Sandbox(CoreCase):
         self.assertEqual(set(schema.TOOLS), SPEC_TOOLS)
         for name, (_, s) in schema.TOOLS.items():
             self.assertIs(s["additionalProperties"], False, name)
-            self.assertIn("dir" if name == "preview_data" else "char", s["required"], name)  # a data folder, no char
-            text = json.dumps(s)
+            target = "dir" if name == "preview_data" else "char"
+            properties = s["properties"]
+            if name.startswith("anim_"):
+                target = "file"
+                self.assertEqual(properties[target], schema.AFILE, name)
+                properties = {key: value for key, value in properties.items() if key != target}
+            self.assertIn(target, s["required"], name)
+            text = json.dumps(properties)
             for word in ("path", "file", "script", "lua", "command"):
                 self.assertNotIn(f'"{word}"', text, f"{name} takes {word}")
 

@@ -207,7 +207,7 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   await resize(1100, 800)
   await toc.getByRole('button', { name: /AI와 연결하기/ }).click()
   const content = guide.locator('.guide-content')
-  await guide.getByText('AI가 이 앱에서 할 수 있는 일 · 16가지', { exact: true }).click()
+  await guide.getByText(`AI가 이 앱에서 할 수 있는 일 · ${MCP_TOOL_NAMES.length}가지`, { exact: true }).click()
   await content.evaluate((el) => { el.scrollTop = el.scrollHeight })
   await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
   await toc.getByRole('button', { name: /화면 둘러보기/ }).click()

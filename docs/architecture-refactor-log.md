@@ -154,3 +154,11 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - 남은 것: renderer(`kindScreens`·`NewAsset`·`KindSettings`)는 다음 커밋(2.3b), Python `tools/make/kinds/`는 그다음.
 - 테스트: main·web 타입 검사 통과. `shared/maker`·`maker/usecases`를 쓰는 단위 테스트 40파일 785건, `architecture-cycles` 통과.
 - 커밋: `refactor(wp-2.3a)`. 이 절도 같은 커밋에 들어 있다.
+
+## WP-0.6 · Phase 1 게이트 후속
+
+- 안내 따라 하기 e2e는 MCP 도구 수를 16개로 가정했다. 전투 도구가 추가된 뒤에도 현재 수를 확인하도록 `MCP_TOOL_NAMES.length`를 쓴다.
+- 맵 제작 e2e는 테스트 하나만 돌리면 기본 한 칸 크기 16px로 열려 테스트가 만든 32px 타일셋과 프롭이 목록에서 빠졌다. 시나리오 시작에 게임 설정을 옆 보기·32px로 저장한다.
+- `enemy_chase` e2e는 직전 테스트가 로직 검사 메뉴를 열었다고 가정하고 옛 화면 이름을 찾았다. 필요하면 메뉴를 열고 현재 이름인 `enemy_chase 검사 장면`을 찾는다.
+- partrig 도구 목록에 현재 계약의 `anim_*` 도구 8개를 더했다. 애니메이션 도구의 최상위 `file`은 기존 `.aseprite` 스키마와 일치해야 한다. 다른 필드에 대한 제한도 검사한다.
+- 확인한 테스트는 지정 e2e 3건과 partrig 스키마·애니메이션 단위 11건이다. 모두 통과했다.

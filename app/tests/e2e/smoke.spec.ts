@@ -185,9 +185,11 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
 })
 
 test('gym: enemy_chase runs without input → 통과 with a distance_to_hero graph', async () => {
+  const gym = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true })
+  if (await gym.getAttribute('aria-current') !== 'page') await gym.click()
   const list = page.getByRole('region', { name: '검사 장면 목록' })
   await list.getByRole('button', { name: /enemy_chase/ }).click()
-  const item = page.getByRole('main', { name: 'enemy_chase 항목' })
+  const item = page.getByRole('main', { name: 'enemy_chase 검사 장면' })
   await expect(item.getByText('R을 누르면 입력 없이 시작 배치에서 그대로 돌립니다.')).toBeVisible()
   await page.keyboard.press('KeyR')
   await expect(item.getByText('입력 없이 돌려 통과했습니다.')).toBeVisible({ timeout: 60_000 })

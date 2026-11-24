@@ -3003,6 +3003,10 @@ test('타일셋: odd quarter sizes explain how to choose an even game size befor
 })
 
 test('맵: choose finished assets, review a tiny colour map, paint and move props, then confirm a Godot draft', async () => {
+  await page.evaluate(async () => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.makerSaveGameSettings('sprite-lab', 'side', 32)
+  })
   const now = new Date().toISOString()
   const tileset = { tileSize: 32, view: 'side' as const, layout: 16 as const, upper: { source: 'words' as const, description: '초록 풀' }, lower: { source: 'words' as const, description: '갈색 흙' } }
   const resources = [
