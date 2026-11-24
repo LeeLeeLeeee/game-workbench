@@ -7,7 +7,7 @@ import { cancelCombat, prepareCombat, runCombat } from './combat'
 import { saveSkillChecks } from './checks'
 import { dirname, join } from 'node:path'
 import { addFeedback, applyAttempt, createExperiment, duplicateExperiment, getExperiment, listExperiments, saveRequest, setVerdict, updateExperiment } from './experiments'
-import { continueAgent } from '../agents/ipc'
+import type { AgentOrchestrator } from '../agents/orchestrator'
 import { getGame, godotPathFor } from '../config'
 import type { MainContext } from '../context'
 import { handle } from '../context'
@@ -31,7 +31,7 @@ function resolveGame(gameId: string): GymGame {
  * Gym tab methods: listGymItems, getGymItem, gymPlay, gymSaveAttempt, gymRun, gymRunAll, gymCancelRunAll,
  * gymReplay, gymDeleteInput, setGymJudgment, gymNewItem, gymLog. Emits EVENTS.gymProgress / EVENTS.gymPlayEnded.
  */
-export function registerGymIpc(ctx: MainContext): void {
+export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): void {
   const gym = gymServiceFor(ctx)
   handle('listGymItems', (gameId) => gym.listGymItems(resolveGame(gameId)))
   handle('getGymItem', (gameId, item, runId) => gym.getGymItem(resolveGame(gameId), item, runId ?? null))
@@ -66,7 +66,7 @@ export function registerGymIpc(ctx: MainContext): void {
     const result = await requestBugFix(game(gameId), repo, id, request)
     if (!result.ok || !result.experiment) return result
     ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
-    return { ...result, autoRun: await continueAgent({ kind: 'experiment', gameId, experiment: result.experiment, attempt: result.id }) }
+    return { ...result, autoRun: await agents.continueAfterDecision({ kind: 'experiment', gameId, experiment: result.experiment, attempt: result.id }) }
   })
   handle('gymRunFixedBugs', async (gameId) => {
     const scenes = await fixedBugScenes(game(gameId), repo)
@@ -127,7 +127,7 @@ export function registerGymIpc(ctx: MainContext): void {
   // A saved request is a new attempt, the agent's turn: 확정하면 자동으로 이어서 실행.
   handle('saveExperimentRequest', async (gameId, id, request, from) => {
     const result = saveRequest(game(gameId), repo, id, request, from)
-    return result.ok ? { ...result, autoRun: await continueAgent({ kind: 'experiment', gameId, experiment: id, attempt: result.id }) } : result
+    return result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'experiment', gameId, experiment: id, attempt: result.id }) } : result
   })
   handle('addExperimentFeedback', (gameId, id, attempt, item) => addFeedback(game(gameId), id, attempt, item))
   handle('setExperimentVerdict', (gameId, id, attempt, verdict) => setVerdict(game(gameId), repo, id, attempt, verdict))

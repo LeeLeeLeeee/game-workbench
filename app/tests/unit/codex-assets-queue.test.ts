@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../src/main/context'
 import type { RunSpec, RunnerOptions } from '../../src/main/agents/runner'
 import { AUTO_RUN_LIMIT, DEFAULT_AGENT_SETTINGS, agentTargetKey, type AgentRunView, type AgentSettings, type AgentStartResult, type AgentTarget } from '../../src/shared/agents'
+import type { AgentOrchestrator } from '../../src/main/agents/orchestrator'
 
 // All launches are in-memory doubles. No executable or real agent is called.
 const h = vi.hoisted(() => ({
@@ -38,8 +39,7 @@ vi.mock('../../src/main/gym/experiments', () => ({ attemptRunLaunch: vi.fn() }))
 vi.mock('../../src/main/assets/transfer', () => ({ registerMake: vi.fn() }))
 vi.mock('../../src/main/todo', () => ({ todoList: () => ({ items: [] }), assetOverview: () => ({ assets: [] }) }))
 
-type Ipc = typeof import('../../src/main/agents/ipc')
-let ipc: Ipc
+let ipc: AgentOrchestrator
 let exitListeners: ReturnType<typeof process.listeners>
 const target = (n: number, gameId = 'g'): AgentTarget => ({ kind: 'make', gameId, char: `item_${n}` })
 const settle = async () => { for (let n = 0; n < 40; n++) await Promise.resolve() }
@@ -50,12 +50,16 @@ function finish(t: AgentTarget, state: AgentRunView['state'] = 'succeeded'): voi
   h.runs.set(run.key, ended)
   h.update(ended)
 }
-function register(): void {
+/** A fresh main: the orchestrator and its IPC, as main/index.ts makes them. */
+async function register(): Promise<void> {
+  const { createAgentOrchestrator } = await import('../../src/main/agents/orchestrator')
+  const { registerAgentIpc } = await import('../../src/main/agents/ipc')
   const ctx: MainContext = { emit: (_channel, payload) => { h.emitted.push(payload) }, getWindow: () => null }
-  ipc.registerAgentIpc(ctx)
+  ipc = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user' })
+  registerAgentIpc(ipc)
 }
 async function fill(total = 6): Promise<void> {
-  for (let n = 0; n < total; n++) await ipc.continueAgent(target(n))
+  for (let n = 0; n < total; n++) await ipc.continueAfterDecision(target(n))
 }
 
 beforeEach(async () => {
@@ -70,9 +74,8 @@ beforeEach(async () => {
     h.runs.set(run.key, run)
     return { ok: true, run }
   })
-  ipc = await import('../../src/main/agents/ipc')
   exitListeners = process.listeners('exit')
-  register()
+  await register()
 })
 afterEach(() => { for (const listener of process.listeners('exit')) if (!exitListeners.includes(listener)) process.removeListener('exit', listener) })
 
@@ -85,7 +88,7 @@ describe('independent asset queue boundaries', () => {
   })
   it('deduplicates waiting requests and removes stopped or deleted targets without blocking later ones', async () => {
     await fill()
-    expect(await ipc.continueAgent(target(4))).toEqual({ state: 'queued', ahead: 1 })
+    expect(await ipc.continueAfterDecision(target(4))).toEqual({ state: 'queued', ahead: 1 })
     expect(await call('agentRunStop', target(3))).toEqual({ ok: true })
     h.deleted.add('item_4')
     finish(target(0)); await settle()
@@ -104,13 +107,13 @@ describe('independent asset queue boundaries', () => {
     await fill()
     h.find.mockResolvedValueOnce({ path: null, problem: '일시적 실행 실패' })
     finish(target(0)); await settle()
-    await ipc.continueAgent(target(6)); await settle()
+    await ipc.continueAfterDecision(target(6)); await settle()
     expect(h.start.mock.calls.at(-1)?.[0].target).toEqual(target(4))
   })
   it('drops the waiting line immediately when automatic execution is switched off', async () => {
     await fill()
     await call('saveAgentSettings', { ...h.settings, autoContinue: false })
-    expect(await ipc.continueAgent(target(9))).toEqual({ state: 'off' })
+    expect(await ipc.continueAfterDecision(target(9))).toEqual({ state: 'off' })
     expect(ipc.queuedOf(target(3))).toBeNull()
   })
   it('records that manual starts can exceed the limit repeatedly', async () => {
@@ -120,7 +123,7 @@ describe('independent asset queue boundaries', () => {
   })
   it('keeps queued targets tied to their game even if another game starts a request', async () => {
     await fill(4)
-    await ipc.continueAgent(target(4, 'other'))
+    await ipc.continueAfterDecision(target(4, 'other'))
     finish(target(0)); await settle()
     expect(h.start.mock.calls.at(-1)?.[0].cwd).toBe('/game/g/art/make/item_3')
     finish(target(1)); await settle()
@@ -128,7 +131,7 @@ describe('independent asset queue boundaries', () => {
   })
   it('skips a removed game without throwing or blocking the next queued game', async () => {
     await fill(4)
-    await ipc.continueAgent(target(4, 'other'))
+    await ipc.continueAfterDecision(target(4, 'other'))
     h.removedGames.add('g')
     expect(() => finish(target(0))).not.toThrow()
     await settle()
@@ -138,8 +141,7 @@ describe('independent asset queue boundaries', () => {
     await fill(4)
     expect(ipc.queuedOf(target(3))).toBe(0)
     vi.resetModules()
-    ipc = await import('../../src/main/agents/ipc')
-    register()
+    await register()
     expect(ipc.queuedOf(target(3))).toBeNull()
     expect(h.deleted.has('item_3')).toBe(false)
   })

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainContext } from '../../src/main/context'
 import type { RunSpec, RunnerOptions } from '../../src/main/agents/runner'
 import { AUTO_RUN_LIMIT, agentTargetKey, DEFAULT_AGENT_SETTINGS, type AgentRunView, type AgentSettings, type AgentStartResult, type AgentTarget } from '../../src/shared/agents'
+import type { AgentOrchestrator } from '../../src/main/agents/orchestrator'
 
 const h = vi.hoisted(() => ({
   settings: {} as AgentSettings,
@@ -31,9 +32,9 @@ vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: vi.fn() 
 vi.mock('../../src/main/gym/experiments', () => ({ attemptRunLaunch: vi.fn() }))
 vi.mock('../../src/main/assets/transfer', () => ({ registerMake: vi.fn() }))
 vi.mock('../../src/main/todo', () => ({ todoList: () => ({ items: [] }) }))
-type Ipc = typeof import('../../src/main/agents/ipc')
+type Ipc = AgentOrchestrator
 // The line lives in the module: each test loads it fresh.
-let continueAgent: Ipc['continueAgent']
+let continueAgent: Ipc['continueAfterDecision']
 let queuedOf: Ipc['queuedOf']
 
 const target = (n: number): AgentTarget => ({ kind: 'make', gameId: 'g', char: `item_${n}` })
@@ -49,8 +50,11 @@ let exitListeners: ReturnType<typeof process.listeners>
 beforeEach(async () => {
   vi.clearAllMocks()
   vi.resetModules()
-  const ipc = await import('../../src/main/agents/ipc')
-  continueAgent = ipc.continueAgent
+  const { createAgentOrchestrator } = await import('../../src/main/agents/orchestrator')
+  const { registerAgentIpc } = await import('../../src/main/agents/ipc')
+  const ctx: MainContext = { emit: (_channel, payload) => { h.emitted.push(payload) }, getWindow: () => null }
+  const ipc = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user' })
+  continueAgent = ipc.continueAfterDecision
   queuedOf = ipc.queuedOf
   h.runs.clear()
   h.emitted = []
@@ -62,8 +66,7 @@ beforeEach(async () => {
     return { ok: true, run }
   })
   exitListeners = process.listeners('exit')
-  const ctx: MainContext = { emit: (_channel, payload) => { h.emitted.push(payload) }, getWindow: () => null }
-  ipc.registerAgentIpc(ctx)
+  registerAgentIpc(ipc)
 })
 afterEach(() => { for (const listener of process.listeners('exit')) if (!exitListeners.includes(listener)) process.removeListener('exit', listener) })
 

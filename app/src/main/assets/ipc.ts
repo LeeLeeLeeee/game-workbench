@@ -1,7 +1,7 @@
 import { getSound, importSound, saveSound } from './sounds'
 import { saveHurtboxes } from './hurtboxes'
 import { bakeEffect, effectBakeStatus } from './effectBake'
-import { agentRunOf, agentWaiting, continueAgent } from '../agents/ipc'
+import type { AgentOrchestrator } from '../agents/orchestrator'
 import type { AnimationResult } from '../../shared/animation'
 import { getGame } from '../config'
 import { app, BrowserWindow, dialog, shell } from 'electron'
@@ -18,16 +18,16 @@ import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
 
 /** An agent works on it or waits to: not deleted, by 요청 삭제, 정리 or registering. */
-const busy = (target: AgentTarget): boolean => agentRunOf(target)?.state === 'running' || agentWaiting(target) !== null
+const busy = (agents: AgentOrchestrator, target: AgentTarget): boolean => agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null
 
 /** Assets tab methods: listCharacters, getCharacter, setFps. */
-export function registerAssetsIpc(): void {
+export function registerAssetsIpc(agents: AgentOrchestrator): void {
   const repo = dirname(app.getAppPath())
-  handle('animationList', (gameId, asset) => listAnimations(getGame(gameId).path, asset, repo, (id) => agentRunOf({ kind: 'animation', gameId, asset, id })))
-  handle('animationGet', (gameId, asset, id) => getAnimation(getGame(gameId).path, asset, id, repo, agentRunOf({ kind: 'animation', gameId, asset, id })))
+  handle('animationList', (gameId, asset) => listAnimations(getGame(gameId).path, asset, repo, (id) => agents.runOf({ kind: 'animation', gameId, asset, id })))
+  handle('animationGet', (gameId, asset, id) => getAnimation(getGame(gameId).path, asset, id, repo, agents.runOf({ kind: 'animation', gameId, asset, id })))
   // A new request (or 다시 요청) is the agent's turn: 확정하면 자동으로 이어서 실행.
   const thenAgent = async (gameId: string, asset: string, result: AnimationResult): Promise<AnimationResult> =>
-    result.ok ? { ...result, autoRun: await continueAgent({ kind: 'animation', gameId, asset, id: result.id }) } : result
+    result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'animation', gameId, asset, id: result.id }) } : result
   handle('animationCreate', (gameId, asset, request) => thenAgent(gameId, asset, createAnimation(getGame(gameId).path, asset, request)))
   handle('animationRetry', (gameId, asset, id, reason) => thenAgent(gameId, asset, retryAnimation(getGame(gameId).path, asset, id, reason)))
   handle('animationPublish', async (gameId, asset, id): Promise<AnimationResult> => {
@@ -39,7 +39,7 @@ export function registerAssetsIpc(): void {
     let trashed = 0
     try {
       for (const other of sameMotionRequests(game, asset, id)) {
-        if (busy({ kind: 'animation', gameId, asset, id: other.id })) continue
+        if (busy(agents, { kind: 'animation', gameId, asset, id: other.id })) continue
         await shell.trashItem(other.dir)
         trashed += 1
       }
@@ -54,12 +54,12 @@ export function registerAssetsIpc(): void {
   })
   handle('animationDelete', (gameId, asset, id): ActionResult | Promise<ActionResult> => {
     const target = { kind: 'animation' as const, gameId, asset, id }
-    if (busy(target)) return { ok: false, message: '에이전트가 작업 중이거나 차례를 기다리는 요청은 지울 수 없습니다. 먼저 멈춰 주세요.' }
+    if (busy(agents, target)) return { ok: false, message: '에이전트가 작업 중이거나 차례를 기다리는 요청은 지울 수 없습니다. 먼저 멈춰 주세요.' }
     return deleteAnimation(getGame(gameId).path, asset, id, (path) => shell.trashItem(path))
   })
   const busyOf = (gameId: string): CleanupBusy => ({
-    animation: (asset, id) => busy({ kind: 'animation', gameId, asset, id }),
-    make: (char) => busy({ kind: 'make', gameId, char })
+    animation: (asset, id) => busy(agents, { kind: 'animation', gameId, asset, id }),
+    make: (char) => busy(agents, { kind: 'make', gameId, char })
   })
   handle('cleanupList', (gameId) => scanCleanup(getGame(gameId).path, busyOf(gameId)))
   handle('cleanupTrash', (gameId, ids) => trashCleanup(getGame(gameId).path, ids, busyOf(gameId), (path) => shell.trashItem(path)))

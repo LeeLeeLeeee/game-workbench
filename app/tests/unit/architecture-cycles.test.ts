@@ -82,3 +82,27 @@ test('shared and main have no runtime import cycles', () => {
   for (const file of graph.keys()) visit(file)
   expect(cycles).toEqual([])
 })
+
+/** Every relative module a file names in an import or export, type-only ones included. */
+function importedFiles(file: string, files: ReadonlySet<string>): string[] {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest)
+  const found: string[] = []
+  for (const node of source.statements) {
+    const specifier = (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) ? node.moduleSpecifier : undefined
+    if (!specifier || !ts.isStringLiteralLike(specifier) || !specifier.text.startsWith('.')) continue
+    const dependency = ts.resolveModuleName(specifier.text, file, resolution, ts.sys).resolvedModule?.resolvedFileName
+    if (dependency && files.has(dependency)) found.push(dependency)
+  }
+  return found
+}
+
+// ③ (WP-1.3): the IPC modules are adapters that main/index.ts wires; none of main imports one of them. What they
+// share (the agent orchestrator) is handed to them.
+test('no main module but index.ts imports a */ipc.ts module', () => {
+  const main = resolve(src, 'main')
+  const files = new Set(sourceFiles(main))
+  const isIpc = (file: string): boolean => /\/ipc\.ts$/.test(file) && relative(main, file).includes('/')
+  const imports = [...files].filter((file) => file !== resolve(main, 'index.ts'))
+    .flatMap((file) => importedFiles(file, files).filter(isIpc).map((ipc) => `${relative(src, file)} → ${relative(src, ipc)}`))
+  expect(imports).toEqual([])
+})

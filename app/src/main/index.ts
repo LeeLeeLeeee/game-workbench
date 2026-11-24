@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron'
-import { join } from 'node:path'
-import { registerAgentIpc, reviewCount } from './agents/ipc'
+import { dirname, join } from 'node:path'
+import { registerAgentIpc } from './agents/ipc'
+import { createAgentOrchestrator } from './agents/orchestrator'
 import { registerAssetsIpc } from './assets/ipc'
 import { registerConfigIpc } from './config'
 import { createContext } from './context'
@@ -44,11 +45,13 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   configureAsepriteBridge(join(app.getAppPath(), '..'), runReview)
-  registerConfigIpc(ctx, reviewCount)
-  registerAssetsIpc()
-  registerGymIpc(ctx)
-  registerMakerIpc()
-  registerAgentIpc(ctx)
+  // One orchestrator for every agent run; the IPC modules get it here and never import each other.
+  const agents = createAgentOrchestrator({ ctx, repoDir: dirname(app.getAppPath()), userDataDir: app.getPath('userData') })
+  registerConfigIpc(ctx, agents.reviewCount)
+  registerAssetsIpc(agents)
+  registerGymIpc(ctx, agents)
+  registerMakerIpc(agents)
+  registerAgentIpc(agents)
   startWatchers(ctx)
   startWorkbenchMcp(ctx)
   createWindow()

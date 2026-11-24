@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { execFile } from 'node:child_process'
-import { agentRunOf, agentWaiting, continueAgent, finishMake } from '../agents/ipc'
+import type { AgentOrchestrator } from '../agents/orchestrator'
+import { finishMake } from './finish'
 import { toolEnv } from '../agents/executable'
 import { applyPartMoves } from './partEdits'
 import type { MakerActionResult } from '../../shared/types'
@@ -51,10 +52,10 @@ const now = (): string => new Date().toISOString()
  * Why the folder cannot go to the trash now: an agent writes in it (running, being started) or will (대기). 이름 변경
  * only writes _display.json, which no agent touches, so it is not refused.
  */
-function deleteRefusal(gameId: string, char: string): string | null {
+function deleteRefusal(agents: AgentOrchestrator, gameId: string, char: string): string | null {
   const target = { kind: 'make' as const, gameId, char }
-  if (agentRunOf(target)?.state === 'running') return '작업 중에는 지울 수 없습니다. 먼저 멈춰 주세요.'
-  const waiting = agentWaiting(target)
+  if (agents.runOf(target)?.state === 'running') return '작업 중에는 지울 수 없습니다. 먼저 멈춰 주세요.'
+  const waiting = agents.waiting(target)
   if (waiting === 'starting') return '작업을 시작하는 중이라 지울 수 없습니다. 먼저 멈춰 주세요.'
   if (waiting === 'queued') return '대기 중에는 지울 수 없습니다. 먼저 대기를 취소해 주세요.'
   return null
@@ -65,7 +66,7 @@ function deleteRefusal(gameId: string, char: string): string | null {
  * makerSend, makerConfirm, makerRedo, makerPick, makerPresets, makerSavePreset, makerPoses, makerSavePose, makerImage,
  * makerReadPalette, makerPickPalette, makerGameSettings, makerSaveGameSettings.
  */
-export function registerMakerIpc(): void {
+export function registerMakerIpc(agents: AgentOrchestrator): void {
   handle('makerMapAssets', (gameId) => listMapAssets(store(gameId)))
   handle('makerMaterials', (gameId) => listFinishedMaterials(store(gameId)))
   handle('makerGet', (gameId, char) => {
@@ -78,7 +79,7 @@ export function registerMakerIpc(): void {
   handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
   handle('makerRename', (gameId, char, name) => renameMake(getGame(gameId).path, char, name))
   handle('makerDelete', (gameId, char): MakerActionResult | Promise<MakerActionResult> => {
-    const refusal = deleteRefusal(gameId, char)
+    const refusal = deleteRefusal(agents, gameId, char)
     if (refusal !== null) return { ok: false, problems: [{ field: 'agent', message: refusal }] }
     return deleteMake(getGame(gameId).path, char, (path) => shell.trashItem(path))
   })
@@ -88,7 +89,7 @@ export function registerMakerIpc(): void {
   // 뼈대 고치기: refused while an agent works on the asset or waits to; the saved redo is the agent's turn like any other.
   handle('makerChangeSkeleton', (gameId, char, skeleton, reason): MakerActionResult | Promise<MakerActionResult> => {
     const target = { kind: 'make' as const, gameId, char }
-    if (agentRunOf(target)?.state === 'running' || agentWaiting(target) !== null) {
+    if (agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
       return { ok: false, problems: [{ field: 'agent', message: '에이전트가 이 에셋을 작업하는 중입니다. 끝나거나 멈춘 뒤 뼈대를 고칩니다.' }] }
     }
     return thenAgent(gameId, char, changeSkeleton(store(gameId), char, skeleton, reason, now()))
@@ -98,9 +99,9 @@ export function registerMakerIpc(): void {
   handle('makerSaveOptions', (gameId, char, options) => saveOptions(store(gameId), char, options))
   handle('makerStyleRefs', (gameId) => listStyleRefs(store(gameId)))
   handle('makerPreviewRequests', (gameId, char) => previewRequests(store(gameId), char))
-  // A saved request or decision is the agent's turn: 확정하면 자동으로 이어서 실행 (agents/ipc continueAgent).
+  // A saved request or decision is the agent's turn: 확정하면 자동으로 이어서 실행 (agents/orchestrator continueAfterDecision).
   const thenAgent = async (gameId: string, char: string, result: MakerActionResult): Promise<MakerActionResult> =>
-    result.ok ? { ...result, autoRun: await continueAgent({ kind: 'make', gameId, char }) } : result
+    result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : result
   handle('makerSend', (gameId, char) => thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
   handle('makerConfirm', async (gameId, char, step, reason) => {
     const last = getMake(store(gameId), char, now())?.job.steps.at(-1)?.id === step
@@ -109,7 +110,7 @@ export function registerMakerIpc(): void {
     // 확정하고 게임에 넣기: the last confirm also registers; if it could not even be recorded, the agent records it.
     const register = await finishMake(gameId, char)
     const waiting = getMake(store(gameId), char, now())?.job.steps.some((s) => s.waiting !== null) ?? false
-    return { ...result, register, ...(waiting ? { autoRun: await continueAgent({ kind: 'make', gameId, char }) } : {}) }
+    return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
   })
   handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => ({ ok: true, register: await finishMake(gameId, char) }))
   handle('makerRedo', (gameId, char, step, reason) => thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now())))
@@ -118,7 +119,7 @@ export function registerMakerIpc(): void {
   // Refused while an agent works on the asset; a failed apply leaves the decision to the agent (자동 이어서 실행).
   handle('makerApplyPartMoves', async (gameId, char, moves): Promise<MakerActionResult> => {
     const target = { kind: 'make' as const, gameId, char }
-    if (agentRunOf(target)?.state === 'running' || agentWaiting(target) !== null) {
+    if (agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
       return { ok: false, problems: [{ field: 'parts', message: '에이전트가 이 에셋을 작업하는 중입니다. 끝난 뒤 적용하세요.' }] }
     }
     const saved = requestFix(store(gameId), char, '06-parts', { moves }, '', now())
@@ -129,7 +130,7 @@ export function registerMakerIpc(): void {
       execFile('python3', [join(repo, 'tools', 'make', script), ...args], { cwd: repo, env, timeout: 180_000, maxBuffer: 8 * 1024 * 1024 },
         (error, stdout, stderr) => resolve({ code: error === null ? 0 : typeof error.code === 'number' ? error.code : null, stdout: String(stdout), stderr: String(stderr) }))
     }))
-    if (!applied.ok) await continueAgent(target)
+    if (!applied.ok) await agents.continueAfterDecision(target)
     return applied
   })
   handle('makerPick', (gameId, char, step, choice) => thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now())))

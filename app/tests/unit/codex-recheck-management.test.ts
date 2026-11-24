@@ -7,6 +7,7 @@ import { createAsset, getMake, saveCriteria, sendToAgent } from '../../src/main/
 import { makeDisplayName } from '../../src/main/maker/management'
 import { registerMakerIpc } from '../../src/main/maker/ipc'
 import type { MakerActionResult } from '../../src/shared/types'
+import type { AgentOrchestrator } from '../../src/main/agents/orchestrator'
 
 // No Electron, external agent, image editor or game process is started.
 const ipc = vi.hoisted(() => ({ game: '', handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -15,7 +16,7 @@ const ipc = vi.hoisted(() => ({ game: '', handlers: new Map<string, (...args: un
 vi.mock('electron', () => ({ app: { getAppPath: () => '/repo/app' }, shell: { trashItem: ipc.trash }, BrowserWindow: {}, dialog: {} }))
 vi.mock('../../src/main/config', () => ({ getGame: () => ({ path: ipc.game }) }))
 vi.mock('../../src/main/context', () => ({ handle: (name: string, fn: (...args: unknown[]) => unknown) => ipc.handlers.set(name, fn) }))
-vi.mock('../../src/main/agents/ipc', () => ({ agentRunOf: ipc.agentRunOf, agentWaiting: ipc.agentWaiting, continueAgent: ipc.continueAgent, finishMake: ipc.finishMake }))
+vi.mock('../../src/main/maker/finish', () => ({ finishMake: ipc.finishMake }))
 
 const NOW = '2026-11-15T00:00:00.000Z'
 const store = () => createMakeStore(ipc.game)
@@ -24,7 +25,8 @@ const item = () => createAsset(store(), 'hero', { kind: 'item', item: { size: 24
 beforeEach(() => {
   ipc.game = mkdtempSync(join(tmpdir(), 'codex-final-management-'))
   vi.clearAllMocks(); ipc.handlers.clear(); ipc.agentRunOf.mockReturnValue(ipc.running); ipc.agentWaiting.mockReturnValue(null)
-  registerMakerIpc()
+  // The orchestrator's part the maker IPC uses (main/index.ts hands it the real one).
+  registerMakerIpc({ runOf: ipc.agentRunOf, waiting: ipc.agentWaiting, continueAfterDecision: ipc.continueAgent } as unknown as AgentOrchestrator)
 })
 afterEach(() => rmSync(ipc.game, { recursive: true, force: true }))
 

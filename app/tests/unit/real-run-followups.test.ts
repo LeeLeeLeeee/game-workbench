@@ -65,7 +65,7 @@ function pastRun(char: string): void {
 }
 
 type Modules = {
-  ipc: typeof import('../../src/main/agents/ipc')
+  ipc: import('../../src/main/agents/orchestrator').AgentOrchestrator
   config: typeof import('../../src/main/config')
   usecases: typeof import('../../src/main/maker/usecases')
   store: typeof import('../../src/main/maker/store')
@@ -82,10 +82,13 @@ beforeAll(async () => {
   writeFileSync(join(h.dir, 'config.json'), JSON.stringify({ games: [{ id: 'g', path: game, name: 'G', godotPath: null }], godotPath: null,
     agents: { ...DEFAULT_AGENT_SETTINGS, defaultAgent: 'claude', autoContinue: true, notify: false } }))
   m = {
-    ipc: await import('../../src/main/agents/ipc'), config: await import('../../src/main/config'),
+    // The orchestrator as main/index.ts makes it: repository above app/, run records under userData.
+    ipc: (await import('../../src/main/agents/orchestrator')).createAgentOrchestrator({ ctx: { emit: () => undefined }, repoDir: join(__dirname, '..', '..', '..'), userDataDir: h.dir }),
+    config: await import('../../src/main/config'),
     usecases: await import('../../src/main/maker/usecases'), store: await import('../../src/main/maker/store'), todo: await import('../../src/main/todo')
   }
-  m.ipc.registerAgentIpc({ emit: () => undefined, getWindow: () => null })
+  const { registerAgentIpc } = await import('../../src/main/agents/ipc')
+  registerAgentIpc(m.ipc)
   m.config.registerConfigIpc({ emit: () => undefined, getWindow: () => null }, m.ipc.reviewCount)
 })
 afterAll(() => { rmSync(h.dir, { recursive: true, force: true }); rmSync(game, { recursive: true, force: true }) })
@@ -100,14 +103,14 @@ describe('1. an automatic start that fails', () => {
     expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: '확정했습니다. 실행을 눌러 이어서 하세요' })
 
     h.find.mockResolvedValue({ path: null, problem: 'Claude Code(claude)를 찾지 못했습니다.' })
-    expect(await m.ipc.continueAgent(target('potion'))).toEqual({ state: 'failed', message: 'Claude Code(claude)를 찾지 못했습니다.' })
+    expect(await m.ipc.continueAfterDecision(target('potion'))).toEqual({ state: 'failed', message: 'Claude Code(claude)를 찾지 못했습니다.' })
     for (let n = 0; n < 20; n++) await Promise.resolve()
     expect(h.find).toHaveBeenCalledTimes(1)
-    expect(m.ipc.agentRunOf(target('potion'))).toMatchObject({ state: 'failed', reason: '에이전트를 시작하지 못했습니다: Claude Code(claude)를 찾지 못했습니다.' })
+    expect(m.ipc.runOf(target('potion'))).toMatchObject({ state: 'failed', reason: '에이전트를 시작하지 못했습니다: Claude Code(claude)를 찾지 못했습니다.' })
     expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: expect.stringContaining('에이전트를 시작하지 못했습니다: Claude Code(claude)를 찾지 못했습니다') })
     expect(todoItem('potion')?.task).not.toContain('권한이 없어')
     // The asset list card says the same (멈춤 with that reason).
-    expect(m.todo.assetOverview('g', game, m.ipc.agentRunOf, undefined, true).makes.find((r) => r.char === 'potion'))
+    expect(m.todo.assetOverview('g', game, m.ipc.runOf, undefined, true).makes.find((r) => r.char === 'potion'))
       .toMatchObject({ state: 'stopped', task: expect.stringContaining('에이전트를 시작하지 못했습니다') })
   })
 })

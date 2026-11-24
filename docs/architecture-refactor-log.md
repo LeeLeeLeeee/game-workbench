@@ -66,3 +66,19 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - 이름·색상·객체 검사와 `FieldReader`를 `validators.ts`로 옮겼다. `play/types.ts`에 전투 타입과 기본값을 모았다. 기존 모듈 9곳의 공개 이름과 import 경로를 확인했다.
 - 명세의 파일 분리에 더해 프레임 계산·공격 상자·공격 방식·이동 함수 다섯 개를 `play/combatPrimitives.ts`로 옮겼다. 이 함수들은 기존 코드에서 런타임에 서로 참조하던 모듈이 함께 쓴다.
 - `architecture-cycles.test.ts`에서 `shared`와 `main`의 런타임 순환은 0건이었다. `npm run typecheck`와 관련 단위 테스트 17파일 231건이 통과했다.
+
+## WP-1.3 · agents/orchestrator 분리
+
+- 새 `main/agents/orchestrator.ts`의 `createAgentOrchestrator({ ctx, repoDir, userDataDir })`가 에이전트 실행에 관한 상태와 흐름을 모두 맡는다. 실행기, 시작 중 목록, 대기 줄, 실행 중에 내린 결정의 이어 실행, 끝났을 때 OS 알림, 할 일·에셋 개요, 에이전트 설정 보기·저장, 모델 목록이다. 예전에는 `agents/ipc.ts` 모듈 전역 변수였고, 이제는 orchestrator 하나의 안에 있다.
+- `main/index.ts`가 orchestrator를 하나 만들어 `registerConfigIpc`(`agents.reviewCount`), `registerAssetsIpc`, `registerGymIpc`, `registerMakerIpc`, `registerAgentIpc`에 넘긴다. `agents/ipc.ts`는 IPC 등록과 종료 처리만 남아 38줄이다.
+- `finishMake`는 새 `main/maker/finish.ts`로 옮겼다. 안의 코드는 바꾸지 않았다.
+- `tests/unit/architecture-cycles.test.ts`에 ③ 규칙을 더했다. `main/index.ts` 말고는 main의 어떤 파일도 `main/*/ipc.ts`를 import하지 않는다(타입 import 포함). `rg "from '.*/ipc'" app/src/main`(`shared/ipc` 제외)의 결과는 `index.ts`뿐이다.
+- 명세와 다른 점:
+  - 인터페이스 이름과 반환형은 실제 코드를 따랐다. `waiting()`은 `'starting' | 'queued' | null`을 돌려준다. 대기 순번은 `queuedOf()`로 따로 둔다. `stop()`은 지금처럼 동기 결과도 돌려준다.
+  - 화면이 쓰는 것을 함께 넣었다: `todoOf`, `assetOverviewOf`, `settingsView`, `saveSettings`(자동 실행을 끄면 대기 줄을 비움), `models`, `refreshModels`, `running`, `killAll`. `shutdown()`은 실행 중인 에이전트를 모두 멈춘다. 종료를 막는 `before-quit` 처리는 지금처럼 `registerAgentIpc`에 둔다.
+  - `resolveTarget` 의존성은 만들지 않았다. 대상별 실행 준비(`launchFor`)는 orchestrator 안에 두고, WP-2.1의 `AgentTargetAdapter`에서 바꾼다.
+  - `ctx`는 `emit`만 받는다. 알림을 띄울지는 지금처럼 `BrowserWindow.getAllWindows()`의 포커스로 판단한다.
+  - 예전 `startAgent`의 "실행기가 준비되지 않았습니다" 거절은 없앴다. 실행기는 orchestrator를 만들 때 함께 생기므로 그 상태가 없다.
+- `todo.ts`·`config.ts` 주석에 남은 "agents/ipc queuedOf / reviewCount"라는 말은 내 파일이 아니라 고치지 않았다.
+- 테스트: `npm run typecheck` 통과. `main/agents`·`*/ipc`·`maker/finish`·`architecture-cycles`를 쓰는 단위 테스트 22파일 중 21파일 177건 통과, 1파일은 원래 건너뛴다(`agent-runner-real`, 실제 CLI가 있을 때만 돈다). `agent-queue`·`agent-runner`·`agent-launch`도 포함된다. `agents/ipc`의 옛 함수를 직접 쓰던 테스트 8개(`agent-queue`, `codex-assets-queue`, `codex-last-agent-failure`, `codex-recheck-agent-waiting`, `codex-todo-continuation`, `real-run-followups`, `codex-final-management`, `codex-recheck-management`)는 orchestrator를 만들어 쓰거나, maker IPC에 가짜 orchestrator를 넘기도록 바꿨다. 앱 재시작 확인은 리드가 한다.
+- 커밋: `refactor(wp-1.3)` 커밋. 이 절도 같은 커밋에 들어 있다.
