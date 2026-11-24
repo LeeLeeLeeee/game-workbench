@@ -12,14 +12,26 @@ import { makeDir } from './store'
 
 type BuildRequest = { operation: 'build'; canvas: [number, number]; palette: string[]; layers: string[] }
 type AnimationRequest = { operation: 'animation'; canvas: [number, number]; palette: string[]; durations: number[] }
+type RigBuildRequest = {
+  operation: 'rig-build'
+  canvas: [number, number]
+  palette: string[]
+  fx: string[]
+  frames: { ms: number; fx: number[] }[]
+  tags: { name: string; from: number; to: number }[]
+}
 /** A model review for a run whose commands have no network (2026-11-24): pictures are picture-<i>.png in the job. */
 type ReviewRequest = { operation: 'review'; by: 'claude' | 'codex'; model: string; effort: string | null; prompt: string; schema: Record<string, unknown>; pictures: number }
-type Request = BuildRequest | AnimationRequest | ReviewRequest | { operation: 'export' } | { operation: 'animation-export' }
+type Request = BuildRequest | AnimationRequest | RigBuildRequest | ReviewRequest | { operation: 'export' } | { operation: 'animation-export' }
 type Result = { ok: boolean; error?: string; stdout?: string; stderr?: string; code?: string | number | null }
 type Runner = (args: string[]) => Promise<void>
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function integerInRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 }
 
 function parse(value: unknown, session: string): Request {
@@ -36,10 +48,29 @@ function parse(value: unknown, session: string): Request {
     if (typeof pictures !== 'number' || !Number.isInteger(pictures) || pictures < 1 || pictures > 16) throw new Error('잘못된 그림 수')
     return { operation: 'review', by, model, effort, prompt, schema, pictures }
   }
-  if (value.operation !== 'build' && value.operation !== 'animation') throw new Error('지원하지 않는 Aseprite 작업')
+  if (value.operation !== 'build' && value.operation !== 'animation' && value.operation !== 'rig-build') throw new Error('지원하지 않는 Aseprite 작업')
   const { canvas, palette, layers } = value
   if (!Array.isArray(canvas) || canvas.length !== 2 || !canvas.every((n: unknown) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 4096)) throw new Error('잘못된 캔버스')
   if (!Array.isArray(palette) || palette.length < 1 || palette.length > 256 || !palette.every((c: unknown) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))) throw new Error('잘못된 팔레트')
+  if (value.operation === 'rig-build') {
+    const { fx, frames, tags } = value
+    if (!Array.isArray(fx) || fx.length > 128 || new Set(fx).size !== fx.length ||
+        !fx.every((name: unknown) => typeof name === 'string' && name.length > 0 && name.length <= 128)) throw new Error('잘못된 효과 레이어')
+    if (!Array.isArray(frames) || frames.length < 1 || frames.length > 65535) throw new Error('잘못된 리그 프레임 수')
+    const parsedFrames = frames.map((frame: unknown) => {
+      if (!record(frame) || !integerInRange(frame.ms, 1, 65535) || !Array.isArray(frame.fx) ||
+          frame.fx.length > fx.length || new Set(frame.fx).size !== frame.fx.length ||
+          !frame.fx.every((index: unknown) => integerInRange(index, 0, fx.length - 1))) throw new Error('잘못된 리그 프레임')
+      return { ms: frame.ms, fx: frame.fx as number[] }
+    })
+    if (!Array.isArray(tags) || tags.length > frames.length) throw new Error('잘못된 리그 태그 수')
+    const parsedTags = tags.map((tag: unknown) => {
+      if (!record(tag) || typeof tag.name !== 'string' || tag.name.length === 0 || tag.name.length > 128 ||
+          !integerInRange(tag.from, 1, frames.length) || !integerInRange(tag.to, tag.from, frames.length)) throw new Error('잘못된 리그 태그')
+      return { name: tag.name, from: tag.from, to: tag.to }
+    })
+    return { operation: 'rig-build', canvas: canvas as [number, number], palette: palette as string[], fx: fx as string[], frames: parsedFrames, tags: parsedTags }
+  }
   if (value.operation === 'animation') {
     if (!Array.isArray(value.durations) || value.durations.length < 2 || value.durations.length > 16 ||
         !value.durations.every((ms: unknown) => typeof ms === 'number' && Number.isInteger(ms) && ms >= 20 && ms <= 60000)) throw new Error('잘못된 프레임 시간')
@@ -110,6 +141,22 @@ export async function processAsepriteJob(root: string, path: string, session: st
         ['-b', source, '--sheet-type', 'horizontal', '--format', 'json-array', '--sheet', join(job, 'output.png'), '--data', join(job, 'output.json')])
       input(job, 'output.png')
       if (request.operation === 'animation-export') input(job, 'output.json')
+    } else if (request.operation === 'rig-build') {
+      const png = (name: string): string => {
+        const file = input(job, name)
+        const image = PNG.sync.read(readFileSync(file))
+        if (image.width !== request.canvas[0] || image.height !== request.canvas[1]) throw new Error('프레임과 캔버스 크기가 다릅니다')
+        return file
+      }
+      const frames = request.frames.map((frame, i) => ({
+        ms: frame.ms,
+        body: png(`body-${i}.png`),
+        fx: Object.fromEntries(frame.fx.map((index) => [request.fx[index], png(`fx-${i}-${index}.png`)]))
+      }))
+      const payload = { file: join(job, 'output.aseprite'), canvas: request.canvas, palette: request.palette, fx: request.fx, frames, tags: request.tags }
+      writeFileSync(join(job, 'in.json'), JSON.stringify(payload), { flag: 'wx' })
+      await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', join(dirname(script), 'build.lua')])
+      input(job, 'output.aseprite')
     } else if (request.operation === 'animation') {
       const frames = request.durations.map((duration, i) => {
         const png = input(job, `frame-${i}.png`)

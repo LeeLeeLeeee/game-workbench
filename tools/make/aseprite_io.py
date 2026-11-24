@@ -62,11 +62,11 @@ def available(file):
 
 
 def run(args):
-    cli = binary()
-    if not cli:
+    aseprite = binary()
+    if not aseprite:
         raise OSError("Aseprite가 없습니다. Workbench와 Aseprite 설치를 확인하세요.")
     try:
-        result = subprocess.run([cli, *args], capture_output=True, text=True, timeout=120)
+        result = subprocess.run([aseprite, *args], capture_output=True, text=True, timeout=120)
     except subprocess.TimeoutExpired as e:
         raise OSError(f"Aseprite 실행 시간 초과 (120초): {e.stderr or ''}") from e
     if result.returncode == 0:
@@ -174,6 +174,31 @@ def build_animation(file, frames, colors, durations):
         job.write_text(json.dumps({"file": str(output), "canvas": canvas, "palette": colors,
             "frames": [{"png": str(Path(p).resolve()), "duration": ms} for p, ms in zip(frames, durations)]}))
         run(["-b", "--script-param", f"in={job}", "--script", str(HERE / "parts.lua")])
+        copy_atomic(output, file)
+
+
+def build_rig(file, spec):
+    """Build body and optional FX cels on separate layers, with frame times and tags."""
+    def fill(job):
+        frames = []
+        for i, frame in enumerate(spec["frames"]):
+            shutil.copyfile(frame["body"], job / f"body-{i}.png")
+            fx = []
+            for j, slot in enumerate(spec["fx"]):
+                if slot in frame["fx"]:
+                    shutil.copyfile(frame["fx"][slot], job / f"fx-{i}-{j}.png")
+                    fx.append(j)
+            frames.append({"ms": frame["ms"], "fx": fx})
+        return {"canvas": spec["canvas"], "palette": spec["palette"], "fx": spec["fx"],
+                "frames": frames, "tags": spec["tags"]}
+    remote = request(file, "rig-build", fill)
+    if remote:
+        copy_atomic(remote / "output.aseprite", file)
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        output, job = Path(tmp) / "output.aseprite", Path(tmp) / "in.json"
+        job.write_text(json.dumps({**spec, "file": str(output)}))
+        run(["-b", "--script-param", f"in={job}", "--script", str(HERE / "build.lua")])
         copy_atomic(output, file)
 
 

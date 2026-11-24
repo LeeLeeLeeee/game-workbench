@@ -25,14 +25,14 @@
 """
 import json
 import math
-import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-HERE = Path(__file__).resolve().parent
+import aseprite_io
+
 UP = 8  # RotSprite: three Scale2x passes, then nearest-neighbour rotation
 _up = {}
 
@@ -413,7 +413,7 @@ def build(d):
     file = d / f"{rig['char']}.aseprite"
     job = {"file": str(file), "canvas": rig["canvas"], "palette": palette, "frames": frames, "tags": tag_rows, "fx": fx_names}
     (out / "build.json").write_text(json.dumps(job))
-    subprocess.run(["aseprite", "-b", "--script-param", f"in={out / 'build.json'}", "--script", str(HERE / "build.lua")], check=True)
+    aseprite_io.build_rig(file, job)
     print(json.dumps({"aseprite": str(file), "frames": n, "tags": tag_rows, "strips": str(strips)}))
 
 
