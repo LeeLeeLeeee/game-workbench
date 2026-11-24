@@ -1,0 +1,46 @@
+# 아키텍처 리팩터링 진행표
+
+2026-11-25 · 리드 claude-a · 근거: [architecture-refactoring-spec.md](architecture-refactoring-spec.md)(WP 19개), [architecture-review.md](architecture-review.md) · 브랜치 `architecture-refactor`(시작 커밋 `c987a5a`)
+
+## 사용자가 정한 것
+
+- 팀: codex-a, claude-b 위주. 한도가 차면 같은 도구의 다른 계정(codex-b, claude-a)으로 넘긴다. 리셋 크레딧은 쓰지 않는다.
+- 테스트: WP를 마칠 때는 바꾼 곳과 관련된 테스트만 한 번 돌린다(실패하면 고친 뒤 실패한 것만 다시). Phase가 끝날 때마다 명세서 INV-5의 전체 게이트를 한 번 돌린다(리드가 맡음).
+- 커밋: WP 하나가 끝날 때마다 커밋한다. push 하지 않는다.
+
+## 두 갈래
+
+같은 파일을 두 팀원이 동시에 고치지 않는다. Phase 경계에서 두 갈래가 모두 끝나야 다음 Phase로 간다(Phase 끝 전체 게이트 뒤).
+
+| Phase | codex-a (shared·main·Python·Godot) | claude-b (renderer·main/agents) |
+|---|---|---|
+| 0 | WP-0.1 `gym.py` → WP-0.2 `mcpSchemas`·`mcpCatalog` → WP-0.4 `partcheck.py` → WP-0.5 `rig2d.py`·`aseprite_io.py` | WP-0.3 renderer effect 6곳 + `useAutoContinue` |
+| 1 | WP-1.1 `shared` 순환 절단 → WP-1.2 규칙표 JSON → WP-1.4 `main/infra` | WP-1.5 renderer 훅 통합 → WP-1.3 `agents/orchestrator` |
+| 2 | WP-2.2 `MakeStore` 포트 분할 → WP-2.4 `tools/_common` | WP-2.1 `AgentProvider`·`TargetAdapter` → WP-2.3 Kind 전략(TS·renderer·Python) |
+| 3 | WP-3.4 `split.py`·`clip.py` → WP-3.5 Godot 호스트 계약 → WP-3.3 `types.ts`·`WorkbenchApi`·MCP·gym(다른 갈래 3.2가 끝난 뒤) | WP-3.1 3D·`SkeletonEditor` → WP-3.2 renderer 대형 컴포넌트 4종 |
+
+겹치는 파일:
+- Phase 1의 `app/src/main/index.ts`는 claude-b(WP-1.3) 파일이다. WP-1.4에서 `index.ts`를 고쳐야 하면(예: `syncAsepriteHosts`를 게임 목록 변경 콜백으로) claude-b에게 그 변경을 부탁하거나, WP-1.3 커밋 뒤에 고친다.
+- Phase 2의 `tools/make/`는 파일별로 나뉜다. WP-2.3은 `status·pixel·touch·item·prop·material_tile·tileset·map.py`와 새 `kinds/`, WP-2.4는 `pixel_components·split·rig2d·part_checks·aseprite_io·model_review.py`와 새 `tools/_common/`. 상대 파일은 읽기만 한다.
+- 그 밖에 범위 밖 파일이 필요하면 고치기 전에 상대 팀원이나 리드에게 `agent-team send`로 묻는다.
+
+## 공통 규칙
+
+1. **동작 등가.** Phase 0의 버그 수정 말고는 동작을 바꾸지 않는다. 디스크 파일 형식(v1/v2 JSON, `asset.json`, `decisions.json` 등) 하위 호환을 깨지 않는다. 새 라이브러리·프레임워크를 들이지 않는다(명세서 0-2).
+2. **명세서와 코드가 다르면 코드와 계약이 정답.** 명세서의 줄 번호·필드 이름은 작성 시점 기준이라 틀릴 수 있다. 예: WP-0.2의 `hitboxes: [{ fromFrame, toFrame, group, x, y, width, height }]`는 실제 v2 계약 `{ id, from, to, group, box: { x, y, width, height } }`(`docs/design/combat-tools/data-contract.md`)와 다르다. 차이를 발견하면 실제 계약을 따르고 진행 기록에 적는다. 명세서의 의도를 바꿔야 할 만큼 크면 리드에게 묻는다.
+3. **커밋.** WP마다 한 커밋. 제목은 `refactor(wp-0.1): …`(버그 수정은 `fix(wp-0.1): …`). 두 팀원이 한 작업 폴더를 같이 쓰므로 `git add -A`·`git add .`·`git commit -a`를 쓰지 않는다. 자기 파일만 경로로 `git add` 한 뒤 `git diff --cached --name-only`로 확인하고 커밋한다. `index.lock`이 있으면 잠시 기다렸다 다시 한다. push·브랜치 전환·rebase·reset을 하지 않는다.
+4. **테스트.** 위 "사용자가 정한 것"대로. 디버그용 임시 실행은 하지 않는다. 명세서에 새로 만들라는 테스트(예: `architecture-cycles.test.ts`, `test_gym.py`)는 만든다.
+5. **앱.** 포트 9333의 개발 앱을 끄지 않는다. main 쪽 변경을 앱에서 확인하는 재시작은 리드가 한다.
+6. **금지.** `examples/` 등록 에셋 수정, 리셋 크레딧 사용, 사용자 확인 없는 되돌리기 어려운 명령.
+7. **한도.** 한도가 차 가면 WP 중간이 아니라 깨끗한 지점(커밋 뒤)에서 멈추고 진행 기록을 남긴다.
+
+## 진행 기록
+
+각 팀원은 `docs/architecture-refactor-log.md`에 WP마다 한 절씩 적는다: 한 일, 바꾼 파일, 명세서와 다르게 한 점과 이유, 테스트 결과, 커밋 해시. 두 팀원이 같은 파일에 쓰므로 자기 절만 추가하고, 쓰기 직전에 다시 읽는다.
+
+## Phase 상태
+
+- [ ] Phase 0 — 전체 게이트:
+- [ ] Phase 1 — 전체 게이트:
+- [ ] Phase 2 — 전체 게이트:
+- [ ] Phase 3 — 전체 게이트:
