@@ -136,3 +136,11 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
   - 테스트 바꾼 곳: `todoList`·`assetOverview`를 직접 부르던 7파일은 `createTodo(defaultTargets())`와 `assets/overview`를 쓴다. orchestrator를 만드는 6파일은 `targets`와 `assetOverview`를 넘긴다. `todo` 모듈을 가짜로 바꾸던 5파일은 `createTodo`를 가짜로 바꾼다.
 - 테스트(2.1a+2.1b): main 타입 검사 통과. 관련 단위 테스트 40파일 중 39파일 382건 통과, 1파일은 원래 건너뛴다. 전체 `vitest run`은 123파일 중 1건 실패다. `maker-imports`가 `shared/maker/files.ts`의 `../validators` import를 막는데, 이 import는 WP-1.1(커밋 `80b610f`)에서 들어왔고 이번 변경과는 무관하다.
 - 커밋: 2.1a `9ab7b30`(provider), 2.1b는 `refactor(wp-2.1b)` 커밋(adapter). 이 절은 2.1b 커밋에 들어 있다.
+
+## WP-2.4 · Python 공용 도구
+
+- `tools/_common/image_ops.py`에 연결 성분, 팽창, 구멍 채우기를 모았다. 제작·부품·모션 검사에서 공유한다. 부품 검사 결과에 기록하는 좌표 순서와 대각선 연결, 구멍을 판정할 때 바깥과 연결되는 방향은 기존 코드 기준을 따랐다.
+- `aseprite_runner.py`가 로컬 Aseprite와 Workbench 브리지의 실행을 맡는다. 브리지에 등록된 작업은 기존 큐 형식을 쓴다. partrig의 프레임 내보내기는 공개 `export_all_frames`를 부른다.
+- `vlm_review.py`가 모델 선택, 두 라운드 병렬 실행, 응답 검사와 결과 병합을 맡는다. 실행 함수는 호출부에서 `model_review.py`의 함수를 넘긴다. 제작 검수는 같은 부위·문제 종류를 묶고, 모션 검수는 프레임이 한 칸 이내인 문제만 짝지어 처리한다.
+- `pytest tools/make/tests tools/animate tools/partrig/tests`에서 788건이 통과했다. 마지막 변경과 관련된 이미지·부품 테스트 32건이 통과했다. partrig의 두 실패를 따로 확인했다. 바이트코드 캐시 검사는 캐시 없는 복사본에서 통과했다. 도구 목록 검사는 기준 커밋 `d55fd5f`에서도 같은 `anim_*` 8개 차이로 실패했다.
+- 이 절은 `refactor(wp-2.4)` 커밋에 담았다.

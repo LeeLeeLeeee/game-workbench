@@ -5,6 +5,7 @@ import shutil
 import subprocess
 
 import aseprite_io
+from _common.vlm_review import validate_review_answer
 
 # The app runs a review for up to 900 s, as here.
 REVIEW_WAIT = 960
@@ -56,22 +57,3 @@ def run_review_command(by, model, effort, work, pictures, prompt, *, schema, sch
             text = ""
     log.write_text((run.stdout or "") + (run.stderr or ""), encoding="utf-8")
     return text, run.returncode
-
-
-def validate_review_answer(value, schema, path=""):
-    """Check the required fields and value types used by the review schemas."""
-    field_type = {"object": dict, "array": list, "string": str, "integer": int, "boolean": bool}[schema["type"]]
-    whole_float = field_type is int and type(value) is float and value.is_integer()
-    if type(value) is not field_type and not whole_float:
-        raise ValueError(f"{path or '응답'}의 값 형식이 다릅니다.")
-    if "enum" in schema and value not in schema["enum"]:
-        raise ValueError(f"{path}의 값이 허용 목록에 없습니다.")
-    if field_type is dict:
-        for key in schema["required"]:
-            field = f"{path}.{key}" if path else key
-            if key not in value:
-                raise ValueError(f"필수 항목 {field}이 빠졌습니다.")
-            validate_review_answer(value[key], schema["properties"][key], field)
-    if field_type is list:
-        for index, item in enumerate(value):
-            validate_review_answer(item, schema["items"], f"{path}[{index}]")

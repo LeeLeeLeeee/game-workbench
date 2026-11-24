@@ -11,8 +11,12 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS / "make"))
+sys.path.append(str(TOOLS))
 import aseprite_io  # standard library only until it is asked to build or export
-from model_review import run_review_command, validate_review_answer
+from model_review import run_review_command
+from _common.vlm_review import (
+    LOOK_MODELS, LOOK_ROUNDS, ask_review, ask_two_round, merge_verdicts, same_part_kind, strongest_severity,
+)
 
 try:
     import numpy as np
@@ -657,7 +661,6 @@ def rig_where(folder, spec, frame, x, y):
 # answers point at (same kind, same body region, frames at most one apart) goes up as a problem; the rest is a note.
 LOOK_PARTS = ["머리", "몸통", "가까운 쪽 팔", "먼 쪽 팔", "가까운 쪽 다리", "먼 쪽 다리", "꼬리", "무기·장비", "몸 전체"]
 LOOK_ACCEPTED = "look-accepted.json"   # [{part, kind, frames, reason}] in the work folder: remarks passed over, and why
-LOOK_MODELS = {"codex": ("gpt-6.2-astra", "high"), "claude": ("claude-fable-5-2", None)}
 LOOK_ANSWER = {"type": "object", "additionalProperties": False,
                "required": ["frames", "readsAs", "matchesRequest", "problems", "natural"],
                "properties": {
@@ -738,22 +741,12 @@ strip.png: 1번부터 시간 순서로 놓은 프레임(확대, 번호·시간 �
 
 def look_ask(by, prompt, pictures, out, n=1):
     """Answer n of the other program (codex exec read-only with the pictures attached, or claude -p reading them)."""
-    model, effort = LOOK_MODELS[by]
     log, answer_file = out / f"{by}-{n}.log", out / f"answer-{n}.json"
     schema_file = out / "answer-schema.json"
     if by == "codex":
         schema_file.write_text(json.dumps(LOOK_ANSWER), encoding="utf-8")
-    text, returncode = run_review_command(by, model, effort, out, pictures, prompt, schema=LOOK_ANSWER,
-                                          schema_file=schema_file, answer_file=answer_file, log=log)
-    try:
-        answer = json.loads(text[text.find("{"):text.rfind("}") + 1])
-    except (ValueError, AttributeError) as error:
-        raise ValueError(f"{by}의 답을 읽지 못했습니다(종료 코드 {returncode}). 기록: {log.relative_to(out.parents[1])}") from error
-    try:
-        validate_review_answer(answer, LOOK_ANSWER)
-    except ValueError as error:
-        raise ValueError(f"{by}의 답을 읽지 못했습니다(종료 코드 {returncode}). {error} 기록: {log.relative_to(out.parents[1])}") from error
-    return answer, model
+    return ask_review(run_review_command, by, out, pictures, prompt, schema=LOOK_ANSWER, schema_file=schema_file,
+                      answer_file=answer_file, log=log, log_root=out.parents[1])
 
 
 def look_merge(first, second, accepted):
@@ -763,19 +756,17 @@ def look_merge(first, second, accepted):
     the agent passed over in look-accepted.json (same region and kind, a frame in common) carries its reason
     (accepted). natural / matchesRequest are false only when both say so."""
     def near(p, q):
-        return p.get("kind") == q.get("kind") and p.get("part") == q.get("part") and (
+        return same_part_kind(p, q) and (
             not p["frames"] or not q["frames"] or min(abs(a - b) for a in p["frames"] for b in q["frames"]) <= 1)
-    problems, used = [], set()
-    for p in first["problems"]:
-        twin = next((j for j, q in enumerate(second["problems"]) if j not in used and near(p, q)), None)
-        if twin is None:
+
+    problems = []
+    for p, matches, both in merge_verdicts([first["problems"], second["problems"]], near):
+        if not both:
             problems.append({**p, "both": False})
             continue
-        used.add(twin)
-        q = second["problems"][twin]
+        q = matches[1]
         problems.append({**p, "frames": sorted(set(p["frames"]) | set(q["frames"])), "both": True, "also": q["what"],
-                         "severity": "visible" if "visible" in (p.get("severity"), q.get("severity")) else "minor"})
-    problems += [{**q, "both": False} for j, q in enumerate(second["problems"]) if j not in used]
+                         "severity": strongest_severity(matches)})
     for p in problems:
         reason = next((a["reason"] for a in accepted if a["part"] == p.get("part") and a["kind"] == p.get("kind")
                        and set(a["frames"]) & set(p["frames"])), None)
@@ -835,9 +826,8 @@ def look(folder, spec, stage, poses, by):
     _, made = made_spec(folder, spec["asset"])
     prompt = look_prompt(spec, durations, ((made or {}).get("criteria", {}).get("description") or "").strip())
     accepted = look_accepted(folder)
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(2) as pool:   # two separate answers, asked at once
-        (first, model), (second, _) = pool.map(lambda n: look_ask(by, prompt, pictures, out, n), (1, 2))
+    (first, model), (second, _) = ask_two_round(lambda n: look_ask(by, prompt, pictures, out, n),
+                                               range(1, LOOK_ROUNDS + 1))
     answer = look_merge(first, second, accepted)
     write_json(out / "look.json", {"version": 1, "stage": stage, "by": by, "model": model, "planSha256": plan_sha,
                                    "draftSha256": draft_sha, "durations": durations, **answer})

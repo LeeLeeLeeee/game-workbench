@@ -1,8 +1,11 @@
 """Connected components and colour keys for logical pixels."""
+import sys
+from pathlib import Path
+
 import numpy as np
 
-N4 = ((-1, 0), (1, 0), (0, -1), (0, 1))
-N8 = tuple((dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _common.image_ops import N4, N8, connected_components
 
 
 def colour_keys(img):
@@ -13,44 +16,11 @@ def colour_keys(img):
 
 def colour_pieces(img, conn):
     """Same-colour connected pieces of opaque pixels (conn = N4 or N8) as lists of (y, x)."""
-    k = colour_keys(img)
-    h, w = k.shape
-    seen = k < 0
-    out = []
-    for y0, x0 in zip(*np.nonzero(~seen)):
-        if seen[y0, x0]:
-            continue
-        stack, piece = [(y0, x0)], []
-        seen[y0, x0] = True
-        while stack:
-            y, x = stack.pop()
-            piece.append((int(y), int(x)))
-            for dy, dx in conn:
-                yy, xx = y + dy, x + dx
-                if 0 <= yy < h and 0 <= xx < w and not seen[yy, xx] and k[yy, xx] == k[y, x]:
-                    seen[yy, xx] = True
-                    stack.append((yy, xx))
-        out.append(piece)
-    return out
+    keys = colour_keys(img)
+    return [[(int(y), int(x)) for y, x in piece]
+            for piece in connected_components(keys >= 0, conn, values=keys)]
 
 
 def components(mask):
     """8-connected pieces of a boolean mask as lists of (y, x)."""
-    h, w = mask.shape
-    seen = np.zeros_like(mask)
-    out = []
-    for y0, x0 in zip(*np.nonzero(mask)):
-        if seen[y0, x0]:
-            continue
-        stack, piece = [(y0, x0)], []
-        seen[y0, x0] = True
-        while stack:
-            y, x = stack.pop()
-            piece.append((y, x))
-            for yy in (y - 1, y, y + 1):
-                for xx in (x - 1, x, x + 1):
-                    if 0 <= yy < h and 0 <= xx < w and mask[yy, xx] and not seen[yy, xx]:
-                        seen[yy, xx] = True
-                        stack.append((yy, xx))
-        out.append(piece)
-    return out
+    return connected_components(mask, 8)

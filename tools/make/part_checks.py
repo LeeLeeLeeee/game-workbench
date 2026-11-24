@@ -1,10 +1,13 @@
 """Read-only part quality checks. Pixel centres and positive angles follow rig2d (CCW on screen)."""
 import math
+import sys
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-from pixel import N8
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _common.image_ops import connected_components, dilate as grow
 
 # All quality thresholds live here; RUNBOOK.md explains their units and interpretation.
 QUALITY_LIMITS = {"angle": 15, "min_radius": 3, "max_radius": 12, "min_gap": 4, "gap_width": 0.65,
@@ -13,26 +16,7 @@ QUALITY_LIMITS = {"angle": 15, "min_radius": 3, "max_radius": 12, "min_gap": 4, 
 
 
 def pieces(mask):
-    unseen = set(zip(*np.nonzero(mask)))
-    while unseen:
-        seed = unseen.pop()
-        group, todo = [seed], [seed]
-        while todo:
-            y, x = todo.pop()
-            for dy, dx in N8:
-                p = (y + dy, x + dx)
-                if p in unseen:
-                    unseen.remove(p)
-                    group.append(p)
-                    todo.append(p)
-        yield group
-
-
-def grow(mask, radius=1):
-    h, w = mask.shape
-    padded = np.pad(mask, radius)
-    return np.logical_or.reduce([padded[y:y + h, x:x + w]
-                                 for y in range(radius * 2 + 1) for x in range(radius * 2 + 1)])
+    yield from connected_components(mask, 8, legacy_order=True)
 
 
 def rotate(img, pivot, degrees):

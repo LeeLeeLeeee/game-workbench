@@ -87,6 +87,9 @@ import clean as cleanup  # noqa: E402
 import pixel  # noqa: E402
 import quality  # noqa: E402
 
+sys.path.append(str(HERE.parent))
+from _common.image_ops import dilate as grow1  # noqa: E402
+
 rig2d = pc.rig2d
 # Part names in Korean by rule, word by word: the side first (leg1_far_lo -> 먼 1번 다리 아래, arm_near_up -> 가까운 팔 위).
 SIDES = {'near': '가까운', 'far': '먼'}
@@ -232,14 +235,6 @@ def count(a, colour):
 def rows_of(mask):
     ys = np.nonzero(mask.any(1))[0]
     return (int(ys.min()), int(ys.max())) if len(ys) else (None, None)
-
-
-def grow1(mask):
-    g = mask.copy()
-    g[1:] |= mask[:-1]; g[:-1] |= mask[1:]
-    h = g.copy()
-    h[:, 1:] |= g[:, :-1]; h[:, :-1] |= g[:, 1:]
-    return h
 
 
 class Plan:

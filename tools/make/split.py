@@ -77,8 +77,14 @@ import material
 import part_checks
 import rig2d
 import status
-from model_review import run_review_command, validate_review_answer
-from pixel import N4, N8, darkest, load_rgba
+from model_review import run_review_command
+from pixel import darkest, load_rgba
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _common.image_ops import N4, N8, dilate, label_components as label
+from _common.vlm_review import (
+    LOOK_MODELS, LOOK_ROUNDS, ReviewAnswerError, ask_review, ask_two_round, merge_verdicts, same_part_kind, strongest_severity,
+)
 
 SYMBOLS = string.digits[1:] + string.ascii_lowercase + string.ascii_uppercase + "0+*"   # 64; '.' = transparent
 DIAG = tuple(o for o in N8 if o not in N4)
@@ -177,32 +183,7 @@ def along(p, a, b, open_end):
 
 
 def grow(mask, conn=N8):
-    out = mask.copy()
-    h, w = mask.shape
-    for dy, dx in conn:
-        out[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] |= mask[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]
-    return out
-
-
-def label(mask, conn):
-    """(labels, -1 outside the mask; count) of the connected pieces of a boolean mask."""
-    h, w = mask.shape
-    lab = np.full((h, w), -1)
-    n = 0
-    for y0, x0 in zip(*np.nonzero(mask)):
-        if lab[y0, x0] >= 0:
-            continue
-        lab[y0, x0] = n
-        stack = [(y0, x0)]
-        while stack:
-            y, x = stack.pop()
-            for dy, dx in conn:
-                yy, xx = y + dy, x + dx
-                if 0 <= yy < h and 0 <= xx < w and mask[yy, xx] and lab[yy, xx] < 0:
-                    lab[yy, xx] = n
-                    stack.append((yy, xx))
-        n += 1
-    return lab, n
+    return dilate(mask, connectivity=conn)
 
 
 def small_pieces(mask, size, conn=N8):
@@ -1294,7 +1275,6 @@ def whole_sheet(images, names, missing, path, k=4, cols=4):
     sheet.save(path)
 
 
-LOOK_MODELS = {"codex": ("gpt-6.2-astra", "high"), "claude": ("claude-fable-5-2", None)}   # as clip.py look
 LOOK_PROMPT = """첫 그림은 픽셀 캐릭터(옆모습)입니다. 둘째 그림은 이 캐릭터를 애니메이션용 부위로 나눈 뒤 부위를 하나씩 떼어 놓은 것입니다(회색 그림자가 전체 몸, 칸 위 글자가 부위 이름입니다. arm=팔, leg=다리, up=위쪽(위팔·허벅지), lo=아래쪽(아래팔·정강이), far=먼 쪽, near=가까운 쪽, foot=발, torso=몸통, head=머리, 그 밖의 이름은 그대로 읽습니다).
 셋째 그림은 팔다리마다 관절을 크게 꺾어 본 전신입니다. 한 줄이 한 팔다리이고(줄 위 글자가 그 팔다리 이름), 왼쪽부터 원래 자세, 앞으로 60°, 뒤로 45°, 가운데 관절 60° 굽힘, 위로 들기입니다. 이번에 볼 팔다리: {limbs}
 부위: {names}
@@ -1307,7 +1287,6 @@ LOOK_PROMPT = """첫 그림은 픽셀 캐릭터(옆모습)입니다. 둘째 그�
 - 채운 색: 가려졌던 곳이 한 가지 색 판이거나 무늬·음영·외곽선이 끊겨, 드러나면 그 부위의 그림으로 읽히지 않음
 문제가 있는 부위만 적고(같은 부위의 다른 문제는 따로), 어떻게 고치면 되는지 한국어로 짧게 씁니다. pose에는 보이는 그림(정지, 앞으로, 뒤로, 굽힘, 위로)을 적습니다. severity는 움직이면 바로 눈에 띄면 visible, 크게 확대해야 보이는 자잘한 것이면 minor입니다. 모든 부위가 온전하면 whole을 true로 씁니다."""
 LOOK_KINDS = ["빠진 곳", "남의 덩어리", "잘린 면", "굵기·모양", "관절 겹침", "채운 색"]
-LOOK_ROUNDS = 2         # asked apart; a problem both rounds name (same part and kind), or one names as visible, is to fix
 LOOK_GROUP = 4          # more limbs than this: one ask per side (near limbs, far limbs, the rest)
 
 
@@ -1318,21 +1297,15 @@ def parts_sha(out, names):
 def ask(work, tag, pictures, prompt, schema, by):
     """One answer of another model (codex or claude) to prompt over pictures, checked against the review schema;
     the log in work/<tag>.<by>.log."""
-    model, effort = LOOK_MODELS[by]
     schema_file, answer_file, log = work / "schema.json", work / f"{tag}.answer.json", work / f"{tag}.{by}.log"
     answer_file.unlink(missing_ok=True)
     if by == "codex":
         schema_file.write_text(json.dumps(schema, ensure_ascii=False), encoding="utf-8")
-    text, returncode = run_review_command(by, model, effort, work, pictures, prompt, schema=schema,
-                                          schema_file=schema_file, answer_file=answer_file, log=log)
     try:
-        answer = json.loads(text[text.find("{"):text.rfind("}") + 1])
-    except (ValueError, AttributeError):
-        sys.exit(f"{by}의 답을 읽지 못했습니다(종료 코드 {returncode}). 기록: {log}")
-    try:
-        validate_review_answer(answer, schema)
-    except ValueError as error:
-        sys.exit(f"{by}의 답을 읽지 못했습니다(종료 코드 {returncode}). {error} 기록: {log}")
+        answer, _ = ask_review(run_review_command, by, work, pictures, prompt, schema=schema, schema_file=schema_file,
+                               answer_file=answer_file, log=log)
+    except ReviewAnswerError as error:
+        sys.exit(str(error))
     return answer
 
 
@@ -1340,21 +1313,14 @@ def merge_looks(rounds, accepted):
     """The problems of LOOK_ROUNDS separate answers: both true when every round names the part with that kind (to fix,
     as is one named once as visible: to_fix()); accepted (OUT/look-accepted.json [{part, kind, reason}]) when the user or the agent chose to
     let that one go. The same picture asked twice differs in its small remarks (2026-11-22)."""
-    keys = [{(q["part"], q["kind"]) for q in r["parts"]} for r in rounds]
     let_go = {(a.get("part"), a.get("kind")): a.get("reason", "") for a in accepted}
-    out, seen = [], set()
-    for r in rounds:
-        for q in r["parts"]:
-            key = (q["part"], q["kind"])
-            if key in seen:
-                continue
-            seen.add(key)
-            same = [x for rr in rounds for x in rr["parts"] if (x["part"], x["kind"]) == key]
-            item = {**q, "severity": "visible" if any(x.get("severity") == "visible" for x in same) else "minor",
-                    "both": all(key in k for k in keys)}
-            if key in let_go:
-                item.update(accepted=True, reason=let_go[key])
-            out.append(item)
+    out = []
+    for q, matches, both in merge_verdicts([r["parts"] for r in rounds], same_part_kind, merge_duplicates=True):
+        key = (q["part"], q["kind"])
+        item = {**q, "severity": strongest_severity(matches), "both": both}
+        if key in let_go:
+            item.update(accepted=True, reason=let_go[key])
+        out.append(item)
     return out
 
 
@@ -1371,7 +1337,6 @@ def look(out, names, by, groups):
     who made it misses them (2026-11-21 rock golem). Asked LOOK_ROUNDS times apart (in parallel), per limb group when
     there are many limbs (a spider's 19 parts on one sheet come out small). Writes OUT/look.json {by, model,
     partsSha256, answers, problems}; the "look" check reads it while the parts match."""
-    from concurrent.futures import ThreadPoolExecutor
     model, _ = LOOK_MODELS[by]
     work = out / "look"
     work.mkdir(exist_ok=True)
@@ -1390,8 +1355,7 @@ def look(out, names, by, groups):
     jobs = [(f"r{r + 1}-{g}", [work / "figure.png", work / "parts.png", sheet],
              LOOK_PROMPT.format(names=", ".join(names), limbs=", ".join(limbs)))
             for r in range(LOOK_ROUNDS) for g, (limbs, sheet) in groups.items()]
-    with ThreadPoolExecutor(len(jobs)) as pool:
-        answers = list(pool.map(lambda j: ask(work, j[0], j[1], j[2], schema, by), jobs))
+    answers = ask_two_round(lambda j: ask(work, j[0], j[1], j[2], schema, by), jobs)
     rounds = []
     for r in range(LOOK_ROUNDS):
         mine = [a for (tag, _, _), a in zip(jobs, answers) if tag.startswith(f"r{r + 1}-")]

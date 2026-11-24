@@ -11,8 +11,12 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from _common.aseprite_runner import AsepriteExecSpec, find_binary, run_aseprite
 
 TIMEOUT = 30
 TAIL = 2000
@@ -29,7 +33,7 @@ class AsepriteError(RuntimeError):
 
 
 def binary() -> str:
-    exe = os.environ.get("ASEPRITE") or shutil.which("aseprite")
+    exe = find_binary(os.environ.get("ASEPRITE"))
     if not exe:
         raise AsepriteError("aseprite not found on PATH (set ASEPRITE)")
     return exe
@@ -44,7 +48,8 @@ def _scrub(text: str, tmp: str) -> str:
 def run_cli(args: list, timeout: int = TIMEOUT) -> str:
     """aseprite -b <args>; returns stdout."""
     try:
-        p = subprocess.run([binary(), "-b", *map(str, args)], capture_output=True, text=True, timeout=timeout)
+        cmd = [binary(), "-b", *map(str, args)]
+        p = run_aseprite(AsepriteExecSpec(cmd, timeout=timeout)).process
     except subprocess.TimeoutExpired as e:
         raise AsepriteError(f"aseprite timed out after {timeout}s", None, str(e.stderr or "")[-TAIL:]) from None
     if p.returncode != 0:
@@ -60,7 +65,7 @@ def run_lua(script: Path, args: dict, timeout: int = TIMEOUT) -> dict:
         cmd = [binary(), "-b", "--script-param", f"in={src}", "--script-param", f"out={dst}",
                "--script", str(script)]
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            p = run_aseprite(AsepriteExecSpec(cmd, timeout=timeout)).process
         except subprocess.TimeoutExpired as e:
             raise AsepriteError(f"aseprite timed out after {timeout}s", None,
                                 _scrub(str(e.stderr or ""), tmp)) from None

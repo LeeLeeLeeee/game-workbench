@@ -14,7 +14,6 @@ import fcntl
 import json
 import os
 import shutil
-import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -64,19 +63,6 @@ def _lua(path: Path, ops: list[dict], out: Path | None = None) -> dict:
     res["palette"] = list(res.get("palette") or [])  # an empty Lua table encodes as {}
     res["results"] = list(res.get("results") or [])
     return res
-
-
-def _frames(path: Path) -> list[Image.Image]:
-    """Every frame as the game sees it (visible layers flattened), through Aseprite's own export."""
-    with tempfile.TemporaryDirectory(prefix="partrig-anim-") as tmp:
-        png, data = Path(tmp) / "sheet.png", Path(tmp) / "sheet.json"
-        aseprite._run([str(path), "--sheet", str(png), "--sheet-type", "horizontal",
-                       "--data", str(data), "--format", "json-array"], (tmp,))
-        meta = json.loads(data.read_text())
-        with Image.open(png) as im:
-            sheet = im.convert("RGBA")
-        return [sheet.crop((f["frame"]["x"], f["frame"]["y"], f["frame"]["x"] + f["frame"]["w"],
-                            f["frame"]["y"] + f["frame"]["h"])) for f in meta["frames"]]
 
 
 def _reference(path: Path) -> Image.Image | None:
@@ -140,7 +126,7 @@ def t_read(a: dict) -> dict:
     path = _target(a)
     with _locked(path) as work:
         info = _lua(path, [])
-        frames = _frames(path)
+        frames = aseprite.export_all_frames(path)
         ref = _reference(path)
         cells = ([("ref", ref)] if ref else []) + [(str(i + 1), f) for i, f in enumerate(frames)]
         image = _save(_sheet([cells], _scale(frames[0].width, len(cells), None), "dark"), work, "read.png")
@@ -153,7 +139,7 @@ def t_read(a: dict) -> dict:
 def t_render(a: dict) -> dict:
     path = _target(a)
     with _locked(path) as work:
-        frames = _frames(path)
+        frames = aseprite.export_all_frames(path)
         picked = a.get("frames") or list(range(1, len(frames) + 1))
         if any(n > len(frames) for n in picked):
             raise not_found("frame", max(picked), range(1, len(frames) + 1))
@@ -201,7 +187,7 @@ def _edit(a: dict, ops: list[dict], what: str) -> dict:
         sha = sha256_file(path)
         if a["base_sha256"] != sha:
             raise ToolError("E_STALE", "base_sha256 does not match the file; anim_read it again", {"current_sha256": sha})
-        before = _frames(path)
+        before = aseprite.export_all_frames(path)
         out = work / "out.aseprite"
         out.unlink(missing_ok=True)
         res = _lua(path, ops, out)
@@ -216,7 +202,7 @@ def _edit(a: dict, ops: list[dict], what: str) -> dict:
         shutil.copy2(path, history / f"{n:04d}-{sha[:12]}.aseprite")
         os.replace(out, path)
         new_sha = sha256_file(path)
-        image = _compare(path, work, before, _frames(path), sorted({r["frame"] for r in changed if r["px"] > 0}))
+        image = _compare(path, work, before, aseprite.export_all_frames(path), sorted({r["frame"] for r in changed if r["px"] > 0}))
         _log(work, tool=what, args={k: v for k, v in a.items() if k != "edits"}, edits=len(a.get("edits", [])),
              before=sha, after=new_sha, changed=changed)
         return {"file": a["file"], "sha256": new_sha, "previous_sha256": sha, "changed": changed,
@@ -286,13 +272,13 @@ def t_undo(a: dict) -> dict:
         last = _history(work)
         if not last:
             raise ToolError("E_NO_EFFECT", "nothing to undo", {})
-        before = _frames(path)
+        before = aseprite.export_all_frames(path)
         tmp = work / "undo.aseprite"
         shutil.copy2(last[-1], tmp)
         os.replace(tmp, path)
         last[-1].unlink()
         new_sha = sha256_file(path)
-        after = _frames(path)
+        after = aseprite.export_all_frames(path)
         changed = [i + 1 for i in range(min(len(before), len(after))) if before[i].tobytes() != after[i].tobytes()]
         image = _compare(path, work, before, after, changed)
         _log(work, tool="anim_undo", before=sha, after=new_sha, frames=changed)

@@ -33,6 +33,9 @@ from PIL import Image
 
 import aseprite_io
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _common.image_ops import connected_components, fill_holes
+
 UP = 8  # RotSprite: three Scale2x passes, then nearest-neighbour rotation
 _up = {}
 
@@ -253,37 +256,8 @@ def toward(rig, pivots, ends):
 
 def labels(mask):
     """8-connected component sizes and the count of enclosed transparent pixels."""
-    h, w = mask.shape
-    seen = np.zeros_like(mask)
-    sizes = []
-    for y0, x0 in zip(*np.nonzero(mask)):
-        if seen[y0, x0]:
-            continue
-        stack, n = [(y0, x0)], 0
-        seen[y0, x0] = True
-        while stack:
-            y, x = stack.pop()
-            n += 1
-            for yy in (y - 1, y, y + 1):
-                for xx in (x - 1, x, x + 1):
-                    if 0 <= yy < h and 0 <= xx < w and mask[yy, xx] and not seen[yy, xx]:
-                        seen[yy, xx] = True
-                        stack.append((yy, xx))
-        sizes.append(n)
-    out = np.pad(~mask, 1)
-    reach = np.zeros_like(out)
-    reach[0, :] = reach[-1, :] = reach[:, 0] = reach[:, -1] = True
-    while True:
-        grow = reach.copy()
-        grow[1:] |= reach[:-1]
-        grow[:-1] |= reach[1:]
-        grow[:, 1:] |= reach[:, :-1]
-        grow[:, :-1] |= reach[:, 1:]
-        grow &= out
-        if (grow == reach).all():
-            break
-        reach = grow
-    return sorted(sizes, reverse=True), int((out & ~reach).sum())
+    sizes = sorted((len(piece) for piece in connected_components(mask, 8)), reverse=True)
+    return sizes, int((fill_holes(mask) & ~mask).sum())
 
 
 def stats(body):

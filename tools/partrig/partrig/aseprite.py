@@ -15,7 +15,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+from PIL import Image
+
 from .errors import ToolError
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from _common.aseprite_runner import AsepriteExecSpec, find_binary, run_aseprite
 
 LUA_DIR = Path(__file__).resolve().parent.parent / "lua"
 TIMEOUT = float(os.environ.get("PARTRIG_ASEPRITE_TIMEOUT", "30"))
@@ -23,7 +28,7 @@ TAIL = 2000
 
 
 def exe() -> str:
-    return os.environ.get("ASEPRITE") or shutil.which("aseprite") or "aseprite"
+    return find_binary(os.environ.get("ASEPRITE")) or "aseprite"
 
 
 def _scrub(text: str, *dirs: str) -> str:
@@ -41,7 +46,7 @@ def _run(argv: list[str], scrub: tuple[str, ...] = ()) -> subprocess.CompletedPr
     proc = None
     for limit in (TIMEOUT / 3, TIMEOUT * 2 / 3):
         try:
-            proc = subprocess.run([exe(), "-b", *argv], capture_output=True, text=True, timeout=limit)
+            proc = run_aseprite(AsepriteExecSpec([exe(), "-b", *argv], timeout=limit)).process
             break
         except subprocess.TimeoutExpired:
             print(f"partrig: aseprite run passed {limit:.0f}s; retrying once", file=sys.stderr)
@@ -94,3 +99,16 @@ def export_sheet(file: Path, tag: str, png: Path, data: Path | None = None, laye
     if data is not None:
         argv += ["--data", str(data), "--format", "json-array"]
     _run(argv)
+
+
+def export_all_frames(path: Path) -> list[Image.Image]:
+    """Every frame as the game sees it (visible layers flattened), through Aseprite's own export."""
+    with tempfile.TemporaryDirectory(prefix="partrig-anim-") as tmp:
+        png, data = Path(tmp) / "sheet.png", Path(tmp) / "sheet.json"
+        _run([str(path), "--sheet", str(png), "--sheet-type", "horizontal",
+              "--data", str(data), "--format", "json-array"], (tmp,))
+        meta = json.loads(data.read_text())
+        with Image.open(png) as im:
+            sheet = im.convert("RGBA")
+        return [sheet.crop((f["frame"]["x"], f["frame"]["y"], f["frame"]["x"] + f["frame"]["w"],
+                            f["frame"]["y"] + f["frame"]["h"])) for f in meta["frames"]]

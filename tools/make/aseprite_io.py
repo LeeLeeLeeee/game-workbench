@@ -10,9 +10,8 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
-import time
-import uuid
 from pathlib import Path
 
 try:
@@ -22,6 +21,10 @@ except ImportError:  # check() names what is missing in Korean; nothing else her
     np = Image = None
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parent))
+
+from _common.aseprite_runner import AsepriteExecSpec, BridgeJob, bridge_host as host, find_binary, run_aseprite
+
 TIMEOUT = 125
 PACKAGES = (("numpy", "numpy"), ("PIL", "Pillow"))     # (import name, pip name)
 
@@ -31,22 +34,8 @@ def missing_packages():
     return [pip for module, pip in PACKAGES if importlib.util.find_spec(module) is None]
 
 
-def host(file):
-    for parent in Path(file).resolve().parents:
-        marker = parent / ".aseprite-bridge" / "host.json"
-        if not marker.is_file():
-            continue
-        try:
-            data = json.loads(marker.read_text())
-            if data["version"] == 1 and 0 <= time.time() - marker.stat().st_mtime < 35:
-                return marker.parent, data["session"]
-        except (OSError, ValueError, KeyError):
-            continue
-    return None
-
-
 def binary():
-    found = shutil.which("aseprite")
+    found = find_binary()
     if found:
         return found
     for path in (Path("/opt/homebrew/bin/aseprite"), Path("/usr/local/bin/aseprite"),
@@ -62,13 +51,14 @@ def available(file):
 
 
 def run(args):
+    timeout = 120
     aseprite = binary()
     if not aseprite:
         raise OSError("Aseprite가 없습니다. Workbench와 Aseprite 설치를 확인하세요.")
     try:
-        result = subprocess.run([aseprite, *args], capture_output=True, text=True, timeout=120)
+        result = run_aseprite(AsepriteExecSpec([aseprite, *args], timeout=timeout)).process
     except subprocess.TimeoutExpired as e:
-        raise OSError(f"Aseprite 실행 시간 초과 (120초): {e.stderr or ''}") from e
+        raise OSError(f"Aseprite 실행 시간 초과 ({timeout}초): {e.stderr or ''}") from e
     if result.returncode == 0:
         return
     abort = result.returncode in (-6, 134)
@@ -79,28 +69,8 @@ def run(args):
 
 def request(file, operation, fill, timeout=TIMEOUT, label="Aseprite"):
     """One job for the Workbench app beside `file`; None when no app listens. `label` names it in errors."""
-    connection = host(file)
-    if connection is None:
-        return None
-    root, session = connection
-    job = root / str(uuid.uuid4())
-    job.mkdir()
-    payload = {"version": 1, "session": session, "operation": operation, **fill(job)}
-    pending = job / "request.tmp"
-    pending.write_text(json.dumps(payload), encoding="utf-8")
-    pending.replace(job / "request.json")
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        result = job / "result.json"
-        if result.exists():
-            data = json.loads(result.read_text())
-            if not data.get("ok"):
-                raise OSError(f"Workbench {label}: {data.get('error')}\nstdout: {data.get('stdout', '')}\nstderr: {data.get('stderr', '')}\n진단: {result}")
-            return job
-        if host(file) != connection:
-            raise OSError(f"Workbench 연결이 끊겼습니다. 앱을 켜고 저장만 재시도하세요. 진단: {job}")
-        time.sleep(.1)
-    raise OSError(f"Workbench {label} 응답 시간 초과. 앱을 확인하고 저장만 재시도하세요. 진단: {job}")
+    bridge = BridgeJob(file, operation, fill, label)
+    return run_aseprite(AsepriteExecSpec(timeout=timeout, bridge=bridge)).job
 
 
 def copy_atomic(source, target):
