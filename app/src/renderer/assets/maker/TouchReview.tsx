@@ -33,7 +33,7 @@ export function TouchNotes({ review, image }: { review: TouchReview; image: Imag
   const { count, reasons } = review.patches
   return <section aria-label="손질 확인" className="mk-touch-notes">
     <p className="caption">실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?</p>
-    {count === 0 ? <p className="caption">손으로 고친 칸 없음</p> : <details className="mk-touch-patches">
+    {count === 0 ? <p className="caption">손질 단계에서 고친 칸 없음</p> : <details className="mk-touch-patches">
       <summary>고친 칸 {count}개</summary>
       <ul>{reasons.map((r) => <li key={r.reason}>{r.reason} <span className="caption">· {r.count}칸</span></li>)}</ul>
     </details>}

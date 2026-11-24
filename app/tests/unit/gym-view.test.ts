@@ -170,7 +170,7 @@ describe('item page', () => {
     expect(v.session?.attempts[1].savedAs).toBe('coyote_time-1')
     expect(v.session?.attempts.some((a) => a.primary)).toBe(false)
     expect(v.session?.judgment).toEqual({ verdict: 'fix', memo: '떨어지고 5프레임 뒤 점프하면 뜨지 않음' })
-    expect(v.statusLine.sentence).toBe('실패를 재현했습니다. 코드를 고친 뒤 R을 누릅니다.')
+    expect(v.statusLine.sentence).toBe('실패를 재현했습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
     expect(v.statusLine.primary).toBe('run')
     expect(v.result?.runId).toBe('r2')
     expect(v.result?.judgeLabel).toBe('판정 프레임 101')
@@ -246,7 +246,7 @@ describe('item page', () => {
 
   it('another open window disables play here', async () => {
     const v = await view(null, { running: null, lastPlayEmpty: false, otherWindowOpen: true })
-    expect(v.statusLine.playDisabledReason).toBe('창이 열려 있습니다')
+    expect(v.statusLine.playDisabledReason).toBe('Godot 창이 열려 있습니다. 창을 닫으면 켜집니다')
     expect(v.statusLine.primary).toBeNull()
   })
 

@@ -61,7 +61,7 @@ describe('에셋 목록 (assetOverview) with real files', () => {
     expect(changed).toMatchObject({ state: 'stopped', task: hint })
     expect(changed.task).not.toContain('읽을 수 없습니다')
     expect(damaged.state).toBe('stopped')
-    expect(damaged.task).toContain('제작 기록을 읽을 수 없습니다')
+    expect(damaged.task).toContain('만든 기록 파일을 읽을 수 없습니다')
     expect(damaged.task).not.toContain('다시 저장')
     // 할 일 says the same for both.
     const todo = todoList('g', game, '/repo', () => null, at(1)).items
@@ -75,7 +75,7 @@ describe('에셋 목록 (assetOverview) with real files', () => {
     expect(row('potion', at(1))).toMatchObject({ state: 'running', stage: '픽셀 그림' })
     expect(row('potion', at(19))?.state).toBe('running')
     // Over 20 minutes without a file change (STALL_MS): stopped, with the stall's own words.
-    expect(row('potion', at(21))).toMatchObject({ state: 'stopped', stage: '픽셀 그림', task: '오래 걸리는 작업일 수 있습니다. 에이전트가 멈췄는지 확인한 뒤 이어서 하라고 하세요' })
+    expect(row('potion', at(21))).toMatchObject({ state: 'stopped', stage: '픽셀 그림', task: '한동안 소식이 없습니다. 오래 걸리는 작업일 수 있습니다. 에이전트 창에서 멈췄는지 보고, 멈췄으면 ‘실행’을 다시 누르세요' })
   })
 
   it('carries the injected time into a pending step past the grace after the last write', () => {
@@ -83,6 +83,6 @@ describe('에셋 목록 (assetOverview) with real files', () => {
     writeStatus('potion', '04-touch', 'pending')
     expect(row('potion', at(1))?.state).toBe('running')
     // Past the 3-minute grace (PENDING_GRACE_MS) nobody is on it: the agent's turn, to be continued.
-    expect(row('potion', at(4))).toMatchObject({ state: 'stopped', task: '에이전트에게 이어서 하라고 하세요' })
+    expect(row('potion', at(4))).toMatchObject({ state: 'idle', task: '아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요' })
   })
 })

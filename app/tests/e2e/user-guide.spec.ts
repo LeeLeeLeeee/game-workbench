@@ -111,7 +111,7 @@ test('screen guide works without a game and preserves real MCP connection comman
   await guide.getByLabel('예시 요청', { exact: true }).selectOption('2')
   await guide.getByRole('button', { name: '타격감 개선 시도 복사' }).click()
   await expect.poll(() => app?.evaluate(({ clipboard }) => clipboard.readText())).toContain('새 Gym 시도')
-  await guide.getByText('AI가 제어할 수 있는 범위 · 도구 16개', { exact: true }).click()
+  await guide.getByText('AI가 이 앱에서 할 수 있는 일 · 16가지', { exact: true }).click()
   await expect(guide.locator('.guide-table tr')).toHaveCount(16)
   await expect(guide).toContainText('채택·스킬 반영·에셋 등록: 앱에서 사용자가 합니다.')
   await guide.getByText('연결이 안 될 때 · 빌드와 확인 명령', { exact: true }).click()
@@ -206,7 +206,7 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   await resize(1100, 800)
   await toc.getByRole('button', { name: /AI와 연결하기/ }).click()
   const content = guide.locator('.guide-content')
-  await guide.getByText('AI가 제어할 수 있는 범위 · 도구 16개', { exact: true }).click()
+  await guide.getByText('AI가 이 앱에서 할 수 있는 일 · 16가지', { exact: true }).click()
   await content.evaluate((el) => { el.scrollTop = el.scrollHeight })
   await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
   await toc.getByRole('button', { name: /화면 둘러보기/ }).click()
@@ -216,7 +216,7 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   await page.screenshot({ path: join(SHOTS, '1100-guide-start.png') })
   await toc.getByRole('button', { name: /막혔을 때/ }).click()
   await guide.getByText('작업 오류 · 기록 위치 · 보존 규칙', { exact: true }).click()
-  await expect(guide).toContainText('오류여도 파일이 이미 바뀌었을 수 있습니다')
+  await expect(guide).toContainText('AI가 오류라고 해도 파일은 이미 바뀌었을 수 있습니다')
   // The guide follows its panel's width: a narrow panel puts the topics above the text, still without sideways scrolling.
   // Narrowed by dragging its left edge, as a person would.
   const panelBox = await guide.boundingBox()

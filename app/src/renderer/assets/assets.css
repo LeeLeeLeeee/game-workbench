@@ -719,6 +719,12 @@
   column-gap: 4px;
 }
 
+.check-detail.with-action .btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+
 button.check-row {
   width: 100%;
   border-radius: var(--radius-card);

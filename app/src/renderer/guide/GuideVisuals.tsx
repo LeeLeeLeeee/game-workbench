@@ -51,10 +51,10 @@ export function Walkthrough({ steps }: { steps: WalkStep[] }) {
 
 /** 직접 실행하기: the diagram distinguishes copying, executing and reviewing. */
 export function HandoffDiagram() {
-  return <figure className="guide-diagram"><svg viewBox="0 0 760 230" role="img" aria-label="에셋 한 장의 직접 실행하기에서 지시를 복사해 Codex나 Claude 대화에서 실행한 뒤, 할 일이나 에셋 한 장에서 결과를 보고 확정하거나 다시 요청합니다.">
+  return <figure className="guide-diagram"><svg viewBox="0 0 760 230" role="img" aria-label="에셋 화면의 직접 실행하기에서 지시를 복사해 Codex나 Claude 대화에서 실행한 뒤, 할 일이나 에셋 화면에서 결과를 보고 확정하거나 다시 요청합니다.">
     <path d="M226 97H270M490 97H534" className="guide-arrow" /><path d="m261 90 9 7-9 7m264-14 9 7-9 7" className="guide-arrow" />
     <rect x="8" y="22" width="218" height="154" rx="12" className="guide-drawing-window" />
-    <text x="26" y="47" className="guide-svg-muted">WORKBENCH · 에셋 한 장</text>
+    <text x="26" y="47" className="guide-svg-muted">WORKBENCH · 에셋 화면</text>
     <rect x="27" y="64" width="49" height="55" rx="5" fill="#3b4145" /><path d="M39 108 49 80 62 108M44 97H58" stroke="#91dfbd" fill="none" strokeWidth="3" />
     <path d="M89 74H199M89 88H188M89 102H169" stroke="#626a70" strokeWidth="5" />
     <rect x="26" y="132" width="181" height="27" rx="6" fill="#91dfbd" /><text x="116" y="151" textAnchor="middle" fill="#102c22" fontSize="13">지시 복사</text>
@@ -73,7 +73,7 @@ export function HandoffDiagram() {
 }
 
 export function SkillDiagram() {
-  return <figure className="guide-diagram"><svg viewBox="0 0 760 238" role="img" aria-label="저장한 충격파 이펙트를 스킬의 맞는 순간에 연결하고, 스킬 한 장에서 공격자와 피격자로 맞혀 보며 타격감을 비교합니다. 이펙트 하나를 여러 스킬이 참조할 수 있습니다.">
+  return <figure className="guide-diagram"><svg viewBox="0 0 760 238" role="img" aria-label="저장한 충격파 이펙트를 스킬의 맞는 순간에 연결하고, 스킬 화면에서 공격자와 피격자로 맞혀 보며 타격감을 비교합니다. 이펙트 하나를 여러 스킬이 참조할 수 있습니다.">
     <rect x="8" y="12" width="185" height="202" rx="12" className="guide-drawing-window" /><text x="26" y="41" className="guide-svg-main">이펙트</text>
     <ellipse cx="100" cy="100" rx="51" ry="25" fill="none" stroke="#ffb16b" strokeWidth="6" /><ellipse cx="100" cy="100" rx="39" ry="17" fill="none" stroke="#ffb16b" strokeWidth="2" opacity=".5" />
     <text x="100" y="163" textAnchor="middle" className="guide-svg-main">충격파 고리</text><text x="100" y="187" textAnchor="middle" className="guide-svg-muted">모양·색·퍼지는 시간</text>
@@ -103,7 +103,7 @@ export function AdoptionDiagram() {
 }
 
 export function CombatTimingDiagram() {
-  return <figure className="guide-diagram"><svg viewBox="0 0 760 258" role="img" aria-label="순간 정지는 선택한 캐릭터의 시간을 멈춥니다. 경직은 맞은 대상이 행동할 수 없는 시간, 회복은 공격 동작 뒤 추가 대기입니다. 재사용 대기는 시전부터 별도로 계산합니다. 아래 길이는 이해를 위한 예시입니다.">
+  return <figure className="guide-diagram"><svg viewBox="0 0 760 258" role="img" aria-label="타격 정지는 선택한 캐릭터의 시간을 멈춥니다. 경직은 맞은 대상이 행동할 수 없는 시간, 회복은 공격 동작 뒤 추가 대기입니다. 재사용 대기는 시전부터 별도로 계산합니다. 아래 길이는 이해를 위한 예시입니다.">
     <rect x="8" y="8" width="744" height="242" rx="12" className="guide-drawing-window" />
     <text x="26" y="34" className="guide-svg-main">각 시간의 역할 · 예시</text>
     <path d="M180 61H726" stroke="#66717a" strokeWidth="2" /><path d="M310 52V213" stroke="#ffb16b" strokeDasharray="4 4" />
@@ -115,8 +115,8 @@ export function CombatTimingDiagram() {
     <rect x="310" y="120" width="48" height="24" fill="#ffb16b" /><rect x="358" y="120" width="212" height="24" fill="#496d60" /><rect x="570" y="120" width="156" height="24" fill="#263f34" />
     <text x="334" y="137" textAnchor="middle" fill="#182028" fontSize="12">정지</text><text x="464" y="137" textAnchor="middle" className="guide-svg-main">경직 · 행동 불가</text><text x="648" y="137" textAnchor="middle" className="guide-svg-main">행동 가능</text>
     <text x="26" y="184" className="guide-svg-main">스킬 재사용</text><rect x="180" y="167" width="500" height="24" fill="#37465b" /><rect x="680" y="167" width="46" height="24" fill="#263f34" />
-    <text x="430" y="184" textAnchor="middle" className="guide-svg-main">시전부터 재사용 대기 · 순간 정지 중에도 진행</text><text x="703" y="184" textAnchor="middle" className="guide-svg-main">가능</text>
-    <text x="26" y="229" className="guide-svg-muted">정지 대상은 선택 가능 · 밀림과 경직은 피격자 시계로 계산 · 길이는 설정에 따라 달라집니다.</text>
+    <text x="430" y="184" textAnchor="middle" className="guide-svg-main">시전부터 재사용 대기 · 타격 정지 중에도 진행</text><text x="703" y="184" textAnchor="middle" className="guide-svg-main">가능</text>
+    <text x="26" y="229" className="guide-svg-muted">정지 대상은 선택 가능 · 밀림과 경직은 맞은 순간부터 셈 · 길이는 설정에 따라 달라집니다.</text>
   </svg></figure>
 }
 
@@ -134,6 +134,6 @@ export function ConnectionDiagram() {
     <rect x="512" y="12" width="240" height="158" rx="12" className="guide-drawing-window" />
     <text x="530" y="38" className="guide-svg-main">Workbench · 실행 중</text>
     <rect x="530" y="54" width="202" height="79" rx="5" fill="#14191c" /><ellipse cx="630" cy="98" rx="55" ry="22" fill="none" stroke="#ffb16b" strokeWidth="5" />
-    <text x="632" y="153" textAnchor="middle" className="guide-svg-muted">스킬 한 장 · 시도 재생</text>
+    <text x="632" y="153" textAnchor="middle" className="guide-svg-muted">스킬 화면 · 시도 재생</text>
   </svg></figure>
 }

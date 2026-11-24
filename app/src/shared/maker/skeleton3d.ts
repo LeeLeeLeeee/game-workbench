@@ -1,6 +1,7 @@
 // Skeleton aggregate = the stored 3D bone tree + its reference pose (architecture §1-4, §3). Every edit is
 // (skeleton, …) → Result<Skeleton>: a refusal leaves the skeleton as it was. Edits round coordinates (round2) and
 // rotations (roundQuat) and keep the pose in bone order, so the same edits always give the same JSON.
+import { posePresetsFor, RECIPES, type PosePreset, type PoseRecipe, type Turns } from './poseRecipes'
 import { groundGap, posedBones, projectSide, worldTurns } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
 import type { TemplateId } from './templates'
@@ -23,6 +24,8 @@ import {
   type Quat,
   type Vec3
 } from './vec3'
+
+export { POSE_PRESETS, posePresetsFor, type PosePreset, type PosePresetCard } from './poseRecipes'
 
 export type BoneSide = 'near' | 'far' | 'center'
 export type BoneGroup = 'head' | 'neck' | 'torso' | 'arm' | 'leg' | 'foot' | 'tail' | 'weapon' | 'other'
@@ -72,33 +75,9 @@ export interface Skeleton {
 
 export type StoredSkeleton = Omit<Skeleton, 'bones'> & { bones: StoredBone[] }
 
-/**
- * assembly = the template pose image_gen draws by default (limbs spread clear of the body); rest = no turns (standing,
- * arms hanging); the others are 기준 그림 poses picked instead: walk, run, attack, crouch on two feet, walk and run on four.
- */
-export type PosePreset = 'assembly' | 'rest' | 'walk' | 'run' | 'attack' | 'crouch'
-
-export interface PosePresetCard {
-  id: PosePreset
-  label: string
-  bodies: readonly BodyKind[]
-}
-
-/** 자세 모음, in menu order. */
-export const POSE_PRESETS: readonly PosePresetCard[] = [
-  { id: 'assembly', label: '조립 자세', bodies: ['biped', 'quadruped', 'custom'] },
-  { id: 'rest', label: '서 있기', bodies: ['biped', 'quadruped', 'custom'] },
-  { id: 'walk', label: '걷기', bodies: ['biped', 'quadruped'] },
-  { id: 'run', label: '달리기', bodies: ['biped', 'quadruped'] },
-  { id: 'attack', label: '공격', bodies: ['biped'] },
-  { id: 'crouch', label: '웅크리기', bodies: ['biped'] }
-]
-
-export const posePresetsFor = (body: BodyKind): PosePresetCard[] => POSE_PRESETS.filter((p) => p.bodies.includes(body))
-
 /** A body tool: measures the skeleton now and scales its bones (scaleHeight / scaleGroup). Not saved. */
 export interface BodySlider {
-  /** 'height', a bone group, 'front_leg' / 'hind_leg' on a quadruped, or 'flesh'. */
+  /** 'height', a bone group, 'front_leg' / 'hind_leg' on a quadruped, 'flesh', or 'leg_flesh' (the legs' flesh). */
   key: string
   label: string
   /** Bones whose length it changes; empty for the height and the flesh (everything). */
@@ -107,14 +86,32 @@ export interface BodySlider {
   value: number
 }
 
+/** A side-view problem, with what the editor's 확인 tab shows beside the message. */
+export interface CheckProblem extends Problem {
+  /** The bones it is about; `lead` is the message without their names (the tab shows them as buttons). */
+  about?: { lead: string; bones: string[] }
+  /** How to fix it, one line. */
+  fix?: string
+  /** A fix the editor does in one press: 'ground' = 발을 바닥에 붙이기 (groundJoints). */
+  action?: 'ground'
+}
+
 export interface SkeletonCheck {
   /** Broken invariants: saving is refused. */
   broken: Problem[]
   /** The side view cannot be drawn: 다음 and 요청 저장 are off. */
-  notReady: Problem[]
+  notReady: CheckProblem[]
   /** Shown only. */
-  warnings: Problem[]
+  warnings: CheckProblem[]
 }
+
+/** A problem about some bones: `lead: a, b` as the message. */
+const aboutBones = (lead: string, bones: string[], fix: string): CheckProblem => ({
+  field: 'side',
+  message: `${lead}: ${bones.join(', ')}`,
+  about: { lead, bones },
+  fix
+})
 
 // ───────────────────────── Helpers ─────────────────────────
 
@@ -235,13 +232,74 @@ function movedJoint(bones: readonly Bone[], name: string, end: BoneEnd, to: Vec3
   })
 }
 
-/** symmetric: the mirror bone's same joint goes to [x, y, −z]. */
-export function moveJoint(sk: Skeleton, bone: string, end: BoneEnd, to: Vec3, symmetric: boolean): Result<Skeleton> {
-  if (!sk.bones.some((b) => b.name === bone)) return fail([missing(bone)])
-  let bones = movedJoint(sk.bones, bone, end, to)
-  const twin = symmetric ? mirrorName(bone) : null
-  if (twin !== null && bones.some((b) => b.name === twin)) bones = movedJoint(bones, twin, end, [to[0], to[1], -to[2]])
+/**
+ * Moves one joint and every bone below it by `by` (아래 뼈도 같이): a free head takes its bone's whole branch, a tail
+ * (or a connected head, its parent's tail) takes the bones hanging under it.
+ */
+function movedBranch(bones: readonly Bone[], name: string, end: BoneEnd, by: Vec3): Bone[] {
+  const b = bones.find((x) => x.name === name) as Bone
+  const shift = (x: Bone): Bone => ({ ...x, head: add(x.head, by), tail: add(x.tail, by) })
+  if (end === 'head' && (!b.connected || b.parent === null)) {
+    const inside = new Set(subtree(bones, name).map((x) => x.name))
+    return bones.map((x) => (inside.has(x.name) ? shift(x) : x))
+  }
+  const owner = end === 'tail' ? name : (b.parent as string)
+  const below = new Set(subtree(bones, owner).map((x) => x.name))
+  return bones.map((x) => {
+    if (x.name === owner) return { ...x, tail: add(x.tail, by) }
+    return below.has(x.name) ? shift(x) : x
+  })
+}
+
+const jointAt = (b: Bone, end: BoneEnd): Vec3 => (end === 'head' ? b.head : b.tail)
+
+/** A limb's root: the free head of a bone hanging from another side's bone (a hip on the body), where twin limbs start. */
+function isLimbRoot(bones: readonly Bone[], b: Bone, end: BoneEnd): boolean {
+  if (end !== 'head' || b.connected) return false
+  const parent = bones.find((x) => x.name === b.parent)
+  return parent !== undefined && parent.side !== b.side
+}
+
+/**
+ * symmetric: the mirror bone's same joint moves as much as this one did, z flipped (dx, dy, −dz) and turned about the
+ * up axis as far as its limb is turned from this one (pairTurn). On a skeleton that is exactly mirrored that lands it on
+ * [x, y, −z]; a far leg turned back to be seen from the side (거미) keeps its turn and shape. A limb's root goes to the
+ * exact mirror (2026-11-22: twin legs start from the same place).
+ * branch: the bones below the joint move with it (movedBranch).
+ */
+export function moveJoint(sk: Skeleton, bone: string, end: BoneEnd, to: Vec3, symmetric: boolean, branch = false): Result<Skeleton> {
+  const b = sk.bones.find((x) => x.name === bone)
+  if (b === undefined) return fail([missing(bone)])
+  const by = sub(to, jointAt(b, end))
+  let bones = branch ? movedBranch(sk.bones, bone, end, by) : movedJoint(sk.bones, bone, end, to)
+  const twinName = symmetric ? mirrorName(bone) : null
+  const twin = sk.bones.find((x) => x.name === twinName)
+  if (twin === undefined) return settle(sk, bones, sk.pose)
+  // The move mirrored and turned as far as the twin limb is turned, so a turned pair keeps its shape; a root on the mirror.
+  const twinBy: Vec3 = isLimbRoot(sk.bones, b, end) ? sub([to[0], to[1], -to[2]], jointAt(twin, end)) : turnedUp([by[0], by[1], -by[2]], pairTurn(sk.bones, bone))
+  bones = branch ? movedBranch(bones, twin.name, end, twinBy) : movedJoint(bones, twin.name, end, add(jointAt(twin, end), twinBy))
   return settle(sk, bones, sk.pose)
+}
+
+/**
+ * 발을 바닥에 붙이기 (2026-11-22): every joint below the ground (as 확인 counts it, posed) is lifted onto it, one at a
+ * time and nothing else moved, as one edit. Under a pose a lift turns with the bones above, so it is measured again
+ * until every joint is up or the tries run out.
+ */
+export function groundJoints(sk: Skeleton): Result<Skeleton> {
+  let now = sk
+  for (let tries = 0; tries < 4 * sk.bones.length; tries++) {
+    const low = posedBones(now)
+      .flatMap((b) => (['tail', 'head'] as const).map((end) => ({ name: b.name, end, y: jointAt(b, end)[1] })))
+      .find((j) => roundHalfUp(j.y) < 0)
+    if (low === undefined) return ok(now)
+    const b = now.bones.find((x) => x.name === low.name) as Bone
+    const at = jointAt(b, low.end)
+    const next = moveJoint(now, low.name, low.end, [at[0], at[1] - low.y, at[2]], false)
+    if (!next.ok) return next
+    now = next.value
+  }
+  return ok(now)
 }
 
 /** A child on the parent's tail, half the parent's length (at least 4px) along it, named bone_<n>, its own part with the default flesh. */
@@ -271,6 +329,72 @@ export function removeBone(sk: Skeleton, bone: string): Result<Skeleton> {
     .map((x) => (x.parent !== bone ? x : { ...x, parent: parent.name, connected: x.connected && samePoint(x.head, parent.tail) }))
   return settle(sk, bones, sk.pose)
 }
+
+/** 삭제 (아래 뼈 포함): the bone and every bone under it go (settle drops their turns); bones that joined one of them get their own part. */
+export function removeBranch(sk: Skeleton, bone: string): Result<Skeleton> {
+  const b = sk.bones.find((x) => x.name === bone)
+  if (b === undefined) return fail([missing(bone)])
+  if (b.parent === null) return fail([{ field: field(bone), message: '맨 위 뼈는 지울 수 없습니다.' }])
+  const gone = new Set(subtree(sk.bones, bone).map((x) => x.name))
+  const bones = sk.bones.filter((x) => !gone.has(x.name)).map((x) => (x.partOf !== null && gone.has(x.partOf) ? { ...x, partOf: null } : x))
+  return settle(sk, bones, sk.pose)
+}
+
+/** How many runs of its own group are above the bone: 0 for a leg's upper bone, 1 for the one under it. */
+function segmentDepth(byName: ReadonlyMap<string, Bone>, b: Bone): number {
+  let depth = 0
+  for (let p = byName.get(b.parent ?? ''); p !== undefined && p.group === b.group; p = byName.get(p.parent ?? '')) depth++
+  return depth
+}
+
+/**
+ * 같은 마디: the other bones of the same group at the same place down their limb (every leg's upper bone, on both
+ * sides), in stored order. Empty for a bone with no such others.
+ */
+export function sameSegment(bones: readonly Bone[], bone: string): string[] {
+  const byName = new Map(bones.map((b) => [b.name, b]))
+  const b = byName.get(bone)
+  if (b === undefined) return []
+  const depth = segmentDepth(byName, b)
+  return bones.filter((x) => x.name !== bone && x.group === b.group && segmentDepth(byName, x) === depth).map((x) => x.name)
+}
+
+/**
+ * 같은 마디에도 적용: the bone's 살 두께, the height (y) of its `end` joint, or how far out to the side (z) it is, on every
+ * bone of its segment too; one edit. z is set on this side's bones and their twins follow as 대칭 편집 moves them (turned
+ * as far as each pair is), so turned pairs keep their shape; an other-side bone without a twin here gets −z.
+ */
+export function matchSegment(sk: Skeleton, bone: string, what: { radius: true } | { y: BoneEnd } | { z: BoneEnd }): Result<Skeleton> {
+  const b = sk.bones.find((x) => x.name === bone)
+  if (b === undefined) return fail([missing(bone)])
+  let next: Result<Skeleton> = ok(sk)
+  const segment = sameSegment(sk.bones, bone)
+  for (const name of segment) {
+    if (!next.ok) return next
+    if ('radius' in what) {
+      next = setBoneMeta(next.value, name, { radius: b.radius })
+      continue
+    }
+    const other = next.value.bones.find((x) => x.name === name) as Bone
+    if ('y' in what) {
+      const at = jointAt(other, what.y)
+      next = moveJoint(next.value, name, what.y, [at[0], jointAt(b, what.y)[1], at[2]], false)
+      continue
+    }
+    // This side's bones take the z; their twins follow turned (대칭 편집's move), so a turned pair keeps its shape.
+    // An other-side bone with a twin here is left to that twin, and this bone's own twin stays as it is.
+    const across = other.side !== b.side && other.side !== 'center' && b.side !== 'center'
+    const twinHere = segment.includes(mirrorName(name) ?? '') || mirrorName(name) === bone
+    if (across && twinHere) continue
+    const at = jointAt(other, what.z)
+    const z = jointAt(b, what.z)[2]
+    next = moveJoint(next.value, name, what.z, [at[0], at[1], across ? -z : z], !across)
+  }
+  return next
+}
+
+/** How many bones hang under the bone, all the way down. */
+export const bonesBelow = (bones: readonly Bone[], bone: string): number => subtree(bones, bone).length - 1
 
 export function renameBone(sk: Skeleton, bone: string, name: string): Result<Skeleton> {
   if (!sk.bones.some((b) => b.name === bone)) return fail([missing(bone)])
@@ -332,46 +456,182 @@ export function setParent(sk: Skeleton, bone: string, parent: string): Result<Sk
   return settle(sk, [...rest.slice(0, at), ...moved, ...rest.slice(at)], sk.pose)
 }
 
-/** Copies a near bone and everything under it but weapons to the far side (z flipped). An existing far chain of that name is replaced. */
-export function mirrorChain(sk: Skeleton, bone: string): Result<Skeleton> {
-  const top = sk.bones.find((b) => b.name === bone)
-  if (top === undefined) return fail([missing(bone)])
-  if (top.side !== 'near') return fail([{ field: field(bone), message: '가까운 쪽 뼈만 먼 쪽으로 복사합니다.' }])
-  const farName = (n: string): string => (n.split('_').includes('near') ? (mirrorName(n) as string) : `${n}_far`)
-  const flip = (v: Vec3): Vec3 => [v[0], v[1], -v[2]]
-  const parent = sk.bones.find((b) => b.name === top.parent)
-  const twin = parent?.side === 'near' ? mirrorName(parent.name) : null
-  const topParent = twin !== null && sk.bones.some((b) => b.name === twin) ? twin : top.parent
-
-  // A weapon below the top stays in its own hand: its subtree is not copied.
+/** The bone and everything under it but a weapon's branch (a weapon stays in its own hand). */
+function chainOf(bones: readonly Bone[], top: Bone): Bone[] {
   const left = new Set<string>()
-  const chain = subtree(sk.bones, bone).filter((b) => {
+  return subtree(bones, top.name).filter((b) => {
     if (b === top || (b.group !== 'weapon' && !left.has(b.parent as string))) return true
     left.add(b.name)
     return false
   })
+}
+
+/** A limb's foot: the lowest end in its chain (the tip on the ground), the first when several are as low. */
+function tipOf(chain: readonly Bone[]): Vec3 {
+  return chain.reduce((low, b) => (b.tail[1] < low[1] ? b.tail : low), chain[0].tail)
+}
+
+/** Each pair of limb tops (a near bone not under another near bone, and its far twin), with their chains. */
+function limbPairs(sk: Skeleton): { near: Bone; far: Bone }[] {
+  const byName = new Map(sk.bones.map((b) => [b.name, b]))
+  return sk.bones.flatMap((near) => {
+    if (near.side !== 'near' || byName.get(near.parent ?? '')?.side === 'near') return []
+    const far = byName.get(mirrorName(near.name) ?? '')
+    return far === undefined ? [] : [{ near, far }]
+  })
+}
+
+/** How far (x) the far limb's foot is behind the near one's. */
+const tipBack = (bones: readonly Bone[], near: Bone, far: Bone): number => tipOf(chainOf(bones, near))[0] - tipOf(chainOf(bones, far))[0]
+
+/** How far a twin root may be off the mirror (px), and a twin bone's length off its pair's, and still count as a pair. */
+const ROOT_SLACK = 0.5
+const LENGTH_SLACK = 1
+
+/**
+ * Whether every pair of limbs is a pair (2026-11-22): the far root on the near one's mirror, and every bone as long as
+ * its twin. How far each far leg is turned about its root may differ from pair to pair (거미). A skeleton with no pairs
+ * agrees. 대칭 편집 starts off when they do not: it would bend the far ones.
+ */
+export function pairsAgree(sk: Skeleton): boolean {
+  const byName = new Map(sk.bones.map((b) => [b.name, b]))
+  return limbPairs(sk).every(({ near, far }) => {
+    if (length(sub(far.head, [near.head[0], near.head[1], -near.head[2]])) > ROOT_SLACK) return false
+    return chainOf(sk.bones, near).every((b) => {
+      const twin = byName.get(mirrorName(b.name) ?? '')
+      return twin === undefined || Math.abs(boneLength(twin) - boneLength(b)) <= LENGTH_SLACK
+    })
+  })
+}
+
+/**
+ * How far the twin limb is turned about the up axis through its root (radians), from this bone's limb mirrored: the
+ * angle between the two feet as seen from above. 0 for a bone outside a pair, or a foot on the root's line.
+ */
+function pairTurn(bones: readonly Bone[], name: string): number {
+  const byName = new Map(bones.map((b) => [b.name, b]))
+  let top = byName.get(name)
+  if (top === undefined || top.side === 'center') return 0
+  for (let p = byName.get(top.parent ?? ''); p !== undefined && p.side === top.side; p = byName.get(p.parent ?? '')) top = p
+  const twin = byName.get(mirrorName(top.name) ?? '')
+  if (twin === undefined) return 0
+  const mine = sub(tipOf(chainOf(bones, top)), top.head)
+  const theirs = sub(tipOf(chainOf(bones, twin)), twin.head)
+  if (Math.hypot(mine[0], mine[2]) < 1e-6 || Math.hypot(theirs[0], theirs[2]) < 1e-6) return 0
+  return Math.atan2(theirs[2], theirs[0]) - Math.atan2(-mine[2], mine[0])
+}
+
+/** v turned by `angle` about the up axis (x toward z). */
+const turnedUp = (v: Vec3, angle: number): Vec3 => [v[0] * Math.cos(angle) - v[2] * Math.sin(angle), v[1], v[0] * Math.sin(angle) + v[2] * Math.cos(angle)]
+
+/**
+ * 반대쪽으로 복사's 뒤로 px to start from: how far (x) the far limb's foot is behind the near one's. The chain it
+ * replaces says, else the other pairs (their middle value), else 2.5 times the limb's thickness. null for a top
+ * connected to its parent: it sits on the end of its parent's twin.
+ */
+export function mirrorBack(sk: Skeleton, bone: string): number | null {
+  const b = sk.bones.find((x) => x.name === bone)
+  if (b === undefined || b.side === 'center') return null
+  if (b.connected && b.parent !== null) return null
+  const other = sk.bones.find((x) => x.name === (mirrorName(bone) ?? `${bone}_${b.side === 'near' ? 'far' : 'near'}`))
+  if (other !== undefined) return px2(b.side === 'near' ? tipBack(sk.bones, b, other) : tipBack(sk.bones, other, b))
+  const backs = limbPairs(sk)
+    .map(({ near, far }) => tipBack(sk.bones, near, far))
+    .sort((x, y) => x - y)
+  if (backs.length > 0) return px2(backs[Math.floor(backs.length / 2)])
+  return Math.round(5 * Math.max(0, ...chainOf(sk.bones, b).map((x) => x.radius)))
+}
+
+/**
+ * Turns the points about the up axis through `root` so that `tip` moves `dx` along x (as far as it can), staying on
+ * its side of the root (z sign; `side` when it is on the root's line). Heights stay: a foot on the ground stays on it.
+ */
+function turnedAbout(root: Vec3, tip: Vec3, dx: number, side: 1 | -1): (p: Vec3) => Vec3 {
+  const x = tip[0] - root[0]
+  const z = tip[2] - root[2]
+  const reach = Math.hypot(x, z)
+  if (reach < 1e-6 || dx === 0) return (p) => p
+  const sign = z === 0 ? side : Math.sign(z)
+  const angle = sign * Math.acos(Math.min(1, Math.max(-1, (x + dx) / reach))) - Math.atan2(z, x)
+  return (p) => {
+    const px = p[0] - root[0]
+    const pz = p[2] - root[2]
+    const r = Math.hypot(px, pz)
+    const a = Math.atan2(pz, px) + angle
+    return [root[0] + r * Math.cos(a), p[1], root[2] + r * Math.sin(a)]
+  }
+}
+
+/**
+ * 반대쪽으로 복사: a near (or far) bone and everything under it but weapons, copied to the other side, z flipped. A
+ * chain bone without near/far in its name gets its side's word first (bone_1 → bone_1_near), so the copy pairs with it.
+ * An existing chain of the copy's name is replaced. Twin legs start from the same place (2026-11-22): the copy's root is
+ * the exact mirror of the original's, and the limb under it turns about the up axis through the root until its foot is
+ * `back` px behind the original's (mirrorBack when left out, shown in the editor before the press), the foot staying on
+ * the ground. A connected top sits on the end of its parent's twin instead.
+ */
+export function mirrorChain(sk: Skeleton, bone: string, back?: number): Result<Skeleton> {
+  const found = sk.bones.find((b) => b.name === bone)
+  if (found === undefined) return fail([missing(bone)])
+  if (found.side === 'center') return fail([{ field: field(bone), message: '가까운 쪽이나 먼 쪽 뼈만 반대쪽으로 복사합니다.' }])
+  const from = found.side
+  const to: BoneSide = from === 'near' ? 'far' : 'near'
+
+  let base = sk
+  let topName = bone
+  for (const b of chainOf(sk.bones, found)) {
+    if (mirrorName(b.name) !== null) continue
+    const renamed = renameBone(base, b.name, `${b.name}_${from}`)
+    if (!renamed.ok) return renamed
+    base = renamed.value
+    if (b.name === bone) topName = `${b.name}_${from}`
+  }
+  const top = base.bones.find((b) => b.name === topName) as Bone
+  const other = (n: string): string => mirrorName(n) as string
+  const flip = (v: Vec3): Vec3 => [v[0], v[1], -v[2]]
+  const parent = base.bones.find((b) => b.name === top.parent)
+  const twinParent = parent?.side === from ? base.bones.find((b) => b.name === mirrorName(parent.name)) : undefined
+  const topParent = twinParent?.name ?? top.parent
+
+  const chain = chainOf(base.bones, top)
   const inChain = new Set(chain.map((b) => b.name))
+  const old = base.bones.find((b) => b.name === other(topName))
+  const placedParent = base.bones.find((b) => b.name === topParent)
+  const placed = ((): ((v: Vec3) => Vec3) => {
+    if (top.connected && placedParent !== undefined) {
+      // On the parent twin's end: set up or down as that end is, fading to nothing at the ground (feet stay on it).
+      const by = sub(placedParent.tail, flip(top.head))
+      const rootY = top.head[1]
+      return (v) => [v[0] + by[0], v[1] + by[1] * (rootY > 0 ? Math.min(1, Math.max(0, v[1] / rootY)) : 1), v[2] + by[2]]
+    }
+    const px = back ?? mirrorBack(base, topName) ?? 0
+    return turnedAbout(flip(top.head), flip(tipOf(chain)), to === 'far' ? -px : px, to === 'far' ? -1 : 1)
+  })()
   const copies: Bone[] = chain.map((b) => ({
     ...b,
-    name: farName(b.name),
-    parent: b === top ? topParent : farName(b.parent as string),
-    head: flip(b.head),
-    tail: flip(b.tail),
-    side: 'far',
-    partOf: b.partOf !== null && inChain.has(b.partOf) ? farName(b.partOf) : b.partOf
+    name: other(b.name),
+    parent: b === top ? topParent : other(b.parent as string),
+    head: placed(flip(b.head)),
+    tail: placed(flip(b.tail)),
+    side: to,
+    partOf: b.partOf !== null && inChain.has(b.partOf) ? other(b.partOf) : b.partOf
   }))
-  const old = sk.bones.find((b) => b.name === farName(bone))
+  return placedCopies(base, top, chain, copies, old)
+}
+
+/** The copies in place of the old chain (else just before the original; at the end when their parent comes later), with mirrored turns. */
+function placedCopies(sk: Skeleton, top: Bone, chain: readonly Bone[], copies: readonly Bone[], old: Bone | undefined): Result<Skeleton> {
+  const topParent = copies[0].parent
   const gone = new Set(old === undefined ? [] : subtree(sk.bones, old.name).map((b) => b.name))
   const kept = sk.bones.filter((b) => !gone.has(b.name))
-  // In place of the old far chain, else just before the near chain; at the end when the parent comes later.
   let at = sk.bones.slice(0, sk.bones.indexOf(old ?? top)).filter((b) => !gone.has(b.name)).length
   if (kept.findIndex((b) => b.name === topParent) >= at) at = kept.length
   // A mirror turn: the axis flips its x and y, the angle stays.
   const pose: Pose = Object.fromEntries(Object.entries(sk.pose).filter(([k]) => !gone.has(k)))
-  for (const b of chain) {
+  chain.forEach((b, i) => {
     const q = sk.pose[b.name]
-    if (q !== undefined) pose[farName(b.name)] = [-q[0], -q[1], q[2], q[3]]
-  }
+    if (q !== undefined) pose[copies[i].name] = [-q[0], -q[1], q[2], q[3]]
+  })
   return settle(sk, [...kept.slice(0, at), ...copies, ...kept.slice(at)], pose)
 }
 
@@ -435,6 +695,12 @@ function legTurns(b: Bone): [number, number] {
   return [Math.max(ASSEMBLY.leg[0], least), Math.min(ASSEMBLY.leg[1], -least)]
 }
 
+/** The thigh's knee already stands apart from its twin's in the side view (the spider template's staggered legs): not turned. */
+function kneeApart(byName: ReadonlyMap<string, Bone>, b: Bone): boolean {
+  const twin = byName.get(mirrorName(b.name) ?? '')
+  return twin !== undefined && Math.abs(twin.tail[0] - b.tail[0]) >= KNEE_ROOM * b.radius
+}
+
 /** The assembly pose: limbs spread so the side view shows elbows, hands, knees and feet clear of the torso, feet kept flat. */
 function assemblyPose(sk: Skeleton): Pose {
   const byName = new Map(sk.bones.map((b) => [b.name, b]))
@@ -448,51 +714,13 @@ function assemblyPose(sk: Skeleton): Pose {
     let own = 0
     if (b.group === 'arm' && parent?.group !== 'arm') own = limb(armTurns(byName, b))
     else if (b.group === 'arm' && grand?.group !== 'arm') own = limb(ASSEMBLY.forearm)
-    else if (b.group === 'leg' && parent?.group !== 'leg') own = limb(legTurns(b))
+    else if (b.group === 'leg' && parent?.group !== 'leg' && !kneeApart(byName, b)) own = limb(legTurns(b))
     else if (b.group === 'foot') own = -up
     else if (b.group === 'weapon' && parent?.group !== 'weapon') own = WEAPON_DEG - up
     world.set(b.name, up + own)
     if (own !== 0) pose[b.name] = quatFromAxisAngle([0, 0, 1], own)
   }
   return pose
-}
-
-/** [near, far] degrees about z on top of the parent, as ASSEMBLY; a centre bone is not turned. */
-type Turns = readonly [number, number]
-
-/** A pose by limb: upper arm, forearm, thigh, shin (front and hind on four feet); the spine and neck; the weapon in the world. */
-interface PoseRecipe {
-  arm?: Turns
-  forearm?: Turns
-  leg?: Turns
-  shin?: Turns
-  frontLeg?: Turns
-  frontShin?: Turns
-  hindLeg?: Turns
-  hindShin?: Turns
-  /** The bone above the pelvis: − leans forward. */
-  torso?: number
-  /** The first neck bone: + lifts the head back up after a lean. */
-  neck?: number
-  /** WEAPON_DEG when left out. */
-  weapon?: number
-}
-
-/**
- * The 기준 그림 poses beside assembly and rest. Arms swing against the legs (near leg forward, near arm back); a shin
- * turned − takes the foot back (a bent knee); the feet stay flat, so the lowest one stands on the ground.
- */
-const RECIPES: Record<Exclude<PosePreset, 'assembly' | 'rest'>, Partial<Record<BodyKind, PoseRecipe>>> = {
-  walk: {
-    biped: { arm: [-20, 20], forearm: [10, 15], leg: [25, -20], shin: [-10, -30], torso: -3 },
-    quadruped: { frontLeg: [20, -15], hindLeg: [-15, 20] }
-  },
-  run: {
-    biped: { arm: [-50, 45], forearm: [80, 80], leg: [50, -35], shin: [-70, -60], torso: -12, neck: 10 },
-    quadruped: { frontLeg: [45, 35], hindLeg: [-45, -35] }
-  },
-  attack: { biped: { arm: [150, 30], forearm: [20, 30], leg: [35, -25], shin: [-15, -10], torso: -8, weapon: 110 } },
-  crouch: { biped: { arm: [45, 30], forearm: [40, 40], leg: [80, 60], shin: [-120, -110], torso: -25, neck: 20 } }
 }
 
 /**
@@ -631,7 +859,7 @@ export function attachWeapon(sk: Skeleton): Result<Skeleton> {
   const problem = (message: string): Result<Skeleton> => fail([{ field: 'bones.weapon', message }])
   if (sk.bones.some((b) => b.group === 'weapon')) return problem('무기가 이미 있습니다.')
   const hand = nearHand(sk)
-  if (hand === undefined) return problem('무기를 쥘 앞쪽 손(팔)이 없습니다.')
+  if (hand === undefined) return problem('무기를 쥘 가까운 쪽 팔이 없습니다.')
   if (sk.bones.some((b) => b.name === 'weapon')) return problem('weapon이라는 이름의 뼈가 이미 있습니다.')
   if (sk.bones.length >= MAX_BONES) return problem(`뼈는 ${MAX_BONES}개까지입니다.`)
   // The structure's own height (top joint − lowest joint, no pose): the height the template numbers were made from.
@@ -670,7 +898,7 @@ const posedBone = (sk: Skeleton, name: string): Bone | undefined => posedBones(s
 export function aimBone(sk: Skeleton, bone: string, target: Vec3): Result<Skeleton> {
   const b = posedBone(sk, bone)
   if (b === undefined) return fail([missing(bone)])
-  if (length(sub(target, b.head)) < SAME) return fail([{ field: `pose.${bone}`, message: '뼈 머리와 같은 곳은 가리킬 수 없습니다.' }])
+  if (length(sub(target, b.head)) < SAME) return fail([{ field: `pose.${bone}`, message: '뼈의 시작 관절과 같은 곳으로는 돌릴 수 없습니다.' }])
   return settlePose(sk, turnedBy(sk, b, quatBetween(sub(b.tail, b.head), sub(target, b.head))))
 }
 
@@ -750,6 +978,7 @@ export function scaleGroup(sk: Skeleton, key: string, factor: number): Result<Sk
   if (slider === undefined) return fail([{ field: 'key', message: `모르는 체형 값입니다: ${key}` }])
   if (badFactor(factor)) return fail([FACTOR_PROBLEM])
   if (key === 'flesh') return settle(sk, sk.bones.map((b) => ({ ...b, radius: b.radius * factor })), sk.pose)
+  if (key === 'leg_flesh') return settle(sk, sk.bones.map((b) => (slider.bones.includes(b.name) ? { ...b, radius: b.radius * factor } : b)), sk.pose)
   let bones: Bone[] = sk.bones
   for (const name of slider.bones) bones = stretched(bones, name, factor)
   if (key === 'head') bones = bones.map((b) => (slider.bones.includes(b.name) ? { ...b, radius: b.radius * factor } : b))
@@ -768,7 +997,8 @@ const SLIDER_LABELS: Record<string, string> = {
   tail: '꼬리',
   weapon: '무기',
   other: '기타',
-  flesh: '살'
+  flesh: '몸 굵기',
+  leg_flesh: '다리 굵기'
 }
 
 /** A shoulder or hip: a torso bone off the centre line. It is a width, so no length slider stretches it. */
@@ -814,6 +1044,9 @@ export function bodySliders(sk: Skeleton): BodySlider[] {
   }
   const flesh = Math.max(...sk.bones.map((b) => b.radius))
   if (flesh > 0) sliders.push({ key: 'flesh', label: SLIDER_LABELS.flesh, bones: [], value: px2(flesh) })
+  // 다리만 굵게 (2026-11-22): 살 changes the whole body, 다리 only the legs' length.
+  const legs = sk.bones.filter((b) => b.group === 'leg' && b.radius > 0)
+  if (legs.length > 0) sliders.push({ key: 'leg_flesh', label: SLIDER_LABELS.leg_flesh, bones: legs.map((b) => b.name), value: px2(Math.max(...legs.map((b) => b.radius))) })
   return sliders
 }
 
@@ -837,7 +1070,7 @@ function brokenProblems(sk: Skeleton): Problem[] {
     if (b.connected && (parent === undefined || !samePoint(b.head, parent.tail))) {
       problems.push({ field: field(b.name), message: `${b.name}은 부모 끝에 붙어 있어야 합니다.` })
     }
-    if (!(b.radius >= 0 && b.radius <= MAX_RADIUS)) problems.push({ field: field(b.name), message: `${b.name} 살 두께는 0–${MAX_RADIUS}px입니다.` })
+    if (!(b.radius >= 0 && b.radius <= MAX_RADIUS)) problems.push({ field: field(b.name), message: `${b.name}의 굵기는 0–${MAX_RADIUS * 2}px입니다.` })
     seen.set(b.name, b)
   }
   for (const b of sk.bones) {
@@ -862,23 +1095,28 @@ function brokenProblems(sk: Skeleton): Problem[] {
 export function validateSkeleton(sk: Skeleton): SkeletonCheck {
   const broken = brokenProblems(sk)
   if (broken.length > 0) return { broken, notReady: [], warnings: [] }
-  const notReady: Problem[] = []
-  const warnings: Problem[] = []
+  const notReady: CheckProblem[] = []
+  const warnings: CheckProblem[] = []
   const side = projectSide(sk)
   if (side.canvas[0] > 256 || side.canvas[1] > 256) {
-    notReady.push({ field: 'side', message: '옆 그림이 256px 캔버스를 넘습니다. 키를 줄이거나 뼈를 모읍니다.' })
+    notReady.push({ field: 'side', message: '옆에서 본 그림이 너무 큽니다(가로·세로 256px까지).', fix: '체형 탭에서 키를 줄이거나, 멀리 뻗은 뼈를 몸 쪽으로 옮깁니다.' })
   }
   // A bone seen end-on has no pixels of its own to cut; one that joins another part (a shoulder) is fine.
   const dots = side.bones.filter((b) => b.part === b.name && b.pivot[0] === b.end[0] && b.pivot[1] === b.end[1]).map((b) => b.name)
-  if (dots.length > 0) notReady.push({ field: 'side', message: `옆에서 보면 점으로 보이는 뼈가 있습니다: ${dots.join(', ')}` })
+  if (dots.length > 0) {
+    notReady.push(aboutBones('옆에서 보면 점으로만 보여 그릴 수 없는 뼈가 있습니다', dots, '뼈 끝을 앞뒤나 위아래로 옮겨 길이를 주거나, ‘선택한 뼈’의 ‘부위’에서 붙어 있는 뼈의 부위에 포함시킵니다.'))
+  }
   const posed = posedBones(sk)
   const height = (v: Vec3): number => roundHalfUp(v[1])
   const below = posed.filter((b) => height(b.head) < 0 || height(b.tail) < 0).map((b) => b.name)
-  if (below.length > 0) notReady.push({ field: 'side', message: `땅 아래로 내려간 관절이 있습니다: ${below.join(', ')}` })
+  if (below.length > 0) {
+    notReady.push({ ...aboutBones('땅 아래로 내려간 관절이 있습니다', below, '그 관절의 높이(y)를 0 이상으로 올리거나, ‘발을 바닥에 붙이기’를 누릅니다.'), action: 'ground' })
+  }
   const feet = posed.filter((b) => b.group === 'foot')
   const grounded = (feet.length > 0 ? feet : posed).some((b) => height(b.head) === 0 || height(b.tail) === 0)
   if (grounded) return { broken, notReady, warnings }
-  if (sk.body !== 'custom' && feet.length > 0) notReady.push({ field: 'side', message: '땅에 닿은 발이 없습니다.' })
-  else warnings.push({ field: 'side', message: '땅에 닿은 발이 없습니다(자유 뼈대라 보낼 수는 있음).' })
+  const toGround = '발 관절 하나의 높이(y)를 0으로 맞춥니다.'
+  if (sk.body !== 'custom' && feet.length > 0) notReady.push({ field: 'side', message: '땅에 닿은 발이 없습니다.', fix: toGround })
+  else warnings.push({ field: 'side', message: '땅에 닿은 발이 없습니다. 이대로도 시작할 수 있습니다.', fix: toGround })
   return { broken, notReady, warnings }
 }

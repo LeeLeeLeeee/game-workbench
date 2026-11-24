@@ -184,25 +184,25 @@ export const failureRedoStep = (step: JobStep | null, kind?: ReadyAssetKind): St
 export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto = false, queued = false, startFailed = false): string {
   const kind = (stage.step?.waiting ?? stage.decided)?.kind
   const saved = kind === 'confirm' ? '확정했습니다. ' : kind === 'pick' ? '후보를 골랐습니다. ' : kind === 'redo' ? '다시 요청을 저장했습니다. ' : kind === 'fix' ? '수정 요청을 저장했습니다. ' : ''
-  if (stage.state === 'waiting') return '요청을 먼저 저장하세요'
-  if (stage.state === 'stale' && agent === 'gone') return '앱에서 실행한 에이전트가 끝났지만 이 단계가 진행 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요'
+  if (stage.state === 'waiting') return '아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요'
+  if (stage.state === 'stale' && agent === 'gone') return '에이전트는 끝났는데 이 단계를 마쳤다는 기록이 없습니다. ‘실행’을 다시 누르세요'
   if (queued && (stage.state === 'before_run' || stage.state === 'agent_turn')) return `${saved}차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다`
-  if (startFailed && (stage.state === 'before_run' || (stage.state === 'agent_turn' && !finishing(stage)))) return `${saved}설정을 확인한 뒤 실행을 누르세요`
-  if (stage.state === 'before_run') return auto ? '실행을 눌러 제작을 시작하세요' : '에이전트에게 제작을 시작하라고 하세요'
+  if (startFailed && (stage.state === 'before_run' || (stage.state === 'agent_turn' && !finishing(stage)))) return `${saved}에이전트를 실행하지 못했습니다. 설정(⚙)에서 에이전트 실행 방법을 확인한 뒤 ‘실행’을 누르세요`
+  if (stage.state === 'before_run') return auto ? '실행을 눌러 제작을 시작하세요' : '아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 주세요'
   if (stage.state === 'agent_turn') {
     if (finishing(stage)) return '확정했지만 게임에 넣지 못했습니다. 게임에 넣기를 다시 누르세요'
-    return `${saved}${auto ? '실행을 눌러 이어서 하세요' : '에이전트에게 이어서 하라고 하세요'}`
+    return `${saved}${auto ? '실행을 눌러 이어서 하세요' : '아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요'}`
   }
-  if (stage.state === 'stale') return '오래 걸리는 작업일 수 있습니다. 에이전트가 멈췄는지 확인한 뒤 이어서 하라고 하세요'
+  if (stage.state === 'stale') return '한동안 소식이 없습니다. 오래 걸리는 작업일 수 있습니다. 에이전트 창에서 멈췄는지 보고, 멈췄으면 ‘실행’을 다시 누르세요'
   // A decision the agent is taking up: the stage's own picture is done, so not "making" it again.
   if (stage.state === 'running' && saved !== '') return `${saved}에이전트가 이어서 하고 있습니다`
   if (stage.state === 'running') return `에이전트가 ${stage.label}${stage.objectParticle} 만들고 있습니다`
   const route = stage.state === 'failed' ? failureRoute(stage.step, stage.kind) : null
   if (route !== null) return route.task
-  if (stage.state === 'failed') return `${stage.label} 제작이 실패했습니다. 이유를 보고 다시 요청하세요`
+  if (stage.state === 'failed') return `에이전트가 ‘${stage.label}’ 단계를 마치지 못했습니다. 아래 이유를 보고 다시 요청하세요`
   if (stage.state === 'done') return stage.kind === 'map' ? '배치 초안이 완성됐습니다. 그림을 확인하고 Godot에서 직접 배치하세요' : '제작이 끝났습니다. 완성한 그림을 확인하세요'
-  if (stage.step?.canPick) return stage.step.candidates.length === 1 ? '견본을 확인하고 고르세요' : `디자인 후보 ${stage.step.candidates.length}장 중 하나를 고르세요`
-  if (stage.step?.id === '05-tileset' && stage.step.checks.some((check) => !check.ok) && stage.step.checks.filter((check) => !check.ok).every((check) => check.id === 'aseprite')) return '편집 파일을 만들지 못했습니다. 에이전트에게 도구 실행을 확인하고 마무리를 다시 하라고 하세요'
+  if (stage.step?.canPick) return stage.step.candidates.length === 1 ? '후보가 하나입니다. 확인하고 고르세요' : `디자인 후보 ${stage.step.candidates.length}장 중 하나를 고르세요`
+  if (stage.step?.id === '05-tileset' && stage.step.checks.some((check) => !check.ok) && stage.step.checks.filter((check) => !check.ok).every((check) => check.id === 'aseprite')) return 'Aseprite 파일을 만들지 못했습니다. Aseprite가 설치돼 있는지 확인하고 마무리를 다시 요청하세요'
   const definition = stage.step && stepById(stage.step.id, stage.kind)
   if (definition?.reviewTask && stage.step?.checks.some((check) => (!definition.reviewTaskChecks || definition.reviewTaskChecks.includes(check.id)) && (!check.ok || check.severity === 'warning'))) return definition.reviewTask
   return `${stage.label}${stage.objectParticle} 확인하고 확정하거나 다시 요청하세요`

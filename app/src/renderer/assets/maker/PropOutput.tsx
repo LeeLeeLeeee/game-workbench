@@ -79,7 +79,7 @@ export function PropOutput({ gameId, view, version, editable, backdrop, edits, o
           {prop.view === 'quarter' ? <polygon points={propDiamond(prop).map((p) => p.join(',')).join(' ')} stroke="#4b9bff" strokeDasharray="2 2" strokeWidth={0.5} fill="none" /> : <rect x={footprint.x} y={footprint.y} width={footprint.width} height={footprint.height} stroke="#4b9bff" strokeDasharray="2 2" strokeWidth={0.5} fill="none" />}
           {placement && <rect x={box.x} y={box.y} width={box.width} height={box.height} fill="#27c98e" fillOpacity={0.16} stroke="#27c98e" strokeWidth={0.8} />}
           {placement && HANDLES.map(({ id: handle, label }) => <circle key={handle} cx={points[handle][0]} cy={points[handle][1]} r={6 / scale} fill={handle === 'anchor' ? '#ff3b70' : '#27c98e'} stroke="#fff" strokeWidth={1 / scale}
-            role={editable ? 'button' : undefined} aria-label={editable ? label : undefined} tabIndex={editable ? 0 : undefined} aria-description={`드래그하거나 방향키로 옮깁니다. 현재 ${points[handle].join(', ')}`} style={{ touchAction: 'none', cursor: editable ? 'move' : undefined }}
+            role={editable ? 'button' : undefined} aria-label={editable ? label : undefined} tabIndex={editable ? 0 : undefined} aria-description={`끌거나 방향키로 옮깁니다. 현재 ${points[handle].join(', ')}`} style={{ touchAction: 'none', cursor: editable ? 'move' : undefined }}
             onPointerDown={(e) => { if (!editable) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={(e) => drag(e, handle)}
             onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
             onKeyDown={(e) => {
@@ -93,7 +93,7 @@ export function PropOutput({ gameId, view, version, editable, backdrop, edits, o
         </svg>
       </div>
     </figure>
-    <p className="caption">빨간 점은 바닥 기준점, 초록 상자는 부딪히는 영역입니다.{editable && ' 점을 끌거나 방향키로 옮기세요.'}</p>
+    <p className="caption">빨간 점은 바닥 기준점(게임에서 이 프롭을 놓는 자리), 초록 상자는 부딪히는 영역입니다.{editable && ' 점을 끌거나 방향키로 옮기세요.'}</p>
     {placement ? <p className="caption">기준점 {placement.anchor.join(', ')} · 영역 왼쪽 {box.x} · 위 {box.y} · 크기 {box.width}×{box.height}</p> : <p role="alert" className="caption">위치와 영역을 아직 정하지 못했습니다. 에이전트의 검사 결과를 확인하세요.</p>}
     {draft && <Button onClick={() => onEdits(null)}>위치와 영역 되돌리기</Button>}
   </section>

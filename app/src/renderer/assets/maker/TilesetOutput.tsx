@@ -64,9 +64,9 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
     }
   }
   return <section aria-label="타일셋 마무리" className="mk-tileset-output">
-    <div className="light-views mk-view-switch" role="group" aria-label="타일셋 보기"><Button pressed={mode === 'island'} onClick={() => setMode('island')}>검토 섬</Button><Button pressed={mode === 'sheet'} onClick={() => setMode('sheet')}>타일 모음</Button>{mode === 'island' && harmonized && <Button pressed={showChanges} onClick={() => setShowChanges(!showChanges)}>경계 보정 표시</Button>}</div>
+    <div className="light-views mk-view-switch" role="group" aria-label="타일셋 보기"><Button pressed={mode === 'island'} onClick={() => setMode('island')}>이어 붙인 섬</Button><Button pressed={mode === 'sheet'} onClick={() => setMode('sheet')}>타일 모음</Button>{mode === 'island' && harmonized && <Button pressed={showChanges} onClick={() => setShowChanges(!showChanges)}>고친 경계 보기</Button>}</div>
     <div className="mk-tileset-canvas">
-      {mode === 'island' ? <svg viewBox={`-1 -1 ${iw + 2} ${ih + 2}`} role="img" aria-label="이어 붙인 검토 섬">
+      {mode === 'island' ? <svg viewBox={`-1 -1 ${iw + 2} ${ih + 2}`} role="img" aria-label="이어 붙인 섬">
         {picture && <image href={picture} width={iw} height={ih} />}
         {lines.map((line) => <polyline key={line.key} points={line.points} fill="none" stroke="#ff3b70" strokeWidth={2} vectorEffect="non-scaling-stroke" />)}
       </svg> : <svg viewBox={`-1 -1 ${w * columns + 2} ${h * rows + 2}`} aria-label="타일 모음과 수정 표시">
@@ -87,8 +87,8 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
           }}><title>{mask === null ? '아래 재질' : `${label(index)} · 연결 값 ${mask} (${mask.toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`}</title></rect>)}
       </svg>}
     </div>
-    <p role="status" className="caption">{output === null ? '검사 결과를 읽을 수 없습니다. 자세히를 확인하세요.' : output.mismatches.length ? `다른 경계 ${output.mismatches.length}쌍 · 붉은 표시를 확인하세요.` : '모든 이웃 타일의 경계가 이어집니다.'}</p>
-    {mode === 'island' && output?.harmonized && <p className="caption">경계 보정 {output.harmonized.changedPixels}칸{showChanges ? ' · 분홍색이 보정한 위치입니다.' : ''}</p>}
+    <p role="status" className="caption">{output === null ? '검사 결과를 읽을 수 없습니다. 자세히를 확인하세요.' : output.mismatches.length ? `맞지 않는 경계 ${output.mismatches.length}쌍 · 붉은 표시를 확인하세요.` : '모든 이웃 타일의 경계가 이어집니다.'}</p>
+    {mode === 'island' && output?.harmonized && <p className="caption">에이전트가 경계를 {output.harmonized.changedPixels}칸 고쳤습니다{showChanges ? ' · 분홍색이 고친 위치입니다.' : ''}</p>}
     {mode === 'sheet' && <output className="caption" aria-label="타일 연결 값" aria-live="polite">{label(shown)} · 가로 {cell(shown) % columns} 세로 {Math.floor(cell(shown) / columns)}{shown === -1 ? '' : ` · 연결 값 ${masks[shown]} (${masks[shown].toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`}</output>}
     {marking && <p className="caption">타일 모음에서 누르거나 방향키와 Enter로 고칠 타일을 표시하세요.</p>}
     <div className="mk-material-selection"><p className="caption" aria-live="polite">{selected.length ? `수정 표시 ${selected.map(label).join(', ')}` : '수정 표시 없음'}</p>{selected.length > 0 && <Button onClick={() => onEdits(null)}>표시 지우기</Button>}</div>

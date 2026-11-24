@@ -11,7 +11,7 @@ import {
   type ManifestFile,
   type StatusFile
 } from '../../src/shared/maker/files'
-import { appendDecision, confirmGate, mergeJob, pickCandidate, requestFix, requestRedo, type MakeJob } from '../../src/shared/maker/job'
+import { appendDecision, confirmGate, mergeJob, pickCandidate, requestFix, requestRedo, requestSkeletonChange, skeletonChangeRefusal, type MakeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
 import type { StepId } from '../../src/shared/maker/steps'
 
@@ -49,7 +49,7 @@ describe('mergeJob', () => {
 
   it('asks to save before the requests exist', () => {
     const j = mergeJob(null, null, emptyDecisions('goblin_sword'), AT)
-    expect([j.sent, j.hint]).toEqual([false, '기준을 정하고 요청을 저장하세요.'])
+    expect([j.sent, j.hint]).toEqual([false, '에셋 설정을 마치고 ‘만들기 시작’을 누르세요.'])
   })
 
   it('01 pick waiting: only a pick is possible', () => {
@@ -87,7 +87,7 @@ describe('mergeJob', () => {
     const s = step(j, '04-touch')
     expect([s.state, s.canRedo, s.canConfirm]).toEqual(['failed', true, false])
     expect(s.message).toContain('칼 손잡이')
-    expect(j.hint).toBe('제작이 실패했습니다. 이유를 보고 다시 요청하세요.')
+    expect(j.hint).toBe('에이전트가 이 단계를 마치지 못했습니다. 아래 이유를 보고 다시 요청하세요.')
   })
 
   it('gate 2 waiting: 06 can be confirmed', () => {
@@ -116,7 +116,7 @@ describe('mergeJob', () => {
     const gate1 = status('gate1')
     const running = { ...gate1, steps: { ...gate1.steps, '04-touch': { ...gate1.steps['04-touch'], state: 'running' as const } } }
     expect(job(running, 1, '2026-11-03T06:00:00.000Z').hint).toBe('에이전트가 제작하고 있습니다.')
-    expect(job(running, 1, '2026-11-03T06:16:00.000Z').hint).toBe('오래 걸리는 작업일 수 있습니다. 에이전트가 멈췄는지 확인하세요.')
+    expect(job(running, 1, '2026-11-03T06:16:00.000Z').hint).toBe('한동안 소식이 없습니다. 오래 걸리는 작업일 수 있습니다. 에이전트 창에서 멈췄는지 보고, 멈췄으면 ‘실행’을 다시 누르세요.')
   })
 })
 
@@ -132,19 +132,19 @@ describe('decisions', () => {
   it('confirm: refuses a running step', () => {
     const gate1 = status('gate1')
     const running = { ...gate1, steps: { ...gate1.steps, '04-touch': { ...gate1.steps['04-touch'], state: 'running' as const } } }
-    expect(messages(confirmGate(job(running, 1), '04-touch', AT))).toEqual(['내 확인 차례일 때만 확정할 수 있습니다.'])
+    expect(messages(confirmGate(job(running, 1), '04-touch', AT))).toEqual(['내 차례일 때만 확정할 수 있습니다.'])
   })
 
-  it('redo: needs a reason of 1–200 characters and makes the fixture d2', () => {
+  it('redo: needs a reason, of any length, and makes the fixture d2', () => {
     const j = job(status('gate1'), 1)
-    expect(messages(requestRedo(j, '04-touch', '   ', AT))).toEqual(['다시 할 이유를 한 줄 적습니다 (200자 이내).'])
-    expect(messages(requestRedo(j, '04-touch', 'x'.repeat(201), AT))).toHaveLength(1)
+    expect(messages(requestRedo(j, '04-touch', '   ', AT))).toEqual(['다시 할 이유를 적습니다.'])
+    expect(requestRedo(j, '04-touch', 'x'.repeat(2000), AT).ok).toBe(true)   // 2026-11-22: a long instruction is not cut
     const d2 = allDecisions.decisions[1]
     expect(without(requestRedo(j, '04-touch', ` ${d2.reason} `, d2.at))).toEqual(decided(2))
   })
 
   it('redo: refuses a step that has not run', () => {
-    expect(messages(requestRedo(job(status('gate1'), 1), '05-joints', '다시', AT))).toEqual(['내 확인 차례·완료·실패일 때만 다시 할 수 있습니다.'])
+    expect(messages(requestRedo(job(status('gate1'), 1), '05-joints', '다시', AT))).toEqual(['내 차례·완료·실패일 때만 다시 할 수 있습니다.'])
   })
 
   it('refuses a new decision while one for that step is unhandled', () => {
@@ -173,7 +173,7 @@ describe('decisions', () => {
     gate.steps['06-parts'].checks = [{ id, ok: false, detail: '기준 그림과 차이 3px' }]
     const refused = confirmGate(job(gate, 5), '06-parts', AT)
     expect(refused.ok).toBe(false)
-    expect(refused.ok ? '' : refused.problems[0].message).toContain('확정한 원본과 다릅니다')
+    expect(refused.ok ? '' : refused.problems[0].message).toContain('기준 그림과 다릅니다')
   })
 
   it.each([['needs_review', true], ['failed', true], ['done', false], ['running', false], ['pending', false]] as const)(
@@ -222,5 +222,27 @@ describe('decisions', () => {
     const file = appendDecision(decided(2), { step: '04-touch', kind: 'confirm', reason: null, choice: null, at: AT })
     expect(file.decisions.map((d) => d.id)).toEqual(['d1', 'd2', 'd3'])
     expect(file.decisions.slice(0, 2)).toEqual(decided(2).decisions)
+  })
+})
+
+
+describe('뼈대 고치기 (2026-11-22)', () => {
+  const emptyFile: DecisionsFile = { ...allDecisions, decisions: [] }
+  const handled: DecisionsFile = { ...allDecisions, decisions: allDecisions.decisions.slice(0, 5) }   // gate2 handled d1–d5
+
+  it('is a redo of the design carrying the new spec.json hash; the decision file reads it back, only on a redo', () => {
+    const job = mergeJob(manifest, status('gate2'), handled, AT, 'character')
+    expect(skeletonChangeRefusal(job)).toBeNull()
+    const r = requestSkeletonChange(job, '', AT, 'a'.repeat(64))
+    expect(r.ok && r.value.decisions.at(-1)).toEqual({ id: 'd6', step: '01-design', kind: 'redo', reason: '뼈대를 고쳤습니다.', choice: null, at: AT, skeletonChange: { specSha256: 'a'.repeat(64) } })
+    if (!r.ok) return
+    expect(parseDecisions(r.value).ok).toBe(true)
+    expect(parseDecisions({ ...r.value, decisions: [{ ...r.value.decisions[5], kind: 'confirm', reason: null }] }).ok).toBe(false)
+    expect(skeletonChangeRefusal(mergeJob(manifest, status('gate2'), r.value, AT, 'character'))).toMatch(/처리되지 않았습니다/)
+  })
+
+  it('waits for the start and is for characters only', () => {
+    expect(skeletonChangeRefusal(mergeJob(manifest, null, emptyFile, AT, 'character'))).toMatch(/시작하지 않았습니다/)
+    expect(skeletonChangeRefusal({ ...mergeJob(manifest, status('gate2'), emptyFile, AT, 'character'), kind: 'item' })).toMatch(/캐릭터만/)
   })
 })

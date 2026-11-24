@@ -177,13 +177,13 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
           <Button disabled={removable === null} title={removable === null ? (picked?.key.endsWith('.end') ? '손목·발목은 팔다리 뼈를 골라 지우세요' : selected !== null ? '맨 위 관절은 지울 수 없습니다' : pickFirst) : undefined} onClick={removeJoint}>관절 지우기</Button>
           <Button disabled={joinBone === null || (!splitOff && joinInto === null)} onClick={joinPart}
             title={joinBone === null ? (picked?.key.endsWith('.end') ? '손목·발목은 팔다리 뼈를 골라 합치세요' : pickFirst)
-              : splitOff ? `${partLabel(joinBone)}을(를) ${partLabel(joinSlot?.part ?? '')} 조각에서 떼어 냅니다`
-              : joinInto === null ? '위에 합칠 조각이 없습니다' : `${partLabel(partOf(joinBone) ?? joinBone)} 조각을 ${partLabel(joinInto)} 조각에 합칩니다`}>
-            {splitOff ? '조각 나누기' : '조각 합치기'}
+              : splitOff ? `${partLabel(joinBone)}을(를) ${partLabel(joinSlot?.part ?? '')}부위에서 떼어 냅니다`
+              : joinInto === null ? '위에 합칠 부위가 없습니다' : `${partLabel(partOf(joinBone) ?? joinBone)} 부위를 ${partLabel(joinInto)} 부위에 합칩니다`}>
+            {splitOff ? '부위 나누기' : '부위 합치기'}
           </Button>
-          <span className="caption mk-part-count">조각 {shape.slots.filter((slot) => slot.part !== null).length}개</span>
+          <span className="caption mk-part-count">부위 {shape.slots.filter((slot) => slot.part !== null).length}개</span>
         </>}
-        <Button disabled={Object.keys(moves).length === 0 && ops.length === 0} onClick={reset}>관절 되돌리기</Button>
+        <Button disabled={Object.keys(moves).length === 0 && ops.length === 0} onClick={reset}>관절 처음으로</Button>
       </div>}
       <div ref={setStage} className="mk-img-stage" data-backdrop={backdrop} data-pan="true" style={{ height: Math.round(fitSize[1]) + room.padY }}
         onPointerDown={(e) => { if (!onJoint(e.target)) startPan(e) }} onPointerMove={movePan} onPointerUp={() => endPan()} onPointerCancel={() => endPan()}
@@ -243,7 +243,7 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
         </svg>
       </div>
       <figcaption id={hintId} className="caption">
-        {!showJoints ? '확정한 픽셀 그림입니다.' : editable ? '관절을 끌거나 방향키로 옮기세요. 고른 관절에 새 관절을 붙이거나 지울 수 있습니다. 휠로 확대하고 빈 곳을 끌어 움직이며, 두 번 누르면 맞춥니다.' : '저장된 관절 위치입니다.'}
+        {!showJoints ? '확정한 픽셀 그림입니다.' : editable ? '관절을 끌거나 방향키로 옮기세요. 고른 관절에 새 관절을 붙이거나 지울 수 있습니다. 휠로 확대하고 빈 곳을 끌어 움직이며, 두 번 누르면 그림 전체가 보이게 맞춥니다.' : '저장된 관절 위치입니다.'}
         {cursor && jointsVisible && <> <output aria-live="polite">{selected ? `${partLabel(handles.find((handle) => handle.key === selected)?.name ?? selected)} · ` : ''}위치 {cursor[0]}, {cursor[1]}</output></>}
       </figcaption>
     </figure>

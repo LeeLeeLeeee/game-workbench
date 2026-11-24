@@ -1,3 +1,4 @@
+import { isCharacter } from '../../../shared/maker/kinds'
 import { useCallback, useEffect, useState } from 'react'
 import type { CharacterListView, PlayAssetList } from '../../../shared/types'
 import { errorText } from '../../input'
@@ -46,7 +47,7 @@ export function PlayLibrary({ gameId, gameName, initial, onOpenSettings, onComba
 
   if (play === null) return <AssetLibrary gameName={gameName} notice={error} onOpenSettings={onOpenSettings} onNew={(kind) => setPlay({ kind, id: null })}
     plays={plays} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree} />
-  if (play.id === null) return <PlayNew gameId={gameId} kind={play.kind} characters={rows} onClose={back} onCreated={(id) => open({ kind: play.kind, id })} />
+  if (play.id === null) return <PlayNew gameId={gameId} kind={play.kind} characters={rows.filter(isCharacter)} onClose={back} onCreated={(id) => open({ kind: play.kind, id })} />
   if (!plays) return <main className="detail-col placeholder" role="status"><Spinner />불러오는 중…</main>
   const effect = play.kind === 'effect' ? plays.effects.find((entry) => entry.id === play.id) : undefined
   const skill = play.kind === 'skill' ? plays.skills.find((entry) => entry.id === play.id) : undefined

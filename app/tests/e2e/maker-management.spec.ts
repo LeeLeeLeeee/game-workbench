@@ -147,7 +147,7 @@ test('centers bone tab text, persists a display name, cancels deletion and remov
   if (await closeDetail.count() > 0) await closeDetail.click()
   await actions.getByRole('button', { name: '이름 변경', exact: true }).click()
   const rename = page.getByRole('dialog', { name: '에셋 이름 변경' })
-  await rename.getByLabel('표시 이름').fill('숲의 기사')
+  await rename.getByLabel('보이는 이름').fill('숲의 기사')
   await rename.getByRole('button', { name: '저장', exact: true }).click()
   await expect(rename).not.toBeVisible()
   // The original folder name remains searchable after changing the display name.

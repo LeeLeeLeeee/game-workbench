@@ -35,13 +35,9 @@ export function MaterialSetup({ gameId, view, onSaved, onNext, saving, kept }: S
     {problems.length > 0 && <div role="alert" className="mk-problems">{problems.map((p) => <p key={p}>{p}</p>)}</div>}
     <section className="panel mk-material-setup" aria-label="재질 크기">
       <fieldset disabled={view.locked} className="mk-fieldset">
-        <div className="mk-field"><label htmlFor={`${id}-name`}>이름</label>
-          <input id={`${id}-name`} className="input mono" value={view.char} disabled autoComplete="off" spellCheck={false} placeholder="stone_floor" />
-          <span className="caption">영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자</span>
-        </div>
         <div className="mk-field"><label htmlFor={`${id}-tile`}>한 칸 크기 (px)</label>
           <input id={`${id}-tile`} className="input" type="number" value={material.tileSize} readOnly />
-          <span className="caption">게임 시점 옆에서 정한 크기입니다. 이미 만든 재질의 크기는 바뀌지 않습니다.</span>
+          <span className="caption">‘이 게임의 시점’ 아래에서 정한 크기입니다. 이미 만든 재질의 크기는 바뀌지 않습니다.</span>
         </div>
         <div className="mk-field" role="radiogroup" aria-label="반복 방향"><span>반복 방향</span><div className="mk-options">
           {REPEAT_DIRECTIONS.map((direction) => <label className="mk-option" key={direction.id}><input type="radio" name={`${id}-repeat`} checked={material.repeat === direction.id} onChange={() => update({ ...material, repeat: direction.id })} />{direction.label}</label>)}
@@ -53,7 +49,6 @@ export function MaterialSetup({ gameId, view, onSaved, onNext, saving, kept }: S
           <span className="caption">가장자리는 같게 두고 안쪽 무늬만 조금 바꿉니다.</span>
         </div>
       </fieldset>
-      <div className="mk-material-sample" aria-label="반복 배치 예시"><div className="mk-material-sample-grid">{Array.from({ length: 9 }, (_, i) => <span key={i} />)}</div><p className="caption">타일을 이어 붙여 넓은 면을 만듭니다.</p></div>
     </section>
   </>
 }

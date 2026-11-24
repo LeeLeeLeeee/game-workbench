@@ -5,7 +5,9 @@ import {
   HISTORY_LIMIT,
   axisStep,
   fleshSegments,
+  followSaved,
   isLimbEnd,
+  joinHistory,
   jointHandles,
   nearestPick,
   pushHistory,
@@ -20,7 +22,38 @@ import { addBone, attachWeapon } from '../../src/shared/maker/skeleton3d'
 import { generateSkeleton } from '../../src/shared/maker/templates'
 import { length, sub } from '../../src/shared/maker/vec3'
 
+describe('followSaved (spec.json changed outside the editor)', () => {
+  const same = (a: number, b: number): boolean => a === b
+  const shown = pushHistory(startHistory(1), 2)
+
+  it('reads an outside change in as one more step after this screen saved what it shows', () => {
+    const h = followSaved(shown, 3, false, 2, same)
+    expect(h).toEqual({ past: [1, 2], present: 3, future: [] })
+    // 되돌리기 goes back to what this screen had saved.
+    expect(undoHistory(h!).present).toBe(2)
+  })
+
+  it('leaves the history while its own edits are on the way, or when nothing differs', () => {
+    expect(followSaved(shown, 3, true, 2, same)).toBeNull()
+    expect(followSaved(shown, 2, false, 2, same)).toBeNull()
+  })
+
+  it('starts over from what is saved after a refused save (it shows what never went through)', () => {
+    expect(followSaved(shown, 1, false, 1, same)).toEqual(startHistory(1))
+    expect(followSaved(shown, 3, false, null, same)).toEqual(startHistory(3))
+  })
+})
+
 describe('history', () => {
+  it('joins a step into the last one: one undo goes back past both', () => {
+    let h = joinHistory(pushHistory(startHistory(1), 2), 3)
+    expect(h).toEqual({ past: [1], present: 3, future: [] })
+    h = undoHistory(h)
+    expect(h.present).toBe(1)
+    // Nothing to join yet: a plain step.
+    expect(joinHistory(startHistory(1), 2)).toEqual({ past: [1], present: 2, future: [] })
+  })
+
   it('undoes and redoes in order', () => {
     let h = pushHistory(pushHistory(startHistory(1), 2), 3)
     h = undoHistory(h)

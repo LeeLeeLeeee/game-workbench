@@ -1,0 +1,20 @@
+/* 정리 (2026-11-24): one column of kinds, each a card of folders with a tick, why, and size. Tokens only. */
+.cleanup { flex: 1; min-width: 0; max-width: 920px; padding: var(--space-4) var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+.cleanup.placeholder { flex-direction: row; align-items: center; gap: var(--space-2); }
+.cleanup-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
+.cleanup-intro { display: grid; gap: var(--space-2); max-width: 62ch; }
+.cleanup-intro h1 { margin: 0; }
+.cleanup-intro p { margin: 0; }
+.cleanup-action { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.cleanup-error { margin: 0; color: var(--white); font-size: var(--text-md); }
+.cleanup-empty { margin: 0; color: var(--fog); font-size: var(--text-lg); }
+.cleanup-group { gap: var(--space-2); }
+.cleanup-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.cleanup-note { margin: 0; max-width: 72ch; }
+.cleanup-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cleanup-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); padding: 6px 0; border-top: 1px solid var(--graphite); }
+.cleanup-check { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; cursor: pointer; }
+.cleanup-check input { margin: 2px 0 0; width: 14px; height: 14px; accent-color: var(--white); flex: none; }
+.cleanup-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cleanup-title { font-size: var(--text-md); font-weight: 500; color: var(--white); overflow-wrap: anywhere; }
+.cleanup-size { white-space: nowrap; font-variant-numeric: tabular-nums; }

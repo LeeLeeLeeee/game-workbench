@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hiddenCells, partColour, partOrder, partRing, partTransformAttr, partTransforms, readPartChecks, readPartRig, rotatePoint, topLayer, type ReviewPart } from '../../src/shared/maker/partReview'
+import { drawnBox, hiddenCells, partColour, partOrder, partRing, partTransformAttr, partTransforms, readPartChecks, readPartRig, rotatePoint, topLayer, type ReviewPart } from '../../src/shared/maker/partReview'
 
 const rig = {
   canvas: [20, 20], symbols: { '.': null, s: '#785028', m: '#505a6e' },
@@ -134,5 +134,20 @@ describe('lighting one part on the whole picture', () => {
     expect(topLayer([body, arm], 6)).toBe(1)
     expect(topLayer([body, arm], 4)).toBe(0)
     expect(topLayer([body, arm], 0)).toBe(-1)
+  })
+})
+
+describe('drawnBox', () => {
+  it('frames the drawn cells of every part with a margin kept on the canvas', () => {
+    const w = 10
+    const h = 6
+    const body = new Uint8Array(w * h)
+    const arm = new Uint8Array(w * h)
+    body[2 * w + 4] = 1
+    arm[3 * w + 7] = 1
+    expect(drawnBox([body, arm], w, h, 0)).toEqual([4, 2, 8, 4])
+    expect(drawnBox([body, arm], w, h, 1)).toEqual([3, 1, 9, 5])
+    expect(drawnBox([body, arm], w, h, 5)).toEqual([0, 0, 10, 6])
+    expect(drawnBox([new Uint8Array(w * h)], w, h, 2)).toBeNull()
   })
 })

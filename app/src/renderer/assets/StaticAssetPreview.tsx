@@ -72,8 +72,8 @@ export function StaticAssetPreview({ kind, presentation, motion, pixels }: Props
     {pixels.length > 0 && <p className="caption">붉은 칸: 선택한 검사·색상의 위치{pixels.length > 12000 ? ' (최대 12,000픽셀 표시)' : ''}</p>}
     {material && <p className="caption">{material.tileSize}px 타일 · {material.repeat === 'both' ? '가로·세로' : material.repeat === 'horizontal' ? '가로' : '세로'} 반복 · 이음새 {material.seams.flat().filter((s) => !s.ok).length}곳 확인 필요</p>}
     {tileset && <p className="caption">타일 {tileset.tiles.length}개 · 이웃 경계 {tileset.pairs}쌍 · 불일치 {tileset.mismatches.length}곳. 숫자는 타일 번호입니다.</p>}
-    {map && <><p className="caption">{map.size.join('×')}칸 · 프롭 {map.props.length}개 · 필요한 타일셋 누락 {map.missingTilesets.length}쌍 · 세 지형 접점 {map.junctions}곳. 배치 초안이며 실제 게임 씬 적용은 별도입니다.</p><ol className="static-props">{map.props.map((p, i) => <li key={i}>{p.name} · 칸 ({p.x}, {p.y})</li>)}</ol></>}
-    {prop && <p className="caption">민트색 십자: 바닥 기준점 ({prop.anchor.join(', ')}) · 주황 영역: 부딪히는 범위</p>}
-    {!presentation && kind !== 'item' && <p className="caption">종류별 배치 정보가 없어 PNG 전체를 표시합니다.</p>}
+    {map && <><p className="caption">{map.size.join('×')}칸 · 프롭 {map.props.length}개 · 필요한 타일셋 누락 {map.missingTilesets.length}쌍 · 세 지형이 만나는 곳 {map.junctions}곳. 배치 초안입니다. Godot 씬에는 직접 배치하세요.</p><ol className="static-props">{map.props.map((p, i) => <li key={i}>{p.name} · 칸 ({p.x}, {p.y})</li>)}</ol></>}
+    {prop && <p className="caption">민트색 십자: 바닥 기준점(게임에서 이 프롭을 놓는 자리) ({prop.anchor.join(', ')}) · 주황 영역: 부딪히는 영역</p>}
+    {!presentation && kind !== 'item' && <p className="caption">이 에셋의 배치 정보 파일이 없어 그림 전체만 보여 줍니다.</p>}
   </section>
 }

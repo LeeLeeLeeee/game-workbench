@@ -12,10 +12,12 @@ import { handle } from '../context'
 import { makeRunCommands } from './commands'
 import { importPaletteFile, readPaletteFile } from './palette'
 import { createMakeStore, makeDir } from './store'
+import { makerAsepriteFile } from '../assets/aseprite'
 import { registerMake } from '../assets/transfer'
 import { deleteMake, makeDisplayName, renameMake } from './management'
 import {
   confirmGate,
+  changeSkeleton,
   createAsset,
   getGameMake,
   getMake,
@@ -69,7 +71,9 @@ export function registerMakerIpc(): void {
   handle('makerGet', (gameId, char) => {
     const view = getMake(store(gameId), char, now())
     if (view === null) return null
-    return { ...view, displayName: makeDisplayName(getGame(gameId).path, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(getGame(gameId).path, view.dir), char) }
+    let canOpenAseprite = false
+    try { canOpenAseprite = makerAsepriteFile(getGame(gameId).path, view) !== null } catch { /* Unreadable work files cannot be opened. */ }
+    return { ...view, canOpenAseprite, displayName: makeDisplayName(getGame(gameId).path, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(getGame(gameId).path, view.dir), char) }
   })
   handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
   handle('makerRename', (gameId, char, name) => renameMake(getGame(gameId).path, char, name))
@@ -81,6 +85,14 @@ export function registerMakerIpc(): void {
   handle('makerRegister', (gameId, char) => registerMake(getGame(gameId).path, char))
   handle('makerSaveSetup', (gameId, char, setup) => saveSetup(store(gameId), char, setup))
   handle('makerSaveSkeleton', (gameId, char, skeleton) => saveSkeleton(store(gameId), char, skeleton))
+  // 뼈대 고치기: refused while an agent works on the asset or waits to; the saved redo is the agent's turn like any other.
+  handle('makerChangeSkeleton', (gameId, char, skeleton, reason): MakerActionResult | Promise<MakerActionResult> => {
+    const target = { kind: 'make' as const, gameId, char }
+    if (agentRunOf(target)?.state === 'running' || agentWaiting(target) !== null) {
+      return { ok: false, problems: [{ field: 'agent', message: '에이전트가 이 에셋을 작업하는 중입니다. 끝나거나 멈춘 뒤 뼈대를 고칩니다.' }] }
+    }
+    return thenAgent(gameId, char, changeSkeleton(store(gameId), char, skeleton, reason, now()))
+  })
   handle('makerSaveItem', (gameId, char, item) => saveItem(store(gameId), char, item))
   handle('makerSaveCriteria', (gameId, char, patch) => saveCriteria(store(gameId), char, patch))
   handle('makerSaveOptions', (gameId, char, options) => saveOptions(store(gameId), char, options))

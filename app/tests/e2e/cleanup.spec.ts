@@ -1,0 +1,76 @@
+// 정리 (2026-11-24): the agents' leftover folders by kind, the suggested ones ticked, sent to the trash by the user.
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AppConfig } from '../../src/shared/types'
+import { MANUAL_AGENTS } from './agents-off'
+
+const APP_DIR = join(__dirname, '..', '..')
+const LEFTOVER = '11111111-1111-4111-8111-111111111111'
+let root = ''
+let game = ''
+let app: ElectronApplication
+let page: Page
+
+const make = (...parts: string[]): string => join(game, 'art/make', ...parts)
+function folder(path: string, file: string, body: string): void {
+  mkdirSync(path, { recursive: true })
+  writeFileSync(join(path, file), body)
+}
+
+test.beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wb-cleanup-'))
+  game = join(root, 'game')
+  mkdirSync(join(root, 'trash'))
+  folder(game, 'project.godot', '[application]\nconfig/name="Cleanup"\n')
+  folder(join(game, 'assets/characters/spider'), 'asset.json', JSON.stringify({ version: 1, motions: { walk: { frameWidth: 4, frameHeight: 4, frameCount: 2 } } }))
+  folder(make('.animations/a1b2c3d4e5f60718', LEFTOVER), 'request.json', JSON.stringify({ version: 1, id: LEFTOVER, asset: 'spider', motion: 'walk', createdAt: '2026-11-24T00:00:00.000Z' }))
+  folder(make('spider'), 'status.json', JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'needs_review' } } }))
+  folder(make('spider/05-joints/_attempt-1'), 'base.png', 'joints')
+  folder(make('spider/06-parts/_attempt-1'), 'base.png', 'parts')
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = { games: [{ id: 'cleanup', path: game, name: 'Cleanup', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'cleanup', tab: 'cleanup', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+})
+
+test.afterAll(async () => {
+  await app?.close()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+test('lists the leftover folders by kind and sends the ticked ones to the trash', async ({}, testInfo) => {
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '정리', exact: true })).toHaveAttribute('aria-current', 'page')
+  const main = page.getByRole('main', { name: '정리' })
+  const requests = main.getByRole('region', { name: '애니메이션 요청' })
+  const attempts = main.getByRole('region', { name: '에셋 만들기 지난 시도' })
+  await expect(requests.getByRole('checkbox', { name: /spider · walk/ })).toBeChecked()
+  await expect(requests).toContainText('walk 동작을 이미 게임에 넣었습니다')
+  await expect(attempts.getByRole('checkbox', { name: /05 관절 맞추기 · 1번째 시도/ })).toBeChecked()
+  // A step still being checked keeps its last attempt for comparing, so it is listed but not ticked.
+  await expect(attempts.getByRole('checkbox', { name: /06 부위 나누기·저장 · 1번째 시도/ })).not.toBeChecked()
+  await expect(attempts.getByRole('checkbox', { name: '에셋 만들기 지난 시도 모두 고르기' })).toHaveJSProperty('indeterminate', true)
+  await expect(main.getByText('2개 고름')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('cleanup.png') })
+
+  // Replace OS trash with a move inside the disposable fixture, preserving the user's Trash.
+  await app.evaluate(({ shell }, destination) => {
+    shell.trashItem = async (path: string) => {
+      const fs = process.getBuiltinModule('fs')
+      fs.renameSync(path, `${destination}/${fs.readdirSync(destination).length}`)
+    }
+  }, join(root, 'trash'))
+  await main.getByRole('button', { name: '고른 것 휴지통으로' }).click()
+  await expect(main.getByRole('status')).toContainText('2개')
+  expect(existsSync(make('.animations/a1b2c3d4e5f60718', LEFTOVER))).toBe(false)
+  expect(existsSync(make('spider/05-joints/_attempt-1'))).toBe(false)
+  expect(existsSync(make('spider/06-parts/_attempt-1'))).toBe(true)
+  await expect(requests).toHaveCount(0)
+  await expect(attempts.getByRole('checkbox', { name: /06 부위 나누기·저장 · 1번째 시도/ })).not.toBeChecked()
+})

@@ -48,6 +48,8 @@ export function AssetPage({ gameId, char, notice, onBack, onEdit, onRegistered, 
 }) {
   const { view, error, reload } = useMakerView(gameId, char)
   const autoContinue = useAutoContinue()
+  /** 뼈대 고치기: counts up to open 자세히 정하기 at the skeleton editor. */
+  const [skeletonOpen, setSkeletonOpen] = useState(0)
   // The list's own row: 대기 and its place, and whether an asset of this name is in the game.
   const { overview } = useAssetOverview(gameId)
   const row = overview?.makes.find((r) => r.char === char) ?? null
@@ -57,10 +59,11 @@ export function AssetPage({ gameId, char, notice, onBack, onEdit, onRegistered, 
   const back = <Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onBack}>에셋</Button>
   if (error) return <main className="asset-page">{back}<p role="alert">{error}</p></main>
   if (view === undefined) return <main className="asset-page placeholder" role="status"><Spinner />불러오는 중…</main>
-  if (view === null) return <main className="asset-page">{back}<p className="caption">이 에셋의 기준(spec.json)을 읽을 수 없습니다. 파일을 고치면 다시 열 수 있습니다.</p></main>
+  if (view === null) return <main className="asset-page">{back}<p className="caption">이 에셋의 설정 파일(spec.json)을 읽을 수 없습니다. 에셋 폴더에서 이 파일을 고치거나, 에셋을 지우고 다시 만드세요.</p></main>
   const screen = screenOf(kindOf(view.spec))
-  // 자세히 정하기 stays open to change until the design (the first stage) is confirmed.
-  const beforeDesign = makerStages(view.job, new Date().toISOString())[0]?.state !== 'done'
+  // 자세히 정하기 stays open to change until the design (the first stage) is confirmed; a character's stays after it for
+  // 뼈대 고치기 (2026-11-22: its skeleton editor changes the skeleton and starts again from the design).
+  const beforeDesign = makerStages(view.job, new Date().toISOString())[0]?.state !== 'done' || kindOf(view.spec) === 'character'
   return <main className="asset-page" aria-label="에셋 한 장">
     <header className="ap-head">
       <div>
@@ -69,7 +72,12 @@ export function AssetPage({ gameId, char, notice, onBack, onEdit, onRegistered, 
         <p className="caption">{screen.label} · {screen.summary(view)}</p>
       </div>
       <div className="ap-actions">
+        {view.job.sent && !view.job.started && !view.stale && !view.locked && view.fileProblem === null &&
+          <Button onClick={onEdit}>제작 기준 편집</Button>}
         {row?.inGame && <Button onClick={() => onRegistered(char)}>게임에 들어간 같은 이름의 에셋 보기</Button>}
+        {/* Where a tangled leg in the pixel picture is seen: the skeleton is fixed from here (the editor opens ready to fix),
+            not only from 자세히 정하기 below. */}
+        {'skeleton' in view.spec && <Button onClick={() => setSkeletonOpen((n) => n + 1)}>뼈대 고치기</Button>}
         <MakerActions gameId={gameId} view={view} beforeAction={() => Promise.resolve()} onRenamed={reload} onDeleted={onDeleted} />
       </div>
     </header>
@@ -77,7 +85,7 @@ export function AssetPage({ gameId, char, notice, onBack, onEdit, onRegistered, 
     <div className="ap-body">
       <Progress gameId={gameId} view={view} layout="page" onChanged={() => void reload()} onRequests={onEdit} registered={registered}
         onRegistered={async (name) => onRegistered(name)} autoContinue={autoContinue} queued={row?.queued ?? null} onOpenSettings={onOpenSettings} />
-      {beforeDesign && <DetailSettings gameId={gameId} view={view} onSaved={reload} onPrepare={null} />}
+      {beforeDesign && <DetailSettings kind={kindOf(view.spec)} hideLink={kindOf(view.spec) === 'character' && view.job.started} gameId={gameId} view={view} onSaved={reload} onPrepare={null} openTo={skeletonOpen} change skeletonOnly />}
     </div>
   </main>
 }

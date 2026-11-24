@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { CharacterRow, ExperimentView, PlayAssetList } from '../../shared/types'
+import { runBadge } from '../../shared/status'
+import type { CharacterRow, ExperimentView, PlayAssetList, RunOutcome } from '../../shared/types'
 import { errorText } from '../input'
 import { Playhead } from '../gym/StageView'
 import { Button, Icon, Spinner } from '../ui'
@@ -9,6 +10,15 @@ import { SkillSheet } from './SkillSheet'
 import './skills.css'
 
 /** Skills, effects and registered assets for a sheet opened outside 스킬·이펙트 (할 일), kept fresh from file changes. */
+/** A check run's time as `11월 22일 16:47` (the record keeps ISO), and its outcome as the badge words. */
+function when(at: string): string {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return at
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+const OUTCOMES: readonly string[] = ['pass', 'fail', 'not_triggered', 'no_judge', 'error']
+const verdict = (outcome: string): string => (OUTCOMES.includes(outcome) ? runBadge(outcome as RunOutcome).text : outcome)
+
 function usePlayData(gameId: string): { plays: PlayAssetList | null; characters: CharacterRow[] } {
   const [plays, setPlays] = useState<PlayAssetList | null>(null)
   const [characters, setCharacters] = useState<CharacterRow[]>([])
@@ -62,7 +72,7 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
   }, [gameId, load])
 
   if (problem) return <p role="alert" className="sk-problem">{problem}</p>
-  if (!view || !data.plays) return <p className="sk-meta" role="status"><Spinner />시도를 불러오는 중…</p>
+  if (!view || !data.plays) return <p className="sk-meta" role="status"><Spinner />결과를 불러오는 중…</p>
   const skill = view.experiment.kind === 'staging' && view.experiment.target.skill ? data.plays.skills.find((entry) => entry.id === view.experiment.target.skill) ?? null : null
   const attempt = attemptId ?? view.attempts.at(-1)?.record.id ?? ''
   if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={data.plays} characters={data.characters} layout={layout}
@@ -70,7 +80,7 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
     onClose={onClose} onCombat={onCombat} />
   const other = <OtherExperiment gameId={gameId} view={view} attemptId={attempt} stage={stage} onChanged={load} onDecided={onDecided} onLogic={onLogic} decision={layout === 'decision'} />
   if (layout === 'decision') return other
-  return <main className="sk-sheet" aria-label="실험 한 장">
+  return <main className="sk-sheet" aria-label="실험 화면">
     <header className="sk-head"><div>
       {onClose && <Button variant="text" className="sk-back" icon={<Icon name="chevronLeft" />} onClick={onClose}>스킬·이펙트</Button>}
       <h1 className="sk-title">{view.experiment.name}</h1>
@@ -101,8 +111,8 @@ function OtherExperiment({ gameId, view, attemptId, stage, onChanged, onDecided,
         {attempt?.result ? <>
           <p className="sk-said">{attempt.result.summary}</p>
           {attempt.result.files.length > 0 && <p className="sk-meta">에이전트가 바꾼 파일: {attempt.result.files.map((file) => file.path).join(', ')}</p>}
-          {attempt.runsAfter.length ? <ul className="sk-links">{attempt.runsAfter.map((run) => <li key={run.runId} className="sk-meta">{run.at} · {run.outcome} · 입력 {run.input ?? '없음'}</li>)}</ul>
-            : <p className="sk-meta">결과 저장 뒤 Godot 검사 기록이 없습니다. 에이전트의 설명은 실행 결과가 아닙니다.</p>}
+          {attempt.runsAfter.length ? <ul className="sk-links">{attempt.runsAfter.map((run) => <li key={run.runId} className="sk-meta">{when(run.at)} · {verdict(run.outcome)} · 입력 {run.input ?? '없음'}</li>)}</ul>
+            : <p className="sk-meta">에이전트가 결과를 낸 뒤 아직 Godot으로 검사하지 않았습니다. 에이전트가 고쳤다고 적은 것만으로는 확인된 것이 아닙니다. 아래 ‘로직 검사에서 열기’로 검사하세요.</p>}
         </> : <p className="sk-meta">에이전트 결과가 저장되면 로직 검사에서 실제로 실행해 확인합니다.</p>}
         {experiment.target.scene && <Button onClick={() => onLogic(experiment.target.scene ?? '')}>로직 검사에서 열기</Button>}
       </> : <>
@@ -111,7 +121,7 @@ function OtherExperiment({ gameId, view, attemptId, stage, onChanged, onDecided,
         {attempt && <StagingReview key={`${attempt.record.id}:${attempt.result?.savedAt ?? 'waiting'}:${stage?.nonce ?? 0}`} gameId={gameId} view={view} attempt={attempt}
           playhead={playhead} onPlayAsset={() => undefined} focus={stage && stage.attemptId === attempt.record.id ? stage : null} />}
         {attempt && <FeedbackBox gameId={gameId} experiment={experiment.id} attempt={attempt} playhead={playhead} onSaved={onChanged} onMessage={setMessage} />}
-        {attempt?.result?.changes.length ? <ul className="sk-links">{attempt.result.changes.map((change, index) => <li key={index} className="sk-meta">{change.frame !== null ? `애니 ${change.frame} · ` : ''}{change.text}</li>)}</ul> : null}
+        {attempt?.result?.changes.length ? <ul className="sk-links">{attempt.result.changes.map((change, index) => <li key={index} className="sk-meta">{change.frame !== null ? `프레임 ${change.frame} · ` : ''}{change.text}</li>)}</ul> : null}
         {attempt?.result?.bundle && <>
           <p className="sk-meta">{experiment.target.skill ? `대상 스킬 ${experiment.target.skill}이 없어` : '이 실험에는 대상 스킬이 없어'} 확정은 고른 기록만 남깁니다. 결과를 쓰려면 새 스킬로 저장하세요.</p>
           <div className="sk-row"><input className="input" aria-label="새 스킬 이름" placeholder="새 스킬 이름" value={name} onChange={(e) => setName(e.target.value)} />

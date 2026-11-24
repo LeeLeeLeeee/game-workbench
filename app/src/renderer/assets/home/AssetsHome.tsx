@@ -8,8 +8,8 @@ import { Badge, Button, Icon, Spinner } from '../../ui'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import './home.css'
 
-const SECTIONS = ['내 차례', '작업 중', '멈춤', '작성 중'] as const
-const TIERS: Record<MakeOverviewState, BadgeView['tier']> = { review: 'attention', running: 'review', queued: 'review', stopped: 'stopped', draft: 'notyet' }
+const SECTIONS = ['내 차례', '작업 중', '실행 기다림', '문제 있음', '작성 중'] as const
+const TIERS: Record<MakeOverviewState, BadgeView['tier']> = { review: 'attention', running: 'review', queued: 'review', idle: 'notyet', stopped: 'stopped', draft: 'notyet' }
 /** Kind filters of Assets.dc.html: 재질 and 타일셋 share one. */
 const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetKind[] }[] = [
   { id: 'character', label: '캐릭터', kinds: ['character'] },
@@ -57,7 +57,7 @@ export function useAssetOverview(gameId: string): { overview: AssetOverview | nu
 }
 
 /**
- * 에셋 (Assets.dc.html): every asset as one card, made ones by 할 일's state (내 차례 · 작업 중 · 멈춤 · 작성 중) and the
+ * 에셋 (Assets.dc.html): every asset as one card, made ones by 할 일's state (내 차례 · 작업 중 · 실행 기다림 · 문제 있음 · 작성 중) and the
  * ones already in the game. A made asset opens as one page; a registered one opens its player.
  */
 export function AssetsHome({ gameId, gameName, onNew, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory }: {
@@ -109,7 +109,7 @@ export function AssetsHome({ gameId, gameName, onNew, onMake, onDraft, onRegiste
       <div>
         <div className="eyebrow">{gameName}</div>
         <h1 className="ah-title">에셋</h1>
-        <p className="caption">{count(null)}개 · 한 에셋은 한 장으로만 나옵니다</p>
+        <p className="caption">{count(null)}개 · 같은 에셋은 한 번만 보입니다</p>
       </div>
       <div className="ap-actions"><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button><Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={onNew}>새 에셋</Button></div>
     </header>
@@ -124,8 +124,7 @@ export function AssetsHome({ gameId, gameName, onNew, onMake, onDraft, onRegiste
     </div>
     {error && <p role="alert" className="caption">{error}</p>}
     {notice && <p role="alert" className="caption">{notice}</p>}
-    {overview.characterDir === null && <div className="ah-notice" role="status"><p>등록 에셋 폴더가 연결되지 않았습니다. 만들기는 바로 시작할 수 있습니다.</p><Button onClick={onOpenSettings}>에셋 경로 설정</Button></div>}
-    {overview.characterDir !== null && !overview.dirExists && <div className="ah-notice" role="status"><p>설정한 에셋 폴더를 찾을 수 없습니다. 경로를 확인하세요.</p><Button onClick={onOpenSettings}>에셋 경로 설정</Button></div>}
+    {overview.characterDir !== null && !overview.dirExists && <div className="ah-notice" role="status"><p>설정한 에셋 폴더를 찾을 수 없습니다. 폴더 위치를 확인하세요.</p><Button onClick={onOpenSettings}>에셋 폴더 설정</Button></div>}
     <div className="ah-scroll">
       {SECTIONS.map((section) => {
         const rows = visibleMakes.filter((row) => MAKE_OVERVIEW_STATES.find((s) => s.id === row.state)?.section === section)

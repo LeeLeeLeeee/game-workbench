@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { CriteriaPatch } from '../../../shared/maker/files'
-import { kindOf, type CameraView } from '../../../shared/maker/kinds'
+import { type AssetKind, type CameraView } from '../../../shared/maker/kinds'
 import type { MakerView } from '../../../shared/types'
 import { Button, FloatingPanel } from '../../ui'
 import { CriteriaForm } from '../maker/CriteriaForm'
@@ -15,13 +15,16 @@ import '../maker/maker.css'
  * on 새 에셋 are enough to start. `view` null: the asset is saved as a draft first (`onPrepare`), as 요청문 보기 does.
  * Opened, they float in their own panel over the screen (2026-11-17), so the page stays as short as it was.
  */
-export function DetailSettings({ gameId, view, onSaved, onPrepare, onPlayNew, onGame, onTileValid, saves, open: initiallyOpen = false }: {
+export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLink = false, onGame, onTileValid, saves, open: initiallyOpen = false, openTo = 0, change = false, openBone = null, skeletonOnly = false, prepareReason = null }: {
   gameId: string
   view: MakerView | null
   onSaved: () => Promise<void>
   /** Saves the form as a draft so its editors have an asset to change; null when it cannot be saved yet. */
   onPrepare: (() => void) | null
-  onPlayNew?: (kind: 'effect' | 'skill') => void
+  /** Why the draft cannot be saved yet (onPrepare null), shown under its button. */
+  prepareReason?: string | null
+  kind: AssetKind
+  hideLink?: boolean
   /** The game's view or tile size was saved here. */
   onGame?: (view: CameraView, tileSize: number) => void
   /** Whether the typed tile size is one the game can use (8–64px). */
@@ -32,6 +35,17 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, onPlayNew, on
    */
   saves?: MutableRefObject<() => Promise<boolean>>
   open?: boolean
+  /** 뼈대 편집 (새 에셋, 에셋 페이지): a new number above 0 opens this at the skeleton editor. */
+  openTo?: number
+  /** With openTo: the skeleton editor opens in 뼈대 고치기 (a started asset's skeleton is locked otherwise). */
+  change?: boolean
+  /** With openTo: the bone the skeleton editor picks (its English name), 선택한 뼈 open; null = as it was. */
+  openBone?: string | null
+  /**
+   * With openTo: the panel is the skeleton editor alone, titled 뼈대 편집 (뼈대 고치기 with change), as the button that
+   * opened it says (2026-11-22). The 자세히 정하기 link opens it whole again.
+   */
+  skeletonOnly?: boolean
 }) {
   const [open, setOpen] = useState(initiallyOpen)
   /** One line for the setup's saves and the 기준 form's: a 기준 save never puts an older grid over a new setup's. */
@@ -50,6 +64,20 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, onPlayNew, on
     if (!open) return
     saving.current = saving.current.then((ok) => ok || setupEdit.current === null)
   }, [open])
+  /** Opened by a 뼈대 button with skeletonOnly: the rest is hidden (still there, so its saves are waited for as before). */
+  const [only, setOnly] = useState(false)
+  useEffect(() => {
+    if (openTo <= 0) return
+    setOpen(true)
+    setOnly(skeletonOnly)
+  }, [openTo])
+  // Once per new number, after the open above has drawn the panel.
+  const scrolledTo = useRef(0)
+  useEffect(() => {
+    if (!open || openTo === scrolledTo.current) return
+    scrolledTo.current = openTo
+    setup.current?.scrollIntoView({ block: 'start' })
+  }, [openTo, open])
   useEffect(() => {
     if (saves) saves.current = async () => {
       const criteriaOk = await criteriaSave.current()
@@ -61,34 +89,38 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, onPlayNew, on
    * The setup and the 기준 form hold what they show: after the setup saves (a new canvas or footprint changes the grid) the
    * form is read again, and after the form saves a map's description (it is the map's too) the setup is.
    */
-  const [revisions, setRevisions] = useState({ setup: 0, criteria: 0 })
-  const kind = view ? kindOf(view.spec) : null
-  const screen = kind ? screenOf(kind) : null
-  const Setup = screen?.setup
+  const [revision, setRevision] = useState(0)
+  const spec = view?.spec
+  const fixed = spec?.kind === 'prop' ? spec.prop : spec?.kind === 'material' ? spec.material : spec?.kind === 'tileset' ? spec.tileset : spec?.kind === 'map' ? spec.map : null
+  const screen = screenOf(kind)
+  const Setup = kind === 'character' ? screen.setup : null
   const setupSaved = async (): Promise<void> => {
     await onSaved()
     // The form's last change (now behind this save in the line, put over the new grid) is saved before it is read again.
-    void criteriaSave.current().then(() => setRevisions((r) => ({ ...r, setup: r.setup + 1 })))
-  }
-  const criteriaSaved = async (): Promise<void> => {
-    await onSaved()
-    if (kind === 'map') setRevisions((r) => ({ ...r, criteria: r.criteria + 1 }))
+    void criteriaSave.current().then(() => setRevision((r) => r + 1))
   }
   return <section className="na-detail" aria-label="자세히 정하기">
-    <button type="button" className="na-link" aria-expanded={open} onClick={() => setOpen(!open)}>
-      {open ? '자세히 정하기 접기' : '자세히 정하기 (뼈대와 자세 · 종류별 세부 값 · 기준 전체 · 게임 시점)'}</button>
+    {!hideLink && <button type="button" className="na-link" aria-expanded={open} onClick={() => {
+      setOnly(false)
+      setOpen(!open || only)
+    }}>
+      {open && !only ? '자세히 정하기 접기' : '자세히 정하기'}</button>}
     {/* In the section, not a portal: the editors keep their place under 자세히 정하기. Wide enough for the skeleton editor
-        beside its tabs, nearly the window's height, on the right; it reopens where it was left. */}
-    {open && <FloatingPanel id="new-asset-detail" title="자세히 정하기" onClose={() => setOpen(false)}
-      size={{ y: 104, width: Math.min(960, window.innerWidth - 48), height: window.innerHeight - 116 }}>
+        beside its tabs (a character's up to 1280px, so its 3D screen is not narrow), nearly the window's height, on the
+        right; it reopens where it was left. */}
+    {open && <FloatingPanel id="new-asset-detail" title={only ? (change ? '뼈대 고치기' : '뼈대 편집') : '자세히 정하기'} onClose={() => setOpen(false)}
+      size={{ y: 104, width: Math.min(kind === 'character' ? 1280 : 960, window.innerWidth - 48), height: window.innerHeight - 116 }}>
       <div className="na-detail-body">
-        {view === null ? <p className="caption">자세히 정하려면 지금 입력한 내용을 초안으로 먼저 저장합니다. 요청은 아직 보내지 않습니다.
-          {' '}<Button disabled={onPrepare === null} onClick={() => onPrepare?.()}>초안으로 저장하고 자세히 정하기</Button></p> : <>
-          {Setup && <div ref={setup}><Setup key={revisions.criteria} gameId={gameId} view={view} onSaved={setupSaved} saving={saving} kept={setupEdit} onNext={() => setOpen(false)} /></div>}
-          {/* 기준's 뼈대에서 체형 정하기 points at the skeleton editor above it (the panel scrolls to it). */}
-          <CriteriaForm key={revisions.setup} gameId={gameId} view={view} onSaved={criteriaSaved} onNext={() => setOpen(false)} onSkeleton={() => setup.current?.scrollIntoView({ block: 'start' })} saves={criteriaSave} saving={saving} edits={criteriaEdits} />
+        {view === null ? <p className="caption">자세히 정하려면 지금 적은 내용을 먼저 초안으로 저장해야 합니다. 저장만 하고 에이전트는 시작하지 않습니다.
+          {' '}<Button disabled={onPrepare === null} disabledReason={prepareReason} onClick={() => onPrepare?.()}>초안으로 저장하고 자세히 정하기</Button></p> : <>
+          {Setup && <div ref={setup}><Setup gameId={gameId} view={view} onSaved={setupSaved} saving={saving} kept={setupEdit} changeAsk={change ? openTo : 0} pickAsk={openBone === null ? null : { bone: openBone, n: openTo }} onNext={() => setOpen(false)} /></div>}
+          <div hidden={only}>
+            <CriteriaForm key={revision} gameId={gameId} view={view} onSaved={onSaved} onNext={() => setOpen(false)} saves={criteriaSave} saving={saving} edits={criteriaEdits} />
+          </div>
         </>}
-        <KindPicker gameId={gameId} onPlayAsset={onPlayNew} onSaved={onGame} saves={gameSave} kept={gameEdit} onTileValid={onTileValid} />
+        <div hidden={only}>
+          {kind !== 'character' && <KindPicker gameId={gameId} kind={kind} fixed={fixed} onSaved={onGame} saves={gameSave} kept={gameEdit} onTileValid={onTileValid} />}
+        </div>
       </div>
     </FloatingPanel>}
   </section>

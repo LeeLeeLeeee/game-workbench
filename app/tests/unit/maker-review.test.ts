@@ -38,7 +38,7 @@ describe('separate joint and part steps', () => {
     // A character without parts stops after 04.
     expect(parseManifest({ ...manifest, steps: manifest.steps.slice(0, 4) }).ok).toBe(true)
     expect(parseManifest({ ...manifest, steps: [...manifest.steps.slice(0, 4), { ...manifest.steps[4], id: '05-split' }, manifest.steps[5]] })).toEqual({
-      ok: false, problems: [{ field: 'steps', message: '옛 요청은 더 이상 지원하지 않습니다.' }]
+      ok: false, problems: [{ field: 'steps', message: '예전 방식으로 만든 요청이라 이어서 할 수 없습니다.' }]
     })
     const saved: unknown = JSON.parse(readFileSync(join(__dirname, 'fixtures/maker/goblin_sword/requests/manifest.json'), 'utf8'))
     expect(parseManifest(saved)).toEqual({ ok: true, value: manifest })
@@ -101,7 +101,7 @@ describe('separate joint and part steps', () => {
     const job = mergeJob(newManifest(), newStatus(), empty, NOW)
     const result = requestFix(job, '05-joints', { joints: { head: [1, 2] } }, '', NOW)
     expect(result.ok && result.value.decisions[0].reason).toBeNull()
-    expect(requestFix(job, '05-joints', { joints: { head: [1, 2] } }, '가'.repeat(201), NOW).ok).toBe(false)
+    expect(requestFix(job, '05-joints', { joints: { head: [1, 2] } }, '가'.repeat(2000), NOW).ok).toBe(true)
   })
 })
 

@@ -124,7 +124,7 @@ export function analyzeSheet(
     .sort((a, b) => b.pixels - a.pixels || a.hex.localeCompare(b.hex))
   const offPixels = offPalette.flatMap((c) => c.positions)
   const offFrames = [...new Set(offPalette.flatMap((c) => c.frames))].sort((a, b) => a - b)
-  const offSummary = offPalette.length > 0 ? `기준 밖 ${offPalette.length}색 · ${offPixels.length}픽셀` : null
+  const offSummary = offPalette.length > 0 ? `팔레트 밖 ${offPalette.length}색 · ${offPixels.length}픽셀` : null
 
   return {
     frameWidth,
@@ -161,7 +161,7 @@ function frameCountCheck(actual: number, expected: number | null): AutoCheck {
 
 function paletteCheck(hasPalette: boolean, issue: string | null, offSummary: string | null, offFrames: number[]): AutoCheck {
   if (!hasPalette) return check('palette', 'no_baseline', issue ?? '기준 팔레트 없음')
-  if (offSummary === null) return check('palette', 'pass', '기준 밖 색 없음')
+  if (offSummary === null) return check('palette', 'pass', '팔레트 밖 색 없음')
   return check('palette', 'fail', `${offSummary} (${frameList(offFrames)})`)
 }
 

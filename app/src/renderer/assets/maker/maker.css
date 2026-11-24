@@ -12,6 +12,10 @@
   min-height: 32px;
 }
 
+.mk-bar-said {
+  white-space: nowrap;
+}
+
 .mk-bar > p {
   flex: 1 1 280px;
   min-width: 0;
@@ -400,6 +404,102 @@
   gap: 8px;
 }
 
+.mk-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mk-back .mk-num {
+  width: 56px;
+}
+
+.mk-fix-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--fog);
+}
+
+.mk-fix-line[data-fix='true'] {
+  color: var(--white);
+}
+
+.mk-fix-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mk-fix-line > * {
+  flex-shrink: 0;
+}
+
+.mk-fix-line > .mk-fix-text {
+  flex-shrink: 1;
+}
+
+.mk-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mk-tool-group + .mk-tool-group {
+  margin-left: 6px;
+  padding-left: 12px;
+  box-shadow: inset 1px 0 0 var(--graphite);
+}
+
+/* 조작법: a list over the bottom of the 3D screen, so opening it moves nothing. */
+.mk-stage-foot {
+  position: relative;
+}
+
+.mk-howto {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 5;
+  max-width: 440px;
+  padding: 10px 14px;
+  border-radius: var(--radius-card);
+  background: var(--charcoal);
+  color: var(--pearl);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mk-howto ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.mk-more > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--pearl);
+}
+
+.mk-more > * + * {
+  margin-top: 12px;
+}
+
+.mk-tool-said {
+  margin-top: -2px;
+}
+
+/* 삭제 / 삭제 (아래 뼈 2개 포함): the same width either way, so the buttons after it stay put. */
+.mk-toolbar .mk-delete {
+  min-width: 212px;
+  justify-content: center;
+}
+
 .mk-toolbar-sep {
   width: 1px;
   height: 24px;
@@ -693,8 +793,25 @@
   display: none;
 }
 
-.mk-tab-panel .mk-tree {
-  max-height: none;
+/* 뼈 목록 sits above the tabs (2026-11-22): about two fifths of the column, the rest for the open tab. */
+/* It keeps its size (its title and hint line are never squeezed); the open tab below takes what is left and scrolls. */
+.mk-tree-box {
+  flex: 0 0 auto;
+}
+
+/* At least three rows, also in a short window. */
+.mk-tree-box .mk-tree {
+  min-height: 112px;
+  max-height: max(112px, calc(var(--mk-work-h) * 0.4));
+}
+
+.mk-tree-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
 }
 
 .mk-side {
@@ -736,15 +853,6 @@
   gap: 8px;
 }
 
-.mk-picking {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: var(--radius-card);
-  border: 1px dotted var(--ash);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
 .mk-parent {
   display: flex;
   align-items: center;
@@ -757,6 +865,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mk-parent > select {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .mk-tree {
@@ -793,13 +906,23 @@
   color: var(--white);
 }
 
-.mk-tree-row .mono {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
+.mk-tree-row[draggable='true'] {
+  cursor: grab;
+}
+
+/* 뼈 목록 끌기: rows it can go on are lit, the one under the pointer more; rows it cannot go on are dimmed. */
+.mk-tree-row[data-drop='ok'] {
+  background: var(--charcoal);
+  color: var(--white);
+}
+
+.mk-tree-row[data-drop='over'] {
+  background: var(--iron);
+  color: var(--white);
+}
+
+.mk-tree-row[data-drop='no'] {
+  opacity: 0.4;
 }
 
 .mk-dot {
@@ -1373,12 +1496,6 @@
     align-items: stretch;
   }
 
-  .mk-criteria {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-    gap: 16px;
-  }
-
   .mk-criteria > .panel,
   .mk-criteria-fields,
   .mk-request-preview {
@@ -1695,6 +1812,51 @@
   grid-column: 1 / -1;
 }
 
+/* A caption that keeps its height whatever it says (the rows under it stay put); the whole text is its title. */
+.mk-lines-1,
+.mk-lines-2 {
+  margin: 0;
+  overflow: hidden;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+}
+
+.mk-lines-1 {
+  height: 1.45em;
+  -webkit-line-clamp: 1;
+}
+
+.mk-lines-2 {
+  height: calc(2 * 1.45em);
+  -webkit-line-clamp: 2;
+}
+
+.mk-match {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mk-check-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* A bone named in 확인: underlined words, pressed to pick it. */
+.mk-check-bone {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--white);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .mk-same {
   display: flex;
   align-items: center;
@@ -1810,6 +1972,68 @@
   margin-left: auto;
   color: #ff8fd8;
   font-size: 11px;
+}
+
+/* 겹쳐 보기 (2026-11-23): the picture of checked parts, then the check list by side. The list sits under the picture, so
+   checking a part never moves the picture. */
+.mk-layer-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mk-layer-view > p {
+  margin: 0;
+}
+
+.mk-layer-fill {
+  min-height: 0;
+  margin-left: 8px;
+}
+
+.mk-layer-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.mk-layer-groups h4 {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.mk-layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mk-layer-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mk-layer-list .mk-check {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  gap: 6px;
+}
+
+.mk-layer-name {
+  white-space: nowrap;
+}
+
+.mk-layer-count {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .mk-part-rotation {
@@ -1941,3 +2165,29 @@
 .mk-keep legend { padding: 0 var(--space-1); color: var(--fog); font-size: var(--text-sm); }
 .mk-keep label { display: flex; gap: var(--space-2); align-items: center; }
 .mk-touch-sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }
+
+/* 뼈대 편집기 색 구분 (2026-11-22): the bone's colour beside its row, its name beside it in the 3D screen. */
+.mk-bone-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+}
+
+.mk-bone-label {
+  position: absolute;
+  transform: translate(-50%, -150%);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(11, 15, 21, 0.85);
+  color: var(--pearl);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mk-bone-label[data-picked='true'] {
+  color: var(--white);
+  font-weight: 600;
+}
+

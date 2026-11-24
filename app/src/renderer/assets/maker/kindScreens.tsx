@@ -21,10 +21,10 @@ function CharacterFacts({ view }: { view: MakerViewOf<'character'> }) {
   const template = templateById(view.spec.skeleton.from.template)
   const { skeleton } = view
   return <section aria-label="뼈대에서 정해진 것" className="panel">
-    <div className="panel-head"><span className="eyebrow">뼈대에서 정해진 것</span><span className="caption">{template?.label ?? view.spec.skeleton.from.template} 뼈대 · 오른쪽 옆모습</span></div>
+    <div className="panel-head"><span className="eyebrow">뼈대에서 정해진 것</span><span className="caption">{template?.label ?? view.spec.skeleton.from.template} 뼈대 · 오른쪽을 보는 옆모습</span></div>
     {skeleton && <>
-      <StickCanvas skeleton={skeleton} box={200} label={`${view.char} 뼈대 막대 인형`} />
-      <p className="caption">이 그림(회색 살, 검은 뼈, {skeleton.bones.some((b) => b.group === 'weapon') ? '파란 무기, ' : ''}빨간 관절)이 디자인 요청에 함께 붙습니다. image_gen은 이 자세와 두께를 따라 그립니다.</p>
+      <StickCanvas skeleton={skeleton} box={200} label={`${view.char} 뼈대 그림`} />
+      <p className="caption">이 그림을 그림 AI에게 함께 보냅니다(회색: 몸 굵기, 검은 선: 뼈, {skeleton.bones.some((b) => b.group === 'weapon') ? '파란 선: 무기, ' : ''}빨간 점: 관절). 그림 AI는 이 자세와 굵기를 따라 그립니다.</p>
       <SkeletonFacts skeleton={skeleton} />
     </>}
   </section>
@@ -44,7 +44,7 @@ function PropFacts({ view }: { view: MakerViewOf<'prop'> }) {
   return <section aria-label="크기에서 정해진 것" className="panel">
     <div className="panel-head"><span className="eyebrow">크기에서 정해진 것</span></div>
     <p>차지하는 칸 {prop.footprint.join('×')} · 한 칸 {prop.tileSize}px</p>
-    <p>위쪽 여유 {prop.heightAllowance}칸 · 그림 {propCanvas(prop).join('×')}px</p>
+    <p>높이 여유 {prop.heightAllowance}칸 · 그림 {propCanvas(prop).join('×')}px</p>
     <p>{prop.shadow ? '그림자 있음' : '그림자 없음'}</p>
   </section>
 }

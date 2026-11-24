@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { GameSettings, SettingsView } from '../../shared/types'
-import { positiveInt } from '../input'
 import { Button, Icon, Spinner } from '../ui'
 import { PaletteColors } from '../ui/PaletteColors'
 import { useDebounced } from '../useDebounced'
@@ -11,16 +10,13 @@ import './settings.css'
 interface Form {
   characterDir: string
   palette: string
-  defaultFps: string
 }
 
-const numberText = (n: number | null): string => (n === null ? '' : String(n))
 
 function toForm(settings: GameSettings): Form {
   return {
     characterDir: settings.characterDir ?? '',
     palette: settings.palette ?? '',
-    defaultFps: numberText(settings.defaultFps)
   }
 }
 
@@ -28,11 +24,11 @@ function toSettings(form: Form): GameSettings {
   return {
     characterDir: form.characterDir.trim() || null,
     palette: form.palette.trim() || null,
-    defaultFps: positiveInt(form.defaultFps)
   }
 }
 
 interface SettingsDialogProps {
+  focusAgents?: boolean
   gameId: string
   /** App-wide Godot path. While it is unset the dialog sets it; otherwise it writes this game's override. */
   globalGodotPath: string | null
@@ -40,7 +36,7 @@ interface SettingsDialogProps {
 }
 
 /** Settings artboard: one modal dialog, saved as you type (no save button). */
-export function SettingsDialog({ gameId, globalGodotPath, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const [view, setView] = useState<SettingsView | null>(null)
@@ -128,7 +124,7 @@ export function SettingsDialog({ gameId, globalGodotPath, onClose }: SettingsDia
         <Button variant="icon" aria-label="닫기" icon={<Icon name="close" size={18} />} onClick={close} />
       </div>
       <p id={`${id}-desc`} className="settings-desc">
-        프레임 크기와 개수는 에셋마다 따로 관리합니다. 게임 전체에 같은 크기를 적용하지 않습니다.
+        프레임 크기와 개수는 에셋마다 따로 관리합니다. 프롭·재질·타일셋·맵은 초안을 만들 때 게임의 한 칸 크기를 가져옵니다.
       </p>
 
       {view && form && (
@@ -176,19 +172,13 @@ export function SettingsDialog({ gameId, globalGodotPath, onClose }: SettingsDia
             </p>
           </div>
 
-          <div className="field">
-            <div className="field-label">gym 애드온 버전</div>
-            <div className="field-value mono">{view.addonVersion ?? '없음'}</div>
-            <p className="field-help">게임마다 복사본이 있습니다. 갱신 버튼은 다음 버전에 넣습니다.</p>
-          </div>
-
           <div aria-hidden="true" className="settings-divider" />
-          <AgentSettingsFields />
+          <AgentSettingsFields focusAgents={focusAgents} />
           <div aria-hidden="true" className="settings-divider" />
 
           <div className="field">
             <label htmlFor={`${id}-chars`} className="field-label">
-              캐릭터 폴더
+              에셋 폴더 (게임에 넣은 에셋이 있는 곳)
             </label>
             <input
               id={`${id}-chars`}
@@ -199,28 +189,13 @@ export function SettingsDialog({ gameId, globalGodotPath, onClose }: SettingsDia
               onChange={(e) => update({ characterDir: e.target.value })}
             />
             <p id={`${id}-chars-help`} className="field-help">
-              <span className="mono">&lt;캐릭터&gt;/&lt;동작&gt;.png</span>, 프레임을 가로로 이어 붙인 PNG입니다.
+              에셋마다 폴더 하나, 동작마다 PNG 하나(<span className="mono">&lt;에셋&gt;/&lt;동작&gt;.png</span>)가 들어갑니다. PNG는 프레임을 가로로 이어 붙인 것입니다.
             </p>
           </div>
 
-          <div className="field">
-            <label htmlFor={`${id}-fps`} className="field-label">
-              기본 FPS
-            </label>
-            <input
-              id={`${id}-fps`}
-              type="number"
-              min={1}
-              max={60}
-              className="input number"
-              value={form.defaultFps}
-              onChange={(e) => update({ defaultFps: e.target.value })}
-            />
-          </div>
-
-          <section className="field wide" aria-label="게임 기준 팔레트">
+          <section className="field wide" aria-label="게임 팔레트">
             <label htmlFor={`${id}-palette`} className="field-label">
-              기준 팔레트
+              게임 팔레트
             </label>
             <input
               id={`${id}-palette`}
@@ -231,11 +206,11 @@ export function SettingsDialog({ gameId, globalGodotPath, onClose }: SettingsDia
               onChange={(e) => update({ palette: e.target.value })}
             />
             <p id={`${id}-palette-help`} className="field-help">
-              게임 폴더 기준 .gpl 파일 경로입니다. 이 목록에 없는 색은 에셋 검사에서 ‘기준 밖’으로 표시합니다.
+              게임 폴더에서 시작하는 .gpl 파일 경로를 적습니다. 앱에서 만든 에셋은 제작 팔레트로 검사하고 게임 팔레트와 색을 비교합니다. 제작 팔레트가 없는 에셋은 게임 팔레트로 검사합니다.
             </p>
             <div className="settings-palette" aria-live="polite">
               {!form.palette.trim() ? (
-                <p className="caption">기준 팔레트가 지정되지 않았습니다.</p>
+                <p className="caption">게임 팔레트를 정하지 않았습니다.</p>
               ) : form.palette.trim() !== view.settings.palette ? (
                 <p className="caption"><Spinner />팔레트를 읽는 중…</p>
               ) : view.paletteIssue ? (

@@ -43,11 +43,11 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   // 2026-11-15: 스킬·피격 실험 opens from a skill's sheet (맵에서 싸워 보기 → 맵 장면 자세히 고치기).
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: /용암탄/ }).first().click()
-  const sheet = page.getByRole('main', { name: '스킬 한 장' })
+  const sheet = page.getByRole('main', { name: '스킬 화면' })
   await sheet.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()
   await sheet.getByRole('button', { name: /맵 장면 자세히 고치기/ }).click()
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
-  await lab.getByRole('button', { name: '맵 전투 · 원거리', exact: true }).click()
+  await lab.getByRole('button', { name: '맵 전투', exact: true }).click()
   await expect(lab.getByLabel('맵 전투 스킬')).toHaveValue('lava-bolt')
   const replay = lab.locator('.arena-replay'), readout = replay.locator('.combat-readout')
   await seek(replay, 1300)
@@ -55,7 +55,7 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   await expect(readout).toContainText('B · HP 60 · 0회 접촉')
   await shot('01-projectile-contact')
   // A real blocked cell stops the projectile before it reaches the targets.
-  await lab.getByRole('button', { name: '지형 칸 편집 꺼짐' }).click()
+  await lab.getByRole('checkbox', { name: '지형 칸 편집' }).check()
   const canvas = replay.getByLabel('맵 전투 화면'), box = await canvas.boundingBox()
   if (!box) throw new Error('arena canvas missing')
   await canvas.click({ position: { x: box.width * 125 / 320, y: box.height * 112 / 208 } })
@@ -77,7 +77,7 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
     [lab.getByRole('button', { name: '폭발 · 방어 · 다단히트', exact: true }), '범위 공격과 방어 조건 함께 시험'],
     [lab.getByLabel('공격 전달 방식'), '공격 방식 선택'],
     [lab.getByLabel('B 방어 상태'), '대상마다 방어·무적 조정'],
-    [replay.getByRole('button', { name: '직접 조작 · 기록' }), '직접 이동·발사하고 기록']
+    [replay.getByRole('button', { name: '직접 조작해 기록하기' }), '직접 이동·발사하고 기록']
   ] as const) {
     const rect = await locator.boundingBox(); if (!rect) throw new Error(`missing ${label}`)
     points.push({ ...rect, label })
@@ -87,11 +87,11 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   await expect(lab.getByRole('status')).toContainText('앱 ↔ Godot 재생 일치')
   await shot('04-godot-agreement')
   await lab.getByRole('button', { name: '용암탄 테스트', exact: true }).click()
-  await replay.getByRole('button', { name: '직접 조작 · 기록' }).click()
+  await replay.getByRole('button', { name: '직접 조작해 기록하기' }).click()
   await canvas.hover({ position: { x: box.width * 0.65, y: box.height * 0.55 } })
   await page.keyboard.down('s'); await page.waitForTimeout(250); await page.keyboard.up('s')
   await page.keyboard.down(' '); await page.waitForTimeout(1400); await page.keyboard.up(' ')
-  await replay.getByRole('button', { name: '조작 끝내고 기록' }).click()
+  await replay.getByRole('button', { name: '조작 끝내기 (기록 저장)' }).click()
   await replay.getByRole('button', { name: '기록 재생', exact: true }).click()
   await expect(replay.getByRole('button', { name: '일시정지', exact: true })).toBeVisible()
   await replay.getByRole('button', { name: '처음', exact: true }).click()
@@ -102,7 +102,7 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
   // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
-  const work = page.getByRole('main', { name: '스킬 한 장' })
+  const work = page.getByRole('main', { name: '스킬 화면' })
   const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
   await refine.getByLabel('에이전트에게 부탁할 것').fill('같은 이동·조준 기록에서 피해 15로 비교')
   await refine.getByRole('button', { name: '요청', exact: true }).click()

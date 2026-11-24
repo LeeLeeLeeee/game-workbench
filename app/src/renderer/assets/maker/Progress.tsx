@@ -7,20 +7,21 @@ import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { Problem } from '../../../shared/maker/result'
 import type { Point } from '../../../shared/maker/projection'
 import { dropIslands, giveBack, pushBorder, type JointCheck, type SuspectCells } from '../../../shared/maker/partReview'
-import { agentLiveness } from '../../../shared/agents'
+import { agentLiveness, type AgentId } from '../../../shared/agents'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, requestStepLabel, STAGE_STATES, STAGE_TIERS, stageLabel, stageNote, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { stepById, type StepId } from '../../../shared/maker/steps'
 import type { MakerActionResult, MakerView } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Badge, Button, FloatingPanel, Icon, Spinner } from '../../ui'
 import { readPixels, useSheetBitmap } from '../sprite'
-import { baseImage, checkLabel, checkSummary, isImage, partLabel, pixelScale, reviewEditKey, splitOutputs, stageImages, userMessage } from './helpers'
+import { baseImage, checkLabel, checkNote, checkSummary, isImage, partLabel, pixelScale, reviewEditKey, splitOutputs, stageImages, userMessage } from './helpers'
+import { DecisionDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
 import { useAgentRun } from '../../ui/useAgentRun'
 import { decisionKeyIgnored } from '../../ui/decisionKeys'
 import { ReviewCanvas } from './ReviewCanvas'
 import { FinalOutput, OUTPUT_BACKDROPS } from './FinalOutput'
-import { PartEditBar, PartPicture, PartReviewControls, PartRotationNotes, usePartReview, type PartEdit, type PartReviewData } from './PartReview'
+import { PartEditBar, PartLayerView, PartPicture, PartReviewControls, PartRotationNotes, usePartReview, type PartEdit, type PartReviewData } from './PartReview'
 import { CandidateNote, FailureNote } from './ReviewNotes'
 import { TOUCH_VIEWS, TouchCompare, TouchNotes, type TouchView } from './TouchReview'
 
@@ -28,20 +29,20 @@ type Backdrop = 'dark' | 'light'
 
 /** What a step does, shown while it has no result yet. */
 const STEP_NOTES: Record<StepId, string> = {
-  '01-design': 'image_gen으로 디자인을 그립니다. 2장 이상이면 여기서 하나를 고릅니다.',
-  '02-pixel': '격자를 찾아 픽셀로 옮기고 팔레트 색으로 맞춥니다.',
+  '01-design': '그림 AI로 디자인을 그립니다. 2장 이상이면 여기서 하나를 고릅니다.',
+  '02-pixel': '디자인 그림에서 칸을 찾아 픽셀 그림으로 옮기고, 팔레트 색으로 맞춥니다.',
   '03-clean': '외곽선을 1px로 맞추고 잡티를 정리합니다.',
-  '04-touch': '칸 단위로 손질합니다. 여기서 기준 그림을 확정합니다.',
+  '04-touch': '칸 단위로 손질합니다. 여기서 확정한 픽셀 그림이 관절·부위·동작의 기준 그림이 됩니다.',
   '05-joints': '확정한 픽셀 그림 위에 관절을 맞춥니다.',
   '06-parts': '확정한 관절을 따라 부위를 나눕니다. 다시 합친 그림이 픽셀 그림과 같아야 합니다.',
   '05-item': '아이콘과 잡는 점을 저장합니다. 밝고 어두운 바탕에서 확인합니다.',
   '05-prop': '바닥 기준점과 부딪히는 영역을 맞춥니다. 밝고 어두운 격자에서 확인합니다.',
-  '05-tileset': '이어 붙인 섬과 타일 모음을 확인합니다. 붉게 표시한 경계의 타일을 골라 다시 요청합니다.',
-  '05-map': '칸 색상표를 지형으로 나누고 프롭 위치를 초안으로 저장합니다. Godot에서 직접 배치하세요.',
+  '05-tileset': '타일을 이어 붙여 만든 섬과 타일 모음을 확인합니다. 붉게 표시한 경계의 타일을 골라 다시 요청합니다.',
+  '05-map': '칸 색상표(한 칸을 한 색으로 줄인 그림)를 지형으로 나누고 프롭 위치를 초안으로 저장합니다. Godot에서 직접 배치하세요.',
   '05-material': '이어 붙인 재질과 변형을 확인합니다. 어긋난 이음새를 표시해 다시 요청합니다.'
 }
 
-const DECISION_NAMES: Record<DecisionKind, string> = { confirm: '확정', redo: '다시', pick: '고르기', fix: '수정 요청' }
+const DECISION_NAMES: Record<DecisionKind, string> = { confirm: '확정', redo: '다시 요청', pick: '고르기', fix: '수정 요청' }
 
 interface ImageProps {
   gameId: string
@@ -128,9 +129,9 @@ function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption
       </div>
       {diagnostic && <div className="mk-diagnostic">
         <Button pressed={showProblems} onClick={() => setShowProblems((v) => !v)}>문제 위치 {showProblems ? '숨기기' : '보기'}</Button>
-        <p className="caption">반투명 {diagnostic.semi.toLocaleString()}픽셀{diagnose === 'opaque' ? ` · 빈 영역 ${diagnostic.empty.toLocaleString()}픽셀` : ' · 빈 배경은 허용'}{diagnostic.limited ? ' · 위치 표시는 첫 5,000구간' : ''}</p>
+        <p className="caption">반투명 {diagnostic.semi.toLocaleString()}픽셀{diagnose === 'opaque' ? ` · 빈 영역 ${diagnostic.empty.toLocaleString()}픽셀` : ' · 빈 배경은 허용'}{diagnostic.limited ? ' · 많아서 앞의 5,000곳만 표시' : ''}</p>
         {diagnostic.positions.length > 0 && <p className="caption">왼쪽 위 (0, 0) 기준: {diagnostic.positions.join(' · ')}</p>}
-        <p className="caption">붉은 칸은 알파 문제입니다. {diagnose === 'binary' ? '허용 영역·타일 경계는 아래 단계 검사 결과를 함께 확인하세요.' : '이 그림은 전체를 불투명하게 채워야 합니다.'}</p>
+        <p className="caption">붉은 칸은 반투명한 칸입니다. 완전히 칠하거나 완전히 비워야 합니다. {diagnose === 'binary' ? '허용 영역·타일 경계는 아래 단계 검사 결과를 함께 확인하세요.' : '이 그림은 빈 곳 없이 모두 칠해야 합니다.'}</p>
       </div>}
       {src !== null && actual && size && scale > 1 && (
         <div className="mk-actual" data-backdrop={backdrop}>
@@ -149,7 +150,7 @@ function CheckList({ step, kind }: { step: JobStep; kind: ReadyAssetKind }) {
       {step.checks.map((c) => (
         <li key={c.id}>
           <Badge text={c.severity === 'warning' ? '주의' : c.ok ? '통과' : '안 맞음'} tier={c.ok && c.severity !== 'warning' ? 'done' : 'attention'} />
-          <span className="check-label">{checkLabel(c.id, kind)}</span>
+          <span className="check-label" title={checkNote(c.id)}>{checkLabel(c.id, kind)}</span>
           <span className="check-detail">{c.detail}</span>
         </li>
       ))}
@@ -187,6 +188,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const { job } = view
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
+  const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState('')
   const [selected, setSelected] = useState<StageId | null>(null)
   const [redoTarget, setRedoTarget] = useState<StepId | null>(null)
@@ -297,6 +299,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const unsentMessage = stepById(step.id, job.kind).unsentMessage
   /** The last gate also puts the asset in the game (확정하고 게임에 넣기). */
   const lastGate = gateStep !== null && job.steps[job.steps.length - 1]?.id === gateStep.id
+  const showDecisionDestination = stage.id === active.id && !view.stale && !lastGate && (gateStep !== null || (picking && pickStep.canPick))
   const canConfirmNow = gateStep !== null && stage.id === active.id && !view.stale && !frozen && !unsentJoints && (requiredReason === null || confirmReason.trim() !== '')
   const confirm = (): void => { if (gateStep && canConfirmNow) void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason)) }
   // The stages move on as soon as a pick or confirm is saved; this screen's notice and edits stay until the agent records it.
@@ -507,10 +510,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
         </li>
       </ol>}
       {page && <section aria-label="지금 상태" className="ap-status">
-        <p className="ap-status-line">{task}</p>
+        {/* Asked to give the agent the work by hand (자동 실행 off): its words are right here, not only under 직접 실행하기 (2026-11-22). */}
+        {!autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt ? <div className="mk-register">
+          <p className="ap-status-line">{task}</p>
+          <Button onClick={() => void navigator.clipboard.writeText(view.runCommands.prompt ?? '').then(() => setNotice('작업 지시를 복사했습니다. 에이전트에게 붙여 넣으세요.'), () => setNotice('클립보드에 복사하지 못했습니다. 아래 ‘직접 실행하기’에서 직접 복사하세요.'))}>작업 지시 복사</Button>
+        </div> : <p className="ap-status-line">{task}</p>}
         {run?.state === 'running' && <p className="caption">끝나면 ‘할 일’에 올라옵니다. 이 화면을 닫아도 계속 진행됩니다.</p>}
         {['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing && <p className="caption">다음에 내가 할 일: {stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete')}.</p>}
-        {!view.stale && (needsRun || run !== null) && (waiting ? queueLine : <RunPanel gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} />)}
+        {!view.stale && (needsRun || run !== null) && (waiting ? queueLine : <RunPanel selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} />)}
       </section>}
       {!page && <header className="decision-head">
         <h1 className="decision-title">{view.displayName ?? view.char} · {task}</h1>
@@ -547,13 +554,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
               }
               await onRegistered(view.char)
               return { ok: true }
-            })}>{registered ? '등록 에셋 보기' : '게임에 넣기'}</Button>
-            <span className="caption">{registered ? '제작 원본은 이곳에 보관됩니다.' : '완성 파일을 복사합니다. 제작 원본과 기록은 유지됩니다.'}</span>
+            })}>{registered ? '게임에 넣은 에셋 보기' : '게임에 넣기'}</Button>
+            <span className="caption">{registered ? '제작 원본은 이곳에 보관됩니다.' : '완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.'}</span>
           </div>
         )}
       </div>
+      {showDecisionDestination && <DecisionDestination manual={manualAgent[0]} />}
       {notice && <p role="status" className="caption mk-notice">{notice}</p>}
-      {showRun && <div className="mk-handoff">{waiting ? queueLine : <RunPanel gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} />}</div>}
+      {showRun && <div className="mk-handoff">{waiting ? queueLine : <RunPanel selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} />}</div>}
       <div className="mk-progress" data-layout="decision">
 
         <section aria-labelledby="mk-result-title" className="mk-result" data-kind={job.kind} data-review={['joints', 'parts', 'finish', 'complete'].includes(stage.id)}>
@@ -593,7 +601,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
                 {repick && pickStep.waiting === null && file === lastChoice && <span className="caption">지난번에 고른 후보</span>}
               </div>)}
               {pickStep.state === 'failed' && <p className="caption">실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.</p>}
-              {repick && pickStep.waiting === null && <p className="caption">픽셀 그림이 실패했습니다. 다른 후보(또는 같은 후보)를 고르면 그 디자인으로 픽셀 그림부터 다시 만듭니다. 지난 시도는 보관됩니다.</p>}
+              {repick && pickStep.waiting === null && <p className="caption">이 디자인을 픽셀 그림으로 옮기지 못했습니다. 다른 후보(또는 같은 후보)를 고르면 그 디자인으로 픽셀 그림부터 다시 만듭니다. 지난 시도는 보관됩니다.</p>}
             </div>
           )}
           {stage.id === 'complete' && stage.state === 'waiting' && <div className="mk-empty">앞 단계를 마치면 완성한 그림이 나타납니다</div>}
@@ -620,11 +628,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
           {requiredReason && stage.id === active.id && <div className="mk-field">
             <label htmlFor={`${reasonId}-confirm`}>그대로 확정할 이유</label>
             <p className="caption">{requiredReason.caption}</p>
-            <input id={`${reasonId}-confirm`} className="input" maxLength={200} value={confirmReason} onChange={(e) => setConfirmReason(e.target.value)} />
+            <input id={`${reasonId}-confirm`} className="input" value={confirmReason} onChange={(e) => setConfirmReason(e.target.value)} />
           </div>}
           {problems.length > 0 && <div role="alert" className="mk-problems">{problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}</div>}
           <div className="mk-review-notes">
-          {stage.id === 'joints' && jointsReopened && <p className="caption">부위를 확인하는 중에도 관절을 고칠 수 있습니다. 관절을 옮기거나 조각을 합친 뒤 다시 요청하면, 관절을 다시 확인하고 부위를 다시 자릅니다.</p>}
+          {stage.id === 'joints' && jointsReopened && <p className="caption">부위를 확인하는 중에도 관절을 고칠 수 있습니다. 관절을 옮기거나 부위를 합친 뒤 다시 요청하면, 에이전트가 관절을 다시 확인하고 부위를 다시 자릅니다.</p>}
           {unsentJoints && <p id={`${reasonId}-unsent`} role="alert" className="mk-message">{unsentMessage}</p>}
           {stage.state === 'failed' && <p role="alert" className="mk-message">실패: {userMessage(stage.reason ?? '이유가 기록되지 않았습니다.', job.steps, job.kind)}</p>}
           {stage.state === 'failed' && stage.step && <FailureNote step={stage.step} diagnosis={view.diagnoses[stage.step.id] ?? null}
@@ -634,10 +642,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
           {partReview && (stage.id === 'parts' || stage.id === 'complete') ? <details className="mk-work-notes">
             <summary>작업 메모와 자동 검사</summary>
             {summary && <p className="caption">{summary}</p>}
-            {review && <p className="mk-message">검토 의견: {userMessage(review.detail, job.steps, job.kind)}</p>}
+            {review && <p className="mk-message">에이전트의 검토 의견: {userMessage(review.detail, job.steps, job.kind)}</p>}
           </details> : <>
             {summary && <p className="caption">{summary}</p>}
-            {review && <p className="mk-message">검토 의견: {userMessage(review.detail, job.steps, job.kind)}</p>}
+            {review && <p className="mk-message">에이전트의 검토 의견: {userMessage(review.detail, job.steps, job.kind)}</p>}
           </>}
 
           {step.waiting && (
@@ -677,7 +685,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
                       joint={jointCheck} onJoint={setJointCheck} image={image} folder={partsFolder} />}
                     {/* The request opens in the column under the panel: the panel steps aside for it. */}
                     {s.canRedo && stage.id !== 'complete' && (
-                      <div><Button disabled={frozen} onClick={() => { setDetailsStage(null); setRedoTarget(s.id); setReason(''); focusReason() }}>여기서 다시 요청</Button></div>
+                      <div><Button disabled={frozen} onClick={() => { setDetailsStage(null); setRedoTarget(s.id); setReason(''); focusReason() }}>이 단계부터 다시 요청</Button></div>
                     )}
                   </section>
                 ))}
@@ -695,14 +703,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
                   ref={reasonInput}
                   className="input"
                   rows={2}
-                  maxLength={200}
                   placeholder="예: 칼날을 조금 더 길게"
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 />
                 <span className="caption">
                   {stepById(redoStep.id, job.kind).redoNote ?? `${requestStepLabel(redoStep.id, job.kind).replace(' · ', ' 중 ')}부터 다시 합니다. 뒤 단계도 다시 합니다.`}
-                  {dropsTouch && ' 직접 손질한 내용도 이전 시도로 옮겨져 새 그림에 들어가지 않습니다.'}
+                  {dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}
                 </span>
               </div>
               </div>
@@ -765,18 +772,19 @@ function SplitResult({ view, step, image, data, selected, onSelect, active, susp
   const same = step.checks.find((c) => c.id === 'recompose')
   const files: { id: string; label: string; note: string; file?: string }[] = [
     ...(recompose ? [{ id: 'result', file: recompose.file, label: '합친 그림', note: '나눈 부위를 원래 순서로 다시 합친 결과입니다.' }] : []),
-    ...(base ? [{ id: 'base', file: base.file, label: '확정한 원본', note: '부위를 나누기 전에 확정한 픽셀 그림입니다.' }] : [])
+    ...(base ? [{ id: 'base', file: base.file, label: '기준 그림', note: '부위를 나누기 전에 확정한 픽셀 그림입니다.' }] : [])
   ]
   const choices = [
     ...(visual ? [
       { id: 'map', label: '부위 색', note: '부위마다 색을 칠했습니다. 마우스를 올리면 그 부위가 밝게 보이고 누르면 고정됩니다. 휠로 확대, 끌어서 이동, 두 번 누르면 처음 크기입니다.' },
       { id: 'plain', label: '원래 색', note: '원래 색으로 봅니다. 마우스를 올리면 그 부위가 밝게 보이고, 휠로 확대하고 끌어서 옮깁니다.' },
+      { id: 'layers', label: '겹쳐 보기', note: '부위마다 체크해서 켜고 끕니다. 켠 부위만 뒤에서 앞 순서로 겹쳐 그리므로, 앞 부위를 끄면 뒤 부위가 가려진 곳에 채운 칸이 드러납니다.' },
       ...(same !== undefined && !same.ok ? files : [])
     ] : [
       ...files,
       ...review.filter((r) => !/motion-|misassigned/.test(r.file)).map((r) => ({
         id: r.file, file: r.file,
-        label: /joints/i.test(r.file) ? '관절 위치' : /parts-sheet/i.test(r.file) ? '부위 하나씩' : /order\.png/i.test(r.file) ? '겹침 순서' : /stand/i.test(r.file) ? '기본 자세 변환' : userMessage(r.label, view.job.steps, view.job.kind),
+        label: /joints/i.test(r.file) ? '관절 위치' : /parts-sheet/i.test(r.file) ? '부위 하나씩' : /order\.png/i.test(r.file) ? '겹침 순서' : /stand/i.test(r.file) ? '기본 자세로 돌려 보기' : userMessage(r.label, view.job.steps, view.job.kind),
         note: /stand/i.test(r.file) ? '왼쪽은 원래 그림, 오른쪽은 뼈대의 기본 자세에 맞춰 부위를 돌린 결과입니다.' : '부위를 나눌 때 저장한 확인 그림입니다.'
       }))
     ])
@@ -802,11 +810,12 @@ function SplitResult({ view, step, image, data, selected, onSelect, active, susp
       </div>
       <section aria-label="검토 그림">
         {visual && (shown.id === 'map' || shown.id === 'plain') ? <PartPicture data={data} tint={shown.id === 'map'} active={active} suspect={suspect} backdrop={backdrop} onHover={onHover} onPin={onPin} edit={edit} />
+          : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} />
           : shown.file && image(shown.file, shown.label, 640)}
       </section>
       {same && (
         <p className="mk-same">
-          <span>합친 그림 = 확정한 원본</span>
+          <span>합친 그림 = 기준 그림</span>
           <Badge text={same.ok ? '같음' : '다름'} tier={same.ok ? 'done' : 'attention'} />
           {!same.ok && <span className="caption">{userMessage(same.detail, view.job.steps, view.job.kind)} · 부위를 다시 요청하세요.</span>}
         </p>

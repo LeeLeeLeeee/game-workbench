@@ -36,14 +36,17 @@ import { buildManifest, buildRequests, magnification, mustKeepText } from '../..
 import type { Problem, Result } from '../../shared/maker/result'
 import { validateSkeleton, type Skeleton } from '../../shared/maker/skeleton3d'
 import { CHAR_NAME, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
-import { isPropFix, propCanvas, propFixProblem, propReference, type PropSettings } from '../../shared/maker/prop'
+import { isPropFix, propFixProblem, propReference, type PropSettings } from '../../shared/maker/prop'
 import { isMaterialFix, materialEdges, readMaterialOutput, type MaterialSettings } from '../../shared/maker/material'
-import { isTilesetFix, readTilesetOutput, tileDimensions, tilesetReference, tilesetScale, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
-import { isMapFix, mapFixProblem, readMapOutput, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
+import { isTilesetFix, tilesetReference, tilesetScale, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
+import { isMapFix, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import type { StepId } from '../../shared/maker/steps'
 import { referencePixels, type ReferenceFigure } from '../../shared/maker/stickFigure'
 import type { SideSkeleton } from '../../shared/maker/projection'
 import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PaletteReadResult, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
+import { listMapAssets, mapPureTiles } from './mapAssetSources'
+
+export { listMapAssets } from './mapAssetSources'
 
 /**
  * Files under <game>/art/make/. Every read* returns null when the file is missing and throws an Error whose message is
@@ -270,73 +273,6 @@ export function listFinishedMaterials(store: MakeStore): FinishedMaterial[] {
   })
 }
 
-/** The same pure tiles and opaque-pixel means used by map.py, including rounding ties to even. */
-function mapPureTiles(store: MakeStore, name: string, settings: TilesetSettings): { terrain: MapTerrain; tile: PNG }[] {
-  const read = (file: string): PNG => {
-    const image = store.readImage(name, file)
-    if (!image) throw new Error(`${name}을 다시 완성한 뒤 다시 요청하세요.`)
-    return PNG.sync.read(Buffer.from(image.split(',')[1], 'base64'))
-  }
-  const atlas = read('tiles.png')
-  const [w, h] = tileDimensions(settings)
-  return (['upper', 'lower'] as const).map((part) => {
-    const index = part === 'upper' ? settings.layout - 1 : 0
-    const tile = new PNG({ width: w, height: h })
-    const source = part === 'lower' && settings.layout === 47 ? read('lower.png') : atlas
-    PNG.bitblt(source, tile, source === atlas ? index % 8 * w : 0, source === atlas ? Math.floor(index / 8) * h : 0, w, h, 0, 0)
-    const sums = [0, 0, 0]
-    let count = 0
-    for (let i = 0; i < tile.data.length; i += 4) {
-      if (tile.data[i + 3] !== 255) continue
-      for (let c = 0; c < 3; c++) sums[c] += tile.data[i + c]
-      count++
-    }
-    if (!count) throw new Error(`${name}의 재질 색을 읽을 수 없습니다.`)
-    const color = '#' + sums.map((sum) => {
-      const mean = sum / count, low = Math.floor(mean)
-      const value = mean - low === 0.5 ? low + low % 2 : Math.round(mean)
-      return value.toString(16).padStart(2, '0')
-    }).join('')
-    const choice = settings[part]
-    const label = choice.source === 'asset' ? choice.name : choice.description.trim()
-    return { tile, terrain: { id: `${choice.source === 'asset' ? 'asset' : 'words'}:${label}`, name: label, color } }
-  })
-}
-
-/** Same-game, approved resources only; metadata and images must still be readable. */
-export function listMapAssets(store: MakeStore): MapAssets {
-  const result: MapAssets = { tilesets: [], props: [] }
-  const imageMatches = (name: string, file: string, size: readonly number[]): boolean => {
-    const image = store.readImage(name, file)
-    if (!image) return false
-    const png = PNG.sync.read(Buffer.from(image.split(',')[1], 'base64'))
-    return png.width === size[0] && png.height === size[1]
-  }
-  for (const name of store.listChars()) {
-    try {
-      const spec = store.readSpec(name)
-      if (!spec) continue
-      const steps = store.readStatus(name)?.steps
-      if (spec.kind === 'tileset' && steps?.['05-tileset']?.state === 'done' && readTilesetOutput(store.readJson(name, 'tileset.json'), spec.tileset)) {
-        const [w, h] = tileDimensions(spec.tileset)
-        if (!imageMatches(name, 'tiles.png', [w * 8, Math.ceil(spec.tileset.layout / 8) * h]) || (spec.tileset.layout === 47 && !imageMatches(name, 'lower.png', [w, h]))) continue
-        const describe = (key: 'upper' | 'lower'): string => {
-          const choice = spec.tileset[key]
-          return choice.source === 'words' ? choice.description : store.readSpec(choice.name)?.criteria.description || choice.name
-        }
-        result.tilesets.push({ name, settings: spec.tileset, description: spec.criteria.description, upperDescription: describe('upper'), lowerDescription: describe('lower'), terrains: mapPureTiles(store, name, spec.tileset).map((t) => t.terrain) })
-      }
-      if (spec.kind !== 'prop' || steps?.['05-prop']?.state !== 'done' || !imageMatches(name, `${name}.png`, propCanvas(spec.prop))) continue
-      const data = store.readJson(name, 'prop.json')
-      if (typeof data !== 'object' || data === null || !('anchor' in data) || !('collision' in data) || !('tileSize' in data) || data.tileSize !== spec.prop.tileSize || !('footprint' in data) || !Array.isArray(data.footprint) || data.footprint.join() !== spec.prop.footprint.join()) continue
-      const placement = { anchor: data.anchor, collision: data.collision }
-      if (!isPropFix(placement) || propFixProblem(spec.prop, placement)) continue
-      result.props.push({ name, description: spec.criteria.description, tileSize: spec.prop.tileSize, view: spec.prop.view ?? 'side' })
-    } catch { /* Broken resources cannot be selected. */ }
-  }
-  return result
-}
-
 function mapProblems(store: MakeStore, spec: SpecFile): Problem[] {
   if (spec.kind !== 'map') return []
   const assets = listMapAssets(store)
@@ -469,22 +405,57 @@ export function sendToAgent(store: MakeStore, char: string, now: string): MakerA
     if (store.readStatus(char) !== null) return refuse([{ ...LOCKED, message: specFacts(saved).lockedMessage }])
     const ready = saved.kind === 'map' ? tilesetPalette(store, saved) : { ok: true as const, value: saved }
     if (!ready.ok) return ready
-    const spec = ready.value
-    const problems = sendBlockers(store, spec)
-    if (problems.length > 0) return refuse(problems)
-    const camera = requestCamera(store, spec)
-    const set = buildRequests(spec, specFacts(spec).side, undefined, camera, spec.kind === 'map' ? listMapAssets(store) : undefined)
-    const styleImage = spec.styleRef ? store.readStyleRef(spec.styleRef) : null
-    if (spec.styleRef && styleImage === null) return refuse([{ field: 'styleRef', message: `그림체 참고로 고른 에셋(${spec.styleRef})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
-    const writeReferences = forSpec(spec, REQUEST_REFERENCES)(store)
-    // The manifest is written last (writeRequests): the agent never sees requests without their pictures.
-    // The agent reads decisions.json too; write it so it exists from the first /make.
-    if (spec.kind === 'map') store.writeSpec(char, spec)
-    store.writeDecisions(char, store.readDecisions(char))
-    writeReferences()
-    store.writeStyleRef(char, styleImage)
-    const markdown = Object.fromEntries(set.steps.map((s) => [s.file, s.markdown]))
-    store.writeRequests(char, buildManifest(set, now, store.specSha256(char), CAMERA_REQUESTS[kindOf(spec)] ? camera : undefined), markdown)
+    return writeRequestFiles(store, char, ready.value, now)
+  })
+}
+
+/** decisions.json, the reference pictures, style-ref.png and requests/ for `spec`; spec.json is written already. */
+function writeRequestFiles(store: MakeStore, char: string, spec: SpecFile, now: string): MakerActionResult {
+  const problems = sendBlockers(store, spec)
+  if (problems.length > 0) return refuse(problems)
+  const camera = requestCamera(store, spec)
+  const set = buildRequests(spec, specFacts(spec).side, undefined, camera, spec.kind === 'map' ? listMapAssets(store) : undefined)
+  const styleImage = spec.styleRef ? store.readStyleRef(spec.styleRef) : null
+  if (spec.styleRef && styleImage === null) return refuse([{ field: 'styleRef', message: `그림체 참고로 고른 에셋(${spec.styleRef})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
+  const writeReferences = forSpec(spec, REQUEST_REFERENCES)(store)
+  // The manifest is written last (writeRequests): the agent never sees requests without their pictures.
+  // The agent reads decisions.json too; write it so it exists from the first /make.
+  if (spec.kind === 'map') store.writeSpec(char, spec)
+  store.writeDecisions(char, store.readDecisions(char))
+  writeReferences()
+  store.writeStyleRef(char, styleImage)
+  const markdown = Object.fromEntries(set.steps.map((s) => [s.file, s.markdown]))
+  store.writeRequests(char, buildManifest(set, now, store.specSha256(char), CAMERA_REQUESTS[kindOf(spec)] ? camera : undefined), markdown)
+  return OK
+}
+
+/**
+ * 뼈대 고치기 (2026-11-22): the skeleton changed after the start. spec.json, skeleton.json, skeleton-ref.png and the
+ * requests are written again as for a new request, then a redo of the first step that names the new spec.json's hash
+ * (Job.requestSkeletonChange): the agent starts again from the design, every earlier result goes to its _attempt-<n>.
+ * Refused while a step runs or a decision waits; the IPC handler also refuses while an agent run is on or queued.
+ */
+export function changeSkeleton(store: MakeStore, char: string, skeleton: Skeleton, reason: string, now: string): MakerActionResult {
+  return guarded(() => {
+    const spec = store.readSpec(char)
+    if (spec === null) return refuse([MISSING])
+    const why = Job.skeletonChangeRefusal(readProgress(store, char, now))
+    if (why !== null) return refuse([{ field: 'skeleton', message: why }])
+    const checked = parseSpec({ ...spec, skeleton })
+    if (!checked.ok) return checked
+    if (!('skeleton' in checked.value)) return refuse([{ field: 'kind', message: '캐릭터만 뼈대를 고칠 수 있습니다.' }])
+    const next = replaceSkeleton(checked.value, checked.value.skeleton)
+    if (!next.ok) return next
+    const file = parseSpec(next.value)
+    if (!file.ok) return file
+    const blockers = sendBlockers(store, file.value)
+    if (blockers.length > 0) return refuse(blockers)
+    store.writeSpec(char, file.value)
+    const written = writeRequestFiles(store, char, file.value, now)
+    if (!written.ok) return written
+    const decisions = Job.requestSkeletonChange(readProgress(store, char, now), reason, now, store.specSha256(char))
+    if (!decisions.ok) return decisions
+    store.writeDecisions(char, decisions.value)
     return OK
   })
 }
@@ -537,9 +508,13 @@ export function requestFix(store: MakeStore, char: string, step: StepId, edits: 
   })
 }
 
-/** The side view the agent works from (skeleton.json): the request's, with the joints the 관절 stage added or removed. */
+/**
+ * The side view the agent works from (skeleton.json): the request's, with the joints the 관절 stage added or removed
+ * since the skeleton last changed (뼈대 고치기: the new skeleton is the base, earlier joint edits were on the old one).
+ */
 function currentSide(side: SideSkeleton, decisions: readonly Decision[]): SideSkeleton {
-  const after = applyBoneOps(side, jointBoneOps(decisions))
+  const since = decisions.slice(decisions.findLastIndex((d) => d.skeletonChange !== undefined) + 1)
+  const after = applyBoneOps(side, jointBoneOps(since))
   return typeof after === 'string' ? side : after
 }
 

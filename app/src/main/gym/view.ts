@@ -510,7 +510,7 @@ function withWindowRule(line: GymStatusLineView, live: ItemLive): GymStatusLineV
   if (!live.otherWindowOpen) return line
   return {
     ...line,
-    playDisabledReason: line.playDisabledReason ?? '창이 열려 있습니다',
+    playDisabledReason: line.playDisabledReason ?? 'Godot 창이 열려 있습니다. 창을 닫으면 켜집니다',
     primary: line.primary === 'play' ? null : line.primary
   }
 }

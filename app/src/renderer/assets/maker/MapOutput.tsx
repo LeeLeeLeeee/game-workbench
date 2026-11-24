@@ -100,7 +100,7 @@ export function MapOutput({ gameId, view, version, editable, backdrop, edits, on
     return mapCellAt(settings, local.x - data.preview.origin[0], local.y - data.preview.origin[1])
   }
   return <section aria-label="맵 배치 초안" className="mk-map-output">
-    <div className="light-views mk-view-switch" role="group" aria-label="맵 보기"><Button pressed={mode === 'preview'} onClick={() => setMode('preview')}>배치 보기</Button><Button pressed={mode === 'concept'} onClick={() => setMode('concept')}>컨셉</Button><Button pressed={mode === 'terrain'} onClick={() => setMode('terrain')}>칸 색상표</Button></div>
+    <div className="light-views mk-view-switch" role="group" aria-label="맵 보기"><Button pressed={mode === 'preview'} onClick={() => setMode('preview')}>배치 보기</Button><Button pressed={mode === 'concept'} onClick={() => setMode('concept')}>디자인</Button><Button pressed={mode === 'terrain'} onClick={() => setMode('terrain')}>칸 색상표</Button></div>
     <p className="caption">받는 것: 그림과 Godot용 배치 초안. Godot에서 직접 배치하세요.</p>
     {editable && mode !== 'concept' && <div className="mk-map-tools"><label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" value={selected} onChange={(e) => setTerrain(e.target.value)}>{data.terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>{draft && <Button onClick={() => onEdits(null)}>수정 되돌리기</Button>}</div>}
     {mode !== 'concept' && <div className="light-views mk-view-switch" role="group" aria-label="맵 배율">{[1, 2, 4].map((value) => <Button key={value} pressed={scale === value} onClick={() => setZoom(value)}>{value}배</Button>)}<Button pressed={zoom === 'fit' || (zoom === null && initial < 1)} onClick={() => setZoom('fit')}>맞춤</Button></div>}
@@ -122,7 +122,7 @@ export function MapOutput({ gameId, view, version, editable, backdrop, edits, on
           {positions.map((p, index) => {
             const [x, y] = mapCellPosition(settings, p.x, p.y)
             return <circle key={index} cx={x + tw / 2 + data.preview.origin[0]} cy={y + th / 2 + data.preview.origin[1]} r={6 / scale} fill="#ff3b70" fillOpacity={0.7} stroke="#fff" strokeWidth={1 / scale}
-              role={editable ? 'button' : undefined} aria-label={editable ? `프롭 ${index + 1} ${p.name}` : undefined} aria-description={`현재 ${p.x}, ${p.y}. 드래그하거나 방향키로 옮깁니다.`} tabIndex={editable ? 0 : undefined} style={{ cursor: editable ? 'move' : undefined }}
+              role={editable ? 'button' : undefined} aria-label={editable ? `프롭 ${index + 1} ${p.name}` : undefined} aria-description={`현재 ${p.x}, ${p.y}. 끌거나 방향키로 옮깁니다.`} tabIndex={editable ? 0 : undefined} style={{ cursor: editable ? 'move' : undefined }}
               onPointerDown={(e) => { if (!editable) return; e.stopPropagation(); e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }}
               onPointerMove={(e) => { if (!editable || !e.currentTarget.hasPointerCapture(e.pointerId)) return; const cell = pointerCell(e); if (cell) moveProp(index, cell) }}
               onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}

@@ -48,17 +48,12 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
 }
 
-function positive(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
-}
-
 /** Frame layouts belong to asset.json; legacy game-wide frame fields are not used. */
 export function normalizeSettings(raw: unknown): GameSettings {
   const o = isRecord(raw) ? raw : {}
   return {
     characterDir: text(o.characterDir),
     palette: text(o.palette),
-    defaultFps: positive(o.defaultFps)
   }
 }
 

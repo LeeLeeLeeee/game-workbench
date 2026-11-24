@@ -1,0 +1,38 @@
+/**
+ * 정리 (2026-11-24): folders the agents' work left that nothing reads again, for the user to look over and send to the
+ * trash. Requests and steps an agent is working on are not listed.
+ */
+export type CleanupGroup = 'animation' | 'attempt' | 'bridge'
+
+export interface CleanupItem {
+  /** The folder relative to the game, or `bridge` for the finished Aseprite jobs together. */
+  id: string
+  group: CleanupGroup
+  title: string
+  /** Why nothing reads it again, or what it is still good for when not suggested. */
+  reason: string
+  bytes: number
+  files: number
+  /** Ticked when the page opens: nothing reads it again. */
+  suggested: boolean
+  /** When it was made (ISO), null for the bridge jobs together. */
+  at: string | null
+  /** The folder to show in Finder, relative to the game. */
+  reveal: string
+}
+
+export interface CleanupView { items: CleanupItem[] }
+
+export type CleanupResult = { ok: true; trashed: number; bytes: number; skipped: number } | { ok: false; message: string }
+
+export const CLEANUP_GROUPS: readonly { id: CleanupGroup; label: string; note: string }[] = [
+  { id: 'animation', label: '애니메이션 요청', note: '같은 동작을 이미 게임에 넣었거나, 다시 요청해서 새 요청으로 바뀐 요청입니다. 동작을 게임에 넣으면 같은 동작의 다른 요청은 앱이 바로 휴지통으로 옮깁니다.' },
+  { id: 'attempt', label: '에셋 만들기 지난 시도', note: '단계를 다시 요청할 때 옮겨 둔 지난 시도입니다. 확정한 단계의 것만 미리 골라 두었습니다.' },
+  { id: 'bridge', label: 'Aseprite 연결 작업', note: '에이전트가 Aseprite 저장을 부탁할 때 생긴 폴더입니다. 앱이 성공한 것은 10분, 실패한 것은 7일 뒤 스스로 지웁니다.' }
+]
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes}B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)}MB`
+}

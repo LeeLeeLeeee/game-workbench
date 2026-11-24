@@ -211,21 +211,21 @@ function LaneCombatReplay({ bundle, scene, attacker, target, map = null, prop = 
     <div className="combat-toolbar">
       <Button onClick={() => playhead.playing ? playhead.seek(time) : playhead.play(time >= replay.total ? 0 : time)}>{playhead.playing ? '일시정지' : '재생'}</Button>
       <Button onClick={() => playhead.seek(0)}>처음</Button>
-      <Button pressed={boxes} onClick={() => setBoxes(!boxes)}>판정 영역</Button>
-      <Button pressed={effectsOn} onClick={() => setEffectsOn(!effectsOn)}>효과 {effectsOn ? '켜짐' : '꺼짐'}</Button>
+      <label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 영역 보기</label>
+      <label className="fx-check"><input type="checkbox" checked={effectsOn} onChange={(e) => setEffectsOn(e.target.checked)} />효과</label>
       <Button pressed={loop} onClick={() => setLoop(!loop)}>반복</Button>
-      <Button pressed={soundOn} onClick={() => { if (!soundOn) sound.unlock(); setSoundOn(!soundOn) }}>합성음 {soundOn ? '켜짐' : '꺼짐'}</Button>
+      <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(e) => { if (e.target.checked) sound.unlock(); setSoundOn(e.target.checked) }} />임시 타격음</label>
       <span className="caption">{Math.round(time)} / {replay.total}ms</span>
     </div>
     <input type="range" aria-label="스킬 시점" min={0} max={replay.total} value={Math.min(time, replay.total)} onChange={(e) => playhead.seek(Number(e.target.value))} />
     <div className="combat-events">{replay.events.map((e, i) => <button key={i} onClick={() => playhead.seek(e.time)}>{e.label}<small>{e.time}ms</small></button>)}</div>
-    <div className="combat-readout" aria-live="polite"><b>{sample.phase}</b><span>HP {sample.hp}/{scene.targetHp} · 재사용 {sample.cooldown}ms</span><span>{sample.targetCanAct ? '대상 행동 가능' : sample.targetState === 'dead' ? '사망 · 행동 불가' : sample.hitstop ? '순간 정지 · 행동 불가' : '경직 · 행동 불가'}</span></div>
-    <p className="caption">다음: {sample.next} · 공격자 시계 {sample.attackerTime}ms · 피격자 반응 시계 {sample.targetTime}ms</p>
+    <div className="combat-readout" aria-live="polite"><b>{sample.phase}</b><span>HP {sample.hp}/{scene.targetHp} · 재사용까지 {sample.cooldown}ms</span><span>{sample.targetCanAct ? '대상 행동 가능' : sample.targetState === 'dead' ? '사망 · 행동 불가' : sample.hitstop ? '타격 정지 · 행동 불가' : '경직 · 행동 불가'}</span></div>
+    <p className="caption">다음: {sample.next} · 공격 시작 뒤 {sample.attackerTime}ms · 맞은 뒤 {sample.targetTime}ms</p>
     {sound.problem && <p role="alert">{sound.problem}</p>}
-    <div className="combat-intent"><b>프레임 {sample.frame + 1} · {intent?.intent ?? '의도 미기록'}</b><span>{intent?.next ?? '등록 에셋의 애니메이션 요청에서 프레임 의도를 보완할 수 있습니다.'}</span></div>
+    <div className="combat-intent"><b>프레임 {sample.frame + 1} · {intent?.intent ?? '적어 둔 것 없음'}</b><span>{intent?.next ?? '이 프레임이 하는 일은 에셋 화면의 ‘애니메이션 만들기’에서 적습니다.'}</span></div>
     {a?.keyPoses && <details className="combat-poses"><summary>이 동작의 핵심 자세 · 프레임 {a.keyPoses.frames.join(', ')}</summary><img src={a.keyPoses.image} alt="이미지 생성으로 만든 핵심 자세 원본" /></details>}
-    <p className="caption">{replay.hitAt === null ? '빗나감 · 피해와 밀림 없음' : `실제 영역 겹침 ${replay.hitAt}ms · 단발 명중`}{replay.wallAt !== null ? ` · 벽/프롭 정지 ${replay.wallAt}ms` : ''}{selectedReaction ? ' · 피격 동작 미연결: 현재 그림을 유지합니다.' : ''}</p>
-    <p className="caption">앱의 판정 시뮬레이션 · 등록 맵은 배경, 프롭 충돌과 벽은 이 지상 통로에 적용됩니다. 전체 맵 이동·게임 코드 검증은 별도입니다.</p>
+    <p className="caption">{replay.hitAt === null ? '빗나감 · 피해와 밀림 없음' : `${replay.hitAt}ms에 공격 영역이 피격 영역에 닿아 한 번 맞음`}{replay.wallAt !== null ? ` · 벽/프롭 정지 ${replay.wallAt}ms` : ''}{selectedReaction ? ' · 피격 동작 미연결: 현재 그림을 유지합니다.' : ''}</p>
+    <p className="caption">앱이 계산한 미리보기입니다. 맵은 배경으로만 쓰고, 벽과 프롭은 이 한 줄 통로에서만 막습니다. 맵 위를 돌아다니는 시험은 ‘맵 전투’에서 합니다.</p>
   </section>
 }
 

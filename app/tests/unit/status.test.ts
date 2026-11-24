@@ -2,14 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   assetAutoBadge,
   assetJudgmentBadge,
-  assetMotionBadge,
   characterBadge,
   checkBadge,
   formatSeconds,
   formatSigned,
   formatTime,
   formatValue,
-  gameAttentionCount,
   gymListStatus,
   gymStatusLine,
   noNormalNote,
@@ -19,7 +17,6 @@ import {
   runBadge,
   worstOutcome,
   type GymItemFacts,
-  type MotionFacts,
   type NormalFacts,
   type PlaySessionFacts,
   type RunFacts,
@@ -103,12 +100,6 @@ function item(patch: Partial<GymItemFacts> = {}): GymItemFacts {
   }
 }
 
-const motion = (verdict: MotionFacts['verdict'], checks: MotionFacts['checks'] = ['pass'], changed = false): MotionFacts => ({
-  checks,
-  verdict,
-  changed
-})
-
 describe('formatting', () => {
   it('signs numbers with + and U+2212', () => {
     expect(formatSigned(160)).toBe('+160')
@@ -175,7 +166,7 @@ describe('reason sentences', () => {
 
   it('not_triggered, error and no_judge', () => {
     expect(plain(reasonSentence(run({ outcome: 'not_triggered', frames: 107, reason: null, judgeFrame: null })))).toBe(
-      '입력이 끝날 때까지(프레임 107) "언제"가 한 번도 참이 되지 않았습니다.'
+      '입력이 끝날 때까지(프레임 107) 확인할 상황이 한 번도 생기지 않았습니다.'
     )
     const error = run({ outcome: 'error', reason: null, error: { line: 'res://actors/hero.gd:42 · Invalid get index', frame: 12 } })
     expect(reasonSentence(error)).toEqual([{ text: 'res://actors/hero.gd:42 · Invalid get index', mono: true }])
@@ -220,40 +211,9 @@ describe('asset statuses', () => {
     expect(assetJudgmentBadge('good', true)).toEqual({ text: '바뀜', tier: 'review' })
   })
 
-  it('motion list status: changed ▸ verdict (with the disagreeing auto result) ▸ auto ▸ 미확인', () => {
-    expect(assetMotionBadge(motion('good', ['fail'], true))).toEqual({ text: '바뀜', tier: 'review' })
-    expect(assetMotionBadge(motion('good', ['pass', 'fail']))).toEqual({ text: '좋음', tier: 'done', note: '(자동: 실패)' })
-    expect(assetMotionBadge(motion('fix', ['pass', 'pass']))).toEqual({ text: '수정 필요', tier: 'attention', note: '(자동: 통과)' })
-    expect(assetMotionBadge(motion('fix', ['fail']))).toEqual({ text: '수정 필요', tier: 'attention' })
-    expect(assetMotionBadge(motion('good', ['pass']))).toEqual({ text: '좋음', tier: 'done' })
-    expect(assetMotionBadge(motion(null, ['pass', 'fail']))).toEqual({ text: '실패 1', tier: 'attention' })
-    expect(assetMotionBadge(motion(null, ['no_baseline']))).toEqual({ text: '미확인', tier: 'notyet' })
-    // warn: never 자동 통과, 다시 확인 without a verdict.
-    expect(assetMotionBadge(motion(null, ['pass', 'warn']))).toEqual({ text: '다시 확인', tier: 'review' })
-    expect(assetMotionBadge(motion('fix', ['pass', 'warn']))).toEqual({ text: '수정 필요', tier: 'attention' })
-    expect(assetMotionBadge(motion('good', ['pass', 'warn']))).toEqual({ text: '좋음', tier: 'done' })
-  })
-
-  it('character badge', () => {
+  it('shows the most urgent automatic check across the character’s motions', () => {
     expect(characterBadge([])).toEqual({ text: '미확인', tier: 'notyet' })
-    expect(characterBadge([motion(null), motion(null, ['fail'])])).toEqual({ text: '미확인', tier: 'notyet' })
-    // Main artboard / plan-v1 그림 1: idle 좋음, walk 미확인, attack 수정 필요 → knight 확인 2.
-    expect(characterBadge([motion('good'), motion(null, ['fail']), motion('fix', ['fail'])])).toEqual({
-      text: '확인 2',
-      tier: 'review'
-    })
-    expect(characterBadge([motion('good'), motion('good', ['pass'], true)])).toEqual({ text: '확인 1', tier: 'review' })
-    expect(characterBadge([motion('good'), motion('good')])).toEqual({ text: '좋음', tier: 'done' })
-    expect(characterBadge([motion('good'), motion('fix', ['fail'])])).toEqual({ text: '확인 1', tier: 'review' })
-  })
-
-  it('sidebar count: unjudged + changed + 수정 필요 motions, failing gym items', () => {
-    const motions = [motion('good'), motion(null), motion('fix'), motion('good', ['pass'], true)]
-    const gym = ['fail', 'map_changed', 'error', 'not_reproduced', 'pass', 'fix', 'unchecked'] as const
-    expect(gameAttentionCount(motions, [...gym])).toBe(6)
-    expect(gameAttentionCount([], [])).toBe(0)
-    // 다시 확인 (warn) is not counted: a judged-good motion with a warn check needs no look.
-    expect(gameAttentionCount([motion('good', ['pass', 'warn'])], [])).toBe(0)
+    expect(characterBadge([assetAutoBadge(['pass']), assetAutoBadge(['fail'])])).toEqual({ text: '실패 1', tier: 'attention' })
   })
 
   it('노멀맵 row wording and the light card note', () => {
@@ -392,14 +352,14 @@ describe('gym status line', () => {
     const line = gymStatusLine(item({ running: { activity: 'play', done: 0, total: 1 } }))
     expect(line.sentence).toBe('Godot 창에서 해 보는 중입니다. 창을 닫으면 시도가 아래 입력 칸에 나옵니다.')
     expect(line.primary).toBeNull()
-    expect(line.playDisabledReason).toBe('창이 열려 있습니다')
+    expect(line.playDisabledReason).toBe('Godot 창이 열려 있습니다. 창을 닫으면 켜집니다')
   })
 
   it('a replay window promises no attempts (replay records nothing)', () => {
     const line = gymStatusLine(item({ running: { activity: 'replay', done: 0, total: 0 } }))
     expect(line.sentence).toBe('Godot 창에서 저장한 입력을 지금 코드로 다시 보는 중입니다.')
     expect(line.primary).toBeNull()
-    expect(line.playDisabledReason).toBe('창이 열려 있습니다')
+    expect(line.playDisabledReason).toBe('Godot 창이 열려 있습니다. 창을 닫으면 켜집니다')
   })
 
   it('4. window closed with one failing attempt (particle follows the number)', () => {
@@ -423,7 +383,7 @@ describe('gym status line', () => {
     const noJudge = gymStatusLine(item({ hasJudge: false, latestSession: session([attempt(1, 'no_judge')]) }))
     expect(noJudge.sentence).toBe('눈으로 본 결과를 남깁니다. G 좋음, F 수정 필요.')
     expect(noJudge.primary).toBeNull()
-    expect(noJudge.runDisabledReason).toBe('판정 코드(judge)를 쓰면 켜집니다')
+    expect(noJudge.runDisabledReason).toBe('이 장면에는 자동 판정이 없습니다. 에이전트에게 판정을 넣어 달라고 하면 켜집니다')
   })
 
   it('6. saving: reproduction check running', () => {
@@ -447,7 +407,7 @@ describe('gym status line', () => {
       item({ savedInputs: [input({ latest: run() })], latestSession: session([attempt(2, 'fail', 'coyote_time-1')]) })
     )
     expect(line.badge).toEqual({ text: '실패', tier: 'attention' })
-    expect(line.sentence).toBe('실패를 재현했습니다. 코드를 고친 뒤 R을 누릅니다.')
+    expect(line.sentence).toBe('실패를 재현했습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
     expect(line.sub).toEqual([{ text: 'coyote_time-1', mono: true }, { text: '을 창 없이 2번 돌려 2번 모두 실패했습니다.' }])
     expect(line.primary).toBe('run')
     expect(line.runDisabledReason).toBeNull()
@@ -465,7 +425,7 @@ describe('gym status line', () => {
     const line = gymStatusLine(item({ savedInputs: [input({ latest: run({ kind: 'auto' }) }), input({ name: 'coyote_time-2', latest: passRun() })], running: { activity: 'auto', done: 0, total: 2 } }))
     expect(line.runDisabledReason).toBe('확인하는 중입니다')
     expect(line.primary).toBeNull()
-    expect(line.sentence).toBe('저장한 입력 2개 중 1개가 실패합니다. 코드를 고친 뒤 R을 누릅니다.')
+    expect(line.sentence).toBe('저장한 입력 2개 중 1개가 실패합니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
   })
 
   it('edge states: map changed, not reproduced, error, not triggered', () => {
@@ -476,14 +436,14 @@ describe('gym status line', () => {
 
     const unreproduced = gymStatusLine(item({ savedInputs: [input({ repro: 'not_reproduced', latest: run() })] }))
     expect(unreproduced.sentence).toBe(
-      '같은 입력인데 결과가 달랐습니다. 게임 코드가 시스템 시간이나 시드 없는 난수를 쓰는지 확인합니다.'
+      '같은 입력인데 결과가 달랐습니다. 게임이 실행할 때마다 달라지는 값(지금 시각, 무작위 값)을 쓰는 것 같습니다. 에이전트에게 고쳐 달라고 하세요.'
     )
     expect(unreproduced.primary).toBe('run')
 
     const error = gymStatusLine(
       item({ savedInputs: [input({ latest: run({ kind: 'auto', outcome: 'error', error: { line: 'res://a.gd:1 · x', frame: 12 } }) })] })
     )
-    expect(error.sentence).toBe('판정 전에 멈췄습니다. 코드를 고친 뒤 R을 누릅니다.')
+    expect(error.sentence).toBe('판정 전에 멈췄습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
     expect(error.primary).toBe('run')
     expect(error.badge).toEqual({ text: '오류', tier: 'attention' })
 
@@ -499,7 +459,7 @@ describe('gym status line', () => {
     expect(line.sentence).toBe('Godot 에디터에서 맵과 배치를 채웁니다. 저장하면 여기에 바로 반영됩니다.')
     expect(line.primary).toBe('open_editor')
     expect(line.playDisabledReason).toBe('맵과 배치를 채우면 켜집니다')
-    expect(line.runDisabledReason).toBe('판정 코드(judge)를 쓰면 켜집니다')
+    expect(line.runDisabledReason).toBe('이 장면에는 자동 판정이 없습니다. 에이전트에게 판정을 넣어 달라고 하면 켜집니다')
   })
 
   it('no-input item: R is primary before the first run', () => {

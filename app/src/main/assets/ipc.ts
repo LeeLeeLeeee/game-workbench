@@ -6,14 +6,19 @@ import { app, BrowserWindow, dialog, shell } from 'electron'
 import { dirname, join } from 'node:path'
 import type { ActionResult } from '../../shared/types'
 import { handle } from '../context'
-import { getCharacter, listCharacters, registeredThumb, setAssetJudgment, setAssetMemo, setFps } from './scan'
+import { getCharacter, listCharacters, registeredThumb, setFps } from './scan'
 import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
 import { createEffect, createSkill, deleteEffect, deleteSkill, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect, saveSkill, playRoot } from './playAssets'
-import { animationWorkFile, createAnimation, deleteAnimation, getAnimation, listAnimations, publishAnimation, retryAnimation } from './animation'
+import { animationWorkFile, createAnimation, deleteAnimation, getAnimation, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from './animation'
+import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
+import type { AgentTarget } from '../../shared/agents'
 
-/** Assets tab methods: listCharacters, getCharacter, setAssetJudgment, setAssetMemo, setFps. */
+/** An agent works on it or waits to: not deleted, by 요청 삭제, 정리 or registering. */
+const busy = (target: AgentTarget): boolean => agentRunOf(target)?.state === 'running' || agentWaiting(target) !== null
+
+/** Assets tab methods: listCharacters, getCharacter, setFps. */
 export function registerAssetsIpc(): void {
   const repo = dirname(app.getAppPath())
   handle('animationList', (gameId, asset) => listAnimations(getGame(gameId).path, asset, repo, (id) => agentRunOf({ kind: 'animation', gameId, asset, id })))
@@ -23,7 +28,22 @@ export function registerAssetsIpc(): void {
     result.ok ? { ...result, autoRun: await continueAgent({ kind: 'animation', gameId, asset, id: result.id }) } : result
   handle('animationCreate', (gameId, asset, request) => thenAgent(gameId, asset, createAnimation(getGame(gameId).path, asset, request)))
   handle('animationRetry', (gameId, asset, id, reason) => thenAgent(gameId, asset, retryAnimation(getGame(gameId).path, asset, id, reason)))
-  handle('animationPublish', (gameId, asset, id) => publishAnimation(getGame(gameId).path, asset, id, repo))
+  handle('animationPublish', async (gameId, asset, id): Promise<AnimationResult> => {
+    const game = getGame(gameId).path
+    const result = publishAnimation(game, asset, id, repo)
+    if (!result.ok) return result
+    // The registered request is the final one: the asset's other requests for the motion can never be registered, so
+    // they go to the trash (2026-11-24 user). One an agent works on stays, for 정리 to list once it stops.
+    let trashed = 0
+    try {
+      for (const other of sameMotionRequests(game, asset, id)) {
+        if (busy({ kind: 'animation', gameId, asset, id: other.id })) continue
+        await shell.trashItem(other.dir)
+        trashed += 1
+      }
+    } catch { /* What did not go stays listed on 정리. */ }
+    return { ...result, trashed }
+  })
   handle('animationOpen', async (gameId, asset, id): Promise<ActionResult> => {
     try {
       await launchAseprite(animationWorkFile(getGame(gameId).path, asset, id))
@@ -32,9 +52,15 @@ export function registerAssetsIpc(): void {
   })
   handle('animationDelete', (gameId, asset, id): ActionResult | Promise<ActionResult> => {
     const target = { kind: 'animation' as const, gameId, asset, id }
-    if (agentRunOf(target)?.state === 'running' || agentWaiting(target) !== null) return { ok: false, message: '에이전트가 작업 중이거나 차례를 기다리는 요청은 지울 수 없습니다. 먼저 멈춰 주세요.' }
+    if (busy(target)) return { ok: false, message: '에이전트가 작업 중이거나 차례를 기다리는 요청은 지울 수 없습니다. 먼저 멈춰 주세요.' }
     return deleteAnimation(getGame(gameId).path, asset, id, (path) => shell.trashItem(path))
   })
+  const busyOf = (gameId: string): CleanupBusy => ({
+    animation: (asset, id) => busy({ kind: 'animation', gameId, asset, id }),
+    make: (char) => busy({ kind: 'make', gameId, char })
+  })
+  handle('cleanupList', (gameId) => scanCleanup(getGame(gameId).path, busyOf(gameId)))
+  handle('cleanupTrash', (gameId, ids) => trashCleanup(getGame(gameId).path, ids, busyOf(gameId), (path) => shell.trashItem(path)))
   handle('listCharacters', (gameId) => listCharacters(getGame(gameId).path))
   handle('assetThumb', (gameId, source, name) => {
     const game = getGame(gameId).path
@@ -42,10 +68,6 @@ export function registerAssetsIpc(): void {
   })
   handle('getCharacter', (gameId, character) => getCharacter(getGame(gameId).path, character))
   handle('openAssetInAseprite', (gameId, name, source, motion) => openAssetInAseprite(getGame(gameId).path, name, source, motion))
-  handle('setAssetJudgment', (gameId, character, motion, verdict, memo) =>
-    setAssetJudgment(getGame(gameId).path, character, motion, verdict, memo)
-  )
-  handle('setAssetMemo', (gameId, character, motion, memo) => setAssetMemo(getGame(gameId).path, character, motion, memo))
   handle('setFps', (gameId, character, motion, fps) => setFps(getGame(gameId).path, character, motion, fps))
 
   handle('getSound', (gameId, id) => getSound(getGame(gameId).path, id))

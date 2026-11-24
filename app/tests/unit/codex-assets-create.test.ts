@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { createAsset, getMake, newAssetDefaults, saveCriteria, saveOptions, saveSetup, sendToAgent } from '../../src/main/maker/usecases'
+import { createAsset, getMake, newAssetDefaults, saveCriteria, saveOptions, saveSetup, saveSkeleton, sendToAgent } from '../../src/main/maker/usecases'
 import { NewAsset, parseLine } from '../../src/renderer/assets/home/NewAsset'
 import type { AssetSetup, SpecStart } from '../../src/shared/maker/spec'
+import type { Skeleton } from '../../src/shared/maker/skeleton3d'
 import type { Criteria, ManifestFile, SpecOptions } from '../../src/shared/maker/files'
 import type { MakerActionResult, MakerView, StyleRefOption } from '../../src/shared/types'
 
@@ -26,7 +27,7 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     hooks.deps.set(at, deps); hooks.effects.push(fn)
   }
 }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel' }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span' }))
 vi.mock('../../src/renderer/ui/useAutoContinue', () => ({ useAutoContinue: () => true }))
 
 const NOW = '2026-11-15T00:00:00Z'
@@ -46,6 +47,7 @@ const api = {
   makerGet: vi.fn(async (_game: string, char: string) => view(char)),
   makerRename: vi.fn(async () => ({ ok: true } as const)),
   makerSaveSetup: vi.fn(async (_game: string, char: string, setup: AssetSetup) => saveSetup(store(), char, setup)),
+  makerSaveSkeleton: vi.fn(async (_game: string, char: string, skeleton: Skeleton) => saveSkeleton(store(), char, skeleton)),
   makerSaveCriteria: vi.fn(async (_game: string, char: string, criteria: Criteria) => saveCriteria(store(), char, criteria)),
   makerSend: vi.fn(async (_game: string, char: string): Promise<MakerActionResult> => {
     const result = sendToAgent(store(), char, NOW)
@@ -84,7 +86,7 @@ function input(label: string, value: string): void {
 const flush = async () => { for (let n = 0; n < 2_000; n++) await Promise.resolve(); render() }
 async function mount(batch = false, lines = ''): Promise<void> {
   render(); await flush(); click('아이템')
-  if (batch) { click('같은 기준으로 여러 개 한꺼번에 만들기 (이름과 설명만 다르게)'); input('한 줄에 하나씩', lines); return }
+  if (batch) { click('같은 뼈대와 색으로 여러 개 한꺼번에 만들기 (이름과 설명만 다르게)'); input('한 줄에 하나씩', lines); return }
   input('이름', 'potion'); input('설명', '빨간 물약')
 }
 async function start(label = '만들기 시작'): Promise<void> {
@@ -98,6 +100,17 @@ beforeEach(() => {
   vi.stubGlobal('window', { wb: api })
 })
 afterEach(() => { rmSync(game, { recursive: true, force: true }); vi.unstubAllGlobals() })
+
+it.each([
+  ['side', '옆모습'],
+  ['quarter', '쿼터뷰'],
+  ['top-down', '탑다운']
+])('keeps the %s game camera out of the character form', async (view, label) => {
+  const defaults = await api.makerDefaults()
+  api.makerDefaults.mockResolvedValueOnce({ ...defaults, view })
+  render(); await flush()
+  expect(textOf(tree)).not.toContain(`시점(${label})`)
+})
 
 describe('batch line parser boundaries', () => {
   it.each(['', ' ', 'Potion: 빨강', '물약: 빨강', `${'a'.repeat(33)}: 빨강`, 'aa:', 'aa:   ', 'aa'])('rejects %j', (line) => {
@@ -221,8 +234,8 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
   it('a new character is off: two stages, the pixel picture puts it in the game, and its request stops at 04', async () => {
     await character()
     expect(moving().props.checked).toBe(false)
-    expect(steps()).toEqual(['디자인 2장을 그립니다. 하나를 고릅니다.', '픽셀 그림으로 옮깁니다. 확정하면 게임에 들어갑니다.'])
-    expect(textOf(tree)).toContain('내가 할 일은 흰 글씨 2번입니다.')
+    expect(steps()).toEqual(['디자인 세 안을 한 장에 그립니다. 하나를 고릅니다.', '픽셀 그림으로 옮깁니다. 확정하면 게임에 들어갑니다.'])
+    expect(textOf(tree)).toContain('내가 할 일은 2번입니다.')
     await start()
     expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'side', styleRef: null })
     expect(manifest('hero')).toEqual(['01-design', '02-pixel', '03-clean', '04-touch'])
@@ -258,6 +271,64 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     input('그림체 참고', 'knight')
     click('만들기 시작'); await flush()
     expect(api.makerCreate.mock.calls[0][3]).toEqual({ styleRef: 'knight' })
+  })
+  it('a name is enough for a draft; 뼈대 편집 saves it and opens 자세히 정하기 at the editor (2026-11-22)', async () => {
+    render(); await flush(); click('캐릭터')
+    const kind = (): Element => elements(tree).find((e) => typeof e.props.onEditSkeleton !== 'undefined')!
+    const detail = (): Element => elements(tree).find((e) => typeof e.props.onPrepare !== 'undefined')!
+    // No name: both stay off and say why.
+    expect(kind().props.editReason).toBe('이름을 적으면 뼈대 편집이 열립니다.')
+    expect(detail().props.onPrepare).toBeNull()
+    expect(detail().props.prepareReason).toBe('이름을 적으면 켜집니다.')
+    input('이름', 'hero')
+    // No description yet: a draft can still be saved; starting still waits for one.
+    expect(kind().props.editReason).toBeNull()
+    expect(typeof detail().props.onPrepare).toBe('function')
+    expect(button('만들기 시작').props.disabled).toBe(true)
+    const before = detail().props.openTo
+    ;(kind().props.onEditSkeleton as () => void)(); await flush()
+    expect(existsSync(join(game, 'art/make/hero/spec.json'))).toBe(true)
+    expect(detail().props.openTo).toBe((before as number) + 1)
+    expect(detail().props.view).not.toBeNull()
+  })
+  it('a skeleton to fix turns 만들기 시작 off and says what, in Korean, each bone opening the editor (2026-11-22)', async () => {
+    render(); await flush(); click('캐릭터')
+    // 몸의 뼈대's 거미 card (KindSettings, given this callback)
+    ;(elements(tree).find((e) => typeof e.props.onEditSkeleton !== 'undefined')!.props.update as (k: string, v: unknown) => void)('template', { kind: 'template', id: 'spider' }); render()
+    input('이름', 'hero'); input('설명', '거미 마왕')
+    const detail = (): Element => elements(tree).find((e) => typeof e.props.onPrepare !== 'undefined')!
+    ;(detail().props.onPrepare as () => void)(); await flush()
+    // A foot pushed under the ground in the editor (spec.json as 자세히 정하기 saves it), read back by its onSaved.
+    const file = join(game, 'art/make/hero/spec.json')
+    const spec = JSON.parse(readFileSync(file, 'utf8')) as { skeleton: { bones: { name: string; tail: number[] }[] } }
+    spec.skeleton.bones.find((b) => b.name === 'leg1_far_lo')!.tail[1] = -6
+    writeFileSync(file, JSON.stringify(spec))
+    ;(detail().props.onSaved as () => Promise<void>)(); await flush()
+    expect(button('만들기 시작').props.disabled).toBe(true)
+    const text = textOf(tree)
+    expect(text).toContain('시작할 수 없습니다 · 뼈대에 고칠 것 1개')
+    expect(text).not.toContain('leg1_far_lo')
+    const before = detail().props.openTo as number
+    click('먼 1번 다리 아래')
+    expect([detail().props.openTo, detail().props.openBone]).toEqual([before + 1, 'leg1_far_lo'])
+    expect(api.makerSend).not.toHaveBeenCalled()
+    // The fix in the box itself: 발을 바닥에 붙이기 saves the draft grounded, and one 되돌리기 puts it back.
+    const foot = (): number => (JSON.parse(readFileSync(file, 'utf8')) as typeof spec).skeleton.bones.find((b) => b.name === 'leg1_far_lo')!.tail[1]
+    click('발을 바닥에 붙이기'); await flush()
+    expect(foot()).toBe(0)
+    expect(button('만들기 시작').props.disabled).toBe(false)
+    expect(textOf(tree)).toContain('발을 바닥에 붙였습니다.')
+    click('되돌리기'); await flush()
+    expect(foot()).toBe(-6)
+    expect(textOf(tree)).toContain('시작할 수 없습니다 · 뼈대에 고칠 것 1개')
+    expect(textOf(tree)).not.toContain('발을 바닥에 붙였습니다.')
+  })
+  it('a refused start says so where the button is, never silently', async () => {
+    api.makerSend.mockResolvedValueOnce(failure('요청을 저장할 수 없습니다.'))
+    render(); await flush(); click('캐릭터')
+    input('이름', 'hero'); input('설명', '초록 망토 기사')
+    click('만들기 시작'); await flush()
+    expect(textOf(tree)).toContain('시작하지 못했습니다: 요청을 저장할 수 없습니다.')
   })
   it('a draft sends only a changed choice', async () => {
     await character()

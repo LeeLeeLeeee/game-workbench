@@ -23,15 +23,6 @@ import type {
 
 // ───────────────────────── Inputs ─────────────────────────
 
-/** What the asset rules need about one motion. */
-export interface MotionFacts {
-  /** Statuses of the checks (size, frameCount, palette, transparency, and normal with a `_n.png`). */
-  checks: CheckStatus[]
-  verdict: Verdict | null
-  /** A judgment exists and its fileHash differs from the current PNG. */
-  changed: boolean
-}
-
 /** What the gym rules need about one headless run (RunMeta + RunResult merged). */
 export interface RunFacts {
   runId: string
@@ -215,7 +206,7 @@ function valueParts(run: RunFacts, reason: Reason): RichText {
 export function reasonSentence(run: RunFacts): RichText {
   if (run.outcome === 'error') return run.error ? [{ text: run.error.line, mono: true }] : []
   if (run.outcome === 'not_triggered') {
-    return [{ text: `입력이 끝날 때까지(프레임 ${run.frames}) "언제"가 한 번도 참이 되지 않았습니다.` }]
+    return [{ text: `입력이 끝날 때까지(프레임 ${run.frames}) 확인할 상황이 한 번도 생기지 않았습니다.` }]
   }
   const reason = run.reason
   if (run.outcome === 'no_judge' || !reason) return []
@@ -281,23 +272,6 @@ export function assetJudgmentBadge(verdict: Verdict | null, changed: boolean): B
   return unchecked()
 }
 
-/**
- * One motion's list status, plan-v1 order: changed → 바뀜 (review) ▸ human verdict (좋음 / 수정 필요) —
- * when the verdict disagrees with auto (좋음 vs 실패 n, or 수정 필요 vs 통과) add note `(자동: 실패)` / `(자동: 통과)` ▸
- * auto result (assetAutoBadge; only when some check has a baseline or says 다시 확인) ▸ 미확인.
- * A warn check keeps the auto result from counting as 통과.
- */
-export function assetMotionBadge(motion: MotionFacts): BadgeView {
-  if (motion.changed) return badge('바뀜', 'review')
-  const autoFailed = motion.checks.includes('fail')
-  const autoWarned = !autoFailed && motion.checks.includes('warn')
-  const autoPassed = !autoFailed && !autoWarned && motion.checks.includes('pass')
-  if (motion.verdict === 'good') return badge('좋음', 'done', autoFailed ? '(자동: 실패)' : undefined)
-  if (motion.verdict === 'fix') return badge('수정 필요', 'attention', autoPassed ? '(자동: 통과)' : undefined)
-  if (autoFailed || autoWarned || autoPassed) return assetAutoBadge(motion.checks)
-  return unchecked()
-}
-
 const TIER_ORDER: BadgeTier[] = ['attention', 'stopped', 'review', 'notyet', 'done']
 
 /** The first badge of the brightest tier. */
@@ -305,17 +279,8 @@ function worstBadge(badges: BadgeView[]): BadgeView {
   return badges.reduce((worst, b) => (TIER_ORDER.indexOf(b.tier) < TIER_ORDER.indexOf(worst.tier) ? b : worst))
 }
 
-/**
- * Character row badge: no motions → 미확인; every motion unjudged and unchanged → 미확인 (notyet);
- * n = motions needing a look (unjudged, 수정 필요 or changed; plan-v1 그림 1 `knight 확인 2`), n > 0 → `확인 n` (review);
- * else all motions share one assetMotionBadge text → that badge; else the worst one
- * (tier order attention > review > notyet > done).
- */
-export function characterBadge(motions: MotionFacts[]): BadgeView {
-  if (motions.every((m) => m.verdict === null && !m.changed)) return unchecked()
-  const toCheck = motions.filter((m) => m.verdict !== 'good' || m.changed).length
-  if (toCheck > 0) return badge(`확인 ${toCheck}`, 'review')
-  return worstBadge(motions.map(assetMotionBadge))
+export function characterBadge(badges: BadgeView[]): BadgeView {
+  return badges.length ? worstBadge(badges) : unchecked()
 }
 
 /** What the 노멀맵 check found (main/assets/checks.ts analyzeNormal); frames are 1-based and ascending. */
@@ -534,13 +499,13 @@ function isChecking(item: GymItemFacts): boolean {
 }
 
 function playDisabledReason(item: GymItemFacts): string | null {
-  if (isWindowOpen(item)) return '창이 열려 있습니다'
+  if (isWindowOpen(item)) return 'Godot 창이 열려 있습니다. 창을 닫으면 켜집니다'
   if (!item.configured) return '맵과 배치를 채우면 켜집니다'
   return null
 }
 
 function runDisabledReason(item: GymItemFacts): string | null {
-  if (!item.hasJudge) return '판정 코드(judge)를 쓰면 켜집니다'
+  if (!item.hasJudge) return '이 장면에는 자동 판정이 없습니다. 에이전트에게 판정을 넣어 달라고 하면 켜집니다'
   if (isChecking(item)) return '확인하는 중입니다'
   if (item.usesInput && item.savedInputs.length === 0) return '시도를 저장하면 켜집니다'
   return null
@@ -591,12 +556,12 @@ function noInputResultState(worst: RunFacts, listBadge: BadgeView): LineState {
   if (worst.outcome === 'not_triggered') {
     return { badge: listBadge, sentence: '입력 없이 돌려 확인할 상황이 생기지 않았습니다.', primary: null }
   }
-  return { badge: listBadge, sentence: '입력 없이 돌려 실패했습니다. 코드를 고친 뒤 R을 누릅니다.', primary: 'run' }
+  return { badge: listBadge, sentence: '입력 없이 돌려 실패했습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.', primary: 'run' }
 }
 
 function resultState(item: GymItemFacts, runs: RunFacts[], worst: RunFacts, listBadge: BadgeView): LineState {
   if (worst.outcome === 'error') {
-    return { badge: listBadge, sentence: '판정 전에 멈췄습니다. 코드를 고친 뒤 R을 누릅니다.', primary: 'run' }
+    return { badge: listBadge, sentence: '판정 전에 멈췄습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.', primary: 'run' }
   }
   if (!item.usesInput) return noInputResultState(worst, listBadge)
   if (worst.outcome === 'not_triggered') {
@@ -618,7 +583,7 @@ function resultState(item: GymItemFacts, runs: RunFacts[], worst: RunFacts, list
   if (only?.latest?.kind === 'save_check') {
     return {
       badge: runBadge('fail'),
-      sentence: '실패를 재현했습니다. 코드를 고친 뒤 R을 누릅니다.',
+      sentence: '실패를 재현했습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.',
       sub: [{ text: only.name, mono: true }, { text: `${josa(only.name, '을', '를')} 창 없이 2번 돌려 2번 모두 실패했습니다.` }],
       primary: 'run'
     }
@@ -626,7 +591,7 @@ function resultState(item: GymItemFacts, runs: RunFacts[], worst: RunFacts, list
   const failed = runs.filter((r) => r.outcome === 'fail').length
   return {
     badge: listBadge,
-    sentence: `저장한 입력 ${runs.length}개 중 ${failed}개가 실패합니다. 코드를 고친 뒤 R을 누릅니다.`,
+    sentence: `저장한 입력 ${runs.length}개 중 ${failed}개가 실패합니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.`,
     primary: 'run'
   }
 }
@@ -682,7 +647,7 @@ function lineState(item: GymItemFacts, listBadge: BadgeView): LineState {
   if (item.savedInputs.some((s) => s.repro === 'not_reproduced')) {
     return {
       badge: listBadge,
-      sentence: '같은 입력인데 결과가 달랐습니다. 게임 코드가 시스템 시간이나 시드 없는 난수를 쓰는지 확인합니다.',
+      sentence: '같은 입력인데 결과가 달랐습니다. 게임이 실행할 때마다 달라지는 값(지금 시각, 무작위 값)을 쓰는 것 같습니다. 에이전트에게 고쳐 달라고 하세요.',
       primary: 'run'
     }
   }
@@ -723,7 +688,7 @@ function lineState(item: GymItemFacts, listBadge: BadgeView): LineState {
  * - not_triggered: `저장한 입력이 확인할 상황을 만들지 못했습니다. 다시 해 보고 새 시도를 저장합니다.`, primary play.
  * - fail, latest runs are the save check of a single input: badge 실패, `실패를 재현했습니다. 코드를 고친 뒤 R을 누릅니다.`,
  *   sub mono `{input}` + `을 창 없이 2번 돌려 2번 모두 실패했습니다.`, primary run.
- * - fail otherwise: `저장한 입력 {n}개 중 {k}개가 실패합니다. 코드를 고친 뒤 R을 누릅니다.`, primary run.
+ * - fail otherwise: `저장한 입력 {n}개 중 {k}개가 실패합니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.`, primary run.
  * - all pass: badge 통과, `저장한 입력 {n}개가 모두 통과합니다.`, sub `코드를 바꾼 뒤에는 R로 다시 확인합니다.`, primary null.
  * - uses_input = false (no exact sentence in the redesign): pass → badge 통과 `입력 없이 돌려 통과했습니다.` + the
  *   R sub; fail → `입력 없이 돌려 실패했습니다. 코드를 고친 뒤 R을 누릅니다.` (run); not_triggered →
@@ -749,14 +714,4 @@ export function gymStatusLine(item: GymItemFacts): GymStatusLineView {
     playDisabledReason: playReason,
     runDisabledReason: runReason
   }
-}
-
-/**
- * Sidebar count (남은 일): asset motions needing a look (unjudged + changed + 수정 필요)
- * + gym items whose list kind is fail / error / not_reproduced.
- */
-export function gameAttentionCount(motions: MotionFacts[], gymKinds: GymStatusKind[]): number {
-  const assets = motions.filter((m) => m.verdict !== 'good' || m.changed).length
-  const gym = gymKinds.filter((k) => k === 'fail' || k === 'error' || k === 'not_reproduced').length
-  return assets + gym
 }

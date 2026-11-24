@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { animationRunLaunch, createAnimation, listAnimations, publishAnimation, retryAnimation } from '../../src/main/assets/animation'
+import { animationRunLaunch, createAnimation, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from '../../src/main/assets/animation'
 import { readAssetLayout } from '../../src/main/assets/layout'
 import { getCharacter } from '../../src/main/assets/scan'
 import { writeSettings } from '../../src/main/workbench'
@@ -161,6 +161,38 @@ it('keeps retries separate and prevents publishing the superseded result', () =>
   expect(nextJob.canPublish).toBe(false)
 })
 
+it('hands a part-rig draft its plan, touched shapes and build record on retry', () => {
+  const j = result()
+  mkdirSync(join(j.dir, 'parts-rig/hero/parts'), { recursive: true })
+  writeFileSync(join(j.dir, 'parts-rig/hero/parts/arm.base.json'), '{"rows": ["1.1"]}')
+  writeFileSync(join(j.dir, 'poses.json'), '{"poses": []}')
+  writeFileSync(join(j.dir, 'import.json'), JSON.stringify({ version: 1, rig: { plan: 'poses.json' }, draftSha256: 'x' }))
+  const next = retryAnimation(game, asset, j.spec.id, '3번 주먹을 더 높이.')
+  expect(next.ok).toBe(true)
+  const nextDir = join(game, jobs().find((v) => v.spec.parent === j.spec.id)!.dir)
+  for (const f of ['parts-rig/hero/parts/arm.base.json', 'poses.json', 'import.json']) {
+    expect(readFileSync(join(nextDir, f))).toEqual(readFileSync(join(j.dir, f)))
+  }
+  // Parts made again after that request (rig/ differs): only the plan goes on, never the old shapes or record.
+  const remade = result()
+  mkdirSync(join(remade.dir, 'parts-rig/hero/parts'), { recursive: true })
+  writeFileSync(join(remade.dir, 'parts-rig/hero/parts/arm.base.json'), '{"rows": ["1.1"]}')
+  mkdirSync(join(remade.dir, 'rig'), { recursive: true })
+  writeFileSync(join(remade.dir, 'rig/rig.json'), '{"old": true}')
+  writeFileSync(join(remade.dir, 'poses.json'), '{"poses": []}')
+  writeFileSync(join(remade.dir, 'import.json'), JSON.stringify({ version: 1, rig: { plan: 'poses.json' }, draftSha256: 'x' }))
+  expect(retryAnimation(game, asset, remade.spec.id, '어깨를 고친 부위로.').ok).toBe(true)
+  const remadeDir = join(game, jobs().find((v) => v.spec.parent === remade.spec.id)!.dir)
+  expect(['poses.json', 'parts-rig', 'import.json'].map((f) => existsSync(join(remadeDir, f)))).toEqual([true, false, false])
+  // A draft that was not built from the part rig hands on only the draft.
+  const plain = result()
+  writeFileSync(join(plain.dir, 'import.json'), JSON.stringify({ version: 1, durations: [100, 100] }))
+  const again = retryAnimation(game, asset, plain.spec.id, '손을 고쳐 주세요.')
+  expect(again.ok).toBe(true)
+  const againDir = join(game, jobs().find((v) => v.spec.parent === plain.spec.id)!.dir)
+  expect([existsSync(join(againDir, 'draft.aseprite')), existsSync(join(againDir, 'import.json'))]).toEqual([true, false])
+})
+
 it('starts a fresh retry when the approved source has changed', () => {
   const j = result()
   const png = PNG.sync.read(readFileSync(join(registered(), 'base.png')))
@@ -209,4 +241,15 @@ it('preserves source colors even when the game comparison palette differs', () =
   writeFileSync(join(game, 'compare.gpl'), 'GIMP Palette\n255 0 0 Red\n')
   writeSettings(game, { characterDir: 'assets/characters', palette: 'compare.gpl', defaultFps: 10 })
   expect(make().spec.source.palette).toEqual(['#304050'])
+})
+
+it('takes the asset and motion name as the same animation: every other request for it, retried or made anew', () => {
+  // 2026-11-24 user: registering the final animation sends the rest to the trash; the asset holds a motion name once.
+  const first = make()
+  const retried = retryAnimation(game, asset, first.spec.id, '손을 더 높이 들기')
+  const anew = createAnimation(game, asset, base)
+  const walk = createAnimation(game, asset, { ...base, motion: 'walk' })
+  if (!retried.ok || !anew.ok || !walk.ok) throw new Error('fixture')
+  expect(sameMotionRequests(game, asset, first.spec.id).map((r) => r.id).sort()).toEqual([retried.id, anew.id].sort())
+  expect(sameMotionRequests(game, asset, walk.id)).toEqual([])
 })

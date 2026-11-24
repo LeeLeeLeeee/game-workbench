@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
@@ -52,6 +52,99 @@ function copyTree(gamePath: string, from: string, to: string): void {
 /** art/make/<char>/registered.json: this make was put in the game as that asset folder (game-relative). */
 const REGISTERED = 'registered.json'
 
+/** What copyTree copies from a folder, as {path inside it: sha256}; null when there is no such folder. */
+function treeHashes(gamePath: string, dir: string): Map<string, string> | null {
+  if (!existsSync(dir)) return null
+  const out = new Map<string, string>()
+  const walk = (from: string, rel: string): void => {
+    const stat = lstatSync(from)
+    if (stat.isSymbolicLink() || !realpathSync(from).startsWith(realpathSync(gamePath) + sep)) throw new Error('제작 파일에 바로가기가 있어 등록할 수 없습니다.')
+    if (stat.isDirectory()) {
+      for (const name of readdirSync(from)) {
+        if (name === 'review' || name.startsWith('_attempt-')) continue
+        walk(join(from, name), rel ? `${rel}/${name}` : name)
+      }
+      return
+    }
+    if (stat.isFile()) out.set(rel, createHash('sha256').update(readFileSync(from)).digest('hex'))
+  }
+  walk(dir, '')
+  return out
+}
+
+const sameTree = (a: Map<string, string> | null, b: Map<string, string> | null): boolean =>
+  a !== null && b !== null && a.size === b.size && [...a].every(([file, hash]) => b.get(file) === hash)
+
+function registeredRecord(maker: string): { files?: Record<string, string> } | null {
+  try {
+    const record = JSON.parse(readFileSync(join(maker, REGISTERED), 'utf8')) as unknown
+    return typeof record === 'object' && record !== null ? record as { files?: Record<string, string> } : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether the maker's final step is unchanged since registration. Rebuilt parts need to be put in the game again.
+ * For older registrations without hashes, compare with the game's copy if it has that folder.
+ */
+export function registeredCurrent(gamePath: string, char: string, finalStep: string): boolean {
+  try {
+    const maker = join(makeDir(gamePath), char)
+    const made = join(maker, finalStep)
+    const recorded = registeredRecord(maker)?.files
+    if (recorded) {
+      return sameTree(treeHashes(gamePath, made) ?? new Map(), new Map(Object.entries(recorded)))
+    }
+    const there = treeHashes(gamePath, join(registeredDirectory(gamePath, char), finalStep))
+    return there === null || sameTree(treeHashes(gamePath, made), there)
+  } catch {
+    return true
+  }
+}
+
+/**
+ * 게임에 넣기 again for an asset this make registered (2026-11-21): only the final step folder (the parts) is replaced.
+ * The 기준 그림 must be the same, so the motions made from it still fit; the folder must be as it was registered (the
+ * hashes recorded then, or for an older registration one of the make's earlier results), so a hand edit made in the
+ * game's copy is never overwritten. Motions, asset.json and everything else in the asset stay.
+ */
+function updateRegistered(gamePath: string, maker: string, destination: string, finalStep: string, picture: string | null): ActionResult {
+  const registeredPicture = join(destination, '기준그림.png')
+  if (picture && existsSync(registeredPicture) && !readFileSync(picture).equals(readFileSync(registeredPicture))) {
+    throw new Error('이미 등록한 에셋의 기준 그림이 이 제작 결과와 다릅니다. 등록한 동작이 맞지 않게 되므로 덮어쓰지 않았습니다.')
+  }
+  const target = join(destination, finalStep)
+  const made = treeHashes(gamePath, join(maker, finalStep))
+  if (made === null) throw new Error('완성한 제작 결과 폴더를 찾을 수 없습니다.')
+  const there = treeHashes(gamePath, target)
+  const previous = registeredRecord(maker)
+  const recorded = previous?.files
+  const record = { ...previous, version: 1, updatedAt: new Date().toISOString(), files: Object.fromEntries(made) }
+  if (sameTree(made, there)) {
+    if (recorded && !sameTree(made, new Map(Object.entries(recorded)))) writeJsonAtomic(join(maker, REGISTERED), record)
+    return { ok: true }
+  }
+  const earlier = (): boolean => readdirSync(join(maker, finalStep)).filter((name) => name.startsWith('_attempt-'))
+    .some((name) => sameTree(treeHashes(gamePath, join(maker, finalStep, name)), there))
+  const untouched = there === null || (recorded ? Object.entries(recorded).every(([file, hash]) => there.get(file) === hash) : earlier())
+  if (!untouched) throw new Error('등록 에셋의 부위 파일이 등록한 뒤 바뀌었습니다(Aseprite 손질 등). 손질을 지키려고 덮어쓰지 않았습니다.')
+  const staging = join(destination, `.update-${randomUUID()}`)
+  const old = join(destination, `.replaced-${randomUUID()}`)
+  try {
+    copyTree(gamePath, join(maker, finalStep), staging)
+    if (there !== null) renameSync(target, old)
+    renameSync(staging, target)
+  } catch (error) {
+    if (!existsSync(target) && existsSync(old)) renameSync(old, target)
+    rmSync(staging, { recursive: true, force: true })
+    throw error
+  }
+  rmSync(old, { recursive: true, force: true })
+  writeJsonAtomic(join(maker, REGISTERED), record)
+  return { ok: true }
+}
+
 /**
  * Whether the asset folder named `char` was put there by this make: the record registerMake writes or, for a
  * registration from before that record, this make's final PNGs unchanged in it. null: no such folder yet.
@@ -89,13 +182,17 @@ export function registerMake(gamePath: string, char: string): ActionResult {
       throw new Error('모든 제작 단계와 확인을 마친 뒤 등록할 수 있습니다.')
     }
     const destination = registeredDirectory(gamePath, char)
-    if (existsSync(destination)) throw new Error('같은 ID의 등록 에셋이 이미 있습니다. 기존 파일을 덮어쓰지 않았습니다.')
+    const maker = join(gamePath, view.dir)
+    const final = view.job.steps.at(-1)!
+    if (existsSync(destination)) {
+      if (registeredFromMake(gamePath, char, final.outputs.map((o) => o.file)) !== true) throw new Error('같은 ID의 등록 에셋이 이미 있습니다. 기존 파일을 덮어쓰지 않았습니다.')
+      const kept = view.job.kind === 'character' ? assetFile(gamePath, join(maker, final.id, final.id === '04-touch' ? 'base.png' : 'recompose.png')) : null
+      return updateRegistered(gamePath, maker, destination, final.id, kept)
+    }
     const root = dirname(destination)
     mkdirSync(root, { recursive: true })
     staging = join(root, `.register-${randomUUID()}`)
     mkdirSync(staging)
-    const maker = join(gamePath, view.dir)
-    const final = view.job.steps.at(-1)!
     // The character's rig refers to sibling parts/ and layers/; keep that folder structure.
     const finalDir = join(maker, final.id)
     if (existsSync(finalDir)) copyTree(gamePath, finalDir, join(staging, final.id))
@@ -126,7 +223,8 @@ export function registerMake(gamePath: string, char: string): ActionResult {
     renameSync(staging, destination)
     staging = null
     created = destination
-    writeJsonAtomic(join(maker, REGISTERED), { version: 1, asset: char, dir: relative(gamePath, destination), at: new Date().toISOString() })
+    writeJsonAtomic(join(maker, REGISTERED), { version: 1, asset: char, dir: relative(gamePath, destination), at: new Date().toISOString(),
+      files: Object.fromEntries(treeHashes(gamePath, join(destination, final.id)) ?? []) })
     const settings = readSettings(gamePath)
     if (settings.characterDir === null) writeSettings(gamePath, { ...settings, characterDir: 'assets/characters' })
     return { ok: true }

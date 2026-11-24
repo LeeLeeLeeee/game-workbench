@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Point } from '../../../shared/maker/projection'
-import { canPush, hiddenCells, partColour, partRing, readPartChecks, readPartRig, topLayer, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from '../../../shared/maker/partReview'
-import { stageScale, strokeCells } from '../../../shared/maker/review'
+import { canPush, drawnBox, hiddenCells, partColour, partRing, readPartChecks, readPartRig, topLayer, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from '../../../shared/maker/partReview'
+import { strokeCells } from '../../../shared/maker/review'
 import { Button, Spinner } from '../../ui'
 import { jointFinding, partLabel } from './helpers'
 import { useStageCamera } from './stageCamera'
@@ -117,7 +117,14 @@ interface PictureProps {
    * pushes its border into the neighbours, Alt + drag gives cells back and the right button pans.
    */
   edit?: PartEdit | null
+  /** 겹쳐 보기 (2026-11-23): only these parts are drawn (null = all); the pointer names the front-most part drawn. */
+  shownParts?: ReadonlySet<string> | null
+  /** 겹쳐 보기: each drawn part's hidden fill in pink, at its own place in the order (a part in front covers it). */
+  fills?: boolean
 }
+
+/** 겹쳐 보기's colour for the cells a part fills where others hide it. */
+const FILL = '#ff3fbf'
 
 /** The cell under the pointer, the part drawn there (null on an empty cell) and whether Alt is held. */
 interface PointerCell { cell: Point; name: string | null; alt: boolean }
@@ -150,8 +157,16 @@ function changedCells(from: ReadonlyMap<string, string>, to: ReadonlyMap<string,
  * In 부위 고치기 the yellow outline follows the widened part's land as it grows, and the cell under the pointer shows what a
  * drag there would do.
  */
-export function PartPicture({ data, tint, active, suspect, backdrop, onHover, onPin, edit = null }: PictureProps) {
+export function PartPicture({ data, tint, active, suspect, backdrop, onHover, onPin, edit = null, shownParts = null, fills = false }: PictureProps) {
   const { rig, layers, checks, owner } = data
+  const drawn = shownParts === null ? layers : layers.filter((l) => shownParts.has(l.name))
+  /** Each cell's front-most part among those drawn (the whole owner when all are). */
+  const seen = useMemo(() => {
+    if (shownParts === null) return owner
+    const kept = layers.filter((l) => shownParts.has(l.name))
+    const masks = kept.map((l) => l.mask)
+    return owner.map((_, k) => kept[topLayer(masks, k)]?.name ?? null)
+  }, [shownParts, layers, owner])
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const [area, setArea] = useState<Point>([640, 340])
   /** The stage's inner box (padding included): where the camera places the picture. */
@@ -164,8 +179,11 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
   const drag = useRef<{ last: Point; back: boolean } | null>(null)
   const id = useId()
   const [w, h] = rig.canvas
-  const scale = stageScale(w, h, area)
-  const { view, zoom, aim, startPan, movePan, endPan } = useStageCamera(stage, [w * scale, h * scale], room, true)
+  // 1× frames the cells the parts draw (all of them, so turning parts off in 겹쳐 보기 does not move the picture), not the
+  // whole canvas, and fills the stage without rounding down to whole pixels; the rest of the canvas is a pan away.
+  const [x0, y0, x1, y1] = useMemo(() => drawnBox(layers.map((l) => l.mask), w, h, 2) ?? [0, 0, w, h], [layers, w, h])
+  const scale = Math.min(area[0] / (x1 - x0), area[1] / (y1 - y0))
+  const { view, zoom, aim, startPan, movePan, endPan } = useStageCamera(stage, [w * scale, h * scale], room, true, [(x0 + x1) / 2 * scale, (y0 + y1) / 2 * scale])
   const shown = scale * zoom
   const moves = edit?.cells ?? null
   const target = edit?.target ?? null
@@ -213,7 +231,7 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
   }
   const partAt = (clientX: number, clientY: number): string | null => {
     const at = cellAt(clientX, clientY)
-    return at === null ? null : owner[at[1] * w + at[0]]
+    return at === null ? null : seen[at[1] * w + at[0]]
   }
   const dragTo = (e: { clientX: number; clientY: number; altKey: boolean }, start: boolean): void => {
     const at = cellAt(e.clientX, e.clientY)
@@ -267,7 +285,7 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
       }}
       onPointerMove={(e) => {
         const at = cellAt(e.clientX, e.clientY)
-        const name = at === null ? null : owner[at[1] * w + at[0]]
+        const name = at === null ? null : seen[at[1] * w + at[0]]
         setPointer(at === null ? null : { cell: at, name, alt: e.altKey })
         if (edit === null) onHover(name)
         if (drag.current !== null) dragTo(e, false)
@@ -291,9 +309,15 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
           {lit?.hidden && <mask id={`${id}-hidden`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
             <image href={lit.hidden} width={w} height={h} style={{ imageRendering: 'pixelated' }} />
           </mask>}
+          {fills && drawn.map((l) => l.hidden && <mask key={l.name} id={`${id}-fill-${l.name}`} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={h}>
+            <image href={l.hidden} width={w} height={h} style={{ imageRendering: 'pixelated' }} />
+          </mask>)}
         </defs>
-        {layers.map((l) => <image key={l.name} data-part={l.name} href={tint ? l.tint : l.src} width={w} height={h}
-          opacity={edit !== null ? (target !== null && l.name !== target ? 0.6 : 1) : lit !== null && lit !== l ? 0.25 : 1} style={{ imageRendering: 'pixelated' }} />)}
+        {drawn.map((l) => <g key={l.name}>
+          <image data-part={l.name} href={tint ? l.tint : l.src} width={w} height={h}
+            opacity={edit !== null ? (target !== null && l.name !== target ? 0.6 : 1) : lit !== null && lit !== l ? 0.25 : 1} style={{ imageRendering: 'pixelated' }} />
+          {fills && l.hidden && <rect data-fill={l.name} width={w} height={h} fill={FILL} opacity={0.75} mask={`url(#${id}-fill-${l.name})`} pointerEvents="none" />}
+        </g>)}
         {counterparts.map((l) => <g key={l.name} data-counterpart={l.name} pointerEvents="none">
           <image href={l.src} width={w} height={h} style={{ imageRendering: 'pixelated' }} />
           {outline(l, COUNTERPART)}
@@ -390,7 +414,7 @@ export function PartReviewControls({ data, pinned, onHover, onPin, onFixPart, on
             onClick={() => onPin(p.name)}>
             <span className="mk-part-swatch" style={{ background: partColour(i) }} aria-hidden="true" />{partLabel(p.name)}
             {empty && <span className="mk-part-flag">빈 부위</span>}
-            {suspects > 0 && <span className="mk-part-flag">의심 {suspects}칸</span>}
+            {suspects > 0 && <span className="mk-part-flag">섞인 듯한 칸 {suspects}</span>}
           </Button>
         </li>
       })}</ol>
@@ -407,11 +431,64 @@ export function PartReviewControls({ data, pinned, onHover, onPin, onFixPart, on
     <section aria-label="부위 배정 확인">
       <h3 className="h-card">다른 부위의 픽셀이 섞였나요?</h3>
       <p className="caption">항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.</p>
-      {!data.checks.hasSuspectCheck ? <p className="caption">아직 배정 검사 기록이 없습니다.</p> : data.checks.suspects.length === 0 ? <p className="caption">따로 살펴볼 픽셀이 없습니다.</p> : <ul className="mk-quality-list">{data.checks.suspects.map((s, i) => <li key={i} onPointerEnter={() => onSuspect(s)} onPointerLeave={() => onSuspect(null)}>
+      {!data.checks.hasSuspectCheck ? <p className="caption">섞인 칸을 찾는 검사를 아직 하지 않았습니다.</p> : data.checks.suspects.length === 0 ? <p className="caption">따로 살펴볼 픽셀이 없습니다.</p> : <ul className="mk-quality-list">{data.checks.suspects.map((s, i) => <li key={i} onPointerEnter={() => onSuspect(s)} onPointerLeave={() => onSuspect(null)}>
         <span className="caption">{partLabel(s.part)}에 있는 분홍 {s.cells.length}칸이 {partLabel(s.suggestedPart)}의 일부인지 확인하세요.</span>
         {onSuggest && <Button onFocus={() => onSuspect(s)} onBlur={() => onSuspect(null)} onClick={() => onSuggest(s)}>{partLabel(s.suggestedPart)} 부위로 고치기</Button>}
       </li>)}</ul>}
     </section>
+  </div>
+}
+
+/** 겹쳐 보기's sides: a part named _near is on the viewer's side, _far behind the body, the rest is the body. */
+type LayerSide = 'body' | 'near' | 'far'
+const sideOf = (name: string): LayerSide => name.includes('_near') ? 'near' : name.includes('_far') ? 'far' : 'body'
+const SIDE_LABEL: Record<LayerSide, string> = { body: '몸', near: '가까운 쪽', far: '먼 쪽' }
+
+/**
+ * 겹쳐 보기 (2026-11-23, 사용자 요청): every part with a check box. Checked parts are drawn in order (back to front), so
+ * turning off a part in front shows what the parts behind it filled there; 채운 칸 표시 marks those filled cells in pink.
+ */
+export function PartLayerView({ data, backdrop }: { data: PartReviewData; backdrop: 'dark' | 'light' }) {
+  const names = data.layers.map((l) => l.name)
+  const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set(names))
+  const [fills, setFills] = useState(false)
+  /** Cells each part shows with every part on, and the cells it fills where others hide it. */
+  const counts = useMemo(() => new Map(data.layers.map((l) => {
+    const visible = data.owner.reduce((n, o) => o === l.name ? n + 1 : n, 0)
+    const all = l.mask.reduce((n, v) => n + v, 0)
+    return [l.name, { visible, filled: all - visible }]
+  })), [data])
+  const sides = (['body', 'near', 'far'] as const).filter((s) => names.some((n) => sideOf(n) === s))
+  const only = (keep: (name: string) => boolean): void => setShown(new Set(names.filter(keep)))
+  const toggle = (name: string, on: boolean): void => setShown((was) => {
+    const next = new Set(was)
+    if (on) next.add(name)
+    else next.delete(name)
+    return next
+  })
+  const noop = (): void => undefined
+  return <div className="mk-layer-view">
+    <div role="toolbar" aria-label="겹쳐 볼 부위 고르기" className="mk-view-tabs">
+      <Button onClick={() => only(() => true)}>모두 켜기</Button>
+      <Button onClick={() => only(() => false)}>모두 끄기</Button>
+      {sides.length > 1 && sides.map((s) => <Button key={s} onClick={() => only((n) => sideOf(n) === s)}>{SIDE_LABEL[s]}만</Button>)}
+      {sides.includes('near') && <Button onClick={() => only((n) => sideOf(n) !== 'near')}>가까운 쪽 빼고</Button>}
+      <label className="mk-check mk-layer-fill"><input type="checkbox" checked={fills} onChange={(e) => setFills(e.target.checked)} />채운 칸 표시</label>
+    </div>
+    <PartPicture data={data} tint={false} active={null} suspect={null} backdrop={backdrop} onHover={noop} onPin={noop} shownParts={shown} fills={fills} />
+    <p className="caption">켠 부위 {shown.size}개 / {names.length}개{fills && ' · 분홍은 가려진 곳에 채운 칸'} · 목록은 뒤에서 앞으로 겹치는 순서입니다.</p>
+    <div className="mk-layer-groups">{sides.map((s) => <section key={s} aria-label={`${SIDE_LABEL[s]} 부위`}>
+      <h4 className="caption">{SIDE_LABEL[s]}</h4>
+      <ol className="mk-layer-list">{data.layers.map((l, i) => sideOf(l.name) !== s ? null : <li key={l.name}>
+        <label className="mk-check">
+          <input type="checkbox" checked={shown.has(l.name)} onChange={(e) => toggle(l.name, e.target.checked)} />
+          <span className="mk-part-swatch" style={{ background: partColour(i) }} aria-hidden="true" />
+          <span className="mk-layer-name">{partLabel(l.name)}</span>
+          <span className="caption mk-layer-count">보이는 {counts.get(l.name)?.visible ?? 0} · 채운 {counts.get(l.name)?.filled ?? 0}</span>
+        </label>
+        <Button variant="text" onClick={() => only((n) => n === l.name)}>이것만</Button>
+      </li>)}</ol>
+    </section>)}</div>
   </div>
 }
 
@@ -424,8 +501,8 @@ export function PartRotationNotes({ data, stand, joint, onJoint, image, folder }
   return <section aria-label="회전 점검" className="mk-part-rotation">
     <h3 className="h-card">회전 점검 (참고)</h3>
     <p className="caption">부위를 관절 중심으로 돌려 본 자동 점검입니다. 확정을 막지 않습니다.</p>
-    {stand && image(stand, '기본 자세 변환', 420)}
-    {!data.checks.hasJointCheck ? <p className="caption">연결 검사 기록이 없습니다.</p> : marked.length === 0 ? <p className="caption">{data.checks.angle}°씩 돌렸을 때 표시할 연결이 없습니다.</p> : <>
+    {stand && image(stand, '기본 자세로 돌려 보기', 420)}
+    {!data.checks.hasJointCheck ? <p className="caption">연결 검사 기록이 없습니다.</p> : marked.length === 0 ? <p className="caption">{data.checks.angle}°씩 돌려 봤을 때 벌어지거나 떨어지는 연결이 없습니다.</p> : <>
       <div role="group" aria-label="돌려 본 연결" className="mk-view-tabs">
         {marked.map((j) => <Button key={j.joint} variant="segment" pressed={joint?.joint === j.joint} onClick={() => onJoint(j)}>{partLabel(j.part)} ↔ {partLabel(j.parent)}</Button>)}
       </div>

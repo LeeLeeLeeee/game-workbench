@@ -69,6 +69,8 @@ export interface AgentSettings {
    * Model and thinking depth per agent; null = the program's own default, and no argument is passed at all. Optional:
    * a config.json from before 2026-11-15 has none.
    */
+  claudeAccount?: string | null
+  codexAccount?: string | null
   claudeModel?: string | null
   claudeEffort?: string | null
   codexModel?: string | null
@@ -104,7 +106,10 @@ export const readEffort = (agent: AgentId, value: unknown): string | null =>
 
 export interface AgentLocation { path: string | null; problem: string | null }
 
-export interface AgentSettingsView { settings: AgentSettings; found: Record<AgentId, AgentLocation> }
+export interface AgentAccount { name: string; kind: AgentId; standard: boolean; inherited: boolean }
+export interface TeamRoster { members: { team: string; name: string }[]; problem?: string }
+export interface AgentUsage { at: number; remaining: Record<string, string> }
+export interface AgentSettingsView { accounts?: AgentAccount[]; settings: AgentSettings; found: Record<AgentId, AgentLocation> }
 
 /** One model 설정 offers: the value saved (one CLI argument) and how the list shows it. */
 export interface AgentModelOption { value: string; label: string }
@@ -163,7 +168,7 @@ export const startFailed = (run: AgentRunView | null): boolean => run !== null &
 
 /** Refused commands, as 할 일 and the run box both say it: blocking when nothing moved on, otherwise only skipped. */
 export function deniedText(count: number, progressed: boolean): string {
-  return progressed ? `허용되지 않아 건너뛴 명령 ${count}개` : `권한이 없어 막힌 작업 ${count}개`
+  return progressed ? `허용되지 않아 건너뛴 명령 ${count}개` : `에이전트가 허락되지 않은 명령을 쓰려다 못 한 작업 ${count}개`
 }
 
 /** A step left `running` by a process that ended without writing status.json afterwards was cut off. */

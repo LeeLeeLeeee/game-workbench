@@ -3,6 +3,7 @@
  * Pure (no DOM): time line with hit-stop, preview stage layout, seeded effects and saved lab state.
  * Nothing here is a Godot result; contact and paths are preview assumptions.
  */
+import type { CombatSettings } from '../../shared/combat'
 import type { FrameIntent } from '../../shared/types'
 
 export type Slot = 'A' | 'B'
@@ -204,7 +205,10 @@ export interface Segment {
   t1: number
 }
 
+type KnockSettings = Pick<CombatSettings, 'knockMs' | 'knockDirection' | 'knockEase'>
+
 export interface Timeline {
+  knock: KnockSettings
   durations: number[]
   segs: Segment[]
   /** Per attacker frame, real-time span; the hit frame's span includes its hit-stop. */
@@ -223,7 +227,7 @@ export interface Timeline {
   total: number
 }
 
-const KNOCK_MS = 140
+const FREE_KNOCK: KnockSettings = { knockMs: 140, knockEase: 'out', knockDirection: 'away' }
 const PARTICLE_LIFE = 420
 const RING_MS = 220
 const DUST_DELAY = 100
@@ -238,7 +242,7 @@ export type Windows = Record<LaneKey, [number, number] | null> & { sound: number
  * When each effect is active (real time). Flash, shake and screen flash start at contact;
  * knockback, sparks and dust start when the hit-stop ends. A miss only keeps the attacker's trail.
  */
-export function effectWindows(hitAt: number, hitstop: number, profile: EffectProfile, contact: boolean): Windows {
+export function effectWindows(hitAt: number, hitstop: number, profile: EffectProfile, contact: boolean, knock = FREE_KNOCK): Windows {
   const resume = hitAt + hitstop
   const on = (enabled: boolean, t0: number, t1: number): [number, number] | null => enabled && t1 > t0 ? [t0, t1] : null
   return {
@@ -248,7 +252,7 @@ export function effectWindows(hitAt: number, hitstop: number, profile: EffectPro
     shake: on(contact && profile.shake > 0, hitAt, hitAt + profile.shakeMs),
     screenFlash: on(contact && profile.screenFlash > 0, hitAt, hitAt + SCREEN_FLASH_MS),
     ring: on(contact && profile.ring, hitAt, resume + RING_MS),
-    knock: on(contact && profile.knockback > 0, resume, resume + KNOCK_MS),
+    knock: on(contact && profile.knockback > 0, resume, resume + knock.knockMs),
     particles: on(contact && profile.particles > 0, resume, resume + PARTICLE_LIFE),
     dust: on(contact && profile.dust, resume, resume + DUST_DELAY + DUST_LIFE),
     sound: contact ? Math.max(0, hitAt + profile.soundOffset) : null
@@ -263,7 +267,7 @@ export function motionDurations(motion: { durations?: number[]; fps: number; fra
 }
 
 /** The hit-stop is inserted at the start of the hit frame; a miss has none. The last pose holds while effects finish. */
-export function buildTimeline(durations: readonly number[], hitFrame: number, profile: EffectProfile, contact: boolean, minEnd = 0): Timeline {
+export function buildTimeline(durations: readonly number[], hitFrame: number, profile: EffectProfile, contact: boolean, minEnd = 0, knock = FREE_KNOCK): Timeline {
   const frames = durations.length
   const hit = Math.max(0, Math.min(frames - 1, hitFrame))
   const hitstop = contact ? profile.hitstop : 0
@@ -286,7 +290,7 @@ export function buildTimeline(durations: readonly number[], hitFrame: number, pr
     ends[frame] = t
   }
   const motionEnd = t
-  const windows = effectWindows(hitAt, hitstop, profile, contact)
+  const windows = effectWindows(hitAt, hitstop, profile, contact, knock)
   let end = Math.max(motionEnd, minEnd)
   for (const key of Object.keys(windows) as (keyof Windows)[]) {
     const value = windows[key]
@@ -294,7 +298,7 @@ export function buildTimeline(durations: readonly number[], hitFrame: number, pr
     else if (typeof value === 'number') end = Math.max(end, value + 1)
   }
   if (end > motionEnd) segs.push({ kind: 'hold', frame: frames - 1, t0: motionEnd, t1: end })
-  return { durations: [...durations], segs, starts, ends, frames, hitFrame: hit, hitAt, hitBase: hitAt, hitstop, contact, motionEnd, total: end }
+  return { knock, durations: [...durations], segs, starts, ends, frames, hitFrame: hit, hitAt, hitBase: hitAt, hitstop, contact, motionEnd, total: end }
 }
 
 export function segmentAt(tl: Timeline, t: number): Segment {
@@ -532,7 +536,7 @@ export interface SceneInput {
 /** Everything drawn at real time t. Deterministic: the same input and seed give the same shapes. */
 export function sceneAt(input: SceneInput, t: number): SceneFrame {
   const { tl, profile, layout, scene, seed } = input
-  const windows = effectWindows(tl.hitAt, tl.hitstop, profile, tl.contact)
+  const windows = effectWindows(tl.hitAt, tl.hitstop, profile, tl.contact, tl.knock)
   const base = baseAt(tl, t)
   const resume = tl.hitAt + tl.hitstop
   const sinceHit = t - tl.hitAt
@@ -550,7 +554,11 @@ export function sceneAt(input: SceneInput, t: number): SceneFrame {
     }
   }
 
-  const knock = !windows.knock || after < 0 ? 0 : profile.knockback * easeOut(Math.min(1, after / KNOCK_MS))
+  const slide = (elapsed: number): number => {
+    const p = Math.min(1, elapsed / tl.knock.knockMs)
+    return profile.knockback * (tl.knock.knockDirection === 'toward' ? -1 : 1) * (tl.knock.knockEase === 'out' ? easeOut(p) : p)
+  }
+  const knock = !windows.knock || after < 0 ? 0 : slide(after)
   let shake: [number, number] = [0, 0]
   const shaking = inside(windows.shake, t)
   if (shaking) {
@@ -593,7 +601,7 @@ export function sceneAt(input: SceneInput, t: number): SceneFrame {
       const age = after - delay
       if (age < 0 || age >= life) continue
       const s = age / 1000
-      const slid = profile.knockback * easeOut(Math.min(1, delay / KNOCK_MS))
+      const slid = slide(delay)
       dust.push({ x: layout.target.front + across * layout.target.feetWidth + slid + vx * s, y: layout.floor - 1 + vy * s,
         r: size * 0.6 + 1.2 * (age / life), alpha: 0.5 * (1 - age / life) })
     }
@@ -615,7 +623,7 @@ export function sceneAt(input: SceneInput, t: number): SceneFrame {
 
 /** Labels of what happens at t, for the intent panel (changes only at window edges). */
 export function activeEvents(tl: Timeline, profile: EffectProfile, t: number): string[] {
-  const w = effectWindows(tl.hitAt, tl.hitstop, profile, tl.contact)
+  const w = effectWindows(tl.hitAt, tl.hitstop, profile, tl.contact, tl.knock)
   const events: string[] = []
   if (inside(w.trail, t) && t <= tl.hitAt + tl.hitstop) events.push('공격자 잔상')
   if (inside(w.hitstop, t)) events.push('타격 정지')

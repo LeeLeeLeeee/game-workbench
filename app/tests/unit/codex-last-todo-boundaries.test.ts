@@ -76,7 +76,7 @@ describe('last: terminal runs and decision clock boundaries', () => {
       endedAt: clock === 'equal' ? NOW : OLD, decision: { id: decided.id, at: decided.at } }
     runs.set(agentTargetKey(target), failure)
     expect(list()[0].group).toBe('stopped')
-    expect(list()[0].task).toContain('권한')
+    expect(list()[0].task).toContain('허락되지 않은 명령')
   })
   it('hides only a definitely older failure and preserves an invalid-date failure', () => {
     const t: AgentTarget = { kind: 'make', gameId: 'g', char: 'clock' }
@@ -101,7 +101,7 @@ describe('last: terminal runs and decision clock boundaries', () => {
     runs.set(agentTargetKey(target), { ...run(target, 'failed'), startedAt: NOW, endedAt: NOW, activity: START_FAILED,
       reason: '에이전트를 시작하지 못했습니다: 설정한 Claude Code 경로에 실행 파일이 없습니다', decision: { id: decided.id, at: decided.at } })
     expect(list()[0].group).toBe('stopped')
-    expect(list()[0].task).toContain('설정을 확인한 뒤 실행을 누르세요')
+    expect(list()[0].task).toContain('에이전트를 실행하지 못했습니다. 설정(⚙)에서 에이전트 실행 방법을 확인한 뒤 ‘실행’을 누르세요')
     expect(list()[0].task).not.toContain('실행을 눌러 이어서 하세요')
   })
   it('without a failed start the next action stays 실행 or the agent', () => {

@@ -20,7 +20,8 @@ const ref = (effect: string, at: SkillEffect['at'], when: SkillEffect['when'], a
  * The free lab's fixed effects as a bundle (so an experiment can start from them): ring/sparks at the contact, dust at
  * the target's feet, the trail on the attacker. These are snapshot definitions, not effect assets.
  */
-export function freeBundle(profile: EffectProfile, character: string, motion: string, frameCount: number, hitFrame: number, name: string): PlayBundle {
+export function freeBundle(profile: EffectProfile, character: string, motion: string, frameCount: number, hitFrame: number, name: string, trial?: EffectFile): PlayBundle {
+  if (trial) return { skill: trialSkill(trial, character, motion, frameCount, hitFrame, profileToStaging(profile)), effects: [trial] }
   const effects: EffectFile[] = []
   const refs: SkillEffect[] = []
   const add = (effect: EffectFile, item: SkillEffect): void => { effects.push(effect); refs.push(item) }

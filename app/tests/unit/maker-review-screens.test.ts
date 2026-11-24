@@ -108,9 +108,9 @@ afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); fo
 
 describe('helpers', () => {
   it('says a dry run in plain words, a square cell once and an odd one as w×h', () => {
-    expect(previewSummary(SHOW)).toEqual({ line: '칸 7px · 키 44/44px · 들어감', problems: [] })
-    expect(previewSummary(SHRUNK)).toEqual({ line: '칸 6.9×7.2px · 키 30/44px · 안 들어감', problems: ['키가 30px로 줄었습니다.'] })
-    expect(previewSummary({ ...SHOW, height: null, targetHeight: null, block: null })?.line).toBe('들어감')
+    expect(previewSummary(SHOW)).toEqual({ line: '한 칸 7px · 키 44px(목표 44px) · 정한 크기에 들어감', problems: [] })
+    expect(previewSummary(SHRUNK)).toEqual({ line: '한 칸 6.9×7.2px · 키 30px(목표 44px) · 정한 크기에 안 들어감', problems: ['키가 30px로 줄었습니다.'] })
+    expect(previewSummary({ ...SHOW, height: null, targetHeight: null, block: null })?.line).toBe('정한 크기에 들어감')
     expect(previewSummary(null)).toBeNull()
   })
   it('names the causes and reads a diagnosis without markdown marks', () => {
@@ -128,7 +128,7 @@ describe('helpers', () => {
 
 describe('notes', () => {
   it('shows a dry run under a candidate, its problems as a warning, and nothing without one', () => {
-    expect(textOf(CandidateNote({ preview: SHOW }))).toBe('미리보기: 칸 7px · 키 44/44px · 들어감')
+    expect(textOf(CandidateNote({ preview: SHOW }))).toBe('미리보기: 한 칸 7px · 키 44px(목표 44px) · 정한 크기에 들어감')
     const warn = CandidateNote({ preview: SHRUNK }) as Element
     expect(warn.props['data-warn']).toBe(true)
     expect(textOf(warn)).toContain('키가 30px로 줄었습니다.')
@@ -165,7 +165,7 @@ describe('notes', () => {
     ;(elements(notes()).find((e) => e.type === 'button')!.props.onClick as () => void)()
     expect(elements(notes()).some((e) => e.type === 'floating-panel')).toBe(true)
     expect(image.mock.calls.map(([, caption]) => caption)).toEqual(['1배 · 어두운 바탕', '4배 · 밝은 바탕'])
-    expect(textOf(TouchNotes({ review: { ...REVIEW, patches: { count: 0, reasons: [] }, comparisons: [], mustKeep: [] }, image }))).toBe('실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?손으로 고친 칸 없음')
+    expect(textOf(TouchNotes({ review: { ...REVIEW, patches: { count: 0, reasons: [] }, comparisons: [], mustKeep: [] }, image }))).toBe('실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?손질 단계에서 고친 칸 없음')
   })
 })
 
@@ -243,7 +243,7 @@ describe('자세히', () => {
     render()
     click(toggle())
     const clean = elements(panel()).find((e) => e.props['aria-label'] === '03 자동 정리 상세')
-    click(elements(clean).find((e) => e.type === 'button' && textOf(e) === '여기서 다시 요청'))
+    click(elements(clean).find((e) => e.type === 'button' && textOf(e) === '이 단계부터 다시 요청'))
     expect(panel()).toBeUndefined()
     expect(elements(tree).some((e) => e.props['aria-label'] === '다시 요청')).toBe(true)
     expect(textOf(tree)).toContain('자동 정리부터 다시 합니다')

@@ -230,7 +230,7 @@ describe('independent request base selection', () => {
     // proposal (damage 7) stays unless the agent changed it too (codex-skills-adoption "preserves a manually saved
     // field"). So the edit is not ignored though the request builds on the proposal, and the panel says so.
     await sheet(); expect(plan()).toEqual({ experiment: 'exp-1', from: 'a1' })
-    expect(nodes().find((node) => node.type === RefinePanel)!.props.basis).toContain('직접 고친 값은 확정할 때 그대로 남습니다')
+    expect(nodes().find((node) => node.type === RefinePanel)!.props.basis).toContain('내가 고친 값은 확정해도 남습니다')
   })
   it('treats different object key order as the same value', async () => {
     const reordered = structuredClone(base)
@@ -372,7 +372,7 @@ describe('independent experiment decision routing', () => {
   })
   it('supports logic experiments and explains absent real run evidence', async () => {
     view.experiment.kind = 'logic'; view.experiment.target.scene = 'arena'; view.experiment.target.skill = null; view.attempts[0].result!.bundle = null
-    await open(); other(); expect(text()).toContain('Godot 검사 기록이 없습니다.'); expect(find('로직 검사에서 열기')).toBeDefined()
+    await open(); other(); expect(text()).toContain('아직 Godot으로 검사하지 않았습니다.'); expect(find('로직 검사에서 열기')).toBeDefined()
   })
   it('reports a malformed experiment read without offering confirmation', async () => {
     wb.getExperiment.mockRejectedValue(new Error('experiment.json 파싱 실패')); await open()

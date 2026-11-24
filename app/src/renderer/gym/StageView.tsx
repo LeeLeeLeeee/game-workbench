@@ -1,3 +1,4 @@
+import { DEFAULT_COMBAT } from '../../shared/combat'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import type { CaptureMoment, MotionView, StageState, StageTarget, StageTimeline } from '../../shared/types'
 import { registerStage, type PlaybackChange } from '../control/appControl'
@@ -280,10 +281,11 @@ export function StageView(props: StageViewProps) {
   const windows = useMemo(() => play && durations ? playWindows(play.skill, play.effects, durations, profile.hitstop, contact) : [], [play, durations, profile.hitstop, contact])
   const sounds = useMemo(() => play && durations ? soundWindows(play.skill, durations, profile.hitstop, contact) : [], [play, durations, profile.hitstop, contact])
   const decoded = props.attachedAudio?.items
+  const knock = play ? play.skill.combat ?? DEFAULT_COMBAT : undefined
   const tl = useMemo(() => {
     const end = windows.reduce((end, w) => Math.max(end, w.t1), 0)
-    return durations ? buildTimeline(durations, hitFrame, profile, contact, props.attachedAudio?.end(sounds, end) ?? end) : null
-  }, [durations, hitFrame, profile, contact, windows, sounds, decoded])
+    return durations ? buildTimeline(durations, hitFrame, profile, contact, props.attachedAudio?.end(sounds, end) ?? end, knock) : null
+  }, [durations, hitFrame, profile, contact, windows, sounds, decoded, knock])
   const soundKey = JSON.stringify([play?.skill, props.profile, props.tag, props.slot, props.seekKey, scene, speed, loop, props.attachedOn])
   useLayoutEffect(() => {
     const audio = props.attachedAudio
@@ -345,7 +347,7 @@ export function StageView(props: StageViewProps) {
       attacker: { bitmap: aBitmap, frameWidth: aMotion.sheet.frameWidth, frameHeight: aMotion.sheet.frameHeight },
       target: { bitmap: tBitmap, frameWidth: tMotion.sheet.frameWidth, frameHeight: tMotion.sheet.frameHeight },
       sparks: tInfo.sparks,
-      sound: effectWindows(tl.hitAt, tl.hitstop, profile, tl.contact).sound
+      sound: effectWindows(tl.hitAt, tl.hitstop, profile, tl.contact, tl.knock).sound
     } : null
     playhead.describe = (t) => {
       if (!tl) return ''
@@ -510,7 +512,7 @@ export function StageView(props: StageViewProps) {
         if (!line) return '무대가 준비되지 않았습니다.'
         const last = line.total - 0.01
         if (at.timeMs !== null) return Math.max(0, Math.min(last, at.timeMs))
-        if (at.animFrame !== null) return at.animFrame > line.frames ? `이 동작은 애니 ${line.frames}까지입니다.` : line.starts[at.animFrame - 1]
+        if (at.animFrame !== null) return at.animFrame > line.frames ? `이 동작은 프레임 ${line.frames}까지입니다.` : line.starts[at.animFrame - 1]
         if (at.moment === 'start') return 0
         if (at.moment === 'before-contact') return line.hitFrame > 0 ? line.starts[line.hitFrame - 1] : 0
         if (at.moment === 'contact') return Math.min(last, line.hitAt)
@@ -584,7 +586,7 @@ export function StageView(props: StageViewProps) {
         <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}</span>
         {play && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
         <span className="fx-grow" />
-        <span className="fx-tag">앱 미리보기 · 경로·접촉은 가정 · Godot 화면 아님</span>
+        <span className="fx-tag">앱이 그린 미리보기 · 다가가는 길과 닿는 순간은 실제 계산이 아님</span>
       </div>
       <div className="fx-stage" ref={stageRef}>
         <canvas ref={canvasRef} role="img" aria-label={`공격자 ${aTitle}, 피격자 ${tTitle} 연출 미리보기`}
@@ -630,7 +632,7 @@ function Transport({ playhead, tl, readoutRef, speed, loop, onSpeed, onLoop, onT
     <Button variant="icon" aria-label="이전 프레임" icon={<Icon name="chevronLeft" />} onClick={() => onStep(-1)} />
     <Button variant="icon" className="fx-play" aria-label={name} icon={<Icon name={playing ? 'pause' : 'play'} />} onClick={onToggle} />
     <Button variant="icon" aria-label="다음 프레임" icon={<Icon name="chevronRight" />} onClick={() => onStep(1)} />
-    <span className="fx-readout"><b>애니 {frame + 1}</b><span className="secondary">/{tl.frames}</span><span ref={readoutRef} className="secondary" /></span>
+    <span className="fx-readout"><b>프레임 {frame + 1}</b><span className="secondary">/{tl.frames}</span><span ref={readoutRef} className="secondary" /></span>
     <span className="fx-grow" />
     <div className="fx-seg" role="group" aria-label="속도">
       {[0.25, 0.5, 1].map((value) => <Button key={value} variant="segment" pressed={speed === value} onClick={() => onSpeed(value)}>{value}×</Button>)}
@@ -649,11 +651,11 @@ function IntentPanel({ playhead, tl, profile, motion, windows, phase, skill }: {
   const events = [...activeEvents(tl, profile, t), ...activeWindows(windows, t).map((w) => w.effect.name)]
   return <section className="fx-intent" aria-label="선택한 프레임">
     <div className="fx-int-cell"><span className="fx-lbl">어떤 단계</span><b className="fx-int-phase">{phase(frame)}</b>
-      <span className="caption">애니 {frame + 1} / {tl.frames} · {skill ? '스킬의 준비·발동·회복' : `맞는 프레임 ${tl.hitFrame + 1} 기준 미리보기`}</span></div>
+      <span className="caption">프레임 {frame + 1} / {tl.frames} · {skill ? '스킬의 준비·발동·회복' : `맞는 프레임 ${tl.hitFrame + 1} 기준 미리보기`}</span></div>
     <div className="fx-int-cell"><span className="fx-lbl">지금 일어나는 일</span>
-      <b>{frozen ? '타격 정지 중: ' : ''}{intent?.intent ?? '프레임 의도 없음'}</b>
+      <b>{frozen ? '타격 정지 중: ' : ''}{intent?.intent ?? '적어 둔 것 없음'}</b>
       <span className="caption" aria-live="polite">{events.length ? events.join(' · ') : '연출 없음'}</span></div>
-    <div className="fx-int-cell"><span className="fx-lbl">다음 변화</span><span>{intent?.next ?? '프레임 의도 없음'}</span></div>
+    <div className="fx-int-cell"><span className="fx-lbl">다음 변화</span><span>{intent?.next ?? '적어 둔 것 없음'}</span></div>
   </section>
 }
 
@@ -666,7 +668,7 @@ function TimelineView({ playhead, tl, profile, soundOn, cursorRef, play, windows
   const current = frameAt(tl, t)
   const body = useRef<HTMLDivElement>(null)
   const scrubbing = useRef(false)
-  const w = effectWindows(tl.hitAt, tl.hitstop, profile, tl.contact)
+  const w = effectWindows(tl.hitAt, tl.hitstop, profile, tl.contact, tl.knock)
   const pct = (ms: number): string => `${((ms / tl.total) * 100).toFixed(3)}%`
   const off = tl.contact ? '끔' : '빗나감 · 없음'
   const band = (win: [number, number] | null, text: string, cls = ''): ReactNode => win
@@ -692,7 +694,7 @@ function TimelineView({ playhead, tl, profile, soundOn, cursorRef, play, windows
     [play ? '스킬 구간' : '미리보기 단계', phases.map((p) => <span key={p.t0} className={`fx-ev fx-phase ph-${p.phase === '타격' || p.phase === '발동' ? 'hit' : p.phase === '준비' ? 'prep' : 'rec'}`} style={{ left: pct(p.t0), width: pct(p.t1 - p.t0) }}><i>{p.phase}</i></span>)],
     ['프레임', tl.segs.map((seg) => seg.kind === 'frame'
       ? <button key={`f${seg.frame}`} type="button" className={`fx-ev fx-frame${seg.frame === current ? ' cur' : ''}`} style={{ left: pct(seg.t0), width: pct(seg.t1 - seg.t0) }}
-        aria-label={`애니 ${seg.frame + 1}로 이동, ${Math.round(seg.t1 - seg.t0)}ms`} aria-current={seg.frame === current ? 'true' : undefined} onClick={() => onFrame(seg.frame)}>{seg.frame + 1}</button>
+        aria-label={`프레임 ${seg.frame + 1}로 이동, ${Math.round(seg.t1 - seg.t0)}ms`} aria-current={seg.frame === current ? 'true' : undefined} onClick={() => onFrame(seg.frame)}>{seg.frame + 1}</button>
       : <span key={seg.kind} className={`fx-ev ${seg.kind === 'freeze' ? 'fx-freeze' : 'fx-hold'}`} style={{ left: pct(seg.t0), width: pct(seg.t1 - seg.t0) }}
         title={seg.kind === 'freeze' ? `타격 정지 ${tl.hitstop}ms (프레임이 늘지 않음)` : '마지막 자세 유지: 효과가 끝날 때까지'}><i>{seg.kind === 'freeze' ? '정지' : '유지'}</i></span>)],
     ['접촉', <span key="c" className={`fx-mark${tl.contact ? '' : ' miss'}`} style={{ left: pct(tl.hitAt) }}><i>{tl.contact ? '접촉' : '빗나감'}</i></span>],
@@ -707,14 +709,14 @@ function TimelineView({ playhead, tl, profile, soundOn, cursorRef, play, windows
       const text = `${AT_LABEL[ref.at]}${ref.at === 'frame' ? ` ${ref.frame + 1}` : ''} · ${WHEN_LABEL[ref.when]} · ${ATTACH_LABEL[ref.attach]}`
       lanes.push([effect?.name ?? ref.effect, !effect ? <span className="fx-lane-empty fx-lane-missing">없는 이펙트 · {ref.effect}</span>
         : win ? <span className="fx-ev fx-band soft fx-band-effect" style={{ left: pct(win.t0), width: pct(win.t1 - win.t0) }} title={text}><i>{text}</i></span>
-          : <span className="fx-lane-empty">빗나감 · 맞았을 때만</span>])
+          : <span className="fx-lane-empty">빗나가서 안 나옴</span>])
     })
     ;(play.skill.sounds ?? []).forEach((ref, index) => {
       const win = sounds.find((item) => item.index === index)
       const item = attachedAudio?.items.get(ref.sound)
       const text = `${item?.detail?.sound?.name ?? ref.sound} · ${AT_LABEL[ref.at]}${ref.at === 'frame' ? ` ${ref.frame + 1}` : ''} · ${WHEN_LABEL[ref.when]} · 크기 ${ref.volume}${attachedOn ? '' : ' · 꺼짐'}`
       lanes.push(['붙인 소리', item?.problem ? <span className="fx-lane-empty fx-lane-missing">{item.problem}</span>
-        : win ? <span className="fx-sound" style={{ left: pct(win.t0) }} title={text}><i>{text}</i></span> : <span className="fx-lane-empty">빗나감 · 맞았을 때만</span>])
+        : win ? <span className="fx-sound" style={{ left: pct(win.t0) }} title={text}><i>{text}</i></span> : <span className="fx-lane-empty">빗나가서 안 나옴</span>])
     })
   } else {
     lanes.push(['접촉 파편', band(w.particles, `${profile.particles}개`, 'soft')], ['충격파', band(w.ring, `${profile.ringSize}px`, 'soft')],

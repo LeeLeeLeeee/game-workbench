@@ -56,7 +56,6 @@ type BaseStep = Omit<JobStep, 'canConfirm' | 'canRedo' | 'canPick' | 'canFix'>
 
 export const STALL_MS = 20 * 60 * 1000
 const REDOABLE: readonly StepState[] = ['needs_review', 'done', 'failed']
-const REASON_MAX = 200
 
 export const makeCommand = (char: string): string => `/make ${char}`
 
@@ -70,12 +69,12 @@ function refusal(job: Pick<MakeJob, 'kind' | 'char' | 'broken'> & { steps: reado
   if (job.steps.some((x) => x.waiting !== null)) return '저장한 결정이 아직 처리되지 않았습니다. 에이전트가 이어서 하면 처리됩니다.'
   if (def.localRedo && kind !== 'redo' && job.steps.slice(0, job.steps.indexOf(s)).some((x) => x.state !== 'done')) return '앞 단계가 끝난 뒤 확인할 수 있습니다.'
   if (kind === 'confirm' && s.gate === null) return '이 단계는 확정하는 단계가 아닙니다.'
-  if (kind === 'confirm' && s.state !== 'needs_review') return '내 확인 차례일 때만 확정할 수 있습니다.'
+  if (kind === 'confirm' && s.state !== 'needs_review') return '내 차례일 때만 확정할 수 있습니다.'
   const checks = kind === 'confirm' ? confirmCheckRefusal(job.kind, s) : null
   if (checks !== null) return checks
   if (kind === 'pick' && (!s.pick || !(s.state === 'needs_review' || failedAfter(job.steps, s)) || s.candidates.length === 0)) return '고를 후보가 없습니다.'
-  if (kind === 'fix' && (def.fix === null || !(s.state === 'needs_review' || reopened(job.kind, job.steps, s)) || !s.fixable)) return '내 확인 차례에만 위치를 고칠 수 있습니다.'
-  if (kind === 'redo' && !REDOABLE.includes(s.state)) return '내 확인 차례·완료·실패일 때만 다시 할 수 있습니다.'
+  if (kind === 'fix' && (def.fix === null || !(s.state === 'needs_review' || reopened(job.kind, job.steps, s)) || !s.fixable)) return '내 차례에만 위치를 고칠 수 있습니다.'
+  if (kind === 'redo' && !REDOABLE.includes(s.state)) return '내 차례·완료·실패일 때만 다시 할 수 있습니다.'
   return null
 }
 
@@ -103,7 +102,7 @@ function failedAfter(steps: readonly BaseStep[], s: BaseStep): boolean {
  */
 export function confirmCheckRefusal(kind: ReadyAssetKind, s: Pick<JobStep, 'id' | 'checks'>): string | null {
   const def = stepById(s.id, kind)
-  if (s.checks.some((c) => c.id === 'inputs' && !c.ok)) return '제작 뒤 기준이 바뀌었습니다. 다시 요청하세요.'
+  if (s.checks.some((c) => c.id === 'inputs' && !c.ok)) return '만든 뒤에 에셋 설정이 바뀌었습니다. 다시 요청하세요.'
   const gates = def.confirmChecks ?? ['fits']
   if (s.checks.some((c) => !c.ok && c.id !== def.confirmReason?.check && (gates === 'all' || gates.includes(c.id)))) return def.confirmMessage ?? '그림이 칸에 맞지 않습니다. 픽셀 그림을 다시 요청하세요.'
   return null
@@ -170,15 +169,15 @@ export function mergeJob(manifest: ManifestFile | null, status: StatusFile | nul
 
 export function nextHint(job: Omit<MakeJob, 'hint'>): string {
   if (job.broken !== null) return job.broken
-  if (!job.sent) return '기준을 정하고 요청을 저장하세요.'
+  if (!job.sent) return '에셋 설정을 마치고 ‘만들기 시작’을 누르세요.'
   if (job.steps.some((s) => s.waiting !== null)) return '저장한 결정은 에이전트가 이어서 할 때 처리됩니다.'
-  if (job.stalled) return '오래 걸리는 작업일 수 있습니다. 에이전트가 멈췄는지 확인하세요.'
+  if (job.stalled) return '한동안 소식이 없습니다. 오래 걸리는 작업일 수 있습니다. 에이전트 창에서 멈췄는지 보고, 멈췄으면 ‘실행’을 다시 누르세요.'
   const cur = job.steps.find((s) => s.id === job.current)
   if (cur === undefined) return '제작이 끝났습니다. 완성한 그림을 확인하세요.'
   if (cur.state === 'running') return '에이전트가 제작하고 있습니다.'
-  if (cur.state === 'needs_review' && cur.canPick) return cur.candidates.length === 1 ? '견본을 확인하고 고르세요.' : '디자인 후보 중 하나를 고르세요.'
+  if (cur.state === 'needs_review' && cur.canPick) return cur.candidates.length === 1 ? '후보가 하나입니다. 확인하고 고르세요.' : '디자인 후보 중 하나를 고르세요.'
   if (cur.state === 'needs_review') return '결과를 확인하고 확정하거나 다시 요청하세요.'
-  if (cur.state === 'failed') return '제작이 실패했습니다. 이유를 보고 다시 요청하세요.'
+  if (cur.state === 'failed') return '에이전트가 이 단계를 마치지 못했습니다. 아래 이유를 보고 다시 요청하세요.'
   return '에이전트가 제작을 시작하거나 이어서 할 차례입니다.'
 }
 
@@ -205,16 +204,38 @@ export function confirmationReason(step: JobStep | null, kind?: ReadyAssetKind) 
 export function confirmGate(job: MakeJob, step: StepId, at: string, reason = ''): Result<DecisionsFile> {
   const required = confirmationReason(job.steps.find((s) => s.id === step) ?? null, job.kind)
   const trimmed = reason.trim()
-  if (required && (trimmed.length === 0 || trimmed.length > REASON_MAX)) return fail([{ field: 'reason', message: required.message }])
+  if (required && trimmed.length === 0) return fail([{ field: 'reason', message: required.message }])
   return decide(job, step, 'confirm', { reason: required ? trimmed : null, choice: null, at })
 }
 
 export function requestRedo(job: MakeJob, step: StepId, reason: string, at: string): Result<DecisionsFile> {
   const trimmed = reason.trim()
-  if (trimmed.length === 0 || trimmed.length > REASON_MAX) {
-    return fail([{ field: 'reason', message: `다시 할 이유를 한 줄 적습니다 (${REASON_MAX}자 이내).` }])
-  }
+  if (trimmed.length === 0) return fail([{ field: 'reason', message: '다시 할 이유를 적습니다.' }])
   return decide(job, step, 'redo', { reason: trimmed, choice: null, at })
+}
+
+/**
+ * Why the skeleton cannot be changed after the start now; null = it can (뼈대 고치기, 2026-11-22). The change starts
+ * again from the design, so it waits for a running step and for a decision the agent has not handled; any state of the
+ * first step will do, a finished character too (its animations were made on the old skeleton).
+ */
+export function skeletonChangeRefusal(job: Pick<MakeJob, 'kind' | 'started' | 'broken' | 'steps'>): string | null {
+  if (job.kind !== 'character') return '캐릭터만 뼈대를 고칠 수 있습니다.'
+  if (!job.started) return '아직 시작하지 않았습니다. ‘뼈대 편집’에서 바로 고치면 됩니다.'
+  if (job.broken !== null) return job.broken
+  if (job.steps.some((s) => s.state === 'running')) return '에이전트가 작업하는 중입니다. 끝나거나 멈춘 뒤 뼈대를 고칩니다.'
+  if (job.steps.some((s) => s.waiting !== null)) return '저장한 결정이 아직 처리되지 않았습니다. 에이전트가 이어서 하면 처리됩니다.'
+  return null
+}
+
+/** The skeleton changed after the start: a redo of the first step that carries the new spec.json's hash. */
+export function requestSkeletonChange(job: MakeJob, reason: string, at: string, specSha256: string): Result<DecisionsFile> {
+  const why = skeletonChangeRefusal(job)
+  if (why !== null) return fail([{ field: 'skeleton', message: why }])
+  const first = job.steps[0]
+  return ok(appendDecision({ version: 1, char: job.char, decisions: job.decisions }, {
+    step: first.id, kind: 'redo', reason: reason.trim() || '뼈대를 고쳤습니다.', choice: null, at, skeletonChange: { specSha256 }
+  }))
 }
 
 export function pickCandidate(job: MakeJob, step: StepId, choice: string, at: string): Result<DecisionsFile> {
@@ -226,6 +247,5 @@ export function pickCandidate(job: MakeJob, step: StepId, choice: string, at: st
 export function requestFix(job: MakeJob, step: StepId, edits: FixEdits, reason: string, at: string): Result<DecisionsFile> {
   if (!isFixEdits(step, edits)) return fail([{ field: 'edits', message: '고칠 위치를 먼저 표시하세요.' }])
   const trimmed = reason.trim()
-  if (trimmed.length > REASON_MAX) return fail([{ field: 'reason', message: `이유는 ${REASON_MAX}자 이내로 적습니다.` }])
   return decide(job, step, 'fix', { edits, reason: trimmed || null, choice: null, at })
 }

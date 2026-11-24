@@ -30,6 +30,9 @@ export const isReadyAssetKind = (value: unknown): value is ReadyAssetKind => REA
 /** Old specs without a kind are characters. */
 export const kindOf = (spec: { kind?: ReadyAssetKind }): ReadyAssetKind => spec.kind ?? 'character'
 
+/** The kinds made on the game's tile size (자세히 정하기's 한 칸 크기). */
+export const usesGameTileSize = (kind: ReadyAssetKind): boolean => kind === 'prop' || kind === 'material' || kind === 'tileset' || kind === 'map'
+
 export const ASSET_KIND_IDS: readonly AssetKind[] = ASSET_KINDS.map((k) => k.id)
 
 /** One view per game: its assets are drawn from the same camera. */
@@ -52,6 +55,9 @@ export interface GameMakeFile {
 
 export const DEFAULT_TILE_SIZE = 16
 export const validTileSize = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 8 && value <= 64
+export const hasOddQuarterTileSize = (view: unknown, tileSize: number): boolean => view === 'quarter' && tileSize % 2 !== 0
 
 /** A game without _game.json: the side view, which every character so far was drawn in. */
 export const DEFAULT_GAME_MAKE: GameMakeFile = { version: 1, view: 'side' }
+
+export const isCharacter = (asset: { kind?: ReadyAssetKind }): boolean => (asset.kind ?? 'character') === 'character'

@@ -205,3 +205,12 @@ describe('defaults and stored lab', () => {
     expect(next.saved[0]).toMatchObject({ name: '묵직', scene: 'miss', seed: 9, hitFrame: 4, target: { facesLeft: true } })
   })
 })
+
+it('uses the saved skill knock direction, duration and easing throughout its preview', () => {
+  const preview = input({ ...quiet, knockback: 32 })
+  preview.tl = buildTimeline(durations, 1, preview.profile, true, 0, { knockMs: 800, knockEase: 'linear', knockDirection: 'toward' })
+  const resume = preview.tl.hitAt + preview.tl.hitstop
+  expect(preview.tl.total).toBe(resume + 800)
+  expect(sceneAt(preview, resume + 400).target.x).toBe(layout.target.x - 16)
+  expect(sceneAt(preview, resume + 800).target.x).toBe(layout.target.x - 32)
+})

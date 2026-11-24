@@ -44,7 +44,7 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
       return
     }
     const m = view?.motions.find((item) => item.name === motion)
-    if (!m) { setProblem('캐릭터와 동작을 고르세요. 스킬은 등록된 캐릭터의 동작에 연결합니다.'); return }
+    if (!m) { setProblem('캐릭터와 동작을 고르세요. 스킬은 게임에 넣은 캐릭터의 동작에 붙입니다.'); return }
     const result = await window.wb.createSkill(gameId, newSkill('new', name.trim() || `${view?.displayName ?? character} ${motion}`.slice(0, 40), character, motion, m.sheet.frameCount, defaultHitFrame(m.sheet.frameCount, m.frameIntents)))
     if (result.ok) onCreated(result.id); else setProblem(result.message)
   }
@@ -56,21 +56,21 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
     </div>
     <div className="pa-new">
       {kind === 'effect' ? <>
-        <p className="caption">시작 모양을 고르면 assets/effects/&lt;ID&gt;/effect.json이 바로 만들어지고 편집 화면이 열립니다. 이미지 생성은 하지 않습니다.</p>
+        <p className="caption">시작 모양을 고르고 ‘이펙트 만들기’를 누르면 바로 만들어져 이펙트 화면이 열립니다. 그림 AI는 쓰지 않고, 모양은 숫자로 조절합니다.</p>
         <div className="pa-templates" role="radiogroup" aria-label="이펙트 시작 모양">
           {STYLES.map((item) => <button key={item} type="button" role="radio" aria-checked={style === item} className="pa-template" onClick={() => setStyle(item)}>
             <span className="pa-template-thumb">{item === 'sheet' ? <span className="al-placeholder">PNG</span> : <EffectThumb effect={draftEffect(item, '')} sheet={null} size={58} />}</span>
             <b>{STYLE_LABEL[item]}</b><span className="caption">{EXAMPLE[item]}</span></button>)}
         </div>
       </> : <>
-        <p className="caption">스킬은 한 캐릭터 동작의 한 번의 공격입니다. 만든 뒤 준비·발동·회복, 맞는 프레임, 이펙트 참조, 연출을 편집합니다.</p>
+        <p className="caption">스킬 하나는 캐릭터의 동작 하나로 하는 공격 한 번입니다. 만든 뒤 맞는 프레임, 붙일 이펙트, 연출 값을 정합니다.</p>
         <div className="pa-trio">
           <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="새 스킬 캐릭터" value={character} onChange={(event) => setCharacter(event.target.value)}>
             {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
           <label className="xp-field"><span className="fx-lbl">동작</span><select className="input" aria-label="새 스킬 동작" value={motion} onChange={(event) => setMotion(event.target.value)}>
             {view?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}프레임</option>)}</select></label>
         </div>
-        {characters.length === 0 && <p className="caption fx-problem">등록된 캐릭터가 없습니다. 먼저 캐릭터를 등록하세요.</p>}
+        {characters.length === 0 && <p className="caption fx-problem">게임에 넣은 캐릭터가 없습니다. ‘에셋’에서 캐릭터를 만들어 게임에 넣은 뒤 다시 오세요.</p>}
       </>}
       <label className="xp-field pa-name"><span className="fx-lbl">이름</span><input className="input" aria-label={kind === 'effect' ? '새 이펙트 이름' : '새 스킬 이름'} maxLength={40} value={name}
         placeholder={kind === 'effect' ? STYLE_LABEL[style] : '예: 용암 슬라임 내려찍기'} onChange={(event) => setName(event.target.value)} /></label>

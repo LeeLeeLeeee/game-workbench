@@ -94,7 +94,7 @@ describe('1. an automatic start that fails', () => {
   it('is kept as the failed run with its real reason, not tried again, and an older refusal no longer blocks', async () => {
     maker('potion', '04-touch', 'needs_review', ago(3)); pastRun('potion')
     // Before deciding, the old run's refusal still blocks (nothing moved on after it).
-    expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: expect.stringMatching(/^권한이 없어 막힌 작업 1개/) })
+    expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: expect.stringMatching(/^에이전트가 허락되지 않은 명령을 쓰려다 못 한 작업 1개/) })
     decide('potion')
     // Decided after that run: neither its refusal nor its end explains the wait any more.
     expect(todoItem('potion')).toMatchObject({ group: 'stopped', task: '확정했습니다. 실행을 눌러 이어서 하세요' })

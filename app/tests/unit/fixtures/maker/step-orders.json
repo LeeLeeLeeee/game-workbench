@@ -1,0 +1,11 @@
+{
+  "character": [
+    ["01-design", "02-pixel", "03-clean", "04-touch", "05-joints", "06-parts"],
+    ["01-design", "02-pixel", "03-clean", "04-touch"]
+  ],
+  "item": [["01-design", "02-pixel", "03-clean", "04-touch", "05-item"]],
+  "prop": [["01-design", "02-pixel", "03-clean", "04-touch", "05-prop"]],
+  "material": [["01-design", "02-pixel", "03-clean", "04-touch", "05-material"]],
+  "tileset": [["01-design", "02-pixel", "03-clean", "04-touch", "05-tileset"]],
+  "map": [["01-design", "02-pixel", "05-map"]]
+}

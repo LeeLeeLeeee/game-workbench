@@ -94,7 +94,9 @@ describe('finding the agent CLI', () => {
     expect(locateAgent('codex', null, { env: '/usr/bin', shell: join(root, 'shell-bin'), home: root }).path).toBe(fromShell)
     const fromNvm = bin(join(root, '.nvm', 'versions', 'node', 'v22.12.0', 'bin'), 'claude')
     bin(join(root, '.nvm', 'versions', 'node', 'v9.0.0', 'bin'), 'claude')
-    expect(locateAgent('claude', null, { env: '/usr/bin', shell: null, home: root }).path).toBe(fromNvm)
+    // The usual machine folders come before nvm's: a claude installed there (Homebrew) is found first on this computer.
+    const machine = ['/opt/homebrew/bin/claude', '/usr/local/bin/claude'].find((f) => existsSync(f))
+    expect(locateAgent('claude', null, { env: '/usr/bin', shell: null, home: root }).path).toBe(machine ?? fromNvm)
     expect(locateAgent('codex', '  ', { env: '', shell: null, home: join(root, 'nobody') })).toEqual({
       path: null, problem: 'Codex(codex)를 찾지 못했습니다. 설치했다면 설정에서 실행 파일 경로를 지정하세요.'
     })

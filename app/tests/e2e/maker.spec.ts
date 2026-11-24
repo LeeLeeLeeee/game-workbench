@@ -33,7 +33,7 @@ let app: ElectronApplication
 let page: Page
 
 // The real picture image_gen gets lives in the 확인 tab: read it while another tab is open too.
-const sideCanvas = (): Locator => page.getByRole('img', { name: /^옆에서 본 막대 인형/, includeHidden: true })
+const sideCanvas = (): Locator => page.getByRole('img', { name: /^옆에서 본 뼈대 그림/, includeHidden: true })
 const tab = (name: string): Locator => page.getByRole('group', { name: '오른쪽 칸' }).getByRole('button', { name })
 const charDir = (): string => join(game, 'art', 'make', CHAR)
 /** 에셋 한 장's 지금 상태: what to do now, and the run when one is needed. */
@@ -83,11 +83,12 @@ async function openMade(char: string): Promise<void> {
 }
 
 /** 새 에셋 with 자세히 정하기 unfolded (the game's view and tile size are there), in its own panel over the screen. */
-async function newAsset(): Promise<Locator> {
+async function newAsset(kind?: string): Promise<Locator> {
   await (await library()).getByRole('button', { name: '새 에셋', exact: true }).click()
   const form = page.getByRole('main', { name: '새 에셋' })
   await expect(form.getByRole('heading', { name: '새 에셋', exact: true })).toBeVisible()
-  await detail().getByRole('button', { name: /^자세히 정하기 \(/ }).click()
+  if (kind) await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: kind, exact: true }).click()
+  await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
   await expect(detail().getByRole('dialog', { name: '자세히 정하기', exact: true })).toBeVisible()
   return form
 }
@@ -97,17 +98,22 @@ async function newAsset(): Promise<Locator> {
  * before those are pressed. Nothing to do when it is folded already.
  */
 async function foldDetail(): Promise<void> {
-  const close = detail().getByRole('button', { name: '자세히 정하기 닫기', exact: true })
+  const close = detail().getByRole('button', { name: /^(자세히 정하기|뼈대 편집) 닫기$/ })
   if (await close.count() === 0) return
   await close.click()
-  await expect(detail().getByRole('button', { name: /^자세히 정하기 \(/ })).toHaveAttribute('aria-expanded', 'false')
+  await expect(detail().getByRole('button', { name: '자세히 정하기', exact: true })).toHaveAttribute('aria-expanded', 'false')
 }
 
 /** 요청문's panel floats over the form and 자세히 정하기's toggle: 요청문 닫기 closes it, then 자세히 정하기 opens again. */
-async function reopenDetail(): Promise<void> {
+async function closeRequestPreview(): Promise<void> {
   await page.getByRole('button', { name: '요청문 닫기', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '에이전트에게 보낼 요청문', exact: true })).toHaveCount(0)
-  await detail().getByRole('button', { name: /^자세히 정하기 \(/ }).click()
+}
+
+async function openPalette(): Promise<void> {
+  await foldDetail()
+  const toggle = page.getByRole('group', { name: '그림체와 색', exact: true }).getByRole('button', { name: /(?:팔레트 없음|\d+색) · 바꾸기$/ })
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
 }
 
 /** 새 에셋's own choices: kind, name and what it is. */
@@ -138,9 +144,6 @@ async function startMaking(): Promise<void> {
   await page.getByRole('main', { name: '새 에셋' }).getByRole('button', { name: '만들기 시작', exact: true }).click()
   await expect(page.getByRole('main', { name: '에셋 한 장' })).toBeVisible()
 }
-
-/** The setup's own button in 자세히 정하기 (was 기준 정하기): closes the fold once the setup is saved. */
-const setupClose = (status: string): Locator => page.locator('.mk-bar', { has: page.getByText(status, { exact: true }) }).getByRole('button', { name: '닫기', exact: true })
 
 /**
  * 2026-11-14: the last confirm is 확정하고 게임에 넣기. status.py prepare records it (no agent session) and the asset is
@@ -180,7 +183,7 @@ function writeManifest(manifest: ManifestFile): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 'fail' = 'warning'): SkeletonFile {
+function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 'fail' = 'warning', options?: { weaponAdjacentSuspects: boolean }): SkeletonFile {
   const skeleton = JSON.parse(readFileSync(join(charDir(), 'skeleton.json'), 'utf8')) as SkeletonFile
   const [width, height] = skeleton.canvas
   const png = new PNG({ width, height })
@@ -199,9 +202,15 @@ function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 
     ends: Object.fromEntries(Object.entries(skeleton.ik).map(([name, ik]) => [name, ik.end])), tips: {}
   }))
   const names = skeleton.slots.flatMap((s) => s.part === null ? [] : [s.part])
+  const bands = [...names]
+  if (options?.weaponAdjacentSuspects) {
+    const weapon = bands.indexOf('weapon')
+    bands[weapon] = bands[1]
+    bands[1] = 'weapon'
+  }
   writeFileSync(join(charDir(), '06-parts/rig.json'), JSON.stringify({ canvas: skeleton.canvas, bones: skeleton.bones, slots: skeleton.slots, symbols: { '.': null, G: '#52964d' } }))
   // Overlapping bands include hidden fill, while their visible composite stays identical to the base picture.
-  names.forEach((name, i) => {
+  bands.forEach((name, i) => {
     const layer = new PNG({ width, height })
     const left = Math.max(1, Math.floor(i * (width - 2) / names.length))
     const right = Math.min(width - 1, Math.ceil((i + 1) * (width - 2) / names.length) + 1)
@@ -209,10 +218,12 @@ function writeNewProgress(step: '05-joints' | '06-parts', severity: 'warning' | 
     writeFileSync(join(charDir(), `06-parts/layers/${name}.png`), PNG.sync.write(layer))
     writeFileSync(join(charDir(), `06-parts/parts/${name}.json`), JSON.stringify({ at: [left, 1], rows: Array.from({ length: height - 2 }, () => 'G'.repeat(right - left)) }))
   })
+  const adjacentX = Math.floor((width - 2) / names.length) - 1
+  const suspectCells = options?.weaponAdjacentSuspects ? [[adjacentX, 4], [adjacentX, 5]] : [[3, 4], [4, 4]]
   const joint = skeleton.bones.find((b) => b.name === 'arm_near_lo')!
   const checks = [
     { id: 'joints', ok: severity !== 'fail', severity, angle: 15, detail: severity === 'fail' ? '연결 실패 1개' : '연결 주의 1개', joints: [{ joint: joint.name, part: 'arm_near_lo', parent: 'arm_near_up', pivot: joint.pivot, ok: severity !== 'fail', severity, gap: 2, detached: 0, poses: [{ angle: -15, gap: 2, detached: 0 }, { angle: 15, gap: 1, detached: 0 }] }] },
-    { id: 'misassigned', ok: false, detail: '잘못 배정한 것 같은 칸이 있습니다.', parts: { [names[0]]: 2 }, suspects: [{ part: names[0], suggestedPart: 'weapon', material: 'steel', cells: [[3, 4], [4, 4]] }] }
+    { id: 'misassigned', ok: false, detail: '잘못 배정한 것 같은 칸이 있습니다.', parts: { [names[0]]: 2 }, suspects: [{ part: names[0], suggestedPart: 'weapon', material: 'steel', cells: suspectCells }] }
   ]
   writeFileSync(join(charDir(), '06-parts/checks.json'), JSON.stringify(checks))
   for (const file of ['06-parts/recompose.png', '06-parts/review/parts-sheet.png', '06-parts/review/order.png', '06-parts/review/motion-arm_near_lo.png']) writeFileSync(join(charDir(), file), base)
@@ -310,7 +321,7 @@ async function expectCompactReview(picture: Locator, action: string): Promise<vo
 }
 
 async function expectDecisionLayout(): Promise<void> {
-  await expect(page.getByRole('region', { name: '에이전트에게 전달', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '에이전트 실행', exact: true })).toBeVisible()
   await expectCompactReview(page.locator('.mk-result .mk-picture'), '실행')
 }
 
@@ -384,13 +395,13 @@ test.afterAll(async () => {
 })
 
 test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its canvas, the 3D screen and its 앞·옆·뒤 previews are there', async () => {
-  const form = await newAsset()
+  const form = await newAsset('프롭')
   // 새 에셋 › 자세히 정하기: the game's view (one for all its assets) and its tile size.
   const cameras = page.getByRole('radiogroup', { name: '이 게임의 시점' })
   await expect(cameras.getByRole('radio', { name: /^옆모습/ })).toBeChecked()
   await cameras.getByRole('radio', { name: /^쿼터뷰/ }).check()
   await expect.poll(() => (existsSync(join(game, 'art', 'make', '_game.json')) ? JSON.parse(readFileSync(join(game, 'art', 'make', '_game.json'), 'utf8')).view : null)).toBe('quarter')
-  await expect(form).toContainText('시점(쿼터뷰)')
+  await expect(cameras.getByRole('radio', { name: /^쿼터뷰/ })).toBeChecked()
   await cameras.getByRole('radio', { name: /^옆모습/ }).check()
   await expect.poll(() => JSON.parse(readFileSync(join(game, 'art', 'make', '_game.json'), 'utf8')).view).toBe('side')
   expect(JSON.parse(readFileSync(join(game, 'art', 'make', '_game.json'), 'utf8'))).not.toHaveProperty('tileSize')
@@ -414,18 +425,18 @@ test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its 
   await describeAsset('캐릭터', CHAR, 'Goblin swordsman with a rusty sword')
   await form.getByRole('group', { name: '몸의 뼈대' }).getByRole('button', { name: /소인/ }).click()
   // A new character ends at its pixel picture (디자인, 픽셀 그림); 부위로 움직일 캐릭터 adds 관절 and 부위. This one moves by parts.
-  const moving = form.getByRole('checkbox', { name: '부위로 움직일 캐릭터 (관절·부위까지 만들기)', exact: true })
+  const moving = form.getByRole('checkbox', { name: '팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)', exact: true })
   const order = form.getByRole('complementary', { name: '진행 순서' })
   await expect(moving).not.toBeChecked()
   await expect(order.getByRole('listitem')).toHaveCount(2)
-  await expect(order).toContainText('내가 할 일은 흰 글씨 2번입니다.')
+  await expect(order).toContainText('내가 할 일은 2번입니다.')
   await moving.check()
   await expect(order.getByRole('listitem')).toHaveCount(4)
-  await expect(order).toContainText('내가 할 일은 흰 글씨 4번입니다.')
+  await expect(order).toContainText('내가 할 일은 4번입니다.')
   // 그림체 starts from the game's last asset: this one starts with none (기준 picks one later).
   const style = form.getByRole('group', { name: '그림체와 색' })
   await style.getByRole('button').first().click()
-  await style.getByRole('combobox').selectOption('')
+  await style.getByRole('radio', { name: '그림체 지정 안 함', exact: true }).check()
   await saveDraft(CHAR)
 
   // One 3D screen that edits (starts at 3/4), and 앞 / 옆 / 뒤 2D previews beside it, top to bottom; 옆 is image_gen's view.
@@ -435,22 +446,21 @@ test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its 
   await expect(stage3d).not.toContainText('열 수 없습니다')
   const screen3d = page.getByRole('application')
   await expect(screen3d).toHaveCount(1)
-  await expect(screen3d).toHaveAccessibleName(/^3D 뼈대, 3\/4 보기/)
+  await expect(screen3d).toHaveAccessibleName(/^3D 뼈대, 비스듬히 보기/)
   const previews = page.getByRole('group', { name: '2D 미리보기' }).getByRole('img')
   await expect(previews).toHaveCount(3)
   for (const [i, name] of [/^앞에서 본 미리보기$/, /^옆에서 본 미리보기, /, /^뒤에서 본 미리보기$/].entries()) await expect(previews.nth(i)).toHaveAccessibleName(name)
   // Turning by hand lets go of 3/4, the 3/4 button brings it back.
   const views = page.getByRole('group', { name: '보는 방향' })
-  await expect(views.getByRole('button', { name: '3/4' })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('group', { name: '자유 보기 돌리기' }).getByRole('button', { name: '오른쪽으로 돌리기' }).click()
+  await expect(views.getByRole('button', { name: '비스듬히' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('group', { name: '화면 돌리기와 맞추기' }).getByRole('button', { name: '오른쪽으로 돌리기' }).click()
   await expect(views.getByRole('button', { name: '자유' })).toHaveAttribute('aria-pressed', 'true')
-  await views.getByRole('button', { name: '3/4' }).click()
-  await expect(views.getByRole('button', { name: '3/4' })).toHaveAttribute('aria-pressed', 'true')
-  // One tab at a time, 선택한 뼈 first; the tree is there, hidden.
+  await views.getByRole('button', { name: '비스듬히' }).click()
+  await expect(views.getByRole('button', { name: '비스듬히' })).toHaveAttribute('aria-pressed', 'true')
+  // One tab at a time, 선택한 뼈 first; the 뼈 목록 sits above the tabs, always shown (2026-11-22).
   await expect(tab('선택한 뼈')).toHaveAttribute('aria-pressed', 'true')
-  const tree = page.getByRole('region', { name: '뼈 목록', includeHidden: true })
-  await expect(tree).toHaveCount(1)
-  await expect(tree).toBeHidden()
+  const tree = page.getByRole('region', { name: '뼈 목록' })
+  await expect(tree).toBeVisible()
   // At 1440×960 the window does not scroll (새 에셋 scrolls inside), also with a disabled button's reason above the panes.
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 }))
   const scrolls = (): Promise<boolean> =>
@@ -473,7 +483,7 @@ test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its 
   expect(shown[2].y).toBeGreaterThan(shown[1].y)
   expect(new Set(shown.map((b) => Math.round(b.x))).size).toBe(1)
   const a = await box(views)
-  const n = await box(page.getByRole('group', { name: '자유 보기 돌리기' }))
+  const n = await box(page.getByRole('group', { name: '화면 돌리기와 맞추기' }))
   expect(a.x + a.width <= n.x || n.x + n.width <= a.x || a.y + a.height <= n.y || n.y + n.height <= a.y).toBe(true)
   // A preview only looks: dragging across it changes nothing.
   const before3d = JSON.stringify(savedSpec().skeleton)
@@ -486,13 +496,15 @@ test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its 
   expect(JSON.stringify(savedSpec().skeleton)).toBe(before3d)
   await expect(screen3d).toHaveAttribute('aria-label', name3d ?? '')
   // A long message in the note row does not make the page scroll either (the row is measured).
-  const name = page.locator('.mk-num').getByLabel('이름', { exact: true })
+  // 이름 is folded under 더 보기 with the other fields changed now and then (2026-11-22).
+  await page.locator('.mk-more > summary').click()
+  const name = page.locator('.mk-num').getByLabel('이름 (영문 · 파일에 쓰는 이름)', { exact: true })
   await name.fill('bad name '.repeat(40))
   await name.press('Enter')
   await expect(page.getByRole('status').filter({ hasText: 'bad name bad name' })).toBeVisible()
   await expect.poll(scrolls).toBe(false)
   // The real picture image_gen gets is in 확인.
-  await tab('확인').click()
+  await tab('고칠 것').click()
   await expect(sideCanvas()).toBeVisible()
   await tab('선택한 뼈').click()
 
@@ -507,11 +519,10 @@ test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its 
   await expect.poll(savedBones).toContain('weapon')
   await expect(tools.getByRole('button', { name: '무기 떼기' })).toBeVisible()
 
-  await tab('뼈 목록').click()
-  await page.getByRole('region', { name: '뼈 목록' }).getByRole('button', { name: /^arm_near_lo(?![a-z0-9_])/ }).click()
+  await tree.getByRole('button', { name: /(^| )arm_near_lo$/ }).click()
   await tab('선택한 뼈').click()
   await page.getByRole('group', { name: '고칠 관절' }).getByRole('button', { name: '뼈 끝' }).click()
-  const x = page.getByLabel('x 앞', { exact: true })
+  const x = page.getByLabel('앞 x', { exact: true })
   const before = await sidePixels()
   const to = Number(await x.inputValue()) + 6
   await x.fill(String(to))
@@ -524,18 +535,19 @@ test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its 
   await page.keyboard.press('ArrowRight')
   await expect.poll(savedTailX).toBe(to + 1)
 
-  // A foot below the ground disables the editor's 닫기 with its reason: the panes shrink, the page still does not scroll.
-  await tab('뼈 목록').click()
-  await page.getByRole('region', { name: '뼈 목록' }).getByRole('button', { name: /^foot_near(?![a-z0-9_])/ }).click()
+  // A foot below the ground: 닫기 stays on, with how many are left to fix beside it; the page still does not scroll.
+  await tree.getByRole('button', { name: /(^| )foot_near$/ }).click()
   await tab('선택한 뼈').click()
-  const y = page.getByLabel('y 위', { exact: true })
+  const y = page.getByLabel('위 y', { exact: true })
   const footY = await y.inputValue()
   await y.fill('-20')
   await y.press('Enter')
-  await expect(page.getByText('확인에 고칠 것이 남아 있습니다')).toBeVisible()
+  // 고칠 것 stays in sight above the tools, with how many.
+  const toFix = page.getByRole('status', { name: '고칠 것' }).getByRole('button', { name: /^고칠 것 \d+개$/ })
+  await expect(toFix).toBeVisible()
   await expect.poll(scrolls).toBe(false)
   await page.getByRole('toolbar', { name: '뼈대 도구' }).getByRole('button', { name: '되돌리기' }).click()
-  await expect(page.getByText('확인에 고칠 것이 남아 있습니다')).toBeHidden()
+  await expect(toFix).toBeHidden()
   await expect(y).toHaveValue(footY)
 
   const [w, h] = await sideSize()
@@ -550,7 +562,7 @@ test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its 
 test('자세: a new skeleton starts in the assembly pose, the menu changes it, 내 자세 saves one and brings it back', async () => {
   const assembly = savedPose()
   expect(Object.keys(assembly)).toEqual(expect.arrayContaining(['arm_near_up', 'arm_far_up', 'leg_near_up', 'leg_far_up', 'weapon']))
-  await page.getByRole('group', { name: '편집 방식' }).getByRole('button', { name: '자세' }).click()
+  await page.getByRole('group', { name: '편집 방식' }).getByRole('button', { name: '자세 잡기' }).click()
   const menu = page.getByRole('combobox', { name: '자세 고르기' })
   await expect(menu).toHaveValue('preset:assembly')
   const spread = await sidePixels()
@@ -568,13 +580,13 @@ test('자세: a new skeleton starts in the assembly pose, the menu changes it, �
   await page.getByRole('button', { name: '저장', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: '내 자세에 ‘칼 들고 걷기’로 저장했습니다.' })).toBeVisible()
   expect(readdirSync(join(game, 'art', 'make', '_presets', 'poses'))).toHaveLength(1)
-  await menu.selectOption({ label: '조립 자세' })
+  await menu.selectOption({ label: '팔다리 벌린 자세' })
   await expect.poll(savedPose).not.toEqual(walk)
   await menu.selectOption({ label: '칼 들고 걷기' })
   await expect.poll(savedPose).toEqual(walk)
   await expect(menu).toHaveValue(/^saved:pose_[0-9a-f]{8}$/)
 
-  await menu.selectOption({ label: '조립 자세' })
+  await menu.selectOption({ label: '팔다리 벌린 자세' })
   // 무기 붙이기 turned the weapon from the hand's rounded turns, 조립 자세 from whole degrees: the same to 1e-6.
   const same = (pose: Record<string, number[]>): boolean =>
     Object.keys(pose).join() === Object.keys(assembly).join() && Object.entries(pose).every(([k, q]) => q.every((v, i) => Math.abs(v - assembly[k][i]) <= 2e-6))
@@ -584,14 +596,14 @@ test('자세: a new skeleton starts in the assembly pose, the menu changes it, �
 })
 
 test('기준 → 요청 → 요청 저장 writes the app files and shows both tools', async ({}, testInfo) => {
-  // 자세히 정하기 has the whole 기준 form right under the skeleton editor.
-  const styles = page.getByRole('region', { name: '그림체 선택' })
+  await foldDetail()
+  const styles = page.getByRole('group', { name: '그림체', exact: true })
   await styles.scrollIntoViewIfNeeded()
   const catalog = styles.getByRole('group', { name: '그림체 프리셋' })
   const images = catalog.locator('img')
   await expect(images).toHaveCount(3)
-  await expect(styles.getByRole('radio', { name: '스타일 지정 안 함' })).toBeChecked()
-  await styles.locator('summary').filter({ hasText: '요청문에 들어갈 컨셉' }).click()
+  await expect(styles.getByRole('radio', { name: '그림체 지정 안 함' })).toBeChecked()
+  await styles.locator('summary').filter({ hasText: '그림 AI에게 보낼 그림체 문장' }).click()
   for (const [family, presets] of [
     ['클래식 게임풍', [['초기 콘솔', 'Early console'], ['16비트 RPG', 'Classic 16-bit RPG'], ['아케이드', 'Arcade sprite']]],
     ['만화·캐릭터풍', [['둥근 카툰', 'Cartoon pixel art'], ['셀 애니', 'Cel-animation'], ['그래픽 포스터', 'Graphic poster']]],
@@ -606,7 +618,7 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
     }))).toBe(true)
     for (const [label, words] of presets) {
       await catalog.getByRole('radio', { name: label, exact: true }).check()
-      await expect(styles.getByLabel('컨셉 프롬프트')).toContainText(words)
+      await expect(styles.getByLabel('그림체 문장')).toContainText(words)
     }
   }
   const bonesBefore = savedSpec().skeleton
@@ -617,17 +629,19 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
   await catalog.getByRole('radio', { name: '초기 콘솔', exact: true }).check()
   await catalog.getByRole('radio', { name: '16비트 RPG', exact: true }).check()
   await expect.poll(() => savedSpec().criteria.artStyleOverrides).toEqual({})
-  await expect(styles.getByLabel('컨셉 프롬프트')).toContainText('Several discrete shade bands')
+  await expect(styles.getByLabel('그림체 문장')).toContainText('Several discrete shade bands')
   await styles.getByRole('button', { name: /만화·캐릭터풍/ }).click()
   await catalog.getByRole('radio', { name: '셀 애니', exact: true }).check()
   // The related links navigate; they never replace skeleton or palette choices.
   await styles.getByRole('button', { name: '휴대용 게임기 색감 → 팔레트 정하기' }).click()
-  await expect(page.getByRole('group', { name: '팔레트' }).getByRole('button').first()).toBeFocused()
+  await expect(page.getByRole('group', { name: '팔레트', exact: true }).getByRole('button', { name: /파일 고르기$/ })).toBeFocused()
+  await page.getByRole('button', { name: '셀 애니 · 바꾸기', exact: true }).click()
   await styles.getByRole('button', { name: '귀여운 SD → 뼈대에서 체형 정하기' }).click()
   await expect(page.getByRole('region', { name: '3D 뼈대' })).toBeInViewport()
   await expect.poll(() => savedSpec().criteria.artStyleOverrides).toEqual({})
   expect(savedSpec().skeleton).toEqual(bonesBefore)
   expect(savedSpec().criteria.palette).toEqual(paletteBefore)
+  await foldDetail()
   await styles.scrollIntoViewIfNeeded()
   await expect(catalog.getByRole('radio', { name: '셀 애니', exact: true })).toBeChecked()
   await styles.screenshot({ path: testInfo.outputPath('art-styles-wide.png') })
@@ -641,7 +655,7 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
     const g = globalThis as unknown as { document: { documentElement: { scrollWidth: number; clientWidth: number } } }
     return g.document.documentElement.scrollWidth <= g.document.documentElement.clientWidth
   })).toBe(true)
-  const fields = page.locator('.mk-criteria-fields')
+  const fields = page.getByRole('group', { name: '그림체와 색', exact: true })
   await expect.poll(() => fields.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
   const catalogBox = (await catalog.boundingBox())!
   for (const card of await catalog.locator('.mk-art-style-card').all()) {
@@ -652,7 +666,7 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
   await styles.screenshot({ path: testInfo.outputPath('art-styles-narrow.png') })
   await page.screenshot({ path: testInfo.outputPath('criteria-compact-1100.png') })
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 }))
-  await page.getByLabel('캐릭터 설명').fill('Goblin swordsman with a rusty sword')
+  await page.getByRole('textbox', { name: '설명', exact: true }).fill('Goblin swordsman with a rusty sword')
   // No 빛 방향 to pick: the light stays upper left in spec.json.
   await expect(page.getByText('빛 방향')).toHaveCount(0)
   expect(savedSpec().criteria.light).toBe('top-left')
@@ -661,7 +675,8 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
     app.evaluate(({ dialog }, picked) => {
       dialog.showOpenDialog = (() => Promise.resolve({ canceled: picked === null, filePaths: picked === null ? [] : [picked] })) as typeof dialog.showOpenDialog
     }, file)
-  const palette = page.getByRole('group', { name: '팔레트' })
+  await openPalette()
+  const palette = page.getByRole('group', { name: '팔레트', exact: true })
   await answer(join(EXAMPLE, '..', 'part-lab', 'palettes', 'squad.gpl'))
   await palette.getByRole('button', { name: /파일 고르기$/ }).click()
   await expect(palette.getByText(/게임 폴더 밖 파일이라 palettes\/squad\.gpl로 복사했습니다\. \d+색을 읽어 팔레트 색에 넣었습니다\./)).toBeVisible()
@@ -728,13 +743,14 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
   await expect(page.getByRole('dialog', { name: '24번째 색 고르기' })).toBeVisible()
   await expect.poll(() => savedSpec().criteria.palette.colors.length).toBe(24)
   expect(savedSpec().criteria.palette.colors.at(-1)).toMatch(/^#([0-9a-f]{2})\1\1$/)
-  await page.getByLabel('캐릭터 설명').click()
+  await page.getByRole('textbox', { name: '설명', exact: true }).click()
   await expect(page.getByRole('dialog', { name: '24번째 색 고르기' })).toBeHidden()
-  await expect(page.getByLabel('캐릭터 설명')).toBeFocused()
+  await expect(page.getByRole('textbox', { name: '설명', exact: true })).toBeFocused()
   // Picking the file again reads all its colours back.
   await palette.getByRole('button', { name: '다른 파일 고르기' }).click()
   await expect.poll(() => savedSpec().criteria.palette.colors[0]).not.toBe('#ff0000')
   await expect.poll(() => savedSpec().criteria.palette.colors.length).toBe(24)
+  await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
   await page.getByLabel('꼭 남길 디테일 추가').fill('orange eyes')
   await page.keyboard.press('Enter')
   // A character's first detail opens its colour choice: one of the palette's swatches.
@@ -749,13 +765,14 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
   await expect(page.getByLabel('요청문 내용')).toContainText('STYLE CONCEPT: Cel-animation pixel art')
 
   // The selection stays in 기준. Removing it removes the actual prompt text too.
-  await reopenDetail()
+  await closeRequestPreview()
+  await page.getByRole('button', { name: '셀 애니 · 바꾸기' }).click()
   await expect(styles.getByRole('radio', { name: '셀 애니', exact: true })).toBeChecked()
-  await styles.getByRole('radio', { name: '스타일 지정 안 함' }).check()
+  await styles.getByRole('radio', { name: '그림체 지정 안 함' }).check()
   await showRequests()
   await expect(page.getByLabel('요청문 내용')).not.toContainText('STYLE CONCEPT:')
-  await reopenDetail()
-  await expect(styles.getByRole('radio', { name: '스타일 지정 안 함' })).toBeChecked()
+  await closeRequestPreview()
+  await expect(styles.getByRole('radio', { name: '그림체 지정 안 함' })).toBeChecked()
   await styles.getByRole('button', { name: /만화·캐릭터풍/ }).click()
   await catalog.getByRole('radio', { name: '둥근 카툰', exact: true }).check()
   await showRequests()
@@ -769,8 +786,8 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
   await expectRequestDetailsLayout()
   await startMaking()
   // The request is saved and nobody ran it: 에셋 한 장 offers 실행, with the copyable commands under 직접 실행하기.
-  await expect(nextTask()).toContainText('에이전트에게 제작을 시작하라고 하세요')
-  const run = page.getByRole('region', { name: '에이전트에게 전달' })
+  await expect(nextTask()).toContainText('아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 주세요')
+  const run = page.getByRole('region', { name: '에이전트 실행' })
   await expect(run.getByRole('button', { name: '실행', exact: true })).toBeVisible()
   await expect(run.getByRole('button', { name: 'Codex 명령 복사', exact: true })).toBeHidden()
   expect(await run.innerText()).not.toContain('/make')
@@ -807,9 +824,10 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
 
   // Editing saved criteria (자세히 정하기 stays on the page until the design is chosen) makes the request stale:
   // 요청 다시 저장 is the next action, with no run panel until then.
-  await detail().getByRole('button', { name: /^자세히 정하기 \(/ }).click()
-  await page.getByLabel('캐릭터 설명').fill('Goblin swordsman with orange eyes and a rusty sword')
+  await page.getByRole('button', { name: '제작 기준 편집', exact: true }).click()
+  await page.getByRole('textbox', { name: '설명', exact: true }).fill('Goblin swordsman with orange eyes and a rusty sword')
   await expect.poll(() => savedSpec().criteria.description).toContain('orange eyes')
+  await openMade(CHAR)
   await expect(nextTask()).toContainText('저장한 뒤 뼈대나 기준이 바뀌었습니다. 요청을 다시 저장하세요.')
   await expect(run).toHaveCount(0)
   await expect(page.getByRole('button', { name: '요청 다시 저장', exact: true })).toHaveClass(/btn-primary/)
@@ -819,7 +837,7 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
   await expect(page.getByRole('heading', { name: `${CHAR} · 이어서 만들기`, exact: true })).toBeVisible()
   await startMaking()
   await expect(run).toBeVisible()
-  await expect(nextTask()).toContainText('에이전트에게 제작을 시작하라고 하세요')
+  await expect(nextTask()).toContainText('아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 주세요')
   expect(readFileSync(join(charDir(), 'requests', '01-design.md'), 'utf8')).toContain('Goblin swordsman with orange eyes and a rusty sword')
   expect(existsSync(join(charDir(), 'status.json'))).toBe(false)
 })
@@ -827,7 +845,7 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
 test('픽셀 그림 review → 내 확인 차례, 확정 appends a decision and waits for an agent', async () => {
   await expect(stage('디자인')).toContainText('실행 전')
   await expect(stageItem('픽셀 그림')).toHaveAttribute('data-state', 'later')
-  await expect(page.getByRole('region', { name: '에이전트에게 전달' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '에이전트 실행' })).toBeVisible()
   expect(existsSync(join(charDir(), 'status.json'))).toBe(false)
   // prepare and short gaps between steps are still agent work, not another request to launch an agent.
   const pending = progressFixture('gate1')
@@ -841,7 +859,7 @@ test('픽셀 그림 review → 내 확인 차례, 확정 appends a decision and 
   writeProgress(pending, 0)
   await expect(stage('디자인')).toContainText('작업 중')
   await expect(nextTask()).toContainText('에이전트가 디자인을 만들고 있습니다')
-  await expect(page.getByRole('region', { name: '에이전트에게 전달' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '에이전트 실행' })).toHaveCount(0)
   pending.updatedAt = new Date(Date.now() - 4 * 60_000).toISOString()
   writeProgress(pending, 0)
   await expect(stage('디자인')).toContainText('에이전트 차례')
@@ -853,15 +871,15 @@ test('픽셀 그림 review → 내 확인 차례, 확정 appends a decision and 
 
   await expect(stage('픽셀 그림')).toContainText('내 차례')
   await expect(nextTask()).toContainText('픽셀 그림을 확인하고 확정하거나 다시 요청하세요')
-  await expect(page.getByRole('region', { name: '에이전트에게 전달' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '에이전트 실행' })).toHaveCount(0)
   await expect(page.getByText('자동 검사 2개 중 1개 안 맞음: 외곽선 빈 곳', { exact: true })).toBeVisible()
-  await expect(page.getByText('검토 의견: 픽셀 그림: 결과 파일의 칼날을 확인하세요.', { exact: true })).toBeVisible()
+  await expect(page.getByText('에이전트의 검토 의견: 픽셀 그림: 결과 파일의 칼날을 확인하세요.', { exact: true })).toBeVisible()
   expect(await page.locator('.mk-progress').innerText()).not.toMatch(/\b0[1-5]\b|\.png|\.json/)
   await expect(page.getByRole('region', { name: '다시 요청', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '다시 요청', exact: true })).toBeEnabled()
 
   // The design is chosen: 기준 can no longer change, and 에셋 한 장 no longer offers 자세히 정하기.
-  await expect(detail()).toHaveCount(0)
+  await expect(detail().getByRole('button', { name: '자세히 정하기', exact: true })).toHaveCount(0)
 
   await stage('디자인').click()
   await expect(page.getByRole('button', { name: '픽셀 그림 확정 (Enter)', exact: true })).toHaveCount(0)
@@ -877,8 +895,8 @@ test('픽셀 그림 review → 내 확인 차례, 확정 appends a decision and 
   // Until the agent records the confirm, 픽셀 그림 reads 확정함 and the next stage is the agent's.
   await expect(stage('픽셀 그림')).toContainText('확정함')
   await expect(stage('관절')).toContainText('에이전트 차례')
-  await expect(nextTask()).toContainText('확정했습니다. 에이전트에게 이어서 하라고 하세요')
-  const run = page.getByRole('region', { name: '에이전트에게 전달' })
+  await expect(nextTask()).toContainText('확정했습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
+  const run = page.getByRole('region', { name: '에이전트 실행' })
   await expect(run.getByRole('button', { name: '실행', exact: true })).toBeVisible()
   await run.getByText('직접 실행하기', { exact: true }).click()
   for (const name of ['Claude 명령 복사', 'Codex 명령 복사']) await expect(run.getByRole('button', { name, exact: true })).toBeVisible()
@@ -890,7 +908,7 @@ test('redo from 자동 정리 resets to 손질 after the agent finishes the new 
   await expect(pixel).toContainText('내 차례')
   await pixel.click()
   const details = await openStageDetails('픽셀 그림')
-  await details.getByRole('region', { name: '03 자동 정리 상세', exact: true }).getByRole('button', { name: '여기서 다시 요청' }).click()
+  await details.getByRole('region', { name: '03 자동 정리 상세', exact: true }).getByRole('button', { name: '이 단계부터 다시 요청' }).click()
   // The panel steps aside for the request it opened in the right column.
   await expect(details).toHaveCount(0)
   const redo = page.getByRole('region', { name: '다시 요청', exact: true })
@@ -943,8 +961,8 @@ test('부위 review → large result first; an old record without layers keeps i
   expect(await makerRow.innerText()).not.toMatch(/\b0[1-5]\b|확인 필요/)
   await makerRow.click()
   await expect(page.getByRole('main', { name: '에셋 한 장' }).locator('.ap-head')).toContainText('소인')
-  await expect(page.getByText('자동 검사 3개 중 1개 안 맞음: 작은 조각', { exact: true })).toBeVisible()
-  await expect(page.getByText('검토 의견: 결과 파일: 작은 발은 그림 때문이라 그대로 두었습니다.', { exact: true })).toBeVisible()
+  await expect(page.getByText('자동 검사 3개 중 1개 안 맞음: 너무 작은 부위', { exact: true })).toBeVisible()
+  await expect(page.getByText('에이전트의 검토 의견: 결과 파일: 작은 발은 그림 때문이라 그대로 두었습니다.', { exact: true })).toBeVisible()
   expect(await page.locator('.mk-progress').innerText()).not.toMatch(/\b0[1-5]\b|\.png|\.json/)
   // Without layers there is no part list or rotation note; the layer names were the part list again (removed 2026-11-18).
   await expect(page.getByRole('region', { name: '부위 목록', includeHidden: true })).toHaveCount(0)
@@ -971,7 +989,7 @@ test('running → 12 minutes still working, over 20 minutes stale, failed reason
   await expect(row).toContainText('작업 중')
   await row.click()
   await expect(nextTask()).toContainText('에이전트가 픽셀 그림을 만들고 있습니다')
-  await expect(page.getByRole('region', { name: '에이전트에게 전달' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '에이전트 실행' })).toHaveCount(0)
   await expectNoPageScroll()
   status.updatedAt = new Date(Date.now() - 4 * 60_000).toISOString()
   writeProgress(status, 1)
@@ -981,15 +999,15 @@ test('running → 12 minutes still working, over 20 minutes stale, failed reason
   status.updatedAt = new Date(Date.now() - 12 * 60_000).toISOString()
   writeProgress(status, 1)
   await expect(row).toContainText('작업 중')
-  await expect(page.getByRole('region', { name: '에이전트에게 전달' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '에이전트 실행' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '픽셀 그림 확정 (Enter)' })).toHaveCount(0)
   await expectNoPageScroll()
 
   status.updatedAt = new Date(Date.now() - 21 * 60_000).toISOString()
   writeProgress(status, 1)
   await expect(row).toContainText('응답 없음')
-  await expect(nextTask()).toContainText('에이전트가 멈췄는지 확인한 뒤')
-  await expect(page.getByRole('region', { name: '에이전트에게 전달' })).toBeVisible()
+  await expect(nextTask()).toContainText('에이전트 창에서 멈췄는지 보고, 멈췄으면')
+  await expect(page.getByRole('region', { name: '에이전트 실행' })).toBeVisible()
   await expectNoPageScroll()
 
   writeProgress(progressFixture('04-failed'), 2)
@@ -1060,8 +1078,8 @@ test('design candidate pick waits for an agent; final confirm becomes complete o
   await expect(page.locator('.mk-result')).toContainText('먼저 실루엣으로 보세요')
   await looks.getByRole('button', { name: '원래 그림', exact: true }).click()
   await expect(page.locator('.mk-candidates')).toHaveAttribute('data-view', 'original')
-  await expect(candidate(1)).toContainText('미리보기: 칸 7px · 키 44/44px · 들어감')
-  await expect(candidate(2)).toContainText('미리보기: 칸 6.9×7.2px · 키 30/44px · 안 들어감')
+  await expect(candidate(1)).toContainText('미리보기: 한 칸 7px · 키 44px(목표 44px) · 정한 크기에 들어감')
+  await expect(candidate(2)).toContainText('미리보기: 한 칸 6.9×7.2px · 키 30px(목표 44px) · 정한 크기에 안 들어감')
   await expect(candidate(2)).toContainText('키가 30px로 줄어 기준 키에 모자랍니다.')
   await page.getByRole('button', { name: '후보 2로 진행 (2)', exact: true }).click()
   await expectDecisionLayout()
@@ -1070,8 +1088,8 @@ test('design candidate pick waits for an agent; final confirm becomes complete o
   })
   await expect(design).toContainText('확정함')
   await expect(stage('픽셀 그림')).toContainText('에이전트 차례')
-  await expect(nextTask()).toContainText('후보를 골랐습니다. 에이전트에게 이어서 하라고 하세요')
-  await expect(page.getByRole('region', { name: '에이전트에게 전달' })).toBeVisible()
+  await expect(nextTask()).toContainText('후보를 골랐습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
+  await expect(page.getByRole('region', { name: '에이전트 실행' })).toBeVisible()
 
   writeProgress(progressFixture('gate2'), 5)
   const parts = stage('부위')
@@ -1089,7 +1107,7 @@ test('design candidate pick waits for an agent; final confirm becomes complete o
   await complete.click()
   await expect(nextTask()).toContainText('제작이 끝났습니다')
   await expect(page.getByRole('group', { name: '에셋 관리' }).getByRole('button', { name: '파일 위치 열기', exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: '에이전트에게 전달' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '에이전트 실행' })).toHaveCount(0)
 })
 
 test('pixel conversion failure: the cause and diagnosis, a redo of the same design, and another candidate picked with 1', async () => {
@@ -1108,7 +1126,7 @@ test('pixel conversion failure: the cause and diagnosis, a redo of the same desi
   const pixel = stage('픽셀 그림')
   await expect(pixel).toContainText('실패')
   await pixel.click()
-  await expect(nextTask()).toContainText('픽셀 그림 크기를 캔버스에 맞추지 못했습니다')
+  await expect(nextTask()).toContainText('픽셀 그림을 정한 크기에 맞추지 못했습니다')
   await expect(page.getByRole('alert')).toContainText('키가 30px로 줄어 캔버스에 맞추지 못했습니다.')
   const cause = page.getByRole('region', { name: '실패 원인', exact: true })
   await expect(cause).toContainText('원인: 크기·뼈대 문제')
@@ -1120,7 +1138,7 @@ test('pixel conversion failure: the cause and diagnosis, a redo of the same desi
   await expect(page.getByRole('button', { name: '디자인 다시 요청', exact: true })).toHaveCount(0)
   // The candidates are offered again with their dry runs; the second is the one 02 failed on.
   await expect(candidate(2)).toContainText('지난번에 고른 후보')
-  await expect(candidate(1)).toContainText('미리보기: 칸 7px · 키 44/44px · 들어감')
+  await expect(candidate(1)).toContainText('미리보기: 한 칸 7px · 키 44px(목표 44px) · 정한 크기에 들어감')
   await expect(page.getByRole('button', { name: '후보 1로 다시 진행 (1)', exact: true })).toBeEnabled()
   await expect(page.getByRole('button', { name: '후보 2로 다시 진행 (2)', exact: true })).toBeEnabled()
   await expectNoPageScroll()
@@ -1131,7 +1149,7 @@ test('pixel conversion failure: the cause and diagnosis, a redo of the same desi
   })
   await expect(stage('디자인')).toContainText('확정함')
   await expect(pixel).toContainText('에이전트 차례')
-  await expect(nextTask()).toContainText('후보를 골랐습니다. 에이전트에게 이어서 하라고 하세요')
+  await expect(nextTask()).toContainText('후보를 골랐습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
   await expect(candidate(1)).toContainText('고름')
   await expect(page.getByRole('button', { name: /^후보 \d로 (다시 )?진행/ })).toHaveCount(0)
   await expectDecisionLayout()
@@ -1237,7 +1255,7 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
   await expect(page.locator('output')).toContainText(`위치 ${x + 2}, ${y + 1}`)
   await expect(page.getByRole('button', { name: '관절 확정 (Enter)', exact: true })).toBeDisabled()
   await expect(page.getByRole('alert')).toContainText('바꾼 관절을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.')
-  await page.getByRole('button', { name: '관절 되돌리기', exact: true }).click()
+  await page.getByRole('button', { name: '관절 처음으로', exact: true }).click()
   await expect(page.getByRole('button', { name: '관절 확정 (Enter)', exact: true })).toBeEnabled()
   await expect(page.locator('output')).toHaveCount(0)
   await dragJoint('머리 관절', 2.2, 1.2, 0.7)
@@ -1398,49 +1416,53 @@ test('부위 고치기: painted cells show at once in the receiving part, undo a
   await request.getByRole('button', { name: '닫기', exact: true }).click()
 
   const fixing = page.getByRole('region', { name: '부위 고치기', exact: true })
-  await fixing.getByRole('button', { name: '부위 고치기 시작', exact: true }).click()
-  await expect(fixing).toContainText('칸을 받을 부위를 목록에서 먼저 누르세요.')
-  await page.getByRole('region', { name: '부위 목록', exact: true }).getByRole('button', { name: '머리', exact: true }).click()
-  await expect(fixing).toContainText('그림에서 머리로 옮길 칸을 칠하세요.')
-  const box = (await plain.boundingBox())!
-  const at = (x: number, y: number): [number, number] => [box.x + (x + 0.5) * box.width / skeleton.canvas[0], box.y + (y + 0.5) * box.height / skeleton.canvas[1]]
-  const moved = plain.locator('rect[data-move="head"]')
-  // The transparent corner belongs to no part; a fast stroke fills each crossed cell.
-  await page.mouse.click(...at(0, 0))
-  await expect(plain.locator('rect[data-move]')).toHaveCount(0)
-  await page.mouse.move(...at(3, 4))
-  await page.mouse.down()
-  await page.mouse.move(...at(6, 4))
-  await page.mouse.up()
-  await expect(moved).toHaveCount(4)
-  await expect(fixing).toContainText('머리로 4칸')
-  // Alt erases; 되돌리기 takes back one stroke at a time, 모두 지우기 can be taken back too.
-  await page.keyboard.down('Alt')
-  await page.mouse.click(...at(4, 4))
-  await page.keyboard.up('Alt')
-  await expect(moved).toHaveCount(3)
-  await fixing.getByRole('button', { name: '되돌리기', exact: true }).click()
-  await expect(moved).toHaveCount(4)
-  await fixing.getByRole('button', { name: '모두 지우기', exact: true }).click()
-  await expect(moved).toHaveCount(0)
-  await expect(fixing.getByRole('button', { name: '적용하기', exact: true })).toBeDisabled()
-  await fixing.getByRole('button', { name: '되돌리기', exact: true }).click()
-  await expect(moved).toHaveCount(4)
-  await expect(fixing.getByRole('button', { name: '적용하기', exact: true })).toBeEnabled()
-  // Shown at once, saved only by 적용하기 (the apply itself is covered with a stand-in tool runner in unit tests).
-  expect((JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')) as DecisionsFile).decisions).toHaveLength(0)
-  await fixing.getByRole('button', { name: '그만두기', exact: true }).click()
-  await expect(plain.locator('rect[data-move]')).toHaveCount(0)
-  expect(readFileSync(join(charDir(), '04-touch/base.png'))).toEqual(before)
-  // The next test starts from the default view and no pinned part (nothing was decided, so the screen keeps them).
+  await expect(fixing.getByRole('button', { name: '부위 영역 넓히기', exact: true })).toBeDisabled()
   await views.getByRole('button', { name: '부위 색', exact: true }).click()
   const head = page.getByRole('region', { name: '부위 목록', exact: true }).getByRole('button', { name: '머리', exact: true })
+  await head.click()
+  await fixing.getByRole('button', { name: '머리 영역 넓히기', exact: true }).click()
+  await expect(fixing).toContainText('머리 영역을 넓히는 중입니다.')
+  const tools = page.getByRole('toolbar', { name: '부위 고치기 도구', exact: true })
+  const map = picture.getByRole('img', { name: '부위 색 지도', exact: true })
+  const box = (await map.boundingBox())!
+  const at = (x: number, y: number): [number, number] => [box.x + (x + 0.5) * box.width / skeleton.canvas[0], box.y + (y + 0.5) * box.height / skeleton.canvas[1]]
+  const moved = map.locator('rect[data-move="head"]')
+  const parts = skeleton.slots.flatMap((slot) => slot.part === null ? [] : [slot.part])
+  // In writeNewProgress, the head's band starts just to the right of this column.
+  const neighborX = Math.floor(parts.indexOf('head') * (skeleton.canvas[0] - 2) / parts.length) - 1
+  await page.mouse.click(...at(0, 0))
+  await expect(map.locator('rect[data-move]')).toHaveCount(0)
+  await page.mouse.move(...at(neighborX, 4))
+  await page.mouse.down()
+  await page.mouse.move(...at(neighborX, 7))
+  await page.mouse.up()
+  await expect(moved).toHaveCount(4)
+  await expect(page.getByRole('status').filter({ hasText: '옮길 칸:' })).toContainText('머리 +4')
+  // Each moved cell touches the head, so Alt can erase one without disconnecting the others.
+  await page.keyboard.down('Alt')
+  await page.mouse.click(...at(neighborX, 5))
+  await page.keyboard.up('Alt')
+  await expect(moved).toHaveCount(3)
+  await tools.getByRole('button', { name: '되돌리기', exact: true }).click()
+  await expect(moved).toHaveCount(4)
+  await tools.getByRole('button', { name: '처음으로', exact: true }).click()
+  await expect(moved).toHaveCount(0)
+  await expect(tools.getByRole('button', { name: '적용하기', exact: true })).toBeDisabled()
+  await tools.getByRole('button', { name: '되돌리기', exact: true }).click()
+  await expect(moved).toHaveCount(4)
+  await expect(tools.getByRole('button', { name: '적용하기', exact: true })).toBeEnabled()
+  // Shown at once, saved only by 적용하기 (the apply itself is covered with a stand-in tool runner in unit tests).
+  expect((JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')) as DecisionsFile).decisions).toHaveLength(0)
+  await tools.getByRole('button', { name: '그만두기', exact: true }).click()
+  await expect(map.locator('rect[data-move]')).toHaveCount(0)
+  expect(readFileSync(join(charDir(), '04-touch/base.png'))).toEqual(before)
+  // The next test starts with no pinned part.
   await head.click()
   await expect(head).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('부위: hovering a part lights it on the whole picture; a pinned part or a suggestion opens the paint; rotation notes stay in 자세히', async ({}, testInfo) => {
-  writeNewProgress('06-parts')
+  writeNewProgress('06-parts', 'warning', { weaponAdjacentSuspects: true })
   const row = stage('부위')
   await expect(row).toContainText('내 차례')
   await row.click()
@@ -1450,7 +1472,7 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
   await expect(views.getByRole('button', { name: '부위 색', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expectCompactReview(map, '확정하고 게임에 넣기 (Enter)')
   await expect(page.getByText('작업 메모와 자동 검사', { exact: true })).toBeVisible()
-  // The same picture twice is not offered: 합친 그림 = 확정한 원본 is one line.
+  // The same picture twice is not offered: 합친 그림 = 기준 그림 is one line.
   await expect(views.getByRole('button', { name: '합친 그림', exact: true })).toHaveCount(0)
   await expect(page.locator('.mk-same')).toContainText('같음')
   for (const gone of ['부위 하나씩', '겹침 순서', '전체 회전', '연결 점검']) await expect(page.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
@@ -1478,7 +1500,7 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
   const legend = page.getByRole('region', { name: '부위 목록', exact: true })
   await expect(legend.getByRole('listitem')).toHaveCount(13)
   await expect(legend.getByRole('listitem').first()).toContainText('먼 아래팔')
-  await expect(legend.getByRole('listitem').first()).toContainText('의심 2칸')
+  await expect(legend.getByRole('listitem').first()).toContainText('섞인 듯한 칸 2')
   await expect(legend.getByRole('listitem').last()).toHaveText('무기')
   // Suspect cells are hidden until their item or their part is hovered: then the part they are in is outlined in yellow
   // and the part they may belong to in sky blue.
@@ -1502,7 +1524,7 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
   const head = legend.getByRole('button', { name: '머리', exact: true })
   await head.hover()
   await expect(map.locator('g[data-lit="head"]')).toHaveCount(1)
-  await expect(map.locator('g[data-lit="head"] circle')).toHaveCount(1)
+  await expect(map.locator('circle')).toHaveCount(1)
   await expect(map.locator('g[data-lit="head"] rect[data-hidden-fill]')).toHaveCount(1)
   await expect(pink).toHaveCount(0)
   await expect(map.locator('image[data-part="weapon"]')).toHaveAttribute('opacity', '0.25')
@@ -1512,7 +1534,7 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
   await expect(map.locator('image[data-part="weapon"]')).toHaveAttribute('opacity', '1')
 
   // Picture hover: the front-most part under the pointer is lit, named beside it and marked in the list; a click pins it.
-  await expect(page.getByRole('region', { name: '부위 고치기', exact: true }).getByRole('button', { name: '부위 고치기 시작', exact: true })).toBeEnabled()
+  await page.locator('.asset-page').evaluate((el) => { el.scrollTop = 0 })
   const box = (await map.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await expect(map.locator('g[data-lit]')).toHaveCount(1)
@@ -1568,13 +1590,15 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
   await head.click()
   await expect(head).toHaveAttribute('aria-pressed', 'true')
   const fixing = page.getByRole('region', { name: '부위 고치기', exact: true })
-  await fixing.getByRole('button', { name: '머리로 칸 옮기기', exact: true }).click()
-  await expect(fixing).toContainText('그림에서 머리로 옮길 칸을 칠하세요.')
+  const expandHead = fixing.getByRole('button', { name: '머리 영역 넓히기', exact: true })
+  await expect(expandHead).toBeEnabled()
+  await expandHead.click()
+  await expect(fixing).toContainText('머리 영역을 넓히는 중입니다.')
   const before = readFileSync(join(charDir(), '04-touch/base.png'))
   await page.getByRole('region', { name: '부위 배정 확인', exact: true }).getByRole('button', { name: '무기 부위로 고치기', exact: true }).click()
   await expect(legend.getByRole('button', { name: '무기', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(map.locator('rect[data-move="weapon"]')).toHaveCount(2)
-  await expect(fixing).toContainText('무기로 2칸')
+  await expect(page.getByRole('status').filter({ hasText: '옮길 칸:' })).toContainText('무기 +2')
   await expectCompactReview(map, '확정하고 게임에 넣기 (Enter)')
   expect((JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')) as DecisionsFile).decisions).toHaveLength(0)
   expect(readFileSync(join(charDir(), '04-touch/base.png'))).toEqual(before)
@@ -1594,7 +1618,7 @@ test('부위: rotation failures ask no reason; a recombined picture that differs
   await expect(page.locator('.mk-same')).toContainText('다름')
   await expect(page.locator('.mk-same')).toContainText('차이 3px')
   await expect(views.getByRole('button', { name: '합친 그림', exact: true })).toBeVisible()
-  await expect(views.getByRole('button', { name: '확정한 원본', exact: true })).toBeVisible()
+  await expect(views.getByRole('button', { name: '기준 그림', exact: true })).toBeVisible()
   await expect(confirm).toHaveCount(0)
 
   const same = JSON.parse(readFileSync(join(charDir(), 'status.json'), 'utf8')) as StatusFile
@@ -1639,7 +1663,7 @@ test('부위: missing layers fall back to part cells and old checks stay readabl
   await page.mouse.move(0, 0)
   await expect(page.getByRole('img', { name: '부위 색 지도', exact: true }).locator('g[data-lit="head"]')).toHaveCount(1)
   await expect(page.getByRole('region', { name: '검토 그림' })).toContainText('일부 부위 그림이 없습니다')
-  await expect(page.getByRole('region', { name: '부위 배정 확인', exact: true })).toContainText('아직 배정 검사 기록이 없습니다.')
+  await expect(page.getByRole('region', { name: '부위 배정 확인', exact: true })).toContainText('섞인 칸을 찾는 검사를 아직 하지 않았습니다.')
   await expect((await openStageDetails('부위')).getByRole('region', { name: '회전 점검', exact: true })).toContainText('연결 검사 기록이 없습니다.')
   await closeStageDetails('부위')
   await stage('관절').click()
@@ -1656,17 +1680,17 @@ test('관절로 돌아가기: from 부위 the confirmed joints open again; joini
   const canvas = page.getByRole('group', { name: '그림 위 관절', exact: true })
   await expect(canvas).toBeVisible()
   await expect(page.locator('.mk-result')).toContainText('부위를 확인하는 중에도 관절을 고칠 수 있습니다')
-  const joinButton = page.getByRole('button', { name: '조각 합치기', exact: true })
+  const joinButton = page.getByRole('button', { name: '부위 합치기', exact: true })
   await expect(joinButton).toBeDisabled()
-  await expect(page.locator('.mk-part-count')).toHaveText('조각 13개')
+  await expect(page.locator('.mk-part-count')).toHaveText('부위 13개')
   await canvas.getByRole('button', { name: '가까운 아래팔 관절', exact: true }).focus()
   await expect(joinButton).toBeEnabled()
-  await expect(joinButton).toHaveAttribute('title', '가까운 아래팔 조각을 가까운 위팔 조각에 합칩니다')
+  await expect(joinButton).toHaveAttribute('title', '가까운 아래팔 부위를 가까운 위팔 부위에 합칩니다')
   await joinButton.click()
-  await expect(page.locator('.mk-part-count')).toHaveText('조각 12개')
+  await expect(page.locator('.mk-part-count')).toHaveText('부위 12개')
   await expect(canvas.locator('line[data-bone="arm_near_lo"]')).toHaveAttribute('data-joined', 'true')
   // Joined, the same joint offers to split it off again; the joints themselves are all still there.
-  await expect(page.getByRole('button', { name: '조각 나누기', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '부위 나누기', exact: true })).toBeEnabled()
   await expect(canvas.getByRole('button', { name: '가까운 아래팔 관절', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '다시 요청', exact: true }).click()
   await page.getByRole('button', { name: '이 위치로 다시 요청', exact: true }).click()
@@ -1750,7 +1774,7 @@ test('부위 없는 캐릭터: 그림체 참고, two stages, and the pixel-pictu
   const form = await newAsset()
   await describeAsset('캐릭터', name, 'A small green slime with a leaf on its head')
   // New characters stop at the pixel picture: 디자인 and 픽셀 그림, whose confirm puts it in the game.
-  await expect(form.getByRole('checkbox', { name: '부위로 움직일 캐릭터 (관절·부위까지 만들기)', exact: true })).not.toBeChecked()
+  await expect(form.getByRole('checkbox', { name: '팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)', exact: true })).not.toBeChecked()
   const order = form.getByRole('complementary', { name: '진행 순서' })
   await expect(order.getByRole('listitem')).toHaveCount(2)
   await expect(order.getByRole('listitem').last()).toContainText('확정하면 게임에 들어갑니다.')
@@ -1759,7 +1783,7 @@ test('부위 없는 캐릭터: 그림체 참고, two stages, and the pixel-pictu
   await expect(style).toHaveValue('')
   await expect(style.locator('option[value="knight"]')).toHaveCount(1)
   await style.selectOption('knight')
-  await expect(form).toContainText('그림체만 따르고 모양·자세는 따르지 않습니다.')
+  await expect(form).toContainText('그림체만 따라 그리고 모양·자세는 따르지 않습니다.')
   await startMaking()
   const dir = join(game, 'art', 'make', name)
   const spec = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as CharacterSpecFile
@@ -1806,7 +1830,7 @@ test('아이템: 새 에셋 → 크기 → 기준 → 요청 저장 writes an it
   const assets = await library()
   await expect(assets.getByRole('heading', { name: '에셋', exact: true })).toBeVisible()
   await expect(assets.locator('[data-card="registered:knight"]')).toContainText('캐릭터')
-  const form = await newAsset()
+  const form = await newAsset('아이템')
   await page.getByRole('radiogroup', { name: '이 게임의 시점' }).getByRole('radio', { name: /^쿼터뷰/ }).check()
   await expect.poll(() => JSON.parse(readFileSync(join(game, 'art', 'make', '_game.json'), 'utf8')).view).toBe('quarter')
   await describeAsset('아이템', 'iron_sword', 'A short iron sword with a red gem.')
@@ -1816,20 +1840,18 @@ test('아이템: 새 에셋 → 크기 → 기준 → 요청 저장 writes an it
   await form.getByRole('radiogroup', { name: '아이콘 크기' }).getByRole('radio', { name: '24px', exact: true }).check()
   await form.getByRole('radiogroup', { name: '손에 드는 물건' }).getByRole('radio', { name: '예', exact: true }).check()
   await expectNoPageScroll()
-  await detail().getByRole('button', { name: /^자세히 정하기 \(/ }).click()
+  await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
   await saveDraft('iron_sword')
-  // The size it was made with is the setup's (자세히 정하기), and 기준 shows what it fixed.
-  await expect(page.getByRole('region', { name: '아이템 크기' }).getByRole('radio', { name: '24px', exact: true })).toBeChecked()
-  await expect(page.getByRole('region', { name: '크기에서 정해진 것' })).toContainText('24×24px')
+  await expect(form.getByRole('radiogroup', { name: '아이콘 크기' }).getByRole('radio', { name: '24px', exact: true })).toBeChecked()
+  await expect.poll(() => savedSpec('iron_sword').criteria.grid).toMatchObject({ cols: 24, rows: 24 })
   await expect(page.getByRole('region', { name: '뼈대에서 정해진 것' })).toHaveCount(0)
-  await expect(page.getByLabel('가로 칸')).toHaveValue('24')
-  await expect(page.getByLabel('세로 칸')).toHaveValue('24')
   await expectNoPageScroll()
   await expect(page.getByRole('button', { name: /뼈대에서 체형 정하기/ })).toHaveCount(0)
   await expect(page.getByLabel('꼭 남길 디테일 추가', { exact: true })).toHaveAttribute('placeholder', '예: 붉은 보석과 손잡이의 금빛 징')
-  await page.getByLabel('아이템 설명', { exact: true }).fill('A short iron sword with a red gem.')
+  await page.getByRole('textbox', { name: '설명', exact: true }).fill('A short iron sword with a red gem.')
   await page.getByLabel('꼭 남길 디테일 추가', { exact: true }).fill('Red gem')
   await page.getByLabel('꼭 남길 디테일 추가', { exact: true }).press('Enter')
+  await openPalette()
   const palette = page.getByRole('group', { name: '팔레트', exact: true })
   const colors = savedSpec('iron_sword').criteria.palette.colors.length
   await palette.getByRole('button', { name: '색 추가', exact: true }).click()
@@ -1870,12 +1892,12 @@ test('아이템: 새 에셋 → 크기 → 기준 → 요청 저장 writes an it
     return wb.makerSaveGameSettings('sprite-lab', 'side')
   })).ok).toBe(true)
   await expect(nextTask()).toContainText('시점이 바뀌었습니다. 요청을 다시 저장하세요.')
-  await expect(page.getByRole('region', { name: '에이전트에게 전달' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '에이전트 실행' })).toHaveCount(0)
   await page.getByRole('button', { name: '요청 다시 저장', exact: true }).click()
   await startMaking()
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'requests/manifest.json'), 'utf8')) as ManifestFile).view).toBe('side')
   expect(readFileSync(join(dir, 'requests/01-design.md'), 'utf8')).toContain('a clear side or 45-degree profile')
-  await expect(page.getByRole('region', { name: '에이전트에게 전달' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '에이전트 실행' })).toBeVisible()
 })
 
 test('아이템 마무리: one icon with view switches fits the window; grip edits send a fix without changing the picture', async () => {
@@ -2055,42 +2077,39 @@ test('아이템: a bad fit cannot confirm pixels; a failed final picture request
 })
 
 test('프롭: game tile size → footprint → criteria → five requests and a camera reference', async () => {
-  const form = await newAsset()
+  const form = await newAsset('프롭')
   const tileSize = page.getByLabel('한 칸 크기 (px)', { exact: true })
   await expect(tileSize).toHaveValue('16')
   await tileSize.fill('24')
+  await tileSize.blur()
   await page.getByRole('radiogroup', { name: '이 게임의 시점' }).getByRole('radio', { name: /^쿼터뷰/ }).check()
   await expect.poll(() => JSON.parse(readFileSync(join(game, 'art', 'make', '_game.json'), 'utf8'))).toMatchObject({ tileSize: 24, view: 'quarter' })
-  await expect(form).toContainText('시점(쿼터뷰)과 한 칸 크기(24px)')
+  await expect(form.getByRole('radio', { name: /^쿼터뷰/ })).toBeChecked()
+  await expect(tileSize).toHaveValue('24')
   await describeAsset('프롭', 'oak_tree', 'An oak tree with a solid trunk and red leaves.')
   await saveDraft('oak_tree')
-  // The setup under 자세히 정하기: footprint, height and shadow, drawn on the game's grid.
+  // The form shows the footprint, height and shadow on the game's grid.
+  await foldDetail()
   const setup = page.getByRole('region', { name: '프롭 크기', exact: true })
-  await setup.getByLabel('가로 칸 수', { exact: true }).fill('2')
-  await setup.getByLabel('세로 칸 수', { exact: true }).fill('1')
-  await setup.getByLabel('위쪽 여유 (칸)', { exact: true }).fill('1')
-  await setup.getByRole('radiogroup', { name: '그림자', exact: true }).getByRole('radio', { name: '예', exact: true }).check()
+  await setup.getByLabel('차지하는 칸 (가로)', { exact: true }).fill('2')
+  await setup.getByLabel('차지하는 칸 (세로)', { exact: true }).fill('1')
+  await setup.getByLabel('위로 솟는 높이 (칸)', { exact: true }).fill('1')
+  await setup.getByRole('checkbox', { name: '그림자 바닥 그림자 그리기', exact: true }).check()
   await expect(setup.getByRole('img', { name: '차지하는 칸과 바닥선', exact: true }).locator('polygon')).toHaveCount(2) // quarter: the filled diamond under the grid and its outline above it
   await expectNoPageScroll()
-  const close = setupClose('차지하는 칸과 위쪽 여유를 정하세요.')
-  await setup.getByLabel('가로 칸 수', { exact: true }).fill('0')
+  const previewRequest = form.getByRole('button', { name: '에이전트에게 보낼 요청문 보기', exact: true })
+  await setup.getByLabel('차지하는 칸 (가로)', { exact: true }).fill('0')
   await expect(setup).toContainText('그림 —')
-  await expect(close).toBeDisabled()
-  await setup.getByLabel('가로 칸 수', { exact: true }).fill('2')
-  await expect(close).toBeEnabled()
+  await expect(previewRequest).toBeDisabled()
+  await setup.getByLabel('차지하는 칸 (가로)', { exact: true }).fill('2')
+  await expect(previewRequest).toBeEnabled()
   await expect.poll(() => (JSON.parse(readFileSync(join(game, 'art', 'make', 'oak_tree', 'spec.json'), 'utf8')) as PropSpecFile).prop).toMatchObject({ footprint: [2, 1], heightAllowance: 1, shadow: true })
-  const alignTile = page.getByRole('button', { name: '게임의 한 칸 크기로 맞추기', exact: true })
-  await expect(alignTile).toBeVisible()
-  await expect(alignTile).toBeDisabled()
+  await expect(setup.getByLabel('차지하는 칸 (가로)', { exact: true })).toHaveValue('2')
+  await expect(setup.getByLabel('차지하는 칸 (세로)', { exact: true })).toHaveValue('1')
+  await expect(setup).toContainText('한 칸 24px · 그림 36×42px')
   await expectNoPageScroll()
-  const facts = page.getByRole('region', { name: '크기에서 정해진 것', exact: true })
-  await expect(facts).toContainText('차지하는 칸 2×1')
-  await expect(facts).toContainText('24px')
-  await expect(page.getByLabel('가로 칸', { exact: true })).toHaveValue('36')
-  await expect(page.getByLabel('가로 칸', { exact: true })).toBeDisabled()
-  await expect(page.getByLabel('세로 칸', { exact: true })).toHaveValue('42')
-  await expect(page.getByLabel('세로 칸', { exact: true })).toBeDisabled()
-  await page.getByLabel('프롭 설명', { exact: true }).fill('An oak tree with a solid trunk and red leaves.')
+  await page.getByRole('textbox', { name: '설명', exact: true }).fill('An oak tree with a solid trunk and red leaves.')
+  await openPalette()
   const palette = page.getByRole('group', { name: '팔레트', exact: true })
   for (let i = 0; i < 2; i++) {
     await palette.getByRole('button', { name: '색 추가', exact: true }).click()
@@ -2248,28 +2267,31 @@ test('프롭: a large canvas warns without capping; fit keeps all handles visibl
     return result
   })
   expect(created.ok).toBe(true)
-  // Made through the API, it is still a draft: its card opens 새 에셋 (이어서 만들기) with the setup under 자세히 정하기.
+  // Made through the API, it is still a draft: its card opens the existing draft in 새 에셋.
   await openMade('large_prop')
-  await detail().getByRole('button', { name: /^자세히 정하기 \(/ }).click()
+  await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
   const setup = page.getByRole('region', { name: '프롭 크기', exact: true })
   await expect(setup).toContainText('512×1024px')
   await expect(setup.getByRole('alert')).toContainText('한 번에 만들 수 있는 크기를 넘었습니다')
-  await expect(setupClose('차지하는 칸과 위쪽 여유를 정하세요.')).toBeEnabled()
+  const tileSnapshot = detail().getByText(/^이 초안의 시점 · /)
+  await expect(tileSnapshot).toHaveText(/한 칸 크기 · 64px$/)
+  await expect(detail().getByLabel('한 칸 크기 (px)', { exact: true })).toHaveCount(0)
   await expectNoPageScroll()
-  await page.getByRole('button', { name: '게임의 한 칸 크기로 맞추기', exact: true }).click()
-  await expect(setup).toContainText('256×512px')
   const dir = join(game, 'art', 'make', 'large_prop')
-  await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as PropSpecFile).prop.tileSize).toBe(32)
+  await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as PropSpecFile).prop.tileSize).toBe(64)
+  await page.evaluate(async () => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.makerSaveGameSettings('sprite-lab', 'side', 48)
+  })
+  await foldDetail()
+  await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
+  await expect(tileSnapshot).toHaveText(/한 칸 크기 · 64px$/)
+  await expect(setup).toContainText('512×1024px')
+  await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as PropSpecFile).prop.tileSize).toBe(64)
   await page.evaluate(async () => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     await wb.makerSaveGameSettings('sprite-lab', 'side', 64)
   })
-  // Folding 자세히 정하기 and opening it again reads the game's tile size anew.
-  await detail().getByRole('button', { name: '자세히 정하기 접기', exact: true }).click()
-  await detail().getByRole('button', { name: /^자세히 정하기 \(/ }).click()
-  await page.getByRole('button', { name: '게임의 한 칸 크기로 맞추기', exact: true }).click()
-  await expect(setup).toContainText('512×1024px')
-  await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as PropSpecFile).prop.tileSize).toBe(64)
   const sent = await page.evaluate(async () => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     const view = await wb.makerGet('sprite-lab', 'large_prop')
@@ -2330,7 +2352,7 @@ test('프롭: a large canvas warns without capping; fit keeps all handles visibl
   status.steps['05-prop'].message = '위치와 영역을 다시 정하세요.'
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
-  await expect(nextTask()).toContainText('실패')
+  await expect(nextTask()).toContainText('에이전트가 ‘마무리’ 단계를 마치지 못했습니다')
   await expect(output.getByLabel('타일 격자 위 프롭', { exact: true })).toBeVisible()
   await expect(output.locator('svg').getByRole('button')).toHaveCount(0)
   await expect(output.getByRole('alert')).toContainText('위치와 영역을 아직 정하지 못했습니다')
@@ -2338,7 +2360,7 @@ test('프롭: a large canvas warns without capping; fit keeps all handles visibl
 })
 
 test('재질: game tile snapshot, repeat direction and variants lead to five flat swatch requests without page scrolling', async () => {
-  await newAsset()
+  await newAsset('재질')
   const tile = page.getByLabel('한 칸 크기 (px)', { exact: true })
   await tile.fill('24')
   await tile.blur()
@@ -2347,8 +2369,10 @@ test('재질: game tile snapshot, repeat direction and variants lead to five fla
   await describeAsset('재질', 'stone_floor', 'A grey stone floor with small cracks and even light.')
   await saveDraft('stone_floor')
   const setup = page.getByRole('region', { name: '재질 크기', exact: true })
-  await expect(setup.getByLabel('한 칸 크기 (px)', { exact: true })).toHaveValue('24')
-  await expect(setup.getByLabel('한 칸 크기 (px)', { exact: true })).toHaveAttribute('readonly', '')
+  const tileSnapshot = detail().getByText(/^이 초안의 시점 · /)
+  await expect(tileSnapshot).toHaveText(/한 칸 크기 · 24px$/)
+  await expect(detail().getByLabel('한 칸 크기 (px)', { exact: true })).toHaveCount(0)
+  await foldDetail()
   const repeat = setup.getByRole('radiogroup', { name: '반복 방향', exact: true })
   for (const direction of ['가로', '세로', '모두']) {
     await repeat.getByRole('radio', { name: direction, exact: true }).check()
@@ -2362,15 +2386,14 @@ test('재질: game tile snapshot, repeat direction and variants lead to five fla
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     await wb.makerSaveGameSettings('sprite-lab', 'side', 32)
   })
-  await expect(setup.getByLabel('한 칸 크기 (px)', { exact: true })).toHaveValue('24')
-  const facts = page.getByRole('region', { name: '크기에서 정해진 것', exact: true })
-  await expect(facts).toContainText('24×24px · 3종')
-  await expect(facts).toContainText('반복 방향 모두')
-  for (const axis of ['가로 칸', '세로 칸']) {
-    await expect(page.getByLabel(axis, { exact: true })).toHaveValue('48')
-    await expect(page.getByLabel(axis, { exact: true })).toBeDisabled()
-  }
-  await page.getByLabel('재질 설명', { exact: true }).fill('A grey stone floor with small cracks and even light.')
+  await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
+  await expect(tileSnapshot).toHaveText(/한 칸 크기 · 24px$/)
+  await foldDetail()
+  await expect(repeat.getByRole('radio', { name: '모두', exact: true })).toBeChecked()
+  await expect(setup.getByLabel('변형 수', { exact: true })).toHaveValue('3')
+  await expect.poll(() => savedSpec('stone_floor').criteria.grid).toMatchObject({ cols: 48, rows: 48 })
+  await page.getByRole('textbox', { name: '설명', exact: true }).fill('A grey stone floor with small cracks and even light.')
+  await openPalette()
   const palette = page.getByRole('group', { name: '팔레트', exact: true })
   for (let i = 0; i < 2; i++) {
     await palette.getByRole('button', { name: '색 추가', exact: true }).click()
@@ -2394,7 +2417,7 @@ test('재질: game tile snapshot, repeat direction and variants lead to five fla
   expect(manifest.view).toBe('quarter')
   for (const file of ['skeleton.json', 'skeleton-ref.png', 'prop-ref.png', 'requests/directions.md']) expect(existsSync(join(dir, file))).toBe(false)
   await expectAssetPage('stone_floor', '재질 · 24px · 3종')
-  await expect(nextTask()).toContainText('제작을 시작')
+  await expect(nextTask()).toContainText('아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 주세요')
   await expect(stage('디자인')).toContainText('실행 전')
   await expectNoPageScroll()
 })
@@ -2441,7 +2464,6 @@ test('재질 마무리: nine tiles, variant switcher, pointer and keyboard edge 
   await expect(picture.locator('line')).toHaveCount(4)
   await expect(picture.locator('g[data-failed="true"]')).toHaveCount(2)
   await expect(page.getByRole('button', { name: '확정하고 게임에 넣기 (Enter)', exact: true })).toBeDisabled()
-  await expect(page.getByLabel('그대로 확정할 이유', { exact: true })).toHaveAttribute('maxlength', '200')
   await expect(nextTask()).toContainText('이음새만 실패했다면 이유를 적고 확정')
   await expect(page.getByRole('group', { name: '바탕', exact: true })).toHaveCount(0)
   for (const line of await picture.locator('line').all()) {
@@ -2563,7 +2585,7 @@ test('재질: failed working tiles redo only the finish; an invalid confirmed in
     const finish = stage('마무리')
     await expect(finish).toContainText('실패')
     await finish.click()
-    await expect(nextTask()).toContainText(confirmed ? '마무리 제작이 실패했습니다' : '픽셀 그림을 다시 요청하세요')
+    await expect(nextTask()).toContainText(confirmed ? '에이전트가 ‘마무리’ 단계를 마치지 못했습니다' : '픽셀 그림을 다시 요청하세요')
     await expect(page.getByRole('alert').filter({ hasText: '실패: 빈 칸을 채워 주세요.' })).toBeVisible()
     const action = confirmed ? '마무리 다시 요청' : '픽셀 그림 다시 요청'
     await expectCompactReview(page.getByLabel('재질 3×3 반복 보기', { exact: true }), action)
@@ -2615,45 +2637,41 @@ test('타일셋: finished material references, 47 corners and the game camera sn
   materialStatus.steps['05-material'].state = 'done'
   materialStatus.updatedAt = new Date().toISOString()
   writeFileSync(join(materialDir, 'status.json'), JSON.stringify(materialStatus))
-  const form = await newAsset()
+  const form = await newAsset('타일셋')
   const tile = page.getByLabel('한 칸 크기 (px)', { exact: true })
   await tile.fill('24')
   await tile.blur()
   await page.getByRole('radiogroup', { name: '이 게임의 시점' }).getByRole('radio', { name: /^쿼터뷰/ }).check()
   await expect.poll(() => JSON.parse(readFileSync(join(game, 'art/make/_game.json'), 'utf8'))).toMatchObject({ tileSize: 24, view: 'quarter' })
   await describeAsset('타일셋', 'grass_dirt', '회색 돌바닥 섬과 갈색 흙이 이어지는 경계.')
-  // The two materials and the corner count are chosen on 새 에셋; the setup shows the same under 자세히 정하기.
-  await form.getByRole('combobox', { name: '위쪽 재질 재질', exact: true }).selectOption('stone_floor')
-  await form.getByRole('textbox', { name: '아래쪽 재질 설명', exact: true }).fill('작은 돌이 섞인 갈색 흙')
-  await form.getByRole('radiogroup', { name: '경계 장수', exact: true }).getByRole('radio', { name: '47장', exact: true }).check()
+  // Choose both materials and the corner count on 새 에셋.
+  await form.getByRole('combobox', { name: '위 재질', exact: true }).selectOption('stone_floor')
+  await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('작은 돌이 섞인 갈색 흙')
+  await form.getByRole('radiogroup', { name: '경계 타일 수', exact: true }).getByRole('radio', { name: '47장 (이웃 8칸으로 맞추고 Godot에서 칸마다 칠함)', exact: true }).check()
   await saveDraft('grass_dirt')
   const setup = page.getByRole('region', { name: '타일셋 구성', exact: true })
   await expectNoPageScroll()
   await setup.scrollIntoViewIfNeeded()
-  await expect(setup.getByRole('radiogroup', { name: '경계 구성', exact: true })).toBeInViewport({ ratio: 1 })
-  await expect(setup.getByLabel('한 칸 크기 (px)', { exact: true })).toBeInViewport({ ratio: 1 })
-  await expect(setup).toContainText('16장은 반 칸 옮긴 별도 레이어용, 47장은 Godot에서 칸마다 칠하기용')
-  await expect(setup.getByLabel('한 칸 크기 (px)', { exact: true })).toHaveValue('24')
-  await expect(setup.getByLabel('한 칸 크기 (px)', { exact: true })).toHaveAttribute('readonly', '')
+  await expect(setup.getByRole('radiogroup', { name: '경계 타일 수', exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(detail().getByText(/^이 초안의 시점 · /)).toBeInViewport({ ratio: 1 })
+  await expect(setup).toContainText('16장 (귀퉁이 4점으로 맞추고 반 칸 옮긴 레이어로 그림)')
+  await expect(setup).toContainText('47장 (이웃 8칸으로 맞추고 Godot에서 칸마다 칠함)')
+  await expect(detail().getByText(/^이 초안의 시점 · /)).toHaveText(/한 칸 크기 · 24px$/)
+  await expect(detail().getByLabel('한 칸 크기 (px)', { exact: true })).toHaveCount(0)
   await expect(setup.getByLabel('위 재질', { exact: true })).toHaveValue('stone_floor')
   await expect(setup.getByRole('img', { name: '위 재질 첫 타일', exact: true })).toBeVisible()
   await expect(setup.getByLabel('아래 재질 설명', { exact: true })).toHaveValue('작은 돌이 섞인 갈색 흙')
-  await expect(setup.getByRole('radio', { name: '47장', exact: true })).toBeChecked()
+  await expect(setup.getByRole('radio', { name: '47장 (이웃 8칸으로 맞추고 Godot에서 칸마다 칠함)', exact: true })).toBeChecked()
   await expectNoPageScroll()
   await page.evaluate(async () => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     await wb.makerSaveGameSettings('sprite-lab', 'side', 32)
   })
-  await expect(setup.getByLabel('한 칸 크기 (px)', { exact: true })).toHaveValue('24')
+  await expect(detail().getByText(/^이 초안의 시점 · /)).toHaveText(/한 칸 크기 · 24px$/)
   await expect(setup).toContainText('마름모')
   await expectNoPageScroll()
-  const facts = page.getByRole('region', { name: '구성에서 정해진 것', exact: true })
-  await expect(facts).toContainText('경계 47장 · 한 칸 24px · 마름모')
-  await expect(page.getByLabel('가로 칸', { exact: true })).toHaveValue('336')
-  await expect(page.getByLabel('세로 칸', { exact: true })).toHaveValue('168')
-  await expect(page.getByLabel('가로 칸', { exact: true })).toBeDisabled()
-  await expect(page.getByLabel('세로 칸', { exact: true })).toBeDisabled()
-  await page.getByLabel('타일셋 설명', { exact: true }).fill('회색 돌바닥 섬과 갈색 흙이 이어지는 경계.')
+  await expect.poll(() => savedSpec('grass_dirt').criteria.grid).toMatchObject({ cols: 336, rows: 168 })
+  await page.getByRole('textbox', { name: '설명', exact: true }).fill('회색 돌바닥 섬과 갈색 흙이 이어지는 경계.')
   await showRequests()
   const preview = page.getByRole('region', { name: '요청문', exact: true })
   await expect(preview.getByRole('region', { name: '요청문 목록', exact: true }).getByRole('button')).toHaveCount(5)
@@ -2681,7 +2699,7 @@ test('타일셋: finished material references, 47 corners and the game camera sn
   expect(manifest.view).toBe('quarter')
   const design = readFileSync(join(dir, manifest.steps[0].file), 'utf8')
   for (const text of ['ONE sample sheet', 'upper-ref.png', '2:1 isometric diamonds', ...materialSpec.criteria.palette.colors]) expect(design).toContain(text)
-  await expect(nextTask()).toContainText('제작을 시작')
+  await expect(nextTask()).toContainText('아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 주세요')
   await expect(stageList().getByRole('button')).toHaveCount(4)
   await expect(stage('디자인')).toContainText('실행 전')
   await expect(stageItem('마무리')).toHaveAttribute('data-state', 'later')
@@ -2697,7 +2715,7 @@ test('타일셋: finished material references, 47 corners and the game camera sn
     }])) }
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(stage('디자인')).toContainText('내 차례')
-  await expect(nextTask()).toContainText('견본을 확인하고 고르세요')
+  await expect(nextTask()).toContainText('후보가 하나입니다. 확인하고 고르세요')
   await expect(page.getByRole('img', { name: '후보 1', exact: true })).toBeVisible()
   await expectNoPageScroll()
 })
@@ -2751,19 +2769,19 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   await expect(finish).toContainText('내 차례')
   await finish.click()
   const result = page.getByRole('region', { name: '타일셋 마무리', exact: true })
-  const picture = result.getByRole('img', { name: '이어 붙인 검토 섬', exact: true })
+  const picture = result.getByRole('img', { name: '이어 붙인 섬', exact: true })
   await expect(picture.locator('image')).toHaveCount(1)
   expect(await picture.locator('polyline').count()).toBeGreaterThan(0)
-  await expect(result).toContainText('다른 경계 1쌍')
+  await expect(result).toContainText('맞지 않는 경계 1쌍')
   await expect(nextTask()).toContainText('이유를 적고 확정')
   await expect(page.getByRole('button', { name: '확정하고 게임에 넣기 (Enter)', exact: true })).toBeDisabled()
   await expect(page.getByLabel('그대로 확정할 이유', { exact: true })).toBeVisible()
-  await expect(result).toContainText('경계 보정 1칸')
+  await expect(result).toContainText('에이전트가 경계를 1칸 고쳤습니다')
   const originalPicture = await picture.locator('image').getAttribute('href')
-  await result.getByRole('button', { name: '경계 보정 표시', exact: true }).click()
+  await result.getByRole('button', { name: '고친 경계 보기', exact: true }).click()
   await expect(picture.locator('image')).not.toHaveAttribute('href', originalPicture!)
-  await expect(result).toContainText('분홍색이 보정한 위치')
-  await result.getByRole('button', { name: '경계 보정 표시', exact: true }).click()
+  await expect(result).toContainText('분홍색이 고친 위치')
+  await result.getByRole('button', { name: '고친 경계 보기', exact: true }).click()
   await expect(page.getByRole('group', { name: '바탕', exact: true })).toHaveCount(0)
   await expectCompactReview(picture, '다시 요청')
   await result.getByRole('button', { name: '타일 모음', exact: true }).click()
@@ -2817,7 +2835,7 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   status.updatedAt = new Date(Date.now() - 25 * 60 * 1000).toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(finish).toContainText('응답 없음')
-  await expect(nextTask()).toContainText('멈췄는지 확인')
+  await expect(nextTask()).toContainText('에이전트 창에서 멈췄는지 보고')
   await expectDecisionLayout()
   output.mismatches = []
   writeFileSync(join(dir, 'tileset.json'), JSON.stringify(output))
@@ -2827,7 +2845,7 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(finish).toContainText('내 차례')
-  await result.getByRole('button', { name: '검토 섬', exact: true }).click()
+  await result.getByRole('button', { name: '이어 붙인 섬', exact: true }).click()
   await expect(picture.locator('polyline')).toHaveCount(0)
   await expect(result).toContainText('모든 이웃 타일의 경계가 이어집니다.')
   await expectCompactReview(picture, '확정하고 게임에 넣기 (Enter)')
@@ -2864,7 +2882,7 @@ test('타일셋: only an edited neighbour failure may be confirmed with a short 
   const finish = stage('마무리')
   await expect(finish).toContainText('내 차례')
   await finish.click()
-  await expect(nextTask()).toContainText('도구 실행을 확인')
+  await expect(nextTask()).toContainText('Aseprite가 설치돼 있는지 확인하고 마무리를 다시 요청하세요')
   await expect(page.getByText('타일 모음에서 누르거나 방향키와 Enter로 고칠 타일을 표시하세요.', { exact: true })).toHaveCount(0)
   const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기 (Enter)', exact: true })
   const reason = page.getByLabel('그대로 확정할 이유', { exact: true })
@@ -2878,8 +2896,8 @@ test('타일셋: only an edited neighbour failure may be confirmed with a short 
   await expect(confirm).toBeDisabled()
   await reason.fill('눈으로 이웃 경계를 확인했습니다.')
   await expect(confirm).toBeEnabled()
-  await page.getByRole('region', { name: '타일셋 마무리', exact: true }).getByRole('button', { name: '검토 섬', exact: true }).click()
-  await expectCompactReview(page.getByRole('img', { name: '이어 붙인 검토 섬', exact: true }), '확정하고 게임에 넣기 (Enter)')
+  await page.getByRole('region', { name: '타일셋 마무리', exact: true }).getByRole('button', { name: '이어 붙인 섬', exact: true }).click()
+  await expectCompactReview(page.getByRole('img', { name: '이어 붙인 섬', exact: true }), '확정하고 게임에 넣기 (Enter)')
   const before = readFileSync(join(dir, 'status.json'))
   await confirm.click()
   await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({ step: '05-tileset', kind: 'confirm', reason: '눈으로 이웃 경계를 확인했습니다.' })
@@ -2906,7 +2924,7 @@ test('타일셋: invalid working tiles redo the finish; invalid confirmed sample
     const finish = stage('마무리')
     await expect(finish).toContainText('실패')
     await finish.click()
-    await expect(nextTask()).toContainText(confirmed ? '마무리 제작이 실패했습니다' : '픽셀 그림을 다시 요청하세요')
+    await expect(nextTask()).toContainText(confirmed ? '에이전트가 ‘마무리’ 단계를 마치지 못했습니다' : '픽셀 그림을 다시 요청하세요')
     await expect(page.getByRole('button', { name: '확정하고 게임에 넣기 (Enter)', exact: true })).toHaveCount(0)
     const action = confirmed ? '마무리 다시 요청' : '픽셀 그림 다시 요청'
     await expectCompactReview(page.getByRole('region', { name: '타일셋 마무리', exact: true }), action)
@@ -2924,21 +2942,22 @@ test('타일셋: invalid working tiles redo the finish; invalid confirmed sample
 test('타일셋: 16 corner tiles can describe both materials in words with side-view ground edges', async () => {
   const form = await newAsset()
   await describeAsset('타일셋', 'wall_edge', '벽돌 면과 흙의 경계.')
-  await expect(form.getByRole('radiogroup', { name: '경계 장수', exact: true }).getByRole('radio', { name: '16장', exact: true })).toBeChecked()
-  await form.getByRole('textbox', { name: '위쪽 재질 설명', exact: true }).fill('회색 벽돌 면')
-  await form.getByRole('textbox', { name: '아래쪽 재질 설명', exact: true }).fill('어두운 흙')
+  await expect(form.getByRole('radiogroup', { name: '경계 타일 수', exact: true }).getByRole('radio', { name: '16장 (귀퉁이 4점으로 맞추고 반 칸 옮긴 레이어로 그림)', exact: true })).toBeChecked()
+  await form.getByRole('textbox', { name: '위 재질 설명', exact: true }).fill('회색 벽돌 면')
+  await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('어두운 흙')
   await expectNoPageScroll()
   await saveDraft('wall_edge')
   const setup = page.getByRole('region', { name: '타일셋 구성', exact: true })
   await expect(setup).toContainText('지면과 그 경계')
-  await expect(setup.getByRole('radio', { name: '16장', exact: true })).toBeChecked()
+  await expect(setup.getByRole('radio', { name: '16장 (귀퉁이 4점으로 맞추고 반 칸 옮긴 레이어로 그림)', exact: true })).toBeChecked()
   await expectNoPageScroll()
   await setup.scrollIntoViewIfNeeded()
-  await expect(setup.getByRole('radiogroup', { name: '경계 구성', exact: true })).toBeInViewport({ ratio: 1 })
-  await expect(setup.getByLabel('한 칸 크기 (px)', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(setup.getByRole('radiogroup', { name: '경계 타일 수', exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(detail().getByText(/^이 초안의 시점 · /)).toBeInViewport({ ratio: 1 })
   await expect(setup.getByLabel('위 재질 설명', { exact: true })).toHaveValue('회색 벽돌 면')
   await expect(setup.getByLabel('아래 재질 설명', { exact: true })).toHaveValue('어두운 흙')
-  await page.getByLabel('타일셋 설명', { exact: true }).fill('벽돌 면과 흙의 경계.')
+  await page.getByRole('textbox', { name: '설명', exact: true }).fill('벽돌 면과 흙의 경계.')
+  await openPalette()
   const palette = page.getByRole('group', { name: '팔레트', exact: true })
   for (let i = 0; i < 2; i++) {
     await palette.getByRole('button', { name: '색 추가', exact: true }).click()
@@ -2961,15 +2980,15 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
 })
 
 test('타일셋: odd quarter sizes explain how to choose an even game size before starting', async () => {
-  await newAsset()
+  await newAsset('타일셋')
   const tile = page.getByLabel('한 칸 크기 (px)', { exact: true })
   await tile.fill('15')
   await tile.blur()
   await page.getByRole('radiogroup', { name: '이 게임의 시점' }).getByRole('radio', { name: /^쿼터뷰/ }).check()
   await expect.poll(() => JSON.parse(readFileSync(join(game, 'art/make/_game.json'), 'utf8'))).toMatchObject({ tileSize: 15, view: 'quarter' })
   const form = await describeAsset('타일셋', 'odd_terrain', '풀과 흙의 경계.')
-  await form.getByRole('textbox', { name: '위쪽 재질 설명', exact: true }).fill('초록 풀')
-  await form.getByRole('textbox', { name: '아래쪽 재질 설명', exact: true }).fill('갈색 흙')
+  await form.getByRole('textbox', { name: '위 재질 설명', exact: true }).fill('초록 풀')
+  await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('갈색 흙')
   // Before anything is made, the reason says how to choose an even size in the game's view, and nothing can start.
   await expect(form.getByRole('alert')).toContainText('짝수')
   await expect(form.getByRole('alert')).toContainText('게임 시점 옆의 한 칸 크기')
@@ -3014,36 +3033,36 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   const uses = form.getByRole('group', { name: '쓸 타일셋과 프롭', exact: true })
   await uses.getByRole('checkbox', { name: '타일셋 · map_ground', exact: true }).check()
   await uses.getByRole('checkbox', { name: '프롭 · map_tree', exact: true }).check()
-  await detail().getByRole('button', { name: /^자세히 정하기 \(/ }).click()
+  await detail().getByRole('button', { name: '자세히 정하기', exact: true }).click()
   await saveDraft('forest_village')
   const setup = page.getByRole('region', { name: '맵 구성', exact: true })
   await expectNoPageScroll()
   await setup.scrollIntoViewIfNeeded()
-  await expect(setup.getByRole('group', { name: '사용할 프롭', exact: true })).toBeInViewport({ ratio: 1 })
-  await expect(setup.getByLabel('맵 설명', { exact: true })).toBeInViewport({ ratio: 1 })
-  expect(await setup.locator('.mk-fieldset').evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop)).toBe(0)
-  await setup.getByLabel('가로 (칸)', { exact: true }).fill('7')
+  await expect(setup.getByRole('group', { name: '쓸 프롭', exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('textbox', { name: '설명', exact: true })).toBeInViewport({ ratio: 1 })
+  expect(await setup.locator('xpath=ancestor::fieldset[1]').evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop)).toBe(0)
+  const previewRequest = form.getByRole('button', { name: '에이전트에게 보낼 요청문 보기', exact: true })
+  await setup.getByLabel('가로 칸', { exact: true }).fill('7')
   await expect(page.getByRole('alert').filter({ hasText: '8–128' })).toBeVisible()
-  await expect(setupClose('맵 크기와 쓸 에셋을 정하세요.')).toBeDisabled()
-  await setup.getByLabel('가로 (칸)', { exact: true }).fill('8')
-  await setup.getByLabel('세로 (칸)', { exact: true }).fill('8')
-  await expect(setup.getByRole('group', { name: '사용할 타일셋', exact: true }).getByRole('checkbox', { name: 'map_ground', exact: true })).toBeChecked()
-  await expect(setup.getByRole('group', { name: '사용할 프롭', exact: true }).getByRole('checkbox', { name: 'map_tree', exact: true })).toBeChecked()
-  await expect(setup.getByLabel('맵 설명', { exact: true })).toHaveValue('숲 가운데 작은 마을과 흙길')
+  await expect(previewRequest).toBeDisabled()
+  await setup.getByLabel('가로 칸', { exact: true }).fill('8')
+  await setup.getByLabel('세로 칸', { exact: true }).fill('8')
+  await expect(setup.getByRole('group', { name: '쓸 타일셋', exact: true }).getByRole('checkbox', { name: '타일셋 · map_ground', exact: true })).toBeChecked()
+  await expect(setup.getByRole('group', { name: '쓸 프롭', exact: true }).getByRole('checkbox', { name: '프롭 · map_tree', exact: true })).toBeChecked()
+  await expect(page.getByRole('textbox', { name: '설명', exact: true })).toHaveValue('숲 가운데 작은 마을과 흙길')
   await expect(setup).toContainText('그림과 Godot용 배치 초안')
-  await expect(setupClose('맵 크기와 쓸 에셋을 정하세요.')).toBeEnabled()
+  await expect(previewRequest).toBeEnabled()
   await expectNoPageScroll()
-  const criteria = page.locator('.mk-criteria')
-  await expect(criteria.getByLabel('가로 칸', { exact: true })).toHaveValue('8')
-  await expect(criteria.getByLabel('가로 칸', { exact: true })).toBeDisabled()
+  await expect(setup.getByLabel('가로 칸', { exact: true })).toHaveValue('8')
   const description = '숲 가운데 작은 마을과 흙길, 북쪽 연못'
-  await criteria.getByLabel('맵 설명', { exact: true }).fill(description)
-  await expect(criteria.getByLabel('맵 설명', { exact: true })).toHaveAttribute('maxlength', '2000')
+  await page.getByRole('textbox', { name: '설명', exact: true }).fill(description)
+  await expect(page.getByRole('textbox', { name: '설명', exact: true })).toHaveAttribute('maxlength', '2000')
   await expect.poll(() => (JSON.parse(readFileSync(join(game, 'art/make/forest_village/spec.json'), 'utf8')) as MapSpecFile).map.description).toBe(description)
-  // The setup's 맵 설명 is the same description: it shows what 기준 saved.
-  await expect(setup.getByLabel('맵 설명', { exact: true })).toHaveValue(description)
+  // The description beside the map choices reflects the saved draft.
+  await expect(page.getByRole('textbox', { name: '설명', exact: true })).toHaveValue(description)
   await expectNoPageScroll()
-  await expect(criteria.getByLabel('맵 설명', { exact: true })).toHaveValue(description)
+  await expect(page.getByRole('textbox', { name: '설명', exact: true })).toHaveValue(description)
+  await openPalette()
   const palette = page.getByRole('group', { name: '팔레트', exact: true })
   for (let i = 0; i < 2; i++) {
     await palette.getByRole('button', { name: '색 추가', exact: true }).click()
@@ -3066,8 +3085,8 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   const design = readFileSync(join(dir, manifest.steps[0].file), 'utf8')
   expect(design).toContain('초록 풀')
   expect(design).toContain('draft layout for Godot')
-  await expect(nextTask()).toContainText('제작을 시작')
-  await expect(page.getByRole('region', { name: '에이전트에게 전달', exact: true })).toBeVisible()
+  await expect(nextTask()).toContainText('아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 주세요')
+  await expect(page.getByRole('region', { name: '에이전트 실행', exact: true })).toBeVisible()
   await expectNoPageScroll() // before the first run there is no picture or review note yet
   await expect(stageList().getByRole('button')).toHaveCount(4)
   mkdirSync(join(dir, '01-design'), { recursive: true })
@@ -3117,7 +3136,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expectNoPageScroll()
   await finish.click()
   const result = page.getByRole('region', { name: '맵 배치 초안', exact: true })
-  await result.getByRole('button', { name: '컨셉', exact: true }).click()
+  await result.getByRole('button', { name: '디자인', exact: true }).click()
   await expect(result.getByRole('img', { name: '고른 맵 디자인', exact: true })).toBeVisible()
   await expectNoPageScroll()
   await result.getByRole('button', { name: '배치 보기', exact: true }).click()
@@ -3202,7 +3221,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   finishStep.checks[0].ok = false
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
-  await expect(nextTask()).toContainText('배치 초안 제작이 실패')
+  await expect(nextTask()).toContainText('에이전트가 ‘배치 초안’ 단계를 마치지 못했습니다')
   await expect(confirm).toHaveCount(0)
   await expectNoPageScroll()
   finishStep.state = 'needs_review'
@@ -3234,7 +3253,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
 })
 
 test('맵: quarter view uses a diamond grid, refuses odd tiles and allows no finished assets', async () => {
-  await newAsset()
+  await newAsset('맵')
   const tile = page.getByLabel('한 칸 크기 (px)', { exact: true })
   await tile.fill('15')
   await tile.blur()
@@ -3274,6 +3293,7 @@ test('맵: zoom and scroll a large colour map to paint its last cell', async () 
   await form.getByLabel('세로 칸', { exact: true }).fill('96')
   await expectNoPageScroll()
   await saveDraft('large_colour_map')
+  await openPalette()
   const palette = page.getByRole('group', { name: '팔레트', exact: true })
   for (let i = 0; i < 2; i++) {
     await palette.getByRole('button', { name: '색 추가', exact: true }).click()

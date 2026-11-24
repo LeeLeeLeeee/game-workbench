@@ -121,7 +121,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
         if (!made.ok) return made
         experimentId = made.id
       }
-      if (experimentId === null) return { ok: false, message: '요청을 붙일 실험이 없습니다.' }
+      if (experimentId === null) return { ok: false, message: '요청을 저장하지 못했습니다. 화면을 닫았다 다시 열어 보세요.' }
       const saved = await window.wb.saveExperimentRequest(gameId, experimentId, { want, problem: '', keep: '' }, 'from' in next ? next.from : null)
       return saved.ok ? { ...saved, message: autoRunNotice(saved.autoRun) ?? '요청을 저장했습니다.' } : saved
     }, (result) => result.message ?? '요청을 저장했습니다.')
@@ -162,7 +162,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
         {onPast !== undefined && item.result?.bundle != null && !(latest(item) && proposal) && <button type="button" className="sk-link" aria-pressed={past?.attempt === item.record.id && past.experiment === view.experiment.id}
           onClick={() => onPast(view.experiment.id, item.record.id)}>결과 {item.record.n}을 지금 값과 비교</button>}
         {item.record.feedback.length > 0 && <ul className="sk-links" aria-label={`결과 ${item.record.n} 피드백`}>{item.record.feedback.map((note) => <li key={note.id} className="sk-meta">
-          피드백{note.source === 'agent' ? ' · AI' : ''}{note.frame !== null ? ` · 애니 ${note.frame}` : ''} · {note.text}</li>)}</ul>}
+          피드백{note.source === 'agent' ? ' · AI' : ''}{note.frame !== null ? ` · 프레임 ${note.frame}` : ''} · {note.text}</li>)}</ul>}
       </li>)}
     </ol> : <p className="sk-meta">아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.</p>}
     {earlier.length > 0 && <details className="sk-earlier"><summary className="sk-meta">이전 실험 {earlier.length}개의 요청과 결과</summary>
@@ -177,7 +177,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
       </ol>)}
     </details>}
     {attempt?.resultProblem && <p role="alert" className="sk-problem">{attempt.resultProblem}</p>}
-    {attempt?.changedFiles.length ? <p role="alert" className="sk-problem">결과가 쓰던 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 다시 요청하세요.</p> : null}
+    {attempt?.changedFiles.length ? <p role="alert" className="sk-problem">이 결과를 만든 뒤 캐릭터 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 지금 그림으로 다시 요청하세요.</p> : null}
     {queued !== null ? <div className="sk-queue" role="status">
       <p className="sk-said">대기 · {queued === 0 ? '다음 차례입니다' : `앞에 ${queued}건`}. 자동 실행은 동시에 {AUTO_RUN_LIMIT}개까지라 앞의 작업이 끝나면 시작합니다.</p>
       <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).then((result) => { if (!result.ok) setMessage(`대기를 취소하지 못했습니다: ${result.message}`) },
@@ -204,7 +204,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
     {basis && <p className="sk-meta">{basis}</p>}
     {working && <p className="sk-meta"><Spinner />에이전트가 작업 중입니다. 결과가 오면 비교하고 다시 요청할 수 있습니다.</p>}
     {message && <p role="status" className="sk-meta">{message}</p>}
-    <p className="sk-meta">{experiment?.kind === 'logic' ? '확정은 이 시도를 골랐다고 기록합니다. 게임 코드는 에이전트가 바꾼 그대로입니다.'
-      : experiment && !applies && attempt?.result ? '확정은 고른 기록만 남깁니다. 스킬 파일은 바뀌지 않습니다.' : '확정하면 스킬 파일에 바로 반영됩니다. 따로 ‘반영’ 단계는 없습니다.'}</p>
+    <p className="sk-meta">{experiment?.kind === 'logic' ? '확정은 이 결과를 골랐다고 기록만 합니다. 게임 코드는 에이전트가 이미 바꿔 둔 그대로이고, 확정해도 더 바뀌지 않습니다.'
+      : experiment && !applies && attempt?.result ? '확정은 고른 기록만 남깁니다. 스킬 파일은 바뀌지 않습니다.' : '확정하면 스킬 파일에 바로 반영됩니다.'}</p>
   </section>
 }

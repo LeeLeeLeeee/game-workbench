@@ -56,7 +56,7 @@ export function SkeletonFacts({ skeleton }: { skeleton: SideSkeleton }) {
           <dd>{skeleton.height}px</dd>
         </div>
         <div>
-          <dt>관절</dt>
+          <dt>뼈</dt>
           <dd>{skeleton.bones.length}개</dd>
         </div>
       </dl>

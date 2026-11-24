@@ -1,0 +1,57 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync, type Stats } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { BrowserWindow } from 'electron'
+import { afterEach, expect, it, vi } from 'vitest'
+import { configureAsepriteBridge } from '../../src/main/maker/asepriteBridge'
+import { startWatchers, syncWatchers } from '../../src/main/watch'
+import { writeSettings } from '../../src/main/workbench'
+
+type Ignore = (path: string, stats?: Stats) => boolean
+const armed = vi.hoisted(() => [] as { paths: unknown; ignored: unknown }[])
+vi.mock('chokidar', async (real) => {
+  const chokidar = await real<typeof import('chokidar')>()
+  return {
+    ...chokidar,
+    watch: (paths: Parameters<typeof chokidar.watch>[0], options: Parameters<typeof chokidar.watch>[1]) => {
+      armed.push({ paths, ignored: options?.ignored })
+      return chokidar.watch(paths, options)
+    }
+  }
+})
+
+let game = ''
+afterEach(() => {
+  syncWatchers([])
+  rmSync(game, { recursive: true, force: true })
+})
+
+it('watches only the files whose change is used: .json in art/make, request.json in the Aseprite bridge', () => {
+  // chokidar keeps one file open per watched file; the pictures, Aseprite files and finished bridge jobs filled the
+  // app's file table, so starting Aseprite failed with spawn EBADF (2026-11-24 spider).
+  game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-open-files-')))
+  const part = join(game, 'art/make/spider/06-parts')
+  const job = join(game, 'art/make/.aseprite-bridge/job-1')
+  for (const dir of [part, job, join(game, 'assets/characters/spider'), join(game, 'gym')]) mkdirSync(dir, { recursive: true })
+  for (const file of [join(part, 'look.png'), join(part, 'status.json'), join(job, 'request.json'), join(job, 'frame-0.png'),
+    join(game, 'assets/characters/spider/walk.png')]) writeFileSync(file, '{}')
+  writeSettings(game, { characterDir: 'assets/characters', palette: null, defaultFps: null })
+  configureAsepriteBridge(game)
+  startWatchers({ getWindow: (): BrowserWindow | null => null, emit: () => undefined })
+  syncWatchers([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+
+  const of = (found: { ignored: unknown } | undefined): ((path: string) => boolean) => {
+    const ignore = found?.ignored as Ignore
+    return (path) => ignore(path, statSync(path))
+  }
+  const main = of(armed.find((a) => Array.isArray(a.paths) && a.paths.includes(game)))
+  const bridge = of(armed.find((a) => a.paths === join(game, 'art/make/.aseprite-bridge')))
+
+  expect(main(join(part, 'look.png'))).toBe(true)
+  expect(main(join(part, 'status.json'))).toBe(false)
+  expect(main(part)).toBe(false)
+  expect(main(join(game, 'assets/characters/spider/walk.png'))).toBe(false)
+  expect(bridge(join(job, 'frame-0.png'))).toBe(true)
+  expect(bridge(join(job, 'request.json'))).toBe(false)
+  expect(bridge(job)).toBe(false)
+})

@@ -41,6 +41,10 @@ export interface SetupProps<K extends ReadyAssetKind = ReadyAssetKind> {
   saving: MutableRefObject<Promise<boolean>>
   /** The change not saved yet (KeptSetup), held by DetailSettings. */
   kept: MutableRefObject<KeptSetup | null>
+  /** A character only: a new number above 0 starts 뼈대 고치기 at once (에셋 페이지's 뼈대 고치기). */
+  changeAsk?: number
+  /** A character only: the bone to pick when `n` changes (a problem's bone pressed on 새 에셋), in 구조 with 선택한 뼈 open. */
+  pickAsk?: { bone: string; n: number } | null
 }
 
 /** One square icon; existing drafts save each change before a tab can leave this screen. */
@@ -75,11 +79,6 @@ export function ItemSetup({ gameId, view, onSaved, onNext, saving, kept }: Setup
     {problems.length > 0 && <div role="alert" className="mk-problems">{problems.map((p) => <p key={p}>{p}</p>)}</div>}
     <section className="panel" aria-label="아이템 크기">
       <fieldset disabled={locked} className="mk-fieldset">
-        <div className="mk-field">
-          <label htmlFor={`${id}-name`}>이름</label>
-          <input id={`${id}-name`} className="input mono" value={view.char} disabled autoComplete="off" spellCheck={false} placeholder="iron_sword" />
-          <span className="caption">영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자</span>
-        </div>
         <div className="mk-field" role="radiogroup" aria-label="아이콘 크기">
           <span>아이콘 크기</span><div className="mk-options">{ITEM_SIZES.map((size) => <label className="mk-option" key={size}>
             <input type="radio" name={`${id}-size`} checked={item.size === size} onChange={() => update({ ...item, size })} />{size}px
@@ -89,7 +88,7 @@ export function ItemSetup({ gameId, view, onSaved, onNext, saving, kept }: Setup
           <span>손에 드는 물건</span><div className="mk-options">{[true, false].map((held) => <label className="mk-option" key={String(held)}>
             <input type="radio" name={`${id}-held`} checked={item.held === held} onChange={() => update({ ...item, held })} />{held ? '예' : '아니요'}
           </label>)}</div>
-          <span className="caption">칼과 도구는 ‘예’를 고릅니다. 마무리할 때 잡는 점을 맞춥니다.</span>
+          <span className="caption">칼과 도구는 ‘예’를 고릅니다. 마무리할 때 잡는 점(손이 쥐는 자리)을 맞춥니다.</span>
         </div>
       </fieldset>
     </section>

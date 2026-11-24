@@ -74,7 +74,7 @@ describe('refused commands', () => {
     }
     const items = list()
     expect(items.find((i) => i.title === 'moved')).toMatchObject({ group: 'review', task: expect.stringContaining('허용되지 않아 건너뛴 명령 1개') })
-    expect(items.find((i) => i.title === 'blocked')).toMatchObject({ group: 'stopped', task: expect.stringMatching(/^권한이 없어 막힌 작업 1개 · /) })
+    expect(items.find((i) => i.title === 'blocked')).toMatchObject({ group: 'stopped', task: expect.stringMatching(/^에이전트가 허락되지 않은 명령을 쓰려다 못 한 작업 1개 · /) })
   })
 })
 
@@ -87,7 +87,7 @@ describe('게임에 넣기 by this make', () => {
     writeFileSync(join(game, 'assets/characters/taken/taken.png'), 'another picture')
     const items = list()
     expect(items.some((i) => i.title === 'mine')).toBe(false)
-    expect(items.find((i) => i.title === 'taken')).toMatchObject({ group: 'stopped', task: expect.stringContaining('같은 ID의 등록 에셋이 이미 있습니다 · ') })
+    expect(items.find((i) => i.title === 'taken')).toMatchObject({ group: 'stopped', task: expect.stringContaining('같은 이름의 에셋이 이미 게임에 들어 있습니다 · ') })
   })
 
   it('recognises a registration from before the record by its unchanged final picture', () => {
@@ -130,7 +130,7 @@ describe('실행 wording when 자동 이어서 실행 is on', () => {
   it('asks for 실행, not a copied command, and a recorded last confirm for 게임에 넣기', () => {
     const touch = confirmed('touch', '04-touch')
     expect(stageTask(touch, null, true)).toBe('확정했습니다. 실행을 눌러 이어서 하세요')
-    expect(stageTask(touch)).toBe('확정했습니다. 에이전트에게 이어서 하라고 하세요')
+    expect(stageTask(touch)).toBe('확정했습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
     const last = confirmed('last', '05-item')
     expect(stageTask(last, null, true)).toBe('확정했지만 게임에 넣지 못했습니다. 게임에 넣기를 다시 누르세요')
     // Its badge says what it waits for: 게임에 넣기, not an agent.

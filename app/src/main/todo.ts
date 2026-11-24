@@ -11,7 +11,7 @@ import type { TodoGroup, TodoItem, TodoView } from '../shared/todo'
 import { animationTodoRows } from './assets/animation'
 import { registeredAssets } from './assets/scan'
 import { listSounds } from './assets/sounds'
-import { registeredFromMake } from './assets/transfer'
+import { registeredCurrent, registeredFromMake } from './assets/transfer'
 import { getExperiment, listExperiments } from './gym/experiments'
 import { makeDisplayName } from './maker/management'
 import { createMakeStore, makeDir } from './maker/store'
@@ -45,7 +45,7 @@ function runReason(run: AgentRunView | null): string | null {
   if (run === null || run.state === 'running') return null
   if (run.state === 'stopped') return run.reason ?? '실행을 멈췄습니다'
   if (run.state === 'failed') return `실행 실패: ${run.reason ?? '이유가 기록되지 않았습니다'}`
-  return '실행이 끝났지만 이어서 하지 않았습니다'
+  return '지난 실행은 끝났고, 이 단계는 아직 실행하지 않았습니다'
 }
 
 const activity = (run: AgentRunView | null, fallback: string): string => (run?.state === 'running' ? run.activity : fallback)
@@ -62,6 +62,8 @@ interface MakeEntry {
   place: 'todo' | 'draft' | 'registered'
   item: TodoItem | null
   updatedAt: string
+  /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
+  waitsForRun?: boolean
 }
 
 function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry | null {
@@ -76,16 +78,16 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     if (store.readSpec(char) === null) {
       const folder = join(makeDir(game), char)
       if (!['status.json', 'decisions.json', 'requests'].some((file) => existsSync(join(folder, file)))) return null
-      return entry(stopped(target, title, '제작 기준(spec.json)이 없습니다', `art/make/${char}/spec.json을 되살리거나 에셋을 지우세요`, lastRun, ''))
+      return entry(stopped(target, title, '이 에셋의 설정 파일(spec.json)이 없습니다', `art/make/${char}/spec.json을 되살리거나 에셋을 지우세요`, lastRun, ''))
     }
   } catch (error) {
-    return entry(stopped(target, title, `제작 기준(spec.json)을 읽을 수 없습니다: ${messageOf(error)}`, `art/make/${char}/spec.json을 고치세요`, lastRun, ''))
+    return entry(stopped(target, title, `설정 파일(spec.json)을 읽을 수 없습니다: ${messageOf(error)}`, `art/make/${char}/spec.json을 고치세요`, lastRun, ''))
   }
   let view
   try {
     view = getMake(store, char, now)
   } catch (error) {
-    return entry(stopped(target, title, `제작 기록을 읽을 수 없습니다: ${messageOf(error)}`, '에셋 화면의 자세히를 확인하세요', lastRun, ''))
+    return entry(stopped(target, title, `만든 기록 파일을 읽을 수 없습니다: ${messageOf(error)}`, '에셋 화면에서 ‘자세히’를 눌러 이유를 보세요', lastRun, ''))
   }
   if (view === null) return null
   // A run that ended before the decision now waiting neither blocks (its refused commands) nor explains the wait.
@@ -93,7 +95,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const kind = kindOf(view.spec)
   const updatedAt = view.job.updatedAt ?? ''
   if (!view.job.sent && view.fileProblem === null) return { char, title, kind, stage: null, place: 'draft', item: null, updatedAt: view.spec.createdAt }
-  if (view.fileProblem || view.job.broken) return entry(stopped(target, title, '제작 기록을 읽을 수 없습니다', '에셋 화면의 자세히를 확인하세요', run, updatedAt), kind)
+  if (view.fileProblem || view.job.broken) return entry(stopped(target, title, '만든 기록 파일을 읽을 수 없습니다', '에셋 화면에서 ‘자세히’를 눌러 이유를 보세요', run, updatedAt), kind)
   if (view.stale) return entry(item(target, 'stopped', title, view.job.hint, run, updatedAt), kind)
   const agent = agentLiveness(lastRun, view.job.updatedAt)
   const stage = currentStage(makerStages(view.job, now, agent))
@@ -102,8 +104,12 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (stage.state === 'done') {
     const outputs = view.job.steps.at(-1)?.outputs.map((o) => o.file) ?? []
     const registered = registeredFromMake(game, char, outputs)
+    // Parts made again after the asset went in the game (2026-11-21): 게임에 넣기 puts the new ones in.
+    if (registered === true && !registeredCurrent(game, char, view.job.steps.at(-1)?.id ?? '')) {
+      return at(item(target, 'review', title, '다시 만든 결과를 게임에 반영하세요(게임에 넣기)', run, updatedAt))
+    }
     if (registered === true) return { char, title, kind, stage: null, place: 'registered', item: null, updatedAt }
-    if (registered === false) return at(stopped(target, title, '같은 ID의 등록 에셋이 이미 있습니다', '기존 에셋의 이름을 바꾸거나 옮긴 뒤 게임에 넣기를 다시 누르세요', run, updatedAt))
+    if (registered === false) return at(stopped(target, title, '같은 이름의 에셋이 이미 게임에 들어 있습니다', '기존 에셋의 이름을 바꾸거나 옮긴 뒤 게임에 넣기를 다시 누르세요', run, updatedAt))
     return at(item(target, 'review', title, '완성했습니다. 게임에 넣으세요', run, updatedAt))
   }
   if (stage.state === 'running') return at(item(target, 'running', title, `${stage.label} · ${activity(run, '에이전트가 작업 중입니다')}`, run, updatedAt))
@@ -122,7 +128,11 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   // A recorded last confirm says itself why it waits (확정했지만 게임에 넣지 못했습니다).
   const reason = finishing(stage) ? null : runReason(run) ?? (stage.state === 'before_run' ? '실행 전입니다' : null)
-  return at(reason ? stopped(target, title, reason, next, run, updatedAt) : item(target, 'stopped', title, next, run, updatedAt))
+  const last = at(reason ? stopped(target, title, reason, next, run, updatedAt) : item(target, 'stopped', title, next, run, updatedAt))
+  // Nothing went wrong (no failed or stopped run, no refused command, not a confirm left out of the game): it waits for a run.
+  const denied = run !== null && run.state !== 'running' && run.denied.length > 0
+  const idle = stage.state === 'before_run' || stage.state === 'agent_turn'
+  return { ...last, waitsForRun: idle && !finishing(stage) && runReason(run) === null && !denied }
 }
 
 function makeEntries(gameId: string, game: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry[] {
@@ -163,11 +173,11 @@ function animations(gameId: string, game: string, runOf: RunOf, queued: QueuedOf
       const title = `${asset} · ${row.motion ?? row.id.slice(0, 8)}`
       const run = runOf(target)
       const at = row.createdAt
-      if (row.motion === null) return [stopped(target, title, row.message, '요청 폴더를 확인하거나 새로 요청하세요', run, at)]
+      if (row.motion === null) return [stopped(target, title, row.message, '에셋 화면에서 새 동작을 다시 요청하세요', run, at)]
       if (run?.state === 'running') return [item(target, 'running', title, `새 동작 · ${run.activity}`, run, at)]
       if (row.stale) return [item(target, 'stopped', title, row.message, run, at)]
       if (row.state === 'review') return [item(target, 'review', title, '새 동작을 재생해 보고 확정하세요', run, at)]
-      if (row.state === 'failed') return [stopped(target, title, row.message || '제작이 실패했습니다', '이유를 보고 다시 요청하세요', run, at)]
+      if (row.state === 'failed') return [stopped(target, title, row.message || '에이전트가 이 단계를 마치지 못했습니다', '아래 이유를 보고 다시 요청하세요', run, at)]
       const waiting = queued(target)
       if (row.state === 'requested' && waiting !== null) return [{ ...item(target, 'running', title, `새 동작 · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, at), queued: waiting }]
       if (row.state === 'requested') return [stopped(target, title, runReason(run) ?? '실행 전입니다', '실행하세요', run, at)]
@@ -193,14 +203,14 @@ function experiments(gameId: string, game: string, repo: string, runOf: RunOf, q
     if (!attempt) return []
     const target: AgentTarget = { kind: 'experiment', gameId, experiment: row.id, attempt: attempt.record.id }
     const run = runOf(target)
-    const n = `시도 ${attempt.record.n}`
+    const n = `결과 ${attempt.record.n}`
     if (run?.state === 'running') return [item(target, 'running', title, `${n} · ${run.activity}`, run, row.updatedAt)]
     if (attempt.state === 'review') return [item(target, 'review', title, `${n} 결과를 재생해 보고 확정하세요`, run, row.updatedAt)]
     // The app's run of a working attempt ended without a result: the agent is not working on it any more.
     if (attempt.state === 'working' && run === null) return [item(target, 'running', title, `${n} · 에이전트가 작업 중입니다`, run, row.updatedAt)]
     if (attempt.state === 'working') return [stopped(target, title, `${n} · ${runReason(run) ?? '작업이 멈췄습니다'}`, '작업 기록을 확인하고 다시 실행하세요', run, row.updatedAt)]
-    if (attempt.state === 'failed') return [stopped(target, title, `${n} · ${attempt.agent?.reason || '에이전트가 실패했습니다'}`, '요청을 고쳐 새 시도를 만드세요', run, row.updatedAt)]
-    if (attempt.state === 'invalid') return [stopped(target, title, `${n} · ${attempt.resultProblem ?? '결과를 읽을 수 없습니다'}`, '새 시도를 만드세요', run, row.updatedAt)]
+    if (attempt.state === 'failed') return [stopped(target, title, `${n} · ${attempt.agent?.reason || '에이전트가 실패했습니다'}`, '고칠 점을 적어 다시 요청하세요', run, row.updatedAt)]
+    if (attempt.state === 'invalid') return [stopped(target, title, `${n} · ${attempt.resultProblem ?? '결과를 읽을 수 없습니다'}`, '고칠 점을 적어 다시 요청하세요', run, row.updatedAt)]
     const waiting = queued(target)
     if (waiting !== null) return [{ ...item(target, 'running', title, `${n} · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, row.updatedAt), queued: waiting }]
     return [stopped(target, title, `${n} · ${runReason(run) ?? '실행 전입니다'}`, '실행하세요', run, row.updatedAt)]
@@ -222,11 +232,14 @@ export function todoList(gameId: string, game: string, repo: string, runOf: RunO
 export function assetOverview(gameId: string, game: string, runOf: RunOf, now = new Date().toISOString(), auto = false, queued: QueuedOf = () => null): AssetOverview {
   const found = registeredAssets(game)
   const inGame = new Set(found.assets.map((asset) => asset.name))
-  const makes = makeEntries(gameId, game, runOf, now, auto, queued).flatMap((entry): MakeOverviewRow[] => {
+  const entries = makeEntries(gameId, game, runOf, now, auto, queued)
+  // Registered from a make of this game: its make page opens from the asset (제작 화면 열기).
+  const madeHere = new Set(entries.filter((entry) => entry.place === 'registered').map((entry) => entry.char))
+  const makes = entries.flatMap((entry): MakeOverviewRow[] => {
     if (entry.place === 'registered') return []
     const base = { char: entry.char, title: entry.title, kind: entry.kind, stage: entry.stage, updatedAt: entry.updatedAt, inGame: inGame.has(entry.char) }
     if (entry.item === null) return [{ ...base, state: 'draft', task: '요청을 아직 저장하지 않았습니다', queued: null }]
-    const state = entry.item.queued !== undefined ? 'queued' : entry.item.group
+    const state = entry.item.queued !== undefined ? 'queued' : entry.waitsForRun ? 'idle' : entry.item.group
     return [{ ...base, state, task: entry.item.task, queued: entry.item.queued ?? null }]
   })
   const reviews = new Map<string, number>()
@@ -239,7 +252,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   // One asset, one card: a made asset that is still listed (unfinished, damaged record, name taken) carries the
   // registered one of its name (inGame) instead of a second card.
   const made = new Set(makes.map((row) => row.char))
-  const registered = found.assets.filter((asset) => !made.has(asset.name)).map((asset): RegisteredOverviewRow => ({ ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0 }))
+  const registered = found.assets.filter((asset) => !made.has(asset.name)).map((asset): RegisteredOverviewRow => ({ ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: madeHere.has(asset.name) }))
   const sounds = listSounds(game)
   return { gameId, makes, registered, ...(sounds.length ? { sounds } : {}), characterDir: found.characterDir, dirExists: found.dirExists }
 }

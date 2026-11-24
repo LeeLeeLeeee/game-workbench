@@ -61,14 +61,12 @@ export function MapSetup({ gameId, view, onSaved, onNext, saving, kept }: SetupP
     <div className="mk-tileset-problems" role={message || problems.length ? 'alert' : undefined}>{message ?? problems.join(' · ')}</div>
     <section className="panel mk-map-setup" aria-label="맵 구성">
       <fieldset disabled={!loaded || view.locked} className="mk-fieldset">
-        <div className="mk-field mk-map-wide"><label htmlFor={`${id}-name`}>이름</label><input id={`${id}-name`} className="input mono" value={view.char} disabled autoComplete="off" spellCheck={false} placeholder="forest_village" /><span className="caption">영어 소문자·숫자·밑줄로 2–32자</span></div>
         {(['가로', '세로'] as const).map((label, i) => <div className="mk-field" key={label}><label htmlFor={`${id}-size-${i}`}>{label} (칸)</label><input id={`${id}-size-${i}`} className="input" type="number" min={8} max={128} value={settings.size[i]} onChange={(e) => update({ ...settings, size: i === 0 ? [Number(e.target.value), settings.size[1]] : [settings.size[0], Number(e.target.value)] })} /></div>)}
         <p className="caption mk-map-wide">한 칸 {settings.tileSize}px · {CAMERA_VIEWS.find((v) => v.id === settings.view)?.label}{settings.view === 'quarter' ? ' · 마름모' : ''}</p>
-        {(['tilesets', 'props'] as const).map((key) => <div className="mk-field" key={key} role="group" aria-label={key === 'tilesets' ? '사용할 타일셋' : '사용할 프롭'}><span>{key === 'tilesets' ? '사용할 타일셋' : '사용할 프롭'}</span>
+        {(['tilesets', 'props'] as const).map((key) => <div className="mk-field" key={key} role="group" aria-label={key === 'tilesets' ? '쓸 타일셋' : '쓸 프롭'}><span>{key === 'tilesets' ? '쓸 타일셋' : '쓸 프롭'}</span>
           <div className="mk-map-assets">{[...available[key].map((a) => a.name), ...settings[key].filter((n) => !available[key].some((a) => a.name === n))].map((asset) => <label className="mk-option" key={asset}><input type="checkbox" checked={settings[key].includes(asset)} onChange={(e) => update({ ...settings, [key]: e.target.checked ? [...settings[key], asset] : settings[key].filter((n) => n !== asset) })} />{asset}{!available[key].some((a) => a.name === asset) && ' · 찾을 수 없음'}</label>)}</div>
           <span className="caption">{available[key].length ? '같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.' : '고를 에셋이 없습니다. 그대로 시작해도 됩니다.'}</span>
         </div>)}
-        <div className="mk-field mk-map-wide"><label htmlFor={`${id}-description`}>맵 설명</label><textarea id={`${id}-description`} className="input" rows={2} maxLength={2000} value={settings.description} placeholder="예: 숲 가운데 작은 마을. 흙길이 광장으로 모이고 북쪽에 연못이 있습니다." onChange={(e) => update({ ...settings, description: e.target.value })} /></div>
       </fieldset>
       <div className="mk-map-guide"><MapGuide settings={settings} /><p className="caption">받는 것: 그림과 Godot용 배치 초안.<br />Godot에서 직접 배치하세요.</p></div>
     </section>

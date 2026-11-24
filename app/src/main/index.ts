@@ -7,6 +7,7 @@ import { createContext } from './context'
 import { registerGymIpc } from './gym/ipc'
 import { registerMakerIpc } from './maker/ipc'
 import { configureAsepriteBridge } from './maker/asepriteBridge'
+import { runReview } from './agents/review'
 import { startWatchers } from './watch'
 import { startWorkbenchMcp } from './mcp'
 
@@ -42,7 +43,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  configureAsepriteBridge(join(app.getAppPath(), '..'))
+  configureAsepriteBridge(join(app.getAppPath(), '..'), runReview)
   registerConfigIpc(ctx, reviewCount)
   registerAssetsIpc()
   registerGymIpc(ctx)

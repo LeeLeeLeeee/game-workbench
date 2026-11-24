@@ -103,6 +103,26 @@ export function hiddenCells(masks: readonly Uint8Array[]): Uint8Array[] {
   return out
 }
 
+/**
+ * The cells any part draws (hidden fill included), widened by `margin` and kept on the canvas, as [x0, y0, x1, y1) — or
+ * null when nothing is drawn. The part pictures fit this box, not the canvas, so empty canvas around a figure does not
+ * shrink it (2026-11-23: a 80×60 spider on a 156×80 canvas showed at half its size).
+ */
+export function drawnBox(masks: readonly Uint8Array[], w: number, h: number, margin: number): [number, number, number, number] | null {
+  let [x0, y0, x1, y1] = [w, h, 0, 0]
+  for (let k = 0; k < w * h; k++) {
+    if (!masks.some((m) => m[k] === 1)) continue
+    const x = k % w
+    const y = Math.floor(k / w)
+    x0 = Math.min(x0, x)
+    y0 = Math.min(y0, y)
+    x1 = Math.max(x1, x + 1)
+    y1 = Math.max(y1, y + 1)
+  }
+  if (x1 === 0) return null
+  return [Math.max(0, x0 - margin), Math.max(0, y0 - margin), Math.min(w, x1 + margin), Math.min(h, y1 + margin)]
+}
+
 /** The front-most part drawn at this cell (index into the masks), or -1. */
 export function topLayer(masks: readonly Uint8Array[], cell: number): number {
   for (let i = masks.length - 1; i >= 0; i--) if (masks[i][cell] === 1) return i

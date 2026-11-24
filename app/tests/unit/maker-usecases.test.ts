@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  changeSkeleton,
   confirmGate,
   createAsset,
   createCharacter,
@@ -261,7 +262,7 @@ describe('saveSkeleton / saveCriteria', () => {
     expect(characterSpec(CHAR).skeleton.bones).toEqual(join(3, 'arm_near_lo').bones)
     mem.writes.length = 0
     expect(messages(saveSkeleton(mem.store, CHAR, join(3, 'arm_near_up')))).toEqual(['arm_near_up은 자기 부위에 붙을 수 없습니다.'])
-    expect(messages(saveSkeleton(mem.store, CHAR, join(65, null)))).toEqual(['arm_near_up 살 두께는 0–64px입니다.'])
+    expect(messages(saveSkeleton(mem.store, CHAR, join(65, null)))).toEqual(['arm_near_up의 굵기는 0–128px입니다.'])
     expect(mem.writes).toEqual([])
   })
 
@@ -493,8 +494,8 @@ describe('decisions', () => {
 
   it('refuses what the job rules refuse, writing nothing', () => {
     sent('01-pick', 0)
-    expect(messages(confirmGate(mem.store, CHAR, '04-touch', AT))).toEqual(['내 확인 차례일 때만 확정할 수 있습니다.'])
-    expect(messages(requestRedo(mem.store, CHAR, '01-design', '  ', AT))).toEqual(['다시 할 이유를 한 줄 적습니다 (200자 이내).'])
+    expect(messages(confirmGate(mem.store, CHAR, '04-touch', AT))).toEqual(['내 차례일 때만 확정할 수 있습니다.'])
+    expect(messages(requestRedo(mem.store, CHAR, '01-design', '  ', AT))).toEqual(['다시 할 이유를 적습니다.'])
     expect(messages(pickCandidate(mem.store, CHAR, '01-design', '01-design/nope.png', AT))).toEqual(['후보 중에서 고릅니다.'])
     expect(mem.writes).toEqual([])
   })
@@ -707,5 +708,58 @@ describe('poses (내 자세)', () => {
     expect(savePose(mem.store, { ...pose, pose: { arm: [0, 0] } as unknown as PoseFile['pose'] }).ok).toBe(false)
     expect(savePose(mem.store, { ...pose, pose: { head: [0, 0, 0, 0] } }).ok).toBe(false)
     expect(mem.writes).toEqual([])
+  })
+})
+
+
+describe('changeSkeleton (뼈대 고치기 after the start)', () => {
+  function started(review: Parameters<typeof newStatus>[0] = '05-joints'): void {
+    sent(null, 0)
+    mem.store.writeRequests(CHAR, newManifest(), {})
+    mem.statuses.set(CHAR, newStatus(review))
+    mem.writes.length = 0
+  }
+
+  it('saves the skeleton and the requests again, then a redo of the design naming the new spec.json', () => {
+    started()
+    const status = structuredClone(mem.statuses.get(CHAR))
+    expect(changeSkeleton(mem.store, CHAR, taller(goblinSkeleton()), '  다리를 다시 놓음 ', AT)).toEqual({ ok: true })
+    expect(characterSpec(CHAR).skeleton).toEqual(taller(goblinSkeleton()))
+    expect(mem.writes).toContain(`${CHAR}/skeleton.json`)
+    expect(mem.writes).toContain(`${CHAR}/requests/manifest.json`)
+    expect(mem.writes.at(-1)).toBe(`${CHAR}/decisions.json`)
+    const sha = mem.store.specSha256(CHAR)
+    expect(mem.store.readManifest(CHAR)?.specSha256).toBe(sha)
+    expect(mem.decisions.get(CHAR)?.decisions).toEqual([
+      { id: 'd1', step: '01-design', kind: 'redo', reason: '다리를 다시 놓음', choice: null, at: AT, skeletonChange: { specSha256: sha } }])
+    expect(mem.statuses.get(CHAR)).toEqual(status)
+    const job = getMake(mem.store, CHAR, AT)?.job
+    expect(job?.steps[0].waiting?.skeletonChange).toEqual({ specSha256: sha })
+    expect(changeSkeleton(mem.store, CHAR, goblinSkeleton(), '', AT).ok).toBe(false)   // that redo waits for the agent
+  })
+
+  it('is refused before the start, while a step runs, and without writes', () => {
+    sent(null, 0)
+    expect(messages(changeSkeleton(mem.store, CHAR, taller(goblinSkeleton()), '', AT))).toEqual(['아직 시작하지 않았습니다. ‘뼈대 편집’에서 바로 고치면 됩니다.'])
+    started()
+    const running = newStatus('02-pixel')
+    running.steps['02-pixel'].state = 'running'
+    mem.statuses.set(CHAR, running)
+    expect(messages(changeSkeleton(mem.store, CHAR, taller(goblinSkeleton()), '', AT))).toEqual(['에이전트가 작업하는 중입니다. 끝나거나 멈춘 뒤 뼈대를 고칩니다.'])
+    expect(mem.writes).toEqual([])
+  })
+
+  it('leaves the joints added on the 관절 stage behind: the new skeleton is the base', () => {
+    started()
+    const edits = { joints: { head_1: [30, 12] as [number, number] }, bones: [
+      { op: 'add' as const, name: 'head_1', parent: 'head', pivot: [30, 12] as [number, number], end: [31, 8] as [number, number] }] }
+    expect(requestFix(mem.store, CHAR, '05-joints', edits, '', AT)).toEqual({ ok: true })
+    mem.statuses.get(CHAR)!.steps['05-joints'].handled = ['d1']   // the agent handled it
+    expect(getMake(mem.store, CHAR, AT)?.skeleton?.bones.map((b) => b.name)).toContain('head_1')
+    expect(changeSkeleton(mem.store, CHAR, taller(goblinSkeleton()), '', AT)).toEqual({ ok: true })
+    expect(mem.decisions.get(CHAR)?.decisions.at(-1)?.reason).toBe('뼈대를 고쳤습니다.')
+    expect(getMake(mem.store, CHAR, AT)?.skeleton?.bones.map((b) => b.name)).not.toContain('head_1')
+    const written = JSON.parse(mem.files.get(`${CHAR}/skeleton.json`) ?? '{}') as SkeletonFile
+    expect(written.bones.map((b) => b.name)).not.toContain('head_1')
   })
 })

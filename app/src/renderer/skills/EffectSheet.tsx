@@ -57,7 +57,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const Root = embedded ? 'section' : 'main'
   const frame = embedded ? 'sk-sheet sk-embedded' : 'sk-sheet'
   if (!draft) {
-    return <Root className={frame} aria-label="이펙트 한 장">
+    return <Root className={frame} aria-label="이펙트 화면">
       {!embedded && <>
         <Button variant="text" icon={<Icon name="chevronLeft" />} onClick={onClose}>스킬·이펙트 목록</Button>
         <h1 className="sk-title">{entry.id}</h1>
@@ -74,7 +74,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     if (draft.style === 'sheet') return
     setDraft({ ...draft, params: { ...draft.params, [key]: value } } as EffectFile) // same style, one field replaced
   }
-  return <Root className={frame} aria-label="이펙트 한 장">
+  return <Root className={frame} aria-label="이펙트 화면">
     <header className="sk-head">
       <div>
         {!embedded && <>
@@ -91,9 +91,9 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
       <aside className="sk-side" aria-label="다듬기">
         {!embedded && <section className="sk-card sk-refine" aria-label="에이전트와 다듬기">
           <h2 className="sk-card-title">에이전트와 다듬기</h2>
-          <p className="sk-said">이펙트는 이 이펙트를 쓰는 스킬 한 장에서 에이전트와 다듬습니다. 에이전트가 고친 정의는 확정할 때 새 이펙트로 저장되고, 이 이펙트는 그대로입니다.</p>
-          {entry.usedBy.length ? <ul className="sk-links">{entry.usedBy.map((skill) => <li key={skill.id}><Button variant="text" onClick={() => onOpenSkill?.(skill.id)}>{skill.name} 한 장 열기</Button></li>)}</ul>
-            : <p className="sk-meta">아직 이 이펙트를 쓰는 스킬이 없습니다. 스킬 한 장의 ‘모든 값 펼치기’에서 참조로 추가하세요.</p>}
+          <p className="sk-said">이펙트는 그것을 쓰는 스킬 화면에서 에이전트에게 맡깁니다. 에이전트가 고친 이펙트는 확정할 때 새 이펙트로 저장되고, 이 이펙트는 바뀌지 않습니다.</p>
+          {entry.usedBy.length ? <ul className="sk-links">{entry.usedBy.map((skill) => <li key={skill.id}><Button variant="text" onClick={() => onOpenSkill?.(skill.id)}>{skill.name} 스킬 화면 열기</Button></li>)}</ul>
+            : <p className="sk-meta">아직 이 이펙트를 쓰는 스킬이 없습니다. 스킬 화면의 ‘모든 값 펼치기’에서 ‘이펙트 붙이기’를 누르세요.</p>}
         </section>}
         <section className="sk-card sk-values" aria-label="값 직접 고치기">
           <div className="sk-card-head"><h2 className="sk-card-title">값 직접 고치기</h2><span className="sk-meta" role="status">{save.kind === 'saving' && <Spinner />}{saveText(save)}</span></div>
@@ -103,7 +103,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
               <NumberInput value={typeof value === 'number' ? value : 0} min={spec.min} max={spec.max} label={`${spec.label} (${spec.unit})`} onCommit={(next) => setParam(spec.key, next)} />
               <span className="sk-meta">{spec.unit}</span></span></label>
           })}
-          {!expanded && draft.style === 'sheet' && <p className="sk-meta">프레임 이미지 이펙트는 시트와 프레임 정보를 펼쳐서 고칩니다.</p>}
+          {!expanded && draft.style === 'sheet' && <p className="sk-meta">프레임 이미지 이펙트의 시트와 프레임 크기는 아래 ‘모든 값 펼치기’에서 고칩니다.</p>}
           {problems.length > 0 && <ul className="sk-problem" role="alert">{problems.map((item) => <li key={item}>{item}</li>)}</ul>}
           {entry.problem && entry.effect && <p className="sk-problem">{entry.problem}</p>}
           <button type="button" className="sk-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '자주 쓰는 값만 보기' : '모든 값 펼치기 (이름, 색, 모든 수치)'}</button>
@@ -117,10 +117,10 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
               </div>
               <div className="sk-all-col"><ParamsEditor gameId={gameId} draft={draft} onChange={setDraft} imported={imported} onImported={pick} existing={entry.sheetImage} /></div>
             </div>
-            <p className="sk-meta">스킬은 이 정의를 ID로 참조합니다. 저장하면 이 이펙트를 쓰는 스킬 {entry.usedBy.length}개에 함께 반영됩니다.</p>
+            <p className="sk-meta">여기서 고치면 이 이펙트를 쓰는 스킬 {entry.usedBy.length}개가 모두 바뀝니다.</p>
             <div className="sk-row">
               <Button onClick={() => { if (dirty && !window.confirm('저장되지 않은 변경은 복제에 들어가지 않습니다. 계속할까요?')) return; void window.wb.duplicateEffect(gameId, draft.id).then((result) => result.ok ? onDuplicated(result.id) : setNotice(result.message)) }}>복제</Button>
-              <Button onClick={() => { if (!window.confirm(`이펙트 “${draft.name}”을 지울까요? 파일이 삭제됩니다.`)) return; void window.wb.deleteEffect(gameId, draft.id).then((result) => result.ok ? onDeleted() : setNotice(result.message)) }}>삭제</Button>
+              <Button onClick={() => { if (!window.confirm(`이펙트 “${draft.name}”을 지울까요?${entry.usedBy.length > 0 ? ` 이 이펙트를 쓰는 스킬 ${entry.usedBy.length}개에는 ‘붙인 이펙트 파일 없음’이 뜹니다.` : ''}`)) return; void window.wb.deleteEffect(gameId, draft.id).then((result) => result.ok ? onDeleted() : setNotice(result.message)) }}>삭제</Button>
               <Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`)}>파일 위치</Button>
               {entry.aseprite && <Button onClick={() => void window.wb.openEffectAseprite(gameId, draft.id)}>Aseprite로 열기</Button>}
             </div>

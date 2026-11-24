@@ -66,13 +66,19 @@ const PART_WORDS: Readonly<Record<string, string>> = {
   hl_thigh: '뒷다리 허벅지',
   hl_shin: '뒷다리 정강이',
   hl_meta: '뒷다리 발목',
-  hl_foot: '뒷발'
+  hl_foot: '뒷발',
+  abdomen: '배'
 }
 
 /** Korean name of a part / bone: `arm_far_up` → `먼 위팔`, `tail_2` → `꼬리 2`. Unknown names stay as they are. */
 export function partLabel(name: string): string {
   const tail = /^tail_(\d+)$/.exec(name)
   if (tail) return `꼬리 ${tail[1]}`
+  // A spider's numbered legs, front to back: leg1_far_up → 먼 1번 다리 위, hip1_far → 먼 1번 다리 뿌리.
+  const leg = /^leg(\d+)_(far|near)_(up|lo)$/.exec(name)
+  if (leg) return `${leg[2] === 'far' ? '먼' : '가까운'} ${leg[1]}번 다리 ${leg[3] === 'up' ? '위' : '아래'}`
+  const root = /^hip(\d+)_(far|near)$/.exec(name)
+  if (root) return `${root[2] === 'far' ? '먼' : '가까운'} ${root[1]}번 다리 뿌리`
   // A joint added on the 관절 stage is numbered after its parent: head_1 → 머리 1.
   const numbered = /^(.+)_(\d+)$/.exec(name)
   if (numbered && partLabel(numbered[1]) !== numbered[1]) return `${partLabel(numbered[1])} ${numbered[2]}`
@@ -110,7 +116,7 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   palette: '팔레트',
   alpha: '반투명',
   outline2px: '2px 외곽선',
-  orphans: '외톨이 점',
+  orphans: '외톨이 칸',
   outlineGaps: '외곽선 빈 곳',
   review: '검토',
   recompose: '합친 그림 = 기준 그림',
@@ -120,7 +126,7 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   grip: '잡는 점',
   anchor: '바닥 기준점',
   collision: '부딪히는 영역',
-  masks: '경계 종류',
+  masks: '타일 모서리·변 재질',
   neighbours: '이웃 경계',
   seams: '이음새',
   variants: '변형',
@@ -133,11 +139,13 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   fit: '관절 맞춤',
   aseprite: 'Aseprite 파일',
   crumbs: '부스러기',
-  tinyParts: '작은 조각',
+  tinyParts: '너무 작은 부위',
   boneOnPart: '뼈 위치',
-  stand: '기본 자세 변환 점검',
+  stand: '기본 자세로 돌려 보는 점검',
+  whole: '부위 온전함',
+  look: '다른 AI가 본 부위',
   hints: '살펴볼 칸',
-  inputs: '입력 확인',
+  inputs: '만든 뒤 바뀐 설정',
   confirmedPicture: '확정한 그림',
   terrain: '지형',
   props: '프롭',
@@ -153,8 +161,82 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   strayPixels: '외톨이 칸',
   mustKeepColors: '꼭 남길 색',
   nearColours: '비슷한 색',
-  emptyParts: '빈 부위'
+  emptyParts: '빈 부위',
+  boneOnFill: '뼈 선이 그림 위',
+  offPicture: '그림 밖 관절',
+  sharedLine: '한 팔다리에 두 뼈',
+  boneLength: '뼈 길이',
+  sides: '가까운 쪽·먼 쪽 밝기',
+  stub: '토막 난 팔다리',
+  flex: '크게 꺾어 보기'
 }
+
+/**
+ * What each 자동 검사 looks at and what to do when it does not pass, shown when the pointer rests on its name
+ * (2026-11-22: the names alone do not say). Read from tools/make (quality.py, touch.py, split.py, tileset.py …).
+ */
+const CHECK_NOTES: Readonly<Record<string, string>> = {
+  size: '그림이 정한 크기(칸 수)인지 봅니다. 안 맞으면 다시 요청하세요.',
+  palette: '팔레트 밖 색이 있는지 봅니다. 손질에서 팔레트 색으로 바꾸거나 다시 요청하세요.',
+  alpha: '반쯤 투명한 칸이 있는지 봅니다. 칸은 완전히 칠하거나 완전히 비워야 합니다.',
+  outline2px: '외곽선이 두 칸 두께로 뭉친 곳이 있는지 봅니다. 손질에서 한 칸으로 줄이세요.',
+  orphans: '주변 칸과 이어지지 않고 혼자 떨어진 칸이 있는지 봅니다. 지우거나 이어 주세요.',
+  outlineGaps: '외곽선이 끊긴 곳이 있는지 봅니다. 손질에서 이어 주세요.',
+  review: '에이전트가 그림을 직접 보고 남긴 의견입니다.',
+  recompose: '나눈 부위를 다시 합친 그림이 기준 그림과 같은지 봅니다. 다르면 부위를 다시 요청하세요.',
+  hidden: '다른 부위에 가려진 곳을 채웠는지 알려 줍니다(돌릴 때 빈 곳이 보이지 않게).',
+  height: '그림의 키가 정한 키와 맞는지 봅니다.',
+  fits: '그림이 캔버스 안에 여백을 두고 들어가는지 봅니다.',
+  grip: '손이 쥐는 자리(잡는 점)를 정했는지 봅니다.',
+  anchor: '게임에서 프롭을 놓는 자리(바닥 기준점)를 정했는지 봅니다.',
+  collision: '부딪히는 영역을 정했는지 봅니다.',
+  masks: '타일마다 모서리·변의 재질(위·아래)이 연결 값과 맞는지 봅니다. 틀린 타일을 골라 다시 요청하세요.',
+  neighbours: '이웃한 타일끼리 경계가 이어지는지 봅니다. 붉게 표시한 경계의 타일을 골라 다시 요청하세요.',
+  seams: '재질을 이어 붙였을 때 이음새가 보이는지 봅니다.',
+  variants: '재질 변형끼리 충분히 다른지 봅니다(거의 같은 변형이 없게).',
+  edges: '반복 방향의 가장자리가 모든 변형에서 같은지 봅니다(이어 붙일 때 끊기지 않게).',
+  grid: '디자인 그림에서 칸(격자)을 찾을 수 있는지 봅니다. 못 찾으면 디자인을 다시 요청하세요.',
+  specks: '작은 잡티를 지웠는지 알려 줍니다. 재질의 작은 무늬는 그대로 둡니다.',
+  patches: '손질 단계에서 고친 칸 수를 알려 줍니다.',
+  joints: '부위를 15°씩 돌려 볼 때 관절 주변이 벌어지거나 떨어지는지 봅니다.',
+  misassigned: '다른 부위에 잘못 들어간 듯한 칸이 있는지 봅니다. 부위 화면에서 확인하세요.',
+  fit: '관절을 그림에 맞춰 옮긴 수를 알려 줍니다.',
+  aseprite: 'Aseprite 파일이 만들어졌는지 봅니다. 없으면 Aseprite가 설치돼 있는지 확인하세요.',
+  crumbs: '부위를 나눌 때 어느 부위에도 들지 못하고 떨어져 나간 작은 칸이 있는지 봅니다.',
+  tinyParts: '너무 작아 따로 움직이기 어려운 부위가 있는지 봅니다. 옆 부위에 합치는 것을 생각하세요.',
+  boneOnPart: '뼈 선이 모두 제 부위 위에 있는지 봅니다.',
+  stand: '부위를 기본 자세로 돌려 봤을 때 한 덩어리로 캔버스 안에 들어오는지 봅니다.',
+  whole: '부위마다 모양이 온전한지(잘려 나간 곳이 없는지) 봅니다.',
+  look: '부위 이름만 아는 다른 AI가 그림을 보고 이상한 부위를 짚었는지 알려 줍니다.',
+  hints: '손질할 때 살펴볼 곳의 수를 알려 줍니다.',
+  inputs: '만든 뒤에 에셋 설정이 바뀌었는지 봅니다. 바뀌었으면 다시 요청하세요.',
+  confirmedPicture: '앞 단계에서 확정한 그림을 그대로 썼는지 봅니다.',
+  terrain: '칸 색상표를 지형으로 나눈 결과를 봅니다.',
+  props: '프롭 배치를 봅니다.',
+  resources: '맵에 쓰려고 고른 타일셋과 프롭을 봅니다.',
+  preview: '배치 미리보기를 봅니다.',
+  layout: '배치 초안을 저장할 수 있었는지 봅니다.',
+  density: '디자인을 정한 칸 수보다 얼마나 촘촘하게 그렸는지 봅니다. 너무 촘촘하면 줄일 때 탁해집니다.',
+  clusters: '같은 색 칸끼리 덩어리를 이루는지 봅니다. 외톨이 칸이 많으면 지저분해 보입니다.',
+  outlineMix: '외곽선 색이 그림 안쪽에 섞여 들어갔는지 봅니다.',
+  valueRange: '가장 어두운 곳과 밝은 곳의 차이(밝기 폭)를 봅니다. 좁으면 흐릿해 보입니다.',
+  thinParts: '두께가 한 칸뿐인 튀어나온 곳이 얼마나 되는지 봅니다. 많으면 부서져 보입니다.',
+  outlineClumps: '외곽선 색이 2×2로 뭉친 곳이 있는지 봅니다.',
+  strayPixels: '주변 8칸이 모두 다른 색인 외톨이 칸이 있는지 봅니다.',
+  mustKeepColors: '‘꼭 남길 디테일’에 정한 색이 그림에 남았는지 봅니다.',
+  nearColours: '눈으로 거의 구별되지 않는 비슷한 색 쌍이 있는지 봅니다. 하나로 합치는 것을 생각하세요.',
+  emptyParts: '칸이 하나도 없는 부위가 있는지 봅니다(옆 부위에 칸을 모두 빼앗긴 경우).',
+  boneOnFill: '뼈 선이 모두 그림 위에 놓였는지 봅니다.',
+  offPicture: '그림 밖으로 나간 관절이 있는지 봅니다.',
+  sharedLine: '그림의 한 팔다리에 뼈 둘을 붙였는지 봅니다.',
+  boneLength: '팔다리 뼈 길이가 뼈대의 0.5~2배 안인지 봅니다(그림 크기에 맞춰 견줌).',
+  sides: '가까운 쪽·먼 쪽 팔다리의 밝기 방향이 모든 쌍에서 같은지 봅니다. 엇갈리면 앞뒤가 바뀌었는지 그림으로 보세요.',
+  stub: '토막 나 짧게 남은 팔다리가 있는지 봅니다.',
+  flex: '팔다리를 크게 꺾어 봤을 때 끊어지는지 봅니다.'
+}
+
+/** The hover text of a 자동 검사 name; undefined for a check without one. */
+export const checkNote = (id: string): string | undefined => CHECK_NOTES[id]
 
 export const checkLabel = (id: string, kind?: ReadyAssetKind): string => {
   if (kind === 'material' && id === 'alpha') return '빈 칸 없음'
@@ -207,9 +289,9 @@ export function previewSummary(preview: CandidatePreview | null): { line: string
   const px = (n: number): string => String(Math.round(n * 10) / 10)
   const [w, h] = preview.block ?? [0, 0]
   const parts = [
-    ...(preview.block === null ? [] : [`칸 ${px(w) === px(h) ? px(w) : `${px(w)}×${px(h)}`}px`]),
-    ...(preview.height === null ? [] : [`키 ${preview.height}${preview.targetHeight === null ? '' : `/${preview.targetHeight}`}px`]),
-    preview.fits ? '들어감' : '안 들어감'
+    ...(preview.block === null ? [] : [`한 칸 ${px(w) === px(h) ? px(w) : `${px(w)}×${px(h)}`}px`]),
+    ...(preview.height === null ? [] : [`키 ${preview.height}px${preview.targetHeight === null ? '' : `(목표 ${preview.targetHeight}px)`}`]),
+    preview.fits ? '정한 크기에 들어감' : '정한 크기에 안 들어감'
   ]
   return { line: parts.join(' · '), problems: preview.problems }
 }
@@ -224,7 +306,7 @@ export function previewQuality(preview: CandidatePreview | null): { text: string
   const { density, clusters } = preview
   if (density) {
     const ratio = density.ratio.toFixed(1)
-    const text = !density.warning ? `촘촘함 ${ratio}배` : density.ratio >= 1 ? `기준보다 ${ratio}배 촘촘하게 그림 · 줄이면 탁해질 수 있음` : `기준보다 성기게 그림 (${ratio}배)`
+    const text = !density.warning ? `촘촘함 ${ratio}배` : density.ratio >= 1 ? `정한 칸 수보다 ${ratio}배 촘촘하게 그림 · 줄이면 탁해질 수 있음` : `정한 칸 수보다 성기게 그림 (${ratio}배)`
     lines.push({ text, warn: density.warning })
   }
   if (clusters) lines.push({ text: `외톨이 칸 ${(clusters.isolated * 100).toFixed(1)}% · 덩어리당 ${clusters.mean.toFixed(1)}칸`, warn: clusters.warning })
@@ -293,6 +375,26 @@ export const startHistory = <T>(present: T): History<T> => ({ past: [], present,
 /** A new state: the old one goes on the past (at most HISTORY_LIMIT kept), the undone ones are dropped. */
 export function pushHistory<T>(h: History<T>, next: T): History<T> {
   return { past: [...h.past, h.present].slice(-HISTORY_LIMIT), present: next, future: [] }
+}
+
+/**
+ * The editor's history when what is saved (`saved`) is not what it shows, or null to leave it: while it has edits of
+ * its own on the way (a save sent, a drag, 뼈대 고치기), or when they are the same. Changed from outside after this
+ * screen's last save went through (`lastSaved`, e.g. 새 에셋's 발을 바닥에 붙이기): one more step, so 되돌리기 takes it
+ * back and the next edit starts from it. Else (a save refused, or nothing saved from here) it starts over from it.
+ */
+export function followSaved<T>(h: History<T>, saved: T, busy: boolean, lastSaved: T | null, same: (a: T, b: T) => boolean): History<T> | null {
+  if (busy || same(saved, h.present)) return null
+  return lastSaved !== null && same(lastSaved, h.present) ? pushHistory(h, saved) : startHistory(saved)
+}
+
+/** Edits of one joint this close together (화살표 키, one press each) are one 되돌리기 step. */
+export const STEP_JOIN_MS = 1500
+
+/** The next state as part of the last step: it replaces `present`, so one 되돌리기 goes back past them all. */
+export function joinHistory<T>(h: History<T>, next: T): History<T> {
+  if (h.past.length === 0) return pushHistory(h, next)
+  return { past: h.past, present: next, future: [] }
 }
 
 export function undoHistory<T>(h: History<T>): History<T> {

@@ -82,7 +82,7 @@ export function MakerActions({ gameId, view, beforeAction, onRenamed, onDeleted 
   return (
     <>
       <div className="mk-head-actions" role="group" aria-label="에셋 관리">
-        <AsepriteButton gameId={gameId} name={view.char} source="maker" />
+        {view.canOpenAseprite && <AsepriteButton gameId={gameId} name={view.char} source="maker" />}
         <Button onClick={() => open('rename')}>이름 변경</Button>
         <Button onClick={() => open('delete')}>삭제</Button>
         <Button variant="icon" aria-label="파일 위치 열기" title="파일 위치 열기" icon={<Icon name="folder" />} onClick={() => void window.wb.revealInFinder(gameId, view.dir)} />
@@ -93,11 +93,11 @@ export function MakerActions({ gameId, view, beforeAction, onRenamed, onDeleted 
           <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
             <h2 id={`${id}-title`} className="h-card">{mode === 'rename' ? '에셋 이름 변경' : '에셋 삭제'}</h2>
             <p id={`${id}-description`} className="caption">
-              {mode === 'rename' ? '목록과 제목에 표시할 이름입니다. 제작 폴더와 요청의 ID는 유지됩니다.' : `“${displayName}”의 요청, 생성 이미지, 제작 기록을 휴지통으로 옮깁니다.`}
+              {mode === 'rename' ? '화면에 보이는 이름만 바꿉니다. 파일 이름(영문)은 그대로입니다.' : `“${displayName}”의 요청, 생성 이미지, 제작 기록을 휴지통으로 옮깁니다.`}
             </p>
-            {mode === 'rename' && <label className="field">표시 이름<input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} disabled={busy} /></label>}
+            {mode === 'rename' && <label className="field">보이는 이름<input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} disabled={busy} /></label>}
             <code className="caption">{view.dir}</code>
-            {mode === 'delete' && <p className="caption">게임에 별도로 복사한 파일은 이 삭제에 포함되지 않습니다.</p>}
+            {mode === 'delete' && <p className="caption">이미 게임에 넣은 파일은 지우지 않습니다.</p>}
             {blocked !== null && error === null && <p role="alert">{blocked}</p>}
             {error && <p role="alert">{error}</p>}
             <div className="mk-manage-footer">

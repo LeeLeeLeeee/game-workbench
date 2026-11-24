@@ -8,6 +8,7 @@ import type { PropPlacement } from './maker/prop'
 import type { AnimationRequest, AnimationResult, AnimationView } from './animation'
 import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget, AutoRun } from './agents'
 import type { TodoView } from './todo'
+import type { CleanupResult, CleanupView } from './cleanup'
 import type { FinishedMaterial } from './maker/tileset'
 // Single source of truth for every type that crosses a process boundary.
 // Sections: game-folder files, app config, view models (what the renderer renders), WorkbenchApi.
@@ -35,7 +36,8 @@ export interface GameSettings {
   characterDir: string | null
   /** Relative path to a GIMP `.gpl` palette, e.g. `palettes/pixel-knights-24.gpl`. */
   palette: string | null
-  defaultFps: number | null
+  /** Older settings files may contain this field. Playback uses each motion’s FPS. */
+  defaultFps?: number | null
 }
 
 /** What this frame should show and how it should lead into the next pose. */
@@ -218,11 +220,11 @@ export interface RunMeta {
 // ───────────────────────── App config (userData/config.json) ─────────────────────────
 
 /** Top menu: 할 일 · 에셋 · 스킬·이펙트 · 로직 검사 (2026-11-14). */
-export type TabId = 'todo' | 'assets' | 'skills' | 'logic'
+export type TabId = 'todo' | 'assets' | 'skills' | 'logic' | 'cleanup'
 
 /** A saved tab, including `gym` from before the menu split (read as 로직 검사, where the Gym used to open). */
 export type SavedTab = TabId | 'gym'
-export const readTab = (tab: SavedTab | undefined | null): TabId => (tab === 'gym' ? 'logic' : tab === 'assets' || tab === 'skills' || tab === 'logic' || tab === 'todo' ? tab : 'todo')
+export const readTab = (tab: SavedTab | undefined | null): TabId => (tab === 'gym' ? 'logic' : tab === 'assets' || tab === 'skills' || tab === 'logic' || tab === 'todo' || tab === 'cleanup' ? tab : 'todo')
 
 export interface GameEntry {
   id: string
@@ -330,7 +332,7 @@ export interface AutoCheck {
   label: string
   status: CheckStatus
   badge: BadgeView
-  /** e.g. `프레임 32×32 · 시트 256×32`, `8개 · 기대 8개`, `기준 밖 2색 · 3픽셀 (프레임 5, 6)`, `반투명 픽셀 0개`. */
+  /** e.g. `프레임 32×32 · 시트 256×32`, `8개 · 기대 8개`, `팔레트 밖 2색 · 3픽셀 (프레임 5, 6)`, `반투명 픽셀 0개`. */
   detail: string
 }
 
@@ -393,7 +395,7 @@ export interface MotionView {
   expectedFrames: number | null
   /** Motion table 프레임 cell: `8 / 8`, `5 / 6`, or `8` without an expected count. */
   framesLabel: string
-  /** Remembered FPS, else settings.defaultFps, else 12. */
+  /** Remembered FPS, else 12. */
   fps: number
   durations?: number[]
   loop?: boolean
@@ -402,15 +404,12 @@ export interface MotionView {
   checks: AutoCheck[]
   /** 자동 검사 cell: 통과 / 실패 n / 기준 없음. */
   autoBadge: BadgeView
-  /** 판단 cell: 미확인 / 좋음 / 수정 필요 / 바뀜. */
-  judgmentBadge: BadgeView
-  judgment: { verdict: Verdict | null; memo: string; changed: boolean }
   /** Colors used, sorted by count desc. */
   colors: ColorUse[]
   offPalette: OffPaletteColor[]
   /** All off-palette pixels (union of offPalette[].positions) for highlighting. */
   offPixels: PixelPos[]
-  /** `기준 밖 2색 · 3픽셀`, or null when none / no palette. */
+  /** `팔레트 밖 2색 · 3픽셀`, or null when none / no palette. */
   offSummary: string | null
   /** Comparison only; these differences do not fail production validation. */
   gamePaletteDifference?: { colors: number; pixels: number }
@@ -854,6 +853,7 @@ export type MakerViewOf<K extends ReadyAssetKind> = Omit<MakerView, 'spec'> & { 
 
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
 export interface MakerView {
+  canOpenAseprite?: boolean
   char: string
   displayName?: string
   /** Relative to the game folder, e.g. `art/make/goblin_sword` (for 파일 위치 열기). */
@@ -1023,10 +1023,6 @@ export interface WorkbenchApi {
   // Assets
   listCharacters(gameId: string): Promise<CharacterListView>
   getCharacter(gameId: string, character: string): Promise<CharacterView | null>
-  /** G/F: verdict + memo, judged against the PNG as it is now (clears 바뀜). */
-  setAssetJudgment(gameId: string, character: string, motion: string, verdict: Verdict | null, memo: string): Promise<void>
-  /** Memo typing: keeps the verdict and the judged PNG hash (a 바뀜 motion stays 바뀜). */
-  setAssetMemo(gameId: string, character: string, motion: string, memo: string): Promise<void>
   setFps(gameId: string, character: string, motion: string, fps: number): Promise<void>
   animationList(gameId: string, asset: string): Promise<AnimationView[]>
   /** 에셋 목록: made assets by 할 일's rules and the assets in the game; no pictures. */
@@ -1041,6 +1037,10 @@ export interface WorkbenchApi {
   animationOpen(gameId: string, asset: string, id: string): Promise<ActionResult>
   /** One request's folder to the trash (2026-11-18); refused while an agent works on it or waits to. */
   animationDelete(gameId: string, asset: string, id: string): Promise<ActionResult>
+  /** 정리 (2026-11-24): folders the agents' work left that nothing reads again. */
+  cleanupList(gameId: string): Promise<CleanupView>
+  /** The chosen 정리 items to the trash; only ones a fresh scan still lists. */
+  cleanupTrash(gameId: string, ids: string[]): Promise<CleanupResult>
 
   // Gym
   listGymItems(gameId: string): Promise<GymListView>
@@ -1093,6 +1093,11 @@ export interface WorkbenchApi {
   makerSaveSetup(gameId: string, char: string, setup: AssetSetup): Promise<MakerActionResult>
   /** The whole 3D skeleton: parse + validateSkeleton (broken) again, replaceSkeleton → spec.json. Refused once the agent started. */
   makerSaveSkeleton(gameId: string, char: string, skeleton: Skeleton): Promise<MakerActionResult>
+  /**
+   * 뼈대 고치기 after the start: the new skeleton → spec.json, skeleton.json, skeleton-ref.png and requests again, then a
+   * redo of the design that carries the new spec.json's hash. Refused while an agent works on the asset or a decision waits.
+   */
+  makerChangeSkeleton(gameId: string, char: string, skeleton: Skeleton, reason: string): Promise<MakerActionResult>
   makerSaveItem(gameId: string, char: string, item: ItemSettings): Promise<MakerActionResult>
   /** The changed 기준 fields over the spec.json read in the same call, then setCriteria. Refused once the agent started. */
   makerSaveCriteria(gameId: string, char: string, patch: CriteriaPatch): Promise<MakerActionResult>
@@ -1189,6 +1194,9 @@ export interface WorkbenchApi {
   /** 할 일 of one game: decisions waiting, agents working, things that stopped. */
   todoList(gameId: string): Promise<TodoView>
   /** Default agent, CLI paths, and where each CLI was found (or why not). */
+  getTeamRoster(): Promise<import('./agents').TeamRoster | null>
+  sendToTeam(team: string, member: string, prompt: string): Promise<ActionResult>
+  getAgentUsage(): Promise<import('./agents').AgentUsage | null>
   getAgentSettings(): Promise<AgentSettingsView>
   saveAgentSettings(settings: AgentSettings): Promise<AgentSettingsView>
   /** 설정's model lists as last read (agent-models.json); runs nothing. */

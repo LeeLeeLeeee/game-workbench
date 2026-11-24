@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from 'chokidar'
-import { readdirSync, statSync } from 'node:fs'
+import { readdirSync, statSync, type Stats } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { EVENTS } from '../shared/ipc'
 import type { ChangeScope, GameEntry } from '../shared/types'
@@ -127,9 +127,13 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   if (current?.key === key) return
   closeWatch(current)
 
-  const bridge = resolve(makeDir(root), '.aseprite-bridge')
-  const ignored = (path: string): boolean =>
+  const make = makeDir(root)
+  const bridge = resolve(make, '.aseprite-bridge')
+  // chokidar keeps a file open per watched file; art/make's pictures, Aseprite files and logs, whose changes never
+  // signal, filled the app's file table and Aseprite could no longer start (spawn EBADF, 2026-11-24).
+  const ignored = (path: string, stats?: Stats): boolean =>
     path === bridge || isInside(path, bridge) ||
+    (stats?.isFile() === true && isInside(path, make) && !path.endsWith('.json')) ||
     (path !== root && !list.some((t) => path === t.path || isInside(t.path, path) || isInside(path, t.path)))
   const outside = list.filter((t) => !isInside(t.path, root)).map((t) => t.path)
   // The folders as they were before the first scan: what differs later changed meanwhile (no clock comparison, whose
@@ -145,7 +149,6 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
    * After art/make changes, its folders that are not watched are added; the change event that follows has the screens
    * read what was written there meanwhile.
    */
-  const make = makeDir(root)
   const watchMissed = (): void => {
     const watched = new Set(Object.keys(watcher.getWatched()))
     const missed = [...folders([make], ignored).keys()].filter((dir) => !watched.has(dir))

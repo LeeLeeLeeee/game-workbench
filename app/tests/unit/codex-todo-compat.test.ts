@@ -52,7 +52,7 @@ describe('independent complete state-word and badge matrix', () => {
     expect(STAGE_TIERS.review).not.toBe(STAGE_TIERS.agent_turn)
   })
   it('maps every experiment attempt state', () => {
-    expect(ATTEMPT_LABEL).toEqual({ waiting: '멈춤 · 실행 전', working: '작업 중', failed: '멈춤 · 에이전트 실패', review: '내 차례', invalid: '멈춤 · 결과 오류', rejected: '완료 · 쓰지 않음', adopted: '완료 · 확정' })
+    expect(ATTEMPT_LABEL).toEqual({ waiting: '아직 실행 안 함', working: '작업 중', failed: '멈춤 · 에이전트 실패', review: '내 차례', invalid: '멈춤 · 결과 오류', rejected: '완료 · 쓰지 않음', adopted: '완료 · 확정' })
     expect(EXPERIMENT_LABEL).toEqual({ draft: '요청 작성 중', ...ATTEMPT_LABEL })
   })
 })

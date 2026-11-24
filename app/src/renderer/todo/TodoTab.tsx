@@ -204,7 +204,7 @@ function MakeDecision({ item, gameId, char, onDecided, onOpen, onOpenSettings }:
   if (error) return <><Head item={item} /><p role="alert">{error}</p></>
   if (view === undefined) return <p className="caption" role="status"><Spinner />불러오는 중…</p>
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
-  if (view === null) return <><Head item={item} /><p className="caption">제작 화면에서 열 수 없는 에셋입니다. 파일을 고치면 이 목록이 새로 고쳐집니다.</p></>
+  if (view === null) return <><Head item={item} /><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></>
   return <div className="todo-make">
     <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} registered={false}
       onRegistered={async () => undefined} onDecided={onDecided} autoContinue={autoContinue} queued={item.queued ?? null} onOpenSettings={onOpenSettings} />

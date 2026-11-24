@@ -107,7 +107,7 @@ describe('one agent\'s list', () => {
 })
 
 describe('the kept lists', () => {
-  it('are written by 최신화 and read back as they were', async () => {
+  it('are written by 목록 새로 받기 and read back as they were', async () => {
     const file = join(dir, 'agent-models.json')
     expect(readModelLists(file)).toBeNull()
     const lists: Record<string, AgentModelList> = {
@@ -121,7 +121,7 @@ describe('the kept lists', () => {
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(view)
   })
 
-  it('are none when the file is not theirs (written again on the next 최신화)', () => {
+  it('are none when the file is not theirs (written again on the next 목록 새로 받기)', () => {
     const file = join(dir, 'agent-models.json')
     for (const text of ['{', '[]', JSON.stringify(NO_MODEL_LISTS), JSON.stringify({ fetchedAt: 'x', lists: { claude: { models: [], problem: null } } }),
       JSON.stringify({ fetchedAt: 'x', lists: { claude: { models: [{ value: 1 }], problem: null }, codex: { models: [], problem: null } } })]) {

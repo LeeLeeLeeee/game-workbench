@@ -17,6 +17,8 @@ import { makeLaunch } from '../maker/commands'
 import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
 import { assetOverview, todoList } from '../todo'
+import { sendToTeam, teamRoster } from './teamHandoff'
+import { cachedUsage, runAccountEnv, teamAccounts } from './accounts'
 import { agentEnv, findAgent, toolEnv } from './executable'
 import { agentScopeEnv, choiceText, claudeRuleProblem, claudeRunArgs, codexRunArgs, type AgentLaunch } from './launch'
 import { listAgentModels, NO_MODEL_LISTS, readModelLists, refreshModelLists } from './models'
@@ -36,7 +38,7 @@ function launchFor(target: AgentTarget, repo: string): AgentLaunch {
   if (target.kind === 'experiment') return attemptRunLaunch(game, repo, target.experiment, target.attempt)
   if (!CHAR_NAME.test(target.char)) throw new Error('에셋 이름이 올바르지 않습니다.')
   const charDir = join(makeDir(game), target.char)
-  if (!existsSync(join(charDir, 'requests', 'manifest.json'))) throw new Error('요청을 먼저 저장하세요.')
+  if (!existsSync(join(charDir, 'requests', 'manifest.json'))) throw new Error('아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요.')
   return makeLaunch(repo, charDir)
 }
 
@@ -84,7 +86,7 @@ export async function startAgent(target: AgentTarget, agent: AgentId, wanted: ()
     const settings = agentSettings()
     const found = await findAgent(agent, agent === 'claude' ? settings.claudePath : settings.codexPath)
     if (found.path === null) return { ok: false, message: found.problem ?? '실행 파일을 찾지 못했습니다.' }
-    const env = await agentEnv(found.path)
+    const env = await runAccountEnv(agent, settings, await agentEnv(found.path))
     if (start.cancelled) return { ok: false, message: STOPPED_BEFORE_START }
     if (!wanted()) return { ok: false, message: '자동 실행이 꺼져 실행하지 않았습니다.' }
     const args = agent === 'claude' ? claudeRunArgs(launch) : codexRunArgs(launch)
@@ -272,8 +274,8 @@ function runEnded(run: AgentRunView): void {
 
 async function settingsView(): Promise<AgentSettingsView> {
   const settings = agentSettings()
-  const [claude, codex] = await Promise.all([findAgent('claude', settings.claudePath), findAgent('codex', settings.codexPath)])
-  return { settings, found: { claude, codex } }
+  const [claude, codex, accounts] = await Promise.all([findAgent('claude', settings.claudePath), findAgent('codex', settings.codexPath), teamAccounts()])
+  return { settings, accounts: accounts.map(({ name, kind, standard, inherited }) => ({ name, kind, standard, inherited })), found: { claude, codex } }
 }
 
 const modelListsFile = (): string => join(app.getPath('userData'), 'agent-models.json')
@@ -320,6 +322,9 @@ export function registerAgentIpc(ctx: MainContext): void {
   handle('agentWaiting', (target) => agentWaiting(target))
   handle('todoList', (gameId) => todoOf(gameId))
   handle('assetOverview', (gameId) => assetOverview(gameId, getGame(gameId).path, agentRunOf, undefined, agentSettings().autoContinue, queuedOf))
+  handle('getTeamRoster', () => teamRoster(dirname(app.getAppPath())))
+  handle('sendToTeam', (team, member, prompt) => sendToTeam(dirname(app.getAppPath()), team, member, prompt))
+  handle('getAgentUsage', () => cachedUsage())
   handle('getAgentSettings', settingsView)
   handle('saveAgentSettings', (settings) => {
     setAgentSettings(settings)

@@ -123,7 +123,7 @@ describe('independent direct prepare orchestration', () => {
     expect(h.register).not.toHaveBeenCalled()
   })
   it('preserves registration collision details when prepare succeeded', async () => {
-    h.register.mockReturnValue({ ok: false, message: '같은 ID의 등록 에셋이 이미 있습니다.' })
+    h.register.mockReturnValue({ ok: false, message: '같은 이름의 에셋이 이미 게임에 들어 있습니다.' })
     expect(await finishMake('g', 'item')).toMatchObject({ ok: false, message: expect.stringContaining('이미') })
   })
 })

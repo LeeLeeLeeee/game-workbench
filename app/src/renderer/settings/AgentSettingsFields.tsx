@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from 'react'
-import { AGENT_EFFORTS, AGENT_IDS, AGENT_LABELS, readModel, type AgentId, type AgentModelsView, type AgentSettings, type AgentSettingsView } from '../../shared/agents'
+import { useEffect, useId, useRef, useState } from 'react'
+import { AGENT_EFFORTS, AGENT_IDS, AGENT_LABELS, readModel, type AgentId, type AgentUsage, type AgentModelsView, type AgentSettings, type AgentSettingsView } from '../../shared/agents'
+import { Destination, inheritedAccountLabel } from '../ui/AgentDestination'
 import { Button, Spinner } from '../ui'
 
 const pathKey = (agent: AgentId): 'claudePath' | 'codexPath' => (agent === 'claude' ? 'claudePath' : 'codexPath')
@@ -22,7 +23,9 @@ function listTime(iso: string): string {
  * the Godot path. A model is picked from the list its CLI gave (최신화) and saved at once, or typed under 직접 입력… and
  * saved on blur; a typed model that would not be one argument is refused with why.
  */
-export function AgentSettingsFields() {
+export function AgentSettingsFields({ focusAgents = false }: { focusAgents?: boolean }) {
+  const field = useRef<HTMLDivElement>(null)
+  const [usage, setUsage] = useState<AgentUsage | null | undefined>(undefined)
   const id = useId()
   const [view, setView] = useState<AgentSettingsView | null>(null)
   const [paths, setPaths] = useState<Record<AgentId, string>>({ claude: '', codex: '' })
@@ -39,6 +42,7 @@ export function AgentSettingsFields() {
 
   useEffect(() => {
     let alive = true
+    window.wb.getAgentUsage().then((next) => { if (alive) setUsage(next) }, () => { if (alive) setUsage(null) })
     window.wb.getAgentSettings().then((next) => {
       if (!alive) return
       setView(next)
@@ -54,8 +58,15 @@ export function AgentSettingsFields() {
     return () => { alive = false }
   }, [])
 
+  const ready = view !== null
+  useEffect(() => { if (ready && focusAgents) field.current?.focus() }, [ready, focusAgents])
+
   if (view === null) return null
-  const save = async (patch: Partial<AgentSettings>): Promise<void> => setView(await window.wb.saveAgentSettings({ ...view.settings, ...patch }))
+  const save = async (patch: Partial<AgentSettings>): Promise<void> => {
+    const next = await window.wb.saveAgentSettings({ ...view.settings, ...patch })
+    setView(next)
+    window.dispatchEvent(new CustomEvent('agent-settings-saved', { detail: next }))
+  }
   const saveModel = (agent: AgentId): void => {
     const read = readModel(models[agent])
     setModelProblems((p) => ({ ...p, [agent]: 'problem' in read ? read.problem : null }))
@@ -71,14 +82,14 @@ export function AgentSettingsFields() {
     if ((value || null) !== (view.settings[modelKey(agent)] ?? null)) void save({ [modelKey(agent)]: value || null })
   }
   const listCaption = (agent: AgentId): string => {
-    if (lists === null || lists.fetchedAt === null) return refreshing ? '목록을 불러오는 중입니다.' : '목록을 아직 불러오지 않았습니다. 최신화를 누르세요.'
+    if (lists === null || lists.fetchedAt === null) return refreshing ? '목록을 불러오는 중입니다.' : '목록을 아직 불러오지 않았습니다. ‘목록 새로 받기’를 누르세요.'
     const list = lists.lists[agent]
     return list.problem ?? `목록: ${listTime(lists.fetchedAt)} · ${list.models.length}개`
   }
 
   return (
     <>
-      <div className="field wide" role="radiogroup" aria-labelledby={`${id}-default`}>
+      <div className="field wide" ref={field} tabIndex={-1} role="radiogroup" aria-labelledby={`${id}-default`}>
         <div id={`${id}-default`} className="field-label">기본 에이전트 <span className="caption">모든 게임 공통</span></div>
         <div className="settings-agents">
           {AGENT_IDS.map((agent) => (
@@ -88,15 +99,29 @@ export function AgentSettingsFields() {
             </label>
           ))}
         </div>
-        <p className="field-help">제작·애니메이션·실험 화면의 “실행”이 이 에이전트를 앱 안에서 실행합니다. 실행할 때 다른 에이전트를 고를 수도 있습니다.</p>
+        <p className="field-help">에셋·동작·스킬 화면에서 “실행”을 누르면 이 에이전트가 일합니다. 실행할 때 다른 에이전트를 고를 수도 있습니다.</p>
         <label className="settings-agent"><input type="checkbox" checked={view.settings.autoContinue} onChange={(e) => void save({ autoContinue: e.target.checked })} />확정하면 자동으로 이어서 실행</label>
         <p className="field-help">확정·후보 고르기·다시 요청·요청 저장 뒤 에이전트 차례가 되면 기본 에이전트를 바로 실행합니다. 끄면 “실행”을 직접 누릅니다.</p>
+        <Destination view={view} />
         <label className="settings-agent"><input type="checkbox" checked={view.settings.notify} onChange={(e) => void save({ notify: e.target.checked })} />확인할 것이 생기면 알림</label>
       </div>
       {AGENT_IDS.map((agent) => {
         const found = view.found[agent]
+        const accounts = (view.accounts ?? []).filter((a) => a.kind === agent)
+        const selected = accounts.find((a) => a.name === view.settings[`${agent}Account`])
+        const inherited = accounts.find((a) => a.inherited)
+        const active = selected ?? inherited
+        const remaining = active && usage?.remaining[active.name]
         return (
           <div className="field" key={agent}>
+            {accounts.length > 0 && <>
+              <label htmlFor={`${id}-${agent}-account`} className="field-label">{AGENT_LABELS[agent]} 계정</label>
+              <select id={`${id}-${agent}-account`} className="input" value={selected?.name ?? ''} onChange={(e) => void save({ [`${agent}Account`]: e.target.value || null })}>
+                <option value="">{inheritedAccountLabel(inherited)}</option>
+                {accounts.map((a) => <option key={a.name}>{a.name}</option>)}
+              </select>
+              <p className="field-help" role="status">{usage === undefined ? '한도를 읽는 중입니다.' : remaining && usage ? `남은 한도 · ${remaining} (${new Date(usage.at).toLocaleString('ko-KR')} 기준)` : '한도를 읽지 못했습니다'}</p>
+            </>}
             <label htmlFor={`${id}-${agent}`} className="field-label">{AGENT_LABELS[agent]} 실행 파일</label>
             <input
               id={`${id}-${agent}`}
@@ -114,7 +139,7 @@ export function AgentSettingsFields() {
       })}
       <div className="field wide settings-models">
         <div className="field-label">모델 목록 <span className="caption">각 프로그램이 알려 준 모델</span></div>
-        <Button onClick={refreshLists} disabled={refreshing} icon={refreshing ? <Spinner /> : undefined}>{refreshing ? '불러오는 중…' : '최신화'}</Button>
+        <Button onClick={refreshLists} disabled={refreshing} icon={refreshing ? <Spinner /> : undefined}>{refreshing ? '불러오는 중…' : '목록 새로 받기'}</Button>
       </div>
       {AGENT_IDS.map((agent) => {
         const saved = view.settings[modelKey(agent)] ?? ''

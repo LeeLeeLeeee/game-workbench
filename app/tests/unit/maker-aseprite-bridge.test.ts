@@ -1,10 +1,10 @@
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PNG } from 'pngjs'
-import { processAsepriteJob } from '../../src/main/maker/asepriteBridge'
+import { processAsepriteJob, sweepAsepriteJobs } from '../../src/main/maker/asepriteBridge'
 
 let root: string
 let job: string
@@ -74,4 +74,61 @@ it('exports horizontal animation pixels and timing metadata together', async () 
   await processAsepriteJob(root, request({ operation: 'animation-export' }), 'live', '/repo/parts.lua', run)
   expect(result()).toEqual({ ok: true })
   expect(run).toHaveBeenCalledWith(['-b', join(job, 'source.aseprite'), '--sheet-type', 'horizontal', '--format', 'json-array', '--sheet', join(job, 'output.png'), '--data', join(job, 'output.json')])
+})
+
+it('sweeps job folders: done ones after 10 minutes, failed ones after 7 days, never finished ones after a day', () => {
+  // Finished jobs were never removed: 578 folders whose files the app kept open until Aseprite could not start (2026-11-24).
+  const now = Date.now()
+  const minutes = 60_000
+  const made = (result: object | null, age: number, name: string = randomUUID()): string => {
+    const dir = join(root, name)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'request.json'), '{}')
+    if (result) writeFileSync(join(dir, 'result.json'), JSON.stringify(result))
+    const at = new Date(now - age)
+    utimesSync(result ? join(dir, 'result.json') : dir, at, at)
+    return dir
+  }
+  const gone = [made({ ok: true }, 11 * minutes), made({ ok: false, error: 'spawn EBADF' }, 8 * 24 * 60 * minutes), made(null, 25 * 60 * minutes)]
+  const kept = [made({ ok: true }, 9 * minutes), made({ ok: false, error: 'spawn EBADF' }, 6 * 24 * 60 * minutes), made(null, 23 * 60 * minutes),
+    made({ ok: true }, 30 * 24 * 60 * minutes, 'not-a-job')]
+  writeFileSync(join(root, 'host.json'), '{}')
+
+  sweepAsepriteJobs(root, now)
+  expect(gone.filter((dir) => existsSync(dir))).toEqual([])
+  expect(kept.filter((dir) => !existsSync(dir))).toEqual([])
+  expect(existsSync(join(root, 'host.json'))).toBe(true)
+})
+
+const reviewRequest = (patch: object = {}): string => request({ operation: 'review', by: 'claude', model: 'claude-fable-5-2', effort: null,
+  prompt: '이 동작이 자연스러운가', schema: { type: 'object' }, pictures: 1, ...patch })
+
+it('runs a review a run without network left here, with the pictures in the job, and keeps its log', async () => {
+  // 2026-11-24: a Codex run's commands have no network, so tools/make/model_review.py asks the app to run the review.
+  writeFileSync(join(job, 'picture-0.png'), 'png')
+  const review = vi.fn(async () => ({ text: '{"natural":true}', log: 'model log', returncode: 0 }))
+  await processAsepriteJob(root, reviewRequest(), 'live', '/repo/parts.lua', vi.fn(), review)
+  expect(result()).toEqual({ ok: true, text: '{"natural":true}', returncode: 0 })
+  expect(review).toHaveBeenCalledWith({ by: 'claude', model: 'claude-fable-5-2', effort: null, prompt: '이 동작이 자연스러운가',
+    schema: { type: 'object' }, dir: job, pictures: [join(job, 'picture-0.png')] })
+  expect(readFileSync(join(job, 'log.txt'), 'utf8')).toBe('model log')
+})
+
+it.each([
+  ['a program other than claude or codex', { by: 'sh' }],
+  ['a model that reads as an option', { model: '--dangerously-skip-permissions' }],
+  ['a thinking depth the program does not take', { effort: 'turbo' }],
+  ['a picture that is not in the job', { pictures: 2 }]
+])('refuses a review before running it: %s', async (_case, patch) => {
+  writeFileSync(join(job, 'picture-0.png'), 'png')
+  const review = vi.fn(async () => ({ text: '', log: '', returncode: 0 }))
+  await processAsepriteJob(root, reviewRequest(patch), 'live', '/repo/parts.lua', vi.fn(), review)
+  expect(result()).toMatchObject({ ok: false })
+  expect(review).not.toHaveBeenCalled()
+})
+
+it('says it cannot review when the app was set up without a reviewer', async () => {
+  writeFileSync(join(job, 'picture-0.png'), 'png')
+  await processAsepriteJob(root, reviewRequest(), 'live', '/repo/parts.lua', vi.fn(), null)
+  expect(result()).toEqual({ ok: false, error: '이 앱은 판단을 실행할 수 없습니다' })
 })

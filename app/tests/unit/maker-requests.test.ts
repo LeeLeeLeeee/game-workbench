@@ -9,8 +9,9 @@ import { buildManifest, buildRequests, designPrompt, imageCanvas, imageRequestTo
 import { projectSide, type SideSkeleton } from '../../src/shared/maker/projection'
 import { applyPosePreset, detachWeapon, rotateBone, setBoneMeta } from '../../src/shared/maker/skeleton3d'
 import { newSpec, sideOf, type CharacterSpec, type SpecStart } from '../../src/shared/maker/spec'
-import { requestSteps } from '../../src/shared/maker/steps'
+import { KIND_STEPS, PICTURE_STEPS, requestSteps } from '../../src/shared/maker/steps'
 import { generateSkeleton } from '../../src/shared/maker/templates'
+import stepOrders from './fixtures/maker/step-orders.json'
 
 const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
 const read = (name: string): string => readFileSync(join(FIXTURE, name), 'utf8')
@@ -28,6 +29,12 @@ const assembledSide: SideSkeleton = projectSide(assembledPose.value)
 
 describe('buildRequests', () => {
   const set = buildRequests(spec, skeleton)
+
+  it('uses the same step orders as the agent contract for every kind', () => {
+    const orders = Object.fromEntries(Object.entries(KIND_STEPS).map(([kind, steps]) => [kind, [steps.map((s) => s.id)]]))
+    orders.character.push(PICTURE_STEPS.map((s) => s.id))
+    expect(orders).toEqual(stepOrders)
+  })
 
   it('has six steps with separate pixel, joint and part gates', () => {
     expect(set.steps.map((s) => [s.step, s.gate])).toEqual([

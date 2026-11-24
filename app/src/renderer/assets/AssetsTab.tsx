@@ -10,7 +10,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type RefObject
 } from 'react'
 import type {
   AutoCheck,
@@ -19,17 +18,16 @@ import type {
   CharacterView,
   MotionView,
   PixelPos,
-  Verdict
 } from '../../shared/types'
 import { blurOnEscape, errorText, positiveInt } from '../input'
 import { Badge, Button, FloatingPanel, Icon, Keycap, Spinner } from '../ui'
 import { PaletteColors } from '../ui/PaletteColors'
-import { useDebounced } from '../useDebounced'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
 import { DEFAULT_AMBIENT, WARM, WHITE, decodeNormals, defaultLight, lightFrame, type Light } from './light'
 import { AsepriteButton } from './AsepriteButton'
 import { AnimationPanel, useAnimationJobs } from './AnimationPanel'
 import { StaticAssetPreview } from './StaticAssetPreview'
+import { useAssetOverview } from './home/AssetsHome'
 import { FrameCanvas, findPixels, fitScale, readPixels, useSheetBitmap } from './sprite'
 import './assets.css'
 
@@ -99,25 +97,14 @@ interface AssetsTabProps {
   /** Character to open first (restored last location); falls back to the first one. */
   initialCharacter: string | null
   onOpenSettings: () => void
-  /** A judgment was written; the sidebar count may change. */
-  onJudged: () => void
-  /** Back to 에셋 목록. */
   onLibrary: () => void
+  /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
+  onMake?: (char: string) => void
 }
 
 function pickCharacter(list: CharacterListView, wanted: string | null): string | null {
   if (wanted && list.characters.some((c) => c.name === wanted)) return wanted
   return list.characters[0]?.name ?? null
-}
-
-/** plan-v1: after G/F move on to the next motion that still needs a verdict (unjudged or changed). */
-function nextToJudge(motions: MotionView[], from: number): number | null {
-  for (let step = 1; step < motions.length; step++) {
-    const i = (from + step) % motions.length
-    const { verdict, changed } = motions[i].judgment
-    if (verdict === null || changed) return i
-  }
-  return null
 }
 
 function patchMotion(view: CharacterView | null, name: string, patch: (m: MotionView) => MotionView): CharacterView | null {
@@ -151,14 +138,15 @@ function scaleOptions(frameWidth: number, room: number, frameHeight: number, hei
 
 function highlightName(highlight: Highlight): string {
   if (!highlight) return ''
-  if (highlight.kind === 'off') return '기준 밖 색'
+  if (highlight.kind === 'off') return '팔레트 밖 색'
   if (highlight.kind === 'semi') return '반투명'
   if (highlight.kind === 'normal') return '노멀맵'
   return `색 ${highlight.hex}`
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): player, motion table, checks, palette and judgment. */
-export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, onOpenSettings, onJudged, onLibrary }: AssetsTabProps) {
+export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, onOpenSettings, onLibrary, onMake }: AssetsTabProps) {
+  const { overview } = useAssetOverview(gameId)
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -175,11 +163,8 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
   const [lightOpen, setLightOpen] = useState(false)
   const [scale, setScale] = useState(6)
   const [highlight, setHighlight] = useState<Highlight>(null)
-  const [memo, setMemo] = useState('')
   const [fpsDraft, setFpsDraft] = useState('')
   const [light, setLightState] = useState<LightState>(() => lightStates.get(gameId) ?? INITIAL_LIGHT)
-  const memoRef = useRef<HTMLTextAreaElement>(null)
-  const memoSave = useDebounced()
 
   const updateLight = (change: (state: LightState) => LightState): void =>
     setLightState((state) => {
@@ -249,12 +234,6 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
   /** Requests not yet in the game and still on the current picture: shown under the name, the running ones turning. */
   const underway = animations.jobs.filter((j) => j.state !== 'published' && !j.stale)
   useEffect(() => { setAnimationOpen(false); setAnimationJob(null) }, [gameId, selected])
-
-  // Another motion: show its memo and FPS. A pending memo save for the previous motion runs first.
-  useEffect(() => {
-    void memoSave.flush()
-    setMemo(motion?.judgment.memo ?? '')
-  }, [motionKey])
 
   useEffect(() => {
     setFpsDraft(motion ? String(motion.fps) : '')
@@ -347,29 +326,6 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
     setFrame((shown + delta + count) % count)
   }
 
-  const judge = (verdict: Verdict): void => {
-    if (!character || !motion) return
-    const name = motion.name
-    // Save a pending memo first, so it cannot land after this verdict.
-    void memoSave.flush().then(() => window.wb.setAssetJudgment(gameId, character.name, name, verdict, memo)).then(() => {
-      setRevision((r) => r + 1)
-      void loadList()
-      onJudged()
-    })
-    setCharacter((view) => patchMotion(view, name, (m) => ({ ...m, judgment: { ...m.judgment, verdict, changed: false } })))
-    const next = nextToJudge(motions, motionIndex)
-    if (next !== null) selectMotion(next)
-  }
-
-  const changeMemo = (text: string): void => {
-    if (!character || !motion) return
-    setMemo(text)
-    const [name, motionId] = [character.name, motion.name]
-    memoSave.schedule(() => window.wb.setAssetMemo(gameId, name, motionId, text))
-    // Memo saves bring no refetch: keep the loaded motion in step, so coming back to it shows this memo.
-    setCharacter((view) => patchMotion(view, motionId, (m) => ({ ...m, judgment: { ...m.judgment, memo: text } })))
-  }
-
   const changeFps = (text: string): void => {
     setFpsDraft(text)
     const n = positiveInt(text)
@@ -393,26 +349,20 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
           selectMotion(Math.min(motions.length - 1, motionIndex + 1))
           break
         case 'Space':
+          if (count < 2) return
           if (!isCharacter) return
           if (!playing && motion.loop === false && shown === count-1) setFrame(0)
           setPlaying((p) => !p)
           break
         case 'ArrowLeft':
+          if (count < 2) return
           if (!isCharacter) return
           step(-1)
           break
         case 'ArrowRight':
+          if (count < 2) return
           if (!isCharacter) return
           step(1)
-          break
-        case 'KeyG':
-          if (!e.repeat) judge('good')
-          break
-        case 'KeyF':
-          if (!e.repeat) judge('fix')
-          break
-        case 'KeyM':
-          memoRef.current?.focus()
           break
         case 'KeyL':
           if (!normalMaps) return
@@ -428,8 +378,8 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
   })
 
   const rows = list?.characters ?? []
-  if (list && rows.length === 0) return <main className="detail-col" aria-label="등록 에셋"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button><p className="caption">등록 에셋을 찾을 수 없습니다.</p></main>
-  if (error) return <main className="detail-col" aria-label="등록 에셋"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button><p role="alert">{error}</p></main>
+  if (list && rows.length === 0) return <main className="detail-col" aria-label="게임에 넣은 에셋"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button><p className="caption">등록 에셋을 찾을 수 없습니다.</p></main>
+  if (error) return <main className="detail-col" aria-label="게임에 넣은 에셋"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button><p role="alert">{error}</p></main>
   if (!character) return <main className="detail-col placeholder" role="status"><Spinner />에셋을 불러오는 중…</main>
 
   const offColors = new Map(motion?.offPalette.map((c) => [c.hex, c]))
@@ -462,7 +412,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
         <span className="eyebrow">{character.name}가 쓴 색</span>
         {character.paletteName && (
           <span className="caption">
-            기준 {character.paletteName}
+            팔레트 {character.paletteName}
             {character.paletteIssue && ` (${character.paletteIssue})`}
           </span>
         )}
@@ -470,7 +420,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
       <div className="swatches">
         {motion.colors.map((c) => {
           const off = offColors.get(c.hex)
-          const detail = `${c.hex} · ${off?.detail ?? `${c.count}픽셀`}${off ? ' · 기준 밖' : ''}`
+          const detail = `${c.hex} · ${off?.detail ?? `${c.count}픽셀`}${off ? ' · 팔레트 밖' : ''}`
           return (
             <button
               key={c.hex}
@@ -488,7 +438,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
       </div>
       <div className="caption" aria-live="polite">
         {selectedColor
-          ? `${selectedColor.hex} · ${offColors.get(selectedColor.hex)?.detail ?? `${selectedColor.count}픽셀`}${offColors.has(selectedColor.hex) ? ' · 기준 밖' : ''}`
+          ? `${selectedColor.hex} · ${offColors.get(selectedColor.hex)?.detail ?? `${selectedColor.count}픽셀`}${offColors.has(selectedColor.hex) ? ' · 팔레트 밖' : ''}`
           : '색을 누르면 그림에서 사용 위치를 표시합니다.'}
       </div>
       {motion.offSummary && (
@@ -496,27 +446,27 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
       )}
       <details className="baseline-palette">
         <summary>
-          {character.paletteSource === 'production' ? '제작 팔레트' : '게임 기준 팔레트'} · {character.paletteSwatches.length > 0
+          {character.paletteSource === 'production' ? '제작 팔레트' : '게임 팔레트'} · {character.paletteSwatches.length > 0
             ? `${character.paletteSwatches.length}색`
             : character.paletteIssue ? '확인 필요' : '미지정'}
         </summary>
         <div className="baseline-palette-body">
           {character.paletteSwatches.length > 0 ? (
             <>
-              <p className="caption">{character.paletteOrigin && `${character.paletteOrigin}. `}이 목록에 없는 색은 ‘기준 밖’으로 표시합니다.</p>
+              <p className="caption">{character.paletteOrigin && `${character.paletteOrigin}. `}이 목록에 없는 색은 ‘팔레트 밖’으로 표시합니다.</p>
               <PaletteColors colors={character.paletteSwatches} />
             </>
           ) : (
-            <p className="caption">{character.paletteIssue ?? '게임 설정에서 기준 팔레트를 지정할 수 있습니다.'}</p>
+            <p className="caption">{character.paletteIssue ?? '게임 설정에서 게임 팔레트를 지정할 수 있습니다.'}</p>
           )}
-          {character.paletteSource !== 'production' && <Button onClick={onOpenSettings}>기준 팔레트 설정</Button>}
+          {character.paletteSource !== 'production' && <Button onClick={onOpenSettings}>게임 팔레트 설정</Button>}
         </div>
       </details>
       {character.paletteSource === 'production' && character.gamePalette && <details className="baseline-palette">
         <summary>게임 팔레트와 비교 · {character.gamePalette.name ?? '미지정'}</summary>
         <div className="baseline-palette-body">
           <p className="caption">{character.gamePalette.issue ?? (motion.gamePaletteDifference
-            ? `게임 기준과 다른 색 ${motion.gamePaletteDifference.colors}개 · ${motion.gamePaletteDifference.pixels}픽셀. 제작 실패에는 포함하지 않습니다.`
+            ? `게임 팔레트 밖 색 ${motion.gamePaletteDifference.colors}개 · ${motion.gamePaletteDifference.pixels}픽셀. 알려 주기만 하고 검사 실패로 치지 않습니다.`
             : '게임 팔레트를 지정하면 제작 색과 비교할 수 있습니다.')}</p>
           <PaletteColors colors={character.gamePalette.swatches} />
           <Button onClick={onOpenSettings}>게임 팔레트 설정</Button>
@@ -526,7 +476,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
   )
 
   return (
-    <main className="detail-col registered-asset" aria-label="등록 에셋">
+    <main className="detail-col registered-asset" aria-label="게임에 넣은 에셋">
         <div className="detail-head">
           {/* The same head as 에셋 한 장: back to 에셋, the name, then its kind and what it holds. */}
           <div className="detail-title"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button>
@@ -537,6 +487,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
             {isCharacter && <Button pressed={animationOpen} disabled={!motion} onClick={toggleAnimation}>애니메이션 만들기</Button>}
             <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
             <Button icon={<Icon name="folder" />} onClick={() => void window.wb.revealInFinder(gameId, character.dir)}>파일 위치 열기</Button>
+            {onMake && overview?.registered.some((r) => r.name === character.name && r.made) && <Button onClick={() => onMake(character.name)}>제작 화면 열기</Button>}
           </div>
         </div>
         {/* 2026-11-18: the requests under way show here too, not only in 애니메이션 만들기; 보기 opens one there. */}
@@ -555,18 +506,17 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
             jobs={animations.jobs} loadError={animations.error} onReload={animations.reload} selected={animationJob} onSelect={setAnimationJob}
             onPublished={(name) => { setMotionName(name); setFrame(0); setPlaying(true); setRevision((r) => r+1); void loadList(); setAnimationOpen(false) }} />
         </FloatingPanel>}
-        {!motion && <p className="secondary">표시할 PNG가 없습니다.</p>}
+        {!motion && <p className="secondary">보여 줄 그림 파일이 없습니다.</p>}
 
       {motion && <div className="asset-workspace">
         <aside className="motion-rail" aria-label={isCharacter ? '동작' : '이미지 파일'}>
           <div className="list-head"><span className="eyebrow">{isCharacter ? '동작' : '이미지 파일'}</span><span className="caption">{motions.length}</span></div>
           {motions.map((entry, index) => <button key={entry.name} type="button" className="motion-row" aria-current={index === motionIndex ? 'true' : undefined} onClick={() => selectMotion(index)}>
             <span className="motion-row-title">{entry.name}</span>
-            <Badge {...entry.judgmentBadge} />
             <span className="caption motion-row-meta">{isCharacter ? `${entry.framesLabel} 프레임` : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`} · 자동 {entry.autoBadge.text}</span>
             {normalMaps && <span className="caption motion-row-meta">노멀맵 {entry.light ? '있음' : '없음'}</span>}
           </button>)}
-          <div className="rail-footer"><p className="caption">그림을 확인한 뒤 판단을 남기세요.</p>{isCharacter && <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>Gym에서 테스트</Button>}</div>
+          {isCharacter && <div className="rail-footer"> <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>검사 장면에서 시험</Button></div>}
         </aside>
         <section className="asset-artboard" aria-label="그림 작업 공간">
               {!isCharacter ? <StaticAssetPreview key={`${character.name}/${motion.name}`} kind={character.kind!} presentation={character.presentation} motion={motion} pixels={pixels} /> : <Player
@@ -600,22 +550,6 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
               />}
         </section>
         <aside className="asset-inspector" aria-label="검수 패널">
-              <section aria-label="판단" className="panel">
-                <div className="panel-head center">
-                  <span className="eyebrow">판단 · {motion.name}</span>
-                  <Badge {...motion.judgmentBadge} />
-                </div>
-                <div className="judge-buttons">
-                  <Button keycap="G" bright pressed={motion.judgment.verdict === 'good'} onClick={() => judge('good')}>
-                    좋음
-                  </Button>
-                  <Button keycap="F" bright pressed={motion.judgment.verdict === 'fix'} onClick={() => judge('fix')}>
-                    수정 필요
-                  </Button>
-                </div>
-                <Memo value={memo} inputRef={memoRef} onChange={changeMemo} onBlur={() => void memoSave.flush()} />
-                <p className="caption">입력하면 바로 저장합니다. 판단하면 다음 미확인 {isCharacter ? '동작' : '이미지'}으로 넘어갑니다.</p>
-              </section>
                 <section aria-label="자동 검사" className="panel checks">
                   <div className="panel-head">
                     <span className="eyebrow">자동 검사 · {motion.name}</span>
@@ -624,10 +558,10 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
                       갱신
                     </span>
                   </div>
-                  {motion.checks.map((check) => (
+                  {motion.checks.filter((check) => isCharacter || (check.id !== 'size' && check.id !== 'frameCount')).map((check) => (
                     <CheckRow
                       key={check.id}
-                      check={isCharacter ? check : { ...check, label: check.id === 'frameCount' ? '이미지 칸 수' : check.label, detail: check.id === 'size' ? check.detail.replace('프레임', '칸').replace('시트', '전체 그림') : check.detail }}
+                      check={check}
                       normalIssues={motion.normalIssuePixels.length}
                       pressed={checkPressed(check.id)}
                       onToggle={() => toggleCheck(check.id)}
@@ -636,8 +570,8 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
                   ))}
                 </section>
           {/* Palette and light open beside the stage and stay open while frames and motions change. */}
-          <Button className="inspector-toggle" aria-expanded={paletteOpen} onClick={() => setPaletteOpen(!paletteOpen)}>사용한 색 · 기준 팔레트</Button>
-          {paletteOpen && <FloatingPanel id="asset-palette" title="사용한 색 · 기준 팔레트" onClose={() => setPaletteOpen(false)}
+          <Button className="inspector-toggle" aria-expanded={paletteOpen} onClick={() => setPaletteOpen(!paletteOpen)}>쓴 색과 팔레트</Button>
+          {paletteOpen && <FloatingPanel id="asset-palette" title="쓴 색과 팔레트" onClose={() => setPaletteOpen(false)}
             size={{ width: 300, height: Math.min(560, window.innerHeight - 120), x: window.innerWidth - 308, y: 96 }}>{paletteCard}</FloatingPanel>}
           {normalMaps && <Button className="inspector-toggle" aria-expanded={lightOpen} onClick={() => setLightOpen(!lightOpen)}>빛 미리보기</Button>}
           {/* Narrow and over the inspector, so the light circles on the stage stay free to drag. */}
@@ -746,18 +680,18 @@ function Player(props: PlayerProps) {
   const [wrapped, setWrapped] = useState(false)
   useLayoutEffect(() => {
     const [stage, actual, sep, segment] = [stageRef.current, actualRef.current, sepRef.current, scalesRef.current]
-    if (!stage || !actual || !sep || !segment) return
+    if (!stage || !actual || !segment) return
     const measure = (): void => {
       const innerWidth = stage.clientWidth - 2 * STAGE_PAD
       setRoom(hasReference ? (innerWidth - STAGE_GAP) / 2 : innerWidth - 2 * STAGE_GAP - actual.offsetWidth)
       setStageSize({ width: stage.clientWidth, height: stage.clientHeight })
-      setWrapped(segment.getBoundingClientRect().top >= sep.getBoundingClientRect().bottom)
+      setWrapped(sep !== null && segment.getBoundingClientRect().top >= sep.getBoundingClientRect().bottom)
     }
     measure()
     const observer = new ResizeObserver(measure)
     for (const el of [stage, actual, segment]) observer.observe(el)
     return () => observer.disconnect()
-  }, [hasReference])
+  }, [hasReference, count])
   useLayoutEffect(() => {
     const [stage, sprite] = [stageRef.current?.getBoundingClientRect(), spriteRef.current?.getBoundingClientRect()]
     if (!stage || !sprite) return
@@ -822,7 +756,7 @@ function Player(props: PlayerProps) {
             </span>
           </div>
           <span className="stage-meta">
-            {scale}배{hasReference && scale === 1 ? ' · 실제 크기' : ''} · {motion.durations ? `${motion.durations[frame]}ms` : `${props.fps} FPS`}{lightMeta}
+            {scale}배{hasReference && scale === 1 ? ' · 실제 크기' : ''}{lightMeta}
           </span>
         </div>
         {hasReference && (
@@ -832,10 +766,10 @@ function Player(props: PlayerProps) {
               {poses && reference ? (
                 <div role="group" aria-label="비교 그림" className="reference-modes">
                   <Button variant="segment" pressed={showPoses} onClick={() => setReferenceMode('poses')}>핵심 자세</Button>
-                  <Button variant="segment" pressed={!showPoses} onClick={() => setReferenceMode('base')}>캐릭터 원본</Button>
+                  <Button variant="segment" pressed={!showPoses} onClick={() => setReferenceMode('base')}>기준 그림</Button>
                 </div>
               ) : <span>{showPoses ? '핵심 자세' : '기준 그림'}</span>}
-              <span>{showPoses ? `생성 원본 ${poseIndex + 1}/${poses!.frames.length} · 프레임 ${poseFrame} 기준${poseFrame === frame + 1 ? '' : ' · 중간 프레임 참고'}` : `${reference!.sheet.frameWidth}×${reference!.sheet.frameHeight}`}</span>
+              <span>{showPoses ? `그림 AI가 그린 핵심 자세 ${poseIndex + 1}/${poses!.frames.length} · 프레임 ${poseFrame}의 바탕${poseFrame === frame + 1 ? '' : ' · 지금 프레임은 그 사이'}` : `${reference!.sheet.frameWidth}×${reference!.sheet.frameHeight}`}</span>
             </div>
           </div>
         )}
@@ -917,14 +851,14 @@ function Player(props: PlayerProps) {
       </div>
 
       {intent && (
-        <div className="frame-intent" role="region" aria-label="프레임 의도">
-          <div className="frame-intent-current"><span className="caption">프레임 {frame + 1} 의도</span><strong>{intent.intent}</strong></div>
+        <div className="frame-intent" role="region" aria-label="프레임이 하는 일">
+          <div className="frame-intent-current"><span className="caption">프레임 {frame + 1}이 하는 일</span><strong>{intent.intent}</strong></div>
           <div className="frame-intent-next"><span>{frame === count - 1 && motion.loop === false ? '마무리' : '다음 변화'}</span> · {intent.next}</div>
         </div>
       )}
 
       <div className="controls">
-        <Button variant="icon" aria-label="이전 프레임" icon={<Icon name="chevronLeft" size={18} />} onClick={() => props.onStep(-1)} />
+        {count > 1 && <><Button variant="icon" aria-label="이전 프레임" icon={<Icon name="chevronLeft" size={18} />} onClick={() => props.onStep(-1)} />
         <Button
           variant="icon"
           aria-label="재생"
@@ -947,7 +881,7 @@ function Player(props: PlayerProps) {
           onChange={(e) => props.onFps(e.target.value)}
           onKeyDown={blurOnEscape}
         />}
-        <span ref={sepRef} aria-hidden="true" className="controls-sep" style={wrapped ? { visibility: 'hidden' } : undefined} />
+        <span ref={sepRef} aria-hidden="true" className="controls-sep" style={wrapped ? { visibility: 'hidden' } : undefined} /></>}
         <div ref={scalesRef} role="group" aria-label="배율" className="scales">
           {scales.map((s) => (
             <Button key={s} variant="segment" pressed={scale === s} onClick={() => props.onScale(s)}>
@@ -957,7 +891,7 @@ function Player(props: PlayerProps) {
         </div>
       </div>
 
-      <div className="duration-timeline" role="group" aria-label="프레임 시간표">
+      {count > 1 && <><div className="duration-timeline" role="group" aria-label="프레임 시간표">
         {Array.from({ length: count }, (_, index) => {
           const duration = motion.durations?.[index] ?? Math.round(1000 / props.fps)
           return <button key={index} type="button" style={{ flexGrow: duration }} aria-pressed={frame === index} aria-label={`${index + 1}번 프레임 · ${duration}ms`} title={`${index + 1}번 · ${duration}ms`} onClick={() => props.onFrame(index)}>{index + 1}<small>{duration}ms</small></button>
@@ -970,7 +904,7 @@ function Player(props: PlayerProps) {
           const marked = offFrames.has(i + 1)
           const note = motion.frameIntents?.[i]
           const label = `프레임 ${i + 1}` + (note ? `, ${note.intent}` : '') +
-            (i === frame ? ', 지금 보는 프레임' : '') + (marked ? ', 기준 밖 색 있음' : '')
+            (i === frame ? ', 지금 보는 프레임' : '') + (marked ? ', 팔레트 밖 색 있음' : '')
           return (
             <button
               key={i}
@@ -996,14 +930,15 @@ function Player(props: PlayerProps) {
         })}
       </div>
 
+      </>}
       <div className="key-hints">
-        <span>
+        {count > 1 && <><span>
           <Keycap>Space</Keycap>재생
         </span>
         <span>
           <Keycap>←</Keycap>
           <Keycap>→</Keycap>프레임
-        </span>
+        </span></>}
         <span>
           <Keycap>↑</Keycap>
           <Keycap>↓</Keycap>동작
@@ -1013,13 +948,6 @@ function Player(props: PlayerProps) {
             <Keycap>L</Keycap>빛 계산
           </span>
         )}
-        <span>
-          <Keycap>G</Keycap>
-          <Keycap>F</Keycap>판단
-        </span>
-        <span>
-          <Keycap>M</Keycap>메모
-        </span>
       </div>
     </section>
   )
@@ -1050,9 +978,9 @@ function CheckRow(props: { check: AutoCheck; normalIssues: number; pressed: bool
         <Badge {...check.badge} />
         <span className="check-detail with-action">
           {check.detail}
-          <Button variant="text" onClick={props.onOpenSettings}>
-            기준 정하기
-          </Button>
+          {check.id === 'palette' && <Button variant="text" onClick={props.onOpenSettings}>
+            게임 팔레트 정하기
+          </Button>}
         </span>
       </div>
     )
@@ -1133,7 +1061,7 @@ function LightCard(props: LightCardProps) {
             </span>
           )}
         </span>
-        {props.onStage && <span className={full ? 'caption own-line' : 'caption'}>무대에서 끌어서 옮깁니다</span>}
+        {props.onStage && <span className={full ? 'caption own-line' : 'caption'}>그림에서 끌어서 옮깁니다</span>}
       </div>
       {current && (
         // Keyed by the light count too: after 지우기 another light can take the selected index, and the fields keep drafts.
@@ -1206,34 +1134,6 @@ function NumberField(props: { label: string; value: number; step: number; min: n
         onKeyDown={blurOnEscape}
       />
       {props.unit && <span className="caption">{props.unit}</span>}
-    </div>
-  )
-}
-
-function Memo(props: {
-  value: string
-  inputRef: RefObject<HTMLTextAreaElement | null>
-  onChange: (text: string) => void
-  onBlur: () => void
-}) {
-  const id = useId()
-  return (
-    <div className="memo">
-      <label htmlFor={id} className="memo-label">
-        메모
-        <Keycap>M</Keycap>
-        선택
-      </label>
-      <textarea
-        id={id}
-        ref={props.inputRef}
-        className="input"
-        rows={2}
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
-        onBlur={props.onBlur}
-        onKeyDown={blurOnEscape}
-      />
     </div>
   )
 }

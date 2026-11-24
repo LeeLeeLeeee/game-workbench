@@ -181,11 +181,11 @@ test('experiment loop: request → result via gym.py → open → frame captures
   // The app shows exactly that attempt's result, in the same Gym screen a person uses.
   const opened = await call('open_attempt', { ...base, attemptId: 'a1', show: 'result' })
   expect(opened.isError).toBe(false)
-  expect(get(opened.json, 'stage', 'showing')).toBe('시도 1 결과')
+  expect(get(opened.json, 'stage', 'showing')).toBe('결과 1')
   expect(get(opened.json, 'timeline', 'hitstopMs')).toBe(140)
   // 2026-11-15: the attempt opens on its skill's sheet (스킬 한 장), its replay in place of the sheet's stage.
-  await expect(page.getByRole('main', { name: '스킬 한 장' })).toBeVisible()
-  await expect(page.locator('.fx-miss-tag')).toHaveText('시도 1 결과')
+  await expect(page.getByRole('main', { name: '스킬 화면' })).toBeVisible()
+  await expect(page.locator('.fx-miss-tag')).toHaveText('결과 1')
 
   const shots: Record<string, string> = {}
   for (const moment of ['start', 'before-contact', 'contact', 'after-hitstop', 'end'] as const) {
@@ -193,7 +193,7 @@ test('experiment loop: request → result via gym.py → open → frame captures
     expect(shot.isError).toBe(false)
     expect(shot.image).not.toBeNull()
     expect(get(shot.json, 'stage', 'target', 'attemptId')).toBe('a1')
-    expect(get(shot.json, 'stage', 'showing')).toBe('시도 1 결과')
+    expect(get(shot.json, 'stage', 'showing')).toBe('결과 1')
     const png = savePng(`a1-result-${moment}`, shot.image ?? '')
     expect(png.width).toBeGreaterThan(200)
     shots[moment] = shot.image ?? ''
@@ -204,7 +204,7 @@ test('experiment loop: request → result via gym.py → open → frame captures
   expect(get(contact.json, 'stage', 'animFrame')).toBe(5)
   expect(get(contact.json, 'stage', 'events')).toContain('주황 충격파')
   const input = await call('capture_attempt', { ...base, attemptId: 'a1', show: 'input', timeMs: 520 })
-  expect(get(input.json, 'stage', 'showing')).toBe('시작 입력')
+  expect(get(input.json, 'stage', 'showing')).toBe('요청하기 전 값')
   expect(get(input.json, 'timeline', 'hitstopMs')).toBe(70)
   savePng('a1-input-520ms', input.image ?? '')
   const same = await call('capture_attempt', { ...base, attemptId: 'a1', show: 'result', timeMs: 520 })
@@ -231,9 +231,9 @@ test('experiment loop: request → result via gym.py → open → frame captures
   // Opening the past attempt shows attempt 1, not the newest one.
   await call('open_attempt', { ...base, attemptId: 'a1', show: 'result' })
   await expect(page.locator('.sk-history li[data-current=true]')).toContainText('내 요청 1')
-  await expect(page.locator('.fx-miss-tag')).toHaveText('시도 1 결과')
+  await expect(page.locator('.fx-miss-tag')).toHaveText('결과 1')
   const compare = await call('capture_attempt', { ...base, attemptId: 'a2', show: 'attempt', compareAttempt: 'a1', moment: 'contact' })
-  expect(get(compare.json, 'stage', 'showing')).toBe('비교: 시도 1')
+  expect(get(compare.json, 'stage', 'showing')).toBe('비교: 결과 1')
   await expect(page.locator('.sk-history li[data-current=true]')).toContainText('내 요청 2')
 
   // Fast calls are answered one by one, each with its own attempt.
@@ -255,7 +255,7 @@ test('experiment loop: request → result via gym.py → open → frame captures
   await page.waitForTimeout(200)
   expect(get((await call('control_playback', {})).json, 'stage', 'timeMs')).toBe(get(paused.json, 'stage', 'timeMs'))
   await page.getByRole('region', { name: '결과 재생' }).getByRole('button', { name: '다음 프레임', exact: true }).click()
-  await expect(page.locator('.fx-readout b')).toHaveText('애니 4')
+  await expect(page.locator('.fx-readout b')).toHaveText('프레임 4')
   await page.screenshot({ path: join(SHOTS, '1440-app-after-mcp-open.png') })
 
   // A feedback the user is typing blocks switching to another attempt; clearing it lets the request through.
@@ -342,7 +342,7 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
   expect(stageOnly.image).not.toBeNull()
   expect(String(get((await call('workbench_status')).json, 'screen', 'modal'))).toContain('게임 설정')
   await expect(settings).toBeVisible()
-  await expect(page.locator('.fx-miss-tag')).toHaveText('시도 2 결과')
+  await expect(page.locator('.fx-miss-tag')).toHaveText('결과 2')
   await page.screenshot({ path: join(SHOTS, '1440-settings-open-refused.png') })
   await settings.getByRole('button', { name: '닫기', exact: true }).first().click()
   await expect(settings).toHaveCount(0)

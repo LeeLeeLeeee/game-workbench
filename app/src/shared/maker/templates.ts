@@ -3,23 +3,28 @@
 import { applyPosePreset, withBoneDefaults, type BodyKind, type BoneGroup, type BoneSide, type Skeleton, type StoredBone } from './skeleton3d'
 import { roundHalfUp, type Vec3 } from './vec3'
 
-export type TemplateId = 'human' | 'small' | 'giant' | 'quadruped' | 'empty'
-
-export interface TemplateCard {
-  id: TemplateId
+interface TemplateCardData {
+  id: string
   label: string
   /** One line under the card. */
   line: string
   body: BodyKind
 }
 
-export const TEMPLATE_CARDS: readonly TemplateCard[] = [
+export const TEMPLATE_CARDS = [
   { id: 'human', label: '사람', line: '머리 1/7 · 두 발', body: 'biped' },
   { id: 'small', label: '소인', line: '머리 1/3 · 짧은 다리 · 긴 팔', body: 'biped' },
   { id: 'giant', label: '거인', line: '머리 1/9 · 넓은 어깨', body: 'biped' },
   { id: 'quadruped', label: '네발 동물', line: '다리 4개 · 꼬리', body: 'quadruped' },
+  { id: 'spider', label: '거미', line: '다리 8개 · 머리가슴과 배', body: 'custom' },
   { id: 'empty', label: '빈 뼈대', line: '뿌리 하나에서 직접 만듭니다', body: 'custom' }
-]
+] as const satisfies readonly TemplateCardData[]
+
+export type TemplateId = (typeof TEMPLATE_CARDS)[number]['id']
+
+export interface TemplateCard extends TemplateCardData {
+  id: TemplateId
+}
 
 export const TEMPLATE_IDS: readonly TemplateId[] = TEMPLATE_CARDS.map((t) => t.id)
 
@@ -146,6 +151,52 @@ function quadruped(): StoredBone[] {
   ]
 }
 
+/**
+ * Legs 1 … 4, front to back (2026-11-22, spider anatomy: the four pairs hang from the torso's underside, left and right
+ * of one row). A pair shares its root (`at`, on the torso's line) and only z differs; each leg lies in an upright plane
+ * through the root, the near one turned forward and the far one back by the same angle, so from the side both show (a far
+ * leg moved back root and all would hang off the body). Upper : lower = 1 : 2.3; legs 1 and 2 reach forward, 3 and 4
+ * back, every knee over the body and every tip on the ground; tips front to back near, far, near, … (spider-anatomy.md).
+ */
+const SPIDER_LEGS: readonly { at: number; near: { knee: Vec3; tip: Vec3 }; far: { knee: Vec3; tip: Vec3 } }[] = [
+  { at: 15, near: { knee: [37, 60, 9], tip: [82, 0, 18] }, far: { knee: [30, 60, -20], tip: [61, 0, -55] } },
+  { at: 11, near: { knee: [21, 60, 19], tip: [40, 0, 49] }, far: { knee: [14, 60, -22], tip: [21, 0, -57] } },
+  { at: 7, near: { knee: [6, 59, 19], tip: [4, 0, 47] }, far: { knee: [-1, 59, -17], tip: [-16, 0, -41] } },
+  { at: 3, near: { knee: [-13, 60, 20], tip: [-50, 0, 55] }, far: { knee: [-19, 60, -10], tip: [-67, 0, -24] } }
+]
+/** Leg flesh: 4–5 cells thick whatever the height (a thinner leg breaks up when turned; a thicker one hides its neighbours). */
+const SPIDER_LEG_RADIUS = 2
+
+/**
+ * Torso (머리가슴, where every leg hangs) with the head in front and the abdomen behind (drawn first); eight legs of two
+ * bones and no foot, hung from flesh-less hips that join the torso (19 parts); every leg shows at least 52 % of its
+ * flesh (maker-templates test; a pair shares its root, so far leg 3 shows 52.7 % at best). Tips stand on the ground
+ * already and each far knee stands apart from its near twin, so the assembly pose leaves them as they are (kneeApart).
+ */
+function spider(): StoredBone[] {
+  const z = 4
+  const leg = (i: number, side: 'far' | 'near'): StoredBone[] => {
+    const { at, [side]: { knee, tip } } = SPIDER_LEGS[i]
+    // The root on the torso's line, which rises from (0, 34) to (16, 36); the pair's two roots are one point but for z.
+    const y = 34 + at / 8
+    const s = side === 'far' ? -z : z
+    const n = `leg${i + 1}_${side}`
+    return [
+      girdle(`hip${i + 1}_${side}`, 'torso', [at, y, 0], s, false, side, 'torso'),
+      { ...bone(`${n}_up`, `hip${i + 1}_${side}`, [at, y, s], knee, true, 'leg', side), radius: SPIDER_LEG_RADIUS },
+      { ...bone(`${n}_lo`, `${n}_up`, knee, tip, true, 'leg', side), radius: SPIDER_LEG_RADIUS }
+    ]
+  }
+  return [
+    { ...bone('root', null, [-6, 34, 0], [0, 34, 0], false, 'torso', 'center', 'torso'), radius: 0 },
+    { ...bone('abdomen', 'root', [-6, 34, 0], [-34, 42, 0], false, 'torso', 'center'), radius: 11 },
+    { ...bone('torso', 'root', [0, 34, 0], [16, 36, 0], true, 'torso', 'center'), radius: 7 },
+    { ...bone('head', 'torso', [16, 36, 0], [24, 34, 0], true, 'head', 'center'), radius: 4 },
+    ...[0, 1, 2, 3].flatMap((i) => leg(i, 'far')),
+    ...[0, 1, 2, 3].flatMap((i) => leg(i, 'near'))
+  ]
+}
+
 /** Default flesh from the height as made, then the assembly pose (rounded and in order, like after any edit). */
 function settled(body: BodyKind, template: TemplateId, bones: StoredBone[]): Skeleton {
   const r = applyPosePreset(withBoneDefaults({ body, from: { template, preset: null }, bones, pose: {} }), 'assembly')
@@ -162,6 +213,8 @@ export function generateSkeleton(id: TemplateId): Skeleton {
       return settled('biped', id, biped(BIPEDS[id]))
     case 'quadruped':
       return settled('quadruped', id, quadruped())
+    case 'spider':
+      return settled('custom', id, spider())
     case 'empty':
       return settled('custom', id, [bone('root', null, [0, 0, 0], [0, 16, 0], false, 'torso', 'center')])
   }

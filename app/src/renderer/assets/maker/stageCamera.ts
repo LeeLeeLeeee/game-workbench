@@ -16,15 +16,16 @@ export interface Camera { zoom: number; at: Point }
  * `fit` is the picture's fitted (1×) size and `room` the stage's inner box, both in px. The picture is placed by the camera
  * alone (absolute and translated, never scrolled), so nothing around it can shift what is under the pointer. A null camera
  * is fitted and centred; `aim(null)` (a double click) comes back to it. Off (`enabled` false): zoom 1, no wheel, no pan.
+ * `centre` is the point of the fitted picture (px) a null camera puts at the stage's centre (default: the picture's middle).
  */
-export function useStageCamera(stage: HTMLDivElement | null, fit: Point, room: { width: number; height: number }, enabled: boolean) {
+export function useStageCamera(stage: HTMLDivElement | null, fit: Point, room: { width: number; height: number }, enabled: boolean, centre: Point = [fit[0] / 2, fit[1] / 2]) {
   const [camera, setCamera] = useState<Camera | null>(null)
   // The camera as last set (state may not have rendered yet between quick wheel events), and the fitted size and room.
   const cameraNow = useRef<Camera | null>(null)
-  const layout = useRef({ fit, room })
-  layout.current = { fit, room }
+  const layout = useRef({ fit, room, centre })
+  layout.current = { fit, room, centre }
   const pan = useRef<{ x: number; y: number; from: Point; moved: boolean } | null>(null)
-  const view: Camera = camera ?? { zoom: 1, at: [(room.width - fit[0]) / 2, (room.height - fit[1]) / 2] }
+  const view: Camera = camera ?? { zoom: 1, at: [room.width / 2 - centre[0], room.height / 2 - centre[1]] }
 
   /** `at` held so that at least KEEP_PX of a picture of `size` stays inside the stage. */
   const keepIn = ([x, y]: Point, size: Point): Point => {
@@ -33,8 +34,8 @@ export function useStageCamera(stage: HTMLDivElement | null, fit: Point, room: {
   }
   /** The camera now, from the last one set (not the last render), so quick wheel events add up from where the last left. */
   const currentCamera = (): Camera => {
-    const { fit: [fw, fh], room: { width, height } } = layout.current
-    return cameraNow.current ?? { zoom: 1, at: [(width - fw) / 2, (height - fh) / 2] }
+    const { centre: [cx, cy], room: { width, height } } = layout.current
+    return cameraNow.current ?? { zoom: 1, at: [width / 2 - cx, height / 2 - cy] }
   }
   const aim = (next: Camera | null): void => {
     cameraNow.current = next

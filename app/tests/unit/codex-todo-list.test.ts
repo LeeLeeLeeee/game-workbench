@@ -117,7 +117,7 @@ describe('independent todo filesystem integration', () => {
   it('classifies successful runs with permission denials as stopped', () => {
     maker('denied'); const t: AgentTarget = { kind: 'make', gameId: 'g', char: 'denied' }
     runs.set(agentTargetKey(t), run(t, 'succeeded', ['Bash: denied']))
-    expect(list()[0]).toMatchObject({ group: 'stopped', task: expect.stringContaining('권한') })
+    expect(list()[0]).toMatchObject({ group: 'stopped', task: expect.stringContaining('허락되지 않은 명령') })
   })
   it('counts all three target kinds together without duplicate keys', () => {
     maker('review'); animation('waiting'); const e = experiment()

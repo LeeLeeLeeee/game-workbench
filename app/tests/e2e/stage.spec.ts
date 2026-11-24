@@ -156,7 +156,7 @@ test('the same game displays a rectangular asset using its own frame layout and 
 })
 
 test('missing metadata preserves the whole image and game settings have no shared frame controls', async () => {
-  await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:unknown"]').click()
   await expect(page.getByText(/^96×84 · /)).toBeVisible()
   await expect(page.getByText('프레임 정보 없음 · 원본 전체 표시', { exact: false })).toBeVisible()
@@ -164,8 +164,7 @@ test('missing metadata preserves the whole image and game settings have no share
   await page.getByRole('button', { name: '게임 설정', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('프레임 크기와 개수는 에셋마다 따로 관리합니다.', { exact: false })).toBeVisible()
-  await expect(dialog.getByRole('spinbutton')).toHaveCount(1)
-  await expect(dialog.getByLabel('기본 FPS', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('spinbutton')).toHaveCount(0)
   await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
 })
 
@@ -173,10 +172,10 @@ test('palette colors share one compact layout and keep pixel highlighting inside
   let colorSize: { width: number; height: number } | null = null
   // The heading shows asset.json's displayName when there is one.
   for (const [name, title] of [['knight', 'knight'], ['slime_lava', '용암 슬라임']] as const) {
-    await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+    await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
     await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
-    await page.getByText('사용한 색 · 기준 팔레트', { exact: true }).click()
+    await page.getByText('쓴 색과 팔레트', { exact: true }).click()
     const palette = page.getByRole('region', { name: '팔레트', exact: true })
     const colors = palette.locator('.swatches').getByRole('button')
     expect(await colors.count()).toBeGreaterThan(0)
@@ -194,9 +193,9 @@ test('palette colors share one compact layout and keep pixel highlighting inside
     await expect(page.getByRole('region', { name: '재생' }).getByRole('img', { name: /번 프레임/ }))
       .toHaveAccessibleName(new RegExp(`색 ${hex} 픽셀에 테두리 표시`))
     if (name === 'slime_lava') {
-      await expect(color).toHaveAccessibleDescription(/기준 밖/)
+      await expect(color).toHaveAccessibleDescription(/팔레트 밖/)
       // Every motion of slime_lava uses 10 colours, none of them in the 24-colour game palette.
-      await expect(palette).toContainText('점선: 기준 밖 10색')
+      await expect(palette).toContainText('점선: 팔레트 밖 10색')
       // The check names its baseline (scan.ts): 게임 팔레트 here, 제작 팔레트 for a make's own palette.
       await expect(page.getByRole('region', { name: '자동 검사' }).getByRole('button', { name: /^게임 팔레트/ }))
         .toHaveAttribute('aria-pressed', 'true')
@@ -210,8 +209,8 @@ test('palette colors share one compact layout and keep pixel highlighting inside
 
 test('the baseline palette is visible beside used colors and follows edits in game settings', async () => {
   const palette = page.getByRole('region', { name: '팔레트', exact: true })
-  await palette.getByText('게임 기준 팔레트 · 24색', { exact: true }).click()
-  const reference = palette.getByRole('list', { name: '기준 팔레트 색상' })
+  await palette.getByText('게임 팔레트 · 24색', { exact: true }).click()
+  const reference = palette.getByRole('list', { name: '게임 팔레트 색상' })
   await expect(reference.getByRole('listitem')).toHaveCount(24)
   await expect(reference.locator('code').first()).toHaveText('#14121a')
   await expect(reference.locator('code').last()).toHaveText('#2a5a7a')
@@ -223,11 +222,11 @@ test('the baseline palette is visible beside used colors and follows edits in ga
   }
   await page.screenshot({ path: join(SHOTS, 'baseline-palette.png') })
 
-  await palette.getByRole('button', { name: '기준 팔레트 설정' }).click()
+  await palette.getByRole('button', { name: '게임 팔레트 설정' }).click()
   const dialog = page.getByRole('dialog')
-  const settingsPalette = dialog.getByRole('region', { name: '게임 기준 팔레트' })
-  const colors = settingsPalette.getByRole('list', { name: '기준 팔레트 색상' })
-  const path = settingsPalette.getByRole('textbox', { name: '기준 팔레트', exact: true })
+  const settingsPalette = dialog.getByRole('region', { name: '게임 팔레트' })
+  const colors = settingsPalette.getByRole('list', { name: '게임 팔레트 색상' })
+  const path = settingsPalette.getByRole('textbox', { name: '게임 팔레트', exact: true })
   await expect(colors.getByRole('listitem')).toHaveCount(24)
   await expect(colors.locator('code').first()).toHaveText('#14121a')
   await page.screenshot({ path: join(SHOTS, 'settings-palette.png') })
@@ -236,10 +235,10 @@ test('the baseline palette is visible beside used colors and follows edits in ga
   await expect(settingsPalette).toContainText('파일을 찾을 수 없음')
   await expect(colors).toHaveCount(0)
   await path.fill('')
-  await expect(settingsPalette).toContainText('기준 팔레트가 지정되지 않았습니다.')
+  await expect(settingsPalette).toContainText('게임 팔레트를 정하지 않았습니다.')
   await expect(colors).toHaveCount(0)
   await path.fill('palettes/sprite-lab.gpl')
   await expect(colors.getByRole('listitem')).toHaveCount(24)
   await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
-  await expect(palette.getByText('게임 기준 팔레트 · 24색', { exact: true })).toBeVisible()
+  await expect(palette.getByText('게임 팔레트 · 24색', { exact: true })).toBeVisible()
 })

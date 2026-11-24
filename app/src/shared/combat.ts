@@ -141,8 +141,8 @@ export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: 
       hurtbox = worldBox(scene.hurtbox, tx)
     }
     const targetState = hp === 0 ? 'dead' : hitAt !== null && reactionTime < c.stunMs ? 'stunned' : 'idle'
-    const phase = stopped ? '순간 정지' : at < start ? '준비' : targetState === 'dead' ? '사망' : targetState === 'stunned' ? '피격·밀려남' : at < start + c.dashMs ? '돌진·발동' : at < motionEnd + c.recoveryMs ? '회복' : '대기'
-    const next = targetState === 'dead' ? '사망 유지 · 대기로 돌아가지 않음' : targetState === 'stunned' ? `${Math.max(0, c.stunMs - reactionTime)}ms 후 행동 가능` : active ? '영역이 겹치면 한 번 명중' : at < start ? '돌진과 유효 판정 시작' : '다음 실행은 새 시전으로 시작'
+    const phase = stopped ? '타격 정지' : at < start ? '준비' : targetState === 'dead' ? '사망' : targetState === 'stunned' ? '피격·밀려남' : at < start + c.dashMs ? '돌진·발동' : at < motionEnd + c.recoveryMs ? '회복' : '대기'
+    const next = targetState === 'dead' ? '사망 유지 · 대기로 돌아가지 않음' : targetState === 'stunned' ? `${Math.max(0, c.stunMs - reactionTime)}ms 후 행동 가능` : active ? '공격 영역이 닿으면 한 번 맞음' : at < start ? '돌진 시작, 공격 영역 켜짐' : '다음 실행은 새 시전으로 시작'
     if (phase !== previousPhase) { events.push({ time: t, label: phase }); previousPhase = phase }
     if (t % 8 === 0 || t === hitAt || t === wallAt || t === total) samples.push({ time: t, attackerX: ax, targetX: tx, attackerTime: at, targetTime: reactionTime, frame, hp,
       cooldown: Math.max(0, skill.cooldownMs - t), active, targetState, phase, next, hitstop: stopped, targetCanAct: targetState === 'idle' && !tStopped, hitbox, hurtbox })

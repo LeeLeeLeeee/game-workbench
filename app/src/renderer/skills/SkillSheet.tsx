@@ -1,3 +1,4 @@
+import { isCharacter } from '../../shared/maker/kinds'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DEFAULT_ARENA } from '../../shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type CombatCheck, type CombatScene } from '../../shared/combat'
@@ -106,6 +107,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   /** 이펙트 원본 편집 · 소리 보기: the effect or sound open in a panel over this sheet. */
   const [openEffect, setOpenEffect] = useState<string | null>(null)
   const [openSound, setOpenSound] = useState<string | null>(null)
+  const [previewAudio, setPreviewAudio] = useState<{ soundOffset?: number; volume?: number }>({})
   const [soundOn, setSoundOn] = useState(false)
   const [attachedOn, setAttachedOn] = useState(false)
   const [notice, setNotice] = useState('')
@@ -146,7 +148,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const run = useAgentRun(runTarget)
   const queued = useQueued(runTarget)
   const conditions: StagingConditions | null = attempt?.input?.staging?.conditions ?? experiment.view?.experiment.start.staging?.conditions ?? null
-  const actors = characters.filter((row) => row.kind === 'character')
+  const actors = characters.filter(isCharacter)
   const fallback: Stage = { target: actors.find((row) => row.name !== draft?.character)?.name ?? actors[0]?.name ?? '', facesLeft: false, scene: 'hit' }
   const shownStage: Stage = stage ?? (conditions ? { target: conditions.target.name, facesLeft: conditions.target.facesLeft, scene: conditions.scene } : fallback)
   const mapName = conditions?.combat?.map ?? characters.find((row) => row.kind === 'map')?.name ?? ''
@@ -163,7 +165,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   })
 
   if (!draft) {
-    return <main className="sk-sheet" aria-label="스킬 한 장">
+    return <main className="sk-sheet" aria-label="스킬 화면">
       {onClose && <Button variant="text" icon={<Icon name="chevronLeft" />} onClick={onClose}>스킬·이펙트 목록</Button>}
       <h1 className="sk-title">{entry.id}</h1>
       <p role="alert" className="sk-problem">이 스킬 파일을 읽을 수 없습니다: {entry.problem}</p>
@@ -226,21 +228,21 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
 
   const basisOf = (next: RequestPlan): string | null => {
     if ('blocked' in next) return null
-    if ('create' in next) return experiment.view ? '다시 요청하면 지금 값으로 새 실험을 만들어 맡깁니다(직접 고친 값이 실험의 값과 달라서).' : '요청하면 지금 값을 바탕으로 맡깁니다.'
+    if ('create' in next) return experiment.view ? '요청한 뒤에 값을 직접 고쳤기 때문에, 다시 요청하면 지금 값에서 새로 시작합니다.' : '요청하면 지금 값을 바탕으로 맡깁니다.'
     if (next.from === null) return '다시 요청은 지금 값을 바탕으로 합니다.'
     const n = experiment.view?.attempts.find((item) => item.record.id === next.from)?.record.n
     if (attempt?.state === 'review' && next.from === attempt.record.id) {
-      return `다시 요청은 에이전트 제안(결과 ${n})을 바탕으로 합니다.${handEdited ? ' 제안이 온 뒤 직접 고친 값은 확정할 때 그대로 남습니다(에이전트도 바꾼 곳 제외).' : ''}`
+      return `다시 요청은 에이전트 제안(결과 ${n})을 바탕으로 합니다.${handEdited ? ' 제안이 온 뒤 내가 고친 값은 확정해도 남습니다. 에이전트도 바꾼 값만 에이전트 값이 됩니다.' : ''}`
     }
     return `다시 요청은 지금 값(결과 ${n}에서 확정한 값)을 바탕으로 합니다.`
   }
 
   const badge = attempt === null ? null : attempt.state === 'review' ? { text: '내 차례 · 에이전트 제안을 비교해 보세요', tone: 'turn' }
     : attempt.state === 'working' || run?.state === 'running' ? { text: '에이전트 작업 중', tone: 'work' }
-    : attempt.state === 'waiting' ? { text: queued !== null ? '대기 · 자동 실행 차례를 기다립니다' : '요청 저장 · 실행 전', tone: 'work' }
-    : attempt.state === 'failed' || attempt.state === 'invalid' ? { text: '멈춤 · 에이전트 결과를 확인하세요', tone: 'stop' } : null
+    : attempt.state === 'waiting' ? { text: queued !== null ? '대기 · 자동으로 이어서 실행할 차례를 기다립니다' : '요청 저장됨 · 아직 실행 안 함', tone: 'work' }
+    : attempt.state === 'failed' || attempt.state === 'invalid' ? { text: '멈춤 · 에이전트가 쓸 수 있는 결과를 내지 못했습니다', tone: 'stop' } : null
 
-  return <main className={`sk-sheet${decision ? ' sk-decision' : ''}`} aria-label="스킬 한 장">
+  return <main className={`sk-sheet${decision ? ' sk-decision' : ''}`} aria-label="스킬 화면">
     {!decision && <header className="sk-head">
       <div>
         {onClose ? <Button variant="text" className="sk-back" icon={<Icon name="chevronLeft" />} onClick={onClose}>스킬·이펙트</Button> : <div className="sk-meta">스킬·이펙트</div>}
@@ -270,7 +272,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
           {changes.length ? <ul>{changes.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="sk-meta">지금 값과 같습니다.</p>}
         </section>}
         {mcpAttempt && known && mcp && <>
-          <p className="sk-meta">Workbench MCP가 연 시도 {mcpAttempt.record.n}의 재생입니다. 위에서 보기를 고르면 이 장의 무대로 돌아갑니다.</p>
+          <p className="sk-meta">AI가 열어 달라고 한 결과 {mcpAttempt.record.n}을 재생하고 있습니다. 위에서 ‘앱에서 미리 보기’ 같은 보기를 고르면 원래 화면으로 돌아갑니다.</p>
           <StagingReview key={`${mcpAttempt.record.id}:${mcpAttempt.result?.savedAt ?? 'waiting'}:${mcp.nonce}`} gameId={gameId} view={known} attempt={mcpAttempt} playhead={playhead}
             onPlayAsset={() => setMcp(null)} focus={mcp} />
           <FeedbackBox gameId={gameId} experiment={known.experiment.id} attempt={mcpAttempt} playhead={playhead} onSaved={experiment.reload} onMessage={setNotice} />
@@ -278,7 +280,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         {!mcpAttempt && view === 'app' && <StageView playhead={playhead} attacker={aMotion ? { title: attacker, motion: aMotion, facesLeft: conditions?.attackerFacesLeft ?? false } : null}
           target={tMotion ? { title: tView?.displayName ?? shownStage.target, motion: tMotion, facesLeft: shownStage.facesLeft } : null}
           waiting={waiting} hitFrame={Math.min(shown.skill.hitFrame, (aMotion?.sheet.frameCount ?? 1) - 1)} scene={shownStage.scene} seed={conditions?.seed ?? SEED}
-          profile={stagingToProfile(shown.skill.staging)} play={play} slot={null} soundOn={soundOn} onSound={sound.play} attachedAudio={attachedAudio} attachedOn={attachedOn}
+          profile={stagingToProfile({ ...shown.skill.staging, ...previewAudio })} play={play} slot={null} soundOn={soundOn} onSound={sound.play} attachedAudio={attachedAudio} attachedOn={attachedOn}
           alternate={mode === 'alternate'} onWrap={() => setSlot((s) => s === 'current' ? 'proposal' : 'current')}
           onSwap={proposal ? () => { setCompare((c) => c === 'alternate' ? c : c === 'current' ? 'proposal' : 'current') } : undefined}
           seekKey={`${shown.skill.character}|${shown.skill.motion}|${shown.skill.hitFrame}`} showHitbox tag={proposal ? sideLabel : undefined} />}
@@ -289,15 +291,19 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
           playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined} />}
 
         {!mcpAttempt && view === 'app' && <div className="sk-stage-options">
-          <label className="sk-inline"><span className="sk-meta">맞는 쪽</span><select className="input" aria-label="맞는 쪽" value={shownStage.target} onChange={(e) => setStage({ ...shownStage, target: e.target.value })}>
+          <label className="sk-inline"><span className="sk-meta">피격자</span><select className="input" aria-label="피격자" value={shownStage.target} onChange={(e) => setStage({ ...shownStage, target: e.target.value })}>
             {!actors.some((row) => row.name === shownStage.target) && shownStage.target && <option value={shownStage.target}>{shownStage.target}</option>}
             {actors.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
           <div className="sk-seg" role="group" aria-label="장면">
             <button type="button" aria-pressed={shownStage.scene === 'hit'} onClick={() => setStage({ ...shownStage, scene: 'hit' })}>맞음</button>
             <button type="button" aria-pressed={shownStage.scene === 'miss'} onClick={() => setStage({ ...shownStage, scene: 'miss' })}>빗나감</button>
           </div>
-          <label className="fx-check"><input type="checkbox" checked={shownStage.facesLeft} onChange={(e) => setStage({ ...shownStage, facesLeft: e.target.checked })} />맞는 쪽 원본이 왼쪽을 봄</label>
+          <label className="fx-check"><input type="checkbox" checked={shownStage.facesLeft} onChange={(e) => setStage({ ...shownStage, facesLeft: e.target.checked })} />피격자 그림이 왼쪽을 보고 있음</label>
           <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(e) => { if (e.target.checked) sound.unlock(); setSoundOn(e.target.checked) }} />합성 타격음</label>
+          {soundOn && <>
+            <ValueRow label="합성 타격음 시점 보정" unit="ms" value={previewAudio.soundOffset ?? shown.skill.staging.soundOffset} min={-60} max={120} onCommit={(soundOffset) => setPreviewAudio({ ...previewAudio, soundOffset })} />
+            <ValueRow label="합성 타격음 음량" unit="%" value={previewAudio.volume ?? shown.skill.staging.volume} min={0} max={100} onCommit={(volume) => setPreviewAudio({ ...previewAudio, volume })} />
+          </>}
           <label className="fx-check"><input type="checkbox" checked={attachedOn} onChange={(e) => { if (e.target.checked) attachedAudio.unlock(); setAttachedOn(e.target.checked) }} />붙인 소리 듣기</label>
         </div>}
 
@@ -309,20 +315,20 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         <RefinePanel gameId={gameId} view={experiment.view} earlier={experiment.earlier} attemptId={focus?.attempt ?? null} plan={plan} basis={basisOf(plan())} reverts={pastAttempt ? [] : reverts} decision={decision}
           onPast={(experimentId, attemptId) => { setMcp(null); setCompare('proposal'); setPast({ experiment: experimentId, attempt: attemptId }) }} past={past}
           onChanged={experiment.reload} onDecided={onDecided} />
-        {decision ? onOpenSkill && <Button variant="text" className="sk-link" onClick={onOpenSkill}>이 스킬 한 장 열기 (값 직접 고치기)</Button>
+        {decision ? onOpenSkill && <Button variant="text" className="sk-link" onClick={onOpenSkill}>이 스킬 화면 열기 (값 직접 고치기)</Button>
           : <section className="sk-card sk-values" aria-label="값 직접 고치기">
             <div className="sk-card-head"><h2 className="sk-card-title">값 직접 고치기</h2><span className="sk-meta" role="status">{save.kind === 'saving' && <Spinner />}{saveText(save)}</span></div>
             <ValueRow label="타격 정지" unit="ms" value={draft.staging.hitstop} min={0} max={200} onCommit={(hitstop) => set({ staging: { ...draft.staging, hitstop } })} />
             <ValueRow label="밀림" unit="px" value={draft.staging.knockback} min={0} max={40} onCommit={(knockback) => set({ staging: { ...draft.staging, knockback } })} />
             <ValueRow label="피해량" unit="" value={draft.damage} min={0} max={9999} onCommit={(damage) => set({ damage })} />
             {issues.length > 0 && !expanded && <ul className="sk-problem" role="alert">{issues.map((item) => <li key={item}>{item}</li>)}</ul>}
-            <button type="button" className="sk-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '자주 쓰는 값만 보기' : '모든 값 펼치기 (타격, 이펙트, 판정 영역)'}</button>
+            <button type="button" className="sk-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '자주 쓰는 값만 보기' : '모든 값 펼치기 (맞는 프레임, 이펙트, 소리, 공격 영역)'}</button>
             {/* The full list floats over the screen (2026-11-17); it edits the same draft as the values above, saved the same way. */}
             {expanded && <FloatingPanel id="skill-all-values" title={`모든 값 · ${draft.name || entry.id}`} onClose={() => setExpanded(false)}
               size={{ width: 720, height: Math.min(840, window.innerHeight - 120), y: 96 }}>
               <div className="sk-all-cols">
                 <div className="sk-all-col">
-                  <SkillDefinitionFields draft={draft} set={set} characters={characters} aView={views[draft.character]} aMotion={views[draft.character]?.motions.find((m) => m.name === draft.motion) ?? null}
+                  <SkillDefinitionFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={views[draft.character]?.motions.find((m) => m.name === draft.motion) ?? null}
                     frameCount={frameCount} pickMotion={pickMotion} issues={issues} />
                   <SkillEffectFields draft={draft} set={set} plays={plays} effects={effects} aMotion={views[draft.character]?.motions.find((m) => m.name === draft.motion) ?? null} frameCount={frameCount}
                     onOpenEffect={setOpenEffect} />
@@ -332,12 +338,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
                     onShowSound={setOpenSound} />
                   <SkillStagingFields draft={draft} set={set} />
                   <section className="fx-panel" aria-label="이동과 피격"><h2 className="h-card">이동과 피격</h2>
-                    <CombatSettingsFields value={draft.combat ?? DEFAULT_COMBAT} onChange={(combat) => set({ combat })} /></section>
+                    <CombatSettingsFields showReaction={false} value={draft.combat ?? DEFAULT_COMBAT} onChange={(combat) => set({ combat })} /></section>
                 </div>
               </div>
               <div className="sk-row">
                 <Button onClick={() => void window.wb.createSkill(gameId, { ...draft, name: `${draft.name} 복사`.slice(0, 40) }).then((result) => result.ok ? onDuplicated?.(result.id) : setNotice(result.message))}>복제</Button>
-                <Button onClick={() => { if (!window.confirm(`스킬 “${draft.name}”을 지울까요? 참조한 이펙트는 지우지 않습니다.`)) return; void window.wb.deleteSkill(gameId, draft.id).then((result) => result.ok ? onDeleted?.() : setNotice(result.message)) }}>삭제</Button>
+                <Button onClick={() => { if (!window.confirm(`스킬 “${draft.name}”을 지울까요? 붙인 이펙트는 지우지 않습니다.`)) return; void window.wb.deleteSkill(gameId, draft.id).then((result) => result.ok ? onDeleted?.() : setNotice(result.message)) }}>삭제</Button>
                 <Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`)}>파일 위치</Button>
               </div>
               {notice && <p role="alert" className="sk-problem">{notice}</p>}
@@ -393,13 +399,13 @@ function GodotView({ gameId, bundle, attacker, target, targetName, scene, playhe
   return <div className="sk-view">
     {ready === false ? <GodotGuide onOpenSettings={onOpenSettings} /> : <div className="sk-row">
       <Button disabled={busy || ready === null || !target} icon={busy ? <Spinner /> : undefined} onClick={() => void run()}>{busy ? 'Godot 실행 중…' : `${label}으로 Godot 검사`}</Button>
-      <span className="sk-meta">거리 안/밖·벽·경직을 Godot의 독립 검사 장면으로 실행합니다.</span>
+      <span className="sk-meta">Godot을 띄워 거리 안·밖, 벽, 경직을 검사합니다. 검사용 장면에서만 돌립니다.</span>
     </div>}
     {report && <div role="status" className="sk-report"><b>{report.label} · {report.passed ? 'Godot 검사 통과' : '실패 항목 확인 필요'}</b>
       {report.checks.map((check) => <p className="sk-meta" key={check.name}>{check.passed ? '✓' : '×'} {check.name} · {check.detail}</p>)}
       <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, report.dir)}>검사 파일 보기</Button></div>}
     {message && <p role="alert" className="sk-problem">{message}</p>}
-    {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>장면 자세히 고치기 (위치·피격 영역·반응 동작 · 스킬·피격 실험)</Button>}
+    {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>장면 자세히 고치기 (위치·피격 영역·맞았을 때 동작)</Button>}
     <CombatReplay bundle={bundle} scene={scene} attacker={attacker} target={target} playhead={playhead} effectSheets={sheets} />
   </div>
 }
@@ -416,14 +422,14 @@ function MapView({ gameId, bundle, attacker, target, targetName, map, scene, pla
       setMessage(result.ok ? `Godot 게임 장면을 열었습니다. WASD 이동 · 마우스 조준 · Space 발사 · R 초기화. 저장: ${result.dir}` : result.message)
     } catch (e) { setMessage(errorText(e)) } finally { setBusy(false) }
   }
-  if (!arena) return <p className="sk-meta">맵 장면이 없습니다.</p>
+  if (!arena) return <p className="sk-meta">이 스킬에는 맵 전투 장면이 없습니다.</p>
   return <div className="sk-view">
     {ready === false ? <GodotGuide onOpenSettings={onOpenSettings} /> : <div className="sk-row">
       <Button disabled={busy || ready === null} onClick={() => void open()}>Godot에서 직접 싸워 보기</Button>
-      <span className="sk-meta">같은 맵·대상·스킬을 게임의 Gym 장면으로 엽니다.</span>
+      <span className="sk-meta">같은 맵·대상·스킬로 Godot 창을 엽니다.</span>
     </div>}
     {message && <p role="status" className="sk-meta">{message}</p>}
-    {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>맵 장면 자세히 고치기 (대상·방어·지형 · 스킬·피격 실험)</Button>}
+    {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>맵 장면 자세히 고치기 (대상·방어·지형)</Button>}
     <ArenaReplay bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} target={target} map={map} playhead={playhead} effectSheets={sheets} />
   </div>
 }

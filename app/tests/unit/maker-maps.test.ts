@@ -92,6 +92,7 @@ describe('map settings, geometry and edits', () => {
     expect(isMapSettings({ ...SETTINGS, view: 'quarter', tileSize: 15 })).toBe(false)
     expect(mapSizeProblem({ view: 'quarter', tileSize: 15 })).toContain('게임 시점')
     expect(isMapSettings({ ...SETTINGS, view: 'side', tileSize: 15 })).toBe(true)
+    expect(isMapSettings({ ...SETTINGS, view: 'quarter', tileSize: 16 })).toBe(true)
   })
 
   it('validates terrain identifiers, prop indices and bounds before saving a fix', () => {
@@ -142,7 +143,7 @@ describe('map requests and stages', () => {
     status.steps['05-map'].state = 'pending'
     status.steps['02-pixel'].state = 'failed'
     expect(failureRedoStep(stage().step, 'map')).toBe('01-design')
-    expect(stageTask(stage())).toBe('칸 색상표를 만들 수 없는 컨셉입니다. 디자인을 다시 요청하세요')
+    expect(stageTask(stage())).toBe('칸 색상표를 만들 수 없는 디자인입니다. 디자인을 다시 요청하세요')
     expect(MAP_STEPS[2].redoNote).toBe('칠한 칸과 옮긴 프롭을 보존합니다. 에이전트가 적은 이유에 맞춰 프롭이나 칸을 바꿉니다.')
   })
 
@@ -170,7 +171,7 @@ describe('map requests and stages', () => {
     status.steps['05-map'].checks = [{ id: 'layout', ok: false, detail: '범위 밖' }]
     expect(confirmGate(job(), '05-map', NOW, '확인했습니다').ok).toBe(false)
     status.steps['05-map'].state = 'failed'
-    expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('배치 초안 제작이 실패')
+    expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('‘배치 초안’ 단계를 마치지 못했습니다')
     status.steps['05-map'].state = 'running'
     expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('배치 초안을 만들고')
     expect(currentStage(makerStages(job(), new Date(Date.parse(NOW) + STALL_MS + 1).toISOString())).state).toBe('stale')

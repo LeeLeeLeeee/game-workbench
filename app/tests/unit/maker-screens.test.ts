@@ -89,7 +89,7 @@ describe('part review presentation', () => {
     expect(jointFinding({ gap: 0, detached: 3 })).toBe('연결된 부위에서 떨어진 픽셀 최대 3개')
     expect(jointFinding({ gap: 2, detached: 3 })).toContain('2개 · 연결된 부위에서 떨어진 픽셀 최대 3개')
     expect(jointFinding({ gap: 0, detached: 0 })).toBe('회전 방향과 부위의 연결 상태를 그림으로 확인하세요.')
-    expect(checkLabel('stand')).toBe('기본 자세 변환 점검')
+    expect(checkLabel('stand')).toBe('기본 자세로 돌려 보는 점검')
   })
 })
 

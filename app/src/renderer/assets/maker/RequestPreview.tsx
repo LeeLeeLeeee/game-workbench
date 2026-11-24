@@ -85,7 +85,7 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
             </div>
             {current.step === '01-design' && (view.skeleton || spec.kind === 'tileset' || colors.length > 0) && (
               <div className="mk-attach">
-                <span className="eyebrow">붙이는 것</span>
+                <span className="eyebrow">함께 보내는 것</span>
                 <div className="mk-attach-row">
                   {spec.kind === 'tileset' && <>
                     <figure className="mk-tileset-attachment"><TilesetGuide settings={spec.tileset} /><figcaption className="caption">경계 견본</figcaption></figure>
@@ -97,9 +97,9 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
                     })}
                   </>}
                   {view.skeleton && <figure>
-                    <StickCanvas skeleton={view.skeleton} box={120} label="막대 인형 참조 그림" />
+                    <StickCanvas skeleton={view.skeleton} box={120} label="뼈대 그림" />
                     <figcaption className="caption">
-                      막대 인형
+                      뼈대 그림
                     </figcaption>
                   </figure>}
                   {colors.length > 0 && (

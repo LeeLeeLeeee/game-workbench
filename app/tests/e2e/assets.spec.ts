@@ -123,7 +123,7 @@ test.afterAll(async () => {
 test('에셋 목록: made assets by 할 일\'s state, and the ones in the game', async () => {
   await expect(card(section('내 차례'), 'alpha_item')).toContainText('내 차례')
   await expect(card(section('내 차례'), 'alpha_item')).toContainText('디자인 후보 2장 중 하나를 고르세요')
-  await expect(card(section('멈춤'), 'gamma_item')).toContainText('디자인 실패: 후보를 만들지 못했습니다')
+  await expect(card(section('문제 있음'), 'gamma_item')).toContainText('디자인 실패: 후보를 만들지 못했습니다')
   await expect(card(section('게임에 들어간 것'), '영웅')).toContainText('캐릭터 · 기준 그림')
   await expect(home().getByRole('group', { name: '종류' }).getByRole('button', { name: '아이템 2' })).toBeVisible()
   // The same groups as 할 일, from the same rules.
@@ -146,7 +146,7 @@ test('에셋 목록: made assets by 할 일\'s state, and the ones in the game',
   // A registered asset opens its player; back returns to this list.
   await card(section('게임에 들어간 것'), '영웅').click()
   await expect(page.getByRole('heading', { name: '영웅' })).toBeVisible()
-  await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   await expect(home()).toBeVisible()
 })
 
@@ -162,7 +162,7 @@ test('에셋 한 장: the stages, 지금 상태 and the same decision as 할 일
   await expect.poll(() => decisions('alpha_item').at(-1)).toMatchObject({ step: '01-design', kind: 'pick', choice: '01-design/design-v2.png' })
   // 자동 이어서 실행 is off here: the box offers 실행 and says what I do next.
   const box = sheet.getByRole('region', { name: '지금 상태' })
-  await expect(box).toContainText('후보를 골랐습니다. 에이전트에게 이어서 하라고 하세요')
+  await expect(box).toContainText('후보를 골랐습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
   await expect(box).toContainText('다음에 내가 할 일: 픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다')
   await expect(box.getByRole('button', { name: '실행', exact: true })).toBeVisible()
   await sheet.getByRole('button', { name: '에셋', exact: true }).click()

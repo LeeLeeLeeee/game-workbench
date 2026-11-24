@@ -11,6 +11,8 @@ import {
   validateSkeleton,
   withBoneDefaults,
   type BodyKind,
+  type BoneGroup,
+  type BoneSide,
   type Pose,
   type Skeleton,
   type StoredBone,
@@ -143,10 +145,15 @@ export function forSpec<T>(spec: SpecFile, handlers: { [K in ReadyAssetKind]: (s
   return handle(spec)
 }
 
-/** A skeleton.json bone: rig.json's {name, parent, pivot}, plus its flesh and the part its pixels join. */
+/**
+ * A skeleton.json bone: rig.json's {name, parent, pivot}, plus its flesh, the part its pixels join, and its side and group
+ * so the tools need not guess them from the name. Files written before side and group are still read (both left out).
+ */
 export interface SkeletonFileBone extends Pick<SideBone, 'name' | 'parent' | 'pivot' | 'part'> {
   /** Flesh half-thickness, whole px. */
   radius: number
+  side?: BoneSide
+  group?: BoneGroup
 }
 
 /**
@@ -213,6 +220,12 @@ export interface Decision {
   at: string
   /** fix only; logical pixel coordinates. Missing on old decisions. */
   edits?: FixEdits
+  /**
+   * redo of the first step only (2026-11-22): the user changed the skeleton after the start. The app saved spec.json,
+   * skeleton.json and the requests again; status.py takes the new requests (manifest) for this decision while its
+   * specSha256 is the manifest's, and the redo starts again from the design. Joint edits before it no longer apply.
+   */
+  skeletonChange?: { specSha256: string }
 }
 
 /** decisions.json — app only, append only. */
@@ -459,8 +472,10 @@ const isDecision: Guard<Decision> = (v): v is Decision => {
   if (!shape<Decision>({
     id: isStr, step: isStepId, kind: oneOf(['confirm', 'redo', 'pick', 'fix'] as const),
     reason: nullable(isStr), choice: nullable(isStr), at: isStr,
-    edits: optional((edits): edits is FixEdits => isObj(v) && isStepId(v.step) && isFixEdits(v.step, edits))
+    edits: optional((edits): edits is FixEdits => isObj(v) && isStepId(v.step) && isFixEdits(v.step, edits)),
+    skeletonChange: optional(shape<NonNullable<Decision['skeletonChange']>>({ specSha256: isStr }))
   })(v)) return false
+  if (v.skeletonChange !== undefined && v.kind !== 'redo') return false
   return v.kind === 'fix' ? isFixEdits(v.step, v.edits) && v.choice === null : v.edits === undefined
 }
 
@@ -531,7 +546,9 @@ export const parseSkeleton = (v: unknown): Result<SkeletonFile> =>
     canvas: isPoint,
     ground_y: isInt,
     height: isInt,
-    bones: arrayOf(shape<SkeletonFileBone>({ name: isStr, parent: nullable(isStr), pivot: isPoint, radius: isInt, part: isStr })),
+    bones: arrayOf(
+      shape<SkeletonFileBone>({ name: isStr, parent: nullable(isStr), pivot: isPoint, radius: isInt, part: isStr, side: optional(oneOf(BONE_SIDES)), group: optional(oneOf(BONE_GROUPS)) })
+    ),
     ik: recordOf(shape<IkChain>({ bones: pair(isStr, isStr), end: isPoint, bend: oneOf([1, -1] as const) })),
     slots: arrayOf(shape<Slot>({ name: isStr, bone: isStr, part: nullable(isStr), bones: arrayOf(isStr) })),
     rest: shape<SideRest>({ pivots: recordOf(isPoint), ends: recordOf(isPoint) })
@@ -606,7 +623,7 @@ export function toSkeletonFile(char: string, side: SideSkeleton): SkeletonFile {
     canvas: side.canvas,
     ground_y: side.groundY,
     height: side.height,
-    bones: side.bones.map(({ name, parent, pivot, radius, part }) => ({ name, parent, pivot, radius: roundHalfUp(radius), part })),
+    bones: side.bones.map((b) => ({ name: b.name, parent: b.parent, pivot: b.pivot, radius: roundHalfUp(b.radius), part: b.part, side: b.side, group: b.group })),
     ik: side.ik,
     slots: side.slots,
     rest: side.rest

@@ -228,13 +228,13 @@ test('지우기 shows the next light in the fields; no lights → 그린 명암;
   await card.getByRole('button', { name: '지우기' }).click()
   await expect(card.getByRole('group', { name: '보기' }).getByRole('button', { name: '그린 명암' })).toHaveAttribute('aria-pressed', 'true')
   await expect(stageMeta()).not.toContainText('빛 계산')
-  await expect(card).not.toContainText('무대에서 끌어서 옮깁니다')
+  await expect(card).not.toContainText('그림에서 끌어서 옮깁니다')
 
   await card.getByRole('button', { name: '빛 추가' }).click()
   await expect(card.getByRole('group', { name: '보기' }).getByRole('button', { name: /빛 계산/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(handle(1)).toBeVisible()
   await expect(stageMeta()).toContainText('빛 계산')
-  await expect(card).toContainText('무대에서 끌어서 옮깁니다')
+  await expect(card).toContainText('그림에서 끌어서 옮깁니다')
 })
 
 test('a light circle stays whole inside the stage at the corners and after a 배율 change', async () => {
@@ -271,7 +271,7 @@ test('a normal map of another size: no lights on the stage and no outline toggle
   await expect(lightCard().getByRole('group', { name: '보기' }).getByRole('button', { name: /빛 계산/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(handle(1)).toHaveCount(0)
   await expect(stageMeta()).not.toContainText('빛 계산')
-  await expect(lightCard()).not.toContainText('무대에서 끌어서 옮깁니다')
+  await expect(lightCard()).not.toContainText('그림에서 끌어서 옮깁니다')
   // idle has no _n.png: the same light is computed without normals.
   await page.locator('.motion-rail').getByRole('button', { name: /^idle/ }).click()
   await expect(handle(1)).toBeVisible()

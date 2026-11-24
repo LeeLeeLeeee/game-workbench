@@ -4,10 +4,8 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
 import {
   assetAutoBadge,
-  assetJudgmentBadge,
   characterBadge,
   noNormalNote,
-  type MotionFacts
 } from '../../shared/status'
 import type {
   CharacterListView,
@@ -19,7 +17,6 @@ import type {
   SheetLayout,
   SpriteSheet,
   StyleRefOption,
-  Verdict
 } from '../../shared/types'
 import { readJudgments, readSettings, updateJudgments } from '../workbench'
 import { parseSpec } from '../../shared/maker/files'
@@ -91,11 +88,6 @@ function paletteLabel(ctx: AssetContext): string | null {
 
 export function sha1(bytes: Buffer): string {
   return createHash('sha1').update(bytes).digest('hex')
-}
-
-/** Judgment hash: sha1 of the PNG, or of the PNG bytes followed by the `_n.png` bytes when there is one. */
-export function motionHash(png: Buffer, normal: Buffer | null): string {
-  return sha1(normal === null ? png : Buffer.concat([png, normal]))
 }
 
 function judgmentKey(character: string, motion: string): string {
@@ -218,9 +210,6 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
   const normalResult = nFile === null ? null : nImage === null ? unreadableNormal() : analyzeNormal(image, nImage, analysis.frameWidth)
   const checks = normalResult === null ? analysis.checks : [...analysis.checks, normalResult.check]
   const key = judgmentKey(character, motion)
-  const judgment = ctx.judgments.assets[key]
-  const verdict = judgment?.verdict ?? null
-  const changed = verdict !== null && judgment?.fileHash !== motionHash(bytes, normal?.bytes ?? null)
   return {
     name: motion,
     file: toPosix(relative(ctx.gamePath, file)),
@@ -234,15 +223,13 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     },
     expectedFrames: analysis.expectedFrames,
     framesLabel: analysis.framesLabel,
-    fps: ctx.judgments.fps[key] ?? ctx.settings.defaultFps ?? DEFAULT_FPS,
+    fps: ctx.judgments.fps[key] ?? DEFAULT_FPS,
     durations: layout.durations,
     loop: layout.loop,
     frameIntents: layout.frameIntents?.length === analysis.frameCount ? layout.frameIntents : undefined,
     keyPoses: normalImage && layout.frameCount === analysis.frameCount ? readKeyPoses(dirname(file), layout) : undefined,
     checks,
     autoBadge: assetAutoBadge(checks.map((c) => c.status)),
-    judgmentBadge: assetJudgmentBadge(verdict, changed),
-    judgment: { verdict, memo: judgment?.memo ?? '', changed },
     colors: analysis.colors,
     offPalette: analysis.offPalette,
     offPixels: analysis.offPixels,
@@ -257,14 +244,6 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
           },
     normalIssuePixels: normalResult?.issuePixels ?? [],
     noNormalNote: nFile === null && ctx.normalMaps ? noNormalNote(motion) : null
-  }
-}
-
-function motionFacts(motion: MotionView): MotionFacts {
-  return {
-    checks: motion.checks.map((c) => c.status),
-    verdict: motion.judgment.verdict,
-    changed: motion.judgment.changed
   }
 }
 
@@ -283,7 +262,7 @@ export function listCharacters(gamePath: string): CharacterListView {
   const characters: CharacterRow[] = characterNames(ctx.charRoot).map((name) => {
     const motions = readMotions(ctx, name)
     const info = readAssetInfo(join(ctx.charRoot!, name))
-    return { name, displayName: info.displayName, kind: info.kind ?? assetKind(gamePath, name), badge: characterBadge(motions.map(motionFacts)), thumb: motions[0]?.sheet ?? null }
+    return { name, displayName: info.displayName, kind: info.kind ?? assetKind(gamePath, name), badge: characterBadge(motions.map((m) => m.autoBadge)), thumb: motions[0]?.sheet ?? null }
   })
   return {
     characterDir: ctx.settings.characterDir,
@@ -340,7 +319,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     paletteOrigin: production?.origin,
     gamePalette: { name: palette === null ? null : basename(palette), issue: ctx.paletteIssue, swatches: ctx.palette ?? [] },
     motions,
-    badge: characterBadge(motions.map(motionFacts)),
+    badge: characterBadge(motions.map((m) => m.autoBadge)),
     body: rigBody(dir)
   }
 }
@@ -354,47 +333,6 @@ function rigBody(dir: string): CharacterView['body'] {
   } catch {
     return null
   }
-}
-
-/** Facts of every readable motion of the game, for the sidebar count. */
-export function assetMotionFacts(gamePath: string): MotionFacts[] {
-  const ctx = loadContext(gamePath)
-  return characterNames(ctx.charRoot).flatMap((name) => readMotions(ctx, name).map(motionFacts))
-}
-
-/** G/F: stores the verdict and memo with the current motionHash (clears 바뀜). verdict null + empty memo removes the entry. */
-export function setAssetJudgment(gamePath: string, character: string, motion: string, verdict: Verdict | null, memo: string): void {
-  if (!isPlainName(character) || !isPlainName(motion)) return
-  const ctx = loadContext(gamePath)
-  const file = motionFile(ctx, character, motion)
-  if (file === null) return
-  const nFile = normalFile(ctx, character, motion)
-  const fileHash = motionHash(readFileSync(file), nFile === null ? null : readFileSync(nFile))
-  updateJudgments(gamePath, (judgments) => {
-    const key = judgmentKey(character, motion)
-    if (verdict === null && memo === '') {
-      delete judgments.assets[key]
-      return
-    }
-    judgments.assets[key] = { verdict, memo, fileHash, at: new Date().toISOString() }
-  })
-}
-
-/**
- * Memo typing: keeps the verdict, hash and time of the judgment, so a 바뀜 motion stays 바뀜 until G/F is pressed
- * again. Without a verdict this is setAssetJudgment(null, memo) (no verdict is never 바뀜).
- */
-export function setAssetMemo(gamePath: string, character: string, motion: string, memo: string): void {
-  if (!isPlainName(character) || !isPlainName(motion)) return
-  const key = judgmentKey(character, motion)
-  const previous = readJudgments(gamePath).assets[key]
-  if (previous === undefined || previous.verdict === null) {
-    setAssetJudgment(gamePath, character, motion, null, memo)
-    return
-  }
-  updateJudgments(gamePath, (judgments) => {
-    judgments.assets[key] = { ...previous, memo }
-  })
 }
 
 export function setFps(gamePath: string, character: string, motion: string, fps: number): void {

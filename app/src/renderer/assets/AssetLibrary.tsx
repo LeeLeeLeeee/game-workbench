@@ -6,8 +6,9 @@ import { Badge, Button, Icon } from '../ui'
 import './asset-library.css'
 
 const STATES: readonly { id: MakeListState; label: string }[] = [
-  { id: 'attention', label: '멈춤' },
-  { id: 'ready', label: '완료' }
+  // Not an agent that stopped: a file that cannot be read, or an effect or sound it uses that is missing.
+  { id: 'attention', label: '문제 있음' },
+  { id: 'ready', label: '문제 없음' }
 ]
 
 interface Props {
@@ -45,12 +46,12 @@ export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, o
   return (
     <main aria-label="스킬·이펙트 목록" className="asset-library">
       <aside className="al-sidebar" aria-label="작업별 에셋">
-        <div className="eyebrow">라이브러리</div>
+        <div className="eyebrow">스킬·이펙트</div>
         <button type="button" className="side-row" aria-current={state === 'all' ? 'true' : undefined} onClick={() => setState('all')}>전체 <span>{total}</span></button>
         {STATES.map((item) => <button key={item.id} type="button" className="side-row" aria-current={state === item.id ? 'true' : undefined} onClick={() => setState(item.id)}>
           {item.label}<span>{all.filter((entry) => playState(entry) === item.id).length}</span>
         </button>)}
-        <div className="al-sidebar-note caption">스킬은 캐릭터 동작에 이펙트와 연출을 붙입니다.<br />실험·자유 실험에서 시험합니다.</div>
+        <div className="al-sidebar-note caption">스킬은 캐릭터 동작에 이펙트와 연출을 붙인 것입니다.<br />스킬 화면이나 ‘자유 실험’에서 재생해 봅니다.</div>
       </aside>
       <section className="al-main">
       <header className="al-page-head"><div><div className="eyebrow">{gameName}</div><h1 className="h-page">스킬·이펙트</h1><p className="caption">타격 시점과 연출을 정하고 시험하기</p></div>
@@ -63,10 +64,6 @@ export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, o
             <option value="all">모든 종류</option>
             <option value="effect">이펙트</option><option value="skill">스킬</option>
           </select>
-          <select className="input" aria-label="에셋 상태" value={state} onChange={(event) => setState(event.target.value)}>
-            <option value="all">모든 상태</option>
-            {STATES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </select>
         </div>
         <div className="al-toolbar">
           <span className="caption" role="status">{filtered ? `${count} / ${total}개` : `${total}개`}</span>
@@ -76,15 +73,16 @@ export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, o
           </div>
         </div>
       </div>
-      {notice && <div className="al-notice" role="status"><p>{notice}</p><Button onClick={onOpenSettings}>에셋 경로 설정</Button></div>}
+      {notice && <div className="al-notice" role="status"><p>{notice}</p><Button onClick={onOpenSettings}>게임 설정에서 에셋 폴더 정하기</Button></div>}
       <div className={`al-scroll al-${view}`}>
         {visibleSkills.length > 0 && <>
           <h3 className="al-group">스킬 <span>{visibleSkills.length}</span></h3>
           <div className="al-items">
             {visibleSkills.map((entry) => {
-              const badge: BadgeView = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.missing.length ? { text: '없는 이펙트', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일이 없습니다', tier: 'attention' } : { text: '스킬', tier: 'done' }
+              // A card without a problem has no badge: its kind is already on it.
+              const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.missing.length ? { text: '붙인 이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일이 없습니다', tier: 'attention' } : null
               return <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬" badge={badge} onSelect={() => onSkill(entry.id)}
-                subtitle={entry.skill ? `${entry.skill.character} ${entry.skill.motion} · 이펙트 ${entry.skill.effects.length}개` : entry.problem ?? ''}
+                subtitle={entry.skill ? entry.skill.description || `${entry.skill.character} ${entry.skill.motion} · 이펙트 ${entry.skill.effects.length}개` : entry.problem ?? ''}
                 thumb={<span className="al-placeholder">스</span>} />
             })}
           </div>
@@ -93,15 +91,15 @@ export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, o
           <h3 className="al-group">이펙트 <span>{visibleEffects.length}</span></h3>
           <div className="al-items">
             {visibleEffects.map((entry) => <PlayCard key={entry.id} name={entry.effect?.name ?? entry.id} kindLabel={entry.effect ? STYLE_LABEL[entry.effect.style] : '이펙트'}
-              badge={entry.problem ? { text: entry.effect ? '확인 필요' : '읽기 오류', tier: 'attention' } : { text: entry.usedBy.length ? `스킬 ${entry.usedBy.length}개 사용` : '이펙트', tier: 'done' }}
+              badge={entry.problem ? { text: entry.effect ? '확인 필요' : '읽기 오류', tier: 'attention' } : entry.usedBy.length ? { text: `스킬 ${entry.usedBy.length}개 사용`, tier: 'done' } : null}
               subtitle={entry.problem ?? (entry.effect?.description || entry.id)} onSelect={() => onEffect(entry.id)}
               thumb={entry.effect ? <EffectThumb effect={entry.effect} sheet={entry.sheetImage} /> : <span className="al-placeholder">!</span>} />)}
           </div>
         </>}
         {count === 0 && <div className="al-empty">
-          <p>{filtered ? '조건에 맞는 에셋이 없습니다.' : '아직 스킬·이펙트가 없습니다.'}</p>
+          <p>{filtered ? '조건에 맞는 스킬·이펙트가 없습니다.' : '아직 스킬·이펙트가 없습니다.'}</p>
           {!filtered && <p className="caption">새 이펙트나 새 스킬을 만드세요.</p>}
-          {filtered && <Button variant="text" onClick={clear}>필터 초기화</Button>}
+          {filtered && <Button variant="text" onClick={clear}>조건 지우기</Button>}
         </div>}
       </div>
       </section>
@@ -110,14 +108,14 @@ export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, o
 }
 
 function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect }: {
-  name: string; kindLabel: string; subtitle: string; badge: BadgeView; thumb: ReactNode; onSelect: () => void
+  name: string; kindLabel: string; subtitle: string; badge: BadgeView | null; thumb: ReactNode; onSelect: () => void
 }) {
   return (
     <button type="button" className="al-card" title={`${name} · ${kindLabel} · ${subtitle}`} onClick={onSelect}>
       <span className="al-thumb al-thumb-dark" aria-hidden="true">{thumb}</span>
       <span className="al-name">{name}</span>
       <span className="al-kind">{kindLabel}</span>
-      <span className="al-status"><Badge {...badge} /></span>
+      <span className="al-status">{badge && <Badge {...badge} />}</span>
       <span className="al-subtitle">{subtitle}</span>
     </button>
   )

@@ -28,6 +28,7 @@
 - Aseprite 합친 그림 = 기준 그림
 
 결과: `06-parts/rig.json`, `parts/`, `layers/`, `review/`, `recompose.png`, `06-parts/goblin_sword.aseprite`, `checks.json` (모두 `06-parts/` 안).
-확인 그림: `06-parts/review/parts-sheet.png`, `06-parts/review/stand-4x.png`. stand 그림은 기본 자세 변환 점검이며 완성된 서 있기 애니메이션이 아닙니다.
+확인 그림: `06-parts/review/parts-sheet.png`, `06-parts/review/stand-4x.png`, `06-parts/review/flex-4x.png`. stand 그림은 기본 자세 변환 점검이며 완성된 서 있기 애니메이션이 아닙니다. flex 그림은 팔다리마다 크게 꺾은 전신입니다.
+부위 판단은 `--look`으로 다른 모델에게 두 번 따로 묻고, 두 번 다 짚은 지적과 움직이면 바로 보이는(visible) 지적을 고칩니다. 넘어가기로 한 지적은 `06-parts/look-accepted.json`에 이유와 함께 적습니다.
 
 확인 그림을 보고 검토 체크를 적은 뒤 `needs_review`로 멈춥니다.

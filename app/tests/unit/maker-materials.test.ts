@@ -139,18 +139,18 @@ describe('material requests and stages', () => {
     status.steps['05-material'] = { ...status.steps['05-material'], state: 'failed', checks: [{ id: 'alpha', ok: false, detail: '투명 픽셀' }] }
     expect(stage(status).state).toBe('failed')
     expect(failureRedoStep(stage(status).step)).toBeNull()
-    expect(stageTask(stage(status))).toContain('마무리 제작이 실패했습니다')
+    expect(stageTask(stage(status))).toContain('‘마무리’ 단계를 마치지 못했습니다')
     status.steps['05-material'].checks.push({ id: 'confirmedPicture', ok: false, detail: '확정한 그림에 빈 칸이 있습니다.' })
     expect(failureRedoStep(stage(status).step)).toBe('04-touch')
     expect(stageTask(stage(status))).toContain('픽셀 그림을 다시 요청하세요')
   })
 
-  it.each(['', '   ', '가'.repeat(201), ' 이유 ', '가'.repeat(200)])('requires a short reason only for failed seams: %j', (reason) => {
+  it.each(['', '   ', '가'.repeat(2000), ' 이유 '])('requires a reason only for failed seams: %j', (reason) => {
     const status = reviewStatus()
     status.steps['05-material'].checks = [{ id: 'seams', ok: false, severity: 'fail', detail: '이어짐 실패' }]
     const job = mergeJob(manifest(), status, emptyDecisions(CHAR), NOW, 'material')
     const result = decideConfirm(job, '05-material', NOW, reason)
-    expect(result.ok).toBe(reason.trim().length > 0 && reason.trim().length <= 200)
+    expect(result.ok).toBe(reason.trim().length > 0)
     if (result.ok) expect(result.value.decisions.at(-1)?.reason).toBe(reason.trim())
   })
 

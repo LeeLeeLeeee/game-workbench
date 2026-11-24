@@ -1,8 +1,10 @@
-// 2026-11-17: 설정's model fields are selects filled from each CLI's list (최신화), with the saved value kept when the
+// 2026-11-17: 설정's model fields are selects filled from each CLI's list (목록 새로 받기), with the saved value kept when the
 // list lacks it and 직접 입력… for any other name. The component runs with a small hook stand-in (no DOM).
 import { cloneElement, createElement, isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentModelsView, type AgentSettings, type AgentSettingsView } from '../../src/shared/agents'
+import { Destination } from '../../src/renderer/ui/AgentDestination'
+import { TeamHandoff } from '../../src/renderer/ui/TeamHandoff'
 import { AgentSettingsFields } from '../../src/renderer/settings/AgentSettingsFields'
 
 type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void }
@@ -11,6 +13,7 @@ const hooks = vi.hoisted(() => ({ cursor: 0, instance: null as Instance | null, 
 vi.mock('react', async (original) => {
   const slot = (): Slot => hooks.instance!.slots[hooks.cursor++] ??= {}
   return { ...await original<typeof import('react')>(),
+    useRef: () => { const s = slot(); return s.value ??= { current: null } },
     useId: () => { const s = slot(); s.value ??= 'f'; return s.value },
     useState: (initial: unknown) => {
       const state = slot(), instance = hooks.instance!
@@ -28,9 +31,10 @@ vi.mock('react', async (original) => {
     }
   }
 })
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button' }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Spinner: 'span' }))
 
 type Element = ReactElement<Record<string, unknown>>
+let showTeam: boolean
 let tree: unknown
 function render(): void {
   for (let n = 0; n < 10; n++) {
@@ -38,10 +42,10 @@ function render(): void {
     const walk = (node: unknown): unknown => {
       if (Array.isArray(node)) return node.map(walk)
       if (!isValidElement<Record<string, unknown>>(node)) return node
-      if (node.type === AgentSettingsFields) return walk(AgentSettingsFields())
+      if (node.type === AgentSettingsFields) return walk(AgentSettingsFields({}))
       return cloneElement(node, {}, walk(node.props.children) as never)
     }
-    tree = walk(createElement(AgentSettingsFields))
+    tree = showTeam ? TeamHandoff({ prompt: '작업 지시' }) : walk(createElement(AgentSettingsFields))
     for (const effect of hooks.effects.splice(0)) effect()
     if (!hooks.dirty) return
   }
@@ -81,6 +85,8 @@ let settings: AgentSettings
 let kept: AgentModelsView
 let refreshed: { resolve: (view: AgentModelsView) => void }[]
 const api = {
+  getTeamRoster: vi.fn(),
+  getAgentUsage: vi.fn(async () => null),
   getAgentSettings: vi.fn(async (): Promise<AgentSettingsView> => ({ settings, found: FOUND })),
   saveAgentSettings: vi.fn(async (next: AgentSettings): Promise<AgentSettingsView> => { settings = next; return { settings, found: FOUND } }),
   agentModels: vi.fn(async () => kept),
@@ -90,8 +96,9 @@ const api = {
 beforeEach(() => {
   hooks.instance = { slots: [], alive: true }; hooks.effects = []; vi.clearAllMocks()
   settings = { ...DEFAULT_AGENT_SETTINGS, claudeModel: 'my-model' }
+  showTeam = false
   kept = KEPT; refreshed = []
-  vi.stubGlobal('window', { wb: api })
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { wb: api }))
 })
 afterEach(() => { hooks.instance!.alive = false; vi.unstubAllGlobals() })
 
@@ -134,7 +141,7 @@ describe('the model select', () => {
   })
 })
 
-describe('최신화', () => {
+describe('목록 새로 받기', () => {
   it('runs once by itself when no list was ever read, and again when pressed', async () => {
     kept = { fetchedAt: null, lists: { claude: { models: [], problem: null }, codex: { models: [], problem: null } } }
     render(); await settle()
@@ -143,7 +150,7 @@ describe('최신화', () => {
     expect(button().props.disabled).toBe(true)
     expect(help('Codex 모델')).toBe('목록을 불러오는 중입니다.')
     refreshed[0].resolve(KEPT); await settle()
-    expect(textOf(button())).toBe('최신화')
+    expect(textOf(button())).toBe('목록 새로 받기')
     expect(options('Claude Code 모델')).toContain('sonnet')
     expect(help('Claude Code 모델')).toBe('목록: 11월 17일 23:51 · 3개')
 
@@ -154,4 +161,27 @@ describe('최신화', () => {
     expect(options('Codex 모델')).toEqual(['기본값 (비워 두면 프로그램 기본)', 'GPT-6.1-Sol (gpt-6.1-sol)', '직접 입력…'])
     expect(help('Codex 모델')).toBe('목록: 11월 17일 23:51 · 1개')
   })
+})
+
+it('names the explicit or inherited account in the destination and the account picker', async () => {
+  const view: AgentSettingsView = { settings: { ...settings, defaultAgent: 'claude', autoContinue: true, claudeModel: 'opus', claudeEffort: 'high' }, found: FOUND,
+    accounts: [{ name: 'claude-a', kind: 'claude', standard: true, inherited: true }, { name: 'claude-b', kind: 'claude', standard: false, inherited: false }] }
+  api.getAgentSettings.mockResolvedValueOnce(view)
+  render(); await settle()
+  expect(options('Claude Code 계정')).toEqual(['claude-a (따로 고르지 않음)', 'claude-a', 'claude-b'])
+  expect(textOf(Destination({ view }))).toBe('확정하면 Claude Code가 자동으로 이어서 합니다 · 계정 claude-a (따로 고르지 않음) · 모델 opus · 깊이 high')
+  view.settings.claudeAccount = 'claude-b'
+  expect(textOf(Destination({ view, manual: 'codex' }))).toBe('확정하면 Claude Code가 자동으로 이어서 합니다 · 계정 claude-b · 모델 opus · 깊이 high 실행을 누르면 Codex가 작업을 시작합니다 · 기본 계정 · 모델 기본값 · 깊이 기본값')
+  view.settings.autoContinue = false
+  expect(textOf(Destination({ view }))).toBe('자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-b · 모델 opus · 깊이 high')
+})
+
+it('shows the team roster failure in Korean and keeps the IPC error in its title', async () => {
+  showTeam = true
+  const detail = 'Error invoking remote method wb:get-team-roster: No handler registered'
+  api.getTeamRoster.mockRejectedValueOnce(new Error(detail))
+  render(); await settle()
+  const status = elements(tree).find((node) => node.props.role === 'status')
+  expect(textOf(status)).toBe('팀 목록을 읽지 못했습니다.')
+  expect(status?.props.title).toBe(detail)
 })

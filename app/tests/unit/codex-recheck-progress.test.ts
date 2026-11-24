@@ -28,9 +28,11 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
   }
 }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i' }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', Spinner: 'span' }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null }))
+import { DecisionDestination } from '../../src/renderer/ui/AgentDestination'
+import { RunPanel } from '../../src/renderer/assets/maker/RunPanel'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 
 type Element = ReactElement<Record<string, unknown>>
@@ -122,3 +124,16 @@ describe('recheck 5: viewed stage and decision behavior', () => {
   })
 })
 
+
+it('shows one destination, beside the active decision or in the run panel on a past stage', () => {
+  h.run = { state: 'succeeded', denied: [], startedAt: '2026-01-01T00:00:00Z', endedAt: '2026-01-01T00:01:00Z' }
+  render()
+  const panel = (): Element => elements(tree).find((e) => e.type === RunPanel)!
+  expect(panel().props.showDestination).toBe(false)
+  const [, select] = panel().props.selection as [unknown, (id: 'codex') => void]
+  select('codex'); render()
+  expect(elements(tree).filter((e) => e.type === DecisionDestination).map((e) => e.props.manual)).toEqual(['codex'])
+  click('1 디자인')
+  expect(elements(tree).filter((e) => e.type === DecisionDestination)).toHaveLength(0)
+  expect(panel().props.showDestination).toBe(true)
+})

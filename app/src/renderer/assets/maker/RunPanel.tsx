@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { MakerView } from '../../../shared/types'
 import { Button, Icon } from '../../ui'
-import { AgentHandoff } from '../../ui/AgentHandoff'
+import { AgentHandoff, type AgentSelection } from '../../ui/AgentHandoff'
 
 /** Clipboard write; the caller shows 복사했습니다 only when it worked. */
 export async function copyText(text: string): Promise<boolean> {
@@ -24,6 +24,6 @@ export function CopyCommandButton({ command, label }: { command: string; label: 
 }
 
 /** Saving requests or decisions never starts either agent: 실행 here or the copied commands do. Both screens use the same panel. */
-export function RunPanel({ gameId, char, commands, compact = false, progressed = true, onOpenSettings }: { gameId: string; char: string; commands: MakerView['runCommands']; compact?: boolean; progressed?: boolean; onOpenSettings?: () => void }) {
-  return <AgentHandoff commands={commands} target={{ kind: 'make', gameId, char }} compact={compact} progressed={progressed} onOpenSettings={onOpenSettings} returnTo="후보 선택·확정이 필요해지면 이 제작 화면에서 이어서 확인하세요. 결과는 자동으로 갱신됩니다." />
+export function RunPanel({ gameId, char, commands, compact = false, progressed = true, onOpenSettings, selection, showDestination }: { gameId: string; char: string; commands: MakerView['runCommands']; selection: AgentSelection; showDestination: boolean; compact?: boolean; progressed?: boolean; onOpenSettings?: () => void }) {
+  return <AgentHandoff selection={selection} showDestination={showDestination} commands={commands} target={{ kind: 'make', gameId, char }} compact={compact} progressed={progressed} onOpenSettings={onOpenSettings} returnTo="후보 선택·확정이 필요해지면 이 제작 화면에서 이어서 확인하세요. 결과는 자동으로 갱신됩니다." />
 }

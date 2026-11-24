@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT } from '../../shared/combat'
 import { AT_LABEL, ATTACH_LABEL, sameValue, STAGING_SPECS, WHEN_LABEL, type PlayBundle, type SkillEffect, type SkillSound } from '../../shared/playAssets'
 import type { AttemptView, CharacterView, ExperimentView, MotionView, StageTarget } from '../../shared/types'
@@ -49,13 +50,17 @@ export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
     const a = (before.skill.combat ?? DEFAULT_COMBAT)[key], b = (after.skill.combat ?? DEFAULT_COMBAT)[key]
     if (a !== b) out.push(`${combatLabels[key]} ${valueLabels[a] ?? a}→${valueLabels[b] ?? b}`)
   }
-  if (!sameValue(before.skill.combat?.delivery ?? null, after.skill.combat?.delivery ?? null)) out.push(`공격 전달 방식 ${JSON.stringify(before.skill.combat?.delivery ?? '기본')}→${JSON.stringify(after.skill.combat?.delivery ?? '기본')}`)
+  // In words, as 맵 전투 names it (2026-11-22: the list showed the JSON).
+  const kinds: Record<Delivery['kind'], string> = { projectile: '날아가는 투사체', area: '조준 위치에 범위 공격', melee: '가까운 곳에 돌진 공격' }
+  const delivery = (d: Delivery | undefined): string => d === undefined ? '기본'
+    : `${kinds[d.kind]} (속도 ${d.speed}px/s, 반경 ${d.radius}px, 수명 ${d.lifetimeMs}ms${d.pierce ? ', 관통' : ''}${d.maxHits > 1 ? `, 최대 ${d.maxHits}타 · 간격 ${d.intervalMs}ms` : ''})`
+  if (!sameValue(before.skill.combat?.delivery ?? null, after.skill.combat?.delivery ?? null)) out.push(`공격 방식: ${delivery(before.skill.combat?.delivery)} → ${delivery(after.skill.combat?.delivery)}`)
   if (before.skill.hitFrame !== after.skill.hitFrame) out.push(`맞는 프레임 ${before.skill.hitFrame + 1}→${after.skill.hitFrame + 1}`)
   const name = (bundle: PlayBundle, id: string): string => bundle.effects.find((effect) => effect.id === id)?.name ?? id
   // Every field of a placement counts; two effects with one name are told apart by their IDs.
   const describe = (bundle: PlayBundle, item: SkillEffect, other: SkillEffect | undefined, otherBundle: PlayBundle): string => {
     const label = other && other.effect !== item.effect && name(bundle, item.effect) === name(otherBundle, other.effect) ? `${name(bundle, item.effect)}(${item.effect})` : name(bundle, item.effect)
-    return `${label}: ${AT_LABEL[item.at]}${item.at === 'frame' ? ` 애니 ${item.frame + 1}` : ''} · ${WHEN_LABEL[item.when]} · ${ATTACH_LABEL[item.attach]}`
+    return `${label}: ${AT_LABEL[item.at]}${item.at === 'frame' ? ` 프레임 ${item.frame + 1}` : ''} · ${WHEN_LABEL[item.when]} · ${ATTACH_LABEL[item.attach]}`
       + ` · 위치 ${item.offsetX},${item.offsetY}px · ${item.scale}배${item.flip ? ' · 좌우 반전' : ''}`
   }
   const count = Math.max(before.skill.effects.length, after.skill.effects.length)
@@ -76,7 +81,7 @@ export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
   }
   for (const effect of after.effects) {
     const old = before.effects.find((item) => item.id === effect.id)
-    if (old && !sameValue(old, effect)) out.push(`${effect.name} 정의 바뀜(이 시도 안의 사본)`)
+    if (old && !sameValue(old, effect)) out.push(`${effect.name} 값이 바뀜(이 결과 안에서만, 원래 이펙트는 그대로)`)
   }
   return out
 }
@@ -86,13 +91,13 @@ export function FeedbackBox({ gameId, experiment, attempt, playhead, onSaved, on
 }) {
   const [text, setText] = useState('')
   const [linked, setLinked] = useState(playhead !== null)
-  useUnsaved(`feedback:${experiment}/${attempt.record.id}`, `시도 ${attempt.record.n} 피드백 작성 중`, text.trim() !== '',
+  useUnsaved(`feedback:${experiment}/${attempt.record.id}`, `결과 ${attempt.record.n} 피드백 작성 중`, text.trim() !== '',
     { gameId, tab: 'skills', gymMode: 'experiments', experimentId: experiment, attemptId: attempt.record.id })
   return <section className="xp-feedback-box" aria-label="피드백 목록">
     <h3 className="h-card">피드백 {attempt.record.feedback.length}</h3>
     {attempt.record.feedback.length > 0 && <ul className="xp-feedback">{attempt.record.feedback.map((item) => <li key={item.id}>
       {item.source === 'agent' && <span className="xp-ai" title="Workbench MCP로 AI가 남긴 피드백">AI</span>}
-      {item.frame !== null ? <span className="xp-at">애니 {item.frame}{item.phase ? ` · ${item.phase}` : ''}{item.timeMs !== null ? ` · ${item.timeMs}ms` : ''}</span> : <span className="xp-at">전체</span>}{item.text}</li>)}</ul>}
+      {item.frame !== null ? <span className="xp-at">프레임 {item.frame}{item.phase ? ` · ${item.phase}` : ''}{item.timeMs !== null ? ` · ${item.timeMs}ms` : ''}</span> : <span className="xp-at">전체</span>}{item.text}</li>)}</ul>}
     <textarea className="input" rows={2} aria-label="피드백" placeholder="예: 발동 4프레임에 고리가 먼저 사라짐" value={text} onChange={(event) => setText(event.target.value)} />
     <div className="xp-actions">
       {playhead && <MomentToggle playhead={playhead} linked={linked} onLinked={setLinked} />}
@@ -108,7 +113,7 @@ export function FeedbackBox({ gameId, experiment, attempt, playhead, onSaved, on
 
 function MomentToggle({ playhead, linked, onLinked }: { playhead: Playhead; linked: boolean; onLinked: (value: boolean) => void }) {
   usePlayhead(playhead)
-  return <label className="fx-check"><input type="checkbox" checked={linked} onChange={(event) => onLinked(event.target.checked)} />지금 시점에 연결 (애니 {playhead.frame + 1})</label>
+  return <label className="fx-check"><input type="checkbox" checked={linked} onChange={(event) => onLinked(event.target.checked)} />지금 보는 프레임({playhead.frame + 1})에 붙이기</label>
 }
 
 export function useCharacters(gameId: string, names: string[]): Record<string, CharacterView | null> {
@@ -157,29 +162,29 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   return <section className="xp-review" aria-label="결과 재생">
     <div className="xp-compare">
       <div className="fx-seg" role="group" aria-label="재생할 쪽">
-        <Button variant="segment" pressed={side === 'mine' && mine !== null} disabled={!mine} onClick={() => setSide('mine')}>시도 {attempt.record.n} 결과</Button>
-        <Button variant="segment" pressed={side === 'other' || !mine} onClick={() => setSide('other')}>비교 대상</Button>
+        <Button variant="segment" pressed={side === 'mine' && mine !== null} disabled={!mine} onClick={() => setSide('mine')}>결과 {attempt.record.n}</Button>
+        <Button variant="segment" pressed={side === 'other' || !mine} onClick={() => setSide('other')}>비교할 것</Button>
       </div>
-      <select className="input" aria-label="비교 대상" value={compare} onChange={(event) => setCompare(event.target.value)}>
-        <option value="input">이 시도의 시작 입력</option>
-        {others.map((item) => <option key={item.record.id} value={item.record.id}>시도 {item.record.n} 결과</option>)}
+      <select className="input" aria-label="비교할 것" value={compare} onChange={(event) => setCompare(event.target.value)}>
+        <option value="input">요청하기 전 값</option>
+        {others.map((item) => <option key={item.record.id} value={item.record.id}>결과 {item.record.n}</option>)}
       </select>
       {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(event) => { if (event.target.checked) sound.unlock(); setSoundOn(event.target.checked) }} />합성 타격음</label>}
       {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={attachedOn} onChange={(event) => { if (event.target.checked) attachedAudio.unlock(); setAttachedOn(event.target.checked) }} />붙인 소리 듣기</label>}
       {view.experiment.target.skill && <Button variant="text" onClick={() => onPlayAsset({ kind: 'skill', id: view.experiment.target.skill ?? '' })}>대상 스킬 열기</Button>}
     </div>
-    {attempt.changedFiles.length > 0 && <p className="caption fx-problem" role="alert">결과가 쓰던 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 지금 화면은 저장 당시와 다를 수 있어 확정할 수 없습니다. 새 시도를 만드세요.</p>}
-    {!mine && <p className="caption">아직 이 시도의 결과가 없어 시작 입력을 재생합니다.</p>}
+    {attempt.changedFiles.length > 0 && <p className="caption fx-problem" role="alert">결과가 쓰던 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 지금 화면은 결과를 만들 때와 다를 수 있어 확정할 수 없습니다. 다시 요청하세요.</p>}
+    {!mine && <p className="caption">아직 결과가 없어 요청하기 전 값을 재생합니다.</p>}
     {conditions.combat && bundle ? <CombatReplay bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null} prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets}
       control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt', compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} /> : <StageView playhead={playhead} attacker={aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft } : null}
       target={tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null}
       waiting={missing} hitFrame={bundle?.skill.hitFrame ?? 0} scene={conditions.scene} seed={conditions.seed}
       profile={stagingToProfile(bundle?.skill.staging ?? input.bundle.skill.staging)} play={play} slot={null} soundOn={soundOn} onSound={sound.play} attachedAudio={attachedAudio} attachedOn={attachedOn}
       onSwap={() => setSide((current) => current === 'mine' ? 'other' : 'mine')} seekKey={`${bundle?.skill.character}|${bundle?.skill.motion}|${bundle?.skill.hitFrame}`}
-      showHitbox tag={side === 'mine' && mine ? `시도 ${attempt.record.n} 결과` : compare === 'input' ? '시작 입력' : `비교: 시도 ${compare.slice(1)}`}
+      showHitbox tag={side === 'mine' && mine ? `결과 ${attempt.record.n}` : compare === 'input' ? '요청하기 전 값' : `비교: 결과 ${compare.slice(1)}`}
       control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt',
         compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} />}
-    {mine && other && <div className="xp-diff" aria-label="바뀐 점"><b>비교 대상 → 시도 {attempt.record.n}</b>
-      {diff.length ? <ul>{diff.map((line, index) => <li key={index}>{line}</li>)}</ul> : <span className="caption">정의 차이가 없습니다.</span>}</div>}
+    {mine && other && <div className="xp-diff" aria-label="바뀐 점"><b>비교할 것 → 결과 {attempt.record.n}</b>
+      {diff.length ? <ul>{diff.map((line, index) => <li key={index}>{line}</li>)}</ul> : <span className="caption">달라진 값이 없습니다.</span>}</div>}
   </section>
 }

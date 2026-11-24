@@ -96,7 +96,7 @@ test('opens both sources in Aseprite and registers the completed result without 
 
   // Returning to the list offers the registered copy (one card; the made asset is in the game) instead of overwriting it.
   writeFileSync(join(destination, `06-parts/${CHAR}.aseprite`), 'edited after registration')
-  await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   await expect(list.locator(`[data-card="registered:${CHAR}"]`)).toHaveCount(1)
   await expect(list.locator(`[data-card="make:${CHAR}"]`)).toHaveCount(0)
   await list.locator(`[data-card="registered:${CHAR}"]`).click()

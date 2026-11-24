@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type MutableRefObject } from 'react'
-import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, validTileSize, type CameraView } from '../../../shared/maker/kinds'
+import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, validTileSize, type AssetKind, type CameraView } from '../../../shared/maker/kinds'
 import { errorText } from '../../input'
 
 /**
@@ -27,8 +27,8 @@ export interface GameEdit {
 }
 
 /** 자세히 정하기's game panel: the game's view, one for all its assets (art/make/_game.json), and its tile size. */
-export function KindPicker({ gameId, onPlayAsset, onSaved, saves, kept, onTileValid }: {
-  gameId: string; onPlayAsset?: (kind: 'effect' | 'skill') => void
+export function KindPicker({ gameId, kind, fixed, onSaved, saves, kept, onTileValid }: {
+  gameId: string; kind: AssetKind; fixed: { view?: CameraView; tileSize: number } | null
   /** The view was saved; the tile size is the one on disk now. */
   onSaved?: (view: CameraView, tileSize: number) => void
   /**
@@ -125,6 +125,7 @@ export function KindPicker({ gameId, onPlayAsset, onSaved, saves, kept, onTileVa
     }
   }, [saves])
 
+  if (fixed) return <p className="caption">이 초안의 시점 · {CAMERA_VIEWS.find((v) => v.id === (fixed.view ?? view))?.label ?? '불러오는 중'} / 한 칸 크기 · {fixed.tileSize}px</p>
   return (
     <>
       <section aria-labelledby={`${id}-view`} className="panel">
@@ -132,7 +133,7 @@ export function KindPicker({ gameId, onPlayAsset, onSaved, saves, kept, onTileVa
           <span id={`${id}-view`} className="eyebrow">
             이 게임의 시점
           </span>
-          <span className="caption">이 게임의 에셋은 모두 이 시점으로 그립니다</span>
+
         </div>
         <div role="radiogroup" aria-labelledby={`${id}-view`} className="mk-options">
           {CAMERA_VIEWS.map((v) => (
@@ -145,9 +146,10 @@ export function KindPicker({ gameId, onPlayAsset, onSaved, saves, kept, onTileVa
             </label>
           ))}
         </div>
+        {kind === 'item' ? <p className="caption">이 시점은 게임 전체에서 써서 다른 아이템에도 적용됩니다. 시점을 바꾸면 이미 요청을 저장한 아이템은 요청을 다시 저장하세요.</p> : <>
         <label className="mk-field">한 칸 크기 (px)<input className="input" type="number" min={8} max={64} step={1} value={tileSize} disabled={view === null} onChange={(e) => { setTileSize(e.target.value); setProblem(null); kept.current.problem = null; kept.current.typed = e.target.value === savedTile ? null : e.target.value }} onBlur={() => { if (view !== null && tileSize !== savedTile && tileOk) void save({ view, tile: Number(tileSize) }) }} /></label>
         {/* Same line either way: a message that pushes the cards down would swallow the click that blurred the field. */}
-        <p className="caption" aria-live="polite">{tileOk ? '프롭·재질·타일셋·맵에 쓰는 타일 크기입니다. 이미 만든 에셋의 크기는 바뀌지 않습니다.' : '한 칸 크기는 8–64px 정수로 정하세요. 타일을 쓰는 에셋은 이 값이 맞아야 만들 수 있습니다.'}</p>
+        <p className="caption" aria-live="polite">{tileOk ? '프롭·재질·타일셋·맵에 쓰는 타일 크기입니다. 이미 만든 에셋의 크기는 바뀌지 않습니다.' : '한 칸 크기는 8–64px 정수로 정하세요. 타일을 쓰는 에셋은 이 값이 맞아야 만들 수 있습니다.'}</p></>}
         {problem && (
           <p role="alert" className="mk-message">
             {problem}
@@ -155,16 +157,6 @@ export function KindPicker({ gameId, onPlayAsset, onSaved, saves, kept, onTileVa
         )}
       </section>
 
-      {onPlayAsset && <section aria-labelledby={`${id}-play`} className="panel">
-        <div className="panel-head">
-          <span id={`${id}-play`} className="eyebrow">움직임 연출</span>
-          <span className="caption">그림 제작 단계 없이 설정으로 만들고 Gym에서 시험합니다</span>
-        </div>
-        <div className="mk-cards">
-          <button type="button" className="mk-card" onClick={() => onPlayAsset('effect')}><span className="h-card">이펙트</span><span className="caption">충격파 고리, 바닥 먼지, 반짝임, 잔상, PNG 프레임</span></button>
-          <button type="button" className="mk-card" onClick={() => onPlayAsset('skill')}><span className="h-card">스킬</span><span className="caption">캐릭터 동작 + 타격 시점 + 이펙트 + 연출</span></button>
-        </div>
-      </section>}
     </>
   )
 }

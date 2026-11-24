@@ -146,4 +146,5 @@ export interface AnimationView {
   commands: { codex: string; claude: string; prompt: string }
 }
 
-export type AnimationResult = { ok: true; id: string; autoRun?: AutoRun } | { ok: false; message: string }
+/** `trashed`: on registering, how many of the asset's other requests for the motion went to the trash. */
+export type AnimationResult = { ok: true; id: string; autoRun?: AutoRun; trashed?: number } | { ok: false; message: string }

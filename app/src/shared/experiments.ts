@@ -127,7 +127,7 @@ export function proposalBase(experiment: ExperimentFile, inputOf: (attempt: stri
 export type AttemptState = 'waiting' | 'working' | 'failed' | 'review' | 'invalid' | 'rejected' | 'adopted'
 /** 내 차례 · 작업 중 · 멈춤 · 완료, with which kind after a dot (2026-11-14); 채택 is now 확정. */
 export const ATTEMPT_LABEL: Record<AttemptState, string> = {
-  waiting: '멈춤 · 실행 전', working: '작업 중', failed: '멈춤 · 에이전트 실패', review: '내 차례', invalid: '멈춤 · 결과 오류', rejected: '완료 · 쓰지 않음', adopted: '완료 · 확정'
+  waiting: '아직 실행 안 함', working: '작업 중', failed: '멈춤 · 에이전트 실패', review: '내 차례', invalid: '멈춤 · 결과 오류', rejected: '완료 · 쓰지 않음', adopted: '완료 · 확정'
 }
 
 export type ExperimentState = 'draft' | AttemptState
@@ -188,7 +188,7 @@ export function attemptState(experiment: ExperimentFile, record: AttemptRecord, 
 export function adoptBlock(kind: ExperimentKind, result: AttemptResult | null, resultProblem: string | null, changedFiles: string[], runsAfter: number): string | null {
   if (resultProblem) return resultProblem
   if (!result) return '에이전트 결과가 아직 없습니다. 결과가 저장된 뒤 재생해 보고 확정하세요.'
-  if (kind === 'staging' && changedFiles.length) return `결과가 쓰는 그림이 바뀌어 재현할 수 없습니다: ${changedFiles.join(', ')}. 새 시도를 만드세요.`
+  if (kind === 'staging' && changedFiles.length) return `이 결과를 만든 뒤 그림이 바뀌었습니다: ${changedFiles.join(', ')}. 지금 그림으로 다시 요청하세요.`
   if (kind === 'logic' && runsAfter === 0) return '결과 저장 뒤 실제 Godot 검사 기록이 없습니다. 로직 검사에서 실행한 뒤 확정하세요.'
   return null
 }

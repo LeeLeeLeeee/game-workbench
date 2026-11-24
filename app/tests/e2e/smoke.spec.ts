@@ -99,7 +99,7 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
-test('asset tab: checks, keyboard judgment, 확인 badge', async () => {
+test('asset tab: motion checks and 확인 badge', async () => {
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
 
   // attack: 5 frames where 6 are expected → frame-count check fails.
@@ -107,20 +107,13 @@ test('asset tab: checks, keyboard judgment, 확인 badge', async () => {
   await expect(attackRow).toContainText('5 / 6')
   await expect(attackRow).toContainText('실패 1')
 
-  // idle is selected first: G → 좋음 (keyboard only), stored in judgments.json.
-  await page.keyboard.press('KeyG')
-  await expect.poll(() => judgments().assets['knight/idle']?.verdict).toBe('good')
-  await expect(page.locator('.motion-rail').getByRole('button', { name: /^idle / })).toContainText('좋음')
-
-  // attack: ↓↓ then F → 수정 필요; the selection moves on to the next unjudged motion (walk).
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await expect(page.getByText('5개 · 기대 6개')).toBeVisible()
-  await page.keyboard.press('KeyF')
-  await expect.poll(() => judgments().assets['knight/attack']?.verdict).toBe('fix')
+  await page.locator('.motion-rail').getByRole('button', { name: /^walk / }).click()
 
   // walk: the palette check names the two off-palette colors.
-  await expect(page.getByText('기준 밖 2색 · 3픽셀 (프레임 5, 6)')).toBeVisible()
+  await expect(page.getByText('팔레트 밖 2색 · 3픽셀 (프레임 5, 6)')).toBeVisible()
   // 2026-11-15: the game list counts what 할 일 counts (내가 확인할 것), not the motions judged on this tab; this game
   // has nothing on 할 일, so no 확인 count (it was 확인 4 from the motion judgments before).
   await expect(page.getByRole('combobox', { name: '게임', exact: true })).not.toContainText('확인')
@@ -154,7 +147,7 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   for (const a of attempts) writeFileSync(join(dir, `attempt-${a.attempt}.json`), JSON.stringify(a, null, 2))
 
   // attempts/ is not watched (the play window's exit refreshes it); re-select the item to refresh.
-  const list = page.getByRole('region', { name: 'gym 항목 목록' })
+  const list = page.getByRole('region', { name: '검사 장면 목록' })
   await list.getByRole('button', { name: /enemy_chase/ }).click()
   await list.getByRole('button', { name: /coyote_time/ }).click()
   await expect(item.getByText(/직접 해 본 시도 · \d\d:\d\d · 3개/)).toBeVisible()
@@ -170,7 +163,7 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await item.getByRole('button', { name: '시도 2 저장' }).click()
   const inputCard = item.getByRole('region', { name: '입력' })
   await expect(inputCard.getByText('재현됨')).toBeVisible({ timeout: 60_000 })
-  await expect(item.getByText('실패를 재현했습니다. 코드를 고친 뒤 R을 누릅니다.')).toBeVisible()
+  await expect(item.getByText('실패를 재현했습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')).toBeVisible()
   const result = item.getByRole('region', { name: '결과' })
   await expect(result.getByText('판정 프레임 101')).toBeVisible()
   await expect(result).toContainText('프레임 98부터 3프레임 안에 기대 결과가 나오지 않았습니다. 프레임 101: velocity_y = +160')
@@ -192,7 +185,7 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
 })
 
 test('gym: enemy_chase runs without input → 통과 with a distance_to_hero graph', async () => {
-  const list = page.getByRole('region', { name: 'gym 항목 목록' })
+  const list = page.getByRole('region', { name: '검사 장면 목록' })
   await list.getByRole('button', { name: /enemy_chase/ }).click()
   const item = page.getByRole('main', { name: 'enemy_chase 항목' })
   await expect(item.getByText('R을 누르면 입력 없이 시작 배치에서 그대로 돌립니다.')).toBeVisible()

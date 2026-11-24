@@ -17,7 +17,9 @@
         54
       ],
       "radius": 6,
-      "part": "torso"
+      "part": "torso",
+      "side": "center",
+      "group": "torso"
     },
     {
       "name": "torso",
@@ -27,7 +29,9 @@
         51
       ],
       "radius": 6,
-      "part": "torso"
+      "part": "torso",
+      "side": "center",
+      "group": "torso"
     },
     {
       "name": "neck",
@@ -37,7 +41,9 @@
         32
       ],
       "radius": 2,
-      "part": "head"
+      "part": "head",
+      "side": "center",
+      "group": "neck"
     },
     {
       "name": "head",
@@ -47,7 +53,9 @@
         31
       ],
       "radius": 8,
-      "part": "head"
+      "part": "head",
+      "side": "center",
+      "group": "head"
     },
     {
       "name": "shoulder_far",
@@ -57,7 +65,9 @@
         32
       ],
       "radius": 0,
-      "part": "torso"
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
     },
     {
       "name": "arm_far_up",
@@ -67,7 +77,9 @@
         32
       ],
       "radius": 2,
-      "part": "arm_far_up"
+      "part": "arm_far_up",
+      "side": "far",
+      "group": "arm"
     },
     {
       "name": "arm_far_lo",
@@ -77,7 +89,9 @@
         42
       ],
       "radius": 2,
-      "part": "arm_far_lo"
+      "part": "arm_far_lo",
+      "side": "far",
+      "group": "arm"
     },
     {
       "name": "shoulder_near",
@@ -87,7 +101,9 @@
         32
       ],
       "radius": 0,
-      "part": "torso"
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
     },
     {
       "name": "arm_near_up",
@@ -97,7 +113,9 @@
         32
       ],
       "radius": 2,
-      "part": "arm_near_up"
+      "part": "arm_near_up",
+      "side": "near",
+      "group": "arm"
     },
     {
       "name": "arm_near_lo",
@@ -107,7 +125,9 @@
         42
       ],
       "radius": 2,
-      "part": "arm_near_lo"
+      "part": "arm_near_lo",
+      "side": "near",
+      "group": "arm"
     },
     {
       "name": "weapon",
@@ -117,7 +137,9 @@
         48
       ],
       "radius": 0,
-      "part": "weapon"
+      "part": "weapon",
+      "side": "near",
+      "group": "weapon"
     },
     {
       "name": "hip_far",
@@ -127,7 +149,9 @@
         54
       ],
       "radius": 0,
-      "part": "torso"
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
     },
     {
       "name": "leg_far_up",
@@ -137,7 +161,9 @@
         54
       ],
       "radius": 2,
-      "part": "leg_far_up"
+      "part": "leg_far_up",
+      "side": "far",
+      "group": "leg"
     },
     {
       "name": "leg_far_lo",
@@ -147,7 +173,9 @@
         62
       ],
       "radius": 2,
-      "part": "leg_far_lo"
+      "part": "leg_far_lo",
+      "side": "far",
+      "group": "leg"
     },
     {
       "name": "foot_far",
@@ -157,7 +185,9 @@
         67
       ],
       "radius": 1,
-      "part": "foot_far"
+      "part": "foot_far",
+      "side": "far",
+      "group": "foot"
     },
     {
       "name": "hip_near",
@@ -167,7 +197,9 @@
         54
       ],
       "radius": 0,
-      "part": "torso"
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
     },
     {
       "name": "leg_near_up",
@@ -177,7 +209,9 @@
         54
       ],
       "radius": 2,
-      "part": "leg_near_up"
+      "part": "leg_near_up",
+      "side": "near",
+      "group": "leg"
     },
     {
       "name": "leg_near_lo",
@@ -187,7 +221,9 @@
         62
       ],
       "radius": 2,
-      "part": "leg_near_lo"
+      "part": "leg_near_lo",
+      "side": "near",
+      "group": "leg"
     },
     {
       "name": "foot_near",
@@ -197,7 +233,9 @@
         67
       ],
       "radius": 1,
-      "part": "foot_near"
+      "part": "foot_near",
+      "side": "near",
+      "group": "foot"
     }
   ],
   "ik": {

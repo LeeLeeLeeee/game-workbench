@@ -42,7 +42,7 @@ test('shows repeated materials, tile indices, map placements and prop collision 
     ['draft_cave_stone', '재질', '반복 보기'],
     ['draft_cave_tiles', '타일셋', '타일 16개'],
     ['draft_cave_arena', '맵', '프롭 4개'],
-    ['draft_cave_rock', '프롭', '부딪히는 범위']
+    ['draft_cave_rock', '프롭', '부딪히는 영역']
   ] as const
   for (const [name, kind, expected] of cases) {
     await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
@@ -50,7 +50,7 @@ test('shows repeated materials, tile indices, map placements and prop collision 
     await expect(preview).toBeVisible()
     await expect(preview.getByText(expected, { exact: false }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: '애니메이션 만들기', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Gym에서 테스트', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '검사 장면에서 시험', exact: true })).toHaveCount(0)
     for (const width of [1100, 1440]) {
       await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setBounds({ width, height: 960 }), width)
       await expect.poll(() => preview.locator('.static-preview-stage').evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight))).toBeLessThanOrEqual(1)
@@ -63,6 +63,6 @@ test('shows repeated materials, tile indices, map placements and prop collision 
       await preview.getByRole('button', { name: '반복 보기', exact: true }).click()
       await expect(preview.locator('pattern')).toHaveCount(0)
     }
-    await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+    await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   }
 })

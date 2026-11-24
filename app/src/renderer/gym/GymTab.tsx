@@ -255,11 +255,11 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     return (
       <main className="detail-col gym-empty">
         <div className="gym-empty-inner">
-          <h1 className="h-sheet">게임의 로직을 연결하세요</h1>
+          <h1 className="h-sheet">로직 검사 애드온을 게임에 넣으세요</h1>
           <p className="secondary">
-            <span className="mono">addons/gym/</span>을 연결하면 Godot에서 입력을 기록하고 같은 조건으로 다시 검사할 수 있습니다.
+            게임의 <span className="mono">addons/</span>에 gym 폴더를 넣으면, Godot에서 한 조작을 기록해 두고 같은 조작으로 다시 검사할 수 있습니다.
           </p>
-          <ol className="gym-connect-steps"><li><strong>01 · 애드온 복사</strong><span>아래 폴더의 gym을 게임의 addons/ 안에 넣으세요.</span></li><li><strong>02 · 검사 장면 만들기</strong><span>Godot에서 확인할 상황을 gym/ 장면으로 만드세요.</span></li><li><strong>03 · 입력 기록 → 자동 확인</strong><span>직접 조작한 기록으로 같은 상황을 두 번 실행합니다.</span></li></ol><Button variant="primary" icon={<Icon name="folder" />} onClick={() => void window.wb.revealAddon()}>
+          <ol className="gym-connect-steps"><li><strong>01 · 애드온 복사</strong><span>아래 폴더의 gym을 게임의 addons/ 안에 넣으세요.</span></li><li><strong>02 · 검사 장면 만들기</strong><span>Godot에서 확인할 상황을 gym/ 장면으로 만드세요.</span></li><li><strong>03 · 조작 기록 → 자동 확인</strong><span>직접 조작한 기록을 저장해 두면, 게임을 고친 뒤 같은 조작으로 다시 검사합니다.</span></li></ol><Button variant="primary" icon={<Icon name="folder" />} onClick={() => void window.wb.revealAddon()}>
             파일 위치 열기
           </Button>
         </div>
@@ -271,15 +271,15 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     return (
       <main className="detail-col gym-empty">
         <div className="gym-empty-inner">
-          <h1 className="h-sheet">gym 항목이 없습니다</h1>
-          <p className="secondary">항목 하나는 이 맵에서 이렇게 하면 이렇게 되는지 확인하는 장면 하나입니다.</p>
+          <h1 className="h-sheet">검사 장면이 없습니다</h1>
+          <p className="secondary">검사 장면 하나는 "이 맵에서 이렇게 하면 이렇게 된다"를 확인합니다.</p>
           {!creating && (
             <Button variant="primary" icon={<Icon name="plus" />} onClick={() => setCreating(true)}>
-              새 항목
+              새 검사 장면
             </Button>
           )}
           {creating && <NewItemForm gameId={gameId} onDone={created} onCancel={() => setCreating(false)} />}
-          <p className="caption">코딩 에이전트가 gym/에 장면을 만들어도 여기에 바로 나옵니다.</p>
+          <p className="caption">에이전트가 게임의 gym 폴더에 장면을 만들어도 여기에 바로 나옵니다.</p>
         </div>
       </main>
     )
@@ -289,9 +289,9 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
 
   return (
     <>
-      <section aria-label="gym 항목 목록" className="list-col">
+      <section aria-label="검사 장면 목록" className="list-col">
         <div className="list-head">
-          <span className="eyebrow">gym 항목</span>
+          <span className="eyebrow">검사 장면</span>
           <span className="caption">{list.items.length}</span>
         </div>
         <div className="gym-list-controls">
@@ -317,7 +317,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
             </p>
           )}
           <Button variant="text" icon={<Icon name="plus" />} onClick={() => setCreating(true)} aria-expanded={creating}>
-            새 항목
+            새 검사 장면
           </Button>
           {createdNotice && (
             <p className="caption gym-runall" role="alert">
@@ -390,7 +390,7 @@ function NewItemForm({
     <div className="gym-new">
       <input
         className="input mono"
-        aria-label="새 항목 이름"
+        aria-label="새 검사 장면 이름"
         autoFocus
         value={name}
         disabled={busy}

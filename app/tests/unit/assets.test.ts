@@ -113,8 +113,8 @@ describe('analyzeSheet', () => {
       set(5, 0, 3, OFF_B)
     })
     const result = analyzeSheet(image, layout(8), PALETTE, null)
-    expect(statusOf(result, 'palette')).toEqual({ status: 'fail', detail: '기준 밖 2색 · 3픽셀 (프레임 5, 6)' })
-    expect(result.offSummary).toBe('기준 밖 2색 · 3픽셀')
+    expect(statusOf(result, 'palette')).toEqual({ status: 'fail', detail: '팔레트 밖 2색 · 3픽셀 (프레임 5, 6)' })
+    expect(result.offSummary).toBe('팔레트 밖 2색 · 3픽셀')
     expect(result.offPalette).toEqual([
       {
         hex: '#8a95b3',

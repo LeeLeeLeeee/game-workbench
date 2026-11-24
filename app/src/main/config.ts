@@ -88,6 +88,8 @@ export function setAgentSettings(settings: AgentSettings): void {
     defaultAgent: AGENT_IDS.includes(settings.defaultAgent) ? settings.defaultAgent : DEFAULT_AGENT_SETTINGS.defaultAgent,
     claudePath: settings.claudePath?.trim() || null,
     codexPath: settings.codexPath?.trim() || null,
+    claudeAccount: settings.claudeAccount || null,
+    codexAccount: settings.codexAccount || null,
     autoContinue: settings.autoContinue !== false,
     notify: settings.notify !== false,
     claudeModel: model(settings.claudeModel, before.claudeModel),

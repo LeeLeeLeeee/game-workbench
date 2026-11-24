@@ -117,7 +117,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   const frames = lab.getByRole('region', { name: '타임라인' })
 
   // Before contact: the attacker moves in, nothing hits yet; the trail belongs to the attacker side only.
-  await frames.getByRole('button', { name: /^애니 4로 이동/ }).click()
+  await frames.getByRole('button', { name: /^프레임 4로 이동/ }).click()
   await expect(intent).toContainText('준비')
   await expect(intent).toContainText('급강하·입 벌림')
   await expect(intent).not.toContainText('타격 정지')
@@ -130,7 +130,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   await lab.getByRole('checkbox', { name: '이동 잔상 켜기' }).check()
 
   // Contact: time stops, the target (not the attacker) flashes.
-  await frames.getByRole('button', { name: /^애니 5로 이동/ }).click()
+  await frames.getByRole('button', { name: /^프레임 5로 이동/ }).click()
   await expect(intent).toContainText('타격 정지 중: 가장 낮은 물기 타격')
   await expect(intent).toContainText('피격자 번쩍임')
   await expect(lab.locator('.fx-readout')).toContainText('정지 0/110ms')
@@ -160,7 +160,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   await setNumber(lab, '접촉 파편 값 (개)', 18)
 
   // Recovery: the last frame holds, nothing new hits.
-  await frames.getByRole('button', { name: /^애니 8로 이동/ }).click()
+  await frames.getByRole('button', { name: /^프레임 8로 이동/ }).click()
   await expect(intent).toContainText('준비 유지')
   await expect(intent).not.toContainText('타격 정지')
   await page.screenshot({ path: join(SHOTS, '1440-4-recovery.png') })
@@ -189,11 +189,11 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
 
   // Miss: the attack plays, but no stop, flash, knockback or contact effects.
   await lab.getByRole('button', { name: '빗나감', exact: true }).click()
-  await frames.getByRole('button', { name: /^애니 5로 이동/ }).click()
+  await frames.getByRole('button', { name: /^프레임 5로 이동/ }).click()
   await expect(intent).toContainText('빗나감: 접촉 없음')
   await expect(intent).not.toContainText('타격 정지')
   await expect(intent).not.toContainText('번쩍임')
-  await expect(frames.getByRole('button', { name: /^애니 5로 이동/ })).toHaveCount(1)
+  await expect(frames.getByRole('button', { name: /^프레임 5로 이동/ })).toHaveCount(1)
   await expect(frames.locator('.fx-freeze')).toHaveCount(0)
   await page.screenshot({ path: join(SHOTS, '1440-5-miss.png') })
   await lab.getByRole('button', { name: '맞음', exact: true }).click()
@@ -203,10 +203,10 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   const lab = page.getByRole('region', { name: '연출 실험', exact: true })
   const frames = lab.getByRole('region', { name: '타임라인' })
   const ab = lab.getByRole('group', { name: '보고 고칠 쪽' })
-  await frames.getByRole('button', { name: /^애니 6로 이동/ }).click()
-  await expect(lab.locator('.fx-readout b')).toHaveText('애니 6')
+  await frames.getByRole('button', { name: /^프레임 6로 이동/ }).click()
+  await expect(lab.locator('.fx-readout b')).toHaveText('프레임 6')
   await ab.getByRole('button', { name: /^A/ }).click()
-  await expect(lab.locator('.fx-readout b')).toHaveText('애니 6')
+  await expect(lab.locator('.fx-readout b')).toHaveText('프레임 6')
   await expect(lab.getByRole('spinbutton', { name: '타격 정지 값 (ms)' })).toHaveValue('40')
   await setNumber(lab, '타격 정지 값 (ms)', 60)
   await expect(lab.locator('.fx-diff')).toContainText('A 60ms')
@@ -215,13 +215,13 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await page.keyboard.press('x')
   await expect(ab.getByRole('button', { name: /^B/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(lab.getByRole('spinbutton', { name: '타격 정지 값 (ms)' })).toHaveValue('110')
-  await expect(lab.locator('.fx-readout b')).toHaveText('애니 6')
+  await expect(lab.locator('.fx-readout b')).toHaveText('프레임 6')
 
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('묵직한 물기')
   await lab.getByRole('textbox', { name: '실험 메모' }).fill('B는 정지가 길어 물기가 또렷하다')
-  await lab.getByRole('button', { name: '실험 저장', exact: true }).click()
+  await lab.getByRole('button', { name: '값 저장', exact: true }).click()
   await expect(lab.getByRole('status').filter({ hasText: '게임 파일은 바뀌지 않았습니다' })).toBeVisible()
-  await lab.getByRole('button', { name: '실험 저장', exact: true }).click()
+  await lab.getByRole('button', { name: '값 저장', exact: true }).click()
   await expect(lab.getByRole('alert').filter({ hasText: '이름을 입력하세요' })).toBeVisible()
 
   await setNumber(lab, '타격 정지 값 (ms)', 10)
@@ -231,7 +231,6 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await expect(lab.getByRole('button', { name: '맞음', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await ab.getByRole('button', { name: /^A/ }).click()
   await expect(lab.getByRole('spinbutton', { name: '타격 정지 값 (ms)' })).toHaveValue('60')
-  await expect(lab.getByRole('button', { name: '게임 값에 적용' })).toBeDisabled()
 
   // Sound is off until the user turns it on; it is a synthesized placeholder, and failures never break the stage.
   const sound = lab.getByRole('checkbox', { name: '재생할 때 소리 내기' })
@@ -240,7 +239,7 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await expect(frames).toContainText('소리 꺼짐')
   await sound.check()
   await expect(frames).toContainText('합성 임시음')
-  await expect(lab).toContainText('합성한 임시 타격음입니다. 소리 파일·Godot 오디오는 연결되어 있지 않습니다.')
+  await expect(lab).toContainText('앱이 만든 임시 타격음입니다. 내가 가져온 소리 파일이나 게임(Godot)의 소리는 여기서 나지 않습니다.')
   await lab.getByRole('button', { name: '임시 소리 듣기', exact: true }).click()
   await expect(lab.getByRole('img', { name: /연출 미리보기/ })).toBeVisible()
   await sound.uncheck()
@@ -274,7 +273,7 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
     expect(Number.isInteger(scale)).toBe(true)
     await expect(lab.getByRole('button', { name: /재생|일시정지/ })).toBeInViewport()
   }
-  await frames.getByRole('button', { name: /^애니 5로 이동/ }).click()
+  await frames.getByRole('button', { name: /^프레임 5로 이동/ }).click()
   await fits()
   await resize(1100, 800)
   await fits()
@@ -285,7 +284,7 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
   await lab.locator('.fx-side').screenshot({ path: join(SHOTS, '1100-side-panel.png') })
   for (const group of ['화면', '소리']) await lab.getByRole('button', { name: new RegExp(`^${group}`) }).click()
   await lab.evaluate((el) => el.scrollTo(0, 0))
-  await frames.getByRole('button', { name: /^애니 6로 이동/ }).click()
+  await frames.getByRole('button', { name: /^프레임 6로 이동/ }).click()
   await page.screenshot({ path: join(SHOTS, '1100-3-after.png') })
 
   await lab.getByLabel('공격자 에셋', { exact: true }).selectOption('knight')
@@ -312,7 +311,7 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
 
   await lab.getByLabel('공격자 에셋', { exact: true }).selectOption('bat_cave')
   await lab.getByLabel('피격자 에셋', { exact: true }).selectOption('slime_lava')
-  await frames.getByRole('button', { name: /^애니 5로 이동/ }).click()
+  await frames.getByRole('button', { name: /^프레임 5로 이동/ }).click()
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await painted()
   const corner = (): Promise<number[]> => canvas.evaluate((el: HTMLCanvasElement) => [...(el.getContext('2d')?.getImageData(0, 0, 1, 1).data ?? [])])

@@ -95,12 +95,16 @@ function sourceInfo(game: string, asset: string, name: string): Source {
   return { motion, bytes, palette, layout: JSON.stringify([motion.sheet.frameWidth, motion.sheet.frameHeight, motion.sheet.frameCount]) }
 }
 
-function targetFree(game: string, asset: string, motion: string): void {
+/** Whether the registered asset already has this motion: it holds each motion name once. Throws when the asset is gone. */
+export function motionTaken(game: string, asset: string, motion: string): boolean {
   const dir = safe(game, registeredDirectory(game, asset))
   const names = readdirSync(dir).map((n) => n.toLowerCase())
-  if (['_n', '_albedo'].some((suffix) => motion.endsWith(suffix)) ||
-      ['.png', '.aseprite', '.ase'].some((ext) => names.includes(motion.toLowerCase() + ext)) ||
-      Object.keys(readAssetLayout(dir).motions).some((n) => n.toLowerCase() === motion.toLowerCase())) {
+  return ['.png', '.aseprite', '.ase'].some((ext) => names.includes(motion.toLowerCase() + ext)) ||
+    Object.keys(readAssetLayout(dir).motions).some((n) => n.toLowerCase() === motion.toLowerCase())
+}
+
+function targetFree(game: string, asset: string, motion: string): void {
+  if (['_n', '_albedo'].some((suffix) => motion.endsWith(suffix)) || motionTaken(game, asset, motion)) {
     throw new Error('이미 있는 동작 이름입니다. 새 이름을 사용해 주세요. 기존 동작은 보존합니다.')
   }
 }
@@ -127,11 +131,11 @@ tools/animate/RUNBOOK.md를 읽고 그 순서대로 진행하세요. 다른 문�
 - 방식: ${how}
 - 방향: ${s.direction}
 - 설명: ${s.brief.trim() || '없음'}
-- 기준 그림: reference.png (${s.sourceJob ? '등록 전 ' : ''}${s.sourceMotion} ${s.sourceFrame + 1}번 프레임${s.sourceJob ? ', 아직 등록하지 않은 동작에서 고름' : ''})${s.rig ? ' · 부위: rig/ (clip.py pose로 핵심 자세를 잡을 수 있습니다)' : ''}
+- 기준 그림: reference.png (${s.sourceJob ? '등록 전 ' : ''}${s.sourceMotion} ${s.sourceFrame + 1}번 프레임${s.sourceJob ? ', 아직 등록하지 않은 동작에서 고름' : ''})${s.rig ? ' · 부위: rig/ (자세가 바뀌는 동작은 RUNBOOK의 rig 갈래로 부위를 움직여 만듭니다)' : ''}
 
 ## 시작
 tools/agent/run python3 tools/animate/clip.py start ${d}
-draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청입니다. 설명 끝의 "다시 요청:"이 자세·동작 흐름을 바꾸면(팔·다리 위치, 서 있는 자세) 그림을 새로 받고 import --restart로 새 작업본을 만드세요. 색·몇 칸 수준이면 작업본만 고칩니다.
+draft.aseprite가 이미 있으면 이전 손질을 이어받은 수정 요청입니다. 설명 끝의 "다시 요청:"이 자세·동작 흐름을 바꾸면(팔·다리 위치, 서 있는 자세) 그림을 새로 받고 import --restart로 새 작업본을 만드세요. 색·몇 칸 수준이면 작업본만 고칩니다. parts-rig/가 함께 왔으면 부위 리그로 만든 작업본입니다: 자세는 poses.json을, 모양은 parts-rig의 모양 파일을 고쳐 rigbuild를 다시 돌립니다.
 `
 }
 
@@ -241,7 +245,7 @@ function output(game: string, dir: string, s: AnimationSpec): { sheet: Animation
     if (a === 0) continue
     if (a !== 255) throw new Error('반투명 픽셀이 있습니다. Aseprite에서 이진 투명도로 손질해 주세요.')
     const color = '#' + png.data.subarray(at, at + 3).toString('hex')
-    if (!palette.has(color)) throw new Error('기준 팔레트 밖의 색이 있습니다. Aseprite에서 손질해 주세요.')
+    if (!palette.has(color)) throw new Error('게임 팔레트 밖의 색이 있습니다. Aseprite에서 손질해 주세요.')
     counts[Math.floor(x / s.frameWidth)]++
   }
   if (counts.some((n) => n === 0 || n === s.frameWidth * s.frameHeight)) throw new Error('빈 프레임 또는 불투명 배경이 있습니다.')
@@ -423,6 +427,44 @@ export async function deleteAnimation(game: string, asset: string, id: string, t
   }
 }
 
+/** sha256 over a folder's files (relative path and bytes), '' when it is missing: whether two requests' rig/ match. */
+function treeHash(dir: string): string {
+  if (!existsSync(dir)) return ''
+  const hash = createHash('sha256')
+  const walk = (at: string, rel: string): void => {
+    for (const name of readdirSync(at).sort()) {
+      const path = join(at, name)
+      const stat = lstatSync(path)
+      if (stat.isSymbolicLink()) continue
+      if (stat.isDirectory()) walk(path, `${rel}${name}/`)
+      else if (stat.isFile()) hash.update(`${rel}${name}\0`).update(readFileSync(path)).update('\0')
+    }
+  }
+  walk(dir, '')
+  return hash.digest('hex')
+}
+
+/**
+ * A draft built from the part rig (clip.py rigbuild, 2026-11-21) also hands on its plan, its touched part shapes and
+ * the build record: the next rigbuild keeps the touch-ups and still refuses a draft edited by hand after the build.
+ * When the asset's parts were made again in between (its rig/ differs), only the plan goes on: shapes cut from the old
+ * parts would be kept by name and bring the old cut back (2026-11-21, the golem's shoulder stone).
+ */
+function inheritRig(game: string, oldDir: string, nextDir: string): void {
+  const record = assetFile(game, join(oldDir, 'import.json'))
+  if (!record) return
+  const rig = json(record)
+  const plan = isRecord(rig) && isRecord(rig.rig) ? rig.rig.plan : null
+  const shapes = join(oldDir, 'parts-rig')
+  if (typeof plan !== 'string' || !/^[\w.-]+\.json$/.test(plan) || !existsSync(shapes) || !lstatSync(shapes).isDirectory()) return
+  const poses = assetFile(game, join(oldDir, plan))
+  if (!poses) return
+  copyFileSync(poses, join(nextDir, plan), constants.COPYFILE_EXCL)
+  if (treeHash(join(oldDir, 'rig')) !== treeHash(join(nextDir, 'rig'))) return
+  cpSync(shapes, join(nextDir, 'parts-rig'), { recursive: true, filter: (src) => !lstatSync(src).isSymbolicLink() })
+  copyFileSync(record, join(nextDir, 'import.json'), constants.COPYFILE_EXCL)
+}
+
 export function retryAnimation(game: string, asset: string, id: string, reason: string): AnimationResult {
   try {
     if (!reason.trim() || reason.length > 4000) throw new Error('수정할 점을 적어 주세요.')
@@ -439,6 +481,7 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
           current.source.paletteSha256 === spec.source.paletteSha256) {
         copyFileSync(draft, join(nextDir, 'draft.aseprite'), constants.COPYFILE_EXCL)
         writeJsonAtomic(join(nextDir, 'previous.json'), { folder: relative(game, oldDir), asepriteSha256: hash(readFileSync(join(nextDir, 'draft.aseprite'))) })
+        inheritRig(game, oldDir, nextDir)
       }
       writeJsonAtomic(join(oldDir, 'superseded.json'), { id: next.id })
     } catch (error) {
@@ -491,6 +534,20 @@ export function publishAnimation(game: string, asset: string, id: string, repo: 
     for (const file of created) rmSync(file, { force: true })
     return failure(error)
   }
+}
+
+/**
+ * The same animation as request `id` (2026-11-24 user: 최종 애니메이션을 등록하면 나머지는 지움): the asset's other
+ * requests for the same motion name. The asset holds each motion name once, so once one is registered the others can
+ * never be. Requests whose request.json cannot be read are left alone.
+ */
+export function sameMotionRequests(game: string, asset: string, id: string): { id: string; dir: string }[] {
+  const motion = ownedSpec(directory(game, asset, id), asset, id).motion.toLowerCase()
+  const folder = root(game, asset)
+  return requestIds(folder).filter((other) => other !== id).flatMap((other) => {
+    const dir = join(folder, other)
+    try { return ownedSpec(dir, asset, other).motion.toLowerCase() === motion ? [{ id: other, dir }] : [] } catch { return [] }
+  })
 }
 
 export function animationWorkFile(game: string, asset: string, id: string): string {

@@ -2,14 +2,18 @@
 // assets already in the game. No pictures here: cards load their thumbnail one by one (assetThumb).
 import type { ReadyAssetKind } from './maker/kinds'
 
-/** 내 차례 · 작업 중 · 대기 · 멈춤 are 할 일's groups for that asset; 작성 중 is a request not saved yet. */
-export type MakeOverviewState = 'review' | 'running' | 'queued' | 'stopped' | 'draft'
+/**
+ * 내 차례 · 작업 중 · 대기 · 멈춤 are 할 일's groups for that asset; 작성 중 is a request not saved yet. 멈춤 shows as two
+ * (2026-11-22): 실행 기다림 (idle: nothing wrong, it waits for a run) and 문제 있음 (stopped: failed, cut or refused).
+ */
+export type MakeOverviewState = 'review' | 'running' | 'queued' | 'idle' | 'stopped' | 'draft'
 
 export const MAKE_OVERVIEW_STATES: readonly { id: MakeOverviewState; label: string; section: string }[] = [
   { id: 'review', label: '내 차례', section: '내 차례' },
   { id: 'running', label: '작업 중', section: '작업 중' },
   { id: 'queued', label: '대기', section: '작업 중' },
-  { id: 'stopped', label: '멈춤', section: '멈춤' },
+  { id: 'idle', label: '실행 기다림', section: '실행 기다림' },
+  { id: 'stopped', label: '문제 있음', section: '문제 있음' },
   { id: 'draft', label: '작성 중', section: '작성 중' }
 ]
 
@@ -40,6 +44,8 @@ export interface RegisteredOverviewRow {
   reviews: number
   /** New animations an agent is making now (할 일's 작업 중, not 대기). */
   working: number
+  /** Put in the game by a make of this game, whose make page (관절·부위 다시 요청) opens from the asset. */
+  made: boolean
 }
 
 export interface AssetOverview {

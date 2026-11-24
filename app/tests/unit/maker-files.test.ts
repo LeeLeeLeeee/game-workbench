@@ -171,7 +171,7 @@ describe('parse*', () => {
   })
 
   it('refuses every file of the old 05-split request with one Korean sentence', () => {
-    const refusal = { ok: false, problems: [{ field: 'steps', message: '옛 요청은 더 이상 지원하지 않습니다.' }] }
+    const refusal = { ok: false, problems: [{ field: 'steps', message: '예전 방식으로 만든 요청이라 이어서 할 수 없습니다.' }] }
     const manifest = fixture('requests/manifest.json')
     const steps = manifest.steps as Record<string, unknown>[]
     expect(parseManifest({ ...manifest, steps: [...steps.slice(0, 4), { ...steps[4], id: '05-split', file: 'requests/05-split.md', outDir: '05-split' }] })).toEqual(refusal)
@@ -220,7 +220,7 @@ describe('skeleton.json and rig2d.py rig.json', () => {
   const keys = (v: unknown): string[] => Object.keys(v as object).sort()
   const first = (v: unknown): unknown => (v as unknown[])[0]
   /** rig.json's keys, then the ones skeleton.json adds. */
-  const BONE = [...keys(first(rig.bones)), 'part', 'radius'].sort()
+  const BONE = [...keys(first(rig.bones)), 'group', 'part', 'radius', 'side'].sort()
   const SLOT = [...keys(first(rig.slots)), 'bones'].sort()
 
   it('keeps the item keys of bones, ik and slots, and adds flesh, parts and the rest view', () => {
@@ -243,11 +243,22 @@ describe('skeleton.json and rig2d.py rig.json', () => {
     expect((skeleton.slots as unknown[]).length).toBe(13)
   })
 
-  it.each(TEMPLATE_IDS)('keeps those keys for every item made from %s', (id) => {
-    const file = toSkeletonFile('snap', projectSide(generateSkeleton(id)))
+  it.each(TEMPLATE_IDS)('keeps those keys for every item made from %s, and adds each bone\'s side and group', (id) => {
+    const side = projectSide(generateSkeleton(id))
+    const file = toSkeletonFile('snap', side)
     for (const b of file.bones) expect(keys(b)).toEqual(BONE)
+    expect(file.bones.map((b) => [b.side, b.group])).toEqual(side.bones.map((b) => [b.side, b.group]))
     for (const c of Object.values(file.ik)) expect(keys(c)).toEqual(keys(Object.values(rig.ik as object)[0]))
     for (const s of file.slots) expect(keys(s)).toEqual(SLOT)
     expect(parseSkeleton(JSON.parse(JSON.stringify(file))).ok).toBe(true)
+  })
+
+  it('reads a skeleton.json from before side and group, and refuses an unknown side or group', () => {
+    const old = { ...skeleton, bones: (skeleton.bones as { side?: string; group?: string }[]).map(({ side: _s, group: _g, ...b }) => b) }
+    expect(parseSkeleton(old).ok).toBe(true)
+    const file = toSkeletonFile('snap', projectSide(generateSkeleton('spider')))
+    const bad = (patch: object) => ({ ...file, bones: [{ ...file.bones[0], ...patch }, ...file.bones.slice(1)] })
+    expect(parseSkeleton(bad({ side: 'left' })).ok).toBe(false)
+    expect(parseSkeleton(bad({ group: 'wing' })).ok).toBe(false)
   })
 })

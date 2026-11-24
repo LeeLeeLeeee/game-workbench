@@ -1,3 +1,4 @@
+import { isCharacter } from '../../shared/maker/kinds'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { CharacterRow, CharacterView, MotionView, NewExperiment, PlayAssetList } from '../../shared/types'
 import type { PlayBundle, SkillStaging } from '../../shared/playAssets'
@@ -91,7 +92,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     const load = async (): Promise<void> => {
       const list = await window.wb.listCharacters(gameId)
       if (!alive) return
-      const all = list.characters
+      const all = list.characters.filter(isCharacter)
       const preferred = initial?.name ?? null
       const names = [...new Set([preferred, ...all.slice(0, CANDIDATES).map((row) => row.name)])]
         .filter((name): name is string => name !== null && all.some((row) => row.name === name))
@@ -210,7 +211,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     const trimmed = name.trim()
     if (!trimmed) return '이름을 입력하세요.'
     if (lab.saved.some((item) => item.name === trimmed)) return '같은 이름의 실험이 있습니다. 다른 이름을 쓰세요.'
-    if (!actor || !target || !aMotion || !tMotion) return '배우를 불러온 뒤 저장할 수 있습니다.'
+    if (!actor || !target || !aMotion || !tMotion) return '캐릭터를 불러온 뒤 저장할 수 있습니다.'
     setLab((current) => ({ ...current, saved: [{ name: trimmed, memo: memo.trim(), pick, A: { ...current.A }, B: { ...current.B }, scene, seed, hitFrame,
       attacker: { ...actor, motion: aMotion.name }, target: { ...target, motion: tMotion.name }, savedAt: new Date().toISOString() }, ...current.saved] }))
     setNotice(`“${trimmed}”을 이 앱에 저장했습니다. 게임 파일은 바뀌지 않았습니다.`)
@@ -231,7 +232,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     if (exists(item.target)) setTarget({ ...item.target })
     setHitChoice(item.hitFrame)
     setLoadNonce((n) => n + 1)
-    setNotice(missing.length ? `“${item.name}”의 연출 값을 불러왔습니다. ${missing.join(', ')} 에셋이 없어 지금 배우를 유지합니다.` : `“${item.name}”을 불러왔습니다.`)
+    setNotice(missing.length ? `“${item.name}”의 연출 값을 불러왔습니다. ${missing.join(', ')} 에셋이 없어 지금 공격자·피격자를 그대로 둡니다.` : `“${item.name}”을 불러왔습니다.`)
   }
   const remove = (name: string): void => {
     setLab((current) => ({ ...current, saved: current.saved.filter((item) => item.name !== name) }))
@@ -242,12 +243,12 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const startBundle = (values: EffectProfile, name: string): PlayBundle | null => {
     if (!actor || !aMotion) return null
     if (skill) return skillBundle({ ...skill, staging: profileToStaging(values) }, effects)
-    return freeBundle(values, actor.name, aMotion.name, frameCount, hitFrame, name)
+    return freeBundle(values, actor.name, aMotion.name, frameCount, hitFrame, name, trialEntry?.effect ?? undefined)
   }
   const experimentFrom = (values: EffectProfile, name: string, importedFrom: ExperimentStart['importedFrom'], conditions?: SavedExperiment): void => {
     const bundle = conditions ? freeBundle(values, conditions.attacker.name, conditions.attacker.motion, Math.max(conditions.hitFrame + 1, frameCount), conditions.hitFrame, name) : startBundle(values, name)
     const goal = conditions?.target ?? (target && tMotion ? { ...target, motion: tMotion.name } : null)
-    if (!bundle || !goal) { setNotice('배우를 불러온 뒤 실험을 만들 수 있습니다.'); return }
+    if (!bundle || !goal) { setNotice('캐릭터를 불러온 뒤 실험을 만들 수 있습니다.'); return }
     onExperiment({ name, kind: 'staging', targetLabel: skill ? `스킬 ${skill.name}` : `${bundle.skill.character} ${bundle.skill.motion}`, importedFrom,
       staging: { bundle, conditions: { target: goal, attackerFacesLeft: conditions?.attacker.facesLeft ?? actor?.facesLeft ?? false, scene: conditions?.scene ?? scene, seed: conditions?.seed ?? seed } } })
   }
@@ -264,7 +265,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
 
   if (error) return <p role="alert" className="placeholder">{error}</p>
   if (!loaded) return <p role="status" className="placeholder"><Spinner />등록 에셋을 불러오는 중…</p>
-  if (rows.length === 0) return <section className="effects-empty"><h2 className="h-section">움직일 에셋을 먼저 등록하세요</h2><p className="secondary">제작 에셋을 완성해 등록하면, 여기서 공격과 피격 연출을 함께 볼 수 있습니다.</p></section>
+  if (rows.length === 0) return <section className="effects-empty"><h2 className="h-section">먼저 캐릭터를 게임에 넣으세요</h2><p className="secondary">‘에셋’에서 캐릭터를 완성해 게임에 넣으면, 여기서 공격과 피격 연출을 함께 볼 수 있습니다.</p></section>
 
   const aTitle = actor ? label(rows, actor.name) : ''
   const tTitle = target ? label(rows, target.name) : ''
@@ -274,10 +275,10 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const validSkills = (plays?.skills ?? []).filter((entry) => entry.skill)
 
   return <section className="fx-lab" aria-label="연출 실험">
-    <aside className="fx-setup" aria-label="실험 배우와 장면">
+    <aside className="fx-setup" aria-label="공격자·피격자와 장면">
       <label className="fx-field"><span className="fx-lbl">스킬</span>
         <select aria-label="스킬" className="input" value={skillId ?? ''} onChange={(event) => { setSkillId(event.target.value || null); setTrialEffect(null); setLoadNonce((n) => n + 1) }}>
-          <option value="">자유 실험 (스킬 없음)</option>
+          <option value="">스킬 없이 시험</option>
           {validSkills.map((entry) => <option key={entry.id} value={entry.id}>{entry.skill?.name ?? entry.id}</option>)}
         </select></label>
       {skill && <p className="caption fx-skill-note">공격자·동작·맞는 프레임·이펙트는 스킬 파일에서 읽습니다. 조절 값은 저장 전까지 시험 값입니다.
@@ -286,10 +287,10 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
       {missingEffects.length > 0 && <p className="caption fx-problem" role="alert">없는 이펙트: {missingEffects.join(', ')} — 스킬 편집에서 다시 고르거나 이펙트를 복구하세요.</p>}
       {!skill && <label className="fx-field"><span className="fx-lbl">이펙트 하나 시험</span>
         <select aria-label="시험할 이펙트" className="input" value={trialEffect ?? ''} onChange={(event) => setTrialEffect(event.target.value || null)}>
-          <option value="">없음 (고정 연출 사용)</option>
+          <option value="">없음 (기본 고리·먼지·파편·잔상 사용)</option>
           {(plays?.effects ?? []).filter((entry) => entry.effect).map((entry) => <option key={entry.id} value={entry.id}>{entry.effect?.name ?? entry.id}</option>)}
         </select>
-        {trialEntry && <span className="caption">고정 고리·먼지·파편·잔상 대신 이 이펙트만 기본 위치에서 재생합니다. <Button variant="text" className="fx-asset-link" onClick={() => onPlayAsset({ kind: 'effect', id: trialEntry.id })}>이펙트 편집</Button></span>}
+        {trialEntry && <span className="caption">기본 고리·먼지·파편·잔상 대신 이 이펙트만 재생합니다. <Button variant="text" className="fx-asset-link" onClick={() => onPlayAsset({ kind: 'effect', id: trialEntry.id })}>이펙트 편집</Button></span>}
       </label>}
       <div className="fx-field">
         <span className="fx-lbl" id="fx-scene-lbl">장면</span>
@@ -297,7 +298,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
           <Button variant="segment" pressed={scene === 'hit'} onClick={() => setScene('hit')}>맞음</Button>
           <Button variant="segment" pressed={scene === 'miss'} onClick={() => setScene('miss')}>빗나감</Button>
         </div>
-        <p className="caption">충돌 판정이 아닌 앱 미리보기 경로입니다. 빗나감은 접촉 전에 멈춥니다.</p>
+        <p className="caption">실제 충돌을 계산하지 않고, 맞았다고(또는 빗나갔다고) 치고 보여 줍니다. 빗나감은 닿기 전에 멈춥니다.</p>
       </div>
       {actor && !skill && <ActorFields role="attacker" title="공격자" rows={rows} pick={actor} view={aView} motion={aMotion} onPick={(next) => pickActor('attacker', next)}>
         {aMotion && <label className="fx-field"><span className="fx-lbl">맞는 프레임</span>
@@ -316,7 +317,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
         <p className="caption">같은 시드면 파편·먼지 모양이 같습니다.</p>
       </div>
       {actor && aMotion && <AssetLink playhead={playhead} onOpen={(frame) => onAsset({ name: actor.name, motion: aMotion.name, frame })} />}
-      <Button onClick={() => experimentFrom(profile, skill ? `${skill.name} 개선` : `${aTitle} 연출`, null)}>이 조건으로 Gym 실험 만들기</Button>
+      <Button onClick={() => experimentFrom(profile, skill ? `${skill.name} 개선` : `${aTitle} 연출`, null)}>이 장면으로 에이전트와 다듬기</Button>
     </aside>
 
     <div className="fx-main">
@@ -328,7 +329,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
         keyHints={<p className="fx-keys caption"><Keycap>Space</Keycap> 재생·일시정지 <Keycap>←</Keycap><Keycap>→</Keycap> 프레임 <Keycap>Home</Keycap> 처음 <Keycap>X</Keycap> A/B 전환</p>} />
     </div>
 
-    <SidePanel lab={inSkill ? { version: 1, A: trial.A, B: trial.B, saved: lab.saved } : lab} slot={slot} alternate={alternate} soundOn={soundOn} soundProblem={sound.problem} notice={notice}
+    <SidePanel singleEffect={Boolean(trialEntry?.effect)} lab={inSkill ? { version: 1, A: trial.A, B: trial.B, saved: lab.saved } : lab} slot={slot} alternate={alternate} soundOn={soundOn} soundProblem={sound.problem} notice={notice}
       context={{ scene, seed, hitFrame, attacker: actor && aMotion ? `${aTitle} ${aMotion.name}` : '', target: target && tMotion ? `${tTitle} ${tMotion.name}` : '' }}
       skill={inSkill && skill ? { name: skill.name, effects: skill.effects.map((item) => `${effects.get(item.effect)?.name ?? `없는 이펙트 ${item.effect}`}`),
         onEdit: () => onPlayAsset({ kind: 'skill', id: skill.id }), onSave: saveSkillStaging } : null}
@@ -393,6 +394,7 @@ function ParamRow({ spec, profile, other, slot, onValue }: {
 interface SkillPanel { name: string; effects: string[]; onEdit: () => void; onSave: (asNew: string | null) => Promise<string> }
 
 interface SideProps {
+  singleEffect: boolean
   lab: LabState
   slot: Slot
   alternate: boolean
@@ -423,7 +425,7 @@ function SidePanel(props: SideProps) {
   const { lab, slot, context, skill } = props
   const profile = lab[slot]
   const other = lab[slot === 'A' ? 'B' : 'A']
-  const visible = (spec: ParamSpec): boolean => !skill || STAGING_KEYS.has(spec.key)
+  const visible = (spec: ParamSpec): boolean => (!skill && !props.singleEffect) || STAGING_KEYS.has(spec.key)
   const diff = differingParams(lab.A, lab.B).filter(visible)
   const [open, setOpen] = useState<Record<GroupId, boolean>>({ hit: true, fx: true, screen: false, sound: false })
   const [name, setName] = useState('')
@@ -433,7 +435,7 @@ function SidePanel(props: SideProps) {
   const [skillName, setSkillName] = useState('')
   const [skillNotice, setSkillNotice] = useState('')
   const chosen = pick ?? slot
-  const summary = skill ? skillSummary : slotSummary
+  const summary = skill || props.singleEffect ? skillSummary : slotSummary
   const sameAs = (preset: EffectProfile): boolean => PARAMS.filter(visible).every((spec) => preset[spec.key] === profile[spec.key] && (!spec.toggle || preset[spec.toggle] === profile[spec.toggle]))
   return <aside className="fx-side" aria-label="연출 조절">
     <section className="fx-panel" aria-label="A/B 비교">
@@ -442,7 +444,7 @@ function SidePanel(props: SideProps) {
         {(['A', 'B'] as const).map((key) => <button key={key} type="button" className="fx-ab-btn" aria-pressed={slot === key} onClick={() => props.onSlot(key)}>
           <b>{key}</b><span>{summary(lab[key])}</span></button>)}
       </div>
-      <p className="caption">같은 배우·동작·장면·맞는 프레임·시드 <span className="mono">{context.seed}</span>. 연출 값만 다릅니다.{skill ? ' 둘 다 저장 전 시험 값입니다.' : ''}</p>
+      <p className="caption">같은 공격자·피격자·동작·장면·맞는 프레임·시드 <span className="mono">{context.seed}</span>. 연출 값만 다릅니다.{skill ? ' 둘 다 저장 전 시험 값입니다.' : ''}</p>
       <label className="fx-check"><input type="checkbox" checked={props.alternate} onChange={(event) => props.onAlternate(event.target.checked)} />한 번 끝날 때마다 A와 B 번갈아 보기</label>
       {diff.length ? <table className="fx-diff"><caption>다른 값 {diff.length}개</caption><tbody>
         {diff.map((spec) => <tr key={spec.key}><th scope="row">{spec.label}</th>
@@ -460,18 +462,18 @@ function SidePanel(props: SideProps) {
         <button type="button" className="fx-grp-head" aria-expanded={open[group.id]} aria-controls={`fx-grp-${group.id}`}
           onClick={() => setOpen((current) => ({ ...current, [group.id]: !current[group.id] }))}>
           <Icon name={open[group.id] ? 'chevronDown' : 'chevronRight'} size={14} /><span className="fx-grp-name">{group.label}</span>
-          {!open[group.id] && <span className="fx-grp-sum">{skill && group.id === 'fx' ? `번쩍임 ${profile.flash}ms · 이펙트 ${skill.effects.length}개` : profileSummary(profile, group.id)}</span>}
+          {!open[group.id] && <span className="fx-grp-sum">{(skill || props.singleEffect) && group.id === 'fx' ? `번쩍임 ${profile.flash}ms · 이펙트 ${skill?.effects.length ?? 1}개` : profileSummary(profile, group.id)}</span>}
         </button>
         <div className="fx-grp-body" id={`fx-grp-${group.id}`} hidden={!open[group.id]}>
           {group.id === 'sound' && <>
             <label className="fx-check"><input type="checkbox" checked={props.soundOn} onChange={(event) => props.onSound(event.target.checked)} />재생할 때 소리 내기</label>
-            <p className="caption">합성한 임시 타격음입니다. 소리 파일·Godot 오디오는 연결되어 있지 않습니다.</p>
+            <p className="caption">앱이 만든 임시 타격음입니다. 내가 가져온 소리 파일이나 게임(Godot)의 소리는 여기서 나지 않습니다.</p>
           </>}
           {PARAMS.filter((spec) => spec.group === group.id && visible(spec)).map((spec) => <ParamRow key={spec.key} spec={spec} profile={profile} other={other} slot={slot} onValue={props.onValue} />)}
           {group.id === 'fx' && skill && <div className="fx-skill-effects">
-            <span className="fx-lbl">스킬 이펙트 (참조)</span>
+            <span className="fx-lbl">스킬에 붙인 이펙트</span>
             {skill.effects.length ? <ul>{skill.effects.map((item, index) => <li key={index} className="caption">{item}</li>)}</ul> : <p className="caption">연결한 이펙트가 없습니다.</p>}
-            <Button variant="text" className="fx-asset-link" onClick={skill.onEdit}>배치·시점은 스킬 편집에서</Button>
+            <Button variant="text" className="fx-asset-link" onClick={skill.onEdit}>붙는 시점과 위치는 스킬 화면에서 고칩니다</Button>
           </div>}
           {group.id === 'sound' && <div><Button onClick={props.onListen}>임시 소리 듣기</Button>{props.soundProblem && <p className="caption" role="alert">{props.soundProblem}</p>}</div>}
         </div>
@@ -486,7 +488,7 @@ function SidePanel(props: SideProps) {
       <Button onClick={() => void skill.onSave(skillName).then(setSkillNotice)}>새 스킬로 저장</Button>
       <p className="caption" role="status">{skillNotice}</p>
     </section>
-      : <section className="fx-panel" aria-label="실험 저장">
+      : <section className="fx-panel" aria-label="값 저장">
         <div className="fx-panel-head"><h2 className="h-card">이 앱에 값 저장</h2></div>
         <div className="fx-row"><span className="fx-lbl" id="fx-pick-lbl">고른 쪽</span>
           <div className="fx-seg" role="group" aria-labelledby="fx-pick-lbl">
@@ -503,11 +505,11 @@ function SidePanel(props: SideProps) {
             const reason = props.onSave(name, memo, chosen)
             setProblem(reason ?? '')
             if (!reason) { setName(''); setMemo('') }
-          }}>실험 저장</Button>
+          }}>값 저장</Button>
           <span className="caption">이 앱에만 저장 · 게임 파일은 바뀌지 않습니다</span>
         </div>
         <p className="caption" role="status">{props.notice}</p>
-        {lab.saved.length > 0 && <div className="fx-saved"><h3 className="fx-lbl">저장한 실험 {lab.saved.length}</h3>
+        {lab.saved.length > 0 && <div className="fx-saved"><h3 className="fx-lbl">저장한 값 {lab.saved.length}</h3>
           <ul>{lab.saved.map((item) => <li key={item.name} className="fx-saved-item">
             <div className="fx-saved-top"><b>{item.name}</b><span className="caption">고른 쪽 {item.pick}</span><span className="fx-grow" />
               <Button variant="text" onClick={() => props.onLoad(item.name)} aria-label={`${item.name} 불러오기`}>불러오기</Button>
@@ -515,9 +517,8 @@ function SidePanel(props: SideProps) {
             <div className="caption">{item.scene === 'hit' ? '맞음' : '빗나감'} · {item.attacker.name} {item.attacker.motion} 프레임 {item.hitFrame + 1} → {item.target.name} {item.target.motion} · 시드 {item.seed}</div>
             <div className="caption">A {slotSummary(item.A)} / B {slotSummary(item.B)}</div>
             {item.memo && <div className="fx-saved-memo">{item.memo}</div>}
-            <Button variant="text" className="fx-asset-link" onClick={() => props.onImport(item)} aria-label={`${item.name} 실험으로 가져오기`}>Gym 실험으로 가져오기 (이 기록은 남음)</Button>
+            <Button variant="text" className="fx-asset-link" onClick={() => props.onImport(item)} aria-label={`${item.name} 값으로 에이전트와 다듬기`}>이 값으로 에이전트와 다듬기 (저장한 값은 남음)</Button>
           </li>)}</ul></div>}
-        <Button disabled disabledReason="Godot 연동 후 제공. 바뀔 파일과 값을 먼저 보여 줍니다.">게임 값에 적용</Button>
       </section>}
   </aside>
 }

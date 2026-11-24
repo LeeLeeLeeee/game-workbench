@@ -58,7 +58,7 @@ function ItemOutput({ gameId, view, version, editable, backdrop, edits, onEdits 
           <image href={src} width={size} height={size} style={{ imageRendering: 'pixelated' }} />
           {grip && <circle cx={grip[0] + 0.5} cy={grip[1] + 0.5} r={interactive ? 2 : 0.8} fill="none" stroke="#ff3b70" strokeWidth={interactive ? 0.7 : 0.5}
             role={interactive ? 'button' : undefined} aria-label={interactive ? '잡는 점' : undefined} aria-hidden={!interactive} tabIndex={interactive ? 0 : undefined}
-            aria-description={interactive ? `그림에서 드래그하거나 방향키로 옮깁니다. 현재 ${grip[0]}, ${grip[1]}` : undefined}
+            aria-description={interactive ? `그림에서 끌거나 방향키로 옮깁니다. 현재 ${grip[0]}, ${grip[1]}` : undefined}
             style={{ pointerEvents: interactive ? 'all' : 'none', cursor: interactive ? 'move' : undefined, touchAction: 'none' }}
             onPointerDown={(e) => {
               if (!interactive) return
@@ -82,7 +82,7 @@ function ItemOutput({ gameId, view, version, editable, backdrop, edits, onEdits 
         </svg>
       </div>
     </figure>
-    {held && <p className="caption">{grip ? `잡는 점 ${grip[0]}, ${grip[1]}` : '잡는 점이 없습니다.'}{editable && ' · 그림에서 드래그하거나 방향키로 옮기세요.'}</p>}
+    {held && <p className="caption">{grip ? `잡는 점 ${grip[0]}, ${grip[1]}` : '잡는 점이 없습니다.'}{editable && ' · 그림에서 끌거나 방향키로 옮기세요.'}</p>}
     {held && draft && <Button onClick={() => onGrip(null)}>잡는 점 되돌리기</Button>}
   </section>
 }

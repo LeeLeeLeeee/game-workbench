@@ -13,6 +13,7 @@ import { SettingsDialog } from './settings/SettingsDialog'
 import { StartScreen } from './start/StartScreen'
 import { TodoContext } from './todo/TodoContext'
 import { TodoTab, useTodo } from './todo/TodoTab'
+import { CleanupTab } from './cleanup/CleanupTab'
 import { Button, Icon, Spinner } from './ui'
 import './shell.css'
 
@@ -20,13 +21,14 @@ const MENU: readonly { id: TabId; label: string }[] = [
   { id: 'todo', label: '할 일' },
   { id: 'assets', label: '에셋' },
   { id: 'skills', label: '스킬·이펙트' },
-  { id: 'logic', label: '로직 검사' }
+  { id: 'logic', label: '로직 검사' },
+  { id: 'cleanup', label: '정리' }
 ]
 
 /** How a menu was entered from another screen; `key` remounts it with these values. */
 interface SkillsEntry { key: number; mode: SkillsMode; play: PlayOpen | null; asset: AssetLocation | null }
 
-/** One thin top bar (할 일 · 에셋 · 스킬·이펙트 · 로직 검사); each menu owns its own navigation. */
+/** One thin top bar (할 일 · 에셋 · 스킬·이펙트 · 로직 검사 · 정리); each menu owns its own navigation. */
 export function App() {
   const [state, setState] = useState<AppStateView | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -43,7 +45,7 @@ export function App() {
   }
   const [skillsEntry, setSkillsEntry] = useState<SkillsEntry>({ key: 0, mode: 'library', play: null, asset: null })
   const [logicFocus, setLogicFocus] = useState<{ key: number; scene: string | null }>({ key: 0, scene: null })
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState<boolean | 'agent'>(false)
   const [guideOpen, setGuideOpen] = useState(false)
   /** Workbench MCP asked to show an experiment attempt. */
   const [experimentFocus, setExperimentFocus] = useState<ExperimentFocus | null>(null)
@@ -137,6 +139,11 @@ export function App() {
     closeGuide: () => setGuideOpen(false)
   }
   useEffect(() => registerNavigator({ screen: () => navigation.current.screen(), open: (target) => navigation.current.open(target), closeGuide: () => navigation.current.closeGuide() }), [])
+  useEffect(() => {
+    const open = (): void => setSettingsOpen('agent')
+    window.addEventListener('open-agent-settings', open)
+    return () => window.removeEventListener('open-agent-settings', open)
+  }, [])
   useEffect(() => installAppControl(), [])
 
   const running = todo?.items.filter((item) => item.group === 'running' && item.queued === undefined).length ?? 0
@@ -166,7 +173,7 @@ export function App() {
           {game && <div className="project-switcher">
             <label htmlFor="project-select" className="caption">게임</label>
             <select id="project-select" className="input" value={game.id} onChange={(event) => go(event.target.value, tab)}>
-              {games.map((project) => <option key={project.id} value={project.id}>{project.name}{project.attention > 0 ? ` · 확인 ${project.attention}` : ''}</option>)}
+              {games.map((project) => <option key={project.id} value={project.id}>{project.name}{project.attention > 0 ? ` · 확인할 것 ${project.attention}` : ''}</option>)}
             </select>
             <Button variant="icon" aria-label="게임 추가" icon={<Icon name="plus" />} onClick={() => void addGame()} />
           </div>}
@@ -191,16 +198,17 @@ export function App() {
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
           route={assetsRoute.key === 0 && initialCharacter ? { view: 'registered', name: initialCharacter, location: null } : assetsRoute.route}
           onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))} onGym={(location) => toSkills('effects', null, location)}
-          onOpenSettings={() => setSettingsOpen(true)} onJudged={() => void refresh()} onPlayNew={(kind) => toSkills('library', { kind, id: null })} memory={memoryOf(game.id)} />}
+          onOpenSettings={() => setSettingsOpen(true)} memory={memoryOf(game.id)} />}
         {!error && game && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id} gameName={game.name}
           initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} experimentFocus={experimentFocus}
           onAsset={(location) => toAssets(location)} onLogic={toLogic} onOpenSettings={() => setSettingsOpen(true)} />}
         {!error && game && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
+        {!error && game && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}
       </div></TodoContext.Provider>
 
       {guideOpen && <GuideDialog onClose={() => setGuideOpen(false)} />}
       {settingsOpen && game && (
-        <SettingsDialog gameId={game.id} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} />
+        <SettingsDialog focusAgents={settingsOpen === 'agent'} gameId={game.id} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} />
       )}
     </div>
   )

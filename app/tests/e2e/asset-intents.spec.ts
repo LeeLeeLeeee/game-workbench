@@ -70,7 +70,7 @@ test('Gym keeps the selected asset, motion and impact frame, saves only the loca
   const manifest = readFileSync(join(asset, 'asset.json'))
   await page.locator('.motion-rail').getByRole('button', { name: /^walk / }).click()
   await page.getByRole('group', { name: '프레임', exact: true }).getByRole('button', { name: /^프레임 6,/ }).click()
-  await page.getByRole('button', { name: 'Gym에서 테스트', exact: true }).click()
+  await page.getByRole('button', { name: '검사 장면에서 시험', exact: true }).click()
   const lab = page.getByRole('region', { name: '연출 실험', exact: true })
   // The asset page's motion and frame become the attacker and its hit frame; another registered asset is hit.
   await expect(lab.getByLabel('공격자 에셋', { exact: true })).toHaveValue('bat_cave')
@@ -83,7 +83,7 @@ test('Gym keeps the selected asset, motion and impact frame, saves only the loca
   await lab.getByRole('button', { name: '강하게', exact: true }).click()
   await expect(lab.getByRole('slider', { name: /^타격 정지/ })).toHaveValue('120')
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('walk 6 강하게')
-  await lab.getByRole('button', { name: '실험 저장', exact: true }).click()
+  await lab.getByRole('button', { name: '값 저장', exact: true }).click()
   await expect(lab.getByRole('status').filter({ hasText: '게임 파일은 바뀌지 않았습니다' })).toBeVisible()
   // 2026-11-15: leaving 자유 실험 for the 스킬·이펙트 list and coming back (its button there) keeps the values.
   await page.getByRole('button', { name: '스킬·이펙트 목록', exact: true }).click()
@@ -97,7 +97,7 @@ test('Gym keeps the selected asset, motion and impact frame, saves only the loca
   await page.waitForTimeout(120)
   expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(pixels)
   await lab.getByRole('button', { name: '이 프레임을 에셋에서 보기', exact: true }).click()
-  await expect(page.getByRole('region', { name: '프레임 의도' })).toContainText('프레임 6 의도')
+  await expect(page.getByRole('region', { name: '프레임이 하는 일' })).toContainText('프레임 6이 하는 일')
   await expect(page.locator('.motion-row[aria-current=true]')).toContainText('walk')
   expect(readFileSync(join(asset, 'walk.png'))).toEqual(original)
   expect(readFileSync(join(asset, 'asset.json'))).toEqual(manifest)
@@ -107,10 +107,10 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
   await expect(page.getByRole('heading', { name: '동굴 박쥐', exact: true })).toBeVisible()
   await page.locator('.motion-rail').getByRole('button', { name: /^walk / }).click()
   const player = page.getByRole('region', { name: '재생', exact: true })
-  const intent = player.getByRole('region', { name: '프레임 의도' })
+  const intent = player.getByRole('region', { name: '프레임이 하는 일' })
   const frames = player.getByRole('group', { name: '프레임', exact: true })
   await frames.getByRole('button', { name: /^프레임 6,/ }).click()
-  await expect(intent).toContainText('프레임 6 의도')
+  await expect(intent).toContainText('프레임 6이 하는 일')
   await expect(intent).toContainText('가장 접은 상승')
   await expect(intent).toContainText('다음 변화 · 날개가 다시 열리기 시작')
   await expect(frames.locator('.frame-intent-label')).toHaveCount(8)
@@ -148,20 +148,20 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
     await page.screenshot({ path: join(SHOTS, `${width}.png`) })
   }
 
-  await player.getByRole('button', { name: '캐릭터 원본', exact: true }).click()
+  await player.getByRole('button', { name: '기준 그림', exact: true }).click()
   await expect(player.getByRole('img', { name: 'bat_cave 기준 그림', exact: true })).toBeVisible()
   await expect(reference).toHaveCount(0)
   await player.getByRole('button', { name: '핵심 자세', exact: true }).click()
   await expect(reference).toBeVisible()
   const sourceFrame6 = await reference.evaluate((el: HTMLCanvasElement) => el.toDataURL())
   await player.getByRole('button', { name: '다음 프레임', exact: true }).click()
-  await expect(intent).toContainText('프레임 7 의도')
+  await expect(intent).toContainText('프레임 7이 하는 일')
   await expect(intent).toContainText('다시 펼침')
   const sourceFrame7 = player.getByRole('img', { name: 'bat_cave walk 핵심 자세 7, 프레임 7 기준', exact: true })
   await expect(sourceFrame7).toBeVisible()
   await expect.poll(() => sourceFrame7.evaluate((el: HTMLCanvasElement) => el.toDataURL())).not.toBe(sourceFrame6)
   await player.getByRole('button', { name: '재생', exact: true }).click()
-  await expect.poll(() => intent.textContent()).not.toContain('프레임 7 의도')
+  await expect.poll(() => intent.textContent()).not.toContain('프레임 7이 하는 일')
   await player.getByRole('button', { name: '재생', exact: true }).click()
   const label = await player.locator('.stage-sprite canvas').getAttribute('aria-label')
   const shown = label?.match(/(\d+)번 프레임/)?.[1]
@@ -175,7 +175,7 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
   await page.locator('.motion-rail').getByRole('button', { name: /^기준그림 / }).click()
   await expect(reference).toHaveCount(0)
   await expect(intent).toHaveCount(0)
-  await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:legacy"]').click()
   await expect(page.getByRole('heading', { name: 'legacy', exact: true })).toBeVisible()
   await expect(player.locator('.has-reference')).toHaveCount(0)
@@ -183,7 +183,7 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
 })
 
 test('sparse key poses show the correct source cell and distinguish intermediate frames without a Base image', async () => {
-  await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:poses_only"]').click()
   await expect(page.getByRole('heading', { name: 'poses_only', exact: true })).toBeVisible()
   const player = page.getByRole('region', { name: '재생', exact: true })
@@ -197,7 +197,7 @@ test('sparse key poses show the correct source cell and distinguish intermediate
       const pixel = el.getContext('2d')!.getImageData(Math.floor(el.width / 2), Math.floor(el.height / 2), 1, 1).data
       return [...pixel]
     })).toEqual(color)
-    if (frame !== at) await expect(player.locator('.stage-reference-heading')).toContainText('중간 프레임 참고')
+    if (frame !== at) await expect(player.locator('.stage-reference-heading')).toContainText('지금 프레임은 그 사이')
   }
   await expect(player.getByRole('group', { name: '비교 그림', exact: true })).toHaveCount(0)
 })

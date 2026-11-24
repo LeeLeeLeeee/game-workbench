@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { assetMotionFacts, getCharacter, listCharacters, setAssetJudgment, setAssetMemo, setFps } from '../../src/main/assets/scan'
+import { getCharacter, listCharacters, setFps } from '../../src/main/assets/scan'
 import {
   readJudgments,
   readSettings,
@@ -51,7 +51,7 @@ describe('workbench store', () => {
     const text = readFileSync(join(game, '.workbench/settings.json'), 'utf8')
     expect(text).toContain('\n  "characterDir": "assets/characters",\n')
     expect(readFileSync(join(game, '.workbench/.gitignore'), 'utf8')).toBe('runs/\nattempts/\n')
-    expect(readSettings(game)).toEqual({ characterDir: 'assets/characters', palette: 'palettes/p.gpl', defaultFps: 10 })
+    expect(readSettings(game)).toEqual({ characterDir: 'assets/characters', palette: 'palettes/p.gpl' })
   })
 
   it('normalizes missing settings fields and ignores legacy game-wide frame fields', () => {
@@ -59,7 +59,6 @@ describe('workbench store', () => {
     expect(readSettings(game)).toEqual({
       characterDir: null,
       palette: null,
-      defaultFps: null
     })
   })
 
@@ -80,16 +79,16 @@ describe('asset judgments and change detection', () => {
     expect(knight?.summary).toBe('4×4 · 동작 3개 · 기준 팔레트 p.gpl')
     expect(knight?.dir).toBe('assets/characters/knight')
     expect(knight?.paletteSwatches).toEqual(['#304050'])
-    expect(knight?.badge).toEqual({ text: '미확인', tier: 'notyet' })
+    expect(knight?.badge).toEqual({ text: '실패 1', tier: 'attention' })
     expect(knight?.paletteIssue).toBeNull()
     const attack = knight?.motions[2]
     expect(attack?.autoBadge).toEqual({ text: '실패 1', tier: 'attention' })
     expect(attack?.framesLabel).toBe('5 / 6')
-    expect(attack?.fps).toBe(10)
+    expect(attack?.fps).toBe(12)
     expect(attack?.file).toBe('assets/characters/knight/attack.png')
     expect(attack?.sheet.image.startsWith('data:image/png;base64,')).toBe(true)
     expect(listCharacters(game).characters).toEqual([
-      expect.objectContaining({ name: 'knight', kind: 'character', badge: { text: '미확인', tier: 'notyet' } })
+      expect.objectContaining({ name: 'knight', kind: 'character', badge: { text: '실패 1', tier: 'attention' } })
     ])
     expect(getCharacter(game, '../knight')).toBeNull()
   })
@@ -115,48 +114,13 @@ describe('asset judgments and change detection', () => {
     expect(paletteCheck()).toMatchObject({ status: 'no_baseline', detail: '기준 팔레트 p.gpl (색이 없음)' })
   })
 
-  it('marks a judged motion changed when the PNG changes, until it is judged again', () => {
-    setAssetJudgment(game, 'knight', 'walk', 'good', '')
-    const walk = () => getCharacter(game, 'knight')?.motions.find((m) => m.name === 'walk')
-    expect(walk()?.judgment).toEqual({ verdict: 'good', memo: '', changed: false })
-    expect(walk()?.judgmentBadge).toEqual({ text: '좋음', tier: 'done' })
-
-    writePng(join(game, 'assets/characters/knight/walk.png'), 8, [10, 20, 30])
-    expect(walk()?.judgment.changed).toBe(true)
-    expect(walk()?.judgmentBadge).toEqual({ text: '바뀜', tier: 'review' })
-
-    // memo edits keep 바뀜, also one that ends with the text it started with
-    setAssetMemo(game, 'knight', 'walk', '색이 바뀜')
-    expect(walk()?.judgment).toEqual({ verdict: 'good', memo: '색이 바뀜', changed: true })
-    setAssetMemo(game, 'knight', 'walk', '')
-    expect(walk()?.judgment).toEqual({ verdict: 'good', memo: '', changed: true })
-    setAssetMemo(game, 'knight', 'walk', '색이 바뀜')
-
-    // pressing G again re-judges the current file
-    setAssetJudgment(game, 'knight', 'walk', 'good', '색이 바뀜')
-    expect(walk()?.judgment.changed).toBe(false)
-  })
-
-  it('counts motions needing a look and remembers fps', () => {
-    expect(assetMotionFacts(game)).toHaveLength(3)
-    setAssetJudgment(game, 'knight', 'idle', 'good', '')
-    setAssetJudgment(game, 'knight', 'attack', 'fix', '5 / 6')
-    const facts = assetMotionFacts(game)
-    expect(facts.map((f) => f.verdict)).toEqual(['good', null, 'fix'])
-    // Main artboard: idle 좋음, walk 미확인, attack 수정 필요 → 확인 2.
-    expect(getCharacter(game, 'knight')?.badge).toEqual({ text: '확인 2', tier: 'review' })
-
-    setFps(game, 'knight', 'walk', 8)
+  it('reads legacy motion FPS and preserves old entries when another FPS changes', () => {
+    const file = join(game, '.workbench/judgments.json')
+    const assets = { 'knight/walk': { verdict: 'good', memo: 'old', fileHash: 'old', at: '2026-01-01' } }
+    writeFileSync(file, JSON.stringify({ version: 1, assets, fps: { 'knight/walk': 8 }, gym: {} }))
     expect(getCharacter(game, 'knight')?.motions[1].fps).toBe(8)
-
-    setAssetJudgment(game, 'knight', 'attack', null, '')
-    expect(readJudgments(game).assets['knight/attack']).toBeUndefined()
-
-    // a memo without a verdict, then cleared
-    setAssetMemo(game, 'knight', 'attack', '팔')
-    expect(readJudgments(game).assets['knight/attack']).toMatchObject({ verdict: null, memo: '팔' })
-    setAssetMemo(game, 'knight', 'attack', '')
-    expect(readJudgments(game).assets['knight/attack']).toBeUndefined()
+    setFps(game, 'knight', 'idle', 9)
+    expect(readJudgments(game)).toMatchObject({ assets, fps: { 'knight/idle': 9, 'knight/walk': 8 } })
   })
 })
 
@@ -287,24 +251,5 @@ describe('normal maps beside motion PNGs', () => {
     expect(walk?.light).toBeNull()
     expect(walk?.noNormalNote).toBeNull()
     expect(walk?.normalIssuePixels).toEqual([])
-    expect(assetMotionFacts(game)).toHaveLength(3)
-    setAssetJudgment(game, 'knight', 'walk', 'good', '')
-    expect(getCharacter(game, 'knight')?.motions.find((m) => m.name === 'walk')?.judgment.changed).toBe(false)
-  })
-
-  it('hashes PNG + _n.png: adding or changing the normal map marks the judgment 바뀜', () => {
-    const walk = () => getCharacter(game, 'knight')?.motions.find((m) => m.name === 'walk')
-    setAssetJudgment(game, 'knight', 'walk', 'good', '')
-    writeNormal(knight('walk_n.png'), 8)
-    expect(walk()?.judgment.changed).toBe(true)
-    setAssetJudgment(game, 'knight', 'walk', 'good', '')
-    expect(walk()?.judgment.changed).toBe(false)
-    const png = new PNG({ width: 32, height: 4 })
-    for (let i = 0; i < png.data.length; i += 4) png.data.set([140, 128, 255, 255], i)
-    writeFileSync(knight('walk_n.png'), PNG.sync.write(png))
-    expect(walk()?.judgment.changed).toBe(true)
-    // 다시 확인 is not counted in the sidebar facts beyond the verdict.
-    setAssetJudgment(game, 'knight', 'walk', 'good', '')
-    expect(assetMotionFacts(game).find((f) => f.checks.includes('warn'))?.verdict).toBe('good')
   })
 })

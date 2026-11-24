@@ -38,7 +38,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
   const Root = embedded ? 'section' : 'main'
   return <Root className={embedded ? 'sound-page' : 'detail-col sound-page'} aria-label="소리 상세">
     {!embedded && <>
-      <Button variant="text" icon={<Icon name="chevronLeft" />} onClick={onBack}>에셋 목록</Button>
+      <Button variant="text" icon={<Icon name="chevronLeft" />} onClick={onBack}>에셋</Button>
       <h1 className="h-sheet">{sound?.name ?? id}</h1>
     </>}
     <Card aria-label="소리 정보">
@@ -53,7 +53,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
           <div><dt>길이</dt><dd>{(analysis.durationMs / 1000).toFixed(2)}초</dd></div>
           <div><dt>형식</dt><dd>{sound?.file.endsWith('.ogg') ? 'OGG' : 'WAV'} · {analysis.sampleRate.toLocaleString()} Hz · {analysis.channels}채널</dd></div>
           <div><dt>앞 무음</dt><dd>{Math.round(analysis.leadingMs)} ms</dd></div>
-          <div><dt>최대 크기</dt><dd>{analysis.peakDb === null ? '소리가 없습니다' : `${analysis.peakDb.toFixed(1)} dBFS`}</dd></div>
+          <div><dt>최대 크기</dt><dd>{analysis.peakDb === null ? '소리가 없습니다' : `${analysis.peakDb.toFixed(1)} dBFS (0에 가까울수록 큼)`}</dd></div>
         </dl>
         <div className="sound-notices">{warnings.length ? warnings.map((text) => <Badge key={text} tier="attention" text={text} />) : <Badge tier="done" text="문제 없음" />}</div>
       </>}
@@ -64,7 +64,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
         <Button disabled={saving || !name.trim()} onClick={() => void save()}>저장</Button>
       </>}
       {notice && <p className="caption" role="status">{notice}</p>}
-      <p className="caption">게임에서 소리 재생은 아직 연결되지 않았습니다</p>
+      <p className="caption">게임에서 소리를 트는 기능은 아직 없습니다. 지금은 앱에서 듣고 보관만 합니다.</p>
     </Card>
   </Root>
 }

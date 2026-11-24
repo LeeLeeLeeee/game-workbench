@@ -25,10 +25,13 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { posedBones, worldTurns } from '../../../shared/maker/projection'
-import type { BoneEnd, BoneSide, Skeleton } from '../../../shared/maker/skeleton3d'
+import type { Bone, BoneEnd, BoneSide, Skeleton } from '../../../shared/maker/skeleton3d'
 import { IDENTITY, add, quatConj, quatMul, scale, type Quat, type Vec3 } from '../../../shared/maker/vec3'
 import { Button, Icon } from '../../ui'
-import { axisStep, fleshSegments, jointHandles, nearestPick, type EditMode, type JointHandle, type JointRef } from './helpers'
+import { lighten } from './boneColours'
+import { stackAt, nextInStack, stackPlace, type StackEntry } from './jointStack'
+import { ON_END, pointOnBone } from './placeBone'
+import { axisStep, fleshSegments, jointHandles, nearestPick, partLabel, type EditMode, type JointHandle, type JointRef } from './helpers'
 
 export type { EditMode, JointRef } from './helpers'
 
@@ -38,12 +41,29 @@ export type PreviewView = 'front' | 'side' | 'back'
 interface ViewportProps {
   /** Left out = the 3D screen (starts at 3/4, edits, turns). */
   preview?: PreviewView
-  /** A preview's note after its name (옆 · image_gen). */
+  /** A preview's note after its name (옆 · 그림 AI에 보내는 그림). */
   caption?: string
+  /** A preview pressed (not while placing): the 3D screen should look from its side. */
+  onPreviewClick?: (view: PreviewView) => void
+  /** The 3D screen turns to `view` whenever `n` changes (a preview was pressed); zoom and place stay. */
+  lookRequest?: { view: PreviewView; n: number }
+  /** 3D screen only: the view it shows, on the first draw and whenever it changes (a button, a preview, turning by hand). */
+  onViewChange?: (view: ViewId) => void
   /** 살 보기 and 정밀 축, shared by the 3D screen and the previews. */
   flesh: boolean
   axes: boolean
   skeleton: Skeleton
+  /** Flesh and bone colour per bone name (boneColours); a bone left out keeps its side's grey. */
+  colours: ReadonlyMap<string, number>
+  /**
+   * 뼈 추가 놓기 (2026-11-22), in the 3D screen and the side preview: null = off. Without `from` the pointer on a bone
+   * shows the start (nearest point on its axis) and a click takes it; with it the new bone follows the pointer (on the
+   * plane through the start facing the camera) and a click ends it. A right click cancels.
+   */
+  placing: { from: { parent: string; head: Vec3 } | null } | null
+  onPlaceStart: (parent: string, head: Vec3) => void
+  onPlaceEnd: (tail: Vec3) => void
+  onPlaceCancel: () => void
   mode: EditMode
   selected: JointRef
   readOnly: boolean
@@ -59,7 +79,7 @@ interface ViewportProps {
   onCommit: () => void
 }
 
-type ViewId = 'side' | 'front' | 'back' | 'top' | 'tq' | 'free'
+export type ViewId = 'side' | 'front' | 'back' | 'top' | 'tq' | 'free'
 
 /** Where the camera looks from; the top view leans a hair towards +z so +x stays right and the near side down. */
 const VIEWS: { id: ViewId; label: string; from: Vec3 | null }[] = [
@@ -67,11 +87,11 @@ const VIEWS: { id: ViewId; label: string; from: Vec3 | null }[] = [
   { id: 'front', label: '앞', from: [1, 0, 0] },
   { id: 'back', label: '뒤', from: [-1, 0, 0] },
   { id: 'top', label: '위', from: [0, 1, 0.001] },
-  { id: 'tq', label: '3/4', from: [0.57, 0.34, 0.82] },
+  { id: 'tq', label: '비스듬히', from: [0.57, 0.34, 0.82] },
   { id: 'free', label: '자유', from: null }
 ]
-/** The 3D screen's view buttons (뒤 is only a preview). */
-const VIEW_BUTTONS: ViewId[] = ['side', 'front', 'top', 'tq', 'free']
+/** The 3D screen's view buttons: they turn the camera only, zoom and place stay (전체 보기 fits again). */
+const VIEW_BUTTONS: ViewId[] = ['side', 'front', 'back', 'top', 'tq', 'free']
 
 /** styles.css tokens: midnight stage; pearl near, fog center, ash far, light blue weapons, white for the picked bone (pale blue for a weapon). */
 const STAGE = 0x0b0f15
@@ -81,9 +101,12 @@ const PICKED = 0xffffff
 const WEAPON_PICKED = 0xcfe3ff
 /** A weapon stays blue when picked (the note says so); everything else turns white. */
 const tint = (weapon: boolean, lit: boolean, side: BoneSide): number => (weapon ? (lit ? WEAPON_PICKED : WEAPON) : lit ? PICKED : SIDE_COLOURS[side])
-/** Flesh: see-through, so the bones inside stay visible; the picked bone's a little stronger. */
-const FLESH_OPACITY = 0.22
-const FLESH_PICKED_OPACITY = 0.34
+/** Flesh: see-through, so the bones inside stay visible; the picked bone's much stronger, a hovered one lighter. */
+const FLESH_OPACITY = 0.3
+const FLESH_PICKED_OPACITY = 0.6
+const HOVER_LIGHTEN = 0.3
+/** 뼈 추가 놓기: the start dot and the new bone, yellow. */
+const ADD_AT = 0xffd84a
 /** Sizes in target pixels. */
 const BONE_R = 0.45
 const JOINT_R = 1.1
@@ -117,7 +140,10 @@ interface Looks {
 
 interface Stage {
   draw: () => void
+  /** Turns the camera to a preset view around where it looks, keeping zoom and place (자유: stays). */
   look: (view: ViewId) => void
+  /** 전체 보기: the whole skeleton in the middle at zoom 1, from the current view. */
+  fit: () => void
   /** Turns the camera around the target: yaw and pitch in degrees (side view = 0, 0; 3/4 ≈ −35, 20). */
   turn: (yaw: number, pitch: number) => void
   /** Arrow keys: the picked joint (구조) or the picked bone's end (자세) one pixel along the screen axes. */
@@ -173,6 +199,8 @@ function createStage(
   const still = props.current.preview !== undefined
   const orbit = new OrbitControls(camera, still ? null : dom)
   orbit.enabled = !still
+  // The wheel zooms towards the pointer, so a foot can be looked at closely without moving the view first.
+  orbit.zoomToCursor = true
   const transform = new TransformControls(camera, still ? null : dom)
   transform.setTranslationSnap(1)
   transform.setRotationSnap(Math.PI / 180)
@@ -192,12 +220,12 @@ function createStage(
     return made
   }
   const fleshMaterials = new Map<string, MeshLambertMaterial>()
-  const fleshMaterial = (side: BoneSide, picked: boolean): MeshLambertMaterial => {
-    const key = `${side}-${picked}`
+  const fleshMaterial = (colour: number, picked: boolean): MeshLambertMaterial => {
+    const key = `${colour}-${picked}`
     const known = fleshMaterials.get(key)
     if (known !== undefined) return known
     const made = new MeshLambertMaterial({
-      color: SIDE_COLOURS[side],
+      color: colour,
       transparent: true,
       opacity: picked ? FLESH_PICKED_OPACITY : FLESH_OPACITY,
       depthWrite: false
@@ -209,11 +237,68 @@ function createStage(
   let handles: JointHandle[] = []
   /** The joint or bone under the pointer: `bone:end` or a bone name. */
   let hovered: string | null = null
+  const hoveredBone = (): string | null => hovered?.split(':')[0] ?? null
+  /** 3D screen only: the picked and the hovered bone's names beside them (absolute, so nothing around moves). */
+  const labels = still ? [] : [document.createElement('span'), document.createElement('span')]
+  for (const label of labels) {
+    label.className = 'mk-bone-label'
+    label.hidden = true
+    host.append(label)
+  }
+  /** 뼈 추가 놓기 in this pane: the bone and point under the pointer before the start, the pointer's point after it. */
+  const placeHere = (): boolean => props.current.placing !== null && (!still || props.current.preview === 'side')
+  let aim: { bone: string; at: Vector3 } | null = null
+  let cursor: Vector3 | null = null
   let grab: Grab | null = null
   let lastKey = ''
 
+  const nameOf = (name: string): string => (partLabel(name) === name ? name : `${partLabel(name)} · ${name}`)
+  const middle = (b: Bone): Vector3 => new Vector3(...b.head).add(new Vector3(...b.tail)).multiplyScalar(0.5)
+  /** 뼈 추가 놓기: whether the start is on its bone's end (the new bone is connected there) or part way along it. */
+  const attachNote = (bone: string, at: Vector3): string => {
+    const b = shownBones().find((x) => x.name === bone)
+    return b !== undefined && at.distanceTo(new Vector3(...b.tail)) <= ON_END ? '끝에 붙음' : '중간에 매달림'
+  }
+  /** The picked bone's name (with `2/3` when its joint shares the spot with others), and the hovered bone's, or while
+   *  뼈 추가 놓기 where the yellow start sits. */
+  const placeLabels = (): void => {
+    if (labels.length === 0) return
+    const p = props.current
+    const bones = shownBones()
+    const picked = bones.find((x) => x.name === p.selected.bone)
+    const mine = pickedHandle()
+    const place = mine === undefined ? null : stackPlace(stackOf(mine), keyOf(mine))
+    const spots: ({ text: string; at: Vector3 } | null)[] = [
+      picked === undefined ? null : { text: `${nameOf(picked.name)}${place === null ? '' : ` · ${place}`}`, at: middle(picked) },
+      null
+    ]
+    if (p.placing?.from) {
+      const from = new Vector3(...p.placing.from.head)
+      spots[1] = { text: `${partLabel(p.placing.from.parent)} ${attachNote(p.placing.from.parent, from)}`, at: from }
+    } else if (p.placing !== null && aim !== null) {
+      spots[1] = { text: `${partLabel(aim.bone)} ${attachNote(aim.bone, aim.at)}`, at: aim.at }
+    } else if (p.placing === null) {
+      const over = bones.find((x) => x.name === hoveredBone())
+      if (over !== undefined && over.name !== p.selected.bone) spots[1] = { text: nameOf(over.name), at: middle(over) }
+    }
+    labels.forEach((label, i) => {
+      const spot = spots[i]
+      if (spot === null) {
+        label.hidden = true
+        return
+      }
+      const at = spot.at.clone().project(camera)
+      label.hidden = false
+      label.dataset.picked = String(i === 0)
+      label.textContent = spot.text
+      label.style.left = `${Math.round(((at.x + 1) / 2) * host.clientWidth)}px`
+      label.style.top = `${Math.round(((1 - at.y) / 2) * host.clientHeight)}px`
+    })
+  }
+
   const render = (): void => {
     renderer.render(scene, camera)
+    placeLabels()
     const s = new Spherical().setFromVector3(camera.position.clone().sub(orbit.target))
     onAngles(Math.round(-s.theta / DEG) || 0, Math.round(90 - s.phi / DEG) || 0)
   }
@@ -245,21 +330,35 @@ function createStage(
     return { mid, size: Math.max(16, ...far) }
   }
 
-  /** A preset view from its direction at zoom 1; 자유 keeps the direction and zoom it was turned to, around the new middle. */
+  const presetFrom = (view: ViewId): Vec3 | null => VIEWS.find((v) => v.id === view)?.from ?? null
+
+  /** A preset view's direction around the point looked at: zoom and place stay, so a knee zoomed in on stays there. */
   const look = (view: ViewId): void => {
+    const from = presetFrom(view)
+    if (from === null) return
+    camera.position.copy(orbit.target).addScaledVector(new Vector3(...from).normalize(), DISTANCE)
+    camera.lookAt(orbit.target)
+    orbit.update()
+    render()
+  }
+
+  /** 전체 보기: the skeleton's middle looked at from the current view (자유: the direction it was turned to), zoom 1. */
+  const fit = (): void => {
     const turned = camera.position.clone().sub(orbit.target).normalize()
     const { mid, size } = measure()
     center = mid
     radius = size
     orbit.target.copy(center)
-    const from = VIEWS.find((v) => v.id === view)?.from ?? null
+    const from = presetFrom(looks.current.view)
     camera.position.copy(center).addScaledVector(from === null ? turned : new Vector3(...from).normalize(), DISTANCE)
-    if (from !== null) camera.zoom = 1
+    camera.zoom = 1
     camera.lookAt(center)
     frame()
     orbit.update()
     render()
   }
+  /** Not zoomed or moved by hand since the last fit: only then does a big skeleton change fit it again. */
+  const untouched = (): boolean => camera.zoom === 1 && orbit.target.distanceTo(center) < 0.01
 
   /** The joint a drag or an arrow key moves for the pick: the picked joint (구조), the picked bone's end (자세). */
   const pickedHandle = (): JointHandle | undefined => {
@@ -303,13 +402,20 @@ function createStage(
     fleshGeometries = []
     const mine = pickedHandle()
 
+    if (p.placing === null) {
+      aim = null
+      cursor = null
+    }
+    // While placing, the bone the start would go on is the one lit.
+    const hot = p.placing !== null && p.placing.from === null ? (aim?.bone ?? null) : hoveredBone()
     if (looks.current.flesh) {
       for (const { bone: b, from, to } of fleshSegments(bones)) {
         const start = new Vector3(...from)
         const dir = new Vector3(...to).sub(start)
         const geometry = new CapsuleGeometry(b.radius, dir.length(), 4, 16)
         fleshGeometries.push(geometry)
-        const mesh = new Mesh(geometry, fleshMaterial(b.side, b.name === p.selected.bone))
+        const own = p.colours.get(b.name) ?? SIDE_COLOURS[b.side]
+        const mesh = new Mesh(geometry, fleshMaterial(hot === b.name ? lighten(own, HOVER_LIGHTEN) : own, b.name === p.selected.bone))
         mesh.position.copy(start).addScaledVector(dir, 0.5)
         if (dir.lengthSq() > 0) mesh.quaternion.setFromUnitVectors(UP, dir.normalize())
         figure.add(mesh)
@@ -321,7 +427,9 @@ function createStage(
       const picked = b.name === p.selected.bone
       const from = new Vector3(...b.head)
       const dir = new Vector3(...b.tail).sub(from)
-      const mesh = new Mesh(boneGeometry, material(tint(weapons.has(b.name), picked || hovered === b.name, b.side)))
+      const own = p.colours.get(b.name)
+      const colour = own === undefined || picked ? tint(weapons.has(b.name), picked, b.side) : hot === b.name ? lighten(own, HOVER_LIGHTEN) : own
+      const mesh = new Mesh(boneGeometry, material(colour))
       mesh.position.copy(from).addScaledVector(dir, 0.5)
       mesh.quaternion.setFromUnitVectors(UP, dir.clone().normalize())
       mesh.scale.set(picked ? BONE_R * 1.6 : BONE_R, dir.length(), picked ? BONE_R * 1.6 : BONE_R)
@@ -336,13 +444,33 @@ function createStage(
       mesh.scale.setScalar((picked ? PICKED_R : JOINT_R) * (h.drag === null ? 0.7 : 1) * (over ? 1.5 : 1))
       figure.add(mesh)
     }
+    const dot = (at: Vector3): void => {
+      const mesh = new Mesh(jointGeometry, material(ADD_AT))
+      mesh.position.copy(at)
+      mesh.scale.setScalar(PICKED_R * 1.2)
+      figure.add(mesh)
+    }
+    const start = p.placing?.from ? new Vector3(...p.placing.from.head) : aim?.at ?? null
+    if (start !== null) dot(start)
+    if (p.placing?.from && cursor !== null) {
+      const dir = cursor.clone().sub(start ?? cursor)
+      if (dir.lengthSq() > 0) {
+        const mesh = new Mesh(boneGeometry, material(ADD_AT))
+        mesh.position.copy(start ?? cursor).addScaledVector(dir, 0.5)
+        mesh.quaternion.setFromUnitVectors(UP, dir.clone().normalize())
+        mesh.scale.set(BONE_R * 1.6, dir.length(), BONE_R * 1.6)
+        figure.add(mesh)
+      }
+      dot(cursor)
+    }
     placeHandle()
-    // Refit when the skeleton grew, shrank or moved a lot (키), not on every small edit or while dragging in any pane.
+    // Refit when the skeleton grew, shrank or moved a lot (키), not on every small edit, while dragging in any pane, or
+    // once the view was zoomed or moved by hand (전체 보기 fits it then).
     const { mid, size } = measure()
     const off = radius === 0 || size / radius > 1.1 || size / radius < 0.9 || mid.distanceTo(center) > radius * 0.15
     const dragging = transform.dragging || (grab !== null && grab.plane !== null) || props.current.drafting
-    if (off && !dragging) {
-      look(looks.current.view)
+    if (off && !dragging && (radius === 0 || untouched())) {
+      fit()
       return
     }
     render()
@@ -400,6 +528,31 @@ function createStage(
     const p = new Vector3(...v).project(camera)
     return { at: new Vector2(((p.x + 1) / 2) * host.clientWidth, ((1 - p.y) / 2) * host.clientHeight), depth: p.z }
   }
+  /** Screen px per target pixel (the camera is orthographic: the same everywhere on screen). */
+  const pxPerUnit = (): number => (host.clientWidth * camera.zoom) / Math.max(1e-6, camera.right - camera.left)
+
+  /**
+   * The bone under the pointer: its line within `reach` px, or (살 보기) anywhere on its flesh, so pressing a fat belly
+   * takes it (2026-11-22). The bone whose line is nearest wins, so a thin leg drawn over the belly stays pickable.
+   * `t`: where along the bone (0 head – 1 tail) the pointer is.
+   */
+  const boneAt = (at: Vector2, reach: number): { b: Bone; t: number } | null => {
+    const bones = shownBones()
+    const flesh = looks.current.flesh ? new Map(fleshSegments(bones).map((f) => [f.bone.name, f])) : null
+    const px = pxPerUnit()
+    let best: { b: Bone; t: number; distance: number } | null = null
+    for (const b of bones) {
+      const a = toScreen(b.head).at
+      const d = toScreen(b.tail).at.sub(a)
+      const len2 = d.lengthSq()
+      const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, at.clone().sub(a).dot(d) / len2))
+      const distance = at.distanceTo(a.clone().addScaledVector(d, t))
+      const f = flesh?.get(b.name)
+      const onFlesh = f !== undefined && segmentDistance(at, toScreen(f.from).at, toScreen(f.to).at) <= b.radius * px
+      if ((distance <= reach || onFlesh) && (best === null || distance < best.distance)) best = { b, t, distance }
+    }
+    return best
+  }
 
   /** Joints first (screen distance, so a small figure is as easy to take as a big one), then bones. */
   const pick = (at: Vector2): Hit | null => {
@@ -412,18 +565,73 @@ function createStage(
       JOINT_REACH
     )
     if (joint !== null) return { handle: joint }
-    let best: { bone: string; distance: number } | null = null
-    for (const b of shownBones()) {
-      const distance = segmentDistance(at, toScreen(b.head).at, toScreen(b.tail).at)
-      if (distance <= BONE_REACH && (best === null || distance < best.distance)) best = { bone: b.name, distance }
-    }
-    return best === null ? null : { bone: best.bone }
+    const bone = boneAt(at, BONE_REACH)
+    return bone === null ? null : { bone: bone.b.name }
+  }
+
+  /** `bone:end`: one joint across draws (the handles are made again on every draw). */
+  const keyOf = (h: JointRef): string => `${h.bone}:${h.end}`
+  /** The joints drawn on the same spot as `h`, front first (jointStack). */
+  const stackOf = (h: JointHandle): StackEntry<JointHandle>[] => {
+    const c = toScreen(h.at).at
+    const entries = handles.map((x): StackEntry<JointHandle> => {
+      const s = toScreen(x.at)
+      return { item: x, key: keyOf(x), x: s.at.x, y: s.at.y, depth: s.depth }
+    })
+    return stackAt(entries, c.x, c.y)
+  }
+  /** A click on the picked joint (or, in 자세, on the picked bone's other joint) where others are drawn too: the next one. */
+  const clicked = (h: JointHandle): JointRef => {
+    const p = props.current
+    const mine = pickedHandle()
+    const current = (mine !== undefined && keyOf(mine) === keyOf(h)) || (p.mode === 'pose' && h.bone === p.selected.bone)
+    return (current ? nextInStack(stackOf(h), keyOf(h)) : null) ?? h
   }
 
   const raycaster = new Raycaster()
   const onPlane = (at: Vector2, plane: Plane): Vector3 | null => {
     raycaster.setFromCamera(new Vector2((at.x / host.clientWidth) * 2 - 1, -(at.y / host.clientHeight) * 2 + 1), camera)
     return raycaster.ray.intersectPlane(plane, new Vector3())
+  }
+
+  /** The bone under the pointer and the nearest point on its axis (as a bone pick, a little wider). */
+  const boneUnder = (at: Vector2): { bone: string; at: Vector3 } | null => {
+    const hit = boneAt(at, BONE_REACH * 1.5)
+    return hit === null ? null : { bone: hit.b.name, at: new Vector3(...pointOnBone(hit.b.head, hit.b.tail, hit.t)) }
+  }
+  /** After the start: the pointer on the plane through the start facing the camera (the side view: the start's z). */
+  const placePoint = (at: Vector2): Vector3 | null => {
+    const from = props.current.placing?.from
+    if (!from) return null
+    const plane = new Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new Vector3()), new Vector3(...from.head))
+    return onPlane(at, plane)
+  }
+  const placeMove = (at: Vector2): void => {
+    host.style.cursor = 'crosshair'
+    if (props.current.placing?.from) cursor = placePoint(at)
+    else aim = boneUnder(at)
+    draw()
+  }
+  /** A left press that placed: its click is not also a preview press. */
+  let placed = false
+  const placeDown = (e: PointerEvent): void => {
+    e.stopPropagation()
+    e.preventDefault()
+    placed = e.button === 0
+    const p = props.current
+    if (e.button === 2) {
+      p.onPlaceCancel()
+      return
+    }
+    if (e.button !== 0) return
+    const at = pointer(e)
+    if (p.placing?.from) {
+      const end = placePoint(at)
+      if (end !== null) p.onPlaceEnd([Math.round(end.x), Math.round(end.y), Math.round(end.z)])
+      return
+    }
+    const under = boneUnder(at)
+    if (under !== null) p.onPlaceStart(under.bone, [under.at.x, under.at.y, under.at.z])
   }
 
   const hover = (hit: Hit | null): void => {
@@ -437,6 +645,10 @@ function createStage(
 
   // A joint or a bone under the pointer is taken here, before OrbitControls and the axis handle see the press.
   const onDown = (e: PointerEvent): void => {
+    if (placeHere()) {
+      placeDown(e)
+      return
+    }
     if (still) return
     host.focus({ preventScroll: true })
     orbit.enabled = true
@@ -453,7 +665,14 @@ function createStage(
   }
 
   const onMove = (e: PointerEvent): void => {
-    if (still) return
+    if (placeHere() && grab === null) {
+      placeMove(pointer(e))
+      return
+    }
+    if (still) {
+      host.style.cursor = props.current.onPreviewClick ? 'pointer' : ''
+      return
+    }
     const at = pointer(e)
     if (grab === null) {
       if (e.buttons === 0) hover(pick(at))
@@ -493,12 +712,32 @@ function createStage(
       props.current.onCommit()
       return
     }
-    const ref = 'handle' in done.hit ? done.hit.handle : { bone: done.hit.bone, end: 'head' as const }
+    const ref = 'handle' in done.hit ? clicked(done.hit.handle) : { bone: done.hit.bone, end: 'head' as const }
     props.current.onSelect(ref.bone, ref.end)
   }
   const onLeave = (): void => {
+    if (placeHere()) {
+      aim = null
+      host.style.cursor = ''
+      draw()
+      return
+    }
     if (grab === null) hover(null)
   }
+  // A preview pressed: the 3D screen looks from its side.
+  const onClick = (): void => {
+    const was = placed
+    placed = false
+    const p = props.current
+    if (!still || was || placeHere() || p.preview === undefined) return
+    p.onPreviewClick?.(p.preview)
+  }
+  host.addEventListener('click', onClick)
+  // A right click cancels placing; no menu over the stage then.
+  const onMenu = (e: MouseEvent): void => {
+    if (placeHere()) e.preventDefault()
+  }
+  host.addEventListener('contextmenu', onMenu)
   host.addEventListener('pointerdown', onDown, { capture: true })
   host.addEventListener('pointermove', onMove)
   host.addEventListener('pointerup', onUp)
@@ -541,6 +780,7 @@ function createStage(
   return {
     draw,
     look,
+    fit,
     turn,
     nudge,
     dispose: () => {
@@ -550,6 +790,8 @@ function createStage(
       host.removeEventListener('pointerup', onUp)
       host.removeEventListener('pointercancel', onUp)
       host.removeEventListener('pointerleave', onLeave)
+      host.removeEventListener('contextmenu', onMenu)
+      host.removeEventListener('click', onClick)
       transform.detach()
       // A preview's controls never connected to an element (their dispose would remove listeners from null).
       if (still) transform.getHelper().dispose()
@@ -565,6 +807,7 @@ function createStage(
       for (const g of fleshGeometries) g.dispose()
       for (const m of materials.values()) m.dispose()
       for (const m of fleshMaterials.values()) m.dispose()
+      for (const label of labels) label.remove()
       renderer.dispose()
       renderer.forceContextLoss()
       dom.remove()
@@ -601,12 +844,23 @@ export function SkeletonViewport(props: ViewportProps) {
 
   useEffect(() => {
     stage.current?.draw()
-  }, [props.skeleton, props.mode, props.selected, props.readOnly, props.flesh, props.axes, props.drafting])
+  }, [props.skeleton, props.mode, props.selected, props.readOnly, props.flesh, props.axes, props.drafting, props.colours, props.placing])
 
   useEffect(() => {
     // Turning by hand already left the view where it is.
     if (view !== 'free') stage.current?.look(view)
   }, [view])
+
+  // The view the 3D screen shows, told to the editor (its note says which axis an arrow key moves along).
+  useEffect(() => {
+    if (props.preview === undefined) latest.current.onViewChange?.(view)
+  }, [view])
+
+  // A preview pressed: the 3D screen turns to its side.
+  const asked = props.lookRequest
+  useEffect(() => {
+    if (asked !== undefined && props.preview === undefined) setView(asked.view)
+  }, [asked?.n])
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
     const arrow = ARROWS[e.key]
@@ -620,7 +874,13 @@ export function SkeletonViewport(props: ViewportProps) {
   if (props.preview !== undefined) {
     return (
       <div className="mk-viewport">
-        <div ref={host} role="img" aria-label={`${viewLabel}에서 본 미리보기${props.caption ? `, ${props.caption}` : ''}`} className="mk-viewport-gl mk-preview-gl" />
+        <div
+          ref={host}
+          role="img"
+          aria-label={`${viewLabel}에서 본 미리보기${props.caption ? `, ${props.caption}` : ''}`}
+          title={props.onPreviewClick ? '누르면 큰 화면을 이 방향으로 돌립니다' : undefined}
+          className="mk-viewport-gl mk-preview-gl"
+        />
         {failed && <p className="mk-viewport-failed">미리보기를 열 수 없습니다</p>}
         <span className="mk-pane-label">
           {viewLabel}
@@ -636,7 +896,7 @@ export function SkeletonViewport(props: ViewportProps) {
         ref={host}
         role="application"
         tabIndex={0}
-        aria-label={`3D 뼈대, ${viewLabel} 보기. 고른 뼈 ${props.selected.bone}. 화살표 키로 1px씩 옮깁니다.`}
+        aria-label={`3D 뼈대, ${viewLabel} 보기. 고른 뼈 ${props.selected.bone}. 화살표 키로 1px씩 옮깁니다. 휠은 마우스 쪽으로 확대, 오른쪽 끌기는 화면 옮기기.`}
         className="mk-viewport-gl"
         onKeyDown={onKeyDown}
       />
@@ -650,12 +910,15 @@ export function SkeletonViewport(props: ViewportProps) {
               </Button>
             ))}
           </div>
-          <div role="group" aria-label="자유 보기 돌리기" className="mk-nudges mk-view-side mk-compact">
+          <div role="group" aria-label="화면 돌리기와 맞추기" className="mk-nudges mk-view-side mk-compact">
             {NUDGES.map(([label, icon, yaw, pitch]) => (
               <Button key={label} variant="icon" aria-label={label} onClick={() => stage.current?.turn(yaw, pitch)}>
                 <Icon name={icon} size={16} />
               </Button>
             ))}
+            <Button variant="segment" onClick={() => stage.current?.fit()}>
+              전체 보기
+            </Button>
           </div>
           <span className="mk-view-chip mono">
             {viewLabel} · 돌림 {angles[0]}° · 기울임 {angles[1]}°

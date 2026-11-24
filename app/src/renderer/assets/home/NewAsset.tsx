@@ -1,17 +1,20 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { Fragment, useEffect, useId, useMemo, useState } from 'react'
 import { AUTO_RUN_LIMIT, type AutoRun } from '../../../shared/agents'
-import { ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
-import { CHARACTER_VIEWS, type CharacterView, type CriteriaPatch, type ItemSettings, type Outline, type SpecOptions } from '../../../shared/maker/files'
-import { ASSET_KINDS, ITEM_SIZES, kindOf, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
-import { mapSizeProblem, type MapAssets, type MapSettings } from '../../../shared/maker/map'
-import { REPEAT_DIRECTIONS, type MaterialSettings, type RepeatDirection } from '../../../shared/maker/material'
+import { ArtStylePicker } from '../maker/ArtStylePicker'
+import { PaletteSwatches } from '../maker/CriteriaForm'
+import { materialStylePrompt } from '../../../shared/maker/requests'
+import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
+import { CHARACTER_VIEWS, type CharacterView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
+import { ASSET_KINDS, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
+import { fitsMap, isMapSettings, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
+import { isPropSettings } from '../../../shared/maker/prop'
 import { projectSide } from '../../../shared/maker/projection'
-import type { PropSettings } from '../../../shared/maker/prop'
+import { groundJoints, validateSkeleton, type CheckProblem, type Skeleton } from '../../../shared/maker/skeleton3d'
 import { ASSET_NAME, CHARACTER_VIEW_LABELS, characterView, viewConflict, type AssetSetup, type CharacterStart, type SpecStart } from '../../../shared/maker/spec'
 import { KIND_USER_STAGES } from '../../../shared/maker/stages'
 import { wantsParts } from '../../../shared/maker/steps'
-import { TEMPLATE_CARDS, generateSkeleton, templateById, type TemplateId } from '../../../shared/maker/templates'
-import { tilesetSizeProblem, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
+import { generateSkeleton } from '../../../shared/maker/templates'
+import { tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type FinishedMaterial } from '../../../shared/maker/tileset'
 import type { MakerActionResult, MakerView, PresetView, StyleRefOption } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, FloatingPanel, Icon, Spinner } from '../../ui'
@@ -19,16 +22,17 @@ import { useAutoContinue } from '../../ui/useAutoContinue'
 import { screenOf } from '../maker/kindScreens'
 import { MakerActions } from '../maker/MakerActions'
 import { RequestPreview } from '../maker/RequestPreview'
+import { partLabel } from '../maker/helpers'
 import { DetailSettings } from './DetailSettings'
+import { KindSettings, type Settings, type Template } from './KindSettings'
 import './home.css'
 
 /** 새 에셋 makes the six picture kinds; 이펙트 and 스킬 are made in 스킬·이펙트. */
 const KINDS = ASSET_KINDS.filter((k) => k.ready).map((k) => ({ id: k.id as ReadyAssetKind, label: k.label }))
-const TEMPLATES = TEMPLATE_CARDS.filter((card) => card.id !== 'empty')
-const OUTLINES: readonly { id: Outline; label: string }[] = [
-  { id: 'darkest', label: '외곽선 1px' },
-  { id: 'hue-dark', label: '재질 색 외곽선' },
-  { id: 'none', label: '외곽선 없음' }
+const OUTLINES: readonly { id: Outline; label: string; note: string }[] = [
+  { id: 'darkest', label: '외곽선 1px', note: '가장 어두운 한 색으로 두릅니다' },
+  { id: 'hue-dark', label: '색마다 어두운 외곽선', note: '재질마다 한 단계 어두운 색' },
+  { id: 'none', label: '외곽선 없음', note: '명암만으로 모양을 나눕니다' }
 ]
 /** What the agent does at each stage, and (white) what I do there. */
 const STEP_LINES: Record<string, [string, string]> = {
@@ -42,29 +46,20 @@ const MAP_LINES: Record<string, [string, string]> = { pixel: ['칸 색상표로 
 /** The last stage's confirm puts the asset in the game (a character without parts: its pixel picture). */
 const LAST_LINE = '확정하면 게임에 들어갑니다.'
 
-type Template = { kind: 'template'; id: TemplateId } | { kind: 'preset'; preset: PresetView }
 interface Style { artStyle: ArtStyleId | null; palette: { file: string | null; colors: string[] }; outline: Outline }
-interface Settings {
-  template: Template
-  item: ItemSettings
-  prop: PropSettings
-  material: MaterialSettings
-  tileset: TilesetSettings
-  map: MapSettings
-}
 /** One asset to make: from the form, or one line of 여러 개 한꺼번에. */
 interface Entry { char: string; title: string; description: string }
 type Outcome = { char: string; text: string; ok: boolean }
 /** A simple-form choice that 자세히 정하기 also edits (its own setup and the whole 기준); `options` = 부위·그림체 참고. */
-type FormField = 'description' | 'style' | 'palette' | 'outline' | 'setup' | 'options'
+type SaveField = 'description' | 'style' | 'palette' | 'outline' | 'setup'
+type DraftWrite = () => Promise<MakerActionResult>
+type FormField = SaveField | 'options'
 
 const outlined = (kind: ReadyAssetKind): boolean => kind === 'character' || kind === 'item' || kind === 'prop'
-/** The kinds made on the game's tile size (자세히 정하기's 한 칸 크기). */
-const tiled = (kind: ReadyAssetKind): boolean => kind === 'prop' || kind === 'material' || kind === 'tileset' || kind === 'map'
 /** The game's view and tile size on the kinds that follow them. */
 const withGame = (s: Settings, view: CameraView, tileSize: number): Settings => ({ ...s, prop: { ...s.prop, tileSize, view }, material: { ...s.material, tileSize, view },
   tileset: { ...s.tileset, tileSize, view }, map: { ...s.map, tileSize, view } })
-const DETAIL_UNSAVED = '자세히 정하기의 변경을 저장하지 못해 멈췄습니다. 자세히 정하기의 안내를 확인한 뒤 다시 눌러 주세요.'
+const DETAIL_UNSAVED = '자세히 정하기에서 바꾼 내용을 저장하지 못해 시작하지 않았습니다. 자세히 정하기를 열어 안내를 확인한 뒤 다시 눌러 주세요.'
 /** How long a start waits for 자세히 정하기's saves before it stops; the edits stay and the next press tries again. */
 const DETAIL_WAIT_MS = 10_000
 const DETAIL_SLOW = '자세히 정하기의 저장이 10초 안에 끝나지 않아 멈췄습니다. 입력한 내용은 그대로 있습니다. 잠시 뒤 다시 눌러 주세요.'
@@ -108,14 +103,19 @@ const notice = (auto: AutoRun | undefined): string => {
 const problemsOf = (result: MakerActionResult): string[] => result.ok ? [] : result.problems.map((p) => p.message)
 
 /**
+ * 발을 바닥에 붙이기 pressed in 시작할 수 없습니다 (2026-11-22): per `game/char`, the draft's skeleton before and after,
+ * so one 되돌리기 puts it back while the draft still has the grounded one. Module state: no hook added to the screen.
+ */
+const grounded = new Map<string, { before: Skeleton; after: string }>()
+
+/**
  * 새 에셋 (NewAsset.dc.html): kind, name, what it is, its body or size, 그림체와 색 on one screen; 만들기 시작 saves the
  * request and starts the agent (확정하면 자동으로 이어서 실행). Also 여러 개 한꺼번에 (name and description per line) and a
  * draft whose request was not saved yet (`draft`).
  */
-export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = false }: {
+export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   gameId: string; draft: string | null; onBack: () => void
   /** 이펙트·스킬 are made in 스킬·이펙트 (자세히 정하기 points there). */
-  onPlayNew?: (kind: 'effect' | 'skill') => void
   /** Opens with 자세히 정하기 unfolded (에셋 한 장's 자세히 정하기). */
   detail?: boolean
   /** `notice`: what the asset's page should say on arrival (the agent could not start). */
@@ -147,6 +147,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
   const [styleRefs, setStyleRefs] = useState<StyleRefOption[]>([])
   const [editing, setEditing] = useState<'style' | 'palette' | 'outline' | null>(null)
   const [presets, setPresets] = useState<PresetView[]>([])
+  const [assetsLoaded, setAssetsLoaded] = useState(false)
   const [materials, setMaterials] = useState<FinishedMaterial[]>([])
   const [mapAssets, setMapAssets] = useState<MapAssets>({ tilesets: [], props: [] })
   const [game, setGame] = useState<{ view: CameraView; tileSize: number }>({ view: 'side', tileSize: 16 })
@@ -171,10 +172,13 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
   const [gameNow] = useState<{ current: { view: CameraView; tileSize: number } | null }>(() => ({ current: null }))
   /** Whether 자세히 정하기's typed 한 칸 크기 can be used (8–64px): the tiled kinds cannot start with it otherwise. */
   const [tileValid, setTileValid] = useState(true)
+  /** 뼈대 편집: counts up to open 자세히 정하기 at the skeleton editor, with the bone to pick there (뼈대에 고칠 것). */
+  const [detailOpen, setDetailOpen] = useState<{ n: number; bone: string | null }>({ n: 0, bone: null })
 
   // The starting 그림체와 색 (the latest asset's, else the game palette), the game's view and tile size, and the lists.
   useEffect(() => {
     let alive = true
+    setAssetsLoaded(false)
     void (async () => {
       try {
         const [defaults, presetList, finished, assets] = await Promise.all([window.wb.makerDefaults(gameId), window.wb.makerPresets(gameId), window.wb.makerMaterials(gameId), window.wb.makerMapAssets(gameId)])
@@ -182,12 +186,12 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
         setPresets(presetList.filter((p) => p.problems.length === 0))
         setMaterials(finished)
         setMapAssets(assets)
+        setAssetsLoaded(true)
         setGame({ view: defaults.view, tileSize: defaults.tileSize })
-        setSettings((s) => ({ ...s, prop: { ...s.prop, tileSize: defaults.tileSize, view: defaults.view }, material: { ...s.material, tileSize: defaults.tileSize, view: defaults.view },
-          tileset: { ...s.tileset, tileSize: defaults.tileSize, view: defaults.view }, map: { ...s.map, tileSize: defaults.tileSize, view: defaults.view } }))
         if (draft !== null) return
+        setSettings((s) => withGame(s, defaults.view, defaults.tileSize))
         setStyle({ artStyle: defaults.artStyle, palette: defaults.palette ?? { file: null, colors: [] }, outline: defaults.outline })
-        setStyleFrom(defaults.from?.kind === 'make' ? `같은 게임에서 지난번(${defaults.from.title})에 쓴 값을 그대로 가져왔습니다.` : defaults.from?.kind === 'game' ? '게임 기준 팔레트를 가져왔습니다.' : '팔레트를 고르세요.')
+        setStyleFrom(defaults.from?.kind === 'make' ? `같은 게임에서 지난번(${defaults.from.title})에 쓴 값을 그대로 가져왔습니다.` : defaults.from?.kind === 'game' ? '게임 설정의 팔레트를 가져왔습니다.' : '팔레트를 고르세요.')
       } catch (e) {
         if (alive) setProblems([errorText(e)])
       }
@@ -237,8 +241,21 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
   }
 
   const screen = screenOf(kind)
-  const skeleton = useMemo(() => settings.template.kind === 'template' ? generateSkeleton(settings.template.id) : settings.template.preset.skeleton, [settings.template])
-  const canvas = useMemo(() => projectSide(skeleton).canvas, [skeleton])
+  // A draft shows the skeleton it was made with (spec.skeleton.from), not this screen's default 사람 (2026-11-22).
+  const madeSkeleton = made !== null && 'skeleton' in made.spec ? made.spec.skeleton : null
+  const template = useMemo((): Template => {
+    if (madeSkeleton === null) return settings.template
+    const preset = presets.find((p) => p.name === madeSkeleton.from.preset)
+    return preset !== undefined ? { kind: 'preset', preset } : { kind: 'template', id: madeSkeleton.from.template }
+  }, [madeSkeleton, presets, settings.template])
+  const skeleton = useMemo(() => madeSkeleton ?? (settings.template.kind === 'template' ? generateSkeleton(settings.template.id) : settings.template.preset.skeleton), [madeSkeleton, settings.template])
+  const side = useMemo(() => projectSide(skeleton), [skeleton])
+  /** A draft's skeleton changed in the editor since it was made: not the template's (or the preset's) any more. */
+  const reshaped = useMemo(() => {
+    if (madeSkeleton === null) return false
+    const start = template.kind === 'template' ? generateSkeleton(template.id) : template.preset.skeleton
+    return JSON.stringify(madeSkeleton.bones) !== JSON.stringify(start.bones)
+  }, [madeSkeleton, template])
   // A character without parts ends at its pixel picture (requestSteps): 2 stages to decide instead of 4.
   const stages = KIND_USER_STAGES[kind].filter((s) => s.id !== 'complete' && (kind !== 'character' || parts || (s.id !== 'joints' && s.id !== 'parts')))
   const shownView: CharacterView = parts ? 'side' : charView
@@ -255,13 +272,66 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
     })
   }, [lines])
   const runnable = entries.filter((e) => !('problem' in e.parsed))
-  const update = <K extends keyof Settings>(key: K, value: Settings[K]): void => {
-    edited.fields.add('setup')
-    setSettings((s) => ({ ...s, [key]: value }))
+  const [writes] = useState(() => ({ tail: Promise.resolve(), failed: new Map<SaveField, DraftWrite>() }))
+  const [saveErrors, setSaveErrors] = useState<Partial<Record<SaveField, string>>>({})
+  const [fileNote, setFileNote] = useState<string | null>(null)
+  const [paletteShortcut] = useState(() => ({ current: false }))
+  useEffect(() => {
+    if (editing !== 'palette' || !paletteShortcut.current) return
+    paletteShortcut.current = false
+    const button = document.getElementById(`${id}-pick-palette`)
+    button?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    button?.focus({ preventScroll: true })
+  }, [editing, id, paletteShortcut])
+  const frozen = busy || (made !== null && (made.locked || made.fileProblem !== null))
+  // Keep edits in input order even when a user leaves the form while IPC is still running.
+  const saveField = (field: SaveField, write: DraftWrite): void => {
+    const persist = async (): Promise<void> => {
+      let message: string | undefined
+      try {
+        const result = await write()
+        if (!result.ok) message = problemsOf(result).join(' ')
+      } catch (e) {
+        message = errorText(e)
+      }
+      if (message !== undefined) writes.failed.set(field, write)
+      else writes.failed.delete(field)
+      setSaveErrors((errors) => ({ ...errors, [field]: message }))
+      // Detail settings uses the saved grid and palette for its own choices.
+      if (message === undefined && made && (field === 'setup' || field === 'palette')) {
+        try {
+          const fresh = await window.wb.makerGet(gameId, made.char)
+          if (fresh) setMade((current) => current?.char === fresh.char ? fresh : current)
+        } catch (e) {
+          setProblems([`저장한 초안을 다시 읽지 못했습니다. ${errorText(e)}`])
+        }
+      }
+    }
+    writes.tail = writes.tail.then(persist, persist)
   }
-  const changeStyle = (field: 'style' | 'outline', patch: Partial<Style>): void => {
-    edited.fields.add(field)
+  const settleFields = async (): Promise<boolean> => {
+    await writes.tail
+    for (const [field, write] of writes.failed) saveField(field, write)
+    await writes.tail
+    return writes.failed.size === 0
+  }
+  const fieldError = (field: SaveField, label: string) => saveErrors[field] &&
+    <span role="alert" className="caption na-warn">{label} 저장하지 못했습니다. {saveErrors[field]}</span>
+  const saveCriteriaField = (field: SaveField, patch: CriteriaPatch): void => {
+    if (made === null) { edited.fields.add(field); return }
+    saveField(field, () => window.wb.makerSaveCriteria(gameId, made.char, patch))
+  }
+  const update = <K extends keyof Settings>(key: K, value: Settings[K]): void => {
+    const next = { ...settings, [key]: value }
+    setSettings(next)
+    if (made === null) { edited.fields.add('setup'); return }
+    if ((key === 'prop' && !isPropSettings(next.prop)) || (key === 'map' && !isMapSettings(next.map))) return
+    const setup = setupOf(kind, next, description)
+    if (setup) saveField('setup', () => window.wb.makerSaveSetup(gameId, made.char, setup))
+  }
+  const changeStyle = (field: 'style' | 'outline' | 'palette', patch: Partial<Style>): void => {
     setStyle((s) => ({ ...s, ...patch }))
+    saveCriteriaField(field, field === 'style' ? { ...patch, artStyleOverrides: {} } : patch)
   }
   /** 자세히 정하기 changed the game's view or tile size: new assets start with them (main snapshots them too). */
   const changeGame = (view: CameraView, tileSize: number): void => {
@@ -277,6 +347,9 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
   const makeOne = async (entry: Entry, existing: MakerView | null): Promise<{ problems: string[]; view: MakerView | null }> => {
     // A draft read here keeps what 자세히 정하기 set; a new asset takes every choice of the form.
     const changed = (field: FormField): boolean => existing === null || edited.all || edited.fields.has(field)
+    if (existing !== null) {
+      if (!(await settleFields())) return { problems: ['저장하지 못한 칸의 안내를 확인하세요.'], view: existing }
+    }
     let view = existing
     if (view === null && memory.created.has(entry.char)) {
       view = await window.wb.makerGet(gameId, entry.char)
@@ -340,21 +413,23 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
   const startOne = async (): Promise<void> => {
     setBusy(true)
     setProblems([])
+    // Never a silent refusal (2026-11-22: a skeleton problem only showed its message and the user thought it started).
+    const refused = (list: string[]): void => setProblems(list.map((p) => `시작하지 못했습니다: ${p}`))
     try {
       const waited = await detailProblem()
-      if (waited !== null) { setProblems([waited]); return }
+      if (waited !== null) { refused([waited]); return }
       const prepared = await makeOne({ char, title: title.trim(), description: description.trim() }, made)
       if (prepared.view !== null) setMade(prepared.view)
-      if (prepared.problems.length > 0) { setProblems(prepared.problems); return }
+      if (prepared.problems.length > 0) { refused(prepared.problems); return }
       const sent = await send(char)
-      if (sent.problems.length > 0) { setProblems(sent.problems); return }
+      if (sent.problems.length > 0) { refused(sent.problems); return }
       // A request saved but no agent started: the asset's page says why and offers 실행.
       const failed = sent.auto?.state === 'failed' ? `요청은 저장했지만 에이전트를 실행하지 못했습니다: ${sent.auto.message} 아래 ‘실행’을 눌러 다시 시도하세요.` : null
       if (failed === null) { onOpen(char); return }
       setProblems([failed])
       onOpen(char, failed)
     } catch (e) {
-      setProblems([errorText(e)])
+      refused([errorText(e)])
     } finally {
       setBusy(false)
     }
@@ -395,23 +470,34 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
     setBusy(false)
   }
 
-  /** 자세히 정하기 on a new asset: its editors change a saved draft, so the form is saved as one first (작성 중). */
-  const prepareDraft = async (): Promise<void> => {
+  /**
+   * 자세히 정하기 on a new asset: its editors change a saved draft, so the form is saved as one first (작성 중). A name is
+   * enough (2026-11-22): the description is needed only to start. Whether the draft is there now.
+   */
+  const prepareDraft = async (): Promise<boolean> => {
     setBusy(true)
     setProblems([])
     try {
       const waited = await detailProblem()
-      if (waited !== null) { setProblems([waited]); return }
+      if (waited !== null) { setProblems([waited]); return false }
       const prepared = await makeOne({ char, title: title.trim(), description: description.trim() }, made)
       if (prepared.problems.length > 0) setProblems(prepared.problems)
       // makeOne read the asset before saving its 기준: the editors open on the saved one.
       const view = prepared.view === null ? null : (await window.wb.makerGet(gameId, prepared.view.char)) ?? prepared.view
       if (view !== null) adopt(view)
+      return view !== null
     } catch (e) {
       setProblems([errorText(e)])
+      return false
     } finally {
       setBusy(false)
     }
+  }
+
+  /** 뼈대 편집: saves the draft first when there is none, then opens 자세히 정하기 at the skeleton editor. */
+  const editSkeleton = async (): Promise<void> => {
+    if (made === null ? !(await prepareDraft()) : !(await settleFields())) return
+    setDetailOpen((o) => ({ n: o.n + 1, bone: null }))
   }
 
   /** 요청문 보기: the request is built from a saved 기준, so the asset is saved as a draft first (작성 중). */
@@ -438,23 +524,104 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
   }
 
   const pickPalette = async (): Promise<void> => {
-    const picked = await window.wb.makerPickPalette(gameId)
-    if (picked === null) return
-    if (!picked.ok) { setProblems([picked.message]); return }
-    edited.fields.add('palette')
-    setStyle((s) => ({ ...s, palette: { file: picked.file, colors: picked.colors } }))
-    setStyleFrom('')
+    try {
+      const picked = await window.wb.makerPickPalette(gameId)
+      if (picked === null) return
+      if (!picked.ok) { setFileNote(picked.message); return }
+      changeStyle('palette', { palette: { file: picked.file, colors: picked.colors } })
+      setFileNote(`${picked.copied ? `게임 폴더 밖 파일이라 ${picked.file}로 복사했습니다. ` : ''}${picked.colors.length}색을 읽어 팔레트 색에 넣었습니다.`)
+      setStyleFrom('')
+    } catch (e) {
+      setFileNote(errorText(e))
+    }
   }
 
   // A tileset or map in a quarter view needs an even tile size: said before anything is made (a draft made since keeps its own).
-  const sizeProblem = made !== null ? null : kind === 'tileset' ? tilesetSizeProblem(game) : kind === 'map' ? mapSizeProblem(game) : null
+  const sizeProblem = kind === 'tileset' ? tilesetSizeProblem(settings.tileset) : kind === 'map' ? mapSizeProblem(settings.map) : null
+  const shapeProblem = kind === 'prop' && !isPropSettings(settings.prop) ? '차지하는 칸은 1–8칸, 위로 솟는 높이는 0–8칸으로 정하세요.'
+    : kind === 'map' && !isMapSettings(settings.map) ? '가로·세로 8–128칸으로 정하세요.' : null
+  const requestSetupProblem = (): string | null => {
+    if (kind !== 'map' && kind !== 'tileset') return null
+    if (!assetsLoaded) return '완성한 에셋 목록을 불러와야 합니다.'
+    if (kind === 'map') {
+      const map = settings.map
+      const missing = [...map.tilesets.filter((name) => !mapAssets.tilesets.some((asset) => asset.name === name && fitsMap(asset.settings, map))),
+        ...map.props.filter((name) => !mapAssets.props.some((asset) => asset.name === name && fitsMap(asset, map)))]
+      return missing.length ? `${missing.join(', ')}을 다시 완성하거나 선택을 해제하세요.` : null
+    }
+    const tileset = settings.tileset
+    const missing = [tileset.upper, tileset.lower].find((side) => side.source === 'asset' && !materials.some((asset) => asset.name === side.name && asset.tileSize === tileset.tileSize))
+    if (missing?.source === 'asset') return `${missing.name} 재질이 다시 제작 중이거나 삭제되었습니다. 완성한 재질을 다시 고르거나 글로 적어 주세요.`
+    return tilesetMaterialProblem(tileset) ?? (tilesetMaterialsReady(tileset) ? null : '위와 아래에 쓸 재질을 고르거나 설명을 적으세요.')
+  }
+  const setupProblem = sizeProblem ?? shapeProblem ?? requestSetupProblem()
   // A 한 칸 크기 typed out of range in 자세히 정하기 is not saved: a tiled kind would start with the older one.
-  const tileProblem = tiled(kind) && !tileValid
-  const valid = (batch ? runnable.length > 0 && entries.every((e) => !('problem' in e.parsed)) : ASSET_NAME.test(char) && description.trim() !== '') && sizeProblem === null && !tileProblem
-  const ready = valid && style.palette.colors.length >= 2 && !busy
+  const tileProblem = made === null && usesGameTileSize(kind) && !tileValid
+  const valid = (batch ? runnable.length > 0 && entries.every((e) => !('problem' in e.parsed)) : ASSET_NAME.test(char) && description.trim() !== '') && setupProblem === null && !tileProblem
+  const badName = !batch && char !== '' && !ASSET_NAME.test(char)
+  /** A draft needs a usable name (and the game's tile size for the tiled kinds), not a description. */
+  const draftable = !batch && ASSET_NAME.test(char) && sizeProblem === null && shapeProblem === null && !tileProblem
+  const nameReason = char === '' ? '이름을 적으면' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치면' : null
+  const draftReason = nameReason !== null ? `${nameReason} 켜집니다.` : sizeProblem ?? shapeProblem ?? (tileProblem ? '한 칸 크기를 8–64px로 고치면 켜집니다.' : null)
+  /** Why 만들기 시작 is off when the name or the description is (palette, tile and size problems are said beside it). */
+  const formReason = batch
+    ? runnable.length === 0 ? '한 줄에 하나씩 ‘이름: 설명’을 적으면 켜집니다.' : entries.some((e) => 'problem' in e.parsed) ? '틀린 줄을 고치면 켜집니다.' : null
+    : char === '' ? '이름을 적으면 켜집니다.' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치면 켜집니다.' : description.trim() === '' ? '설명을 적으면 켜집니다.' : null
+  // 뼈대에 고칠 것: what 요청 저장 refuses (characterProblems), said before 만들기 시작 rather than after it.
+  const check = kind === 'character' ? validateSkeleton(skeleton) : null
+  const skeletonIssues: CheckProblem[] = check === null ? [] : [...check.broken, ...check.notReady]
+  /** A message's bone names (leg1_far_lo) as the editor names them (먼 1번 다리 아래). */
+  const korean = (text: string): string => [...skeleton.bones.map((b) => b.name)].sort((a, b) => b.length - a.length)
+    .reduce((t, name) => (partLabel(name) === name ? t : t.replace(new RegExp(`\\b${name}\\b`, 'g'), partLabel(name))), text)
+  /** A bone named in 뼈대에 고칠 것: 자세히 정하기 opens at the editor with it picked (the draft is there: a template has no problems). */
+  const openAt = (bone: string): void => {
+    if (made === null) { void editSkeleton(); return }
+    setDetailOpen((o) => ({ n: o.n + 1, bone }))
+  }
+  const ready = valid && style.palette.colors.length >= 2 && style.palette.colors.length <= 64 && !frozen && skeletonIssues.length === 0
+  const groundKey = `${gameId}/${made?.char ?? ''}`
+  const draftSkeleton = made !== null && 'skeleton' in made.spec ? made.spec.skeleton : null
+  // 되돌리기 only while the draft still holds what 발을 바닥에 붙이기 saved (a later edit keeps its own undo).
+  const groundUndo = draftSkeleton !== null && grounded.get(groundKey)?.after === JSON.stringify(draftSkeleton) ? grounded.get(groundKey)?.before ?? null : null
+  /** Saves a skeleton over the draft's and reads the draft again (the editors and this screen show it). */
+  const saveSkeleton = async (sk: Skeleton): Promise<boolean> => {
+    if (made === null) return false
+    setBusy(true)
+    setProblems([])
+    try {
+      const saved = await window.wb.makerSaveSkeleton(gameId, made.char, sk)
+      if (!saved.ok) { setProblems(problemsOf(saved)); return false }
+      const view = await window.wb.makerGet(gameId, made.char)
+      if (view !== null) adopt(view)
+      return true
+    } catch (e) {
+      setProblems([errorText(e)])
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  /** 발을 바닥에 붙이기: every joint under the ground raised to it (groundJoints, as the editor's own button). */
+  const groundFeet = async (): Promise<void> => {
+    if (draftSkeleton === null) return
+    const fixed = groundJoints(draftSkeleton)
+    if (!fixed.ok) { setProblems(fixed.problems.map((p) => p.message)); return }
+    if (await saveSkeleton(fixed.value)) grounded.set(groundKey, { before: draftSkeleton, after: JSON.stringify(fixed.value) })
+  }
+  const undoGround = async (): Promise<void> => {
+    if (groundUndo === null) return
+    if (await saveSkeleton(groundUndo)) grounded.delete(groundKey)
+  }
   const locked = made !== null
   const styleLabel = ART_STYLES.find((s) => s.id === style.artStyle)?.label ?? '그림체 지정 안 함'
   const paletteLabel = style.palette.colors.length < 2 ? '팔레트 없음' : `${style.palette.file ?? '팔레트'} ${style.palette.colors.length}색`
+
+  const descriptionField = <label className="na-field"><span className="na-label">{kind === 'character' ? '어떤 캐릭터인가요?' : `어떤 ${screen.label}인가요?`}</span>
+    <textarea className="input" aria-label="설명" rows={3} disabled={frozen} maxLength={kind === 'map' ? 2000 : undefined} value={description} placeholder={screen.criteria.placeholder} onChange={(e) => { setDescription(e.target.value); saveCriteriaField('description', { description: e.target.value }) }} />
+    {fieldError('description', '설명을')}
+    {made && <span className="caption">{made.locked ? '에이전트가 시작해서 바꿀 수 없습니다' : '입력하면 바로 저장합니다'}</span>}
+    <span className="caption">여기 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.</span>
+  </label>
 
   return <main className="new-asset" aria-label="새 에셋">
     <header>
@@ -465,7 +632,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
         const view = await window.wb.makerGet(gameId, made.char)
         if (view !== null) adopt(view)
       }} />}
-      <p className="caption">한 화면에서 정하고 바로 시작합니다. 시점({game.view === 'quarter' ? '쿼터뷰' : '옆모습'})과 한 칸 크기({game.tileSize}px)는 게임 설정을 따릅니다.</p>
+      {kind !== 'character' && <p className="caption">{kind === 'item' ? '자세히 정하기에서 게임 시점을 정합니다.' : made ? '자세히 정하기에서 이 초안의 시점과 한 칸 크기를 확인합니다.' : '자세히 정하기에서 시점과 한 칸 크기를 정합니다. 초안을 저장하면 두 값이 고정됩니다.'}</p>}
     </header>
 
     <div role="group" aria-label="에셋 종류" className="na-kinds">
@@ -477,14 +644,14 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
         {!batch && <div className="na-row">
           <label className="na-field"><span className="na-label">이름</span>
             <input className="input mono" aria-label="이름" value={char} disabled={locked} placeholder="werewolf" autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
-            <span className="caption">파일 이름: 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자</span>
+            <span className="caption" data-bad={badName}>파일 이름: 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자{badName ? ' · 지금 이름은 쓸 수 없습니다' : ''}</span>
           </label>
           <label className="na-field"><span className="na-label">보이는 이름 (선택)</span>
             <input className="input" aria-label="보이는 이름" value={title} placeholder="늑대인간" onChange={(e) => setTitle(e.target.value)} />
           </label>
         </div>}
         {!locked && <button type="button" className="na-link" aria-pressed={batch} onClick={() => setBatch((b) => !b)}>
-          {batch ? '하나만 만들기' : '같은 기준으로 여러 개 한꺼번에 만들기 (이름과 설명만 다르게)'}
+          {batch ? '하나만 만들기' : '같은 뼈대와 색으로 여러 개 한꺼번에 만들기 (이름과 설명만 다르게)'}
         </button>}
         {batch ? <div className="na-field">
           <label htmlFor={`${id}-lines`} className="na-label">한 줄에 하나씩: 이름 (보이는 이름): 설명</label>
@@ -498,16 +665,19 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
                 <td>{parsed.description}{duplicate && <span className="caption" data-bad="true"> · 위 줄과 이름이 같습니다. 첫 줄만 만들어집니다.</span>}</td></tr>)}</tbody>
           </table>}
           <span className="caption">아래 뼈대·크기와 그림체·색은 모두 같게 씁니다. 자동 실행은 동시에 {AUTO_RUN_LIMIT}개까지이고, 나머지는 대기했다가 차례로 시작합니다.</span>
-        </div> : <label className="na-field"><span className="na-label">{kind === 'character' ? '어떤 캐릭터인가요?' : `어떤 ${screen.label}인가요?`}</span>
-          <textarea className="input" aria-label="설명" rows={3} value={description} placeholder={screen.criteria.placeholder} onChange={(e) => { edited.fields.add('description'); setDescription(e.target.value) }} />
-          <span className="caption">디자인 요청에 그대로 들어갑니다. 영어로 적으면 그림이 더 잘 맞습니다.</span>
-        </label>}
+        </div> : kind !== 'map' && descriptionField}
 
-        <KindSettings kind={kind} settings={settings} update={update} presets={presets} materials={materials} mapAssets={mapAssets} canvas={canvas} locked={locked} />
+        <fieldset className="mk-fieldset" disabled={frozen || (!assetsLoaded && (kind === 'prop' || kind === 'map' || kind === 'tileset'))}>
+          <KindSettings kind={kind} settings={{ ...settings, template }} update={update} presets={presets} materials={materials} mapAssets={mapAssets} camera={game.view} side={side} locked={locked}
+          reshaped={reshaped} mapDescription={kind === 'map' && !batch ? descriptionField : null} onEditSkeleton={batch ? null : () => void editSkeleton()}
+          editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
+        </fieldset>
+        {setupProblem && <p role="alert" className="na-problems">{setupProblem}</p>}
+        {fieldError('setup', '종류별 설정을')}
         {kind === 'character' && <div className="na-field">
           <label className="na-check"><input type="checkbox" checked={parts} disabled={busy || made?.job.started === true} aria-describedby={`${id}-parts`}
-            onChange={(e) => { edited.fields.add('options'); setParts(e.target.checked) }} />부위로 움직일 캐릭터 (관절·부위까지 만들기)</label>
-          <span id={`${id}-parts`} className="caption">켜면 픽셀 그림 뒤에 관절과 부위도 만들어, 내가 확정할 곳이 두 번(관절, 부위) 늘어납니다.</span>
+            onChange={(e) => { edited.fields.add('options'); setParts(e.target.checked) }} />팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)</label>
+          <span id={`${id}-parts`} className="caption">켜면 그림을 머리·몸통·팔·다리 같은 부위로 잘라 둡니다. 나중에 부위를 돌려 걷기·공격 동작을 만듭니다. 내가 확정할 단계가 둘(관절, 부위) 늘어납니다.</span>
         </div>}
         {kind === 'character' && <div className="na-field" role="radiogroup" aria-label="보는 방향">
           <span className="na-label">보는 방향</span>
@@ -526,16 +696,29 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
             <button type="button" className="na-choice" aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteLabel} · 바꾸기</button>
             {outlined(kind) && <button type="button" className="na-choice" aria-expanded={editing === 'outline'} onClick={() => setEditing(editing === 'outline' ? null : 'outline')}>{OUTLINES.find((o) => o.id === style.outline)?.label} · 바꾸기</button>}
           </div>
-          {editing === 'style' && <div className="na-style-edit"><label>그림체 <select className="input" value={style.artStyle ?? ''} onChange={(e) => changeStyle('style', { artStyle: ART_STYLES.find((a) => a.id === e.target.value)?.id ?? null })}>
+          {!outlined(kind) && <span className="caption">외곽선 없음 · 고른 밝기로 면을 채웁니다.</span>}
+          {editing === 'style' && kind === 'character' && <ArtStylePicker value={style.artStyle} disabled={frozen} onChange={(artStyle) => changeStyle('style', { artStyle })} onSkeleton={() => void editSkeleton()} onPalette={() => { paletteShortcut.current = true; setEditing('palette') }} />}
+          {editing === 'style' && kind !== 'character' && <div className="na-style-edit"><label>그림체 <select className="input" disabled={frozen} value={style.artStyle ?? ''} onChange={(e) => changeStyle('style', { artStyle: ART_STYLES.find((a) => a.id === e.target.value)?.id ?? null })}>
             <option value="">그림체 지정 안 함</option>{ART_STYLES.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
-          </select></label></div>}
-          {editing === 'palette' && <div className="na-style-edit">
-            <div className="swatches" aria-label="팔레트 색">{style.palette.colors.map((c) => <span key={c} className="swatch" style={{ background: c }} title={c} />)}</div>
-            <Button icon={<Icon name="folder" />} onClick={() => void pickPalette().catch((e: unknown) => setProblems([errorText(e)]))}>팔레트 파일 고르기</Button>
-          </div>}
+          </select></label>
+            <span className="caption">선택한 그림체는 디자인 요청에 들어갑니다.</span>
+            <details><summary>그림 AI에게 보낼 문장</summary><p>{(kind === 'material' || kind === 'tileset' ? materialStylePrompt({ criteria: style }) : artStylePrompt(style.artStyle)) ?? '그림체 문장을 따로 넣지 않습니다.'}</p></details></div>}
+          {editing === 'palette' && <fieldset className="mk-fieldset na-style-edit" aria-label="팔레트" disabled={frozen}>
+            <div className="mk-file-row">
+              <Button id={`${id}-pick-palette`} icon={<Icon name="folder" />} onClick={() => void pickPalette()}>{style.palette.file === null ? '팔레트 파일 고르기' : '다른 파일 고르기'}</Button>
+              {style.palette.file !== null && <>
+                <span className="mono mk-file-name" title={style.palette.file}>{style.palette.file}</span>
+                <Button variant="text" onClick={() => { changeStyle('palette', { palette: { ...style.palette, file: null } }); setFileNote(null) }}>파일 빼기</Button>
+              </>}
+            </div>
+            <span role="status" className="caption">{fileNote ?? '.gpl 파일을 고르면 색을 읽어 옵니다. 게임 폴더 밖 파일은 palettes/에 복사해서 씁니다.'}</span>
+            <PaletteSwatches colors={style.palette.colors} onChange={(colors) => changeStyle('palette', { palette: { ...style.palette, colors } })} />
+            {fieldError('palette', '팔레트를') || <span className="caption">{style.palette.colors.length}색 · 색을 누르면 바꾸고 ×로 뺍니다. 2–64색을 씁니다.</span>}
+          </fieldset>}
           {editing === 'outline' && <div className="na-style-edit na-options" role="radiogroup" aria-label="외곽선">{OUTLINES.map((o) => <label key={o.id}>
-            <input type="radio" name={`${id}-outline`} checked={style.outline === o.id} onChange={() => changeStyle('outline', { outline: o.id })} />{o.label}
+            <input type="radio" name={`${id}-outline`} disabled={frozen} checked={style.outline === o.id} onChange={() => changeStyle('outline', { outline: o.id })} /><span className="mk-option-text"><span>{o.label}</span><span className="caption">{o.note}</span></span>
           </label>)}</div>}
+          {fieldError('style', '그림체를')}{editing !== 'palette' && fieldError('palette', '팔레트를')}{fieldError('outline', '외곽선을')}
           {styleFrom && <span className="caption">{styleFrom}</span>}
         </div>
         <label className="na-field"><span className="na-label">그림체 참고 (선택)</span>
@@ -545,22 +728,36 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
             {styleRef !== null && !styleRefs.some((r) => r.name === styleRef) && <option value={styleRef}>{styleRef} (찾을 수 없음)</option>}
             {styleRefs.map((r) => <option key={r.name} value={r.name}>{r.title} · {ASSET_KINDS.find((k) => k.id === r.kind)?.label ?? r.kind}</option>)}
           </select>
-          <span id={`${id}-style-ref`} className="caption">이 게임에 등록한 에셋의 확정 그림을 디자인 요청에 함께 붙입니다. 그림체만 따르고 모양·자세는 따르지 않습니다.</span>
+          <span id={`${id}-style-ref`} className="caption">게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.</span>
         </label>
       </section>
 
       <aside className="na-aside" aria-label="진행 순서">
         <h2>이렇게 진행됩니다</h2>
+        {/* Who does what before the list, not after it (copy-edits 2026-11-22). */}
+        <p className="caption">회색 글은 에이전트가, 흰 글은 내가 합니다. 내가 할 일은 {stages.length}번입니다.</p>
         <ol>{stages.map((s, i) => {
-          const [agent, mine] = (kind === 'map' ? MAP_LINES[s.id] : undefined) ?? STEP_LINES[s.id] ?? [`${s.label}${s.objectParticle} 만듭니다.`, '확정합니다.']
+          const [agent, mine] = (s.id === 'design' && (kind === 'character' || kind === 'item') ? ['디자인 세 안을 한 장에 그립니다.', '하나를 고릅니다.'] : s.id === 'design' && kind === 'tileset' ? ['경계 타일 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'map' ? MAP_LINES[s.id] : undefined) ?? STEP_LINES[s.id] ?? [`${s.label}${s.objectParticle} 만듭니다.`, '확정합니다.']
           return <li key={s.id}>{agent} <strong>{i === stages.length - 1 ? LAST_LINE : mine}</strong></li>
         })}</ol>
-        <p className="caption">내가 할 일은 흰 글씨 {stages.length}번입니다. {autoContinue ? '확정하면 다음 단계는 에이전트가 바로 이어서 합니다.' : '확정한 뒤 실행을 누르면 에이전트가 이어서 합니다(설정에서 자동 이어서 실행을 켤 수 있습니다).'}</p>
-        {problems.length > 0 && <div role="alert" className="na-problems">{problems.map((p) => <p key={p}>{p}</p>)}</div>}
-        {sizeProblem && <p role="alert" className="na-problems">{sizeProblem}</p>}
+        <p className="caption">{autoContinue ? '확정하면 다음 단계는 에이전트가 바로 이어서 합니다.' : '확정한 뒤 실행을 누르면 에이전트가 이어서 합니다(설정에서 자동 이어서 실행을 켤 수 있습니다).'}</p>
+        {skeletonIssues.length > 0 && <div role="alert" className="na-blocked">
+          <strong>시작할 수 없습니다 · 뼈대에 고칠 것 {skeletonIssues.length}개</strong>
+          {skeletonIssues.map((p) => <p key={p.message}>
+            {p.about ? <>{p.about.lead}: {p.about.bones.map((b, i) => <Fragment key={b}>{i > 0 && ', '}<button type="button" className="na-link" onClick={() => openAt(b)}>{partLabel(b)}</button></Fragment>)}</> : korean(p.message)}
+            {p.fix && <span className="caption"> {p.fix}</span>}
+            {/* The fix right here: no tab to find (2026-11-22, user: "확인 탭이 어딨음?"). */}
+            {' '}{p.action === 'ground' && made !== null
+              ? <Button disabled={busy} onClick={() => void groundFeet()}>발을 바닥에 붙이기</Button>
+              : <Button disabled={busy} onClick={() => p.about?.bones[0] ? openAt(p.about.bones[0]) : void editSkeleton()}>뼈대 편집에서 고치기</Button>}
+          </p>)}
+        </div>}
+        {groundUndo !== null && skeletonIssues.length === 0 && <p role="status" className="caption">발을 바닥에 붙였습니다.{' '}
+          <button type="button" className="na-link" disabled={busy} onClick={() => void undoGround()}>되돌리기</button></p>}
+        {problems.length > 0 && <div role="alert" className="na-problems">{problems.map((p) => <p key={p}>{korean(p)}</p>)}</div>}
         {style.palette.colors.length < 2 && <p className="caption">팔레트를 고르면 시작할 수 있습니다.</p>}
         {tileProblem && <p className="caption">한 칸 크기를 8–64px로 고치면 시작할 수 있습니다.</p>}
-        <Button variant="primary" disabled={!ready} icon={busy ? <Spinner /> : undefined} onClick={() => void (batch ? startMany() : startOne())}>{busy ? '시작하는 중…' : batch && runnable.length > 0 ? `${runnable.length}개 만들기 시작` : '만들기 시작'}</Button>
+        <Button variant="primary" disabled={!ready} disabledReason={busy ? null : formReason} icon={busy ? <Spinner /> : undefined} onClick={() => void (batch ? startMany() : startOne())}>{busy ? '시작하는 중…' : batch && runnable.length > 0 ? `${runnable.length}개 만들기 시작` : '만들기 시작'}</Button>
         {!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>에이전트에게 보낼 요청문 보기</Button>}
         {outcomes.length > 0 && <ul className="na-batch-results" aria-label="한꺼번에 만든 결과">
           {outcomes.map((o) => <li key={o.char}><strong className="mono">{o.char}</strong> · {o.text}{o.ok && <> · <button type="button" className="na-link" onClick={() => onOpen(o.char)}>열기</button></>}</li>)}
@@ -568,10 +765,11 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
         {outcomes.length > 0 && !busy && <p className="caption">결과가 나오면 ‘할 일’에 올라옵니다. 에셋 목록에서도 상태를 볼 수 있습니다.</p>}
       </aside>
     </div>
-    {!batch && <DetailSettings gameId={gameId} view={made} open={detail} onPlayNew={onPlayNew} saves={detailSaves} onGame={changeGame} onTileValid={setTileValid} onSaved={async () => {
+    {!batch && <DetailSettings gameId={gameId} view={made} open={detail} openTo={detailOpen.n} openBone={detailOpen.bone} skeletonOnly kind={kind} saves={detailSaves} onGame={changeGame} onTileValid={setTileValid} onSaved={async () => {
       const view = await window.wb.makerGet(gameId, made?.char ?? char)
-      if (view !== null) adopt(view)
-    }} onPrepare={valid && !busy ? () => void prepareDraft() : null} />}
+      if (view !== null) setMade(view)
+    }} onPrepare={draftable && !busy ? () => void prepareDraft() : null}
+      prepareReason={busy ? null : draftReason} />}
     {/* On the left, over the form: 진행 순서 and 만들기 시작 stay usable beside it. */}
     {preview && made && <FloatingPanel id="new-asset-request" title="에이전트에게 보낼 요청문" onClose={() => setPreview(false)}
       size={{ x: 24, y: 52, width: Math.min(760, window.innerWidth - 48), height: window.innerHeight - 64 }}>
@@ -581,86 +779,4 @@ export function NewAsset({ gameId, draft, onBack, onOpen, onPlayNew, detail = fa
       </section>
     </FloatingPanel>}
   </main>
-}
-
-function KindSettings({ kind, settings, update, presets, materials, mapAssets, canvas, locked }: {
-  kind: ReadyAssetKind; settings: Settings; update: <K extends keyof Settings>(key: K, value: Settings[K]) => void
-  presets: PresetView[]; materials: FinishedMaterial[]; mapAssets: MapAssets; canvas: [number, number]; locked: boolean
-}) {
-  const id = useId()
-  if (kind === 'character') {
-    const chosen = settings.template
-    return <div className="na-field" role="group" aria-label="몸의 뼈대">
-      <span className="na-label">몸의 뼈대</span>
-      <div className="na-cards">
-        {TEMPLATES.map((t) => <button key={t.id} type="button" disabled={locked} aria-pressed={chosen.kind === 'template' && chosen.id === t.id} title={t.line} onClick={() => update('template', { kind: 'template', id: t.id })}>{t.label}</button>)}
-        {presets.map((p) => <button key={p.name} type="button" disabled={locked} aria-pressed={chosen.kind === 'preset' && chosen.preset.name === p.name} onClick={() => update('template', { kind: 'preset', preset: p })}>{p.label}</button>)}
-      </div>
-      <div className="na-facts"><span>{chosen.kind === 'template' ? templateById(chosen.id)?.line : '내 뼈대'} · 그림 {canvas[0]}×{canvas[1]}px · 조립 자세</span></div>
-      {locked && <span className="caption">뼈대는 만들 때 정해졌습니다.</span>}
-    </div>
-  }
-  if (kind === 'item') {
-    const item = settings.item
-    return <div className="na-row">
-      <div className="na-field" role="radiogroup" aria-label="아이콘 크기"><span className="na-label">아이콘 크기</span>
-        <div className="na-options">{ITEM_SIZES.map((size) => <label key={size}><input type="radio" name={`${id}-size`} checked={item.size === size} onChange={() => update('item', { ...item, size })} />{size}px</label>)}</div>
-      </div>
-      <div className="na-field" role="radiogroup" aria-label="손에 드는 물건"><span className="na-label">손에 드는 물건</span>
-        <div className="na-options">{[true, false].map((held) => <label key={String(held)}><input type="radio" name={`${id}-held`} checked={item.held === held} onChange={() => update('item', { ...item, held })} />{held ? '예' : '아니요'}</label>)}</div>
-      </div>
-    </div>
-  }
-  if (kind === 'prop') {
-    const prop = settings.prop
-    const cell = (value: string, min: number): number => Math.max(min, Math.min(8, Math.round(Number(value)) || min))
-    return <div className="na-row">
-      <label className="na-field"><span className="na-label">차지하는 칸 (가로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[0]} onChange={(e) => update('prop', { ...prop, footprint: [cell(e.target.value, 1), prop.footprint[1]] })} /></label>
-      <label className="na-field"><span className="na-label">차지하는 칸 (세로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[1]} onChange={(e) => update('prop', { ...prop, footprint: [prop.footprint[0], cell(e.target.value, 1)] })} /></label>
-      <label className="na-field"><span className="na-label">위쪽 여유 (칸)</span><input className="input" type="number" min={0} max={8} value={prop.heightAllowance} onChange={(e) => update('prop', { ...prop, heightAllowance: cell(e.target.value, 0) })} /></label>
-      <label className="na-field"><span className="na-label">그림자</span><span className="na-options"><input type="checkbox" checked={prop.shadow} onChange={(e) => update('prop', { ...prop, shadow: e.target.checked })} />바닥 그림자 그리기</span></label>
-    </div>
-  }
-  if (kind === 'material') {
-    const material = settings.material
-    return <div className="na-row">
-      <div className="na-field" role="radiogroup" aria-label="반복 방향"><span className="na-label">반복 방향</span>
-        <div className="na-options">{REPEAT_DIRECTIONS.map((d) => <label key={d.id}><input type="radio" name={`${id}-repeat`} checked={material.repeat === d.id} onChange={() => update('material', { ...material, repeat: d.id as RepeatDirection })} />{d.label}</label>)}</div>
-      </div>
-      <label className="na-field"><span className="na-label">변형 수</span><select className="input" value={material.variants} onChange={(e) => update('material', { ...material, variants: Number(e.target.value) })}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}종</option>)}</select></label>
-    </div>
-  }
-  if (kind === 'tileset') {
-    const tileset = settings.tileset
-    const side = (key: 'upper' | 'lower', label: string) => {
-      const value = tileset[key]
-      const set = (next: TilesetMaterial): void => update('tileset', { ...tileset, [key]: next })
-      return <div className="na-field"><span className="na-label">{label}</span>
-        <select className="input" aria-label={`${label} 재질`} value={value.source === 'asset' ? value.name : ''} onChange={(e) => set(e.target.value === '' ? { source: 'words', description: '' } : { source: 'asset', name: e.target.value })}>
-          <option value="">글로 적기</option>{materials.map((m) => <option key={m.name} value={m.name}>완성한 재질 · {m.name}</option>)}
-        </select>
-        {value.source === 'words' && <input className="input" aria-label={`${label} 설명`} maxLength={200} value={value.description} placeholder={key === 'upper' ? '예: 초록 풀' : '예: 갈색 흙'} onChange={(e) => set({ source: 'words', description: e.target.value })} />}
-      </div>
-    }
-    return <div className="na-row">
-      <div className="na-field" role="radiogroup" aria-label="경계 장수"><span className="na-label">경계 장수</span>
-        <div className="na-options">{([16, 47] as const).map((n) => <label key={n}><input type="radio" name={`${id}-layout`} checked={tileset.layout === n} onChange={() => update('tileset', { ...tileset, layout: n })} />{n}장</label>)}</div>
-      </div>
-      {side('upper', '위쪽 재질')}
-      {side('lower', '아래쪽 재질')}
-    </div>
-  }
-  const map = settings.map
-  const size = (value: string): number => Math.max(8, Math.min(128, Math.round(Number(value)) || 8))
-  const toggle = (list: string[], name: string): string[] => list.includes(name) ? list.filter((n) => n !== name) : [...list, name]
-  return <div className="na-field">
-    <div className="na-row">
-      <label className="na-field"><span className="na-label">가로 칸</span><input className="input" type="number" min={8} max={128} value={map.size[0]} onChange={(e) => update('map', { ...map, size: [size(e.target.value), map.size[1]] })} /></label>
-      <label className="na-field"><span className="na-label">세로 칸</span><input className="input" type="number" min={8} max={128} value={map.size[1]} onChange={(e) => update('map', { ...map, size: [map.size[0], size(e.target.value)] })} /></label>
-    </div>
-    {mapAssets.tilesets.length + mapAssets.props.length > 0 ? <div className="na-options" role="group" aria-label="쓸 타일셋과 프롭">
-      {mapAssets.tilesets.map((t) => <label key={t.name}><input type="checkbox" checked={map.tilesets.includes(t.name)} onChange={() => update('map', { ...map, tilesets: toggle(map.tilesets, t.name) })} />타일셋 · {t.name}</label>)}
-      {mapAssets.props.map((p) => <label key={p.name}><input type="checkbox" checked={map.props.includes(p.name)} onChange={() => update('map', { ...map, props: toggle(map.props, p.name) })} />프롭 · {p.name}</label>)}
-    </div> : <span className="caption">완성한 타일셋·프롭이 없으면 색만으로 칸을 나눕니다.</span>}
-  </div>
 }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { AGENT_IDS, AGENT_LABELS, deniedText, startFailed, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
 import { errorText } from '../input'
+import { TeamHandoff } from './TeamHandoff'
+import { Destination, useDestination } from './AgentDestination'
 import { Badge } from './Badge'
 import { Button } from './Button'
 import { FloatingPanel } from './FloatingPanel'
@@ -8,6 +10,7 @@ import { Spinner } from './Spinner'
 import { useAgentRun, useMinutesSince } from './useAgentRun'
 import './agent-handoff.css'
 
+export type AgentSelection = [AgentId | null, (id: AgentId) => void]
 export interface HandoffCommands { codex: string; claude: string; prompt?: string }
 
 const RESULT: Record<Exclude<AgentRunView['state'], 'running'>, { text: string; tier: 'done' | 'attention' | 'review' }> = {
@@ -58,7 +61,8 @@ function Log({ log }: { log: AgentRunLog | null }) {
  * 실행 starts the default (or chosen) agent in the app and follows it here; 직접 실행하기 keeps the copyable
  * commands for running it yourself. Saving a request never starts an agent.
  */
-export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings }: {
+export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings, selection, showDestination = true }: {
+  selection?: AgentSelection; showDestination?: boolean
   commands: HandoffCommands; target: AgentTarget; returnTo?: string
   /** 할 일: one line (지금 하는 일 · N분째 · 멈추기 · 작업 기록, or 실행), no heading box. */
   compact?: boolean
@@ -70,18 +74,15 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   const run = useAgentRun(target)
   const running = run?.state === 'running'
   const minutes = useMinutesSince(running ? run.startedAt : null, running)
-  const [agent, setAgent] = useState<AgentId | null>(null)
+  const view = useDestination()
+  const localSelection = useState<AgentId | null>(null)
+  const [override, setAgent] = selection ?? localSelection
+  const agent = override ?? view?.settings.defaultAgent ?? null
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const [notice, setNotice] = useState('')
   const [showLog, setShowLog] = useState(false)
   const [log, setLog] = useState<AgentRunLog | null>(null)
-
-  useEffect(() => {
-    let alive = true
-    window.wb.getAgentSettings().then((view) => { if (alive) setAgent((current) => current ?? view.settings.defaultAgent) }, () => undefined)
-    return () => { alive = false }
-  }, [])
 
   useEffect(() => {
     if (!showLog) return
@@ -111,8 +112,8 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
 
   const logButton = <Button pressed={showLog} onClick={() => setShowLog((v) => !v)}>작업 기록 보기</Button>
 
-  return <section className={compact ? 'agent-handoff compact' : 'agent-handoff'} aria-label="에이전트에게 전달">
-    {!compact && <div className="handoff-head"><h2 className="h-card">에이전트에게 전달</h2><span className="caption">{running ? <><Spinner />에이전트 작업 중</> : run ? `지난 실행 · ${resultOf(run, progressed)?.text ?? ''}` : '요청 저장 완료 · 실행 대기'}</span></div>}
+  return <section className={compact ? 'agent-handoff compact' : 'agent-handoff'} aria-label="에이전트 실행">
+    {!compact && <div className="handoff-head"><h2 className="h-card">에이전트 실행</h2><span className="caption">{running ? <><Spinner />에이전트 작업 중</> : run ? `지난 실행 · ${resultOf(run, progressed)?.text ?? ''}` : '요청 저장됨 · 아직 실행 안 함'}</span></div>}
     {running ? <div className="handoff-run" role="status" aria-label="에이전트 실행 상태">
       <p><Spinner /><strong>{AGENT_LABELS[run.agent]} 작업 중</strong><span className="caption"> · {minutes < 1 ? '1분 미만' : `${minutes}분째`}{run.stopping ? ' · 멈추는 중' : ''}</span></p>
       <p className="handoff-activity">{run.activity}</p>
@@ -124,7 +125,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
     </div> : <div className="handoff-run">
       {run && <Ended run={run} progressed={progressed} onOpenSettings={onOpenSettings} />}
       {run && <Denied run={run} progressed={progressed} />}
-      {!compact && <p className="caption">설치된 에이전트를 앱이 실행합니다. 진행 상황은 여기에 보이고, 확인 지점에서 멈춥니다.</p>}
+      {showDestination && view && <Destination view={view} manual={agent} change />}
       <div className="handoff-actions">
         <Button variant="primary" disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>
         <select className="input" aria-label="실행할 에이전트" value={agent ?? ''} disabled={busy || agent === null} onChange={(e) => setAgent(e.target.value as AgentId)}>
@@ -137,16 +138,17 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
     {/* The log floats over the screen (2026-11-17); it closes with the screen that owns this handoff. */}
     {showLog && <FloatingPanel id="agent-log" title="에이전트 작업 기록" onClose={() => setShowLog(false)}
       size={{ width: 560, height: 420, y: Math.max(64, window.innerHeight - 444) }}><Log log={log} /></FloatingPanel>}
-    <details className="handoff-manual">
+    <div className="handoff-options"><details className="handoff-manual">
       <summary>직접 실행하기</summary>
       <p className="caption">아래 실행 방법 중 하나를 선택하세요.</p>
       <div className="handoff-grid">
-        {commands.prompt && <div><span className="handoff-number">A</span><strong>현재 대화에서 실행</strong><p className="caption">현재 대화 중인 에이전트에 붙여 넣으세요.</p><Button onClick={() => void copy(commands.prompt!)}>작업 지시 복사</Button></div>}
+        {commands.prompt && <div><span className="handoff-number">A</span><strong>현재 대화에서 실행</strong><p className="caption">이미 열어 둔 Claude·Codex 대화에 붙여 넣으세요.</p><Button onClick={() => void copy(commands.prompt!)}>작업 지시 복사</Button></div>}
         <div><span className="handoff-number">{commands.prompt ? 'B' : 'A'}</span><strong>터미널에서 실행</strong><p className="caption">사용하는 에이전트의 명령 하나를 실행하세요.</p><div className="handoff-actions">{(['codex', 'claude'] as const).map((id) => <Button key={id} onClick={() => void copy(commands[id])}>{id === 'codex' ? 'Codex' : 'Claude'} 명령 복사</Button>)}</div></div>
         <div><span className="handoff-number">↳</span><strong>실행 후 돌아오기</strong><p className="caption">{returnTo}</p><p className="caption">저장·복사만으로 에이전트가 실행되지는 않습니다.</p></div>
       </div>
       {notice && <p role="status" className="caption">{notice}</p>}
       <div className="handoff-text">{commands.prompt && <pre>{commands.prompt}</pre>}<p className="caption">Codex</p><pre>{commands.codex}</pre><p className="caption">Claude Code</p><pre>{commands.claude}</pre></div>
     </details>
+    {commands.prompt && <TeamHandoff key={commands.prompt} prompt={commands.prompt} />}</div>
   </section>
 }

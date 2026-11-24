@@ -354,9 +354,9 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '## 할 일', '',
         '확정한 `04-touch/base.*`와 `skeleton.json`은 고치지 않습니다. 관절만 그림에 맞춥니다.', '',
         '1. `python3 tools/make/split.py <캐릭터 폴더> --propose`로 `05-joints/fit.json` 초안을 만듭니다. 이미 있으면 보존합니다.',
-        '2. `--joints`로 `05-joints/review/joints-8x.png`를 만들고, 그림 위 관절과 뼈 선을 보며 `fit.json`의 `pivots`, `ends`, `tips`를 고칩니다.',
+        '2. `--joints`로 `05-joints/review/joints-8x.png`와 관절 검사 `05-joints/checks.json`(모두 알림)을 만들고, 그림 위 관절과 뼈 선을 보며 `fit.json`의 `pivots`, `ends`, `tips`를 고칩니다. 관절이 많으면 `--joints <뼈 이름 앞부분>`으로 그 팔다리만 16배로 그린 `joints-<앞부분>-16x.png`를 봅니다.',
         '3. 수정 요청이 있으면 `prepare`가 옮겨 둔 관절을 확인합니다. 요청 좌표를 따르되 그림 위로 붙이는 편이 분명히 나으면 붙이고 이유를 검토 체크에 적습니다.',
-        '4. `--joints`를 다시 실행해 확인 그림을 갱신합니다. `fit.json`과 확인 그림을 결과에 적고 `needs_review`로 멈춥니다.', '',
+        '4. `--joints`를 다시 실행해 확인 그림과 검사를 갱신합니다. `fit.json`과 확인 그림을 결과에, `05-joints/checks.json`을 검사(`--checks`)에 적고, 남은 알림은 이유와 함께 검토 체크에 적은 뒤 `needs_review`로 멈춥니다.', '',
         '사용자가 앱에서 관절을 확정한 뒤에만 부위를 자릅니다.'
       ]
     case '06-parts':
@@ -371,7 +371,8 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '## 검사', '',
         bullets(['합친 그림 = 기준 그림 (0px 차이)', '부스러기와 작은 조각 없음', '뼈 선이 자기 부위 위에 있음', '기본 자세 변환 점검: 부위를 rest 방향으로 돌려 틈과 겹침을 확인', 'Aseprite 합친 그림 = 기준 그림']), '',
         `결과: \`06-parts/rig.json\`, \`parts/\`, \`layers/\`, \`review/\`, \`recompose.png\`, \`06-parts/${char}.aseprite\`, \`checks.json\` (모두 \`06-parts/\` 안).`,
-        '확인 그림: `06-parts/review/parts-sheet.png`, `06-parts/review/stand-4x.png`. stand 그림은 기본 자세 변환 점검이며 완성된 서 있기 애니메이션이 아닙니다.', '',
+        '확인 그림: `06-parts/review/parts-sheet.png`, `06-parts/review/stand-4x.png`, `06-parts/review/flex-4x.png`. stand 그림은 기본 자세 변환 점검이며 완성된 서 있기 애니메이션이 아닙니다. flex 그림은 팔다리마다 크게 꺾은 전신입니다.',
+        '부위 판단은 `--look`으로 다른 모델에게 두 번 따로 묻고, 두 번 다 짚은 지적과 움직이면 바로 보이는(visible) 지적을 고칩니다. 넘어가기로 한 지적은 `06-parts/look-accepted.json`에 이유와 함께 적습니다.', '',
         '확인 그림을 보고 검토 체크를 적은 뒤 `needs_review`로 멈춥니다.'
       ]
     case '05-item':
@@ -512,7 +513,7 @@ const MATERIAL_CAMERA: Record<CameraView, string> = {
   quarter: 'the top face of an isometric tile, unfolded to rectangular texture coordinates; no isolated diamond or transparent corners'
 }
 
-function materialStylePrompt(spec: Pick<SpecFile, 'criteria'>): string | null {
+export function materialStylePrompt(spec: { criteria: Pick<SpecFile['criteria'], 'artStyle'> }): string | null {
   const resolved = resolveArtStyle(spec.criteria.artStyle)
   if (resolved === null) return null
   const { shape, shading, surface, detail, mood } = resolved.traits
@@ -589,7 +590,7 @@ function tilesetRequests(spec: TilesetSpec, steps: readonly StepDef[], camera: C
       '최초 조립 때만 공유 경계 픽셀을 union-find로 묶고 각 묶음에서 가장 많은 기존 팔레트 색으로 맞춥니다. 내부 픽셀은 보존합니다. 바뀐 좌표·색과 수는 harmonize.json 및 tileset.json의 harmonized에 남기며 review/harmonized.png의 분홍 표시로 확인합니다.',
       '가능한 모든 이웃 쌍의 맞닿는 RGBA 픽셀을 정확히 비교합니다. 두 재질의 색으로 각 타일의 모서리와 변 구성도 검사합니다. tileset.json의 mismatches와 review/island.png를 확인합니다. 앱이 고른 타일 번호는 0부터 시작하며 아래 재질은 -1입니다. 수정 표시는 05-tileset/edits.json에 전달되며 일반 다시 요청 때 지웁니다.',
       'Aseprite에서 작업본 05-tileset/tiles.png와 필요한 lower.png를 고친 뒤 같은 PNG에 내보내고 재실행합니다. 작업본은 다시 요청해도 유지합니다. 루트 tiles.aseprite는 실행할 때 작업본으로 다시 만듭니다. 확정한 견본은 수정하지 않습니다.',
-      '결과: tiles.png, lower.png, tileset.json, tiles.aseprite, 05-tileset/review/island.png. 손수정 뒤 이웃 경계만 실패하면 사용자가 200자 이내 이유를 적어 확정할 수 있습니다. 다른 검사 실패는 고친 뒤 통과해야 합니다. 편집 파일만 실패하면 도구 실행과 PNG 내보내기를 확인하며 타일을 표시할 필요가 없습니다. needs_review로 멈추고 마무리 확정을 기다립니다.']
+      '결과: tiles.png, lower.png, tileset.json, tiles.aseprite, 05-tileset/review/island.png. 손수정 뒤 이웃 경계만 실패하면 사용자가 이유를 적어 확정할 수 있습니다. 다른 검사 실패는 고친 뒤 통과해야 합니다. 편집 파일만 실패하면 도구 실행과 PNG 내보내기를 확인하며 타일을 표시할 필요가 없습니다. needs_review로 멈추고 마무리 확정을 기다립니다.']
   }
   return { char: spec.char, steps: steps.map((s) => ({ step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null,
     markdown: [`# ${s.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${s.outDir}/\`.`, `확인: ${s.gate ?? (s.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(tasks[s.id] ?? []), ''].join('\n') })) }

@@ -26,7 +26,7 @@ let closed = false
 const charDir = (): string => join(game, 'art', 'make', CHAR)
 const scriptFile = (): string => join(root, 'agent-script.json')
 const argsFile = (): string => join(root, 'agent-args.json')
-const handoff = (): Locator => page.getByRole('region', { name: '에이전트에게 전달', exact: true })
+const handoff = (): Locator => page.getByRole('region', { name: '에이전트 실행', exact: true })
 const nextTask = (): Locator => page.getByRole('main', { name: '에셋 한 장' }).getByRole('region', { name: '지금 상태' })
 const designRow = (): Locator => page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^1 디자인/ })
 /** A card in 에셋 목록: `make:<char>` (에셋 한 장) or `registered:<name>` (its player). */
@@ -124,7 +124,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
     { out: { type: 'result', subtype: 'success', is_error: false, result: '확인 지점에서 멈췄습니다.', permission_denials: [] } }
   ])
   await openCard(`make:${CHAR}`)
-  await expect(nextTask()).toContainText('에이전트에게 제작을 시작하라고 하세요')
+  await expect(nextTask()).toContainText('아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 주세요')
   await expect(handoff().getByRole('combobox', { name: '실행할 에이전트' })).toHaveValue('claude')
   await expect(handoff().getByRole('button', { name: 'Codex 명령 복사' })).toBeHidden()
 
@@ -173,7 +173,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
 test('제작: 멈추기 stops the agent, and a step it left running is shown as cut off', async () => {
   // A picked candidate is the agent's turn again.
   writeFileSync(join(charDir(), 'decisions.json'), JSON.stringify({ version: 1, char: CHAR, decisions: [{ id: 'd1', step: '01-design', kind: 'pick', reason: null, choice: '01-design/design-v1.png', at: new Date().toISOString() }] }, null, 2))
-  await expect(nextTask()).toContainText('후보를 골랐습니다. 에이전트에게 이어서 하라고 하세요')
+  await expect(nextTask()).toContainText('후보를 골랐습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
   script([init, { write: [join(charDir(), 'status.json'), status({ state: 'running', attempt: 2, handled: ['d1'] })] }, { wait: join(root, 'never') }])
   await handoff().getByRole('button', { name: '실행', exact: true }).click()
   const state = handoff().getByRole('status', { name: '에이전트 실행 상태' })
@@ -183,7 +183,7 @@ test('제작: 멈추기 stops the agent, and a step it left running is shown as 
   await expect(handoff()).toContainText('멈춤')
   await expect(handoff()).toContainText('사용자가 멈췄습니다.')
   await expect(designRow()).toContainText('응답 없음')
-  await expect(nextTask()).toContainText('앱에서 실행한 에이전트가 끝났지만 이 단계가 진행 중으로 남았습니다')
+  await expect(nextTask()).toContainText('에이전트는 끝났는데 이 단계를 마쳤다는 기록이 없습니다')
 })
 
 test('제작: a failed agent and a missing CLI are explained in one line', async () => {
@@ -219,8 +219,9 @@ test('애니메이션: 실행 gives the agent the request folder, the animate to
   const requests = (): string[] => existsSync(animations) ? readdirSync(animations).flatMap((a) => readdirSync(join(animations, a)).map((id) => join(animations, a, id))) : []
   const before = requests()
   const panel = page.getByRole('region', { name: '애니메이션 제작' })
+  await panel.getByRole('radio', { name: '에이전트에게 맡기기', exact: true }).click()
   await panel.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
-  const box = panel.getByRole('region', { name: '에이전트에게 전달' })
+  const box = panel.getByRole('region', { name: '에이전트 실행' })
   await box.getByRole('button', { name: '실행', exact: true }).click()
   await expect(box).toContainText('끝: 재생 검토에서 멈췄습니다.')
   const dir = requests().find((d) => !before.includes(d))!
@@ -246,7 +247,7 @@ test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept 
   await expect(dialog.getByLabel('Codex 모델', { exact: true }).locator('option')).toHaveText(['기본값 (비워 두면 프로그램 기본)', 'GPT Fake (gpt-fake)', '직접 입력…'])
   await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 3개$/)).toBeVisible()
   expect(existsSync(join(root, 'userData', 'agent-models.json'))).toBe(true)
-  await dialog.getByRole('button', { name: '최신화', exact: true }).click()
+  await dialog.getByRole('button', { name: '목록 새로 받기', exact: true }).click()
   await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 1개$/)).toBeVisible()
 
   await model().selectOption('직접 입력')
@@ -279,7 +280,7 @@ test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept 
 test('앱 종료: quitting stops a running agent and what it started, and records why', async () => {
   const pidFile = join(root, 'grandchild.pid')
   script([init, { child: pidFile }, { wait: join(root, 'never') }])
-  await page.getByRole('main', { name: '등록 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   await openCard(`make:${CHAR}`)
   await handoff().getByRole('button', { name: '실행', exact: true }).click()
   await expect.poll(() => existsSync(pidFile) && existsSync(argsFile())).toBe(true)

@@ -109,6 +109,8 @@ describe('tileset masks, atlas order and reference island', () => {
     const settings: TilesetSettings = { ...SETTINGS, layout, view: 'quarter', tileSize: 15 }
     const old = { ...spec(), tileset: settings }
     expect(isTilesetSettings(settings)).toBe(false)
+    expect(isTilesetSettings({ ...settings, view: 'side' })).toBe(true)
+    expect(isTilesetSettings({ ...settings, tileSize: 16 })).toBe(true)
     expect(parseSpec(old)).toEqual({ ok: true, value: old })
     expect(sendProblems(old)).toContainEqual({ field: 'tileset', message: tilesetSizeProblem(settings) })
     expect(newSpec(CHAR, { kind: 'tileset', tileset: settings }, NOW, []).ok).toBe(false)
@@ -158,8 +160,8 @@ describe('tileset requests, stages and gates', () => {
     status.steps['05-tileset'].checks = [{ id: 'neighbours', ok: false, detail: '경계 실패' }, { id: 'masks', ok: true, detail: '연결 맞음' }]
     const job = () => mergeJob(manifest(), status, emptyDecisions(CHAR), NOW, 'tileset')
     expect(job().steps.at(-1)?.canConfirm).toBe(true)
-    for (const reason of ['', '  ', '가'.repeat(201)]) expect(confirmGate(job(), '05-tileset', NOW, reason).ok).toBe(false)
-    for (const reason of ['직접 확인했습니다', '가'.repeat(200)]) expect(confirmGate(job(), '05-tileset', NOW, reason).ok).toBe(true)
+    for (const reason of ['', '  ']) expect(confirmGate(job(), '05-tileset', NOW, reason).ok).toBe(false)
+    for (const reason of ['직접 확인했습니다', '가'.repeat(2000)]) expect(confirmGate(job(), '05-tileset', NOW, reason).ok).toBe(true)
     status.steps['05-tileset'].checks.push({ id: 'masks', ok: false, detail: '연결 실패' })
     expect(confirmGate(job(), '05-tileset', NOW, '직접 확인했습니다').ok).toBe(false)
   })
@@ -172,7 +174,7 @@ describe('tileset requests, stages and gates', () => {
     status.steps['05-tileset'].checks = [{ id: 'neighbours', ok: false, detail: '경계 실패' }]
     expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('이유를 적고 확정')
     status.steps['05-tileset'].checks = [{ id: 'aseprite', ok: false, detail: '실행 실패' }]
-    expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('도구 실행을 확인')
+    expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('Aseprite가 설치돼 있는지 확인')
     expect(stageTask(currentStage(makerStages(job(), NOW)))).not.toContain('타일을')
     status.steps['05-tileset'].state = 'running'
     expect(currentStage(makerStages(job(), NOW)).state).toBe('running')
@@ -187,7 +189,7 @@ describe('tileset requests, stages and gates', () => {
     status.steps['01-design'].state = 'needs_review'
     status.steps['01-design'].candidates = ['01-design/design-v1.png']
     expect(job().steps[0].canPick).toBe(true)
-    expect(stageTask(currentStage(makerStages(job(), NOW)))).toBe('견본을 확인하고 고르세요')
+    expect(stageTask(currentStage(makerStages(job(), NOW)))).toBe('후보가 하나입니다. 확인하고 고르세요')
   })
 })
 
@@ -269,7 +271,7 @@ describe('finished material references and tileset use cases', () => {
     expect(parseDecisions(decisions).ok).toBe(true)
     expect(decisions.decisions.at(-1)).toMatchObject({ step: '05-tileset', kind: 'fix', edits: { tiles: [0, 15] } })
     const merged = mergeJob(store.readManifest(CHAR), store.readStatus(CHAR), decisions, NOW, 'tileset')
-    expect(stageTask(currentStage(makerStages(merged, NOW)))).toBe('수정 요청을 저장했습니다. 에이전트에게 이어서 하라고 하세요')
+    expect(stageTask(currentStage(makerStages(merged, NOW)))).toBe('수정 요청을 저장했습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
   })
 
   it('saves the separate lower tile as a 47-layout fix', () => {

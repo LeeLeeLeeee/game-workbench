@@ -51,7 +51,7 @@ test.afterAll(async () => {
 })
 
 test('bug memo: saved input → existing fix request → R → 고침 확인 → fixed-scene recheck', async () => {
-  const item = page.getByRole('main', { name: 'coyote_time 항목' })
+  const item = page.getByRole('main', { name: 'coyote_time 검사 장면' })
   await item.getByRole('button', { name: '시도 2 저장', exact: true }).click()
   const inputs = item.getByRole('region', { name: '입력', exact: true })
   await expect(inputs.getByText('재현됨', { exact: true })).toBeVisible({ timeout: 60_000 })
@@ -114,14 +114,14 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   await expect(panel.getByRole('button', { name: /다시 실패/ })).toBeVisible({ timeout: 60_000 })
   expect(memo().state).toBe('verified')
   expect(memo().verifiedRun).toBe(verifiedRun)
-  await panel.getByRole('button', { name: '다시 열기', exact: true }).click()
+  await panel.getByRole('button', { name: '안 고침으로 되돌리기', exact: true }).click()
   await expect.poll(() => memo().state).toBe('open')
 
   // 항목 구성 opens in its own panel over the page and closes from the same button.
-  const config = item.getByRole('button', { name: '항목 구성', exact: true })
+  const config = item.getByRole('button', { name: '장면 구성', exact: true })
   await config.click()
   await expect(config).toHaveAttribute('aria-pressed', 'true')
-  const configPanel = item.getByRole('dialog', { name: '항목 구성' })
+  const configPanel = item.getByRole('dialog', { name: '장면 구성' })
   await expect(configPanel.getByRole('button', { name: 'Godot 에디터에서 장면 열기', exact: true })).toBeVisible()
   await config.click()
   await expect(configPanel).toHaveCount(0)

@@ -10,12 +10,19 @@ import {
   bodySliders,
   defaultRadius,
   detachWeapon,
+  groundJoints,
   matchingPosePreset,
+  matchSegment,
+  mirrorBack,
+  pairsAgree,
+  sameSegment,
   mirrorChain,
   moveJoint,
   posePresetsFor,
   reachTo,
   removeBone,
+  removeBranch,
+  bonesBelow,
   renameBone,
   resetPose,
   rotateBone,
@@ -82,10 +89,61 @@ describe('moveJoint', () => {
     expect(value(moveJoint(human(), 'head', 'tail', [0, 66, 1], true)).bones.filter((b) => b.tail[1] === 66)).toHaveLength(1)
   })
 
+  it('moves the mirror joint as much as this one, z flipped: the same as [x, y, −z] on a mirrored skeleton', () => {
+    for (const template of ['human', 'quadruped'] as const) {
+      const sk = generateSkeleton(template)
+      const near = sk.bones.filter((b) => b.side === 'near')
+      for (const b of near) {
+        const twin = bone(sk, b.name.replace('near', 'far'))
+        for (const end of ['head', 'tail'] as const) {
+          const to: Vec3 = add(end === 'head' ? b.head : b.tail, [1.5, -2, 0.75])
+          const moved = moveJoint(sk, b.name, end, to, true)
+          if (!moved.ok) continue
+          bone(moved.value, twin.name)[end].forEach((x, i) => expect(x).toBeCloseTo([to[0], to[1], -to[2]][i], 2))
+        }
+      }
+    }
+  })
+
+  it('keeps a spider far leg set back when its near twin moves', () => {
+    const spider = generateSkeleton('spider')
+    const knee = bone(spider, 'leg1_near_up').tail
+    const sk = value(moveJoint(spider, 'leg1_near_up', 'tail', add(knee, [0, 1, 0]), true))
+    expect(bone(sk, 'leg1_far_up').tail).toEqual(add(bone(spider, 'leg1_far_up').tail, [0, 1, 0]))
+  })
+
+  it('moves the bones below with the joint when branch is on', () => {
+    const spider = generateSkeleton('spider')
+    const hip = bone(spider, 'hip1_near')
+    const sk = value(moveJoint(spider, 'hip1_near', 'head', add(hip.head, [4, 0, 0]), false, true))
+    for (const n of ['hip1_near', 'leg1_near_up', 'leg1_near_lo']) {
+      expect(bone(sk, n).head).toEqual(add(bone(spider, n).head, [4, 0, 0]))
+      expect(bone(sk, n).tail).toEqual(add(bone(spider, n).tail, [4, 0, 0]))
+    }
+    expect(bone(sk, 'torso')).toEqual(bone(spider, 'torso'))
+    // A knee: the upper bone's tail and the lower bone move, the hip stays.
+    const knee = value(moveJoint(spider, 'leg1_near_up', 'tail', add(bone(spider, 'leg1_near_up').tail, [0, 2, 0]), true, true))
+    expect(bone(knee, 'leg1_near_up').head).toEqual(bone(spider, 'leg1_near_up').head)
+    expect(bone(knee, 'leg1_near_lo').tail).toEqual(add(bone(spider, 'leg1_near_lo').tail, [0, 2, 0]))
+    expect(bone(knee, 'leg1_far_lo').tail).toEqual(add(bone(spider, 'leg1_far_lo').tail, [0, 2, 0]))
+  })
+
   it('refuses a bone shorter than 1px and keeps coordinates to 2 decimals', () => {
     const head = bone(human(), 'head').head
     expect(messages(moveJoint(human(), 'head', 'tail', [head[0], head[1] + 0.5, head[2]], false))).toEqual(['head 뼈가 너무 짧습니다(1px 이상).'])
     expect(bone(value(moveJoint(human(), 'head', 'tail', [0.123, 64.456, 0], false)), 'head').tail).toEqual([0.12, 64.46, 0])
+  })
+})
+
+describe('removeBranch', () => {
+  it('removes the bone and everything under it in one edit; a bone that joined one of them gets its own part', () => {
+    let sk = value(setBoneMeta(value(addBone(human(), 'root', 'tag')), 'tag', { partOf: 'arm_near_up' }))
+    expect(bonesBelow(sk.bones, 'shoulder_near')).toBe(2)
+    sk = value(removeBranch(sk, 'shoulder_near'))
+    expect(sk.bones.filter((b) => b.name.includes('near') && b.group === 'arm')).toEqual([])
+    expect(sk.bones.some((b) => b.name === 'shoulder_near')).toBe(false)
+    expect(bone(sk, 'tag').partOf).toBeNull()
+    expect(messages(removeBranch(human(), 'root'))).toEqual(['맨 위 뼈는 지울 수 없습니다.'])
   })
 })
 
@@ -177,7 +235,7 @@ describe('renameBone / setBoneMeta', () => {
     const sk = value(setBoneMeta(human(), 'arm_near_lo', { radius: 3, partOf: 'arm_near_up' }))
     expect(bone(sk, 'arm_near_lo')).toMatchObject({ radius: 3, partOf: 'arm_near_up', group: 'arm' })
     expect(bone(value(setBoneMeta(sk, 'arm_near_lo', { partOf: null })), 'arm_near_lo').partOf).toBeNull()
-    expect(messages(setBoneMeta(human(), 'arm_near_lo', { radius: 65 }))).toEqual(['arm_near_lo 살 두께는 0–64px입니다.'])
+    expect(messages(setBoneMeta(human(), 'arm_near_lo', { radius: 65 }))).toEqual(['arm_near_lo의 굵기는 0–128px입니다.'])
     expect(messages(setBoneMeta(human(), 'arm_near_lo', { partOf: 'neck' }))).toEqual(['neck은 다른 부위에 붙어 있어서 arm_near_lo이 붙을 수 없습니다.'])
   })
 })
@@ -218,8 +276,10 @@ describe('mirrorChain', () => {
     expect(sk.pose.arm_far_up).toEqual([-x + 0, -y + 0, z, w])
   })
 
-  it('uses the mirror parent under a near parent, and adds _far without a near word', () => {
+  it('uses the mirror parent under a near parent; a name without near/far gets _near first, so the two pair', () => {
     const sk = value(mirrorChain(value(addBone(human(), 'arm_near_lo', 'claw')), 'claw'))
+    expect(sk.bones.some((b) => b.name === 'claw')).toBe(false)
+    expect(bone(sk, 'claw_near')).toMatchObject({ parent: 'arm_near_lo', side: 'near' })
     expect(bone(sk, 'claw_far')).toMatchObject({ parent: 'arm_far_lo', side: 'far' })
   })
 
@@ -229,8 +289,82 @@ describe('mirrorChain', () => {
     expect(['shoulder_far', 'arm_far_lo'].map((n) => bone(sk, n).partOf)).toEqual(['torso', 'arm_far_up'])
   })
 
-  it('refuses a bone that is not on the near side', () => {
-    expect(messages(mirrorChain(human(), 'arm_far_up'))).toEqual(['가까운 쪽 뼈만 먼 쪽으로 복사합니다.'])
+  it('copies a far bone to the near side too, and refuses a centre bone', () => {
+    const before = human()
+    const sk = value(mirrorChain(value(removeBranch(before, 'arm_near_up')), 'arm_far_up'))
+    expect(bone(sk, 'arm_near_lo')).toEqual(bone(before, 'arm_near_lo'))
+    expect(messages(mirrorChain(human(), 'torso'))).toEqual(['가까운 쪽이나 먼 쪽 뼈만 반대쪽으로 복사합니다.'])
+  })
+
+  it('starts the copy from the mirror of the root and turns the leg until its foot is `back` px behind, on the ground', () => {
+    const spider = generateSkeleton('spider')
+    const nearRoot = bone(spider, 'hip1_near').head
+    const nearFoot = bone(spider, 'leg1_near_lo').tail
+    /** How far each far foot is behind its near one now (the template turns each far leg its own way). */
+    const footBack = (i: number): number => bone(spider, `leg${i}_near_lo`).tail[0] - bone(spider, `leg${i}_far_lo`).tail[0]
+    // 뒤로 starts at how far the far foot it replaces is behind now.
+    expect(mirrorBack(spider, 'hip1_near')).toBe(footBack(1))
+    for (const [sk, back] of [
+      [spider, footBack(1)],
+      [value(removeBranch(spider, 'hip1_far')), 12]
+    ] as [Skeleton, number][]) {
+      const copied = value(mirrorChain(sk, 'hip1_near', back))
+      // Twin legs start from the same place: the root (x, y) is the near one's, z mirrored.
+      expect(bone(copied, 'hip1_far').head).toEqual([nearRoot[0], nearRoot[1], -nearRoot[2] + 0])
+      const foot = bone(copied, 'leg1_far_lo').tail
+      expect(foot[0]).toBeCloseTo(nearFoot[0] - back, 1)
+      expect(foot[1]).toBe(0)
+      // Turned, not stretched: each bone keeps its length.
+      for (const [a, b] of [
+        ['hip1_near', 'hip1_far'],
+        ['leg1_near_up', 'leg1_far_up'],
+        ['leg1_near_lo', 'leg1_far_lo']
+      ]) {
+        expect(len(bone(copied, b))).toBeCloseTo(len(bone(spider, a)), 1)
+      }
+    }
+    // Without the far leg the other pairs say; a far leg copied to the near side turns forward.
+    const others = [footBack(2), footBack(3), footBack(4)].sort((a, b) => a - b)
+    expect(mirrorBack(value(removeBranch(spider, 'hip1_far')), 'hip1_near')).toBe(others[1])
+    const front = value(mirrorChain(value(removeBranch(spider, 'hip3_near')), 'hip3_far', 12))
+    expect(bone(front, 'leg3_near_lo').tail[0]).toBeCloseTo(bone(spider, 'leg3_far_lo').tail[0] + 12, 1)
+    // A top on its parent's end follows the parent's twin.
+    expect(mirrorBack(spider, 'leg1_near_up')).toBeNull()
+  })
+
+  it('moves a turned twin as its own leg: the move mirrored and turned as far as the pair is', () => {
+    const spider = generateSkeleton('spider')
+    // Measured from the root the pair turns about (the hips' shared head).
+    const nearRoot = bone(spider, 'hip1_near').head
+    const farRoot = bone(spider, 'hip1_far').head
+    const d: Vec3 = [1, 2, 3]
+    const sk = value(moveJoint(spider, 'leg1_near_up', 'tail', add(bone(spider, 'leg1_near_up').tail, d), true))
+    const farD = sub(bone(sk, 'leg1_far_up').tail, bone(spider, 'leg1_far_up').tail)
+    expect(length(farD)).toBeCloseTo(length(d), 1)
+    expect(farD[1]).toBeCloseTo(d[1], 1)
+    // The same move along each leg: toward its foot and out to its side by as much.
+    const along = (root: Vec3, foot: Vec3, v: Vec3): number => {
+      const h = [foot[0] - root[0], foot[2] - root[2]]
+      return (v[0] * h[0] + v[2] * h[1]) / Math.hypot(h[0], h[1])
+    }
+    const nearFoot = bone(spider, 'leg1_near_lo').tail
+    const farFoot = bone(spider, 'leg1_far_lo').tail
+    expect(along(farRoot, farFoot, farD)).toBeCloseTo(along(nearRoot, nearFoot, d), 1)
+  })
+
+  it('keeps a limb root on the mirror under 대칭 편집', () => {
+    const spider = generateSkeleton('spider')
+    const root = bone(spider, 'hip2_near').head
+    const sk = value(moveJoint(spider, 'hip2_near', 'head', add(root, [1, 1, 0]), true))
+    expect(bone(sk, 'hip2_far').head).toEqual([root[0] + 1, root[1] + 1, -root[2] + 0])
+  })
+
+  it('starts 뒤로 at 2.5 times the limb thickness when no pair says', () => {
+    let sk = value(addBone(human(), 'torso', 'fin'))
+    sk = value(setBoneMeta(sk, 'fin', { side: 'near', radius: 2 }))
+    sk = value(removeBranch(value(removeBranch(value(removeBranch(value(removeBranch(sk, 'shoulder_near')), 'shoulder_far')), 'hip_near')), 'hip_far'))
+    sk = value(setBoneMeta(sk, 'fin', { connected: false }))
+    expect(mirrorBack(sk, 'fin')).toBe(10)
   })
 })
 
@@ -315,8 +449,8 @@ describe('attachWeapon / detachWeapon', () => {
 
   it('refuses a second weapon, a body without a near arm, a taken name and a full skeleton', () => {
     expect(messages(attachWeapon(armed()))).toEqual(['무기가 이미 있습니다.'])
-    expect(messages(attachWeapon(generateSkeleton('quadruped')))).toEqual(['무기를 쥘 앞쪽 손(팔)이 없습니다.'])
-    expect(messages(attachWeapon(generateSkeleton('empty')))).toEqual(['무기를 쥘 앞쪽 손(팔)이 없습니다.'])
+    expect(messages(attachWeapon(generateSkeleton('quadruped')))).toEqual(['무기를 쥘 가까운 쪽 팔이 없습니다.'])
+    expect(messages(attachWeapon(generateSkeleton('empty')))).toEqual(['무기를 쥘 가까운 쪽 팔이 없습니다.'])
     expect(messages(attachWeapon(value(addBone(human(), 'head', 'weapon'))))).toEqual(['weapon이라는 이름의 뼈가 이미 있습니다.'])
     let full = human()
     while (full.bones.length < 64) full = value(addBone(full, 'head'))
@@ -501,7 +635,7 @@ describe('aimBone / reachTo', () => {
     near(dir(up), [1, 0, 0])
     expect(len(up)).toBeCloseTo(len(bone(before, 'arm_near_up')), 1)
     near(posed(sk, 'arm_near_lo').tail, [20.48, 52.48, 8], 1)
-    expect(messages(aimBone(before, 'arm_near_up', posed(before, 'arm_near_up').head))).toEqual(['뼈 머리와 같은 곳은 가리킬 수 없습니다.'])
+    expect(messages(aimBone(before, 'arm_near_up', posed(before, 'arm_near_up').head))).toEqual(['뼈의 시작 관절과 같은 곳으로는 돌릴 수 없습니다.'])
     expect(messages(aimBone(before, 'wing', [0, 0, 0]))).toEqual(['없는 뼈입니다: wing'])
   })
 
@@ -606,7 +740,7 @@ describe('scaleHeight', () => {
 
   it('keeps posed feet on the ground too', () => {
     const sk = value(scaleHeight(generateSkeleton('giant'), 2))
-    expect(validateSkeleton(sk).notReady.map((p) => p.message)).toEqual(['옆 그림이 256px 캔버스를 넘습니다. 키를 줄이거나 뼈를 모읍니다.'])
+    expect(validateSkeleton(sk).notReady.map((p) => p.message)).toEqual(['옆에서 본 그림이 너무 큽니다(가로·세로 256px까지).'])
     expect(Math.min(...posedBones(sk).map((b) => b.tail[1]))).toBeLessThan(0.5)
   })
 
@@ -615,7 +749,74 @@ describe('scaleHeight', () => {
   })
 })
 
+describe('groundJoints (발을 바닥에 붙이기)', () => {
+  it('lifts every joint below the ground onto it, nothing else, in one edit, and says so in 확인', () => {
+    let sk = generateSkeleton('spider')
+    for (const [i, dy] of [[1, -1], [2, -4], [3, -10], [4, -6]] as const) {
+      const tip = bone(sk, `leg${i}_near_lo`).tail
+      sk = value(moveJoint(sk, `leg${i}_near_lo`, 'tail', [tip[0], tip[1] + dy, tip[2]], false))
+    }
+    const problem = validateSkeleton(sk).notReady.find((p) => p.action === 'ground')
+    expect(problem?.about?.bones).toEqual(['leg1_near_lo', 'leg2_near_lo', 'leg3_near_lo', 'leg4_near_lo'])
+    const fixed = value(groundJoints(sk))
+    expect(validateSkeleton(fixed).notReady).toEqual([])
+    for (const i of [1, 2, 3, 4]) {
+      const before = bone(sk, `leg${i}_near_lo`).tail
+      expect(bone(fixed, `leg${i}_near_lo`).tail).toEqual([before[0], 0, before[2]])
+      expect(bone(fixed, `leg${i}_far_lo`)).toEqual(bone(sk, `leg${i}_far_lo`))
+    }
+    // Nothing below: the same skeleton back.
+    expect(value(groundJoints(fixed))).toEqual(fixed)
+  })
+})
+
+describe('pairsAgree', () => {
+  it('takes twins with their roots on the mirror and bones as long, however each far leg is turned', () => {
+    for (const t of ['human', 'quadruped', 'spider'] as const) expect(pairsAgree(generateSkeleton(t))).toBe(true)
+    const spider = generateSkeleton('spider')
+    const hip = bone(spider, 'hip2_far').head
+    expect(pairsAgree(value(moveJoint(spider, 'hip2_far', 'head', [hip[0] + 6, hip[1], hip[2]], false)))).toBe(false)
+    const foot = bone(spider, 'leg3_far_lo').tail
+    expect(pairsAgree(value(moveJoint(spider, 'leg3_far_lo', 'tail', [foot[0] - 8, foot[1], foot[2]], false)))).toBe(false)
+  })
+})
+
+describe('sameSegment / matchSegment (같은 마디)', () => {
+  const spider = generateSkeleton('spider')
+  it('finds every leg bone at the same place down its leg, on both sides', () => {
+    expect(sameSegment(spider.bones, 'leg1_near_up')).toEqual(['leg1_far_up', 'leg2_far_up', 'leg3_far_up', 'leg4_far_up', 'leg2_near_up', 'leg3_near_up', 'leg4_near_up'])
+    expect(sameSegment(spider.bones, 'leg1_near_lo')).toHaveLength(7)
+    expect(sameSegment(spider.bones, 'head')).toEqual([])
+  })
+
+  it('gives them the bone flesh, or its joint height, in one edit', () => {
+    let sk = value(setBoneMeta(spider, 'leg1_near_up', { radius: 3 }))
+    sk = value(matchSegment(sk, 'leg1_near_up', { radius: true }))
+    expect(sk.bones.filter((b) => b.name.endsWith('_up')).map((b) => b.radius)).toEqual(Array(8).fill(3))
+    const wide = value(moveJoint(spider, 'leg1_near_up', 'tail', add(bone(spider, 'leg1_near_up').tail, [0, 0, 12]), false))
+    const z = bone(wide, 'leg1_near_up').tail[2]
+    const out = value(matchSegment(wide, 'leg1_near_up', { z: 'tail' }))
+    expect(['leg2_near_up', 'leg3_near_up', 'leg4_near_up'].map((n) => bone(out, n).tail[2])).toEqual([z, z, z])
+    // Each far knee moves as its near twin did, turned with its leg (not set to −z), and leg 1's own twin stays.
+    const moved = (n: string): number => length(sub(bone(out, n).tail, bone(wide, n).tail))
+    expect(moved('leg2_far_up')).toBeCloseTo(moved('leg2_near_up'), 1)
+    expect(bone(out, 'leg1_far_up')).toEqual(bone(wide, 'leg1_far_up'))
+    const knee = bone(spider, 'leg1_near_up').tail
+    sk = value(matchSegment(spider, 'leg1_near_up', { y: 'tail' }))
+    for (const n of sameSegment(spider.bones, 'leg1_near_up')) {
+      expect(bone(sk, n).tail[1]).toBe(knee[1])
+      expect(bone(sk, n).tail[0]).toBe(bone(spider, n).tail[0])
+    }
+  })
+})
+
 describe('scaleGroup and bodySliders', () => {
+  it('다리 살 thickens the legs only', () => {
+    const sk = value(scaleGroup(human(), 'leg_flesh', 2))
+    expect(bone(sk, 'leg_near_up').radius).toBe(bone(human(), 'leg_near_up').radius * 2)
+    expect(bone(sk, 'torso').radius).toBe(bone(human(), 'torso').radius)
+  })
+
   it('lists 키, one slider per group that has bones (shoulders and hips are widths, not in 몸통), and 살', () => {
     expect(bodySliders(human()).map((s) => [s.key, s.label, s.value])).toEqual([
       ['height', '키', 63.06],
@@ -625,7 +826,8 @@ describe('scaleGroup and bodySliders', () => {
       ['arm', '팔', 20.48],
       ['leg', '다리', 27.52],
       ['foot', '발', 6.89],
-      ['flesh', '살', 6.4]
+      ['flesh', '몸 굵기', 6.4],
+      ['leg_flesh', '다리 굵기', 2.56]
     ])
     expect(bodySliders(human()).find((s) => s.key === 'torso')?.bones).toEqual(['root', 'torso'])
     expect(bodySliders(armed()).find((s) => s.key === 'weapon')).toEqual({ key: 'weapon', label: '무기', bones: ['weapon'], value: 6.71 })
@@ -666,7 +868,7 @@ describe('scaleGroup and bodySliders', () => {
 
   it('splits quadruped legs into front and hind by where they hang', () => {
     const sliders = bodySliders(generateSkeleton('quadruped'))
-    expect(sliders.map((s) => s.label)).toEqual(['키', '머리 크기', '목', '몸길이', '앞다리', '뒷다리', '발', '꼬리', '살'])
+    expect(sliders.map((s) => s.label)).toEqual(['키', '머리 크기', '목', '몸길이', '앞다리', '뒷다리', '발', '꼬리', '몸 굵기', '다리 굵기'])
     expect(sliders.find((s) => s.key === 'front_leg')?.bones).toEqual(['fl_far_up', 'fl_far_lo', 'fl_near_up', 'fl_near_lo'])
     expect(sliders.find((s) => s.key === 'hind_leg')?.bones).toEqual([
       'hl_far_thigh',
@@ -703,8 +905,8 @@ describe('validateSkeleton', () => {
     expect(broken({ ...human(), pose: { wing: [0, 0, 0, 1], head: [0, 0, 0, 2] } })).toEqual(['기준 자세가 틀립니다: wing', '기준 자세가 틀립니다: head'])
     expect(broken({ ...human(), pose: { head: [Number.NaN, 0, 0, 1] } })).toEqual(['기준 자세가 틀립니다: head'])
     const meta = (name: string, patch: Partial<Bone>): Bone[] => bones.map((b) => (b.name === name ? { ...b, ...patch } : b))
-    expect(broken(withBones(meta('neck', { radius: -1 })))).toEqual(['neck 살 두께는 0–64px입니다.'])
-    expect(broken(withBones(meta('neck', { radius: Number.NaN })))).toEqual(['neck 살 두께는 0–64px입니다.'])
+    expect(broken(withBones(meta('neck', { radius: -1 })))).toEqual(['neck의 굵기는 0–128px입니다.'])
+    expect(broken(withBones(meta('neck', { radius: Number.NaN })))).toEqual(['neck의 굵기는 0–128px입니다.'])
     expect(broken(withBones(meta('neck', { partOf: 'neck' })))).toEqual(['neck은 자기 부위에 붙을 수 없습니다.'])
     expect(broken(withBones(meta('neck', { partOf: 'wing' })))).toEqual(['neck이 붙을 뼈 wing가 없습니다.'])
     expect(broken(withBones(meta('arm_near_lo', { partOf: 'root' })))).toEqual(['root은 다른 부위에 붙어 있어서 arm_near_lo이 붙을 수 없습니다.'])
@@ -712,14 +914,15 @@ describe('validateSkeleton', () => {
 
   it('stops sending when a bone of its own part is a dot in the side view', () => {
     const endOn = value(rotateBone(still(), 'arm_near_lo', quatFromAxisAngle([1, 0, 0], 90)))
-    expect(validateSkeleton(endOn).notReady.map((p) => p.message)).toEqual(['옆에서 보면 점으로 보이는 뼈가 있습니다: arm_near_lo'])
+    expect(validateSkeleton(endOn).notReady.map((p) => p.message)).toEqual(['옆에서 보면 점으로만 보여 그릴 수 없는 뼈가 있습니다: arm_near_lo'])
+    expect(validateSkeleton(endOn).notReady[0].about).toEqual({ lead: '옆에서 보면 점으로만 보여 그릴 수 없는 뼈가 있습니다', bones: ['arm_near_lo'] })
     // Shoulders and hips are dots too, but they join the torso.
     expect(validateSkeleton(still()).notReady).toEqual([])
   })
 
   it('stops sending when the side view cannot be drawn', () => {
     const notReady = (sk: Skeleton): string[] => validateSkeleton(sk).notReady.map((p) => p.message)
-    expect(notReady(value(scaleHeight(still(), 4)))).toEqual(['옆 그림이 256px 캔버스를 넘습니다. 키를 줄이거나 뼈를 모읍니다.'])
+    expect(notReady(value(scaleHeight(still(), 4)))).toEqual(['옆에서 본 그림이 너무 큽니다(가로·세로 256px까지).'])
     const toe = bone(still(), 'foot_near').tail
     const under: Vec3 = [toe[0], -3, toe[2]]
     expect(notReady(value(moveJoint(still(), 'foot_near', 'tail', under, false)))).toEqual(['땅 아래로 내려간 관절이 있습니다: foot_near'])
@@ -728,8 +931,12 @@ describe('validateSkeleton', () => {
 
   it('only warns about the ground for a free skeleton or one without feet', () => {
     const free = shifted({ ...human(), body: 'custom' }, 5)
-    expect(validateSkeleton(free)).toEqual({ broken: [], notReady: [], warnings: [{ field: 'side', message: '땅에 닿은 발이 없습니다(자유 뼈대라 보낼 수는 있음).' }] })
+    expect(validateSkeleton(free)).toEqual({
+      broken: [],
+      notReady: [],
+      warnings: [{ field: 'side', message: '땅에 닿은 발이 없습니다. 이대로도 시작할 수 있습니다.', fix: '발 관절 하나의 높이(y)를 0으로 맞춥니다.' }]
+    })
     const noFeet = value(removeBone(value(removeBone(shifted(human(), 5), 'foot_far')), 'foot_near'))
-    expect(validateSkeleton(noFeet).warnings.map((p) => p.message)).toEqual(['땅에 닿은 발이 없습니다(자유 뼈대라 보낼 수는 있음).'])
+    expect(validateSkeleton(noFeet).warnings.map((p) => p.message)).toEqual(['땅에 닿은 발이 없습니다. 이대로도 시작할 수 있습니다.'])
   })
 })

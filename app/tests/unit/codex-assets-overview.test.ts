@@ -99,7 +99,7 @@ describe('real-file asset overview classification and identity', () => {
     fixture('finished', 'item', '05-item', 'done')
     expect(registerMake(game, 'finished').ok).toBe(true)
     expect(overview().makes).toHaveLength(0)
-    expect(overview().registered.map((r) => r.name)).toEqual(['finished'])
+    expect(overview().registered.map((r) => [r.name, r.made])).toEqual([['finished', true]])   // 제작 화면 열기
   })
   it('keeps one card when registered content and an unfinished maker share an ID', () => {
     fixture('collision')
