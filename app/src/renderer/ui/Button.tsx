@@ -1,10 +1,12 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 import { useId } from 'react'
 import { Keycap } from './Keycap'
 
 export type ButtonVariant = 'primary' | 'ghost' | 'icon' | 'segment' | 'text'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** React 19 passes `ref` as a prop; it reaches the <button> through `rest`. */
+  ref?: Ref<HTMLButtonElement>
   /** primary = the one white CTA per screen; ghost = pearl outline; icon = 32px circle (needs aria-label);
    *  segment = borderless toggle (4배/6배); text = plain row-like button (게임 추가, 새 항목). */
   variant?: ButtonVariant

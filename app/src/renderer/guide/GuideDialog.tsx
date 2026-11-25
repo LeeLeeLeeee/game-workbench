@@ -88,8 +88,13 @@ function Connection({ info, problem }: { info: McpInfo | null; problem: string }
  * The guide floats over the app (2026-11-17), so its steps can be followed on the real screen. Its own keys stay in it
  * (isolateKeys): the screen's shortcuts never see them.
  */
-export function GuideDialog({ onClose, topic: initialTopic = 'start' }: { onClose: () => void; topic?: TopicId }) {
-  const [topic, setTopic] = useState<TopicId>(initialTopic)
+export function GuideDialog({ onClose, request = { topic: 'start' } }: {
+  onClose: () => void
+  /** Where to open; a new request (전체 가이드 열기 again, maybe from another screen) moves an open guide there. */
+  request?: { topic: TopicId }
+}) {
+  const [topic, setTopic] = useState<TopicId>(request.topic)
+  useEffect(() => setTopic(request.topic), [request])
   const [info, setInfo] = useState<McpInfo | null>(null)
   const [problem, setProblem] = useState('')
   useEffect(() => {
@@ -169,7 +174,7 @@ export function GuideDialog({ onClose, topic: initialTopic = 'start' }: { onClos
     </>
   }
   const title = TOPICS.find((item) => item.id === topic)?.label
-  return <FloatingPanel id="user-guide" title="사용자 가이드" onClose={onClose} isolateKeys className="guide" minWidth={420} minHeight={320}
+  return <FloatingPanel id="user-guide" title="사용자 가이드" onClose={onClose} isolateKeys autoFocus className="guide" minWidth={420} minHeight={320}
     size={{ width: Math.min(880, window.innerWidth - 48), height: Math.min(640, window.innerHeight - 80) }}>
     <div className="guide-body"><nav className="guide-toc" aria-label="가이드 목차">
       {TOPICS.map((item, n) => <button key={item.id} type="button" className="guide-topic" aria-current={topic === item.id ? 'true' : undefined} onClick={() => setTopic(item.id)}><span className="guide-num">{n + 1}</span>{item.label}</button>)}

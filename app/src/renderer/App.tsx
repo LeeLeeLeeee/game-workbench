@@ -61,7 +61,7 @@ export function App() {
   const [logicFocus, setLogicFocus] = useState<{ key: number; scene: string | null }>({ key: 0, scene: null })
   const [settingsOpen, setSettingsOpen] = useState<boolean | 'agent'>(false)
   /** The full guide, opened from the help panel at that screen's topic. */
-  const [guideOpen, setGuideOpen] = useState<GuideTopic | null>(null)
+  const [guideOpen, setGuideOpen] = useState<{ topic: GuideTopic } | null>(null)
   /** Workbench MCP asked to show an experiment attempt. */
   const [experimentFocus, setExperimentFocus] = useState<ExperimentFocus | null>(null)
   /** Why the folder picked in 게임 추가 was not added. */
@@ -162,7 +162,7 @@ export function App() {
   const running = todo?.items.filter((item) => item.group === 'running' && item.queued === undefined).length ?? 0
   const waiting = todo?.items.filter((item) => item.queued !== undefined).length ?? 0
   const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0
-  const openGuide = useCallback((topic: GuideTopic) => setGuideOpen(topic), [])
+  const openGuide = useCallback((topic: GuideTopic) => setGuideOpen({ topic }), [])
   const help = useHelpState(MENU_HELP[game ? tab : 'start'], openGuide)
 
   return (
@@ -222,7 +222,7 @@ export function App() {
         {help.open && help.hosts === 0 && <HelpPanel />}
       </div></TodoContext.Provider>
 
-      {guideOpen && <GuideDialog topic={guideOpen} onClose={() => setGuideOpen(null)} />}
+      {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} />}
       {settingsOpen && game && (
         <SettingsDialog focusAgents={settingsOpen === 'agent'} gameId={game.id} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} />
       )}

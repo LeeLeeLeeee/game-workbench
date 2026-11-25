@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button } from './Button'
 import { Icon } from './Icon'
 import './layout.css'
@@ -38,29 +38,42 @@ export function ScreenHeader({ back, title, meta, status, actions, more, primary
   </header>
 }
 
-/** 더 보기: the screen's less used actions in one menu. */
+/**
+ * 더 보기: the screen's less used actions in one menu. Opening it focuses the first item; ↑↓ move, Esc closes it and
+ * gives the focus back to 더 보기. Keys in the menu stay in it (the screen's 1, R, Enter do not run behind it).
+ */
 export function MoreMenu({ items }: { items: readonly MoreItem[] }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const menuId = useId()
+  const entries = (): HTMLButtonElement[] => [...(list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])]
   useEffect(() => {
     if (!open) return
+    entries()[0]?.focus()
     const away = (event: MouseEvent): void => { if (!box.current?.contains(event.target as Node)) setOpen(false) }
-    const key = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      setOpen(false)
-    }
     document.addEventListener('mousedown', away)
-    document.addEventListener('keydown', key, true)
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key, true) }
+    return () => document.removeEventListener('mousedown', away)
   }, [open])
+  const close = (): void => { setOpen(false); trigger.current?.focus() }
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    event.stopPropagation()
+    if (event.key === 'Escape') { event.preventDefault(); close(); return }
+    if (event.key === 'Tab') { setOpen(false); return }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const all = entries()
+    if (all.length === 0) return
+    const at = all.indexOf(document.activeElement as HTMLButtonElement)
+    all[(at + (event.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus()
+  }
   return <div className="more-menu" ref={box}>
-    <Button variant="icon" aria-label="더 보기" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+    <Button ref={trigger} variant="icon" aria-label="더 보기" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
       icon={<Icon name="more" />} onClick={() => setOpen((value) => !value)} />
-    {open && <div id={menuId} role="menu" className="more-menu-list">
-      {items.map((item) => <button key={item.label} type="button" role="menuitem" disabled={item.disabled}
-        onClick={() => { setOpen(false); item.onSelect() }}>{item.label}</button>)}
+    {open && <div ref={list} id={menuId} role="menu" aria-label="더 보기" className="more-menu-list" onKeyDown={onKeyDown}>
+      {items.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} disabled={item.disabled}
+        onClick={() => { close(); item.onSelect() }}>{item.label}</button>)}
     </div>}
   </div>
 }

@@ -78,7 +78,7 @@ function wanted(id: string, size: Partial<PanelGeometry> | undefined): PanelGeom
  * content keeps its place in the page's structure and labels. `isolateKeys` keeps keys typed in it from reaching the
  * screen's shortcuts; Esc closes it (in a field, the first Esc only leaves the field).
  */
-export function FloatingPanel({ id, title, onClose, children, size, minWidth = 300, minHeight = 180, isolateKeys = false, className }: {
+export function FloatingPanel({ id, title, onClose, children, size, minWidth = 300, minHeight = 180, isolateKeys = false, autoFocus = false, className }: {
   id: string
   title: ReactNode
   onClose: () => void
@@ -88,6 +88,8 @@ export function FloatingPanel({ id, title, onClose, children, size, minWidth = 3
   minWidth?: number
   minHeight?: number
   isolateKeys?: boolean
+  /** Take the focus on open, so Esc closes it before anything inside was clicked. */
+  autoFocus?: boolean
   className?: string
 }) {
   const min = { width: minWidth, height: minHeight }
@@ -116,6 +118,7 @@ export function FloatingPanel({ id, title, onClose, children, size, minWidth = 3
       if (lost && opener?.isConnected) opener.focus()
     }
   }, [])
+  useEffect(() => { if (autoFocus) root.current?.focus() }, [])
 
   const front = (): void => { if (layer !== topLayer) setLayer(++topLayer) }
   const startSize = (edge: Edge) => (event: PointerEvent<HTMLDivElement>): void => {

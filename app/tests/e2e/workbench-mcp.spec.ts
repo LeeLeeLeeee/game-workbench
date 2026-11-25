@@ -332,6 +332,20 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
   await expect(guide).toHaveCount(0)
   expect(differ(savePng('same-attempt-window-after-guide', shot.image ?? ''), referencePng)).toBeLessThan(0.02)
   await expect(typing).toHaveValue('맞는 순간 고리가 작음')
+
+  // Only the "?" help open (no guide): showing the attempt and a window capture close it too (U0 review).
+  const help = page.getByRole('region', { name: '이 화면 도움말' })
+  await helpButton.click()
+  await expect(help).toBeVisible()
+  expect((await call('open_attempt', a2)).isError).toBe(false)
+  await expect(help).toHaveCount(0)
+  await helpButton.click()
+  await expect(help).toBeVisible()
+  const helpShot = await call('capture_attempt', { ...a2, moment: 'contact', area: 'window' })
+  expect(helpShot.isError).toBe(false)
+  await expect(help).toHaveCount(0)
+  expect(differ(savePng('same-attempt-window-after-help', helpShot.image ?? ''), referencePng)).toBeLessThan(0.02)
+  await expect(typing).toHaveValue('맞는 순간 고리가 작음')
   await typing.fill('')
 
   // Settings open: it is not closed, nothing is shown or navigated under it; the stage already on screen can be captured.

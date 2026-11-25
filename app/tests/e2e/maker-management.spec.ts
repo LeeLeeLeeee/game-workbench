@@ -97,12 +97,14 @@ test('filters a large asset library after returning from the editor', async ({},
   await expect(list.getByRole('region', { name: '내 차례' })).toHaveCount(0)
   await expect(list.getByRole('region', { name: '작성 중' }).locator('.ah-card')).toHaveCount(4)
   await kinds.getByRole('button', { name: /^전체/ }).click()
+  // 2026-11-25 (ux-redesign U0): the 화면 머리 stays; the list under it is what scrolls.
+  const scroller = list.locator('.ah-body')
   for (const width of [1100, 1440]) {
     await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setBounds({ width, height: 900 }), width)
-    await expect.poll(() => list.evaluate((el) => ({ horizontal: el.scrollWidth > el.clientWidth, vertical: el.scrollHeight > el.clientHeight }))).toEqual({ horizontal: false, vertical: true })
-    await list.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await expect.poll(() => scroller.evaluate((el) => ({ horizontal: el.scrollWidth > el.clientWidth, vertical: el.scrollHeight > el.clientHeight }))).toEqual({ horizontal: false, vertical: true })
+    await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight })
     await expect(items.last()).toBeInViewport()
-    await list.evaluate((el) => { el.scrollTop = 0 })
+    await scroller.evaluate((el) => { el.scrollTop = 0 })
     await expect(query).toBeInViewport()
     await page.screenshot({ path: testInfo.outputPath(`library-cards-${width}.png`) })
   }

@@ -153,6 +153,38 @@ test('할 일 lists what I decide, what agents do and what stopped, with the top
   await expect(page.locator('.agent-handoff:not(.compact)')).toHaveCount(0)
 })
 
+test('keys in the ? help stay in it: 1, R and Enter decide nothing; closing gives the focus back', async () => {
+  const helpButton = page.getByRole('button', { name: '이 화면 도움말', exact: true })
+  const help = page.getByRole('region', { name: '이 화면 도움말' })
+  // alpha: its candidates are picked with 1/2 on the screen behind the help.
+  await expect(title()).toContainText('alpha_item')
+  await helpButton.click()
+  await help.getByRole('button', { name: '도움말 닫기', exact: true }).focus()
+  await page.keyboard.press('1')
+  await page.keyboard.press('r')
+  await page.keyboard.press('Escape')
+  await expect(help).toHaveCount(0)
+  await expect(helpButton).toBeFocused()
+  // beta: Enter confirms it. Enter on 도움말 닫기 closes the help; the next Enters stay on "?" (U0 review P1).
+  await group('내가 확인할 것').getByRole('button', { name: /beta_item/ }).click()
+  await expect(title()).toContainText('beta_item')
+  await helpButton.click()
+  await help.getByRole('button', { name: '도움말 닫기', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(help).toHaveCount(0)
+  await expect(helpButton).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(help).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(help).toHaveCount(0)
+  await page.waitForTimeout(300)
+  expect(decisions('alpha_item')).toHaveLength(0)
+  expect(decisions('beta_item')).toHaveLength(0)
+  await expect(page.getByRole('region', { name: '다시 요청', exact: true })).toHaveCount(0)
+  await group('내가 확인할 것').getByRole('button', { name: /alpha_item/ }).click()
+  await expect(title()).toContainText('alpha_item')
+})
+
 test('a decision starts the agent and moves to the next item; keys 1/2, Enter and R, never while typing', async () => {
   const go = join(root, 'go-alpha')
   script([

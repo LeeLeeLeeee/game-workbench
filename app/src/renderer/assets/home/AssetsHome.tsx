@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ASSET_KINDS, type ReadyAssetKind } from '../../../shared/maker/kinds'
-import { MAKE_OVERVIEW_STATES, type AssetOverview, type MakeOverviewRow, type MakeOverviewState, type RegisteredOverviewRow } from '../../../shared/overview'
-import type { BadgeView, SpriteSheet } from '../../../shared/types'
+import { MAKE_OVERVIEW_STATES, type AssetOverview, type MakeOverviewRow, type RegisteredOverviewRow } from '../../../shared/overview'
+import type { SpriteSheet } from '../../../shared/types'
 import type { SoundEntry } from '../../../shared/sounds'
 import { errorText } from '../../input'
-import { Badge, Button, HelpSlot, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
+import { Button, HelpSlot, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import './home.css'
 
 const SECTIONS = ['내 차례', '작업 중', '실행 기다림', '문제 있음', '작성 중'] as const
-const TIERS: Record<MakeOverviewState, BadgeView['tier']> = { review: 'attention', running: 'review', queued: 'review', idle: 'notyet', stopped: 'stopped', draft: 'notyet' }
 /** Kind filters of Assets.dc.html: 재질 and 타일셋 share one. */
 const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetKind[] }[] = [
   { id: 'character', label: '캐릭터', kinds: ['character'] },
@@ -179,7 +178,7 @@ function MakeCard({ gameId, row, onOpen }: { gameId: string; row: MakeOverviewRo
     <Thumb sheet={thumb} label={kind} />
     <span className="ah-name">{row.title}</span>
     <span className="ah-meta"><span className="caption">{row.stage ? `${kind} · ${row.stage}` : kind}</span>
-      {row.state === 'running' ? <span className="badge-group"><Spinner /><Badge text={state.label} tier={TIERS[row.state]} /></span> : <Badge text={state.label} tier={TIERS[row.state]} />}</span>
+      <b className="ah-state">{row.state === 'running' && <Spinner />}{state.label}</b></span>
     <span className="ah-task caption">{row.task}</span>
     {row.inGame && <span className="ah-task caption">게임에 같은 이름의 에셋이 있습니다</span>}
   </button>
@@ -191,7 +190,7 @@ function RegisteredCard({ gameId, row, onOpen }: { gameId: string; row: Register
   return <button type="button" className="ah-card" data-state="registered" data-card={`registered:${row.name}`} title={`${row.title} · ${kind} · ${row.detail}`} onClick={onOpen}>
     <Thumb sheet={thumb} label={kind} />
     <span className="ah-name">{row.title}</span>
-    <span className="ah-meta"><span className="caption">{kind} · {row.detail}</span>{row.reviews > 0 && <Badge text={`새 동작 확인 ${row.reviews}`} tier="attention" />}
-      {row.working > 0 && <span className="badge-group"><Spinner /><Badge text={`새 동작 만드는 중${row.working > 1 ? ` ${row.working}` : ''}`} tier="review" /></span>}</span>
+    <span className="ah-meta"><span className="caption">{kind} · {row.detail}</span>{row.reviews > 0 && <b className="ah-state">새 동작 확인 {row.reviews}</b>}
+      {row.working > 0 && <b className="ah-state"><Spinner />새 동작 만드는 중{row.working > 1 ? ` ${row.working}` : ''}</b>}</span>
   </button>
 }
