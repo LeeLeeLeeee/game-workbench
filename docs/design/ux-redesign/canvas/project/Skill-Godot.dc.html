@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>스킬 · Godot 검사</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Sans+KR:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+.px{image-rendering:pixelated}
+a{color:inherit;text-decoration:none}
+button,input,textarea,select{font:inherit}
+::placeholder{color:#8f8f8f}
+</style>
+</helmet>
+<div style="width: 1440px; height: 928px; box-sizing: border-box; background: #000; color: #fff; font-family: Inter, 'Noto Sans KR', sans-serif; font-size: 13px; line-height: 1.45; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; overflow: hidden">
+<nav aria-label="위 메뉴" style="height: 44px; flex: none; display: flex; align-items: center; gap: 24px; padding: 0 16px; border-bottom: 1px solid #262626">
+  <span style="font-size: 15px; font-weight: 600">Workbench</span>
+  <div style="display: flex; gap: 20px; align-self: stretch"><a href="Todo-Review.dc.html" style="display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 13px; border-bottom: 2px solid transparent; color: #a3a3a3; font-weight: 400">할 일<span style="font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 9999px; background: #262626; color: #fff">3</span></a><a href="Asset-New.dc.html" style="display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 13px; border-bottom: 2px solid transparent; color: #a3a3a3; font-weight: 400">에셋</a><a href="Skill-Sheet.dc.html" style="display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 13px; border-bottom: 2px solid #fff; color: #fff; font-weight: 600">스킬·이펙트</a><span style="display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 13px; border-bottom: 2px solid transparent; color: #a3a3a3; font-weight: 400">로직 검사</span><span style="display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 13px; border-bottom: 2px solid transparent; color: #a3a3a3; font-weight: 400">정리</span></div>
+  <div style="flex: 1"></div>
+  <div style="display: flex; align-items: center; gap: 8px">
+    <span style="font-size: 12px; color: #a3a3a3">게임</span>
+    <button type="button" style="height: 28px; padding: 0 10px 0 12px; border-radius: 9999px; border: 1px solid #404040; background: transparent; color: #fff; font-size: 13px; display: inline-flex; align-items: center; gap: 8px">Sprite Lab <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button type="button" aria-label="게임 추가" title="게임 추가" style="width: 28px; height: 28px; border-radius: 9999px; border: 1px solid #404040; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"/></svg></button>
+    <a href="Asset-New.dc.html" style="height: 28px; border-radius: 9999px; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; cursor: pointer; padding: 0 12px; background: transparent; border: 1px solid #525252; color: #fff"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 5v14M5 12h14"/></svg>새로 만들기</a>
+    <button type="button" aria-label="이 화면 도움말" title="이 화면 도움말" style="width: 28px; height: 28px; border-radius: 9999px; border: 1px solid #404040; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8"/><path d="M12 17h.01"/></svg></button>
+    <button type="button" aria-label="게임 설정" title="게임 설정" style="width: 28px; height: 28px; border-radius: 9999px; border: 1px solid #404040; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></button>
+  </div>
+</nav><header style="height: 72px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 20px 0 16px; border-bottom: 1px solid #262626">
+  <a href="Skill-New.dc.html" style="display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 10px 0 4px; border-radius: 9999px; color: #a3a3a3; font-size: 13px; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M15 6l-6 6 6 6"/></svg>스킬·이펙트</a><div style="width: 1px; height: 32px; background: #262626; flex: none"></div>
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+    <div style="display: flex; align-items: baseline; gap: 10px; white-space: nowrap">
+      <h1 style="margin: 0; font-size: 20px; font-weight: 600; line-height: 26px">거미 마왕 앞다리 내리찍기</h1>
+      <span style="font-size: 13px; color: #a3a3a3">스킬 · 직접 때림</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap"><b style="font-weight: 600">저장됨</b><span style="color: #a3a3a3"> · Godot 검사 실행 전 · 상황 4개 · 피해 2 · 다음 공격까지 1.18초</span></div>
+  </div>
+  <div style="display: flex; align-items: center; gap: 8px; flex: none"><button type="button" aria-label="더 보기" title="더 보기" style="width: 28px; height: 28px; border-radius: 9999px; border: 1px solid #404040; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button><a href="Skill-Godot.dc.html" style="height: 28px; border-radius: 9999px; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; cursor: pointer; padding: 0 14px; border: 0; font-weight: 600; background: #fff; color: #000">Godot로 검사</a></div>
+</header><main style="flex: 1; min-height: 0; display: flex">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="height: 40px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid #262626">
+  <div style="display: flex; gap: 18px; align-self: stretch; flex: none"><a href="Skill-Sheet.dc.html" style="height: 100%; padding: 0 2px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; border-bottom: 2px solid transparent; color: #a3a3a3; font-weight: 400">앱에서 미리 보기</a><a href="Skill-Range.dc.html" style="height: 100%; padding: 0 2px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; border-bottom: 2px solid transparent; color: #a3a3a3; font-weight: 400">공격 범위</a><span style="height: 100%; padding: 0 2px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; border-bottom: 2px solid #fff; color: #fff; font-weight: 600">Godot 검사</span><a href="Skill-Map.dc.html" style="height: 100%; padding: 0 2px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; border-bottom: 2px solid transparent; color: #a3a3a3; font-weight: 400">맵에서 싸워 보기</a></div><div style="flex: 1"></div><div style="display: flex; gap: 2px; flex: none"><button type="button" aria-pressed="true" style="height: 26px; padding: 0 10px; border: 0; border-radius: 9999px; font-size: 13px; display: inline-flex; align-items: center; white-space: nowrap; cursor: pointer; background: #262626; color: #fff; font-weight: 500">지금 값</button><button type="button" disabled aria-pressed="false" style="height: 26px; padding: 0 10px; border: 0; border-radius: 9999px; font-size: 13px; display: inline-flex; align-items: center; white-space: nowrap; cursor: pointer; background: transparent; color: #8f8f8f">에이전트 제안</button><button type="button" disabled aria-pressed="false" style="height: 26px; padding: 0 10px; border: 0; border-radius: 9999px; font-size: 13px; display: inline-flex; align-items: center; white-space: nowrap; cursor: pointer; background: transparent; color: #8f8f8f">번갈아 보기</button></div>
+</div>
+<div style="flex: none; display: flex; flex-direction: column; gap: 2px; padding: 10px 16px 0">
+  <div style="display: flex; gap: 12px; padding: 0 10px; height: 22px"><span style="width: 100px; flex: none; font-size: 12px; color: #a3a3a3">상황</span><span style="flex: 1; font-size: 12px; color: #a3a3a3">기대</span><span style="width: 110px; flex: none; font-size: 12px; color: #a3a3a3">Godot 결과</span><span style="width: 80px; flex: none; text-align: right; font-size: 12px; color: #a3a3a3">앱 계산</span></div>
+  <div style="display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 10px; border-radius: 8px; background: #262626"><b style="width: 100px; flex: none; font-weight: 600">앞발 안</b><span style="flex: 1; min-width: 0; color: #d4d4d5; white-space: nowrap">A · HP 2 감소, 1회 맞음 · A 맞음 1회 (그룹 1)</span><span style="width: 110px; flex: none; color: #a3a3a3">실행 전</span><span style="width: 80px; flex: none; color: #a3a3a3; text-align: right">—</span></div><div style="display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 10px; border-radius: 8px; background: transparent"><b style="width: 100px; flex: none; font-weight: 400">끝 밖</b><span style="flex: 1; min-width: 0; color: #d4d4d5; white-space: nowrap">A · HP 그대로, 명중 없음, 자리 그대로 · 빗나감 1회</span><span style="width: 110px; flex: none; color: #a3a3a3">실행 전</span><span style="width: 80px; flex: none; color: #a3a3a3; text-align: right">—</span></div><div style="display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 10px; border-radius: 8px; background: transparent"><b style="width: 100px; flex: none; font-weight: 400">벽 앞</b><span style="flex: 1; min-width: 0; color: #d4d4d5; white-space: nowrap">A · HP 2 감소, 1회 맞음 · A 벽 앞에 멈춤</span><span style="width: 110px; flex: none; color: #a3a3a3">실행 전</span><span style="width: 80px; flex: none; color: #a3a3a3; text-align: right">—</span></div><div style="display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 10px; border-radius: 8px; background: transparent"><b style="width: 100px; flex: none; font-weight: 400">빈 바닥</b><span style="flex: 1; min-width: 0; color: #d4d4d5; white-space: nowrap">맞음 없음 · 막음 없음 · 무적 없음 · 빗나감 1회</span><span style="width: 110px; flex: none; color: #a3a3a3">실행 전</span><span style="width: 80px; flex: none; color: #a3a3a3; text-align: right">—</span></div>
+</div>
+<div style="flex: 1; min-height: 0; position: relative; margin: 12px 16px; border-radius: 14px; background: #0b0f15; display: flex; align-items: center; justify-content: center; overflow: hidden; background-color: #0b0f15; background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px); background-size: 32px 32px">
+  <div style="position: relative; width: 900px; height: 336px; flex: none">
+  <div style="position: absolute; left: 0; right: 0; top: 300px; height: 1px; background: #525252"></div>
+  <div style="position: absolute; left: 120px; top: 60px"><div role="img" aria-label="거미 마왕 attack 5번" style="width: 468px; height: 240px; overflow: hidden; flex: none"><img class="px" src="/_blob/9d0928cabc97db1104eca720749359fb" alt="" style="display: block; width: 3744px; height: 240px; max-width: none; margin-left: -1872px"></div></div>
+  <div style="position: absolute; left: 378px; top: 84px"><img class="px" src="/_blob/1cf75c4fc11ed1d141543f0eaa2abe30" alt="동굴 박쥐 idle" width="276" height="216" style="display: block; flex: none"></div>
+  <div style="position: absolute; left: 378px; top: 216px; width: 120px; height: 84px; border: 1px solid #fff"></div>
+  <div style="position: absolute; left: 480px; top: 210px; width: 72px; height: 90px; border: 1px solid #d4d4d5"></div>
+  <span style="position: absolute; font-size: 11px; white-space: nowrap; color: #d4d4d5; left: 378px; top: 198px; color: #fff">공격 1 · 상자 1</span>
+  <span style="position: absolute; font-size: 11px; white-space: nowrap; color: #d4d4d5; left: 480px; top: 306px">동굴 박쥐 몸 · 기본값</span>
+  <span style="position: absolute; font-size: 11px; white-space: nowrap; color: #d4d4d5; left: 350px; top: 291px; color: #fff; font-size: 13px" aria-label="바닥점">+</span>
+</div><span style="position: absolute; left: 14px; top: 10px; font-size: 12px; color: #a3a3a3">옆보기 · 앞발 안 · 앱이 다시 그린 장면</span><span style="position: absolute; right: 14px; top: 10px; font-size: 12px; color: #a3a3a3">3배</span>
+</div>
+<div style="height: 36px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-top: 1px solid #262626; font-size: 13px; white-space: nowrap"><span style="font-size: 12px; color: #a3a3a3">실행할 곳</span><button type="button" style="height: 26px; padding: 0 8px 0 10px; border-radius: 9999px; border: 1px solid #404040; background: transparent; color: #fff; font-size: 13px; display: inline-flex; align-items: center; gap: 6px">Workbench 기본 장면 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M6 9l6 6 6-6"/></svg></button>
+<span style="color: #a3a3a3">공통 전투 규칙 6건 · 실행 전</span><span style="flex: 1"></span><button type="button" style="height: 28px; border-radius: 9999px; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; cursor: pointer; padding: 0 6px; background: transparent; border: 0; color: #a3a3a3">장면 자세히 고치기</button><button type="button" style="height: 28px; border-radius: 9999px; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; cursor: pointer; padding: 0 12px; background: transparent; border: 1px solid #525252; color: #fff">이 배치와 기대 저장</button></div>
+</div>
+<aside aria-label="옆 패널" style="width: 380px; flex: none; display: flex; flex-direction: column; border-left: 1px solid #262626; min-height: 0">
+  <div style="height: 40px; flex: none; display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid #262626"><div style="display: flex; gap: 18px; align-self: stretch; flex: none"><a href="Skill-Sheet.dc.html" style="height: 100%; padding: 0 2px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; border-bottom: 2px solid transparent; color: #a3a3a3; font-weight: 400">값</a><a href="Skill-Range.dc.html" style="height: 100%; padding: 0 2px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; border-bottom: 2px solid transparent; color: #a3a3a3; font-weight: 400">공격 범위</a><span style="height: 100%; padding: 0 2px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; border-bottom: 2px solid #fff; color: #fff; font-weight: 600">에이전트</span></div></div>
+  <div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 16px"><section style="display: flex; flex-direction: column; gap: 8px">
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+    <h2 style="margin: 0; font-size: 12px; font-weight: 500; color: #a3a3a3">에이전트와 다듬기</h2>
+    <span style="font-size: 12px; color: #a3a3a3">아직 요청 없음</span>
+  </div>
+  <label for="ask" style="font-size: 13px">에이전트에게 부탁할 것</label>
+<input id="ask" type="text" placeholder="예: 맞는 순간이 가볍다. 묵직하게." style="height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #404040; background: #000; color: #fff; font-size: 13px; width: 100%">
+<div style="display: flex; justify-content: flex-end"><button type="button" disabled style="height: 28px; border-radius: 9999px; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; cursor: pointer; padding: 0 12px; background: transparent; border: 1px solid #404040; color: #8f8f8f">요청</button></div>
+</section><div style="height: 1px; background: #262626; flex: none"></div><section style="display: flex; flex-direction: column; gap: 8px">
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+    <h2 style="margin: 0; font-size: 12px; font-weight: 500; color: #a3a3a3">그림으로 읽은 공격</h2>
+    <span style="font-size: 12px; color: #a3a3a3"></span>
+  </div>
+  <div style="display: flex; align-items: center; justify-content: space-between"><span style="color: #d4d4d5">아직 읽지 않았습니다</span><button type="button" style="height: 28px; border-radius: 9999px; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; cursor: pointer; padding: 0 12px; background: transparent; border: 1px solid #525252; color: #fff">그림 읽기</button></div>
+</section></div>
+</aside>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":928}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

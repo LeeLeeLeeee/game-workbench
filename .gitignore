@@ -20,3 +20,6 @@ examples/**/.workbench/arena-runs/
 examples/sprite-lab/art/animation-lab/**/*.jsonl
 examples/sprite-lab/art/animation-lab/**/*.log
 .aseprite-bridge/
+
+# UX redesign captures (kept locally; uploaded to the design canvas)
+docs/design/ux-redesign/captures/

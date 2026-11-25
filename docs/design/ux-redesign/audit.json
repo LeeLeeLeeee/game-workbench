@@ -1,0 +1,4808 @@
+{
+ "measuredAt": "2026-11-25",
+ "app": "http://127.0.0.1:9333 (Electron, Sprite Lab)",
+ "viewportHeight": 928,
+ "method": {
+  "explanation": "버튼·입력칸·표·제목·탭 안의 글을 뺀 블록 중 문장처럼 끝나는 글(…다/요/니다/세요/?/.)만 셈. 문장 수는 마침표·물음표 수(없으면 1). inFirstView = 스크롤하지 않은 첫 화면에 걸친 블록만. 떠 있는 창·설정 창 화면은 뒤 화면의 글도 포함.",
+  "scroll": "보이는 요소 중 overflow가 auto/scroll이고 scrollHeight>clientHeight(또는 가로) 인 것. wholePageScrolls = 문서 자체가 세로로 스크롤됨.",
+  "floating": ".floating-panel, dialog[open], [role=dialog] 중 보이는 것."
+ },
+ "screens": [
+  {
+   "screen": "01-todo-item-make-done",
+   "width": 1440,
+   "captures": [
+    "01-todo-item-make-done-1440.png",
+    "01-todo-item-make-done-1440-s2.png"
+   ],
+   "nextAction": "제목 바로 아래 \"게임에 넣기\"(흰 버튼) — 오른쪽 위에는 단계 이동 버튼 4개",
+   "explanation": {
+    "sentences": 12,
+    "chars": 288,
+    "blocks": 6,
+    "inFirstView": {
+     "blocks": 4,
+     "sentences": 9,
+     "chars": 198
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.",
+     "부위마다 색을 칠했습니다. 마우스를 올리면 그 부위가 밝게 보이고 누르면 고정됩니다. 휠로 확대, 끌어서 이동, 두 번 누르면 처음 크기입니다.",
+     "마우스를 올리면 그림에서 그 부위가 밝게 보이고, 누르면 고정됩니다. 먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽이며 목록은 뒤에서 앞으로 겹치는 순서입니다.",
+     "항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.",
+     "따로 살펴볼 픽셀이 없습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".todo-decision",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       300,
+       44,
+       1140,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1034,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 38,
+    "inFirstView": 37,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣기",
+      "where": "위-왼쪽",
+      "disabled": false,
+      "xy": [
+       316,
+       96
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "01-todo-item-make-done",
+   "width": 1100,
+   "captures": [
+    "01-todo-item-make-done-1100.png",
+    "01-todo-item-make-done-1100-s2.png"
+   ],
+   "nextAction": "제목 아래 \"게임에 넣기\"",
+   "explanation": {
+    "sentences": 12,
+    "chars": 288,
+    "blocks": 6,
+    "inFirstView": {
+     "blocks": 4,
+     "sentences": 9,
+     "chars": 198
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.",
+     "부위마다 색을 칠했습니다. 마우스를 올리면 그 부위가 밝게 보이고 누르면 고정됩니다. 휠로 확대, 끌어서 이동, 두 번 누르면 처음 크기입니다.",
+     "마우스를 올리면 그림에서 그 부위가 밝게 보이고, 누르면 고정됩니다. 먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽이며 목록은 뒤에서 앞으로 겹치는 순서입니다.",
+     "항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.",
+     "따로 살펴볼 픽셀이 없습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".todo-decision",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       260,
+       44,
+       840,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1045,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 38,
+    "inFirstView": 37,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       930,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣기",
+      "where": "위-왼쪽",
+      "disabled": false,
+      "xy": [
+       272,
+       94
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "02-todo-make-step-design",
+   "width": 1440,
+   "captures": [
+    "02-todo-make-step-design-1440.png"
+   ],
+   "nextAction": "제목 아래 \"게임에 넣기\"(흰 버튼), 그림 아래 \"다시 요청\" — 단계 이동은 오른쪽 위",
+   "explanation": {
+    "sentences": 4,
+    "chars": 72,
+    "blocks": 2,
+    "inFirstView": {
+     "blocks": 2,
+     "sentences": 4,
+     "chars": 72
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 21,
+    "inFirstView": 21,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣기",
+      "where": "위-왼쪽",
+      "disabled": false,
+      "xy": [
+       316,
+       96
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "03-todo-make-step-pixel",
+   "width": 1440,
+   "captures": [
+    "03-todo-make-step-pixel-1440.png",
+    "03-todo-make-step-pixel-1440-s2.png"
+   ],
+   "nextAction": "제목 아래 \"게임에 넣기\"(흰 버튼), 그림 아래 \"다시 요청\" — 단계 이동은 오른쪽 위",
+   "explanation": {
+    "sentences": 7,
+    "chars": 113,
+    "blocks": 3,
+    "inFirstView": {
+     "blocks": 3,
+     "sentences": 7,
+     "chars": 113
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.",
+     "실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?"
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".todo-decision",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       300,
+       44,
+       1140,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1055,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 25,
+    "inFirstView": 22,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣기",
+      "where": "위-왼쪽",
+      "disabled": false,
+      "xy": [
+       316,
+       96
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "04-todo-make-step-joints",
+   "width": 1440,
+   "captures": [
+    "04-todo-make-step-joints-1440.png"
+   ],
+   "nextAction": "제목 아래 \"게임에 넣기\"(흰 버튼), 그림 아래 \"다시 요청\" — 단계 이동은 오른쪽 위",
+   "explanation": {
+    "sentences": 9,
+    "chars": 263,
+    "blocks": 4,
+    "inFirstView": {
+     "blocks": 4,
+     "sentences": 9,
+     "chars": 263
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.",
+     "저장된 관절 위치입니다.",
+     "에이전트의 검토 의견: 조각 합치기 반영: hl_near_meta→hl_near_shin, hl_far_meta→hl_far_shin, tail_2·tail_3→tail_1. 합치기는 슬롯만 합치므로 관절 위치(결과 파일)는 지난 시도와 같게 이어받았고 바꾼 좌표 없음. 추가·삭제한 관절 없음. 뒷다리 정강이 조각은 이제 발등까지, 꼬리는 한 조각(tail"
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 51,
+    "inFirstView": 51,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣기",
+      "where": "위-왼쪽",
+      "disabled": false,
+      "xy": [
+       316,
+       96
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "05-todo-make-step-parts",
+   "width": 1440,
+   "captures": [
+    "05-todo-make-step-parts-1440.png",
+    "05-todo-make-step-parts-1440-s2.png"
+   ],
+   "nextAction": "제목 아래 \"게임에 넣기\"(흰 버튼), 그림 아래 \"다시 요청\" — 단계 이동은 오른쪽 위",
+   "explanation": {
+    "sentences": 12,
+    "chars": 288,
+    "blocks": 6,
+    "inFirstView": {
+     "blocks": 4,
+     "sentences": 9,
+     "chars": 198
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.",
+     "부위마다 색을 칠했습니다. 마우스를 올리면 그 부위가 밝게 보이고 누르면 고정됩니다. 휠로 확대, 끌어서 이동, 두 번 누르면 처음 크기입니다.",
+     "마우스를 올리면 그림에서 그 부위가 밝게 보이고, 누르면 고정됩니다. 먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽이며 목록은 뒤에서 앞으로 겹치는 순서입니다.",
+     "항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.",
+     "따로 살펴볼 픽셀이 없습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".todo-decision",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       300,
+       44,
+       1140,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1034,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 39,
+    "inFirstView": 38,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣기",
+      "where": "위-왼쪽",
+      "disabled": false,
+      "xy": [
+       316,
+       96
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "06-todo-make-detail-panel",
+   "width": 1440,
+   "captures": [
+    "06-todo-make-detail-panel-1440.png"
+   ],
+   "nextAction": "\"자세히\" 창: 읽기만, 다음 할 일은 뒤 화면의 \"게임에 넣기\"",
+   "explanation": {
+    "sentences": 19,
+    "chars": 569,
+    "blocks": 9,
+    "inFirstView": {
+     "blocks": 7,
+     "sentences": 16,
+     "chars": 479
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.",
+     "부위마다 색을 칠했습니다. 마우스를 올리면 그 부위가 밝게 보이고 누르면 고정됩니다. 휠로 확대, 끌어서 이동, 두 번 누르면 처음 크기입니다.",
+     "확정한 관절을 따라 부위를 나눕니다. 다시 합친 그림이 픽셀 그림과 같아야 합니다. · 1번째 시도",
+     "edits.json으로 옮김: 빈 부위였던 먼 뒷다리 발(y56–58)·허벅지(무릎 위 칸)와 가까운 뒷다리 발을 정강이에서 떼어 채움, 먼 앞다리 아래 칸을 발에서 아래다리로, 앞다리·뒷다리에 붙었던 배 밑 베이지 털을 몸통으로, 몸통에 들어간 귀 끝(x69–72, y17–23)을 머리로. 남은 것: 회전 점검 주의 13개는 모두 1–6칸 틈(실패 0),",
+     "부위를 관절 중심으로 돌려 본 자동 점검입니다. 확정을 막지 않습니다.",
+     "마우스를 올리면 그림에서 그 부위가 밝게 보이고, 누르면 고정됩니다. 먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽이며 목록은 뒤에서 앞으로 겹치는 순서입니다.",
+     "항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.",
+     "따로 살펴볼 픽셀이 없습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 2,
+    "horizontal": 0,
+    "nested": 1,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".todo-decision",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       300,
+       44,
+       1140,
+       884
+      ]
+     },
+     {
+      "el": ".floating-panel-body",
+      "y": true,
+      "x": false,
+      "nestedIn": ".todo-decision",
+      "box": [
+       517,
+       102,
+       898,
+       561
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 61,
+    "inFirstView": 46,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣기",
+      "where": "위-왼쪽",
+      "disabled": false,
+      "xy": [
+       316,
+       96
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     "부위 자세히"
+    ]
+   }
+  },
+  {
+   "screen": "07-todo-item-animation-check",
+   "width": 1440,
+   "captures": [
+    "07-todo-item-animation-check-1440.png",
+    "07-todo-item-animation-check-1440-s2.png"
+   ],
+   "nextAction": "화면 아래(스크롤 2번째 화면) \"확정하고 게임에 넣기\"와 \"다시 요청\" — 첫 화면에는 안 보이고 처음엔 꺼져 있음",
+   "explanation": {
+    "sentences": 17,
+    "chars": 437,
+    "blocks": 13,
+    "inFirstView": {
+     "blocks": 7,
+     "sentences": 10,
+     "chars": 237
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "초안 · 에이전트가 끝까지 손질하지 못했습니다. 아래 남은 문제를 보고 다시 요청하거나, 쓸 만하면 그대로 게임에 넣으세요.",
+     "1~6번: 숨쉬기 움직임이 1~2칸으로 작음, 실제 속도에서 보이는지 재생 확인 필요",
+     "초안입니다. 남은 문제 3개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.",
+     "1번 : 폭 29칸 (기준 56칸): 체형이 바뀌었는지 보세요",
+     "2번 : 폭 29칸 (기준 56칸): 체형이 바뀌었는지 보세요",
+     "3번 : 폭 29칸 (기준 56칸): 체형이 바뀌었는지 보세요",
+     "4번 : 폭 29칸 (기준 56칸): 체형이 바뀌었는지 보세요",
+     "5번 : 폭 29칸 (기준 56칸): 체형이 바뀌었는지 보세요",
+     "6번 : 폭 29칸 (기준 56칸): 체형이 바뀌었는지 보세요",
+     "자동 검사 통과: 캔버스·프레임 수 · 팔레트·투명도 · 빈 그림·동일 프레임 · Aseprite 내보내기 기록 . 그림의 완성도를 보장하는 검사는 아닙니다.",
+     "얼굴·장비, 발 미끄러짐, 동작 타이밍과 끝 연결을 재생·정지하며 확인했습니다.",
+     "이전 결과를 보존하고 새 요청을 만듭니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".todo-decision",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       300,
+       44,
+       1140,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1480,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 23,
+    "inFirstView": 20,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "확정하고 게임에 넣기 (Enter)",
+      "where": "아래-왼쪽 (첫 화면 밖, 스크롤해야 보임)",
+      "disabled": true,
+      "xy": [
+       316,
+       1319
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "08-todo-item-animation-check-walk",
+   "width": 1440,
+   "captures": [
+    "08-todo-item-animation-check-walk-1440.png",
+    "08-todo-item-animation-check-walk-1440-s2.png"
+   ],
+   "nextAction": "화면 아래 \"확정하고 게임에 넣기\"·\"다시 요청\"",
+   "explanation": {
+    "sentences": 18,
+    "chars": 452,
+    "blocks": 14,
+    "inFirstView": {
+     "blocks": 7,
+     "sentences": 10,
+     "chars": 226
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "초안 · 에이전트가 끝까지 손질하지 못했습니다. 아래 남은 문제를 보고 다시 요청하거나, 쓸 만하면 그대로 게임에 넣으세요.",
+     "초안입니다. 남은 문제 3개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.",
+     "1번 : 폭 40칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "2번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "3번 : 폭 35칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "4번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "5번 : 폭 38칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "6번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "7번 : 폭 35칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "8번 : 폭 38칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "자동 검사 통과: 캔버스·프레임 수 · 팔레트·투명도 · 빈 그림·동일 프레임 · Aseprite 내보내기 기록 . 그림의 완성도를 보장하는 검사는 아닙니다.",
+     "얼굴·장비, 발 미끄러짐, 동작 타이밍과 끝 연결을 재생·정지하며 확인했습니다.",
+     "이전 결과를 보존하고 새 요청을 만듭니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".todo-decision",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       300,
+       44,
+       1140,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1441,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 25,
+    "inFirstView": 22,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "확정하고 게임에 넣기 (Enter)",
+      "where": "아래-왼쪽 (첫 화면 밖, 스크롤해야 보임)",
+      "disabled": true,
+      "xy": [
+       316,
+       1280
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "08-todo-item-animation-check-walk",
+   "width": 1100,
+   "captures": [
+    "08-todo-item-animation-check-walk-1100.png",
+    "08-todo-item-animation-check-walk-1100-s2.png"
+   ],
+   "nextAction": "화면 아래 \"확정하고 게임에 넣기\"·\"다시 요청\"",
+   "explanation": {
+    "sentences": 18,
+    "chars": 452,
+    "blocks": 14,
+    "inFirstView": {
+     "blocks": 7,
+     "sentences": 10,
+     "chars": 226
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "초안 · 에이전트가 끝까지 손질하지 못했습니다. 아래 남은 문제를 보고 다시 요청하거나, 쓸 만하면 그대로 게임에 넣으세요.",
+     "초안입니다. 남은 문제 3개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.",
+     "1번 : 폭 40칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "2번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "3번 : 폭 35칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "4번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "5번 : 폭 38칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "6번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "7번 : 폭 35칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "8번 : 폭 38칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "자동 검사 통과: 캔버스·프레임 수 · 팔레트·투명도 · 빈 그림·동일 프레임 · Aseprite 내보내기 기록 . 그림의 완성도를 보장하는 검사는 아닙니다.",
+     "얼굴·장비, 발 미끄러짐, 동작 타이밍과 끝 연결을 재생·정지하며 확인했습니다.",
+     "이전 결과를 보존하고 새 요청을 만듭니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".todo-decision",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       260,
+       44,
+       840,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1433,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 25,
+    "inFirstView": 22,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       930,
+       7
+      ]
+     },
+     {
+      "text": "확정하고 게임에 넣기 (Enter)",
+      "where": "아래-왼쪽 (첫 화면 밖, 스크롤해야 보임)",
+      "disabled": true,
+      "xy": [
+       272,
+       1278
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "09-shell-guide",
+   "width": 1440,
+   "captures": [
+    "09-shell-guide-1440.png",
+    "09-shell-guide-1440-s2.png"
+   ],
+   "nextAction": "왼쪽 목차에서 읽을 곳 고르기",
+   "explanation": {
+    "sentences": 23,
+    "chars": 572,
+    "blocks": 16,
+    "inFirstView": {
+     "blocks": 9,
+     "sentences": 15,
+     "chars": 346
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "초안 · 에이전트가 끝까지 손질하지 못했습니다. 아래 남은 문제를 보고 다시 요청하거나, 쓸 만하면 그대로 게임에 넣으세요.",
+     "초안입니다. 남은 문제 3개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.",
+     "1번 : 폭 40칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "2번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "3번 : 폭 35칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "4번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "5번 : 폭 38칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "6번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "7번 : 폭 35칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "8번 : 폭 38칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "자동 검사 통과: 캔버스·프레임 수 · 팔레트·투명도 · 빈 그림·동일 프레임 · Aseprite 내보내기 기록 . 그림의 완성도를 보장하는 검사는 아닙니다.",
+     "얼굴·장비, 발 미끄러짐, 동작 타이밍과 끝 연결을 재생·정지하며 확인했습니다.",
+     "이전 결과를 보존하고 새 요청을 만듭니다.",
+     "위 메뉴는 할 일 · 에셋 · 스킬·이펙트 · 로직 검사 · 정리입니다. 게임을 고르고 에셋 카드를 여세요. 화면 아래 번호를 누르면 그 부분을 크게 봅니다.",
+     "게임이 없다면 상단 ‘게임’ 옆 + 버튼으로 게임 폴더를 추가하세요. 이 가이드의 화면은 예제 데이터이며 현재 게임을 바꾸지 않습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 2,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".todo-decision",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       300,
+       44,
+       1140,
+       884
+      ]
+     },
+     {
+      "el": ".guide-content",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       711,
+       102,
+       704,
+       601
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 784,
+     "clientHeight": 601,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 42,
+    "inFirstView": 39,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "확정하고 게임에 넣기 (Enter)",
+      "where": "아래-왼쪽 (첫 화면 밖, 스크롤해야 보임)",
+      "disabled": true,
+      "xy": [
+       316,
+       1280
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     "사용자 가이드"
+    ]
+   }
+  },
+  {
+   "screen": "10-shell-settings",
+   "width": 1440,
+   "captures": [
+    "10-shell-settings-1440.png",
+    "10-shell-settings-1440-s2.png"
+   ],
+   "nextAction": "설정 창: 바꿀 값을 고르면 바로 저장(저장 버튼 위치 확인)",
+   "explanation": {
+    "sentences": 32,
+    "chars": 836,
+    "blocks": 22,
+    "inFirstView": {
+     "blocks": 12,
+     "sentences": 18,
+     "chars": 459
+    },
+    "texts": [
+     "결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.",
+     "초안 · 에이전트가 끝까지 손질하지 못했습니다. 아래 남은 문제를 보고 다시 요청하거나, 쓸 만하면 그대로 게임에 넣으세요.",
+     "초안입니다. 남은 문제 3개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.",
+     "1번 : 폭 40칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "2번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "3번 : 폭 35칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "4번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "5번 : 폭 38칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "6번 : 폭 34칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "7번 : 폭 35칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "8번 : 폭 38칸 (기준 29칸): 체형이 바뀌었는지 보세요",
+     "자동 검사 통과: 캔버스·프레임 수 · 팔레트·투명도 · 빈 그림·동일 프레임 · Aseprite 내보내기 기록 . 그림의 완성도를 보장하는 검사는 아닙니다.",
+     "얼굴·장비, 발 미끄러짐, 동작 타이밍과 끝 연결을 재생·정지하며 확인했습니다.",
+     "이전 결과를 보존하고 새 요청을 만듭니다.",
+     "프레임 크기와 개수는 에셋마다 따로 관리합니다. 프롭·재질·타일셋·맵은 초안을 만들 때 게임의 한 칸 크기를 가져옵니다.",
+     "C# 게임이면 .NET판을 고릅니다.",
+     "에셋·동작·스킬 화면에서 “실행”을 누르면 이 에이전트가 일합니다. 실행할 때 다른 에이전트를 고를 수도 있습니다.",
+     "확정·후보 고르기·다시 요청·요청 저장 뒤 에이전트 차례가 되면 기본 에이전트를 바로 실행합니다. 끄면 “실행”을 직접 누릅니다.",
+     "확정하면 Codex가 자동으로 이어서 합니다 · 계정 codex-b · 모델 gpt-6.1-terra · 깊이 medium",
+     "에셋마다 폴더 하나, 동작마다 PNG 하나( <에셋>/<동작>.png )가 들어갑니다. PNG는 프레임을 가로로 이어 붙인 것입니다.",
+     "게임 폴더에서 시작하는 .gpl 파일 경로를 적습니다. 앱에서 만든 에셋은 제작 팔레트로 검사하고 게임 팔레트와 색을 비교합니다. 제작 팔레트가 없는 에셋은 게임 팔레트로 검사합니다.",
+     "입력하면 바로 저장합니다."
+    ]
+   },
+   "scroll": {
+    "areas": 2,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".todo-decision",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       300,
+       44,
+       1140,
+       884
+      ]
+     },
+     {
+      "el": ".settings",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       360,
+       20,
+       720,
+       888
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1317,
+     "clientHeight": 888,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 30,
+    "inFirstView": 26,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "확정하고 게임에 넣기 (Enter)",
+      "where": "아래-왼쪽 (첫 화면 밖, 스크롤해야 보임)",
+      "disabled": true,
+      "xy": [
+       316,
+       1280
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     ".settings"
+    ]
+   }
+  },
+  {
+   "screen": "11-assets-list-cards",
+   "width": 1440,
+   "captures": [
+    "11-assets-list-cards-1440.png"
+   ],
+   "nextAction": "\"내 차례\" 줄의 카드(생쥐 3)를 눌러 엶 — 오른쪽 위 \"새 에셋\"(흰 버튼)",
+   "explanation": {
+    "sentences": 1,
+    "chars": 16,
+    "blocks": 1,
+    "inFirstView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 16
+    },
+    "texts": [
+     "13 개 · 같은 에셋은 한 번만 보입니다"
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 31,
+    "inFirstView": 31,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "새 에셋",
+      "where": "위-오른쪽",
+      "disabled": false,
+      "xy": [
+       1341,
+       106
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "11-assets-list-cards",
+   "width": 1100,
+   "captures": [
+    "11-assets-list-cards-1100.png"
+   ],
+   "nextAction": "\"내 차례\" 카드 / 오른쪽 위 \"새 에셋\"",
+   "explanation": {
+    "sentences": 1,
+    "chars": 16,
+    "blocks": 1,
+    "inFirstView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 16
+    },
+    "texts": [
+     "13 개 · 같은 에셋은 한 번만 보입니다"
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 31,
+    "inFirstView": 31,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       930,
+       7
+      ]
+     },
+     {
+      "text": "새 에셋",
+      "where": "위-오른쪽",
+      "disabled": false,
+      "xy": [
+       1009,
+       102
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "12-asset-detail-character",
+   "width": 1440,
+   "captures": [
+    "12-asset-detail-character-1440.png"
+   ],
+   "nextAction": "다음 할 일이 정해져 있지 않음 — 위 오른쪽 4개 버튼(애니메이션 만들기 등) 같은 무게, 흰 버튼 없음",
+   "explanation": {
+    "sentences": 0,
+    "chars": 0,
+    "blocks": 0,
+    "inFirstView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "texts": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 23,
+    "inFirstView": 23,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "13-asset-detail-character-walk",
+   "width": 1440,
+   "captures": [
+    "13-asset-detail-character-walk-1440.png"
+   ],
+   "nextAction": "정해진 다음 할 일 없음; \"쓴 색과 팔레트\" 떠 있는 창이 오른쪽 위 버튼을 가림",
+   "explanation": {
+    "sentences": 2,
+    "chars": 40,
+    "blocks": 2,
+    "inFirstView": {
+     "blocks": 2,
+     "sentences": 2,
+     "chars": 40
+    },
+    "texts": [
+     "전체 680 ms · 칸의 너비는 재생 시간입니다",
+     "색을 누르면 그림에서 사용 위치를 표시합니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 56,
+    "inFirstView": 56,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     "쓴 색과 팔레트"
+    ]
+   }
+  },
+  {
+   "screen": "13-asset-detail-character-walk",
+   "width": 1100,
+   "captures": [
+    "13-asset-detail-character-walk-1100.png",
+    "13-asset-detail-character-walk-1100-s2.png"
+   ],
+   "nextAction": "정해진 다음 할 일 없음; 페이지 전체가 세로로 스크롤됨",
+   "explanation": {
+    "sentences": 2,
+    "chars": 40,
+    "blocks": 2,
+    "inFirstView": {
+     "blocks": 2,
+     "sentences": 2,
+     "chars": 40
+    },
+    "texts": [
+     "전체 680 ms · 칸의 너비는 재생 시간입니다",
+     "색을 누르면 그림에서 사용 위치를 표시합니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": true,
+    "pageHorizontalOverflow": false,
+    "list": [],
+    "mainAreaHeight": {
+     "scrollHeight": 1014,
+     "clientHeight": 928,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 56,
+    "inFirstView": 55,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       915,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     "쓴 색과 팔레트"
+    ]
+   }
+  },
+  {
+   "screen": "14-asset-animation-make",
+   "width": 1440,
+   "captures": [
+    "14-asset-animation-make-1440.png",
+    "14-asset-animation-make-1440-s2.png"
+   ],
+   "nextAction": "창 안 오른쪽 아래 \"제작 요청 만들기\"(방식을 고르기 전엔 꺼짐) — 창 안 스크롤 끝에 있음; 위에 1-2-3 단계 표시",
+   "explanation": {
+    "sentences": 9,
+    "chars": 163,
+    "blocks": 6,
+    "inFirstView": {
+     "blocks": 6,
+     "sentences": 9,
+     "chars": 163
+    },
+    "texts": [
+     "기준 그림: walk 의 6 번 프레임 · 원래 그림은 바뀌지 않습니다",
+     "목적: 제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다.",
+     "이 캐릭터는 몸 종류를 알 수 없어 자동으로 고르지 않았습니다. 방식을 하나 고르세요.",
+     "이름은 영문 소문자·숫자·_·-. 기존 동작과 같은 이름은 쓸 수 없습니다.",
+     "동작 방식을 고르면 켜집니다",
+     "전체 680 ms · 칸의 너비는 재생 시간입니다"
+    ]
+   },
+   "scroll": {
+    "areas": 2,
+    "horizontal": 0,
+    "nested": 1,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".floating-panel-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       777,
+       102,
+       638,
+       761
+      ]
+     },
+     {
+      "el": ".animation-source-list",
+      "y": true,
+      "x": false,
+      "nestedIn": ".floating-panel-body",
+      "box": [
+       802,
+       392,
+       174,
+       260
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 790,
+     "clientHeight": 761,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 73,
+    "inFirstView": 73,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "제작 요청 만들기",
+      "where": "떠 있는 창 안",
+      "disabled": true,
+      "xy": [
+       1032,
+       813
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     "애니메이션 만들기"
+    ]
+   }
+  },
+  {
+   "screen": "14-asset-animation-make",
+   "width": 1100,
+   "captures": [
+    "14-asset-animation-make-1100.png",
+    "14-asset-animation-make-1100-s2.png"
+   ],
+   "nextAction": "창 안 오른쪽 아래 \"제작 요청 만들기\"(방식을 고르기 전엔 꺼짐) — 창 안 스크롤 끝에 있음; 위에 1-2-3 단계 표시",
+   "explanation": {
+    "sentences": 9,
+    "chars": 163,
+    "blocks": 6,
+    "inFirstView": {
+     "blocks": 6,
+     "sentences": 9,
+     "chars": 163
+    },
+    "texts": [
+     "기준 그림: walk 의 6 번 프레임 · 원래 그림은 바뀌지 않습니다",
+     "목적: 제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다.",
+     "이 캐릭터는 몸 종류를 알 수 없어 자동으로 고르지 않았습니다. 방식을 하나 고르세요.",
+     "이름은 영문 소문자·숫자·_·-. 기존 동작과 같은 이름은 쓸 수 없습니다.",
+     "동작 방식을 고르면 켜집니다",
+     "전체 680 ms · 칸의 너비는 재생 시간입니다"
+    ]
+   },
+   "scroll": {
+    "areas": 2,
+    "horizontal": 0,
+    "nested": 1,
+    "wholePageScrolls": true,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".floating-panel-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       453,
+       102,
+       638,
+       761
+      ]
+     },
+     {
+      "el": ".animation-source-list",
+      "y": true,
+      "x": false,
+      "nestedIn": ".floating-panel-body",
+      "box": [
+       478,
+       392,
+       174,
+       260
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 790,
+     "clientHeight": 761,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 73,
+    "inFirstView": 72,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       915,
+       7
+      ]
+     },
+     {
+      "text": "제작 요청 만들기",
+      "where": "떠 있는 창 안",
+      "disabled": true,
+      "xy": [
+       708,
+       813
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     "애니메이션 만들기"
+    ]
+   }
+  },
+  {
+   "screen": "15-asset-animation-make-done-clip",
+   "width": 1440,
+   "captures": [
+    "15-asset-animation-make-done-clip-1440.png"
+   ],
+   "nextAction": "다음 할 일 없음(완료된 동작) — \"게임에 넣은 동작 보기\"(넓은 테두리 버튼), 그 아래 \"요청 삭제\"",
+   "explanation": {
+    "sentences": 7,
+    "chars": 157,
+    "blocks": 3,
+    "inFirstView": {
+     "blocks": 3,
+     "sentences": 7,
+     "chars": 157
+    },
+    "texts": [
+     "등록 에셋의 동작 목록에 추가했습니다.",
+     "비행 이동(표시 이름 비행, 앱 키는 walk): 다리로 걷지 않고 날갯짓으로 나아가는 제자리 비행. 강한 다운스트로크, 몸이 약간 앞으로 기욺, 날개를 접어 올리는 회복 업스트로크, 몸이 공기를 잡아 떠올랐다 안정. 게임 내 이동은 코드가 처리. 양쪽 날개·귀·눈·발 유지. 반복.",
+     "전체 680 ms · 칸의 너비는 재생 시간입니다"
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 61,
+    "inFirstView": 61,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     "애니메이션 만들기"
+    ]
+   }
+  },
+  {
+   "screen": "16-maker-character-done",
+   "width": 1440,
+   "captures": [
+    "16-maker-character-done-1440.png"
+   ],
+   "nextAction": "\"게임에 넣은 에셋 보기\"(흰 버튼, 안내 상자 아래 왼쪽) — 위 오른쪽엔 관리 버튼 5개",
+   "explanation": {
+    "sentences": 10,
+    "chars": 250,
+    "blocks": 6,
+    "inFirstView": {
+     "blocks": 6,
+     "sentences": 10,
+     "chars": 250
+    },
+    "texts": [
+     "제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "제작 원본은 이곳에 보관됩니다.",
+     "부위마다 색을 칠했습니다. 마우스를 올리면 그 부위가 밝게 보이고 누르면 고정됩니다. 휠로 확대, 끌어서 이동, 두 번 누르면 처음 크기입니다.",
+     "마우스를 올리면 그림에서 그 부위가 밝게 보이고, 누르면 고정됩니다. 먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽이며 목록은 뒤에서 앞으로 겹치는 순서입니다.",
+     "항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.",
+     "따로 살펴볼 픽셀이 없습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 31,
+    "inFirstView": 31,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "where": "가운데-왼쪽",
+      "disabled": false,
+      "xy": [
+       20,
+       283
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "17-maker-step-design",
+   "width": 1440,
+   "captures": [
+    "17-maker-step-design-1440.png"
+   ],
+   "nextAction": "\"게임에 넣은 에셋 보기\"(흰 버튼) — 단계 버튼 줄 아래; \"다시 요청\"은 오른쪽 열 아래",
+   "explanation": {
+    "sentences": 4,
+    "chars": 130,
+    "blocks": 3,
+    "inFirstView": {
+     "blocks": 3,
+     "sentences": 4,
+     "chars": 130
+    },
+    "texts": [
+     "제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "제작 원본은 이곳에 보관됩니다.",
+     "에이전트의 검토 의견: 자체 검토: 오른쪽을 보는 박쥐 한 마리, 양쪽 날개(막·뼈대·톱니 뒷선)·귀 둘(보라 안쪽)·눈 한 쌍(눈동자)·작은 주둥이와 송곳니 둘·작은 발톱 발 둘이 모두 보임. 막는 결함 없음, 후보 1장."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 25,
+    "inFirstView": 25,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "where": "가운데-왼쪽",
+      "disabled": false,
+      "xy": [
+       20,
+       283
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "18-maker-step-pixel",
+   "width": 1440,
+   "captures": [
+    "18-maker-step-pixel-1440.png",
+    "18-maker-step-pixel-1440-s2.png"
+   ],
+   "nextAction": "\"게임에 넣은 에셋 보기\"(흰 버튼) — 단계 버튼 줄 아래; \"다시 요청\"은 오른쪽 열 아래",
+   "explanation": {
+    "sentences": 9,
+    "chars": 191,
+    "blocks": 4,
+    "inFirstView": {
+     "blocks": 4,
+     "sentences": 9,
+     "chars": 191
+    },
+    "texts": [
+     "제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "제작 원본은 이곳에 보관됩니다.",
+     "실루엣만으로 무엇인지 읽히나요? · 흑백에서 얼굴이 몸과 갈리나요? · 빛이 한쪽에서 오나요?",
+     "에이전트의 검토 의견: 자체 검토(독립 검토자 없음, 매니저가 그림을 봄). 1배·9배 밝은·어두운 배경: 귀 둘(보라 안쪽), 양쪽 날개(막과 뼈대, 근·원 날개 모두), 눈 한 쌍과 눈동자, 송곳니 둘, 발 둘이 모두 남음. 떨어진 입자 없음, 고친 칸 0. 무기 해당 없음."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".asset-page",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       44,
+       1440,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 916,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 29,
+    "inFirstView": 29,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "where": "가운데-왼쪽",
+      "disabled": false,
+      "xy": [
+       20,
+       283
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "19-maker-step-joints",
+   "width": 1440,
+   "captures": [
+    "19-maker-step-joints-1440.png"
+   ],
+   "nextAction": "\"게임에 넣은 에셋 보기\"(흰 버튼) — 단계 버튼 줄 아래; \"다시 요청\"은 오른쪽 열 아래",
+   "explanation": {
+    "sentences": 7,
+    "chars": 153,
+    "blocks": 4,
+    "inFirstView": {
+     "blocks": 4,
+     "sentences": 7,
+     "chars": 153
+    },
+    "texts": [
+     "제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "제작 원본은 이곳에 보관됩니다.",
+     "저장된 관절 위치입니다.",
+     "에이전트의 검토 의견: 자체 검토. 제안 관절을 그대로 쓰고 발 둘만 실제 발 위치(41,61→42,69 / 53,61→55,69)로 내림. 몸·머리·귀·양쪽 날개(팔·손·손가락)는 그림 위에 있음. 뼈 결과 파일은 그대로, 사람형 관절 없음."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 49,
+    "inFirstView": 49,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "where": "가운데-왼쪽",
+      "disabled": false,
+      "xy": [
+       20,
+       283
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "20-maker-step-parts",
+   "width": 1440,
+   "captures": [
+    "20-maker-step-parts-1440.png"
+   ],
+   "nextAction": "\"게임에 넣은 에셋 보기\"(흰 버튼) — 단계 버튼 줄 아래; \"다시 요청\"은 오른쪽 열 아래",
+   "explanation": {
+    "sentences": 10,
+    "chars": 250,
+    "blocks": 6,
+    "inFirstView": {
+     "blocks": 6,
+     "sentences": 10,
+     "chars": 250
+    },
+    "texts": [
+     "제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "제작 원본은 이곳에 보관됩니다.",
+     "부위마다 색을 칠했습니다. 마우스를 올리면 그 부위가 밝게 보이고 누르면 고정됩니다. 휠로 확대, 끌어서 이동, 두 번 누르면 처음 크기입니다.",
+     "마우스를 올리면 그림에서 그 부위가 밝게 보이고, 누르면 고정됩니다. 먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽이며 목록은 뒤에서 앞으로 겹치는 순서입니다.",
+     "항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.",
+     "따로 살펴볼 픽셀이 없습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 32,
+    "inFirstView": 32,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "where": "가운데-왼쪽",
+      "disabled": false,
+      "xy": [
+       20,
+       283
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "21-asset-detail-prop",
+   "width": 1440,
+   "captures": [
+    "21-asset-detail-prop-1440.png"
+   ],
+   "nextAction": "정해진 다음 할 일 없음 — 위 오른쪽 같은 무게 버튼들(Aseprite·파일 위치·제작 화면)",
+   "explanation": {
+    "sentences": 0,
+    "chars": 0,
+    "blocks": 0,
+    "inFirstView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "texts": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 17,
+    "inFirstView": 17,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "22-asset-detail-material",
+   "width": 1440,
+   "captures": [
+    "22-asset-detail-material-1440.png"
+   ],
+   "nextAction": "정해진 다음 할 일 없음 — 위 오른쪽 같은 무게 버튼들(Aseprite·파일 위치·제작 화면)",
+   "explanation": {
+    "sentences": 1,
+    "chars": 24,
+    "blocks": 1,
+    "inFirstView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 24
+    },
+    "texts": [
+     "16 px 타일 · 가로·세로 반복 · 이음새 0 곳 확인 필요"
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 19,
+    "inFirstView": 19,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "23-asset-detail-tileset",
+   "width": 1440,
+   "captures": [
+    "23-asset-detail-tileset-1440.png"
+   ],
+   "nextAction": "정해진 다음 할 일 없음 — 위 오른쪽 같은 무게 버튼들(Aseprite·파일 위치·제작 화면)",
+   "explanation": {
+    "sentences": 2,
+    "chars": 32,
+    "blocks": 1,
+    "inFirstView": {
+     "blocks": 1,
+     "sentences": 2,
+     "chars": 32
+    },
+    "texts": [
+     "타일 16 개 · 이웃 경계 128 쌍 · 불일치 0 곳. 숫자는 타일 번호입니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 18,
+    "inFirstView": 18,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "24-asset-detail-map",
+   "width": 1440,
+   "captures": [
+    "24-asset-detail-map-1440.png"
+   ],
+   "nextAction": "정해진 다음 할 일 없음 — 위 오른쪽 같은 무게 버튼들(Aseprite·파일 위치·제작 화면)",
+   "explanation": {
+    "sentences": 3,
+    "chars": 58,
+    "blocks": 1,
+    "inFirstView": {
+     "blocks": 1,
+     "sentences": 3,
+     "chars": 58
+    },
+    "texts": [
+     "16×12 칸 · 프롭 4 개 · 필요한 타일셋 누락 0 쌍 · 세 지형이 만나는 곳 0 곳. 배치 초안입니다. Godot 씬에는 직접 배치하세요."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 18,
+    "inFirstView": 18,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "25-asset-detail-character-base-only",
+   "width": 1440,
+   "captures": [
+    "25-asset-detail-character-base-only-1440.png"
+   ],
+   "nextAction": "정해진 다음 할 일 없음 — 위 오른쪽 같은 무게 버튼들(Aseprite·파일 위치·제작 화면)",
+   "explanation": {
+    "sentences": 0,
+    "chars": 0,
+    "blocks": 0,
+    "inFirstView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "texts": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 20,
+    "inFirstView": 20,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "26-asset-detail-character-new-anim",
+   "width": 1440,
+   "captures": [
+    "26-asset-detail-character-new-anim-1440.png"
+   ],
+   "nextAction": "제목 아래 띠의 \"보기\"(오른쪽 끝 글자 버튼) — 새 동작 확인이 할 일 탭과 이 띠 두 곳에 있음",
+   "explanation": {
+    "sentences": 4,
+    "chars": 86,
+    "blocks": 2,
+    "inFirstView": {
+     "blocks": 2,
+     "sentences": 4,
+     "chars": 86
+    },
+    "texts": [
+     "내 차례 · 초안 · 초안입니다. 남은 문제 3개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요.",
+     "내 차례 · 초안 · 초안입니다. 남은 문제 3개를 보고 다시 요청하거나, 이대로 쓸 만하면 등록하세요."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 23,
+    "inFirstView": 23,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "27-maker-map",
+   "width": 1440,
+   "captures": [
+    "27-maker-map-1440.png"
+   ],
+   "nextAction": "\"게임에 넣은 에셋 보기\"(흰 버튼) — 단계 줄 아래",
+   "explanation": {
+    "sentences": 4,
+    "chars": 80,
+    "blocks": 3,
+    "inFirstView": {
+     "blocks": 3,
+     "sentences": 4,
+     "chars": 80
+    },
+    "texts": [
+     "배치 초안이 완성됐습니다. 그림을 확인하고 Godot에서 직접 배치하세요",
+     "제작 원본은 이곳에 보관됩니다.",
+     "받는 것: 그림과 Godot용 배치 초안. Godot에서 직접 배치하세요."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inFirstView": 27,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "where": "가운데-왼쪽",
+      "disabled": false,
+      "xy": [
+       20,
+       283
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "28-maker-prop",
+   "width": 1440,
+   "captures": [
+    "28-maker-prop-1440.png"
+   ],
+   "nextAction": "\"게임에 넣은 에셋 보기\"(흰 버튼) — 단계 줄 아래",
+   "explanation": {
+    "sentences": 3,
+    "chars": 73,
+    "blocks": 3,
+    "inFirstView": {
+     "blocks": 3,
+     "sentences": 3,
+     "chars": 73
+    },
+    "texts": [
+     "제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "제작 원본은 이곳에 보관됩니다.",
+     "빨간 점은 바닥 기준점(게임에서 이 프롭을 놓는 자리), 초록 상자는 부딪히는 영역입니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 26,
+    "inFirstView": 26,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "where": "가운데-왼쪽",
+      "disabled": false,
+      "xy": [
+       20,
+       283
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "29-maker-character-base-only",
+   "width": 1440,
+   "captures": [
+    "29-maker-character-base-only-1440.png",
+    "29-maker-character-base-only-1440-s2.png"
+   ],
+   "nextAction": "흰 버튼 2개: 실행 상자 안 \"실행\"과 그 아래 \"게임에 넣은 에셋 보기\" — 이미 게임에 들어간 에셋인데 실행 상자가 남아 있음",
+   "explanation": {
+    "sentences": 15,
+    "chars": 488,
+    "blocks": 9,
+    "inFirstView": {
+     "blocks": 6,
+     "sentences": 11,
+     "chars": 340
+    },
+    "texts": [
+     "제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "끝: 쥐 캐릭터의 부위를 다시 나눴고, 지금 앱에서 부위 확인을 기다리고 있습니다. 부위 단계가 마지막 확인 지점이라 확정하면 앱이 게임에 넣습니다. 고친 것 (\"먼앞다리 위가 아래까지 침범\") - 먼앞다리 위 부위가 팔꿈치(67,50) 아래의 다리 기둥과 발까지 가져가 있었습니다. 팔꿈치…",
+     "확정하면 Codex가 자동으로 이어서 합니다 · 계정 codex-b · 모델 gpt-6.1-terra · 깊이 medium",
+     "제작 원본은 이곳에 보관됩니다.",
+     "부위마다 색을 칠했습니다. 마우스를 올리면 그 부위가 밝게 보이고 누르면 고정됩니다. 휠로 확대, 끌어서 이동, 두 번 누르면 처음 크기입니다.",
+     "마우스를 올리면 그림에서 그 부위가 밝게 보이고, 누르면 고정됩니다. 먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽이며 목록은 뒤에서 앞으로 겹치는 순서입니다.",
+     "항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.",
+     "가까운 뒷다리 허벅지 에 있는 분홍 8 칸이 가까운 뒷다리 정강이 의 일부인지 확인하세요.",
+     "가까운 앞다리 아래 에 있는 분홍 1 칸이 가까운 앞다리 위 의 일부인지 확인하세요."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".asset-page",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       44,
+       1440,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1137,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 46,
+    "inFirstView": 45,
+    "primaryCount": 3,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "실행",
+      "where": "가운데-왼쪽",
+      "disabled": false,
+      "xy": [
+       33,
+       376
+      ]
+     },
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "where": "가운데-왼쪽",
+      "disabled": false,
+      "xy": [
+       20,
+       483
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "30-asset-new-character",
+   "width": 1440,
+   "captures": [
+    "30-asset-new-character-1440.png",
+    "30-asset-new-character-1440-s2.png"
+   ],
+   "nextAction": "오른쪽 칸 \"만들기 시작\"(이름을 적어야 켜짐)",
+   "explanation": {
+    "sentences": 18,
+    "chars": 326,
+    "blocks": 11,
+    "inFirstView": {
+     "blocks": 11,
+     "sentences": 18,
+     "chars": 326
+    },
+    "texts": [
+     "어떤 캐릭터인가요?",
+     "여기 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.",
+     "이름을 적으면 뼈대 편집이 열립니다.",
+     "켜면 그림을 머리·몸통·팔·다리 같은 부위로 잘라 둡니다. 나중에 부위를 돌려 걷기·공격 동작을 만듭니다. 내가 확정할 단계가 둘(관절, 부위) 늘어납니다.",
+     "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+     "게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.",
+     "회색 글은 에이전트가, 흰 글은 내가 합니다. 내가 할 일은 2 번입니다.",
+     "디자인 세 안을 한 장에 그립니다. 하나를 고릅니다.",
+     "픽셀 그림으로 옮깁니다. 확정하면 게임에 들어갑니다.",
+     "확정하면 다음 단계는 에이전트가 바로 이어서 합니다.",
+     "이름을 적으면 켜집니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".new-asset",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       44,
+       1440,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 964,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 29,
+    "inFirstView": 28,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "만들기 시작",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       927,
+       356
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "30-asset-new-character",
+   "width": 1100,
+   "captures": [
+    "30-asset-new-character-1100.png",
+    "30-asset-new-character-1100-s2.png"
+   ],
+   "nextAction": "오른쪽 칸 \"만들기 시작\"(이름을 적어야 켜짐)",
+   "explanation": {
+    "sentences": 18,
+    "chars": 326,
+    "blocks": 11,
+    "inFirstView": {
+     "blocks": 10,
+     "sentences": 16,
+     "chars": 268
+    },
+    "texts": [
+     "어떤 캐릭터인가요?",
+     "여기 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.",
+     "이름을 적으면 뼈대 편집이 열립니다.",
+     "켜면 그림을 머리·몸통·팔·다리 같은 부위로 잘라 둡니다. 나중에 부위를 돌려 걷기·공격 동작을 만듭니다. 내가 확정할 단계가 둘(관절, 부위) 늘어납니다.",
+     "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+     "게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.",
+     "회색 글은 에이전트가, 흰 글은 내가 합니다. 내가 할 일은 2 번입니다.",
+     "디자인 세 안을 한 장에 그립니다. 하나를 고릅니다.",
+     "픽셀 그림으로 옮깁니다. 확정하면 게임에 들어갑니다.",
+     "확정하면 다음 단계는 에이전트가 바로 이어서 합니다.",
+     "이름을 적으면 켜집니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".new-asset",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       44,
+       1100,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1015,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 29,
+    "inFirstView": 28,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       930,
+       7
+      ]
+     },
+     {
+      "text": "만들기 시작",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       703,
+       352
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "31-asset-new-character-detail",
+   "width": 1440,
+   "captures": [
+    "31-asset-new-character-detail-1440.png"
+   ],
+   "nextAction": "오른쪽 칸 \"만들기 시작\"",
+   "explanation": {
+    "sentences": 21,
+    "chars": 384,
+    "blocks": 13,
+    "inFirstView": {
+     "blocks": 13,
+     "sentences": 21,
+     "chars": 384
+    },
+    "texts": [
+     "어떤 캐릭터인가요?",
+     "여기 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.",
+     "이름을 적으면 뼈대 편집이 열립니다.",
+     "켜면 그림을 머리·몸통·팔·다리 같은 부위로 잘라 둡니다. 나중에 부위를 돌려 걷기·공격 동작을 만듭니다. 내가 확정할 단계가 둘(관절, 부위) 늘어납니다.",
+     "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+     "게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.",
+     "회색 글은 에이전트가, 흰 글은 내가 합니다. 내가 할 일은 2 번입니다.",
+     "디자인 세 안을 한 장에 그립니다. 하나를 고릅니다.",
+     "픽셀 그림으로 옮깁니다. 확정하면 게임에 들어갑니다.",
+     "확정하면 다음 단계는 에이전트가 바로 이어서 합니다.",
+     "이름을 적으면 켜집니다.",
+     "자세히 정하려면 지금 적은 내용을 먼저 초안으로 저장해야 합니다. 저장만 하고 에이전트는 시작하지 않습니다.",
+     "이름을 적으면 켜집니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".new-asset",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       44,
+       1440,
+       884
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 31,
+    "inFirstView": 31,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "만들기 시작",
+      "where": "위-오른쪽",
+      "disabled": true,
+      "xy": [
+       927,
+       276
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     "자세히 정하기"
+    ]
+   }
+  },
+  {
+   "screen": "32-asset-new-item",
+   "width": 1440,
+   "captures": [
+    "32-asset-new-item-1440.png"
+   ],
+   "nextAction": "오른쪽 칸 \"만들기 시작\"",
+   "explanation": {
+    "sentences": 20,
+    "chars": 327,
+    "blocks": 13,
+    "inFirstView": {
+     "blocks": 13,
+     "sentences": 20,
+     "chars": 327
+    },
+    "texts": [
+     "자세히 정하기에서 게임 시점을 정합니다.",
+     "어떤 아이템인가요?",
+     "여기 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.",
+     "가장자리 1칸은 투명하게 남깁니다.",
+     "칼과 도구는 ‘예’를 고릅니다. 마무리할 때 잡는 점(손이 쥐는 자리)을 맞춥니다.",
+     "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+     "게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.",
+     "회색 글은 에이전트가, 흰 글은 내가 합니다. 내가 할 일은 3 번입니다.",
+     "디자인 세 안을 한 장에 그립니다. 하나를 고릅니다.",
+     "픽셀 그림으로 옮깁니다. 그림을 확정합니다.",
+     "마무리합니다. 확정하면 게임에 들어갑니다.",
+     "확정하면 다음 단계는 에이전트가 바로 이어서 합니다.",
+     "이름을 적으면 켜집니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 23,
+    "inFirstView": 23,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "만들기 시작",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       937,
+       401
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "33-asset-new-prop",
+   "width": 1440,
+   "captures": [
+    "33-asset-new-prop-1440.png",
+    "33-asset-new-prop-1440-s2.png"
+   ],
+   "nextAction": "오른쪽 칸 \"만들기 시작\"",
+   "explanation": {
+    "sentences": 20,
+    "chars": 330,
+    "blocks": 13,
+    "inFirstView": {
+     "blocks": 11,
+     "sentences": 17,
+     "chars": 243
+    },
+    "texts": [
+     "자세히 정하기에서 시점과 한 칸 크기를 정합니다. 초안을 저장하면 두 값이 고정됩니다.",
+     "어떤 프롭인가요?",
+     "여기 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.",
+     "나무처럼 바닥보다 높이 솟는 만큼 더합니다.",
+     "파란 부분은 차지하는 칸, 빨간 선은 바닥입니다.",
+     "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+     "게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.",
+     "회색 글은 에이전트가, 흰 글은 내가 합니다. 내가 할 일은 3 번입니다.",
+     "디자인 2장을 그립니다. 하나를 고릅니다.",
+     "픽셀 그림으로 옮깁니다. 그림을 확정합니다.",
+     "마무리합니다. 확정하면 게임에 들어갑니다.",
+     "확정하면 다음 단계는 에이전트가 바로 이어서 합니다.",
+     "이름을 적으면 켜집니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".new-asset",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       44,
+       1440,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1096,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 23,
+    "inFirstView": 22,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "만들기 시작",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       927,
+       401
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "34-asset-new-material",
+   "width": 1440,
+   "captures": [
+    "34-asset-new-material-1440.png"
+   ],
+   "nextAction": "오른쪽 칸 \"만들기 시작\"",
+   "explanation": {
+    "sentences": 22,
+    "chars": 361,
+    "blocks": 14,
+    "inFirstView": {
+     "blocks": 14,
+     "sentences": 22,
+     "chars": 361
+    },
+    "texts": [
+     "자세히 정하기에서 시점과 한 칸 크기를 정합니다. 초안을 저장하면 두 값이 고정됩니다.",
+     "어떤 재질인가요?",
+     "여기 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.",
+     "가장자리는 같게 두고 안쪽 무늬만 조금 바꿉니다.",
+     "빈 곳과 외곽선 없이 면을 채웁니다. 디자인은 한 칸의 두 배 크기로 그립니다.",
+     "외곽선 없음 · 고른 밝기로 면을 채웁니다.",
+     "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+     "게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.",
+     "회색 글은 에이전트가, 흰 글은 내가 합니다. 내가 할 일은 3 번입니다.",
+     "디자인 2장을 그립니다. 하나를 고릅니다.",
+     "픽셀 그림으로 옮깁니다. 그림을 확정합니다.",
+     "마무리합니다. 확정하면 게임에 들어갑니다.",
+     "확정하면 다음 단계는 에이전트가 바로 이어서 합니다.",
+     "이름을 적으면 켜집니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 22,
+    "inFirstView": 22,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "만들기 시작",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       937,
+       401
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "35-asset-new-tileset",
+   "width": 1440,
+   "captures": [
+    "35-asset-new-tileset-1440.png",
+    "35-asset-new-tileset-1440-s2.png"
+   ],
+   "nextAction": "오른쪽 칸 \"만들기 시작\"",
+   "explanation": {
+    "sentences": 23,
+    "chars": 399,
+    "blocks": 15,
+    "inFirstView": {
+     "blocks": 10,
+     "sentences": 16,
+     "chars": 236
+    },
+    "texts": [
+     "자세히 정하기에서 시점과 한 칸 크기를 정합니다. 초안을 저장하면 두 값이 고정됩니다.",
+     "어떤 타일셋인가요?",
+     "여기 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.",
+     "같은 크기로 완성한 재질을 고르거나 ‘글로 적기’로 설명하세요.",
+     "아래 재질 위에 섬을 그려 모든 경계를 만듭니다. 쿼터뷰에서는 마름모 타일을 만듭니다.",
+     "위와 아래에 쓸 재질을 고르거나 설명을 적으세요.",
+     "외곽선 없음 · 고른 밝기로 면을 채웁니다.",
+     "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+     "게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.",
+     "회색 글은 에이전트가, 흰 글은 내가 합니다. 내가 할 일은 3 번입니다.",
+     "경계 타일 견본 한 장을 그립니다. 견본을 확인합니다.",
+     "픽셀 그림으로 옮깁니다. 그림을 확정합니다.",
+     "마무리합니다. 확정하면 게임에 들어갑니다.",
+     "확정하면 다음 단계는 에이전트가 바로 이어서 합니다.",
+     "이름을 적으면 켜집니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".new-asset",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       44,
+       1440,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1358,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 22,
+    "inFirstView": 19,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "만들기 시작",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       927,
+       401
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "36-asset-new-map",
+   "width": 1440,
+   "captures": [
+    "36-asset-new-map-1440.png",
+    "36-asset-new-map-1440-s2.png"
+   ],
+   "nextAction": "오른쪽 칸 \"만들기 시작\"",
+   "explanation": {
+    "sentences": 25,
+    "chars": 396,
+    "blocks": 15,
+    "inFirstView": {
+     "blocks": 11,
+     "sentences": 19,
+     "chars": 257
+    },
+    "texts": [
+     "자세히 정하기에서 시점과 한 칸 크기를 정합니다. 초안을 저장하면 두 값이 고정됩니다.",
+     "같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.",
+     "같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.",
+     "어떤 맵인가요?",
+     "여기 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.",
+     "그림과 Godot용 배치 초안을 만듭니다. Godot에서 직접 배치하세요.",
+     "외곽선 없음 · 고른 밝기로 면을 채웁니다.",
+     "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+     "게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.",
+     "회색 글은 에이전트가, 흰 글은 내가 합니다. 내가 할 일은 3 번입니다.",
+     "디자인 2장을 그립니다. 하나를 고릅니다.",
+     "칸 색상표로 줄입니다. 색상표를 확정합니다.",
+     "배치 초안을 만듭니다. 확정하면 게임에 들어갑니다.",
+     "확정하면 다음 단계는 에이전트가 바로 이어서 합니다.",
+     "이름을 적으면 켜집니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".new-asset",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       44,
+       1440,
+       884
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1370,
+     "clientHeight": 884,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 22,
+    "inFirstView": 19,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "만들기 시작",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       927,
+       401
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "37-skills-list",
+   "width": 1440,
+   "captures": [
+    "37-skills-list-1440.png"
+   ],
+   "nextAction": "카드를 눌러 엶 — 오른쪽 위 \"새 스킬\"(흰 버튼); 자유 실험은 글자 버튼",
+   "explanation": {
+    "sentences": 2,
+    "chars": 44,
+    "blocks": 1,
+    "inFirstView": {
+     "blocks": 1,
+     "sentences": 2,
+     "chars": 44
+    },
+    "texts": [
+     "스킬은 캐릭터 동작에 이펙트와 연출을 붙인 것입니다. 스킬 화면이나 ‘자유 실험’에서 재생해 봅니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inFirstView": 27,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "새 스킬",
+      "where": "위-오른쪽",
+      "disabled": false,
+      "xy": [
+       1337,
+       86
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "38-skills-list-rows",
+   "width": 1440,
+   "captures": [
+    "38-skills-list-rows-1440.png",
+    "38-skills-list-rows-1440-s2.png"
+   ],
+   "nextAction": "줄을 눌러 엶 — 오른쪽 위 \"새 스킬\"",
+   "explanation": {
+    "sentences": 4,
+    "chars": 101,
+    "blocks": 2,
+    "inFirstView": {
+     "blocks": 2,
+     "sentences": 4,
+     "chars": 101
+    },
+    "texts": [
+     "스킬은 캐릭터 동작에 이펙트와 연출을 붙인 것입니다. 스킬 화면이나 ‘자유 실험’에서 재생해 봅니다.",
+     "옛 형식(v1) 스킬은 여기서 고칠 수 없습니다. 스킬 화면에서 새 형식으로 옮기면(방식이 없으면 방식을 고르면) 고칠 수 있습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".al-scroll.al-list",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       228,
+       203,
+       1188,
+       703
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 781,
+     "clientHeight": 703,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 35,
+    "inFirstView": 35,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "새 스킬",
+      "where": "위-오른쪽",
+      "disabled": false,
+      "xy": [
+       1337,
+       86
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "38-skills-list-rows",
+   "width": 1100,
+   "captures": [
+    "38-skills-list-rows-1100.png",
+    "38-skills-list-rows-1100-s2.png"
+   ],
+   "nextAction": "줄을 눌러 엶 — 오른쪽 위 \"새 스킬\"",
+   "explanation": {
+    "sentences": 4,
+    "chars": 101,
+    "blocks": 2,
+    "inFirstView": {
+     "blocks": 2,
+     "sentences": 4,
+     "chars": 101
+    },
+    "texts": [
+     "스킬은 캐릭터 동작에 이펙트와 연출을 붙인 것입니다. 스킬 화면이나 ‘자유 실험’에서 재생해 봅니다.",
+     "옛 형식(v1) 스킬은 여기서 고칠 수 없습니다. 스킬 화면에서 새 형식으로 옮기면(방식이 없으면 방식을 고르면) 고칠 수 있습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".al-scroll.al-list",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       228,
+       203,
+       848,
+       703
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 781,
+     "clientHeight": 703,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 35,
+    "inFirstView": 35,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       930,
+       7
+      ]
+     },
+     {
+      "text": "새 스킬",
+      "where": "위-오른쪽",
+      "disabled": false,
+      "xy": [
+       997,
+       86
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "39-skill-new",
+   "width": 1440,
+   "captures": [
+    "39-skill-new-1440.png"
+   ],
+   "nextAction": "폼 아래 왼쪽 \"스킬 만들기\"(방식을 고르기 전엔 꺼짐) — 새 에셋은 오른쪽 칸에 둠",
+   "explanation": {
+    "sentences": 5,
+    "chars": 88,
+    "blocks": 3,
+    "inFirstView": {
+     "blocks": 3,
+     "sentences": 5,
+     "chars": 88
+    },
+    "texts": [
+     "공격 방식을 먼저 고르세요. 고른 방식에 맞는 시험 배치가 열립니다. 스킬 하나는 캐릭터의 동작 하나로 하는 공격 한 번입니다.",
+     "방식을 고르면 처음 열리는 시험 배치가 여기 나옵니다.",
+     "공격 방식을 고르면 켜집니다"
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 16,
+    "inFirstView": 16,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "스킬 만들기",
+      "where": "가운데-왼쪽",
+      "disabled": true,
+      "xy": [
+       16,
+       395
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "40-skill-sheet",
+   "width": 1440,
+   "captures": [
+    "40-skill-sheet-1440.png",
+    "40-skill-sheet-1440-s2.png",
+    "40-skill-sheet-1440-s3.png"
+   ],
+   "nextAction": "보기 탭 아래 정해진 다음 할 일 없음; 오른쪽 열 \"새 형식으로 옮기기\"(옛 형식) — 오른쪽 열 따로 스크롤",
+   "explanation": {
+    "sentences": 21,
+    "chars": 480,
+    "blocks": 14,
+    "inFirstView": {
+     "blocks": 9,
+     "sentences": 12,
+     "chars": 270
+    },
+    "texts": [
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "'여기서 고침' 줄의 띠·마름모를 누르면 이 칸에서 값을 고칩니다. 지금 결과: 맞음",
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "기본 연출(숫자)만 있습니다. 같은 사건에 같은 종류 조각을 더하면 그 기본값을 대신합니다. 막힘·죽임 연출을 더해도 HP는 명중에서 한 번만 줄어듭니다.",
+     "공격 방식을 정하면 돌릴 수 있습니다",
+     "방식(직접 때림·돌진·날림·바닥)이 없으면 앱 판정이 어떤 공격인지 알 수 없습니다. 오른쪽 값에서 공격 방식을 고르세요.",
+     "이 스킬은 옛 형식(v1)이고 공격 방식은 날려서 맞힘 으로 적혀 있습니다. Godot 검사와 맵도 이 방식으로 돕니다. 옛 형식은 여기서 고쳐도 저장되지 않습니다.",
+     "누르기 전에는 파일을 바꾸지 않습니다.",
+     "아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.",
+     "요청하면 지금 값을 바탕으로 맡깁니다.",
+     "확정하면 스킬 파일에 바로 반영됩니다.",
+     "아직 읽지 않았습니다 · 맵 재생을 캡처해 다른 모델이 읽습니다.",
+     "공격 방식을 골라 새 형식으로 저장하세요.",
+     "이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다. 반경·수명은 ‘모든 값’에서 고칩니다."
+    ]
+   },
+   "scroll": {
+    "areas": 2,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-stage",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       20,
+       158,
+       834,
+       751
+      ]
+     },
+     {
+      "el": ".sk-side",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       870,
+       158,
+       550,
+       751
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1520,
+     "clientHeight": 751,
+     "totalParts": 3
+    }
+   },
+   "buttons": {
+    "total": 55,
+    "inFirstView": 28,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "요청",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       883,
+       469
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "40-skill-sheet",
+   "width": 1100,
+   "captures": [
+    "40-skill-sheet-1100.png",
+    "40-skill-sheet-1100-s2.png",
+    "40-skill-sheet-1100-s3.png"
+   ],
+   "nextAction": "1440과 같음; 보기 탭 오른쪽 \"지금 값·에이전트 제안·번갈아 보기\"가 둘째 줄로 내려감",
+   "explanation": {
+    "sentences": 21,
+    "chars": 480,
+    "blocks": 14,
+    "inFirstView": {
+     "blocks": 9,
+     "sentences": 12,
+     "chars": 270
+    },
+    "texts": [
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "'여기서 고침' 줄의 띠·마름모를 누르면 이 칸에서 값을 고칩니다. 지금 결과: 맞음",
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "기본 연출(숫자)만 있습니다. 같은 사건에 같은 종류 조각을 더하면 그 기본값을 대신합니다. 막힘·죽임 연출을 더해도 HP는 명중에서 한 번만 줄어듭니다.",
+     "공격 방식을 정하면 돌릴 수 있습니다",
+     "방식(직접 때림·돌진·날림·바닥)이 없으면 앱 판정이 어떤 공격인지 알 수 없습니다. 오른쪽 값에서 공격 방식을 고르세요.",
+     "이 스킬은 옛 형식(v1)이고 공격 방식은 날려서 맞힘 으로 적혀 있습니다. Godot 검사와 맵도 이 방식으로 돕니다. 옛 형식은 여기서 고쳐도 저장되지 않습니다.",
+     "누르기 전에는 파일을 바꾸지 않습니다.",
+     "아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.",
+     "요청하면 지금 값을 바탕으로 맡깁니다.",
+     "확정하면 스킬 파일에 바로 반영됩니다.",
+     "아직 읽지 않았습니다 · 맵 재생을 캡처해 다른 모델이 읽습니다.",
+     "공격 방식을 골라 새 형식으로 저장하세요.",
+     "이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다. 반경·수명은 ‘모든 값’에서 고칩니다."
+    ]
+   },
+   "scroll": {
+    "areas": 2,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-stage",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       20,
+       158,
+       630,
+       751
+      ]
+     },
+     {
+      "el": ".sk-side",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       666,
+       158,
+       414,
+       751
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1581,
+     "clientHeight": 751,
+     "totalParts": 3
+    }
+   },
+   "buttons": {
+    "total": 55,
+    "inFirstView": 35,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       930,
+       7
+      ]
+     },
+     {
+      "text": "요청",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       679,
+       507
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "41-skill-sheet-right-column",
+   "width": 1440,
+   "captures": [
+    "41-skill-sheet-right-column-1440.png",
+    "41-skill-sheet-right-column-1440-s2.png"
+   ],
+   "nextAction": "오른쪽 열 카드 4개(옛 형식·에이전트·그림 읽기·값 고치기)가 각자 버튼을 가짐",
+   "explanation": {
+    "sentences": 21,
+    "chars": 480,
+    "blocks": 14,
+    "inFirstView": {
+     "blocks": 9,
+     "sentences": 12,
+     "chars": 270
+    },
+    "texts": [
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "'여기서 고침' 줄의 띠·마름모를 누르면 이 칸에서 값을 고칩니다. 지금 결과: 맞음",
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "기본 연출(숫자)만 있습니다. 같은 사건에 같은 종류 조각을 더하면 그 기본값을 대신합니다. 막힘·죽임 연출을 더해도 HP는 명중에서 한 번만 줄어듭니다.",
+     "공격 방식을 정하면 돌릴 수 있습니다",
+     "방식(직접 때림·돌진·날림·바닥)이 없으면 앱 판정이 어떤 공격인지 알 수 없습니다. 오른쪽 값에서 공격 방식을 고르세요.",
+     "이 스킬은 옛 형식(v1)이고 공격 방식은 날려서 맞힘 으로 적혀 있습니다. Godot 검사와 맵도 이 방식으로 돕니다. 옛 형식은 여기서 고쳐도 저장되지 않습니다.",
+     "누르기 전에는 파일을 바꾸지 않습니다.",
+     "아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.",
+     "요청하면 지금 값을 바탕으로 맡깁니다.",
+     "확정하면 스킬 파일에 바로 반영됩니다.",
+     "아직 읽지 않았습니다 · 맵 재생을 캡처해 다른 모델이 읽습니다.",
+     "공격 방식을 골라 새 형식으로 저장하세요.",
+     "이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다. 반경·수명은 ‘모든 값’에서 고칩니다."
+    ]
+   },
+   "scroll": {
+    "areas": 2,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-stage",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       20,
+       158,
+       834,
+       751
+      ]
+     },
+     {
+      "el": ".sk-side",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       870,
+       158,
+       550,
+       751
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 867,
+     "clientHeight": 751,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 55,
+    "inFirstView": 28,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "요청",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       883,
+       469
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "42-skill-sheet-view-range",
+   "width": 1440,
+   "captures": [
+    "42-skill-sheet-view-range-1440.png"
+   ],
+   "nextAction": "보기 탭 아래 정해진 다음 할 일 없음; 오른쪽 열 \"새 형식으로 옮기기\"(옛 형식) — 오른쪽 열 따로 스크롤",
+   "explanation": {
+    "sentences": 14,
+    "chars": 282,
+    "blocks": 10,
+    "inFirstView": {
+     "blocks": 9,
+     "sentences": 12,
+     "chars": 241
+    },
+    "texts": [
+     "판정 구간은 양 끝에서만 늘리고 줄입니다",
+     "이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다.",
+     "이 스킬은 옛 형식(v1)이고 공격 방식은 날려서 맞힘 으로 적혀 있습니다. Godot 검사와 맵도 이 방식으로 돕니다. 옛 형식은 여기서 고쳐도 저장되지 않습니다.",
+     "누르기 전에는 파일을 바꾸지 않습니다.",
+     "아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.",
+     "요청하면 지금 값을 바탕으로 맡깁니다.",
+     "확정하면 스킬 파일에 바로 반영됩니다.",
+     "아직 읽지 않았습니다 · 맵 재생을 캡처해 다른 모델이 읽습니다.",
+     "공격 방식을 골라 새 형식으로 저장하세요.",
+     "이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다. 반경·수명은 ‘모든 값’에서 고칩니다."
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-side",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       870,
+       158,
+       550,
+       751
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 36,
+    "inFirstView": 36,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "요청",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       883,
+       469
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "43-skill-sheet-view-godot",
+   "width": 1440,
+   "captures": [
+    "43-skill-sheet-view-godot-1440.png"
+   ],
+   "nextAction": "보기 탭 아래 정해진 다음 할 일 없음; 오른쪽 열 \"새 형식으로 옮기기\"(옛 형식) — 오른쪽 열 따로 스크롤",
+   "explanation": {
+    "sentences": 13,
+    "chars": 261,
+    "blocks": 9,
+    "inFirstView": {
+     "blocks": 8,
+     "sentences": 11,
+     "chars": 220
+    },
+    "texts": [
+     "로직 검사의 게임과 연결을 마치면 켜집니다.",
+     "이 스킬은 옛 형식(v1)이고 공격 방식은 날려서 맞힘 으로 적혀 있습니다. Godot 검사와 맵도 이 방식으로 돕니다. 옛 형식은 여기서 고쳐도 저장되지 않습니다.",
+     "누르기 전에는 파일을 바꾸지 않습니다.",
+     "아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.",
+     "요청하면 지금 값을 바탕으로 맡깁니다.",
+     "확정하면 스킬 파일에 바로 반영됩니다.",
+     "아직 읽지 않았습니다 · 맵 재생을 캡처해 다른 모델이 읽습니다.",
+     "공격 방식을 골라 새 형식으로 저장하세요.",
+     "이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다. 반경·수명은 ‘모든 값’에서 고칩니다."
+    ]
+   },
+   "scroll": {
+    "areas": 2,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-stage",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       20,
+       158,
+       834,
+       751
+      ]
+     },
+     {
+      "el": ".sk-side",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       870,
+       158,
+       550,
+       751
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 28,
+    "inFirstView": 28,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "요청",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       883,
+       469
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "44-skill-sheet-view-map",
+   "width": 1440,
+   "captures": [
+    "44-skill-sheet-view-map-1440.png"
+   ],
+   "nextAction": "보기 탭 아래 정해진 다음 할 일 없음; 오른쪽 열 \"새 형식으로 옮기기\"(옛 형식) — 오른쪽 열 따로 스크롤",
+   "explanation": {
+    "sentences": 15,
+    "chars": 290,
+    "blocks": 11,
+    "inFirstView": {
+     "blocks": 10,
+     "sentences": 13,
+     "chars": 249
+    },
+    "texts": [
+     "같은 맵·대상·스킬로 Godot 창을 엽니다.",
+     "사건을 고르면 왜 맞았는지 나옵니다",
+     "앱에서 계산한 사건입니다.",
+     "이 스킬은 옛 형식(v1)이고 공격 방식은 날려서 맞힘 으로 적혀 있습니다. Godot 검사와 맵도 이 방식으로 돕니다. 옛 형식은 여기서 고쳐도 저장되지 않습니다.",
+     "누르기 전에는 파일을 바꾸지 않습니다.",
+     "아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.",
+     "요청하면 지금 값을 바탕으로 맡깁니다.",
+     "확정하면 스킬 파일에 바로 반영됩니다.",
+     "아직 읽지 않았습니다 · 맵 재생을 캡처해 다른 모델이 읽습니다.",
+     "공격 방식을 골라 새 형식으로 저장하세요.",
+     "이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다. 반경·수명은 ‘모든 값’에서 고칩니다."
+    ]
+   },
+   "scroll": {
+    "areas": 3,
+    "horizontal": 1,
+    "nested": 1,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-stage",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       20,
+       158,
+       834,
+       751
+      ]
+     },
+     {
+      "el": ".combat-events.combat-event-strip",
+      "y": false,
+      "x": true,
+      "nestedIn": ".sk-stage",
+      "box": [
+       20,
+       814,
+       819,
+       43
+      ]
+     },
+     {
+      "el": ".sk-side",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       870,
+       158,
+       550,
+       751
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 39,
+    "inFirstView": 38,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "요청",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       883,
+       469
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "45-skill-sheet-all-values",
+   "width": 1440,
+   "captures": [
+    "45-skill-sheet-all-values-1440.png",
+    "45-skill-sheet-all-values-1440-s2.png"
+   ],
+   "nextAction": "떠 있는 창 안에 값 입력이 두 칸으로 — 저장 버튼 없음(바꾸면 바로 저장되는지 화면에 안 보임)",
+   "explanation": {
+    "sentences": 29,
+    "chars": 693,
+    "blocks": 19,
+    "inFirstView": {
+     "blocks": 15,
+     "sentences": 22,
+     "chars": 524
+    },
+    "texts": [
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "'여기서 고침' 줄의 띠·마름모를 누르면 이 칸에서 값을 고칩니다. 지금 결과: 맞음",
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "기본 연출(숫자)만 있습니다. 같은 사건에 같은 종류 조각을 더하면 그 기본값을 대신합니다. 막힘·죽임 연출을 더해도 HP는 명중에서 한 번만 줄어듭니다.",
+     "공격 방식을 정하면 돌릴 수 있습니다",
+     "방식(직접 때림·돌진·날림·바닥)이 없으면 앱 판정이 어떤 공격인지 알 수 없습니다. 오른쪽 값에서 공격 방식을 고르세요.",
+     "이 스킬은 옛 형식(v1)이고 공격 방식은 날려서 맞힘 으로 적혀 있습니다. Godot 검사와 맵도 이 방식으로 돕니다. 옛 형식은 여기서 고쳐도 저장되지 않습니다.",
+     "누르기 전에는 파일을 바꾸지 않습니다.",
+     "아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.",
+     "요청하면 지금 값을 바탕으로 맡깁니다.",
+     "확정하면 스킬 파일에 바로 반영됩니다.",
+     "아직 읽지 않았습니다 · 맵 재생을 캡처해 다른 모델이 읽습니다.",
+     "발동 시작 앞의 프레임은 준비, 발동 끝 뒤의 프레임은 회복입니다. 프레임마다 걸리는 시간은 동작에 정해 둔 그대로입니다.",
+     "Godot에서 맞는지 검사할 때 이 스킬의 피해량·재사용 시간·공격 영역을 씁니다.",
+     "공격 방식을 골라 새 형식으로 저장하세요.",
+     "이펙트를 복사하지 않고 연결만 합니다. 아래 시점·위치·크기는 이 스킬에서만 쓰이고, 이펙트 자체는 바뀌지 않습니다.",
+     "게임에서 소리를 트는 기능은 아직 없습니다. 지금은 앱에서 듣고 보관만 합니다.",
+     "타격 정지·번쩍임·밀림은 피격자에게, 흔들림·화면 번쩍임은 화면 전체에 걸립니다.",
+     "이 공격 방식은 상자 없이 공격 물체의 원으로 맞힙니다. 반경·수명은 ‘모든 값’에서 고칩니다."
+    ]
+   },
+   "scroll": {
+    "areas": 3,
+    "horizontal": 0,
+    "nested": 1,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-stage",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       20,
+       158,
+       834,
+       751
+      ]
+     },
+     {
+      "el": ".sk-side",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       870,
+       158,
+       550,
+       751
+      ]
+     },
+     {
+      "el": ".floating-panel-body",
+      "y": true,
+      "x": false,
+      "nestedIn": ".sk-side",
+      "box": [
+       697,
+       134,
+       718,
+       769
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 973,
+     "clientHeight": 769,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 64,
+    "inFirstView": 32,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "요청",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       883,
+       451
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     "모든 값 · 용암탄"
+    ]
+   }
+  },
+  {
+   "screen": "46-skill-sheet-v2",
+   "width": 1440,
+   "captures": [
+    "46-skill-sheet-v2-1440.png",
+    "46-skill-sheet-v2-1440-s2.png"
+   ],
+   "nextAction": "정해진 다음 할 일 없음 — 값은 바꾸면 저장; 오른쪽 열 \"요청\"(꺼짐, 흰 버튼)",
+   "explanation": {
+    "sentences": 13,
+    "chars": 300,
+    "blocks": 8,
+    "inFirstView": {
+     "blocks": 5,
+     "sentences": 6,
+     "chars": 132
+    },
+    "texts": [
+     "'여기서 고침' 줄의 띠·마름모를 누르면 이 칸에서 값을 고칩니다. 지금 결과: 맞음",
+     "기본 연출(숫자)만 있습니다. 같은 사건에 같은 종류 조각을 더하면 그 기본값을 대신합니다. 막힘·죽임 연출을 더해도 HP는 명중에서 한 번만 줄어듭니다.",
+     "돌리기를 누르면 앱이 39 번 계산해 거리별 맞음·빗나감·죽음을 표로 보입니다. 칸을 누르면 그 거리로 미리 봅니다. 거리는 공격자 발밑 가운데에서 동굴 박쥐 발밑 가운데까지입니다.",
+     "아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.",
+     "요청하면 지금 값을 바탕으로 맡깁니다.",
+     "확정하면 스킬 파일에 바로 반영됩니다.",
+     "아직 읽지 않았습니다 · 맵 재생을 캡처해 다른 모델이 읽습니다.",
+     "맞는 범위를 고치면 여기서 한 번 확인하고 저장합니다."
+    ]
+   },
+   "scroll": {
+    "areas": 2,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-stage",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       20,
+       158,
+       834,
+       751
+      ]
+     },
+     {
+      "el": ".sk-side",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       870,
+       158,
+       550,
+       751
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1408,
+     "clientHeight": 751,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 59,
+    "inFirstView": 42,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "요청",
+      "where": "가운데-오른쪽",
+      "disabled": true,
+      "xy": [
+       883,
+       297
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "47-effect-new",
+   "width": 1440,
+   "captures": [
+    "47-effect-new-1440.png"
+   ],
+   "nextAction": "폼 아래 왼쪽 \"이펙트 만들기\"(흰 버튼)",
+   "explanation": {
+    "sentences": 2,
+    "chars": 59,
+    "blocks": 1,
+    "inFirstView": {
+     "blocks": 1,
+     "sentences": 2,
+     "chars": 59
+    },
+    "texts": [
+     "시작 모양을 고르고 ‘이펙트 만들기’를 누르면 바로 만들어져 이펙트 화면이 열립니다. 그림 AI는 쓰지 않고, 모양은 숫자로 조절합니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 21,
+    "inFirstView": 21,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "이펙트 만들기",
+      "where": "가운데-왼쪽",
+      "disabled": false,
+      "xy": [
+       16,
+       341
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "48-effect-sheet",
+   "width": 1440,
+   "captures": [
+    "48-effect-sheet-1440.png"
+   ],
+   "nextAction": "정해진 다음 할 일 없음 — 오른쪽 열 \"복제해서 편집\"·\"Godot용 시트 굽기\"(같은 무게의 넓은 버튼)",
+   "explanation": {
+    "sentences": 3,
+    "chars": 89,
+    "blocks": 2,
+    "inFirstView": {
+     "blocks": 2,
+     "sentences": 3,
+     "chars": 89
+    },
+    "texts": [
+     "이펙트는 그것을 쓰는 스킬 화면에서 에이전트에게 맡깁니다. 에이전트가 고친 이펙트는 확정할 때 새 이펙트로 저장되고, 이 이펙트는 바뀌지 않습니다.",
+     "기본 모양 · 옛 파일을 편집하려면 새 형식으로 복제하세요."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 20,
+    "inFirstView": 20,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "49-effect-sheet-draft",
+   "width": 1440,
+   "captures": [
+    "49-effect-sheet-draft-1440.png"
+   ],
+   "nextAction": "정해진 다음 할 일 없음 — 오른쪽 열 \"복제해서 편집\"·\"Godot용 시트 굽기\"",
+   "explanation": {
+    "sentences": 3,
+    "chars": 89,
+    "blocks": 2,
+    "inFirstView": {
+     "blocks": 2,
+     "sentences": 3,
+     "chars": 89
+    },
+    "texts": [
+     "이펙트는 그것을 쓰는 스킬 화면에서 에이전트에게 맡깁니다. 에이전트가 고친 이펙트는 확정할 때 새 이펙트로 저장되고, 이 이펙트는 바뀌지 않습니다.",
+     "기본 모양 · 옛 파일을 편집하려면 새 형식으로 복제하세요."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 20,
+    "inFirstView": 20,
+    "primaryCount": 1,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "50-free-experiment",
+   "width": 1440,
+   "captures": [
+    "50-free-experiment-1440.png",
+    "50-free-experiment-1440-s2.png"
+   ],
+   "nextAction": "오른쪽 열 맨 아래 \"값 저장\"(흰 버튼, 첫 화면 밖) — 왼쪽 열 맨 아래 \"이 장면으로 에이전트와 다듬기\"",
+   "explanation": {
+    "sentences": 8,
+    "chars": 164,
+    "blocks": 5,
+    "inFirstView": {
+     "blocks": 4,
+     "sentences": 7,
+     "chars": 145
+    },
+    "texts": [
+     "실제 충돌을 계산하지 않고, 맞았다고(또는 빗나갔다고) 치고 보여 줍니다. 빗나감은 닿기 전에 멈춥니다.",
+     "같은 시드면 파편·먼지 모양이 같습니다.",
+     "폭은 실제 시간 비례. 빗금은 타격 정지(시간이 멈춤), 점선은 효과가 끝날 때까지 마지막 자세 유지.",
+     "같은 공격자·피격자·동작·장면·맞는 프레임·시드 4172 . 연출 값만 다릅니다.",
+     "이 앱에만 저장 · 게임 파일은 바뀌지 않습니다"
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".fx-lab",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       103,
+       1440,
+       825
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1270,
+     "clientHeight": 825,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 43,
+    "inFirstView": 38,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "값 저장",
+      "where": "아래-오른쪽 (첫 화면 밖, 스크롤해야 보임)",
+      "disabled": false,
+      "xy": [
+       1126,
+       1313
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "50-free-experiment",
+   "width": 1100,
+   "captures": [
+    "50-free-experiment-1100.png",
+    "50-free-experiment-1100-s2.png"
+   ],
+   "nextAction": "오른쪽 열 맨 아래 \"값 저장\"(첫 화면 밖)",
+   "explanation": {
+    "sentences": 8,
+    "chars": 164,
+    "blocks": 5,
+    "inFirstView": {
+     "blocks": 4,
+     "sentences": 7,
+     "chars": 145
+    },
+    "texts": [
+     "실제 충돌을 계산하지 않고, 맞았다고(또는 빗나갔다고) 치고 보여 줍니다. 빗나감은 닿기 전에 멈춥니다.",
+     "같은 시드면 파편·먼지 모양이 같습니다.",
+     "폭은 실제 시간 비례. 빗금은 타격 정지(시간이 멈춤), 점선은 효과가 끝날 때까지 마지막 자세 유지.",
+     "같은 공격자·피격자·동작·장면·맞는 프레임·시드 4172 . 연출 값만 다릅니다.",
+     "이 앱에만 저장 · 게임 파일은 바뀌지 않습니다"
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".fx-lab",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       103,
+       1100,
+       825
+      ]
+     }
+    ],
+    "mainAreaHeight": {
+     "scrollHeight": 1296,
+     "clientHeight": 825,
+     "totalParts": 2
+    }
+   },
+   "buttons": {
+    "total": 43,
+    "inFirstView": 37,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       930,
+       7
+      ]
+     },
+     {
+      "text": "값 저장",
+      "where": "아래-오른쪽 (첫 화면 밖, 스크롤해야 보임)",
+      "disabled": false,
+      "xy": [
+       810,
+       1313
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "51-logic-check",
+   "width": 1440,
+   "captures": [
+    "51-logic-check-1440.png"
+   ],
+   "nextAction": "가운데 상자 01줄 \"검사 애드온 넣기\"(흰 버튼) — 화면 가운데, 다른 탭과 다른 자리",
+   "explanation": {
+    "sentences": 2,
+    "chars": 79,
+    "blocks": 2,
+    "inFirstView": {
+     "blocks": 2,
+     "sentences": 2,
+     "chars": 79
+    },
+    "texts": [
+     "게임의 addons/ 에 gym 폴더를 넣으면, Godot에서 한 조작을 기록해 두고 같은 조작으로 다시 검사할 수 있습니다.",
+     "게임 코드에서 공격 시작과 맞았을 때의 처리를 연결하세요."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 12,
+    "inFirstView": 12,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1270,
+       7
+      ]
+     },
+     {
+      "text": "검사 애드온 넣기",
+      "where": "가운데-가운데",
+      "disabled": false,
+      "xy": [
+       769,
+       438
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "52-cleanup",
+   "width": 1440,
+   "captures": [
+    "52-cleanup-1440.png",
+    "52-cleanup-1440-s2.png",
+    "52-cleanup-1440-s3.png"
+   ],
+   "nextAction": "맨 위 오른쪽 \"고른 것 휴지통으로\"(흰 버튼) — 51개가 미리 골라져 있음",
+   "explanation": {
+    "sentences": 107,
+    "chars": 1327,
+    "blocks": 53,
+    "inFirstView": {
+     "blocks": 16,
+     "sentences": 33,
+     "chars": 439
+    },
+    "texts": [
+     "에이전트 작업이 남긴 폴더 중 다시 쓰이지 않는 것입니다. 지우면 Mac 휴지통으로 가서 되살릴 수 있습니다. 에이전트가 작업 중인 것은 보이지 않습니다.",
+     "단계를 다시 요청할 때 옮겨 둔 지난 시도입니다. 확정한 단계의 것만 미리 골라 두었습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": true,
+    "pageHorizontalOverflow": false,
+    "list": [],
+    "mainAreaHeight": {
+     "scrollHeight": 2883,
+     "clientHeight": 928,
+     "totalParts": 4
+    }
+   },
+   "buttons": {
+    "total": 61,
+    "inFirstView": 24,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       1255,
+       7
+      ]
+     },
+     {
+      "text": "고른 것 휴지통으로",
+      "where": "위-가운데",
+      "disabled": false,
+      "xy": [
+       785,
+       94
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "screen": "52-cleanup",
+   "width": 1100,
+   "captures": [
+    "52-cleanup-1100.png",
+    "52-cleanup-1100-s2.png",
+    "52-cleanup-1100-s3.png"
+   ],
+   "nextAction": "맨 위 오른쪽 \"고른 것 휴지통으로\"",
+   "explanation": {
+    "sentences": 107,
+    "chars": 1327,
+    "blocks": 53,
+    "inFirstView": {
+     "blocks": 16,
+     "sentences": 33,
+     "chars": 439
+    },
+    "texts": [
+     "에이전트 작업이 남긴 폴더 중 다시 쓰이지 않는 것입니다. 지우면 Mac 휴지통으로 가서 되살릴 수 있습니다. 에이전트가 작업 중인 것은 보이지 않습니다.",
+     "단계를 다시 요청할 때 옮겨 둔 지난 시도입니다. 확정한 단계의 것만 미리 골라 두었습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.",
+     "확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다."
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "wholePageScrolls": true,
+    "pageHorizontalOverflow": false,
+    "list": [],
+    "mainAreaHeight": {
+     "scrollHeight": 2883,
+     "clientHeight": 928,
+     "totalParts": 4
+    }
+   },
+   "buttons": {
+    "total": 61,
+    "inFirstView": 24,
+    "primaryCount": 2,
+    "primary": [
+     {
+      "text": "새로 만들기",
+      "where": "앱 위 메뉴",
+      "disabled": false,
+      "xy": [
+       915,
+       7
+      ]
+     },
+     {
+      "text": "고른 것 휴지통으로",
+      "where": "위-오른쪽",
+      "disabled": false,
+      "xy": [
+       785,
+       94
+      ]
+     }
+    ],
+    "note": "primary = btn-primary 또는 흰 배경 버튼(선택 상태 토글·재생 버튼 제외). 앱 위 메뉴의 \"새로 만들기\"는 모든 화면에 있음."
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  }
+ ]
+}
