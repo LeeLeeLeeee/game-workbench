@@ -102,8 +102,8 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
   handle('gymCombatCancel', (gameId, requestId) => cancelCombat(gameId, requestId))
   handle('saveSkillChecks', (gameId, skillId, checks) => {
     const path = game(gameId)
-    if (typeof checks === 'object' && checks !== null && 'adopt' in checks && 'skillSha256' in checks && 'proposedAt' in checks) {
-      const result = adoptSkillCase(path, skillId, checks.adopt, checks.skillSha256, checks.proposedAt)
+    if (typeof checks === 'object' && checks !== null && 'kind' in checks && checks.kind === 'adopt') {
+      const result = adoptSkillCase(path, skillId, checks.caseId, checks.skillSha256, checks.proposedAt)
       if (result.ok) gym.notifyAgentChange(gameId)
       return result
     }

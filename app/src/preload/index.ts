@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { EVENTS, IPC, type EventChannel, type EventPayloads, type InvokeArgs, type InvokeMethod, type InvokeResult } from '../shared/ipc'
-import type { WorkbenchApi } from '../shared/types'
+import type { ConfigApi, AssetsApi, MakerApi, GymApi, AgentsApi, EventsApi, WorkbenchApi } from '../shared/contracts/api'
 
 function invoke<M extends InvokeMethod>(method: M) {
   return (...args: InvokeArgs<M>): Promise<InvokeResult<M>> => ipcRenderer.invoke(IPC[method], ...args)
@@ -16,7 +16,7 @@ function subscribe<C extends EventChannel>(channel: C) {
   }
 }
 
-const api: WorkbenchApi = {
+const config: ConfigApi = {
   getState: invoke('getState'),
   addGame: invoke('addGame'),
   removeGame: invoke('removeGame'),
@@ -28,8 +28,13 @@ const api: WorkbenchApi = {
   saveSettings: invoke('saveSettings'),
   openGodotEditor: invoke('openGodotEditor'),
   revealInFinder: invoke('revealInFinder'),
-  openAssetInAseprite: invoke('openAssetInAseprite'),
   revealAddon: invoke('revealAddon'),
+  getMcpInfo: invoke('getMcpInfo'),
+  appControlReply: invoke('appControlReply')
+}
+
+const assets: AssetsApi = {
+  openAssetInAseprite: invoke('openAssetInAseprite'),
   listCharacters: invoke('listCharacters'),
   getCharacter: invoke('getCharacter'),
   setFps: invoke('setFps'),
@@ -44,16 +49,69 @@ const api: WorkbenchApi = {
   animationDelete: invoke('animationDelete'),
   cleanupList: invoke('cleanupList'),
   cleanupTrash: invoke('cleanupTrash'),
+  saveHurtboxes: invoke('saveHurtboxes'),
+  listPlayAssets: invoke('listPlayAssets'),
+  importSound: invoke('importSound'),
+  getSound: invoke('getSound'),
+  saveSound: invoke('saveSound'),
+  createEffect: invoke('createEffect'),
+  saveEffect: invoke('saveEffect'),
+  effectBakeStatus: invoke('effectBakeStatus'),
+  bakeEffect: invoke('bakeEffect'),
+  importEffectSheet: invoke('importEffectSheet'),
+  duplicateEffect: invoke('duplicateEffect'),
+  deleteEffect: invoke('deleteEffect'),
+  openEffectAseprite: invoke('openEffectAseprite'),
+  createSkill: invoke('createSkill'),
+  saveSkill: invoke('saveSkill'),
+  deleteSkill: invoke('deleteSkill')
+}
+
+const maker: MakerApi = {
+  makerMapAssets: invoke('makerMapAssets'),
+  makerMaterials: invoke('makerMaterials'),
+  makerGet: invoke('makerGet'),
+  makerCreate: invoke('makerCreate'),
+  makerRename: invoke('makerRename'),
+  makerDelete: invoke('makerDelete'),
+  makerRegister: invoke('makerRegister'),
+  makerFinish: invoke('makerFinish'),
+  makerSaveSetup: invoke('makerSaveSetup'),
+  makerSaveSkeleton: invoke('makerSaveSkeleton'),
+  makerChangeSkeleton: invoke('makerChangeSkeleton'),
+  makerSaveCriteria: invoke('makerSaveCriteria'),
+  makerSaveOptions: invoke('makerSaveOptions'),
+  makerStyleRefs: invoke('makerStyleRefs'),
+  makerPreviewRequests: invoke('makerPreviewRequests'),
+  makerSend: invoke('makerSend'),
+  makerConfirm: invoke('makerConfirm'),
+  makerRedo: invoke('makerRedo'),
+  makerFix: invoke('makerFix'),
+  makerApplyPartMoves: invoke('makerApplyPartMoves'),
+  makerPick: invoke('makerPick'),
+  makerPresets: invoke('makerPresets'),
+  makerSavePreset: invoke('makerSavePreset'),
+  makerGameSettings: invoke('makerGameSettings'),
+  makerDefaults: invoke('makerDefaults'),
+  makerSaveGameSettings: invoke('makerSaveGameSettings'),
+  makerPoses: invoke('makerPoses'),
+  makerSavePose: invoke('makerSavePose'),
+  makerImage: invoke('makerImage'),
+  makerJson: invoke('makerJson'),
+  makerReadPalette: invoke('makerReadPalette'),
+  makerPickPalette: invoke('makerPickPalette')
+}
+
+const gym: GymApi = {
   listGymItems: invoke('listGymItems'),
   getGymItem: invoke('getGymItem'),
   gymPlay: invoke('gymPlay'),
   gymSaveAttempt: invoke('gymSaveAttempt'),
+  gymArenaPlay: invoke('gymArenaPlay'),
   gymCombatRun: invoke('gymCombatRun'),
-  saveHurtboxes: invoke('saveHurtboxes'),
   saveSkillChecks: invoke('saveSkillChecks'),
   gymCombatPrepare: invoke('gymCombatPrepare'),
   gymCombatCancel: invoke('gymCombatCancel'),
-  gymArenaPlay: invoke('gymArenaPlay'),
   gymRun: invoke('gymRun'),
   gymRunAll: invoke('gymRunAll'),
   gymBugList: invoke('gymBugList'),
@@ -79,54 +137,6 @@ const api: WorkbenchApi = {
   setGymJudgment: invoke('setGymJudgment'),
   gymNewItem: invoke('gymNewItem'),
   gymLog: invoke('gymLog'),
-  makerMaterials: invoke('makerMaterials'),
-  makerMapAssets: invoke('makerMapAssets'),
-  makerGet: invoke('makerGet'),
-  makerDefaults: invoke('makerDefaults'),
-  makerCreate: invoke('makerCreate'),
-  makerRename: invoke('makerRename'),
-  makerDelete: invoke('makerDelete'),
-  makerRegister: invoke('makerRegister'),
-  makerFinish: invoke('makerFinish'),
-  makerSaveSetup: invoke('makerSaveSetup'),
-  makerSaveSkeleton: invoke('makerSaveSkeleton'),
-  makerChangeSkeleton: invoke('makerChangeSkeleton'),
-  makerSaveItem: invoke('makerSaveItem'),
-  makerSaveCriteria: invoke('makerSaveCriteria'),
-  makerSaveOptions: invoke('makerSaveOptions'),
-  makerStyleRefs: invoke('makerStyleRefs'),
-  makerPreviewRequests: invoke('makerPreviewRequests'),
-  makerSend: invoke('makerSend'),
-  makerConfirm: invoke('makerConfirm'),
-  makerRedo: invoke('makerRedo'),
-  makerFix: invoke('makerFix'),
-  makerApplyPartMoves: invoke('makerApplyPartMoves'),
-  makerPick: invoke('makerPick'),
-  makerPresets: invoke('makerPresets'),
-  makerSavePreset: invoke('makerSavePreset'),
-  makerGameSettings: invoke('makerGameSettings'),
-  makerSaveGameSettings: invoke('makerSaveGameSettings'),
-  makerPoses: invoke('makerPoses'),
-  makerSavePose: invoke('makerSavePose'),
-  makerImage: invoke('makerImage'),
-  makerJson: invoke('makerJson'),
-  makerReadPalette: invoke('makerReadPalette'),
-  makerPickPalette: invoke('makerPickPalette'),
-  listPlayAssets: invoke('listPlayAssets'),
-  importSound: invoke('importSound'),
-  getSound: invoke('getSound'),
-  saveSound: invoke('saveSound'),
-  createEffect: invoke('createEffect'),
-  saveEffect: invoke('saveEffect'),
-  effectBakeStatus: invoke('effectBakeStatus'),
-  bakeEffect: invoke('bakeEffect'),
-  importEffectSheet: invoke('importEffectSheet'),
-  duplicateEffect: invoke('duplicateEffect'),
-  deleteEffect: invoke('deleteEffect'),
-  openEffectAseprite: invoke('openEffectAseprite'),
-  createSkill: invoke('createSkill'),
-  saveSkill: invoke('saveSkill'),
-  deleteSkill: invoke('deleteSkill'),
   listExperiments: invoke('listExperiments'),
   getExperiment: invoke('getExperiment'),
   createExperiment: invoke('createExperiment'),
@@ -135,7 +145,10 @@ const api: WorkbenchApi = {
   setExperimentVerdict: invoke('setExperimentVerdict'),
   updateExperiment: invoke('updateExperiment'),
   duplicateExperiment: invoke('duplicateExperiment'),
-  applyExperimentAttempt: invoke('applyExperimentAttempt'),
+  applyExperimentAttempt: invoke('applyExperimentAttempt')
+}
+
+const agents: AgentsApi = {
   agentRunStart: invoke('agentRunStart'),
   agentRunStop: invoke('agentRunStop'),
   agentRunGet: invoke('agentRunGet'),
@@ -148,15 +161,21 @@ const api: WorkbenchApi = {
   getAgentSettings: invoke('getAgentSettings'),
   saveAgentSettings: invoke('saveAgentSettings'),
   agentModels: invoke('agentModels'),
-  agentModelsRefresh: invoke('agentModelsRefresh'),
-  getMcpInfo: invoke('getMcpInfo'),
-  appControlReply: invoke('appControlReply'),
+  agentModelsRefresh: invoke('agentModelsRefresh')
+}
+
+const events: EventsApi = {
   onChanged: subscribe(EVENTS.changed),
   onGymProgress: subscribe(EVENTS.gymProgress),
   onGymCombatProgress: subscribe(EVENTS.gymCombatProgress),
   onGymPlayEnded: subscribe(EVENTS.gymPlayEnded),
   onAppControl: subscribe(EVENTS.appControl),
   onAgentRun: subscribe(EVENTS.agentRun)
+}
+
+const api: WorkbenchApi = {
+  config, assets, maker, gym, agents, events,
+  ...config, ...assets, ...maker, ...gym, ...agents, ...events
 }
 
 contextBridge.exposeInMainWorld('wb', api)

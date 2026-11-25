@@ -1,11 +1,10 @@
 import type { AgentRunView } from './agents'
 import type { CombatProgressEvent } from './combat'
-import type { AppControlRequest, ChangedEvent, GymPlayEndedEvent, GymProgressEvent, WorkbenchApi } from './types'
+import type { EventsApi, WorkbenchMethods } from './contracts/api'
+import type { AppControlRequest, ChangedEvent, GymPlayEndedEvent, GymProgressEvent } from './types'
 
 /** Event methods of WorkbenchApi; every other method is an invoke channel. */
-type EventMethod = 'onChanged' | 'onGymProgress' | 'onGymCombatProgress' | 'onGymPlayEnded' | 'onAppControl' | 'onAgentRun'
-
-export type InvokeMethod = Exclude<keyof WorkbenchApi, EventMethod>
+export type InvokeMethod = Exclude<keyof WorkbenchMethods, keyof EventsApi>
 
 /** ipcMain.handle / ipcRenderer.invoke channel per WorkbenchApi method. Arguments are passed through in order. */
 export const IPC = {
@@ -83,7 +82,6 @@ export const IPC = {
   makerSaveSetup: 'wb:maker-save-setup',
   makerSaveSkeleton: 'wb:maker-save-skeleton',
   makerChangeSkeleton: 'wb:maker-change-skeleton',
-  makerSaveItem: 'wb:maker-save-item',
   makerSaveCriteria: 'wb:maker-save-criteria',
   makerSaveOptions: 'wb:maker-save-options',
   makerStyleRefs: 'wb:maker-style-refs',
@@ -167,5 +165,5 @@ export interface EventPayloads {
 export type EventChannel = keyof EventPayloads
 
 /** Parameters / resolved return type of an invoke method, for typed ipcMain.handle wrappers. */
-export type InvokeArgs<M extends InvokeMethod> = Parameters<WorkbenchApi[M]>
-export type InvokeResult<M extends InvokeMethod> = Awaited<ReturnType<WorkbenchApi[M]>>
+export type InvokeArgs<M extends InvokeMethod> = Parameters<WorkbenchMethods[M]>
+export type InvokeResult<M extends InvokeMethod> = Awaited<ReturnType<WorkbenchMethods[M]>>

@@ -40,7 +40,6 @@ import {
   savePose,
   savePreset,
   saveSkeleton,
-  saveItem,
   saveSetup,
   sendToAgent
 } from './usecases'
@@ -94,7 +93,6 @@ export function registerMakerIpc(agents: AgentOrchestrator): void {
     }
     return thenAgent(gameId, char, changeSkeleton(store(gameId), char, skeleton, reason, now()))
   })
-  handle('makerSaveItem', (gameId, char, item) => saveItem(store(gameId), char, item))
   handle('makerSaveCriteria', (gameId, char, patch) => saveCriteria(store(gameId), char, patch))
   handle('makerSaveOptions', (gameId, char, options) => saveOptions(store(gameId), char, options))
   handle('makerStyleRefs', (gameId) => listStyleRefs(store(gameId)))

@@ -399,3 +399,9 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - 제작 단계는 `MakerStageState`, 실험 메모는 `ExperimentNote`로 이름을 바꿨고, `BodyKind`는 뼈대 정의 한 곳에서 가져온다. 캐릭터 제작 시점은 `CharacterCameraView`로 이름을 바꿨다. 이미 쓰는 `CameraView`와 허용값이 다르므로 두 계약을 각각 유지한다.
 - 그림 진단, 부위 검토, 조건 반복표 계산을 사용하는 렌더러 폴더로 옮겼다. 상태 규칙은 `assetsStatus.ts`와 `gymStatus.ts`로 나눴다. `formatTime`은 기존 현지 시각을 기본값으로 쓰고, 테스트할 때 UTC 오프셋을 받을 수 있다.
 - 타입 검사와 관련 단위 9파일 98건이 통과했다.
+
+## WP-3.3b · preload 도메인 API와 스킬 검사 입력
+
+- preload는 config·assets·maker·gym·agents·events 네임스페이스와 기존 평면 이름에 같은 함수를 노출한다. IPC 채널과 이벤트 해제 방식은 그대로다. 호출자가 없는 `makerSaveItem` IPC를 제거했다.
+- `saveSkillChecks`는 `SkillChecksFile` 또는 `kind: 'adopt'`인 명령을 받는다. 채택은 네임스페이스를 사용하며, 기존 보고서의 해시와 생성 시각을 확인한다.
+- 타입 검사와 관련 단위 5파일 87건이 통과했다.

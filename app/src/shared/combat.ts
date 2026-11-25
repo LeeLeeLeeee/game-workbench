@@ -176,6 +176,12 @@ export interface UnavailableCase { id: string; name: string; view: CombatView; r
 export interface SkillChecksFile {
   version: 1; cases: SkillCase[]; unavailable?: UnavailableCase[]; skillSha256?: string; createdAt?: string
 }
+export interface SkillChecksAdoptCommand {
+  kind: 'adopt'
+  caseId: string
+  skillSha256: string
+  proposedAt?: string
+}
 export type CombatPrepareResult = { ok: false; message: string } | {
   ok: true; saved: boolean; cases: SkillCase[]; unavailable: UnavailableCase[]; fingerprint: string
   placementOutdated: boolean; createdAt?: string; skillSha256: string
