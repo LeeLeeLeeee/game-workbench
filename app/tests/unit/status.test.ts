@@ -1,27 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import { assetAutoBadge, assetJudgmentBadge, characterBadge, checkBadge, noNormalNote, normalCheck, type NormalFacts } from '../../src/shared/assetsStatus'
 import {
-  assetAutoBadge,
-  assetJudgmentBadge,
-  characterBadge,
-  checkBadge,
   formatSeconds,
   formatSigned,
   formatTime,
   formatValue,
   gymListStatus,
   gymStatusLine,
-  noNormalNote,
-  normalCheck,
   reasonShort,
   reasonSentence,
   runBadge,
   worstOutcome,
   type GymItemFacts,
-  type NormalFacts,
   type PlaySessionFacts,
   type RunFacts,
   type SavedInputFacts
-} from '../../src/shared/status'
+} from '../../src/shared/gymStatus'
 import type { RichText } from '../../src/shared/types'
 
 const MINUS = '−'
@@ -114,6 +108,8 @@ describe('formatting', () => {
   it('formats time and seconds', () => {
     expect(formatTime(at(14, 2))).toBe('14:02')
     expect(formatTime(at(9, 5))).toBe('09:05')
+    expect(formatTime('2026-10-31T19:05:00Z', -540)).toBe('04:05')
+    expect(formatTime('2026-10-31T01:05:00Z', 240)).toBe('21:05')
     expect(formatSeconds(1.8)).toBe('1.8초')
     expect(formatSeconds(2)).toBe('2.0초')
   })

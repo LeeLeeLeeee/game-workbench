@@ -1,5 +1,5 @@
 import { PNG } from 'pngjs'
-import { checkBadge, normalCheck, type NormalFacts } from '../../shared/status'
+import { checkBadge, normalCheck, type NormalFacts } from '../../shared/assetsStatus'
 import type { AutoCheck, CheckId, CheckStatus, ColorUse, OffPaletteColor, PixelPos, SheetLayout } from '../../shared/types'
 
 // Pure asset checks (spec §3): size, frame count, palette, transparency, colors used, normal map

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diagnoseAlpha } from '../../src/shared/maker/imageDiagnostics'
+import { diagnoseAlpha } from '../../src/renderer/assets/maker/progress/imageDiagnostics'
 
 const pixels = (alphas: number[]) => new Uint8ClampedArray(alphas.flatMap((a) => [0, 0, 0, a]))
 

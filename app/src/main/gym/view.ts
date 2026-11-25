@@ -1,7 +1,6 @@
 // Gym view models (Gym / Attempts / Result artboards = states of one item page) built from disk + live state.
-// Every status, badge and sentence comes from src/shared/status.ts.
+import { assetJudgmentBadge } from '../../shared/assetsStatus'
 import {
-  assetJudgmentBadge,
   formatSeconds,
   formatTime,
   gymListStatus,
@@ -16,7 +15,7 @@ import {
   type PlaySessionFacts,
   type RunFacts,
   type SavedInputFacts
-} from '../../shared/status'
+} from '../../shared/gymStatus'
 import type { GymInput } from '../../shared/gymInput'
 import type {
   AttemptRow,

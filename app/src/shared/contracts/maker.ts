@@ -1,0 +1,139 @@
+import type { AutoRun } from '../agents'
+import type { ArtStyleId } from '../maker/artStyles'
+import type { CandidatePreview, CharacterSpecFile, Outline, SpecByKind, SpecFile } from '../maker/files'
+import type { MakeJob } from '../maker/job'
+import type { CameraView, ReadyAssetKind } from '../maker/kinds'
+import type { SideSkeleton } from '../maker/projection'
+import type { RequestSet } from '../maker/requests'
+import type { Problem } from '../maker/result'
+import type { BodyKind, Skeleton } from '../maker/skeleton3d'
+import type { StepId } from '../maker/steps'
+import type { ActionResult } from './shell'
+
+// ───────────────────────── View models: asset maker (새 에셋, art/make/<char>/) ─────────────────────────
+// Domain types (spec, skeleton, job, requests) come from shared/maker; the renderer also calls the skeleton3d edits,
+// projectSide, referencePixels and buildRequests directly for live previews. Everything that touches files goes over IPC.
+
+/** A maker action: ok, or problems with the field to mark and a Korean sentence to show. */
+/**
+ * `autoRun`: what happened after the decision (자동 이어서 실행); `register`: the last confirm also put the asset in the
+ * game (확정하고 게임에 넣기), or why it could not.
+ */
+export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: ActionResult } | { ok: false; problems: Problem[] }
+
+export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready'
+
+export type MakerViewOf<K extends ReadyAssetKind> = Omit<MakerView, 'spec'> & { spec: SpecByKind[K] }
+
+/** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
+export interface MakerView {
+  canOpenAseprite?: boolean
+  char: string
+  displayName?: string
+  /** Relative to the game folder, e.g. `art/make/goblin_sword` (for 파일 위치 열기). */
+  dir: string
+  /** The 3D skeleton is spec.skeleton. */
+  spec: SpecFile
+  /** Side view of the saved skeleton (projectSide) with the joints added or removed on the 관절 stage; null when it cannot be projected (the reason is in sendProblems). */
+  skeleton: SideSkeleton | null
+  /** status.json exists: the agent started, so skeleton and criteria can no longer change (only the 관절 stage adds or removes joints, in skeleton.json). */
+  locked: boolean
+  /** Saved, and spec.json changed since (its sha256 is not the manifest's): save requests again. */
+  stale: boolean
+  /** What blocks 요청 저장 (sendProblems); empty = can save. */
+  sendProblems: Problem[]
+  /** `/make goblin_sword`. */
+  command: string
+  /** Commands to run manually after saving a request or a decision. Saving never launches an agent. */
+  runCommands: { claude: string; codex: string; prompt?: string }
+  /** status.json + decisions.json merged: step states, outputs, checks, waiting decisions, can* flags, hint. */
+  job: MakeJob
+  /** A file the app could not read, e.g. `status.json: 이 앱보다 새 형식입니다. …`; null when all read. Buttons are off when set. */
+  fileProblem: string | null
+  /**
+   * 디자인 후보's dry runs of 02 (`<candidate>.preview.json`, written by the agent before it stops for the pick), by
+   * candidate path as in job.steps[…].candidates; null when the file is missing or unreadable.
+   */
+  previews: Record<string, CandidatePreview | null>
+  /**
+   * The diagnosis text of each step whose status names one (status.json `diagnosis`, normally a failed 02), by step id.
+   * The step's `cause` is on job.steps; stages.ts failureRoute gives the redo target and the words for it.
+   */
+  diagnoses: Partial<Record<StepId, MakerDiagnosis>>
+  /** 픽셀 그림 확정 (04-touch): what to put side by side and check; null before 04 has a result or for kinds without 04. */
+  touchReview: TouchReview | null
+}
+
+/** A diagnosis .md as the agent wrote it, cut to MakerDiagnosis text limits. */
+export interface MakerDiagnosis {
+  /** Relative to the asset folder. */
+  file: string
+  /** null when the file cannot be read. */
+  text: string | null
+  /** The file was longer than the app shows; open the file for the rest. */
+  truncated: boolean
+}
+
+/**
+ * 픽셀 그림 확정's comparison: pictures as paths relative to the asset folder (read with makerImage), each null when the
+ * file is not there.
+ */
+export interface TouchReview {
+  /** The picked design: its `.main.png` body when the sheet has one, else the picked file. */
+  design: string | null
+  /** 02's conversion, `02-pixel/pixel.png`. */
+  pixel: string | null
+  /** The touched picture, `04-touch/base.png`. */
+  base: string | null
+  /** `04-touch/review/base-*.png` (1×/4×, light/dark backgrounds), sorted. */
+  comparisons: string[]
+  /** Cells changed by hand (`04-touch/patches.json`): how many, and each reason with its count, in first-seen order. */
+  patches: { count: number; reasons: { reason: string; count: number }[] }
+  /** Details that must survive: 02's `resample.json` mustReview, else the request's mustKeep (`yellow eyes (#e8c45a)`). */
+  mustKeep: string[]
+}
+
+/** 그림체 참고 choices: registered assets of this game with a confirmed picture to copy to style-ref.png. */
+export interface StyleRefOption {
+  /** The registered folder name, what spec.styleRef stores. */
+  name: string
+  /** asset.json displayName, else the name. */
+  title: string
+  kind: ReadyAssetKind
+}
+
+export type CharacterMakerView = MakerView & { spec: CharacterSpecFile }
+
+/** A saved skeleton card (내 뼈대). */
+export interface PresetView {
+  name: string
+  label: string
+  body: BodyKind
+  /** The whole 3D skeleton; a new character copies it. */
+  skeleton: Skeleton
+  /** validateSkeleton's broken problems; the card cannot be picked while not empty. */
+  problems: Problem[]
+}
+
+export interface MakerRequestsView {
+  requests: RequestSet
+  /** Same as MakerView.sendProblems. */
+  problems: Problem[]
+}
+
+/** 기준 › 팔레트 파일: the colours read from it (lowercase `#rrggbb`), or why they could not be read. */
+export type PaletteReadResult = { ok: true; colors: string[] } | { ok: false; message: string }
+/**
+ * 새 에셋's starting 그림체와 색 (NewAsset.dc.html): the latest made asset's choices in this game, else the game palette.
+ * `from` says where they came from, shown under the fields.
+ */
+export interface NewAssetDefaults {
+  palette: { file: string | null; colors: string[] } | null
+  artStyle: ArtStyleId | null
+  outline: Outline
+  from: { kind: 'make'; title: string } | { kind: 'game' } | null
+  view: CameraView
+  tileSize: number
+}
+/** 파일 고르기: the file the spec will name (relative to the game folder), its colours, and whether it was copied in. */
+export type PalettePickResult = { ok: true; file: string; colors: string[]; copied: boolean } | { ok: false; message: string }

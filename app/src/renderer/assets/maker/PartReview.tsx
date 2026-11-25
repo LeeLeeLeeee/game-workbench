@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Point } from '../../../shared/maker/projection'
-import { canPush, drawnBox, hiddenCells, partColour, partRing, readPartChecks, readPartRig, topLayer, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from '../../../shared/maker/partReview'
+import { canPush, drawnBox, hiddenCells, partColour, partRing, readPartChecks, readPartRig, topLayer, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from './progress/partReview'
 import { strokeCells } from '../../../shared/maker/review'
 import { Button, Spinner } from '../../ui'
 import { jointFinding, partLabel } from './helpers'

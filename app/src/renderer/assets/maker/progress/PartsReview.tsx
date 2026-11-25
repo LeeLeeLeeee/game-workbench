@@ -1,5 +1,5 @@
 // 부위 review: the whole body in part colours or its own, a hovered or pinned part lit, and the pictures to compare.
-import type { SuspectCells } from '../../../../shared/maker/partReview'
+import type { SuspectCells } from './partReview'
 import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button } from '../../../ui'

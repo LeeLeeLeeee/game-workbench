@@ -2,7 +2,7 @@
 // pointer, cells handed to other parts while editing (with one undo step per drag), and applying them.
 import { useState } from 'react'
 import type { Point } from '../../../../shared/maker/projection'
-import { dropIslands, giveBack, pushBorder, type SuspectCells } from '../../../../shared/maker/partReview'
+import { dropIslands, giveBack, pushBorder, type SuspectCells } from './partReview'
 import { errorText } from '../../../input'
 import { partLabel } from '../helpers'
 import type { PartEdit, PartReviewData } from '../PartReview'

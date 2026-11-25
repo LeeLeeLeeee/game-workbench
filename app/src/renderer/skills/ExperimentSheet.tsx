@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { runBadge } from '../../shared/status'
+import { runBadge } from '../../shared/gymStatus'
 import type { CharacterRow, ExperimentView, PlayAssetList, RunOutcome } from '../../shared/types'
 import { Playhead } from '../gym/playback'
 import { Button, Icon, Spinner } from '../ui'

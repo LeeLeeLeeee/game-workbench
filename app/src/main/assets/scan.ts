@@ -7,7 +7,7 @@ import {
   assetAutoBadge,
   characterBadge,
   noNormalNote,
-} from '../../shared/status'
+} from '../../shared/assetsStatus'
 import type {
   CharacterListView,
   CharacterRow,

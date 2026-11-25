@@ -1,0 +1,288 @@
+import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
+import type { AnimationRequest, AnimationResult, AnimationView } from '../animation'
+import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
+import type { CleanupResult, CleanupView } from '../cleanup'
+import type { FrameBox } from '../combat'
+import type { EffectBakeInput, EffectBakeResult, EffectBakeStatus } from '../effectBake'
+import type { ExperimentNote, ExperimentRequest } from '../experiments'
+import type { CriteriaPatch, FixEdits, ItemSettings, PartMove, PoseFile, PresetFile, SpecOptions } from '../maker/files'
+import type { CameraView, GameMakeFile } from '../maker/kinds'
+import type { MapAssets } from '../maker/map'
+import type { Skeleton } from '../maker/skeleton3d'
+import type { AssetSetup, SpecStart } from '../maker/spec'
+import type { StepId } from '../maker/steps'
+import type { FinishedMaterial } from '../maker/tileset'
+import type { AssetOverview } from '../overview'
+import type { EffectFile, SkillFile } from '../playAssets'
+import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
+import type { TodoView } from '../todo'
+import type { CharacterListView, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet } from './assets'
+import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, NewExperiment, NewItemResult } from './gym'
+import type { MakerActionResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PaletteReadResult, PresetView, StyleRefOption } from './maker'
+import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
+import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
+
+// ───────────────────────── WorkbenchApi (window.wb) ─────────────────────────
+
+export interface WorkbenchApi {
+  // App shell
+  getState(): Promise<AppStateView>
+  /** Folder dialog; the added game, a problem to show (`Godot 게임 폴더가 아닙니다 (project.godot 없음).`), or null when cancelled. */
+  addGame(): Promise<AddGameResult>
+  removeGame(gameId: string): Promise<void>
+  setLast(last: LastLocation): Promise<void>
+  /** File dialog for the Godot executable. gameId null → global path; else per-game override. Returns the chosen path or null. */
+  pickGodotPath(gameId: string | null): Promise<string | null>
+  /** Typed path from the settings dialog; null clears (per-game) or unsets (global). */
+  setGodotPath(gameId: string | null, path: string | null): Promise<void>
+  /** Folder dialog to point an existing game at another folder (설정 › 폴더 고르기). */
+  pickGamePath(gameId: string): Promise<GameView | null>
+
+  // Settings
+  getSettings(gameId: string): Promise<SettingsView>
+  saveSettings(gameId: string, settings: GameSettings): Promise<void>
+
+  // Leaving the app
+  /** `godot --path <game> -e [resPath]`. */
+  openGodotEditor(gameId: string, resPath?: string): Promise<ActionResult>
+  /** Reveal a path relative to the game folder in Finder. */
+  revealInFinder(gameId: string, relPath: string): Promise<void>
+  openAssetInAseprite(gameId: string, name: string, source: 'maker' | 'registered', motion?: string): Promise<ActionResult>
+  /** Reveal the add-on folder bundled with the app (gym 애드온이 없는 게임). */
+  revealAddon(): Promise<void>
+
+  // Assets
+  listCharacters(gameId: string): Promise<CharacterListView>
+  getCharacter(gameId: string, character: string): Promise<CharacterView | null>
+  setFps(gameId: string, character: string, motion: string, fps: number): Promise<void>
+  animationList(gameId: string, asset: string): Promise<AnimationView[]>
+  /** 에셋 목록: made assets by 할 일's rules and the assets in the game; no pictures. */
+  assetOverview(gameId: string): Promise<AssetOverview>
+  /** One card picture (64 px at most), or null. */
+  assetThumb(gameId: string, source: 'make' | 'registered', name: string): Promise<SpriteSheet | null>
+  /** One request (할 일): another request's unreadable files do not hide it. */
+  animationGet(gameId: string, asset: string, id: string): Promise<AnimationView>
+  animationCreate(gameId: string, asset: string, request: AnimationRequest): Promise<AnimationResult>
+  animationRetry(gameId: string, asset: string, id: string, reason: string): Promise<AnimationResult>
+  animationPublish(gameId: string, asset: string, id: string): Promise<AnimationResult>
+  animationOpen(gameId: string, asset: string, id: string): Promise<ActionResult>
+  /** One request's folder to the trash (2026-11-18); refused while an agent works on it or waits to. */
+  animationDelete(gameId: string, asset: string, id: string): Promise<ActionResult>
+  /** 정리 (2026-11-24): folders the agents' work left that nothing reads again. */
+  cleanupList(gameId: string): Promise<CleanupView>
+  /** The chosen 정리 items to the trash; only ones a fresh scan still lists. */
+  cleanupTrash(gameId: string, ids: string[]): Promise<CleanupResult>
+
+  // Gym
+  listGymItems(gameId: string): Promise<GymListView>
+  /** runId selects which run the result card shows (saved input row / history row click). */
+  getGymItem(gameId: string, item: string, runId?: string | null): Promise<GymItemView | null>
+  /** Opens the windowed play session; resolves once Godot started. onGymPlayEnded fires when it closes. */
+  gymPlay(gameId: string, item: string): Promise<ActionResult>
+  /** Saves an attempt as gym/inputs/<item>-<n>.json, then runs it headless twice (저장할 때 확인). Resolves when both runs finished. */
+  gymSaveAttempt(gameId: string, item: string, session: string, attempt: number): Promise<ActionResult>
+  /** R: runs every saved input (or one no-input run). Resolves when finished. */
+  gymArenaPlay(gameId: string, input: import('../combat').CombatRunInput): Promise<import('../arena').ArenaPlayResult>
+  gymCombatRun(gameId: string, input: import('../combat').CombatRunInput): Promise<import('../combat').CombatRunResult>
+  /** S2: replaces motions.<motion>.hurtboxes in a registered character's asset.json (main/assets/hurtboxes.ts). */
+  saveHurtboxes(gameId: string, character: string, motion: string, hurtboxes: FrameBox[]): Promise<ActionResult>
+  /** G1: writes assets/skills/<skillId>/checks.json (main/gym/checks.ts). The file is validated in main, so the renderer passes it as unknown. */
+  saveSkillChecks(gameId: string, skillId: string, checks: unknown): Promise<ActionResult>
+  /** G1: reads the cases a run would use (saved checks.json or the default placement) without running Godot. */
+  gymCombatPrepare(gameId: string, input: import('../combat').CombatRunInput): Promise<import('../combat').CombatPrepareResult>
+  /** G1: cancels the running gymCombatRun with this request id. */
+  gymCombatCancel(gameId: string, requestId: string): Promise<ActionResult>
+  gymRun(gameId: string, item: string): Promise<ActionResult>
+  /** Shift+R: every item with R enabled, sequentially. Resolves when finished or cancelled. */
+  gymRunAll(gameId: string): Promise<ActionResult>
+  gymBugList(gameId: string): Promise<BugMemoEntry[]>
+  gymBugSave(gameId: string, memo: BugMemoDraft): Promise<PlaySaveResult>
+  gymBugRequestFix(gameId: string, id: string, request: ExperimentRequest): Promise<PlaySaveResult & { experiment?: string }>
+  gymRunFixedBugs(gameId: string): Promise<ActionResult>
+  gymCancelRunAll(gameId: string): Promise<void>
+  /** Windowed replay of a saved input with the current code. */
+  gymReplay(gameId: string, item: string, inputName: string): Promise<ActionResult>
+  /** G3: one input record of a gym item as a frame × button table. Result types live in shared/gymInput.ts. */
+  getGymInput(gameId: string, item: string, name: string): Promise<import('../gymInput').GymInputResult>
+  /** G3: saves presses up to `frame` as a new record; the source record stays. `sourceHash` guards against a changed source. */
+  gymForkInput(gameId: string, item: string, name: string, frame: number, presses: InputPress[], sourceHash: string): Promise<import('../gymInput').GymForkResult>
+  /** G3: runs the edited presses headless in Godot and returns the judgment and graphs. */
+  gymRunInput(gameId: string, item: string, name: string, presses: InputPress[], sourceHash: string): Promise<import('../gymInput').GymInputRunResult>
+  /** G3: opens Godot after fast-forwarding the edited presses to `frame`. */
+  gymReplayInput(gameId: string, item: string, name: string, frame: number, presses: InputPress[], sourceHash: string): Promise<ActionResult>
+  /** G5: the 4-step 게임과 연결 state of a game (types in shared/gymPlayConnection.ts). */
+  gymPlayConnection(gameId: string): Promise<import('../gymPlayConnection').GymPlayConnection>
+  /** G5: runs one 게임과 연결 step (install addon, pick the game's combat scene, ...). */
+  gymPlayConnect(gameId: string, action: import('../gymPlayConnection').GymPlayConnectionAction): Promise<import('../gymPlayConnection').GymPlayConnectionResult>
+  /** A3: the latest agent case report for a skill (에이전트가 찾은 배치). Types in shared/gymAgent.ts. */
+  gymSkillAgentReport(gameId: string, skillId: string): Promise<import('../gymAgent').SkillAgentReport | null>
+  /** A4: the latest agent play report for a logic-check item (에이전트 보고). */
+  gymLogicAgentReport(gameId: string, item: string): Promise<import('../gymAgent').LogicAgentReport | null>
+  /** A4: saves a 말로 조건 쓰기 request file only; unlike saveExperimentRequest it starts no agent run. */
+  gymSaveConditionRequest(gameId: string, item: string, want: string): Promise<ActionResult>
+  /** A1: the rig parts a skill's attack boxes can be proposed from (types in shared/skillAgentTools.ts). */
+  gymSkillBoxParts(gameId: string, skill: import('../playAssets').SkillFile): Promise<import('../skillAgentTools').SkillBoxPartsResult>
+  /** A1: per-frame attack/hurt box proposal from the part rig; never writes the skill file. */
+  gymProposeSkillBoxes(gameId: string, input: import('../skillAgentTools').SkillBoxProposalInput): Promise<import('../skillAgentTools').SkillBoxProposalResult>
+  /** A2: the latest 그림으로 읽은 공격 report of a skill. */
+  gymSkillLook(gameId: string, skillId: string): Promise<import('../skillAgentTools').SkillLookReport | null>
+  /** A2: asks a model that does not know the plan to read captures of the skill. */
+  gymReadSkillLook(gameId: string, input: import('../skillAgentTools').SkillLookInput): Promise<import('../skillAgentTools').SkillLookResult>
+  /** Moves gym/inputs/<inputName>.json to the OS trash. */
+  gymDeleteInput(gameId: string, item: string, inputName: string): Promise<void>
+  setGymJudgment(gameId: string, item: string, session: string, verdict: Verdict | null, memo: string): Promise<void>
+  /** Creates gym/<name>.tscn + .gd from templates and opens the scene in the Godot editor. Fails with `이미 있는 이름입니다.` */
+  gymNewItem(gameId: string, name: string): Promise<NewItemResult>
+  /** Last 20 stderr lines of a run (로그 보기). */
+  gymLog(gameId: string, item: string, runId: string): Promise<string[]>
+
+  // Character maker (새 캐릭터). Characters live in <game>/art/make/<char>/; the agent writes status.json and the step folders.
+  /** The 만드는 중 group, sorted by name. */
+  makerMapAssets(gameId: string): Promise<MapAssets>
+  makerMaterials(gameId: string): Promise<FinishedMaterial[]>
+  /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */
+  makerGet(gameId: string, char: string): Promise<MakerView | null>
+  /**
+   * newSpec → spec.json. Fails with `이미 있는 이름입니다.` or a name / template / preset problem. `options`: 부위로 움직일
+   * 캐릭터 (characters; the new-asset default is false) and 그림체 참고, as makerSaveOptions checks them.
+   */
+  makerCreate(gameId: string, char: string, start: SpecStart, options?: SpecOptions): Promise<MakerActionResult>
+  /** Display name only; production identifiers and saved request fingerprints stay stable. */
+  makerRename(gameId: string, char: string, name: string): Promise<MakerActionResult>
+  /** Moves art/make/<char>, including its requests and generated images, to the OS trash. */
+  makerDelete(gameId: string, char: string): Promise<MakerActionResult>
+  makerRegister(gameId: string, char: string): Promise<ActionResult>
+  /** 게임에 넣기 again after a last confirm that was recorded but not put in the game (status.py prepare, then register). */
+  makerFinish(gameId: string, char: string): Promise<MakerActionResult>
+  /** Kind-specific setup through one channel. Refused once the agent started. */
+  makerSaveSetup(gameId: string, char: string, setup: AssetSetup): Promise<MakerActionResult>
+  /** The whole 3D skeleton: parse + validateSkeleton (broken) again, replaceSkeleton → spec.json. Refused once the agent started. */
+  makerSaveSkeleton(gameId: string, char: string, skeleton: Skeleton): Promise<MakerActionResult>
+  /**
+   * 뼈대 고치기 after the start: the new skeleton → spec.json, skeleton.json, skeleton-ref.png and requests again, then a
+   * redo of the design that carries the new spec.json's hash. Refused while an agent works on the asset or a decision waits.
+   */
+  makerChangeSkeleton(gameId: string, char: string, skeleton: Skeleton, reason: string): Promise<MakerActionResult>
+  makerSaveItem(gameId: string, char: string, item: ItemSettings): Promise<MakerActionResult>
+  /** The changed 기준 fields over the spec.json read in the same call, then setCriteria. Refused once the agent started. */
+  makerSaveCriteria(gameId: string, char: string, patch: CriteriaPatch): Promise<MakerActionResult>
+  /**
+   * spec.json's parts (characters only) and styleRef; a field left out keeps its value, styleRef null clears it. styleRef
+   * must be one of makerStyleRefs. Refused once the agent started; a change makes a saved request stale like 기준 does.
+   */
+  makerSaveOptions(gameId: string, char: string, options: SpecOptions): Promise<MakerActionResult>
+  /** 그림체 참고 choices: this game's registered assets with a confirmed picture, sorted by name. */
+  makerStyleRefs(gameId: string): Promise<StyleRefOption[]>
+  /** Request markdown from the saved spec, nothing written; null when the character does not exist. */
+  makerPreviewRequests(gameId: string, char: string): Promise<MakerRequestsView | null>
+  /**
+   * 요청 저장: skeleton.json, skeleton-ref.png, style-ref.png (removed when there is no styleRef), requests/*.md,
+   * requests/manifest.json. Refused while sendProblems is not empty.
+   */
+  makerSend(gameId: string, char: string): Promise<MakerActionResult>
+  /** confirmGate → decisions.json. */
+  makerConfirm(gameId: string, char: string, step: StepId, reason?: string): Promise<MakerActionResult>
+  /** requestRedo → decisions.json. */
+  makerRedo(gameId: string, char: string, step: StepId, reason: string): Promise<MakerActionResult>
+  /** Joint moves or painted cells → append-only decisions.json. */
+  makerFix(gameId: string, char: string, step: StepId, edits: FixEdits, reason: string): Promise<MakerActionResult>
+  /** 부위 고치기: saves the cells handed to other parts as a 06 fix and applies it at once with the repository's tools. */
+  makerApplyPartMoves(gameId: string, char: string, moves: PartMove[]): Promise<MakerActionResult>
+  /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */
+  makerPick(gameId: string, char: string, step: StepId, choice: string): Promise<MakerActionResult>
+  /** art/make/_presets/*.json, sorted by name. */
+  makerPresets(gameId: string): Promise<PresetView[]>
+  /** 뼈대로 저장 (the whole 3D skeleton) → art/make/_presets/<name>.json. */
+  makerSavePreset(gameId: string, preset: Omit<PresetFile, 'version'>): Promise<MakerActionResult>
+  /** art/make/_game.json: the game's view (side when missing). */
+  makerGameSettings(gameId: string): Promise<GameMakeFile>
+  /** 새 에셋's starting 그림체와 색 and the game's view and tile size. */
+  makerDefaults(gameId: string): Promise<NewAssetDefaults>
+  /** 이 게임의 시점 → art/make/_game.json. */
+  makerSaveGameSettings(gameId: string, view: CameraView, tileSize?: number): Promise<MakerActionResult>
+  /** art/make/_presets/poses/*.json (내 자세), sorted by label. */
+  makerPoses(gameId: string): Promise<PoseFile[]>
+  /** 내 자세로 저장 → art/make/_presets/poses/pose_<hash of the label>.json (the same label replaces it). */
+  makerSavePose(gameId: string, pose: Omit<PoseFile, 'version' | 'name'>): Promise<MakerActionResult>
+  /** A file under art/make/<char>/ (step output, skeleton-ref.png) as a data URL; null when missing. */
+  makerImage(gameId: string, char: string, relPath: string): Promise<string | null>
+  /** A path-checked .json inside this character folder; the caller validates its shape. */
+  makerJson(gameId: string, char: string, relPath: string): Promise<unknown>
+  /** A .gpl (a row named `transparent` skipped) or a text file of #rrggbb, relative to the game folder; never outside it. */
+  makerReadPalette(gameId: string, file: string): Promise<PaletteReadResult>
+  /** 팔레트 파일 고르기: an open dialog (.gpl, .hex, .txt) from <game>/palettes/; null when cancelled (importPaletteFile). */
+  makerPickPalette(gameId: string): Promise<PalettePickResult | null>
+
+  // Effect / skill assets (assets/effects, assets/skills)
+  listPlayAssets(gameId: string): Promise<PlayAssetList>
+  importSound(gameId: string): Promise<SoundImport>
+  getSound(gameId: string, id: string): Promise<SoundDetail>
+  saveSound(gameId: string, sound: SoundFile): Promise<PlaySaveResult>
+  /** New ID from the style; the draft's id is ignored. */
+  createEffect(gameId: string, draft: EffectFile): Promise<PlaySaveResult>
+  /** `useImported` moves the sheet picked by importEffectSheet into place (checked against the frame fields first). */
+  saveEffect(gameId: string, effect: EffectFile, useImported: boolean): Promise<PlaySaveResult>
+  effectBakeStatus(gameId: string, input: EffectBakeInput): Promise<EffectBakeStatus>
+  bakeEffect(gameId: string, input: EffectBakeInput): Promise<EffectBakeResult>
+  /** PNG open dialog; copies the file as the effect's pending sheet. null when cancelled. */
+  importEffectSheet(gameId: string, id: string): Promise<SheetImport | null>
+  duplicateEffect(gameId: string, id: string): Promise<PlaySaveResult>
+  /** Refused while a skill references it. */
+  deleteEffect(gameId: string, id: string): Promise<PlaySaveResult>
+  openEffectAseprite(gameId: string, id: string): Promise<ActionResult>
+  createSkill(gameId: string, draft: SkillFile): Promise<PlaySaveResult>
+  saveSkill(gameId: string, skill: SkillFile): Promise<PlaySaveResult>
+  deleteSkill(gameId: string, id: string): Promise<PlaySaveResult>
+
+  // Gym experiments (gym/experiments)
+  listExperiments(gameId: string): Promise<ExperimentRow[]>
+  getExperiment(gameId: string, id: string): Promise<ExperimentView>
+  createExperiment(gameId: string, draft: NewExperiment): Promise<PlaySaveResult>
+  /** Saves a request as a new attempt; never runs an agent or Godot. `from` revises that attempt. */
+  saveExperimentRequest(gameId: string, id: string, request: ExperimentRequest, from: string | null): Promise<PlaySaveResult>
+  addExperimentFeedback(gameId: string, id: string, attempt: string, item: Omit<ExperimentNote, 'id' | 'at'>): Promise<PlaySaveResult>
+  setExperimentVerdict(gameId: string, id: string, attempt: string, verdict: ExperimentVerdict): Promise<PlaySaveResult>
+  updateExperiment(gameId: string, id: string, patch: { name?: string; archived?: boolean }): Promise<PlaySaveResult>
+  duplicateExperiment(gameId: string, id: string): Promise<PlaySaveResult>
+  /** Writes the attempt's proposed skill to the target skill or a new skill (`name`); never changes shared effects. */
+  applyExperimentAttempt(gameId: string, id: string, attempt: string, mode: 'skill' | 'new', name: string): Promise<PlaySaveResult>
+
+  // Agent runner: the user's installed claude / codex CLI as a child process (shared/agents.ts)
+  /** Starts the agent on one target; refused while that target already runs, or with why the CLI cannot start. */
+  agentRunStart(target: AgentTarget, agent: AgentId): Promise<AgentStartResult>
+  /** SIGTERM to the agent's process group, SIGKILL after 5 s; resolves once it is gone. */
+  agentRunStop(target: AgentTarget): Promise<ActionResult>
+  /** The running or the last run of the target, also from before a restart; null when it never ran. */
+  agentRunGet(target: AgentTarget): Promise<AgentRunView | null>
+  /** Activity lines of that run (작업 기록 보기) and its raw output file. */
+  agentRunLog(target: AgentTarget): Promise<AgentRunLog | null>
+  /** Being started (no process yet) or in the 대기 line; null otherwise. 삭제 is refused in both, as while running. */
+  agentWaiting(target: AgentTarget): Promise<'starting' | 'queued' | null>
+  /** 할 일 of one game: decisions waiting, agents working, things that stopped. */
+  todoList(gameId: string): Promise<TodoView>
+  /** Default agent, CLI paths, and where each CLI was found (or why not). */
+  getTeamRoster(): Promise<import('../agents').TeamRoster | null>
+  sendToTeam(team: string, member: string, prompt: string): Promise<ActionResult>
+  getAgentUsage(): Promise<import('../agents').AgentUsage | null>
+  getAgentSettings(): Promise<AgentSettingsView>
+  saveAgentSettings(settings: AgentSettings): Promise<AgentSettingsView>
+  /** 설정's model lists as last read (agent-models.json); runs nothing. */
+  agentModels(): Promise<AgentModelsView>
+  /** 최신화: asks both CLIs again (`claude --help`, `codex debug models`) and keeps the result. */
+  agentModelsRefresh(): Promise<AgentModelsView>
+
+  // Workbench MCP (app control for an external Codex/Claude; see the in-app guide)
+  getMcpInfo(): Promise<McpInfo>
+  /** The renderer's answer to one app-control request (matched by id; late answers are dropped). */
+  appControlReply(id: string, reply: AppControlReply): Promise<void>
+
+  // Events — each returns an unsubscribe function
+  onChanged(listener: (event: ChangedEvent) => void): () => void
+  onGymProgress(listener: (event: GymProgressEvent) => void): () => void
+  /** G1: per-case progress of gymCombatRun. Separate from onGymProgress, which the general gym detail consumes. */
+  onGymCombatProgress(listener: (event: import('../combat').CombatProgressEvent) => void): () => void
+  onGymPlayEnded(listener: (event: GymPlayEndedEvent) => void): () => void
+  onAppControl(listener: (request: AppControlRequest) => void): () => void
+  /** Every change of a run: start, activity, stop, end. */
+  onAgentRun(listener: (run: AgentRunView) => void): () => void
+}

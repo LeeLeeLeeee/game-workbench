@@ -33,8 +33,8 @@ export type Outline = 'darkest' | 'hue-dark' | 'none'
 export const LIGHTS: readonly Light[] = ['top-left', 'top', 'top-right']
 export const OUTLINES: readonly Outline[] = ['darkest', 'hue-dark', 'none']
 /** 보는 방향 of a character's 01 design: 옆모습 or 3/4. */
-export type CharacterView = 'side' | 'three-quarter'
-export const CHARACTER_VIEWS: readonly CharacterView[] = ['side', 'three-quarter']
+export type CharacterCameraView = 'side' | 'three-quarter'
+export const CHARACTER_VIEWS: readonly CharacterCameraView[] = ['side', 'three-quarter']
 
 /** A detail that must survive every step, with the request palette colour it is drawn in (null = none chosen). */
 export interface MustKeep {
@@ -92,7 +92,7 @@ export interface CharacterSpecFile extends SpecBase {
    */
   parts?: boolean
   /** 보는 방향 of the 01 design. Missing (files from before it) = side; a character with parts is always drawn from the side. */
-  view?: CharacterView
+  view?: CharacterCameraView
 }
 
 /** The request options outside 기준 that the UI sets (spec.json top level); a field left out keeps its saved value. */
@@ -100,7 +100,7 @@ export interface SpecOptions {
   /** Characters only. */
   parts?: boolean
   /** Characters only. */
-  view?: CharacterView
+  view?: CharacterCameraView
   styleRef?: string | null
 }
 

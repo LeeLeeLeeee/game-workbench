@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newSkill, type SkillFile } from '../../src/shared/playAssets'
-import { canSweep, sweepCell, sweepHps, sweepJobs, sweepRules, sweepSummary, SWEEP_DISTANCES, type SweepCell } from '../../src/shared/skillSweep'
+import { canSweep, sweepCell, sweepHps, sweepJobs, sweepRules, sweepSummary, SWEEP_DISTANCES, type SweepCell } from '../../src/renderer/skills/skillSweep'
 import { layoutStage } from '../../src/renderer/gym/effects'
 import { atGap } from '../../src/renderer/gym/stagePlacement'
 

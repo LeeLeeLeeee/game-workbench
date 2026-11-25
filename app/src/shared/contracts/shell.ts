@@ -1,0 +1,137 @@
+import type { AgentSettings } from '../agents'
+import type { CombatView } from '../combat'
+import type { AssetJudgment } from './assets'
+import type { GymJudgment } from './gym'
+
+/** `<game>/.workbench/settings.json`, normalized: a missing field is `null`. */
+export interface GameSettings {
+  view?: CombatView
+  /** Relative to the game folder, e.g. `assets/characters`. */
+  characterDir: string | null
+  /** Relative path to a GIMP `.gpl` palette, e.g. `palettes/pixel-knights-24.gpl`. */
+  palette: string | null
+  /** Older settings files may contain this field. Playback uses each motion’s FPS. */
+  defaultFps?: number | null
+}
+
+/** Human verdict. UI: good → 좋음, fix → 수정 필요. */
+export type Verdict = 'good' | 'fix'
+
+/** `<game>/.workbench/judgments.json`. */
+export interface Judgments {
+  version: 1
+  assets: Record<string, AssetJudgment>
+  /** Remembered FPS per `<char>/<motion>`. */
+  fps: Record<string, number>
+  gym: Record<string, GymJudgment[]>
+}
+
+// ───────────────────────── App config (userData/config.json) ─────────────────────────
+
+/** Top menu: 할 일 · 에셋 · 스킬·이펙트 · 로직 검사 (2026-11-14). */
+export type TabId = 'todo' | 'assets' | 'skills' | 'logic' | 'cleanup'
+
+/** A saved tab, including `gym` from before the menu split (read as 로직 검사, where the Gym used to open). */
+export type SavedTab = TabId | 'gym'
+export const readTab = (tab: SavedTab | undefined | null): TabId => (tab === 'gym' ? 'logic' : tab === 'assets' || tab === 'skills' || tab === 'logic' || tab === 'todo' || tab === 'cleanup' ? tab : 'todo')
+
+export interface GameEntry {
+  id: string
+  /** Absolute game folder (contains project.godot). */
+  path: string
+  /** `config/name` from project.godot, else folder name. */
+  name: string
+  /** Per-game Godot override; null → AppConfig.godotPath. */
+  godotPath: string | null
+}
+
+/** Where the user was: game → tab → item (plan §2). */
+export interface LastLocation {
+  gameId: string | null
+  tab: SavedTab
+  /** Character name on the assets tab, gym item name on the logic tab. */
+  item: string | null
+}
+
+export interface AppConfig {
+  games: GameEntry[]
+  godotPath: string | null
+  last: LastLocation
+  /** Agent runner: default agent and CLI paths (missing in older configs → defaults). */
+  agents?: AgentSettings
+}
+
+// ───────────────────────── View models: shared bits ─────────────────────────
+
+/** Badge brightness tier (design-spec): attention = white fill, review = bright outline, done = dark fill, notyet = dashed. */
+/** attention = 내 차례 (white fill), review = 작업 중 (outline), stopped = 멈춤·실패 (bright dashed), done, notyet = 대기 (dim dashed). */
+export type BadgeTier = 'attention' | 'review' | 'stopped' | 'done' | 'notyet'
+
+export interface BadgeView {
+  text: string
+  tier: BadgeTier
+  /** 12px gray text right after the badge, e.g. `(자동: 실패)`. */
+  note?: string
+}
+
+/** A run of text; `mono` parts (value names, paths, input names) render in the monospace stack. */
+export interface TextPart {
+  text: string
+  mono?: boolean
+}
+
+export type RichText = TextPart[]
+
+/** Result of an action that can fail with a sentence to show the user. */
+export type ActionResult = { ok: true } | { ok: false; message: string }
+
+// ───────────────────────── View models: app shell ─────────────────────────
+
+/** addGame: null = the dialog was cancelled. */
+export type AddGameResult = { game: GameView } | { problem: string } | null
+
+export interface GameView {
+  id: string
+  name: string
+  path: string
+  pathExists: boolean
+  /** Sidebar count chip (남은 일); 0 → no chip. */
+  attention: number
+  /** `addons/gym/plugin.cfg` exists and project.godot has the `Gym` autoload. */
+  addonPresent: boolean
+  /** VERSION from the game's copy of addons/gym/gym.gd; null when absent. */
+  addonVersion: string | null
+}
+
+export interface AppStateView {
+  games: GameView[]
+  /** Global Godot path. */
+  godotPath: string | null
+  godotPathExists: boolean
+  last: LastLocation
+}
+
+/** Game settings dialog (Settings artboard). */
+export interface SettingsView {
+  gameId: string
+  name: string
+  path: string
+  /** Effective Godot path for this game (override, else global). */
+  godotPath: string | null
+  godotPathExists: boolean
+  addonVersion: string | null
+  settings: GameSettings
+  /** Colors from the same baseline file used by the asset checks. */
+  paletteSwatches: string[]
+  paletteIssue: string | null
+}
+
+// ───────────────────────── Events (main → renderer) ─────────────────────────
+
+export type ChangeScope = 'games' | 'assets' | 'gym' | 'settings' | 'maker' | 'effects'
+
+export interface ChangedEvent {
+  /** null for app-wide changes (scope `games`). */
+  gameId: string | null
+  scope: ChangeScope
+}

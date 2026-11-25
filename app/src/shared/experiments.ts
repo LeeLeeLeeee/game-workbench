@@ -21,7 +21,7 @@ export interface ExperimentRequest {
 }
 
 /** Feedback tied to a moment of the replay (frame/time/phase), or general when those are null. */
-export interface Feedback {
+export interface ExperimentNote {
   id: string
   text: string
   at: string
@@ -51,7 +51,7 @@ export interface AttemptRecord {
   summary: string
   /** User marked the result unusable (kept with the reason). */
   rejected: { reason: string; at: string } | null
-  feedback: Feedback[]
+  feedback: ExperimentNote[]
 }
 
 export interface ExperimentFile {
@@ -80,8 +80,8 @@ export interface AttemptInput {
   attempt: string
   kind: ExperimentKind
   request: ExperimentRequest
-  /** Feedback of the attempt being revised. */
-  feedback: Feedback[]
+  /** ExperimentNote of the attempt being revised. */
+  feedback: ExperimentNote[]
   base: string | null
   staging: StagingStart | null
   logic: LogicStart | null

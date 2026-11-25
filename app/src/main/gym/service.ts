@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import type { LogicAgentRun } from '../../shared/gymAgent'
-import { runAllLabel, worstOutcome, type RunAllFacts } from '../../shared/status'
+import { runAllLabel, worstOutcome, type RunAllFacts } from '../../shared/gymStatus'
 import type { GymInputRunResult } from '../../shared/gymInput'
 import type {
   ActionResult,

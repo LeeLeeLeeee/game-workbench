@@ -2,7 +2,7 @@
 import type { CandidatePreview, StepCheck, StepOutput } from '../../../shared/maker/files'
 import type { JobStep } from '../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
-import type { JointCheck } from '../../../shared/maker/partReview'
+import type { JointCheck } from './progress/partReview'
 import type { Bone, BoneEnd, BoneSide } from '../../../shared/maker/skeleton3d'
 import { ALL_STEPS, stepById, type FailureCause, type StepId } from '../../../shared/maker/steps'
 import { stageLabel } from '../../../shared/maker/stages'

@@ -2,7 +2,7 @@
 // 이 단계부터 다시 요청.
 import type { JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
-import type { JointCheck } from '../../../../shared/maker/partReview'
+import type { JointCheck } from './partReview'
 import type { StepId } from '../../../../shared/maker/steps'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button, FloatingPanel, Icon } from '../../../ui'

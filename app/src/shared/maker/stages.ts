@@ -5,7 +5,7 @@ import { stepById, type FailureRoute, type StepId } from './steps'
 import type { ReadyAssetKind } from './kinds'
 
 export type StageId = 'design' | 'pixel' | 'joints' | 'parts' | 'finish' | 'complete'
-export type StageState = 'before_run' | 'agent_turn' | 'running' | 'stale' | 'review' | 'done' | 'failed' | 'waiting'
+export type MakerStageState = 'before_run' | 'agent_turn' | 'running' | 'stale' | 'review' | 'done' | 'failed' | 'waiting'
 
 export const USER_STAGES: readonly { id: StageId; label: string; objectParticle: '을' | '를'; steps: readonly StepId[] }[] = [
   { id: 'design', label: '디자인', objectParticle: '을', steps: ['01-design'] },
@@ -27,7 +27,7 @@ export const MAP_USER_STAGES = [USER_STAGES[0], { id: 'pixel' as const, label: '
 export const KIND_USER_STAGES: Readonly<Record<ReadyAssetKind, typeof USER_STAGES>> = { character: USER_STAGES, item: ITEM_USER_STAGES, prop: PROP_USER_STAGES, material: MATERIAL_USER_STAGES, tileset: TILESET_USER_STAGES, map: MAP_USER_STAGES }
 
 /** The four words people see (2026-11-14): 내 차례 · 작업 중 · 멈춤 · 완료 (대기 = a later stage). */
-export const STAGE_STATES: Record<StageState, string> = {
+export const STAGE_STATES: Record<MakerStageState, string> = {
   before_run: '멈춤',
   agent_turn: '멈춤',
   running: '작업 중',
@@ -39,7 +39,7 @@ export const STAGE_STATES: Record<StageState, string> = {
 }
 
 /** Which kind of 멈춤 it is: shown beside the badge. */
-export const STAGE_NOTES: Partial<Record<StageState, string>> = {
+export const STAGE_NOTES: Partial<Record<MakerStageState, string>> = {
   before_run: '실행 전',
   agent_turn: '에이전트 차례',
   stale: '응답 없음',
@@ -100,7 +100,7 @@ export interface MakerStage {
   label: string
   objectParticle: '을' | '를'
   steps: readonly StepId[]
-  state: StageState
+  state: MakerStageState
   /** The step needing attention, or the last result when this stage is done. */
   step: JobStep | null
   reason: string | null

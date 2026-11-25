@@ -1,0 +1,218 @@
+import type { AutoRun } from '../agents'
+import type { FrameBox } from '../combat'
+import type { ReadyAssetKind } from '../maker/kinds'
+import type { MapOutput } from '../maker/map'
+import type { MaterialOutput } from '../maker/material'
+import type { PropPlacement } from '../maker/prop'
+import type { TilesetOutput } from '../maker/tileset'
+import type { EffectFile, SkillFile } from '../playAssets'
+import type { BadgeView, Verdict } from './shell'
+
+/** What this frame should show and how it should lead into the next pose. */
+export interface FrameIntent {
+  intent: string
+  next: string
+}
+
+/** Generated poses in reading order; frames maps each cell to a 1-based animation frame. */
+export interface KeyPoseLayout {
+  file: string
+  columns: number
+  frames: number[]
+}
+
+/** One horizontal animation strip's own frame layout, never inherited from game settings. */
+export interface SheetLayout {
+  frameWidth: number | null
+  frameHeight: number | null
+  frameCount: number | null
+  durations?: number[]
+  hurtboxes?: FrameBox[]
+  hurtboxProblem?: string
+  loop?: boolean
+  frameIntents?: FrameIntent[]
+  keyPoses?: KeyPoseLayout
+}
+
+/** `<characterDir>/<asset>/asset.json`; each motion can have a different canvas and frame count. */
+export interface AssetManifest {
+  version: 1
+  kind?: ReadyAssetKind
+  displayName?: string
+  /** Snapshot of the palette actually used in production, independent of game settings. */
+  palette?: { file: string | null; colors: string[] }
+  motions: Record<string, SheetLayout>
+}
+
+export type AssetPresentation =
+  | { kind: 'material'; data: MaterialOutput }
+  | { kind: 'tileset'; data: TilesetOutput }
+  | { kind: 'map'; data: MapOutput }
+  | { kind: 'prop'; data: PropPlacement }
+
+/** One asset judgment, keyed by `<char>/<motion>` in `Judgments.assets`. */
+export interface AssetJudgment {
+  verdict: Verdict | null
+  memo: string
+  /**
+   * sha1 of the PNG bytes at judgment time when there is no `<motion>_n.png`; with one, sha1 of the PNG bytes
+   * followed by the `_n.png` bytes. Differs from the current file(s) → changed (바뀜).
+   */
+  fileHash: string
+  /** ISO timestamp. */
+  at: string
+}
+
+// ───────────────────────── View models: assets tab ─────────────────────────
+
+export type CheckId = 'size' | 'frameCount' | 'palette' | 'transparency' | 'normal'
+/** warn → 다시 확인 (REVIEW). Not counted in 실패 n. */
+export type CheckStatus = 'pass' | 'fail' | 'warn' | 'no_baseline'
+
+/** One automatic check row: label 크기 / 프레임 수 / 팔레트 / 투명 배경 / 노멀맵 (only with a `_n.png`). */
+export interface AutoCheck {
+  id: CheckId
+  label: string
+  status: CheckStatus
+  badge: BadgeView
+  /** e.g. `프레임 32×32 · 시트 256×32`, `8개 · 기대 8개`, `팔레트 밖 2색 · 3픽셀 (프레임 5, 6)`, `반투명 픽셀 0개`. */
+  detail: string
+}
+
+/** Pixel position inside a frame; frame is 1-based, x/y are 0-based within the frame. */
+export interface PixelPos {
+  frame: number
+  x: number
+  y: number
+}
+
+export interface ColorUse {
+  /** Lowercase `#rrggbb`. */
+  hex: string
+  count: number
+}
+
+export interface OffPaletteColor {
+  hex: string
+  pixels: number
+  /** 1-based frame indices, ascending. */
+  frames: number[]
+  /** `2픽셀 · 프레임 5, 6`. */
+  detail: string
+  positions: PixelPos[]
+}
+
+export interface SpriteSheet {
+  /** `data:image/png;base64,...` of the whole sheet (frames laid out horizontally). */
+  image: string
+  sheetWidth: number
+  sheetHeight: number
+  frameWidth: number
+  frameHeight: number
+  frameCount: number
+}
+
+export interface CharacterRow {
+  displayName?: string
+  name: string
+  kind: ReadyAssetKind
+  badge: BadgeView
+  /** First motion's sheet for the 40×40 thumbnail (renderer shows frame 1); null when no readable PNG. */
+  thumb: SpriteSheet | null
+}
+
+export interface CharacterListView {
+  /** From settings; null when unset. */
+  characterDir: string | null
+  dirExists: boolean
+  characters: CharacterRow[]
+  /** Some motion of the game has a `<motion>_n.png`. false → no 노멀맵 column, light card or L hint. */
+  normalMaps: boolean
+}
+
+export interface MotionView {
+  name: string
+  /** Relative to the game folder, e.g. `assets/characters/knight/walk.png`. */
+  file: string
+  sheet: SpriteSheet
+  expectedFrames: number | null
+  /** Motion table 프레임 cell: `8 / 8`, `5 / 6`, or `8` without an expected count. */
+  framesLabel: string
+  /** Remembered FPS, else 12. */
+  fps: number
+  durations?: number[]
+  hurtboxes?: FrameBox[]
+  hurtboxProblem?: string
+  loop?: boolean
+  frameIntents?: FrameIntent[]
+  keyPoses?: KeyPoseLayout & { image: string }
+  checks: AutoCheck[]
+  /** 자동 검사 cell: 통과 / 실패 n / 기준 없음. */
+  autoBadge: BadgeView
+  /** Colors used, sorted by count desc. */
+  colors: ColorUse[]
+  offPalette: OffPaletteColor[]
+  /** All off-palette pixels (union of offPalette[].positions) for highlighting. */
+  offPixels: PixelPos[]
+  /** `팔레트 밖 2색 · 3픽셀`, or null when none / no palette. */
+  offSummary: string | null
+  /** Comparison only; these differences do not fail production validation. */
+  gamePaletteDifference?: { colors: number; pixels: number }
+  /** null without a `<motion>_n.png`. `normal` is its data URL, filled by getCharacter only (empty elsewhere). */
+  light: { normal: string; normalFile: string } | null
+  /** Pixels to outline when the 노멀맵 row fails or says 다시 확인 (like offPixels). */
+  normalIssuePixels: PixelPos[]
+  /** No `_n.png` for this motion while the game has normal maps: `attack_n.png가 없습니다.`; null otherwise. */
+  noNormalNote: string | null
+}
+
+export interface CharacterView {
+  kind?: ReadyAssetKind
+  presentation?: AssetPresentation
+  displayName?: string
+  name: string
+  /** Relative folder, e.g. `assets/characters/knight` (for 파일 위치 열기). */
+  dir: string
+  /** `32×32 · 동작 3개 · 기준 팔레트 pixel-knights-24.gpl`. */
+  summary: string
+  /** Palette file name, e.g. `pixel-knights-24.gpl`; null when unset. */
+  paletteName: string | null
+  /** Why a set palette is not used: `파일을 찾을 수 없음`, `파일을 읽을 수 없음`, `색이 없음`; null otherwise. */
+  paletteIssue: string | null
+  /** Palette colors as lowercase `#rrggbb`. */
+  paletteSwatches: string[]
+  paletteSource?: 'production' | 'game'
+  paletteOrigin?: string
+  gamePalette?: { name: string | null; issue: string | null; swatches: string[] }
+  motions: MotionView[]
+  badge: BadgeView
+  /** The body of its part rig (06-parts/rig.json), which picks 애니메이션 만들기's fitting motion style; null without one. */
+  body?: 'biped' | 'quadruped' | 'custom' | null
+}
+
+export interface EffectEntry {
+  id: string
+  /** `assets/effects/<id>`. */
+  dir: string
+  effect: EffectFile | null
+  /** Why the file cannot be used (unreadable JSON, out-of-range value, sheet size); shown, never auto-fixed. */
+  problem: string | null
+  sheetImage: string | null
+  /** `assets/effects/<id>/sheet.aseprite` when such a source exists. */
+  aseprite: string | null
+  usedBy: { id: string; name: string }[]
+}
+
+export interface SkillEntry {
+  id: string
+  dir: string
+  skill: SkillFile | null
+  problem: string | null
+  /** Referenced effect ids without an effect asset. */
+  missing: string[]
+  missingSounds?: string[]
+}
+
+export interface PlayAssetList { effects: EffectEntry[]; skills: SkillEntry[]; sounds?: import('../sounds').SoundEntry[] }
+export type PlaySaveResult = { ok: true; id: string; message?: string; autoRun?: AutoRun } | { ok: false; message: string }
+export type SheetImport = { ok: true; width: number; height: number; image: string } | { ok: false; message: string }

@@ -1,7 +1,7 @@
 // CharacterSpec aggregate = spec.json (architecture §1-4). The 3D skeleton lives inside it and changes only through
 // replaceSkeleton; the side view the agent gets is computed from it (sideOf).
 import { ASSET_NAME, HEX_COLOR } from '../validators'
-import { CHARACTER_VIEWS, forSpec, isStyleRef, type CharacterSpecFile, type CharacterView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
+import { CHARACTER_VIEWS, forSpec, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
 import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
 import { isTilesetSettings, tilesetCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
 import { isMaterialSettings, type MaterialSettings } from './material'
@@ -197,18 +197,18 @@ const keepItems = (xs: MustKeep[]): MustKeep[] =>
   xs.map((x) => ({ text: x.text.trim(), color: x.color === null ? null : x.color.trim().toLowerCase() })).filter((x) => x.text !== '')
 
 /** The 01 design's 보는 방향: a character with parts (or an old file without the choice) has a side skeleton, so 옆모습. */
-export const characterView = (spec: Pick<CharacterSpecFile, 'parts' | 'view'>): CharacterView => (wantsParts(spec) ? 'side' : spec.view ?? 'side')
+export const characterView = (spec: Pick<CharacterSpecFile, 'parts' | 'view'>): CharacterCameraView => (wantsParts(spec) ? 'side' : spec.view ?? 'side')
 
-export const CHARACTER_VIEW_LABELS: Record<CharacterView, string> = { side: '옆모습', 'three-quarter': '3/4' }
+export const CHARACTER_VIEW_LABELS: Record<CharacterCameraView, string> = { side: '옆모습', 'three-quarter': '3/4' }
 
 /** Words in a description that name the other view (Korean and English). */
-const VIEW_WORDS: Record<CharacterView, RegExp> = {
+const VIEW_WORDS: Record<CharacterCameraView, RegExp> = {
   side: /3\s*\/\s*4|쿼터|정면|three[- ]quarters?|\bfront(?:[- ]facing|[- ]view)\b|\bfrom the front\b|\bfacing (?:the )?(?:front|viewer|camera)\b/i,
   'three-quarter': /옆모습|\bside[- ]view\b|\bprofile view\b|\bin profile\b/i
 }
 
 /** A warning when the description names another view than the one chosen (the request still goes); null = they agree. */
-export function viewConflict(description: string, view: CharacterView): string | null {
+export function viewConflict(description: string, view: CharacterCameraView): string | null {
   const found = VIEW_WORDS[view].exec(description)
   if (found === null) return null
   return `고른 방향은 ${CHARACTER_VIEW_LABELS[view]}인데 설명에 다른 방향(‘${found[0]}’)이 적혀 있습니다. 한쪽으로 맞추세요.`

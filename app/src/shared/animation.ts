@@ -1,5 +1,6 @@
 import type { AutoRun } from './agents'
-import type { SpriteSheet } from './types'
+import type { SpriteSheet } from './contracts/assets'
+import type { BodyKind } from './maker/skeleton3d'
 
 /**
  * How a character moves (2026-11-18): a motion's styles are written per movement, so a bat's 걷기 is flying and a
@@ -8,7 +9,6 @@ import type { SpriteSheet } from './types'
  */
 export type Movement = 'legs2' | 'legs4' | 'flying' | 'blob' | 'crawl'
 export const MOVEMENT_LABELS: Record<Movement, string> = { legs2: '두 발', legs4: '네 발', flying: '날개', blob: '말랑한 몸', crawl: '기어 다님' }
-export type BodyKind = 'biped' | 'quadruped' | 'custom'
 export const BODY_MOVEMENT: Record<BodyKind, Movement | null> = { biped: 'legs2', quadruped: 'legs4', custom: null }
 
 /** One way to play a motion: a title and its flow (shown as cards, sent in the request; the agent follows the flow). */

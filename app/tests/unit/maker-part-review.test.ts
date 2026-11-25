@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawnBox, hiddenCells, partColour, partOrder, partRing, partTransformAttr, partTransforms, readPartChecks, readPartRig, rotatePoint, topLayer, type ReviewPart } from '../../src/shared/maker/partReview'
+import { drawnBox, hiddenCells, partColour, partOrder, partRing, partTransformAttr, partTransforms, readPartChecks, readPartRig, rotatePoint, topLayer, type ReviewPart } from '../../src/renderer/assets/maker/progress/partReview'
 
 const rig = {
   canvas: [20, 20], symbols: { '.': null, s: '#785028', m: '#505a6e' },

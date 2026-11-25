@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { ArenaTarget, CombatEvent } from '../../shared/arena'
 import type { CaseActual, CombatCheck } from '../../shared/combat'
 import { eventTitle } from './combatPlayback'
-import { formatSigned, formatValue } from '../../shared/status'
+import { formatSigned, formatValue } from '../../shared/gymStatus'
 import type { GraphView, GymValue } from '../../shared/types'
 
 // Geometry from the Attempts / Result artboards (viewBox 816 wide, plot from x 188 to 800).

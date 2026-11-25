@@ -1,7 +1,7 @@
 // A step output read over IPC, enlarged by a whole number (pixel art) or fitted when bigger than the box; a failed one
 // can mark its alpha problems.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { diagnoseAlpha, type AlphaRule } from '../../../../shared/maker/imageDiagnostics'
+import { diagnoseAlpha, type AlphaRule } from './imageDiagnostics'
 import { Button } from '../../../ui'
 import { readPixels, useSheetBitmap } from '../../sprite'
 import { pixelScale } from '../helpers'

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { GymInputResult } from '../../shared/gymInput'
-import { runBadge } from '../../shared/status'
+import { runBadge } from '../../shared/gymStatus'
 import type { ActionResult, InputPress, RunResult } from '../../shared/types'
 import { errorText } from '../input'
 import { Badge, Button } from '../ui'

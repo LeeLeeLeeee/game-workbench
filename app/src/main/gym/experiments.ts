@@ -4,7 +4,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { join, relative, resolve, sep } from 'node:path'
 import {
   adoptBlock, attemptState, attemptSummary, ATTEMPT_ID, checkResult, EXPERIMENT_ID, experimentState, inputHashSource, parseBundle, parseExperiment, proposalBase,
-  type AgentStatus, type AttemptInput, type AttemptResult, type ExperimentFile, type ExperimentRequest, type Feedback, type FileRef, type StagingStart
+  type AgentStatus, type AttemptInput, type AttemptResult, type ExperimentFile, type ExperimentRequest, type ExperimentNote, type FileRef, type StagingStart
 } from '../../shared/experiments'
 import { canonical, mergeChanges, sameValue, type EffectFile, type PlayBundle } from '../../shared/playAssets'
 import type { AttemptView, ExperimentRow, ExperimentView, NewExperiment, PlaySaveResult, RunAfter } from '../../shared/types'
@@ -343,7 +343,7 @@ export function saveRequest(game: string, repo: string, id: string, request: Exp
   } catch (error) { return fail(error) }
 }
 
-export function addFeedback(game: string, id: string, attempt: string, item: Omit<Feedback, 'id' | 'at'>): PlaySaveResult {
+export function addFeedback(game: string, id: string, attempt: string, item: Omit<ExperimentNote, 'id' | 'at'>): PlaySaveResult {
   try {
     if (!item.text.trim()) return { ok: false, message: '피드백을 적으세요.' }
     const experiment = readExperiment(game, id)

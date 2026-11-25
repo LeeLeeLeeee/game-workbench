@@ -392,3 +392,10 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
   - `gym`·`skills`·`assets/play`·`Progress`를 쓰는 단위 20파일 297건이 통과했다.
   - `electron-vite build` 뒤 e2e `maker`·`todo`·`stage`·`effects-lab`·`skills`·`sounds`·`smoke`·`bug-memos` 73건이 통과했다.
 - 이 절은 `refactor(wp-3.2f)` 커밋에 담았다.
+
+## WP-3.3a · 공용 계약과 화면 상태 분리
+
+- 공유 계약을 `shared/contracts/`의 shell·assets·gym·maker·mcp·api로 옮겼다. `types.ts`는 기존 import 경로를 위한 재내보내기만 맡는다.
+- 제작 단계는 `MakerStageState`, 실험 메모는 `ExperimentNote`로 이름을 바꿨고, `BodyKind`는 뼈대 정의 한 곳에서 가져온다. 캐릭터 제작 시점은 `CharacterCameraView`로 이름을 바꿨다. 이미 쓰는 `CameraView`와 허용값이 다르므로 두 계약을 각각 유지한다.
+- 그림 진단, 부위 검토, 조건 반복표 계산을 사용하는 렌더러 폴더로 옮겼다. 상태 규칙은 `assetsStatus.ts`와 `gymStatus.ts`로 나눴다. `formatTime`은 기존 현지 시각을 기본값으로 쓰고, 테스트할 때 UTC 오프셋을 받을 수 있다.
+- 타입 검사와 관련 단위 9파일 98건이 통과했다.

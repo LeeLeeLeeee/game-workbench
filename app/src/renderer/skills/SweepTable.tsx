@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CombatView } from '../../shared/combat'
 import type { SkillFile } from '../../shared/playAssets'
 import type { CharacterView } from '../../shared/types'
-import { canSweep, sweepCell, sweepHps, sweepJobs, sweepRules, sweepSummary, SWEEP_DISTANCES, SWEEP_WORD, type SweepCell } from '../../shared/skillSweep'
+import { canSweep, sweepCell, sweepHps, sweepJobs, sweepRules, sweepSummary, SWEEP_DISTANCES, SWEEP_WORD, type SweepCell } from './skillSweep'
 import { Button, Spinner } from '../ui'
 import './sweep.css'
 

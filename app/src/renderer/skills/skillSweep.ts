@@ -1,7 +1,7 @@
-import { DEFAULT_SCENE, simulateCombat, type CombatScene, type CombatView } from './combat'
-import { deliveryOf, type ArenaRules } from './arena'
-import { arenaRules } from './arenaCombat'
-import type { SkillFile } from './playAssets'
+import { DEFAULT_SCENE, simulateCombat, type CombatScene, type CombatView } from '../../shared/combat'
+import { deliveryOf, type ArenaRules } from '../../shared/arena'
+import { arenaRules } from '../../shared/arenaCombat'
+import type { SkillFile } from '../../shared/playAssets'
 
 // S5 조건 반복표: 공격자와 피격자 사이 거리 × 피격자 HP를 바꿔 가며 앱 판정 계산(simulateCombat)을 한 번씩 돌린다.
 // 판정 규칙은 shared/combat·arena를 그대로 쓰고, 여기서는 장면을 만들고 결과를 글자로 줄일 뿐이다.

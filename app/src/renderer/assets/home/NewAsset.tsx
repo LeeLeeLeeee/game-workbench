@@ -4,7 +4,7 @@ import { ArtStylePicker } from '../maker/ArtStylePicker'
 import { PaletteSwatches } from '../maker/CriteriaForm'
 import { materialStylePrompt } from '../../../shared/maker/requests'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
-import { CHARACTER_VIEWS, type CharacterView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
+import { CHARACTER_VIEWS, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
 import { ASSET_KINDS, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { fitsMap, isMapSettings, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
 import { isPropSettings } from '../../../shared/maker/prop'
@@ -146,7 +146,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   /** 부위로 움직일 캐릭터 (characters; off for a new one) and 그림체 참고 (a registered asset of this game, or none). */
   const [parts, setParts] = useState(false)
   /** 보는 방향 (characters); a character with parts is drawn from the side whatever this says. */
-  const [charView, setCharView] = useState<CharacterView>('side')
+  const [charView, setCharView] = useState<CharacterCameraView>('side')
   const [styleRef, setStyleRef] = useState<string | null>(null)
   const [styleRefs, setStyleRefs] = useState<StyleRefOption[]>([])
   const [editing, setEditing] = useState<'style' | 'palette' | 'outline' | null>(null)
@@ -262,7 +262,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   }, [madeSkeleton, template])
   // A character without parts ends at its pixel picture (requestSteps): 2 stages to decide instead of 4.
   const stages = KIND_USER_STAGES[kind].filter((s) => s.id !== 'complete' && (kind !== 'character' || parts || (s.id !== 'joints' && s.id !== 'parts')))
-  const shownView: CharacterView = parts ? 'side' : charView
+  const shownView: CharacterCameraView = parts ? 'side' : charView
   const options = (): SpecOptions => kind === 'character' ? { parts, view: shownView, styleRef } : { styleRef }
   /** The batch lines that hold an entry, with their line number; a later line with an earlier line's name is marked. */
   const entries = useMemo(() => {

@@ -1,5 +1,5 @@
 // Read-only part review geometry. Positive angles turn counter-clockwise on the picture.
-import type { Point } from './projection'
+import type { Point } from '../../../../shared/maker/projection'
 
 export interface ReviewPart { name: string; bone: string; parent: string | null; pivot: Point }
 export interface PartRig { canvas: Point; parts: ReviewPart[]; symbols: Record<string, string | null> }

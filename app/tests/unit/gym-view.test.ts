@@ -15,7 +15,7 @@ import {
   shortMemo
 } from '../../src/main/gym/view'
 import { judgmentsPath, writeJsonAtomic } from '../../src/main/workbench'
-import { runAllLabel, type RunAllFacts } from '../../src/shared/status'
+import { runAllLabel, type RunAllFacts } from '../../src/shared/gymStatus'
 import type { Attempt, GymItemView, RunMeta, RunOutcome, RunResult, SavedInput } from '../../src/shared/types'
 
 const fixtures = join(__dirname, 'fixtures', 'gym')
