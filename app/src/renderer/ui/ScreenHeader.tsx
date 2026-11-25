@@ -51,13 +51,17 @@ export function MoreMenu({ items }: { items: readonly MoreItem[] }) {
   const entries = (): HTMLButtonElement[] => [...(list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])]
   useEffect(() => {
     if (!open) return
-    entries()[0]?.focus()
+    // With every item off the menu itself takes the focus, so Esc and the screen's keys still stop here.
+    const first = entries()[0]
+    if (first) first.focus()
+    else list.current?.focus()
     const away = (event: MouseEvent): void => { if (!box.current?.contains(event.target as Node)) setOpen(false) }
     document.addEventListener('mousedown', away)
     return () => document.removeEventListener('mousedown', away)
   }, [open])
   const close = (): void => { setOpen(false); trigger.current?.focus() }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (!open) return
     event.stopPropagation()
     if (event.key === 'Escape') { event.preventDefault(); close(); return }
     if (event.key === 'Tab') { setOpen(false); return }
@@ -68,10 +72,10 @@ export function MoreMenu({ items }: { items: readonly MoreItem[] }) {
     const at = all.indexOf(document.activeElement as HTMLButtonElement)
     all[(at + (event.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus()
   }
-  return <div className="more-menu" ref={box}>
+  return <div className="more-menu" ref={box} onKeyDown={onKeyDown}>
     <Button ref={trigger} variant="icon" aria-label="더 보기" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
       icon={<Icon name="more" />} onClick={() => setOpen((value) => !value)} />
-    {open && <div ref={list} id={menuId} role="menu" aria-label="더 보기" className="more-menu-list" onKeyDown={onKeyDown}>
+    {open && <div ref={list} id={menuId} role="menu" aria-label="더 보기" tabIndex={-1} className="more-menu-list">
       {items.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} disabled={item.disabled}
         onClick={() => { close(); item.onSelect() }}>{item.label}</button>)}
     </div>}

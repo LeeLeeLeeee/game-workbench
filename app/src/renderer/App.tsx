@@ -193,7 +193,9 @@ export function App() {
             <Button variant="icon" aria-label="게임 추가" icon={<Icon name="plus" />} onClick={() => void addGame()} />
           </div>}
           <Button disabled={!game} aria-describedby={game ? undefined : hintId} icon={<Icon name="plus" size={14} />} onClick={() => game && toAssets(null, null, Date.now())}>새로 만들기</Button>
-          <Button variant="icon" aria-label="이 화면 도움말" pressed={help.open} icon={<Icon name="help" size={18} />} onClick={help.toggle} />
+          <Button variant="icon" aria-label="이 화면 도움말" pressed={help.open} icon={<Icon name="help" size={18} />} onClick={help.toggle}
+            // Opened from the keyboard the focus stays here: Esc closes it from here too (U0 review).
+            onKeyDown={(e) => { if (e.key === 'Escape' && help.open) { e.stopPropagation(); help.close() } }} />
           <Button
             variant="icon"
             aria-label="게임 설정"

@@ -102,6 +102,8 @@ test('filters a large asset library after returning from the editor', async ({},
   for (const width of [1100, 1440]) {
     await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setBounds({ width, height: 900 }), width)
     await expect.poll(() => scroller.evaluate((el) => ({ horizontal: el.scrollWidth > el.clientWidth, vertical: el.scrollHeight > el.clientHeight }))).toEqual({ horizontal: false, vertical: true })
+    // Nothing is cut sideways anywhere on the screen, the 화면 머리 included (U0 review).
+    expect(await list.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false)
     await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight })
     await expect(items.last()).toBeInViewport()
     await scroller.evaluate((el) => { el.scrollTop = 0 })

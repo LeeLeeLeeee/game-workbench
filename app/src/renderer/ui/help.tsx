@@ -34,7 +34,8 @@ export function useHelpState(fallback: ScreenHelp, openGuide: (topic: GuideTopic
   const [parts, setParts] = useState<readonly { id: string; help: ScreenHelp }[]>([])
   const [hosts, setHosts] = useState(0)
   const toggle = useCallback(() => setOpen((value) => {
-    if (!value) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // Nothing focused (the page itself): "?" is where the focus goes back.
+    if (!value) opener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
     return !value
   }), [])
   const close = useCallback(() => setOpen(false), [])
