@@ -8,6 +8,7 @@ from PIL import Image
 
 import clean
 import item
+from kinds import finalize  # the Aseprite round trip of 05-item (WP-2.3c)
 import pixel
 import status
 import touch
@@ -49,8 +50,8 @@ def base(d, img=None):
 
 
 def fake_cli(monkeypatch, img):
-    monkeypatch.setattr(item, "build", lambda file, *_: file.write_bytes(b"single layer"))
-    monkeypatch.setattr(item, "export", lambda _: img.copy())
+    monkeypatch.setattr(finalize, "build", lambda file, *_: file.write_bytes(b"single layer"))
+    monkeypatch.setattr(finalize, "export", lambda _: img.copy())
 
 
 def decision(d, kind, edits=None, step="05-item"):
@@ -199,9 +200,9 @@ def test_item_final_checks_fail_without_confirmable_output(item_dir, monkeypatch
     if failure == "aseprite":
         def missing(*_):
             raise OSError("Aseprite 실행 파일 없음")
-        monkeypatch.setattr(item, "build", missing)
+        monkeypatch.setattr(finalize, "build", missing)
     if failure == "export-size":
-        monkeypatch.setattr(item, "export", lambda _: np.zeros((2, 2, 4), np.uint8))
+        monkeypatch.setattr(finalize, "export", lambda _: np.zeros((2, 2, 4), np.uint8))
     assert item.run(item_dir, [8, 10]) == 1
     assert not checks(item_dir)["aseprite" if failure == "export-size" else failure]["ok"]
     assert status.read_status(item_dir)["steps"]["05-item"]["state"] == "failed"
@@ -362,4 +363,4 @@ def test_real_item_aseprite_is_one_layer_and_exports_identical_pixels(item_dir):
     # Aseprite applies an option to the files after it: --list-layers goes before the file.
     layers = subprocess.run(["aseprite", "-b", "--list-layers", str(ase)], capture_output=True, text=True, check=True)
     assert layers.stdout.strip().splitlines() == ["base"]
-    assert (item.export(ase) == img).all()
+    assert (finalize.export(ase) == img).all()

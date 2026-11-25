@@ -9,6 +9,7 @@ from PIL import Image
 import clean
 import pixel
 import prop
+from kinds import finalize  # the Aseprite round trip of 05-prop (WP-2.3c)
 import status
 import touch
 from conftest import PROP_FIXTURE, read
@@ -45,8 +46,8 @@ def base(d, img=None):
 
 
 def fake_cli(monkeypatch, img):
-    monkeypatch.setattr(prop, "build", lambda file, *_: file.write_bytes(b"single layer"))
-    monkeypatch.setattr(prop, "export", lambda _: img.copy())
+    monkeypatch.setattr(finalize, "build", lambda file, *_: file.write_bytes(b"single layer"))
+    monkeypatch.setattr(finalize, "export", lambda _: img.copy())
 
 
 def decision(d, kind, edits=None, step="05-prop"):
@@ -219,9 +220,9 @@ def test_final_checks_reject_bad_pixels_and_exports(prop_dir, monkeypatch, failu
     if failure == "aseprite":
         def missing(*_):
             raise OSError("Aseprite 실행 파일 없음")
-        monkeypatch.setattr(prop, "build", missing)
+        monkeypatch.setattr(finalize, "build", missing)
     if failure == "export-size":
-        monkeypatch.setattr(prop, "export", lambda _: np.zeros((2, 2, 4), np.uint8))
+        monkeypatch.setattr(finalize, "export", lambda _: np.zeros((2, 2, 4), np.uint8))
     assert prop.run(prop_dir) == 1
     assert not checks(prop_dir)["aseprite" if failure == "export-size" else failure]["ok"]
     if failure in status.PICTURE_CHECKS:
@@ -394,4 +395,4 @@ def test_real_prop_aseprite_is_one_layer_and_exports_identical_pixels(prop_dir):
     ase = prop_dir / "oak_tree.aseprite"
     layers = subprocess.run(["aseprite", "-b", "--list-layers", str(ase)], capture_output=True, text=True, check=True)
     assert layers.stdout.strip().splitlines() == ["base"]
-    assert (prop.export(ase) == img).all()
+    assert (finalize.export(ase) == img).all()

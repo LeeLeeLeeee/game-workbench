@@ -1,0 +1,82 @@
+"""The finishing pipeline of a drawn asset kind (05-item, 05-prop): start the step, check the confirmed picture,
+round-trip it through Aseprite, draw light/dark review sheets, and record the checks. Each kind adds its own
+settings, extra checks and review picture.
+"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+import status
+from clean import darkest
+from pixel import load_rgba, off_palette, outline_gaps
+from touch import DARK, LIGHT, build, edits, export
+
+
+def begin(d, kind, step, refusal):
+    """Spec of a `kind` asset, its step started and `<step>/review/` made; refuses another kind with `refusal`."""
+    d = Path(d)
+    _, spec, _, _, _ = status.load(d)
+    if spec.get("kind") != kind:
+        raise status.Stop(refusal)
+    status.start(d, step)
+    (d / step / "review").mkdir(parents=True, exist_ok=True)
+    return spec
+
+
+def final_picture(d, spec):
+    """The confirmed 04 picture (read only), saved as `<char>.png`; returns it and the Aseprite file to write."""
+    img = load_rgba(Path(d) / "04-touch" / "base.png")
+    png, ase = Path(d) / f"{spec['char']}.png", Path(d) / f"{spec['char']}.aseprite"
+    Image.fromarray(img).save(png)
+    return img, png, ase
+
+
+def picture_checks(img, spec):
+    """Palette, alpha and outline gaps of the final picture (the size check is the kind's own)."""
+    colors = spec["criteria"]["palette"]["colors"]
+    line = darkest(colors) if spec["criteria"]["outline"] == "darkest" else None
+    bad, gaps = off_palette(img, colors), len(outline_gaps(img, line)) if line else 0
+    return [
+        {"id": "palette", "ok": bad == 0, "detail": f"팔레트 밖 색 {bad}개"},
+        {"id": "alpha", "ok": bool(((img[..., 3] == 0) | (img[..., 3] == 255)).all()), "detail": "알파 0 또는 255"},
+        {"id": "outlineGaps", "ok": gaps == 0, "detail": f"외곽선 빠진 곳 {gaps}칸"},
+    ]
+
+
+def aseprite_check(ase, img, colors, outputs):
+    """One-layer Aseprite file exported back to the same pixels; adds it to `outputs` when it is."""
+    err = None
+    try:
+        build(ase, img, colors)
+        flat = export(ase)
+        if flat.shape != img.shape or edits(flat, img):
+            raise OSError("Aseprite에서 내보낸 그림이 다릅니다.")
+        outputs.append({"file": Path(ase).name, "label": "편집할 그림"})
+    except (OSError, subprocess.SubprocessError) as e:
+        print(str(e), file=sys.stderr)
+        err = f"편집할 그림을 저장하지 못했습니다: {e}"
+    return {"id": "aseprite", "ok": err is None, "detail": err or "한 레이어로 저장, 원본과 0px 차이"}
+
+
+def review_sheets(d, step, name, draw, label, outputs, scales=(1, 4)):
+    """`<step>/review/<name>-<scale>x-<light|dark>.png` for each scale, drawn by `draw(scale, background)`."""
+    for scale in scales:
+        for shade, bg in (("light", LIGHT), ("dark", DARK)):
+            file = f"{step}/review/{name}-{scale}x-{shade}.png"
+            draw(scale, bg).save(Path(d) / file)
+            outputs.append({"file": file, "label": f"{scale}배 · {'밝은' if shade == 'light' else '어두운'} 바탕{label}"})
+
+
+def save_checks_and_finish(d, step, checks, outputs):
+    """checks.json, the step's state (a failed picture check asks for the pixel picture again), and the exit code."""
+    status.write_json_atomic(Path(d) / step / "checks.json", checks)
+    ok = all(c["ok"] for c in checks)
+    picture_failed = any(not c["ok"] for c in checks if c["id"] in status.PICTURE_CHECKS)
+    status.finish(d, step, "needs_review" if ok else "failed", outputs, checks=checks,
+                  message=None if ok else "그림 검사를 통과하지 못했습니다. 픽셀 그림을 다시 요청하세요." if picture_failed
+                  else "마무리 검사를 통과하지 못했습니다. 자세히에서 이유를 확인하세요.")
+    print(json.dumps({"checks": checks}, ensure_ascii=False, indent=1))
+    return 0 if ok else 1

@@ -179,3 +179,20 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - `infra/pngThumb.ts`에 64px 한도의 최근접 PNG 축소를 모았다. 제작 목록은 결과 이미지 전체를, `assets/scan.ts`의 등록 에셋 목록은 첫 프레임만 축소한다.
 - 제작·에셋·의존성 관련 단위 테스트 40파일 811건과 main·web 타입 검사가 통과했다. 새 단위 테스트는 `readGame` 하나만 넘겨 `getGameMake`를 호출한다.
 - 이 절은 `refactor(wp-2.2)` 커밋에 담았다.
+
+## WP-2.3c · Python 마무리 파이프라인 (`tools/make/kinds/`)
+
+- 새 `tools/make/kinds/finalize.py`가 `item.py`·`prop.py`에 거의 그대로 복사돼 있던 마무리 단계를 나눠 가진다. 다음 함수들이다.
+  - `begin`: spec을 읽고 종류를 확인한 뒤 단계를 시작하고 review 폴더를 만든다.
+  - `final_picture`: 04 그림을 읽고 `<char>.png`로 저장한다.
+  - `picture_checks`: 팔레트·알파·외곽선 검사.
+  - `aseprite_check`: Aseprite로 저장했다가 다시 내보내 원본과 같은지 확인한다.
+  - `review_sheets`: 1·4배 크기로 밝은·어두운 바탕 검토 그림을 그린다.
+  - `save_checks_and_finish`: checks.json을 쓰고 단계를 끝낸다.
+- `item.py` 95→60줄, `prop.py` 103→68줄이 됐다. CLI(`python3 tools/make/item.py <dir> [--grip X Y]`, `prop.py … [--anchor] [--collision]`), 출력 파일, 검사 순서, 문장은 그대로다.
+- 명세와 다른 점:
+  - `material_tile.py`·`tileset.py`·`map.py`는 입력 검사와 실패 흐름이 item·prop과 달라 이번에 옮기지 않았다(`tileset.py`의 Aseprite 확인은 `np.array_equal`을 쓴다).
+  - `kinds/` 아래 종류별 모듈(`character.py` 등)과 `pixel.py` `place(ctx)` 통일도 하지 않았다.
+  - `load_spec_for_kind` 경량 로더 대신 `status.load`를 그대로 쓴다(읽는 파일을 바꾸지 않으려고).
+- 테스트: `test_item.py`·`test_prop.py`가 Aseprite 실행을 가짜로 바꾸는 대상을 `item`·`prop` 모듈에서 `kinds.finalize`로 바꿨다. `python3 -m pytest tools/make/tests tools/animate tools/partrig/tests`는 791건 중 790건 통과다. 1건 실패(`test_core_mcp.py::Server::test_old_protocol_and_spec_entry`)는 Phase 0 게이트 때부터 있던 partrig 도구 목록 실패다.
+- 커밋: `refactor(wp-2.3c)`. 이 절도 같은 커밋에 들어 있다.
