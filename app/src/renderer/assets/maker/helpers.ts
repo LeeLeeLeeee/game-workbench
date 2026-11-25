@@ -359,7 +359,7 @@ export function baseImage(steps: readonly JobStep[]): StepOutput | null {
   return steps.find((s) => s.id === '04-touch')?.outputs.find((o) => isImage(o.file)) ?? null
 }
 
-// ───────────────────────── 뼈대 편집 (SkeletonEditor) ─────────────────────────
+// ───────────────────────── 뼈대 편집 (editor/) ─────────────────────────
 
 /** 되돌리기/다시 inside the editor only (not saved): the states before `present`, and the ones undone after it. */
 export interface History<T> {
@@ -421,7 +421,7 @@ export function treeRows(bones: readonly Bone[]): { bone: Bone; depth: number }[
   return rows
 }
 
-// ───────────────────────── 3D 화면 (SkeletonViewport) ─────────────────────────
+// ───────────────────────── 3D 화면 (viewport/) ─────────────────────────
 
 /** 구조 = move joints on the bones without the pose; 자세 = turn bones in the reference pose. */
 export type EditMode = 'build' | 'pose'

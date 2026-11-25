@@ -221,3 +221,34 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - `KIND_PIXELS`의 배치 함수 다섯 개가 `PlacementContext`를 받는다. 재질 자르기 좌표는 `ctx.offset`으로 전달한다. 호출부가 쓰는 RGBA 배열, 캔버스 크기, 모양 검사와 실패 문장도 기존 반환값에 담는다.
 - `python3 -m pytest tools/make/tests` 631건과 `maker.spec.ts`의 재질·타일셋·맵 e2e 14건이 통과했다.
 - 이 절은 `refactor(wp-2.3d)` 커밋에 담았다.
+
+## WP-3.1 · 뼈대 3D 화면과 SkeletonEditor 분해
+
+- 3D 화면과 앞·옆·뒤 미리보기가 WebGL 렌더러 하나를 같이 쓴다. 에디터마다 WebGL 컨텍스트가 4개에서 1개로 줄었다. 새 `viewport/glHub.ts`의 렌더러는 화면 밖 캔버스에 그린다. 칸마다 그 캔버스의 왼쪽 아래에 자기 장면을 그린 뒤, 그 부분을 자기 2D 캔버스로 복사한다. 렌더러는 첫 칸이 열릴 때 만들어지고 마지막 칸이 닫힐 때 버려진다. 그래서 화면에 보이는 캔버스는 지금처럼 4개다.
+  - 명세와 다른 점: 명세가 든 두 방법을 쓰지 않았다. 미리보기를 `projection.ts`로 그리는 2D 캔버스는 살 음영·반투명·격자를 다시 만들어야 했다. 옆 미리보기의 뼈 추가 놓기도 따로 다시 짜야 해서 동작 등가를 지키기 어려웠다. 한 캔버스를 `setScissor`로 나누려면 3D 칸과 미리보기 칸을 덮는 캔버스 하나가 있어야 해서, 칸 배치를 바꿔야 했다. 그래서 같은 three 장면을 렌더러 하나로 그리고 칸마다 복사하는 방식을 골랐다.
+- 메시 풀: `viewport/figure.ts`가 살·뼈·관절·뼈 추가 표시를 종류별로 모아 두고, 그릴 때마다 위치와 재질만 바꾼다. 남는 것은 숨긴다. 캡슐 모양은 `굵기:길이`로 기억해 두고, 이번에 쓰이지 않은 것만 버린다. 그래서 가리키기나 끌기 한 걸음마다 메시를 새로 만들지 않는다.
+- 3D 화면(`viewport/SkeletonCanvas3D.tsx` + `editStage.ts`)과 미리보기(`SkeletonOrthoPreview.tsx` + `previewStage.ts`)를 나눴다. 두 화면이 같이 하는 일은 `viewport/pane.ts`에 모았다. 장면, 카메라 맞추기, 화면 좌표, 뼈 추가 놓기다. 미리보기는 OrbitControls·TransformControls 없이 고정 카메라로 본다. 예전 미리보기도 이 둘을 요소 없이 만들어 쓰지 않았고, 축 손잡이는 붙지 않아 보이지 않았다. 색·크기·보기 방향은 `viewport/look.ts`에 모았다.
+- `SkeletonEditor`(1,485줄)를 `editor/` 아래로 나눴다.
+  - `useSkeletonHistory.ts`: 되돌리기·다시, 저장 줄, 초안, 뼈대 고치기.
+  - `SkeletonBar.tsx`: 위 막대, 확인 창, 고칠 것 줄.
+  - `SkeletonToolbar.tsx`: 도구 줄과 그 아래 한 줄.
+  - `PoseMenu.tsx`: 자세 메뉴. 상태는 에디터가 갖고 있어 뼈 놓기와 자세 잡기를 오가도 남는다.
+  - `BoneTree.tsx`, `BoneInspector.tsx`, `BodySlidersTab.tsx`, `ValidationTab.tsx`, `StageFoot.tsx`.
+  - `useWorkHeight.ts`: 작업 칸 높이 재기. 렌더마다 재고 패널을 다시 관찰하는 순서는 예전과 같다.
+  - `edits.ts`: 함께 쓰는 편집 함수.
+  - 셸 `editor/SkeletonEditor.tsx`는 403줄이다.
+- 명세와 다른 점:
+  - 셸 300줄 목표는 채우지 못했다. 남은 것은 여러 칸이 같이 쓰는 상태(고른 뼈, 모드, 뼈 추가 놓기, 짝·아래 뼈)와 3D 칸 연결이다.
+  - `useSaveQueue`는 연결하지 않았다. WP-1.5 기록대로 이 저장 줄은 DetailSettings가 기다리는 Promise 사슬이라 의미가 다르다.
+  - 모듈 전역 `changesKept`는 `useSkeletonHistory.ts`로 옮기기만 했다. `SessionMemoryContext`로 옮기는 것은 WP-3.2에서 한다.
+  - `maker-imports.test.ts`의 three 규칙을 "`viewport/` 아래 파일만 three를 가져온다"로 바꿨다.
+- 새 테스트:
+  - `maker-gl-hub.test.ts`(2건): 칸 4개가 렌더러 하나를 쓰고 마지막 칸과 함께 버리는지, 복사 위치가 맞는지.
+  - `maker.spec.ts:397`: 캔버스 4개 모두에 뼈대가 실제로 그려졌는지(바탕과 격자보다 밝은 칸이 50개 넘는지) 확인한다.
+- 테스트:
+  - 타입 검사가 통과했다.
+  - 관련 단위 테스트 16파일 236건(새 테스트 포함)이 통과했다.
+  - `electron-vite build` 뒤 e2e `maker-management.spec.ts`·`maker-preview.spec.ts`·`maker.spec.ts`가 통과했다.
+  - 알려 둘 점: `maker.spec.ts`를 제 트리에서 네 번 돌렸다. 두 번은 다른 테스트 하나가 실패했다(2230 프롭, 3005 맵). 둘 다 `expectCompactReview`의 그림 아래 끝이 창보다 8px 넘친 실패이고, 다음 두 번은 42건 모두 통과했다. HEAD 사본에서 두 번 돌렸을 때는 모두 통과했다. 실패한 두 화면은 뼈대 에디터를 열지 않고, 이 WP는 CSS를 바꾸지 않았다. 그래서 레이아웃을 한 번만 재는 검사가 흔들린 것으로 본다. 다만 Phase 3 게이트에서 다시 보면 좋다.
+  - 앱에서 손으로 확인하지 않았다.
+- 이 절은 `refactor(wp-3.1)` 커밋에 담았다.

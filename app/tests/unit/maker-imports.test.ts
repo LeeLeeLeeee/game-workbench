@@ -37,8 +37,9 @@ it('shared/maker has no runtime import cycle (type-only imports aside)', () => {
   for (const name of uses.keys()) walk(name, [])
 })
 
-it('only renderer/assets/maker/SkeletonViewport.tsx imports three', () => {
+it('only renderer/assets/maker/viewport/ imports three', () => {
   const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f))
   const users = files.filter((f) => specifiersOf(join(SRC, f)).some((s) => s === 'three' || s.startsWith('three/')))
-  expect(users.map((f) => relative(SRC, join(SRC, f)))).toEqual([join('renderer', 'assets', 'maker', 'SkeletonViewport.tsx')])
+  expect(users.length).toBeGreaterThan(0)
+  for (const f of users) expect(relative(SRC, join(SRC, f))).toMatch(new RegExp(`^${['renderer', 'assets', 'maker', 'viewport'].join('[\\\\/]')}[\\\\/]`))
 })

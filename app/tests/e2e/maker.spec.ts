@@ -444,6 +444,17 @@ test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its 
   await expect(stage3d.locator('canvas')).toHaveCount(4)
   for (const canvas of await stage3d.locator('canvas').all()) await expect(canvas).toBeVisible()
   await expect(stage3d).not.toContainText('열 수 없습니다')
+  // One WebGL renderer draws all four and each copies its picture (WP-3.1): bones show, not only the dark stage and grid.
+  for (const canvas of await stage3d.locator('canvas').all()) {
+    await expect.poll(() => canvas.evaluate((el) => {
+      if (!(el instanceof HTMLCanvasElement)) return 0
+      const image = el.getContext('2d')?.getImageData(0, 0, el.width, el.height)
+      if (image === undefined) return 0
+      let lit = 0
+      for (let at = 0; at < image.data.length; at += 4) if (Math.max(image.data[at], image.data[at + 1], image.data[at + 2]) > 0x60) lit++
+      return lit
+    })).toBeGreaterThan(50)
+  }
   const screen3d = page.getByRole('application')
   await expect(screen3d).toHaveCount(1)
   await expect(screen3d).toHaveAccessibleName(/^3D 뼈대, 비스듬히 보기/)

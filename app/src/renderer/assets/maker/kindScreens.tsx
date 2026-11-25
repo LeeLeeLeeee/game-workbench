@@ -9,7 +9,7 @@ import { TilesetSetup, TilesetGuide } from './TilesetSetup'
 import { MapSetup, MapGuide } from './MapSetup'
 import { REPEAT_DIRECTIONS } from '../../../shared/maker/material'
 import { propCanvas } from '../../../shared/maker/prop'
-import { SkeletonEditor } from './SkeletonEditor'
+import { SkeletonEditor } from './editor/SkeletonEditor'
 import { SkeletonFacts, StickCanvas } from './StickCanvas'
 
 function CharacterSetup(props: SetupProps<'character'>) {
