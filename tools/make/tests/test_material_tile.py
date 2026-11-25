@@ -258,23 +258,25 @@ def test_pixel_keeps_representative_detail_and_accepts_an_explicit_logical_offse
     swatch = np.full((32, 32, 4), (160, 48, 48, 255), np.uint8)
     for y in range(32):
         swatch[y, max(0, y - 1):min(32, y + 2)] = (16, 16, 16, 255)
-    result, size, fit, problem = pixel.material_pixels(swatch, {"material": SETTINGS}, None, None)
+    spec = {"material": SETTINGS}
+    place = pixel.KIND_PIXELS["material"]
+    result, size, fit, problem = place(pixel.PlacementContext(swatch, spec, None, None))
     assert size == (16, 16) and fit["ok"] and problem is None
     assert np.count_nonzero(result[..., 0] == 16) >= 10
-    chosen, _, _, problem = pixel.material_pixels(swatch, {"material": SETTINGS}, None, None, offset=(4, 7))
+    chosen, _, _, problem = place(pixel.PlacementContext(swatch, spec, None, None, offset=(4, 7)))
     assert problem is None and np.array_equal(chosen, swatch[7:23, 4:20])
-    assert "0–16" in pixel.material_pixels(swatch, {"material": SETTINGS}, None, None, offset=(17, 0))[-1]
+    assert "0–16" in place(pixel.PlacementContext(swatch, spec, None, None, offset=(17, 0)))[-1]
     row = material.make_variants(picture(), 3, COLORS)
-    result, size, _, _ = pixel.material_pixels(row, {"material": SETTINGS}, None, None)
+    result, size, _, _ = place(pixel.PlacementContext(row, spec, None, None))
     assert size == (48, 16) and np.array_equal(result, row)
-    assert pixel.material_pixels(picture(8), {"material": SETTINGS}, None, None)[-1] is not None
+    assert place(pixel.PlacementContext(picture(8), spec, None, None))[-1] is not None
 
 
 def test_tile_choice_uses_seam_score_before_contrast(texture_tiles):
     tile = texture_tiles["weave"]
     swatch = np.tile(tile, (2, 2, 1))
     swatch[:16, -1, :3] = 255
-    chosen = pixel.material_pixels(swatch, {"material": SETTINGS}, None, None)[0]
+    chosen = pixel.material_pixels(pixel.PlacementContext(swatch, {"material": SETTINGS}, None, None))[0]
     assert max(s["score"] for s in material.seam_scores(chosen)) <= max(s["score"] for s in material.seam_scores(tile))
 
 

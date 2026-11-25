@@ -13,8 +13,9 @@ import numpy as np
 from PIL import Image
 
 import status
+from kinds import finalize
 from material_geometry import edges, fits_check, seam_scores
-from pixel import load_rgba, off_palette
+from pixel import load_rgba
 
 STEP = "05-material"
 
@@ -62,36 +63,30 @@ def variants_check(tiles):
 
 
 def picture_checks(img, settings, colors):
-    bad = off_palette(img, colors)
     empty = int((img[..., 3] != 255).sum())
-    return [fits_check(img, settings), {"id": "palette", "ok": bad == 0, "detail": f"팔레트 밖 색 {bad}개"},
+    return [fits_check(img, settings), finalize.palette_check(colors, img),
             {"id": "alpha", "ok": empty == 0, "detail": f"빈 칸이나 반투명한 칸 {empty}개"}]
 
 
 def run(d):
     d = Path(d)
-    _, spec, _, _, _ = status.load(d)
-    if spec.get("kind") != "material":
-        raise status.Stop("재질 요청에서만 마무리할 수 있습니다.")
-    status.start(d, STEP)
+    spec = finalize.begin(d, "material", STEP, "재질 요청에서만 마무리할 수 있습니다.")
     settings, colors = spec["material"], spec["criteria"]["palette"]["colors"]
     size, count = settings["tileSize"], settings["variants"]
     out = d / STEP
-    (out / "review").mkdir(parents=True, exist_ok=True)
     working = out / "tiles.png"
-    confirmed = picture_checks(load_rgba(d / "04-touch" / "base.png"), settings, colors)
-    input_check = {"id": "confirmedPicture", "ok": all(c["ok"] for c in confirmed), "detail": "확정한 픽셀 그림의 크기·색·빈 칸 검사"}
+    confirmed_img = finalize.load_confirmed_picture(d)
+    confirmed = picture_checks(confirmed_img, settings, colors)
+    input_check = finalize.confirmed_picture_check(confirmed, "확정한 픽셀 그림의 크기·색·빈 칸 검사")
     if not input_check["ok"]:
         detail = " · ".join(check["detail"] for check in confirmed if not check["ok"])
-        status.write_json_atomic(out / "checks.json", [input_check, *confirmed])
-        status.finish(d, STEP, "failed", checks=[input_check, *confirmed], message=f"확정한 그림: {detail}. 픽셀 그림을 다시 요청하세요.")
+        finalize.record_checks(d, STEP, "failed", [input_check, *confirmed], message=f"확정한 그림: {detail}. 픽셀 그림을 다시 요청하세요.")
         return 1
-    base = load_rgba(working if working.exists() else d / "04-touch" / "base.png")
+    base = load_rgba(working) if working.exists() else confirmed_img
     picture = picture_checks(base, settings, colors)
     if not all(c["ok"] for c in picture):
         detail = " · ".join(check["detail"] for check in picture if not check["ok"])
-        status.write_json_atomic(out / "checks.json", [input_check, *picture])
-        status.finish(d, STEP, "failed", checks=[input_check, *picture], message=f"작업 중인 재질: {detail}. 마무리를 다시 요청하세요.")
+        finalize.record_checks(d, STEP, "failed", [input_check, *picture], message=f"작업 중인 재질: {detail}. 마무리를 다시 요청하세요.")
         return 1
     row = make_variants(base, count, colors) if base.shape[1] == size else base
     Image.fromarray(row).save(working)
@@ -110,10 +105,9 @@ def run(d):
               {"id": "edges", "ok": identical_edges(tiles, settings["repeat"]), "detail": "반복 방향의 가장자리가 모든 변형에서 같음"},
               {"id": "seams", "ok": severity != "fail", "severity": severity,
                "detail": " · ".join(details) if details else "반복 방향의 이음새 점수 1 이하"}]
-    status.write_json_atomic(out / "checks.json", checks)
     outputs = [{"file": "tiles.png", "label": "재질 타일"}, {"file": "material.json", "label": "재질 정보"},
                {"file": f"{STEP}/review/tiled-3x3-4x.png", "label": "이어 붙인 재질"}]
-    status.finish(d, STEP, "needs_review", outputs, checks=checks)
+    finalize.record_checks(d, STEP, "needs_review", checks, outputs)
     print(json.dumps({"checks": checks, "seams": seams}, ensure_ascii=False, indent=1))
     return 0
 

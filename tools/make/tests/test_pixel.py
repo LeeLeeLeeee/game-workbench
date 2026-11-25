@@ -149,7 +149,7 @@ def test_a_quadruped_is_centred_on_its_joints_instead_of_shrunk_to_fit():
     fig = figure(84, 44)
     assert pixel.skeleton_centre(sk) == 53
     assert pixel.place(pixel.to_palette(fig, PAL), sk["canvas"], sk["ground_y"], 24) is None, "the root rule alone"
-    placed, canvas, check, problem = pixel.character_pixels(fig, spec, sk, (16, 16, 16))
+    placed, canvas, check, problem = pixel.character_pixels(pixel.PlacementContext(fig, spec, sk, (16, 16, 16)))
     assert problem is None and check["ok"] and "canvas-fit" not in check["detail"]
     assert pixel.figure_height(placed) == 44 and pixel.fits(placed)
     ys, xs = np.nonzero(placed[..., 3])
@@ -345,7 +345,7 @@ def test_shrink_hits_the_height_and_adds_no_colour():
 def test_character_density_is_postprocessed_instead_of_requesting_a_new_design(height):
     spec = {"criteria": {"palette": {"colors": PAL}}}
     sk = {"height": 60, "canvas": [80, 70], "ground_y": 68, "bones": [{"pivot": [40, 50]}]}
-    placed, canvas, check, problem = pixel.character_pixels(figure(32, height), spec, sk, (16, 16, 16))
+    placed, canvas, check, problem = pixel.character_pixels(pixel.PlacementContext(figure(32, height), spec, sk, (16, 16, 16)))
     if height == 18:  # Preserve the wide body and show the height conflict rather than stretching it.
         assert problem is None and placed is not None and not check["ok"]
         assert pixel.figure_height(placed) < 60 * (1 - pixel.SHORT_MAX)
@@ -359,7 +359,7 @@ def test_character_density_is_postprocessed_instead_of_requesting_a_new_design(h
 def test_small_design_is_enlarged_without_inventing_colours():
     spec = {"criteria": {"palette": {"colors": PAL}}}
     sk = {"height": 32, "canvas": [48, 40], "ground_y": 38, "bones": [{"pivot": [24, 24]}]}
-    placed, _, check, problem = pixel.character_pixels(figure(12, 16), spec, sk, None)
+    placed, _, check, problem = pixel.character_pixels(pixel.PlacementContext(figure(12, 16), spec, sk, None))
     assert problem is None and check["ok"] and pixel.figure_height(placed) == 32
     assert pixel.off_palette(placed, PAL) == 0
 

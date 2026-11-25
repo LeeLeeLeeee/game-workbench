@@ -11,7 +11,7 @@ import material_tile
 import pixel
 import status
 import tileset
-import touch
+from kinds import finalize
 from conftest import MAKE, PROP_FIXTURE, read
 from tileset_samples import paint, reference_harmonize
 from tileset_geometry import ISLAND, RULES, alpha_check, canvas, entries, island_size, mask_at, neighbour_pairs, normalize_blob, position, sample_mask, tile_mask, tile_size, valid_fix, valid_settings
@@ -51,8 +51,8 @@ def tileset_dir(tmp_path, monkeypatch):
     save_spec(d, SETTINGS.copy())
     status.write_json_atomic(d / "decisions.json", {"version": 1, "char": "grass_dirt", "decisions": []})
     # The real Aseprite command is covered by touch tests. Keep these geometry tests independent of the app runtime.
-    monkeypatch.setattr(touch, "build", lambda path, img, colors: Image.fromarray(img).save(path, format="PNG"))
-    monkeypatch.setattr(touch, "export", pixel.load_rgba)
+    monkeypatch.setattr(finalize, "build", lambda path, img, colors: Image.fromarray(img).save(path, format="PNG"))
+    monkeypatch.setattr(finalize, "export", pixel.load_rgba)
     return d
 
 
@@ -553,7 +553,7 @@ def test_aseprite_only_failure_has_its_own_message_and_nonzero_exit(tileset_dir,
     passed = checks(tileset_dir)["aseprite"]["detail"]
     def missing(*args):
         raise FileNotFoundError("aseprite")
-    monkeypatch.setattr(touch, "build", missing)
+    monkeypatch.setattr(finalize, "build", missing)
     assert tileset.run(tileset_dir) == 1
     assert [c["id"] for c in checks(tileset_dir).values() if not c["ok"]] == ["aseprite"]
     assert checks(tileset_dir)["aseprite"]["detail"] != passed

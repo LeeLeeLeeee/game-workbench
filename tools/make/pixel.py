@@ -34,6 +34,8 @@ against the canvas or the asked height) or tool.
 import argparse
 import json
 import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -409,12 +411,21 @@ def resize_character(fig, want, line, method="area"):
     return block_mode(crop, w / width, 0, h / want, 0)[0], "area"
 
 
-def character_pixels(fig, spec, skeleton, line):
-    drawn, want = figure_height(fig), skeleton["height"]
-    canvas = skeleton["canvas"]
+@dataclass(frozen=True)
+class PlacementContext:
+    figure: np.ndarray
+    spec: dict
+    skeleton: dict | None
+    line: tuple[int, int, int] | None
+    offset: Sequence[int] | None = None
+
+
+def character_pixels(ctx: PlacementContext):
+    drawn, want = figure_height(ctx.figure), ctx.skeleton["height"]
+    canvas = ctx.skeleton["canvas"]
     if drawn == 0:
         return None, canvas, None, "변환한 그림이 비었습니다. 투명도와 격자 진단을 확인하세요."
-    placed, method = character_candidate(fig, spec, skeleton, line)
+    placed, method = character_candidate(ctx.figure, ctx.spec, ctx.skeleton, ctx.line)
     tall = figure_height(placed) if placed is not None else 0
     check = {"id": "height", "ok": want * (1 - SHORT_MAX) <= tall <= want + HEIGHT_TOL,
              "detail": f"키 {tall}px (기준 {want}px), 변환 전 {drawn}칸 · {method}. 눈·발톱·윤곽은 손질에서 확인"}
@@ -445,9 +456,9 @@ def character_candidate(fig, spec, skeleton, line, method="area"):
     return None, used + " / canvas-fit"
 
 
-def item_pixels(fig, spec, skeleton, line):
-    size = spec["item"]["size"]
-    placed = place_item(fig, size, line)
+def item_pixels(ctx: PlacementContext):
+    size = ctx.spec["item"]["size"]
+    placed = place_item(ctx.figure, size, ctx.line)
     return placed, (size, size), fits_check(placed, size) if placed is not None else None, None
 
 
@@ -488,15 +499,17 @@ def place_prop(fig, prop, line=None):
     return None
 
 
-def prop_pixels(fig, spec, skeleton, line):
+def prop_pixels(ctx: PlacementContext):
     from prop_geometry import canvas
-    placed = place_prop(fig, spec["prop"], line)
-    return placed, canvas(spec["prop"]), prop_fits_check(placed, spec["prop"]) if placed is not None else None, None
+    settings = ctx.spec["prop"]
+    placed = place_prop(ctx.figure, settings, ctx.line)
+    return placed, canvas(settings), prop_fits_check(placed, settings) if placed is not None else None, None
 
 
-def material_pixels(fig, spec, skeleton, line, offset=None):
+def material_pixels(ctx: PlacementContext):
     from material_geometry import fits_check, seam_scores
-    settings = spec["material"]
+    fig, offset = ctx.figure, ctx.offset
+    settings = ctx.spec["material"]
     size = settings["tileSize"]
     h, w = fig.shape[:2]
     if offset is None and h == size and w in (size, size * settings["variants"]):
@@ -523,9 +536,10 @@ def material_pixels(fig, spec, skeleton, line, offset=None):
     return tile, (size, size), fits_check(tile, settings), None
 
 
-def tileset_pixels(fig, spec, skeleton, line):
+def tileset_pixels(ctx: PlacementContext):
     from tileset_geometry import canvas, fits_check
-    return fig, canvas(spec["tileset"]), fits_check(fig, spec["tileset"]), None
+    settings = ctx.spec["tileset"]
+    return ctx.figure, canvas(settings), fits_check(ctx.figure, settings), None
 
 
 KIND_PIXELS = {"character": character_pixels, "item": item_pixels, "prop": prop_pixels, "material": material_pixels, "tileset": tileset_pixels}
@@ -650,8 +664,8 @@ def convert(spec, skeleton, source, offset=None):
             candidate, _ = character_candidate(fig, spec, skeleton, line, method)
             if candidate is not None:
                 result["candidates"][method] = candidate
-    placement = KIND_PIXELS[kind]
-    placed, (w, h), shape_check, problem = placement(fig, spec, skeleton, line, offset=offset) if material else placement(fig, spec, skeleton, line)
+    placement = PlacementContext(fig, spec, skeleton, line, offset)
+    placed, (w, h), shape_check, problem = KIND_PIXELS[kind](placement)
     if problem:
         # Only a material --offset outside a large enough swatch is the tool's input; the rest is the picture.
         small = material and min(fig.shape[:2]) < spec["material"]["tileSize"]

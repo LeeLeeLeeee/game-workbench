@@ -212,3 +212,12 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - `combat.gd`의 `validate_host`가 1ms 아레나와 `WorkbenchPlay`의 필드·메서드를 확인한다. `baked_effects.gd`는 `get_baked_anchor()`와 `get_attacker_z_index()`로 이펙트 위치와 그리기 순서를 받는다.
 - Godot 13건, arena·combat 단위 10건, `arena.spec.ts`·`combat-lab.spec.ts` e2e 2건이 통과했다. 레거시 Godot 테스트에 v1 내보내기와 장면 실행 검사를 추가했고 이 테스트도 다시 통과했다.
 - 이 절은 `refactor(wp-3.5)` 커밋에 담았다.
+
+## WP-2.3d · 재질·타일셋 마무리와 픽셀 배치
+
+- `material_tile.py`와 `tileset.py`는 `kinds/finalize.py`에서 단계 시작, 확정 그림 읽기, 팔레트 검사, 검사 파일과 단계 상태 기록을 공유한다. 요청과 진행 기록은 계속 `status.load`로 검증한다.
+- 타일셋은 아이템·프롭과 Aseprite 저장·내보내기를 공유하고, 내보낸 RGBA 전체가 원본과 일치하는지 검사한다. 재질의 반복 미리보기와 타일셋의 섬 미리보기는 종류별로 만든다. CLI 명령, 출력, 검사와 안내 문장을 유지했다.
+- 맵은 02단계의 색상표와 선택한 완성 에셋으로 배치 초안을 만든다. `status.prepare`로 배치 차례를 확인하고 사용한 에셋을 입력으로 기록하므로 `map.py`의 흐름을 유지했다.
+- `KIND_PIXELS`의 배치 함수 다섯 개가 `PlacementContext`를 받는다. 재질 자르기 좌표는 `ctx.offset`으로 전달한다. 호출부가 쓰는 RGBA 배열, 캔버스 크기, 모양 검사와 실패 문장도 기존 반환값에 담는다.
+- `python3 -m pytest tools/make/tests` 631건과 `maker.spec.ts`의 재질·타일셋·맵 e2e 14건이 통과했다.
+- 이 절은 `refactor(wp-2.3d)` 커밋에 담았다.

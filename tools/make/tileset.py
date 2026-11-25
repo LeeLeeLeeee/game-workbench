@@ -17,7 +17,8 @@ import numpy as np
 from PIL import Image
 
 import status
-from pixel import load_rgba, off_palette
+from kinds import finalize
+from pixel import load_rgba
 from tileset_geometry import RULES, alpha_check, canvas, entries, fits_check, island_size, mask_at, neighbour_pairs, position, tile_mask, tile_size
 
 STEP = "05-tileset"
@@ -205,8 +206,7 @@ def assemble(tiles, lower, settings):
 
 
 def sample_checks(img, settings, colors):
-    bad = off_palette(img, colors)
-    return [fits_check(img, settings), alpha_check(img, settings), {"id": "palette", "ok": bad == 0, "detail": f"팔레트 밖 색 {bad}개"}]
+    return [fits_check(img, settings), alpha_check(img, settings), finalize.palette_check(colors, img)]
 
 
 def atlas_checks(atlas, lower, settings, colors):
@@ -216,24 +216,19 @@ def atlas_checks(atlas, lower, settings, colors):
     if fits:
         expected = sheet([np.repeat((tile_mask(settings).astype(np.uint8) * 255)[..., None], 4, axis=2)] * settings["layout"])[..., 3]
         alpha = np.array_equal(atlas[..., 3], expected) and np.array_equal(lower[..., 3], tile_mask(settings).astype(np.uint8) * 255)
-    bad = off_palette(atlas, colors) + off_palette(lower, colors)
     return [{"id": "fits", "ok": fits, "detail": "타일 모음과 아래 재질의 크기"},
             {"id": "alpha", "ok": bool(alpha), "detail": "면은 불투명, 타일 밖은 투명"},
-            {"id": "palette", "ok": bad == 0, "detail": f"팔레트 밖 색 {bad}개"}]
+            finalize.palette_check(colors, atlas, lower)]
 
 
 def run(d):
     d = Path(d)
-    _, spec, _, _, _ = status.load(d)
-    if spec.get("kind") != "tileset":
-        raise status.Stop("타일셋 요청에서만 마무리할 수 있습니다.")
-    status.start(d, STEP)
+    spec = finalize.begin(d, "tileset", STEP, "타일셋 요청에서만 마무리할 수 있습니다.")
     settings, colors = spec["tileset"], spec["criteria"]["palette"]["colors"]
     out = d / STEP
-    (out / "review").mkdir(parents=True, exist_ok=True)
-    sample = load_rgba(d / "04-touch/base.png")
+    sample = finalize.load_confirmed_picture(d)
     confirmed = sample_checks(sample, settings, colors)
-    input_check = {"id": "confirmedPicture", "ok": all(c["ok"] for c in confirmed), "detail": "확정한 견본의 크기·색·빈 칸 검사"}
+    input_check = finalize.confirmed_picture_check(confirmed, "확정한 견본의 크기·색·빈 칸 검사")
     if not input_check["ok"]:
         status.finish(d, STEP, "failed", checks=[input_check, *confirmed], message="확정한 견본의 검사를 통과하지 못했습니다. 픽셀 그림을 다시 요청하세요.")
         return 1
@@ -268,25 +263,22 @@ def run(d):
                       (out / "review/harmonized.png", harmonized_picture(tiles, lower, settings, audit))):
         Image.fromarray(img).save(path)
     status.write_json_atomic(d / "tileset.json", meta)
-    from touch import build, export
     aseprite = d / "tiles.aseprite"
     try:
-        build(aseprite, atlas, colors)
-        ase_ok = np.array_equal(export(aseprite), atlas)
+        ase_ok = np.array_equal(finalize.roundtrip_aseprite(aseprite, atlas, colors), atlas)
     except (OSError, subprocess.SubprocessError):
         ase_ok = False
     checks = [input_check, *picture, masks_check(tiles, lower, settings, d),
               {"id": "neighbours", "ok": not mismatches, "detail": f"이웃 {pairs}쌍 중 경계가 다른 {len(mismatches)}쌍"},
               {"id": "aseprite", "ok": ase_ok, "detail": "편집 파일과 타일 그림이 같음" if ase_ok else "편집 파일을 저장하거나 그림과 맞추지 못했습니다. 편집 도구를 확인하고 마무리를 다시 요청하세요."}]
-    status.write_json_atomic(out / "checks.json", checks)
     outputs = [{"file": "tiles.png", "label": "타일 모음"}, {"file": "lower.png", "label": "아래 재질"},
                {"file": "tileset.json", "label": "타일 연결 정보"}, {"file": f"{STEP}/review/island.png", "label": "이어 붙인 섬"},
                {"file": f"{STEP}/review/harmonized.png", "label": "맞춘 경계 표시"}]
     if aseprite.exists():
         outputs.append({"file": "tiles.aseprite", "label": "타일 편집 파일"})
     ase_only = not ase_ok and all(c["ok"] for c in checks if c["id"] != "aseprite")
-    status.finish(d, STEP, "needs_review", outputs, checks=checks,
-                  message="편집 파일을 저장하지 못했습니다. 편집 도구를 확인하고 마무리를 다시 요청하세요." if ase_only else None)
+    finalize.record_checks(d, STEP, "needs_review", checks, outputs,
+                           message="편집 파일을 저장하지 못했습니다. 편집 도구를 확인하고 마무리를 다시 요청하세요." if ase_only else None)
     print(f"타일 {len(tiles)}장, 이웃 {pairs}쌍, 다른 경계 {len(mismatches)}쌍")
     return 0 if all(c["ok"] for c in checks) else 1
 
