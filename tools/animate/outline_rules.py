@@ -25,10 +25,13 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/make'))
+sys.path.insert(0, str(REPO / 'tools/partrig'))
 import clean  # noqa: E402
 import pixel  # noqa: E402
 import quality  # noqa: E402
 import rig2d  # noqa: E402
+from partrig.data import Data  # noqa: E402
+from partrig.errors import ToolError  # noqa: E402
 
 N4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
 N8 = N4 + ((1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -50,22 +53,26 @@ class Rig:
 
     def __init__(self, data, rig_dir, tag):
         self.data = Path(data)
-        parts = json.loads((self.data / 'parts' / 'parts.json').read_text(encoding='utf-8'))
+        try:
+            parsed = Data(self.data.parent.resolve(), self.data.name)
+            if parsed.problems:
+                raise parsed.error()
+            rgb = dict(parsed.palette_entries())
+        except ToolError as error:
+            raise ValueError(error.message) from error
+        self.variants = parsed.variants
+        parts = parsed.P
         self.canvas = parts['canvas']
         self.ground = parts.get('ground_y', self.canvas[1] - 1)
-        self.layer = {L['part']: L['layer'] for L in parts['layers']}
-        self.parent = {L['part']: L.get('parent') for L in parts['layers']}
+        self.layer = {layer['part']: layer['layer'] for layer in parsed.layers}
+        self.parent = {layer['part']: layer.get('parent') for layer in parsed.layers}
         self.symbols = parts['symbols']
         self.line = next(s for s, name in self.symbols.items() if name == 'outline')
-        gpl = (self.data.parent / parts['palette']).read_text(encoding='utf-8').splitlines()
-        rgb = {}
-        for row in gpl[gpl.index('#') + 1:]:
-            bits = row.split(None, 3)
-            if len(bits) == 4:
-                rgb[bits[3]] = tuple(int(v) for v in bits[:3])
         self.rgb = {s: rgb[name] for s, name in self.symbols.items() if name in rgb and s != '.'}
         self.line_rgb = self.rgb[self.line]
-        self.motion = json.loads((self.data / 'motions' / f'{tag}.json').read_text(encoding='utf-8'))
+        self.motion = next((motion for motion in parsed.motions if motion['tag'] == tag), None)
+        if self.motion is None:
+            raise ValueError(f"부위 리그에 {tag} 동작이 없습니다.")
         rig = json.loads((Path(rig_dir) / 'rig.json').read_text(encoding='utf-8'))
         bones = {b['name']: b for b in rig['bones']}
         bone_of = {s['name']: s['bone'] for s in rig['slots']}
@@ -92,8 +99,9 @@ class Rig:
 
     def shape(self, key):
         if key not in self.shapes:
+            part, variant = key.split('.', 1)
             path = self.data / 'parts' / f'{key}.json'
-            raw = json.loads(path.read_text(encoding='utf-8'))
+            raw = self.variants[part, variant]
             self.shapes[key] = {'raw': raw, 'path': path, 'grid': np.array([list(r) for r in raw['rows']]),
                                 'part': raw['part'], 'variant': raw['variant'], 'ref': raw['ref']}
         return self.shapes[key]

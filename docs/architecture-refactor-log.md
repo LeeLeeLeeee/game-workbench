@@ -196,3 +196,11 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
   - `load_spec_for_kind` 경량 로더 대신 `status.load`를 그대로 쓴다(읽는 파일을 바꾸지 않으려고).
 - 테스트: `test_item.py`·`test_prop.py`가 Aseprite 실행을 가짜로 바꾸는 대상을 `item`·`prop` 모듈에서 `kinds.finalize`로 바꿨다. `python3 -m pytest tools/make/tests tools/animate tools/partrig/tests`는 791건 중 790건 통과다. 1건 실패(`test_core_mcp.py::Server::test_old_protocol_and_spec_entry`)는 Phase 0 게이트 때부터 있던 partrig 도구 목록 실패다.
 - 커밋: `refactor(wp-2.3c)`. 이 절도 같은 커밋에 들어 있다.
+
+## WP-3.4 · 제작·애니메이션 CLI와 partrig 연동
+
+- `split.py`와 `clip.py`를 진입점으로 유지했다. 부위 분할은 `split_pkg`의 관절·분할·숨은 면·검수 모듈로, 애니메이션은 `clip_pkg`의 프레임 가져오기·걸음·리그·대기·검수 모듈로 옮겼다. 여러 뜻으로 쓰이던 `split.py`의 플래그는 CLI에서 계속 받고 내부 명령으로 나눠 실행한다. 진입 파일은 각각 76줄과 15줄이다.
+- `rigmotion.py`와 `clip.py rigbuild`가 같은 partrig 미리보기와 비교용 리그 빌드를 호출한다. 호출마다 작업 루트를 전달하므로 프로세스 환경을 변경할 필요가 없다. 외곽선 검사와 `rigwhere`는 partrig의 데이터·팔레트 읽기를 공유한다. `rigwhere`는 공용 픽셀 조회 결과를 기존 JSON 형식으로 돌려준다.
+- partrig의 특수 도구 5개는 `SPECIAL_HANDLERS` 표를 사용한다. 미리보기 도구는 이전과 같이 캐릭터 잠금 없이 실행한다. 명세의 패키지 구성에 더해 여러 단계가 함께 쓰는 좌표 계산과 요청 읽기·의존성 로드는 각각 별도 파일에 뒀다.
+- Python 관련 테스트 791건을 실행했다. 첫 실행에서 발견한 래퍼·경로 호환 문제는 해당 3건을 다시 돌려 확인했다. 나머지 실패 1건은 작업 폴더에 이미 있던 `__pycache__` 검사였으며, 캐시 없는 복사본에서 통과했다. 두 CLI의 `--help`도 확인했다.
+- 이 절은 `refactor(wp-3.4)` 커밋에 담았다.

@@ -8,6 +8,7 @@ from PIL import Image
 import split
 import status
 from conftest import read
+from split_pkg import flex_review
 from test_pipeline import design
 
 
@@ -54,7 +55,7 @@ def fake_aseprite(monkeypatch):
         assert all(p.parent.name == "layers" for _, p in layers)
         file.write_bytes(b"parts export")
         return np.array(Image.open(file.parent.parent / "04-touch" / "base.png")), None
-    monkeypatch.setattr(split, "aseprite", export)
+    monkeypatch.setattr(flex_review, "aseprite", export)
 
 
 def parts_ready(d):
@@ -197,7 +198,7 @@ def test_another_model_rejects_part_without_kind(new_char, fake_aseprite, monkey
     parts_ready(new_char)
     answer = {"whole": False, "parts": [
         {"part": "torso", "pose": "기본 자세", "severity": "minor", "what": "등이 반듯함", "fix": "둥글게"}]}
-    monkeypatch.setattr(split, "run_review_command", lambda *args, **kwargs: (json.dumps(answer), 0))
+    monkeypatch.setattr(flex_review, "run_review_command", lambda *args, **kwargs: (json.dumps(answer), 0))
     with pytest.raises(SystemExit, match=r"parts\[0\]\.kind"):
         split.run(new_char, by="codex")
 

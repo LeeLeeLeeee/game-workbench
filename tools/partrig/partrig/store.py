@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from .errors import ToolError, bad_args, not_found
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 CAND_RE = re.compile(r"^c\d{4,}$")
+_root_override: ContextVar[Path | None] = ContextVar("partrig_root", default=None)
 
 
 def now_iso() -> str:
@@ -63,13 +65,26 @@ def write_json(path: Path, data, indent: int | None = 1) -> None:
 
 
 def root() -> Path:
-    raw = os.environ.get("PARTRIG_ROOT")
+    raw = _root_override.get() or os.environ.get("PARTRIG_ROOT")
     if not raw:
         raise ToolError("E_ARGS", "PARTRIG_ROOT is not set", {"field": "PARTRIG_ROOT", "reason": "unset"})
     p = Path(raw).resolve()
     if not p.is_dir():
         raise ToolError("E_ARGS", "PARTRIG_ROOT is not a directory", {"field": "PARTRIG_ROOT", "reason": "missing"})
     return p
+
+
+@contextlib.contextmanager
+def using_root(path: Path | None):
+    """Select the root for one in-process call, including its nested lookups."""
+    if path is None:
+        yield
+        return
+    token = _root_override.set(path)
+    try:
+        yield
+    finally:
+        _root_override.reset(token)
 
 
 def char_folders(base: Path) -> dict[str, list[Path]]:

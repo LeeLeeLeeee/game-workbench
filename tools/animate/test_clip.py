@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 import clip
+from clip_pkg import review as clip_review
 
 
 class ClipTests(unittest.TestCase):
@@ -143,7 +144,7 @@ class ClipTests(unittest.TestCase):
         out = self.folder / "look" / "frames-1"
         out.mkdir(parents=True)
         answer = {"readsAs": "내려치기", "matchesRequest": True, "natural": True, "problems": []}
-        with patch.object(clip, "run_review_command", return_value=(json.dumps(answer), 0)):
+        with patch.object(clip_review, "run_review_command", return_value=(json.dumps(answer), 0)):
             with self.assertRaisesRegex(ValueError, "필수 항목 frames"):
                 clip.look_ask("claude", "prompt", [], out)
 
@@ -238,7 +239,7 @@ class ClipTests(unittest.TestCase):
             prompts.append(prompt)
             return {"frames": [], "readsAs": "걷기", "matchesRequest": True, "problems": [], "natural": True}, "m"
         with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, {"frames": [{"duration": 80}, {"duration": 80}]})), \
-                patch.object(clip, "look_ask", side_effect=ask):
+                patch.object(clip_review, "look_ask", side_effect=ask):
             clip.look(self.folder, {**self.spec, "motion": "walk"}, "frames", None, "codex")
         self.assertEqual(len(prompts), 2)
         self.assertIn("그린 대상: 다리 8개 거미 마왕\n", prompts[0])

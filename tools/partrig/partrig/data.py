@@ -17,6 +17,18 @@ from .rig_build import palette_info
 from .store import safe_path
 
 
+def palette_entries(path: Path) -> list[tuple[str, tuple[int, int, int]]]:
+    """Named RGB entries in .gpl order. An optional alpha column is ignored."""
+    entries = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        bits = line.split()
+        if len(bits) < 4 or not all(b.isdigit() for b in bits[:3]):
+            continue
+        columns = 4 if len(bits) >= 5 and bits[3].isdigit() else 3
+        entries.append((" ".join(bits[columns:]), (int(bits[0]), int(bits[1]), int(bits[2]))))
+    return entries
+
+
 class Data:
     """The files of one data folder, read once. Paths in problems and `files` are relative to PARTRIG_ROOT."""
 
@@ -100,6 +112,9 @@ class Data:
     def colors_file(self) -> str | None:
         c = self.P.get("colors") or self.P.get("palette")
         return c if isinstance(c, str) else None
+
+    def palette_entries(self) -> list[tuple[str, tuple[int, int, int]]]:
+        return palette_entries(safe_path(self.root, self.root / self.P["palette"]))
 
 
 def _wrap(d: Data, file: str, fn, *args):

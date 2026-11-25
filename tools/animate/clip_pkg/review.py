@@ -1,0 +1,378 @@
+"""Review and export the animation draft."""
+import aseprite_io
+import json
+from _common.vlm_review import (
+    ask_review,
+    ask_two_round,
+    LOOK_ROUNDS,
+    merge_verdicts,
+    same_part_kind,
+    strongest_severity,
+)
+from .dependencies import darkest, figure_height, HEIGHT_TOL, Image, np, quality
+from model_review import run_review_command
+
+from .frame_import import figure_box
+from .request import digest, made_spec, metrics, registered_original, status, write_json
+from .rig_ops import outline_standard, rig_plan_file, RIG_ROOT
+
+
+# The first look at a motion is another model's, before any number (2026-11-21, user: "is the motion natural?" comes
+# first; numbers only for the detail after it, since a fixed share like "half visible" is wrong for some motions). Another
+# model, because the agent sides with its own plan: the first app attack hid its far arm for five frames to keep the
+# chest core, and the agent called it fine. The reviewer gets the request and the pictures, never the plan or numbers.
+# The same model is asked twice, apart (2026-11-22): small remarks change from one answer to the next, so only what both
+# answers point at (same kind, same body region, frames at most one apart) goes up as a problem; the rest is a note.
+LOOK_PARTS = ["머리", "몸통", "가까운 쪽 팔", "먼 쪽 팔", "가까운 쪽 다리", "먼 쪽 다리", "꼬리", "무기·장비", "몸 전체"]
+
+
+LOOK_ACCEPTED = "look-accepted.json"   # [{part, kind, frames, reason}] in the work folder: remarks passed over, and why
+
+
+LOOK_ANSWER = {"type": "object", "additionalProperties": False,
+               "required": ["frames", "readsAs", "matchesRequest", "problems", "natural"],
+               "properties": {
+                   "frames": {"type": "array", "items": {"type": "object", "additionalProperties": False,
+                              "required": ["frame", "sees"], "properties": {"frame": {"type": "integer"}, "sees": {"type": "string"}}}},
+                   "readsAs": {"type": "string"}, "matchesRequest": {"type": "boolean"},
+                   "problems": {"type": "array", "items": {"type": "object", "additionalProperties": False,
+                                "required": ["kind", "part", "severity", "frames", "what"],
+                                "properties": {"kind": {"type": "string", "enum": ["몸 구조", "물리", "읽힘"]},
+                                               "part": {"type": "string", "enum": LOOK_PARTS},
+                                               "severity": {"type": "string", "enum": ["visible", "minor"]},
+                                               "frames": {"type": "array", "items": {"type": "integer"}}, "what": {"type": "string"}}}},
+                   "natural": {"type": "boolean"}}}
+
+
+def look_sheets(images, durations, loop, out):
+    """strip.png: the frames in time order, numbered with their ms; onion.png: each frame over the one before it,
+    ghosted. 4 frames a row, cut to the box every frame's figure fits in (2 cells round it, the same for all so
+    movement shows) and scaled up to about 384 px a frame: a spider's thin legs are not lost in an empty canvas."""
+    from PIL import ImageDraw
+    on = np.zeros(images[0].size[::-1], bool)
+    for image in images:
+        on |= np.array(image.convert("RGBA"))[..., 3] > 0
+    ys, xs = np.nonzero(on)
+    if len(ys):
+        H, W = on.shape
+        box = (max(0, xs.min() - 2), max(0, ys.min() - 2), min(W, xs.max() + 3), min(H, ys.max() + 3))
+        images = [image.crop(box) for image in images]
+    w, h = images[0].size
+    sc = max(1, min(6, round(384 / max(w, h))))
+    cols = min(4, len(images))
+    rows = -(-len(images) // cols)
+    bg = (235, 235, 240, 255)
+    for name, ghost in (("strip", False), ("onion", True)):
+        sheet = Image.new("RGBA", (cols * (w * sc + 12), rows * (h * sc + 24)), bg)
+        draw = ImageDraw.Draw(sheet)
+        for i, image in enumerate(images):
+            x, y = (i % cols) * (w * sc + 12), (i // cols) * (h * sc + 24)
+            cell = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            before = i - 1 if i or loop else None
+            if ghost and before is not None:
+                prev = np.array(images[before].convert("RGBA"))
+                prev[..., 3] = (prev[..., 3] > 0) * 70
+                cell.alpha_composite(Image.fromarray(prev))
+            cell.alpha_composite(image.convert("RGBA"))
+            sheet.alpha_composite(cell.resize((w * sc, h * sc), Image.NEAREST), (x, y + 20))
+            draw.text((x + 2, y + 4), f"{i + 1}번 {durations[i]}ms" + (f" (흐린 것 = {before + 1}번)" if ghost and before is not None else ""),
+                      fill=(20, 20, 30, 255))
+        sheet.save(out / f"{name}.png")
+    return [out / "strip.png", out / "onion.png"]
+
+
+def look_prompt(spec, durations, subject=None):
+    style = spec.get("style")
+    how = f"{style['title']}: {' → '.join(style['flow'])}" if style else (spec.get("styleHint") or "").strip() or "정해 두지 않음"
+    return f"""당신은 이 애니메이션을 만든 사람이 아니고 계획도 모릅니다. 붙인 그림 두 장만 보고 판단합니다. 다른 파일은 열지 않습니다.
+
+그린 대상: {subject or spec['asset']}
+요청한 동작: {spec['motion']} · {len(durations)}프레임 · {'반복' if spec.get('loop') else '한 번 재생 후 마지막 자세 유지'}
+목적: {(spec.get('purpose') or '').strip() or '없음'}
+방식: {how}
+설명: {(spec.get('brief') or '').strip() or '없음'}
+프레임 시간(ms): {', '.join(map(str, durations))}
+
+strip.png: 1번부터 시간 순서로 놓은 프레임(확대, 번호·시간 표시). onion.png: 각 프레임 뒤에 바로 앞 프레임을 흐리게 겹친 것(움직인 양).
+
+순서대로 답합니다.
+1. frames: 프레임마다 실제로 보이는 것 한 줄. 팔·다리·머리·눈 같은 특징이 어디 있고 보이는지, 보는 사람 쪽(앞) 팔다리와 먼 쪽(뒤) 팔다리가 몸통 앞에 그려졌는지 뒤에 그려졌는지.
+2. readsAs: 전체가 무슨 동작으로 보이는지 한 문장. matchesRequest: 요청한 동작으로 읽히는지.
+3. problems: 자연스럽지 않은 곳을 프레임 번호와 함께 씁니다. 없으면 빈 목록. part는 그 곳이 있는 몸의 부분({', '.join(LOOK_PARTS)} 중 하나),
+   severity는 재생하면 바로 눈에 띄면 visible, 멈춰 놓고 자세히 봐야 보이면 minor입니다. kind는 셋 중 하나입니다.
+   - 몸 구조: 몸을 돌리지 않았는데 앞쪽 팔다리가 몸통 뒤로 들어가거나 뒤쪽 팔다리가 몸통 앞으로 나옴(몸을 통과함), 프레임 사이에 팔다리가 몸을 뚫고 지나감, 팔꿈치·무릎이 반대로 꺾임, 팔다리가 어깨·엉덩이에서 떨어지거나 길이·굵기가 바뀜, 머리·몸통 모양이 바뀜, 사람이나 동물 몸으로는 안 되는 자세.
+   - 물리: 디딘 발이 미끄러짐, 발이 뜨거나 땅에 박힘, 무게 중심이 받침 밖인데 넘어지지 않음, 힘을 모으는 동작 없이 때림, 때린 뒤 반동·버팀이 없음, 몸의 무게에 비해 너무 가볍거나 빠름, 한 프레임 사이 이동이 커서 순간이동처럼 보임.
+   - 읽힘: 부위가 갑자기 사라지거나 나타남, 위치가 튐, 힘을 모으는·때리는 순간이 안 읽힘, 박자가 어색함.
+4. natural: 이대로 게임에 넣어도 어색하지 않으면 true.
+점수를 만들지 말고 눈에 보이는 것을 쉬운 한국어로 씁니다."""
+
+
+def look_ask(by, prompt, pictures, out, n=1):
+    """Answer n of the other program (codex exec read-only with the pictures attached, or claude -p reading them)."""
+    log, answer_file = out / f"{by}-{n}.log", out / f"answer-{n}.json"
+    schema_file = out / "answer-schema.json"
+    if by == "codex":
+        schema_file.write_text(json.dumps(LOOK_ANSWER), encoding="utf-8")
+    return ask_review(run_review_command, by, out, pictures, prompt, schema=LOOK_ANSWER, schema_file=schema_file,
+                      answer_file=answer_file, log=log, log_root=out.parents[1])
+
+
+def look_merge(first, second, accepted):
+    """Two answers as one: a problem both point at (same kind and body region, frames at most one apart) has both: true,
+    one only one of them saw both: false. review keeps a problem open when both saw it or it is visible (2026-11-22:
+    the same fault can come back under another kind or region); a minor one only one answer saw is a note. A problem
+    the agent passed over in look-accepted.json (same region and kind, a frame in common) carries its reason
+    (accepted). natural / matchesRequest are false only when both say so."""
+    def near(p, q):
+        return same_part_kind(p, q) and (
+            not p["frames"] or not q["frames"] or min(abs(a - b) for a in p["frames"] for b in q["frames"]) <= 1)
+
+    problems = []
+    for p, matches, both in merge_verdicts([first["problems"], second["problems"]], near):
+        if not both:
+            problems.append({**p, "both": False})
+            continue
+        q = matches[1]
+        problems.append({**p, "frames": sorted(set(p["frames"]) | set(q["frames"])), "both": True, "also": q["what"],
+                         "severity": strongest_severity(matches)})
+    for p in problems:
+        reason = next((a["reason"] for a in accepted if a["part"] == p.get("part") and a["kind"] == p.get("kind")
+                       and set(a["frames"]) & set(p["frames"])), None)
+        if reason:
+            p["accepted"] = reason
+    problems.sort(key=lambda p: (not p["both"], min(p["frames"], default=0)))
+    return {"frames": first["frames"], "readsAs": first["readsAs"] + ("" if second["readsAs"] == first["readsAs"] else f" / {second['readsAs']}"),
+            "matchesRequest": first["matchesRequest"] or second["matchesRequest"], "natural": first["natural"] or second["natural"],
+            "problems": problems, "answers": [first, second]}
+
+
+def look_accepted(folder):
+    """The agent's list of remarks passed over, [] when there is none."""
+    f = folder / LOOK_ACCEPTED
+    if not f.is_file():
+        return []
+    data = json.loads(f.read_text(encoding="utf-8"))
+    if not isinstance(data, list) or not all(isinstance(a, dict) and a.get("part") and a.get("kind") and str(a.get("reason", "")).strip()
+                                             and isinstance(a.get("frames"), list) and a["frames"] for a in data):
+        raise ValueError(f"{LOOK_ACCEPTED}은 [{{\"part\", \"kind\", \"frames\", \"reason\"}}, …] 목록입니다"
+                         "(넘길 프레임 번호와 이유는 비울 수 없음, 프레임이 겹치는 지적만 넘어감).")
+    return data
+
+
+def look(folder, spec, stage, poses, by):
+    """What another model sees in the motion, knowing only the request: the plan (stage plan, rig branch, before
+    anything is built) or the draft as Aseprite exports it now (stage frames, any branch, before review)."""
+    plan_sha = draft_sha = None
+    if stage == "plan":
+        path = rig_plan_file(folder, spec, poses or "poses.json")
+        import motion_check
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["poses"] = sorted(data["poses"], key=lambda p: p["frame"])
+        images = [Image.fromarray(f["img"]) for f in motion_check.Plan(folder / "rig", data).frames]
+        durations = [p.get("ms") or spec["durationMs"] for p in data["poses"]]
+        plan_sha = digest(path)
+    else:
+        draft = folder / "draft.aseprite"
+        if not draft.is_file():
+            raise ValueError("draft.aseprite가 없습니다. 작업본을 만든 뒤 봅니다.")
+        draft_sha = digest(draft)
+        sheet, data = aseprite_io.export_animation(draft)
+        w, h = spec["frameWidth"], spec["frameHeight"]
+        images = [sheet.crop((i * w, 0, (i + 1) * w, h)) for i in range(len(data["frames"]))]
+        durations = [f["duration"] for f in data["frames"]]
+    (folder / "look").mkdir(exist_ok=True)
+    n = 1
+    while True:   # two looks started together take different folders
+        out = folder / "look" / f"{stage}-{n}"
+        try:
+            out.mkdir()
+            break
+        except FileExistsError:
+            n += 1
+    pictures = look_sheets(images, durations, spec.get("loop"), out)
+    _, made = made_spec(folder, spec["asset"])
+    prompt = look_prompt(spec, durations, ((made or {}).get("criteria", {}).get("description") or "").strip())
+    accepted = look_accepted(folder)
+    (first, model), (second, _) = ask_two_round(lambda n: look_ask(by, prompt, pictures, out, n),
+                                               range(1, LOOK_ROUNDS + 1))
+    answer = look_merge(first, second, accepted)
+    write_json(out / "look.json", {"version": 1, "stage": stage, "by": by, "model": model, "planSha256": plan_sha,
+                                   "draftSha256": draft_sha, "durations": durations, **answer})
+    return {"look": str(out.relative_to(folder)), "by": f"{by} {model}", **{k: v for k, v in answer.items() if k != "answers"}}
+
+
+def last_look(folder, draft_sha):
+    """The newest frames look at exactly this draft, None when there is none."""
+    looks = sorted((folder / "look").glob("frames-*/look.json"), key=lambda f: int(f.parent.name.split("-")[1]))
+    for f in reversed(looks):
+        rec = json.loads(f.read_text(encoding="utf-8"))
+        if rec.get("draftSha256") == draft_sha:
+            return rec
+    return None
+
+
+def frame_quality(folder, spec, images):
+    """Each frame against the asset's registered original (reference.png when it has none), warnings only
+    (tools/make/quality.py): more 2x2 outline clumps or stray pixels than the base is 손질 대상; a mustKeep colour below
+    half its base cells is to look at. The standing height is against reference.png, the pose the motion starts from:
+    a draft picked as reference no longer lowers the bar (2026-11-21, golem walk: 49 clumps passed as the base). The
+    outline is the darkest colour the request uses."""
+    line = darkest(spec["source"]["palette"])
+    _, made = made_spec(folder, spec["asset"])
+    keep = quality.keep_colours(made["criteria"]["mustKeep"]) if made else []
+    original = registered_original(folder, spec["asset"])
+    label = "등록 원본" if original else "기준"
+
+    def measure(img):
+        return {"outlineClumps": quality.outline_clumps(img, line), "strayPixels": quality.stray_pixels(img, line),
+                "height": figure_height(img), "mustKeep": quality.colour_counts(img, [c for _, c in keep])}
+
+    start_pose = measure(np.array(Image.open(folder / "reference.png").convert("RGBA")))
+    base = {**(measure(np.array(Image.open(original).convert("RGBA"))) if original else start_pose), "height": start_pose["height"]}
+    frames = []
+    for i, image in enumerate(images, 1):
+        m = measure(np.array(image.convert("RGBA")))
+        notes = [f"{name} {m[k]}개 ({label} {base[k]}개): 손질 대상" for k, name in
+                 (("outlineClumps", "2×2 외곽선 덩어리"), ("strayPixels", "둘레 8칸과 색이 다른 칸")) if m[k] > base[k]]
+        if abs(m["height"] - base["height"]) > HEIGHT_TOL:
+            notes.append(f"키 {m['height']}칸 (기준 {base['height']}칸)")
+        notes += [f"{text} {c} {m['mustKeep'][c]}칸 ({label} {base['mustKeep'][c]}칸)" for text, c in keep
+                  if 2 * m["mustKeep"][c] < base["mustKeep"][c]]
+        frames.append({"frame": i, **m, "warnings": notes})
+    return {"base": base, "baseFile": "기준그림.png" if original else "reference.png", "frames": frames}
+
+
+def reference_nudged(a, ref, reach=3, share=0.75):
+    """Whether a frame is the reference moved by at most `reach` cells (share of their opaque cells the same)."""
+    h, w = a.shape[:2]
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
+            moved = np.zeros_like(ref)
+            moved[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = ref[max(0, -dy):h - max(0, dy), max(0, -dx):w - max(0, dx)]
+            both = (a[..., 3] > 0) | (moved[..., 3] > 0)
+            if both.any() and (np.all(a == moved, axis=-1) & both).sum() >= share * both.sum():
+                return True
+    return False
+
+
+def motion_warnings(spec, images, base_box, base_px, reference, held=False):
+    """Numbers against reference.png that point at frames to look at (2026-11-18), never a block: width and painted
+    cells far off, the lowest row off the ground, half a loop later the same picture (a step not alternated), and a
+    loop's last→first change much bigger than the others. Frame 0 = the whole motion. A draft made by hold is the
+    reference moved on purpose, so that one is not said (held)."""
+    out = []
+    arrays = [np.array(im.convert("RGBA")) for im in images]
+    bw, bpx = (base_box[3] - base_box[2] + 1, base_px) if base_box else (0, 0)
+    for i, a in enumerate(arrays, 1):
+        box = figure_box(a)
+        if box is None or base_box is None:
+            continue
+        width, px = box[3] - box[2] + 1, int((a[..., 3] > 0).sum())
+        if abs(width - bw) > 0.15 * bw:
+            out.append({"frame": i, "text": f"폭 {width}칸 (기준 {bw}칸): 체형이 바뀌었는지 보세요"})
+        if abs(px - bpx) > 0.25 * bpx:
+            out.append({"frame": i, "text": f"칠한 칸 {px} (기준 {bpx}): 몸집이 바뀌었는지 보세요"})
+        if abs(box[1] - base_box[1]) > 1:
+            out.append({"frame": i, "text": f"가장 낮은 칸 {box[1]}행 (기준 바닥 {base_box[1]}행): 의도한 공중·웅크림이 아니면 고치세요"})
+    masks = [a[..., 3] > 0 for a in arrays]
+    nudged = [] if held else [i for i, a in enumerate(arrays, 1) if reference_nudged(a, reference)]
+    if nudged:
+        out.append({"frame": 0, "text": f"{', '.join(map(str, nudged))}번이 기준 그림을 몇 칸 옮긴 것과 거의 같습니다: "
+                                        "새로 그린 동작이 아닙니다"})
+
+    def same(a, b):
+        both = masks[a] | masks[b]
+        return float((np.all(arrays[a] == arrays[b], axis=-1) & both).sum() / max(1, both.sum()))
+    n = len(arrays)
+    if spec.get("loop") and n >= 6 and n % 2 == 0:
+        twins = [(i + 1, i + 1 + n // 2) for i in range(n // 2) if same(i, i + n // 2) >= 0.88]
+        if twins:
+            out.append({"frame": 0, "text": "반 바퀴 뒤 그림이 거의 같습니다(" + ", ".join(f"{a}↔{b}" for a, b in twins) +
+                        "): 걸음이면 다리가 바뀌는지 보세요"})
+    if spec.get("loop") and n >= 3:
+        steps = [int((arrays[i] != arrays[i + 1]).any(-1).sum()) for i in range(n - 1)]
+        wrap = int((arrays[-1] != arrays[0]).any(-1).sum())
+        typical = float(np.median(steps)) or 1.0
+        if wrap > 2 * typical:
+            out.append({"frame": 0, "text": f"마지막→처음 변화가 다른 전환의 {wrap / typical:.1f}배: 반복 연결이 튈 수 있습니다"})
+    return out
+
+
+def review(folder, spec, notes, verdict, open_items):
+    note_file = notes if notes.is_absolute() else folder / notes
+    text = note_file.read_text(encoding="utf-8").strip()
+    if len(text) < 20:
+        raise ValueError("실제 확인한 프레임·수정한 점·남은 한계를 20자 이상 기록하세요.")
+    open_items = [t.strip() for t in open_items or [] if t.strip()]
+    if verdict == "draft" and not open_items:
+        raise ValueError("초안(--verdict draft)이면 남은 문제를 --open \"3번: …\"으로 하나 이상 적으세요.")
+    draft = folder / "draft.aseprite"
+    before = digest(draft)
+    sheet, data = aseprite_io.export_animation(draft)
+    if digest(draft) != before:
+        raise ValueError("내보내는 동안 Aseprite가 바뀌었습니다. 저장 후 다시 review 하세요.")
+    frames = data.get("frames", [])
+    count, w, h = spec["frameCount"], spec["frameWidth"], spec["frameHeight"]
+    if len(frames) != count or sheet.size != (w*count, h):
+        raise ValueError("Aseprite의 프레임 수·캔버스가 요청과 다릅니다.")
+    durations, images = [], []
+    for i, frame in enumerate(frames):
+        rect = frame["frame"]
+        ms = frame["duration"]
+        if rect != {"x": i*w, "y": 0, "w": w, "h": h} or frame.get("trimmed") or frame.get("rotated"):
+            raise ValueError("가로 시트의 공통 캔버스 좌표가 아닙니다. 자르기·회전을 해제하세요.")
+        if not isinstance(ms, int) or not 20 <= ms <= 60000:
+            raise ValueError("프레임 시간 범위 오류입니다.")
+        durations.append(ms)
+        images.append(sheet.crop((i*w, 0, (i+1)*w, h)))
+    palette = {tuple(bytes.fromhex(c.lstrip("#"))) for c in spec["source"]["palette"]}
+    for image in images:
+        pixels = np.array(image)
+        alpha = pixels[..., 3]
+        if not ((alpha == 0) | (alpha == 255)).all() or not (alpha == 0).any() or not (alpha == 255).any():
+            raise ValueError("빈 그림·불투명 배경·반투명 픽셀이 있습니다.")
+        if not {tuple(c) for c in pixels[..., :3][alpha == 255].tolist()}.issubset(palette):
+            raise ValueError("기준 팔레트 밖 색이 있습니다. Aseprite에서 손질하세요.")
+    if len({im.tobytes() for im in images}) < 2:
+        raise ValueError("모든 프레임이 같습니다. 실제 동작이 필요합니다.")
+    frames = frame_quality(folder, spec, images)
+    ref = np.array(Image.open(folder / "reference.png").convert("RGBA"))
+    warnings = [{"frame": f["frame"], "text": t} for f in frames["frames"] for t in f["warnings"]]
+    made = folder / "import.json"
+    if made.is_file() and "rig" in json.loads(made.read_text(encoding="utf-8")) and (folder / RIG_ROOT).is_dir():
+        # a part-rig body is held to the 외곽선 기준 (2026-11-24), not to the original's count of clumps; effect layers
+        # are not part of the rig, so an effect's own outline is not counted against the body
+        warnings = [w for w in warnings if "2×2 외곽선 덩어리" not in w["text"]]
+        built = json.loads(made.read_text(encoding="utf-8")).get("draftSha256") == before
+        warnings += [{"frame": x["frame"], "text": x["text"]} for x in outline_standard(folder, spec, None if built else images)]
+    # hold and rig frames start from the registered original's own cells: "the reference nudged" is no warning there
+    held = made.is_file() and bool({"hold", "rig"} & set(json.loads(made.read_text(encoding="utf-8"))))
+    warnings += motion_warnings(spec, images, figure_box(ref), int((ref[..., 3] > 0).sum()), ref, held)
+    seen = last_look(folder, before)
+    if seen is None:
+        verdict, open_items = "draft", ["다른 모델이 이 작업본을 보지 않았습니다(clip.py look frames)", *open_items]
+    else:
+        # the reviewer's words go to the app as they are; the agent cannot mark them fixed without a new look. What both
+        # answers point at, or one answer calls visible, is a problem (a look from before 2026-11-22 has one answer: all).
+        def said(q):
+            return (f"다른 모델({q.get('kind', '읽힘')}{'·자잘함' if q.get('severity') == 'minor' else ''}): "
+                    + (f"{', '.join(map(str, q['frames']))}번: " if q["frames"] else "") + q["what"])
+        def counts(q):
+            return q.get("both", True) or q.get("severity") == "visible"
+        found = [said(q) for q in seen["problems"] if counts(q) and not q.get("accepted")]
+        warnings += [{"frame": min(q["frames"], default=None), "text": f"넘어간 지적 — {said(q)} — 이유: {q['accepted']}"}
+                     for q in seen["problems"] if counts(q) and q.get("accepted")]
+        if not seen["matchesRequest"]:
+            found.insert(0, f"다른 모델: 요청과 다른 동작으로 보임 — {seen['readsAs']}")
+        if found or not seen["natural"]:
+            verdict, open_items = "draft", [*found, *open_items]
+    measured = metrics(folder, spec)
+    sheet.save(folder / "sheet.png")
+    write_json(folder / "result.json", {"version": 1, "requestSha256": digest(folder / "request.json"),
+        "pngSha256": digest(folder / "sheet.png"), "asepriteSha256": before,
+        "durations": durations, "review": text, "verdict": verdict, "open": open_items,
+        "warnings": warnings, "metrics": measured, "frameQuality": frames,
+        "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None})
+    status(folder, "review", "앱에서 재생 검토 후 등록하세요." if verdict == "ready"
+           else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")
+    return {"verdict": verdict, "warnings": warnings, "metrics": measured}

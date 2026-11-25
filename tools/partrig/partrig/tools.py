@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from PIL import Image
@@ -482,13 +483,8 @@ def _read_gpl(path: Path, parts: list[dict]) -> dict:
     """A .gpl whose entry names are "outline" and "<ramp>.<step>" -> Colors (spec 7-1).
     Part ramps then come from PartDecl.ramps."""
     outline, ramps = None, {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        bits = line.split()
-        if len(bits) < 4 or not all(b.isdigit() for b in bits[:3]):
-            continue
-        hexc = "#%02x%02x%02x" % tuple(int(b) for b in bits[:3])
-        nums = 4 if len(bits) >= 5 and bits[3].isdigit() else 3   # RGB or RGBA columns
-        name = " ".join(bits[nums:])
+    for name, rgb in data.palette_entries(path):
+        hexc = "#%02x%02x%02x" % rgb
         if name == "outline":
             outline = hexc
         elif "." in name:
@@ -637,7 +633,7 @@ def t_rig_new(c: Char, a: dict) -> dict:
 BGS = {"light": imaging.LIGHT, "dark": imaging.DARK, "green": (0x5A, 0x8A, 0x3A, 255)}
 
 
-def _from_data(root: Path, rel: str) -> tuple[data.Data, dict, dict, dict, list]:
+def read_data(root: Path, rel: str) -> tuple[data.Data, dict, dict, dict, list]:
     """Read a data folder -> (data, colors, rig_new.lua args, dump, ops). Problems name their file."""
     d = data.Data(root, rel)
     if d.problems:
@@ -675,7 +671,7 @@ def _contact(strips: list, bg) -> Image.Image:
 def t_preview_data(a: dict) -> dict:
     t0 = time.monotonic()
     root = store.root()
-    d, colors, _, dump, _ = _from_data(root, a["dir"])
+    d, colors, _, dump, _ = read_data(root, a["dir"])
     rig = rig_build.build(dump, colors, _data_source(d, root))
     names = [t["name"] for t in rig["tags"]]
     tags = a.get("tags") or names
@@ -743,7 +739,7 @@ def t_rig_build(c: Char, a: dict) -> dict:
         raise bad_args("dir", f"{c.name}.aseprite is in {c.rel(c.dir)}; one character per folder")
     if c.file.exists():
         raise ToolError("E_EXISTS", f"{c.name} exists; delete {c.rel(c.file)} to build again", {"name": c.name})
-    d, colors, lua, dump, ops = _from_data(c.root, a["dir"])
+    d, colors, lua, dump, ops = read_data(c.root, a["dir"])
     if d.char != c.name:
         raise bad_args("char", f"{d.rel('parts', 'parts.json')} is for {d.char!r}")
     want = rig_build.build(dump, colors, {})
@@ -782,9 +778,22 @@ def t_rig_build(c: Char, a: dict) -> dict:
 READERS = {"rig_read": t_rig_read, "variant_rows": t_variant_rows, "pick": t_pick, "render": t_render,
            "rig_check": t_rig_check, "color_check": t_color_check, "cand_status": t_cand_status, "export": t_export}
 
+SPECIAL_HANDLERS: dict[str, Callable] = {
+    "preview_data": lambda _, args: t_preview_data(args),
+    "accept": t_accept,
+    "cand_reset": t_cand_reset,
+    "rig_build": t_rig_build,
+    "rig_new": t_rig_new,
+}
 
-def call(tool: str, args) -> tuple[dict, list[Path]]:
+
+def call(tool: str, args, *, root: Path | None = None) -> tuple[dict, list[Path]]:
     """Run one tool. Returns (envelope, images). Tool errors come back as {ok: false, error}."""
+    with store.using_root(root):
+        return _call(tool, args)
+
+
+def _call(tool: str, args) -> tuple[dict, list[Path]]:
     t0 = time.monotonic()
     char_name = args.get("char") if isinstance(args, dict) else None
     env = {"ok": False, "tool": tool, "char": char_name}
@@ -798,7 +807,7 @@ def call(tool: str, args) -> tuple[dict, list[Path]]:
             raise bad_args("arguments", "must be an object")
         a = schema.validate(args, schema.TOOLS[tool][1])
         if tool == "preview_data":  # no character or lock: reads a data folder, writes <dir>/build/preview
-            res = t_preview_data(a)
+            res = SPECIAL_HANDLERS[tool](None, a)
         elif tool in schema.ANIM_TOOLS:  # an animation draft: a file, not a character (anim.py keeps its own lock)
             res = anim.call(tool, a)
         else:
@@ -809,14 +818,8 @@ def call(tool: str, args) -> tuple[dict, list[Path]]:
                     res = READERS[tool](c, a)
                 elif tool in schema.EDIT_TOOLS:
                     res = run_edit(c, tool, a)
-                elif tool == "accept":
-                    res = t_accept(c, a)
-                elif tool == "cand_reset":
-                    res = t_cand_reset(c, a)
-                elif tool == "rig_build":
-                    res = t_rig_build(c, a)
                 else:
-                    res = t_rig_new(c, a)
+                    res = SPECIAL_HANDLERS[tool](c, a)
         img = res.pop("_image", None)
         log_extra = res.pop("_log", {})
         if img:

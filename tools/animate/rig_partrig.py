@@ -20,15 +20,17 @@ import argparse
 import colorsys
 import json
 import sys
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/make'))
+sys.path.insert(0, str(REPO / 'tools/partrig'))
 import rig2d  # noqa: E402
-
-SYM = '.123456789abcdefghijklmnopqrstuvwxyz'
+from partrig.rig_build import SYMBOLS as SYM  # noqa: E402
 
 
 def luma(h):
@@ -205,6 +207,25 @@ def build(rig_dir, plan_file, root, char, tag='attack', tol=2.5, ramps=None):
         'formula': 'pos = pos[parent] + parent.anchors[anchor] - ref + offset; root uses at', 'frames': out_frames},
         ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     return {'variants': {n: len(v) for n, v in variants.items()}, 'kept': kept, 'new': made, 'dir': str(out)}
+
+
+def build_preview(rig_dir, plan_file, root, char, tag):
+    from partrig import tools
+
+    made = build(rig_dir, plan_file, root, char, tag)
+    preview, _ = tools.call('preview_data', {'dir': char, 'tags': [tag], 'scale': [1], 'bg': ['light']},
+                            root=Path(root))
+    return made, preview
+
+
+@contextmanager
+def pristine_build(rig_dir, plan_file, root, char, tag):
+    """Build untouched variants with the same palette as the character under review."""
+    colors = Path(root) / char / f'{char}.colors.json'
+    ramps = json.loads(colors.read_text(encoding='utf-8'))['ramps']
+    with tempfile.TemporaryDirectory() as tmp:
+        build(rig_dir, plan_file, tmp, char, tag, ramps=ramps)
+        yield Path(tmp) / char
 
 
 def main():
