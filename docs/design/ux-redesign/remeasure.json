@@ -1,0 +1,3527 @@
+{
+ "measuredAt": "2026-11-25",
+ "app": "worktree game-workbench-ux (ux/redesign 62dfcd5), 9334",
+ "sizes": [
+  "1440x928",
+  "1100x800"
+ ],
+ "method": "docs/design/ux-redesign/measure/lib.cjs의 measureInPage를 그대로 씀. 화면 이동만 새 화면에 맞춤.",
+ "screens": [
+  {
+   "id": "01-todo-item-make-done",
+   "width": 1440,
+   "height": 928,
+   "wp": "U1",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 12,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "01-todo-item-make-done",
+   "width": 1100,
+   "height": 800,
+   "wp": "U1",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1100,
+    "prose": 12,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "02-todo-make-step-design",
+   "width": 1440,
+   "height": 928,
+   "wp": "U1",
+   "prose": 5,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 4,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "02-todo-make-step-design",
+   "width": 1100,
+   "height": 800,
+   "wp": "U1",
+   "prose": 5,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 4,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "03-todo-make-step-pixel",
+   "width": 1440,
+   "height": 928,
+   "wp": "U1",
+   "prose": 8,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 7,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "03-todo-make-step-pixel",
+   "width": 1100,
+   "height": 800,
+   "wp": "U1",
+   "prose": 8,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 7,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "04-todo-make-step-joints",
+   "width": 1440,
+   "height": 928,
+   "wp": "U1",
+   "prose": 7,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 9,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "04-todo-make-step-joints",
+   "width": 1100,
+   "height": 800,
+   "wp": "U1",
+   "prose": 7,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 9,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "05-todo-make-step-parts",
+   "width": 1440,
+   "height": 928,
+   "wp": "U1",
+   "prose": 3,
+   "scroll": [
+    ".side-panel-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 12,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "05-todo-make-step-parts",
+   "width": 1100,
+   "height": 800,
+   "wp": "U1",
+   "prose": 3,
+   "scroll": [
+    ".side-panel-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 12,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "07-todo-item-animation-check",
+   "width": 1440,
+   "height": 928,
+   "wp": "U1",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기Enter",
+     "xy": [
+      1276,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 17,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "확정하고 게임에 넣기 (Enter)"
+    ]
+   }
+  },
+  {
+   "id": "07-todo-item-animation-check",
+   "width": 1100,
+   "height": 800,
+   "wp": "U1",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기Enter",
+     "xy": [
+      936,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 17,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "확정하고 게임에 넣기 (Enter)"
+    ]
+   }
+  },
+  {
+   "id": "08-todo-item-animation-check-walk",
+   "width": 1440,
+   "height": 928,
+   "wp": "U1",
+   "prose": 1,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기Enter",
+     "xy": [
+      1276,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 18,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "확정하고 게임에 넣기 (Enter)"
+    ]
+   }
+  },
+  {
+   "id": "08-todo-item-animation-check-walk",
+   "width": 1100,
+   "height": 800,
+   "wp": "U1",
+   "prose": 1,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기Enter",
+     "xy": [
+      936,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1100,
+    "prose": 18,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "확정하고 게임에 넣기 (Enter)"
+    ]
+   }
+  },
+  {
+   "id": "09-shell-guide",
+   "width": 1440,
+   "height": 928,
+   "wp": "U0",
+   "prose": 15,
+   "scroll": [
+    ".guide-content"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기Enter",
+     "xy": [
+      1276,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [
+    "사용자 가이드"
+   ],
+   "exceptions": [
+    "전체 가이드(사용자 결정)"
+   ],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 23,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "확정하고 게임에 넣기 (Enter)"
+    ]
+   }
+  },
+  {
+   "id": "09-shell-guide",
+   "width": 1100,
+   "height": 800,
+   "wp": "U0",
+   "prose": 15,
+   "scroll": [
+    ".guide-content"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기Enter",
+     "xy": [
+      936,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [
+    "사용자 가이드"
+   ],
+   "exceptions": [
+    "전체 가이드(사용자 결정)"
+   ],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 23,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "확정하고 게임에 넣기 (Enter)"
+    ]
+   }
+  },
+  {
+   "id": "09b-shell-help",
+   "width": 1440,
+   "height": 928,
+   "wp": "U0",
+   "prose": 9,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기Enter",
+     "xy": [
+      1276,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": null
+  },
+  {
+   "id": "09b-shell-help",
+   "width": 1100,
+   "height": 800,
+   "wp": "U0",
+   "prose": 9,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기Enter",
+     "xy": [
+      936,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": null
+  },
+  {
+   "id": "10-shell-settings",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 15,
+   "scroll": [
+    ".settings"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기Enter",
+     "xy": [
+      1276,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [
+    ".settings"
+   ],
+   "exceptions": [],
+   "fails": [
+    "스크롤 .settings"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 32,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "확정하고 게임에 넣기 (Enter)"
+    ]
+   }
+  },
+  {
+   "id": "10-shell-settings",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 15,
+   "scroll": [
+    ".settings"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기Enter",
+     "xy": [
+      936,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [
+    ".settings"
+   ],
+   "exceptions": [],
+   "fails": [
+    "스크롤 .settings"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 32,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "확정하고 게임에 넣기 (Enter)"
+    ]
+   }
+  },
+  {
+   "id": "11-assets-list-cards",
+   "width": 1440,
+   "height": 928,
+   "wp": "U0",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "새 에셋",
+     "xy": [
+      1333,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 1,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "새 에셋"
+    ]
+   }
+  },
+  {
+   "id": "11-assets-list-cards",
+   "width": 1100,
+   "height": 800,
+   "wp": "U0",
+   "prose": 0,
+   "scroll": [
+    ".ah-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "새 에셋",
+     "xy": [
+      993,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [
+    "에셋 목록"
+   ],
+   "fails": [],
+   "before": {
+    "width": 1100,
+    "prose": 1,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "새 에셋"
+    ]
+   }
+  },
+  {
+   "id": "12-asset-detail-character",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 0,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "12-asset-detail-character",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 0,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "13-asset-detail-character-walk",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 1,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 2,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "13-asset-detail-character-walk",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 1,
+   "scroll": [],
+   "pageY": true,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "페이지 세로 넘침"
+   ],
+   "before": {
+    "width": 1100,
+    "prose": 2,
+    "scroll": 0,
+    "pageY": true,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "14-asset-animation-make",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 8,
+   "scroll": [
+    ".floating-panel-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "제작 요청 만들기",
+     "xy": [
+      1032,
+      813
+     ],
+     "disabled": true,
+     "region": "floating"
+    }
+   ],
+   "floating": [
+    "애니메이션 만들기"
+   ],
+   "exceptions": [],
+   "fails": [
+    "스크롤 .floating-panel-body"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 9,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "제작 요청 만들기"
+    ]
+   }
+  },
+  {
+   "id": "14-asset-animation-make",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 8,
+   "scroll": [
+    ".floating-panel-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "제작 요청 만들기",
+     "xy": [
+      708,
+      757
+     ],
+     "disabled": true,
+     "region": "floating"
+    }
+   ],
+   "floating": [
+    "애니메이션 만들기"
+   ],
+   "exceptions": [],
+   "fails": [
+    "스크롤 .floating-panel-body"
+   ],
+   "before": {
+    "width": 1100,
+    "prose": 9,
+    "scroll": 2,
+    "pageY": true,
+    "primaries": [
+     "새로 만들기",
+     "제작 요청 만들기"
+    ]
+   }
+  },
+  {
+   "id": "15-asset-animation-make-done-clip",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 6,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [
+    "애니메이션 만들기"
+   ],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 7,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "15-asset-animation-make-done-clip",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 6,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [
+    "애니메이션 만들기"
+   ],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 7,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "16-maker-character-done",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      1279,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 10,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "16-maker-character-done",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      939,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 10,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "17-maker-step-design",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 7,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      1279,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 4,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "17-maker-step-design",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 7,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      939,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 4,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "18-maker-step-pixel",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 12,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      1279,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 9,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "18-maker-step-pixel",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 12,
+   "scroll": [
+    ".side-panel-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      939,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 9,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "19-maker-step-joints",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 7,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      1279,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 7,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "19-maker-step-joints",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 7,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      939,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 7,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "20-maker-step-parts",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 3,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      1279,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 10,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "20-maker-step-parts",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 3,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      939,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 10,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "21-asset-detail-prop",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 0,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "21-asset-detail-prop",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 0,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "22-asset-detail-material",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 1,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 1,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "22-asset-detail-material",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 1,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 1,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "23-asset-detail-tileset",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 2,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "23-asset-detail-tileset",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 2,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "24-asset-detail-map",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 3,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 3,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "24-asset-detail-map",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 3,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 3,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "25-asset-detail-character-base-only",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 0,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "25-asset-detail-character-base-only",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 0,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "26-asset-detail-character-new-anim",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 4,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 4,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "26-asset-detail-character-new-anim",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 4,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 4,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "27-maker-map",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 3,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      1279,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 4,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "27-maker-map",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 3,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      939,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 4,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "28-maker-prop",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      1279,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 3,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "28-maker-prop",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      939,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 3,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "29-maker-character-base-only",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 8,
+   "scroll": [
+    ".side-panel-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      1279,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 15,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "실행",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "29-maker-character-base-only",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 8,
+   "scroll": [
+    ".side-panel-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣은 에셋 보기",
+     "xy": [
+      939,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 15,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "실행",
+     "게임에 넣은 에셋 보기"
+    ]
+   }
+  },
+  {
+   "id": "30-asset-new-character",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 6,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 18,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "30-asset-new-character",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 6,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1100,
+    "prose": 18,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "31-asset-new-character-detail",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 5,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [
+    "자세히 정하기"
+   ],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 21,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "31-asset-new-character-detail",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 5,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [
+    "자세히 정하기"
+   ],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 21,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "32-asset-new-item",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 7,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 20,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "32-asset-new-item",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 7,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 20,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "33-asset-new-prop",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 8,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 20,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "33-asset-new-prop",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 8,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 20,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "34-asset-new-material",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 7,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 22,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "34-asset-new-material",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 7,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 22,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "35-asset-new-tileset",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 8,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 23,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "35-asset-new-tileset",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 8,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 23,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "36-asset-new-map",
+   "width": 1440,
+   "height": 928,
+   "wp": "U2",
+   "prose": 8,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 25,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "36-asset-new-map",
+   "width": 1100,
+   "height": 800,
+   "wp": "U2",
+   "prose": 8,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "만들기 시작",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 25,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "만들기 시작"
+    ]
+   }
+  },
+  {
+   "id": "37-skills-list",
+   "width": 1440,
+   "height": 928,
+   "wp": "U0",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "새 스킬",
+     "xy": [
+      1333,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 2,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "새 스킬"
+    ]
+   }
+  },
+  {
+   "id": "37-skills-list",
+   "width": 1100,
+   "height": 800,
+   "wp": "U0",
+   "prose": 0,
+   "scroll": [
+    ".al-scroll.al-cards"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "새 스킬",
+     "xy": [
+      993,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [
+    "스킬 목록"
+   ],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 2,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "새 스킬"
+    ]
+   }
+  },
+  {
+   "id": "38-skills-list-rows",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 2,
+   "scroll": [
+    ".al-scroll.al-list"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "새 스킬",
+     "xy": [
+      1333,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [
+    "스킬 목록"
+   ],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 4,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "새 스킬"
+    ]
+   }
+  },
+  {
+   "id": "38-skills-list-rows",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 2,
+   "scroll": [
+    ".al-scroll.al-list"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "새 스킬",
+     "xy": [
+      993,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [
+    "스킬 목록"
+   ],
+   "fails": [],
+   "before": {
+    "width": 1100,
+    "prose": 4,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "새 스킬"
+    ]
+   }
+  },
+  {
+   "id": "39-skill-new",
+   "width": 1440,
+   "height": 928,
+   "wp": "U3",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "스킬 만들기",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 5,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "스킬 만들기"
+    ]
+   }
+  },
+  {
+   "id": "39-skill-new",
+   "width": 1100,
+   "height": 800,
+   "wp": "U3",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "스킬 만들기",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": true,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 5,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "스킬 만들기"
+    ]
+   }
+  },
+  {
+   "id": "40-skill-sheet",
+   "width": 1440,
+   "height": 928,
+   "wp": "U3",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      1314,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 21,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "40-skill-sheet",
+   "width": 1100,
+   "height": 800,
+   "wp": "U3",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      974,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1100,
+    "prose": 21,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "41-skill-sheet-right-column",
+   "width": 1440,
+   "height": 928,
+   "wp": "U3",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      1314,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 21,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "41-skill-sheet-right-column",
+   "width": 1100,
+   "height": 800,
+   "wp": "U3",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      974,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 21,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "42-skill-sheet-view-range",
+   "width": 1440,
+   "height": 928,
+   "wp": "U3",
+   "prose": 3,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      1314,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 14,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "42-skill-sheet-view-range",
+   "width": 1100,
+   "height": 800,
+   "wp": "U3",
+   "prose": 3,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      974,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 14,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "43-skill-sheet-view-godot",
+   "width": 1440,
+   "height": 928,
+   "wp": "U3",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      1314,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 13,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "43-skill-sheet-view-godot",
+   "width": 1100,
+   "height": 800,
+   "wp": "U3",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      974,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 13,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "44-skill-sheet-view-map",
+   "width": 1440,
+   "height": 928,
+   "wp": "U3",
+   "prose": 1,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      1314,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 15,
+    "scroll": 3,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "44-skill-sheet-view-map",
+   "width": 1100,
+   "height": 800,
+   "wp": "U3",
+   "prose": 1,
+   "scroll": [
+    ".combat-events.combat-event-strip"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      974,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [
+    "사건 줄(규칙 1)"
+   ],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 15,
+    "scroll": 3,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "45-skill-sheet-all-values",
+   "width": 1440,
+   "height": 928,
+   "wp": "U3",
+   "prose": 2,
+   "scroll": [
+    ".side-panel-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      1314,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 29,
+    "scroll": 3,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "45-skill-sheet-all-values",
+   "width": 1100,
+   "height": 800,
+   "wp": "U3",
+   "prose": 2,
+   "scroll": [
+    ".side-panel-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      974,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 29,
+    "scroll": 3,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "46-skill-sheet-v2",
+   "width": 1440,
+   "height": 928,
+   "wp": "U3",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      1314,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 13,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "46-skill-sheet-v2",
+   "width": 1100,
+   "height": 800,
+   "wp": "U3",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "Godot로 검사",
+     "xy": [
+      974,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 13,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "요청"
+    ]
+   }
+  },
+  {
+   "id": "47-effect-new",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "이펙트 만들기",
+     "xy": [
+      1319,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 2,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "이펙트 만들기"
+    ]
+   }
+  },
+  {
+   "id": "47-effect-new",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 0,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "이펙트 만들기",
+     "xy": [
+      979,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 2,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "이펙트 만들기"
+    ]
+   }
+  },
+  {
+   "id": "48-effect-sheet",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 3,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "일시정지",
+     "xy": [
+      31,
+      560
+     ],
+     "disabled": false,
+     "region": "middle-left"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "흰 버튼이 머리 오른쪽 끝이 아님: 일시정지"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 3,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "48-effect-sheet",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 3,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "일시정지",
+     "xy": [
+      31,
+      560
+     ],
+     "disabled": false,
+     "region": "bottom-left"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "흰 버튼이 머리 오른쪽 끝이 아님: 일시정지"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 3,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "49-effect-sheet-draft",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 5,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "일시정지",
+     "xy": [
+      31,
+      560
+     ],
+     "disabled": false,
+     "region": "middle-left"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "흰 버튼이 머리 오른쪽 끝이 아님: 일시정지"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 3,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "49-effect-sheet-draft",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 5,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "일시정지",
+     "xy": [
+      31,
+      560
+     ],
+     "disabled": false,
+     "region": "bottom-left"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "흰 버튼이 머리 오른쪽 끝이 아님: 일시정지"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 3,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기"
+    ]
+   }
+  },
+  {
+   "id": "50-free-experiment",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 8,
+   "scroll": [
+    ".fx-lab"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "이어서 재생",
+     "xy": [
+      295,
+      495
+     ],
+     "disabled": false,
+     "region": "middle-left"
+    },
+    {
+     "text": "값 저장",
+     "xy": [
+      1126,
+      1313
+     ],
+     "disabled": false,
+     "region": "bottom-right(off-screen)"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "스크롤 .fx-lab",
+    "흰 버튼 2개",
+    "흰 버튼이 머리 오른쪽 끝이 아님: 이어서 재생, 값 저장"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 8,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "값 저장"
+    ]
+   }
+  },
+  {
+   "id": "50-free-experiment",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 8,
+   "scroll": [
+    ".fx-lab"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "이어서 재생",
+     "xy": [
+      271,
+      409
+     ],
+     "disabled": false,
+     "region": "middle-left"
+    },
+    {
+     "text": "값 저장",
+     "xy": [
+      810,
+      1313
+     ],
+     "disabled": false,
+     "region": "bottom-right(off-screen)"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "스크롤 .fx-lab",
+    "흰 버튼 2개",
+    "흰 버튼이 머리 오른쪽 끝이 아님: 이어서 재생, 값 저장"
+   ],
+   "before": {
+    "width": 1100,
+    "prose": 8,
+    "scroll": 1,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "값 저장"
+    ]
+   }
+  },
+  {
+   "id": "51-logic-check",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "검사 애드온 넣기",
+     "xy": [
+      769,
+      438
+     ],
+     "disabled": false,
+     "region": "middle-center"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "흰 버튼이 머리 오른쪽 끝이 아님: 검사 애드온 넣기"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 2,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "검사 애드온 넣기"
+    ]
+   }
+  },
+  {
+   "id": "51-logic-check",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 2,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "검사 애드온 넣기",
+     "xy": [
+      599,
+      374
+     ],
+     "disabled": false,
+     "region": "middle-center"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "흰 버튼이 머리 오른쪽 끝이 아님: 검사 애드온 넣기"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 2,
+    "scroll": 0,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "검사 애드온 넣기"
+    ]
+   }
+  },
+  {
+   "id": "52-cleanup",
+   "width": 1440,
+   "height": 928,
+   "wp": "—",
+   "prose": 107,
+   "scroll": [],
+   "pageY": true,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "고른 것 휴지통으로",
+     "xy": [
+      785,
+      94
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "페이지 세로 넘침",
+    "흰 버튼이 머리 오른쪽 끝이 아님: 고른 것 휴지통으로"
+   ],
+   "before": {
+    "width": 1440,
+    "prose": 107,
+    "scroll": 0,
+    "pageY": true,
+    "primaries": [
+     "새로 만들기",
+     "고른 것 휴지통으로"
+    ]
+   }
+  },
+  {
+   "id": "52-cleanup",
+   "width": 1100,
+   "height": 800,
+   "wp": "—",
+   "prose": 107,
+   "scroll": [],
+   "pageY": true,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "고른 것 휴지통으로",
+     "xy": [
+      785,
+      94
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [
+    "페이지 세로 넘침",
+    "흰 버튼이 머리 오른쪽 끝이 아님: 고른 것 휴지통으로"
+   ],
+   "before": {
+    "width": 1100,
+    "prose": 107,
+    "scroll": 0,
+    "pageY": true,
+    "primaries": [
+     "새로 만들기",
+     "고른 것 휴지통으로"
+    ]
+   }
+  },
+  {
+   "id": "06-todo-make-detail-panel",
+   "width": 1440,
+   "height": 928,
+   "wp": "U1",
+   "prose": 8,
+   "scroll": [],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      1330,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 19,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  },
+  {
+   "id": "06-todo-make-detail-panel",
+   "width": 1100,
+   "height": 800,
+   "wp": "U1",
+   "prose": 8,
+   "scroll": [
+    ".side-panel-body"
+   ],
+   "pageY": false,
+   "pageX": false,
+   "primaries": [
+    {
+     "text": "게임에 넣기",
+     "xy": [
+      990,
+      66
+     ],
+     "disabled": false,
+     "region": "top-bar"
+    }
+   ],
+   "floating": [],
+   "exceptions": [],
+   "fails": [],
+   "before": {
+    "width": 1440,
+    "prose": 19,
+    "scroll": 2,
+    "pageY": false,
+    "primaries": [
+     "새로 만들기",
+     "게임에 넣기"
+    ]
+   }
+  }
+ ]
+}
