@@ -8,6 +8,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import type { TeamRoster } from '../../src/shared/agents'
+import { IPC } from '../../src/shared/ipc'
 import type { ArtStyleOverrides } from '../../src/shared/maker/artStyles'
 import type { CharacterSpecFile, DecisionsFile, ItemSpecFile, ManifestFile, MapSpecFile, MaterialSpecFile, PropSpecFile, SkeletonFile, StatusFile, StepRecord, TilesetSpecFile } from '../../src/shared/maker/files'
 import { mapCanvas, type MapOutput } from '../../src/shared/maker/map'
@@ -285,9 +287,10 @@ async function expectPropHandlesFit(output: Locator): Promise<void> {
  * The decision fits one window: 에셋 한 장 scrolls as one page, so with its title and stage pills scrolled away (지금 상태
  * at the top) the picture and the action are both fully in view, and the window itself never scrolls.
  */
-async function expectCompactReview(picture: Locator, action: string): Promise<void> {
+async function expectCompactReview(picture: Locator, action: string, afterScroll?: () => Promise<void>): Promise<void> {
   await expectNoPageScroll()
   await nextTask().evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  if (afterScroll) await afterScroll()
   await expect(picture).toBeVisible()
   const viewport = await page.evaluate(() => {
     const g = globalThis as unknown as { document: { documentElement: { scrollHeight: number } }; innerHeight: number }
@@ -320,9 +323,9 @@ async function expectCompactReview(picture: Locator, action: string): Promise<vo
   }
 }
 
-async function expectDecisionLayout(): Promise<void> {
+async function expectDecisionLayout(afterScroll?: () => Promise<void>): Promise<void> {
   await expect(page.getByRole('region', { name: '에이전트 실행', exact: true })).toBeVisible()
-  await expectCompactReview(page.locator('.mk-result .mk-picture'), '실행')
+  await expectCompactReview(page.locator('.mk-result .mk-picture'), '실행', afterScroll)
 }
 
 async function expectRequestDetailsLayout(): Promise<void> {
@@ -811,7 +814,7 @@ test('기준 → 요청 → 요청 저장 writes the app files and shows both to
   await expect(run).toContainText(charDir())
   await run.getByRole('button', { name: 'Codex 명령 복사', exact: true }).click()
   await expect(run.getByRole('button', { name: 'Codex 명령 복사', exact: true })).toHaveText('Codex 명령 복사')
-  await expect(run.getByRole('status')).toContainText('복사했습니다. 에이전트에 전달해 실행하세요.')
+  await expect(run.getByRole('status').filter({ hasText: '복사했습니다. 에이전트에 전달해 실행하세요.' })).toBeVisible()
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toContain(charDir())
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toContain('tools/make/RUNBOOK.md')
   for (const file of ['spec.json', 'skeleton.json', 'skeleton-ref.png', join('requests', 'manifest.json')]) {
@@ -3123,8 +3126,26 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(nextTask()).toContainText('디자인 후보 2장')
   await expectNoPageScroll()
+  // Hold the roster for the next prompt until the review has scrolled once.
+  const releaseRoster = await app.evaluateHandle(({ ipcMain }, channel) => {
+    const roster: TeamRoster = { members: [{ team: 'maker-test', name: 'reviewer' }] }
+    const reply = new Promise<TeamRoster>((resolve) => {
+      ipcMain.once('test:release-team-roster', () => resolve(roster))
+    })
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, () => reply)
+    return () => { ipcMain.emit('test:release-team-roster') }
+  }, IPC.getTeamRoster)
   await page.getByRole('button', { name: '후보 1로 진행 (1)', exact: true }).click()
-  await expectDecisionLayout()
+  await expectDecisionLayout(async () => {
+    const team = page.getByRole('combobox', { name: '작업 지시를 받을 팀원' })
+    await expect(team).toBeDisabled()
+    await expect(page.getByText('팀 목록 읽는 중', { exact: true })).toBeVisible()
+    await releaseRoster.evaluate((release) => release())
+    await expect(team.locator('option', { hasText: 'maker-test · reviewer' })).toHaveCount(1)
+    await expect(team).toBeEnabled()
+  })
+  await releaseRoster.dispose()
   const pick = (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
   status.steps['01-design'].handled.push(pick.id)
   status.steps['01-design'].state = 'done'
