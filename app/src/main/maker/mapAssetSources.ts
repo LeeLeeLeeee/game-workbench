@@ -2,10 +2,12 @@ import { PNG } from 'pngjs'
 import type { MapAssets, MapTerrain } from '../../shared/maker/map'
 import { isPropFix, propCanvas, propFixProblem } from '../../shared/maker/prop'
 import { readTilesetOutput, tileDimensions, type TilesetSettings } from '../../shared/maker/tileset'
-import type { MakeStore } from './usecases'
+import type { MakeAssetRepo, MakeMediaPort } from './ports'
+
+export type MapAssetSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readImage'>
 
 /** The same pure tiles and opaque-pixel means used by map.py, including rounding ties to even. */
-export function mapPureTiles(store: Pick<MakeStore, 'readImage'>, name: string, settings: TilesetSettings): { terrain: MapTerrain; tile: PNG }[] {
+export function mapPureTiles(store: Pick<MakeMediaPort, 'readImage'>, name: string, settings: TilesetSettings): { terrain: MapTerrain; tile: PNG }[] {
   const read = (file: string): PNG => {
     const image = store.readImage(name, file)
     if (!image) throw new Error(`${name}을 다시 완성한 뒤 다시 요청하세요.`)
@@ -38,7 +40,7 @@ export function mapPureTiles(store: Pick<MakeStore, 'readImage'>, name: string, 
 }
 
 /** Same-game, approved resources only; metadata and images must still be readable. */
-export function listMapAssets(store: Pick<MakeStore, 'listChars' | 'readSpec' | 'readStatus' | 'readImage' | 'readJson'>): MapAssets {
+export function listMapAssets(store: MapAssetSources): MapAssets {
   const result: MapAssets = { tilesets: [], props: [] }
   const imageMatches = (name: string, file: string, size: readonly number[]): boolean => {
     const image = store.readImage(name, file)

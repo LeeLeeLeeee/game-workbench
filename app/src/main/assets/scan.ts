@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
+import { pngThumbnail } from '../infra/pngThumb'
 import {
   assetAutoBadge,
   characterBadge,
@@ -420,23 +421,8 @@ export function registeredThumb(gamePath: string, name: string): SpriteSheet | n
     const layout = readAssetLayout(dir).motions[motion]
     const frameWidth = layout?.frameWidth ?? source.width
     const frameHeight = layout?.frameHeight ?? source.height
-    return smallPicture(source, Math.min(frameWidth, source.width), Math.min(frameHeight, source.height))
+    return pngThumbnail(source, Math.min(frameWidth, source.width), Math.min(frameHeight, source.height))
   } catch {
     return null
   }
-}
-
-/** The top-left `width`×`height` of `source`, shrunk (nearest pixel) to at most 64 px. */
-export function smallPicture(source: PNG, width: number, height: number): SpriteSheet {
-  const scale = Math.min(1, 64 / Math.max(width, height))
-  const w = Math.max(1, Math.round(width * scale))
-  const h = Math.max(1, Math.round(height * scale))
-  const thumb = new PNG({ width: w, height: h })
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const from = (Math.floor(y / scale) * source.width + Math.floor(x / scale)) * 4
-      source.data.copy(thumb.data, (y * w + x) * 4, from, from + 4)
-    }
-  }
-  return { image: `data:image/png;base64,${PNG.sync.write(thumb).toString('base64')}`, sheetWidth: w, sheetHeight: h, frameWidth: w, frameHeight: h, frameCount: 1 }
 }

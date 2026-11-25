@@ -23,7 +23,7 @@ import { writeJsonAtomic } from '../workbench'
 import { registeredBasePicture, styleRefOptions } from '../assets/scan'
 import { readPaletteFile } from './palette'
 import { stickFigurePng } from './stickFigurePng'
-import type { MakeStore } from './usecases'
+import type { MakeStore } from './ports'
 import { realInside, within } from '../infra/pathGuard'
 
 export function makeDir(gamePath: string): string {

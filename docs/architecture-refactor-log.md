@@ -171,3 +171,11 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - 테스트: web 타입 검사 통과. `NewAsset`·`KindSettings`·`kindScreens`를 쓰는 단위 테스트 7파일 187건 통과. `electron-vite build` 뒤 e2e `maker.spec.ts`·`assets.spec.ts` 47건 통과.
 - 남은 WP-2.3: Python `tools/make/kinds/`(`finalize.py` 템플릿 메서드, `pixel.py` `place(ctx)`). 아직 하지 않았다.
 - 커밋: `refactor(wp-2.3b)`. 이 절도 같은 커밋에 들어 있다.
+
+## WP-2.2 · MakeStore 포트 분할
+
+- `main/maker/ports.ts`에 `MakeAssetRepo`(12개), `MakeMediaPort`(5개), `MakeLibraryRepo`(7개), `StyleRefPort`(3개)를 뒀다. `usecases.ts`와 `mapAssetSources.ts`의 함수는 자신과 하위 함수가 호출하는 메서드만 받는다.
+- `store.ts`의 `createMakeStore`는 네 포트를 구현한 한 객체를 계속 반환하고, `ipc.ts`도 이 객체를 전달한다. 기존 호출부가 쓰는 `usecases.ts`의 `MakeStore` 타입은 다시 내보낸다.
+- `infra/pngThumb.ts`에 64px 한도의 최근접 PNG 축소를 모았다. 제작 목록은 결과 이미지 전체를, `assets/scan.ts`의 등록 에셋 목록은 첫 프레임만 축소한다.
+- 제작·에셋·의존성 관련 단위 테스트 40파일 811건과 main·web 타입 검사가 통과했다. 새 단위 테스트는 `readGame` 하나만 넘겨 `getGameMake`를 호출한다.
+- 이 절은 `refactor(wp-2.2)` 커밋에 담았다.

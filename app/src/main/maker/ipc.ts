@@ -12,6 +12,7 @@ import { readSettings } from '../workbench'
 import { handle } from '../context'
 import { makeRunCommands } from './commands'
 import { importPaletteFile, readPaletteFile } from './palette'
+import { listMapAssets } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registerMake } from '../assets/transfer'
@@ -23,7 +24,6 @@ import {
   getGameMake,
   getMake,
   listFinishedMaterials,
-  listMapAssets,
   listPoses,
   listPresets,
   listStyleRefs,

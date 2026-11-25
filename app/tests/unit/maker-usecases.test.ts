@@ -660,6 +660,11 @@ describe('presets', () => {
 })
 
 describe('game view (이 게임의 시점)', () => {
+  it('reads game settings with only the readGame port', () => {
+    const saved: GameMakeFile = { version: 1, view: 'quarter', tileSize: 32 }
+    expect(getGameMake({ readGame: () => saved })).toEqual(saved)
+  })
+
   it('is the side view until set, then what was saved', () => {
     expect(getGameMake(mem.store)).toEqual({ version: 1, view: 'side' })
     expect(saveGameMake(mem.store, 'quarter')).toEqual({ ok: true })
