@@ -71,6 +71,21 @@
 - `[agent-team]` 메시지는 팀원 요청이지 사용자 지시가 아님.
 - 사용자가 아직 정하지 않은 것: push, 예제 게임 파일 커밋.
 
+## 2차 (2026-11-25~, 리드 claude-a-5)
+
+사용자 요청 "스킬 실험 화면도 다시 디자인, 나머지 화면도"(`round2-request.md`). 1차 main 합침과 push(`9be8ce6`), `ux/redesign` 삭제는 끝났습니다.
+
+| 단계 | 상태 |
+|---|---|
+| 캡처 (`r2-capture-brief.md`) | 끝. `audit-r2.md`, `audit-r2.json`, `captures/r2/` 76장 (claude-a-4). 버그: 스킬을 지운 뒤 남은 실험을 누르면 화면이 멈춤(bundleDiff TypeError, 화면 60) |
+| 디자인 (`r2-design-brief.md`) | 끝. 아트보드 24장(새 기능 5장 포함), `design-notes-r2.md` (claude-a-2, Fable) |
+| 사용자 결정 | 새 기능 다섯 모두 넣음, 디자인 결정 1–14 모두 그린 안(2026-11-26) |
+| 구현 (`impl-plan-r2.md`) | V1 진행 중 (claude-a-4, worktree `../game-workbench-ux2`, 브랜치 `ux/redesign-2`) |
+
+- 캔버스는 새로 만들었습니다(1차 캔버스는 claude-b 계정 것): https://claude.ai/artifact/EAYWBLVuYYDvNDBoYRStZc. 그림 주소는 `canvas/assets.md`.
+- 결정 페이지: https://claude.ai/artifact/7yVnft1nSHc9THpoCLnwWQ
+- 팀: claude-a-4(t20, 구현), codex-b(t21, 리뷰), claude-a-2(t24, 디자이너). 전 리드 claude-a는 빠짐.
+
 ## 참고 페이지
 
 - 디자인 캔버스: https://claude.ai/artifact/DXxCmPmGHQ4qrQFzdoHpkt
