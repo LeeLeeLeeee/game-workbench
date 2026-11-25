@@ -46,5 +46,5 @@
   - 그 전부터 실패: e2e `smoke:127`(gym play session), pytest `partrig test_core_sandbox` tool set 1건. pytest의 나머지 21건은 커밋되지 않은 예제(`examples/part-lab`)가 없는 폴더에서 돌려서 난 것이고 작업 폴더에서는 통과.
   - 게이트 기준을 "직전보다 새 실패 없음"으로 보고, 기존 실패는 WP-0.6에서 고친다.
 - [x] Phase 1 — 전체 게이트(d55fd5f + e725a71, 2026-11-25): typecheck·Godot 통과, 단위 1644건 중 1건 실패 → WP-1.1이 `maker-imports` 규칙에 걸린 것이라 e725a71에서 고침. pytest는 그 전부터 실패하던 partrig 1건뿐. E2E 실패 3건은 모두 리팩터링 전부터: '안내 따라 하기'(전투 도구 작업의 회귀, a640d79에서는 통과)와 맵 만들기·gym enemy_chase(a640d79에서도 실패) → codex-a WP-0.6 이어서.
-- [ ] Phase 2 — 전체 게이트:
+- [x] Phase 2 — 전체 게이트(3251df0, 2026-11-25): 모두 통과. typecheck, 단위 1647건, Godot 13건, pytest 806건, E2E 111건. 실패 0건(리팩터링 전부터 있던 실패도 WP-0.6에서 정리됨). Phase 3 renderer 갈래(WP-3.1·3.2)는 claude-b 계정 한도(82%, 리드와 공유) 때문에 claude-a 계정 팀원(claude-a-2)이 맡는다.
 - [ ] Phase 3 — 전체 게이트:
