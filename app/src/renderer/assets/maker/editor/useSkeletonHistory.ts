@@ -7,6 +7,7 @@ import type { PosePreset, Skeleton } from '../../../../shared/maker/skeleton3d'
 import { skeletonChangeRefusal } from '../../../../shared/maker/job'
 import type { CharacterMakerView } from '../../../../shared/types'
 import { errorText } from '../../../input'
+import { useSessionSlot } from '../../../wb/SessionMemoryContext'
 import { STEP_JOIN_MS, followSaved, joinHistory, partLabel, pushHistory, redoHistory, startHistory, undoHistory, type History } from '../helpers'
 
 /** A pose preset's name on this screen; the request keeps POSE_PRESETS' own (조립 자세) for the picture AI and the agent. */
@@ -19,11 +20,6 @@ export const said = (r: { problems: { message: string }[] }): string =>
 /** One skeleton as another (spec.json is read again as a new object). */
 const sameSkeleton = (a: Skeleton, b: Skeleton): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-/**
- * 뼈대 고치기 not sent yet, by game and asset: kept when the editor goes away (창 X, Esc, 자세히 정하기 접기), so opening
- * it again goes on from there (2026-11-22). Gone once it is sent or 고친 것 버리기 is pressed.
- */
-const changesKept = new Map<string, { history: History<Skeleton>; reason: string }>()
 
 interface HistoryArgs {
   gameId: string
@@ -37,6 +33,11 @@ interface HistoryArgs {
 }
 
 export function useSkeletonHistory({ gameId, view, onSaved, saving, changeAsk }: HistoryArgs) {
+  /**
+   * 뼈대 고치기 not sent yet, by game and asset: kept when the editor goes away (창 X, Esc, 자세히 정하기 접기), so opening
+   * it again goes on from there (2026-11-22). Gone once it is sent or 고친 것 버리기 is pressed.
+   */
+  const changesKept = useSessionSlot('skeleton-changes', () => new Map<string, { history: History<Skeleton>; reason: string }>())
   const keptKey = `${gameId}/${view.char}`
   const [restored] = useState(() => (view.locked ? (changesKept.get(keptKey) ?? null) : null))
   const [history, setHistory] = useState<History<Skeleton>>(() => restored?.history ?? startHistory(view.spec.skeleton))
@@ -91,7 +92,7 @@ export function useSkeletonHistory({ gameId, view, onSaved, saving, changeAsk }:
   useEffect(() => {
     if (changing) changesKept.set(keptKey, { history, reason: changeReason })
     else changesKept.delete(keptKey)
-  }, [changing, history, changeReason, keptKey])
+  }, [changing, history, changeReason, keptKey, changesKept])
 
   const save = (sk: Skeleton): void => {
     if (view.locked) return // 뼈대 고치기: kept on this screen until it is sent with its redo (sendChange)

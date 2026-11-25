@@ -29,6 +29,7 @@ import { AnimationPanel, useAnimationJobs } from './AnimationPanel'
 import { StaticAssetPreview } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
 import { FrameCanvas, findPixels, fitScale, readPixels, useSheetBitmap } from './sprite'
+import { useSessionSlot } from '../wb/SessionMemoryContext'
 import './assets.css'
 
 /** 배율 steps; the stage offers the three largest that fit (4/6/8 for 32px frames on the Main artboard). */
@@ -64,12 +65,6 @@ const SWATCHES = [
   { name: '흰색', rgb: WHITE },
   { name: '따뜻한 색', rgb: WARM }
 ]
-
-/**
- * Light state per game, in memory only (never in .workbench). Module level because App remounts AssetsTab per game
- * and unmounts it on the gym tab; the lights stay across motions, characters and tabs until the app closes.
- */
-const lightStates = new Map<string, LightState>()
 
 function sameColor(a: Light['color'], b: Light['color']): boolean {
   return a.every((v, i) => v === b[i])
@@ -142,6 +137,11 @@ function highlightName(highlight: Highlight): string {
 /** A registered asset (에셋 › 게임에 들어간 것): player, motion table, checks, palette and judgment. */
 export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, onOpenSettings, onLibrary, onMake }: AssetsTabProps) {
   const { overview } = useAssetOverview(gameId)
+  /**
+   * Light state per game, in memory only (never in .workbench). In the session memory because App remounts AssetsTab
+   * per game and unmounts it on the gym tab; the lights stay across motions, characters and tabs until the app closes.
+   */
+  const lightStates = useSessionSlot('asset-light', () => new Map<string, LightState>())
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)

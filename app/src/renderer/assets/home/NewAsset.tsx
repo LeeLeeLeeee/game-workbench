@@ -25,6 +25,7 @@ import { RequestPreview } from '../maker/RequestPreview'
 import { partLabel } from '../maker/helpers'
 import { DetailSettings } from './DetailSettings'
 import { KindSettings, type Settings, type Template } from './KindSettings'
+import { useSessionSlot } from '../../wb/SessionMemoryContext'
 import './home.css'
 
 /** 새 에셋 makes the six picture kinds; 이펙트 and 스킬 are made in 스킬·이펙트. */
@@ -105,11 +106,6 @@ const notice = (auto: AutoRun | undefined): string => {
 
 const problemsOf = (result: MakerActionResult): string[] => result.ok ? [] : result.problems.map((p) => p.message)
 
-/**
- * 발을 바닥에 붙이기 pressed in 시작할 수 없습니다 (2026-11-22): per `game/char`, the draft's skeleton before and after,
- * so one 되돌리기 puts it back while the draft still has the grounded one. Module state: no hook added to the screen.
- */
-const grounded = new Map<string, { before: Skeleton; after: string }>()
 
 /**
  * 새 에셋 (NewAsset.dc.html): kind, name, what it is, its body or size, 그림체와 색 on one screen; 만들기 시작 saves the
@@ -124,6 +120,11 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   /** `notice`: what the asset's page should say on arrival (the agent could not start). */
   onOpen: (char: string, notice?: string | null) => void
 }) {
+  /**
+   * 발을 바닥에 붙이기 pressed in 시작할 수 없습니다 (2026-11-22): per `game/char`, the draft's skeleton before and after,
+   * so one 되돌리기 puts it back while the draft still has the grounded one; kept while the screen remounts.
+   */
+  const grounded = useSessionSlot('new-asset-grounded', () => new Map<string, { before: Skeleton; after: string }>())
   const id = useId()
   const autoContinue = useAutoContinue()
   /** The asset already made (a draft, or the form after a start that stopped before the request). */

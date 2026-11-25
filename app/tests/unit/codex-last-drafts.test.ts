@@ -37,6 +37,7 @@ vi.mock('react', async (original) => {
     useMemo: memo,
     useCallback: (fn: unknown, deps: readonly unknown[]) => memo(() => fn, deps),
     useRef: (initial: unknown) => memo(() => ({ current: initial }), []),
+    useContext: () => null,
     useState: (initial: unknown) => {
       const state = slot(), instance = hooks.active!
       if (!('value' in state)) state.value = typeof initial === 'function' ? initial() : initial

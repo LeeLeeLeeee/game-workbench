@@ -9,6 +9,7 @@ import { Button, Spinner } from '../ui'
 import { ArenaReplay } from './ArenaReplay'
 import { eventName } from './combatPlayback'
 import { usePlayConnection } from './PlayConnection'
+import { useSessionSlot } from '../wb/SessionMemoryContext'
 import './gym.css'
 import { Playhead } from './StageView'
 
@@ -32,17 +33,18 @@ type Prepared = Extract<CombatPrepareResult, { ok: true }>
 type Report = Extract<CombatRunResult, { ok: true }> & { input: CombatRunInput; key: string; plan: Prepared; finishedAt: Date }
 
 const shortDate = (date: Date) => [date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
-const reports = new Map<string, Report>()
-const reportListeners = new Set<() => void>()
+/** The last combat check per `game/skill/venue`, kept while the app is open, and who shows it. */
+const useReports = () => useSessionSlot('combat-reports', () => ({ reports: new Map<string, Report>(), listeners: new Set<() => void>() }))
 const defaultOrder = ['inside', 'outside', 'wall', 'empty']
 
 export function CombatCheckVenue({ gameId, skill }: { gameId: string; skill: PlayBundle['skill'] }) {
+  const { reports, listeners: reportListeners } = useReports()
   const [, refresh] = useState(0)
   useEffect(() => {
     const listener = (): void => refresh((value) => value + 1)
     reportListeners.add(listener)
     return () => { reportListeners.delete(listener) }
-  }, [])
+  }, [reportListeners])
   const current = (report: Report | undefined) => report && !report.outdated && canonical(report.input.bundle.skill) === canonical(skill) ? report : null
   const game = current(reports.get(`${gameId}/${skill.id}/game`))
   if (game) return <> · 내 게임에서 검사함 {shortDate(game.finishedAt)}</>
@@ -117,6 +119,7 @@ function CaseReplay({ gameId, selection, attacker, target, targetName, sheets }:
 /** Godot에서 맞는지 검사: saved expectations and native results use the same case definitions. */
 export function GodotView({ gameId, bundle, attacker, target, targetName, scene, sheets, ready, onOpenSettings, onCombat }: ViewProps) {
   const connection = usePlayConnection(gameId)?.connection
+  const { reports, listeners: reportListeners } = useReports()
   const [requestedVenue, setRequestedVenue] = useState<'workbench' | 'game'>('workbench')
   const gameAllowed = !!connection?.ready && bundle.skill.version === 2
   const venue = gameAllowed ? requestedVenue : 'workbench'

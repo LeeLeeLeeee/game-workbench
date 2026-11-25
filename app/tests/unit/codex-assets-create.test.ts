@@ -15,7 +15,7 @@ import type { MakerActionResult, MakerView, StyleRefOption } from '../../src/sha
 // This does not claim DOM, browser focus or screen-reader coverage.
 const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], deps: new Map<number, readonly unknown[]>() }))
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
-  useId: () => 'test', useMemo: (fn: () => unknown) => fn(),
+  useId: () => 'test', useMemo: (fn: () => unknown) => fn(), useContext: () => null,
   useState: (initial: unknown) => {
     const at = hooks.cursor++
     if (!(at in hooks.slots)) hooks.slots[at] = typeof initial === 'function' ? initial() : initial

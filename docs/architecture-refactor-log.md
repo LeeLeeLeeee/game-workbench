@@ -252,3 +252,28 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
   - 알려 둘 점: `maker.spec.ts`를 제 트리에서 네 번 돌렸다. 두 번은 다른 테스트 하나가 실패했다(2230 프롭, 3005 맵). 둘 다 `expectCompactReview`의 그림 아래 끝이 창보다 8px 넘친 실패이고, 다음 두 번은 42건 모두 통과했다. HEAD 사본에서 두 번 돌렸을 때는 모두 통과했다. 실패한 두 화면은 뼈대 에디터를 열지 않고, 이 WP는 CSS를 바꾸지 않았다. 그래서 레이아웃을 한 번만 재는 검사가 흔들린 것으로 본다. 다만 Phase 3 게이트에서 다시 보면 좋다.
   - 앱에서 손으로 확인하지 않았다.
 - 이 절은 `refactor(wp-3.1)` 커밋에 담았다.
+
+## WP-3.2a · SessionMemoryContext
+
+- 새 `wb/SessionMemoryContext.tsx`가 화면이 다시 열려도 남아야 하는 값을 앱 셸 한 곳에 둔다. 셸(`App`)이 Provider를 두고, 화면은 `useSessionSlot(이름, 만들기)`로 자기 칸을 받는다. `clear()`로 모두 비울 수 있다. Provider가 없으면(단위 테스트) 그 컴포넌트가 살아 있는 동안만 자기 저장소를 쓴다.
+- 옮긴 것 다섯 곳:
+  - `App`의 에셋 목록 검색·필터(`asset-list`)
+  - 보내지 않은 뼈대 고치기(`skeleton-changes`, `editor/useSkeletonHistory.ts`)
+  - `AssetsTab`의 빛 상태(`asset-light`)
+  - `NewAsset`의 발을 바닥에 붙이기 되돌리기(`new-asset-grounded`)
+  - `gym/SkillViews`의 마지막 전투 검사와 그 구독자(`combat-reports`)
+- renderer의 모듈 전역 `new Map`/`new Set`은 이제 읽기만 하는 상수 두 개뿐이다(`CleanupTab`의 `SCOPES`, `ArenaReplay`의 `EMPTY`).
+- 명세와 다른 점: 렌더러에는 게임을 지우는 화면이 없어서, `clear()`를 부르는 곳은 아직 없다.
+- 테스트 갱신: 컴포넌트 함수를 직접 부르는 단위 테스트 네 개(`codex-assets-create`, `codex-final-drafts`, `codex-last-drafts`, `codex-recheck-drafts`)의 가짜 React에 `useContext: () => null`을 더했다. WP-1.5에서 `codex-skills-renderer`에 한 것과 같다.
+- 새 테스트: `session-memory.test.ts`(2건).
+- 테스트:
+  - 타입 검사가 통과했다.
+  - 관련 단위 테스트 8파일 224건이 통과했다.
+  - `electron-vite build` 뒤 e2e `assets`·`skills`·`combat-lab`과, `maker`의 59건 중 49건이 통과했다. 실패 1건(2585 재질)은 WP-3.1 절에 적은 `expectCompactReview` 8px 넘침이고, 그 뒤 10건은 직렬 실행이라 돌지 않았다.
+  - 이 8px 실패를 더 봤다.
+    - HEAD 사본은 4번 모두 통과했다.
+    - 이 작업 트리는 6번 중 3번 실패했다.
+    - 이 코드를 HEAD의 예제 게임으로 돌리면 3번 중 1번 실패했다. 작업 폴더의 `examples/sprite-lab`에는 커밋되지 않은 변경이 있다.
+    - 실패 때 화면의 '에이전트 실행'에는 이 컴퓨터의 실제 agent-team 팀원 목록이 보인다. `TeamHandoff`는 이 목록을 비동기로 읽는다.
+    - 그래서 레이아웃을 한 번만 재는 검사가 팀 목록이 도착하는 시점에 따라 흔들린다고 본다. 다만 이 WP 변경과의 관련을 완전히 배제하지는 못했다.
+- 이 절은 `refactor(wp-3.2a)` 커밋에 담았다.

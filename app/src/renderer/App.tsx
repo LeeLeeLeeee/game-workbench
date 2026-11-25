@@ -11,6 +11,7 @@ import { GuideDialog } from './guide/GuideDialog'
 import { errorText } from './input'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { AgentSettingsContext, createAgentSettingsHub } from './wb/AgentSettingsContext'
+import { SessionMemoryContext, createSessionMemory } from './wb/SessionMemoryContext'
 import { StartScreen } from './start/StartScreen'
 import { TodoContext } from './todo/TodoContext'
 import { TodoTab, useTodo } from './todo/TodoTab'
@@ -37,8 +38,10 @@ export function App() {
   const [savedTab, setTab] = useState<TabId | null>(null)
   /** 에셋 (2026-11-14): which of the new asset screens is open; `key` remounts it. */
   const [assetsRoute, setAssetsRoute] = useState<{ key: number; route: AssetsRoute }>({ key: 0, route: { view: 'home' } })
+  /** What screens keep across their remounts while the app is open. */
+  const [memory] = useState(createSessionMemory)
   /** 에셋 목록's search, filter and last card per game, kept while its screens remount. */
-  const [listMemory] = useState(() => new Map<string, ListMemory>())
+  const listMemory = memory.slot('asset-list', () => new Map<string, ListMemory>())
   const memoryOf = (id: string): ListMemory => {
     const found = listMemory.get(id) ?? { query: '', filter: 'all', card: null }
     listMemory.set(id, found)
@@ -149,7 +152,7 @@ export function App() {
   const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0
 
   return (
-    <AgentSettingsContext.Provider value={agentSettings}><div className="app">
+    <AgentSettingsContext.Provider value={agentSettings}><SessionMemoryContext.Provider value={memory}><div className="app">
       <header className="topbar">
         <div className="wordmark">Workbench</div>
         <nav aria-label="주 메뉴" className="tabs">
@@ -208,6 +211,6 @@ export function App() {
       {settingsOpen && game && (
         <SettingsDialog focusAgents={settingsOpen === 'agent'} gameId={game.id} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} />
       )}
-    </div></AgentSettingsContext.Provider>
+    </div></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
   )
 }
