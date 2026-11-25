@@ -108,6 +108,7 @@ export function SpritePlayer({ asset, playback, lighting, overlay }: PlayerProps
   }, [hasReference, count])
   // The sprite's place in the stage grid follows the stage's and its grid items' sizes, so those are watched instead
   // of measuring after every render. The comparison row comes and goes with hasReference.
+  const measureSprite = useRef<() => void>(() => undefined)
   useLayoutEffect(() => {
     const [stage, sprite] = [stageRef.current, spriteRef.current]
     if (!stage || !sprite) return
@@ -116,6 +117,7 @@ export function SpritePlayer({ asset, playback, lighting, overlay }: PlayerProps
       const [x, y] = [at.left - box.left, at.top - box.top]
       setSpriteAt((was) => (was.x === x && was.y === y ? was : { x, y }))
     }
+    measureSprite.current = measure
     measure()
     const observer = new ResizeObserver(measure)
     for (const el of [stage, ...stage.children]) observer.observe(el)
@@ -124,6 +126,9 @@ export function SpritePlayer({ asset, playback, lighting, overlay }: PlayerProps
   const fittingScales = scaleOptions(Math.max(motion.sheet.frameWidth, showPoses ? 0 : reference?.sheet.frameWidth ?? 0), room, Math.max(motion.sheet.frameHeight, showPoses ? 0 : reference?.sheet.frameHeight ?? 0), Math.max(1, stageSize.height - 110))
   const scales = hasReference && !fittingScales.includes(1) ? [1, ...fittingScales.slice(-2)] : fittingScales
   const scale = scales.includes(playback.scale) ? playback.scale : scales[Math.floor(scales.length / 2)]
+  // A new 배율 moves the sprite box: measured again in the same commit, so the light circles placed from spriteAt are
+  // right before the next paint. The observer alone reports after that paint, when a circle can stand outside the stage.
+  useLayoutEffect(() => measureSprite.current(), [scale])
   const offFrames = new Set(motion.offPixels.map((p) => p.frame))
   const thumbScale = fitScale(motion.sheet, 64)
   const lights = lighting.lights
