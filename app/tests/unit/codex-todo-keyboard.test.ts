@@ -32,7 +32,7 @@ beforeEach(() => {
     canConfirm: i === 3, canRedo: true, canPick: false, canFix: false, fixable: false }))
   const view: MakerView = { char: 'item', dir: 'art/make/item', spec: spec.value, skeleton: null, locked: true, stale: false, sendProblems: [], command: '/make item', runCommands: { claude: '', codex: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null,
     job: { kind: 'item', char: 'item', sent: true, started: true, updatedAt: '2026-11-14T09:00:00Z', steps, decisions: [], broken: null, stalled: false, current: '04-touch', hint: '' } }
-  Progress({ gameId: 'g', view, navigation: null, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'decision' })
+  Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'decision' })
   for (const effect of h.effects) effect()
   expect(h.keys).toHaveLength(1)
 })

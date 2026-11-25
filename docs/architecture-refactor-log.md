@@ -330,3 +330,25 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - `maker.spec.ts`는 맵 검수에서 첫 스크롤 뒤까지 팀 응답을 보류한다. 응답을 풀고 선택 칸이 활성화되면 다시 스크롤하지 않고 그림 아래 끝과 실행 버튼이 창 안에 있는지 검사한다. 복사 알림 검사는 팀 상태 문구와 구별하도록 알림 문구로 대상을 좁혔다. `agent-settings-fields.test.ts`는 읽는 중 비활성 상태와 팀 도구가 없을 때 선택 칸이 사라지는 동작을 확인한다.
 - 검증은 `c894801`의 별도 작업 트리에서 했다. 수정 전에는 지연된 팀 응답을 풀자 그림 아래 끝이 창 높이 928px을 넘어 936px에 닿았다. 수정 후 타입 검사와 관련 단위 59건이 통과했고, `maker.spec.ts` 직렬 42건이 세 차례 모두 통과했다. 별도 한 차례는 뼈대 미리보기 끌기 검사에서 중단됐다. 이 실패는 수정 전에도 4회 중 1회 재현됐으며 `b121e84`에서 따로 수정했다.
 - 이 절은 `fix(wp-0.7)` 커밋에 담았다.
+
+## WP-3.2d · Progress 분해
+
+- `assets/maker/Progress.tsx`를 828줄에서 395줄로 줄였다. 나눈 것은 `assets/maker/progress/` 아래에 있다.
+  - `MakerImage.tsx`: 단계 그림과 알파 문제 표시. `Backdrop`·`ImageFn` 타입도 여기 있다.
+  - `usePartEdit.ts`: 부위 고정·가리키기, 부위 고치기의 끌기·되돌리기·적용.
+  - `CandidateReview.tsx`: 디자인 후보.
+  - `JointsReview.tsx`: 관절 보기.
+  - `PartsReview.tsx`: 예전 `SplitResult`.
+  - `StepDetails.tsx`: 자세히 패널, `CheckList`, `StepImages`.
+  - `RedoRequest.tsx`: 다시 요청 칸.
+  - `StagePills.tsx`: 단계 알약과 결과 보기 토글.
+  - `StageNotes.tsx`: 결과 옆 메모와 저장한 결정.
+  - `stepNotes.ts`.
+- 죽은 prop `navigation`을 지우고 `codex-todo-keyboard.test.ts`를 맞췄다.
+- 테스트 갱신: 세 테스트(`codex-final-progress`, `codex-recheck-progress`, `maker-review-screens`)는 `Progress()`를 직접 불러 돌려받은 요소 트리를 따라간다. 새 `tests/unit/progress-pieces.ts`가 나눈 조각 중 훅이 없는 8개를 그 자리에서 펼쳐서, 따라가는 코드가 예전처럼 버튼과 글을 본다.
+- 명세와 다른 점: 300줄 목표보다 95줄 많다. 남은 것은 결정 키, `act`, 위쪽 버튼 줄(확정·게임에 넣기·다시 요청), '지금 상태' 상자다. 이것들은 같은 상태를 여럿이 함께 쓴다.
+- 테스트:
+  - 타입 검사가 통과했다.
+  - `Progress`와 조각을 쓰는 단위 테스트 10파일 179건이 통과했다.
+  - `electron-vite build` 뒤 e2e `maker`·`todo`·`maker-preview`·`maker-management` 51건이 통과했다. `maker.spec.ts`는 WP-0.7(7430751)이 반영된 상태였다.
+- 이 절은 `refactor(wp-3.2d)` 커밋에 담았다.

@@ -1,0 +1,133 @@
+// 부위 review's pointer state and 부위 고치기 (끌어서 밀기, 2026-11-18): the part pinned by a click and the one under the
+// pointer, cells handed to other parts while editing (with one undo step per drag), and applying them.
+import { useState } from 'react'
+import type { Point } from '../../../../shared/maker/projection'
+import { dropIslands, giveBack, pushBorder, type SuspectCells } from '../../../../shared/maker/partReview'
+import { errorText } from '../../../input'
+import { partLabel } from '../helpers'
+import type { PartEdit, PartReviewData } from '../PartReview'
+
+interface PartEditArgs {
+  gameId: string
+  char: string
+  partReview: PartReviewData | null
+  /** 부위 is the stage on screen: the commands show only there. */
+  onParts: boolean
+  /** Editing shows the picture of parts (부위 색, or 원래 색 when that is on). */
+  showParts: () => void
+  setNotice: (notice: string) => void
+  onChanged: () => void | Promise<void>
+}
+
+export function usePartEdit({ gameId, char, partReview, onParts, showParts, setNotice, onChanged }: PartEditArgs) {
+  /** 부위: the part pinned by a click, and the one under the pointer (list or picture); the hovered one is lit first. */
+  const [pinned, setPinned] = useState<string | null>(null)
+  const [hovered, setHovered] = useState<string | null>(null)
+  /** The suspect item under the pointer: the picture shows its cells with both parts. */
+  const [hoverSuspect, setHoverSuspect] = useState<SuspectCells | null>(null)
+  /** Cells handed to other parts ("x,y" → part) while 부위 고치기 is on, and each stroke's state before. */
+  const [partEdit, setPartEdit] = useState<Map<string, string> | null>(null)
+  const [editHistory, setEditHistory] = useState<Map<string, string>[]>([])
+  const [editBusy, setEditBusy] = useState(false)
+  const [editNote, setEditNote] = useState('')
+
+  // 부위 고치기 keeps the part being widened lit: hovering the list or the picture does not change it, and a click only picks another.
+  const litPart = partEdit !== null ? pinned : hovered ?? pinned
+  const pin = (name: string | null): void => setPinned((was) => partEdit !== null ? name ?? was : name === null || was === name ? null : name)
+
+  /** 부위 고치기 on, widening `name`. */
+  const fixPart = (name: string): void => {
+    // The commands sit above the picture of parts (부위 색 or 원래 색), not above 합친 그림 or 확정한 원본.
+    showParts()
+    setPartEdit((was) => was ?? new Map())
+    setEditHistory([])
+    setEditNote('')
+    setHovered(null)
+    setHoverSuspect(null)
+    setPinned(name)
+  }
+  /** "○○ 부위로 고치기": the suspect cells go to the suggested part in 부위 고치기 (those cut off from it stay), applied by the user. */
+  const suggest = (suspect: SuspectCells): void => {
+    if (partReview === null) return
+    const [w, h] = partReview.rig.canvas
+    const before = partEdit ?? new Map<string, string>()
+    const placed = new Map(before)
+    for (const [x, y] of suspect.cells) {
+      if (partReview.owner[y * w + x] === suspect.suggestedPart) placed.delete(`${x},${y}`)
+      else placed.set(`${x},${y}`, suspect.suggestedPart)
+    }
+    const next = dropIslands(partReview.owner, w, h, placed)
+    const kept = suspect.cells.filter(([x, y]) => (next.get(`${x},${y}`) ?? partReview.owner[y * w + x]) === suspect.suggestedPart).length
+    setEditHistory((hist) => [...hist, before])
+    showParts()
+    setPartEdit(next)
+    setEditNote(kept < suspect.cells.length ? `${suspect.cells.length - kept}칸은 ${partLabel(suspect.suggestedPart)}에 이어지지 않아 옮기지 않았습니다.` : '')
+    setHovered(null)
+    setHoverSuspect(null)
+    setPinned(suspect.suggestedPart)
+  }
+  /** One drag over the picture: it pushes the widened part's border, or with Alt gives cells back (one undo step per drag). */
+  const strokeParts = (cells: Point[], back: boolean, start: boolean): void => {
+    if (partReview === null) return
+    if (!back && pinned === null) { setEditNote('넓힐 부위를 목록에서 먼저 누르세요.'); return }
+    const [w, h] = partReview.rig.canvas
+    if (start) {
+      setEditHistory((hist) => [...hist, partEdit ?? new Map()])
+      setEditNote('')
+    }
+    setPartEdit((was) => {
+      const before = was ?? new Map<string, string>()
+      return back || pinned === null ? giveBack(partReview.owner, w, h, before, cells) : pushBorder(partReview.owner, w, h, before, pinned, cells)
+    })
+  }
+  const applyPartEdit = async (): Promise<void> => {
+    if (partEdit === null || partEdit.size === 0) return
+    const byPart = new Map<string, Point[]>()
+    for (const [key, name] of partEdit) byPart.set(name, [...(byPart.get(name) ?? []), key.split(',').map(Number) as Point])
+    setEditBusy(true)
+    setEditNote('부위를 다시 자르는 중입니다…')
+    try {
+      const result = await window.wb.makerApplyPartMoves(gameId, char, [...byPart].map(([name, cells]) => ({ part: name, cells })))
+      if (!result.ok) { setEditNote(result.problems.map((p) => p.message).join(' ')); return }
+      setPartEdit(null)
+      setEditNote('')
+      setNotice('옮긴 칸을 적용하고 부위를 다시 잘랐습니다.')
+      await onChanged()
+    } catch (e) {
+      setEditNote(errorText(e))
+    } finally {
+      setEditBusy(false)
+    }
+  }
+  const editing: PartEdit | null = onParts && partEdit !== null ? {
+    cells: partEdit, target: pinned, canUndo: editHistory.length > 0, busy: editBusy, note: editNote,
+    onUndo: () => { setPartEdit(editHistory.at(-1) ?? new Map()); setEditHistory((hist) => hist.slice(0, -1)) },
+    onClear: () => { setEditHistory((hist) => [...hist, partEdit]); setPartEdit(new Map()) },
+    onApply: () => void applyPartEdit(),
+    onStop: () => { setPartEdit(null); setEditNote('') },
+    onStroke: strokeParts
+  } : null
+
+  return {
+    pinned,
+    litPart,
+    hoverSuspect,
+    setHovered,
+    setHoverSuspect,
+    pin,
+    fixPart,
+    suggest,
+    /** 부위 고치기 while it is on and 부위 is on screen. */
+    editing,
+    /** Another stage, or a new decision: nothing pinned, hovered or being edited. */
+    reset: (): void => {
+      setPinned(null)
+      setHovered(null)
+      setHoverSuspect(null)
+      setPartEdit(null)
+      setEditNote('')
+    },
+    /** Another stage picked: editing stops (the pin stays). */
+    stop: (): void => setPartEdit(null)
+  }
+}

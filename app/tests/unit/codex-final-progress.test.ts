@@ -32,6 +32,7 @@ vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon:
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null }))
 import { Progress } from '../../src/renderer/assets/maker/Progress'
+import { inner } from './progress-pieces'
 
 type Element = ReactElement<Record<string, unknown>>
 class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
@@ -49,11 +50,11 @@ function render(): void {
 }
 function elements(root: unknown): Element[] {
   if (Array.isArray(root)) return root.flatMap((value: unknown) => elements(value))
-  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(root.props.children)] : []
+  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(inner(root))] : []
 }
 function textOf(root: unknown): string {
   if (Array.isArray(root)) return root.map(textOf).join('')
-  if (isValidElement<Record<string, unknown>>(root)) return textOf(root.props.children)
+  if (isValidElement<Record<string, unknown>>(root)) return textOf(inner(root))
   return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
 }
 function click(label: string): void {

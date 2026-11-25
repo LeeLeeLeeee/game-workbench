@@ -38,6 +38,7 @@ import { CAUSE_WORDS, comparisonLabel, diagnosisLines, previewSummary } from '..
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
 import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
+import { inner } from './progress-pieces'
 
 type Element = ReactElement<Record<string, unknown>>
 class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
@@ -77,11 +78,11 @@ function render(): void {
 }
 function elements(root: unknown): Element[] {
   if (Array.isArray(root)) return root.flatMap((value: unknown) => elements(value))
-  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(root.props.children)] : []
+  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(inner(root))] : []
 }
 function textOf(root: unknown): string {
   if (Array.isArray(root)) return root.map(textOf).join('')
-  if (isValidElement<Record<string, unknown>>(root)) return textOf(root.props.children)
+  if (isValidElement<Record<string, unknown>>(root)) return textOf(inner(root))
   return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
 }
 const buttons = (): string[] => elements(tree).filter((e) => e.type === 'button').map(textOf)
