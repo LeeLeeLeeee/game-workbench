@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AnimationView } from '../../shared/animation'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
 import type { MakerView } from '../../shared/types'
@@ -8,7 +8,7 @@ import { Progress } from '../assets/maker/Progress'
 import type { PlayLocation } from '../gym/EffectsLab'
 import { errorText, isEditableTarget } from '../input'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
-import { Button, Spinner } from '../ui'
+import { Keycap, ReviewListContext, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
 import { useAutoContinue } from '../ui/useAutoContinue'
 import { useMinutesSince } from '../ui/useAgentRun'
 import './todo.css'
@@ -52,6 +52,13 @@ export function useTodo(gameId: string | null): TodoView | null {
   return todo
 }
 
+
+/** The list's own sentence, moved into "?" (Todo-Review.dc.html keeps only ↑↓ 옮기기). */
+const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
+
+/** The state word of a list group, for the 상태 한 줄. */
+const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', stopped: '멈춤' }
+const itemStatus = (item: TodoItem): ScreenStatus => ({ word: GROUP_WORDS[item.group], rest: item.task })
 
 /** Items shown as one row: one asset's animation requests in the same group ("slime_lava · 새 동작 15개"). */
 interface Bundle { id: string; items: TodoItem[] }
@@ -107,6 +114,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
   const list = useRef<HTMLElement>(null)
   const focusNext = useRef<string | null>(null)
   const decided = useCallback(() => setSelected((key) => nextReview(items, key ?? current?.key ?? null)?.key ?? null), [items, current?.key])
+  useScreenHelp(HELP)
   const currentBundle = bundleOf(items, current)
 
   // The row being decided is always visible: its folded group opens.
@@ -148,8 +156,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
     if (opening && !bundle.items.some((item) => item.key === current?.key)) setSelected(bundle.items[0].key)
   }
 
-  return <div className="todo">
-    <aside ref={list} aria-label="할 일 목록" className="todo-list">
+  const listColumn = <aside ref={list} aria-label="할 일 목록" className="todo-list workspace-list">
       {TODO_GROUPS.map((group) => {
         const rows = items.filter((item) => item.group === group.id)
         return <section key={group.id} aria-label={group.label} className="todo-group">
@@ -173,20 +180,32 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
           })}
         </section>
       })}
-      <p className="caption todo-hint">결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.</p>
+      <p className="caption todo-keys"><Keycap>↑↓</Keycap> 옮기기</p>
     </aside>
-    <main className="todo-decision" aria-label="결정">
-      {current === null ? <div className="todo-empty"><h1 className="h-page">확인할 것이 없습니다</h1><p className="caption">에이전트가 결과를 올리면 여기에 나타납니다.</p></div>
-        : current.target.kind === 'make' ? <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenSettings={onOpenSettings} />
-        : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id} onDecided={decided} />
-        : <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
-          onLogic={onLogic} onOpenSkill={(id) => onPlayAsset({ kind: 'skill', id })} onOpenSettings={onOpenSettings} />}
-    </main>
+
+  return <ReviewListContext.Provider value={listColumn}>
+    {current === null ? <TodoFrame head={<ScreenHeader title="확인할 것이 없습니다" />}><div className="todo-empty"><p className="caption">에이전트가 결과를 올리면 여기에 나타납니다.</p></div></TodoFrame>
+      : current.target.kind === 'make' ? <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenSettings={onOpenSettings} />
+      : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id} onDecided={decided} />
+      : <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
+        onLogic={onLogic} onOpenSkill={(id) => onPlayAsset({ kind: 'skill', id })} onOpenSettings={onOpenSettings} />}
+  </ReviewListContext.Provider>
+}
+
+/**
+ * A 할 일 screen that is not a review screen (nothing to decide, loading, an unreadable record, an experiment): the same
+ * 화면 머리 and 목록 칸, with what it shows in one scrolling column.
+ */
+function TodoFrame({ head, children }: { head: ReactNode; children: ReactNode }) {
+  const list = useContext(ReviewListContext)
+  return <div className="review-screen">
+    {head}
+    <div className="workspace">{list}<main className="todo-decision" aria-label="결정">{children}</main></div>
   </div>
 }
 
 function Head({ item }: { item: TodoItem }) {
-  return <header className="decision-head"><h1 className="decision-title">{item.title} · {item.task}</h1></header>
+  return <ScreenHeader title={item.title} status={itemStatus(item)} />
 }
 
 /** A made asset's stage review: the 제작 screen's own Progress in its decision layout. */
@@ -201,27 +220,20 @@ function MakeDecision({ item, gameId, char, onDecided, onOpen, onOpenSettings }:
     void load()
     return window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'maker') void load() })
   }, [gameId, load])
-  if (error) return <><Head item={item} /><p role="alert">{error}</p></>
-  if (view === undefined) return <p className="caption" role="status"><Spinner />불러오는 중…</p>
+  if (error) return <TodoFrame head={<Head item={item} />}><p role="alert">{error}</p></TodoFrame>
+  if (view === undefined) return <TodoFrame head={<Head item={item} />}><p className="caption" role="status"><Spinner />불러오는 중…</p></TodoFrame>
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
-  if (view === null) return <><Head item={item} /><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></>
-  return <div className="todo-make">
-    <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} registered={false}
-      onRegistered={async () => undefined} onDecided={onDecided} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings }} />
-    <div className="todo-links"><Button variant="text" onClick={onOpen}>이 에셋 전체 보기</Button></div>
-  </div>
+  if (view === null) return <TodoFrame head={<Head item={item} />}><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></TodoFrame>
+  return <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} onOpenAsset={onOpen} registered={false}
+    onRegistered={async () => undefined} onDecided={onDecided} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings }} />
 }
 
 /** An animation request's playback review (애니메이션 만들기's AnimationJobView), read on its own. */
 function AnimationDecision({ item, gameId, asset, id, onDecided }: { item: TodoItem; gameId: string; asset: string; id: string; onDecided: () => void }) {
   const { data: job, error, reload: load } = useWorkbenchQuery<AnimationView>((wb) => wb.animationGet(gameId, asset, id), [asset, id],
     { gameId, scopes: ['maker', 'assets'] })
-  return <>
-    <Head item={item} />
-    {error && <p role="alert">{error}</p>}
-    {job ? <AnimationJobView gameId={gameId} asset={asset} job={job} decision onChanged={() => void load()} onPublished={onDecided} onRetried={onDecided} />
-      : !error && <p className="caption" role="status"><Spinner />불러오는 중…</p>}
-  </>
+  if (!job) return <TodoFrame head={<Head item={item} />}>{error ? <p role="alert">{error}</p> : <p className="caption" role="status"><Spinner />불러오는 중…</p>}</TodoFrame>
+  return <AnimationJobView gameId={gameId} asset={asset} job={job} decision={{ title: item.title, status: itemStatus(item), error }} onChanged={() => void load()} onPublished={onDecided} onRetried={onDecided} />
 }
 
 /** An experiment attempt's decision: the skill's own sheet (스킬 한 장) and its 에이전트와 다듬기. */
@@ -229,8 +241,7 @@ function ExperimentDecision({ item, gameId, experiment, attempt, onDecided, onLo
   item: TodoItem; gameId: string; experiment: string; attempt: string; onDecided: () => void
   onLogic: (scene: string) => void; onOpenSkill: (id: string) => void; onOpenSettings: () => void
 }) {
-  return <>
-    <Head item={item} />
+  return <TodoFrame head={<Head item={item} />}>
     <ExperimentSheet gameId={gameId} experimentId={experiment} attemptId={attempt} onDecided={onDecided} onLogic={onLogic} onOpenSkill={onOpenSkill} onOpenSettings={onOpenSettings} />
-  </>
+  </TodoFrame>
 }

@@ -310,6 +310,7 @@ textarea.input {
 }
 
 .btn-primary .keycap {
+  border-color: rgba(0, 0, 0, 0.45);
   color: var(--obsidian);
 }
 

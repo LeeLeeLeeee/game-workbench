@@ -20,10 +20,29 @@ interface RedoProps {
   frozen: boolean
   /** 닫기, 이대로 다시 요청 (with the fix), 다시 요청 (the reason only). */
   actions: { onClose: () => void; onFix: () => void; onRedo: () => void }
+  /** The review screen's side-panel foot (Todo-Review.dc.html): always there, 고칠 점 and 다시 요청 R, no 닫기. */
+  foot?: boolean
 }
 
-export function RedoRequest({ id, kind, steps, withFix, hasFix, dropsTouch, reason, frozen, actions }: RedoProps) {
+export function RedoRequest({ id, kind, steps, withFix, hasFix, dropsTouch, reason, frozen, actions, foot = false }: RedoProps) {
   const { onClose, onFix, onRedo } = actions
+  const note = <>
+    {stepById(steps.redo.id, kind).redoNote ?? `${requestStepLabel(steps.redo.id, kind).replace(' · ', ' 중 ')}부터 다시 합니다. 뒤 단계도 다시 합니다.`}
+    {dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}
+  </>
+  if (foot) {
+    return (
+      <section ref={reason.panel} aria-label="다시 요청" className="review-redo">
+        <label htmlFor={id} className="side-panel-title">{withFix ? '고칠 점 (선택)' : '고칠 점'}</label>
+        <textarea id={id} ref={reason.input} className="input" rows={3} placeholder="예: 칼날을 조금 더 길게" value={reason.value} onChange={(e) => reason.set(e.target.value)} />
+        <span className="caption">{note}</span>
+        <div className="review-redo-actions">
+          {withFix && <Button disabled={frozen || !hasFix} onClick={onFix}>{stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
+          <Button keycapAfter="R" disabled={frozen || reason.value.trim() === ''} onClick={onRedo}>{withFix ? '이유만 적고 다시 요청' : '다시 요청'}</Button>
+        </div>
+      </section>
+    )
+  }
   return (
     <section ref={reason.panel} aria-label="다시 요청" className="panel mk-request">
       <div className="panel-head center"><h3 className="h-card">다시 요청</h3><Button onClick={onClose}>닫기</Button></div>
@@ -39,10 +58,7 @@ export function RedoRequest({ id, kind, steps, withFix, hasFix, dropsTouch, reas
           value={reason.value}
           onChange={(e) => reason.set(e.target.value)}
         />
-        <span className="caption">
-          {stepById(steps.redo.id, kind).redoNote ?? `${requestStepLabel(steps.redo.id, kind).replace(' · ', ' 중 ')}부터 다시 합니다. 뒤 단계도 다시 합니다.`}
-          {dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}
-        </span>
+        <span className="caption">{note}</span>
       </div>
       </div>
       <div className="mk-request-actions">

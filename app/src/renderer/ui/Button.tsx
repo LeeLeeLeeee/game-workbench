@@ -14,6 +14,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: ReactNode
   /** Keycap shown before the label, e.g. `R`, `Shift+R`, `G`. */
   keycap?: string
+  /** Keycap after the label (ux-redesign: `게임에 넣기 Enter`, `다시 요청 R`); kept out of the button's name, given as its shortcut. */
+  keycapAfter?: string
   /** Ghost with white 13px label (the main action inside a card, e.g. 좋음 / 수정 필요 in the asset judgment card). */
   bright?: boolean
   /** Toggle state → aria-pressed; pressed buttons get the graphite fill. */
@@ -27,6 +29,7 @@ export function Button({
   variant = 'ghost',
   icon,
   keycap,
+  keycapAfter,
   bright,
   pressed,
   disabledReason,
@@ -50,11 +53,13 @@ export function Button({
       disabled={disabled}
       aria-pressed={pressed}
       aria-describedby={showReason ? reasonId : undefined}
+      aria-keyshortcuts={keycapAfter}
       {...rest}
     >
       {keycap && <Keycap>{keycap}</Keycap>}
       {icon}
       {children}
+      {keycapAfter && <Keycap hidden>{keycapAfter}</Keycap>}
     </button>
   )
   if (!showReason) return button

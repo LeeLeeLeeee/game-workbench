@@ -1,0 +1,43 @@
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
+import { ReadBar, ViewBar } from './ScreenHeader'
+import { SidePanel } from './SidePanel'
+import './layout.css'
+
+/** 할 일's list, shown as the 목록 칸 of the review screen open inside 할 일 (nothing elsewhere). */
+export const ReviewListContext = createContext<ReactNode>(null)
+
+/**
+ * 확인 화면 (Todo-Review.dc.html): 화면 머리, then 목록 칸 (in 할 일), the stage with 보기 줄 above and 읽는 줄 below, and the
+ * side panel whose `foot` (다시 요청) stays at the bottom. Only the side panel scrolls.
+ */
+export function ReviewLayout({ head, view, stage, read, side, foot, label = '결정' }: {
+  head: ReactNode; view?: ReactNode; stage: ReactNode; read?: ReactNode; side: ReactNode; foot?: ReactNode
+  /** The stage's name (main landmark). */
+  label?: string
+}) {
+  const list = useContext(ReviewListContext)
+  return <div className="review-screen">
+    {head}
+    <div className="workspace">
+      {list}
+      <main className="workspace-stage" aria-label={label}>
+        {view !== undefined && <ViewBar>{view}</ViewBar>}
+        <div className="stage-area">{stage}</div>
+        {read !== undefined && <ReadBar>{read}</ReadBar>}
+      </main>
+      <SidePanel label="옆 패널" footer={foot}>{side}</SidePanel>
+    </div>
+  </div>
+}
+
+const NARROW = '(max-width: 1279px)'
+const onNarrow = (change: () => void): (() => void) => {
+  const media = window.matchMedia(NARROW)
+  media.addEventListener('change', change)
+  return () => media.removeEventListener('change', change)
+}
+
+/** The 1100px layout (Todo-Review-1100.dc.html): what does not fit the 보기 줄 moves to the 읽는 줄. */
+export function useNarrow(): boolean {
+  return useSyncExternalStore(onNarrow, () => window.matchMedia(NARROW).matches)
+}

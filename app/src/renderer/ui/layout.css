@@ -23,6 +23,15 @@
 .more-menu-list button:hover, .more-menu-list button:focus-visible { background: var(--graphite); }
 .more-menu-list button:disabled { background: transparent; color: var(--ash); cursor: default; }
 
+/* ── 확인 화면 (Todo-Review.dc.html): 머리 아래 목록 칸 · 무대 · 옆 패널, 창 높이 안에 ── */
+.review-screen { flex: 1; min-width: 0; height: calc(100vh - 44px); display: flex; flex-direction: column; overflow: hidden; }
+.stage-area { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
+.view-bar .view-gap { flex: 1; }
+.read-bar > * { margin: 0; flex: none; }
+.read-bar .read-gap { flex: 1; }
+/* A line that may not fit gives way first (its whole text is its title). */
+.read-bar > .read-shrink { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 /* ── 본문: 목록 칸 · 작업 무대 (보기 줄 40px, 읽는 줄 36px) ── */
 .workspace { flex: 1; min-width: 0; min-height: 0; display: flex; }
 .workspace-list { flex: none; width: 240px; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--graphite); }
@@ -30,7 +39,7 @@
 .view-bar { height: 40px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--graphite); white-space: nowrap; }
 .view-tabs { display: flex; align-self: stretch; gap: 18px; }
 .view-tab { height: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fog); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.view-tab[aria-current='true'], .view-tab[aria-selected='true'] { border-bottom-color: var(--white); color: var(--white); }
+.view-tab[aria-current]:not([aria-current='false']), .view-tab[aria-selected='true'] { border-bottom-color: var(--white); color: var(--white); }
 .read-bar { height: 36px; flex: none; display: flex; align-items: center; gap: 12px; overflow: hidden; padding: 0 16px; border-top: 1px solid var(--graphite); font-size: 13px; white-space: nowrap; }
 
 /* ── 옆 패널 ───────────────────────────────────────── */
@@ -49,3 +58,19 @@
   .workspace-list { width: 200px; }
   .side-panel, .side-panel-wide { width: 300px; }
 }
+
+/* ── 확인 화면의 옆 패널 내용 (Todo-Review, Todo-Parts, Todo-Anim) ── */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.review-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.review-section { display: flex; flex-direction: column; gap: 8px; }
+.review-section h2 { display: flex; justify-content: space-between; gap: 8px; }
+.review-section h2 span { font-weight: 400; }
+.review-section ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.review-row { display: flex; justify-content: space-between; gap: 8px; }
+.review-row span { color: var(--fog); }
+.review-fold > summary { cursor: pointer; color: var(--white); }
+.review-fold[open] > summary { margin-bottom: 8px; }
+.review-redo { display: flex; flex-direction: column; gap: 8px; }
+.review-redo textarea { height: 64px; resize: none; }
+.review-redo-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.review-confirm { white-space: nowrap; }

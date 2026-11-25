@@ -5,8 +5,9 @@ import { TOUCH_VIEWS, type TouchView } from '../TouchReview'
 import type { Backdrop } from './MakerImage'
 
 interface PillsProps {
-  /** 에셋 한 장 (page): numbered with each stage's state and 게임에 들어감; 할 일 (decision): the labels only. */
-  layout: 'page' | 'decision'
+  /** 에셋 한 장 (page): numbered with each stage's state and 게임에 들어감; `tabs`: the review screen's 보기 줄 (할 일:
+   *  numbered labels, 완성 first once the asset is made). */
+  layout: 'page' | 'tabs'
   stages: MakerStage[]
   active: MakerStage
   shown: MakerStage
@@ -18,11 +19,15 @@ interface PillsProps {
 
 export function StagePills({ layout, stages, active, shown, registered, waiting, onSelect }: PillsProps) {
   const state = (s: MakerStage): string => (s.state === 'done' ? 'done' : s.id === active.id ? 'current' : 'later')
-  if (layout === 'decision') {
+  if (layout === 'tabs') {
+    const made = stages.find((s) => s.id === 'complete' && s.id === active.id)
     return (
-      <ol aria-label="제작 단계" className="decision-stages">
-        {stages.filter((s) => s.id !== 'complete').map((s) => <li key={s.id} data-state={state(s)} data-shown={s.id === shown.id}>
-          <button type="button" aria-current={s.id === shown.id ? 'step' : undefined} onClick={() => onSelect(s.id)}>{s.label}</button>
+      <ol aria-label="제작 단계" className="view-tabs">
+        {made && <li><button type="button" className="view-tab" aria-current={shown.id === made.id ? 'step' : undefined} onClick={() => onSelect(made.id)}>완성</button></li>}
+        {stages.filter((s) => s.id !== 'complete').map((s, i) => <li key={s.id}>
+          <button type="button" className="view-tab" aria-current={s.id === shown.id ? 'step' : undefined} onClick={() => onSelect(s.id)}>
+            {s.id === active.id && s.state === 'running' && <Spinner />}{i + 1} {s.label}
+          </button>
         </li>)}
       </ol>
     )

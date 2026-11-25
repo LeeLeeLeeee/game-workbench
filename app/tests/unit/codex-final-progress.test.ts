@@ -28,9 +28,9 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
   }
 }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i' }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', ReviewLayout: 'div', ScreenHeader: 'header', useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
-vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null }))
+vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { inner } from './progress-pieces'
 

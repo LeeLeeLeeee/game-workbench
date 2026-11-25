@@ -24,7 +24,12 @@ const scriptFile = (): string => join(root, 'agent-script.json')
 const argsFile = (): string => join(root, 'agent-args.json')
 const list = (): Locator => page.getByRole('complementary', { name: '할 일 목록' })
 const group = (name: string): Locator => list().getByRole('region', { name })
-const title = (): Locator => page.getByRole('main', { name: '결정' }).locator('.decision-title')
+// 2026-11-25 (ux-redesign U1): the review screen's 화면 머리 holds the item's name (h1) and its 상태 한 줄 (state · what to do).
+const head = (): Locator => page.locator('.review-screen .screen-head')
+const title = (): Locator => head().locator('h1')
+const stateLine = (): Locator => head().locator('.screen-head-status')
+/** The item's review screen is open (the 화면 머리 already shows the name while it loads; its keys work once this is there). */
+const opened = (): Promise<void> => expect(page.getByRole('list', { name: '제작 단계' })).toBeVisible()
 const decisions = (char: string): DecisionsFile['decisions'] => (JSON.parse(readFileSync(join(dir(char), 'decisions.json'), 'utf8')) as DecisionsFile).decisions
 
 /** Typing ends: keys go to the page again. */
@@ -147,7 +152,8 @@ test('할 일 lists what I decide, what agents do and what stopped, with the top
   await expect(group('에이전트가 작업 중').getByRole('button')).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByLabel('내가 확인할 것 2건')).toHaveText('2')
   // The oldest decision first, on the right with one line of what to decide and the stage pills.
-  await expect(title()).toHaveText('alpha_item · 디자인 후보 2장 중 하나를 고르세요')
+  await expect(title()).toHaveText('alpha_item')
+  await expect(stateLine()).toHaveText('내 차례 · 디자인 후보 2장 중 하나를 고르세요')
   await expect(page.getByRole('list', { name: '제작 단계' })).toContainText('디자인')
   // No big 에이전트에게 전달 box here: at most the one-line run strip.
   await expect(page.locator('.agent-handoff:not(.compact)')).toHaveCount(0)
@@ -168,6 +174,7 @@ test('keys in the ? help stay in it: 1, R and Enter decide nothing; closing give
   // beta: Enter confirms it. Enter on 도움말 닫기 closes the help; the next Enters stay on "?" (U0 review P1).
   await group('내가 확인할 것').getByRole('button', { name: /beta_item/ }).click()
   await expect(title()).toContainText('beta_item')
+  await opened()
   await helpButton.click()
   await help.getByRole('button', { name: '도움말 닫기', exact: true }).focus()
   await page.keyboard.press('Enter')
@@ -203,6 +210,7 @@ test('keys in the ? help stay in it: 1, R and Enter decide nothing; closing give
   await why.fill('')
   await group('내가 확인할 것').getByRole('button', { name: /alpha_item/ }).click()
   await expect(title()).toContainText('alpha_item')
+  await opened()
 })
 
 test('a decision starts the agent and moves to the next item; keys 1/2, Enter and R, never while typing', async () => {
@@ -226,17 +234,18 @@ test('a decision starts the agent and moves to the next item; keys 1/2, Enter an
   await expect(group('에이전트가 작업 중')).toContainText('alpha_item')
   await expect(page.getByText('에이전트 1건 작업 중')).toBeVisible()
   // ...and the next decision is on screen.
-  await expect(title()).toHaveText('beta_item · 픽셀 그림을 확인하고 확정하거나 다시 요청하세요')
+  await expect(title()).toHaveText('beta_item')
+  await expect(stateLine()).toHaveText('내 차례 · 픽셀 그림을 확인하고 확정하거나 다시 요청하세요')
+  await opened()
 
-  // R opens 다시 요청; typing there (R, Enter) is text, not a decision.
+  // R puts the cursor in 다시 요청 (the side panel's foot); typing there (R, Enter) is text, not a decision.
   await page.keyboard.press('r')
-  const reason = page.getByLabel('다시 할 이유', { exact: true })
+  const reason = page.getByLabel('고칠 점', { exact: true })
   await expect(reason).toBeFocused()
   await reason.pressSequentially('R2 ')
   await reason.press('Enter')
   await expect(reason).toHaveValue('R2 \n')
   expect(decisions('beta_item')).toHaveLength(0)
-  await page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('button', { name: '닫기', exact: true }).click()
   await blur()
   script([{ out: { type: 'system', subtype: 'init', model: 'fake' } }, { wait: join(root, 'never') }])
   await page.keyboard.press('Enter')
@@ -263,11 +272,12 @@ test('with 자동 이어서 실행 off, a decision waits for 실행', async () =
   rmSync(argsFile(), { force: true })
   await group('멈춘 것').getByRole('button', { name: /gamma_item/ }).click()
   await expect(title()).toContainText('gamma_item')
+  await opened()
   // R puts the cursor in the reason at once, not on a later frame: a late frame must not pull the cursor back after
   // the user left the field, or the next R is typed into it instead of sending (failed 2 of 4 full runs).
   await holdFrames()
   await page.keyboard.press('r')
-  const reason = page.getByLabel('다시 할 이유', { exact: true })
+  const reason = page.getByLabel('고칠 점', { exact: true })
   await expect(reason).toBeFocused()
   await reason.fill('더 둥근 병으로')
   await blur()
@@ -286,18 +296,20 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   finished('delta_item', '2026-11-14T05:00:00.000Z')
   await group('내가 확인할 것').getByRole('button', { name: /epsilon_item/ }).click()
   await expect(title()).toContainText('epsilon_item')
+  await opened()
   await page.getByRole('button', { name: '확정하고 게임에 넣기 (Enter)', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: '확정했지만 게임에 넣지 못했습니다' })).toBeVisible()
   await expect(title()).toContainText('epsilon_item')
   expect(existsSync(join(game, 'assets/characters/epsilon_item'))).toBe(false)
   // The confirm is recorded: no agent is needed, 게임에 넣기 can be pressed again (it stays refused for this record).
-  await expect(title()).toContainText('게임에 넣기를 다시 누르세요')
+  await expect(stateLine()).toContainText('게임에 넣기를 다시 누르세요')
   await expect(group('멈춘 것')).toContainText('epsilon_item')
-  await page.getByRole('main', { name: '결정' }).getByRole('button', { name: '게임에 넣기', exact: true }).click()
+  await head().getByRole('button', { name: '게임에 넣기', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: '확정했지만 게임에 넣지 못했습니다' })).toBeVisible()
 
   await group('내가 확인할 것').getByRole('button', { name: /delta_item/ }).click()
   await expect(title()).toContainText('delta_item')
+  await opened()
   await page.keyboard.press('Enter')
   await expect.poll(() => existsSync(join(game, 'assets/characters/delta_item/delta_item.png'))).toBe(true)
   await expect(list()).not.toContainText('delta_item')
@@ -321,10 +333,12 @@ test('one asset\'s animation requests fold into one row that opens to decide the
   await expect(folded).toHaveAttribute('aria-expanded', 'false')
   await folded.click()
   await expect(folded).toHaveAttribute('aria-expanded', 'true')
-  await expect(title()).toHaveText(/^hero · (walk|jump) · 실행 전입니다 · 실행하세요$/)
+  await expect(title()).toHaveText(/^hero · (walk|jump)$/)
+  await expect(stateLine()).toHaveText('멈춤 · 실행 전입니다 · 실행하세요')
   await group('멈춘 것').getByRole('button', { name: /^jump/ }).click()
-  await expect(title()).toHaveText('hero · jump · 실행 전입니다 · 실행하세요')
+  await expect(title()).toHaveText('hero · jump')
+  await expect(stateLine()).toHaveText('멈춤 · 실행 전입니다 · 실행하세요')
   // A request to run shows the one-line run strip, not the big box.
-  await expect(page.locator('.todo-decision .agent-handoff.compact')).toBeVisible()
-  await expect(page.locator('.todo-decision .agent-handoff:not(.compact)')).toHaveCount(0)
+  await expect(page.locator('.review-screen .agent-handoff.compact')).toBeVisible()
+  await expect(page.locator('.review-screen .agent-handoff:not(.compact)')).toHaveCount(0)
 })
