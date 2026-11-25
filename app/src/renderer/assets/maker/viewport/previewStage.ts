@@ -1,8 +1,8 @@
 // A preview's stage: one side looked at straight on, fitted to the skeleton. It edits nothing; a press asks the 3D
 // screen to look from its side, and the side preview places bones while 뼈 추가 놓기 is on.
-import { Vector3 } from 'three'
+import { Vector2, Vector3 } from 'three'
 import type { GlHub } from './glHub'
-import type { Looks, PaneProps, PreviewView } from './look'
+import { DRAG_START, type Looks, type PaneProps, type PreviewView } from './look'
 import { createPane, type Aim } from './pane'
 
 export interface PreviewStage {
@@ -27,10 +27,16 @@ export function createPreviewStage(
     afterRender: () => undefined
   })
 
+  /** Where the press began, and whether it then moved past DRAG_START: a drag across a preview changes nothing. */
+  let pressedAt: Vector2 | null = null
+  let dragged = false
   const onDown = (e: PointerEvent): void => {
+    pressedAt = pane.pointer(e)
+    dragged = false
     if (pane.place.here()) pane.place.down(e)
   }
   const onMove = (e: PointerEvent): void => {
+    if (pressedAt !== null && e.buttons !== 0 && pane.pointer(e).distanceTo(pressedAt) > DRAG_START) dragged = true
     if (pane.place.here()) {
       pane.place.move(pane.pointer(e))
       return
@@ -44,9 +50,13 @@ export function createPreviewStage(
     }
     host.style.cursor = ''
   }
-  // A preview pressed: the 3D screen looks from its side.
+  // A preview pressed (not dragged): the 3D screen looks from its side.
   const onClick = (): void => {
-    if (pane.place.takePlaced() || pane.place.here()) return
+    const placed = pane.place.takePlaced()
+    const moved = dragged
+    pressedAt = null
+    dragged = false
+    if (placed || moved || pane.place.here()) return
     props.current.onPreviewClick?.(view)
   }
   host.addEventListener('click', onClick)

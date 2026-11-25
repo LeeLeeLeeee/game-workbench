@@ -309,10 +309,17 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - `StageViewProps` 26개를 `playhead`와 네 묶음으로 바꿨다: `cast`(공격자·피격자·대기 문구·맞는 프레임·거리), `show`(장면·결과·시드·연출값·스킬·seekKey·판정 상자·팔레트), `sound`(타격음·붙인 소리), `extras`(A/B 칸·전환·꼬리표·키 안내·바깥 타임라인·앱 조작). 호출부 네 곳(`EffectsLab`, `SkillSheet`, `AttemptStage`, `EffectFields`)을 바꿨다.
 - 옮긴 것을 가져다 쓰는 17개 파일은 `StageView`를 거치지 않고 새 모듈에서 직접 가져온다. `codex-skills-renderer.test.ts`의 모의 모듈도 `StageView`·`NumberInput`·`playback`으로 나눴다.
 - 명세와 다른 점:
-  - 300줄 목표에 8줄 모자란다.
+  - 300줄 목표보다 8줄 많다.
   - `NumberInput`은 입력이 멈춘 뒤 범위 안으로 고쳐 반영한다. 다른 숫자 칸과 반영 시점이 달라서 합치지 않았다.
 - 테스트:
   - 타입 검사가 통과했다.
   - `gym`·`skills`·`assets/play`를 쓰는 단위 테스트 10파일 118건이 통과했다.
   - `electron-vite build` 뒤 e2e `stage`·`effects-lab`·`skills`·`combat-lab`·`workbench-mcp`·`sounds`·`arena` 28건이 두 번(루프를 옮기기 전과 뒤) 통과했다.
 - 이 절은 `refactor(wp-3.2c)` 커밋에 담았다.
+
+## WP-3.1 후속 · 미리보기 끌기는 누름이 아님
+
+- 미리보기 위에서 끌었다 놓아도 click이 와서, 큰 3D 화면이 그 방향으로 돌았다. WP-3.1 전의 `SkeletonViewport`도 같았다. 설계와 e2e의 뜻은 "누르면 큰 화면을 그 방향으로, 끌면 아무 일 없음"이다. Phase 0(aac6316)에서도 같은 검사가 미리보기 크기에 따라 통과하거나 실패했다.
+- `viewport/previewStage.ts`: 누른 자리를 기억해 둔다. 누른 채 3px(`DRAG_START`)보다 많이 움직였으면 그 click은 무시한다. 뼈 추가 놓기 누름은 예전처럼 click으로 치지 않는다. 리드 승인(2026-11-25).
+- 테스트: 타입 검사가 통과했다. `electron-vite build` 뒤 `maker.spec.ts`의 뼈대·자세 e2e 2건을 세 번 돌려 모두 통과했다. 미리보기를 그냥 누르는 경우는 e2e에 없다.
+- 이 절은 `fix(wp-3.1)` 커밋에 담았다.
