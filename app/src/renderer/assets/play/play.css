@@ -1,9 +1,4 @@
 /* Effect / skill asset editors: settings | large preview | usage, files and references. Shares the Gym controls (fx-*). */
-.pa-page { overflow: auto; padding: 12px 16px 16px; gap: 10px; }
-.pa-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-bottom: 10px; border-bottom: 1px solid var(--charcoal); }
-.pa-head > .btn-text:first-child { padding: 0 6px; }
-.pa-title { display: grid; gap: 3px; min-width: 0; }
-.pa-title .h-section { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
 
 .pa-params { display: flex; flex-direction: column; gap: 6px; }
 .pa-params .fx-prm { grid-template-columns: 84px minmax(40px, 1fr) auto; }
@@ -28,7 +23,6 @@
 .pa-durations .fx-lbl { width: 100%; }
 .pa-durations .fx-num { width: 58px; }
 .pa-box { margin: 0; padding: 8px; border: 1px solid var(--charcoal); border-radius: 8px; }
-.pa-problems { margin: 0; padding: 8px 8px 8px 22px; border: 1px solid var(--white); border-radius: 8px; color: var(--white); font-size: 12px; line-height: 1.5; }
 .pa-stage { display: flex; justify-content: center; padding: 8px 0; border: 1px solid var(--graphite); border-radius: 10px; background: #05070a; overflow: hidden; }
 .pa-stage canvas { display: block; image-rendering: pixelated; }
 .pa-transport { border: 1px solid var(--graphite); border-radius: 10px; background: var(--charcoal); }
@@ -51,14 +45,12 @@
 .pa-template-thumb { display: flex; align-items: center; justify-content: center; width: 100%; height: 64px; border-radius: 4px; background: #0b0f15; }
 .pa-name { max-width: 320px; }
 .al-thumb-dark { background: #0b0f15; }
-@media (max-width: 1279px) {  .pa-page { padding: 10px 12px; } }
 
 /* S1 새 스킬: 공격 방식이 첫 선택. 고른 칸은 흰 테두리 + 고른 상태(radio). */
 .pa-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .pa-way { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 10px 12px; border: 1px solid var(--graphite); border-radius: 10px; background: transparent; color: var(--white); text-align: left; cursor: pointer; }
 .pa-way b { font-size: 13px; font-weight: 600; }
 .pa-way[aria-checked='true'] { border-color: var(--white); background: var(--charcoal); }
-.pa-way-layout { min-height: 18px; }
 @media (max-width: 1023px) { .pa-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* S5 스킬 표(스킬·이펙트 목록의 '목록' 보기). 줄 높이 40px 고정, 입력칸 열만 입력칸 모양, 계산 열은 글자. 색으로 상태를 말하지 않음. */
@@ -90,3 +82,22 @@
 .pa-kind-detail { display: flex; align-items: center; gap: 12px; height: 80px; padding: 8px; border: 1px solid var(--graphite); border-radius: 8px; box-sizing: border-box; }
 .pa-kind-detail .pa-template-thumb { width: 96px; flex: none; }
 .pa-kind-text { display: grid; gap: 4px; min-width: 0; }
+
+/* 새 스킬 · 새 이펙트 (ux-redesign Skill-New.dc.html): 화면 머리, the form with the first trial layout under it, 옆 패널 만든 뒤. */
+.pa-new-screen { flex: 1; min-width: 0; height: calc(100vh - 44px); display: flex; flex-direction: column; overflow: hidden; }
+.pa-new-body { flex: 1; min-height: 0; display: flex; }
+.pa-new-form { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 20px; }
+.pa-new-form > .pa-new { flex: 1; min-height: 0; max-width: none; }
+.pa-step { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 14px; font-weight: 600; }
+.pa-step > span { color: var(--fog); font-weight: 400; }
+.pa-trio.pa-trio-name { grid-template-columns: minmax(0, 220px) minmax(0, 220px) minmax(0, 1fr); gap: 12px; }
+.pa-trio-name .xp-field { display: flex; flex-direction: column; gap: 6px; }
+.pa-preview { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; border-radius: 10px; background: var(--charcoal); overflow: hidden; }
+.pa-preview-bar { margin: 0; padding: 10px 14px; color: var(--fog); font-size: 12px; }
+.pa-preview-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pa-preview-stage canvas { max-width: 100%; max-height: 100%; }
+.pa-after { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.pa-after li { display: flex; align-items: baseline; gap: 10px; }
+.pa-after li > span:last-child { margin-left: auto; color: var(--fog); }
+.pa-after-n { width: 14px; color: var(--fog); text-align: right; }
+.pa-new-body > .side-panel { width: 360px; }

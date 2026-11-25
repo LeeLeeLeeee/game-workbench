@@ -7,7 +7,7 @@
   --graphite: #262626; /* selected row, done badge, count chips, card dividers */
   --iron: #404040; /* input borders, icon button outline */
   --slate: #525252; /* keycap borders */
-  --ash: #737373; /* disabled text, dashed borders only */
+  --ash: #8f8f8f; /* disabled text, dashed borders only (#737373 was under 4.5:1 on black) */
   --fog: #a3a3a3; /* secondary text */
   --pearl: #d4d4d5; /* ghost outlines */
   --white: #ffffff; /* primary text, the single primary CTA */
@@ -195,9 +195,10 @@ textarea.input {
 }
 
 .badge-attention {
-  border: 1px solid var(--white);
-  background: var(--white);
-  color: var(--obsidian);
+  border: 1px solid var(--graphite);
+  background: var(--graphite);
+  color: var(--white);
+  font-weight: 600;
 }
 
 .badge-review {
@@ -309,17 +310,13 @@ textarea.input {
 }
 
 .btn-primary .keycap {
+  border-color: rgba(0, 0, 0, 0.45);
   color: var(--obsidian);
 }
 
 .btn-ghost {
-  border-color: var(--pearl);
-  color: var(--fog);
-}
-
-.btn-ghost.bright {
+  border-color: var(--slate);
   color: var(--white);
-  font-size: 13px;
 }
 
 .btn-ghost:not(:disabled):hover {
@@ -373,6 +370,11 @@ textarea.input {
   background: transparent;
   color: var(--ash);
   cursor: default;
+}
+
+.btn-primary:disabled {
+  border-color: var(--graphite);
+  background: var(--graphite);
 }
 
 .btn-text:disabled {

@@ -55,7 +55,9 @@ vi.mock('react', async (original) => {
     }
   }
 })
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span' }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span', ScreenHeader: 'header', SidePanel: 'aside', SideSlotHost: 'div', useSideSlot: () => null, useScreenHelp: () => undefined }))
+// 에셋 관리 (2026-11-25): the draft's management menu; its hooks are not what these tests render.
+vi.mock('../../src/renderer/assets/maker/MakerActions', () => ({ useMakerActions: () => ({ items: [], aseprite: null, dialog: null }) }))
 vi.mock('../../src/renderer/ui/useAutoContinue', () => ({ useAutoContinue: () => true }))
 
 const kinds = ['character', 'item', 'prop', 'material', 'tileset', 'map'] as const
@@ -173,8 +175,9 @@ describe('recheck 1: save failure recovery and edit preservation', () => {
     api.makerSaveCriteria.mockReturnValueOnce(pending.promise)
     setKeep('대기 중 편집'); click('만들기 시작'); await drain()
     expect(button('시작하는 중…').props.disabled).toBe(true)
-    expect(button('에이전트에게 보낼 요청문 보기').props.disabled).toBe(true)
-    expect(button('에셋으로 돌아가기').props.disabled).toBeUndefined()
+    expect(button('요청문 보기').props.disabled).toBe(true)
+    // The 화면 머리's back (2026-11-25: 에셋, a prop of ScreenHeader) is offered as always: no disabled state there.
+    expect((elements(harness.tree).find((node) => node.type === 'header')?.props.back as { label: string } | undefined)?.label).toBe('에셋')
     expect(keptText()).toBe('대기 중 편집')
     expect(api.makerSend).not.toHaveBeenCalled()
     pending.resolve(fail()); await drain()
@@ -226,7 +229,7 @@ describe('recheck 2: concurrent criteria edits', () => {
     expect(view().spec.criteria.artStyle).toBe(ART_STYLES[0].id)
     expect(saveCriteria(store(), 'asset_test', { ...view().spec.criteria, outline: 'none' }).ok).toBe(true)
     change(labeled('그림체'), '')
-    click('에이전트에게 보낼 요청문 보기'); await drain()
+    click('요청문 보기'); await drain()
     expect(view().spec.criteria.artStyle).toBeNull()
     expect(view().spec.criteria.outline).toBe('none')
   })
@@ -243,7 +246,7 @@ describe('recheck 2: concurrent criteria edits', () => {
 
 describe('recheck 4: game settings save ordering and creation', () => {
   for (const kind of ['prop', 'material', 'tileset', 'map'] as const) {
-    it.each(['만들기 시작', '초안으로 저장하고 자세히 정하기', '에이전트에게 보낼 요청문 보기'])(`${kind}: blocks %s after a fresh game settings save failure`, async (action) => {
+    it.each(['만들기 시작', '초안으로 저장하고 자세히 정하기', '요청문 보기'])(`${kind}: blocks %s after a fresh game settings save failure`, async (action) => {
       await mount(kind, false); api.makerSaveGameSettings.mockResolvedValueOnce(fail())
       change(tileInput(), '32'); blurTile(); click(action); await drain()
       expect(api.makerCreate).not.toHaveBeenCalled()
@@ -256,7 +259,7 @@ describe('recheck 4: game settings save ordering and creation', () => {
     // retry fails here too; the start must still stop rather than make the batch without the game's tile size.
     await mount('prop', false); api.makerSaveGameSettings.mockResolvedValueOnce(fail()).mockResolvedValueOnce(fail())
     change(tileInput(), '32'); blurTile(); await drain()
-    click('같은 뼈대와 색으로 여러 개 한꺼번에 만들기 (이름과 설명만 다르게)')
+    click('여러 개 한꺼번에 만들기')
     change(labeled('한 줄에 하나씩'), 'prop_one: 첫 프롭\nprop_two: 두 번째 프롭')
     click('2개 만들기 시작'); await drain()
     expect(api.makerSaveGameSettings).toHaveBeenCalledTimes(2)
@@ -319,11 +322,11 @@ describe('recheck 6: tile size boundaries', () => {
       const valid = value === '8' || value === '64'
       expect(button('만들기 시작').props.disabled).toBe(!valid)
       expect(button('초안으로 저장하고 자세히 정하기').props.disabled).toBe(!valid)
-      expect(button('에이전트에게 보낼 요청문 보기').props.disabled).toBe(!valid)
+      expect(button('요청문 보기').props.disabled).toBe(!valid)
       change(tileInput(), '16')
       expect(button('만들기 시작').props.disabled).toBe(false)
       expect(button('초안으로 저장하고 자세히 정하기').props.disabled).toBe(false)
-      expect(button('에이전트에게 보낼 요청문 보기').props.disabled).toBe(false)
+      expect(button('요청문 보기').props.disabled).toBe(false)
     })
   }
   it.each(['character', 'item'] as const)('%s creation is unaffected by an invalid game tile size', async (kind) => {

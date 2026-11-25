@@ -738,21 +738,6 @@
   min-width: 0;
 }
 
-.mk-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-/* 게임에 넣기 with its note beside it on one line, like the bar's other actions (a column right-aligned it to the note). */
-.mk-register {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .mk-manage-dialog {
   width: min(420px, calc(100vw - 32px));
   padding: 20px;
@@ -1356,17 +1341,6 @@
 
 /* ── 제작 ─────────────────────────────────────────── */
 
-.mk-progress {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.mk-progress > .mk-list {
-  flex: 0 1 160px;
-}
-
 .mk-result {
   flex: 1 1 420px;
   min-width: 0;
@@ -1430,21 +1404,12 @@
   width: 100%;
 }
 
-.mk-result-body,
 .mk-picture,
-.mk-result .mk-side,
-.mk-review-notes,
-.mk-request-fields {
+.mk-review-notes {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-}
-
-.mk-result .mk-side {
-  padding: 0;
-  background: transparent;
-  overflow-wrap: anywhere;
 }
 
 .mk-work-notes {
@@ -1460,33 +1425,10 @@
   overflow: auto;
 }
 
-.mk-canvas-tools,
-.mk-request-actions,
-.mk-stage-actions {
+.mk-canvas-tools {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.mk-request {
-  padding: 12px;
-  gap: 10px;
-}
-
-.mk-request-actions .btn {
-  max-width: 100%;
-  min-height: 32px;
-  height: auto;
-  white-space: normal;
-}
-
-.mk-request > .panel-head,
-.mk-request-actions {
-  flex-shrink: 0;
-}
-
-.mk-request textarea {
-  min-height: 56px;
 }
 
 @media (min-width: 1100px) {
@@ -1525,48 +1467,6 @@
     min-height: 0;
   }
 
-  .mk-result > .panel-head {
-    flex-shrink: 0;
-  }
-
-  .mk-result > .mk-result-body {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    gap: 12px;
-    overflow-y: auto;
-  }
-
-  .mk-result > .mk-result-body[data-editing='true'] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 280px;
-    align-items: start;
-  }
-
-  .mk-result .mk-side,
-  .mk-result .mk-picture {
-    gap: 8px;
-    flex-shrink: 0;
-    overflow: visible;
-  }
-
-  .mk-result .mk-review-notes,
-  .mk-result .mk-side > * {
-    flex-shrink: 0;
-  }
-
-  .mk-result .mk-request {
-    max-height: none;
-  }
-
-  .mk-result .mk-request-fields {
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  .mk-result .mk-picture .mk-img-stage {
-    height: clamp(240px, calc(100vh - 660px), 332px);
-  }
 }
 
 .mk-result .mk-figure {
@@ -2077,7 +1977,6 @@
 .mk-material-canvas [role="button"]:focus { outline: none; }
 .mk-material-canvas [role="button"]:focus .mk-material-marker { stroke: #fff; stroke-width: 5px; stroke-dasharray: 2 2; }
 .mk-material-selection { display: flex; align-items: center; justify-content: space-between; min-height: 32px; gap: 8px; }
-.mk-result[data-kind="material"] .mk-side { justify-content: flex-start; padding-top: 2px; }
 
 .mk-prop-zoom { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 /* .panel (assets.css) loads after this file, so the grid needs the extra class to win. */
@@ -2108,7 +2007,6 @@
 .mk-tileset-canvas { flex: none; min-height: 220px; height: clamp(240px, calc(100vh - 620px), 400px); }
 .mk-tileset-canvas > svg { width: 100%; height: 100%; image-rendering: pixelated; }
 .mk-tileset-canvas [role="button"]:focus { outline: none; stroke: white; stroke-width: 3px; stroke-dasharray: 3 2; }
-.mk-result[data-kind="tileset"] .mk-side { justify-content: flex-start; }
 .panel.mk-map-setup { display: grid; grid-template-columns: minmax(400px, 520px) minmax(0, 1fr); gap: 16px; min-height: 0; max-height: calc(100vh - 400px); }
 .mk-map-setup .mk-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; overflow-y: auto; min-height: 0; padding-right: 8px; gap: 10px 16px; }
 .mk-map-assets { display: flex; flex-direction: column; gap: 4px; max-height: 84px; overflow-y: auto; }
@@ -2126,11 +2024,6 @@
 .mk-map-stage [role="button"]:focus { outline: none; stroke: #fff; stroke-dasharray: 2 1; }
 .mk-map-swatch { flex-shrink: 0; width: 20px; height: 20px; border: 1px solid var(--pearl); border-radius: 4px; }
 .mk-map-output > details { max-height: 100px; overflow-y: auto; }
-.mk-result[data-kind="map"] .mk-side { justify-content: flex-start; }
-@media (min-width: 1100px) {
-  .mk-result[data-kind="tileset"][data-review="true"] > .mk-result-body { grid-template-columns: minmax(0, 1fr) 240px; }
-  .mk-result[data-kind="map"][data-review="true"] > .mk-result-body { grid-template-columns: minmax(0, 1fr) 240px; }
-}
 
 /* ── 디자인 후보's dry run, a failure's cause and diagnosis, 픽셀 그림 확정's comparison (2026-11-17) ── */
 .mk-preview-note { display: flex; flex-direction: column; gap: 2px; }

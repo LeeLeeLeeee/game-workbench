@@ -18,7 +18,7 @@ import { useBitmaps, useSheetInfo } from './stageAssets'
 import { useStageControl } from './stageControl'
 import { usePaintLoop } from './stageLoop'
 import { activeWindows, type Live } from './stagePaint'
-import { IntentPanel, Transport } from './StagePanels'
+import { IntentLine, IntentPanel, Transport } from './StagePanels'
 import { atGap, placeTarget } from './stagePlacement'
 import { TimelineView } from './StageTimeline'
 
@@ -85,6 +85,11 @@ export interface StageViewProps {
     /** Extra tag on the stage (e.g. 시도 2 결과). */
     tag?: string
     keyHints?: ReactNode
+    /**
+     * 스킬 화면 (Skill-Sheet.dc.html): the stage fills the column, what the frame does joins the play line, and this
+     * draws the tabs under it, given the timeline to put in one of them.
+     */
+    under?: (timeline: ReactNode) => ReactNode
     /** S4: 스킬 화면이 그리는 끄는 타임라인. 주면 기본 타임라인 대신 이것을 그린다. */
     renderTimeline?: (context: StageTimelineContext) => ReactNode
     /** Registers this stage for Workbench MCP app control (Gym experiment review). */
@@ -109,6 +114,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const [speed, setSpeed] = useState(1)
   const [loop, setLoop] = useState(true)
   const [stageWidth, setStageWidth] = useState(0)
+  /** With `under` the stage fills its column: its height bounds the scale instead of a share of the window. */
+  const [stageHeight, setStageHeight] = useState(0)
   const reduced = useSyncExternalStore(subscribeMotion, () => window.matchMedia(MOTION_QUERY).matches)
   const viewportHeight = useSyncExternalStore(subscribeResize, () => window.innerHeight)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -171,15 +178,17 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   infoRef.current = { motion: aMotion, waiting: cast.waiting, tag: extras.tag ?? '' }
   const paintRef = useRef<() => boolean>(() => false)
 
-  const fit = Math.min(stageWidth / (layout?.width ?? 1), Math.max(200, viewportHeight * 0.42) / (layout?.height ?? 1))
+  const room = extras.under ? Math.max(48, stageHeight - 4) : Math.max(200, viewportHeight * 0.42)
+  const fit = Math.min(stageWidth / (layout?.width ?? 1), room / (layout?.height ?? 1))
   const scale = Math.max(1, Math.min(6, Math.floor(fit)))
 
   useLayoutEffect(() => {
     const element = stageRef.current
     if (!element) return
-    const observer = new ResizeObserver(() => setStageWidth(element.clientWidth))
+    const measure = (): void => { setStageWidth(element.clientWidth); setStageHeight(element.clientHeight) }
+    const observer = new ResizeObserver(measure)
     observer.observe(element)
-    setStageWidth(element.clientWidth)
+    measure()
     return () => observer.disconnect()
   }, [])
 
@@ -271,13 +280,18 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const aTitle = attacker?.title ?? ''
   const tTitle = target?.title ?? ''
   const ready = Boolean(tl && layout && aBitmap && tBitmap)
+  const under = extras.under
+  const timeline = tl && (extras.renderTimeline?.({ playhead, tl, profile, cursorRef, windows, sounds, phase, onSeek: (t) => playhead.seek(t), onFrame: goFrame })
+    ?? <TimelineView playhead={playhead} tl={tl} profile={profile} cursorRef={cursorRef} play={play} windows={windows} phase={phase}
+      sound={{ on: sound.on, windows: sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false }} nav={{ onSeek: (t) => playhead.seek(t), onFrame: goFrame }} />)
   return <>
-    <section className="fx-stage-card" aria-label="무대">
+    <section className={`fx-stage-card${under ? ' fx-stage-fill' : ''}`} aria-label="무대">
       <div className="fx-stage-bar">
         <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}</span>
-        {play && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
+        {play && !under && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
         <span className="fx-grow" />
-        <span className="fx-tag">앱이 그린 미리보기 · 다가가는 길과 닿는 순간은 실제 계산이 아님</span>
+        {/* 스킬 화면 says this in its "?" help (Skill-Sheet.dc.html: the stage head names who stands there only). */}
+        {!under && <span className="fx-tag">앱이 그린 미리보기 · 다가가는 길과 닿는 순간은 실제 계산이 아님</span>}
         {layout && <span>{scale}배</span>}
       </div>
       <div className="fx-stage" ref={stageRef}>
@@ -288,19 +302,20 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         {(scene === 'miss' || extras.tag || (placed.apart && show.showHitbox)) && <span className="fx-miss-tag">{[extras.tag, scene === 'miss' ? '빗나감 장면' : placed.apart && show.showHitbox ? placed.apart : ''].filter(Boolean).join(' · ')}</span>}
         {(!ready || cast.waiting) && <span className="fx-stage-wait" role="status">{(cast.waiting ?? '').endsWith('중…') || !cast.waiting ? <Spinner /> : null}{cast.waiting ?? '스프라이트를 불러오는 중…'}</span>}
       </div>
-      <div className="fx-cast-row">
+      {!under && <div className="fx-cast-row">
         <span>공격자 · {aTitle} {aMotion && `${aMotion.name} ${aMotion.sheet.frameWidth}×${aMotion.sheet.frameHeight}`}</span>
         <span>피격자 · {tTitle} {tMotion && `${tMotion.name} ${tMotion.sheet.frameWidth}×${tMotion.sheet.frameHeight}`}</span>
-      </div>
-      {tl && <Transport playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
+      </div>}
+      {tl && !under && <Transport playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
         onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
     </section>
+    {tl && under && <Transport playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
+      onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
+    {tl && under && <IntentLine playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} />}
     {sound.attachedOn && sound.attachedAudio?.loading && <p className="caption" role="status"><Spinner />소리를 불러오는 중</p>}
     {sound.attachedOn && [...(decoded?.values() ?? [])].some((item) => item.problem) && <p className="caption fx-problem" role="status">{[...new Set([...(decoded?.values() ?? [])].flatMap((item) => item.problem ? [item.problem] : []))].join(' · ')}</p>}
-    {tl && <IntentPanel playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} skill={play !== null} />}
-    {tl && extras.renderTimeline?.({ playhead, tl, profile, cursorRef, windows, sounds, phase, onSeek: (t) => playhead.seek(t), onFrame: goFrame })}
-    {tl && !extras.renderTimeline && <TimelineView playhead={playhead} tl={tl} profile={profile} cursorRef={cursorRef} play={play} windows={windows} phase={phase}
-      sound={{ on: sound.on, windows: sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false }} nav={{ onSeek: (t) => playhead.seek(t), onFrame: goFrame }} />}
+    {tl && !under && <IntentPanel playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} skill={play !== null} />}
+    {under ? under(timeline) : timeline}
     {extras.keyHints}
   </>
 }

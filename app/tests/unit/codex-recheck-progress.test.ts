@@ -28,9 +28,11 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
   }
 }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', Spinner: 'span' }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', Spinner: 'span', ReviewLayout: 'div', ScreenHeader: 'header', useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
-vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null }))
+// 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
+vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
+vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { DecisionDestination } from '../../src/renderer/ui/AgentDestination'
 import { RunPanel } from '../../src/renderer/assets/maker/RunPanel'
 import { Progress } from '../../src/renderer/assets/maker/Progress'

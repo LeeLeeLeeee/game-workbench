@@ -27,7 +27,10 @@ const charDir = (): string => join(game, 'art', 'make', CHAR)
 const scriptFile = (): string => join(root, 'agent-script.json')
 const argsFile = (): string => join(root, 'agent-args.json')
 const handoff = (): Locator => page.getByRole('region', { name: '에이전트 실행', exact: true })
-const nextTask = (): Locator => page.getByRole('main', { name: '에셋 한 장' }).getByRole('region', { name: '지금 상태' })
+/** 실행, the 화면 머리's 주 버튼 when it is next (2026-11-25); the agent to run with is chosen in the side panel's handoff. */
+const runButton = (): Locator => page.locator('.review-screen .screen-head').getByRole('button', { name: '실행', exact: true })
+// 2026-11-25 (ux-redesign U2): 에셋 한 장 is the review screen: what to do in its 상태 한 줄, the run in its side panel.
+const nextTask = (): Locator => page.getByRole('region', { name: '에셋 한 장' })
 const designRow = (): Locator => page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^1 디자인/ })
 /** A card in 에셋 목록: `make:<char>` (에셋 한 장) or `registered:<name>` (its player). */
 const openCard = (card: string): Promise<void> => page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="${card}"]`).click()
@@ -128,7 +131,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   await expect(handoff().getByRole('combobox', { name: '실행할 에이전트' })).toHaveValue('claude')
   await expect(handoff().getByRole('button', { name: 'Codex 명령 복사' })).toBeHidden()
 
-  await handoff().getByRole('button', { name: '실행', exact: true }).click()
+  await runButton().click()
   const state = handoff().getByRole('status', { name: '에이전트 실행 상태' })
   await expect(state).toContainText('Claude Code 작업 중')
   await expect(state).toContainText('명령 실행: python3 tools/make/status.py prepare')
@@ -147,7 +150,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   expect(args).not.toContain('--dangerously-skip-permissions')
 
   // 화면을 떠났다 돌아와도: the run is kept in main.
-  await page.getByRole('main', { name: '에셋 한 장' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('region', { name: '에셋 한 장' }).locator('.screen-head').getByRole('button', { name: '에셋', exact: true }).click()
   await openCard(`make:${CHAR}`)
   await expect(handoff().getByRole('status', { name: '에이전트 실행 상태' })).toContainText('Claude Code 작업 중')
 
@@ -156,6 +159,13 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   await expect(handoff()).toContainText('지난 실행')
   await expect(handoff()).toContainText('성공')
   await expect(handoff()).toContainText('끝: 확인 지점에서 멈췄습니다.')
+  // The run is done and the next step is the person's: 실행 beside the agent's choice is outlined, so the screen has at
+  // most one white button and it is in the 화면 머리 (remeasure 29, U2-9).
+  await expect(handoff().getByRole('button', { name: '실행', exact: true })).toBeVisible()
+  await expect(handoff().getByRole('button', { name: '실행', exact: true })).not.toHaveClass(/btn-primary/)
+  const whites = page.locator('.review-screen .btn-primary')
+  expect(await whites.count()).toBeLessThanOrEqual(1)
+  for (const white of await whites.all()) expect(await white.evaluate((el) => el.closest('.screen-head') !== null)).toBe(true)
   const logButton = handoff().getByRole('button', { name: '작업 기록 보기' })
   await logButton.click()
   await expect(logButton).toHaveAttribute('aria-pressed', 'true')
@@ -175,7 +185,7 @@ test('제작: 멈추기 stops the agent, and a step it left running is shown as 
   writeFileSync(join(charDir(), 'decisions.json'), JSON.stringify({ version: 1, char: CHAR, decisions: [{ id: 'd1', step: '01-design', kind: 'pick', reason: null, choice: '01-design/design-v1.png', at: new Date().toISOString() }] }, null, 2))
   await expect(nextTask()).toContainText('후보를 골랐습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
   script([init, { write: [join(charDir(), 'status.json'), status({ state: 'running', attempt: 2, handled: ['d1'] })] }, { wait: join(root, 'never') }])
-  await handoff().getByRole('button', { name: '실행', exact: true }).click()
+  await runButton().click()
   const state = handoff().getByRole('status', { name: '에이전트 실행 상태' })
   await expect(state).toContainText('시작했습니다 · fake-model')
   await expect(designRow()).toContainText('작업 중')
@@ -190,7 +200,7 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
   // Codex JSON this time: the other agent chosen for one run.
   script([{ out: { type: 'thread.started', thread_id: 't' } }, { out: { type: 'turn.failed', error: { message: 'Not logged in · Please run codex login' } } }, { exit: 1 }])
   await handoff().getByRole('combobox', { name: '실행할 에이전트' }).selectOption('codex')
-  await handoff().getByRole('button', { name: '실행', exact: true }).click()
+  await runButton().click()
   const result = handoff().locator('.handoff-result')
   await expect(result).toContainText('실패')
   await expect(result).toContainText('Codex ·')
@@ -202,8 +212,13 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
     await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: `${fake}-missing`, codexPath: fake, autoContinue: false, notify: false })
   }, FAKE)
   await handoff().getByRole('combobox', { name: '실행할 에이전트' }).selectOption('claude')
-  await handoff().getByRole('button', { name: '실행', exact: true }).click()
-  await expect(handoff().getByRole('alert')).toHaveText(`설정한 Claude Code 경로에 실행 파일이 없습니다: ${FAKE}-missing`)
+  // With "?" open over the side panel, the failed start closes it so its reason shows (U2 re-review P2).
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toBeVisible()
+  await runButton().click()
+  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toHaveCount(0)
+  // Started from the 화면 머리 (2026-11-25): why it did not start is the screen's alert in the side panel.
+  await expect(nextTask().getByRole('alert').filter({ hasText: '경로에 실행 파일이 없습니다' })).toHaveText(`설정한 Claude Code 경로에 실행 파일이 없습니다: ${FAKE}-missing`)
   await page.evaluate(async (fake) => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: fake, codexPath: fake, autoContinue: false, notify: false })
@@ -212,7 +227,7 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
 
 test('애니메이션: 실행 gives the agent the request folder, the animate tools and nothing else to write', async () => {
   script([init, { out: { type: 'result', subtype: 'success', is_error: false, result: '재생 검토에서 멈췄습니다.' } }])
-  await page.getByRole('main', { name: '에셋 한 장' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('region', { name: '에셋 한 장' }).locator('.screen-head').getByRole('button', { name: '에셋', exact: true }).click()
   await openCard('registered:knight')
   await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
   const animations = join(game, 'art', 'make', '.animations')
@@ -282,7 +297,7 @@ test('앱 종료: quitting stops a running agent and what it started, and record
   script([init, { child: pidFile }, { wait: join(root, 'never') }])
   await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   await openCard(`make:${CHAR}`)
-  await handoff().getByRole('button', { name: '실행', exact: true }).click()
+  await runButton().click()
   await expect.poll(() => existsSync(pidFile) && existsSync(argsFile())).toBe(true)
   const agent = (JSON.parse(readFileSync(argsFile(), 'utf8')) as { pid: number }).pid
   const grandchild = Number(readFileSync(pidFile, 'utf8'))

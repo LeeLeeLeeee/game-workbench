@@ -354,8 +354,10 @@ export function CombatHpGraph({ targets, events, selected, time, total }: {
   </div>
 }
 
-export function CombatEvents({ events, selected, onSelect, compare }: {
+export function CombatEvents({ events, selected, onSelect, compare, quiet = false }: {
   events: CombatEvent[]; selected: CombatEvent | null; onSelect: (event: CombatEvent) => void; compare?: CombatCheck
+  /** 스킬 화면 (Skill-Map.dc.html): the lines under the chips stay, empty until an event is picked; their guide is in "?". */
+  quiet?: boolean
 }) {
   const appEvents = compare?.appActual?.events
   const godotEvents = compare?.godotActual?.events
@@ -377,7 +379,7 @@ export function CombatEvents({ events, selected, onSelect, compare }: {
   const eventLine = (event: CombatEvent | undefined): string => event ?
     [eventTitle(event), hp(event), point(event), bounds(event.attackShape), bounds(event.hurtShape)].filter(Boolean).join(' · ') : '해당 사건 없음'
   const delta = appEvent && other?.kind === appEvent.kind ? other.timeMs - appEvent.timeMs : 0
-  const comparison = !compare ? '앱에서 계산한 사건입니다.' : compare.parity ? 'Godot 결과와 같음' :
+  const comparison = !compare ? quiet ? '\u00a0' : '앱에서 계산한 사건입니다.' : compare.parity ? 'Godot 결과와 같음' :
     selected ? `앱 ${eventLine(appEvent)} / Godot ${eventLine(other)}${delta ? ` · 앱보다 ${Math.abs(delta)}ms ${delta > 0 ? '늦음' : '빠름'}` : ''}` :
     compare.differenceIndex === undefined && compare.appActual && compare.godotActual ?
       `끝 위치·HP가 다름. 앱 ${endState(compare.appActual)} / Godot ${endState(compare.godotActual)}` :
@@ -398,7 +400,7 @@ export function CombatEvents({ events, selected, onSelect, compare }: {
       </button>) : <span className="caption">기록을 재생하거나 Godot로 검사하면 사건이 쌓입니다</span>}
     </div>
     <div className="combat-event-detail" aria-label="고른 사건">
-      <p>{selected ? <><strong>{eventTitle(selected)}</strong>{selected.animFrame === null ? '' : ` · ${selected.animFrame + 1}번 그림`}</> : '사건을 고르면 왜 맞았는지 나옵니다'}</p>
+      <p>{selected ? <><strong>{eventTitle(selected)}</strong>{selected.animFrame === null ? '' : ` · ${selected.animFrame + 1}번 그림`}</> : quiet ? '\u00a0' : '사건을 고르면 왜 맞았는지 나옵니다'}</p>
       <p>{chain || '\u00a0'}</p>
       <p className="caption">{comparison}</p>
     </div>

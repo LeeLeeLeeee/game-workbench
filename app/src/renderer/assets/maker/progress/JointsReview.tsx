@@ -26,7 +26,7 @@ export function JointsReview({ gameId, view, version, waitingId, jointView, onJo
         <Button variant="segment" pressed={jointView === 'joints'} onClick={() => onJointView('joints')}>관절</Button>
         <Button variant="segment" pressed={jointView === 'base'} onClick={() => onJointView('base')}>픽셀 그림</Button>
       </div>
-      <div><ReviewCanvas key={`${view.char}-${version}-${waitingId}`} gameId={gameId} char={view.char} skeleton={view.skeleton} version={version} showJoints={jointView === 'joints'} editable={jointView === 'joints' && editable} backdrop={backdrop} onChange={onChange} /></div>
+      <div className="mk-joints-canvas"><ReviewCanvas key={`${view.char}-${version}-${waitingId}`} gameId={gameId} char={view.char} skeleton={view.skeleton} version={version} showJoints={jointView === 'joints'} editable={jointView === 'joints' && editable} backdrop={backdrop} onChange={onChange} /></div>
     </>
   )
 }

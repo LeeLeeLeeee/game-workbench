@@ -1,0 +1,87 @@
+/* 공통 뼈대 (ux-redesign Main.dc.html, Rules.dc.html): 화면 머리 72px · 목록 칸 240px · 작업 무대 · 옆 패널 360px.
+   The stage never scrolls; the side panel is the one scrolling area. Selection never changes a width (no bold on select). */
+
+/* ── 화면 머리 ─────────────────────────────────────── */
+.screen-head { height: 72px; flex: none; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 20px 0 16px; border-bottom: 1px solid var(--graphite); }
+.screen-back { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 10px 0 4px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--fog); font-size: 13px; cursor: pointer; }
+.screen-back:hover { color: var(--white); }
+.screen-head-rule { flex: none; width: 1px; height: 32px; background: var(--graphite); }
+.screen-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.screen-head-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; white-space: nowrap; }
+.screen-head-title h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 20px; font-weight: 600; line-height: 26px; }
+.screen-head-meta { color: var(--fog); font-size: 13px; }
+.screen-head-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.screen-head-status b { font-weight: 600; }
+.screen-head-status span { color: var(--fog); }
+.screen-head-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.screen-head-actions .btn-primary { padding: 0 14px; font-weight: 600; }
+
+/* ── 더 보기 ───────────────────────────────────────── */
+.more-menu { position: relative; }
+.more-menu-list { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: 168px; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--graphite); border-radius: var(--radius-card); background: var(--charcoal); }
+.more-menu-list button { height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--white); font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
+.more-menu-list button:hover, .more-menu-list button:focus-visible { background: var(--graphite); }
+.more-menu-list button:disabled { background: transparent; color: var(--ash); cursor: default; }
+
+/* ── 확인 화면 (Todo-Review.dc.html): 머리 아래 목록 칸 · 무대 · 옆 패널, 창 높이 안에 ── */
+.review-screen { flex: 1; min-width: 0; height: calc(100vh - 44px); display: flex; flex-direction: column; overflow: hidden; }
+.stage-area { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
+.view-bar .view-gap { flex: 1; }
+/* One line (U2 review): the groups in it never wrap onto a second line over the 화면 머리 or under the stage. */
+.view-bar > *, .view-bar .mk-view-tabs, .view-bar .light-views { flex-wrap: nowrap; white-space: nowrap; }
+.view-bar .more-menu-list { left: auto; right: 0; }
+.read-bar > * { margin: 0; flex: none; }
+.read-bar .read-gap { flex: 1; }
+/* A line that may not fit gives way first (its whole text is its title). */
+.read-bar > .read-shrink { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── 본문: 목록 칸 · 작업 무대 (보기 줄 40px, 읽는 줄 36px) ── */
+.workspace { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.workspace-list { flex: none; width: 240px; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--graphite); }
+.workspace-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.view-bar { height: 40px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--graphite); white-space: nowrap; }
+.view-tabs { display: flex; align-self: stretch; gap: 18px; }
+.view-tab { height: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fog); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.view-tab[aria-current]:not([aria-current='false']), .view-tab[aria-selected='true'], .view-tab[aria-pressed='true'] { border-bottom-color: var(--white); color: var(--white); }
+.read-bar { height: 36px; flex: none; display: flex; align-items: center; gap: 12px; overflow: hidden; padding: 0 16px; border-top: 1px solid var(--graphite); font-size: 13px; white-space: nowrap; }
+
+/* ── 옆 패널 ───────────────────────────────────────── */
+.side-panel { flex: none; width: 360px; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--graphite); }
+.side-panel-wide { width: 380px; }
+/* An editor opened into the side panel (자세히 정하기): wider while it is there, leaving the stage or form beside it
+   900px so its 보기 줄 still fits on one line. */
+.side-panel.side-panel-editing { width: clamp(360px, calc(100vw - 900px), 980px); }
+.side-panel-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+.side-panel-body[hidden] { display: none; }
+/* A long notice (many conflicts) scrolls inside itself only when it would push the tabs and the body away (rule 1). */
+.side-panel-notice { flex: none; max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--graphite); color: var(--white); font-size: 13px; }
+.side-panel-notice p { margin: 0; }
+.side-panel-notice ul { margin: 0; padding-left: 18px; }
+.side-panel-head { height: 40px; flex: none; display: flex; align-items: stretch; gap: 18px; padding: 0 16px; border-bottom: 1px solid var(--graphite); }
+.side-panel-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; border-top: 1px solid var(--graphite); }
+.side-panel-title { margin: 0; color: var(--fog); font-size: 12px; font-weight: 500; }
+.help { display: flex; flex-direction: column; gap: 10px; }
+.help-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.help p { color: var(--pearl); word-break: keep-all; }
+
+/* 좁은 창 (Todo-Review-1100): 목록 칸 200px, 옆 패널 300px. */
+@media (max-width: 1279px) {
+  .workspace-list { width: 200px; }
+  .side-panel, .side-panel-wide { width: 300px; }
+}
+
+/* ── 확인 화면의 옆 패널 내용 (Todo-Review, Todo-Parts, Todo-Anim) ── */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.review-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.review-section { display: flex; flex-direction: column; gap: 8px; }
+.review-section h2 { display: flex; justify-content: space-between; gap: 8px; }
+.review-section h2 span { font-weight: 400; }
+.review-section ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.review-row { display: flex; justify-content: space-between; gap: 8px; }
+.review-row span { color: var(--fog); }
+.review-fold > summary { cursor: pointer; color: var(--white); }
+.review-fold[open] > summary { margin-bottom: 8px; }
+.review-redo { display: flex; flex-direction: column; gap: 8px; }
+.review-redo textarea { height: 64px; resize: none; }
+.review-redo-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.review-confirm { white-space: nowrap; }

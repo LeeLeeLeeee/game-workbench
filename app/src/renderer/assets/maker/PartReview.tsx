@@ -398,12 +398,19 @@ export interface PartEdit {
   onStroke: (cells: Point[], back: boolean, start: boolean) => void
 }
 
+/** PartReviewControls' how-to sentences, for the review screen's "?". */
+export const PART_CONTROLS_HELP = {
+  list: '마우스를 올리면 그림에서 그 부위가 밝게 보이고, 누르면 고정됩니다. 먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽이며 목록은 뒤에서 앞으로 겹치는 순서입니다.',
+  fix: '부위를 고른 뒤 그 부위에서 이웃 부위 쪽으로 끌면, 맞닿은 칸을 땅따먹기처럼 가져옵니다. 이어진 칸만 가져오므로 떨어진 조각이 생기지 않고, 적용하면 몇 초 안에 부위를 다시 자릅니다.',
+  suspects: '항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.'
+} as const
+
+/** The parts list, 부위 고치기 and the suspect cells; their how-to sentences are in "?" (PART_CONTROLS_HELP). */
 export function PartReviewControls({ data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, edit }: ControlsProps) {
   const suspectCells = (name: string): number => data.checks.suspects.filter((s) => s.part === name).reduce((n, s) => n + s.cells.length, 0)
   return <div className="mk-part-controls">
     <section aria-label="부위 목록">
       <h3 className="h-card">부위 {data.rig.parts.length}개</h3>
-      <p className="caption">마우스를 올리면 그림에서 그 부위가 밝게 보이고, 누르면 고정됩니다. 먼 쪽은 몸 뒤쪽, 가까운 쪽은 화면 쪽이며 목록은 뒤에서 앞으로 겹치는 순서입니다.</p>
       <ol className="mk-part-legend">{data.rig.parts.map((p, i) => {
         const suspects = suspectCells(p.name)
         // A layer with no cell at all lost them to a neighbour (often after 조각 합치기): it cannot be posed.
@@ -423,14 +430,12 @@ export function PartReviewControls({ data, pinned, onHover, onPin, onFixPart, on
     {onFixPart && <section aria-label="부위 고치기">
       <h3 className="h-card">부위 고치기</h3>
       {edit === null ? <>
-        <p className="caption">부위를 고른 뒤 그 부위에서 이웃 부위 쪽으로 끌면, 맞닿은 칸을 땅따먹기처럼 가져옵니다. 이어진 칸만 가져오므로 떨어진 조각이 생기지 않고, 적용하면 몇 초 안에 부위를 다시 자릅니다.</p>
         <Button disabled={pinned === null} disabledReason={pinned === null ? '목록이나 그림에서 부위를 먼저 누르세요' : null}
           onClick={() => { if (pinned !== null) onFixPart(pinned) }}>{pinned === null ? '부위 영역 넓히기' : `${partLabel(pinned)} 영역 넓히기`}</Button>
       </> : <p className="caption">{edit.target === null ? '넓힐 부위를 목록에서 누르세요.' : `${partLabel(edit.target)} 영역을 넓히는 중입니다. 목록에서 다른 부위를 누르면 그 부위를 넓힙니다.`} 되돌리기와 적용하기는 그림 위에 있습니다.</p>}
     </section>}
     <section aria-label="부위 배정 확인">
       <h3 className="h-card">다른 부위의 픽셀이 섞였나요?</h3>
-      <p className="caption">항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.</p>
       {!data.checks.hasSuspectCheck ? <p className="caption">섞인 칸을 찾는 검사를 아직 하지 않았습니다.</p> : data.checks.suspects.length === 0 ? <p className="caption">따로 살펴볼 픽셀이 없습니다.</p> : <ul className="mk-quality-list">{data.checks.suspects.map((s, i) => <li key={i} onPointerEnter={() => onSuspect(s)} onPointerLeave={() => onSuspect(null)}>
         <span className="caption">{partLabel(s.part)}에 있는 분홍 {s.cells.length}칸이 {partLabel(s.suggestedPart)}의 일부인지 확인하세요.</span>
         {onSuggest && <Button onFocus={() => onSuspect(s)} onBlur={() => onSuspect(null)} onClick={() => onSuggest(s)}>{partLabel(s.suggestedPart)} 부위로 고치기</Button>}

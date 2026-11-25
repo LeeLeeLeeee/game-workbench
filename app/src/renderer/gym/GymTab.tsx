@@ -25,8 +25,8 @@ export interface ExperimentPage { id: string; attempt: string | null; stage: Exp
  * (Workbench MCP's open_attempt, or an experiment set up in a lab), 자유 실험 (a registered motion's free trial, from
  * 에셋) and 스킬·피격 실험 (the full contact and map scene editor, from a skill sheet's Godot and map views).
  */
-export function SkillsTab({ gameId, gameName, initialMode, initialPlay, assetLocation, onAsset, experimentFocus, onLogic, onOpenSettings }: {
-  gameId: string; gameName: string
+export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onAsset, experimentFocus, onLogic, onOpenSettings }: {
+  gameId: string
   initialMode: SkillsMode
   /** Effect or skill to open in 목록 (id null: a new one), or the skill 스킬·피격 실험 starts from. */
   initialPlay: PlayOpen | null
@@ -66,7 +66,7 @@ export function SkillsTab({ gameId, gameName, initialMode, initialPlay, assetLoc
     }, (e: unknown) => setProblem(errorText(e)))
   }
   if (mode === 'library') return <main className="gym-workspace"><div className="skills-library">
-    <PlayLibrary key={library.key} gameId={gameId} gameName={gameName} initial={library.play} onOpenSettings={onOpenSettings} onCombat={combat} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
+    <PlayLibrary key={library.key} gameId={gameId} initial={library.play} onOpenSettings={onOpenSettings} onCombat={combat} onFree={() => { setPlayLocation(null); setMode('effects') }} /></div></main>
   if (mode === 'experiments' && page) return <main className="gym-workspace"><div className="skills-library">
     <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage}
       onLogic={onLogic} onOpenSkill={(id) => openPlay({ kind: 'skill', id })} onOpenSettings={onOpenSettings} onClose={() => setMode('library')} onCombat={combat} /></div></main>

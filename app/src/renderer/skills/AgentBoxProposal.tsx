@@ -175,7 +175,7 @@ export function AgentBoxCard({ gameId, skill, set, frame, characterTitle }: {
         <button key={id} type="button" aria-pressed={state.display === id} onClick={() => setState({ ...state, display: id })}>{label}</button>)}</div>
       {hurtboxes.length > 0 && <label className="fx-check"><input type="checkbox" checked={takeHurt} onChange={(e) => setTakeHurt(e.target.checked)} />캐릭터의 맞는 범위도 받기</label>}
       {skill.version === 1 && <p className="sk-meta">새 형식으로 옮기면 제안을 받을 수 있습니다.</p>}
-      <div className="sk-row"><Button variant="primary" disabled={state.busy || skill.version === 1} onClick={() => void accept()}>제안 받기</Button>
+      <div className="sk-row"><Button disabled={state.busy || skill.version === 1} onClick={() => void accept()}>제안 받기</Button>
         <Button disabled={state.busy} onClick={() => { setTakeHurt(false); setState(initial) }}>버리기</Button></div>
     </>}
     {state.busy && <p className="sk-meta" role="status"><Spinner />에이전트 작업 중</p>}

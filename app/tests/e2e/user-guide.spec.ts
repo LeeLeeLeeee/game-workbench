@@ -57,6 +57,13 @@ async function intoView(): Promise<void> {
   await page.mouse.up()
 }
 
+/** 2026-11-25 (ux-redesign U0): the top menu's "?" opens this screen's help in the side panel; the full guide opens from there. */
+async function openGuide(): Promise<void> {
+  const help = page.getByRole('region', { name: '이 화면 도움말' })
+  if (await help.count() === 0) await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await help.getByRole('button', { name: '전체 가이드 열기', exact: true }).click()
+}
+
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(() => {
@@ -74,7 +81,7 @@ test.afterAll(async () => {
 test('screen guide works without a game and preserves real MCP connection commands and status', async () => {
   await launch({ games: [], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: null, tab: 'assets', item: null } })
   await resize(1440, 960)
-  await page.getByRole('button', { name: '사용자 가이드', exact: true }).click()
+  await openGuide()
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
   const toc = guide.getByRole('navigation', { name: '가이드 목차' })
   await expect(toc.getByRole('button')).toHaveCount(7)
@@ -140,8 +147,12 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
   await launch({ games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'gym', item: null } })
   await resize(1440, 960)
-  await page.getByRole('button', { name: '사용자 가이드', exact: true }).click()
+  await openGuide()
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
+  // Esc closes the guide right after it opens, before anything in it was clicked (audit 09).
+  await page.keyboard.press('Escape')
+  await expect(guide).toHaveCount(0)
+  await openGuide()
   const toc = guide.getByRole('navigation', { name: '가이드 목차' })
   const walkthrough = async (count: number, label: string): Promise<void> => {
     const steps = guide.getByRole('group', { name: '따라 하기 단계' }).getByRole('button')
@@ -252,6 +263,14 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   await assets.click()
   await expect(assets).toHaveAttribute('aria-current', 'page')
   await expect(guide).toBeVisible()
+  // 전체 가이드 열기 again from another screen moves the open guide to that screen's topic (U0 review). The guide may
+  // float over the help, so its button is pressed without the pointer.
+  const again = page.getByRole('region', { name: '이 화면 도움말' }).getByRole('button', { name: '전체 가이드 열기', exact: true })
+  await again.dispatchEvent('click')
+  await expect(toc.getByRole('button', { name: /그림 만들기/ })).toHaveAttribute('aria-current', 'true')
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await again.dispatchEvent('click')
+  await expect(toc.getByRole('button', { name: /이펙트와 스킬/ })).toHaveAttribute('aria-current', 'true')
   await guide.getByRole('button', { name: '가이드 닫기' }).click()
   await expect(page.getByRole('button', { name: '로직 검사', exact: true })).toBeVisible()
 })

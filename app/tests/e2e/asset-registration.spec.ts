@@ -71,19 +71,19 @@ test('opens both sources in Aseprite and registers the completed result without 
   const maker = join(game, 'art/make', CHAR)
   const opened = (): string[] => existsSync(join(root, 'opened.txt')) ? readFileSync(join(root, 'opened.txt'), 'utf8').trim().split('\n') : []
   await list.locator(`[data-card="make:${CHAR}"]`).click()
-  const sheet = page.getByRole('main', { name: '에셋 한 장' })
+  const sheet = page.getByRole('region', { name: '에셋 한 장' })
   await expect(sheet.getByRole('heading', { name: '숲의 기사', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Aseprite로 열기', exact: true }).click()
   await expect.poll(opened).toEqual([join(maker, `06-parts/${CHAR}.aseprite`)])
   for (const width of [1100, 1440]) {
     await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setBounds({ width, height: 960 }), width)
-    const header = page.locator('.ap-head')
+    const header = sheet.locator('.screen-head')
     expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     await expect(page.getByRole('button', { name: '게임에 넣기', exact: true })).toBeInViewport()
     await page.screenshot({ path: testInfo.outputPath(`maker-register-${width}.png`) })
   }
   await page.getByRole('button', { name: '게임에 넣기', exact: true }).click()
-  await expect(page.getByRole('main', { name: '에셋 한 장' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '에셋 한 장' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '숲의 기사', exact: true })).toBeVisible()
   await expect(page.getByText('80×96', { exact: false }).first()).toBeVisible()
   expect(existsSync(join(maker, 'status.json'))).toBe(true)

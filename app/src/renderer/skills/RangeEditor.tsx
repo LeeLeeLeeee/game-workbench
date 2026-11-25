@@ -280,7 +280,6 @@ export function RangeView({ skill, set, attacker, target, state, setState }: {
       <button type="button" className="sk-mini" disabled={Boolean(locked) || isActive(skill, frame)} onClick={() => toggle(true)}>켜기</button>
       <button type="button" className="sk-mini" disabled={Boolean(locked) || !isActive(skill, frame) || skill.activeStart === skill.activeEnd} onClick={() => toggle(false)}>끄기</button>
       <button type="button" className="sk-mini" disabled={Boolean(locked) || !isActive(skill, frame) || frame === skill.hitFrame} onClick={() => set({ hitFrame: frame })}>맞는 프레임으로</button>
-      <span className="sk-meta">판정 구간은 양 끝에서만 늘리고 줄입니다</span>
     </div>
     <p className="sk-range-line" role="status">{state.note || diff}</p>
   </div>
@@ -356,7 +355,7 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool 
         <span><b>등록 캐릭터 파일을 고칩니다</b> · {target.character}/asset.json {target.motion?.name} 맞는 범위 · {target.title}을 맞히는 모든 스킬에 쓰임</span>
         <span className="sk-row"><Button disabled={saving} icon={saving ? <Spinner /> : undefined} onClick={() => void save()}>저장</Button>
           <Button variant="text" disabled={saving} onClick={() => setState({ ...state, hurt: null })}>되돌리기</Button></span>
-      </> : <span className="sk-meta" role="status">{note || '맞는 범위를 고치면 여기서 한 번 확인하고 저장합니다.'}</span>}
+      </> : <span className="sk-meta" role="status">{note}</span>}
     </div>
   </section>
 }

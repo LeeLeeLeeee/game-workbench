@@ -65,6 +65,7 @@ import { ParamsEditor, EffectPreview } from '../../src/renderer/assets/play/Effe
 import { bundleDiff } from '../../src/renderer/skills/AttemptStage'
 import { SoundPage } from '../../src/renderer/assets/sound/SoundPage'
 import { BugMemoPanel } from '../../src/renderer/gym/BugMemoPanel'
+import { GodotView } from '../../src/renderer/gym/SkillViews'
 import { FloatingPanel } from '../../src/renderer/ui'
 
 type Node = ReactElement<Record<string, unknown>>
@@ -85,16 +86,19 @@ function render(): ReactNode {
   throw new Error('render did not settle')
 }
 async function flush(): Promise<void> { for (let n = 0; n < 8; n++) await Promise.resolve(); render() }
+// (2026-11-25, ux-redesign U3) The sheet is a ReviewLayout: its head, stage and side panel are props, not children.
+const SLOTS = ['head', 'view', 'stage', 'side', 'sideHead', 'overlay', 'actions', 'primary'] as const
+const inside = (element: Node): ReactNode[] => [element.props.children ?? null, ...SLOTS.map((slot) => (element.props[slot] ?? null) as ReactNode)] as ReactNode[]
 function nodes(node: ReactNode = tree): Node[] {
   if (Array.isArray(node)) return node.flatMap((child) => nodes(child ?? null))
   if (typeof node !== 'object' || node === null || !('props' in node)) return []
   const element = node as Node
-  return [element, ...nodes((element.props.children ?? null) as ReactNode)]
+  return [element, ...nodes(inside(element))]
 }
 function text(node: ReactNode = tree): string {
   if (Array.isArray(node)) return node.map((child) => text(child ?? null)).join('')
   if (typeof node === 'string' || typeof node === 'number') return String(node)
-  if (node && typeof node === 'object' && 'props' in node) return text(((node as Node).props.children ?? null) as ReactNode)
+  if (node && typeof node === 'object' && 'props' in node) return text(inside(node as Node))
   return ''
 }
 function find(label: string): Node {
@@ -250,13 +254,13 @@ describe('independent request base selection', () => {
     await sheet(); expect(plan()).toEqual({ experiment: 'exp-1', from: 'a1' })
   })
   it('blocks a request while a direct edit has not saved', async () => {
-    await sheet(); click('모든 값 펼치기'); render()
+    await sheet(); click('피해와 재사용'); render()
     const fields = nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
     ;(fields.props.set as (patch: unknown) => void)({ damage: 7 }); render()
     expect(plan()).toHaveProperty('blocked')
   })
   it('does not overwrite an external file edit that arrived while the draft was dirty', async () => {
-    await sheet(); click('모든 값 펼치기'); render()
+    await sheet(); click('피해와 재사용'); render()
     const fields = nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
     ;(fields.props.set as (patch: unknown) => void)({ damage: 7 }); render()
     plays = { ...plays, skills: [{ ...plays.skills[0], skill: { ...base.skill, cooldownMs: 888 } }] }
@@ -459,41 +463,57 @@ describe('independent effect sheet image save race', () => {
   })
 })
 
-// (2026-11-17, Claude) 모든 값, 이펙트 원본 편집 and 소리 보기 open in floating panels over the sheet instead of the page.
+// (2026-11-17, Claude) 이펙트 원본 편집 and 소리 보기 open in floating panels over the sheet instead of the page.
+// (2026-11-25, ux-redesign U3) 모든 값 opens its groups in place in the side panel's 값 tab (Skill-Values.dc.html).
+// (2026-11-25, U3 review) The header's Godot로 검사 waits for the Godot view's plan; leaving the view drops the request,
+// so picking the view again later does not start Godot by itself.
+describe('the header Godot start', () => {
+  it('is dropped when another view is picked before the plan is read', async () => {
+    wb.getSettings.mockResolvedValue({ godotPath: '/godot', godotPathExists: true })
+    await sheet()
+    const pending = (): boolean | undefined => (nodes().find((node) => node.type === GodotView)?.props.primary as { pending: boolean } | undefined)?.pending
+    click('Godot로 검사'); render()
+    expect(pending()).toBe(true)
+    click('앱에서 미리 보기'); render()
+    expect(nodes().some((node) => node.type === GodotView)).toBe(false)
+    click('Godot 검사'); render()
+    expect(pending()).toBe(false)
+  })
+})
+
 describe('skill and effect sheet panels', () => {
   const panel = (id: string): Node | undefined => nodes().find((node) => node.type === FloatingPanel && node.props.id === id)
   const close = (id: string): void => { (panel(id)!.props.onClose as () => void)(); render() }
   const frequent = (label: string): Node | undefined => nodes().find((node) => node.props.label === label && 'unit' in node.props)
-  it('모든 값 펼치기 opens the full list in a panel; the card keeps 자주 쓰는 값 and both edit one draft', async () => {
-    await sheet(); click('모든 값 펼치기'); render()
-    expect(panel('skill-all-values')!.props.title).toBe('모든 값 · 시험')
-    expect(find('자주 쓰는 값만 보기').props['aria-expanded']).toBe(true)
+  it('모든 값 opens a group in place; 자주 고치는 값 stay and both edit one draft', async () => {
+    await sheet(); click('피해와 재사용'); render()
+    expect(panel('skill-all-values')).toBeUndefined()
+    expect(find('피해와 재사용').props['aria-expanded']).toBe(true)
     expect(frequent('피해량')).toBeDefined()
     const fields = nodes().find((node) => typeof node.props.set === 'function' && 'draft' in node.props)!
     ;(fields.props.set as (patch: unknown) => void)({ damage: 7 }); render()
     expect(frequent('피해량')!.props.value).toBe(7)
     await vi.advanceTimersByTimeAsync(400)
     expect(wb.saveSkill).toHaveBeenCalledWith('g', expect.objectContaining({ damage: 7 }))
-    close('skill-all-values')
-    expect(panel('skill-all-values')).toBeUndefined()
-    expect(find('모든 값 펼치기').props['aria-expanded']).toBe(false)
+    click('피해와 재사용'); render()
+    expect(find('피해와 재사용').props['aria-expanded']).toBe(false)
   })
   it('이펙트 원본 편집 opens the effect sheet in a panel over the skill instead of leaving it', async () => {
-    await sheet(); click('모든 값 펼치기'); render()
+    await sheet(); click('붙인 이펙트'); render()
     ;(nodes().find((node) => typeof node.props.onOpenEffect === 'function')!.props.onOpenEffect as (id: string) => void)('effect-1'); render()
     expect(panel('skill-effect-editor')!.props.title).toBe('이펙트 원본 편집 · 고리')
     const effect = nodes().find((node) => node.type === EffectSheet)!
     expect(effect.props).toMatchObject({ embedded: true, entry: plays.effects[0] })
     expect(nodes().some((node) => node.type === RefinePanel)).toBe(true)
-    // Closing 모든 값 leaves the effect open; deleting the effect closes its panel.
-    close('skill-all-values')
+    // Folding the group leaves the effect open; deleting the effect closes its panel.
+    click('붙인 이펙트'); render()
     expect(panel('skill-effect-editor')).toBeDefined()
     ;(nodes().find((node) => node.type === EffectSheet)!.props.onDeleted as () => void)(); render()
     expect(panel('skill-effect-editor')).toBeUndefined()
   })
   it('소리 보기 opens the attached sound in a panel without the page back button', async () => {
     plays.sounds = [{ id: 'sound-1', dir: '', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, problem: null }]
-    await sheet(); click('모든 값 펼치기'); render()
+    await sheet(); click('붙인 소리'); render()
     ;(nodes().find((node) => typeof node.props.onShowSound === 'function')!.props.onShowSound as (id: string) => void)('sound-1'); render()
     expect(panel('skill-sound-detail')!.props.title).toBe('소리 상세 · 타격')
     expect(nodes().find((node) => node.type === SoundPage)!.props).toMatchObject({ id: 'sound-1', embedded: true })

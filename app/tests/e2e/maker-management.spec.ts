@@ -81,7 +81,7 @@ test('filters a large asset library after returning from the editor', async ({},
   await list.locator('[data-card="make:test_hero"]').click()
   const heading = page.getByRole('heading', { name: 'test_hero · 이어서 만들기' })
   await expect(heading).toBeVisible()
-  await page.getByRole('button', { name: '에셋으로 돌아가기', exact: true }).click()
+  await page.locator('.screen-head').getByRole('button', { name: '에셋', exact: true }).click()
   await expect(query).toHaveValue('test_hero')
   await query.fill('POTION')
   await expect(items).toHaveCount(4)
@@ -97,12 +97,16 @@ test('filters a large asset library after returning from the editor', async ({},
   await expect(list.getByRole('region', { name: '내 차례' })).toHaveCount(0)
   await expect(list.getByRole('region', { name: '작성 중' }).locator('.ah-card')).toHaveCount(4)
   await kinds.getByRole('button', { name: /^전체/ }).click()
+  // 2026-11-25 (ux-redesign U0): the 화면 머리 stays; the list under it is what scrolls.
+  const scroller = list.locator('.ah-body')
   for (const width of [1100, 1440]) {
     await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setBounds({ width, height: 900 }), width)
-    await expect.poll(() => list.evaluate((el) => ({ horizontal: el.scrollWidth > el.clientWidth, vertical: el.scrollHeight > el.clientHeight }))).toEqual({ horizontal: false, vertical: true })
-    await list.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    await expect.poll(() => scroller.evaluate((el) => ({ horizontal: el.scrollWidth > el.clientWidth, vertical: el.scrollHeight > el.clientHeight }))).toEqual({ horizontal: false, vertical: true })
+    // Nothing is cut sideways anywhere on the screen, the 화면 머리 included (U0 review).
+    expect(await list.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false)
+    await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight })
     await expect(items.last()).toBeInViewport()
-    await list.evaluate((el) => { el.scrollTop = 0 })
+    await scroller.evaluate((el) => { el.scrollTop = 0 })
     await expect(query).toBeInViewport()
     await page.screenshot({ path: testInfo.outputPath(`library-cards-${width}.png`) })
   }
@@ -126,7 +130,12 @@ test('centers bone tab text, persists a display name, cancels deletion and remov
   // The skeleton editor of a draft is under 자세히 정하기.
   await page.getByRole('region', { name: '자세히 정하기' }).getByRole('button', { name: /^자세히 정하기/ }).click()
   const tabs = page.getByRole('group', { name: '오른쪽 칸' })
-  const actions = page.getByRole('group', { name: '에셋 관리', exact: true })
+  // 에셋 관리 (2026-11-25, ux-redesign U2): 이름 변경, 삭제 and 파일 위치 열기 are one menu in the 화면 머리.
+  const manage = async (item: string): Promise<void> => {
+    await page.getByRole('button', { name: '에셋 관리', exact: true }).click()
+    await page.getByRole('menu', { name: '에셋 관리' }).getByRole('menuitem', { name: item, exact: true }).click()
+  }
+  const back = page.locator('.screen-head').getByRole('button', { name: '에셋', exact: true })
   for (const width of [1100, 1440]) {
     await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setBounds({ width, height: 960 }), width)
     for (const button of await tabs.getByRole('button').all()) {
@@ -142,10 +151,24 @@ test('centers bone tab text, persists a display name, cancels deletion and remov
   }
   await page.screenshot({ path: testInfo.outputPath('asset-editor.png') })
   const spec = readFileSync(join(game, 'art/make/test_hero/spec.json'), 'utf8')
-  // The floating 자세히 정하기 lies over the page's own buttons; it closes before 이름 변경.
+  // 자세히 정하기 (in the side panel since 2026-11-25) closes before 이름 변경.
   const closeDetail = page.getByRole('button', { name: '자세히 정하기 닫기', exact: true })
   if (await closeDetail.count() > 0) await closeDetail.click()
-  await actions.getByRole('button', { name: '이름 변경', exact: true }).click()
+  // The menu by keyboard: opening it focuses the first item, ↑↓ move (wrapping), Esc closes it back to its button.
+  const menuButton = page.getByRole('button', { name: '에셋 관리', exact: true })
+  const menu = page.getByRole('menu', { name: '에셋 관리' })
+  await menuButton.focus()
+  await page.keyboard.press('Enter')
+  await expect(menu.getByRole('menuitem', { name: '이름 변경', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: '삭제', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect(menu.getByRole('menuitem', { name: '파일 위치 열기', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(menuButton).toBeFocused()
+  await manage('이름 변경')
   const rename = page.getByRole('dialog', { name: '에셋 이름 변경' })
   await rename.getByLabel('보이는 이름').fill('숲의 기사')
   await rename.getByRole('button', { name: '저장', exact: true }).click()
@@ -153,11 +176,11 @@ test('centers bone tab text, persists a display name, cancels deletion and remov
   // The original folder name remains searchable after changing the display name.
   await expect(page.getByRole('heading', { name: '숲의 기사 · 이어서 만들기' })).toBeVisible()
   expect(readFileSync(join(game, 'art/make/test_hero/spec.json'), 'utf8')).toBe(spec)
-  await page.getByRole('button', { name: '에셋으로 돌아가기', exact: true }).click()
+  await back.click()
   await expect(list.getByRole('button', { name: /숲의 기사/ })).toBeVisible()
   await page.reload()
   await list.getByRole('button', { name: /숲의 기사/ }).click()
-  await actions.getByRole('button', { name: '삭제', exact: true }).click()
+  await manage('삭제')
   const deletion = page.getByRole('dialog', { name: '에셋 삭제', exact: true })
   await expect(deletion).toContainText('art/make/test_hero')
   await page.screenshot({ path: testInfo.outputPath('delete-dialog.png') })
@@ -168,7 +191,7 @@ test('centers bone tab text, persists a display name, cancels deletion and remov
   await app.evaluate(({ shell }) => {
     shell.trashItem = async () => { throw new Error('휴지통 이동 실패') }
   })
-  await actions.getByRole('button', { name: '삭제', exact: true }).click()
+  await manage('삭제')
   await deletion.getByRole('button', { name: '휴지통으로 이동' }).click()
   await expect(deletion.getByRole('alert')).toHaveText('휴지통 이동 실패')
   expect(existsSync(join(game, 'art/make/test_hero'))).toBe(true)

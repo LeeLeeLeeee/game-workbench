@@ -11,7 +11,16 @@ import { deliveryOf, type Delivery } from '../../../shared/arena'
 import { DEFAULT_COMBAT } from '../../../shared/combat'
 import { withDelivery } from '../../../shared/playAssets'
 
-// A skill's fields, shared by 스킬 편집 and 스킬 한 장's 모든 값 (2026-11-14): the same controls, one set of rules.
+// A skill's fields in 스킬 한 장's 모든 값 (Skill-Values.dc.html): one group each, opened in place in the side panel.
+
+/** What the fields' captions said, now in the screen's "?" help. */
+export const SKILL_FIELD_HELP: readonly string[] = [
+  '발동 시작 앞의 프레임은 준비, 발동 끝 뒤의 프레임은 회복입니다. 프레임마다 걸리는 시간은 동작에 정해 둔 그대로입니다.',
+  'Godot에서 맞는지 검사할 때 이 스킬의 피해량, 재사용 시간, 공격 영역을 씁니다.',
+  '타격 정지, 번쩍임, 밀림은 피격자에게, 흔들림과 화면 번쩍임은 화면 전체에 걸립니다.',
+  '이펙트는 복사하지 않고 연결만 합니다. 붙인 이펙트의 시점, 위치, 크기는 이 스킬에서만 쓰이고 이펙트 자체는 바뀌지 않습니다.',
+  '게임에서 소리를 트는 기능은 아직 없습니다. 지금은 앱에서 듣고 보관만 합니다.'
+]
 
 const SCALES = [0.5, 1, 1.5, 2, 3]
 
@@ -32,16 +41,35 @@ function frameOptions(count: number | null, motion: MotionView | null) {
     <option key={index} value={index}>프레임 {index + 1}{motion?.frameIntents?.[index]?.intent ? ` · ${motion.frameIntents[index].intent}` : ''}</option>)
 }
 
-/** 이름 · 설명 · 캐릭터 · 동작 · 발동 구간 · 타격 영역 · 피해량 · 쿨다운, and the problems found. */
-export function SkillDefinitionFields({ draft, set, characters, aView, aMotion, frameCount, pickMotion, issues, effects = [] }: {
+/** 기본: 이름 · 설명 · 캐릭터 · 동작 · 공격 방식. */
+export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickMotion }: {
   draft: SkillFile; set: Patch; characters: CharacterRow[]; aView: CharacterView | null | undefined; aMotion: MotionView | null
-  frameCount: number | null; pickMotion: (character: string, view: CharacterView | null | undefined, motion: string) => void; issues: string[]
+  pickMotion: (character: string, view: CharacterView | null | undefined, motion: string) => void
+}) {
+  const delivery = deliveryOf(draft)
+  const legacyMulti = draft.version === 1 && (delivery?.kind === 'area' || delivery?.kind === 'projectile') && delivery.maxHits > 1
+  return <>
+    <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="스킬 이름" maxLength={40} value={draft.name} onChange={(event) => set({ name: event.target.value })} /></label>
+    <label className="xp-field"><span className="fx-lbl">설명</span><textarea className="input" rows={2} aria-label="스킬 설명" maxLength={300} value={draft.description} onChange={(event) => set({ description: event.target.value })} /></label>
+    <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="스킬 캐릭터" value={draft.character} onChange={(event) => pickMotion(event.target.value, null, draft.motion)}>
+      {!characters.some((row) => row.name === draft.character) && <option value={draft.character}>{draft.character} (없음)</option>}
+      {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
+    <label className="xp-field"><span className="fx-lbl">동작</span><select className="input" aria-label="스킬 동작" value={draft.motion} disabled={!aView} onChange={(event) => pickMotion(draft.character, aView, event.target.value)}>
+      {aView && !aMotion && <option value={draft.motion}>{draft.motion} (없음)</option>}
+      {aView?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}프레임</option>)}</select></label>
+    {legacyMulti ? <p className="caption">기존 반복 타격은 v2 편집에서 옮길 수 없습니다.</p> :
+      <DeliverySelect value={draft.version === 2 ? delivery?.kind ?? '' : ''} onChange={(kind) => set(withDelivery(draft, kind))} />}
+  </>
+}
+
+/** 발동: 발동 구간 · 맞는 프레임 · 날아가는 몸통 이펙트. */
+export function SkillTimingFields({ draft, set, aMotion, frameCount, effects = [] }: {
+  draft: SkillFile; set: Patch; aMotion: MotionView | null; frameCount: number | null
   /** E5: 날아가는 몸통 이펙트로 고를 수 있는 이펙트(id·이름). */
   effects?: { id: string; name: string }[]
 }) {
   const options = (count: number | null) => frameOptions(count, aMotion)
   const delivery = deliveryOf(draft)
-  const legacyMulti = draft.version === 1 && (delivery?.kind === 'area' || delivery?.kind === 'projectile') && delivery.maxHits > 1
   const setEdge = (key: 'activeStart' | 'activeEnd', value: number): void => {
     set({ [key]: value, hitboxes: draft.hitboxes?.map((entry) => ({
       ...entry, ...(key === 'activeStart' && entry.from === draft.activeStart ? { from: value } : {}),
@@ -49,47 +77,41 @@ export function SkillDefinitionFields({ draft, set, characters, aView, aMotion, 
     })) })
   }
   return <>
-        <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="스킬 이름" maxLength={40} value={draft.name} onChange={(event) => set({ name: event.target.value })} /></label>
-        <label className="xp-field"><span className="fx-lbl">설명</span><textarea className="input" rows={2} aria-label="스킬 설명" maxLength={300} value={draft.description} onChange={(event) => set({ description: event.target.value })} /></label>
-        <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="스킬 캐릭터" value={draft.character} onChange={(event) => pickMotion(event.target.value, null, draft.motion)}>
-          {!characters.some((row) => row.name === draft.character) && <option value={draft.character}>{draft.character} (없음)</option>}
-          {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
-        <label className="xp-field"><span className="fx-lbl">동작</span><select className="input" aria-label="스킬 동작" value={draft.motion} disabled={!aView} onChange={(event) => pickMotion(draft.character, aView, event.target.value)}>
-          {aView && !aMotion && <option value={draft.motion}>{draft.motion} (없음)</option>}
-          {aView?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}프레임</option>)}</select></label>
-        {legacyMulti ? <p className="caption">기존 반복 타격은 v2 편집에서 옮길 수 없습니다.</p> :
-          <DeliverySelect value={draft.version === 2 ? delivery?.kind ?? '' : ''} onChange={(kind) => set(withDelivery(draft, kind))} />}
-        <div className="pa-phases">
-          <label className="xp-field"><span className="fx-lbl">발동 시작</span><select className="input" aria-label="발동 시작" value={draft.activeStart} onChange={(event) => setEdge('activeStart', Number(event.target.value))}>{options(frameCount)}</select></label>
-          <label className="xp-field"><span className="fx-lbl">맞는 프레임</span><select className="input" aria-label="스킬 맞는 프레임" value={draft.hitFrame} onChange={(event) => set({ hitFrame: Number(event.target.value) })}>{options(frameCount)}</select></label>
-          <label className="xp-field"><span className="fx-lbl">발동 끝</span><select className="input" aria-label="발동 끝" value={draft.activeEnd} onChange={(event) => setEdge('activeEnd', Number(event.target.value))}>{options(frameCount)}</select></label>
-        </div>
-        <p className="caption">발동 시작 앞의 프레임은 준비, 발동 끝 뒤의 프레임은 회복입니다. 프레임마다 걸리는 시간은 동작에 정해 둔 그대로입니다.</p>
-        {draft.version === 2 && delivery?.kind === 'projectile' && <label className="xp-field"><span className="fx-lbl">날아가는 몸통 이펙트</span>
-          <select className="input" aria-label="날아가는 몸통 이펙트" value={delivery.bodyEffect ?? ''} onChange={(event) => {
-            // 계약의 projectile 필드만 남기고 bodyEffect를 바꾼다(없음 = 필드 없음).
-            const body = event.target.value
-            set({ combat: { ...(draft.combat ?? DEFAULT_COMBAT), delivery: { kind: 'projectile', speed: delivery.speed, radius: delivery.radius, lifetimeMs: delivery.lifetimeMs, pierce: delivery.pierce,
-              ...(delivery.origin !== undefined && { origin: delivery.origin }), ...(body && { bodyEffect: body }) } } })
-          }}>
-            <option value="">없음 · 점으로 표시</option>
-            {delivery.bodyEffect && !effects.some((item) => item.id === delivery.bodyEffect) && <option value={delivery.bodyEffect}>{delivery.bodyEffect} (없음)</option>}
-            {effects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select></label>}
-        {delivery?.kind !== 'area' && delivery?.kind !== 'projectile' && <fieldset className="pa-box"><legend className="fx-lbl">공격 영역 (px · 발밑 가운데 기준)</legend>
-          <div className="pa-quad">
-            {(['x', 'y', 'width', 'height'] as const).map((key) => <label key={key} className="xp-field"><span className="fx-lbl">{key === 'x' ? 'x' : key === 'y' ? 'y' : key === 'width' ? '폭' : '높이'}</span>
-              <NumberInput value={draft.hitbox[key]} min={key === 'width' || key === 'height' ? 1 : -256} max={256} label={`공격 영역 ${key}`} onCommit={(value) => {
-                const hitbox = { ...draft.hitbox, [key]: value }
-                set({ hitbox, hitboxes: draft.hitboxes?.map((entry, index) => index === 0 ? { ...entry, box: hitbox } : entry) })
-              }} /></label>)}
-          </div></fieldset>}
-        <div className="pa-trio">
-          <label className="xp-field"><span className="fx-lbl">피해량</span><NumberInput value={draft.damage} min={0} max={9999} label="피해량" onCommit={(value) => set({ damage: value })} /></label>
-          <label className="xp-field"><span className="fx-lbl">재사용 시간 (ms)</span><NumberInput value={draft.cooldownMs} min={0} max={60000} label="재사용 시간 (ms)" onCommit={(value) => set({ cooldownMs: value })} /></label>
-        </div>
-        <p className="caption">Godot에서 맞는지 검사할 때 이 스킬의 피해량·재사용 시간·공격 영역을 씁니다.</p>
-        {issues.length > 0 && <ul className="pa-problems" role="alert">{issues.map((item) => <li key={item}>{item}</li>)}</ul>}
+    <div className="pa-phases">
+      <label className="xp-field"><span className="fx-lbl">발동 시작</span><select className="input" aria-label="발동 시작" value={draft.activeStart} onChange={(event) => setEdge('activeStart', Number(event.target.value))}>{options(frameCount)}</select></label>
+      <label className="xp-field"><span className="fx-lbl">맞는 프레임</span><select className="input" aria-label="스킬 맞는 프레임" value={draft.hitFrame} onChange={(event) => set({ hitFrame: Number(event.target.value) })}>{options(frameCount)}</select></label>
+      <label className="xp-field"><span className="fx-lbl">발동 끝</span><select className="input" aria-label="발동 끝" value={draft.activeEnd} onChange={(event) => setEdge('activeEnd', Number(event.target.value))}>{options(frameCount)}</select></label>
+    </div>
+    {draft.version === 2 && delivery?.kind === 'projectile' && <label className="xp-field"><span className="fx-lbl">날아가는 몸통 이펙트</span>
+      <select className="input" aria-label="날아가는 몸통 이펙트" value={delivery.bodyEffect ?? ''} onChange={(event) => {
+        // 계약의 projectile 필드만 남기고 bodyEffect를 바꾼다(없음 = 필드 없음).
+        const body = event.target.value
+        set({ combat: { ...(draft.combat ?? DEFAULT_COMBAT), delivery: { kind: 'projectile', speed: delivery.speed, radius: delivery.radius, lifetimeMs: delivery.lifetimeMs, pierce: delivery.pierce,
+          ...(delivery.origin !== undefined && { origin: delivery.origin }), ...(body && { bodyEffect: body }) } } })
+      }}>
+        <option value="">없음 · 점으로 표시</option>
+        {delivery.bodyEffect && !effects.some((item) => item.id === delivery.bodyEffect) && <option value={delivery.bodyEffect}>{delivery.bodyEffect} (없음)</option>}
+        {effects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>}
+  </>
+}
+
+/** 피해와 재사용: 피해량 · 재사용 시간 · 공격 영역. */
+export function SkillDamageFields({ draft, set }: { draft: SkillFile; set: Patch }) {
+  const delivery = deliveryOf(draft)
+  return <>
+    <div className="pa-trio">
+      <label className="xp-field"><span className="fx-lbl">피해량</span><NumberInput value={draft.damage} min={0} max={9999} label="피해량" onCommit={(value) => set({ damage: value })} /></label>
+      <label className="xp-field"><span className="fx-lbl">재사용 시간 (ms)</span><NumberInput value={draft.cooldownMs} min={0} max={60000} label="재사용 시간 (ms)" onCommit={(value) => set({ cooldownMs: value })} /></label>
+    </div>
+    {delivery?.kind !== 'area' && delivery?.kind !== 'projectile' && <fieldset className="pa-box"><legend className="fx-lbl">공격 영역 (px · 발밑 가운데 기준)</legend>
+      <div className="pa-quad">
+        {(['x', 'y', 'width', 'height'] as const).map((key) => <label key={key} className="xp-field"><span className="fx-lbl">{key === 'x' ? 'x' : key === 'y' ? 'y' : key === 'width' ? '폭' : '높이'}</span>
+          <NumberInput value={draft.hitbox[key]} min={key === 'width' || key === 'height' ? 1 : -256} max={256} label={`공격 영역 ${key}`} onCommit={(value) => {
+            const hitbox = { ...draft.hitbox, [key]: value }
+            set({ hitbox, hitboxes: draft.hitboxes?.map((entry, index) => index === 0 ? { ...entry, box: hitbox } : entry) })
+          }} /></label>)}
+      </div></fieldset>}
   </>
 }
 
@@ -121,7 +143,6 @@ export function SkillEffectFields({ draft, set, plays, effects, aMotion, frameCo
               setPicked(draft.effects.length)
               setAdding('')
             }}>이펙트 붙이기</Button></div>
-          <p className="caption">이펙트를 복사하지 않고 연결만 합니다. 아래 시점·위치·크기는 이 스킬에서만 쓰이고, 이펙트 자체는 바뀌지 않습니다.</p>
           <ol className="pa-refs">{draft.effects.map((item, index) => {
             const effect = effects.get(item.effect)
             const open = picked === index
@@ -199,7 +220,6 @@ export function SkillSoundFields({ draft, set, plays, aMotion, frameCount, onSho
           <Button variant="text" onClick={() => set({ sounds: refs.filter((_, i) => i !== index) })}>소리 빼기</Button></div>
       </div>
     </li>)}</ol>
-    <p className="caption">게임에서 소리를 트는 기능은 아직 없습니다. 지금은 앱에서 듣고 보관만 합니다.</p>
   </section>
 }
 
@@ -215,7 +235,6 @@ export function SkillStagingFields({ draft, set, focus }: { draft: SkillFile; se
             <input id={`sk-${spec.key}`} type="range" min={spec.min} max={spec.max} step={spec.step} value={draft.staging[spec.key]} onChange={(event) => set({ staging: { ...draft.staging, [spec.key]: Number(event.target.value) } })} />
             <span className="fx-prm-val"><NumberInput inputRef={(el) => { if (el) inputs.current.set(spec.key, el); else inputs.current.delete(spec.key) }} value={draft.staging[spec.key]} min={spec.min} max={spec.max} label={`${spec.label} 값 (${spec.unit})`} onCommit={(value) => set({ staging: { ...draft.staging, [spec.key]: value } })} /><span className="fx-unit">{spec.unit}</span></span>
           </div>)}
-          <p className="caption">타격 정지·번쩍임·밀림은 피격자에게, 흔들림·화면 번쩍임은 화면 전체에 걸립니다.</p>
         </section>
   </>
 }

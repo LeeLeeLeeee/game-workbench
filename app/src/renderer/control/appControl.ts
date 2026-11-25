@@ -29,7 +29,7 @@ export interface StageHandle {
 export interface Navigator {
   screen: () => { tab: TabId | null; gameId: string | null }
   open: (target: StageTarget) => void
-  /** The guide holds no input, so it may be closed to show an attempt. Other dialogs are never closed from here. */
+  /** The guide and the "?" help hold no input, so they may be closed to show an attempt. Other dialogs are never closed from here. */
   closeGuide: () => void
 }
 
@@ -91,10 +91,13 @@ function titleOf(dialog: Element): string {
   return eyebrow ? `${eyebrow} ${name}` : name
 }
 
-/** Open dialogs, read from the page so every dialog counts (settings, asset rename/delete, ones added later), and the guide's floating panel. */
-function dialogs(): { guide: boolean; others: string[] } {
+/**
+ * Open dialogs, read from the page so every dialog counts (settings, asset rename/delete, ones added later), the guide's
+ * floating panel, and the "?" help in the side panel (`help`, not a dialog: it only takes the width).
+ */
+function dialogs(): { guide: boolean; help: boolean; others: string[] } {
   const open = [...document.querySelectorAll('dialog[open], .floating-panel.guide')]
-  return { guide: open.some(isGuide), others: open.filter((dialog) => !isGuide(dialog)).map(titleOf) }
+  return { guide: open.some(isGuide), help: document.querySelector('section.help') !== null, others: open.filter((dialog) => !isGuide(dialog)).map(titleOf) }
 }
 
 function screen(): ScreenState {
@@ -139,8 +142,8 @@ async function readyStage(target: StageTarget, timeoutMs: number): Promise<Stage
 }
 
 /**
- * Dialogs before an attempt is shown (open, window capture) or the screen behind them changes. The guide holds no input
- * and closes when an attempt is shown. Any other dialog (settings, asset rename …) may hold input the user has not
+ * Dialogs before an attempt is shown (open, window capture) or the screen behind them changes. The guide and the "?"
+ * help hold no input and close when an attempt is shown. Any other dialog (settings, asset rename …) may hold input the user has not
  * finished, so it is never closed from here, and nothing is shown or navigated under it.
  */
 async function uncover(show: boolean, navigate: boolean): Promise<AppControlReply | null> {
@@ -149,11 +152,12 @@ async function uncover(show: boolean, navigate: boolean): Promise<AppControlRepl
     return refuse('modal-open', `‘${open.others.join('’, ‘')}’ 창이 열려 있어 시도를 열지 않았습니다. 이 창은 AI가 닫지 않습니다.`,
       '사용자에게 창을 닫아 달라고 한 뒤 다시 요청하세요. 이미 열려 있는 시도의 무대만 캡처(area: stage)하는 것은 지금도 됩니다.')
   }
-  if (!show || !open.guide) return null
+  const covering = (): boolean => { const now = dialogs(); return now.guide || now.help }
+  if (!show || !covering()) return null
   navigator?.closeGuide()
   const until = Date.now() + 3000
-  while (dialogs().guide && Date.now() < until) await sleep(20)
-  return dialogs().guide ? refuse('modal-open', '사용자 가이드를 닫지 못해 시도를 보여 주지 않았습니다.', '잠시 뒤 다시 시도하세요.') : null
+  while (covering() && Date.now() < until) await sleep(20)
+  return covering() ? refuse('modal-open', '사용자 가이드를 닫지 못해 시도를 보여 주지 않았습니다.', '잠시 뒤 다시 시도하세요.') : null
 }
 
 /** `show`: the user should see it (the guide closes). The same target already on screen is never remounted. */

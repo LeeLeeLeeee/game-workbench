@@ -66,7 +66,7 @@ export function SweepTable({ skill, durations, target, targetTitle, view, picked
     </div>
     <div className="sw-body">
       {!ready ? <p className="sk-meta">방식(직접 때림·돌진·날림·바닥)이 없으면 앱 판정이 어떤 공격인지 알 수 없습니다. 오른쪽 값에서 공격 방식을 고르세요.</p>
-        : !shown ? <p className="sk-meta">돌리기를 누르면 앱이 {SWEEP_DISTANCES.length * hps.length}번 계산해 거리별 맞음·빗나감·죽음을 표로 보입니다. 칸을 누르면 그 거리로 미리 봅니다. 거리는 공격자 발밑 가운데에서 {targetTitle} 발밑 가운데까지입니다.</p>
+        : !shown ? <p className="sk-meta">아직 돌리지 않음 · {SWEEP_DISTANCES.length * hps.length}번 계산 · 거리는 공격자 발밑 가운데에서 {targetTitle} 발밑 가운데까지</p>
         : <table className="sw-table">
           <thead><tr><th scope="col" title={`${targetTitle} HP \\ 거리(px)`}>HP \ 거리</th>{SWEEP_DISTANCES.map((d) => <th key={d} scope="col" className="num">{d}</th>)}</tr></thead>
           <tbody>{hps.map((hp) => <tr key={hp}><th scope="row" className="num">{hp}</th>{SWEEP_DISTANCES.map((d) => {

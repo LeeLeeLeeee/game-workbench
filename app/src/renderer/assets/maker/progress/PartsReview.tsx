@@ -1,8 +1,9 @@
 // 부위 review: the whole body in part colours or its own, a hovered or pinned part lit, and the pictures to compare.
+import type { ReactNode } from 'react'
 import type { SuspectCells } from './partReview'
 import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
-import { Badge, Button } from '../../../ui'
+import { Badge, Button, MoreMenu } from '../../../ui'
 import { baseImage, splitOutputs, userMessage } from '../helpers'
 import { PartEditBar, PartLayerView, PartPicture, type PartEdit, type PartReviewData } from '../PartReview'
 import type { Backdrop, ImageFn } from './MakerImage'
@@ -12,14 +13,30 @@ import type { Backdrop, ImageFn } from './MakerImage'
  * is lit. Parts are for posing the same asset later, so the rotation checks moved to 자세히. 합친 그림 and 확정한 원본 are
  * offered only when they differ; old records without layers keep their saved review pictures.
  */
-export function PartsReview({ view, step, image, data, picture, parts, backdrop }: {
+interface PartsReviewProps {
   view: MakerView; step: JobStep; image: ImageFn; data: PartReviewData | null
   /** The picture shown (부위 색, 원래 색, 겹쳐 보기, a saved review picture). */
   picture: { selected: string | null; onSelect: (view: string) => void }
   /** The part lit, the suspect cells shown, pointing and pinning, and 부위 고치기 while it is on. */
   parts: { active: string | null; suspect: SuspectCells | null; onHover: (name: string | null) => void; onPin: (name: string | null) => void; edit: PartEdit | null }
   backdrop: Backdrop
-}) {
+}
+
+/** 부위 review's pieces, for the review screen to place: view buttons (보기 줄), the picture (무대), 합친 그림 = 기준 그림 (읽는 줄). */
+export interface PartsReviewParts {
+  /** null: nothing to choose between. */
+  views: ReactNode
+  /** What the shown view is for (moved into "?" on the review screen). */
+  note: string | null
+  /** 부위 고치기's commands, right above the picture they act on. */
+  editBar: ReactNode
+  picture: ReactNode
+  same: ReactNode
+}
+
+const VIEW_BUTTONS = 3
+
+export function partsReviewParts({ view, step, image, data, picture, parts, backdrop }: PartsReviewProps): PartsReviewParts {
   const { selected, onSelect } = picture
   const { active, suspect, onHover, onPin, edit } = parts
   const visual = data !== null && data.layers.length > 0
@@ -47,35 +64,34 @@ export function PartsReview({ view, step, image, data, picture, parts, backdrop 
   ]
   const shown: { id: string; label: string; note: string; file?: string } | undefined = choices.find((c) => c.id === selected) ?? choices[0]
   if (shown === undefined) {
-    return (
+    return { views: null, note: null, editBar: null, same: null, picture: (
       <div className="mk-empty">
         <p>아직 결과가 없습니다</p>
         <p className="caption">관절과 부위를 맞춘 그림을 기다립니다.</p>
       </div>
-    )
+    ) }
   }
-  return (
-    <>
-      <div role="group" aria-label="그림 보기" className="mk-part-views">
-        {/* A row with one button picks nothing, so it is left out (before 06 there is only 확정한 원본). */}
-        {choices.length > 1 && <div className="mk-view-tabs">
-          {choices.map((c) => <Button key={c.id} variant="segment" pressed={shown.id === c.id} onClick={() => onSelect(c.id)}>{c.label}</Button>)}
-        </div>}
-        {/* 부위 고치기's commands sit right above the picture they act on, in place of the view's note. */}
-        {edit !== null && data !== null && (shown.id === 'map' || shown.id === 'plain') ? <PartEditBar edit={edit} rig={data.rig} /> : <p className="caption mk-view-purpose">{shown.note}</p>}
-      </div>
-      <section aria-label="검토 그림">
-        {visual && (shown.id === 'map' || shown.id === 'plain') ? <PartPicture data={data} tint={shown.id === 'map'} active={active} suspect={suspect} backdrop={backdrop} onHover={onHover} onPin={onPin} edit={edit} />
-          : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} />
-          : shown.file && image(shown.file, shown.label, 640)}
-      </section>
-      {same && (
-        <p className="mk-same">
-          <span>합친 그림 = 기준 그림</span>
-          <Badge text={same.ok ? '같음' : '다름'} tier={same.ok ? 'done' : 'attention'} />
-          {!same.ok && <span className="caption">{userMessage(same.detail, view.job.steps, view.job.kind)} · 부위를 다시 요청하세요.</span>}
-        </p>
-      )}
-    </>
-  )
+  return {
+    // A row with one button picks nothing, so it is left out (before 06 there is only 확정한 원본). The 보기 줄 is one line
+    // (U2 review): three buttons at most, the other views in a 보기 menu.
+    views: choices.length > 1 ? <div className="mk-view-tabs">
+      {choices.slice(0, VIEW_BUTTONS).map((c) => <Button key={c.id} variant="segment" pressed={shown.id === c.id} onClick={() => onSelect(c.id)}>{c.label}</Button>)}
+      {choices.length > VIEW_BUTTONS && <MoreMenu label="다른 보기" text={choices.indexOf(shown) >= VIEW_BUTTONS ? shown.label : '다른 보기'}
+        items={choices.slice(VIEW_BUTTONS).map((c) => ({ label: c.label, checked: shown.id === c.id, onSelect: () => onSelect(c.id) }))} />}
+    </div> : null,
+    note: shown.note,
+    editBar: edit !== null && data !== null && (shown.id === 'map' || shown.id === 'plain') ? <PartEditBar edit={edit} rig={data.rig} /> : null,
+    picture: <section aria-label="검토 그림">
+      {visual && (shown.id === 'map' || shown.id === 'plain') ? <PartPicture data={data} tint={shown.id === 'map'} active={active} suspect={suspect} backdrop={backdrop} onHover={onHover} onPin={onPin} edit={edit} />
+        : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} />
+        : shown.file && image(shown.file, shown.label, 640)}
+    </section>,
+    same: same ? (
+      <p className="mk-same">
+        <span>합친 그림 = 기준 그림</span>
+        <Badge text={same.ok ? '같음' : '다름'} tier={same.ok ? 'done' : 'attention'} />
+        {!same.ok && <span className="caption">{userMessage(same.detail, view.job.steps, view.job.kind)} · 부위를 다시 요청하세요.</span>}
+      </p>
+    ) : null
+  }
 }

@@ -63,6 +63,20 @@ function differ(a: PNG, b: PNG): number {
   return changed / (a.width * a.height)
 }
 
+/** differ() inside a CSS-pixel box of the window (the PNGs may be at the device's pixel ratio). */
+function differIn(a: PNG, b: PNG, box: { x: number; y: number; width: number; height: number }, cssWidth: number): number {
+  if (a.width !== b.width || a.height !== b.height) return 1
+  const k = a.width / cssWidth
+  const x0 = Math.max(0, Math.floor(box.x * k)), y0 = Math.max(0, Math.floor(box.y * k))
+  const x1 = Math.min(a.width, Math.ceil((box.x + box.width) * k)), y1 = Math.min(a.height, Math.ceil((box.y + box.height) * k))
+  let changed = 0
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * a.width + x) * 4
+    if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 48) changed += 1
+  }
+  return changed / Math.max(1, (x1 - x0) * (y1 - y0))
+}
+
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async () => {
@@ -186,7 +200,7 @@ test('experiment loop: request → result via gym.py → open → frame captures
   expect(get(opened.json, 'stage', 'showing')).toBe('결과 1')
   expect(get(opened.json, 'timeline', 'hitstopMs')).toBe(140)
   // 2026-11-15: the attempt opens on its skill's sheet (스킬 한 장), its replay in place of the sheet's stage.
-  await expect(page.getByRole('main', { name: '스킬 화면' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '스킬 화면' })).toBeVisible()
   await expect(page.locator('.fx-miss-tag')).toHaveText('결과 1')
 
   const shots: Record<string, string> = {}
@@ -288,7 +302,13 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
   const experimentId = String(get((await call('list_experiments', { gameId: 'sprite-lab' })).json, 'experiments', 0, 'id'))
   const base = { gameId: 'sprite-lab', experimentId }
   const a2 = { ...base, attemptId: 'a2', show: 'result' }
-  const guideButton = page.getByRole('button', { name: '사용자 가이드', exact: true })
+  // 2026-11-25 (ux-redesign U0): "?" opens this screen's help in the side panel; the full guide opens from there.
+  const helpButton = page.getByRole('button', { name: '이 화면 도움말', exact: true })
+  const openGuide = async (): Promise<void> => {
+    const help = page.getByRole('region', { name: '이 화면 도움말' })
+    if (await help.count() === 0) await helpButton.click()
+    await help.getByRole('button', { name: '전체 가이드 열기', exact: true }).click()
+  }
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
   const typing = page.getByLabel('피드백', { exact: true })
   const halfSpeed = page.getByRole('region', { name: '결과 재생' }).getByRole('group', { name: '속도' }).getByRole('button', { name: '0.5×' })
@@ -300,13 +320,13 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
   await halfSpeed.click()
   await typing.fill('맞는 순간 고리가 작음')
   // The top bar scrolls with the page: reaching the guide button scrolls back up, so the reference is taken from there.
-  await guideButton.scrollIntoViewIfNeeded()
+  await helpButton.scrollIntoViewIfNeeded()
   const reference = await call('capture_attempt', { ...a2, moment: 'contact', area: 'window' })
   expect(reference.isError).toBe(false)
   const referencePng = savePng('same-attempt-window-reference', reference.image ?? '')
 
   // Guide open, the AI opens the same attempt again: the guide closes and the stage is not rebuilt.
-  await guideButton.click()
+  await openGuide()
   await expect(guide).toBeVisible()
   const reopened = await call('open_attempt', a2)
   expect(reopened.isError).toBe(false)
@@ -318,13 +338,31 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
 
   // Guide open, a window capture of the same attempt: the guide closes first and is not in the picture.
   // (2026-11-17) The guide floats over part of the window without a backdrop, so less of the picture changes.
-  await guideButton.click()
+  // (2026-11-25, U3) Measured where the guide is: how much of the rest changes depends on the screen behind it.
+  await openGuide()
   await expect(guide).toBeVisible()
-  expect(differ(await windowNow(), referencePng)).toBeGreaterThan(0.05)
+  const guideBox = (await guide.boundingBox())!
+  const cssWidth = await page.evaluate(() => innerWidth)
+  // Measured 0.47 inside the guide (2026-11-25): a guide drawn only in half (about 0.24) stays under 0.35.
+  expect(differIn(await windowNow(), referencePng, guideBox, cssWidth)).toBeGreaterThan(0.35)
   const shot = await call('capture_attempt', { ...a2, moment: 'contact', area: 'window' })
   expect(shot.isError).toBe(false)
   await expect(guide).toHaveCount(0)
   expect(differ(savePng('same-attempt-window-after-guide', shot.image ?? ''), referencePng)).toBeLessThan(0.02)
+  await expect(typing).toHaveValue('맞는 순간 고리가 작음')
+
+  // Only the "?" help open (no guide): showing the attempt and a window capture close it too (U0 review).
+  const help = page.getByRole('region', { name: '이 화면 도움말' })
+  await helpButton.click()
+  await expect(help).toBeVisible()
+  expect((await call('open_attempt', a2)).isError).toBe(false)
+  await expect(help).toHaveCount(0)
+  await helpButton.click()
+  await expect(help).toBeVisible()
+  const helpShot = await call('capture_attempt', { ...a2, moment: 'contact', area: 'window' })
+  expect(helpShot.isError).toBe(false)
+  await expect(help).toHaveCount(0)
+  expect(differ(savePng('same-attempt-window-after-help', helpShot.image ?? ''), referencePng)).toBeLessThan(0.02)
   await expect(typing).toHaveValue('맞는 순간 고리가 작음')
   await typing.fill('')
 

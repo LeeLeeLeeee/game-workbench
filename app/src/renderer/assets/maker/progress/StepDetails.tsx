@@ -1,11 +1,10 @@
-// 자세히: the stage's steps side by side in a wide floating panel: pictures, checks, files, rotation notes, and
-// 이 단계부터 다시 요청.
+// 자세히: the stage's steps in the side panel: pictures, checks, files, rotation notes, and 이 단계부터 다시 요청.
 import type { JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
 import type { JointCheck } from './partReview'
 import type { StepId } from '../../../../shared/maker/steps'
 import type { MakerView } from '../../../../shared/types'
-import { Badge, Button, FloatingPanel, Icon } from '../../../ui'
+import { Badge, Button, Icon } from '../../../ui'
 import { checkLabel, checkNote, splitOutputs, stageImages } from '../helpers'
 import { PartRotationNotes, type PartReviewData } from '../PartReview'
 import type { ImageFn } from './MakerImage'
@@ -53,18 +52,13 @@ interface DetailsProps {
   canRedo: boolean
   frozen: boolean
   onRedoFrom: (step: StepId) => void
-  onClose: () => void
 }
 
-/**
- * 자세히 (2026-11-17): the stage's steps in a wide floating panel (pictures side by side, checks in columns), not a fold
- * that stacked them down the narrow column. It opens for the stage on screen only.
- */
-export function StepDetails({ gameId, view, label, steps, image, parts, canRedo, frozen, onRedoFrom, onClose }: DetailsProps) {
+/** 자세히: the stage's steps folded in the review screen's side panel (Todo-Parts.dc.html; a floating panel until 2026-11-25). */
+export function StepDetails({ gameId, view, label, steps, image, parts, canRedo, frozen, onRedoFrom }: DetailsProps) {
   const { job } = view
   return (
-    <FloatingPanel id="maker-step-details" title={`${label} 자세히`} onClose={onClose} size={{ width: 900, height: 600 }}>
-      <section aria-label={`${label} 자세히`} className="mk-step-details">
+      <section aria-label={`${label} 자세히`} className="mk-step-details mk-step-details-inline">
         {(view.fileProblem ?? job.broken) && <p className="mk-message">{view.fileProblem ?? job.broken}</p>}
         {steps.map((s) => (
           <section key={s.id} aria-label={`${s.label} 상세`} className="mk-step-detail">
@@ -92,6 +86,5 @@ export function StepDetails({ gameId, view, label, steps, image, parts, canRedo,
           </section>
         ))}
       </section>
-    </FloatingPanel>
   )
 }

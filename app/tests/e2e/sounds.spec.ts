@@ -119,9 +119,10 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
 
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()
-  const sheet = page.getByRole('main', { name: '스킬 화면' })
+  // 2026-11-25 (ux-redesign U3): 스킬 한 장 is a review screen (region 스킬 화면); 에이전트와 다듬기 is in the side panel's 에이전트 tab.
+  const sheet = page.getByRole('region', { name: '스킬 화면' })
   const values = sheet.getByRole('region', { name: '값 직접 고치기' })
-  await values.getByRole('button', { name: /모든 값 펼치기/ }).click()
+  await values.getByRole('button', { name: /^붙인 소리/ }).click()
   const attached = values.getByRole('region', { name: '붙인 소리' })
   await attached.getByLabel('추가할 소리').selectOption('sound-1')
   await attached.getByRole('button', { name: '소리 붙이기' }).click()
@@ -133,7 +134,7 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   await menu('에셋').click()
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()
-  await values.getByRole('button', { name: /모든 값 펼치기/ }).click()
+  await values.getByRole('button', { name: /^붙인 소리/ }).click()
   await expect(attached.getByLabel('소리 1 프레임', { exact: true })).toHaveValue('2')
   // 2026-11-17: 소리 보기 opens the attached sound's detail over the skill (waveform, 재생) without the page's 에셋 목록.
   await attached.getByRole('button', { name: '소리 보기', exact: true }).click()
@@ -145,13 +146,14 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   await expect.poll(starts).toBe(played + 1)
   await detailPanel.getByRole('button', { name: '소리 상세 · 칼 맞는 소리 닫기' }).click()
   await expect(detailPanel).toHaveCount(0)
-  // The full list floats over the screen: fold it before using the stage.
-  await sheet.getByRole('button', { name: '모든 값 · 용암 폭발 닫기' }).click()
+  // 모든 값 opens in place (Skill-Values.dc.html): its group folds; the checkboxes are in 조건 바꿔 돌리기 under the stage.
+  await values.getByRole('button', { name: /^붙인 소리/ }).click()
+  await sheet.getByRole('group', { name: '무대 아래 탭' }).getByRole('button', { name: '조건 바꿔 돌리기', exact: true }).click()
 
   const listen = sheet.getByRole('checkbox', { name: '붙인 소리 듣기', exact: true })
   await expect(listen).not.toBeChecked()
   await expect(sheet.getByRole('checkbox', { name: '합성 타격음', exact: true })).not.toBeChecked()
-  const stage = sheet.getByRole('region', { name: '무대', exact: true })
+  const stage = sheet.getByRole('main', { name: '스킬 무대' })
   await stage.getByRole('checkbox', { name: '반복', exact: true }).uncheck()
   await stage.getByRole('button', { name: '처음으로' }).click()
   const before = await starts()

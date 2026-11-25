@@ -1,42 +1,40 @@
-// The make stages as pills (a pill opens that stage's result), and the result's view toggles.
+// The make stages as the 보기 줄's tabs, and the result's view toggles.
+import type { ReactNode } from 'react'
 import { STAGE_STATES, stageNote, type MakerStage, type StageId } from '../../../../shared/maker/stages'
 import { Button, Spinner } from '../../../ui'
 import { TOUCH_VIEWS, type TouchView } from '../TouchReview'
 import type { Backdrop } from './MakerImage'
 
 interface PillsProps {
-  /** 에셋 한 장 (page): numbered with each stage's state and 게임에 들어감; 할 일 (decision): the labels only. */
-  layout: 'page' | 'decision'
+  layout: 'tabs'
+  /** 에셋 한 장 (Make-*.dc.html): each stage's state after its name and 완성 last; 할 일: the names, 완성 first once made. */
+  page: boolean
+  /** A narrow window: the names only, so the 보기 줄 stays one line (U2 review). */
+  narrow?: boolean
   stages: MakerStage[]
   active: MakerStage
   shown: MakerStage
-  registered: boolean
   /** The automatic run waits for a free agent. */
   waiting: boolean
   onSelect: (id: StageId) => void
 }
 
-export function StagePills({ layout, stages, active, shown, registered, waiting, onSelect }: PillsProps) {
-  const state = (s: MakerStage): string => (s.state === 'done' ? 'done' : s.id === active.id ? 'current' : 'later')
-  if (layout === 'decision') {
-    return (
-      <ol aria-label="제작 단계" className="decision-stages">
-        {stages.filter((s) => s.id !== 'complete').map((s) => <li key={s.id} data-state={state(s)} data-shown={s.id === shown.id}>
-          <button type="button" aria-current={s.id === shown.id ? 'step' : undefined} onClick={() => onSelect(s.id)}>{s.label}</button>
-        </li>)}
-      </ol>
-    )
-  }
+/** The make stages as the review screen's 보기 줄 tabs (white underline on the one shown); a tab opens that stage's result. */
+export function StagePills({ page, narrow = false, stages, active, shown, waiting, onSelect }: PillsProps) {
+  const complete = stages.find((s) => s.id === 'complete')
+  const done = complete !== undefined && (page || complete.id === active.id)
+  // Where a stage is (done, current, later), for its tab's place in the work.
+  const place = (s: MakerStage): string => s.id === 'complete' ? (s.id === active.id ? 'current' : 'later') : s.state === 'done' ? 'done' : s.id === active.id ? 'current' : 'later'
+  const tab = (s: MakerStage, label: ReactNode) => <li key={s.id} data-state={place(s)}>
+    <button type="button" className="view-tab" aria-current={s.id === shown.id ? 'step' : undefined} onClick={() => onSelect(s.id)}>{label}</button>
+  </li>
+  const note = (s: MakerStage): string => !page || narrow ? '' : s.state === 'done' ? ' · 확정함' : s.id !== active.id ? ''
+    : ` · ${s.state === 'running' ? '작업 중' : waiting && ['before_run', 'agent_turn'].includes(s.state) ? STAGE_STATES.waiting : [STAGE_STATES[s.state], stageNote(s)].filter(Boolean).join(' · ')}`
   return (
-    <ol aria-label="제작 단계" className="ap-stages">
-      {stages.filter((s) => s.id !== 'complete').map((s, i) => <li key={s.id} data-state={state(s)} data-shown={s.id === shown.id}>
-        <button type="button" aria-current={s.id === shown.id ? 'step' : undefined} onClick={() => onSelect(s.id)}>
-          {s.id === active.id && s.state === 'running' && <Spinner />}{i + 1} {s.label}{s.state === 'done' ? ' · 확정함' : s.id === active.id ? ` · ${s.state === 'running' ? '에이전트 작업 중' : waiting && ['before_run', 'agent_turn'].includes(s.state) ? STAGE_STATES.waiting : [STAGE_STATES[s.state], stageNote(s)].filter(Boolean).join(' · ')}` : ''}
-        </button>
-      </li>)}
-      <li data-state={active.id === 'complete' && registered ? 'done' : active.id === 'complete' ? 'current' : 'later'} data-shown={shown.id === 'complete'}>
-        <button type="button" aria-current={shown.id === 'complete' ? 'step' : undefined} onClick={() => onSelect('complete')}>게임에 들어감</button>
-      </li>
+    <ol aria-label="제작 단계" className="view-tabs">
+      {!page && done && tab(complete, '완성')}
+      {stages.filter((s) => s.id !== 'complete').map((s, i) => tab(s, <>{s.id === active.id && s.state === 'running' && <Spinner />}{i + 1} {s.label}{note(s)}</>))}
+      {page && complete && tab(complete, '완성')}
     </ol>
   )
 }

@@ -31,9 +31,11 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
   }
 }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', FloatingPanel: 'floating-panel' }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', FloatingPanel: 'floating-panel', ReviewLayout: 'div', ScreenHeader: 'header', useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => null }))
-vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null }))
+// 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
+vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
+vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { CAUSE_WORDS, comparisonLabel, diagnosisLines, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
@@ -67,10 +69,10 @@ function viewOf(status: StatusFile, decisions: number, extra: Partial<MakerView>
   return { char: 'goblin_sword', dir: 'art/make/goblin_sword', spec: spec.value, skeleton: null, locked: true, stale: false, sendProblems: [], command: '',
     runCommands: { claude: '', codex: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null, job, ...extra }
 }
-function render(): void {
+function render(layout: 'page' | 'decision' = 'page'): void {
   for (let n = 0; n < 10; n++) {
     h.cursor = 0; h.dirty = false
-    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page' })
+    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout })
     for (const effect of h.effects.splice(0)) effect()
     if (!h.dirty) return
   }
@@ -85,7 +87,8 @@ function textOf(root: unknown): string {
   if (isValidElement<Record<string, unknown>>(root)) return textOf(inner(root))
   return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
 }
-const buttons = (): string[] => elements(tree).filter((e) => e.type === 'button').map(textOf)
+// A button's name as people hear it: its aria-label when it has one (2026-11-25: the candidate's number is a keycap).
+const buttons = (): string[] => elements(tree).filter((e) => e.type === 'button').map((e) => typeof e.props['aria-label'] === 'string' ? e.props['aria-label'] : textOf(e))
 function press(key: string, code: string): void {
   const event = { key, code, target: new ElementStub('DIV'), preventDefault: vi.fn(), defaultPrevented: false, repeat: false, isComposing: false }
   for (const fn of [...h.keys]) fn(event as unknown as KeyboardEvent)
@@ -180,6 +183,12 @@ describe('a failed conversion on 픽셀 그림', () => {
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([SHOW, SHRUNK])
     expect(elements(tree).find((e) => e.type === FailureNote)?.props).toMatchObject({ step: { id: '02-pixel', cause: 'size' }, diagnosis: { text: '- 넘칩니다' } })
     expect(textOf(tree)).toContain('지난번에 고른 후보')
+    // The 화면 머리 (할 일's review screen) says it stopped first; picking again comes after (U1 review).
+    render('decision')
+    const head = elements(tree).find((e) => e.type === 'header' && e.props.status !== undefined)?.props.status as { word: string; rest: string }
+    expect(head.word).toBe('멈춤')
+    expect(head.rest).toMatch(/ · 후보 다시 고르기 \(1–2\)$/)
+    expect(head.rest.startsWith('후보')).toBe(false)
     press('1', 'Digit1')
     expect(h.pick).toHaveBeenCalledWith('g', 'goblin_sword', '01-design', '01-design/design-v1.png')
   })
@@ -205,7 +214,7 @@ describe('픽셀 그림 확정', () => {
     render()
     expect(elements(tree).find((e) => e.type === TouchCompare)?.props.review).toBe(REVIEW)
     expect(elements(tree).find((e) => e.type === TouchNotes)?.props.review).toBe(REVIEW)
-    expect(buttons()).toContain('픽셀 그림 확정 (Enter)')
+    expect(buttons()).toContain('픽셀 그림 확정')
     view = viewOf(load('status.04-failed.json', parseStatus), 2, { touchReview: REVIEW })
     render()
     expect(elements(tree).some((e) => e.type === TouchCompare || e.type === TouchNotes)).toBe(false)
@@ -213,19 +222,21 @@ describe('픽셀 그림 확정', () => {
 })
 
 describe('자세히', () => {
-  const toggle = (): Element => elements(tree).find((e) => e.type === 'button' && textOf(e) === '자세히')!
-  const panel = (): Element | undefined => elements(tree).find((e) => e.type === 'floating-panel')
+  // 2026-11-25 (ux-redesign U2): 자세히 folds in the review screen's side panel instead of a floating panel.
+  const fold = (): Element => elements(tree).find((e) => e.type === 'details' && e.props.className === 'review-fold')!
+  const details = (): Element | undefined => elements(tree).find((e) => e.type === 'section' && String(e.props['aria-label'] ?? '').endsWith(' 자세히'))
+  const toggle = (open: boolean): void => { (fold().props.onToggle as (e: { currentTarget: { open: boolean } }) => void)({ currentTarget: { open } }); render() }
   const click = (e: Element | undefined): void => { (e!.props.onClick as () => void)(); render() }
 
-  it('opens the stage steps in a wide floating panel, with each file behind a folder button', () => {
+  it('opens the stage steps folded in the side panel, with each file behind a folder button', () => {
     view = viewOf(load('status.gate1.json', parseStatus), 1)
     render()
-    expect(toggle().props['aria-expanded']).toBe(false)
-    expect(panel()).toBeUndefined()
-    click(toggle())
-    expect(toggle().props['aria-expanded']).toBe(true)
-    expect(panel()?.props).toMatchObject({ id: 'maker-step-details', title: '픽셀 그림 자세히', size: { width: 900, height: 600 } })
-    const region = elements(panel()).find((e) => e.type === 'section' && e.props['aria-label'] === '픽셀 그림 자세히')
+    expect(fold().props.open).toBe(false)
+    expect(details()).toBeUndefined()
+    toggle(true)
+    expect(fold().props.open).toBe(true)
+    const region = details()
+    expect(region?.props['aria-label']).toBe('픽셀 그림 자세히')
     const steps = view.job.steps.filter((s) => ['02-pixel', '03-clean', '04-touch'].includes(s.id))
     expect(elements(region).filter((e) => e.props.className === 'mk-step-detail').map((e) => e.props['aria-label'])).toEqual(steps.map((s) => `${s.label} 상세`))
     expect(textOf(region)).toContain('1번째 시도')
@@ -233,24 +244,20 @@ describe('자세히', () => {
     expect(reveal).toHaveLength(steps.flatMap((s) => s.outputs).length)
     click(reveal[0])
     expect(h.reveal).toHaveBeenCalledWith('g', `art/make/goblin_sword/${steps[0].outputs[0].file}`)
-    ;(panel()!.props.onClose as () => void)()
-    render()
-    expect(panel()).toBeUndefined()
-    expect(toggle().props['aria-expanded']).toBe(false)
+    toggle(false)
+    expect(details()).toBeUndefined()
+    expect(fold().props.open).toBe(false)
   })
 
-  it('여기서 다시 요청 closes the panel and opens the request for that step; another stage hides it', () => {
+  it('이 단계부터 다시 요청 points the request at that step; another stage hides the steps', () => {
     view = viewOf(load('status.gate1.json', parseStatus), 1)
     render()
-    click(toggle())
-    const clean = elements(panel()).find((e) => e.props['aria-label'] === '03 자동 정리 상세')
+    toggle(true)
+    const clean = elements(details()).find((e) => e.props['aria-label'] === '03 자동 정리 상세')
     click(elements(clean).find((e) => e.type === 'button' && textOf(e) === '이 단계부터 다시 요청'))
-    expect(panel()).toBeUndefined()
     expect(elements(tree).some((e) => e.props['aria-label'] === '다시 요청')).toBe(true)
     expect(textOf(tree)).toContain('자동 정리부터 다시 합니다')
-    click(toggle())
-    expect(panel()).toBeDefined()
     click(elements(tree).find((e) => e.type === 'button' && textOf(e).startsWith('1 디자인')))
-    expect(panel()).toBeUndefined()
+    expect(details()).toBeUndefined()
   })
 })
