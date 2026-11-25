@@ -2,9 +2,9 @@
 // Holds the in-memory state that is not on disk (what is running, the open window, the last Shift+R).
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import type { LogicAgentRun } from '../../shared/gymAgent'
+import type { GymFrameCapture, LogicAgentRun } from '../../shared/gymAgent'
 import { runAllLabel, worstOutcome, type RunAllFacts } from '../../shared/gymStatus'
 import type { GymInputRunResult } from '../../shared/gymInput'
 import type {
@@ -55,8 +55,14 @@ export interface GymGame {
 
 type Running = NonNullable<ItemLive['running']>
 
-function fail(message: string): Extract<ActionResult, { ok: false }> {
-  return { ok: false, message }
+type ValueResult<T> = { ok: true; value: T } | Extract<ActionResult, { ok: false }>
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function fail(error: unknown): Extract<ActionResult, { ok: false }> {
+  return { ok: false, message: errorMessage(error) }
 }
 
 const NO_GODOT = 'Godot 실행 파일을 찾을 수 없습니다. 설정에서 고릅니다.'
@@ -187,32 +193,36 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       if (window) return fail('창이 열려 있습니다.')
       const godot = godotOf(game)
       if (!godot) return fail(NO_GODOT)
-      const def = await loadItem(game.path, item)
-      if (!def) return fail('항목을 찾을 수 없습니다.')
-      if (!def.configured) return fail('맵과 배치를 채우면 켜집니다.')
-      const session = sessionId(new Date())
-      const dir = paths.session(game.path, item, session)
-      ensureWorkbenchDir(game.path)
-      await mkdir(dir, { recursive: true })
-      const k = key(game.id, item)
-      lastPlayEmpty.delete(k)
       window = { gameId: game.id, item, activity: 'play' }
-      let handle
+      let started = false
       try {
-        handle = await openWindow(godot, { gamePath: game.path, item, mode: 'play', out: dir })
-      } catch (err) {
-        window = null
-        return fail(`Godot을 실행하지 못했습니다: ${err instanceof Error ? err.message : String(err)}`)
+        const def = await loadItem(game.path, item)
+        if (!def) return fail('항목을 찾을 수 없습니다.')
+        if (!def.configured) return fail('맵과 배치를 채우면 켜집니다.')
+        const session = sessionId(new Date())
+        const dir = paths.session(game.path, item, session)
+        ensureWorkbenchDir(game.path)
+        await mkdir(dir, { recursive: true })
+        const k = key(game.id, item)
+        lastPlayEmpty.delete(k)
+        const handle = await openWindow(godot, { gamePath: game.path, item, mode: 'play', out: dir }).catch((error: unknown) => {
+          throw new Error(`Godot을 실행하지 못했습니다: ${errorMessage(error)}`)
+        })
+        started = true
+        changed(game.id)
+        void handle.exited.then(async () => {
+          window = null
+          const attempts = await countAttempts(dir)
+          if (!attempts) lastPlayEmpty.add(k)
+          ctx.emit('wb:gym-play-ended', { gameId: game.id, item, session, attempts })
+          changed(game.id, true)
+        })
+        return { ok: true }
+      } catch (error) {
+        return fail(error)
+      } finally {
+        if (!started) window = null
       }
-      changed(game.id)
-      void handle.exited.then(async () => {
-        window = null
-        const attempts = await countAttempts(dir)
-        if (!attempts) lastPlayEmpty.add(k)
-        ctx.emit('wb:gym-play-ended', { gameId: game.id, item, session, attempts })
-        changed(game.id, true)
-      })
-      return { ok: true }
     },
 
     async saveAttempt(game: GymGame, item: string, session: string, attempt: number): Promise<ActionResult> {
@@ -252,6 +262,8 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
           progress(game.id, item, 'save_check', state.done, 2, false)
           changed(game.id)
         }
+      } catch (error) {
+        return fail(error)
       } finally {
         headless.delete(k)
         if (state.checkingInput) {
@@ -276,6 +288,8 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
         if (!godot) return fail(NO_GODOT)
         await runItem(game, godot, data, 'auto')
         return { ok: true }
+      } catch (error) {
+        return fail(error)
       } finally {
         headless.delete(k)
       }
@@ -286,21 +300,21 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
     },
 
     async runAgent(game: GymGame, item: string, name?: string) {
-      if (!validItemName(item)) throw new Error('장면 이름을 확인하세요.')
+      if (!validItemName(item)) return fail('장면 이름을 확인하세요.')
       const k = key(game.id, item)
-      if (headless.has(k) || runAlls.get(game.id)?.running) throw new Error('이미 장면을 검사 중입니다.')
+      if (headless.has(k) || runAlls.get(game.id)?.running) return fail('이미 장면을 검사 중입니다.')
       const godot = godotOf(game)
-      if (!godot) throw new Error(NO_GODOT)
+      if (!godot) return fail(NO_GODOT)
       headless.set(k, { activity: 'auto', done: 0, total: 1, checkingInput: name ?? null })
       changed(game.id)
       let draft: Awaited<ReturnType<typeof temporaryInput>> | undefined
       try {
         const def = await loadItem(game.path, item)
-        if (!def) throw new Error('항목을 찾을 수 없습니다.')
-        if (def.usesInput !== (name !== undefined)) throw new Error(def.usesInput ? '저장한 입력을 고르세요.' : '입력 없이 검사하는 장면입니다.')
+        if (!def) return fail('항목을 찾을 수 없습니다.')
+        if (def.usesInput !== (name !== undefined)) return fail(def.usesInput ? '저장한 입력을 고르세요.' : '입력 없이 검사하는 장면입니다.')
         const source = name === undefined ? null : await getInput(game.path, item, name)
-        if (source && !source.ok) throw new Error(source.message)
-        if (source?.sceneChanged) throw new Error('입력 저장 뒤 맵이나 배치가 바뀌었습니다.')
+        if (source && !source.ok) return source
+        if (source?.sceneChanged) return fail('입력 저장 뒤 맵이나 배치가 바뀌었습니다.')
         if (source) draft = await temporaryInput(source.input, source.input.presses)
         const meta = await runOnce(game, godot, item, def.fingerprint, source?.input ?? null, 'auto', null,
           draft && source ? { file: draft.file, hash: source.sourceHash } : undefined)
@@ -308,21 +322,27 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
         const report: LogicAgentRun = { runId: meta.runId, input: meta.input, verdict: meta.outcome, judgeFrame: meta.judgeFrame, reason: result?.reason ?? null,
           ...(meta.error ? { error: meta.error } : {}) }
         writeLogicAgentRun(game.path, item, report)
-        if (meta.error || !result) return { ...report, item, message: meta.error?.line ?? 'Godot 실행 결과가 없습니다.' }
-        return { ...report, item, seed: result.seed, frames: result.frames, series: result.series,
-          resultPath: relative(game.path, paths.runResult(game.path, item, meta.runId)), inputSha256: meta.inputSha256 ?? null, fingerprint: meta.fingerprint }
+        if (meta.error || !result) return { ok: true as const, value: { ...report, item, message: meta.error?.line ?? 'Godot 실행 결과가 없습니다.' } }
+        return { ok: true as const, value: {
+          ...report, item, seed: result.seed, frames: result.frames, series: result.series,
+          resultPath: relative(game.path, paths.runResult(game.path, item, meta.runId)), inputSha256: meta.inputSha256 ?? null, fingerprint: meta.fingerprint
+        } }
+      } catch (error) {
+        return fail(error)
       } finally {
         headless.delete(k)
         changed(game.id, true)
-        await draft?.cleanup()
+        await draft?.cleanup().catch(console.error)
       }
     },
 
-    async captureAgentFrames(game: GymGame, item: string, runId: string, frames: number[]) {
-      if (window) return { runId, frames: [], missing: frames.map((frame) => ({ frame, reason: 'Godot 검사 창이 이미 열려 있습니다.' })) }
+    async captureAgentFrames(game: GymGame, item: string, runId: string, frames: number[]): Promise<ValueResult<GymFrameCapture>> {
+      if (window) return { ok: true, value: { runId, frames: [], missing: frames.map((frame) => ({ frame, reason: 'Godot 검사 창이 이미 열려 있습니다.' })) } }
       window = { gameId: game.id, item, activity: 'replay' }
       try {
-        return await captureLogicRun(game, item, runId, frames)
+        return { ok: true, value: await captureLogicRun(game, item, runId, frames) }
+      } catch (error) {
+        return fail(error)
       } finally {
         window = null
         changed(game.id)
@@ -360,6 +380,8 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
           progress(game.id, null, 'run_all', s.done, s.total, false)
           changed(game.id)
         }
+      } catch (error) {
+        return fail(error)
       } finally {
         s.running = false
         s.finishedAt = new Date().toISOString()
@@ -369,9 +391,10 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       return { ok: true }
     },
 
-    cancelRunAll(gameId: string): void {
+    cancelRunAll(gameId: string): ActionResult {
       const s = runAlls.get(gameId)
       if (s?.running) s.cancelled = true
+      return { ok: true }
     },
 
     getInput(game: GymGame, item: string, name: string) {
@@ -402,7 +425,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
           await draft.cleanup()
         }
       } catch (error) {
-        return fail(error instanceof Error ? error.message : String(error))
+        return fail(error)
       } finally {
         headless.delete(k)
       }
@@ -434,11 +457,11 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
         }).catch(console.error)
         return { ok: true }
       } catch (error) {
-        return fail(error instanceof Error ? error.message : String(error))
+        return fail(error)
       } finally {
         if (!started) {
           window = null
-          await draft?.cleanup()
+          await draft?.cleanup().catch(console.error)
         }
       }
     },
@@ -454,7 +477,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
         handle = await openWindow(godot, { gamePath: game.path, item, mode: 'replay', input: paths.input(game.path, inputName) })
       } catch (err) {
         window = null
-        return fail(`Godot을 실행하지 못했습니다: ${err instanceof Error ? err.message : String(err)}`)
+        return fail(`Godot을 실행하지 못했습니다: ${errorMessage(err)}`)
       }
       changed(game.id)
       void handle.exited.then(() => {
@@ -464,45 +487,65 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       return { ok: true }
     },
 
-    async deleteInput(game: GymGame, item: string, inputName: string, trash: (path: string) => Promise<void>): Promise<void> {
-      if (!isInputOf(item, inputName)) return
+    async deleteInput(game: GymGame, item: string, inputName: string, trash: (path: string) => Promise<void>): Promise<ActionResult> {
+      if (!isInputOf(item, inputName)) return fail('저장한 입력 이름을 확인하세요.')
       const file = paths.input(game.path, inputName)
-      if (!existsSync(file)) return
-      await trash(file)
-      changed(game.id, true)
-    },
-
-    async setJudgment(game: GymGame, item: string, session: string, verdict: Verdict | null, memo: string): Promise<void> {
-      await upsertGymJudgment(game.path, item, session, verdict, memo, new Date().toISOString())
-      changed(game.id, true)
-    },
-
-    /** Creates gym/<name>.tscn + .gd from the add-on templates, then opens the editor; `created` even when the editor could not open. */
-    async newItem(game: GymGame, name: string): Promise<NewItemResult> {
-      const notCreated = (message: string): NewItemResult => ({ created: false, message })
-      if (!/^[A-Za-z0-9_]+$/.test(name)) return notCreated('이름은 영문, 숫자, _만 씁니다.')
-      const templatesDir = join(game.path, 'addons', 'gym', 'templates')
-      let templates: string[]
+      if (!existsSync(file)) return { ok: true }
       try {
-        templates = (await readdir(templatesDir)).filter((f) => f.endsWith('.txt'))
-      } catch {
-        templates = []
+        await trash(file)
+      } catch (error) {
+        return fail(error)
       }
-      if (!templates.length) return notCreated('gym 애드온에 템플릿이 없습니다.')
+      changed(game.id, true)
+      return { ok: true }
+    },
+
+    async setJudgment(game: GymGame, item: string, session: string, verdict: Verdict | null, memo: string): Promise<ActionResult> {
+      try {
+        await upsertGymJudgment(game.path, item, session, verdict, memo, new Date().toISOString())
+      } catch (error) {
+        return fail(error)
+      }
+      changed(game.id, true)
+      return { ok: true }
+    },
+
+    /** Creates gym/<name>.tscn + .gd; an editor launch failure is reported alongside the created item. */
+    async newItem(game: GymGame, name: string): Promise<NewItemResult> {
+      if (typeof name !== 'string' || !/^[A-Za-z0-9_]+$/.test(name)) return fail('이름은 영문, 숫자, _만 씁니다.')
+      const templatesDir = join(game.path, 'addons', 'gym', 'templates')
+      const templates = (await readdir(templatesDir).catch(() => [])).filter((f) => f.endsWith('.txt'))
+      if (!templates.length) return fail('gym 애드온에 템플릿이 없습니다.')
       // `item.tscn.txt` → `gym/<name>.tscn`
       const targets = templates.map((f) => ({ src: join(templatesDir, f), dest: join(paths.gym(game.path), name + f.slice(0, -4).replace(/^[^.]*/, '')) }))
-      if (existsSync(paths.scene(game.path, name)) || targets.some((t) => existsSync(t.dest))) return notCreated('이미 있는 이름입니다.')
-      await mkdir(paths.gym(game.path), { recursive: true })
-      for (const t of targets) await writeFile(t.dest, (await readFile(t.src, 'utf8')).replaceAll('{{NAME}}', name), 'utf8')
+      if (existsSync(paths.scene(game.path, name)) || targets.some((t) => existsSync(t.dest))) return fail('이미 있는 이름입니다.')
+      const created: string[] = []
+      try {
+        await mkdir(paths.gym(game.path), { recursive: true })
+        for (const { src, dest } of targets) {
+          const template = await readFile(src, 'utf8')
+          const file = await open(dest, 'wx')
+          created.push(dest)
+          try {
+            await file.writeFile(template.replaceAll('{{NAME}}', name), 'utf8')
+          } finally {
+            await file.close()
+          }
+        }
+      } catch (error) {
+        await Promise.allSettled(created.map((file) => rm(file, { force: true })))
+        if (error instanceof Error && Reflect.get(error, 'code') === 'EEXIST') return fail('이미 있는 이름입니다.')
+        return fail(error)
+      }
       changed(game.id)
       const godot = godotOf(game)
-      if (!godot) return { created: true, message: NO_GODOT }
+      if (!godot) return { ok: true, message: NO_GODOT }
       try {
         await openEditor(godot, game.path, `res://gym/${name}.tscn`)
       } catch (err) {
-        return { created: true, message: `Godot을 실행하지 못했습니다: ${err instanceof Error ? err.message : String(err)}` }
+        return { ok: true, message: `Godot을 실행하지 못했습니다: ${errorMessage(err)}` }
       }
-      return { created: true, message: null }
+      return { ok: true, message: null }
     },
 
     async log(game: GymGame, item: string, runId: string): Promise<string[]> {
@@ -515,7 +558,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
 
 /** `coyote_time-1` belongs to `coyote_time` (also keeps paths inside gym/inputs). */
 function isInputOf(item: string, inputName: string): boolean {
-  return inputName.startsWith(`${item}-`) && /^\d+$/.test(inputName.slice(item.length + 1))
+  return validItemName(item) && typeof inputName === 'string' && inputName.startsWith(`${item}-`) && /^\d+$/.test(inputName.slice(item.length + 1))
 }
 
 export type GymService = ReturnType<typeof createGymService>

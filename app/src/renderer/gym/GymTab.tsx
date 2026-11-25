@@ -382,7 +382,7 @@ function NewItemForm({
     setBusy(true)
     try {
       const result = await window.wb.gymNewItem(gameId, trimmed)
-      if (result.created) {
+      if (result.ok) {
         onDone(trimmed, result.message)
         return
       }

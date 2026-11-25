@@ -2,7 +2,7 @@ import { fixedBugScenes, listBugMemos, requestBugFix, saveBugMemo } from './bugM
 import { EVENTS } from '../../shared/ipc'
 import type { GymPlayConnectionResult } from '../../shared/gymPlayConnection'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
-import { runArena } from './arena'
+import { playArena } from './arena'
 import { cancelCombat, prepareCombat, runCombat } from './combat'
 import { saveSkillChecks } from './checks'
 import { dirname, join } from 'node:path'
@@ -73,7 +73,7 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
     if (scenes.length === 0) return { ok: false, message: '고침 확인한 메모가 없습니다' }
     return gym.runAll(resolveGame(gameId), scenes)
   })
-  handle('gymArenaPlay', (gameId, input) => runArena(resolveGame(gameId), repo, input, true))
+  handle('gymArenaPlay', (gameId, input) => playArena(resolveGame(gameId), repo, input))
   handle('gymPlayConnection', (gameId) => validatePlayConnection(resolveGame(gameId)))
   handle('gymPlayConnect', async (gameId, action): Promise<GymPlayConnectionResult> => {
     const entry = resolveGame(gameId)

@@ -1,7 +1,7 @@
 // 판단 (선택): the session's 좋음 / 수정 필요 and memo, drafted locally and saved in order.
 import { useRef, useState, type RefObject } from 'react'
 import type { PlaySessionView, Verdict } from '../../../shared/types'
-import { blurOnEscape } from '../../input'
+import { blurOnEscape, errorText } from '../../input'
 import { Button, Keycap } from '../../ui'
 
 export interface JudgmentState {
@@ -12,7 +12,7 @@ export interface JudgmentState {
 }
 
 /** Local draft of the session judgment (so refetches never clobber typing); every change saves at once, in order. */
-export function useJudgment(gameId: string, item: string, session: PlaySessionView | null, refresh: () => void): JudgmentState {
+export function useJudgment(gameId: string, item: string, session: PlaySessionView | null, refresh: () => void, onNotice: (message: string | null) => void): JudgmentState {
   const key = session ? `${item}/${session.session}` : null
   const [draft, setDraft] = useState<{ key: string | null; verdict: Verdict | null; memo: string } | null>(null)
   const chain = useRef<Promise<void>>(Promise.resolve())
@@ -24,7 +24,8 @@ export function useJudgment(gameId: string, item: string, session: PlaySessionVi
     const sessionId = session.session
     chain.current = chain.current
       .then(() => window.wb.setGymJudgment(gameId, item, sessionId, verdict, memo))
-      .then(refresh, refresh)
+      .then((result) => onNotice(result.ok ? null : result.message), (error: unknown) => onNotice(errorText(error)))
+      .then(refresh)
   }
 
   return {

@@ -71,4 +71,36 @@ describe('gym service', () => {
     expect(results).toEqual([{ ok: true }, { ok: false, message: '확인하는 중입니다.' }])
     expect(runCalls()).toBe(1)
   })
+
+  it('reserves the play window before the scene loads', async () => {
+    process.env.FAKE_GODOT_MODE = 'none'
+    const results = await Promise.all([gym.play(game, 'coyote_time'), gym.play(game, 'coyote_time')])
+    expect(results).toEqual([{ ok: true }, { ok: false, message: '창이 열려 있습니다.' }])
+    await vi.waitFor(() => expect(channels).toContain('wb:gym-play-ended'))
+  })
+
+  it('returns a trash failure without removing the saved input and allows a retry', async () => {
+    const trash = vi.fn(async (file: string) => rmSync(file))
+      .mockRejectedValueOnce(new Error('휴지통을 열 수 없습니다.'))
+    expect(await gym.deleteInput(game, 'coyote_time', 'coyote_time-1', trash)).toEqual({
+      ok: false, message: '휴지통을 열 수 없습니다.'
+    })
+    expect(channels).toEqual([])
+    expect(await gym.deleteInput(game, 'coyote_time', 'coyote_time-1', trash)).toEqual({ ok: true })
+    expect(trash).toHaveBeenCalledTimes(2)
+    expect(await gym.deleteInput(game, 'coyote_time', 'coyote_time-1', trash)).toEqual({ ok: true })
+    expect(trash).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports an editor configuration message after creating the scene', async () => {
+    put('addons/gym/templates/item.tscn.txt', 'scene {{NAME}}')
+    put('addons/gym/templates/item.gd.txt', 'script {{NAME}}')
+    const withoutGodot = { ...game, godot: null }
+    expect(await gym.newItem(withoutGodot, 'probe')).toEqual({
+      ok: true, message: 'Godot 실행 파일을 찾을 수 없습니다. 설정에서 고릅니다.'
+    })
+    expect(readFileSync(join(game.path, 'gym/probe.tscn'), 'utf8')).toBe('scene probe')
+    expect(readFileSync(join(game.path, 'gym/probe.gd'), 'utf8')).toBe('script probe')
+    expect(await gym.newItem(withoutGodot, 'probe')).toEqual({ ok: false, message: '이미 있는 이름입니다.' })
+  })
 })

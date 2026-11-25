@@ -1,6 +1,7 @@
 // 입력 카드: the session's saved inputs, replay and bug memo starts, and the judgment row.
 import type { RefObject } from 'react'
 import type { GymItemView } from '../../../shared/types'
+import { errorText } from '../../input'
 import { Badge, Button, Card, Chip, Icon } from '../../ui'
 import { InputTable } from '../InputTable'
 import { JudgmentRow, type JudgmentState } from './judgment'
@@ -14,6 +15,7 @@ interface InputCardProps {
   actions: {
     selectRun: (runId: string | null) => void
     refresh: () => void
+    onNotice: (message: string | null) => void
     onReplay: (inputName: string) => void
     onBug: (inputName: string) => void
   }
@@ -25,7 +27,7 @@ interface InputCardProps {
 export function InputCard({ gameId, view, saving: savingGroup, judgment: judged, actions, opened: openedGroup, cardRef }: InputCardProps) {
   const { attempt: saving, onSave } = savingGroup
   const { state: judgment, memoRef } = judged
-  const { selectRun, refresh, onReplay, onBug } = actions
+  const { selectRun, refresh, onNotice, onReplay, onBug } = actions
   const { name: opened, set: setOpened } = openedGroup
   const { session, savedInputs } = view
 
@@ -41,7 +43,17 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
   }
 
   const remove = async (name: string): Promise<void> => {
-    await window.wb.gymDeleteInput(gameId, view.name, name)
+    onNotice(null)
+    try {
+      const result = await window.wb.gymDeleteInput(gameId, view.name, name)
+      if (!result.ok) {
+        onNotice(result.message)
+        return
+      }
+    } catch (error) {
+      onNotice(errorText(error))
+      return
+    }
     if (name === opened) setOpened(null)
     selectRun(null)
     refresh()

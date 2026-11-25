@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { runArena } from '../../src/main/gym/arena'
+import { runArenaChecks } from '../../src/main/gym/arena'
 import { DEFAULT_ARENA } from '../../src/shared/arena'
 import { DEFAULT_SCENE } from '../../src/shared/combat'
 import type { EffectFile, SkillFile } from '../../src/shared/playAssets'
@@ -19,7 +19,7 @@ it.skipIf(!existsSync(godot))('game-side arena agrees with app replay on project
     const skill = JSON.parse(readFileSync(join(repo, 'examples/sprite-lab/assets/skills/lava-bolt/skill.json'), 'utf8')) as SkillFile
     const effect = JSON.parse(readFileSync(join(repo, 'examples/sprite-lab/assets/effects/lava-impact/effect.json'), 'utf8')) as EffectFile
     const source = readFileSync(join(game, 'assets/characters/lava_shaman/attack.png'))
-    const result = await runArena({ id: 'arena-test', name: 'arena-test', path: game, godot }, repo, { bundle: { skill, effects: [effect] }, target: 'slime_lava', scene: { ...DEFAULT_SCENE, map: 'draft_cave_arena', prop: 'draft_cave_rock', arena: structuredClone(DEFAULT_ARENA) } }, false)
+    const result = await runArenaChecks({ id: 'arena-test', name: 'arena-test', path: game, godot }, repo, { bundle: { skill, effects: [effect] }, target: 'slime_lava', scene: { ...DEFAULT_SCENE, map: 'draft_cave_arena', prop: 'draft_cave_rock', arena: structuredClone(DEFAULT_ARENA) } })
     expect(result, JSON.stringify(result, null, 2)).toMatchObject({ ok: true, passed: true })
     if (!result.ok) return
     expect(result.checks).toHaveLength(3)

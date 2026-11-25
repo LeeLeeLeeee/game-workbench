@@ -115,7 +115,7 @@ export interface RunMeta {
 }
 
 /** 새 항목: `created` once the scene files exist; `message` also when they exist but the editor did not open. */
-export type NewItemResult = { created: true; message: string | null } | { created: false; message: string }
+export type NewItemResult = { ok: true; message: string | null } | { ok: false; message: string }
 
 // ───────────────────────── View models: gym tab ─────────────────────────
 

@@ -200,7 +200,7 @@ export interface GymApi {
   gymBugSave(gameId: string, memo: BugMemoDraft): Promise<PlaySaveResult>
   gymBugRequestFix(gameId: string, id: string, request: ExperimentRequest): Promise<PlaySaveResult & { experiment?: string }>
   gymRunFixedBugs(gameId: string): Promise<ActionResult>
-  gymCancelRunAll(gameId: string): Promise<void>
+  gymCancelRunAll(gameId: string): Promise<ActionResult>
   /** Windowed replay of a saved input with the current code. */
   gymReplay(gameId: string, item: string, inputName: string): Promise<ActionResult>
   /** G3: one input record of a gym item as a frame × button table. Result types live in shared/gymInput.ts. */
@@ -230,8 +230,8 @@ export interface GymApi {
   /** A2: asks a model that does not know the plan to read captures of the skill. */
   gymReadSkillLook(gameId: string, input: import('../skillAgentTools').SkillLookInput): Promise<import('../skillAgentTools').SkillLookResult>
   /** Moves gym/inputs/<inputName>.json to the OS trash. */
-  gymDeleteInput(gameId: string, item: string, inputName: string): Promise<void>
-  setGymJudgment(gameId: string, item: string, session: string, verdict: Verdict | null, memo: string): Promise<void>
+  gymDeleteInput(gameId: string, item: string, inputName: string): Promise<ActionResult>
+  setGymJudgment(gameId: string, item: string, session: string, verdict: Verdict | null, memo: string): Promise<ActionResult>
   /** Creates gym/<name>.tscn + .gd from templates and opens the scene in the Godot editor. Fails with `이미 있는 이름입니다.` */
   gymNewItem(gameId: string, name: string): Promise<NewItemResult>
   /** Last 20 stderr lines of a run (로그 보기). */

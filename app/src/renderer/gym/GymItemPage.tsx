@@ -65,7 +65,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
     setSaving(null)
   }
 
-  const judgment = useJudgment(gameId, view.name, session, refresh)
+  const judgment = useJudgment(gameId, view.name, session, refresh, setNotice)
 
   // Latest handlers for the key listener, without re-subscribing on every render.
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined)
@@ -189,6 +189,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
           actions={{
             selectRun,
             refresh,
+            onNotice: setNotice,
             onReplay: (name) => void replay(name),
             onBug: (input) => setBugStart((current) => ({ nonce: (current?.nonce ?? 0) + 1, input }))
           }}
