@@ -266,6 +266,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // what 확정 would write, and the values it would set back are listed before it.
   const proposal = offered && from ? mergeBundles(from, current, offered) : offered
   const reverts = offered && from ? bundleDiff(current, mergeBundles(from, current, offered, true)) : []
+  // What the header's 이 값으로 확정 writes: the latest attempt's result (a proposal, or one adopted whose write failed and
+  // is offered again), whichever past result is being compared (U2·U3 re-review P1). Its conflict is warned of.
+  const confirmBundle = confirmState ? attempt?.result?.bundle ?? null : null
+  const confirmFrom = !confirmBundle || !attempt ? null : attempt.mergeBase !== undefined ? attempt.mergeBase
+    : known ? proposalBase(known.experiment, (id) => known.attempts.find((item) => item.record.id === id)?.input?.staging?.bundle ?? null, attempt.record.id).bundle : null
+  const confirmReverts = confirmBundle && confirmFrom ? bundleDiff(current, mergeBundles(confirmFrom, current, confirmBundle, true)) : []
   const handEdited = offered !== null && from !== null && entry.skill !== null && !sameBundle(from, bundleOf(entry.skill, effects))
   const mode: Compare = proposal ? compare : 'current'
   const side: Side = mode === 'alternate' ? slot : mode === 'proposal' ? 'proposal' : 'current'
@@ -329,10 +335,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     return `다시 요청은 지금 값(결과 ${n}에서 확정한 값)을 바탕으로 합니다.`
   }
 
-  const badge = attempt === null ? null : attempt.state === 'review' ? { text: '내 차례 · 에이전트 제안을 비교해 보세요', tone: 'turn' }
+  // The agent's state in a word for the state line (re-review: the line keeps room for what comes next); the agent tab
+  // says the rest.
+  const badge = attempt === null ? null : attempt.state === 'review' ? { text: '내 차례', tone: 'turn' }
     : attempt.state === 'working' || run?.state === 'running' ? { text: '에이전트 작업 중', tone: 'work' }
-    : attempt.state === 'waiting' ? { text: queued !== null ? '대기 · 자동으로 이어서 실행할 차례를 기다립니다' : '요청 저장됨 · 아직 실행 안 함', tone: 'work' }
-    : attempt.state === 'failed' || attempt.state === 'invalid' ? { text: '멈춤 · 에이전트가 쓸 수 있는 결과를 내지 못했습니다', tone: 'stop' } : null
+    : attempt.state === 'waiting' ? { text: queued !== null ? '대기' : '요청 저장됨', tone: 'work' }
+    : attempt.state === 'failed' || attempt.state === 'invalid' ? { text: '멈춤', tone: 'stop' } : null
 
   const pickView = (next: View): void => {
     tabChosen.current = true
@@ -447,16 +455,17 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // ── 스킬 한 장 (Skill-Sheet.dc.html): 화면 머리, 보기 줄, 무대와 그 아래 탭, 옆 패널의 값 · 공격 범위 · 에이전트 ──
   const summary = summaryLine(draft, durationsOf(draftMotion)).split(' · ').slice(1).join(' · ')
   const [badgeWord, ...badgeRest] = badge?.text.split(' · ') ?? []
-  // 옛 형식 always says first that edits are not saved (U3 review); the agent's state follows it.
   // Rule 5: 굵은 상태 · 다음: … · 요약. The line is cut at its end, so what turns things on comes before the summary.
   // 옛 형식 always says first that edits are not saved, the agent's state after it (U3 review).
   const legacy = draft.version === 1
   const word = legacy ? '옛 형식' : badge ? badgeWord : save.kind === 'saved' ? '저장됨' : save.kind === 'saving' ? '저장 중' : '저장 안 됨'
   const said = (legacy ? ['고쳐도 저장되지 않음', badge?.text ?? ''] : badge ? [badgeRest.join(' · ')] : []).filter(Boolean).join(' · ')
-  const nexts = [way === null ? '공격 방식 고르기' : '', godotReady === false ? '게임 설정에서 Godot 실행 파일 정하기' : ''].filter(Boolean)
+  // 다음: only for the 주 버튼 (rule 5 narrowed): 이 값으로 확정 when it is the one, else what turns Godot로 검사 on. An off
+  // 보조 버튼's reason is in its title and "?".
+  const next = confirmState ? '이 값으로 확정' : godotReady === false ? '게임 설정에서 Godot 실행 파일 정하기' : way === null ? '공격 방식 고르기' : ''
   const status: ScreenStatus = { word, live: true, rest: <>
     {said && <>{said} · </>}
-    {nexts.length > 0 && <><span className="screen-head-next">다음: {nexts.join(', ')}</span> · </>}
+    {next && <><span className="screen-head-next">다음: {next}</span> · </>}
     {summary}<CombatCheckVenue gameId={gameId} skill={draft} />
   </> }
   const more: MoreItem[] = [
@@ -530,7 +539,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       : <><p className="sk-meta">고쳐도 저장되지 않음</p>
         <Button onClick={() => { set(withDelivery(draft, way)); setNotice(`공격 방식을 ${DELIVERY_WORDS[way].name}으로 정했습니다 · 새 형식으로 옮겨 저장합니다`) }}>새 형식으로 옮기기</Button></>}
   </section> : null
-  const panel = <>
+  // Anything done in the side panel before the request list is first read keeps its tab (re-review P2).
+  const touched = (): void => { tabChosen.current = true }
+  const panel = <div className="sk-side-root" onFocusCapture={touched} onPointerDownCapture={touched} onKeyDownCapture={touched}>
     <div className="sk-tab" hidden={sideTab !== 'values'}>
       <div ref={setDetailHost} className="sk-detail-host" />
       {wayCard}
@@ -562,19 +573,22 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       <LookCard key={`${gameId}/${draft.id}`} gameId={gameId} bundle={withCombat(shown)} scene={mapScene} attacker={aView} target={tView}
         map={views[mapName] ?? null} effectSheets={sheets} author={side === 'proposal' && !pastAttempt ? run?.agent : undefined} />
     </div>
-  </>
+  </div>
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
     {SIDE_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={sideTab === item.id} onClick={() => choose(item.id)}>{item.label}</button>)}
   </div>
   // Rule 4: what the header's actions report, in the side panel's notice above the help, an editor and any tab. The
   // conflict before 확정 is RefinePanel's warning, moved here with its words (re-review P1).
-  const conflict = confirmState !== null && reverts.length > 0
-  const sideNotice = notice || confirmProblem || conflict ? <>
+  const conflict = confirmReverts.length > 0
+  // A past result is on the stage while the header confirms the latest one: say which one 확정 writes.
+  const which = confirmState !== null && pastAttempt !== null && attempt !== null && pastAttempt.record.id !== attempt.record.id
+  const sideNotice = notice || confirmProblem || conflict || which ? <>
     {notice && <p className="sk-side-notice"><span>{notice}</span>
       <Button variant="icon" aria-label="알림 닫기" icon={<Icon name="close" size={14} />} onClick={() => setNotice('')} /></p>}
     {confirmProblem && <p>{confirmProblem}</p>}
-    {conflict && <><p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {reverts.length}곳은 확정하면 제안 값이 됩니다.</p>
-      <ul>{reverts.map((line) => <li key={line}>{line}</li>)}</ul></>}
+    {which && <p>보고 있는 것: 결과 {pastAttempt.record.n} · 확정하면 반영되는 것: 최신 결과 {attempt.record.n}</p>}
+    {conflict && <><p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {confirmReverts.length}곳은 확정하면 제안 값이 됩니다.</p>
+      <ul>{confirmReverts.map((line) => <li key={line}>{line}</li>)}</ul></>}
   </> : undefined
   const overlay = <>
     {/* 이펙트 원본 편집 (2026-11-17): the effect's own sheet over this one, so the stage stays in view. Its saves come back to

@@ -53,7 +53,8 @@
 .side-panel.side-panel-editing { width: clamp(360px, calc(100vw - 900px), 980px); }
 .side-panel-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 16px; }
 .side-panel-body[hidden] { display: none; }
-.side-panel-notice { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--graphite); color: var(--white); font-size: 13px; }
+/* A long notice (many conflicts) scrolls inside itself only when it would push the tabs and the body away (rule 1). */
+.side-panel-notice { flex: none; max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--graphite); color: var(--white); font-size: 13px; }
 .side-panel-notice p { margin: 0; }
 .side-panel-notice ul { margin: 0; padding-left: 18px; }
 .side-panel-head { height: 40px; flex: none; display: flex; align-items: stretch; gap: 18px; padding: 0 16px; border-bottom: 1px solid var(--graphite); }

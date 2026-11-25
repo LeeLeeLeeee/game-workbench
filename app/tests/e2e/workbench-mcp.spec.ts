@@ -343,7 +343,8 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
   await expect(guide).toBeVisible()
   const guideBox = (await guide.boundingBox())!
   const cssWidth = await page.evaluate(() => innerWidth)
-  expect(differIn(await windowNow(), referencePng, guideBox, cssWidth)).toBeGreaterThan(0.05)
+  // Measured 0.47 inside the guide (2026-11-25): a guide drawn only in part stays under 0.2 (U2·U3 re-review).
+  expect(differIn(await windowNow(), referencePng, guideBox, cssWidth)).toBeGreaterThan(0.2)
   const shot = await call('capture_attempt', { ...a2, moment: 'contact', area: 'window' })
   expect(shot.isError).toBe(false)
   await expect(guide).toHaveCount(0)

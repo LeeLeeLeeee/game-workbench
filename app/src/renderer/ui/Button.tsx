@@ -16,8 +16,6 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   keycap?: string
   /** Keycap after the label (ux-redesign: `게임에 넣기 Enter`, `다시 요청 R`); kept out of the button's name, given as its shortcut. */
   keycapAfter?: string
-  /** Ghost with white 13px label (the main action inside a card, e.g. 좋음 / 수정 필요 in the asset judgment card). */
-  bright?: boolean
   /** Toggle state → aria-pressed; pressed buttons get the graphite fill. */
   pressed?: boolean
   /** When disabled, the 12px caption under the button saying when it turns on (plan rule). */
@@ -30,7 +28,6 @@ export function Button({
   icon,
   keycap,
   keycapAfter,
-  bright,
   pressed,
   disabledReason,
   disabled,
@@ -43,7 +40,6 @@ export function Button({
   const showReason = Boolean(disabled && disabledReason)
   const classes = ['btn', `btn-${variant}`]
   if (keycap) classes.push('has-key')
-  if (bright) classes.push('bright')
   if (className) classes.push(className)
 
   const button = (

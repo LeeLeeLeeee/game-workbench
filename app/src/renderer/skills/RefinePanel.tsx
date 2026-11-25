@@ -90,20 +90,21 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   useUnsaved(`refine:${experiment?.id ?? id}`, '에이전트에게 보낼 요청 작성 중', text.trim() !== '', { gameId, tab: decision ? 'todo' : 'skills' })
 
   /** The message it showed: null when it worked (or did not run). */
-  const act = async (call: () => Promise<Saved>, done: (result: Extract<Saved, { ok: true }>) => string): Promise<{ ok: boolean; message: string | null }> => {
+  /** `quiet`: a failure is the caller's to show (the side panel's notice), not this panel's message too. */
+  const act = async (call: () => Promise<Saved>, done: (result: Extract<Saved, { ok: true }>) => string, quiet = false): Promise<{ ok: boolean; message: string | null }> => {
     if (inFlight.current) return { ok: false, message: null }
     inFlight.current = true
     setBusy(true)
     try {
       const result = await call()
-      setMessage(result.ok ? done(result) : result.message)
+      setMessage(result.ok ? done(result) : quiet ? '' : result.message)
       if (!result.ok) return { ok: false, message: result.message }
       setText('')
       onChanged()
       onDecided?.()
       return { ok: true, message: null }
     } catch (e) {
-      setMessage(errorText(e))
+      setMessage(quiet ? '' : errorText(e))
       return { ok: false, message: errorText(e) }
     } finally {
       inFlight.current = false
@@ -120,7 +121,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
       if (applied.ok) return applied
       setFailed(chosen)
       return { ok: false, message: `스킬 파일에 반영하지 못해 확정하지 않았습니다: ${applied.message} 고친 뒤 다시 확정하세요.` }
-    }, (result) => [applies ? '확정했습니다. 스킬 파일에 반영했습니다.' : '확정했습니다. 고른 기록만 남겼습니다.', result.message].filter(Boolean).join(' '))
+    }, (result) => [applies ? '확정했습니다. 스킬 파일에 반영했습니다.' : '확정했습니다. 고른 기록만 남겼습니다.', result.message].filter(Boolean).join(' '), onFailure !== undefined)
       .then(({ ok, message }) => {
         if (ok) setFailed(null)
         if (ok) onFailure?.('')
@@ -149,6 +150,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
     if (!experiment || !attempt || !proposal || running) return
     void act(() => window.wb.setExperimentVerdict(gameId, experiment.id, attempt.record.id, { kind: 'reject', reason: text.trim() || '제안을 쓰지 않기로 했습니다.' }),
       () => '제안을 버렸습니다. 지금 값은 그대로입니다.')
+      .then(({ ok }) => { if (ok) onFailure?.('') })
   }
 
   // A new result replaces what the last request said (요청을 저장했습니다 …).
@@ -216,7 +218,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
         <p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {reverts.length}곳은 확정하면 제안 값이 됩니다.</p>
         <ul className="sk-links">{reverts.map((line) => <li key={line} className="sk-meta">{line}</li>)}</ul>
       </div>}
-      {!onPrimary && <Button variant={quiet ? 'ghost' : 'primary'} bright={quiet} disabled={busy || running || attempt.adoptBlock !== null} onClick={confirm}>이 값으로 확정{decision ? ' (Enter)' : ''}</Button>}
+      {!onPrimary && <Button variant={quiet ? 'ghost' : 'primary'} disabled={busy || running || attempt.adoptBlock !== null} onClick={confirm}>이 값으로 확정{decision ? ' (Enter)' : ''}</Button>}
       {attempt.adoptBlock && <span className="sk-meta" role="note">{attempt.adoptBlock}</span>}
       {attempt.adoptBlock && experiment?.kind === 'logic' && experiment.target.scene && onLogic &&
         <Button variant="text" onClick={() => onLogic(experiment.target.scene ?? '')}>로직 검사에서 열기</Button>}
@@ -225,7 +227,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
     <input id={`${id}-more`} className="input" value={text} placeholder={asked ? '예: 흔들림은 원래대로' : '예: 맞는 순간이 가볍다. 묵직하게.'}
       onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); request() } }} />
     <div className="sk-row">
-      <Button variant={proposal || quiet ? 'ghost' : 'primary'} bright={proposal} disabled={busy || working || queued !== null || text.trim() === ''} onClick={request}>{asked ? `다시 요청${decision ? ' (R)' : ''}` : '요청'}</Button>
+      <Button variant={proposal || quiet ? 'ghost' : 'primary'} disabled={busy || working || queued !== null || text.trim() === ''} onClick={request}>{asked ? `다시 요청${decision ? ' (R)' : ''}` : '요청'}</Button>
       {proposal && !retry && <Button variant="text" disabled={busy || running} onClick={discard}>제안 버리기</Button>}
     </div>
     {basis && <p className="sk-meta">{basis}</p>}

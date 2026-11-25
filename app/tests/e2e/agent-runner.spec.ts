@@ -159,6 +159,13 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   await expect(handoff()).toContainText('지난 실행')
   await expect(handoff()).toContainText('성공')
   await expect(handoff()).toContainText('끝: 확인 지점에서 멈췄습니다.')
+  // The run is done and the next step is the person's: 실행 beside the agent's choice is outlined, so the screen has at
+  // most one white button and it is in the 화면 머리 (remeasure 29, U2-9).
+  await expect(handoff().getByRole('button', { name: '실행', exact: true })).toBeVisible()
+  await expect(handoff().getByRole('button', { name: '실행', exact: true })).not.toHaveClass(/btn-primary/)
+  const whites = page.locator('.review-screen .btn-primary')
+  expect(await whites.count()).toBeLessThanOrEqual(1)
+  for (const white of await whites.all()) expect(await white.evaluate((el) => el.closest('.screen-head') !== null)).toBe(true)
   const logButton = handoff().getByRole('button', { name: '작업 기록 보기' })
   await logButton.click()
   await expect(logButton).toHaveAttribute('aria-pressed', 'true')

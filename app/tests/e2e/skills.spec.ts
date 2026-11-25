@@ -2,7 +2,7 @@ import { effectDefinition, effectLayers, parseEffect, skillDefinition, withDeliv
 import { createExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
@@ -78,6 +78,9 @@ test.beforeAll(async () => {
     mkdirSync(join(game, 'assets/skills', id))
     writeFileSync(join(game, 'assets/skills', id, 'skill.json'), JSON.stringify({ ...read<SkillJson>(join(SOURCE, 'assets/skills/lava-burst/skill.json')), id, name: `줄 ${id.slice(-1)}` }))
   }
+  // A new-format skill of its own for the 확정 conflict checks (U2·U3 re-review).
+  mkdirSync(join(game, 'assets/skills/clash'))
+  writeFileSync(join(game, 'assets/skills/clash/skill.json'), JSON.stringify({ ...editable, id: 'clash', name: '충돌 시험' }))
   // An old (v1) skill with no way of attacking written (U3 review: its state line says edits are not saved).
   const noWay = { ...read<SkillJson & { combat?: { delivery?: unknown } }>(join(SOURCE, 'assets/skills/lava-burst/skill.json')), id: 'no-way', name: '방식 없음' }
   if (noWay.combat) delete noWay.combat.delivery
@@ -195,7 +198,7 @@ test('에이전트와 다듬기: request → the agent starts by itself → comp
 
   agentResult(1, (b) => { b.skill.staging.hitstop = 90; b.skill.staging.knockback = 8; b.skill.staging.shake = 3 }, '타격 정지를 늘리고 밀림을 두 배로 했습니다.')
   await expect(sheet().getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
-  await expect(sheet().getByRole('status').filter({ hasText: '내 차례 · 에이전트 제안을 비교해 보세요' })).toBeVisible()
+  await expect(sheet().locator('.screen-head-status')).toContainText('내 차례')
   const changes = sheet().getByRole('region', { name: '바뀐 곳' })
   await expect(changes.getByRole('heading')).toHaveText('바뀐 곳 3개')
   await expect(changes).toContainText('타격 정지 55→90ms')
@@ -365,7 +368,7 @@ test('past three running agents a request waits in line: 대기 with 대기 취�
     const refine = sheet().getByRole('region', { name: '에이전트와 다듬기' })
     await refine.getByLabel('에이전트에게 부탁할 것').fill('맞는 순간을 더 묵직하게')
     await refine.getByRole('button', { name: '요청', exact: true }).click()
-    await expect(sheet().getByRole('status').filter({ hasText: name === '줄 d' ? '대기 · 자동으로 이어서 실행할 차례를 기다립니다' : '에이전트 작업 중' })).toBeVisible()
+    await expect(sheet().locator('.screen-head-status')).toContainText(name === '줄 d' ? '대기' : '에이전트 작업 중')
   }
   const refine = sheet().getByRole('region', { name: '에이전트와 다듬기' })
   await expect(refine.getByRole('status').filter({ hasText: '대기 · 다음 차례입니다' })).toBeVisible()
@@ -373,7 +376,7 @@ test('past three running agents a request waits in line: 대기 with 대기 취�
   await refine.getByRole('button', { name: '대기 취소' }).click()
   await expect(refine.getByRole('button', { name: '대기 취소' })).toHaveCount(0)
   await expect(refine.getByRole('button', { name: '실행', exact: true })).toBeVisible()
-  await expect(sheet().getByRole('status').filter({ hasText: '요청 저장됨 · 아직 실행 안 함' })).toBeVisible()
+  await expect(sheet().locator('.screen-head-status')).toContainText('요청 저장됨')
   writeFileSync(join(root, 'release-q'), 'go')
 })
 
@@ -556,7 +559,8 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
   // With no way written, it names the next step: choosing one.
   await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
   await page.getByRole('button', { name: /방식 없음/ }).first().click()
-  await expect(state).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 다음: 공격 방식 고르기/)
+  // 다음: names what turns the 주 버튼 on (Godot is not set here); the way is chosen on the 값 card.
+  await expect(state).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 다음: 게임 설정에서 Godot 실행 파일 정하기/)
   await expect(sheet().getByRole('region', { name: '공격 방식' })).toContainText('고쳐도 저장되지 않음')
 })
 
@@ -744,10 +748,15 @@ test('re-review: a request list read late leaves the 값 tab, the focus and the 
   const hitstop = sheet().getByRole('region', { name: '값 직접 고치기' }).getByRole('spinbutton', { name: '타격 정지 (ms)' })
   await hitstop.selectText()
   await hitstop.pressSequentially('7')
+  // Something else is used before the list arrives (the stage's 다음 프레임): what was done in the panel still counts.
+  await sheet().getByRole('button', { name: '다음 프레임' }).click()
+  await expect(hitstop).not.toBeFocused()
   await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = false; for (const r of g.__wbWaiting.splice(0)) r() })
   await expect(sheet().locator('.screen-head-status')).toContainText('요청 저장됨')
   await expect(sheet().getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(hitstop).toBeFocused()
+  await expect(hitstop).toHaveValue('7')
+  await hitstop.click()
+  await hitstop.press('End')
   await hitstop.pressSequentially('7')
   await expect(hitstop).toHaveValue('77')
   await restoreHandlers()
@@ -805,6 +814,142 @@ test('re-review: Godot with many 상황, events and 배치 at 1100×800 keeps ev
   }
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
   await restoreHandlers()
+  await resize(1440, 960)
+})
+
+/** The newest attempt folder of the experiments about `skill` (a request after values changed may start a new one). */
+function latestAttempt(skill: string): string {
+  const dir = join(game, 'gym/experiments')
+  const attempts = readdirSync(dir).filter((name) => { const file = join(dir, name, 'experiment.json'); return existsSync(file) && read<{ target?: { skill?: string } }>(file).target?.skill === skill })
+    .flatMap((name) => existsSync(join(dir, name, 'attempts')) ? readdirSync(join(dir, name, 'attempts')).map((a) => join(dir, name, 'attempts', a)) : [])
+    .filter((a) => existsSync(join(a, 'input.json')))
+    .sort((a, b) => statSync(join(b, 'input.json')).mtimeMs - statSync(join(a, 'input.json')).mtimeMs)
+  if (!attempts.length) throw new Error(`no attempt for ${skill}`)
+  return attempts[0]
+}
+/** agentResult for a skill's newest attempt; `run` is the fake agent's run number to release. */
+function resultFor(skill: string, run: number, edit: (bundle: { skill: Record<string, unknown> & { staging: Record<string, number>; combat?: Record<string, unknown> } }) => void, summary: string): void {
+  const dir = latestAttempt(skill)
+  const bundle = read<{ staging: { bundle: { skill: Record<string, unknown> & { staging: Record<string, number>; combat?: Record<string, unknown> } } } }>(join(dir, 'input.json')).staging.bundle
+  edit(bundle)
+  mkdirSync(join(dir, 'work'), { recursive: true })
+  writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(bundle))
+  execFileSync('python3', [TOOL, 'start', dir])
+  execFileSync('python3', [TOOL, 'result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', summary])
+  writeFileSync(join(root, `release-${run}`), 'go')
+}
+
+test('re-review: 확정 warns of what it overwrites (a long list, a past result on the stage, a retry), from 값 and over "?"; its failure is told once and cleared', async () => {
+  type Clash = { staging: Record<string, number>; combat: Record<string, number> }
+  const clash = (): Clash => read<Clash>(join(game, 'assets/skills/clash/skill.json'))
+  const staging = ['hitstop', 'flash', 'knockback', 'shake', 'shakeMs', 'screenFlash', 'soundOffset', 'volume'] as const
+  const combat = ['stunMs', 'recoveryMs', 'knockMs', 'dashMs'] as const
+  const proposed: Record<string, number> = { hitstop: 123, flash: 121, knockback: 21, shake: 7, shakeMs: 210, screenFlash: 45, soundOffset: 25, volume: 85, stunMs: 515, recoveryMs: 315, knockMs: 315, dashMs: 315 }
+  const byHand: Record<string, number> = { hitstop: 101, flash: 101, knockback: 17, shake: 5, shakeMs: 170, screenFlash: 35, soundOffset: 15, volume: 65, stunMs: 455, recoveryMs: 255, knockMs: 255, dashMs: 255 }
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: /충돌 시험/ }).first().click()
+  await sideTab('에이전트')
+  const refine = sheet().getByRole('region', { name: '에이전트와 다듬기' })
+  const confirm = sheet().getByRole('button', { name: '이 값으로 확정' })
+  const notice = sheet().getByRole('complementary', { name: '옆 패널' }).getByRole('alert')
+  const hitstop = sheet().getByRole('region', { name: '값 직접 고치기' }).getByRole('spinbutton', { name: '타격 정지 (ms)' })
+
+  // 1. Twelve values changed both by the agent and by hand (written to the file, as another window would): at 1100×800
+  // the notice scrolls inside itself, its last line and the tabs in reach; 확정 from 값 writes the proposal's values.
+  await request(refine, '에이전트에게 부탁할 것', '연출을 모두 바꿔', 31)
+  resultFor('clash', 31, (b) => {
+    for (const key of staging) b.skill.staging[key] = proposed[key]
+    b.skill.combat = { ...b.skill.combat, ...Object.fromEntries(combat.map((key) => [key, proposed[key]])) }
+  }, '연출 12곳')
+  await expect(confirm).toBeVisible()
+  const file = clash()
+  for (const key of staging) file.staging[key] = byHand[key]
+  for (const key of combat) file.combat[key] = byHand[key]
+  writeFileSync(join(game, 'assets/skills/clash/skill.json'), JSON.stringify(file))
+  await resize(1100, 800)
+  await expect(notice).toContainText('12곳은 확정하면 제안 값이 됩니다')
+  const [box, panel] = await Promise.all([notice.boundingBox(), sheet().getByRole('complementary', { name: '옆 패널' }).boundingBox()])
+  expect(box!.y + box!.height).toBeLessThanOrEqual(panel!.y + panel!.height / 2 + 1)
+  const lastLine = notice.locator('li').last()
+  await lastLine.scrollIntoViewIfNeeded()
+  await expect(lastLine).toBeInViewport()
+  await onTop(sheet().getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }))
+  await sideTab('값')
+  await confirm.click()
+  await expect.poll(() => clash().staging.hitstop).toBe(123)
+  expect(clash().staging).toMatchObject(Object.fromEntries(staging.map((key) => [key, proposed[key]])))
+  expect(clash().combat).toMatchObject(Object.fromEntries(combat.map((key) => [key, proposed[key]])))
+  await resize(1440, 960)
+
+  // 2. A past result on the stage while the latest waits: the notice says which result 확정 writes and its conflict;
+  // 확정 pressed with "?" open writes the latest one.
+  await sideTab('에이전트')
+  await request(refine, '더 고칠 점이 있다면', '타격 정지를 더 길게', 32)
+  resultFor('clash', 32, (b) => { b.skill.staging.hitstop = 150 }, '타격 정지 150')
+  await expect(confirm).toBeVisible()
+  await sideTab('값')
+  await hitstop.fill('130')
+  await hitstop.press('Enter')
+  await expect.poll(() => clash().staging.hitstop).toBe(130)
+  await sideTab('에이전트')
+  await refine.getByRole('button', { name: '결과 1을 지금 값과 비교' }).click()
+  await expect(notice).toContainText('보고 있는 것: 결과 1 · 확정하면 반영되는 것: 최신 결과 2')
+  await expect(notice).toContainText('타격 정지 130→150ms')
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await expect(notice).toBeVisible()
+  await confirm.click()
+  await expect.poll(() => clash().staging.hitstop).toBe(150)
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await sheet().getByRole('button', { name: '비교 끝내기' }).click()
+
+  // 3. 확정 recorded but its write failed (a test bridge answers the write once with a failure): the failure is told in
+  // the notice only; after a hand edit the retry warns of its conflict and writes the proposal.
+  await request(refine, '더 고칠 점이 있다면', '조금 더', 33)
+  resultFor('clash', 33, (b) => { b.skill.staging.hitstop = 170 }, '타격 정지 170')
+  await expect(confirm).toBeVisible()
+  await wrapHandler('wb:apply-experiment-attempt', `async (...args) => { if (!g.__wbFailed) { g.__wbFailed = true; return { ok: false, message: '결과가 쓰는 그림이 바뀌었습니다: test' } } return orig(...args) }`)
+  await confirm.click()
+  await expect(notice).toContainText('스킬 파일에 반영하지 못해 확정하지 않았습니다')
+  await expect(refine).not.toContainText('반영하지 못해')
+  await restoreHandlers()
+  await sideTab('값')
+  await hitstop.fill('160')
+  await hitstop.press('Enter')
+  await expect.poll(() => clash().staging.hitstop).toBe(160)
+  await expect(notice).toContainText('타격 정지 160→170ms')
+  await confirm.click()
+  await expect.poll(() => clash().staging.hitstop).toBe(170)
+  await expect(notice).toHaveCount(0)
+
+  // 4. A failed 확정 (the skill folder cannot be written) is cleared once the proposal is thrown away.
+  await sideTab('에이전트')
+  await request(refine, '더 고칠 점이 있다면', '한 번 더', 34)
+  resultFor('clash', 34, (b) => { b.skill.staging.hitstop = 180 }, '타격 정지 180')
+  await expect(confirm).toBeVisible()
+  const skillDir = join(game, 'assets/skills/clash')
+  chmodSync(skillDir, 0o555)
+  try {
+    await confirm.click()
+    await expect(notice).toContainText('반영하지 못해')
+  } finally { chmodSync(skillDir, 0o755) }
+  await refine.getByRole('button', { name: '제안 버리기' }).click()
+  await expect(notice).toHaveCount(0)
+  expect(clash().staging.hitstop).toBe(170)
+})
+
+test('re-review: the longest state line (옛 형식, no way, a proposal, no Godot) keeps its 다음: whole at 1100×800', async () => {
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: /방식 없음/ }).first().click()
+  await sideTab('에이전트')
+  await request(sheet().getByRole('region', { name: '에이전트와 다듬기' }), '에이전트에게 부탁할 것', '묵직하게', 41)
+  resultFor('no-way', 41, (b) => { b.skill.staging.hitstop = 77 }, '타격 정지 77')
+  await expect(sheet().getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
+  await resize(1100, 800)
+  const line = sheet().locator('.screen-head-status')
+  await expect(line).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 내 차례 · 다음: 이 값으로 확정 · /)
+  const next = sheet().locator('.screen-head-next')
+  const [r, l] = await Promise.all([next.boundingBox(), line.boundingBox()])
+  expect(r!.x + r!.width).toBeLessThanOrEqual(l!.x + l!.width + 0.5)
   await resize(1440, 960)
 })
 

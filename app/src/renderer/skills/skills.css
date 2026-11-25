@@ -178,3 +178,4 @@
 .sk-side-notice > span { flex: 1; min-width: 0; }
 .sk-stage-col .combat-check-tables { flex: 0 1 auto; min-height: 64px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); }
 .sk-stage-col .combat-check-view > .combat-case-replay { min-height: 160px; }
+.sk-side-root { display: contents; }

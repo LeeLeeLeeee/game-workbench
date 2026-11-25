@@ -319,11 +319,6 @@ textarea.input {
   color: var(--white);
 }
 
-.btn-ghost.bright {
-  color: var(--white);
-  font-size: 13px;
-}
-
 .btn-ghost:not(:disabled):hover {
   color: var(--white);
 }
