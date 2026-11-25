@@ -257,4 +257,13 @@ test('동작 확인: 고칠 점 sits under its label, as wide as the side panel'
   expect(fieldBox!.y).toBeGreaterThan(labelBox!.y + 8)
   expect(fieldBox!.width).toBeGreaterThan(labelBox!.width - 4)
   expect(fieldBox!.width).toBeGreaterThan(footBox!.width - 40)
+  // The side panel itself is 360px on a wide window and 300px on a narrow one (Main.dc.html, Todo-Review-1100.dc.html).
+  const panelWidth = (): Promise<number> => page.locator('.review-screen .side-panel').evaluate((el) => el.getBoundingClientRect().width)
+  const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getContentSize())
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 928))
+  await expect.poll(panelWidth).toBe(360)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 800))
+  await expect.poll(panelWidth).toBe(300)
+  expect((await field.boundingBox())!.width).toBeGreaterThan(260)
+  await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h), size)
 })

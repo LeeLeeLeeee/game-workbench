@@ -382,7 +382,7 @@ function AnimationClipReview({ job, sheet, head, side, foot }: { job: AnimationV
   const clip = useClip(job, sheet)
   return <PickedFrame.Provider value={clip.picked}><ReviewLayout head={head}
     view={<ClipOnion clip={clip} />}
-    stage={<div className="animation-preview review-clip"><ClipStage clip={clip} /><ClipFrames clip={clip} /></div>}
+    stage={<div className="animation-preview review-clip"><ClipStage clip={clip} /><ClipFrames clip={clip} follow="picked" /></div>}
     read={<>
       <ClipPlay clip={clip} />
       <b>{clip.frame + 1} / {sheet.frameCount}</b>
@@ -447,11 +447,13 @@ function ClipOnion({ clip }: { clip: Clip }) {
   return <label className="animation-check"><input type="checkbox" checked={clip.onion} onChange={(e) => clip.setOnion(e.target.checked)} />이전 프레임 겹쳐 보기</label>
 }
 
-function ClipFrames({ clip }: { clip: Clip }) {
-  const { job, sheet, bitmap, picked, warned } = clip
-  // The bright outline is the frame picked by hand, whose notes the side panel shows; the playing one is in 3 / 6 (U1 review).
+/** `follow`: 할 일 outlines the frame picked by hand, whose notes its side panel shows (the playing one is 3 / 6 in the
+ *  읽는 줄); the asset screen's panel outlines the frame playing, as before (U1 review). */
+function ClipFrames({ clip, follow }: { clip: Clip; follow: 'picked' | 'playing' }) {
+  const { job, sheet, bitmap, warned } = clip
+  const marked = follow === 'picked' ? clip.picked : clip.frame
   return <div className="animation-thumbnails" role="group" aria-label="제작 프레임">
-    {Array.from({ length: sheet.frameCount }, (_, i) => <button key={i} aria-pressed={picked === i} aria-label={`제작 프레임 ${i+1}`} data-warn={warned.has(i + 1) || undefined}
+    {Array.from({ length: sheet.frameCount }, (_, i) => <button key={i} aria-pressed={marked === i} aria-label={`제작 프레임 ${i+1}`} data-warn={warned.has(i + 1) || undefined}
       title={warned.has(i + 1) ? '기준 그림과 다른 점이 있습니다' : undefined} onClick={() => clip.pick(i)}>
       <FrameCanvas bitmap={bitmap} sheet={sheet} frame={i} scale={fitScale(sheet, 42)} /><span>{i+1} · {job.durations[i]}ms{warned.has(i + 1) ? ' · 확인' : ''}</span>
     </button>)}
@@ -471,7 +473,7 @@ function ClipPreview({ job }: { job: AnimationView }) {
       <span className="caption">{frame+1} / {sheet.frameCount} · {job.durations[frame]}ms</span>
       <ClipOnion clip={clip} />
     </div>
-    <ClipFrames clip={clip} />
+    <ClipFrames clip={clip} follow="playing" />
     {warnings.length > 0 && <section aria-label="기준 그림과 다른 점" className="animation-warnings">
       <strong>기준 그림과 다른 점</strong>
       <ul>{warnings.map((w) => <li key={`${w.frame}-${w.text}`}>{w.frame === 0 ? '전체' : `${w.frame}번`}: {w.text}</li>)}</ul>

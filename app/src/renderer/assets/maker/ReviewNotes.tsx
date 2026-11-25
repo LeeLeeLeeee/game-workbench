@@ -12,15 +12,20 @@ const SHORT_DIAGNOSIS = 240
  * speckled drawing as warnings. Nothing without one.
  */
 export function CandidateNote({ preview, oneLine = false }: { preview: CandidatePreview | null
-  /** Under a candidate on the review screen: one line (the whole text in its title), so three fit side by side. */
+  /** Under a candidate on the review screen: the summary on one line (the rest of it in its title), so three fit side by
+   *  side; the warnings below it in full (U1 review: a cut warning cannot be read). */
   oneLine?: boolean }) {
   const summary = previewSummary(preview)
   if (summary === null) return null
   const quality = previewQuality(preview)
   const warn = !preview?.ok || !preview.fits || summary.problems.length > 0 || quality.some((q) => q.warn)
   if (oneLine) {
-    const lines = [`미리보기: ${summary.line}`, ...quality.map((q) => q.text), ...summary.problems]
-    return <p className={warn ? 'mk-preview-note mk-preview-line mk-preview-problem' : 'mk-preview-note mk-preview-line caption'} data-warn={warn} title={lines.join('\n')}>{lines.join(' · ')}</p>
+    const info = [`미리보기: ${summary.line}`, ...quality.filter((q) => !q.warn).map((q) => q.text)]
+    const warnings = [...quality.filter((q) => q.warn).map((q) => q.text), ...summary.problems]
+    return <div className="mk-preview-note mk-preview-compact" data-warn={warn}>
+      <p className="caption mk-preview-line" title={info.join('\n')}>{info.join(' · ')}</p>
+      {warnings.map((text) => <p key={text} className="mk-preview-problem">{text}</p>)}
+    </div>
   }
   return <div className="mk-preview-note" data-warn={warn}>
     <p className="caption">미리보기: {summary.line}</p>

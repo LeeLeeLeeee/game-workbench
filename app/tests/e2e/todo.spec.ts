@@ -169,6 +169,13 @@ test('할 일 lists what I decide, what agents do and what stopped, with the top
   const tops = await pictures.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
   expect(new Set(tops).size).toBe(1)
   await expect(page.locator('.mk-candidate').nth(2)).toContainText('키가 18px로 줄어')
+  // Its warnings are read in full: not cut sideways or below, inside the window (U1 review).
+  const warnings = page.locator('.mk-candidate').nth(2).locator('.mk-preview-problem')
+  await expect(warnings).toHaveCount(2)
+  for (const warning of await warnings.all()) {
+    await expect(warning).toBeInViewport({ ratio: 1 })
+    expect(await warning.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  }
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
   await page.screenshot({ path: test.info().outputPath('candidates-1100x800.png') })
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 928))
@@ -190,6 +197,15 @@ test('keys in the ? help stay in it: 1, R and Enter decide nothing; closing give
   await page.keyboard.press('Escape')
   await expect(help).toHaveCount(0)
   await expect(helpButton).toBeFocused()
+  // The full guide opens at the review screen's topic (그림 만들기), not the list's (U1 review).
+  await helpButton.click()
+  await help.getByRole('button', { name: '전체 가이드 열기', exact: true }).click()
+  const guide = page.getByRole('dialog', { name: '사용자 가이드' })
+  await expect(guide.getByRole('navigation', { name: '가이드 목차' }).getByRole('button', { name: /그림 만들기/ })).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('Escape')
+  await expect(guide).toHaveCount(0)
+  await helpButton.click()
+  await expect(help).toHaveCount(0)
   // Opened with the pointer the focus stays on "?": 1 and R still decide nothing while the help is open (U1 review).
   await helpButton.click()
   await expect(help).toBeVisible()

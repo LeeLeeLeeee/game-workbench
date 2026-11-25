@@ -67,10 +67,10 @@ function viewOf(status: StatusFile, decisions: number, extra: Partial<MakerView>
   return { char: 'goblin_sword', dir: 'art/make/goblin_sword', spec: spec.value, skeleton: null, locked: true, stale: false, sendProblems: [], command: '',
     runCommands: { claude: '', codex: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null, job, ...extra }
 }
-function render(): void {
+function render(layout: 'page' | 'decision' = 'page'): void {
   for (let n = 0; n < 10; n++) {
     h.cursor = 0; h.dirty = false
-    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page' })
+    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout })
     for (const effect of h.effects.splice(0)) effect()
     if (!h.dirty) return
   }
@@ -181,6 +181,12 @@ describe('a failed conversion on 픽셀 그림', () => {
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([SHOW, SHRUNK])
     expect(elements(tree).find((e) => e.type === FailureNote)?.props).toMatchObject({ step: { id: '02-pixel', cause: 'size' }, diagnosis: { text: '- 넘칩니다' } })
     expect(textOf(tree)).toContain('지난번에 고른 후보')
+    // The 화면 머리 (할 일's review screen) says it stopped first; picking again comes after (U1 review).
+    render('decision')
+    const head = elements(tree).find((e) => e.type === 'header' && e.props.status !== undefined)?.props.status as { word: string; rest: string }
+    expect(head.word).toBe('멈춤')
+    expect(head.rest).toMatch(/ · 후보 다시 고르기 \(1–2\)$/)
+    expect(head.rest.startsWith('후보')).toBe(false)
     press('1', 'Digit1')
     expect(h.pick).toHaveBeenCalledWith('g', 'goblin_sword', '01-design', '01-design/design-v1.png')
   })

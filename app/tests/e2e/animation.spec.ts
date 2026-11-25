@@ -146,12 +146,14 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const animations = join(game, 'art/make/.animations')
   const dirOf = (id: string): string => join(animations, readdirSync(animations).find((hash) => existsSync(join(animations, hash, id)))!, id)
   // Three requests made ready for review the way an agent does it (the same transport fixture as above).
+  const ids = new Map<string, string>()
   for (const motion of ['jump', 'walk', 'hit']) {
     const made = await page.evaluate(async (name) => {
       const { wb } = globalThis as unknown as { wb: { animationCreate: (...args: unknown[]) => Promise<{ ok: boolean; id?: string }> } }
       return wb.animationCreate('animation', 'hero', { motion: name, sourceMotion: 'base', sourceFrame: 0, frameCount: 4, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
     }, motion)
     expect(made.ok).toBe(true)
+    ids.set(motion, made.id!)
     const dir = dirOf(made.id!)
     const png = new PNG({ width: 80 * 4, height: 96 })
     for (let i = 0; i < 4; i++) for (let y = 16; y < 88; y++) for (let x = 28 + i; x < 52 + i; x++) png.data.set([48, 64, 80, 255], (y * png.width + i * 80 + x) * 4)
@@ -179,6 +181,15 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
 
   // jump: before 확인함 neither the button nor Enter registers it; after it, the button does.
   await open('jump')
+  // The full guide opens at this screen's topic (동작 확인·추가), not the list's (U1 review).
+  const helpButton = page.getByRole('button', { name: '이 화면 도움말', exact: true })
+  await helpButton.click()
+  await page.getByRole('region', { name: '이 화면 도움말' }).getByRole('button', { name: '전체 가이드 열기', exact: true }).click()
+  const guide = page.getByRole('dialog', { name: '사용자 가이드' })
+  await expect(guide.getByRole('navigation', { name: '가이드 목차' }).getByRole('button', { name: /동작 확인·추가/ })).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('Escape')
+  await expect(guide).toHaveCount(0)
+  await helpButton.click()
   await expect(publish).toBeDisabled()
   await row('jump').focus()
   await page.keyboard.press('Enter')
@@ -210,5 +221,10 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const before = readdirSync(join(animations, readdirSync(animations)[0])).length
   await page.keyboard.press('r')
   await expect.poll(() => readdirSync(join(animations, readdirSync(animations)[0])).length).toBe(before + 1)
+  // The new request carries the reason written (U1 review).
+  const old = dirOf(ids.get('hit')!)
+  await expect.poll(() => existsSync(join(old, 'superseded.json'))).toBe(true)
+  const next = (JSON.parse(readFileSync(join(old, 'superseded.json'), 'utf8')) as { id: string }).id
+  expect(readFileSync(join(dirOf(next), 'request.md'), 'utf8')).toContain('팔이 더 크게 움직이게')
   expect(motions()).not.toContain('hit')
 })
