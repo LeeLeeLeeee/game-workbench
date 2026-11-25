@@ -54,7 +54,7 @@ vi.mock('react', async (original) => {
     }
   }
 })
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span', ScreenHeader: 'header', SidePanel: 'aside', useScreenHelp: () => undefined }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span', ScreenHeader: 'header', SidePanel: 'aside', SideSlotHost: 'div', useSideSlot: () => null, useScreenHelp: () => undefined }))
 // 에셋 관리 (2026-11-25): the draft's management menu; its hooks are not what these tests render.
 vi.mock('../../src/renderer/assets/maker/MakerActions', () => ({ useMakerActions: () => ({ items: [], aseprite: null, dialog: null }) }))
 vi.mock('../../src/renderer/ui/useAutoContinue', () => ({ useAutoContinue: () => true }))

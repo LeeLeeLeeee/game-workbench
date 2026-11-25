@@ -15,6 +15,7 @@ import { checkSummary, isImage, reviewEditKey } from './helpers'
 import { DecisionDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
 import { useAgentRun } from '../../ui/useAgentRun'
+import { useStartRun } from '../../ui/AgentHandoff'
 import { decisionKeyIgnored } from '../../ui/decisionKeys'
 import { FinalOutput, OUTPUT_BACKDROPS } from './FinalOutput'
 import { PART_CONTROLS_HELP, PartReviewControls, usePartReview } from './PartReview'
@@ -63,9 +64,11 @@ export interface AssetFrame {
   actions: ReactNode
   /** 에셋 관리: 뼈대 고치기, 이름 변경, 삭제, 파일 위치 열기 … */
   more: MoreItem[]
-  /** Above the side panel's notes (a notice on arrival), and below them (자세히 정하기, the rename dialog). */
+  /** Above the side panel's notes (a notice on arrival), and below them (자세히 정하기). */
   sideTop: ReactNode
   sideEnd: ReactNode
+  /** Modal dialogs (이름 변경, 삭제), outside the side panel. */
+  overlay: ReactNode
 }
 
 const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.'
@@ -100,6 +103,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const requestPanel = useRef<HTMLElement>(null)
   const target = useMemo(() => ({ kind: 'make' as const, gameId, char: view.char }), [gameId, view.char])
   const run = useAgentRun(target)
+  const startRun = useStartRun(target, manualAgent)
   const agent = agentLiveness(run, job.updatedAt)
   const stages = makerStages(job, now, agent)
   const active = currentStage(stages)
@@ -131,6 +135,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking))
   // 할 일 shows only the work in progress or the run to start, not a finished run's box; 에셋 한 장 keeps the last run.
   const showRun = page ? !view.stale && (needsRun || run !== null) : needsRun || (!view.stale && run !== null && run.state === 'running')
+  // 실행 is the next thing to do: the screen's 주 버튼 in its 화면 머리; the side panel keeps the agent to run with (2026-11-25).
+  const runInHead = showRun && needsRun && !finishing && !waiting && run?.state !== 'running'
   const gateStep = active.step?.canConfirm ? active.step : null
   const requiredReason = confirmationReason(gateStep, job.kind)
   const design = job.steps.find((s) => s.id === '01-design')
@@ -327,7 +333,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary(step.checks, job.kind)
   return <ReviewLayout
-    rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'}
+    rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={{ word, rest: choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${task} · ${next}` : task }}
       actions={<>{frame?.actions}{onOpenAsset && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
@@ -345,6 +351,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
         {active.state === 'failed' && !view.stale && !frozen && (
           <Button variant="primary" onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
+        {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
         {active.id === 'complete' && !view.stale && !frozen && (
           <Button variant="primary" onClick={() => void act(async () => {
             if (!registered) {
@@ -357,7 +364,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
         )}
       </>} />}
     view={<>
-      <StagePills layout="tabs" page={page} stages={stages} active={active} shown={stage} waiting={waiting} onSelect={select} />
+      <StagePills layout="tabs" page={page} narrow={narrow} stages={stages} active={active} shown={stage} waiting={waiting} onSelect={select} />
       <span className="view-gap" />
       {partsView?.views && <div role="group" aria-label="그림 보기" className="mk-part-views">{partsView.views}</div>}
       <ResultViews candidates={picking ? { view: candidateView, set: setCandidateView } : null} touch={!picking && touchReview ? { view: touchView, set: setTouchView } : null}
@@ -404,7 +411,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
         {page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt && <div>
           <Button onClick={() => void navigator.clipboard.writeText(view.runCommands.prompt ?? '').then(() => setNotice('작업 지시를 복사했습니다. 에이전트에게 붙여 넣으세요.'), () => setNotice('클립보드에 복사하지 못했습니다. 아래 ‘직접 실행하기’에서 직접 복사하세요.'))}>작업 지시 복사</Button>
         </div>}
-        {waiting ? queueLine : <RunPanel selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} />}
+        {waiting ? queueLine : <RunPanel selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
       </section>}
       <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes}
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking), autoContinue }} />

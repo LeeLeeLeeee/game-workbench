@@ -394,11 +394,12 @@ test('a past result compares with the current values (read only); 새 에셋 ›
   const form = page.getByRole('main', { name: '새 에셋' })
   await form.getByRole('textbox', { name: '이름', exact: true }).fill('detail_bat')
   await form.getByRole('textbox', { name: '설명' }).fill('A small purple bat with wide wings.')
-  const detail = form.getByRole('region', { name: '자세히 정하기' })
+  // 2026-11-25 (ux-redesign U2): the toggle stays in the form; the editors open in the side panel.
+  const detail = page.locator('section.na-detail, section.na-detail-panel')
   await detail.getByRole('button', { name: /자세히 정하기/ }).click()
   await detail.getByRole('button', { name: '초안으로 저장하고 자세히 정하기' }).click()
   await expect.poll(() => existsSync(join(game, 'art/make/detail_bat/spec.json'))).toBe(true)
-  await expect(detail).toContainText('뼈대')
+  await expect(page.getByRole('dialog', { name: '자세히 정하기', exact: true })).toContainText('뼈대')
 })
 
 test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 바꿔 돌리기 runs 39 cases and a cell previews that distance', async () => {

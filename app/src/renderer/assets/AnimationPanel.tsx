@@ -4,7 +4,8 @@ import { ANIMATION_PRESETS, BODY_MOVEMENT, MOVEMENT_LABELS, fittingStyle, type A
 import type { CharacterView, SpriteSheet } from '../../shared/types'
 import { errorText } from '../input'
 import { Button, ReviewLayout, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
-import { AgentHandoff } from '../ui/AgentHandoff'
+import { AgentHandoff, useStartRun } from '../ui/AgentHandoff'
+import type { AgentId } from '../../shared/agents'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
 import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
 import './animation.css'
@@ -260,7 +261,12 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => window.removeEventListener('keydown', onKey)
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
-  const handoff = <AgentHandoff commands={job.commands} target={{ kind: 'animation', gameId, asset, id: job.spec.id }} compact={decision !== undefined}
+  // 할 일: 실행 is the screen's 주 버튼 when it is the next thing to do; the side panel keeps the agent to run with.
+  const agentPick = useState<AgentId | null>(null)
+  const target = useMemo(() => ({ kind: 'animation' as const, gameId, asset, id: job.spec.id }), [gameId, asset, job.spec.id])
+  const startRun = useStartRun(target, agentPick)
+  const runInHead = decision !== undefined && !job.running && !job.stale && job.state !== 'review' && job.state !== 'published'
+  const handoff = <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact={decision !== undefined}
     progressed={job.state === 'review' || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
   const draft = job.facts.verdict === 'draft' && job.state === 'review'
   const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: decision === undefined ? [] : [
@@ -284,7 +290,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
           {job.state === 'review' && <label className="animation-check review-confirm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />재생·정지하며 확인함</label>}
         </>}
         primary={job.state === 'published' ? <Button variant="primary" onClick={() => onPublished(job.spec.motion)}>게임에 넣은 동작 보기</Button>
-          : job.state === 'review' ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} onClick={publish}>게임에 넣기</Button> : null} />}
+          : job.state === 'review' ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} onClick={publish}>게임에 넣기</Button>
+          : runInHead ? <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void perform(async () => { const why = await startRun.start(); if (why !== null) throw new Error(why) })}>실행</Button> : null} />}
       notes={<>
         {problem && <p role="alert" className="animation-error">{problem}</p>}
         {notice && <p role="status" className="caption">{notice}</p>}

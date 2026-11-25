@@ -9,6 +9,8 @@ interface PillsProps {
   layout: 'tabs'
   /** 에셋 한 장 (Make-*.dc.html): each stage's state after its name and 완성 last; 할 일: the names, 완성 first once made. */
   page: boolean
+  /** A narrow window: the names only, so the 보기 줄 stays one line (U2 review). */
+  narrow?: boolean
   stages: MakerStage[]
   active: MakerStage
   shown: MakerStage
@@ -18,7 +20,7 @@ interface PillsProps {
 }
 
 /** The make stages as the review screen's 보기 줄 tabs (white underline on the one shown); a tab opens that stage's result. */
-export function StagePills({ page, stages, active, shown, waiting, onSelect }: PillsProps) {
+export function StagePills({ page, narrow = false, stages, active, shown, waiting, onSelect }: PillsProps) {
   const complete = stages.find((s) => s.id === 'complete')
   const done = complete !== undefined && (page || complete.id === active.id)
   // Where a stage is (done, current, later), for its tab's place in the work.
@@ -26,7 +28,7 @@ export function StagePills({ page, stages, active, shown, waiting, onSelect }: P
   const tab = (s: MakerStage, label: ReactNode) => <li key={s.id} data-state={place(s)}>
     <button type="button" className="view-tab" aria-current={s.id === shown.id ? 'step' : undefined} onClick={() => onSelect(s.id)}>{label}</button>
   </li>
-  const note = (s: MakerStage): string => !page ? '' : s.state === 'done' ? ' · 확정함' : s.id !== active.id ? ''
+  const note = (s: MakerStage): string => !page || narrow ? '' : s.state === 'done' ? ' · 확정함' : s.id !== active.id ? ''
     : ` · ${s.state === 'running' ? '작업 중' : waiting && ['before_run', 'agent_turn'].includes(s.state) ? STAGE_STATES.waiting : [STAGE_STATES[s.state], stageNote(s)].filter(Boolean).join(' · ')}`
   return (
     <ol aria-label="제작 단계" className="view-tabs">

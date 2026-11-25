@@ -91,3 +91,5 @@ b.na-who { color: var(--white); }
 .na-detail-body { flex: none; display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 /* 보는 방향 against the description's words: a warning, the start stays possible. */
 .na-warn { color: var(--pearl); }
+/* 자세히 정하기 in the side panel (2026-11-25): its title and 닫기, then the editors. */
+.na-detail-panel { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }

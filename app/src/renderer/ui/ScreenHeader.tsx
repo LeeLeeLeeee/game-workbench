@@ -3,7 +3,9 @@ import { Button } from './Button'
 import { Icon } from './Icon'
 import './layout.css'
 
-export interface MoreItem { label: string; onSelect: () => void; disabled?: boolean }
+export interface MoreItem { label: string; onSelect: () => void; disabled?: boolean
+  /** A view picked in a 보기 menu (menuitemradio). */
+  checked?: boolean }
 
 /** 상태 한 줄: the bold state word, then what comes next (`다음: …` says when a grey 주 버튼 turns on). */
 export interface ScreenStatus { word: string; rest?: ReactNode }
@@ -44,13 +46,15 @@ export function ScreenHeader({ back, title, meta, status, actions, more, moreLab
  * 더 보기: the screen's less used actions in one menu. Opening it focuses the first item; ↑↓ move, Esc closes it and
  * gives the focus back to 더 보기. Keys in the menu stay in it (the screen's 1, R, Enter do not run behind it).
  */
-export function MoreMenu({ items, label = '더 보기' }: { items: readonly MoreItem[]; label?: string }) {
+export function MoreMenu({ items, label = '더 보기', text }: { items: readonly MoreItem[]; label?: string
+  /** A text button instead of the ⋯ icon (a 보기 menu in the 보기 줄). */
+  text?: string }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menuId = useId()
-  const entries = (): HTMLButtonElement[] => [...(list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])]
+  const entries = (): HTMLButtonElement[] => [...(list.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)') ?? [])]
   useEffect(() => {
     if (!open) return
     // With every item off the menu itself takes the focus, so Esc and the screen's keys still stop here.
@@ -75,10 +79,12 @@ export function MoreMenu({ items, label = '더 보기' }: { items: readonly More
     all[(at + (event.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus()
   }
   return <div className="more-menu" ref={box} onKeyDown={onKeyDown}>
-    <Button ref={trigger} variant="icon" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+    {text === undefined ? <Button ref={trigger} variant="icon" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
       icon={<Icon name="more" />} onClick={() => setOpen((value) => !value)} />
+      : <Button ref={trigger} variant="segment" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+        icon={<Icon name="chevronDown" size={14} />} onClick={() => setOpen((value) => !value)}>{text}</Button>}
     {open && <div ref={list} id={menuId} role="menu" aria-label={label} tabIndex={-1} className="more-menu-list">
-      {items.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} disabled={item.disabled}
+      {items.map((item) => <button key={item.label} type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked} tabIndex={-1} disabled={item.disabled}
         onClick={() => { close(); item.onSelect() }}>{item.label}</button>)}
     </div>}
   </div>

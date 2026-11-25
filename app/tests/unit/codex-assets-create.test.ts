@@ -29,7 +29,7 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
 }))
 // The sentences the screen moved into "?" (2026-11-25), the last ones given.
 const help = vi.hoisted(() => ({ items: [] as readonly string[] }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span', ScreenHeader: 'header', SidePanel: 'aside',
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span', ScreenHeader: 'header', SidePanel: 'aside', SideSlotHost: 'div', useSideSlot: () => null,
   useScreenHelp: (given: { items: readonly string[] }) => { help.items = given.items } }))
 // 에셋 관리 (2026-11-25): the draft's management menu; its hooks are not what these tests render.
 vi.mock('../../src/renderer/assets/maker/MakerActions', () => ({ useMakerActions: () => ({ items: [], aseprite: null, dialog: null }) }))

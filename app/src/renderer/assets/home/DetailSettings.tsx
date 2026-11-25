@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
+import { createPortal } from 'react-dom'
 import type { CriteriaPatch } from '../../../shared/maker/files'
 import { type AssetKind, type CameraView } from '../../../shared/maker/kinds'
 import type { MakerView } from '../../../shared/types'
-import { Button, FloatingPanel } from '../../ui'
+import { Button, FloatingPanel, Icon, useSideSlot } from '../../ui'
 import { CriteriaForm } from '../maker/CriteriaForm'
 import type { KeptSetup } from '../maker/ItemSetup'
 import { KindPicker, type GameEdit } from '../maker/KindPicker'
@@ -13,7 +14,7 @@ import '../maker/maker.css'
  * 자세히 정하기 (2026-11-15): the step-by-step maker's own editors, folded under 새 에셋 and 에셋 한 장 — the skeleton
  * and pose editor or each kind's setup, the full 기준 form, and the game's view and tile size. Closed, the simple choices
  * on 새 에셋 are enough to start. `view` null: the asset is saved as a draft first (`onPrepare`), as 요청문 보기 does.
- * Opened, they float in their own panel over the screen (2026-11-17), so the page stays as short as it was.
+ * Opened, they show in the screen's side panel (2026-11-25), or float over a screen that has none.
  */
 export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLink = false, onGame, onTileValid, saves, open: initiallyOpen = false, openTo = 0, change = false, openBone = null, skeletonOnly = false, prepareReason = null }: {
   gameId: string
@@ -99,17 +100,17 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
     // The form's last change (now behind this save in the line, put over the new grid) is saved before it is read again.
     void criteriaSave.current().then(() => setRevision((r) => r + 1))
   }
-  return <section className="na-detail" aria-label="자세히 정하기">
-    {!hideLink && <button type="button" className="na-link" aria-expanded={open} onClick={() => {
-      setOnly(false)
-      setOpen(!open || only)
-    }}>
-      {open && !only ? '자세히 정하기 접기' : '자세히 정하기'}</button>}
-    {/* In the section, not a portal: the editors keep their place under 자세히 정하기. Wide enough for the skeleton editor
-        beside its tabs (a character's up to 1280px, so its 3D screen is not narrow), nearly the window's height, on the
-        right; it reopens where it was left. */}
-    {open && <FloatingPanel id="new-asset-detail" title={only ? (change ? '뼈대 고치기' : '뼈대 편집') : '자세히 정하기'} onClose={() => setOpen(false)}
-      size={{ y: 104, width: Math.min(kind === 'character' ? 1280 : 960, window.innerWidth - 48), height: window.innerHeight - 116 }}>
+  const title = only ? (change ? '뼈대 고치기' : '뼈대 편집') : '자세히 정하기'
+  /** 2026-11-25 (ux-redesign U2): the screen's side panel holds the editors while open (진행 순서 comes back after). */
+  const slot = useSideSlot()
+  const take = slot?.take
+  useEffect(() => (open && take ? take() : undefined), [open, take])
+  const close = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return
+    event.stopPropagation()
+    setOpen(false)
+  }
+  const editors = (
       <div className="na-detail-body">
         {view === null ? <p className="caption">자세히 정하려면 지금 적은 내용을 먼저 초안으로 저장해야 합니다. 저장만 하고 에이전트는 시작하지 않습니다.
           {' '}<Button disabled={onPrepare === null} disabledReason={prepareReason} onClick={() => onPrepare?.()}>초안으로 저장하고 자세히 정하기</Button></p> : <>
@@ -122,6 +123,22 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
           {kind !== 'character' && <KindPicker gameId={gameId} kind={kind} fixed={fixed} onSaved={onGame} saves={gameSave} kept={gameEdit} onTileValid={onTileValid} />}
         </div>
       </div>
+  )
+  return <section className="na-detail" aria-label="자세히 정하기">
+    {!hideLink && <button type="button" className="na-link" aria-expanded={open} onClick={() => {
+      setOnly(false)
+      setOpen(!open || only)
+    }}>
+      {open && !only ? '자세히 정하기 접기' : '자세히 정하기'}</button>}
+    {open && slot?.element && createPortal(<section role="dialog" aria-modal="false" aria-label={title} className="na-detail-panel" onKeyDown={close}>
+      <div className="help-head"><h2 className="side-panel-title">{title}</h2>
+        <Button variant="icon" aria-label={`${title} 닫기`} icon={<Icon name="close" size={14} />} onClick={() => setOpen(false)} /></div>
+      {editors}
+    </section>, slot.element)}
+    {/* Without a side panel to open in (none on this screen), the editors float over it as before. */}
+    {open && !slot && <FloatingPanel id="new-asset-detail" title={title} onClose={() => setOpen(false)}
+      size={{ y: 104, width: Math.min(kind === 'character' ? 1280 : 960, window.innerWidth - 48), height: window.innerHeight - 116 }}>
+      {editors}
     </FloatingPanel>}
   </section>
 }

@@ -17,7 +17,7 @@ import { generateSkeleton } from '../../../shared/maker/templates'
 import { tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type FinishedMaterial } from '../../../shared/maker/tileset'
 import type { MakerActionResult, MakerView, PresetView, StyleRefOption } from '../../../shared/types'
 import { errorText } from '../../input'
-import { Button, FloatingPanel, Icon, ScreenHeader, SidePanel, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
+import { Button, FloatingPanel, Icon, ScreenHeader, SidePanel, SideSlotHost, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { useAutoContinue } from '../../ui/useAutoContinue'
 import { screenOf } from '../maker/kindScreens'
 import { useMakerActions } from '../maker/MakerActions'
@@ -657,7 +657,8 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   const blocker = next ?? setupProblem ?? (style.palette.colors.length < 2 ? '팔레트 고르기' : null) ?? (tileProblem ? '한 칸 크기를 8–64px로 고치기' : null)
     ?? (skeletonIssues.length > 0 ? `뼈대에 고칠 것 ${skeletonIssues.length}개` : null)
 
-  return <main className="new-asset review-screen" aria-label="새 에셋">
+  // 자세히 정하기 opens in the side panel (SideSlotHost), over 진행 순서 while it is open (2026-11-25).
+  return <SideSlotHost><main className="new-asset review-screen" aria-label="새 에셋">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={locked ? `${made.displayName ?? made.char} · 이어서 만들기` : '새 에셋'} meta={screen.label}
       status={busy ? { word: '시작하는 중' } : blocker !== null ? { word: '다음', rest: blocker } : null}
       actions={<>{!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>요청문 보기</Button>}{manage.aseprite}</>}
@@ -691,6 +692,9 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
               : <tr key={index}><td className="mono">{parsed.char}</td><td>{parsed.title || '—'}</td>
                 <td>{parsed.description}{duplicate && <span className="caption" data-bad="true"> · 위 줄과 이름이 같습니다. 첫 줄만 만들어집니다.</span>}</td></tr>)}</tbody>
           </table>}
+          {outcomes.length > 0 && <ul className="na-batch-results" aria-label="한꺼번에 만든 결과">
+            {outcomes.map((o) => <li key={o.char}><strong className="mono">{o.char}</strong> · {o.text}{o.ok && <> · <button type="button" className="na-link" onClick={() => onOpen(o.char)}>열기</button></>}</li>)}
+          </ul>}
         </div> : kind !== 'map' && descriptionField}
 
         <div className="na-field" role="group" aria-label="그림체와 색">
@@ -789,9 +793,8 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
       {groundUndo !== null && skeletonIssues.length === 0 && <p role="status" className="caption">발을 바닥에 붙였습니다.{' '}
         <button type="button" className="na-link" disabled={busy} onClick={() => void undoGround()}>되돌리기</button></p>}
       {problems.length > 0 && <div role="alert" className="na-problems">{problems.map((p) => <p key={p}>{korean(p)}</p>)}</div>}
-      {outcomes.length > 0 && <ul className="na-batch-results" aria-label="한꺼번에 만든 결과">
-        {outcomes.map((o) => <li key={o.char}><strong className="mono">{o.char}</strong> · {o.text}{o.ok && <> · <button type="button" className="na-link" onClick={() => onOpen(o.char)}>열기</button></>}</li>)}
-      </ul>}
+      {/* One line per asset is in the form under its input (one scrolling place, U2 review); here only how many. */}
+      {outcomes.length > 0 && <p role="status" className="review-row"><span>한꺼번에 만든 결과</span><b>시작 {outcomes.filter((o) => o.ok).length} · 안 됨 {outcomes.filter((o) => !o.ok).length}</b></p>}
       {outcomes.length > 0 && !busy && <p className="caption">결과가 나오면 ‘할 일’에 올라옵니다. 에셋 목록에서도 상태를 볼 수 있습니다.</p>}
     </SidePanel>
     </div>
@@ -803,5 +806,5 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
         <RequestPreview gameId={gameId} view={made} />
       </section>
     </FloatingPanel>}
-  </main>
+  </main></SideSlotHost>
 }

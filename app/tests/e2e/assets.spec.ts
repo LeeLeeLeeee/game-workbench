@@ -215,6 +215,13 @@ test('여러 개 한꺼번에: one line each; over the agent limit they wait, th
   const started = AUTO_RUN_LIMIT - 1
   for (const [i, name] of names.entries()) await expect(results.getByRole('listitem').nth(i)).toContainText(i < started ? '에이전트가 시작했습니다' : '대기')
   await page.screenshot({ path: join(SHOTS, '1440-batch.png') })
+  // The results sit under the input in the form; the side panel says only how many (U2 review): one place scrolls at most.
+  await expect(form.getByRole('complementary', { name: '진행 순서' })).toContainText(`시작 ${names.length} · 안 됨 0`)
+  const scrolling = await form.evaluate((root) => [...root.querySelectorAll('*')].filter((el) => {
+    const style = getComputedStyle(el)
+    return /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1
+  }).length)
+  expect(scrolling).toBeLessThanOrEqual(1)
   await expect(page.getByRole('status').filter({ hasText: `에이전트 ${AUTO_RUN_LIMIT}건 작업 중 · 대기 ${names.length - started}건` })).toBeVisible()
   await form.locator('.screen-head').getByRole('button', { name: '에셋', exact: true }).click()
   await expect(section('작업 중').getByText('대기', { exact: true })).toHaveCount(names.length - started)

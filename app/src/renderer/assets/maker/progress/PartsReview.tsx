@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { SuspectCells } from './partReview'
 import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
-import { Badge, Button } from '../../../ui'
+import { Badge, Button, MoreMenu } from '../../../ui'
 import { baseImage, splitOutputs, userMessage } from '../helpers'
 import { PartEditBar, PartLayerView, PartPicture, type PartEdit, type PartReviewData } from '../PartReview'
 import type { Backdrop, ImageFn } from './MakerImage'
@@ -33,6 +33,8 @@ export interface PartsReviewParts {
   picture: ReactNode
   same: ReactNode
 }
+
+const VIEW_BUTTONS = 3
 
 export function partsReviewParts({ view, step, image, data, picture, parts, backdrop }: PartsReviewProps): PartsReviewParts {
   const { selected, onSelect } = picture
@@ -70,9 +72,12 @@ export function partsReviewParts({ view, step, image, data, picture, parts, back
     ) }
   }
   return {
-    // A row with one button picks nothing, so it is left out (before 06 there is only 확정한 원본).
+    // A row with one button picks nothing, so it is left out (before 06 there is only 확정한 원본). The 보기 줄 is one line
+    // (U2 review): three buttons at most, the other views in a 보기 menu.
     views: choices.length > 1 ? <div className="mk-view-tabs">
-      {choices.map((c) => <Button key={c.id} variant="segment" pressed={shown.id === c.id} onClick={() => onSelect(c.id)}>{c.label}</Button>)}
+      {choices.slice(0, VIEW_BUTTONS).map((c) => <Button key={c.id} variant="segment" pressed={shown.id === c.id} onClick={() => onSelect(c.id)}>{c.label}</Button>)}
+      {choices.length > VIEW_BUTTONS && <MoreMenu label="다른 보기" text={choices.indexOf(shown) >= VIEW_BUTTONS ? shown.label : '다른 보기'}
+        items={choices.slice(VIEW_BUTTONS).map((c) => ({ label: c.label, checked: shown.id === c.id, onSelect: () => onSelect(c.id) }))} />}
     </div> : null,
     note: shown.note,
     editBar: edit !== null && data !== null && (shown.id === 'map' || shown.id === 'plain') ? <PartEditBar edit={edit} rig={data.rig} /> : null,

@@ -1,6 +1,34 @@
-import { useEffect, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { HelpContent, useHelp } from './help'
 import './layout.css'
+
+/**
+ * A screen's side-panel slot (2026-11-25): an editor opened from the screen (자세히 정하기) shows there in place of the
+ * panel's own content, as the help does, and the panel's content comes back when it closes. `take` while open.
+ */
+export interface SideSlot { element: HTMLElement | null; take: () => () => void }
+const SideSlotContext = createContext<SideSlot | null>(null)
+const SlotRegister = createContext<{ setElement: (el: HTMLElement | null) => void; taken: boolean } | null>(null)
+
+/** Around a screen whose side panel can hold an editor opened elsewhere on it. */
+export function SideSlotHost({ children }: { children: ReactNode }) {
+  const [element, setElement] = useState<HTMLElement | null>(null)
+  const [count, setCount] = useState(0)
+  // An editor opened while "?" is open would be hidden behind the help: the help closes (U2 review).
+  const closeHelp = useHelp()?.close
+  const take = useCallback(() => {
+    closeHelp?.()
+    setCount((n) => n + 1)
+    return () => setCount((n) => n - 1)
+  }, [closeHelp])
+  const slot = useMemo(() => ({ element, take }), [element, take])
+  const register = useMemo(() => ({ setElement, taken: count > 0 }), [count])
+  return <SideSlotContext.Provider value={slot}><SlotRegister.Provider value={register}>{children}</SlotRegister.Provider></SideSlotContext.Provider>
+}
+
+export function useSideSlot(): SideSlot | null {
+  return useContext(SideSlotContext)
+}
 
 /**
  * 옆 패널 (Main.dc.html): what to check, values and notes. The only scrolling area of a work screen; `footer` stays
@@ -15,8 +43,11 @@ export function SidePanel({ label, children, footer, wide = false }: {
   const addHost = help?.addHost
   useEffect(() => addHost?.(), [addHost])
   const showHelp = help?.open ?? false
-  return <aside className={wide ? 'side-panel side-panel-wide' : 'side-panel'} aria-label={label}>
-    <div className="side-panel-body" hidden={showHelp}>{children}</div>
+  const slot = useContext(SlotRegister)
+  const editing = slot?.taken ?? false
+  return <aside className={['side-panel', wide && 'side-panel-wide', editing && 'side-panel-editing'].filter(Boolean).join(' ')} aria-label={label}>
+    <div className="side-panel-body" hidden={showHelp || editing}>{children}</div>
+    {slot && <div ref={slot.setElement} className="side-panel-body side-panel-slot" hidden={showHelp || !editing} />}
     {showHelp && <div className="side-panel-body"><HelpContent /></div>}
     {footer && <div className="side-panel-foot">{footer}</div>}
   </aside>

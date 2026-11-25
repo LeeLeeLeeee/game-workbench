@@ -15,6 +15,8 @@ vi.mock('react', async (original) => ({
   useContext: () => null, useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read()
 }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => null }))
+// 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
+vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 

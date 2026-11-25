@@ -100,6 +100,12 @@ test('request → real Aseprite import/export → playback review → additive r
   await page.keyboard.press('Space')
   await expect(panel.getByText('4 / 8 · 90ms', { exact: true })).toBeVisible()
   await panel.getByLabel('이전 프레임 겹쳐 보기').check()
+  // On the asset screen the frame playing is the outlined one (U1 review): played, the outline moves on from 4.
+  const frames = panel.getByRole('group', { name: '제작 프레임' })
+  await expect(frames.getByRole('button', { name: '제작 프레임 4', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await panel.getByRole('button', { name: '재생', exact: true }).click()
+  await expect(frames.getByRole('button', { name: '제작 프레임 4', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await expect(frames.getByRole('button', { pressed: true })).toHaveCount(1)
   for (const width of [1100, 1440]) {
     await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: 960 }), width)
     expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)

@@ -151,7 +151,7 @@ test('centers bone tab text, persists a display name, cancels deletion and remov
   }
   await page.screenshot({ path: testInfo.outputPath('asset-editor.png') })
   const spec = readFileSync(join(game, 'art/make/test_hero/spec.json'), 'utf8')
-  // The floating 자세히 정하기 lies over the page's own buttons; it closes before 이름 변경.
+  // 자세히 정하기 (in the side panel since 2026-11-25) closes before 이름 변경.
   const closeDetail = page.getByRole('button', { name: '자세히 정하기 닫기', exact: true })
   if (await closeDetail.count() > 0) await closeDetail.click()
   // The menu by keyboard: opening it focuses the first item, ↑↓ move (wrapping), Esc closes it back to its button.

@@ -59,11 +59,31 @@ function Log({ log }: { log: AgentRunLog | null }) {
 }
 
 /**
+ * 실행 as the review screen's 주 버튼 (2026-11-25): starts the agent chosen in the side panel's run strip (or the
+ * default one). Returns why it did not start, or null.
+ */
+export function useStartRun(target: AgentTarget, selection: AgentSelection): { agent: AgentId | null; start: () => Promise<string | null> } {
+  const view = useDestination()
+  const agent = selection[0] ?? view?.settings.defaultAgent ?? null
+  const start = async (): Promise<string | null> => {
+    try {
+      const result = await window.wb.agentRunStart(target, agent ?? 'claude')
+      return result.ok ? null : result.message
+    } catch (e) {
+      return errorText(e)
+    }
+  }
+  return { agent, start }
+}
+
+/**
  * 실행 starts the default (or chosen) agent in the app and follows it here; 직접 실행하기 keeps the copyable
  * commands for running it yourself. Saving a request never starts an agent.
  */
-export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings, selection, showDestination = true }: {
+export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings, selection, showDestination = true, startInHead = false }: {
   selection?: AgentSelection; showDestination?: boolean
+  /** 실행 is the screen's 주 버튼 in its 화면 머리 (useStartRun): not repeated here. */
+  startInHead?: boolean
   commands: HandoffCommands; target: AgentTarget; returnTo?: string
   /** 할 일: one line (지금 하는 일 · N분째 · 멈추기 · 작업 기록, or 실행), no heading box. */
   compact?: boolean
@@ -129,8 +149,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
       {run && <Denied run={run} progressed={progressed} />}
       {showDestination && view && <Destination view={view} manual={agent} onChange={settingsHub.openAgentSettings} />}
       <div className="handoff-actions">
-        {/* In a review screen's side panel (compact) the screen's one white button is in its 화면 머리 (Rules.dc.html). */}
-        <Button variant={compact ? 'ghost' : 'primary'} disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>
+        {!startInHead && <Button variant="primary" disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>}
         <select className="input" aria-label="실행할 에이전트" value={agent ?? ''} disabled={busy || agent === null} onChange={(e) => setAgent(e.target.value as AgentId)}>
           {AGENT_IDS.map((id) => <option key={id} value={id}>{AGENT_LABELS[id]}</option>)}
         </select>

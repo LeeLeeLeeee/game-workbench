@@ -1,6 +1,6 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import { ReadBar, ViewBar } from './ScreenHeader'
-import { SidePanel } from './SidePanel'
+import { SidePanel, SideSlotHost } from './SidePanel'
 import './layout.css'
 
 /** 할 일's list, shown as the 목록 칸 of the review screen open inside 할 일 (nothing elsewhere). */
@@ -10,15 +10,17 @@ export const ReviewListContext = createContext<ReactNode>(null)
  * 확인 화면 (Todo-Review.dc.html): 화면 머리, then 목록 칸 (in 할 일), the stage with 보기 줄 above and 읽는 줄 below, and the
  * side panel whose `foot` (다시 요청) stays at the bottom. Only the side panel scrolls.
  */
-export function ReviewLayout({ head, view, stage, read, side, foot, label = '결정', rootLabel }: {
+export function ReviewLayout({ head, view, stage, read, side, foot, label = '결정', rootLabel, overlay }: {
   head: ReactNode; view?: ReactNode; stage: ReactNode; read?: ReactNode; side: ReactNode; foot?: ReactNode
+  /** Dialogs opened as modals (이름 변경, 삭제): outside the side panel, which the help hides (U2 review). */
+  overlay?: ReactNode
   /** The stage's name (main landmark). */
   label?: string
   /** The whole screen as a named region (에셋 한 장); none inside 할 일, whose screen is the list's item. */
   rootLabel?: string
 }) {
   const list = useContext(ReviewListContext)
-  return <div className="review-screen" role={rootLabel ? 'region' : undefined} aria-label={rootLabel}>
+  return <SideSlotHost><div className="review-screen" role={rootLabel ? 'region' : undefined} aria-label={rootLabel}>
     {head}
     <div className="workspace">
       {list}
@@ -29,7 +31,8 @@ export function ReviewLayout({ head, view, stage, read, side, foot, label = '결
       </main>
       <SidePanel label="옆 패널" footer={foot}>{side}</SidePanel>
     </div>
-  </div>
+    {overlay}
+  </div></SideSlotHost>
 }
 
 const NARROW = '(max-width: 1279px)'
