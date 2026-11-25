@@ -10,13 +10,15 @@ export const ReviewListContext = createContext<ReactNode>(null)
  * 확인 화면 (Todo-Review.dc.html): 화면 머리, then 목록 칸 (in 할 일), the stage with 보기 줄 above and 읽는 줄 below, and the
  * side panel whose `foot` (다시 요청) stays at the bottom. Only the side panel scrolls.
  */
-export function ReviewLayout({ head, view, stage, read, side, foot, label = '결정' }: {
+export function ReviewLayout({ head, view, stage, read, side, foot, label = '결정', rootLabel }: {
   head: ReactNode; view?: ReactNode; stage: ReactNode; read?: ReactNode; side: ReactNode; foot?: ReactNode
   /** The stage's name (main landmark). */
   label?: string
+  /** The whole screen as a named region (에셋 한 장); none inside 할 일, whose screen is the list's item. */
+  rootLabel?: string
 }) {
   const list = useContext(ReviewListContext)
-  return <div className="review-screen">
+  return <div className="review-screen" role={rootLabel ? 'region' : undefined} aria-label={rootLabel}>
     {head}
     <div className="workspace">
       {list}

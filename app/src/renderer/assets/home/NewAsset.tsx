@@ -17,14 +17,14 @@ import { generateSkeleton } from '../../../shared/maker/templates'
 import { tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type FinishedMaterial } from '../../../shared/maker/tileset'
 import type { MakerActionResult, MakerView, PresetView, StyleRefOption } from '../../../shared/types'
 import { errorText } from '../../input'
-import { Button, FloatingPanel, Icon, Spinner } from '../../ui'
+import { Button, FloatingPanel, Icon, ScreenHeader, SidePanel, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { useAutoContinue } from '../../ui/useAutoContinue'
 import { screenOf } from '../maker/kindScreens'
-import { MakerActions } from '../maker/MakerActions'
+import { useMakerActions } from '../maker/MakerActions'
 import { RequestPreview } from '../maker/RequestPreview'
 import { partLabel } from '../maker/helpers'
 import { DetailSettings } from './DetailSettings'
-import { KindSettings, type Settings, type Template } from './KindSettings'
+import { KindSettings, kindHelp, type Settings, type Template } from './KindSettings'
 import { useSessionSlot } from '../../wb/SessionMemoryContext'
 import './home.css'
 
@@ -46,6 +46,23 @@ const STEP_LINES: Record<string, [string, string]> = {
 const MAP_LINES: Record<string, [string, string]> = { pixel: ['칸 색상표로 줄입니다.', '색상표를 확정합니다.'], finish: ['배치 초안을 만듭니다.', '확정하면 게임에 들어갑니다.'] }
 /** The last stage's confirm puts the asset in the game (a character without parts: its pixel picture). */
 const LAST_LINE = '확정하면 게임에 들어갑니다.'
+
+/** 새 에셋's sentences, moved into "?" (Asset-New.dc.html keeps names, values and state on screen). */
+function newAssetHelp(kind: ReadyAssetKind, parts: boolean, batch: boolean, autoContinue: boolean): string[] {
+  return [
+    '이름은 파일 이름입니다. 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다.',
+    '설명에 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.',
+    ...(kind === 'character' ? ['팔다리를 따로 움직일 캐릭터: 켜면 그림을 머리·몸통·팔·다리 같은 부위로 잘라 둡니다. 나중에 부위를 돌려 걷기·공격 동작을 만듭니다. 내가 확정할 단계가 둘(관절, 부위) 늘어납니다.',
+      ...(parts ? ['부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.'] : [])] : []),
+    kind === 'item' ? '자세히 정하기에서 게임 시점을 정합니다.' : kind !== 'character' ? '자세히 정하기에서 시점과 한 칸 크기를 정합니다. 초안을 저장하면 두 값이 고정됩니다.' : '',
+    '그림체: 선택한 그림체는 디자인 요청에 들어갑니다.',
+    '그림체 참고: 게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.',
+    '팔레트: .gpl 파일을 고르면 색을 읽어 옵니다. 게임 폴더 밖 파일은 palettes/에 복사해서 씁니다. 색을 누르면 바꾸고 ×로 뺍니다. 2–64색을 씁니다.',
+    ...(batch ? [`여러 개 한꺼번에: 뼈대·크기와 그림체·색은 모두 같게 씁니다. 자동 실행은 동시에 ${AUTO_RUN_LIMIT}개까지이고, 나머지는 대기했다가 차례로 시작합니다.`] : []),
+    '진행 순서: 에이전트가 하는 일과 내가 하는 일이 번갈아 나옵니다.',
+    autoContinue ? '확정하면 다음 단계는 에이전트가 바로 이어서 합니다.' : '확정한 뒤 실행을 누르면 에이전트가 이어서 합니다(설정에서 자동 이어서 실행을 켤 수 있습니다).'
+  ].filter((line) => line !== '')
+}
 
 interface Style { artStyle: ArtStyleId | null; palette: { file: string | null; colors: string[] }; outline: Outline }
 /** One asset to make: from the form, or one line of 여러 개 한꺼번에. */
@@ -624,39 +641,45 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
     <textarea className="input" aria-label="설명" rows={3} disabled={frozen} maxLength={kind === 'map' ? 2000 : undefined} value={description} placeholder={screen.criteria.placeholder} onChange={(e) => { setDescription(e.target.value); saveCriteriaField('description', { description: e.target.value }) }} />
     {fieldError('description', '설명을')}
     {made && <span className="caption">{made.locked ? '에이전트가 시작해서 바꿀 수 없습니다' : '입력하면 바로 저장합니다'}</span>}
-    <span className="caption">여기 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.</span>
   </label>
+  // A draft is an asset already: it can be renamed, opened in Aseprite or deleted here (에셋 관리), as on its page.
+  const manage = useMakerActions({ gameId, view: made, beforeAction: () => Promise.resolve(), onDeleted: onBack, onRenamed: async () => {
+    const view = await window.wb.makerGet(gameId, made?.char ?? char)
+    if (view !== null) adopt(view)
+  } })
+  const help = useMemo<ScreenHelp>(() => ({ topic: 'make', items: [...newAssetHelp(kind, parts, batch, autoContinue), ...kindHelp(kind, settings)] }),
+    [kind, parts, batch, autoContinue, settings])
+  useScreenHelp(help)
+  /** What turns 만들기 시작 on, said in the 상태 한 줄 (Rules.dc.html: no "…하면 켜집니다" under the button). */
+  const next = busy ? null : batch
+    ? runnable.length === 0 ? '한 줄에 하나씩 이름: 설명 적기' : entries.some((e) => 'problem' in e.parsed) ? '틀린 줄 고치기' : null
+    : char === '' ? '이름 적기' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치기' : description.trim() === '' ? '설명 적기' : null
+  const blocker = next ?? setupProblem ?? (style.palette.colors.length < 2 ? '팔레트 고르기' : null) ?? (tileProblem ? '한 칸 크기를 8–64px로 고치기' : null)
+    ?? (skeletonIssues.length > 0 ? `뼈대에 고칠 것 ${skeletonIssues.length}개` : null)
 
-  return <main className="new-asset" aria-label="새 에셋">
-    <header>
-      <Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onBack}>에셋으로 돌아가기</Button>
-      <h1 className="ah-title">{locked ? `${made.displayName ?? made.char} · 이어서 만들기` : '새 에셋'}</h1>
-      {/* A draft is an asset already: it can be renamed, opened in Aseprite or deleted here, as on its page. */}
-      {made && <MakerActions gameId={gameId} view={made} beforeAction={() => Promise.resolve()} onDeleted={onBack} onRenamed={async () => {
-        const view = await window.wb.makerGet(gameId, made.char)
-        if (view !== null) adopt(view)
-      }} />}
-      {kind !== 'character' && <p className="caption">{kind === 'item' ? '자세히 정하기에서 게임 시점을 정합니다.' : made ? '자세히 정하기에서 이 초안의 시점과 한 칸 크기를 확인합니다.' : '자세히 정하기에서 시점과 한 칸 크기를 정합니다. 초안을 저장하면 두 값이 고정됩니다.'}</p>}
-    </header>
+  return <main className="new-asset review-screen" aria-label="새 에셋">
+    <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={locked ? `${made.displayName ?? made.char} · 이어서 만들기` : '새 에셋'} meta={screen.label}
+      status={busy ? { word: '시작하는 중' } : blocker !== null ? { word: '다음', rest: blocker } : null}
+      actions={<>{!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>요청문 보기</Button>}{manage.aseprite}</>}
+      more={manage.items} moreLabel="에셋 관리"
+      primary={<Button variant="primary" disabled={!ready} icon={busy ? <Spinner /> : undefined} onClick={() => void (batch ? startMany() : startOne())}>{busy ? '시작하는 중…' : batch && runnable.length > 0 ? `${runnable.length}개 만들기 시작` : '만들기 시작'}</Button>} />
+    {manage.dialog}
 
-    <div role="group" aria-label="에셋 종류" className="na-kinds">
-      {KINDS.map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}</button>)}
-    </div>
-
-    <div className="na-layout">
-      <section className="na-form" aria-label="만들 것">
+    <div className="workspace">
+    <section className="na-form" aria-label="만들 것">
+      <div className="na-column">
+        <div className="na-field" role="group" aria-label="에셋 종류"><span className="na-label">종류</span>
+          <div className="na-kinds">{KINDS.map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}</button>)}</div>
+        </div>
         {!batch && <div className="na-row">
           <label className="na-field"><span className="na-label">이름</span>
             <input className="input mono" aria-label="이름" value={char} disabled={locked} placeholder="werewolf" autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
-            <span className="caption" data-bad={badName}>파일 이름: 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자{badName ? ' · 지금 이름은 쓸 수 없습니다' : ''}</span>
+            {badName && <span className="caption" data-bad="true">파일 이름은 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다</span>}
           </label>
           <label className="na-field"><span className="na-label">보이는 이름 (선택)</span>
             <input className="input" aria-label="보이는 이름" value={title} placeholder="늑대인간" onChange={(e) => setTitle(e.target.value)} />
           </label>
         </div>}
-        {!locked && <button type="button" className="na-link" aria-pressed={batch} onClick={() => setBatch((b) => !b)}>
-          {batch ? '하나만 만들기' : '같은 뼈대와 색으로 여러 개 한꺼번에 만들기 (이름과 설명만 다르게)'}
-        </button>}
         {batch ? <div className="na-field">
           <label htmlFor={`${id}-lines`} className="na-label">한 줄에 하나씩: 이름 (보이는 이름): 설명</label>
           <textarea id={`${id}-lines`} aria-label="한 줄에 하나씩" className="input mono" rows={6} value={lines} onChange={(e) => setLines(e.target.value)}
@@ -668,30 +691,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
               : <tr key={index}><td className="mono">{parsed.char}</td><td>{parsed.title || '—'}</td>
                 <td>{parsed.description}{duplicate && <span className="caption" data-bad="true"> · 위 줄과 이름이 같습니다. 첫 줄만 만들어집니다.</span>}</td></tr>)}</tbody>
           </table>}
-          <span className="caption">아래 뼈대·크기와 그림체·색은 모두 같게 씁니다. 자동 실행은 동시에 {AUTO_RUN_LIMIT}개까지이고, 나머지는 대기했다가 차례로 시작합니다.</span>
         </div> : kind !== 'map' && descriptionField}
-
-        <fieldset className="mk-fieldset" disabled={frozen || (!assetsLoaded && (kind === 'prop' || kind === 'map' || kind === 'tileset'))}>
-          <KindSettings kind={kind} settings={{ ...settings, template }} update={update} presets={presets} materials={materials} mapAssets={mapAssets} camera={game.view} side={side} locked={locked}
-          reshaped={reshaped} mapDescription={kind === 'map' && !batch ? descriptionField : null} onEditSkeleton={batch ? null : () => void editSkeleton()}
-          editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
-        </fieldset>
-        {setupProblem && <p role="alert" className="na-problems">{setupProblem}</p>}
-        {fieldError('setup', '종류별 설정을')}
-        {kind === 'character' && <div className="na-field">
-          <label className="na-check"><input type="checkbox" checked={parts} disabled={busy || made?.job.started === true} aria-describedby={`${id}-parts`}
-            onChange={(e) => { edited.fields.add('options'); setParts(e.target.checked) }} />팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)</label>
-          <span id={`${id}-parts`} className="caption">켜면 그림을 머리·몸통·팔·다리 같은 부위로 잘라 둡니다. 나중에 부위를 돌려 걷기·공격 동작을 만듭니다. 내가 확정할 단계가 둘(관절, 부위) 늘어납니다.</span>
-        </div>}
-        {kind === 'character' && <div className="na-field" role="radiogroup" aria-label="보는 방향">
-          <span className="na-label">보는 방향</span>
-          <div className="na-options">{CHARACTER_VIEWS.map((v) => <label key={v}>
-            <input type="radio" name={`${id}-view`} checked={shownView === v} disabled={busy || made?.job.started === true || (parts && v !== 'side')}
-              onChange={() => { edited.fields.add('options'); setCharView(v) }} />{CHARACTER_VIEW_LABELS[v]}
-          </label>)}</div>
-          {parts ? <span className="caption">부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.</span>
-            : !batch && viewConflict(description, shownView) !== null && <span className="caption na-warn">{viewConflict(description, shownView)}</span>}
-        </div>}
 
         <div className="na-field" role="group" aria-label="그림체와 색">
           <span className="na-label">그림체와 색</span>
@@ -700,12 +700,11 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
             <button type="button" className="na-choice" aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteLabel} · 바꾸기</button>
             {outlined(kind) && <button type="button" className="na-choice" aria-expanded={editing === 'outline'} onClick={() => setEditing(editing === 'outline' ? null : 'outline')}>{OUTLINES.find((o) => o.id === style.outline)?.label} · 바꾸기</button>}
           </div>
-          {!outlined(kind) && <span className="caption">외곽선 없음 · 고른 밝기로 면을 채웁니다.</span>}
+          {!outlined(kind) && <span className="caption">외곽선 없음</span>}
           {editing === 'style' && kind === 'character' && <ArtStylePicker value={style.artStyle} disabled={frozen} onChange={(artStyle) => changeStyle('style', { artStyle })} onSkeleton={() => void editSkeleton()} onPalette={() => { paletteShortcut.current = true; setEditing('palette') }} />}
           {editing === 'style' && kind !== 'character' && <div className="na-style-edit"><label>그림체 <select className="input" disabled={frozen} value={style.artStyle ?? ''} onChange={(e) => changeStyle('style', { artStyle: ART_STYLES.find((a) => a.id === e.target.value)?.id ?? null })}>
             <option value="">그림체 지정 안 함</option>{ART_STYLES.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
           </select></label>
-            <span className="caption">선택한 그림체는 디자인 요청에 들어갑니다.</span>
             <details><summary>그림 AI에게 보낼 문장</summary><p>{(kind === 'material' || kind === 'tileset' ? materialStylePrompt({ criteria: style }) : artStylePrompt(style.artStyle)) ?? '그림체 문장을 따로 넣지 않습니다.'}</p></details></div>}
           {editing === 'palette' && <fieldset className="mk-fieldset na-style-edit" aria-label="팔레트" disabled={frozen}>
             <div className="mk-file-row">
@@ -715,9 +714,9 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
                 <Button variant="text" onClick={() => { changeStyle('palette', { palette: { ...style.palette, file: null } }); setFileNote(null) }}>파일 빼기</Button>
               </>}
             </div>
-            <span role="status" className="caption">{fileNote ?? '.gpl 파일을 고르면 색을 읽어 옵니다. 게임 폴더 밖 파일은 palettes/에 복사해서 씁니다.'}</span>
+            {fileNote && <span role="status" className="caption">{fileNote}</span>}
             <PaletteSwatches colors={style.palette.colors} onChange={(colors) => changeStyle('palette', { palette: { ...style.palette, colors } })} />
-            {fieldError('palette', '팔레트를') || <span className="caption">{style.palette.colors.length}색 · 색을 누르면 바꾸고 ×로 뺍니다. 2–64색을 씁니다.</span>}
+            {fieldError('palette', '팔레트를') || <span className="caption">{style.palette.colors.length}색</span>}
           </fieldset>}
           {editing === 'outline' && <div className="na-style-edit na-options" role="radiogroup" aria-label="외곽선">{OUTLINES.map((o) => <label key={o.id}>
             <input type="radio" name={`${id}-outline`} disabled={frozen} checked={style.outline === o.id} onChange={() => changeStyle('outline', { outline: o.id })} /><span className="mk-option-text"><span>{o.label}</span><span className="caption">{o.note}</span></span>
@@ -726,54 +725,76 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
           {styleFrom && <span className="caption">{styleFrom}</span>}
         </div>
         <label className="na-field"><span className="na-label">그림체 참고 (선택)</span>
-          <select className="input" aria-label="그림체 참고" value={styleRef ?? ''} disabled={busy || made?.job.started === true} aria-describedby={`${id}-style-ref`}
+          <select className="input" aria-label="그림체 참고" value={styleRef ?? ''} disabled={busy || made?.job.started === true}
             onChange={(e) => { edited.fields.add('options'); setStyleRef(e.target.value === '' ? null : e.target.value) }}>
             <option value="">없음</option>
             {styleRef !== null && !styleRefs.some((r) => r.name === styleRef) && <option value={styleRef}>{styleRef} (찾을 수 없음)</option>}
             {styleRefs.map((r) => <option key={r.name} value={r.name}>{r.title} · {ASSET_KINDS.find((k) => k.id === r.kind)?.label ?? r.kind}</option>)}
           </select>
-          <span id={`${id}-style-ref`} className="caption">게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.</span>
         </label>
-      </section>
+        <div className="na-links">
+          {!batch && <DetailSettings gameId={gameId} view={made} open={detail} openTo={detailOpen.n} openBone={detailOpen.bone} skeletonOnly kind={kind} saves={detailSaves} onGame={changeGame} onTileValid={setTileValid} onSaved={async () => {
+            const view = await window.wb.makerGet(gameId, made?.char ?? char)
+            if (view !== null) setMade(view)
+          }} onPrepare={draftable && !busy ? () => void prepareDraft() : null}
+            prepareReason={busy ? null : draftReason} />}
+          {!locked && <button type="button" className="na-link" aria-pressed={batch} onClick={() => setBatch((b) => !b)}>
+            {batch ? '하나만 만들기' : '여러 개 한꺼번에 만들기'}
+          </button>}
+        </div>
+      </div>
 
-      <aside className="na-aside" aria-label="진행 순서">
-        <h2>이렇게 진행됩니다</h2>
-        {/* Who does what before the list, not after it (copy-edits 2026-11-22). */}
-        <p className="caption">회색 글은 에이전트가, 흰 글은 내가 합니다. 내가 할 일은 {stages.length}번입니다.</p>
+      <div className="na-column">
+        <fieldset className="mk-fieldset" disabled={frozen || (!assetsLoaded && (kind === 'prop' || kind === 'map' || kind === 'tileset'))}>
+          <KindSettings kind={kind} settings={{ ...settings, template }} update={update} presets={presets} materials={materials} mapAssets={mapAssets} camera={game.view} side={side} locked={locked}
+          reshaped={reshaped} mapDescription={kind === 'map' && !batch ? descriptionField : null} onEditSkeleton={batch ? null : () => void editSkeleton()}
+          editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
+        </fieldset>
+        {setupProblem && <p role="alert" className="na-problems">{setupProblem}</p>}
+        {fieldError('setup', '종류별 설정을')}
+        {kind === 'character' && <div className="na-field">
+          <label className="na-check"><input type="checkbox" checked={parts} disabled={busy || made?.job.started === true}
+            onChange={(e) => { edited.fields.add('options'); setParts(e.target.checked) }} />팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)</label>
+        </div>}
+        {kind === 'character' && <div className="na-field" role="radiogroup" aria-label="보는 방향">
+          <span className="na-label">보는 방향</span>
+          <div className="na-options">{CHARACTER_VIEWS.map((v) => <label key={v}>
+            <input type="radio" name={`${id}-view`} checked={shownView === v} disabled={busy || made?.job.started === true || (parts && v !== 'side')}
+              onChange={() => { edited.fields.add('options'); setCharView(v) }} />{CHARACTER_VIEW_LABELS[v]}
+          </label>)}</div>
+          {!parts && !batch && viewConflict(description, shownView) !== null && <span className="caption na-warn">{viewConflict(description, shownView)}</span>}
+        </div>}
+      </div>
+    </section>
+
+    <SidePanel label="진행 순서">
+      <section className="review-section na-order">
+        <h2 className="side-panel-title">진행 순서 <span>내가 할 일 {stages.length}번</span></h2>
         <ol>{stages.map((s, i) => {
           const [agent, mine] = (s.id === 'design' && (kind === 'character' || kind === 'item') ? ['디자인 세 안을 한 장에 그립니다.', '하나를 고릅니다.'] : s.id === 'design' && kind === 'tileset' ? ['경계 타일 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'map' ? MAP_LINES[s.id] : undefined) ?? STEP_LINES[s.id] ?? [`${s.label}${s.objectParticle} 만듭니다.`, '확정합니다.']
-          return <li key={s.id}>{agent} <strong>{i === stages.length - 1 ? LAST_LINE : mine}</strong></li>
+          return <li key={s.id}><span className="na-who">{agent}<span>에이전트</span></span><b className="na-who">{i === stages.length - 1 ? LAST_LINE : mine}<span>나</span></b></li>
         })}</ol>
-        <p className="caption">{autoContinue ? '확정하면 다음 단계는 에이전트가 바로 이어서 합니다.' : '확정한 뒤 실행을 누르면 에이전트가 이어서 합니다(설정에서 자동 이어서 실행을 켤 수 있습니다).'}</p>
-        {skeletonIssues.length > 0 && <div role="alert" className="na-blocked">
-          <strong>시작할 수 없습니다 · 뼈대에 고칠 것 {skeletonIssues.length}개</strong>
-          {skeletonIssues.map((p) => <p key={p.message}>
-            {p.about ? <>{p.about.lead}: {p.about.bones.map((b, i) => <Fragment key={b}>{i > 0 && ', '}<button type="button" className="na-link" onClick={() => openAt(b)}>{partLabel(b)}</button></Fragment>)}</> : korean(p.message)}
-            {p.fix && <span className="caption"> {p.fix}</span>}
-            {/* The fix right here: no tab to find (2026-11-22, user: "확인 탭이 어딨음?"). */}
-            {' '}{p.action === 'ground' && made !== null
-              ? <Button disabled={busy} onClick={() => void groundFeet()}>발을 바닥에 붙이기</Button>
-              : <Button disabled={busy} onClick={() => p.about?.bones[0] ? openAt(p.about.bones[0]) : void editSkeleton()}>뼈대 편집에서 고치기</Button>}
-          </p>)}
-        </div>}
-        {groundUndo !== null && skeletonIssues.length === 0 && <p role="status" className="caption">발을 바닥에 붙였습니다.{' '}
-          <button type="button" className="na-link" disabled={busy} onClick={() => void undoGround()}>되돌리기</button></p>}
-        {problems.length > 0 && <div role="alert" className="na-problems">{problems.map((p) => <p key={p}>{korean(p)}</p>)}</div>}
-        {style.palette.colors.length < 2 && <p className="caption">팔레트를 고르면 시작할 수 있습니다.</p>}
-        {tileProblem && <p className="caption">한 칸 크기를 8–64px로 고치면 시작할 수 있습니다.</p>}
-        <Button variant="primary" disabled={!ready} disabledReason={busy ? null : formReason} icon={busy ? <Spinner /> : undefined} onClick={() => void (batch ? startMany() : startOne())}>{busy ? '시작하는 중…' : batch && runnable.length > 0 ? `${runnable.length}개 만들기 시작` : '만들기 시작'}</Button>
-        {!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>에이전트에게 보낼 요청문 보기</Button>}
-        {outcomes.length > 0 && <ul className="na-batch-results" aria-label="한꺼번에 만든 결과">
-          {outcomes.map((o) => <li key={o.char}><strong className="mono">{o.char}</strong> · {o.text}{o.ok && <> · <button type="button" className="na-link" onClick={() => onOpen(o.char)}>열기</button></>}</li>)}
-        </ul>}
-        {outcomes.length > 0 && !busy && <p className="caption">결과가 나오면 ‘할 일’에 올라옵니다. 에셋 목록에서도 상태를 볼 수 있습니다.</p>}
-      </aside>
+      </section>
+      {skeletonIssues.length > 0 && <div role="alert" className="na-blocked">
+        <strong>시작할 수 없습니다 · 뼈대에 고칠 것 {skeletonIssues.length}개</strong>
+        {skeletonIssues.map((p) => <p key={p.message}>
+          {p.about ? <>{p.about.lead}: {p.about.bones.map((b, i) => <Fragment key={b}>{i > 0 && ', '}<button type="button" className="na-link" onClick={() => openAt(b)}>{partLabel(b)}</button></Fragment>)}</> : korean(p.message)}
+          {p.fix && <span className="caption"> {p.fix}</span>}
+          {/* The fix right here: no tab to find (2026-11-22, user: "확인 탭이 어딨음?"). */}
+          {' '}{p.action === 'ground' && made !== null
+            ? <Button disabled={busy} onClick={() => void groundFeet()}>발을 바닥에 붙이기</Button>
+            : <Button disabled={busy} onClick={() => p.about?.bones[0] ? openAt(p.about.bones[0]) : void editSkeleton()}>뼈대 편집에서 고치기</Button>}
+        </p>)}
+      </div>}
+      {groundUndo !== null && skeletonIssues.length === 0 && <p role="status" className="caption">발을 바닥에 붙였습니다.{' '}
+        <button type="button" className="na-link" disabled={busy} onClick={() => void undoGround()}>되돌리기</button></p>}
+      {problems.length > 0 && <div role="alert" className="na-problems">{problems.map((p) => <p key={p}>{korean(p)}</p>)}</div>}
+      {outcomes.length > 0 && <ul className="na-batch-results" aria-label="한꺼번에 만든 결과">
+        {outcomes.map((o) => <li key={o.char}><strong className="mono">{o.char}</strong> · {o.text}{o.ok && <> · <button type="button" className="na-link" onClick={() => onOpen(o.char)}>열기</button></>}</li>)}
+      </ul>}
+      {outcomes.length > 0 && !busy && <p className="caption">결과가 나오면 ‘할 일’에 올라옵니다. 에셋 목록에서도 상태를 볼 수 있습니다.</p>}
+    </SidePanel>
     </div>
-    {!batch && <DetailSettings gameId={gameId} view={made} open={detail} openTo={detailOpen.n} openBone={detailOpen.bone} skeletonOnly kind={kind} saves={detailSaves} onGame={changeGame} onTileValid={setTileValid} onSaved={async () => {
-      const view = await window.wb.makerGet(gameId, made?.char ?? char)
-      if (view !== null) setMade(view)
-    }} onPrepare={draftable && !busy ? () => void prepareDraft() : null}
-      prepareReason={busy ? null : draftReason} />}
     {/* On the left, over the form: 진행 순서 and 만들기 시작 stay usable beside it. */}
     {preview && made && <FloatingPanel id="new-asset-request" title="에이전트에게 보낼 요청문" onClose={() => setPreview(false)}
       size={{ x: 24, y: 52, width: Math.min(760, window.innerWidth - 48), height: window.innerHeight - 64 }}>

@@ -212,7 +212,7 @@ describe('픽셀 그림 확정', () => {
     render()
     expect(elements(tree).find((e) => e.type === TouchCompare)?.props.review).toBe(REVIEW)
     expect(elements(tree).find((e) => e.type === TouchNotes)?.props.review).toBe(REVIEW)
-    expect(buttons()).toContain('픽셀 그림 확정 (Enter)')
+    expect(buttons()).toContain('픽셀 그림 확정')
     view = viewOf(load('status.04-failed.json', parseStatus), 2, { touchReview: REVIEW })
     render()
     expect(elements(tree).some((e) => e.type === TouchCompare || e.type === TouchNotes)).toBe(false)
@@ -220,19 +220,21 @@ describe('픽셀 그림 확정', () => {
 })
 
 describe('자세히', () => {
-  const toggle = (): Element => elements(tree).find((e) => e.type === 'button' && textOf(e) === '자세히')!
-  const panel = (): Element | undefined => elements(tree).find((e) => e.type === 'floating-panel')
+  // 2026-11-25 (ux-redesign U2): 자세히 folds in the review screen's side panel instead of a floating panel.
+  const fold = (): Element => elements(tree).find((e) => e.type === 'details' && e.props.className === 'review-fold')!
+  const details = (): Element | undefined => elements(tree).find((e) => e.type === 'section' && String(e.props['aria-label'] ?? '').endsWith(' 자세히'))
+  const toggle = (open: boolean): void => { (fold().props.onToggle as (e: { currentTarget: { open: boolean } }) => void)({ currentTarget: { open } }); render() }
   const click = (e: Element | undefined): void => { (e!.props.onClick as () => void)(); render() }
 
-  it('opens the stage steps in a wide floating panel, with each file behind a folder button', () => {
+  it('opens the stage steps folded in the side panel, with each file behind a folder button', () => {
     view = viewOf(load('status.gate1.json', parseStatus), 1)
     render()
-    expect(toggle().props['aria-expanded']).toBe(false)
-    expect(panel()).toBeUndefined()
-    click(toggle())
-    expect(toggle().props['aria-expanded']).toBe(true)
-    expect(panel()?.props).toMatchObject({ id: 'maker-step-details', title: '픽셀 그림 자세히', size: { width: 900, height: 600 } })
-    const region = elements(panel()).find((e) => e.type === 'section' && e.props['aria-label'] === '픽셀 그림 자세히')
+    expect(fold().props.open).toBe(false)
+    expect(details()).toBeUndefined()
+    toggle(true)
+    expect(fold().props.open).toBe(true)
+    const region = details()
+    expect(region?.props['aria-label']).toBe('픽셀 그림 자세히')
     const steps = view.job.steps.filter((s) => ['02-pixel', '03-clean', '04-touch'].includes(s.id))
     expect(elements(region).filter((e) => e.props.className === 'mk-step-detail').map((e) => e.props['aria-label'])).toEqual(steps.map((s) => `${s.label} 상세`))
     expect(textOf(region)).toContain('1번째 시도')
@@ -240,24 +242,20 @@ describe('자세히', () => {
     expect(reveal).toHaveLength(steps.flatMap((s) => s.outputs).length)
     click(reveal[0])
     expect(h.reveal).toHaveBeenCalledWith('g', `art/make/goblin_sword/${steps[0].outputs[0].file}`)
-    ;(panel()!.props.onClose as () => void)()
-    render()
-    expect(panel()).toBeUndefined()
-    expect(toggle().props['aria-expanded']).toBe(false)
+    toggle(false)
+    expect(details()).toBeUndefined()
+    expect(fold().props.open).toBe(false)
   })
 
-  it('여기서 다시 요청 closes the panel and opens the request for that step; another stage hides it', () => {
+  it('이 단계부터 다시 요청 points the request at that step; another stage hides the steps', () => {
     view = viewOf(load('status.gate1.json', parseStatus), 1)
     render()
-    click(toggle())
-    const clean = elements(panel()).find((e) => e.props['aria-label'] === '03 자동 정리 상세')
+    toggle(true)
+    const clean = elements(details()).find((e) => e.props['aria-label'] === '03 자동 정리 상세')
     click(elements(clean).find((e) => e.type === 'button' && textOf(e) === '이 단계부터 다시 요청'))
-    expect(panel()).toBeUndefined()
     expect(elements(tree).some((e) => e.props['aria-label'] === '다시 요청')).toBe(true)
     expect(textOf(tree)).toContain('자동 정리부터 다시 합니다')
-    click(toggle())
-    expect(panel()).toBeDefined()
     click(elements(tree).find((e) => e.type === 'button' && textOf(e).startsWith('1 디자인')))
-    expect(panel()).toBeUndefined()
+    expect(details()).toBeUndefined()
   })
 })

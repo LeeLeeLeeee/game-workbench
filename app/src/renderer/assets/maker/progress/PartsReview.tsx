@@ -34,19 +34,6 @@ export interface PartsReviewParts {
   same: ReactNode
 }
 
-export function PartsReview(props: PartsReviewProps) {
-  const parts = partsReviewParts(props)
-  return <>
-    <div role="group" aria-label="그림 보기" className="mk-part-views">
-      {parts.views}
-      {/* 부위 고치기's commands sit right above the picture they act on, in place of the view's note. */}
-      {parts.editBar ?? (parts.note !== null && <p className="caption mk-view-purpose">{parts.note}</p>)}
-    </div>
-    {parts.picture}
-    {parts.same}
-  </>
-}
-
 export function partsReviewParts({ view, step, image, data, picture, parts, backdrop }: PartsReviewProps): PartsReviewParts {
   const { selected, onSelect } = picture
   const { active, suspect, onHover, onPin, edit } = parts

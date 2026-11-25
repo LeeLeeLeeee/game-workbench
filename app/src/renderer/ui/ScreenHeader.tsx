@@ -12,13 +12,15 @@ export interface ScreenStatus { word: string; rest?: ReactNode }
  * 화면 머리 (Main.dc.html, 72px): 돌아가기 (the tab's name), 제목 with 종류·크기, 상태 한 줄; on the right 보조 버튼,
  * 더 보기, and the screen's one white 주 버튼, always last.
  */
-export function ScreenHeader({ back, title, meta, status, actions, more, primary }: {
+export function ScreenHeader({ back, title, meta, status, actions, more, moreLabel, primary }: {
   back?: { label: string; onClick: () => void }
   title: ReactNode
   meta?: ReactNode
   status?: ScreenStatus | null
   actions?: ReactNode
   more?: readonly MoreItem[]
+  /** The menu's name (Make-*.dc.html: 에셋 관리); 더 보기 by default. */
+  moreLabel?: string
   primary?: ReactNode
 }) {
   return <header className="screen-head">
@@ -32,7 +34,7 @@ export function ScreenHeader({ back, title, meta, status, actions, more, primary
     </div>
     <div className="screen-head-actions">
       {actions}
-      {more && more.length > 0 && <MoreMenu items={more} />}
+      {more && more.length > 0 && <MoreMenu items={more} label={moreLabel} />}
       {primary}
     </div>
   </header>
@@ -42,7 +44,7 @@ export function ScreenHeader({ back, title, meta, status, actions, more, primary
  * 더 보기: the screen's less used actions in one menu. Opening it focuses the first item; ↑↓ move, Esc closes it and
  * gives the focus back to 더 보기. Keys in the menu stay in it (the screen's 1, R, Enter do not run behind it).
  */
-export function MoreMenu({ items }: { items: readonly MoreItem[] }) {
+export function MoreMenu({ items, label = '더 보기' }: { items: readonly MoreItem[]; label?: string }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -73,9 +75,9 @@ export function MoreMenu({ items }: { items: readonly MoreItem[] }) {
     all[(at + (event.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus()
   }
   return <div className="more-menu" ref={box} onKeyDown={onKeyDown}>
-    <Button ref={trigger} variant="icon" aria-label="더 보기" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+    <Button ref={trigger} variant="icon" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
       icon={<Icon name="more" />} onClick={() => setOpen((value) => !value)} />
-    {open && <div ref={list} id={menuId} role="menu" aria-label="더 보기" tabIndex={-1} className="more-menu-list">
+    {open && <div ref={list} id={menuId} role="menu" aria-label={label} tabIndex={-1} className="more-menu-list">
       {items.map((item) => <button key={item.label} type="button" role="menuitem" tabIndex={-1} disabled={item.disabled}
         onClick={() => { close(); item.onSelect() }}>{item.label}</button>)}
     </div>}

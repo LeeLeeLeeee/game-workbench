@@ -60,7 +60,9 @@ vi.mock('react', async (original) => {
     }
   }
 })
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span' }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span', ScreenHeader: 'header', SidePanel: 'aside', useScreenHelp: () => undefined }))
+// 에셋 관리 (2026-11-25): the draft's management menu; its hooks are not what these tests render.
+vi.mock('../../src/renderer/assets/maker/MakerActions', () => ({ useMakerActions: () => ({ items: [], aseprite: null, dialog: null }) }))
 vi.mock('../../src/renderer/ui/useAutoContinue', () => ({ useAutoContinue: () => true }))
 
 const kinds = ['character', 'item', 'prop', 'material', 'tileset', 'map'] as const
@@ -119,11 +121,11 @@ describe('final draft adversarial saves with actual persistence', () => {
   })
   it('does not preview old criteria when the last detail save failed', async () => {
     await mount('item'); api.makerSaveCriteria.mockResolvedValueOnce(fail())
-    setKeep('미저장 설명'); click('에이전트에게 보낼 요청문 보기'); await drain()
+    setKeep('미저장 설명'); click('요청문 보기'); await drain()
     expect(api.makerPreviewRequests).not.toHaveBeenCalled()
   })
   it('shows the requests in their own panel; 요청문 닫기 closes it', async () => {
-    await mount('item'); click('에이전트에게 보낼 요청문 보기'); await drain()
+    await mount('item'); click('요청문 보기'); await drain()
     expect(api.makerPreviewRequests).toHaveBeenCalled()
     const panel = (): Element | undefined => elements(harness.tree).find((node) => node.type === 'floating-panel' && node.props.id === 'new-asset-request')
     expect(panel()?.props.title).toBe('에이전트에게 보낼 요청문')

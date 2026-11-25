@@ -63,7 +63,7 @@ function characterForm({ settings, update, presets, side, locked, reshaped, onEd
           {presets.map((p) => <button key={p.name} type="button" disabled={locked} aria-pressed={chosen.kind === 'preset' && chosen.preset.name === p.name} onClick={() => update('template', { kind: 'preset', preset: p })}>{p.label}</button>)}
         </div>
         <div className="na-facts"><span>{origin} · 뼈 {side.bones.length}개 · 그림 {side.canvas[0]}×{side.canvas[1]}px</span></div>
-        {onEditSkeleton && <Button className="na-skeleton-edit" disabled={editReason !== null} disabledReason={editReason} onClick={onEditSkeleton}>뼈대 편집</Button>}
+        {onEditSkeleton && <Button className="na-skeleton-edit" disabled={editReason !== null} title={editReason ?? undefined} onClick={onEditSkeleton}>뼈대 편집</Button>}
         {locked && <span className="caption">기본 뼈대({name})는 처음 만들 때 정해져 바꿀 수 없습니다. 모양은 ‘뼈대 편집’에서 고칩니다.</span>}
       </div>
       <StickCanvas skeleton={side} box={176} label={`옆에서 본 뼈대: ${origin}`} />
@@ -76,11 +76,9 @@ function itemForm({ settings, update, id }: FormProps) {
   return <section aria-label="아이템 크기" className="na-row">
     <div className="na-field" role="radiogroup" aria-label="아이콘 크기"><span className="na-label">아이콘 크기</span>
       <div className="na-options">{ITEM_SIZES.map((size) => <label key={size}><input type="radio" name={`${id}-size`} checked={item.size === size} onChange={() => update('item', { ...item, size })} />{size}px</label>)}</div>
-      <span className="caption">가장자리 1칸은 투명하게 남깁니다.</span>
     </div>
     <div className="na-field" role="radiogroup" aria-label="손에 드는 물건"><span className="na-label">손에 드는 물건</span>
       <div className="na-options">{[true, false].map((held) => <label key={String(held)}><input type="radio" name={`${id}-held`} checked={item.held === held} onChange={() => update('item', { ...item, held })} />{held ? '예' : '아니요'}</label>)}</div>
-      <span className="caption">칼과 도구는 ‘예’를 고릅니다. 마무리할 때 잡는 점(손이 쥐는 자리)을 맞춥니다.</span>
     </div>
   </section>
 }
@@ -90,7 +88,7 @@ function propForm({ settings, update, camera }: FormProps) {
   return <section aria-label="프롭 크기"><div className="na-row">
     <label className="na-field"><span className="na-label">차지하는 칸 (가로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[0]} onChange={(e) => update('prop', { ...prop, footprint: [Number(e.target.value), prop.footprint[1]] })} /></label>
     <label className="na-field"><span className="na-label">차지하는 칸 (세로)</span><input className="input" type="number" min={1} max={8} value={prop.footprint[1]} onChange={(e) => update('prop', { ...prop, footprint: [prop.footprint[0], Number(e.target.value)] })} /></label>
-    <label className="na-field"><span className="na-label">위로 솟는 높이 (칸)</span><input aria-label="위로 솟는 높이 (칸)" className="input" type="number" min={0} max={8} value={prop.heightAllowance} onChange={(e) => update('prop', { ...prop, heightAllowance: Number(e.target.value) })} /><span className="caption">나무처럼 바닥보다 높이 솟는 만큼 더합니다.</span></label>
+    <label className="na-field"><span className="na-label">위로 솟는 높이 (칸)</span><input aria-label="위로 솟는 높이 (칸)" className="input" type="number" min={0} max={8} value={prop.heightAllowance} onChange={(e) => update('prop', { ...prop, heightAllowance: Number(e.target.value) })} /></label>
     <label className="na-field"><span className="na-label">그림자</span><span className="na-options"><input type="checkbox" checked={prop.shadow} onChange={(e) => update('prop', { ...prop, shadow: e.target.checked })} />바닥 그림자 그리기</span></label>
   </div><PropGuide prop={prop} camera={camera} /></section>
 }
@@ -101,8 +99,7 @@ function materialForm({ settings, update, id }: FormProps) {
     <div className="na-field" role="radiogroup" aria-label="반복 방향"><span className="na-label">반복 방향</span>
       <div className="na-options">{REPEAT_DIRECTIONS.map((d) => <label key={d.id}><input type="radio" name={`${id}-repeat`} checked={material.repeat === d.id} onChange={() => update('material', { ...material, repeat: d.id as RepeatDirection })} />{d.label}</label>)}</div>
     </div>
-    <label className="na-field"><span className="na-label">변형 수</span><select aria-label="변형 수" className="input" value={material.variants} onChange={(e) => update('material', { ...material, variants: Number(e.target.value) })}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}종</option>)}</select><span className="caption">가장자리는 같게 두고 안쪽 무늬만 조금 바꿉니다.</span></label>
-    <span className="caption">빈 곳과 외곽선 없이 면을 채웁니다. 디자인은 한 칸의 두 배 크기로 그립니다.</span>
+    <label className="na-field"><span className="na-label">변형 수</span><select aria-label="변형 수" className="input" value={material.variants} onChange={(e) => update('material', { ...material, variants: Number(e.target.value) })}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}종</option>)}</select></label>
   </section>
 }
 
@@ -128,8 +125,7 @@ function tilesetForm({ settings, update, materials, id }: FormProps) {
     {side('upper', '위 재질')}
     {side('lower', '아래 재질')}
   </div>
-  <p className="caption">같은 크기로 완성한 재질을 고르거나 ‘글로 적기’로 설명하세요.</p>
-  <div className="mk-tileset-guide"><TilesetGuide settings={tileset} /><p className="caption">아래 재질 위에 섬을 그려 모든 경계를 만듭니다.{tileset.view === 'quarter' ? ' 쿼터뷰에서는 마름모 타일을 만듭니다.' : tileset.view === 'side' ? ' 옆에서 보는 게임에서는 지면과 그 경계를 만듭니다.' : ''}</p></div>
+  <div className="mk-tileset-guide"><TilesetGuide settings={tileset} /></div>
   </section>
 }
 
@@ -150,12 +146,26 @@ function mapForm({ settings, update, mapAssets, mapDescription }: FormProps) {
       const available = key === 'tilesets' ? tilesets : props
       return <div className="na-field" role="group" aria-label={`쓸 ${label}`} key={key}>
         <span className="na-label">쓸 {label}</span><div className="na-options">{options(key, available, label)}</div>
-        <span className="caption">{available.length ? '같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.' : '고를 에셋이 없습니다. 그대로 시작해도 됩니다.'}</span>
+        {available.length === 0 && <span className="caption">고를 에셋이 없습니다</span>}
       </div>
     })}</div>
     {mapDescription}
-    <div className="mk-map-guide"><MapGuide settings={map} /><p className="caption">그림과 Godot용 배치 초안을 만듭니다. Godot에서 직접 배치하세요.</p></div>
+    <div className="mk-map-guide"><MapGuide settings={map} /></div>
   </section>
+}
+
+/** The kind forms' sentences, moved into "?" (Asset-New.dc.html: names, values and state stay on screen). */
+export function kindHelp(kind: ReadyAssetKind, settings: Settings): string[] {
+  if (kind === 'item') return ['아이콘 크기: 가장자리 1칸은 투명하게 남깁니다.', '손에 드는 물건: 칼과 도구는 ‘예’를 고릅니다. 마무리할 때 잡는 점(손이 쥐는 자리)을 맞춥니다.']
+  if (kind === 'prop') return ['위로 솟는 높이: 나무처럼 바닥보다 높이 솟는 만큼 더합니다.']
+  if (kind === 'material') return ['변형 수: 가장자리는 같게 두고 안쪽 무늬만 조금 바꿉니다.', '빈 곳과 외곽선 없이 면을 채웁니다. 디자인은 한 칸의 두 배 크기로 그립니다.']
+  if (kind === 'tileset') {
+    const view = settings.tileset.view
+    return ['같은 크기로 완성한 재질을 고르거나 ‘글로 적기’로 설명하세요.',
+      `아래 재질 위에 섬을 그려 모든 경계를 만듭니다.${view === 'quarter' ? ' 쿼터뷰에서는 마름모 타일을 만듭니다.' : view === 'side' ? ' 옆에서 보는 게임에서는 지면과 그 경계를 만듭니다.' : ''}`]
+  }
+  if (kind === 'map') return ['쓸 타일셋과 프롭: 같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.', '그림과 Godot용 배치 초안을 만듭니다. Godot에서 직접 배치하세요.']
+  return []
 }
 
 const FORMS: Record<ReadyAssetKind, (props: FormProps) => ReactNode> = { character: characterForm, item: itemForm, prop: propForm, material: materialForm, tileset: tilesetForm, map: mapForm }

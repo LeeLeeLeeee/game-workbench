@@ -14,7 +14,8 @@ interface DraftHooks {
 
 export function elements(root: unknown): Element[] {
   if (Array.isArray(root)) return root.flatMap((child: unknown) => elements(child))
-  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(root.props.children)] : []
+  // 화면 머리 (ScreenHeader, mocked as <header>) holds its buttons in props (2026-11-25).
+  return isValidElement<Record<string, unknown>>(root) ? [root, ...elements(root.props.children), ...elements(root.props.actions), ...elements(root.props.primary)] : []
 }
 export function textOf(root: unknown): string {
   if (Array.isArray(root)) return root.map(textOf).join('')

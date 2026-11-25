@@ -27,7 +27,8 @@ const charDir = (): string => join(game, 'art', 'make', CHAR)
 const scriptFile = (): string => join(root, 'agent-script.json')
 const argsFile = (): string => join(root, 'agent-args.json')
 const handoff = (): Locator => page.getByRole('region', { name: '에이전트 실행', exact: true })
-const nextTask = (): Locator => page.getByRole('main', { name: '에셋 한 장' }).getByRole('region', { name: '지금 상태' })
+// 2026-11-25 (ux-redesign U2): 에셋 한 장 is the review screen: what to do in its 상태 한 줄, the run in its side panel.
+const nextTask = (): Locator => page.getByRole('region', { name: '에셋 한 장' })
 const designRow = (): Locator => page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^1 디자인/ })
 /** A card in 에셋 목록: `make:<char>` (에셋 한 장) or `registered:<name>` (its player). */
 const openCard = (card: string): Promise<void> => page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="${card}"]`).click()
@@ -147,7 +148,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
   expect(args).not.toContain('--dangerously-skip-permissions')
 
   // 화면을 떠났다 돌아와도: the run is kept in main.
-  await page.getByRole('main', { name: '에셋 한 장' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('region', { name: '에셋 한 장' }).locator('.screen-head').getByRole('button', { name: '에셋', exact: true }).click()
   await openCard(`make:${CHAR}`)
   await expect(handoff().getByRole('status', { name: '에이전트 실행 상태' })).toContainText('Claude Code 작업 중')
 
@@ -212,7 +213,7 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
 
 test('애니메이션: 실행 gives the agent the request folder, the animate tools and nothing else to write', async () => {
   script([init, { out: { type: 'result', subtype: 'success', is_error: false, result: '재생 검토에서 멈췄습니다.' } }])
-  await page.getByRole('main', { name: '에셋 한 장' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('region', { name: '에셋 한 장' }).locator('.screen-head').getByRole('button', { name: '에셋', exact: true }).click()
   await openCard('registered:knight')
   await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
   const animations = join(game, 'art', 'make', '.animations')

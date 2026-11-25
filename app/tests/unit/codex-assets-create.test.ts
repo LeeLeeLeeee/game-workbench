@@ -27,7 +27,12 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     hooks.deps.set(at, deps); hooks.effects.push(fn)
   }
 }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span' }))
+// The sentences the screen moved into "?" (2026-11-25), the last ones given.
+const help = vi.hoisted(() => ({ items: [] as readonly string[] }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingPanel: 'floating-panel', Spinner: 'span', ScreenHeader: 'header', SidePanel: 'aside',
+  useScreenHelp: (given: { items: readonly string[] }) => { help.items = given.items } }))
+// 에셋 관리 (2026-11-25): the draft's management menu; its hooks are not what these tests render.
+vi.mock('../../src/renderer/assets/maker/MakerActions', () => ({ useMakerActions: () => ({ items: [], aseprite: null, dialog: null }) }))
 vi.mock('../../src/renderer/ui/useAutoContinue', () => ({ useAutoContinue: () => true }))
 
 const NOW = '2026-11-15T00:00:00Z'
@@ -65,7 +70,8 @@ function render(): void {
 function elements(root: unknown): Element[] {
   if (Array.isArray(root)) return root.flatMap((child: unknown) => elements(child))
   if (!isValidElement<Record<string, unknown>>(root)) return []
-  return [root, ...elements(root.props.children)]
+  // 화면 머리 (ScreenHeader, mocked as <header>) holds its buttons in props (2026-11-25).
+  return [root, ...elements(root.props.children), ...elements(root.props.actions), ...elements(root.props.primary)]
 }
 function textOf(root: unknown): string {
   if (Array.isArray(root)) return root.map(textOf).join('')
@@ -86,7 +92,7 @@ function input(label: string, value: string): void {
 const flush = async () => { for (let n = 0; n < 2_000; n++) await Promise.resolve(); render() }
 async function mount(batch = false, lines = ''): Promise<void> {
   render(); await flush(); click('아이템')
-  if (batch) { click('같은 뼈대와 색으로 여러 개 한꺼번에 만들기 (이름과 설명만 다르게)'); input('한 줄에 하나씩', lines); return }
+  if (batch) { click('여러 개 한꺼번에 만들기'); input('한 줄에 하나씩', lines); return }
   input('이름', 'potion'); input('설명', '빨간 물약')
 }
 async function start(label = '만들기 시작'): Promise<void> {
@@ -224,7 +230,9 @@ describe('single-button creation and batch failure recovery with real files', ()
 })
 
 describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () => {
-  const steps = (): string[] => elements(elements(tree).find((e) => e.type === 'aside')).filter((e) => e.type === 'li').map(textOf)
+  // Each step's two lines (what the agent does, what I do) without their 에이전트 / 나 tags (2026-11-25).
+  const steps = (): string[] => elements(elements(tree).find((e) => e.type === 'aside')).filter((e) => e.type === 'li')
+    .map((li) => elements(li).filter((e) => e.props.className === 'na-who').map((e) => textOf((e.props.children as unknown[])[0])).join(' '))
   const moving = (): Element => elements(tree).find((e) => e.type === 'input' && e.props.type === 'checkbox')!
   const manifest = (char: string): string[] => (JSON.parse(readFileSync(join(game, `art/make/${char}/requests/manifest.json`), 'utf8')) as ManifestFile).steps.map((s) => s.id)
   async function character(): Promise<void> {
@@ -235,7 +243,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     await character()
     expect(moving().props.checked).toBe(false)
     expect(steps()).toEqual(['디자인 세 안을 한 장에 그립니다. 하나를 고릅니다.', '픽셀 그림으로 옮깁니다. 확정하면 게임에 들어갑니다.'])
-    expect(textOf(tree)).toContain('내가 할 일은 2번입니다.')
+    expect(textOf(tree)).toContain('내가 할 일 2번')
     await start()
     expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'side', styleRef: null })
     expect(manifest('hero')).toEqual(['01-design', '02-pixel', '03-clean', '04-touch'])
@@ -250,7 +258,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     expect(textOf(tree)).not.toContain('고른 방향은')
     ;(moving().props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: true } }); render()
     expect([radio('옆모습').props.checked, radio('3/4').props.disabled]).toEqual([true, true])
-    expect(textOf(tree)).toContain('부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.')
+    expect(help.items).toContain('부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.')
     ;(moving().props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: false } }); render()
     await start()
     expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'three-quarter', styleRef: null })

@@ -5,7 +5,7 @@ import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerStage } from '../../../../shared/maker/stages'
 import type { MakerView } from '../../../../shared/types'
 import { Spinner } from '../../../ui'
-import { checkSummary, userMessage } from '../helpers'
+import { userMessage } from '../helpers'
 import { FailureNote } from '../ReviewNotes'
 import { TouchNotes } from '../TouchReview'
 import type { ImageFn } from './MakerImage'
@@ -31,8 +31,6 @@ interface NotesProps {
   }
   /** How the saved decision goes on. */
   saved: { finishing: boolean; running: boolean; queued: boolean; startFailed: boolean; autoContinue: boolean }
-  /** The review screen moved the how-to sentences (joints reopened, looking at candidates) into "?". */
-  quiet?: boolean
 }
 
 /** StageNotes' how-to sentences, for the review screen's "?". */
@@ -48,22 +46,19 @@ const PICKING = {
   original: '실루엣으로 다시 보려면 위의 실루엣을 누르세요.'
 } as const
 
-export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, saved, quiet = false }: NotesProps) {
+export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, saved }: NotesProps) {
   const { job } = view
-  const summary = checkSummary(step.checks, job.kind)
+  // The check summary is the 읽는 줄's (Todo-Review.dc.html); here only the agent's review.
   const review = step.checks.find((c) => c.id === 'review')
   const checks = <>
-    {summary && <p className="caption">{summary}</p>}
     {review && <p className="mk-message">에이전트의 검토 의견: {userMessage(review.detail, job.steps, job.kind)}</p>}
   </>
   return (
     <div className="mk-review-notes">
-    {!quiet && notes.jointsReopened && <p className="caption">{JOINTS_REOPENED}</p>}
     {notes.unsent && <p id={notes.unsent.id} role="alert" className="mk-message">{notes.unsent.message}</p>}
     {stage.state === 'failed' && <p role="alert" className="mk-message">실패: {userMessage(stage.reason ?? '이유가 기록되지 않았습니다.', job.steps, job.kind)}</p>}
     {stage.state === 'failed' && stage.step && <FailureNote step={stage.step} diagnosis={view.diagnoses[stage.step.id] ?? null}
       onReveal={(file) => void window.wb.revealInFinder(gameId, `${view.dir}/${file}`)} />}
-    {!quiet && notes.picking && <p className="caption">{PICKING[notes.picking]}</p>}
     {notes.touch && <TouchNotes key={`${view.char}-${step.attempt}`} review={notes.touch} image={image} />}
     {partsShown ? <details className="mk-work-notes">
       <summary>작업 메모와 자동 검사</summary>

@@ -21,10 +21,6 @@
 .todo-decision { flex: 1; min-width: 0; overflow-y: auto; padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
 .todo-empty { margin: auto; text-align: center; display: grid; gap: var(--space-2); }
 
-/* Progress's picture stage (the 에셋 한 장 keeps this layout until U2). */
-.mk-progress[data-layout='decision'] > .mk-result { flex: 1 1 100%; }
-/* The picture takes the height the window gives it (more than half of a 960 px window), not the asset screen's box. */
-.mk-progress[data-layout='decision'] .mk-picture .mk-img-stage.mk-image-fit { height: max(300px, calc(100vh - 400px)); }
 /* 후보: side by side with their own pick under each (the columns are set on the element: one per candidate). */
 .mk-candidates[data-layout='decision'] { display: grid; gap: var(--space-4); }
 .mk-candidates[data-layout='decision'] > .mk-candidate { align-items: stretch; min-width: 0; }
@@ -52,3 +48,7 @@
 /* The warnings are said in words (white), not with a box around them, and wrap in full under their candidate. */
 .mk-candidate .mk-preview-note.mk-preview-compact { border: 0; padding: 0; background: transparent; }
 .mk-preview-compact .mk-preview-problem { overflow-wrap: anywhere; }
+/* The side panel is narrow: the parts in one column, so a part's flag (빈 부위, 섞인 듯한 칸) never runs into the next one. */
+.review-side .mk-part-legend { grid-template-columns: minmax(0, 1fr); }
+/* The run strip in the side panel: no box around it (a dashed box said its state, Rules.dc.html). */
+.review-side .agent-handoff, .review-side .agent-handoff.compact { border: 0; padding: 0; background: transparent; }

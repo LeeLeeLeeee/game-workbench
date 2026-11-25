@@ -129,7 +129,8 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
       {run && <Denied run={run} progressed={progressed} />}
       {showDestination && view && <Destination view={view} manual={agent} onChange={settingsHub.openAgentSettings} />}
       <div className="handoff-actions">
-        <Button variant="primary" disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>
+        {/* In a review screen's side panel (compact) the screen's one white button is in its 화면 머리 (Rules.dc.html). */}
+        <Button variant={compact ? 'ghost' : 'primary'} disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>
         <select className="input" aria-label="실행할 에이전트" value={agent ?? ''} disabled={busy || agent === null} onChange={(e) => setAgent(e.target.value as AgentId)}>
           {AGENT_IDS.map((id) => <option key={id} value={id}>{AGENT_LABELS[id]}</option>)}
         </select>

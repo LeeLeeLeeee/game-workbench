@@ -152,16 +152,17 @@ test('에셋 목록: made assets by 할 일\'s state, and the ones in the game',
 
 test('에셋 한 장: the stages, 지금 상태 and the same decision as 할 일', async () => {
   await card(section('내 차례'), 'alpha_item').click()
-  const sheet = page.getByRole('main', { name: '에셋 한 장' })
+  const sheet = page.getByRole('region', { name: '에셋 한 장' })
   await expect(sheet.getByRole('list', { name: '제작 단계' }).getByRole('listitem').first()).toHaveText('1 디자인 · 내 차례')
-  await expect(sheet.getByRole('list', { name: '제작 단계' })).toContainText('게임에 들어감')
-  await expect(sheet.getByRole('region', { name: '지금 상태' })).toContainText('디자인 후보 2장 중 하나를 고르세요')
+  await expect(sheet.getByRole('list', { name: '제작 단계' })).toContainText('완성')
+  // 2026-11-25 (ux-redesign U2): what to do is the 화면 머리's 상태 한 줄; picking says its keys (U1 review).
+  await expect(sheet.locator('.screen-head-status')).toContainText('후보 하나 고르기 (1–2)')
   // Candidates side by side with their own pick (Progress, as on 할 일); the key 2 picks the second one too.
   await expect(sheet.getByRole('button', { name: '후보 1로 진행 (1)' })).toBeVisible()
   await sheet.getByRole('button', { name: '후보 2로 진행 (2)' }).click()
   await expect.poll(() => decisions('alpha_item').at(-1)).toMatchObject({ step: '01-design', kind: 'pick', choice: '01-design/design-v2.png' })
-  // 자동 이어서 실행 is off here: the box offers 실행 and says what I do next.
-  const box = sheet.getByRole('region', { name: '지금 상태' })
+  // 자동 이어서 실행 is off here: the 상태 한 줄 says what I do next and the side panel offers 실행.
+  const box = sheet
   await expect(box).toContainText('후보를 골랐습니다. 아래 ‘직접 실행하기’의 작업 지시를 복사해 에이전트에게 다시 주세요')
   await expect(box).toContainText('다음에 내가 할 일: 픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다')
   await expect(box.getByRole('button', { name: '실행', exact: true })).toBeVisible()
@@ -184,11 +185,11 @@ test('새 에셋: one screen, and 만들기 시작 saves the request and starts 
   await expect(form.getByRole('complementary', { name: '진행 순서' }).getByRole('listitem')).toHaveCount(3)
   await page.screenshot({ path: join(SHOTS, '1440-new-asset.png') })
   await form.getByRole('button', { name: '만들기 시작' }).click()
-  const sheet = page.getByRole('main', { name: '에셋 한 장' })
+  const sheet = page.getByRole('region', { name: '에셋 한 장' })
   await expect(sheet.getByRole('heading', { name: '빨간 물약' })).toBeVisible()
   await expect.poll(() => existsSync(argsFile())).toBe(true)
   expect((JSON.parse(readFileSync(argsFile(), 'utf8')) as { args: string[] }).args[1]).toContain(JSON.stringify(dir('potion_item')))
-  await expect(sheet.getByRole('region', { name: '지금 상태' })).toContainText('Claude Code 작업 중')
+  await expect(sheet).toContainText('Claude Code 작업 중')
   const spec = JSON.parse(readFileSync(join(dir('potion_item'), 'spec.json'), 'utf8')) as { kind: string; item: { size: number }; criteria: { description: string; palette: { colors: string[] } } }
   expect(spec).toMatchObject({ kind: 'item', item: { size: 16 }, criteria: { description: 'A small red potion in a round glass bottle.', palette: { colors: ['#101010', '#808080'] } } })
   expect(existsSync(join(dir('potion_item'), 'requests/manifest.json'))).toBe(true)
@@ -215,12 +216,12 @@ test('여러 개 한꺼번에: one line each; over the agent limit they wait, th
   for (const [i, name] of names.entries()) await expect(results.getByRole('listitem').nth(i)).toContainText(i < started ? '에이전트가 시작했습니다' : '대기')
   await page.screenshot({ path: join(SHOTS, '1440-batch.png') })
   await expect(page.getByRole('status').filter({ hasText: `에이전트 ${AUTO_RUN_LIMIT}건 작업 중 · 대기 ${names.length - started}건` })).toBeVisible()
-  await form.getByRole('button', { name: '에셋으로 돌아가기' }).click()
+  await form.locator('.screen-head').getByRole('button', { name: '에셋', exact: true }).click()
   await expect(section('작업 중').getByText('대기', { exact: true })).toHaveCount(names.length - started)
   // A waiting asset's page shows its place and 대기 취소, not a plain 실행 that would go past the limit.
   await card(section('작업 중'), '두루마리').click()
-  const waitingPage = page.getByRole('main', { name: '에셋 한 장' })
-  await expect(waitingPage.getByRole('region', { name: '지금 상태' })).toContainText('대기 · 앞에 1건')
+  const waitingPage = page.getByRole('region', { name: '에셋 한 장' })
+  await expect(waitingPage).toContainText('대기 · 앞에 1건')
   await expect(waitingPage.getByRole('button', { name: '대기 취소' })).toBeVisible()
   await expect(waitingPage.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
   await waitingPage.getByRole('button', { name: '에셋', exact: true }).click()

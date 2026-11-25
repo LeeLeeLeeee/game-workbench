@@ -3,13 +3,12 @@
 import type { ReactElement } from 'react'
 import { CandidateReview } from '../../src/renderer/assets/maker/progress/CandidateReview'
 import { JointsReview } from '../../src/renderer/assets/maker/progress/JointsReview'
-import { PartsReview } from '../../src/renderer/assets/maker/progress/PartsReview'
 import { RedoRequest } from '../../src/renderer/assets/maker/progress/RedoRequest'
 import { StageNotes } from '../../src/renderer/assets/maker/progress/StageNotes'
 import { ResultViews, StagePills } from '../../src/renderer/assets/maker/progress/StagePills'
 import { StepDetails } from '../../src/renderer/assets/maker/progress/StepDetails'
 
-const PIECES: ReadonlySet<unknown> = new Set([CandidateReview, JointsReview, PartsReview, RedoRequest, StageNotes, ResultViews, StagePills, StepDetails])
+const PIECES: ReadonlySet<unknown> = new Set([CandidateReview, JointsReview, RedoRequest, StageNotes, ResultViews, StagePills, StepDetails])
 /** The review screen's slots (ReviewLayout, ScreenHeader; 2026-11-25): mocked as plain elements, their parts are props. */
 const SLOTS = ['head', 'view', 'stage', 'read', 'side', 'foot', 'actions', 'primary'] as const
 

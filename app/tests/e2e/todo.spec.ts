@@ -354,7 +354,7 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   await group('내가 확인할 것').getByRole('button', { name: /epsilon_item/ }).click()
   await expect(title()).toContainText('epsilon_item')
   await opened()
-  await page.getByRole('button', { name: '확정하고 게임에 넣기 (Enter)', exact: true }).click()
+  await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: '확정했지만 게임에 넣지 못했습니다' })).toBeVisible()
   await expect(title()).toContainText('epsilon_item')
   expect(existsSync(join(game, 'assets/characters/epsilon_item'))).toBe(false)
