@@ -207,7 +207,7 @@ function MakeDecision({ item, gameId, char, onDecided, onOpen, onOpenSettings }:
   if (view === null) return <><Head item={item} /><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></>
   return <div className="todo-make">
     <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} registered={false}
-      onRegistered={async () => undefined} onDecided={onDecided} autoContinue={autoContinue} queued={item.queued ?? null} onOpenSettings={onOpenSettings} />
+      onRegistered={async () => undefined} onDecided={onDecided} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings }} />
     <div className="todo-links"><Button variant="text" onClick={onOpen}>이 에셋 전체 보기</Button></div>
   </div>
 }

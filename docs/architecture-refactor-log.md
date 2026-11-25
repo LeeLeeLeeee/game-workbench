@@ -372,3 +372,23 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
   - `gym`·`skills`·`assets/play` 단위 10파일 118건이 통과했다.
   - `electron-vite build` 뒤 e2e `skills`·`effects-lab`·`combat-lab`·`sounds`·`stage`·`workbench-mcp` 27건이 통과했다. 새 단계를 넣은 `skills.spec.ts`를 두 번 더 돌려 12건 모두 통과했다.
 - 이 절은 `refactor(wp-3.2e)` 커밋에 담았다.
+
+## WP-3.2f · GymItemPage 분해와 WP-3.2 마무리
+
+- `gym/GymItemPage.tsx`를 766줄에서 225줄로 줄였다. 나눈 것은 `gym/item/` 아래에 있다: `InputCard.tsx`, `ResultCard.tsx`, `ConfigCard.tsx`, `LogicAgentCard.tsx`, `LogicRequest.tsx`, `judgment.tsx`(`useJudgment`, `JudgmentRow`). `ignoreKey`는 `gym/keys.ts`로 옮겼다(`GymTab`, `StageView`가 가져다 쓴다). `InputCard`의 props 13개는 7개로 묶었다.
+- 구독 승격: `LogicAgentCard`와 `LogicRequest`는 이 게임의 `gym` 변경을 각자 구독했다. 이제 `LogicGym`이 이미 듣던 `onChanged` 한 곳에서 `gymRevision`을 하나씩 올리고, 두 카드는 그 값이 바뀌면 다시 읽는다. 걸러 내는 조건(같은 게임의 `gym` 범위)은 그대로다.
+- WP-3.2 수용 기준을 확인하며 props가 10개를 넘는 것을 묶었다.
+  - `Progress`: `autoContinue`·`queued`·`onOpenSettings`를 `run`으로 묶었다. 호출부는 `TodoTab`, `AssetPage`, 단위 테스트 1곳이다.
+  - `PartsReview`: `picture`·`parts` 묶음.
+  - `RedoRequest`: `actions` 묶음.
+  - `TimelineView`: `sound`·`nav` 묶음.
+- WP-3.2 전체 확인:
+  - 모듈 전역 가변 `Map`은 0건이다(3.2a).
+  - 나눈 파일은 모두 450줄 이하다. 가장 긴 것은 `SkillTrack` 448줄, `SkillSheet` 445줄이다.
+  - 줄 수 목표: `AssetsTab` 334(≤350)·`GymItemPage` 225(≤250)는 맞췄다. `StageView` 308(≤300)·`Progress` 395(≤300)는 넘는다.
+  - 하지 않은 것: WP-2.3b 기록에서 WP-3.2로 미룬 `NewAsset`의 남은 종류 분기(크기 문제 문장, 캐릭터 전용 뼈대·부위, 맵 설명)는 이번에도 손대지 않았다. 명세의 WP-3.2 대상 목록에 없다.
+- 테스트:
+  - 타입 검사가 통과했다.
+  - `gym`·`skills`·`assets/play`·`Progress`를 쓰는 단위 20파일 297건이 통과했다.
+  - `electron-vite build` 뒤 e2e `maker`·`todo`·`stage`·`effects-lab`·`skills`·`sounds`·`smoke`·`bug-memos` 73건이 통과했다.
+- 이 절은 `refactor(wp-3.2f)` 커밋에 담았다.

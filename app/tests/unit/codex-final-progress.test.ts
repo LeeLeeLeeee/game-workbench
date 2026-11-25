@@ -42,7 +42,7 @@ let queued: number | null = null
 function render(): void {
   for (let n = 0; n < 10; n++) {
     h.cursor = 0; h.dirty = false
-    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page', queued })
+    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page', run: { queued } })
     for (const effect of h.effects.splice(0)) effect()
     if (!h.dirty) return
   }

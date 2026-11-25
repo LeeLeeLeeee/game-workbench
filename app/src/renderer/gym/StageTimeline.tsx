@@ -8,11 +8,16 @@ import type { StagePlay } from './StageView'
 
 const SOUND_OFFSET = PARAMS.find((spec) => spec.key === 'soundOffset') ?? PARAMS[0]
 
-export function TimelineView({ playhead, tl, profile, soundOn, cursorRef, play, windows, sounds, attachedAudio, attachedOn, phase, onSeek, onFrame }: {
-  playhead: Playhead; tl: Timeline; profile: EffectProfile; soundOn: boolean; cursorRef: RefObject<HTMLDivElement | null>
-  play: StagePlay | null; windows: PlayWindow[]; phase: (frame: number) => string; onSeek: (t: number) => void; onFrame: (frame: number) => void
-  sounds: SoundWindow[]; attachedAudio?: SoundAudio; attachedOn: boolean
+export function TimelineView({ playhead, tl, profile, cursorRef, play, windows, phase, sound, nav }: {
+  playhead: Playhead; tl: Timeline; profile: EffectProfile; cursorRef: RefObject<HTMLDivElement | null>
+  play: StagePlay | null; windows: PlayWindow[]; phase: (frame: number) => string
+  /** The placeholder hit sound and the skill's attached sounds, as lanes. */
+  sound: { on: boolean; windows: SoundWindow[]; attachedAudio?: SoundAudio; attachedOn: boolean }
+  /** A press on the track seeks there; a frame button goes to that frame. */
+  nav: { onSeek: (t: number) => void; onFrame: (frame: number) => void }
 }) {
+  const { on: soundOn, windows: sounds, attachedAudio, attachedOn } = sound
+  const { onSeek, onFrame } = nav
   const t = usePlayhead(playhead)
   const current = frameAt(tl, t)
   const body = useRef<HTMLDivElement>(null)

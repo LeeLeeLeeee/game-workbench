@@ -84,7 +84,7 @@ export function AssetPage({ gameId, char, notice, onBack, onEdit, onRegistered, 
     {notice && <p role="status" className="caption ap-notice">{notice}</p>}
     <div className="ap-body">
       <Progress gameId={gameId} view={view} layout="page" onChanged={() => void reload()} onRequests={onEdit} registered={registered}
-        onRegistered={async (name) => onRegistered(name)} autoContinue={autoContinue} queued={row?.queued ?? null} onOpenSettings={onOpenSettings} />
+        onRegistered={async (name) => onRegistered(name)} run={{ autoContinue, queued: row?.queued ?? null, onOpenSettings }} />
       {beforeDesign && <DetailSettings kind={kindOf(view.spec)} hideLink={kindOf(view.spec) === 'character' && view.job.started} gameId={gameId} view={view} onSaved={reload} onPrepare={null} openTo={skeletonOpen} change skeletonOnly />}
     </div>
   </main>

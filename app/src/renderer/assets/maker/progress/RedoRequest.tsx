@@ -18,12 +18,12 @@ interface RedoProps {
   dropsTouch: boolean
   reason: { value: string; set: (text: string) => void; input: RefObject<HTMLTextAreaElement | null>; panel: RefObject<HTMLElement | null> }
   frozen: boolean
-  onClose: () => void
-  onFix: () => void
-  onRedo: () => void
+  /** 닫기, 이대로 다시 요청 (with the fix), 다시 요청 (the reason only). */
+  actions: { onClose: () => void; onFix: () => void; onRedo: () => void }
 }
 
-export function RedoRequest({ id, kind, steps, withFix, hasFix, dropsTouch, reason, frozen, onClose, onFix, onRedo }: RedoProps) {
+export function RedoRequest({ id, kind, steps, withFix, hasFix, dropsTouch, reason, frozen, actions }: RedoProps) {
+  const { onClose, onFix, onRedo } = actions
   return (
     <section ref={reason.panel} aria-label="다시 요청" className="panel mk-request">
       <div className="panel-head center"><h3 className="h-card">다시 요청</h3><Button onClick={onClose}>닫기</Button></div>

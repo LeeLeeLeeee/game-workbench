@@ -43,16 +43,15 @@ interface ProgressProps {
   layout: 'decision' | 'page'
   /** A decision was saved (or the asset was put in the game); 할 일 moves to the next item. */
   onDecided?: () => void
-  /** 확정하면 자동으로 이어서 실행 is on: the next action is the app's 실행, not a copied command. */
-  autoContinue?: boolean
-  /** 대기: the automatic run waits for a free agent at this place (0 = next); 실행 is replaced by 대기 취소. */
-  queued?: number | null
-  /** Opens 설정 (the app's settings dialog): offered beside a failed start's reason. */
-  onOpenSettings?: () => void
+  /** How the agent run goes: 확정하면 자동으로 이어서 실행 (the next action is the app's 실행, not a copied command); 대기 (the
+   *  automatic run waits for a free agent at this place, 0 = next; 실행 is replaced by 대기 취소); 설정, offered beside a
+   *  failed start's reason. */
+  run?: { autoContinue?: boolean; queued?: number | null; onOpenSettings?: () => void }
 }
 
 /** 제작: user stages, one next action, large results first and the file protocol behind 자세히. */
-export function Progress({ gameId, view, onChanged, onRequests, registered, onRegistered, layout, onDecided, autoContinue = false, queued = null, onOpenSettings }: ProgressProps) {
+export function Progress({ gameId, view, onChanged, onRequests, registered, onRegistered, layout, onDecided, run: runOptions = {} }: ProgressProps) {
+  const { autoContinue = false, queued = null, onOpenSettings } = runOptions
   const { job } = view
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
@@ -351,8 +350,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
           {stage.id === 'joints' && step.outputs.length === 0 && <div className="mk-empty">아직 결과가 없습니다</div>}
           {!picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done')) && <FinalOutput gameId={gameId} view={view} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen} backdrop={backdrop} edits={fix}
             onEdits={(edits) => { setFix(edits); if (edits !== null) setRequestOpen(true) }}>
-            <PartsReview view={view} step={step} image={image} data={partReview} selected={pictureView} onSelect={setPictureView} active={parts.litPart} suspect={parts.editing === null ? parts.hoverSuspect : null} onHover={parts.setHovered} onPin={parts.pin} backdrop={backdrop}
-              edit={parts.editing} /></FinalOutput>}
+            <PartsReview view={view} step={step} image={image} data={partReview} picture={{ selected: pictureView, onSelect: setPictureView }} backdrop={backdrop}
+              parts={{ active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing }} /></FinalOutput>}
           {!picking && touchReview && <TouchCompare review={touchReview} image={image} view={touchView} />}
           {!picking && !touchReview && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
             mainImage ? image(mainImage.file, stage.label, 640) : <div className="mk-empty">아직 결과가 없습니다</div>
@@ -380,9 +379,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
               onRedoFrom={(id) => { setDetailsStage(null); setRedoTarget(id); setReason(''); focusReason() }} onClose={() => setDetailsStage(null)} />}
           </div>
           {redoStep.canRedo && stage.id !== 'complete' && requestOpen && <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={fixInRequest} hasFix={fix !== null}
-            dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} onClose={() => setRequestOpen(false)}
-            onFix={() => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason)) }}
-            onRedo={() => void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason))} />}
+            dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{ onClose: () => setRequestOpen(false),
+              onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason)) },
+              onRedo: () => void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason)) }} />}
           {(stage.id === 'parts' || stage.id === 'complete') && partReview && <PartReviewControls data={partReview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
             onFixPart={stage.id === 'parts' && step.canFix && !frozen ? parts.fixPart : null} onSuggest={stage.id === 'parts' && step.canFix && !frozen ? parts.suggest : null}
             onSuspect={parts.setHoverSuspect} edit={parts.editing} />}

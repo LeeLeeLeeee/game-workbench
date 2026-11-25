@@ -5,7 +5,7 @@ import { playWindows, type EffectPalettes, soundWindows, type EffectFile, type P
 import type { SoundAudio } from '../assets/sound/useSoundAudio'
 import { useSheetBitmap } from '../assets/sprite'
 import { Spinner } from '../ui'
-import { ignoreKey } from './GymItemPage'
+import { ignoreKey } from './keys'
 import {
   activeEvents, buildTimeline, effectWindows, frameAt, frozenAt, keepTime,
   layoutStage, motionDurations, phaseOf, resumeFrom, unionBox,
@@ -299,8 +299,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     {sound.attachedOn && [...(decoded?.values() ?? [])].some((item) => item.problem) && <p className="caption fx-problem" role="status">{[...new Set([...(decoded?.values() ?? [])].flatMap((item) => item.problem ? [item.problem] : []))].join(' · ')}</p>}
     {tl && <IntentPanel playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} skill={play !== null} />}
     {tl && extras.renderTimeline?.({ playhead, tl, profile, cursorRef, windows, sounds, phase, onSeek: (t) => playhead.seek(t), onFrame: goFrame })}
-    {tl && !extras.renderTimeline && <TimelineView playhead={playhead} tl={tl} profile={profile} soundOn={sound.on} cursorRef={cursorRef} play={play} windows={windows} sounds={sounds} attachedAudio={sound.attachedAudio} attachedOn={sound.attachedOn ?? false}
-      phase={phase} onSeek={(t) => playhead.seek(t)} onFrame={goFrame} />}
+    {tl && !extras.renderTimeline && <TimelineView playhead={playhead} tl={tl} profile={profile} cursorRef={cursorRef} play={play} windows={windows} phase={phase}
+      sound={{ on: sound.on, windows: sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false }} nav={{ onSeek: (t) => playhead.seek(t), onFrame: goFrame }} />}
     {extras.keyHints}
   </>
 }

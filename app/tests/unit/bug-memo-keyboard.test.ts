@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.stubGlobal('window', { wb: { gymRun: h.run }, addEventListener: (name: string, handler: (event: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.push(handler) }, removeEventListener: vi.fn() })
   // Only parent handlers run; child elements are not rendered in this keyboard harness.
   const view = { name: 'jump', gameName: '게임', headerLine: [], session: null, showCards: false, statusLine: { runDisabledReason: null, playDisabledReason: null, primary: 'run' } } as unknown as GymItemView
-  GymItemPage({ gameId: 'g', view, selectRun: vi.fn(), refresh: vi.fn() })
+  GymItemPage({ gameId: 'g', view, selectRun: vi.fn(), refresh: vi.fn(), gymRevision: 0 })
   h.effects.forEach((effect) => effect())
   expect(h.keys).toHaveLength(1)
 })

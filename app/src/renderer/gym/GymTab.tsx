@@ -3,7 +3,8 @@ import type { GymItemView, GymListView } from '../../shared/types'
 import type { BugMemoEntry } from '../../shared/bugMemos'
 import { errorText } from '../input'
 import { Badge, Button, Icon, Keycap, RichText } from '../ui'
-import { GymItemPage, ignoreKey } from './GymItemPage'
+import { GymItemPage } from './GymItemPage'
+import { ignoreKey } from './keys'
 import { PlayConnection } from './PlayConnection'
 import type { AssetLocation } from '../assets/AssetsTab'
 import { EffectsLab, type ExperimentStart, type PlayLocation } from './EffectsLab'
@@ -109,6 +110,8 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   const [creating, setCreating] = useState(false)
   const [runAllNotice, setRunAllNotice] = useState<string | null>(null)
   const [bugs, setBugs] = useState<BugMemoEntry[]>([])
+  /** Counts this game's gym changes: the item page's agent report and earlier requests read again on it (one listener). */
+  const [gymRevision, setGymRevision] = useState(0)
   const [fixedChecking, setFixedChecking] = useState(false)
   /** Created, but the editor did not open (e.g. no Godot path yet). */
   const [createdNotice, setCreatedNotice] = useState<string | null>(null)
@@ -183,6 +186,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     const offs = [
       window.wb.onChanged((e) => {
         if (e.scope === 'assets') return
+        if (e.gameId === gameId && e.scope === 'gym') setGymRevision((n) => n + 1)
         if (e.gameId === gameId || e.gameId === null) again()
       }),
       window.wb.onGymProgress((e) => {
@@ -349,7 +353,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
       </section>
 
       {view && view.name === selected ? (
-        <GymItemPage key={`${gameId}:${view.name}`} gameId={gameId} view={view} selectRun={setRunId} refresh={() => refreshRef.current()} />
+        <GymItemPage key={`${gameId}:${view.name}`} gameId={gameId} view={view} selectRun={setRunId} refresh={() => refreshRef.current()} gymRevision={gymRevision} />
       ) : (
         <main className="detail-col gym-detail"><PlayConnection key={gameId} gameId={gameId} /></main>
       )}

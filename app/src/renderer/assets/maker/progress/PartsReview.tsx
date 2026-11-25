@@ -12,12 +12,16 @@ import type { Backdrop, ImageFn } from './MakerImage'
  * is lit. Parts are for posing the same asset later, so the rotation checks moved to 자세히. 합친 그림 and 확정한 원본 are
  * offered only when they differ; old records without layers keep their saved review pictures.
  */
-export function PartsReview({ view, step, image, data, selected, onSelect, active, suspect, onHover, onPin, backdrop, edit }: {
+export function PartsReview({ view, step, image, data, picture, parts, backdrop }: {
   view: MakerView; step: JobStep; image: ImageFn; data: PartReviewData | null
-  selected: string | null; onSelect: (view: string) => void
-  active: string | null; suspect: SuspectCells | null; onHover: (name: string | null) => void; onPin: (name: string | null) => void; backdrop: Backdrop
-  edit: PartEdit | null
+  /** The picture shown (부위 색, 원래 색, 겹쳐 보기, a saved review picture). */
+  picture: { selected: string | null; onSelect: (view: string) => void }
+  /** The part lit, the suspect cells shown, pointing and pinning, and 부위 고치기 while it is on. */
+  parts: { active: string | null; suspect: SuspectCells | null; onHover: (name: string | null) => void; onPin: (name: string | null) => void; edit: PartEdit | null }
+  backdrop: Backdrop
 }) {
+  const { selected, onSelect } = picture
+  const { active, suspect, onHover, onPin, edit } = parts
   const visual = data !== null && data.layers.length > 0
   const base = baseImage(view.job.steps)
   const { recompose, review } = splitOutputs(step.outputs)
