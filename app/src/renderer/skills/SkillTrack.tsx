@@ -7,7 +7,9 @@ import {
   triggerText, withEventName, type DefaultRole, type Feedback, type FeedbackFields, type FeedbackKind, type FeedbackTrigger, type MotionEvent, type PreviewResult, type SkillHit
 } from '../../shared/skillFeedback'
 import { frameAt } from '../gym/effects'
-import { NumberInput, usePlayhead, type StageTimelineContext } from '../gym/StageView'
+import { NumberInput } from '../gym/NumberInput'
+import { usePlayhead } from '../gym/playback'
+import { type StageTimelineContext } from '../gym/StageView'
 import { PIECE_INDEX, pieceTimes } from './feedbackPlay'
 import './track.css'
 

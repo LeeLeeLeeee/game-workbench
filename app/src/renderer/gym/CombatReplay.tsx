@@ -7,7 +7,7 @@ import { effectLayers, effectLife, type PlayBundle } from '../../shared/playAsse
 import { useSheetBitmap } from '../assets/sprite'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
-import { Playhead, useHitSound, usePlayhead } from './StageView'
+import { Playhead, useHitSound, usePlayhead } from './playback'
 import { sprite } from './effectsDraw'
 import { decodeImage, drawEffect, type EffectDrawOptions } from './playDraw'
 import './combat.css'

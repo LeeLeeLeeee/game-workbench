@@ -5,7 +5,7 @@ import {
   type EffectAt, type EffectAttach, type EffectFile, type EffectWhen, type SkillEffect, type SkillFile, type SkillSound
 } from '../../../shared/playAssets'
 import { Button } from '../../ui'
-import { NumberInput } from '../../gym/StageView'
+import { NumberInput } from '../../gym/NumberInput'
 import { deliveryOf, type Delivery } from '../../../shared/arena'
 import { DEFAULT_COMBAT } from '../../../shared/combat'
 import { withDelivery } from '../../../shared/playAssets'

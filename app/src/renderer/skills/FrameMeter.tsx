@@ -1,6 +1,6 @@
 import { DEFAULT_COMBAT } from '../../shared/combat'
 import type { SkillFile } from '../../shared/playAssets'
-import { usePlayhead, type Playhead } from '../gym/StageView'
+import { usePlayhead, type Playhead } from '../gym/playback'
 import { gameFrames, ms, readyReason, timingOf } from './skillRange'
 
 // S3 프레임 미터: 준비·판정·회복을 게임 프레임(60분의 1초)으로, 맞았을 때 피격자의 정지·경직, 실제 다음 공격 시각. 높이 고정.

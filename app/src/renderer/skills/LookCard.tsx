@@ -6,7 +6,7 @@ import { canonical, skillDefinition, type PlayBundle } from '../../shared/playAs
 import type { SkillLookCapture, SkillLookDelivery, SkillLookReport } from '../../shared/skillAgentTools'
 import type { CharacterView } from '../../shared/types'
 import { ArenaReplay } from '../gym/ArenaReplay'
-import { Playhead } from '../gym/StageView'
+import { Playhead } from '../gym/playback'
 import { errorText } from '../input'
 import { Button, FloatingPanel, Spinner } from '../ui'
 import { DELIVERY_WORDS } from './skillRange'

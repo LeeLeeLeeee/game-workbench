@@ -11,7 +11,7 @@ import { eventName } from './combatPlayback'
 import { usePlayConnection } from './PlayConnection'
 import { useSessionSlot } from '../wb/SessionMemoryContext'
 import './gym.css'
-import { Playhead } from './StageView'
+import { Playhead } from './playback'
 
 /** Skill sheet views that run the skill in a scene: Godot에서 맞는지 검사, 맵에서 싸워 보기. Moved out of skills/SkillSheet.tsx so gym work and skill-editor work stay in separate files. */
 function GodotGuide({ onOpenSettings }: { onOpenSettings: () => void }) {

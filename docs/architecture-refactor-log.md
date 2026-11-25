@@ -276,6 +276,7 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
     - 이 코드를 HEAD의 예제 게임으로 돌리면 3번 중 1번 실패했다. 작업 폴더의 `examples/sprite-lab`에는 커밋되지 않은 변경이 있다.
     - 실패 때 화면의 '에이전트 실행'에는 이 컴퓨터의 실제 agent-team 팀원 목록이 보인다. `TeamHandoff`는 이 목록을 비동기로 읽는다.
     - 그래서 레이아웃을 한 번만 재는 검사가 팀 목록이 도착하는 시점에 따라 흔들린다고 본다. 다만 이 WP 변경과의 관련을 완전히 배제하지는 못했다.
+    - 정정(2026-11-25, 사용자 조사): 3251df0에서도 5번 중 2번 재현된다. `TeamHandoff`가 늦게 나타나면 위 영역이 28px 커지는데, 스크롤은 그대로여서 그림 끝이 908px에서 936px로 밀린다. 이 WP와는 관계가 없다. 수정은 codex-a의 WP-0.7이 맡았다.
 - 이 절은 `refactor(wp-3.2a)` 커밋에 담았다.
 
 ## WP-3.2b · AssetsTab 분해
@@ -294,3 +295,24 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
   - `electron-vite build` 뒤 e2e `assets`(5건)와 `asset-intents`·`light`·`stage`(17건)가 통과했다.
   - 첫 실행에서 `light.spec.ts:240`(모서리로 끈 빛 손잡이가 무대 안에 남는지)이 한 번 실패했다. 그 파일만 다시 돌렸을 때와 같은 세 파일을 같은 순서로 다시 돌렸을 때는 모두 통과했다.
 - 이 절은 `refactor(wp-3.2b)` 커밋에 담았다.
+
+## WP-3.2c · StageView 분해
+
+- `gym/StageView.tsx`를 859줄에서 308줄로 줄였다. 옮긴 것:
+  - `playback.ts`: `Playhead`, `usePlayhead`, `useHitSound`, `useCurrentFrame`.
+  - `stagePlacement.ts`: `placeTarget`, `atGap`.
+  - `stageControl.ts`: `useStageControl`, 앱 조작 등록.
+  - `stagePaint.ts`: `Live`, `activeWindows`, `drawLive`. 한 시각의 무대 그림을 그린다.
+  - `stageLoop.ts`: `usePaintLoop`, rAF 루프.
+  - `stageAssets.ts`: `useSheetInfo`, `useBitmaps`.
+  - `NumberInput.tsx`, `StagePanels.tsx`(`Transport`, `IntentPanel`), `StageTimeline.tsx`(`TimelineView`).
+- `StageViewProps` 26개를 `playhead`와 네 묶음으로 바꿨다: `cast`(공격자·피격자·대기 문구·맞는 프레임·거리), `show`(장면·결과·시드·연출값·스킬·seekKey·판정 상자·팔레트), `sound`(타격음·붙인 소리), `extras`(A/B 칸·전환·꼬리표·키 안내·바깥 타임라인·앱 조작). 호출부 네 곳(`EffectsLab`, `SkillSheet`, `AttemptStage`, `EffectFields`)을 바꿨다.
+- 옮긴 것을 가져다 쓰는 17개 파일은 `StageView`를 거치지 않고 새 모듈에서 직접 가져온다. `codex-skills-renderer.test.ts`의 모의 모듈도 `StageView`·`NumberInput`·`playback`으로 나눴다.
+- 명세와 다른 점:
+  - 300줄 목표에 8줄 모자란다.
+  - `NumberInput`은 입력이 멈춘 뒤 범위 안으로 고쳐 반영한다. 다른 숫자 칸과 반영 시점이 달라서 합치지 않았다.
+- 테스트:
+  - 타입 검사가 통과했다.
+  - `gym`·`skills`·`assets/play`를 쓰는 단위 테스트 10파일 118건이 통과했다.
+  - `electron-vite build` 뒤 e2e `stage`·`effects-lab`·`skills`·`combat-lab`·`workbench-mcp`·`sounds`·`arena` 28건이 두 번(루프를 옮기기 전과 뒤) 통과했다.
+- 이 절은 `refactor(wp-3.2c)` 커밋에 담았다.

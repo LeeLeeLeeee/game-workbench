@@ -6,7 +6,8 @@ import type { CharacterView, PlayAssetList } from '../../shared/types'
 import { errorText } from '../input'
 import { Button, Spinner } from '../ui'
 import { ArenaReplay } from './ArenaReplay'
-import { NumberInput, Playhead } from './StageView'
+import { NumberInput } from './NumberInput'
+import { Playhead } from './playback'
 
 export function ArenaLab({ gameId, bundle, scene, assets, plays, targetName, setTarget, patchScene, patchSkill, chooseSkill, sheets, playhead }: {
   gameId: string; bundle: PlayBundle; scene: CombatScene & { arena: ArenaScene }; assets: Record<string, CharacterView>; plays: PlayAssetList

@@ -4,7 +4,9 @@ import { allowedAttach, ATTACH_LABEL, EFFECT_EVENTS, EFFECT_PALETTES, effectLife
 import { Button, Icon } from '../../ui'
 import { decodeImage, drawEffect, type EffectDrawOptions } from '../../gym/playDraw'
 import { sprite } from '../../gym/effectsDraw'
-import { NumberInput, Playhead, StageView, type StagePlay } from '../../gym/StageView'
+import { NumberInput } from '../../gym/NumberInput'
+import { Playhead } from '../../gym/playback'
+import { StageView, type StagePlay } from '../../gym/StageView'
 import { stagingToProfile } from '../../gym/bundles'
 import type { Scene } from '../../gym/effects'
 import { useSheetBitmap } from '../sprite'
@@ -340,11 +342,12 @@ export function EffectPreview({ effect, sheet, palettes, attacker, target, map, 
         </div>
       </div>}
       {preview === 'actors' ? stagePlay && attacker && motion && target && targetMotion
-        ? <StageView playhead={playhead} attacker={{ title: attacker.displayName ?? attacker.name, motion, facesLeft: false }}
-            target={{ title: target.displayName ?? target.name, motion: targetMotion, facesLeft: true }}
-            waiting={null} hitFrame={stagePlay.skill.hitFrame} scene={scene} seed={1}
-            profile={stagingToProfile(stagePlay.skill.staging)} play={stagePlay} palettes={palettes} slot={null}
-            soundOn={false} onSound={() => undefined} seekKey={skillId + scene} />
+        ? <StageView playhead={playhead}
+            cast={{ attacker: { title: attacker.displayName ?? attacker.name, motion, facesLeft: false },
+              target: { title: target.displayName ?? target.name, motion: targetMotion, facesLeft: true }, waiting: null, hitFrame: stagePlay.skill.hitFrame }}
+            show={{ scene, seed: 1, profile: stagingToProfile(stagePlay.skill.staging), play: stagePlay, palettes, seekKey: skillId + scene }}
+            sound={{ on: false, onSound: () => undefined }}
+            extras={{ slot: null }} />
         : <p className="fx-effect-message" role="status">스킬의 공격 동작과 피격자를 읽을 수 없습니다.</p>
         : <EffectCanvas effect={effect} sheet={sheet} palettes={palettes} attacker={attacker}
             scale={preview === 'map' ? mapScale : 1}

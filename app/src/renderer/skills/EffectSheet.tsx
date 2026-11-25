@@ -3,7 +3,7 @@ import { allowedAttach, canonical, defaultAttach, effectLayers, effectPalettePro
 import type { CharacterRow, EffectEntry, PlayAssetList } from '../../shared/types'
 import { EffectPreview, LayerCurves, LayerFields, ParamsEditor } from '../assets/play/EffectFields'
 import { useUnsaved } from '../control/appControl'
-import { NumberInput } from '../gym/StageView'
+import { NumberInput } from '../gym/NumberInput'
 import { Button, FloatingPanel, Icon, Spinner } from '../ui'
 import { saveText, useAutosave } from './autosave'
 import { useCharacters } from './AttemptStage'

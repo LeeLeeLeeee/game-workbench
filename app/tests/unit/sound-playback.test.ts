@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SoundAudio } from '../../src/renderer/assets/sound/useSoundAudio'
-import { Playhead } from '../../src/renderer/gym/StageView'
+import { Playhead } from '../../src/renderer/gym/playback'
 import type { SoundDetail } from '../../src/shared/sounds'
 import type { SoundWindow } from '../../src/shared/playAssets'
 

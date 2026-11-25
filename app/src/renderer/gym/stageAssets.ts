@@ -1,0 +1,34 @@
+// What the stage reads from pictures: each actor frame's opaque box and spark colours, and effect sheets as bitmaps.
+import { useEffect, useMemo, useState } from 'react'
+import type { MotionView } from '../../shared/types'
+import { readPixels } from '../assets/sprite'
+import { frameBounds, type Box } from './effects'
+import { sparkColors } from './effectsDraw'
+import { decodeImage } from './playDraw'
+
+export interface SheetInfo { bounds: (Box | null)[]; sparks: string[] }
+
+export function useSheetInfo(bitmap: ImageBitmap | null, motion: MotionView | null): SheetInfo | null {
+  return useMemo(() => {
+    if (!bitmap || !motion) return null
+    const data = readPixels(bitmap)
+    if (!data) return null
+    const { frameWidth, frameHeight, frameCount } = motion.sheet
+    return { bounds: frameBounds(data, bitmap.width, frameWidth, frameHeight, frameCount), sparks: sparkColors(data) }
+  }, [bitmap, motion])
+}
+
+/** Bitmaps of frame-sheet effects by effect id. */
+export function useBitmaps(images: ReadonlyMap<string, string>): ReadonlyMap<string, ImageBitmap> {
+  const key = [...images.entries()].map(([id, src]) => `${id}:${src.length}:${src.slice(-24)}`).join('|')
+  const [map, setMap] = useState<{ key: string; bitmaps: Map<string, ImageBitmap> }>({ key: '', bitmaps: new Map() })
+  useEffect(() => {
+    let alive = true
+    void Promise.all([...images.entries()].map(async ([id, src]) => [id, await decodeImage(src)] as const)).then((list) => {
+      if (alive) setMap({ key, bitmaps: new Map(list.flatMap(([id, bitmap]) => bitmap ? [[id, bitmap] as const] : [])) })
+    })
+    return () => { alive = false }
+  }, [key]) // `key` summarises `images`
+  return map.key === key ? map.bitmaps : EMPTY_BITMAPS
+}
+const EMPTY_BITMAPS: ReadonlyMap<string, ImageBitmap> = new Map()

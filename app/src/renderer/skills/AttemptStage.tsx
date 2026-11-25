@@ -10,7 +10,8 @@ import { Button } from '../ui'
 import { stagingToProfile } from '../gym/bundles'
 import { CombatReplay } from '../gym/CombatReplay'
 import type { PlayLocation } from '../gym/EffectsLab'
-import { Playhead, StageView, usePlayhead, useHitSound, type StagePlay } from '../gym/StageView'
+import { Playhead, usePlayhead, useHitSound } from '../gym/playback'
+import { StageView, type StagePlay } from '../gym/StageView'
 import '../gym/experiments.css'
 
 // One attempt's own replay (its result, its start input or another attempt's result) with moment feedback, the stage
@@ -180,14 +181,17 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
     {attempt.changedFiles.length > 0 && <p className="caption fx-problem" role="alert">결과가 쓰던 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 지금 화면은 결과를 만들 때와 다를 수 있어 확정할 수 없습니다. 다시 요청하세요.</p>}
     {!mine && <p className="caption">아직 결과가 없어 요청하기 전 값을 재생합니다.</p>}
     {conditions.combat && bundle ? <CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null} prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets}
-      control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt', compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} /> : <StageView playhead={playhead} attacker={aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft } : null}
-      target={tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null}
-      waiting={missing} hitFrame={bundle?.skill.hitFrame ?? 0} scene={conditions.scene} seed={conditions.seed}
-      profile={stagingToProfile(bundle?.skill.staging ?? input.bundle.skill.staging)} play={play} slot={null} soundOn={soundOn} onSound={sound.play} attachedAudio={attachedAudio} attachedOn={attachedOn}
-      onSwap={() => setSide((current) => current === 'mine' ? 'other' : 'mine')} seekKey={`${bundle?.skill.character}|${bundle?.skill.motion}|${bundle?.skill.hitFrame}`}
-      showHitbox tag={side === 'mine' && mine ? `결과 ${attempt.record.n}` : compare === 'input' ? '요청하기 전 값' : `비교: 결과 ${compare.slice(1)}`}
-      control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt',
-        compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} />}
+      control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt', compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} /> : <StageView playhead={playhead}
+      cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft } : null,
+        target: tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null,
+        waiting: missing, hitFrame: bundle?.skill.hitFrame ?? 0 }}
+      show={{ scene: conditions.scene, seed: conditions.seed, profile: stagingToProfile(bundle?.skill.staging ?? input.bundle.skill.staging), play,
+        seekKey: `${bundle?.skill.character}|${bundle?.skill.motion}|${bundle?.skill.hitFrame}`, showHitbox: true }}
+      sound={{ on: soundOn, onSound: sound.play, attachedAudio, attachedOn }}
+      extras={{ slot: null, onSwap: () => setSide((current) => current === 'mine' ? 'other' : 'mine'),
+        tag: side === 'mine' && mine ? `결과 ${attempt.record.n}` : compare === 'input' ? '요청하기 전 값' : `비교: 결과 ${compare.slice(1)}`,
+        control: { gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt',
+          compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare } }} />}
     {mine && other && <div className="xp-diff" aria-label="바뀐 점"><b>비교할 것 → 결과 {attempt.record.n}</b>
       {diff.length ? <ul>{diff.map((line, index) => <li key={index}>{line}</li>)}</ul> : <span className="caption">달라진 값이 없습니다.</span>}</div>}
   </section>

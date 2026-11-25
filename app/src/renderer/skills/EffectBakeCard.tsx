@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { EffectBakeInput, EffectBakeStatus } from '../../shared/effectBake'
-import { NumberInput } from '../gym/StageView'
+import { NumberInput } from '../gym/NumberInput'
 import { Button } from '../ui'
 
 export function EffectBakeCard({ gameId, effectId, dirty, revision, attacker }: {

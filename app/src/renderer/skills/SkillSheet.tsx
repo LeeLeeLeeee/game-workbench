@@ -15,7 +15,9 @@ import { bundleDiff, FeedbackBox, StagingReview, useCharacters, type ExperimentF
 import { CombatSettingsFields } from '../gym/CombatLab'
 import { CombatCheckVenue, GodotView, MapView } from '../gym/SkillViews'
 import { mapPreviewScene } from '../gym/mapPreviewScene'
-import { NumberInput, Playhead, StageView, useHitSound, type StagePlay } from '../gym/StageView'
+import { NumberInput } from '../gym/NumberInput'
+import { Playhead, useHitSound } from '../gym/playback'
+import { StageView, type StagePlay } from '../gym/StageView'
 import { errorText } from '../input'
 import { Button, FloatingPanel, Icon, Spinner } from '../ui'
 import { useAgentRun } from '../ui/useAgentRun'
@@ -317,23 +319,25 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
             onPlayAsset={() => setMcp(null)} focus={mcp} />
           <FeedbackBox gameId={gameId} experiment={known.experiment.id} attempt={mcpAttempt} playhead={playhead} onSaved={experiment.reload} onMessage={setNotice} />
         </>}
-        {!mcpAttempt && view === 'app' && <StageView playhead={playhead} attacker={aMotion ? { title: attacker, motion: aMotion, facesLeft: conditions?.attackerFacesLeft ?? false } : null}
-          target={tMotion ? { title: tView?.displayName ?? shownStage.target, motion: tMotion, facesLeft: shownStage.facesLeft } : null}
-          waiting={waiting} hitFrame={Math.min(shown.skill.hitFrame, (aMotion?.sheet.frameCount ?? 1) - 1)} scene={shownStage.scene} result={shownResult} seed={conditions?.seed ?? SEED}
-          profile={stagingToProfile({ ...shown.skill.staging, ...previewAudio })} play={play} slot={null} soundOn={soundOn} onSound={sound.play} attachedAudio={attachedAudio} attachedOn={attachedOn}
-          alternate={mode === 'alternate'} onWrap={() => setSlot((s) => s === 'current' ? 'proposal' : 'current')}
-          onSwap={proposal ? () => { setCompare((c) => c === 'alternate' ? c : c === 'current' ? 'proposal' : 'current') } : undefined}
-          seekKey={`${shown.skill.character}|${shown.skill.motion}|${shown.skill.hitFrame}`} showHitbox targetGap={gap}
-          tag={[proposal ? sideLabel : '', gap !== null ? `${tView?.displayName ?? shownStage.target} 자리 ${gap}px · 조건 바꿔 돌리기에서 고름` : ''].filter(Boolean).join(' · ') || undefined}
-          palettes={{ game: aView?.gamePalette?.swatches, attacker: aView?.paletteSwatches, target: tView?.paletteSwatches }}
-          renderTimeline={(context) => <SkillTrack context={context} skill={shown.skill} result={shownResult} editable={side === 'current' && draft.version === 2}
+        {!mcpAttempt && view === 'app' && <StageView playhead={playhead}
+          cast={{ attacker: aMotion ? { title: attacker, motion: aMotion, facesLeft: conditions?.attackerFacesLeft ?? false } : null,
+            target: tMotion ? { title: tView?.displayName ?? shownStage.target, motion: tMotion, facesLeft: shownStage.facesLeft } : null,
+            waiting, hitFrame: Math.min(shown.skill.hitFrame, (aMotion?.sheet.frameCount ?? 1) - 1), targetGap: gap }}
+          show={{ scene: shownStage.scene, result: shownResult, seed: conditions?.seed ?? SEED, profile: stagingToProfile({ ...shown.skill.staging, ...previewAudio }), play,
+            seekKey: `${shown.skill.character}|${shown.skill.motion}|${shown.skill.hitFrame}`, showHitbox: true,
+            palettes: { game: aView?.gamePalette?.swatches, attacker: aView?.paletteSwatches, target: tView?.paletteSwatches } }}
+          sound={{ on: soundOn, onSound: sound.play, attachedAudio, attachedOn }}
+          extras={{ slot: null, alternate: mode === 'alternate', onWrap: () => setSlot((s) => s === 'current' ? 'proposal' : 'current'),
+            onSwap: proposal ? () => { setCompare((c) => c === 'alternate' ? c : c === 'current' ? 'proposal' : 'current') } : undefined,
+            tag: [proposal ? sideLabel : '', gap !== null ? `${tView?.displayName ?? shownStage.target} 자리 ${gap}px · 조건 바꿔 돌리기에서 고름` : ''].filter(Boolean).join(' · ') || undefined,
+            renderTimeline: (context) => <SkillTrack context={context} skill={shown.skill} result={shownResult} editable={side === 'current' && draft.version === 2}
             lockedReason={side !== 'current' ? '에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요' : '옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다'}
             options={{ effects: plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : []),
               sounds: (plays.sounds ?? []).flatMap((item) => item.sound ? [{ id: item.id, name: item.sound.name }] : []), targetName: tView?.displayName ?? shownStage.target }}
             onChange={set} onEditDefault={decision ? undefined : (field) => {
               if (field.kind !== 'synth' && !(field.kind === 'staging' && (field.key === 'hitstop' || field.key === 'knockback'))) setExpanded(true)
               setJumpTo(field)
-            }} />} />}
+            }} /> }} />}
         {!mcpAttempt && view === 'app' && aMotion && <FrameMeter skill={shown.skill} durations={durationsOf(aMotion) ?? []} hit={shownStage.scene === 'hit'} playhead={playhead} />}
         {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} target={rangeTarget} state={range} setState={setRange} />}
         {!mcpAttempt && view === 'godot' && <GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}

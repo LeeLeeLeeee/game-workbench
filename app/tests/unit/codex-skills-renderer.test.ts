@@ -50,8 +50,10 @@ vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }
 vi.mock('../../src/renderer/todo/TodoContext', () => ({ useQueued: () => h.queued }))
 // (2026-11-15, Claude) bundleDiff and useCharacters moved from the removed gym/ExperimentsPanel to skills/AttemptStage.
 vi.mock('../../src/renderer/skills/AttemptStage', async (original) => ({ ...await original<typeof import('../../src/renderer/skills/AttemptStage')>(), useCharacters: () => h.characters }))
-vi.mock('../../src/renderer/gym/StageView', () => ({
-  NumberInput: () => null, StageView: () => null, Playhead: class { seek() {} }, useHitSound: () => ({ play: vi.fn(), unlock: vi.fn() })
+vi.mock('../../src/renderer/gym/StageView', () => ({ StageView: () => null }))
+vi.mock('../../src/renderer/gym/NumberInput', () => ({ NumberInput: () => null }))
+vi.mock('../../src/renderer/gym/playback', () => ({
+  Playhead: class { seek() {} }, useHitSound: () => ({ play: vi.fn(), unlock: vi.fn() })
 }))
 import { newEffectLayer, newSkill, TEMPLATES, withEffectLayers } from '../../src/shared/playAssets'
 import { RefinePanel, type RequestPlan } from '../../src/renderer/skills/RefinePanel'
@@ -412,7 +414,7 @@ describe('independent experiment decision routing', () => {
 
 describe('independent numeric field save boundary', () => {
   async function field() {
-    const { NumberInput } = await vi.importActual<typeof import('../../src/renderer/gym/StageView')>('../../src/renderer/gym/StageView')
+    const { NumberInput } = await vi.importActual<typeof import('../../src/renderer/gym/NumberInput')>('../../src/renderer/gym/NumberInput')
     const commit = vi.fn()
     component = () => NumberInput({ value: 1, min: 0, max: 100, label: '피해량', onCommit: commit })
     render()

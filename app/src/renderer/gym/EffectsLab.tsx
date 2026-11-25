@@ -11,7 +11,9 @@ import {
   type ActorCandidate, type ActorPick, type EffectProfile, type GroupId, type LabState, type ParamSpec, type SavedExperiment, type Scene, type Slot
 } from './effects'
 import { freeBundle, profileToStaging, skillBundle, stagingToProfile, trialSkill } from './bundles'
-import { NumberInput, Playhead, StageView, useHitSound, usePlayhead, type StagePlay } from './StageView'
+import { NumberInput } from './NumberInput'
+import { Playhead, useHitSound, usePlayhead } from './playback'
+import { StageView, type StagePlay } from './StageView'
 import './effects.css'
 
 /** Assets inspected for the default pair; others load when picked. */
@@ -322,12 +324,13 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     </aside>
 
     <div className="fx-main">
-      <StageView playhead={playhead} attacker={actor && aMotion ? { title: aTitle, motion: aMotion, facesLeft: actor.facesLeft } : null}
-        target={target && tMotion ? { title: tTitle, motion: tMotion, facesLeft: target.facesLeft } : null} waiting={waiting}
-        hitFrame={hitFrame} scene={scene} seed={seed} profile={profile} play={play} slot={slot} soundOn={soundOn} onSound={sound.play}
-        alternate={alternate} onWrap={() => setSlot((current) => current === 'A' ? 'B' : 'A')} onSwap={() => setSlot((current) => current === 'A' ? 'B' : 'A')}
-        seekKey={`${actor?.name}|${aMotion?.name}|${hitFrame}|${loadNonce}`} showHitbox={skill !== null}
-        keyHints={<p className="fx-keys caption"><Keycap>Space</Keycap> 재생·일시정지 <Keycap>←</Keycap><Keycap>→</Keycap> 프레임 <Keycap>Home</Keycap> 처음 <Keycap>X</Keycap> A/B 전환</p>} />
+      <StageView playhead={playhead}
+        cast={{ attacker: actor && aMotion ? { title: aTitle, motion: aMotion, facesLeft: actor.facesLeft } : null,
+          target: target && tMotion ? { title: tTitle, motion: tMotion, facesLeft: target.facesLeft } : null, waiting, hitFrame }}
+        show={{ scene, seed, profile, play, seekKey: `${actor?.name}|${aMotion?.name}|${hitFrame}|${loadNonce}`, showHitbox: skill !== null }}
+        sound={{ on: soundOn, onSound: sound.play }}
+        extras={{ slot, alternate, onWrap: () => setSlot((current) => current === 'A' ? 'B' : 'A'), onSwap: () => setSlot((current) => current === 'A' ? 'B' : 'A'),
+          keyHints: <p className="fx-keys caption"><Keycap>Space</Keycap> 재생·일시정지 <Keycap>←</Keycap><Keycap>→</Keycap> 프레임 <Keycap>Home</Keycap> 처음 <Keycap>X</Keycap> A/B 전환</p> }} />
     </div>
 
     <SidePanel singleEffect={Boolean(trialEntry?.effect)} lab={inSkill ? { version: 1, A: trial.A, B: trial.B, saved: lab.saved } : lab} slot={slot} alternate={alternate} soundOn={soundOn} soundProblem={sound.problem} notice={notice}

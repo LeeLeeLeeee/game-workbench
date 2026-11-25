@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { saveHurtboxes } from '../../src/main/assets/hurtboxes'
 import { layoutStage } from '../../src/renderer/gym/effects'
-import { placeTarget } from '../../src/renderer/gym/StageView'
+import { placeTarget } from '../../src/renderer/gym/stagePlacement'
 import { newSkill, type SkillFile } from '../../src/shared/playAssets'
 import {
   editableBoxes, firstContact, groundAt, legacyRepeat, outsideBoxes, reachOf, setGround, splitBox, summaryLine, timingOf, toggleActive, wayOf

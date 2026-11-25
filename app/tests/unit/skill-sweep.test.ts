@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { newSkill, type SkillFile } from '../../src/shared/playAssets'
 import { canSweep, sweepCell, sweepHps, sweepJobs, sweepRules, sweepSummary, SWEEP_DISTANCES, type SweepCell } from '../../src/shared/skillSweep'
 import { layoutStage } from '../../src/renderer/gym/effects'
-import { atGap } from '../../src/renderer/gym/StageView'
+import { atGap } from '../../src/renderer/gym/stagePlacement'
 
 // 물결 3 S5 조건 반복표: 거미 skill-2와 같은 값의 시험용 스킬. 예제 파일은 읽거나 쓰지 않는다.
 const DURATIONS = [90, 90, 160, 60, 220, 110, 90, 90]
