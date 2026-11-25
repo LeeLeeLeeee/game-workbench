@@ -509,6 +509,12 @@ test('뼈대: 소인 → moving a joint changes the side picture, 키 grows its 
   await page.mouse.up()
   expect(JSON.stringify(savedSpec().skeleton)).toBe(before3d)
   await expect(screen3d).toHaveAttribute('aria-label', name3d ?? '')
+  // …but pressing it turns the 3D screen to its side (비스듬히 brings 3/4 back for the steps below).
+  await previews.nth(1).click()
+  await expect(screen3d).toHaveAccessibleName(/^3D 뼈대, 옆 보기/)
+  await expect(views.getByRole('button', { name: '옆' })).toHaveAttribute('aria-pressed', 'true')
+  await views.getByRole('button', { name: '비스듬히' }).click()
+  await expect(screen3d).toHaveAttribute('aria-label', name3d ?? '')
   // A long message in the note row does not make the page scroll either (the row is measured).
   // 이름 is folded under 더 보기 with the other fields changed now and then (2026-11-22).
   await page.locator('.mk-more > summary').click()
