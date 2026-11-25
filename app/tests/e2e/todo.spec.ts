@@ -128,8 +128,13 @@ test.beforeAll(async () => {
   // A: two design candidates (oldest), B: a pixel picture to confirm, C: a failed design.
   const png = picture()
   mkdirSync(join(dir('alpha_item'), '01-design'), { recursive: true })
-  for (const n of [1, 2]) writeFileSync(join(dir('alpha_item'), `01-design/design-v${n}.png`), png)
-  writeFileSync(join(dir('alpha_item'), 'status.json'), status('alpha_item', '01-design', 'needs_review', '2026-11-14T01:00:00.000Z', { candidates: ['01-design/design-v1.png', '01-design/design-v2.png'] }))
+  // Three candidates with their dry-run notes, as a real design step leaves them (tools/make/steps/01-design.md).
+  for (const n of [1, 2, 3]) {
+    writeFileSync(join(dir('alpha_item'), `01-design/design-v${n}.png`), png)
+    writeFileSync(join(dir('alpha_item'), `01-design/design-v${n}.preview.json`), JSON.stringify({ version: 1, ok: n !== 3, height: n === 3 ? 18 : 24, targetHeight: 24, block: [6, 6], fits: n !== 3,
+      problems: n === 3 ? ['키가 18px로 줄어 기준 키에 모자랍니다.', '가장자리에 반투명 칸이 많아 외곽선이 흐려집니다.'] : [] }))
+  }
+  writeFileSync(join(dir('alpha_item'), 'status.json'), status('alpha_item', '01-design', 'needs_review', '2026-11-14T01:00:00.000Z', { candidates: ['01-design/design-v1.png', '01-design/design-v2.png', '01-design/design-v3.png'] }))
   mkdirSync(join(dir('beta_item'), '04-touch'), { recursive: true })
   writeFileSync(join(dir('beta_item'), '04-touch/base.png'), png)
   writeFileSync(join(dir('beta_item'), 'status.json'), status('beta_item', '04-touch', 'needs_review', '2026-11-14T02:00:00.000Z', {
@@ -153,7 +158,21 @@ test('할 일 lists what I decide, what agents do and what stopped, with the top
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByLabel('내가 확인할 것 2건')).toHaveText('2')
   // The oldest decision first, on the right with one line of what to decide and the stage pills.
   await expect(title()).toHaveText('alpha_item')
-  await expect(stateLine()).toHaveText('내 차례 · 디자인 후보 2장 중 하나를 고르세요')
+  // Picking a candidate: the 상태 한 줄 says what to do and its keys (U1 review); no white button on the candidates.
+  await expect(stateLine()).toHaveText('다음 · 후보 하나 고르기 (1–3)')
+  // 1100×800 (U1 review): three candidates stay side by side, each picture tall enough to judge; notes are one line.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 800))
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1100)
+  const pictures = page.locator('.mk-candidate .mk-img-stage')
+  await expect(pictures).toHaveCount(3)
+  await expect.poll(async () => Math.min(...await pictures.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height)))).toBeGreaterThan(300)
+  const tops = await pictures.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
+  expect(new Set(tops).size).toBe(1)
+  await expect(page.locator('.mk-candidate').nth(2)).toContainText('키가 18px로 줄어')
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
+  await page.screenshot({ path: test.info().outputPath('candidates-1100x800.png') })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 928))
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1440)
   await expect(page.getByRole('list', { name: '제작 단계' })).toContainText('디자인')
   // No big 에이전트에게 전달 box here: at most the one-line run strip.
   await expect(page.locator('.agent-handoff:not(.compact)')).toHaveCount(0)
@@ -171,6 +190,26 @@ test('keys in the ? help stay in it: 1, R and Enter decide nothing; closing give
   await page.keyboard.press('Escape')
   await expect(help).toHaveCount(0)
   await expect(helpButton).toBeFocused()
+  // Opened with the pointer the focus stays on "?": 1 and R still decide nothing while the help is open (U1 review).
+  await helpButton.click()
+  await expect(help).toBeVisible()
+  await expect(helpButton).toBeFocused()
+  await page.keyboard.press('1')
+  await page.keyboard.press('r')
+  await page.waitForTimeout(300)
+  expect(decisions('alpha_item')).toHaveLength(0)
+  await expect(page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('textbox')).not.toBeFocused()
+  await helpButton.click()
+  await expect(help).toHaveCount(0)
+  // Opened from the keyboard the focus goes into the help.
+  await helpButton.focus()
+  await page.keyboard.press('Enter')
+  await expect(help.getByRole('button', { name: '도움말 닫기', exact: true })).toBeFocused()
+  await page.keyboard.press('1')
+  await page.keyboard.press('Escape')
+  await expect(help).toHaveCount(0)
+  await expect(helpButton).toBeFocused()
+  expect(decisions('alpha_item')).toHaveLength(0)
   // beta: Enter confirms it. Enter on 도움말 닫기 closes the help; the next Enters stay on "?" (U0 review P1).
   await group('내가 확인할 것').getByRole('button', { name: /beta_item/ }).click()
   await expect(title()).toContainText('beta_item')
@@ -193,6 +232,8 @@ test('keys in the ? help stay in it: 1, R and Enter decide nothing; closing give
   await expect(why).toBeFocused()
   await why.fill('보내지 않을 이유')
   await helpButton.click()
+  await expect(helpButton).toBeFocused()
+  await page.keyboard.press('r')
   await help.getByRole('button', { name: '도움말 닫기', exact: true }).focus()
   await page.keyboard.press('r')
   await page.waitForTimeout(300)
@@ -200,7 +241,7 @@ test('keys in the ? help stay in it: 1, R and Enter decide nothing; closing give
   await expect(why).toHaveValue('보내지 않을 이유')
   await page.keyboard.press('Escape')
   await expect(help).toHaveCount(0)
-  // Opened from the keyboard (the focus stays on "?"), Esc closes it right away.
+  // Opened from the keyboard (the focus goes into the help), Esc closes it right away and gives the focus back.
   await helpButton.focus()
   await page.keyboard.press('Enter')
   await expect(help).toBeVisible()

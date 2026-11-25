@@ -1,4 +1,4 @@
-// 디자인 고르기: every candidate side by side (wrapping from the third or on a narrow window), each with its own pick.
+// 디자인 고르기: every candidate side by side, each with its own pick (a click or its number).
 import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button } from '../../../ui'
@@ -19,15 +19,18 @@ interface CandidateProps {
 
 export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, onPick }: CandidateProps) {
   return (
-    <div className="mk-candidates" data-layout="decision" data-count={pickStep.candidates.length} data-view={candidateView}>
+    // Side by side however narrow the window (Todo-Review-1100): stacked, three candidates left no room for their pictures.
+    <div className="mk-candidates" data-layout="decision" data-count={pickStep.candidates.length} data-view={candidateView}
+      style={{ gridTemplateColumns: `repeat(${pickStep.candidates.length}, minmax(0, 1fr))` }}>
       {/* Picked (the agent has not taken it up yet): no pick buttons, only 고름 on the chosen one. */}
       {pickStep.candidates.map((file, i) => <div key={file} className="mk-candidate">
         {image(file, `후보 ${i + 1}`, 640, false, undefined, pickStep.state === 'failed')}
-        <CandidateNote preview={view.previews[file] ?? null} />
+        <CandidateNote preview={view.previews[file] ?? null} oneLine />
         {pickStep.state !== 'failed' && (pickStep.waiting?.kind === 'pick'
           ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
-          : <Button variant="primary" disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
-            후보 {i + 1}로 {repick.on ? '다시 ' : ''}진행 ({i + 1})</Button>)}
+          // A candidate is picked with one click or its number; the white button is the screen's own (Rules.dc.html).
+          : <Button keycapAfter={String(i + 1)} aria-label={`후보 ${i + 1}로 ${repick.on ? '다시 ' : ''}진행 (${i + 1})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
+            후보 {i + 1}로 {repick.on ? '다시 ' : ''}진행</Button>)}
         {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
       </div>)}
       {pickStep.state === 'failed' && <p className="caption">실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.</p>}

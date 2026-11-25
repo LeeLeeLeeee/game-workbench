@@ -85,7 +85,8 @@ function textOf(root: unknown): string {
   if (isValidElement<Record<string, unknown>>(root)) return textOf(inner(root))
   return typeof root === 'string' || typeof root === 'number' ? String(root) : ''
 }
-const buttons = (): string[] => elements(tree).filter((e) => e.type === 'button').map(textOf)
+// A button's name as people hear it: its aria-label when it has one (2026-11-25: the candidate's number is a keycap).
+const buttons = (): string[] => elements(tree).filter((e) => e.type === 'button').map((e) => typeof e.props['aria-label'] === 'string' ? e.props['aria-label'] : textOf(e))
 function press(key: string, code: string): void {
   const event = { key, code, target: new ElementStub('DIV'), preventDefault: vi.fn(), defaultPrevented: false, repeat: false, isComposing: false }
   for (const fn of [...h.keys]) fn(event as unknown as KeyboardEvent)

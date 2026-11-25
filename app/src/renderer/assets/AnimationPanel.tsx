@@ -249,7 +249,12 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     const onKey = (e: KeyboardEvent): void => {
       if (decisionKeyIgnored(e)) return
       if (e.key === 'Enter' && canPublish) { e.preventDefault(); publish() }
-      if (e.code === 'KeyR' && job.state !== 'published') { e.preventDefault(); reasonInput.current?.focus() }
+      // R as on 제작 확인: with a reason written it asks again, otherwise the cursor goes in 고칠 점 (U1 review).
+      if (e.code === 'KeyR' && job.state !== 'published') {
+        e.preventDefault()
+        if (reason.trim() !== '' && !busy) retry()
+        else reasonInput.current?.focus()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -443,9 +448,10 @@ function ClipOnion({ clip }: { clip: Clip }) {
 }
 
 function ClipFrames({ clip }: { clip: Clip }) {
-  const { job, sheet, bitmap, frame, warned } = clip
+  const { job, sheet, bitmap, picked, warned } = clip
+  // The bright outline is the frame picked by hand, whose notes the side panel shows; the playing one is in 3 / 6 (U1 review).
   return <div className="animation-thumbnails" role="group" aria-label="제작 프레임">
-    {Array.from({ length: sheet.frameCount }, (_, i) => <button key={i} aria-pressed={frame === i} aria-label={`제작 프레임 ${i+1}`} data-warn={warned.has(i + 1) || undefined}
+    {Array.from({ length: sheet.frameCount }, (_, i) => <button key={i} aria-pressed={picked === i} aria-label={`제작 프레임 ${i+1}`} data-warn={warned.has(i + 1) || undefined}
       title={warned.has(i + 1) ? '기준 그림과 다른 점이 있습니다' : undefined} onClick={() => clip.pick(i)}>
       <FrameCanvas bitmap={bitmap} sheet={sheet} frame={i} scale={fitScale(sheet, 42)} /><span>{i+1} · {job.durations[i]}ms{warned.has(i + 1) ? ' · 확인' : ''}</span>
     </button>)}

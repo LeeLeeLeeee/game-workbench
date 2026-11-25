@@ -139,3 +139,76 @@ test('request → real Aseprite import/export → playback review → additive r
   await expect(page.getByRole('dialog', { name: '애니메이션 만들기' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '애니메이션 만들기', exact: true })).toHaveAttribute('aria-pressed', 'false')
 })
+
+test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for 확인함, then each registers; R with a reason asks again', async () => {
+  const cli = (args: string[]) => promisify(execFile)(process.env.WB_TEST_PYTHON ?? 'python3', [join(REPO, 'tools/animate/clip.py'), ...args], { cwd: REPO, timeout: 150_000 })
+    .catch((e: { stdout?: string; stderr?: string }) => { throw new Error(`${e.stdout ?? ''}\n${e.stderr ?? ''}`) })
+  const animations = join(game, 'art/make/.animations')
+  const dirOf = (id: string): string => join(animations, readdirSync(animations).find((hash) => existsSync(join(animations, hash, id)))!, id)
+  // Three requests made ready for review the way an agent does it (the same transport fixture as above).
+  for (const motion of ['jump', 'walk', 'hit']) {
+    const made = await page.evaluate(async (name) => {
+      const { wb } = globalThis as unknown as { wb: { animationCreate: (...args: unknown[]) => Promise<{ ok: boolean; id?: string }> } }
+      return wb.animationCreate('animation', 'hero', { motion: name, sourceMotion: 'base', sourceFrame: 0, frameCount: 4, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '제자리 동작' })
+    }, motion)
+    expect(made.ok).toBe(true)
+    const dir = dirOf(made.id!)
+    const png = new PNG({ width: 80 * 4, height: 96 })
+    for (let i = 0; i < 4; i++) for (let y = 16; y < 88; y++) for (let x = 28 + i; x < 52 + i; x++) png.data.set([48, 64, 80, 255], (y * png.width + i * 80 + x) * 4)
+    writeFileSync(join(dir, 'raw.png'), PNG.sync.write(png))
+    await cli(['import', dir, join(dir, 'raw.png'), '--columns', '4'])
+    writeFileSync(join(dir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
+    await cli(['review', dir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임의 동작 완성도는 확인하지 않았습니다.'])
+  }
+  const motions = (): string[] => Object.keys((JSON.parse(readFileSync(join(game, 'assets/characters/hero/asset.json'), 'utf8')) as { motions: Record<string, unknown> }).motions)
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
+  const list = page.getByRole('complementary', { name: '할 일 목록' })
+  const folded = list.getByRole('button', { name: /hero · 새 동작 3개/ })
+  await expect(folded).toBeVisible()
+  if (await folded.getAttribute('aria-expanded') === 'false') await folded.click()
+  const head = page.locator('.review-screen .screen-head')
+  const publish = head.getByRole('button', { name: '게임에 넣기', exact: true })
+  const checked = head.getByRole('checkbox', { name: '재생·정지하며 확인함' })
+  // A folded row says only the motion ("jump …"); the last one left is a row of its own ("hero · hit …").
+  const row = (motion: string) => list.getByRole('button', { name: new RegExp(`^(hero · )?${motion}`) })
+  const open = async (motion: string): Promise<void> => {
+    await row(motion).click()
+    await expect(head.locator('h1')).toHaveText(`hero · ${motion}`)
+    await expect(page.getByLabel('만든 동작 미리보기')).toBeVisible()
+  }
+
+  // jump: before 확인함 neither the button nor Enter registers it; after it, the button does.
+  await open('jump')
+  await expect(publish).toBeDisabled()
+  await row('jump').focus()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  expect(motions()).not.toContain('jump')
+  await checked.check()
+  await publish.click()
+  await expect.poll(motions).toContain('jump')
+
+  // walk: after 확인함, Enter registers it.
+  await open('walk')
+  await row('walk').focus()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  expect(motions()).not.toContain('walk')
+  await checked.check()
+  await row('walk').focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(motions).toContain('walk')
+
+  // hit: R with an empty reason puts the cursor in 고칠 점; with a reason written (cursor elsewhere) R asks again.
+  await open('hit')
+  const reason = page.getByLabel('고칠 점', { exact: true })
+  await row('hit').focus()
+  await page.keyboard.press('r')
+  await expect(reason).toBeFocused()
+  await reason.fill('팔이 더 크게 움직이게')
+  await row('hit').focus()
+  const before = readdirSync(join(animations, readdirSync(animations)[0])).length
+  await page.keyboard.press('r')
+  await expect.poll(() => readdirSync(join(animations, readdirSync(animations)[0])).length).toBe(before + 1)
+  expect(motions()).not.toContain('hit')
+})

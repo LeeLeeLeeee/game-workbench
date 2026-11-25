@@ -204,9 +204,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
 
   /** 부위 (06) moves cells with 부위 고치기 on its picture; its 다시 요청 is a reason only. */
   const fixInRequest = step.canFix && step.id !== '06-parts'
+  // The cursor goes in 고칠 점 also where a fix goes with it (관절): the reason is still typed there (U1 review).
   const focusReason = (): void => {
     setRequestOpen(true)
-    setFocusTarget({ field: fixInRequest ? null : 'reason' })
+    setFocusTarget({ field: 'reason' })
   }
 
   // 다시 요청 opens with the cursor in its field right after it renders, not on a later frame: a late frame (busy or
@@ -305,13 +306,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
     const kindName = ASSET_KINDS.find((k) => k.id === job.kind)?.label
     const canvas = view.skeleton?.canvas
     const meta = [kindName, canvas ? `${canvas[0]}×${canvas[1]}` : null, partsListed ? `부위 ${partReview.rig.parts.length}개` : null].filter(Boolean).join(' · ')
-    const word = view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? '게임에 들어감' : '내 차례')
+    const choosing = picking && pickStep.canPick && pickStep.waiting === null && stage.id === active.id
+    const word = choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? '게임에 들어감' : '내 차례')
       : active.state === 'running' ? '에이전트 작업 중' : STAGE_STATES[active.state]
     const confirmLabel = lastGate ? '확정하고 게임에 넣기' : `${active.label} 확정`
     const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
     const summary = checkSummary(step.checks, job.kind)
     return <ReviewLayout
-      head={<ScreenHeader title={view.displayName ?? view.char} meta={meta} status={{ word, rest: task }}
+      head={<ScreenHeader title={view.displayName ?? view.char} meta={meta} status={{ word, rest: choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : task }}
         actions={onOpenAsset && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}
         primary={<>
           {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}

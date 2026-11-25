@@ -10,9 +10,11 @@ export interface ScreenHelp { items: readonly string[]; topic: GuideTopic }
 
 interface HelpState {
   open: boolean
-  toggle: () => void
+  /** `fromKeyboard`: the help takes the focus once open (its keys stay in it, U1 review). */
+  toggle: (fromKeyboard?: boolean) => void
   close: () => void
-  /** What the screen's parts gave (their sentences together), or the menu's default when they gave none. */
+  /** What the screen's parts gave (their sentences together; the guide topic of the last one, the screen opened last),
+   *  or the menu's default when they gave none. */
   help: ScreenHelp
   /** One part's help under `id`; null removes it. */
   setScreenHelp: (id: string, help: ScreenHelp | null) => void
@@ -30,14 +32,22 @@ export function useHelpState(fallback: ScreenHelp, openGuide: (topic: GuideTopic
   const [open, setOpen] = useState(false)
   /** Where the focus was when the help opened ("?" when clicked); it goes back there when the help closes. */
   const opener = useRef<HTMLElement | null>(null)
+  /** Opened from the keyboard: the help's first button gets the focus when it appears. */
+  const focusInside = useRef(false)
   const wasOpen = useRef(false)
   const [parts, setParts] = useState<readonly { id: string; help: ScreenHelp }[]>([])
   const [hosts, setHosts] = useState(0)
-  const toggle = useCallback(() => setOpen((value) => {
+  const toggle = useCallback((fromKeyboard = false) => setOpen((value) => {
     // Nothing focused (the page itself): "?" is where the focus goes back.
     if (!value) opener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+    focusInside.current = !value && fromKeyboard
     return !value
   }), [])
+  useEffect(() => {
+    if (!open || !focusInside.current) return
+    focusInside.current = false
+    document.querySelector<HTMLElement>('section.help button')?.focus()
+  }, [open])
   const close = useCallback(() => setOpen(false), [])
   // The close button goes away with the help: without this the focus fell to the page, where the next Enter was the
   // screen's 확정 (U0 review P1).
@@ -57,7 +67,7 @@ export function useHelpState(fallback: ScreenHelp, openGuide: (topic: GuideTopic
     return list.some((part) => part.id === id) ? list.map((part) => part.id === id ? { id, help } : part) : [...list, { id, help }]
   }), [])
   const help = useMemo<ScreenHelp>(() => parts.length === 0 ? fallback
-    : { items: [...new Set(parts.flatMap((part) => part.help.items))], topic: parts[0].help.topic }, [parts, fallback])
+    : { items: [...new Set(parts.flatMap((part) => part.help.items))], topic: parts[parts.length - 1].help.topic }, [parts, fallback])
   return useMemo(() => ({ open, toggle, close, help, setScreenHelp, hosts, addHost, openGuide }),
     [open, toggle, close, help, setScreenHelp, hosts, addHost, openGuide])
 }

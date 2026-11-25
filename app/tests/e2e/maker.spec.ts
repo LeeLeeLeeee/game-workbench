@@ -1301,7 +1301,8 @@ test('관절: dragging snaps to picture pixels and saves a fix without changing 
     await expect(canvas.locator(`line[data-bone="${line}"]`)).toHaveAttribute('y2', String(point[1] + dy + 0.5))
   }
   await page.getByRole('button', { name: '다시 요청', exact: true }).click()
-  await expect(page.getByLabel('다시 할 이유 (선택)', { exact: true })).not.toBeFocused()
+  // 2026-11-25 (U1 review): the cursor goes in the reason here too; the moved joints go with the request either way.
+  await expect(page.getByLabel('다시 할 이유 (선택)', { exact: true })).toBeFocused()
   await expectCompactReview(canvas, '이 위치로 다시 요청')
   await page.getByLabel('다시 할 이유 (선택)', { exact: true }).fill('목 아래에 맞춰 주세요')
   await expectCompactReview(canvas, '이 위치로 다시 요청')

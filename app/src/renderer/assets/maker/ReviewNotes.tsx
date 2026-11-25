@@ -11,11 +11,17 @@ const SHORT_DIAGNOSIS = 240
  * Under a 디자인 후보: the agent's dry run of 02 (칸 크기 · 키 · 맞음) and how densely it was drawn, problems and dense or
  * speckled drawing as warnings. Nothing without one.
  */
-export function CandidateNote({ preview }: { preview: CandidatePreview | null }) {
+export function CandidateNote({ preview, oneLine = false }: { preview: CandidatePreview | null
+  /** Under a candidate on the review screen: one line (the whole text in its title), so three fit side by side. */
+  oneLine?: boolean }) {
   const summary = previewSummary(preview)
   if (summary === null) return null
   const quality = previewQuality(preview)
   const warn = !preview?.ok || !preview.fits || summary.problems.length > 0 || quality.some((q) => q.warn)
+  if (oneLine) {
+    const lines = [`미리보기: ${summary.line}`, ...quality.map((q) => q.text), ...summary.problems]
+    return <p className={warn ? 'mk-preview-note mk-preview-line mk-preview-problem' : 'mk-preview-note mk-preview-line caption'} data-warn={warn} title={lines.join('\n')}>{lines.join(' · ')}</p>
+  }
   return <div className="mk-preview-note" data-warn={warn}>
     <p className="caption">미리보기: {summary.line}</p>
     {quality.map((q) => <p key={q.text} className={q.warn ? 'mk-preview-problem' : 'caption'}>{q.text}</p>)}

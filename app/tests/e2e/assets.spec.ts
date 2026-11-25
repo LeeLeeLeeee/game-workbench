@@ -240,7 +240,7 @@ test('여러 개 한꺼번에: one line each; over the agent limit they wait, th
   for (const name of names) expect(decisions(name)).toEqual([])
 })
 
-test('동작 확인: 수정할 점 sits under its label, as wide as the panel', async () => {
+test('동작 확인: 고칠 점 sits under its label, as wide as the side panel', async () => {
   const made = await page.evaluate(async () => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     return wb.animationCreate('assets-game', 'hero', { motion: 'wave', sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '손 흔들기' })
@@ -248,11 +248,13 @@ test('동작 확인: 수정할 점 sits under its label, as wide as the panel', 
   expect(made.ok).toBe(true)
   await toMenu('할 일')
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /hero · wave/ }).click()
-  const label = page.locator('.todo-decision .animation-retry label')
-  const field = label.locator('textarea')
+  // 2026-11-25 (ux-redesign U1): 다시 요청 is the side panel's foot, under 고칠 점, across the panel.
+  const foot = page.locator('.review-screen .side-panel-foot')
+  const label = foot.locator('label')
+  const field = foot.locator('textarea')
   await expect(field).toBeVisible()
-  const [labelBox, fieldBox] = [await label.boundingBox(), await field.boundingBox()]
+  const [labelBox, fieldBox, footBox] = [await label.boundingBox(), await field.boundingBox(), await foot.boundingBox()]
   expect(fieldBox!.y).toBeGreaterThan(labelBox!.y + 8)
   expect(fieldBox!.width).toBeGreaterThan(labelBox!.width - 4)
-  expect(fieldBox!.width).toBeGreaterThan(400)
+  expect(fieldBox!.width).toBeGreaterThan(footBox!.width - 40)
 })

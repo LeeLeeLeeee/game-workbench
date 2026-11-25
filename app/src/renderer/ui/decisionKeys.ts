@@ -1,11 +1,14 @@
 import { isEditableTarget } from '../input'
 
 /**
- * The decision keys of 할 일 (1–9, Enter, R) stay out of the way: not while typing, composing Korean or repeating, not
+ * The decision keys of 할 일 (1–9, Enter, R) stay out of the way: not while the help is open, not while typing, composing Korean or repeating, not
  * for a key a control already handled, and Enter on a focused button, link or summary activates that control instead.
  * The selected row of the 할 일 list (`data-decision-keys`) hands Enter to its decision: ↑/↓, then Enter.
  */
 export function decisionKeyIgnored(e: KeyboardEvent): boolean {
+  // While the "?" help is open the screen behind it decides nothing, wherever the focus is (U1 review).
+  // (`querySelector` is checked: key handlers also run against minimal document fixtures in tests.)
+  if (typeof document !== 'undefined' && typeof document.querySelector === 'function' && document.querySelector('section.help') !== null) return true
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.repeat) return true
   const target = e.target
   if (!(target instanceof HTMLElement)) return false
