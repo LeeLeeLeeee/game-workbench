@@ -292,8 +292,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         primary={job.state === 'published' ? <Button variant="primary" onClick={() => onPublished(job.spec.motion)}>게임에 넣은 동작 보기</Button>
           : job.state === 'review' ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} onClick={publish}>게임에 넣기</Button>
           : runInHead ? <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void perform(async () => { const why = await startRun.start(); if (why !== null) throw new Error(why) })}>실행</Button> : null} />}
+      notice={problem ? <p className="animation-error">{problem}</p> : undefined}
       notes={<>
-        {problem && <p role="alert" className="animation-error">{problem}</p>}
         {notice && <p role="status" className="caption">{notice}</p>}
         {job.stale && <p className="animation-error">{job.message}</p>}
       </>}
@@ -352,7 +352,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
  * 할 일 › 애니메이션 확인 (Todo-Anim.dc.html): the clip on the stage with its frames, play and position in the 읽는 줄, and
  * what is left (남은 문제, the picked frame's 기준 그림과 다른 점, checks, the agent's notes) in the side panel.
  */
-function AnimationReview({ job, head, notes, foot, handoff }: { job: AnimationView; head: ReactNode; notes: ReactNode; foot: ReactNode; handoff: ReactNode }) {
+function AnimationReview({ job, head, notes, notice, foot, handoff }: { job: AnimationView; head: ReactNode; notes: ReactNode; notice?: ReactNode; foot: ReactNode; handoff: ReactNode }) {
   const side = <div className="review-side animation-side">
     {notes}
     {job.facts.open.length > 0 && <section aria-label="남은 문제" className="review-section">
@@ -367,9 +367,9 @@ function AnimationReview({ job, head, notes, foot, handoff }: { job: AnimationVi
     {job.review && <details className="review-fold animation-review-notes"><summary>에이전트가 확인한 점 · 남은 한계</summary><p>{job.review}</p></details>}
   </div>
   if (!job.sheet) {
-    return <ReviewLayout head={head} stage={<div className="mk-empty"><p className={job.stale ? 'animation-error' : 'secondary'}>{job.message}</p></div>} read={null} side={side} foot={foot} />
+    return <ReviewLayout head={head} stage={<div className="mk-empty"><p className={job.stale ? 'animation-error' : 'secondary'}>{job.message}</p></div>} read={null} side={side} notice={notice} foot={foot} />
   }
-  return <AnimationClipReview job={job} sheet={job.sheet} head={head} side={side} foot={foot} />
+  return <AnimationClipReview job={job} sheet={job.sheet} head={head} side={side} notice={notice} foot={foot} />
 }
 
 /** The picked frame's notes against the reference, plus those about the whole clip; they stay while it plays. */
@@ -385,7 +385,7 @@ function PickedWarnings({ job }: { job: AnimationView }) {
 
 const PickedFrame = createContext(0)
 
-function AnimationClipReview({ job, sheet, head, side, foot }: { job: AnimationView; sheet: SpriteSheet; head: ReactNode; side: ReactNode; foot: ReactNode }) {
+function AnimationClipReview({ job, sheet, head, side, notice, foot }: { job: AnimationView; sheet: SpriteSheet; head: ReactNode; side: ReactNode; notice?: ReactNode; foot: ReactNode }) {
   const clip = useClip(job, sheet)
   return <PickedFrame.Provider value={clip.picked}><ReviewLayout head={head}
     view={<ClipOnion clip={clip} />}
@@ -397,7 +397,7 @@ function AnimationClipReview({ job, sheet, head, side, foot }: { job: AnimationV
       <span className="read-gap" />
       {job.facts.metrics && <span className="caption read-shrink" title={`작업 기록 · ${job.facts.metrics}`}>작업 기록 · {job.facts.metrics}</span>}
     </>}
-    side={side} foot={foot} /></PickedFrame.Provider>
+    side={side} notice={notice} foot={foot} /></PickedFrame.Provider>
 }
 
 /** A made clip playing: the frame on screen, play/pause, onion skin, and the frame last picked by hand (its notes stay put while it plays). */

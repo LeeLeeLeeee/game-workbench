@@ -77,8 +77,8 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
   const root = useRef<HTMLElement>(null)
   const scrubbing = useRef(false)
   const [pick, setPick] = useState<Pick>(null)
-  const picked = pick === null ? '' : JSON.stringify(pick)
-  useEffect(() => { if (picked) onDetail?.() }, [picked])
+  /** A pick by the person: its values are shown, each time, the same thing picked again included (re-review P2). */
+  const choose = (next: Pick): void => { setPick(next); onDetail?.() }
   const [drag, setDrag] = useState<Drag | null>(null)
   const [adding, setAdding] = useState<Adding | null>(null)
   const events = skill.motionEvents ?? []
@@ -138,7 +138,7 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
     const piece = newFeedback(kind, nextPieceId(pieces, kind), trigger, { effect: options.effects[0]?.id, sound: options.sounds[0]?.id,
       hitstop: skill.staging.hitstop, shake: skill.staging.shake, shakeMs: skill.staging.shakeMs, flash: skill.staging.flash, flashColor: knock.flashColor })
     setPieces([...pieces, piece])
-    setPick({ kind: 'piece', index: pieces.length })
+    choose({ kind: 'piece', index: pieces.length })
   }
   const unavailable = (kind: FeedbackKind): string | null => kind === 'effect' && !options.effects.length ? '이펙트가 없음' : kind === 'sound' && !options.sounds.length ? '소리가 없음' : null
 
@@ -171,12 +171,12 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
   const damageOf = (group: number): number => hits.find((hit) => hit.group === group)?.damage ?? skill.damage
   const verb = result === 'block' ? '막음' : result === 'kill' ? '죽음' : '맞음'
   lane({ name: '명중', title: '명중 시각은 앱 미리보기 · 실제 명중은 Godot·맵 검사에서', content: !contact ? none('명중 없음') : delivery?.kind === 'projectile' || delivery?.kind === 'area' || !groups.length
-    ? <button type="button" className="fx-mark tr-mark" style={{ left: pct(tl.hitAt) }} aria-pressed={pick?.kind === 'hit' && pick.group === 1} onClick={() => setPick({ kind: 'hit', group: 1 })}>
+    ? <button type="button" className="fx-mark tr-mark" style={{ left: pct(tl.hitAt) }} aria-pressed={pick?.kind === 'hit' && pick.group === 1} onClick={() => choose({ kind: 'hit', group: 1 })}>
       <i>{options.targetName} {verb} · 공격 물체 · 피해 {damageOf(1)}</i></button>
     : groups.map((group) => {
       const first = Math.max(skill.activeStart, Math.min(...attackBoxes(skill).filter((box) => box.group === group).map((box) => box.from)))
       const at = first === skill.hitFrame ? tl.hitAt : real(startOf(first))
-      return <button key={group} type="button" className="fx-mark tr-mark" style={{ left: pct(at) }} aria-pressed={pick?.kind === 'hit' && pick.group === group} onClick={() => setPick({ kind: 'hit', group })}>
+      return <button key={group} type="button" className="fx-mark tr-mark" style={{ left: pct(at) }} aria-pressed={pick?.kind === 'hit' && pick.group === group} onClick={() => choose({ kind: 'hit', group })}>
         <i>{options.targetName} {verb} · 공격 {group} · 피해 {damageOf(group)}{groups.length > 1 ? ` · ${first + 1}번부터` : ''}</i></button>
     }) })
 
@@ -195,7 +195,7 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
     return <button key={item.id} type="button" className={`fx-mark tr-mark${editable ? ' tr-drag' : ''}`} style={{ left: pct(real(startOf(frame))) }} aria-pressed={pick?.kind === 'event' && pick.index === index}
       aria-label={`동작 사건 ${eventWord(item)} · ${frame + 1}번 그림 · ${use}${editable ? ' · 끌어서 프레임 옮기기' : ''}`}
       onPointerDown={(event) => beginDrag(event, 'frame', index, item.frame)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={() => setDrag(null)}
-      onClick={() => setPick({ kind: 'event', index })}><i>{grip(editable)}{eventWord(item)} · {frame + 1}번 · {use}</i></button>
+      onClick={() => choose({ kind: 'event', index })}><i>{grip(editable)}{eventWord(item)} · {frame + 1}번 · {use}</i></button>
   }) : none('없음'), tools: addEvent })
 
   // 연출 조각.
@@ -218,10 +218,10 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
     const dragClass = editable ? ' tr-drag' : ''
     const band = piece.kind === 'sound' || t1 - t0 < 1
       ? <button type="button" className={`fx-sound tr-piece${dragClass}`} style={{ left: pct(t0) }} aria-pressed={selected} aria-label={`${name} · 지연 ${delay}ms${editable ? ' · 끌거나 ←→로 지연 바꾸기' : ''}`}
-        onPointerDown={(event) => beginDrag(event, 'delay', index, piece.delayMs)} {...handlers} onKeyDown={(event) => nudge(event, index)} onClick={() => setPick({ kind: 'piece', index })}><i>{grip(editable)}{label}{delay ? ` · 지연 ${delay}ms` : ''}{over}</i></button>
+        onPointerDown={(event) => beginDrag(event, 'delay', index, piece.delayMs)} {...handlers} onKeyDown={(event) => nudge(event, index)} onClick={() => choose({ kind: 'piece', index })}><i>{grip(editable)}{label}{delay ? ` · 지연 ${delay}ms` : ''}{over}</i></button>
       : <button type="button" className={`fx-ev fx-band tr-piece${dragClass}${piece.kind === 'hitstop' ? ' hatch' : piece.kind === 'effect' ? ' soft' : ''}`} style={{ left: pct(t0), width: pct(Math.min(t1, tl.total) - t0) }} aria-pressed={selected}
         aria-label={`${name} · 지연 ${delay}ms${length !== null ? ` · 길이 ${length}ms` : ''}${editable ? ' · 끌거나 ←→로 지연 바꾸기' : ''}`}
-        onPointerDown={(event) => beginDrag(event, 'delay', index, piece.delayMs)} {...handlers} onKeyDown={(event) => nudge(event, index)} onClick={() => setPick({ kind: 'piece', index })}>
+        onPointerDown={(event) => beginDrag(event, 'delay', index, piece.delayMs)} {...handlers} onKeyDown={(event) => nudge(event, index)} onClick={() => choose({ kind: 'piece', index })}>
         <i>{grip(editable)}{label}{delay ? ` · 지연 ${delay}ms` : ''}{over}</i>
         {length !== null && editable && <span className="tr-handle" aria-hidden="true" title="끌어서 길이 바꾸기" onPointerDown={(event) => beginDrag(event, 'length', index, pieceLength(piece) ?? 0)} {...handlers} />}
       </button>
@@ -276,7 +276,7 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
     if (!adding || addBlocked) return
     const base: MotionEvent = { id: addingCode, frame: adding.frame }
     setEvents([...events, adding.choice === 'custom' ? withEventName(base, adding.name) : base])
-    setPick({ kind: 'event', index: events.length })
+    choose({ kind: 'event', index: events.length })
     setAdding(null)
   }
 

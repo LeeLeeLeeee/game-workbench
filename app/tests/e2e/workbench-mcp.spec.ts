@@ -63,6 +63,20 @@ function differ(a: PNG, b: PNG): number {
   return changed / (a.width * a.height)
 }
 
+/** differ() inside a CSS-pixel box of the window (the PNGs may be at the device's pixel ratio). */
+function differIn(a: PNG, b: PNG, box: { x: number; y: number; width: number; height: number }, cssWidth: number): number {
+  if (a.width !== b.width || a.height !== b.height) return 1
+  const k = a.width / cssWidth
+  const x0 = Math.max(0, Math.floor(box.x * k)), y0 = Math.max(0, Math.floor(box.y * k))
+  const x1 = Math.min(a.width, Math.ceil((box.x + box.width) * k)), y1 = Math.min(a.height, Math.ceil((box.y + box.height) * k))
+  let changed = 0
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * a.width + x) * 4
+    if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 48) changed += 1
+  }
+  return changed / Math.max(1, (x1 - x0) * (y1 - y0))
+}
+
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async () => {
@@ -324,9 +338,12 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
 
   // Guide open, a window capture of the same attempt: the guide closes first and is not in the picture.
   // (2026-11-17) The guide floats over part of the window without a backdrop, so less of the picture changes.
+  // (2026-11-25, U3) Measured where the guide is: how much of the rest changes depends on the screen behind it.
   await openGuide()
   await expect(guide).toBeVisible()
-  expect(differ(await windowNow(), referencePng)).toBeGreaterThan(0.05)
+  const guideBox = (await guide.boundingBox())!
+  const cssWidth = await page.evaluate(() => innerWidth)
+  expect(differIn(await windowNow(), referencePng, guideBox, cssWidth)).toBeGreaterThan(0.05)
   const shot = await call('capture_attempt', { ...a2, moment: 'contact', area: 'window' })
   expect(shot.isError).toBe(false)
   await expect(guide).toHaveCount(0)

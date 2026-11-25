@@ -4,6 +4,7 @@ import type { CriteriaPatch } from '../../../shared/maker/files'
 import { type AssetKind, type CameraView } from '../../../shared/maker/kinds'
 import type { MakerView } from '../../../shared/types'
 import { Button, FloatingPanel, Icon, useSideSlot } from '../../ui'
+import { focusWhenShown } from '../../ui/focusWhenShown'
 import { CriteriaForm } from '../maker/CriteriaForm'
 import type { KeptSetup } from '../maker/ItemSetup'
 import { KindPicker, type GameEdit } from '../maker/KindPicker'
@@ -122,13 +123,7 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
     // The slot shows a render or two after take(): the focus is tried each frame until the editors are visible.
     if (open) {
       wasOpen.current = true
-      let frame = 0, tries = 0
-      const into = (): void => {
-        panel.current?.focus()
-        if (!panel.current?.contains(document.activeElement) && ++tries < 20) frame = window.requestAnimationFrame(into)
-      }
-      frame = window.requestAnimationFrame(into)
-      return () => window.cancelAnimationFrame(frame)
+      return focusWhenShown(() => panel.current)
     }
     if (wasOpen.current) {
       const back = opener.current

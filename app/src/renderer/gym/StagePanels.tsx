@@ -48,8 +48,9 @@ export function IntentPanel({ playhead, tl, profile, motion, windows, phase, ski
 }
 
 /**
- * The three cells of IntentPanel as words under the play line (Skill-Sheet.dc.html, U3 review): the phase, what happens
- * now with the 연출 playing, and the next change. Its two lines have a fixed height; nothing hides in a title.
+ * The three cells of IntentPanel as words under the play line (Skill-Sheet.dc.html, U3 review): the first line is the
+ * phase, what happens now and the 연출 playing; the second the next change, so a long first line never pushes it out.
+ * A line too long for its place ends in "…"; it takes the keyboard focus and is named by its whole words.
  */
 export function IntentLine({ playhead, tl, profile, motion, windows, phase }: {
   playhead: Playhead; tl: Timeline; profile: EffectProfile; motion: MotionView | null; windows: PlayWindow[]; phase: (frame: number) => string
@@ -58,10 +59,10 @@ export function IntentLine({ playhead, tl, profile, motion, windows, phase }: {
   const frame = frameAt(tl, t)
   const intent = motion?.frameIntents?.[frame]
   const events = [...activeEvents(tl, profile, t), ...activeWindows(windows, t).map((w) => w.effect.name)]
-  const now = [frozenAt(tl, t) ? '타격 정지 중' : '', intent?.intent ?? ''].filter(Boolean).join(' · ')
-  return <p className="fx-intent-line" aria-label="선택한 프레임">
-    <b>{phase(frame)}</b>{now && <span> · {now}</span>}
-    <span aria-live="polite"> · 연출 {events.length ? events.join(', ') : '없음'}</span>
-    {intent?.next && <span> · 다음 변화 {intent.next}</span>}
-  </p>
+  const now = [phase(frame), frozenAt(tl, t) ? '타격 정지 중' : '', intent?.intent ?? '', `연출 ${events.length ? events.join(', ') : '없음'}`].filter(Boolean).join(' · ')
+  const next = `다음 변화 ${intent?.next ?? '적어 둔 것 없음'}`
+  return <div className="fx-intent-line" role="group" aria-label="선택한 프레임">
+    <p tabIndex={0} aria-label={now} aria-live="polite" title={now}>{now}</p>
+    <p tabIndex={0} aria-label={next} title={next}>{next}</p>
+  </div>
 }

@@ -34,8 +34,13 @@ export function useSideSlot(): SideSlot | null {
  * 옆 패널 (Main.dc.html): what to check, values and notes. The only scrolling area of a work screen; `footer` stays
  * fixed at the bottom (다시 요청). The top menu's "?" shows this screen's help here, keeping the panel's own content.
  */
-export function SidePanel({ label, children, head, footer, wide = false }: {
+export function SidePanel({ label, children, head, notice, footer, wide = false }: {
   label: string; children: ReactNode; footer?: ReactNode
+  /**
+   * Rule 4 (U2·U3 re-review): what the screen's header actions report (실행 or 확정 failing, a conflict before 확정, 복제
+   * failing) sits at the top of the panel, seen over the help, an editor and any tab. Editors stay open under it.
+   */
+  notice?: ReactNode
   /** Tabs fixed at the top, 40px like the 보기 줄; hidden with the panel's content while the help shows. */
   head?: ReactNode
   /** 380px instead of 360px (스킬 화면). */
@@ -48,6 +53,7 @@ export function SidePanel({ label, children, head, footer, wide = false }: {
   const slot = useContext(SlotRegister)
   const editing = slot?.taken ?? false
   return <aside className={['side-panel', wide && 'side-panel-wide', editing && 'side-panel-editing'].filter(Boolean).join(' ')} aria-label={label}>
+    {notice && <div className="side-panel-notice" role="alert">{notice}</div>}
     {head && !showHelp && !editing && <div className="side-panel-head">{head}</div>}
     <div className="side-panel-body" hidden={showHelp || editing}>{children}</div>
     {slot && <div ref={slot.setElement} className="side-panel-body side-panel-slot" hidden={showHelp || !editing} />}

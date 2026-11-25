@@ -349,14 +349,17 @@ async function expectCompactReview(picture: Locator, action: string, afterScroll
   await expectViewBarOnTop()
 }
 
-/** The 보기 줄 is one line (U2 review): each of its buttons is what lies under its own middle, not the stage or the 화면 머리. */
+/**
+ * The 보기 줄 is one line (U2 review): each of its buttons is what lies under its own middle, not the stage or the 화면 머리.
+ * Polled: right after a resize the window has its new width a moment before the screen redraws for it (at 1100 the
+ * 바탕 buttons move from the 보기 줄 to the 읽는 줄 on the next render), and only the drawn screen counts.
+ */
 async function expectViewBarOnTop(): Promise<void> {
-  const covered = await page.locator('.view-bar').evaluate((bar) => [...bar.querySelectorAll('button')].filter((button) => {
+  await expect.poll(() => page.locator('.view-bar').evaluate((bar) => [...bar.querySelectorAll('button')].filter((button) => {
     const box = button.getBoundingClientRect()
     const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
     return top === null || !button.contains(top)
-  }).map((button) => button.textContent))
-  expect(covered).toEqual([])
+  }).map((button) => button.textContent))).toEqual([])
 }
 
 async function expectDecisionLayout(afterScroll?: () => Promise<void>): Promise<void> {
@@ -1013,6 +1016,18 @@ test('픽셀 그림 review → 내 확인 차례, 확정 appends a decision and 
   const run = page.getByRole('region', { name: '에이전트 실행' })
   // 실행 is the 화면 머리's 주 버튼 when it is next (2026-11-25); the agent to run with stays in the side panel.
   await expect(sheetPage().locator('.screen-head').getByRole('button', { name: '실행', exact: true })).toBeVisible()
+  // With 뼈대 고치기 open in the side panel, a start that fails (no agent at the set path) is told above it, and the
+  // editor stays open (rule 4, U2·U3 re-review).
+  await page.getByRole('button', { name: '에셋 관리', exact: true }).click()
+  await page.getByRole('menuitem', { name: '뼈대 고치기', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: '뼈대 고치기', exact: true })
+  await expect(editor).toBeVisible()
+  await sheetPage().locator('.screen-head').getByRole('button', { name: '실행', exact: true }).click()
+  const notice = page.getByRole('complementary', { name: '옆 패널' }).getByRole('alert')
+  await expect(notice).toBeVisible()
+  await expect(notice).toContainText('경로에 실행 파일이 없습니다')
+  await expect(editor).toBeVisible()
+  await page.getByRole('button', { name: '뼈대 고치기 닫기', exact: true }).click()
   await run.getByText('직접 실행하기', { exact: true }).click()
   for (const name of ['Claude 명령 복사', 'Codex 명령 복사']) await expect(run.getByRole('button', { name, exact: true })).toBeVisible()
 })

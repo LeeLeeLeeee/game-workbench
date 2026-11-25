@@ -26,7 +26,7 @@ const BUSY_STATES: ReadonlySet<AttemptView['state']> = new Set(['waiting', 'work
  * for a skill, write it to the skill file in the same step), 더 고칠 점 + 다시 요청, 제안 버리기. 할 일 decides an
  * experiment with this same panel. A request starts the agent as 자동 이어서 실행 says, 대기 included.
  */
-export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan, basis = null, reverts = [], apply = true, onChanged, onDecided, onLogic, onPast, past = null, decision = false, quiet = false, onPrimary, onReveal }: {
+export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan, basis = null, reverts = [], apply = true, onChanged, onDecided, onLogic, onPast, past = null, decision = false, quiet = false, onPrimary, onReveal, onFailure }: {
   gameId: string
   /** The experiment being refined; null before the first request. */
   view: ExperimentView | null
@@ -62,6 +62,8 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   onPrimary?: (state: { disabled: boolean; confirm: () => void } | null) => void
   /** Shows this panel (its side-panel tab) before R moves the focus to 더 고칠 점. */
   onReveal?: () => void
+  /** 확정 from the 화면 머리 failed: why, and what to do, for the side panel's notice (rule 4); '' when it is fine again. */
+  onFailure?: (message: string) => void
 }) {
   const id = useId()
   const [text, setText] = useState('')
@@ -87,21 +89,22 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   const asked = view !== null && view.attempts.length > 0
   useUnsaved(`refine:${experiment?.id ?? id}`, '에이전트에게 보낼 요청 작성 중', text.trim() !== '', { gameId, tab: decision ? 'todo' : 'skills' })
 
-  const act = async (call: () => Promise<Saved>, done: (result: Extract<Saved, { ok: true }>) => string): Promise<boolean> => {
-    if (inFlight.current) return false
+  /** The message it showed: null when it worked (or did not run). */
+  const act = async (call: () => Promise<Saved>, done: (result: Extract<Saved, { ok: true }>) => string): Promise<{ ok: boolean; message: string | null }> => {
+    if (inFlight.current) return { ok: false, message: null }
     inFlight.current = true
     setBusy(true)
     try {
       const result = await call()
       setMessage(result.ok ? done(result) : result.message)
-      if (!result.ok) return false
+      if (!result.ok) return { ok: false, message: result.message }
       setText('')
       onChanged()
       onDecided?.()
-      return true
+      return { ok: true, message: null }
     } catch (e) {
       setMessage(errorText(e))
-      return false
+      return { ok: false, message: errorText(e) }
     } finally {
       inFlight.current = false
       setBusy(false)
@@ -118,7 +121,11 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
       setFailed(chosen)
       return { ok: false, message: `스킬 파일에 반영하지 못해 확정하지 않았습니다: ${applied.message} 고친 뒤 다시 확정하세요.` }
     }, (result) => [applies ? '확정했습니다. 스킬 파일에 반영했습니다.' : '확정했습니다. 고른 기록만 남겼습니다.', result.message].filter(Boolean).join(' '))
-      .then((ok) => { if (ok) setFailed(null) })
+      .then(({ ok, message }) => {
+        if (ok) setFailed(null)
+        if (ok) onFailure?.('')
+        else if (message) onFailure?.(message)
+      })
   }
   const request = (): void => {
     const want = text.trim()
@@ -205,7 +212,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
     </div> : experiment && attempt && (working || attempt.state === 'failed') && <AgentHandoff compact progressed={false} commands={attempt.commands}
       target={target} returnTo="결과가 저장되면 이 화면이 새로 고쳐집니다." />}
     {proposal && <div className="sk-confirm">
-      {reverts.length > 0 && <div role="alert" className="sk-problem">
+      {reverts.length > 0 && !onPrimary && <div role="alert" className="sk-problem">
         <p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {reverts.length}곳은 확정하면 제안 값이 됩니다.</p>
         <ul className="sk-links">{reverts.map((line) => <li key={line} className="sk-meta">{line}</li>)}</ul>
       </div>}

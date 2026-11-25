@@ -161,7 +161,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const showAgent = useCallback(() => setSideTab('agent'), [])
   /** The 값 tab's top, where a timeline pick shows its values (SkillTrack portals them here). */
   const [detailHost, setDetailHost] = useState<HTMLElement | null>(null)
-  const showValues = useCallback(() => setSideTab('values'), [])
+  /** 확정 from the header failed (RefinePanel): shown in the side panel's notice, wherever the person is (rule 4). */
+  const [confirmProblem, setConfirmProblem] = useState('')
   /** 이펙트 원본 편집 · 소리 보기: the effect or sound open in a panel over this sheet. */
   const [openEffect, setOpenEffect] = useState<string | null>(null)
   const [openSound, setOpenSound] = useState<string | null>(null)
@@ -233,15 +234,22 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   useScreenHelp(decision ? DECISION_HELP : SHEET_HELP)
   // Rule 2 (U3 review): the side panel changes its tab only for what the person did. Opened with a request still under
   // way, it starts on 에이전트; an agent's state changing later (작업 중 → 결과 도착) leaves the tab the person is on.
+  // Before that first read lands, a tab picked or a field in the side panel in use is the person's choice (re-review P2).
   const tabChosen = useRef(false)
+  const choose = (tab: SideTab): void => { tabChosen.current = true; setSideTab(tab) }
   useEffect(() => {
     if (tabChosen.current || !experiment.loaded) return
     tabChosen.current = true
-    if (attempt && attempt.state !== 'adopted' && attempt.state !== 'rejected') setSideTab('agent')
+    const busy = typeof document !== 'undefined' && document.activeElement?.closest('.side-panel') != null
+    if (!busy && attempt && attempt.state !== 'adopted' && attempt.state !== 'rejected') setSideTab('agent')
   }, [experiment.loaded])
   // Rule 3: what the side panel newly has to show (a value asked for from the timeline, a failed 복제) closes the help.
   const closeHelp = useHelp()?.close
   const tell = (text: string): void => { setNotice(text); if (text) closeHelp?.() }
+  // A timeline pick shows its values: on 값, over the help (rule 3), each time it is asked for (re-review P2).
+  const showValues = useCallback(() => { tabChosen.current = true; closeHelp?.(); setSideTab('values') }, [closeHelp])
+  const confirmFor = attempt?.record.id ?? ''
+  useEffect(() => setConfirmProblem(''), [confirmFor])
 
   if (!draft) {
     return <main className="sk-sheet" aria-label="스킬 화면">
@@ -327,6 +335,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     : attempt.state === 'failed' || attempt.state === 'invalid' ? { text: '멈춤 · 에이전트가 쓸 수 있는 결과를 내지 못했습니다', tone: 'stop' } : null
 
   const pickView = (next: View): void => {
+    tabChosen.current = true
     playhead.seek(0); setMcp(null); setView(next)
     // A start asked from the header waits for the Godot view's plan; leaving the view drops it (U3 review).
     if (next !== 'godot') setGodotPending(false)
@@ -349,6 +358,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     <FeedbackBox gameId={gameId} experiment={known.experiment.id} attempt={mcpAttempt} playhead={playhead} onSaved={experiment.reload} onMessage={tell} />
   </>
   const editDefault = (field: DefaultField): void => {
+    tabChosen.current = true
     closeHelp?.()
     const group = GROUP_OF(field)
     if (group) setGroups((open) => new Set([...open, group]))
@@ -401,7 +411,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const basis = basisOf(plan())
   const refine = <RefinePanel gameId={gameId} view={experiment.view} earlier={experiment.earlier} attemptId={focus?.attempt ?? null} plan={plan}
     basis={!decision && basis !== null && GENERIC_BASIS.includes(basis) ? null : basis} reverts={pastAttempt ? [] : reverts} decision={decision}
-    quiet={!decision} onPrimary={decision ? undefined : setConfirmState} onReveal={decision ? undefined : showAgent} onPast={(experimentId, attemptId) => { setMcp(null); setCompare('proposal'); setPast({ experiment: experimentId, attempt: attemptId }) }} past={past}
+    quiet={!decision} onPrimary={decision ? undefined : setConfirmState} onReveal={decision ? undefined : showAgent} onFailure={decision ? undefined : setConfirmProblem} onPast={(experimentId, attemptId) => { setMcp(null); setCompare('proposal'); setPast({ experiment: experimentId, attempt: attemptId }) }} past={past}
     onChanged={experiment.reload} onDecided={onDecided} />
   const pastNote = pastAttempt && <p className="sk-meta" role="status">결과 {pastAttempt.record.n}을 지금 값과 비교하는 중입니다(읽기만 합니다).
     {' '}<button type="button" className="sk-link" onClick={() => setPast(null)}>비교 끝내기</button></p>
@@ -438,11 +448,17 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const summary = summaryLine(draft, durationsOf(draftMotion)).split(' · ').slice(1).join(' · ')
   const [badgeWord, ...badgeRest] = badge?.text.split(' · ') ?? []
   // 옛 형식 always says first that edits are not saved (U3 review); the agent's state follows it.
-  const status: ScreenStatus = draft.version === 1 ? { word: '옛 형식', live: true,
-    rest: [`고쳐도 저장되지 않음`, badge?.text ?? '', way === null ? '다음: 공격 방식 고르기' : summary].filter(Boolean).join(' · ') }
-    : badge ? { word: badgeWord, rest: badgeRest.join(' · ') || undefined, live: true }
-    : { word: save.kind === 'saved' ? '저장됨' : save.kind === 'saving' ? '저장 중' : '저장 안 됨',
-      rest: <>{summary}<CombatCheckVenue gameId={gameId} skill={draft} />{godotReady === false && ' · 다음: 게임 설정에서 Godot 실행 파일을 정하면 Godot로 검사가 켜짐'}</>, live: true }
+  // Rule 5: 굵은 상태 · 다음: … · 요약. The line is cut at its end, so what turns things on comes before the summary.
+  // 옛 형식 always says first that edits are not saved, the agent's state after it (U3 review).
+  const legacy = draft.version === 1
+  const word = legacy ? '옛 형식' : badge ? badgeWord : save.kind === 'saved' ? '저장됨' : save.kind === 'saving' ? '저장 중' : '저장 안 됨'
+  const said = (legacy ? ['고쳐도 저장되지 않음', badge?.text ?? ''] : badge ? [badgeRest.join(' · ')] : []).filter(Boolean).join(' · ')
+  const nexts = [way === null ? '공격 방식 고르기' : '', godotReady === false ? '게임 설정에서 Godot 실행 파일 정하기' : ''].filter(Boolean)
+  const status: ScreenStatus = { word, live: true, rest: <>
+    {said && <>{said} · </>}
+    {nexts.length > 0 && <><span className="screen-head-next">다음: {nexts.join(', ')}</span> · </>}
+    {summary}<CombatCheckVenue gameId={gameId} skill={draft} />
+  </> }
   const more: MoreItem[] = [
     { label: '복제', onSelect: () => void window.wb.createSkill(gameId, { ...draft, name: `${draft.name} 복사`.slice(0, 40) }).then((result) => result.ok ? onDuplicated?.(result.id) : tell(result.message)) },
     { label: '삭제', onSelect: () => { if (!window.confirm(`스킬 “${draft.name}”을 지울까요? 붙인 이펙트는 지우지 않습니다.`)) return; void window.wb.deleteSkill(gameId, draft.id).then((result) => result.ok ? onDeleted?.() : tell(result.message)) } },
@@ -547,14 +563,19 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         map={views[mapName] ?? null} effectSheets={sheets} author={side === 'proposal' && !pastAttempt ? run?.agent : undefined} />
     </div>
   </>
-  // What the header's actions say (복제 · 삭제 failing) sits above the tabs, seen from any of them (U3 review).
-  const sideHead = <div className="sk-side-head">
-    {notice && <p className="sk-side-notice" role="alert"><span>{notice}</span>
-      <Button variant="icon" aria-label="알림 닫기" icon={<Icon name="close" size={14} />} onClick={() => setNotice('')} /></p>}
-    <div className="view-tabs" role="group" aria-label="옆 패널 탭">
-      {SIDE_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={sideTab === item.id} onClick={() => setSideTab(item.id)}>{item.label}</button>)}
-    </div>
+  const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
+    {SIDE_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={sideTab === item.id} onClick={() => choose(item.id)}>{item.label}</button>)}
   </div>
+  // Rule 4: what the header's actions report, in the side panel's notice above the help, an editor and any tab. The
+  // conflict before 확정 is RefinePanel's warning, moved here with its words (re-review P1).
+  const conflict = confirmState !== null && reverts.length > 0
+  const sideNotice = notice || confirmProblem || conflict ? <>
+    {notice && <p className="sk-side-notice"><span>{notice}</span>
+      <Button variant="icon" aria-label="알림 닫기" icon={<Icon name="close" size={14} />} onClick={() => setNotice('')} /></p>}
+    {confirmProblem && <p>{confirmProblem}</p>}
+    {conflict && <><p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {reverts.length}곳은 확정하면 제안 값이 됩니다.</p>
+      <ul>{reverts.map((line) => <li key={line}>{line}</li>)}</ul></>}
+  </> : undefined
   const overlay = <>
     {/* 이펙트 원본 편집 (2026-11-17): the effect's own sheet over this one, so the stage stays in view. Its saves come back to
         this stage the way they did after the effect page: the file watcher reloads the effect list this sheet plays. */}
@@ -569,7 +590,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     </FloatingPanel>}
   </>
   return <AgentBoxProvider key={`${gameId}/${draft.id}/${draft.character}/${draft.motion}`} gameId={gameId} skill={draft} enabled>
-    <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide head={head} view={viewBar} sideHead={sideHead} side={panel} overlay={overlay}
+    <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide head={head} view={viewBar} sideHead={sideHead} notice={sideNotice} side={panel} overlay={overlay}
       stage={<div className={`sk-stage-col sk-stage-${mcpAttempt ? 'mcp' : view}`}>
         {experiment.problem && <p role="alert" className="sk-problem">실험 기록을 읽지 못했습니다: {experiment.problem}</p>}
         {mcpReplay}

@@ -396,8 +396,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       <span className="read-gap" />
       {narrow && backdropViews && <ResultViews candidates={null} touch={null} backdrop={backdropViews} />}
     </>}
+    notice={problems.length > 0 ? <div className="mk-problems">{problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}</div> : undefined}
     side={<div className="mk-side review-side">
-      {problems.length > 0 && <div role="alert" className="mk-problems">{problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}</div>}
       {requiredReason && stage.id === active.id && <div className="mk-field">
         <label htmlFor={`${reasonId}-confirm`}>그대로 확정할 이유</label>
         <p className="caption">{requiredReason.caption}</p>

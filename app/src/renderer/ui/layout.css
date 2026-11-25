@@ -53,6 +53,9 @@
 .side-panel.side-panel-editing { width: clamp(360px, calc(100vw - 900px), 980px); }
 .side-panel-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 16px; }
 .side-panel-body[hidden] { display: none; }
+.side-panel-notice { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--graphite); color: var(--white); font-size: 13px; }
+.side-panel-notice p { margin: 0; }
+.side-panel-notice ul { margin: 0; padding-left: 18px; }
 .side-panel-head { height: 40px; flex: none; display: flex; align-items: stretch; gap: 18px; padding: 0 16px; border-bottom: 1px solid var(--graphite); }
 .side-panel-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; border-top: 1px solid var(--graphite); }
 .side-panel-title { margin: 0; color: var(--fog); font-size: 12px; font-weight: 500; }
