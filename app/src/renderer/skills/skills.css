@@ -5,9 +5,6 @@
 .sk-back { margin-left: calc(-1 * var(--space-2)); color: var(--fog); }
 .sk-title { margin: var(--space-1) 0 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
 .sk-sub { margin: var(--space-1) 0 0; color: var(--fog); }
-.sk-badge { border-radius: var(--radius-pill); padding: var(--space-2) var(--space-4); font-weight: 600; border: 1px solid var(--pearl); color: var(--white); }
-.sk-badge[data-tone='turn'] { background: var(--white); border-color: var(--white); color: var(--obsidian); }
-.sk-badge[data-tone='stop'] { border-style: dashed; border-color: var(--ash); color: var(--pearl); font-weight: 400; }
 
 .sk-body { display: flex; gap: var(--space-5); flex-wrap: wrap; align-items: flex-start; }
 .sk-stage { flex: 3 1 520px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
@@ -86,8 +83,7 @@
 .sk-range-frame { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 50px; padding: var(--space-1) 6px; border: 1px solid #2c2c2c; border-radius: 6px; background: #121212; color: var(--fog); font: inherit; font-size: var(--text-xs); line-height: 1.3; text-align: left; cursor: pointer; }
 .sk-range-frame b { color: var(--white); font-size: var(--text-sm); }
 .sk-range-frame span { word-break: keep-all; }
-.sk-range-frame[aria-current='true'] { background: var(--white); border-color: var(--white); color: var(--obsidian); }
-.sk-range-frame[aria-current='true'] b { color: var(--obsidian); }
+.sk-range-frame[aria-current='true'] { background: var(--graphite); border-color: var(--white); color: var(--white); }
 .sk-range-line { min-height: 20px; color: var(--pearl); font-size: var(--text-sm); }
 .sk-range-group { display: flex; flex-direction: column; gap: var(--space-1); }
 .sk-range-box { display: grid; grid-template-columns: 76px 52px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 28px; font-size: var(--text-sm); }
@@ -110,3 +106,52 @@
 .sk-meter-cursor { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--white); pointer-events: none; }
 .sk-meter-sum { margin: 0; min-height: 20px; color: var(--pearl); font-size: var(--text-sm); }
 .sk-meter-sum b { color: var(--white); }
+
+/* ── 스킬 한 장 (ux-redesign Skill-Sheet · Skill-Values · Skill-Range · Skill-Godot · Skill-Map) ──
+   The stage column never scrolls: the stage takes what the play line and the tabs under it leave. The side panel's
+   tabs (값 · 공격 범위 · 에이전트) all stay mounted, so a draft typed in one survives a switch. */
+.sk-stage-col { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.sk-stage-col > * { flex-shrink: 0; }
+.fx-stage-card.fx-stage-fill { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; }
+.fx-stage-fill .fx-stage { flex: 1 1 0; min-height: 0; align-items: center; }
+.sk-stage-col > .fx-transport { padding: 0; }
+.fx-intent-line { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; margin-left: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+.sk-under { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--graphite); margin: 0 -16px -12px; }
+.sk-under-bar { height: 36px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--graphite); white-space: nowrap; }
+.sk-under-bar .sk-inline select { height: 28px; }
+.sk-under-body { padding: 8px 16px 12px; }
+.sk-under-panels { display: grid; min-height: 0; }
+.sk-under-panels > * { grid-area: 1 / 1; min-width: 0; }
+.sk-under-panels > [data-off] { visibility: hidden; }
+.sk-under-body > .fx-tl, .sk-under-body > .sk-meter { border: 0; padding: 0; background: transparent; }
+.sk-under-sweep { display: flex; flex-direction: column; gap: 10px; }
+.sk-tab { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.sk-tab[hidden] { display: none; }
+.sk-tab > .sk-card { border: 0; border-radius: 0; padding: 0; background: transparent; }
+.sk-tab > * + * { border-top: 1px solid var(--graphite); padding-top: 16px; }
+.sk-tab > .sk-card .sk-card-title { font-size: 13px; }
+.sk-values { display: flex; flex-direction: column; gap: 8px; }
+.sk-values .sk-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sk-groups { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--graphite); }
+.sk-group-head { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--white); font-size: 13px; text-align: left; cursor: pointer; }
+.sk-group-head b { flex: none; font-weight: 500; }
+.sk-group-head .sk-meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.sk-group-body { display: flex; flex-direction: column; gap: 8px; padding: 6px 0 12px 20px; }
+.sk-group-body .fx-panel { border: 0; padding: 0; background: transparent; }
+.sk-group-body .fx-panel > .h-card, .sk-group-body .fx-panel-head { display: none; }
+.sk-stage-col .fx-play.btn-icon { border-color: var(--white); background: transparent; color: var(--white); }
+.sk-group-body .combat-fields { display: flex; flex-direction: column; gap: 6px; }
+.sk-group-body .combat-fields > label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sk-group-body .combat-fields > label > :is(input, select) { width: 140px; flex: none; }
+/* Godot 검사 · 맵에서 싸워 보기: the replay takes the height the table and its rows leave, and keeps its shape. */
+.sk-stage-col > .sk-view { flex: 1 1 0; min-height: 0; }
+.sk-stage-col .combat-case-replay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.sk-stage-col .combat-replay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.sk-stage-col .combat-replay > * { flex: none; margin: 0; }
+.sk-stage-col .combat-replay > .combat-stage { flex: 1 1 0; min-height: 80px; container-type: size; display: flex; align-items: center; justify-content: center; }
+.sk-stage-col .arena-stage-paint { width: min(100cqw, 100cqh * var(--arena-ratio, 1.5)); }
+.sk-stage-col .combat-event-strip.combat-events { flex-wrap: wrap; overflow: visible; min-height: 0; }
+.sk-stage-col .combat-event-strip button[aria-pressed=true] { background: var(--graphite); border-color: var(--white); color: var(--white); }
+.combat-check-foot { flex-wrap: nowrap; white-space: nowrap; }
+.combat-check-foot > .sk-row { flex-wrap: nowrap; }
+.sk-tab .sk-way .btn { align-self: flex-start; }

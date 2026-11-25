@@ -1,5 +1,5 @@
 // Under the stage: the transport (play, step, speed, loop) and what the shown frame does.
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { MotionView } from '../../shared/types'
 import type { PlayWindow } from '../../shared/playAssets'
 import { Button, Icon } from '../ui'
@@ -7,8 +7,10 @@ import { activeEvents, frameAt, frozenAt, type EffectProfile, type Timeline } fr
 import { usePlayhead, type Playhead } from './playback'
 import { activeWindows } from './stagePaint'
 
-export function Transport({ playhead, tl, readoutRef, speed, loop, onSpeed, onLoop, onToggle, onRestart, onStep }: {
+export function Transport({ playhead, tl, readoutRef, speed, loop, onSpeed, onLoop, onToggle, onRestart, onStep, intent }: {
   playhead: Playhead; tl: Timeline; readoutRef: RefObject<HTMLSpanElement | null>; speed: number; loop: boolean
+  /** What the shown frame does, on the same line (스킬 화면: `발동 · 타격 정지 중`). */
+  intent?: ReactNode
   onSpeed: (value: number) => void; onLoop: (value: boolean) => void; onToggle: () => void; onRestart: () => void; onStep: (direction: number) => void
 }) {
   const t = usePlayhead(playhead)
@@ -21,6 +23,7 @@ export function Transport({ playhead, tl, readoutRef, speed, loop, onSpeed, onLo
     <Button variant="icon" className="fx-play" aria-label={name} icon={<Icon name={playing ? 'pause' : 'play'} />} onClick={onToggle} />
     <Button variant="icon" aria-label="다음 프레임" icon={<Icon name="chevronRight" />} onClick={() => onStep(1)} />
     <span className="fx-readout"><b>프레임 {frame + 1}</b><span className="secondary">/{tl.frames}</span><span ref={readoutRef} className="secondary" /></span>
+    {intent}
     <span className="fx-grow" />
     <div className="fx-seg" role="group" aria-label="속도">
       {[0.25, 0.5, 1].map((value) => <Button key={value} variant="segment" pressed={speed === value} onClick={() => onSpeed(value)}>{value}×</Button>)}
@@ -45,4 +48,17 @@ export function IntentPanel({ playhead, tl, profile, motion, windows, phase, ski
       <span className="caption" aria-live="polite">{events.length ? events.join(' · ') : '연출 없음'}</span></div>
     <div className="fx-int-cell"><span className="fx-lbl">다음 변화</span><span>{intent?.next ?? '적어 둔 것 없음'}</span></div>
   </section>
+}
+
+/** The three cells of IntentPanel as words on the play line (Skill-Sheet.dc.html): the phase, then what happens now. */
+export function IntentLine({ playhead, tl, profile, motion, windows, phase }: {
+  playhead: Playhead; tl: Timeline; profile: EffectProfile; motion: MotionView | null; windows: PlayWindow[]; phase: (frame: number) => string
+}) {
+  const t = usePlayhead(playhead)
+  const frame = frameAt(tl, t)
+  const intent = motion?.frameIntents?.[frame]
+  const events = [...activeEvents(tl, profile, t), ...activeWindows(windows, t).map((w) => w.effect.name)]
+  const now = [frozenAt(tl, t) ? '타격 정지 중' : '', intent?.intent ?? ''].filter(Boolean).join(' · ')
+  return <span className="fx-intent-line" aria-label="선택한 프레임" title={[intent?.next ? `다음 변화 · ${intent.next}` : '', events.join(' · ')].filter(Boolean).join('\n') || undefined}>
+    <b>{phase(frame)}</b>{now && <span className="secondary">{now}</span>}</span>
 }

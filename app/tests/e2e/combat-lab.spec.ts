@@ -82,8 +82,9 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   // 2026-11-15: 스킬·피격 실험 opens from a skill's sheet (Godot에서 맞는지 검사 → 장면 자세히 고치기).
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: /기사 돌진/ }).first().click()
-  const sheet = page.getByRole('main', { name: '스킬 화면' })
-  await sheet.getByRole('button', { name: 'Godot에서 맞는지 검사', exact: true }).click()
+  // 2026-11-25 (ux-redesign U3): 스킬 한 장 is a review screen (region 스킬 화면); 에이전트와 다듬기 is in the side panel's 에이전트 tab.
+  const sheet = page.getByRole('region', { name: '스킬 화면' })
+  await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
   await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
   await expect(lab.getByLabel('판정 스킬')).toHaveValue('skill-1')
@@ -139,7 +140,8 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await replay.getByRole('button', { name: '처음', exact: true }).click()
   // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
-  const work = page.getByRole('main', { name: '스킬 화면' })
+  const work = page.getByRole('region', { name: '스킬 화면' })
+  await work.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '에이전트', exact: true }).click()
   const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
   await refine.getByLabel('에이전트에게 부탁할 것').fill('경직을 500ms로 늘려 비교')
   await refine.getByRole('button', { name: '요청', exact: true }).click()

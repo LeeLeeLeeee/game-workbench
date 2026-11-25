@@ -42,7 +42,7 @@
 .view-bar { height: 40px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--graphite); white-space: nowrap; }
 .view-tabs { display: flex; align-self: stretch; gap: 18px; }
 .view-tab { height: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fog); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.view-tab[aria-current]:not([aria-current='false']), .view-tab[aria-selected='true'] { border-bottom-color: var(--white); color: var(--white); }
+.view-tab[aria-current]:not([aria-current='false']), .view-tab[aria-selected='true'], .view-tab[aria-pressed='true'] { border-bottom-color: var(--white); color: var(--white); }
 .read-bar { height: 36px; flex: none; display: flex; align-items: center; gap: 12px; overflow: hidden; padding: 0 16px; border-top: 1px solid var(--graphite); font-size: 13px; white-space: nowrap; }
 
 /* ── 옆 패널 ───────────────────────────────────────── */
@@ -53,6 +53,7 @@
 .side-panel.side-panel-editing { width: clamp(360px, calc(100vw - 900px), 980px); }
 .side-panel-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 16px; }
 .side-panel-body[hidden] { display: none; }
+.side-panel-head { height: 40px; flex: none; display: flex; align-items: stretch; gap: 18px; padding: 0 16px; border-bottom: 1px solid var(--graphite); }
 .side-panel-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; border-top: 1px solid var(--graphite); }
 .side-panel-title { margin: 0; color: var(--fog); font-size: 12px; font-weight: 500; }
 .help { display: flex; flex-direction: column; gap: 10px; }

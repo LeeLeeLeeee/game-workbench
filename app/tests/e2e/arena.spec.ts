@@ -43,7 +43,8 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   // 2026-11-15: 스킬·피격 실험 opens from a skill's sheet (맵에서 싸워 보기 → 맵 장면 자세히 고치기).
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: /용암탄/ }).first().click()
-  const sheet = page.getByRole('main', { name: '스킬 화면' })
+  // 2026-11-25 (ux-redesign U3): 스킬 한 장 is a review screen (region 스킬 화면); 에이전트와 다듬기 is in the side panel's 에이전트 tab.
+  const sheet = page.getByRole('region', { name: '스킬 화면' })
   await sheet.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()
   await sheet.getByRole('button', { name: /맵 장면 자세히 고치기/ }).click()
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
@@ -102,7 +103,8 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
   // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
-  const work = page.getByRole('main', { name: '스킬 화면' })
+  const work = page.getByRole('region', { name: '스킬 화면' })
+  await work.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '에이전트', exact: true }).click()
   const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
   await refine.getByLabel('에이전트에게 부탁할 것').fill('같은 이동·조준 기록에서 피해 15로 비교')
   await refine.getByRole('button', { name: '요청', exact: true }).click()
@@ -120,7 +122,7 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   await expect(refine.getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
   await expect(work.getByRole('region', { name: '바뀐 곳' })).toContainText('12→15')
   await work.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()
-  const review = work.getByRole('region', { name: '무대' })
+  const review = work.getByRole('main', { name: '스킬 무대' })
   await expect(review.getByLabel('맵 전투 화면')).toBeVisible()
   await seek(review, 1300); await shot('07-immutable-experiment-replay')
   expect(readFileSync(join(game, 'assets/skills/lava-bolt/skill.json'), 'utf8')).toBe(original)

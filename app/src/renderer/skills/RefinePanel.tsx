@@ -26,7 +26,7 @@ const BUSY_STATES: ReadonlySet<AttemptView['state']> = new Set(['waiting', 'work
  * for a skill, write it to the skill file in the same step), 더 고칠 점 + 다시 요청, 제안 버리기. 할 일 decides an
  * experiment with this same panel. A request starts the agent as 자동 이어서 실행 says, 대기 included.
  */
-export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan, basis = null, reverts = [], apply = true, onChanged, onDecided, onLogic, onPast, past = null, decision = false }: {
+export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan, basis = null, reverts = [], apply = true, onChanged, onDecided, onLogic, onPast, past = null, decision = false, quiet = false }: {
   gameId: string
   /** The experiment being refined; null before the first request. */
   view: ExperimentView | null
@@ -50,6 +50,11 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   onLogic?: (scene: string) => void
   /** 할 일: Enter confirms, R goes to 더 고칠 점, the run box is one line. */
   decision?: boolean
+  /**
+   * 스킬 한 장's 에이전트 tab (Skill-Godot.dc.html): the screen's one white button is in its 화면 머리, so 요청 and
+   * 이 값으로 확정 are outlined, and the sentences that explain them are in the "?" help.
+   */
+  quiet?: boolean
 }) {
   const id = useId()
   const [text, setText] = useState('')
@@ -152,7 +157,8 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
 
   const latest = (item: AttemptView): boolean => item.record.id === attempt?.record.id
   return <section className="sk-card sk-refine" aria-label="에이전트와 다듬기" data-proposal={proposal}>
-    <h2 className="sk-card-title">에이전트와 다듬기</h2>
+    {quiet ? <div className="sk-card-head"><h2 className="sk-card-title">에이전트와 다듬기</h2>{!asked && <span className="sk-meta">아직 요청 없음</span>}</div>
+      : <h2 className="sk-card-title">에이전트와 다듬기</h2>}
     {asked ? <ol className="sk-history" aria-label="요청과 결과">
       {view.attempts.map((item) => <li key={item.record.id} data-current={latest(item)}>
         <span className="sk-meta">내 요청 {item.record.n}</span>
@@ -164,7 +170,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
         {item.record.feedback.length > 0 && <ul className="sk-links" aria-label={`결과 ${item.record.n} 피드백`}>{item.record.feedback.map((note) => <li key={note.id} className="sk-meta">
           피드백{note.source === 'agent' ? ' · AI' : ''}{note.frame !== null ? ` · 프레임 ${note.frame}` : ''} · {note.text}</li>)}</ul>}
       </li>)}
-    </ol> : <p className="sk-meta">아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.</p>}
+    </ol> : !quiet && <p className="sk-meta">아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.</p>}
     {earlier.length > 0 && <details className="sk-earlier"><summary className="sk-meta">이전 실험 {earlier.length}개의 요청과 결과</summary>
       {earlier.map((other) => <ol key={other.experiment.id} className="sk-history" aria-label={`${other.experiment.name} 요청과 결과`}>
         {other.attempts.map((item) => <li key={item.record.id}>
@@ -189,7 +195,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
         <p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {reverts.length}곳은 확정하면 제안 값이 됩니다.</p>
         <ul className="sk-links">{reverts.map((line) => <li key={line} className="sk-meta">{line}</li>)}</ul>
       </div>}
-      <Button variant="primary" disabled={busy || running || attempt.adoptBlock !== null} onClick={confirm}>이 값으로 확정{decision ? ' (Enter)' : ''}</Button>
+      <Button variant={quiet ? 'ghost' : 'primary'} bright={quiet} disabled={busy || running || attempt.adoptBlock !== null} onClick={confirm}>이 값으로 확정{decision ? ' (Enter)' : ''}</Button>
       {attempt.adoptBlock && <span className="sk-meta" role="note">{attempt.adoptBlock}</span>}
       {attempt.adoptBlock && experiment?.kind === 'logic' && experiment.target.scene && onLogic &&
         <Button variant="text" onClick={() => onLogic(experiment.target.scene ?? '')}>로직 검사에서 열기</Button>}
@@ -198,13 +204,13 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
     <input id={`${id}-more`} className="input" value={text} placeholder={asked ? '예: 흔들림은 원래대로' : '예: 맞는 순간이 가볍다. 묵직하게.'}
       onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); request() } }} />
     <div className="sk-row">
-      <Button variant={proposal ? 'ghost' : 'primary'} bright={proposal} disabled={busy || working || queued !== null || text.trim() === ''} onClick={request}>{asked ? `다시 요청${decision ? ' (R)' : ''}` : '요청'}</Button>
+      <Button variant={proposal || quiet ? 'ghost' : 'primary'} bright={proposal} disabled={busy || working || queued !== null || text.trim() === ''} onClick={request}>{asked ? `다시 요청${decision ? ' (R)' : ''}` : '요청'}</Button>
       {proposal && !retry && <Button variant="text" disabled={busy || running} onClick={discard}>제안 버리기</Button>}
     </div>
     {basis && <p className="sk-meta">{basis}</p>}
-    {working && <p className="sk-meta"><Spinner />에이전트가 작업 중입니다. 결과가 오면 비교하고 다시 요청할 수 있습니다.</p>}
+    {working && !quiet && <p className="sk-meta"><Spinner />에이전트가 작업 중입니다. 결과가 오면 비교하고 다시 요청할 수 있습니다.</p>}
     {message && <p role="status" className="sk-meta">{message}</p>}
-    <p className="sk-meta">{experiment?.kind === 'logic' ? '확정은 이 결과를 골랐다고 기록만 합니다. 게임 코드는 에이전트가 이미 바꿔 둔 그대로이고, 확정해도 더 바뀌지 않습니다.'
-      : experiment && !applies && attempt?.result ? '확정은 고른 기록만 남깁니다. 스킬 파일은 바뀌지 않습니다.' : '확정하면 스킬 파일에 바로 반영됩니다.'}</p>
+    {!quiet && <p className="sk-meta">{experiment?.kind === 'logic' ? '확정은 이 결과를 골랐다고 기록만 합니다. 게임 코드는 에이전트가 이미 바꿔 둔 그대로이고, 확정해도 더 바뀌지 않습니다.'
+      : experiment && !applies && attempt?.result ? '확정은 고른 기록만 남깁니다. 스킬 파일은 바뀌지 않습니다.' : '확정하면 스킬 파일에 바로 반영됩니다.'}</p>}
   </section>
 }

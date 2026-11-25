@@ -186,7 +186,7 @@ test('experiment loop: request → result via gym.py → open → frame captures
   expect(get(opened.json, 'stage', 'showing')).toBe('결과 1')
   expect(get(opened.json, 'timeline', 'hitstopMs')).toBe(140)
   // 2026-11-15: the attempt opens on its skill's sheet (스킬 한 장), its replay in place of the sheet's stage.
-  await expect(page.getByRole('main', { name: '스킬 화면' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '스킬 화면' })).toBeVisible()
   await expect(page.locator('.fx-miss-tag')).toHaveText('결과 1')
 
   const shots: Record<string, string> = {}

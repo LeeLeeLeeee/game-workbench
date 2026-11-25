@@ -98,7 +98,7 @@ export function LookCard({ gameId, ...source }: LookScene & { gameId: string }) 
       <p><span className="sk-meta">검사할 때의 스킬 설명</span><br />{report.expected.description || '설명 없음'}</p>
       <LookComparison report={report} />
       {stale && <p className="sk-meta">고친 뒤의 결과가 아님</p>}
-    </> : <p className="sk-meta">아직 읽지 않았습니다 · 맵 재생을 캡처해 다른 모델이 읽습니다.</p>}
+    </> : <p className="sk-meta">아직 읽지 않았습니다</p>}
     <div className="sk-row">
       {report && <Button variant="text" onClick={() => setOpen(true)}>캡처 보기 ›</Button>}
       <Button disabled={!!capture || looking || !source.attacker || !source.target || !source.scene.arena} onClick={start}>{report ? '다시 읽기' : '그림 읽기'}</Button>

@@ -29,6 +29,9 @@ interface ViewProps {
   onCombat?: () => void
 }
 
+/** The screen's 주 버튼 for this view (스킬 화면 머리의 "Godot로 검사"): its words and whether it can start now. */
+export interface GodotPrimary { label: string; disabled: boolean; reason: string | null }
+
 type Prepared = Extract<CombatPrepareResult, { ok: true }>
 type Report = Extract<CombatRunResult, { ok: true }> & { input: CombatRunInput; key: string; plan: Prepared; finishedAt: Date }
 
@@ -117,7 +120,13 @@ function CaseReplay({ gameId, selection, attacker, target, targetName, sheets }:
 }
 
 /** Godot에서 맞는지 검사: saved expectations and native results use the same case definitions. */
-export function GodotView({ gameId, bundle, attacker, target, targetName, scene, sheets, ready, onOpenSettings, onCombat }: ViewProps) {
+export function GodotView({ gameId, bundle, attacker, target, targetName, scene, sheets, ready, onOpenSettings, onCombat, primary }: ViewProps & {
+  /**
+   * The run button lives in the screen's 화면 머리 (Skill-Godot.dc.html): this view says what it shows, and runs once
+   * when `pending` (asked from the header, maybe before the plan was read).
+   */
+  primary?: { pending: boolean; onTaken: () => void; onState: (state: GodotPrimary) => void }
+}) {
   const connection = usePlayConnection(gameId)?.connection
   const { reports, listeners: reportListeners } = useReports()
   const [requestedVenue, setRequestedVenue] = useState<'workbench' | 'game'>('workbench')
@@ -207,6 +216,21 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
       if (!result.ok && request.current === running.id) { setMessage(result.message); setCancelling(false) }
     } catch (error) { setMessage(errorText(error)); setCancelling(false) }
   }
+  const runLabel = running ? running.total ? `Godot 실행 중 ${running.done}/${running.total}` : 'Godot에서 공통 규칙 실행 중' :
+    prepared && !prepared.cases.length ? '공통 규칙만 Godot로 검사' : 'Godot로 검사'
+  const runOff = !!running || saving || ready !== true || !prepared
+  const runReason = ready === false ? '게임 설정에서 Godot 실행 파일을 정하면 켜집니다' : plan?.ok === false ? '검사 배치를 읽을 수 없습니다' : null
+  const onState = primary?.onState
+  useEffect(() => { onState?.({ label: runLabel, disabled: runOff, reason: runReason }) }, [onState, runLabel, runOff, runReason])
+  const pending = primary?.pending ?? false
+  const taken = primary?.onTaken
+  useEffect(() => {
+    if (!pending || !taken) return
+    if (ready === false || plan?.ok === false) { taken(); return }
+    if (runOff) return
+    taken()
+    void run()
+  })
   const save = async (): Promise<void> => {
     if (!prepared) return
     setSaving(true); setMessage('')
@@ -220,7 +244,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     finally { setSaving(false) }
   }
   const checks = running?.checks ?? report?.checks ?? []
-  const common = checks.filter((row) => row.scope === 'common')
+  const common6 = checks.filter((row) => row.scope === 'common')
   const savedReport = running ? null : report
   const tablePlan = (outdated || !prepared) && savedReport ? savedReport.plan : prepared
   const rows = [...(tablePlan?.cases ?? []), ...(tablePlan?.unavailable ?? [])]
@@ -249,34 +273,35 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     } catch (error) { setMessage(errorText(error)) }
     finally { setSaving(false) }
   }
-  return <div className="sk-view combat-check-view">
-    <div className="sk-row">
-      <strong>이 스킬로 검사 · {bundle.skill.name}</strong>
-    </div>
-    <div className="sk-row">
-      <label htmlFor="combat-check-venue">실행할 곳</label>
-      <select id="combat-check-venue" value={venue} disabled={!!running || saving} onChange={(event) => {
-        setRequestedVenue(event.target.value === 'game' ? 'game' : 'workbench')
-        setSelection(null)
-        setMessage('')
-      }} aria-describedby={!gameAllowed ? 'combat-check-venue-guide' : undefined}>
-        <option value="workbench">Workbench 기본 장면</option>
-        <option value="game" disabled={!gameAllowed}>내 게임의 전투 장면</option>
-      </select>
-      {venue === 'game' && <span className="sk-meta">{connection?.scene}</span>}
-      {!gameAllowed && <span id="combat-check-venue-guide" className="sk-meta">{connection?.ready
-        ? 'v2 스킬을 저장하면 내 게임에서 검사할 수 있습니다.' : '로직 검사의 게임과 연결을 마치면 켜집니다.'}</span>}
-    </div>
-    {ready === false ? <GodotGuide onOpenSettings={onOpenSettings} /> : <div className="sk-row">
-      <Button disabled={!!running || saving || ready === null || !prepared} icon={running ? <Spinner /> : undefined} onClick={() => void run()}>
-        {running ? running.total ? `Godot 실행 중 ${running.done}/${running.total}` : 'Godot에서 공통 규칙 실행 중' :
-          prepared && !prepared.cases.length ? '공통 규칙만 Godot로 검사' : 'Godot로 검사'}
-      </Button>
+  const venueRow = <div className="sk-row combat-check-venue">
+    <label htmlFor="combat-check-venue">실행할 곳</label>
+    <select id="combat-check-venue" value={venue} disabled={!!running || saving} onChange={(event) => {
+      setRequestedVenue(event.target.value === 'game' ? 'game' : 'workbench')
+      setSelection(null)
+      setMessage('')
+    }} aria-describedby={!gameAllowed ? 'combat-check-venue-guide' : undefined}>
+      <option value="workbench">Workbench 기본 장면</option>
+      <option value="game" disabled={!gameAllowed}>내 게임의 전투 장면</option>
+    </select>
+    {venue === 'game' && <span className="sk-meta">{connection?.scene}</span>}
+    {!gameAllowed && <span id="combat-check-venue-guide" className="sr-only">{connection?.ready
+      ? 'v2 스킬을 저장하면 내 게임에서 검사할 수 있습니다.' : '로직 검사의 게임과 연결을 마치면 켜집니다.'}</span>}
+  </div>
+  const runRow = ready === false ? <GodotGuide onOpenSettings={onOpenSettings} />
+    : (!primary || running || (report && !outdated)) && <div className="sk-row">
+      {!primary && <Button disabled={runOff} icon={running ? <Spinner /> : undefined} onClick={() => void run()}>{runLabel}</Button>}
+      {primary && running && <span className="sk-meta" role="status"><Spinner />{runLabel}</span>}
       {running && <Button disabled={cancelling} onClick={() => void cancel()}>{cancelling ? '취소 중…' : '취소'}</Button>}
       {!running && report && !outdated && <b role="status">{venue === 'game'
         ? report.passed ? '내 게임에서 통과' : '내 게임 · 결과 확인 필요'
         : report.passed ? '기본 장면에서 통과' : '기본 장면 · 결과 확인 필요'}</b>}
+    </div>
+  return <div className="sk-view combat-check-view">
+    {!primary && <div className="sk-row">
+      <strong>이 스킬로 검사 · {bundle.skill.name}</strong>
     </div>}
+    {!primary && venueRow}
+    {runRow}
     {outdated && <b role="status">스킬을 고친 뒤의 결과가 아님 · 다시 검사</b>}
     {rows.length > 0 ? <table className="gym-table combat-check-table" aria-label="스킬 검사 상황">
       <colgroup><col style={{ width: '19%' }} /><col style={{ width: '30%' }} /><col style={{ width: '24%' }} /><col style={{ width: '14%' }} /><col style={{ width: '13%' }} /></colgroup>
@@ -294,11 +319,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
         </tr>
       })}</tbody>
     </table> : <p className="sk-meta">{plan ? prepared ? '공격 방식을 정하면 상황이 만들어집니다.' : '검사 배치를 읽을 수 없습니다.' : '검사 배치를 읽는 중입니다.'}</p>}
-    {prepared && !!prepared.cases.length && <div className="sk-row">
-      <span className="sk-meta">{prepared.saved ? '저장한 배치와 기대' : '기본 배치 · 이번 실행에만 씀'}</span>
-      {!prepared.saved && <Button disabled={saving || !!running} onClick={() => void save()}>이 배치와 기대 저장</Button>}
-      {prepared.placementOutdated && <span className="sk-meta">{prepared.createdAt ? `${new Date(prepared.createdAt).toLocaleDateString('ko-KR')} · ` : ''}예전 스킬 기준으로 만든 배치 · 지금 범위와 다를 수 있음</span>}
-    </div>}
+    {!primary && saveRow()}
     {agentReport && <section className="gym-block" aria-label="에이전트가 찾은 배치">
       <h2 className="h-card">에이전트가 찾은 배치</h2>
       {agentReport.intent && <p className="sk-meta">{agentReport.intent}</p>}
@@ -327,18 +348,13 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
         </li>)}</ul>
       </div>}
     </section>}
-    <details className="combat-common">
-      <summary>공통 전투 규칙 6건 · {common.length ? common.every((row) => row.passed) ? '모두 통과' : '결과 확인 필요' : '실행 전'}</summary>
-      <p className="sk-meta">고정 시험 스킬(probe-dash, 피해 10)로 공통 규칙을 검사합니다.</p>
-      <ul>{(common.length ? common : ['거리 안', '거리 밖', '벽 앞', '경직', '사망', '프롭'].map((name) => ({ name, passed: false, detail: '' }))).map((row) =>
-        <li key={row.name}>{row.name} · {common.length ? `${row.passed ? '통과' : '실패'} · ${row.detail}` : '실행 전'}</li>)}</ul>
-    </details>
+    {!primary && common()}
     {plan && !plan.ok && <p role="alert" className="sk-problem">{plan.message}</p>}
     {message && <p role="status" className="sk-meta">{message}</p>}
-    <div className="sk-row">
+    {!primary && <div className="sk-row">
       {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>장면 자세히 고치기 (위치·피격 영역·맞았을 때 동작)</Button>}
       {report && !running && <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, report.dir)}>검사 파일 보기</Button>}
-    </div>
+    </div>}
     <div className="combat-case-replay" ref={replay}>
       {agentSelection && !agentOutdated ? <CaseReplay key={`agent-${agentSelection.entry.id}`} gameId={gameId} attacker={attacker} target={target} targetName={targetName} sheets={sheets}
         selection={{ ...agentSelection, input, agent: true, jump: true }} />
@@ -346,7 +362,31 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
         gameId={gameId} attacker={attacker} target={target} targetName={targetName} sheets={sheets}
         selection={{ entry: chosen, input: useReport ? savedReport.input : input, check: chosenCheck, jump: chosen.id === selection?.id && selection.jump }} />}
     </div>
+    {primary && <div className="sk-row combat-check-foot">
+      {venueRow}
+      {common()}
+      <span className="fx-grow" />
+      {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>장면 자세히 고치기</Button>}
+      {report && !running && <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, report.dir)}>검사 파일 보기</Button>}
+      {saveRow()}
+    </div>}
   </div>
+
+  function saveRow() {
+    return prepared && !!prepared.cases.length && <div className="sk-row">
+      {!primary && <span className="sk-meta">{prepared.saved ? '저장한 배치와 기대' : '기본 배치 · 이번 실행에만 씀'}</span>}
+      {!prepared.saved && <Button disabled={saving || !!running} onClick={() => void save()}>이 배치와 기대 저장</Button>}
+      {prepared.placementOutdated && <span className="sk-meta">{prepared.createdAt ? `${new Date(prepared.createdAt).toLocaleDateString('ko-KR')} · ` : ''}예전 스킬 기준으로 만든 배치 · 지금 범위와 다를 수 있음</span>}
+    </div>
+  }
+  function common() {
+    return <details className="combat-common">
+      <summary>공통 전투 규칙 6건 · {common6.length ? common6.every((row) => row.passed) ? '모두 통과' : '결과 확인 필요' : '실행 전'}</summary>
+      <p className="sk-meta">고정 시험 스킬(probe-dash, 피해 10)로 공통 규칙을 검사합니다.</p>
+      <ul>{(common6.length ? common6 : ['거리 안', '거리 밖', '벽 앞', '경직', '사망', '프롭'].map((name) => ({ name, passed: false, detail: '' }))).map((row) =>
+        <li key={row.name}>{row.name} · {common6.length ? `${row.passed ? '통과' : '실패'} · ${row.detail}` : '실행 전'}</li>)}</ul>
+    </details>
+  }
 }
 
 /** 맵에서 싸워 보기: the skill on a map with three targets, and the same scene opened in Godot to play by hand. */
@@ -362,13 +402,14 @@ export function MapView({ gameId, bundle, attacker, target, targetName, map, sce
     } catch (e) { setMessage(errorText(e)) } finally { setBusy(false) }
   }
   if (!arena) return <p className="sk-meta">이 스킬에는 맵 전투 장면이 없습니다.</p>
-  return <div className="sk-view">
-    {ready === false ? <GodotGuide onOpenSettings={onOpenSettings} /> : <div className="sk-row">
-      <Button disabled={busy || ready === null} onClick={() => void open()}>Godot에서 직접 싸워 보기</Button>
-      <span className="sk-meta">같은 맵·대상·스킬로 Godot 창을 엽니다.</span>
-    </div>}
-    {message && <p role="status" className="sk-meta">{message}</p>}
-    {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>맵 장면 자세히 고치기 (대상·방어·지형)</Button>}
+  return <div className="sk-view sk-map-view">
+    {ready === false && <GodotGuide onOpenSettings={onOpenSettings} />}
     <ArenaReplay gameId={gameId} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} target={target} map={map} playhead={playhead} effectSheets={sheets} inspect />
+    <div className="sk-row">
+      {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>맵 장면 자세히 고치기</Button>}
+      <span className="fx-grow" />
+      {ready !== false && <Button disabled={busy || ready === null} onClick={() => void open()}>Godot에서 직접 싸워 보기</Button>}
+    </div>
+    {message && <p role="status" className="sk-meta">{message}</p>}
   </div>
 }

@@ -26,6 +26,15 @@ type Drag = { what: 'delay' | 'length' | 'frame'; index: number; x: number; widt
 /** 동작 사건 고르기 창: 미리 정한 이름(코드 이름) 또는 'custom'(직접 이름). */
 type Adding = { frame: number; left: number; top: number; choice: string | null; name: string; code: string | null; showCode: boolean }
 /** 기본 연출 줄이 가리키는 오른쪽 값 칸. */
+/** The timeline's captions, now in the skill screen's "?" help. */
+export const TRACK_HELP: readonly string[] = [
+  '타임라인의 폭은 실제 시간에 비례합니다. 빗금은 타격 정지이고, 줄 이름 뒤는 붙는 사건입니다.',
+  "'여기서 고침' 줄의 띠나 마름모를 누르면 그 값을 타임라인 위 칸에서 고칩니다. 띠를 끌어 옮기고, 끝 손잡이로 길이를 바꿉니다.",
+  "기본 연출 줄의 숫자는 '값' 탭에서 고칩니다. 줄을 누르면 그 칸으로 갑니다. 같은 사건에 같은 종류 조각을 더하면 그 기본값을 대신합니다.",
+  '막힘이나 죽임 연출을 더해도 HP는 명중에서 한 번만 줄어듭니다.',
+  "구간, 프레임, 공격 범위는 '공격 범위' 보기에서 고칩니다. 명중을 누르면 공격별 피해를 봅니다."
+]
+
 export type DefaultField = { kind: 'staging'; key: 'hitstop' | 'flash' | 'knockback' | 'shake' } | { kind: 'synth' } | { kind: 'effect'; index: number } | { kind: 'sound'; index: number }
 
 export interface TrackOptions {
@@ -130,7 +139,7 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
   const grip = (on: boolean): ReactNode => on ? <span className="tr-grip" aria-hidden="true">⠿</span> : null
 
   // 1. 그림·판정: 다른 곳에서 정한 것을 보이기만 한다.
-  rows.push({ head: '그림·판정', hint: "보기만 · 구간·프레임·공격 범위는 '공격 범위'에서 고침 · 명중을 누르면 공격별 피해" })
+  rows.push({ head: '그림·판정', hint: '' })
   const phases: { name: string; t0: number; t1: number }[] = []
   for (const seg of tl.segs) {
     const name = seg.kind === 'hold' ? '회복' : phase(seg.frame)
@@ -162,7 +171,7 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
     }) })
 
   // 2. 여기서 고침: 동작 사건과 연출 조각.
-  rows.push({ head: '여기서 고침', hint: editable ? '⠿ 끌어서 옮김 · 누르면 위 칸에서 값' : lockedReason, tools: <>
+  rows.push({ head: '여기서 고침', hint: '', tools: <>
     <Button variant="ghost" className="tr-add-event" disabled={!editable} onClick={() => openAdd(current)}>+ 동작 사건 ({current + 1}번)</Button>
     <select className="input tr-add" aria-label="조각 더하기" value="" disabled={!editable} onChange={(event) => { if (event.target.value) addPiece(event.target.value as FeedbackKind, CONTACT_TRIGGER[result]) }}>
       <option value="">+ 조각 더하기</option>
@@ -210,7 +219,7 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
   })
 
   // 3. 기본 연출(숫자): 조각이 대신하면 글자로. 값은 오른쪽 '값 직접 고치기'에서 고친다.
-  rows.push({ head: '기본 연출', hint: onEditDefault ? "'값 직접 고치기'에서 고침 · 줄을 누르면 그 칸으로" : "'값 직접 고치기'에서 고침" })
+  rows.push({ head: '기본 연출', hint: '' })
   const role = (key: DefaultRole, band: ReactNode): ReactNode => !contact ? notHere : replaced.has(key) ? none('조각이 대신함') : band
   const stopEnd = tl.hitAt + tl.hitstop
   lane({ name: `${DEFAULT_ROLE_LABEL.hitstop} · 기본`, jump: { kind: 'staging', key: 'hitstop' }, content: role('hitstop', tl.hitstop > 0 ? <span className="fx-ev fx-band hatch" style={{ left: pct(tl.hitAt), width: pct(tl.hitstop) }}><i>{tl.hitstop}ms</i></span> : none('0ms')) })
@@ -264,7 +273,6 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
   return <section className="fx-tl tr" aria-label="타임라인" ref={root}>
     <div className="fx-tl-head">
       <h2 className="h-section">타격과 연출</h2>
-      <span className="caption">폭은 실제 시간 비례 · 빗금은 타격 정지 · 줄 이름 뒤는 붙는 사건</span>
       <span className="tr-grow" />
       <span className="caption tr-readout" role="status">{readout}</span>
     </div>
@@ -291,7 +299,6 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
       <div className="fx-lane fx-lane-ruler"><span className="fx-lane-lbl">ms</span><div className="fx-lane-track">{ticks}</div></div>
       <div className="fx-tl-cursor" ref={cursorRef} aria-hidden="true" />
     </div>
-    {!pieces.length && <p className="caption tr-note">기본 연출(숫자)만 있습니다. 같은 사건에 같은 종류 조각을 더하면 그 기본값을 대신합니다. 막힘·죽임 연출을 더해도 HP는 명중에서 한 번만 줄어듭니다.</p>}
     {adding && <AddEvent adding={adding} setAdding={setAdding} taken={taken} frames={tl.durations.length} code={addingCode} blocked={addBlocked} onAdd={confirmAdd} />}
   </section>
 
@@ -318,7 +325,7 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
   const off = !editable
   const field = (label: string, control: ReactNode): ReactNode => <label className="tr-field"><span className="caption">{label}</span>{control}</label>
 
-  let body: ReactNode = <p className="caption">'여기서 고침' 줄의 띠·마름모를 누르면 이 칸에서 값을 고칩니다. 지금 결과: {RESULT_LABEL[result]}</p>
+  let body: ReactNode = null
   if (piece && pick?.kind === 'piece') {
     const index = pick.index
     const triggerValue = piece.trigger.kind === 'motion' ? `motion:${piece.trigger.id}` : piece.trigger.kind
@@ -389,6 +396,7 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
       {own?.damage !== undefined && <Button variant="text" disabled={off} onClick={() => setDamage(null)}>스킬 피해로 되돌리기</Button>}
     </>
   }
+  if (body === null && !(pick && !editable)) return null
   return <div className="tr-detail" aria-label="고른 것의 값">{!editable && pick && <p className="caption tr-detail-note">{lockedReason}</p>}{body}</div>
 }
 

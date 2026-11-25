@@ -100,7 +100,11 @@ test.afterAll(async () => {
 })
 
 const menu = (name: string): Locator => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name, exact: true })
-const sheet = (): Locator => page.getByRole('main', { name: '스킬 화면' })
+// 2026-11-25 (ux-redesign U3): 스킬 한 장 is a review screen — 화면 머리, the stage and the side panel with 값 · 공격 범위 ·
+// 에이전트 tabs (Skill-Sheet.dc.html); 할 일 keeps its decision layout (a main named 스킬 화면).
+const sheet = (): Locator => page.getByRole('region', { name: '스킬 화면' })
+const sideTab = (name: string): Promise<void> => sheet().getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
+const underTab = (name: string): Promise<void> => sheet().getByRole('group', { name: '무대 아래 탭' }).getByRole('button', { name, exact: true }).click()
 
 test('the list opens one sheet; 값 직접 고치기 saves by itself; without Godot the Godot and map views say so', async () => {
   await menu('스킬·이펙트').click()
@@ -108,10 +112,13 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
   await expect(page.getByRole('navigation', { name: '스킬·이펙트 보기' })).toHaveCount(0)
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()
   await expect(sheet().getByRole('heading', { level: 1, name: '용암 폭발' })).toBeVisible()
-  // S1: the line under the title names the way of attacking and the real next-cast time.
-  await expect(sheet().getByText(/^바닥에 깔림 · 판정 \d+~\d+번 · 맞는 프레임 \d+ · 피해 \d+ · 다음 공격까지 [\d.~]+초 · 이펙트 1개$/)).toBeVisible()
-  // S3: the frame meter under the stage.
+  // S1: the title names the way of attacking; the state line under it the real next-cast time.
+  await expect(sheet().locator('.screen-head-meta')).toHaveText('스킬 · 바닥에 깔림')
+  await expect(sheet().getByText(/판정 \d+~\d+번 · 맞는 프레임 \d+ · 피해 \d+ · 다음 공격까지 [\d.~]+초 · 이펙트 1개$/)).toBeVisible()
+  // S3: the frame meter under the stage (its tab).
+  await underTab('프레임 미터')
   await expect(sheet().getByRole('region', { name: '프레임 미터' })).toContainText('다음 공격까지')
+  await underTab('타임라인')
   // S2: the 공격 범위 view; an area skill has no boxes and says so in the view and the card.
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
   await expect(sheet().getByRole('img', { name: /공격 범위 편집 무대/ })).toBeVisible()
@@ -128,18 +135,21 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
   await expect(values.getByRole('status')).toHaveText('저장됨')
 
   // A value with a problem waits, and says so; fixing it saves.
-  await values.getByRole('button', { name: /모든 값 펼치기/ }).click()
+  await values.getByRole('button', { name: /^기본/ }).click()
   await values.getByLabel('스킬 이름').fill('')
   await expect(values.getByRole('status')).toHaveText(/저장 안 됨 · 문제 \d+개/)
   await values.getByLabel('스킬 이름').fill('용암 폭발')
   await expect(values.getByRole('status')).toHaveText('저장됨')
-  // 2026-11-17: the full list floats over the screen; the card's toggle says it is open and the panel's 닫기 folds it.
-  await expect(values.getByRole('button', { name: '자주 쓰는 값만 보기' })).toHaveAttribute('aria-expanded', 'true')
-  await values.getByRole('dialog', { name: '모든 값 · 용암 폭발' }).getByRole('button', { name: '모든 값 · 용암 폭발 닫기' }).click()
-  await expect(values.getByRole('button', { name: /모든 값 펼치기/ })).toHaveAttribute('aria-expanded', 'false')
+  // 2026-11-25 (Skill-Values.dc.html): 모든 값 opens its groups in place; the group's head says it is open and folds it.
+  await expect(values.getByRole('button', { name: /^기본/ })).toHaveAttribute('aria-expanded', 'true')
+  await values.getByRole('button', { name: /^기본/ }).click()
+  await expect(values.getByRole('button', { name: /^기본/ })).toHaveAttribute('aria-expanded', 'false')
+  await expect(values.getByLabel('스킬 이름')).toHaveCount(0)
   expect(skill().name).toBe('용암 폭발')
 
-  await sheet().getByRole('button', { name: 'Godot에서 맞는지 검사' }).click()
+  await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: 'Godot 검사' }).click()
+  // The screen's one white button runs the check; without Godot it stays off.
+  await expect(sheet().getByRole('button', { name: 'Godot로 검사' })).toBeDisabled()
   await expect(sheet().getByRole('note')).toContainText('Godot이 연결되지 않아')
   await sheet().getByRole('button', { name: '게임 설정 열기' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
@@ -150,6 +160,7 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
 })
 
 test('에이전트와 다듬기: request → the agent starts by itself → compare → 다시 요청 builds on the proposal → 확정 writes the skill', async () => {
+  await sideTab('에이전트')
   const refine = sheet().getByRole('region', { name: '에이전트와 다듬기' })
   await request(refine, '에이전트에게 부탁할 것', '맞는 순간이 가볍다. 묵직하게.', 1)
   await expect(sheet().getByRole('status').filter({ hasText: '에이전트 작업 중' })).toBeVisible()
@@ -178,10 +189,12 @@ test('에이전트와 다듬기: request → the agent starts by itself → comp
   await expect.poll(() => skill().staging).toMatchObject({ hitstop: 90, knockback: 8, shake: 1 })
   await expect(refine.getByRole('button', { name: '이 값으로 확정' })).toHaveCount(0)
   expect(read<{ adopted: string }>(join(game, 'gym/experiments', experiments()[0], 'experiment.json')).adopted).toBe('a2')
+  await sideTab('값')
   await expect(sheet().getByRole('region', { name: '값 직접 고치기' }).getByRole('spinbutton', { name: '타격 정지 (ms)' })).toHaveValue('90')
 })
 
 test('제안 버리기 keeps the skill; 할 일 decides the next proposal on the same sheet with Enter', async () => {
+  await sideTab('에이전트')
   const refine = sheet().getByRole('region', { name: '에이전트와 다듬기' })
   await request(refine, '더 고칠 점이 있다면', '피해를 더 크게', 3)
   // The confirmed result is the current skill: the request continues the same experiment from it.
@@ -197,10 +210,12 @@ test('제안 버리기 keeps the skill; 할 일 decides the next proposal on the
   agentResult(4, (b) => { b.skill.staging.knockback = 6 }, '밀림을 6px로 줄였습니다.')
   await expect(refine.getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
   // A value edited by hand after the proposal is kept by 확정 (the agent did not change it), and the panel says so.
+  await sideTab('값')
   const damage = sheet().getByRole('region', { name: '값 직접 고치기' }).getByRole('spinbutton', { name: '피해량' })
   await damage.fill('21')
   await damage.press('Enter')
   await expect.poll(() => skill().damage).toBe(21)
+  await sideTab('에이전트')
   await expect(refine).toContainText('제안이 온 뒤 내가 고친 값은 확정해도 남습니다')
 
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
@@ -236,9 +251,9 @@ test('이펙트 원본 편집 opens the effect in a panel over the skill: its va
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()
   const values = sheet().getByRole('region', { name: '값 직접 고치기' })
-  await values.getByRole('button', { name: /모든 값 펼치기/ }).click()
-  const all = sheet().getByRole('dialog', { name: '모든 값 · 용암 폭발' })
-  // The card keeps the values used most while the full list is open.
+  await values.getByRole('button', { name: /^붙인 이펙트/ }).click()
+  const all = values
+  // The tab keeps the values used most while a group is open.
   await expect(values.getByRole('spinbutton', { name: '타격 정지 (ms)' })).toBeVisible()
   await all.getByRole('region', { name: '이펙트 참조' }).getByRole('button', { name: '이펙트 원본 편집' }).click()
   const editor = sheet().getByRole('dialog', { name: '이펙트 원본 편집 · 용암 접촉 파편' })
@@ -252,8 +267,8 @@ test('이펙트 원본 편집 opens the effect in a panel over the skill: its va
   await expect(editor.getByRole('region', { name: '값 직접 고치기' }).getByRole('status')).toHaveText('저장됨')
   await editor.getByRole('button', { name: '이펙트 원본 편집 · 용암 접촉 파편 닫기' }).click()
   await expect(editor).toHaveCount(0)
-  await all.getByRole('button', { name: '모든 값 · 용암 폭발 닫기' }).click()
-  await expect(all).toHaveCount(0)
+  await values.getByRole('button', { name: /^붙인 이펙트/ }).click()
+  await expect(values.getByRole('region', { name: '이펙트 참조' })).toHaveCount(0)
 })
 
 test('past three running agents a request waits in line: 대기 with 대기 취소 instead of 실행', async () => {
@@ -262,6 +277,7 @@ test('past three running agents a request waits in line: 대기 with 대기 취�
     await menu('스킬·이펙트').click()
     await page.getByRole('button', { name: new RegExp(name) }).first().click()
     await expect(sheet().getByRole('heading', { level: 1, name })).toBeVisible()
+    await sideTab('에이전트')
     const refine = sheet().getByRole('region', { name: '에이전트와 다듬기' })
     await refine.getByLabel('에이전트에게 부탁할 것').fill('맞는 순간을 더 묵직하게')
     await refine.getByRole('button', { name: '요청', exact: true }).click()
@@ -381,6 +397,7 @@ test('a past result compares with the current values (read only); 새 에셋 ›
 
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /지난 결과 스킬/ }).click()
+  await sideTab('에이전트')
   const refine = sheet().getByRole('region', { name: '에이전트와 다듬기' })
   await refine.getByRole('button', { name: '결과 1을 지금 값과 비교' }).click()
   await expect(sheet().getByRole('status').filter({ hasText: '결과 1을 지금 값과 비교하는 중' })).toBeVisible()
@@ -420,6 +437,7 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
   await expect(row).toContainText('저장됨')
 
   await row.getByRole('button', { name: '용암 폭발', exact: true }).click()
+  await underTab('조건 바꿔 돌리기')
   const sweep = sheet().getByRole('region', { name: '조건 바꿔 돌리기' })
   await sweep.getByRole('button', { name: '돌리기' }).click()
   await expect(sweep.getByRole('button', { name: '다시 돌리기' })).toBeVisible({ timeout: 20_000 })
@@ -435,6 +453,8 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
   // A v1 area with repeated hits names its way and says why it cannot move to the new format.
   await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
   await page.getByRole('button', { name: /줄 a/ }).first().click()
+  // Its request from the queue test opens the 에이전트 tab; the way is on 값.
+  await sideTab('값')
   const way = sheet().getByRole('region', { name: '공격 방식' })
   await expect(way.getByRole('heading', { name: '옛 형식 · 바닥에 깔림' })).toBeVisible()
   await expect(way).toContainText('새 형식으로 옮길 수 없습니다')
