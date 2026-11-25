@@ -269,7 +269,7 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - 테스트:
   - 타입 검사가 통과했다.
   - 관련 단위 테스트 8파일 224건이 통과했다.
-  - `electron-vite build` 뒤 e2e `assets`·`skills`·`combat-lab`과, `maker`의 59건 중 49건이 통과했다. 실패 1건(2585 재질)은 WP-3.1 절에 적은 `expectCompactReview` 8px 넘침이고, 그 뒤 10건은 직렬 실행이라 돌지 않았다.
+  - `electron-vite build` 뒤 e2e `assets`·`skills`·`combat-lab` 18건이 통과했다. `maker`는 42건 중 31건 통과, 1건 실패(2585 재질, WP-3.1 절에 적은 `expectCompactReview` 8px 넘침)였고, 그 뒤 10건은 직렬 실행이라 돌지 않았다. (커밋 9e54dc6의 이 줄은 숫자가 틀려 다음 커밋에서 고쳤다.)
   - 이 8px 실패를 더 봤다.
     - HEAD 사본은 4번 모두 통과했다.
     - 이 작업 트리는 6번 중 3번 실패했다.
@@ -277,3 +277,20 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
     - 실패 때 화면의 '에이전트 실행'에는 이 컴퓨터의 실제 agent-team 팀원 목록이 보인다. `TeamHandoff`는 이 목록을 비동기로 읽는다.
     - 그래서 레이아웃을 한 번만 재는 검사가 팀 목록이 도착하는 시점에 따라 흔들린다고 본다. 다만 이 WP 변경과의 관련을 완전히 배제하지는 못했다.
 - 이 절은 `refactor(wp-3.2a)` 커밋에 담았다.
+
+## WP-3.2b · AssetsTab 분해
+
+- `AssetsTab.tsx`를 1,146줄에서 334줄로 줄였다. 나눈 것은 `assets/player/` 아래에 있다.
+  - `useNormalLighting.ts`: 빛 상태와 세션 기억, 노멀맵 읽기, 빛 계산한 프레임, 뒤집힌 테두리, 빛 추가·지우기·옮기기.
+  - `SpritePlayer.tsx`: 재생기.
+  - `LightOverlay.tsx`: 무대 위 빛 손잡이, 끌기·화살표·꼬리표.
+  - `LightCard.tsx`: 빛 카드. 칠 때마다 반영하는 숫자 칸을 함께 둔다.
+  - `PaletteCard.tsx`, `AutoChecks.tsx`, `CheckRow.tsx`, `highlight.ts`(테두리 종류와 픽셀).
+- 재생기 props 26개를 네 묶음으로 바꿨다: `{ asset, playback, lighting, overlay }`. `LightCard`는 `{ motion, lighting }` 두 개만 받는다. 키보드, 자동 재생 타이머, 목록 읽기는 셸에 그대로 두었다.
+- 숫자 칸 합치기(WP-1.5에서 미룬 것): 빛 카드의 칸은 칠 때마다, `SkeletonFields`는 Enter나 칸을 벗어날 때, `StageView`는 입력이 멈춘 뒤 반영한다. 반영 시점이 달라서 합치지 않았다.
+- 테스트:
+  - 타입 검사가 통과했다.
+  - 단위 `light`·`codex-assets-home`·`codex-assets-page` 23건이 통과했다.
+  - `electron-vite build` 뒤 e2e `assets`(5건)와 `asset-intents`·`light`·`stage`(17건)가 통과했다.
+  - 첫 실행에서 `light.spec.ts:240`(모서리로 끈 빛 손잡이가 무대 안에 남는지)이 한 번 실패했다. 그 파일만 다시 돌렸을 때와 같은 세 파일을 같은 순서로 다시 돌렸을 때는 모두 통과했다.
+- 이 절은 `refactor(wp-3.2b)` 커밋에 담았다.
