@@ -16,7 +16,7 @@ import { StartScreen } from './start/StartScreen'
 import { TodoContext } from './todo/TodoContext'
 import { TodoTab, useTodo } from './todo/TodoTab'
 import { CleanupTab } from './cleanup/CleanupTab'
-import { Button, Icon, Spinner } from './ui'
+import { Button, HelpPanel, HelpProvider, Icon, Spinner, useHelpState, type GuideTopic, type ScreenHelp } from './ui'
 import './shell.css'
 
 const MENU: readonly { id: TabId; label: string }[] = [
@@ -26,6 +26,16 @@ const MENU: readonly { id: TabId; label: string }[] = [
   { id: 'logic', label: '로직 검사' },
   { id: 'cleanup', label: '정리' }
 ]
+
+/** What "?" shows on a screen that gives no help of its own: where the full guide opens for that menu. */
+const MENU_HELP: Record<TabId | 'start', ScreenHelp> = {
+  start: { items: [], topic: 'start' },
+  todo: { items: [], topic: 'start' },
+  assets: { items: [], topic: 'make' },
+  skills: { items: [], topic: 'skill' },
+  logic: { items: [], topic: 'gym' },
+  cleanup: { items: [], topic: 'start' }
+}
 
 /** How a menu was entered from another screen; `key` remounts it with these values. */
 interface SkillsEntry { key: number; mode: SkillsMode; play: PlayOpen | null; asset: AssetLocation | null }
@@ -50,7 +60,8 @@ export function App() {
   const [skillsEntry, setSkillsEntry] = useState<SkillsEntry>({ key: 0, mode: 'library', play: null, asset: null })
   const [logicFocus, setLogicFocus] = useState<{ key: number; scene: string | null }>({ key: 0, scene: null })
   const [settingsOpen, setSettingsOpen] = useState<boolean | 'agent'>(false)
-  const [guideOpen, setGuideOpen] = useState(false)
+  /** The full guide, opened from the help panel at that screen's topic. */
+  const [guideOpen, setGuideOpen] = useState<GuideTopic | null>(null)
   /** Workbench MCP asked to show an experiment attempt. */
   const [experimentFocus, setExperimentFocus] = useState<ExperimentFocus | null>(null)
   /** Why the folder picked in 게임 추가 was not added. */
@@ -140,7 +151,8 @@ export function App() {
       }
       setExperimentFocus({ ...target, nonce: Date.now() })
     },
-    closeGuide: () => setGuideOpen(false)
+    // The help panel the guide was opened from closes with it: an attempt shown by the AI gets the whole width.
+    closeGuide: () => { setGuideOpen(null); help.close() }
   }
   useEffect(() => registerNavigator({ screen: () => navigation.current.screen(), open: (target) => navigation.current.open(target), closeGuide: () => navigation.current.closeGuide() }), [])
   // 바꾸기 beside where a run goes opens 설정 on its 에이전트 part.
@@ -150,9 +162,11 @@ export function App() {
   const running = todo?.items.filter((item) => item.group === 'running' && item.queued === undefined).length ?? 0
   const waiting = todo?.items.filter((item) => item.queued !== undefined).length ?? 0
   const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0
+  const openGuide = useCallback((topic: GuideTopic) => setGuideOpen(topic), [])
+  const help = useHelpState(MENU_HELP[game ? tab : 'start'], openGuide)
 
   return (
-    <AgentSettingsContext.Provider value={agentSettings}><SessionMemoryContext.Provider value={memory}><div className="app">
+    <AgentSettingsContext.Provider value={agentSettings}><SessionMemoryContext.Provider value={memory}><HelpProvider value={help}><div className="app">
       <header className="topbar">
         <div className="wordmark">Workbench</div>
         <nav aria-label="주 메뉴" className="tabs">
@@ -178,8 +192,8 @@ export function App() {
             </select>
             <Button variant="icon" aria-label="게임 추가" icon={<Icon name="plus" />} onClick={() => void addGame()} />
           </div>}
-          <Button variant="primary" disabled={!game} aria-describedby={game ? undefined : hintId} onClick={() => game && toAssets(null, null, Date.now())}>새로 만들기</Button>
-          <Button variant="icon" aria-label="사용자 가이드" icon={<Icon name="help" size={18} />} onClick={() => setGuideOpen(true)} />
+          <Button disabled={!game} aria-describedby={game ? undefined : hintId} icon={<Icon name="plus" size={14} />} onClick={() => game && toAssets(null, null, Date.now())}>새로 만들기</Button>
+          <Button variant="icon" aria-label="이 화면 도움말" pressed={help.open} icon={<Icon name="help" size={18} />} onClick={help.toggle} />
           <Button
             variant="icon"
             aria-label="게임 설정"
@@ -195,22 +209,23 @@ export function App() {
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
         {!error && game && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo}
           onOpenMake={(char) => toAssets(null, char)} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)} />}
-        {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} gameName={game.name}
+        {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id}
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
           route={assetsRoute.key === 0 && initialCharacter ? { view: 'registered', name: initialCharacter, location: null } : assetsRoute.route}
           onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))} onGym={(location) => toSkills('effects', null, location)}
           onOpenSettings={() => setSettingsOpen(true)} memory={memoryOf(game.id)} />}
-        {!error && game && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id} gameName={game.name}
+        {!error && game && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
           initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} experimentFocus={experimentFocus}
           onAsset={(location) => toAssets(location)} onLogic={toLogic} onOpenSettings={() => setSettingsOpen(true)} />}
         {!error && game && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
         {!error && game && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}
+        {help.open && help.hosts === 0 && <HelpPanel />}
       </div></TodoContext.Provider>
 
-      {guideOpen && <GuideDialog onClose={() => setGuideOpen(false)} />}
+      {guideOpen && <GuideDialog topic={guideOpen} onClose={() => setGuideOpen(null)} />}
       {settingsOpen && game && (
         <SettingsDialog focusAgents={settingsOpen === 'agent'} gameId={game.id} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} />
       )}
-    </div></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
+    </div></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
   )
 }

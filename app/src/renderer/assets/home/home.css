@@ -1,8 +1,9 @@
 /* 에셋 목록 · 새 에셋 · 에셋 한 장 (Assets.dc.html, NewAsset.dc.html, AssetRunning.dc.html): spacing and type tokens only. */
 .assets-home, .asset-page, .new-asset { flex: 1; min-width: 0; height: calc(100vh - 44px); overflow-y: auto; box-sizing: border-box; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
-.ah-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: var(--space-4); }
+/* 에셋 목록 (ux-redesign U0): 화면 머리 stays; only the list below it scrolls. */
+.assets-home:not(.placeholder) { padding: 0; gap: 0; overflow: hidden; }
+.ah-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
 .ah-title { margin: var(--space-1) 0 0; font-size: 20px; font-weight: 600; }
-.ah-head .caption { margin: var(--space-1) 0 0; }
 .ah-controls { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: flex-end; justify-content: space-between; }
 .ah-search { display: flex; flex-direction: column; gap: var(--space-1); color: var(--fog); font-size: var(--text-sm); }
 .ah-search .input { width: 220px; }

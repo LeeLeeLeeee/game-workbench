@@ -12,7 +12,7 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     return [hooks.slots[at], (value: unknown) => { hooks.slots[at] = value }]
   }
 }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', Badge: 'small' }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', Badge: 'small', ScreenHeader: 'header', HelpSlot: 'aside', useScreenHelp: () => undefined }))
 vi.mock('../../src/renderer/assets/sprite', () => ({ FrameCanvas: 'canvas', fitScale: () => 1, useSheetBitmap: () => null }))
 type Element = ReactElement<Record<string, unknown>>
 function elements(root: unknown): Element[] {
@@ -29,7 +29,7 @@ const open = vi.fn(), draft = vi.fn()
 let tree: unknown
 function render(): void {
   hooks.cursor = 0
-  tree = AssetsHome({ gameId: 'g', gameName: '테스트', onNew: () => undefined, onMake: open, onDraft: draft, onRegistered: open, onOpenSettings: () => undefined })
+  tree = AssetsHome({ gameId: 'g', onNew: () => undefined, onMake: open, onDraft: draft, onRegistered: open, onOpenSettings: () => undefined })
 }
 const cards = () => elements(tree).filter((e) => 'row' in e.props)
 const names = () => cards().map((e) => (e.props.row as MakeOverviewRow).char)

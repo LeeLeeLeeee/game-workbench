@@ -13,8 +13,8 @@ import { SkillSheet } from '../../skills/SkillSheet'
 export type PlayOpen = { kind: 'effect' | 'skill'; id: string | null }
 
 /** 스킬·이펙트 › 목록: the effect and skill library, each opened as one sheet (스킬 한 장 · 이펙트 한 장, 2026-11-15). */
-export function PlayLibrary({ gameId, gameName, initial, onOpenSettings, onCombat, onFree }: {
-  gameId: string; gameName: string; initial: PlayOpen | null
+export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onFree }: {
+  gameId: string; initial: PlayOpen | null
   onOpenSettings: () => void
   /** 스킬·피격 실험 for this skill (the full scene editor). */
   onCombat: (id: string) => void
@@ -46,7 +46,7 @@ export function PlayLibrary({ gameId, gameName, initial, onOpenSettings, onComba
   const back = (): void => setPlay(null)
   const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); void loadPlays() }
 
-  if (play === null) return <AssetLibrary gameName={gameName} notice={error} onOpenSettings={onOpenSettings} onNew={(kind) => setPlay({ kind, id: null })}
+  if (play === null) return <AssetLibrary notice={error} onOpenSettings={onOpenSettings} onNew={(kind) => setPlay({ kind, id: null })}
     plays={plays} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree}
     skillTable={(skills) => <SkillTable gameId={gameId} skills={skills} effects={plays?.effects ?? []} characters={rows} onOpen={(id) => setPlay({ kind: 'skill', id })} onSaved={() => void loadPlays()} />} />
   if (play.id === null) return <PlayNew gameId={gameId} kind={play.kind} characters={rows.filter(isCharacter)} onClose={back} onCreated={(id) => open({ kind: play.kind, id })} />

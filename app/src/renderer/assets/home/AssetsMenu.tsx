@@ -14,8 +14,8 @@ export type AssetsRoute =
   | { view: 'sound'; id: string }
 
 /** 에셋 (2026-11-14): 에셋 목록 → 에셋 한 장 · 새 에셋 · 등록 에셋. */
-export function AssetsMenu({ gameId, gameName, route, onRoute, onGym, onOpenSettings, memory }: {
-  gameId: string; gameName: string; route: AssetsRoute; onRoute: (route: AssetsRoute) => void
+export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memory }: {
+  gameId: string; route: AssetsRoute; onRoute: (route: AssetsRoute) => void
   /** The list's search, filter and last card (kept by App across these screens). */
   memory: ListMemory
   onGym: (location: AssetLocation) => void; onOpenSettings: () => void
@@ -27,6 +27,6 @@ export function AssetsMenu({ gameId, gameName, route, onRoute, onGym, onOpenSett
     onEdit={() => onRoute({ view: 'new', draft: route.char })} onRegistered={(name) => onRoute({ view: 'registered', name, location: null })} />
   if (route.view === 'registered') return <AssetsTab gameId={gameId} initialCharacter={route.name} initialLocation={route.location}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={home} onMake={(char) => onRoute({ view: 'make', char })} />
-  return <AssetsHome gameId={gameId} gameName={gameName} onNew={() => onRoute({ view: 'new', draft: null })} onMake={(char) => onRoute({ view: 'make', char })}
+  return <AssetsHome gameId={gameId} onNew={() => onRoute({ view: 'new', draft: null })} onMake={(char) => onRoute({ view: 'make', char })}
     onDraft={(char) => onRoute({ view: 'new', draft: char })} onRegistered={(name) => onRoute({ view: 'registered', name, location: null })} onSound={(id) => onRoute({ view: 'sound', id })} onOpenSettings={onOpenSettings} memory={memory} />
 }

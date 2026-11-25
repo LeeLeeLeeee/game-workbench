@@ -88,8 +88,8 @@ function Connection({ info, problem }: { info: McpInfo | null; problem: string }
  * The guide floats over the app (2026-11-17), so its steps can be followed on the real screen. Its own keys stay in it
  * (isolateKeys): the screen's shortcuts never see them.
  */
-export function GuideDialog({ onClose }: { onClose: () => void }) {
-  const [topic, setTopic] = useState<TopicId>('start')
+export function GuideDialog({ onClose, topic: initialTopic = 'start' }: { onClose: () => void; topic?: TopicId }) {
+  const [topic, setTopic] = useState<TopicId>(initialTopic)
   const [info, setInfo] = useState<McpInfo | null>(null)
   const [problem, setProblem] = useState('')
   useEffect(() => {

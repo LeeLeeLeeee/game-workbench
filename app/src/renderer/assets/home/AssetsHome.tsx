@@ -4,7 +4,7 @@ import { MAKE_OVERVIEW_STATES, type AssetOverview, type MakeOverviewRow, type Ma
 import type { BadgeView, SpriteSheet } from '../../../shared/types'
 import type { SoundEntry } from '../../../shared/sounds'
 import { errorText } from '../../input'
-import { Badge, Button, Icon, Spinner } from '../../ui'
+import { Badge, Button, HelpSlot, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import './home.css'
 
@@ -18,6 +18,7 @@ const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetK
   { id: 'surface', label: '재질·타일셋', kinds: ['material', 'tileset'] },
   { id: 'map', label: '맵', kinds: ['map'] }
 ]
+const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.'], topic: 'make' }
 const kindLabel = (kind: ReadyAssetKind | null): string => ASSET_KINDS.find((k) => k.id === kind)?.label ?? '종류 모름'
 
 /** The list's search, kind chip and last opened card, kept by the 에셋 menu: going back finds them as they were. */
@@ -60,11 +61,12 @@ export function useAssetOverview(gameId: string): { overview: AssetOverview | nu
  * 에셋 (Assets.dc.html): every asset as one card, made ones by 할 일's state (내 차례 · 작업 중 · 실행 기다림 · 문제 있음 · 작성 중) and the
  * ones already in the game. A made asset opens as one page; a registered one opens its player.
  */
-export function AssetsHome({ gameId, gameName, onNew, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory }: {
-  gameId: string; gameName: string; onNew: () => void; onMake: (char: string) => void; onDraft: (char: string) => void
+export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory }: {
+  gameId: string; onNew: () => void; onMake: (char: string) => void; onDraft: (char: string) => void
   onRegistered: (name: string) => void; onSound?: (id: string) => void; onOpenSettings: () => void; memory?: ListMemory
 }) {
   const { overview, error } = useAssetOverview(gameId)
+  useScreenHelp(HELP)
   const [own] = useState<ListMemory>({ query: '', filter: 'all', card: null })
   const saved = memory ?? own
   const [query, setQueryState] = useState(saved.query)
@@ -105,14 +107,10 @@ export function AssetsHome({ gameId, gameName, onNew, onMake, onDraft, onRegiste
   if (overview === null) return <main className="assets-home placeholder" role="status">{error ?? <><Spinner />에셋을 불러오는 중…</>}</main>
 
   return <main className="assets-home" aria-label="에셋 목록">
-    <header className="ah-head">
-      <div>
-        <div className="eyebrow">{gameName}</div>
-        <h1 className="ah-title">에셋</h1>
-        <p className="caption">{count(null)}개 · 같은 에셋은 한 번만 보입니다</p>
-      </div>
-      <div className="ap-actions"><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button><Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={onNew}>새 에셋</Button></div>
-    </header>
+    <ScreenHeader title="에셋" meta={`${count(null)}개`}
+      actions={<Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button>}
+      primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={onNew}>새 에셋</Button>} />
+    <div className="workspace"><div className="ah-body">
     <div className="ah-controls">
       <label className="ah-search">이름 검색<input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
       <div role="group" aria-label="종류" className="ah-filters">
@@ -141,9 +139,10 @@ export function AssetsHome({ gameId, gameName, onNew, onMake, onDraft, onRegiste
       </section>}
       {visibleMakes.length + visibleRegistered.length + visibleSounds.length === 0 && <div className="ah-empty">
         <p>{count(null) === 0 ? '아직 에셋이 없습니다.' : '조건에 맞는 에셋이 없습니다.'}</p>
-        {count(null) === 0 ? <Button variant="primary" onClick={onNew}>새 에셋</Button> : <Button variant="text" onClick={() => { setQuery(''); setFilter('all') }}>필터 초기화</Button>}
+        {count(null) === 0 ? <Button onClick={onNew}>새 에셋</Button> : <Button variant="text" onClick={() => { setQuery(''); setFilter('all') }}>필터 초기화</Button>}
       </div>}
     </div>
+    </div><HelpSlot /></div>
   </main>
 }
 

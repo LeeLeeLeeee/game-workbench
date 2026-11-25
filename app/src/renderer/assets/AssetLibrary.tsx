@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import type { BadgeView, EffectEntry, MakeListState, PlayAssetList, SkillEntry } from '../../shared/types'
 import { STYLE_LABEL } from '../../shared/playAssets'
 import { EffectThumb } from './play/EffectThumb'
-import { Badge, Button, Icon } from '../ui'
+import { Badge, Button, HelpSlot, Icon, ScreenHeader, useScreenHelp, type ScreenHelp } from '../ui'
 import './asset-library.css'
 
 const STATES: readonly { id: MakeListState; label: string }[] = [
@@ -11,8 +11,13 @@ const STATES: readonly { id: MakeListState; label: string }[] = [
   { id: 'ready', label: '문제 없음' }
 ]
 
+/** The list's sentences, moved off the screen into "?" (ux-redesign U0). */
+const HELP: ScreenHelp = {
+  items: ['타격 시점과 연출을 정하고 시험합니다.', '스킬은 캐릭터 동작에 이펙트와 연출을 붙인 것입니다.', '스킬 화면이나 ‘자유 실험’에서 재생해 봅니다.'],
+  topic: 'skill'
+}
+
 interface Props {
-  gameName: string
   /** 새 이펙트 / 새 스킬. */
   onNew: (kind: 'effect' | 'skill') => void
   /** 자유 실험, a hit-feel trial on any registered actors without a skill file. */
@@ -28,11 +33,12 @@ interface Props {
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill assets with search, kind and state filters, as cards or rows. */
-export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, onEffect, onSkill, onFree, skillTable }: Props) {
+export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, onSkill, onFree, skillTable }: Props) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
   const [state, setState] = useState('all')
   const [view, setView] = useState<'cards' | 'list'>('cards')
+  useScreenHelp(HELP)
   const search = query.trim().toLocaleLowerCase()
   const playState = (entry: EffectEntry | SkillEntry): MakeListState => entry.problem || ('missing' in entry && (entry.missing.length || entry.missingSounds?.length)) ? 'attention' : 'ready'
   const playMatch = (entryKind: 'effect' | 'skill', name: string, entry: EffectEntry | SkillEntry): boolean =>
@@ -47,18 +53,17 @@ export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, o
 
   return (
     <main aria-label="스킬·이펙트 목록" className="asset-library">
+      <ScreenHeader title="스킬·이펙트"
+        actions={<>{onFree && <Button variant="text" onClick={onFree}>자유 실험</Button>}<Button icon={<Icon name="plus" size={14} />} onClick={() => onNew('effect')}>새 이펙트</Button></>}
+        primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={() => onNew('skill')}>새 스킬</Button>} />
+      <div className="al-workspace">
       <aside className="al-sidebar" aria-label="작업별 에셋">
-        <div className="eyebrow">스킬·이펙트</div>
         <button type="button" className="side-row" aria-current={state === 'all' ? 'true' : undefined} onClick={() => setState('all')}>전체 <span>{total}</span></button>
         {STATES.map((item) => <button key={item.id} type="button" className="side-row" aria-current={state === item.id ? 'true' : undefined} onClick={() => setState(item.id)}>
           {item.label}<span>{all.filter((entry) => playState(entry) === item.id).length}</span>
         </button>)}
-        <div className="al-sidebar-note caption">스킬은 캐릭터 동작에 이펙트와 연출을 붙인 것입니다.<br />스킬 화면이나 ‘자유 실험’에서 재생해 봅니다.</div>
       </aside>
       <section className="al-main">
-      <header className="al-page-head"><div><div className="eyebrow">{gameName}</div><h1 className="h-page">스킬·이펙트</h1><p className="caption">타격 시점과 연출을 정하고 시험하기</p></div>
-        <div className="al-head-actions">{onFree && <Button variant="text" onClick={onFree}>자유 실험</Button>}<Button icon={<Icon name="plus" size={14} />} onClick={() => onNew('effect')}>새 이펙트</Button><Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={() => onNew('skill')}>새 스킬</Button></div>
-      </header>
       <div className="al-controls">
         <input className="input al-search" type="search" aria-label="에셋 검색" placeholder="이름 검색" value={query} onChange={(event) => setQuery(event.target.value)} />
         <div className="al-filters">
@@ -105,6 +110,8 @@ export function AssetLibrary({ gameName, onNew, notice, onOpenSettings, plays, o
         </div>}
       </div>
       </section>
+      <HelpSlot />
+      </div>
     </main>
   )
 }

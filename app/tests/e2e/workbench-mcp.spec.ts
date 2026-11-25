@@ -288,7 +288,13 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
   const experimentId = String(get((await call('list_experiments', { gameId: 'sprite-lab' })).json, 'experiments', 0, 'id'))
   const base = { gameId: 'sprite-lab', experimentId }
   const a2 = { ...base, attemptId: 'a2', show: 'result' }
-  const guideButton = page.getByRole('button', { name: '사용자 가이드', exact: true })
+  // 2026-11-25 (ux-redesign U0): "?" opens this screen's help in the side panel; the full guide opens from there.
+  const helpButton = page.getByRole('button', { name: '이 화면 도움말', exact: true })
+  const openGuide = async (): Promise<void> => {
+    const help = page.getByRole('region', { name: '이 화면 도움말' })
+    if (await help.count() === 0) await helpButton.click()
+    await help.getByRole('button', { name: '전체 가이드 열기', exact: true }).click()
+  }
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
   const typing = page.getByLabel('피드백', { exact: true })
   const halfSpeed = page.getByRole('region', { name: '결과 재생' }).getByRole('group', { name: '속도' }).getByRole('button', { name: '0.5×' })
@@ -300,13 +306,13 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
   await halfSpeed.click()
   await typing.fill('맞는 순간 고리가 작음')
   // The top bar scrolls with the page: reaching the guide button scrolls back up, so the reference is taken from there.
-  await guideButton.scrollIntoViewIfNeeded()
+  await helpButton.scrollIntoViewIfNeeded()
   const reference = await call('capture_attempt', { ...a2, moment: 'contact', area: 'window' })
   expect(reference.isError).toBe(false)
   const referencePng = savePng('same-attempt-window-reference', reference.image ?? '')
 
   // Guide open, the AI opens the same attempt again: the guide closes and the stage is not rebuilt.
-  await guideButton.click()
+  await openGuide()
   await expect(guide).toBeVisible()
   const reopened = await call('open_attempt', a2)
   expect(reopened.isError).toBe(false)
@@ -318,7 +324,7 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
 
   // Guide open, a window capture of the same attempt: the guide closes first and is not in the picture.
   // (2026-11-17) The guide floats over part of the window without a backdrop, so less of the picture changes.
-  await guideButton.click()
+  await openGuide()
   await expect(guide).toBeVisible()
   expect(differ(await windowNow(), referencePng)).toBeGreaterThan(0.05)
   const shot = await call('capture_attempt', { ...a2, moment: 'contact', area: 'window' })

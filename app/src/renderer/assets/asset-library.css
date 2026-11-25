@@ -1,14 +1,14 @@
-.asset-library { display: grid; grid-template-columns: 204px minmax(0,1fr); width: 100%; height: calc(100vh - 44px); min-width: 0; min-height: 0; flex: 1; overflow: hidden; }
+.asset-library { display: flex; flex-direction: column; width: 100%; height: calc(100vh - 44px); min-width: 0; min-height: 0; flex: 1; overflow: hidden; }
+/* 목록 칸 240px (ux-redesign Main.dc.html), 200px under 1280px. */
+.al-workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0,1fr) auto; }
+@media (max-width: 1279px) { .al-workspace { grid-template-columns: 200px minmax(0,1fr) auto; } }
 .al-sidebar { padding: 18px 10px; border-right: 1px solid var(--graphite); display: flex; flex-direction: column; gap: 4px; }
 .al-sidebar .eyebrow { padding: 0 8px 12px; }
 .al-sidebar .side-row { width: 100%; min-height: 34px; }
 .al-sidebar .side-row span { font-size: 11px; color: var(--fog); }
-.al-sidebar-note { margin: auto 8px 0; padding-top: 32px; line-height: 1.8; word-break: keep-all; }
 .al-main { display: flex; flex-direction: column; padding: 22px 24px; min-width: 0; min-height: 0; }
 .al-main > :not(.al-scroll) { flex-shrink: 0; }
 .al-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
-.al-page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
-.al-page-head > div { display: grid; gap: 5px; }
 .al-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--graphite); }
 .al-search { width: 220px; }
 .al-filters { display: flex; gap: 8px; }
@@ -40,6 +40,5 @@
 .al-list .al-status { grid-column: 5; grid-row: 1; justify-self: end; }
 .al-empty { padding: 60px 16px; color: var(--fog); text-align: center; display: grid; justify-items: center; gap: 12px; }
 .al-notice { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; margin-bottom:12px; border:1px solid var(--graphite); border-radius:6px; font-size:12px; color:var(--fog); }
-@media(max-width:1023px) { .asset-library { grid-template-columns: 164px minmax(0,1fr); } .al-main { padding: 18px 16px; } .al-list .al-card { grid-template-columns: 52px minmax(0,1fr) 90px; } .al-list .al-kind,.al-list .al-subtitle { display: none; } .al-list .al-status { grid-column: 3; } }
+@media(max-width:1023px) { .al-workspace { grid-template-columns: 164px minmax(0,1fr) auto; } .al-main { padding: 18px 16px; } .al-list .al-card { grid-template-columns: 52px minmax(0,1fr) 90px; } .al-list .al-kind,.al-list .al-subtitle { display: none; } .al-list .al-status { grid-column: 3; } }
 @media(prefers-reduced-motion:reduce) { .al-card { transition: none; } }
-.al-page-head > .al-head-actions { display: flex; gap: var(--space-2); }

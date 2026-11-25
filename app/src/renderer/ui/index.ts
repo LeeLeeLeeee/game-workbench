@@ -7,4 +7,7 @@ export { FloatingPanel, containPanel, fitPanel, type PanelGeometry } from './Flo
 export { Icon, type IconName } from './Icon'
 export { Keycap } from './Keycap'
 export { RichText } from './RichText'
+export { MoreMenu, ReadBar, ScreenHeader, ViewBar, type MoreItem, type ScreenStatus } from './ScreenHeader'
+export { HelpPanel, HelpSlot, SidePanel } from './SidePanel'
+export { HelpContent, HelpProvider, useHelp, useHelpState, useScreenHelp, type GuideTopic, type ScreenHelp } from './help'
 export { Spinner } from './Spinner'

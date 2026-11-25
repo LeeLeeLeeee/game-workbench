@@ -57,6 +57,12 @@ async function intoView(): Promise<void> {
   await page.mouse.up()
 }
 
+/** 2026-11-25 (ux-redesign U0): the top menu's "?" opens this screen's help in the side panel; the full guide opens from there. */
+async function openGuide(): Promise<void> {
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await page.getByRole('region', { name: '이 화면 도움말' }).getByRole('button', { name: '전체 가이드 열기', exact: true }).click()
+}
+
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(() => {
@@ -74,7 +80,7 @@ test.afterAll(async () => {
 test('screen guide works without a game and preserves real MCP connection commands and status', async () => {
   await launch({ games: [], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: null, tab: 'assets', item: null } })
   await resize(1440, 960)
-  await page.getByRole('button', { name: '사용자 가이드', exact: true }).click()
+  await openGuide()
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
   const toc = guide.getByRole('navigation', { name: '가이드 목차' })
   await expect(toc.getByRole('button')).toHaveCount(7)
@@ -140,7 +146,7 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', defaultFps: 10 }))
   await launch({ games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'gym', item: null } })
   await resize(1440, 960)
-  await page.getByRole('button', { name: '사용자 가이드', exact: true }).click()
+  await openGuide()
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
   const toc = guide.getByRole('navigation', { name: '가이드 목차' })
   const walkthrough = async (count: number, label: string): Promise<void> => {
