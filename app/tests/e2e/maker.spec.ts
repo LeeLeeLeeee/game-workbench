@@ -1022,11 +1022,13 @@ test('픽셀 그림 review → 내 확인 차례, 확정 appends a decision and 
   await page.getByRole('menuitem', { name: '뼈대 고치기', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '뼈대 고치기', exact: true })
   await expect(editor).toBeVisible()
-  // Something set in the editor (its 오른쪽 칸 tab, and a mark on the editor itself) survives the failed start: the
-  // editor is not closed or made again (U2·U3 re-review).
-  const side = editor.getByRole('group', { name: '오른쪽 칸' }).getByRole('button', { name: /^고칠 것/ })
-  await side.click()
-  await expect(side).toHaveAttribute('aria-pressed', 'true')
+  // A value edited in the editor (the picked bone's 굵기, not sent yet) and a mark on the editor itself survive the
+  // failed start: the editor is not closed or made again, its edit not reset (U2·U3 re-review).
+  const thick = editor.getByLabel('굵기 px', { exact: true })
+  const edited = String(Number(await thick.inputValue()) + 2)
+  await thick.fill(edited)
+  await thick.press('Enter')
+  await expect(thick).toHaveValue(edited)
   await editor.evaluate((el) => { el.setAttribute('data-test-mark', 'kept') })
   await sheetPage().locator('.screen-head').getByRole('button', { name: '실행', exact: true }).click()
   const notice = page.getByRole('complementary', { name: '옆 패널' }).getByRole('alert')
@@ -1034,7 +1036,7 @@ test('픽셀 그림 review → 내 확인 차례, 확정 appends a decision and 
   await expect(notice).toContainText('경로에 실행 파일이 없습니다')
   await expect(editor).toBeVisible()
   await expect(editor).toHaveAttribute('data-test-mark', 'kept')
-  await expect(side).toHaveAttribute('aria-pressed', 'true')
+  await expect(thick).toHaveValue(edited)
   await page.getByRole('button', { name: '뼈대 고치기 닫기', exact: true }).click()
   await run.getByText('직접 실행하기', { exact: true }).click()
   for (const name of ['Claude 명령 복사', 'Codex 명령 복사']) await expect(run.getByRole('button', { name, exact: true })).toBeVisible()

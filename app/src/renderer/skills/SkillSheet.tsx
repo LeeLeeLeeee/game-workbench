@@ -62,6 +62,7 @@ const SHEET_HELP: ScreenHelp = { topic: 'skill', items: [
   '공격 범위 보기에서 프레임마다 공격 상자, 피격자의 맞는 범위, 바닥점을 고칩니다. 판정 구간은 양 끝에서만 늘리고 줄입니다.',
   '맞는 범위를 고치면 공격 범위 탭에서 한 번 확인하고 저장합니다. 등록 캐릭터 파일을 고치므로 그 캐릭터를 맞히는 모든 스킬에 쓰입니다.',
   '조건 바꿔 돌리기는 거리와 피격자 HP를 바꿔 가며 앱이 계산한 맞음, 빗나감, 죽음을 표로 보입니다. 칸을 누르면 그 거리로 미리 봅니다.',
+  'Godot로 검사는 게임 설정에서 Godot 실행 파일을 정하면 켜집니다.',
   'Godot 검사는 정해 둔 상황마다 기대한 결과와 Godot의 결과를 비교합니다. 기본 배치는 그 실행에만 쓰이고, 저장하면 다음 검사에도 씁니다.',
   '내 게임의 전투 장면에서 검사하려면 로직 검사에서 게임과 연결하고, 스킬을 새 형식(v2)으로 저장해야 합니다.',
   '맵에서 싸워 보기는 같은 맵, 대상, 스킬로 앱이 계산한 장면입니다. Godot에서 직접 싸워 보기는 같은 장면을 Godot 창으로 엽니다.',
@@ -462,7 +463,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const said = (legacy ? ['고쳐도 저장되지 않음', badge?.text ?? ''] : badge ? [badgeRest.join(' · ')] : []).filter(Boolean).join(' · ')
   // 다음: only for the 주 버튼 (rule 5 narrowed): 이 값으로 확정 when it is the one, else what turns Godot로 검사 on. An off
   // 보조 버튼's reason is in its title and "?".
-  const next = confirmState ? '이 값으로 확정' : godotReady === false ? '게임 설정에서 Godot 실행 파일 정하기' : way === null ? '공격 방식 고르기' : ''
+  // 옛 형식 with no way: choosing one is what lets edits be saved, so it comes before the Godot condition.
+  const next = confirmState ? '이 값으로 확정' : way === null ? '공격 방식 고르기' : godotReady === false ? '게임 설정에서 Godot 실행 파일 정하기' : ''
   const status: ScreenStatus = { word, live: true, rest: <>
     {said && <>{said} · </>}
     {next && <><span className="screen-head-next">다음: {next}</span> · </>}
@@ -539,9 +541,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       : <><p className="sk-meta">고쳐도 저장되지 않음</p>
         <Button onClick={() => { set(withDelivery(draft, way)); setNotice(`공격 방식을 ${DELIVERY_WORDS[way].name}으로 정했습니다 · 새 형식으로 옮겨 저장합니다`) }}>새 형식으로 옮기기</Button></>}
   </section> : null
-  // Anything done in the side panel before the request list is first read keeps its tab (re-review P2).
+  // Anything done in the side panel before the request list is first read keeps its tab, a scroll included (re-review P2).
   const touched = (): void => { tabChosen.current = true }
-  const panel = <div className="sk-side-root" onFocusCapture={touched} onPointerDownCapture={touched} onKeyDownCapture={touched}>
+  const panel = <>
     <div className="sk-tab" hidden={sideTab !== 'values'}>
       <div ref={setDetailHost} className="sk-detail-host" />
       {wayCard}
@@ -573,7 +575,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       <LookCard key={`${gameId}/${draft.id}`} gameId={gameId} bundle={withCombat(shown)} scene={mapScene} attacker={aView} target={tView}
         map={views[mapName] ?? null} effectSheets={sheets} author={side === 'proposal' && !pastAttempt ? run?.agent : undefined} />
     </div>
-  </div>
+  </>
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
     {SIDE_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={sideTab === item.id} onClick={() => choose(item.id)}>{item.label}</button>)}
   </div>
@@ -581,12 +583,16 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // conflict before 확정 is RefinePanel's warning, moved here with its words (re-review P1).
   const conflict = confirmReverts.length > 0
   // A past result is on the stage while the header confirms the latest one: say which one 확정 writes.
-  const which = confirmState !== null && pastAttempt !== null && attempt !== null && pastAttempt.record.id !== attempt.record.id
+  // Attempt numbers start again in each experiment (request): the experiment is compared too, and named apart.
+  const latestExperiment = known?.experiment.id ?? null
+  const pastOther = past !== null && past.experiment !== latestExperiment
+  const which = confirmState !== null && pastAttempt !== null && attempt !== null && (pastOther || pastAttempt.record.id !== attempt.record.id)
   const sideNotice = notice || confirmProblem || conflict || which ? <>
     {notice && <p className="sk-side-notice"><span>{notice}</span>
       <Button variant="icon" aria-label="알림 닫기" icon={<Icon name="close" size={14} />} onClick={() => setNotice('')} /></p>}
     {confirmProblem && <p>{confirmProblem}</p>}
-    {which && <p>보고 있는 것: 결과 {pastAttempt.record.n} · 확정하면 반영되는 것: 최신 결과 {attempt.record.n}</p>}
+    {which && <p>{pastOther ? `보고 있는 것: 지난 요청의 결과 ${pastAttempt.record.n} · 확정하면 반영되는 것: 최신 요청의 결과 ${attempt.record.n}`
+      : `보고 있는 것: 결과 ${pastAttempt.record.n} · 확정하면 반영되는 것: 최신 결과 ${attempt.record.n}`}</p>}
     {conflict && <><p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {confirmReverts.length}곳은 확정하면 제안 값이 됩니다.</p>
       <ul>{confirmReverts.map((line) => <li key={line}>{line}</li>)}</ul></>}
   </> : undefined
@@ -604,7 +610,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     </FloatingPanel>}
   </>
   return <AgentBoxProvider key={`${gameId}/${draft.id}/${draft.character}/${draft.motion}`} gameId={gameId} skill={draft} enabled>
-    <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide head={head} view={viewBar} sideHead={sideHead} notice={sideNotice} side={panel} overlay={overlay}
+    <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide head={head} view={viewBar} sideHead={sideHead} notice={sideNotice} side={panel} onSideUse={touched} overlay={overlay}
       stage={<div className={`sk-stage-col sk-stage-${mcpAttempt ? 'mcp' : view}`}>
         {experiment.problem && <p role="alert" className="sk-problem">실험 기록을 읽지 못했습니다: {experiment.problem}</p>}
         {mcpReplay}

@@ -10,7 +10,7 @@ export const ReviewListContext = createContext<ReactNode>(null)
  * 확인 화면 (Todo-Review.dc.html): 화면 머리, then 목록 칸 (in 할 일), the stage with 보기 줄 above and 읽는 줄 below, and the
  * side panel whose `foot` (다시 요청) stays at the bottom. Only the side panel scrolls.
  */
-export function ReviewLayout({ head, view, stage, read, side, sideHead, notice, foot, wide = false, label = '결정', rootLabel, overlay }: {
+export function ReviewLayout({ head, view, stage, read, side, sideHead, notice, foot, wide = false, label = '결정', rootLabel, overlay, onSideUse }: {
   head: ReactNode; view?: ReactNode; stage: ReactNode; read?: ReactNode; side: ReactNode; foot?: ReactNode
   /** Fixed above the side panel's scrolling body (스킬 화면's 값 · 공격 범위 · 에이전트 tabs). */
   sideHead?: ReactNode
@@ -18,6 +18,8 @@ export function ReviewLayout({ head, view, stage, read, side, sideHead, notice, 
   wide?: boolean
   /** The header actions' warnings and failures, at the side panel's top (SidePanel `notice`). */
   notice?: ReactNode
+  /** Anything done in the side panel (SidePanel `onUse`). */
+  onSideUse?: () => void
   /** Dialogs opened as modals (이름 변경, 삭제): outside the side panel, which the help hides (U2 review). */
   overlay?: ReactNode
   /** The stage's name (main landmark). */
@@ -35,7 +37,7 @@ export function ReviewLayout({ head, view, stage, read, side, sideHead, notice, 
         <div className="stage-area">{stage}</div>
         {read !== undefined && <ReadBar>{read}</ReadBar>}
       </main>
-      <SidePanel label="옆 패널" footer={foot} head={sideHead} notice={notice} wide={wide}>{side}</SidePanel>
+      <SidePanel label="옆 패널" footer={foot} head={sideHead} notice={notice} wide={wide} onUse={onSideUse}>{side}</SidePanel>
     </div>
     {overlay}
   </div></SideSlotHost>

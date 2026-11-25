@@ -559,8 +559,7 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
   // With no way written, it names the next step: choosing one.
   await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
   await page.getByRole('button', { name: /방식 없음/ }).first().click()
-  // 다음: names what turns the 주 버튼 on (Godot is not set here); the way is chosen on the 값 card.
-  await expect(state).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 다음: 게임 설정에서 Godot 실행 파일 정하기/)
+  await expect(state).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 다음: 공격 방식 고르기/)
   await expect(sheet().getByRole('region', { name: '공격 방식' })).toContainText('고쳐도 저장되지 않음')
 })
 
@@ -759,6 +758,19 @@ test('re-review: a request list read late leaves the 값 tab, the focus and the 
   await hitstop.press('End')
   await hitstop.pressSequentially('7')
   await expect(hitstop).toHaveValue('77')
+  // Opened again, only scrolled with the wheel (no press, no focus) before the list arrives: 값 stays too.
+  await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
+  await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = true; g.__wbWaiting = [] })
+  await page.getByRole('button', { name: /줄 d/ }).first().click()
+  const body = sheet().getByRole('complementary', { name: '옆 패널' }).locator('.side-panel-body').first()
+  const at = (await body.boundingBox())!
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+  await page.mouse.wheel(0, 300)
+  await page.waitForTimeout(200)
+  expect(await page.evaluate(() => document.activeElement?.closest('.side-panel') ?? null)).toBeNull()
+  await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = false; for (const r of g.__wbWaiting.splice(0)) r() })
+  await expect(sheet().locator('.screen-head-status')).toContainText('요청 저장됨')
+  await expect(sheet().getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await restoreHandlers()
 })
 
@@ -935,6 +947,24 @@ test('re-review: 확정 warns of what it overwrites (a long list, a past result 
   await refine.getByRole('button', { name: '제안 버리기' }).click()
   await expect(notice).toHaveCount(0)
   expect(clash().staging.hitstop).toBe(170)
+
+  // 5. Result numbers start again in each request: an earlier request's result 1 on the stage, the latest request's
+  // result 1 waiting. The notice tells them apart.
+  await sideTab('값')
+  const damage = sheet().getByRole('region', { name: '값 직접 고치기' }).getByRole('spinbutton', { name: '피해량' })
+  await damage.fill('9')
+  await damage.press('Enter')
+  await expect.poll(() => read<{ damage: number }>(join(game, 'assets/skills/clash/skill.json')).damage).toBe(9)
+  await sideTab('에이전트')
+  await request(refine, '더 고칠 점이 있다면', '새로 시작', 35)
+  resultFor('clash', 35, (b) => { b.skill.staging.hitstop = 190 }, '타격 정지 190')
+  await expect(confirm).toBeVisible()
+  await expect(refine.getByRole('list', { name: '요청과 결과' }).getByRole('listitem')).toHaveCount(1)
+  const earlier = refine.locator('details.sk-earlier')
+  await earlier.locator('summary').click()
+  await earlier.getByRole('button', { name: '결과 1을 지금 값과 비교' }).first().click()
+  await expect(notice).toContainText('보고 있는 것: 지난 요청의 결과 1 · 확정하면 반영되는 것: 최신 요청의 결과 1')
+  await sheet().getByRole('button', { name: '비교 끝내기' }).click()
 })
 
 test('re-review: the longest state line (옛 형식, no way, a proposal, no Godot) keeps its 다음: whole at 1100×800', async () => {
@@ -950,6 +980,10 @@ test('re-review: the longest state line (옛 형식, no way, a proposal, no Godo
   const next = sheet().locator('.screen-head-next')
   const [r, l] = await Promise.all([next.boundingBox(), line.boundingBox()])
   expect(r!.x + r!.width).toBeLessThanOrEqual(l!.x + l!.width + 0.5)
+  // The off 보조 버튼's reason is in "?" (and its title), not on the line.
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toContainText('Godot로 검사는 게임 설정에서 Godot 실행 파일을 정하면 켜집니다.')
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await resize(1440, 960)
 })
 
