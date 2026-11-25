@@ -65,6 +65,7 @@ import { ParamsEditor, EffectPreview } from '../../src/renderer/assets/play/Effe
 import { bundleDiff } from '../../src/renderer/skills/AttemptStage'
 import { SoundPage } from '../../src/renderer/assets/sound/SoundPage'
 import { BugMemoPanel } from '../../src/renderer/gym/BugMemoPanel'
+import { GodotView } from '../../src/renderer/gym/SkillViews'
 import { FloatingPanel } from '../../src/renderer/ui'
 
 type Node = ReactElement<Record<string, unknown>>
@@ -464,6 +465,22 @@ describe('independent effect sheet image save race', () => {
 
 // (2026-11-17, Claude) 이펙트 원본 편집 and 소리 보기 open in floating panels over the sheet instead of the page.
 // (2026-11-25, ux-redesign U3) 모든 값 opens its groups in place in the side panel's 값 tab (Skill-Values.dc.html).
+// (2026-11-25, U3 review) The header's Godot로 검사 waits for the Godot view's plan; leaving the view drops the request,
+// so picking the view again later does not start Godot by itself.
+describe('the header Godot start', () => {
+  it('is dropped when another view is picked before the plan is read', async () => {
+    wb.getSettings.mockResolvedValue({ godotPath: '/godot', godotPathExists: true })
+    await sheet()
+    const pending = (): boolean | undefined => (nodes().find((node) => node.type === GodotView)?.props.primary as { pending: boolean } | undefined)?.pending
+    click('Godot로 검사'); render()
+    expect(pending()).toBe(true)
+    click('앱에서 미리 보기'); render()
+    expect(nodes().some((node) => node.type === GodotView)).toBe(false)
+    click('Godot 검사'); render()
+    expect(pending()).toBe(false)
+  })
+})
+
 describe('skill and effect sheet panels', () => {
   const panel = (id: string): Node | undefined => nodes().find((node) => node.type === FloatingPanel && node.props.id === id)
   const close = (id: string): void => { (panel(id)!.props.onClose as () => void)(); render() }

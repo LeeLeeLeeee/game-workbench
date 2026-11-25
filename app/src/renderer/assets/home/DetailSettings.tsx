@@ -104,7 +104,39 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
   /** 2026-11-25 (ux-redesign U2): the screen's side panel holds the editors while open (진행 순서 comes back after). */
   const slot = useSideSlot()
   const take = slot?.take
-  useEffect(() => (open && take ? take() : undefined), [open, take])
+  // Every request (a 뼈대 button pressed again while the editors are open behind the help) shows them: the help closes
+  // each time, not only the first (U2 review: 옆 패널 본문에 새로 보여야 할 것이 생기면 도움말을 닫는다).
+  useEffect(() => (open && take ? take() : undefined), [open, take, openTo])
+  /**
+   * Focus as the floating panel did (U2 review P1): into the editors when they open or are asked for again, and back to
+   * what opened them when they close (the 에셋 관리 button for its menu), so the next Enter decides nothing by itself.
+   */
+  const panel = useRef<HTMLElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    // (`document` is checked: the form also renders in unit tests without a DOM.)
+    if (typeof document === 'undefined') return
+    const focused = document.activeElement
+    if (open && focused instanceof HTMLElement && !panel.current?.contains(focused)) opener.current = focused
+    // The slot shows a render or two after take(): the focus is tried each frame until the editors are visible.
+    if (open) {
+      wasOpen.current = true
+      let frame = 0, tries = 0
+      const into = (): void => {
+        panel.current?.focus()
+        if (!panel.current?.contains(document.activeElement) && ++tries < 20) frame = window.requestAnimationFrame(into)
+      }
+      frame = window.requestAnimationFrame(into)
+      return () => window.cancelAnimationFrame(frame)
+    }
+    if (wasOpen.current) {
+      const back = opener.current
+      opener.current = null
+      if (back?.isConnected) back.focus()
+    }
+    wasOpen.current = open
+  }, [open, openTo, slot?.element])
   const close = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return
     event.stopPropagation()
@@ -130,7 +162,7 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, kind, hideLin
       setOpen(!open || only)
     }}>
       {open && !only ? '자세히 정하기 접기' : '자세히 정하기'}</button>}
-    {open && slot?.element && createPortal(<section role="dialog" aria-modal="false" aria-label={title} className="na-detail-panel" onKeyDown={close}>
+    {open && slot?.element && createPortal(<section ref={panel} tabIndex={-1} role="dialog" aria-modal="false" aria-label={title} className="na-detail-panel" onKeyDown={close}>
       <div className="help-head"><h2 className="side-panel-title">{title}</h2>
         <Button variant="icon" aria-label={`${title} 닫기`} icon={<Icon name="close" size={14} />} onClick={() => setOpen(false)} /></div>
       {editors}

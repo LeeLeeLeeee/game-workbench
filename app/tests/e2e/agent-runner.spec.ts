@@ -205,7 +205,11 @@ test('제작: a failed agent and a missing CLI are explained in one line', async
     await wb.saveAgentSettings({ defaultAgent: 'claude', claudePath: `${fake}-missing`, codexPath: fake, autoContinue: false, notify: false })
   }, FAKE)
   await handoff().getByRole('combobox', { name: '실행할 에이전트' }).selectOption('claude')
+  // With "?" open over the side panel, the failed start closes it so its reason shows (U2 re-review P2).
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toBeVisible()
   await runButton().click()
+  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toHaveCount(0)
   // Started from the 화면 머리 (2026-11-25): why it did not start is the screen's alert in the side panel.
   await expect(nextTask().getByRole('alert').filter({ hasText: '경로에 실행 파일이 없습니다' })).toHaveText(`설정한 Claude Code 경로에 실행 파일이 없습니다: ${FAKE}-missing`)
   await page.evaluate(async (fake) => {

@@ -2,10 +2,17 @@
 .tr { position: relative; }
 .tr-body { --lbl: 132px; }
 .tr-grow { flex: 1 1 auto; }
-.tr-readout { min-width: 180px; text-align: right; white-space: nowrap; }
+.tr-readout { position: absolute; z-index: 2; top: 2px; right: 10px; pointer-events: none; text-align: right; white-space: nowrap; }
+.tr-readout:empty { display: none; }
+/* Skill-Sheet.dc.html: lanes only, the add tools at the right end of their lane, outside the scrubbing track. */
+.tr .fx-lane { position: relative; }
+.tr-lane-tools { position: absolute; z-index: 1; top: 50%; right: 4px; transform: translateY(-50%); display: inline-flex; gap: 6px; }
+.tr-lane-tools .tr-add-event, .tr-lane-tools .tr-add { height: 20px; }
+.tr-locked { white-space: nowrap; }
+.tr .fx-frame.cur { background: var(--graphite); border-color: var(--pearl); color: var(--white); }
+.tr .fx-phase.ph-hit { background: #a3a3a3; color: var(--obsidian); }
 .tr-add { width: 140px; height: 24px; font-size: 12px; }
 .tr-add-event { height: 24px; font-size: 12px; }
-.tr-note { margin: 0; }
 .tr .fx-lane-track { cursor: col-resize; }
 .tr-mark { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .tr-mark[aria-pressed='true'] i, .tr-piece[aria-pressed='true'] i { color: var(--white); font-weight: 600; text-decoration: underline; }
@@ -17,12 +24,6 @@
 .tr-grip { margin-right: 3px; color: var(--fog); font-weight: 400; }
 .tr-piece:focus-visible, .tr-mark:focus-visible, .tr-jump:focus-visible, .tr-jump-lbl:focus-visible { outline: 2px solid var(--pearl); outline-offset: 1px; }
 .tr-handle { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: ew-resize; border-right: 2px solid var(--white); }
-/* 묶음 머리: 이 줄들을 어디서 고치는지 글자로. */
-.tr-group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 26px; padding: 4px 0 2px 10px; border-bottom: 1px solid #191919; font-size: var(--text-sm); }
-.tr-group:not(:first-child) { margin-top: 6px; }
-.tr-group b { color: var(--white); font-weight: 600; }
-.tr-group-hint { min-width: 0; }
-.tr-group-tools { display: inline-flex; gap: 6px; margin-left: auto; }
 /* 기본 연출 줄: 누르면 오른쪽 값 칸으로. */
 .tr-jump-lbl { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--iron); text-underline-offset: 2px; }
 .tr-jump-lbl:hover { color: var(--white); }
@@ -51,3 +52,8 @@
 .tr-pop-custom > .input:first-child { flex: 1 1 100%; height: 28px; }
 .tr-pop-actions { display: flex; align-items: center; gap: 6px; }
 .tr-pop-why { flex: 1 1 auto; min-width: 0; }
+.tr-detail-box { position: relative; }
+.tr-detail-box .tr-detail { padding-right: 40px; }
+/* In the 스킬 화면's side panel the values grow with their content (the panel is the one that scrolls). */
+.sk-detail-host .tr-detail { height: auto; overflow: visible; }
+.tr-detail-close { position: absolute; top: 6px; right: 6px; }

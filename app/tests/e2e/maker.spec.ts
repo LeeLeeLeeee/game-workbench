@@ -323,9 +323,15 @@ async function expectCompactReview(picture: Locator, action: string, afterScroll
   // The checks are read in the 읽는 줄 under the picture (2026-11-25), the notes in the side panel: both are there.
   const read = page.locator('.review-screen .read-bar')
   expect((await read.boundingBox())?.height ?? 0).toBeGreaterThan(0)
+  // Really seen (U2 re-review P3): an ancestor's display: none or visibility: hidden fails it too, and notes with words
+  // in them take room on the screen (a stage with none leaves the box empty).
   const notes = page.locator('.review-side .mk-review-notes')
   await expect(notes).toBeAttached()
-  expect(await notes.evaluate((el) => el.closest('[hidden]') === null && getComputedStyle(el).display !== 'none')).toBe(true)
+  expect(await notes.evaluate((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))).toBe(true)
+  if ((await notes.innerText()).trim() !== '') {
+    await expect(notes).toBeVisible()
+    expect((await notes.boundingBox())?.height ?? 0).toBeGreaterThan(0)
+  }
   const views = page.getByRole('group', { name: '그림 보기', exact: true })
   if (await views.count() === 0) return
   const widths = await views.evaluate((el) => {
@@ -948,12 +954,43 @@ test('픽셀 그림 review → 내 확인 차례, 확정 appends a decision and 
   await expect(rename.getByLabel('보이는 이름')).toBeInViewport()
   await rename.getByRole('button', { name: '취소', exact: true }).click()
   await expect(rename).toHaveCount(0)
-  await page.getByRole('button', { name: '에셋 관리', exact: true }).click()
+  const manage = page.getByRole('button', { name: '에셋 관리', exact: true })
+  const help = page.getByRole('region', { name: '이 화면 도움말' })
+  const skeleton = page.getByRole('dialog', { name: '뼈대 고치기', exact: true })
+  await manage.click()
   await page.getByRole('menuitem', { name: '뼈대 고치기', exact: true }).click()
-  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toHaveCount(0)
-  await expect(page.getByRole('dialog', { name: '뼈대 고치기', exact: true })).toBeVisible()
+  await expect(help).toHaveCount(0)
+  await expect(skeleton).toBeVisible()
+  // Asked for again behind "?" while still open, it shows again: every request closes the help (U2 re-review P2).
+  await helpButton.click()
+  await expect(skeleton).toBeHidden()
+  await manage.click()
+  await page.getByRole('menuitem', { name: '뼈대 고치기', exact: true }).click()
+  await expect(help).toHaveCount(0)
+  await expect(skeleton).toBeVisible()
   await page.getByRole('button', { name: '뼈대 고치기 닫기', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: '뼈대 고치기', exact: true })).toHaveCount(0)
+  await expect(skeleton).toHaveCount(0)
+  // Opened from the keyboard the editor takes the focus; closed with Esc, or Enter on its 닫기, the focus goes back to
+  // 에셋 관리, so the next Enter does not confirm 픽셀 그림 (U2 re-review P1).
+  const made = (): { step: string; kind: string }[] => JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')).decisions
+  const before = made().length
+  for (const how of ['Escape', '닫기'] as const) {
+    await manage.focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('menuitem', { name: '뼈대 고치기', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => skeleton.evaluate((el) => el.contains(el.ownerDocument.activeElement))).toBe(true)
+    if (how === 'Escape') await page.keyboard.press('Escape')
+    else { await page.getByRole('button', { name: '뼈대 고치기 닫기', exact: true }).focus(); await page.keyboard.press('Enter') }
+    await expect(skeleton).toHaveCount(0)
+    await expect(manage).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menu', { name: '에셋 관리' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(manage).toBeFocused()
+  }
+  await page.waitForTimeout(300)
+  expect(made()).toHaveLength(before)
 
   // The design is chosen: 기준 can no longer change, and 에셋 한 장 no longer offers 자세히 정하기.
   await expect(detail().getByRole('button', { name: '자세히 정하기', exact: true })).toHaveCount(0)

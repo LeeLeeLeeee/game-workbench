@@ -20,6 +20,8 @@ export interface ArenaReplayProps {
   gameId?: string; bundle: PlayBundle; scene: CombatScene; attacker: CharacterView | null; target: CharacterView | null
   map?: CharacterView | null; prop?: CharacterView | null; playhead: Playhead
   effectSheets?: ReadonlyMap<string, string>; control?: StageTarget | null
+  /** 스킬 화면: the event lines keep no guide sentences (they are in its "?" help). */
+  quiet?: boolean
   inspect?: boolean; caseView?: CombatView; placementOnly?: boolean; comparison?: CombatCheck; focus?: { time: number; event: CombatEvent | null }
   onLookFrames?: (frames: SkillLookCapture[]) => void
   onRecord?: (arena: ArenaScene) => void; onCell?: (x: number, y: number) => void
@@ -31,7 +33,7 @@ type ArenaPose = Pick<ArenaState, 'time' | 'x' | 'y' | 'aimX' | 'clock' | 'castA
   targets: Pick<ArenaState['targets'][number], 'id' | 'x' | 'y'>[]
   shots: Pick<ArenaState['shots'][number], 'id' | 'x' | 'y'>[]
 }
-export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = null, prop = null, playhead, effectSheets = EMPTY, control, onRecord, onCell, inspect, caseView, placementOnly, comparison, focus, onLookFrames }: ArenaReplayProps & { scene: CombatScene & { arena: ArenaScene } }) {
+export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = null, prop = null, playhead, effectSheets = EMPTY, control, onRecord, onCell, inspect, caseView, placementOnly, comparison, focus, onLookFrames, quiet }: ArenaReplayProps & { scene: CombatScene & { arena: ArenaScene } }) {
   const arena = scene.arena, skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT, d = legacyArenaDelivery(skill)
   const gameView = useCombatView(gameId)
   const view = caseView ?? gameView
@@ -383,7 +385,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, map = nul
     {!live && <input type="range" aria-label={caseView ? '스킬 시점' : '맵 전투 시점'} min={0} max={arena.durationMs} value={Math.min(time, arena.durationMs)} onChange={(e) => playhead.seek(Number(e.target.value))} />}
     <div className="combat-readout"><b>{Math.round(hpEvents ? time : state.time)}ms</b><span>재사용까지 {Math.max(0, state.readyAt - state.time)}ms</span>{state.targets.map((t) => <span key={t.id}>{t.id} · HP {Math.round((selected?.targetId === t.id ? selected.hpAfter : null) ?? targetHp(t, time))} · {t.hits}회 접촉{state.time < t.stunUntil ? ' · 경직' : ''}</span>)}</div>
     {inspect && !live ? <>
-      <CombatEvents events={events} selected={selected} compare={comparison} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
+      <CombatEvents events={events} selected={selected} compare={comparison} quiet={quiet} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
       <CombatHpGraph targets={arena.targets} events={hpEvents ?? events}
         selected={selected} time={Math.min(time, arena.durationMs)} total={arena.durationMs} />
     </> : <div className="arena-log" aria-label="맵 전투 접촉 기록">{state.events.slice(-8).map((e, i) => <span key={`${e.time}-${i}`}>{e.time}ms · {e.label}</span>)}</div>}

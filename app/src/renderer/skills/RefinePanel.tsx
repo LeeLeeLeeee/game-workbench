@@ -26,7 +26,7 @@ const BUSY_STATES: ReadonlySet<AttemptView['state']> = new Set(['waiting', 'work
  * for a skill, write it to the skill file in the same step), 더 고칠 점 + 다시 요청, 제안 버리기. 할 일 decides an
  * experiment with this same panel. A request starts the agent as 자동 이어서 실행 says, 대기 included.
  */
-export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan, basis = null, reverts = [], apply = true, onChanged, onDecided, onLogic, onPast, past = null, decision = false, quiet = false }: {
+export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan, basis = null, reverts = [], apply = true, onChanged, onDecided, onLogic, onPast, past = null, decision = false, quiet = false, onPrimary, onReveal }: {
   gameId: string
   /** The experiment being refined; null before the first request. */
   view: ExperimentView | null
@@ -55,6 +55,13 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
    * 이 값으로 확정 are outlined, and the sentences that explain them are in the "?" help.
    */
   quiet?: boolean
+  /**
+   * 스킬 한 장 (U3 lead decision): while a proposal waits, 이 값으로 확정 is the 화면 머리's white button. The panel
+   * hands it up (null when there is nothing to confirm) and shows no 확정 of its own.
+   */
+  onPrimary?: (state: { disabled: boolean; confirm: () => void } | null) => void
+  /** Shows this panel (its side-panel tab) before R moves the focus to 더 고칠 점. */
+  onReveal?: () => void
 }) {
   const id = useId()
   const [text, setText] = useState('')
@@ -141,15 +148,22 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   const arrived = proposal ? attempt?.record.id ?? null : null
   useEffect(() => { if (arrived !== null) setMessage('') }, [arrived])
 
-  // 할 일 keys: Enter 확정, R 더 고칠 점.
+  const confirmRef = useRef(confirm)
+  confirmRef.current = confirm
+  const confirmOff = busy || running || (attempt?.adoptBlock ?? null) !== null
+  useEffect(() => { onPrimary?.(proposal ? { disabled: confirmOff, confirm: () => confirmRef.current() } : null) }, [onPrimary, proposal, confirmOff])
+  useEffect(() => () => onPrimary?.(null), [onPrimary])
+
+  // 할 일 keys: Enter 확정, R 더 고칠 점. 스킬 한 장 (quiet) has them while a proposal waits.
   useEffect(() => {
-    if (!decision) return
+    if (!decision && !(quiet && proposal)) return
     const onKey = (e: KeyboardEvent): void => {
       if (decisionKeyIgnored(e)) return
       if (e.key === 'Enter' && proposal && !running && attempt?.adoptBlock === null) { e.preventDefault(); confirm(); return }
       if (e.code !== 'KeyR') return
       e.preventDefault()
-      document.getElementById(`${id}-more`)?.focus()
+      const more = (): void => { document.getElementById(`${id}-more`)?.focus() }
+      if (onReveal) { onReveal(); window.setTimeout(more, 0) } else more()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -195,7 +209,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
         <p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {reverts.length}곳은 확정하면 제안 값이 됩니다.</p>
         <ul className="sk-links">{reverts.map((line) => <li key={line} className="sk-meta">{line}</li>)}</ul>
       </div>}
-      <Button variant={quiet ? 'ghost' : 'primary'} bright={quiet} disabled={busy || running || attempt.adoptBlock !== null} onClick={confirm}>이 값으로 확정{decision ? ' (Enter)' : ''}</Button>
+      {!onPrimary && <Button variant={quiet ? 'ghost' : 'primary'} bright={quiet} disabled={busy || running || attempt.adoptBlock !== null} onClick={confirm}>이 값으로 확정{decision ? ' (Enter)' : ''}</Button>}
       {attempt.adoptBlock && <span className="sk-meta" role="note">{attempt.adoptBlock}</span>}
       {attempt.adoptBlock && experiment?.kind === 'logic' && experiment.target.scene && onLogic &&
         <Button variant="text" onClick={() => onLogic(experiment.target.scene ?? '')}>로직 검사에서 열기</Button>}

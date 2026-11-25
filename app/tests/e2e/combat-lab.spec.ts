@@ -157,7 +157,7 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   mkdirSync(join(dir, 'work'), { recursive: true })
   writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(bundle))
   for (const args of [['start', dir], ['result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', '경직 500ms', '--change', '3:경직만 연장']]) execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args])
-  await expect(refine.getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
+  await expect(work.getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
   await expect(work.getByRole('region', { name: '바뀐 곳' })).toContainText('320→500')
   // Godot checks use their own case placements. Open the attempt to replay its captured scene.
   await openReplay(id)

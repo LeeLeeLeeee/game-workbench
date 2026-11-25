@@ -284,8 +284,10 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
       <option value="game" disabled={!gameAllowed}>내 게임의 전투 장면</option>
     </select>
     {venue === 'game' && <span className="sk-meta">{connection?.scene}</span>}
-    {!gameAllowed && <span id="combat-check-venue-guide" className="sr-only">{connection?.ready
-      ? 'v2 스킬을 저장하면 내 게임에서 검사할 수 있습니다.' : '로직 검사의 게임과 연결을 마치면 켜집니다.'}</span>}
+    {/* Why 내 게임의 전투 장면 is off, in words on the screen (U3 review); the long form is in the "?" help. */}
+    {!gameAllowed && <span id="combat-check-venue-guide" className="sk-meta">{primary
+      ? connection?.ready ? '내 게임: 새 형식 스킬만' : '내 게임: 게임 연결 필요'
+      : connection?.ready ? 'v2 스킬을 저장하면 내 게임에서 검사할 수 있습니다.' : '로직 검사의 게임과 연결을 마치면 켜집니다.'}</span>}
   </div>
   const runRow = ready === false ? <GodotGuide onOpenSettings={onOpenSettings} />
     : (!primary || running || (report && !outdated)) && <div className="sk-row">
@@ -302,6 +304,8 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     </div>}
     {!primary && venueRow}
     {runRow}
+    {/* Rule 1 (U3 review): the 상황 and 배치 tables scroll in their own box; the replay and the rows of buttons stay in view. */}
+    <div className="combat-check-tables">
     {outdated && <b role="status">스킬을 고친 뒤의 결과가 아님 · 다시 검사</b>}
     {rows.length > 0 ? <table className="gym-table combat-check-table" aria-label="스킬 검사 상황">
       <colgroup><col style={{ width: '19%' }} /><col style={{ width: '30%' }} /><col style={{ width: '24%' }} /><col style={{ width: '14%' }} /><col style={{ width: '13%' }} /></colgroup>
@@ -348,6 +352,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
         </li>)}</ul>
       </div>}
     </section>}
+    </div>
     {!primary && common()}
     {plan && !plan.ok && <p role="alert" className="sk-problem">{plan.message}</p>}
     {message && <p role="status" className="sk-meta">{message}</p>}
@@ -374,7 +379,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
 
   function saveRow() {
     return prepared && !!prepared.cases.length && <div className="sk-row">
-      {!primary && <span className="sk-meta">{prepared.saved ? '저장한 배치와 기대' : '기본 배치 · 이번 실행에만 씀'}</span>}
+      <span className="sk-meta" role="status">{primary ? prepared.saved ? '저장한 배치' : '기본 배치 · 이번 실행에만' : prepared.saved ? '저장한 배치와 기대' : '기본 배치 · 이번 실행에만 씀'}</span>
       {!prepared.saved && <Button disabled={saving || !!running} onClick={() => void save()}>이 배치와 기대 저장</Button>}
       {prepared.placementOutdated && <span className="sk-meta">{prepared.createdAt ? `${new Date(prepared.createdAt).toLocaleDateString('ko-KR')} · ` : ''}예전 스킬 기준으로 만든 배치 · 지금 범위와 다를 수 있음</span>}
     </div>
@@ -404,7 +409,7 @@ export function MapView({ gameId, bundle, attacker, target, targetName, map, sce
   if (!arena) return <p className="sk-meta">이 스킬에는 맵 전투 장면이 없습니다.</p>
   return <div className="sk-view sk-map-view">
     {ready === false && <GodotGuide onOpenSettings={onOpenSettings} />}
-    <ArenaReplay gameId={gameId} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} target={target} map={map} playhead={playhead} effectSheets={sheets} inspect />
+    <ArenaReplay gameId={gameId} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} target={target} map={map} playhead={playhead} effectSheets={sheets} inspect quiet />
     <div className="sk-row">
       {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>맵 장면 자세히 고치기</Button>}
       <span className="fx-grow" />

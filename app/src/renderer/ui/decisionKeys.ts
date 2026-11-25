@@ -13,6 +13,9 @@ export function decisionKeyIgnored(e: KeyboardEvent): boolean {
   const target = e.target
   if (!(target instanceof HTMLElement)) return false
   if (isEditableTarget(target)) return true
+  // Keys inside an editor or window opened over the screen (자세히 정하기, 뼈대 고치기) are that editor's (U2 review P1).
+  // (`closest` is checked: key handlers also receive minimal element fixtures in tests.)
+  if (typeof target.closest === 'function' && target.closest('[role="dialog"]') !== null) return true
   if (e.key !== 'Enter' || !['BUTTON', 'A', 'SUMMARY'].includes(target.tagName)) return false
   // `dataset` is read defensively: key handlers also receive minimal element fixtures in tests.
   return (target.dataset as DOMStringMap | undefined)?.decisionKeys !== 'true'

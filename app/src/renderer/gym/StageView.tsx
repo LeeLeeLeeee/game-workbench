@@ -178,7 +178,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   infoRef.current = { motion: aMotion, waiting: cast.waiting, tag: extras.tag ?? '' }
   const paintRef = useRef<() => boolean>(() => false)
 
-  const room = extras.under ? Math.max(48, stageHeight - 8) : Math.max(200, viewportHeight * 0.42)
+  const room = extras.under ? Math.max(48, stageHeight - 4) : Math.max(200, viewportHeight * 0.42)
   const fit = Math.min(stageWidth / (layout?.width ?? 1), room / (layout?.height ?? 1))
   const scale = Math.max(1, Math.min(6, Math.floor(fit)))
 
@@ -290,7 +290,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}</span>
         {play && !under && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
         <span className="fx-grow" />
-        <span className="fx-tag">앱이 그린 미리보기 · 다가가는 길과 닿는 순간은 실제 계산이 아님</span>
+        {/* 스킬 화면 says this in its "?" help (Skill-Sheet.dc.html: the stage head names who stands there only). */}
+        {!under && <span className="fx-tag">앱이 그린 미리보기 · 다가가는 길과 닿는 순간은 실제 계산이 아님</span>}
         {layout && <span>{scale}배</span>}
       </div>
       <div className="fx-stage" ref={stageRef}>
@@ -309,8 +310,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
     </section>
     {tl && under && <Transport playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
-      onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step}
-      intent={<IntentLine playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} />} />}
+      onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
+    {tl && under && <IntentLine playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} />}
     {sound.attachedOn && sound.attachedAudio?.loading && <p className="caption" role="status"><Spinner />소리를 불러오는 중</p>}
     {sound.attachedOn && [...(decoded?.values() ?? [])].some((item) => item.problem) && <p className="caption fx-problem" role="status">{[...new Set([...(decoded?.values() ?? [])].flatMap((item) => item.problem ? [item.problem] : []))].join(' · ')}</p>}
     {tl && !under && <IntentPanel playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} skill={play !== null} />}

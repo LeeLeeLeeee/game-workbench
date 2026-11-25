@@ -6,6 +6,7 @@ import { Destination, useDestination } from './AgentDestination'
 import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { Badge } from './Badge'
 import { Button } from './Button'
+import { useHelp } from './help'
 import { FloatingPanel } from './FloatingPanel'
 import { Spinner } from './Spinner'
 import { useAgentRun, useMinutesSince } from './useAgentRun'
@@ -65,13 +66,20 @@ function Log({ log }: { log: AgentRunLog | null }) {
 export function useStartRun(target: AgentTarget, selection: AgentSelection): { agent: AgentId | null; start: () => Promise<string | null> } {
   const view = useDestination()
   const agent = selection[0] ?? view?.settings.defaultAgent ?? null
+  // The reason a start failed shows in the side panel's body: the "?" help over it closes (U2 review: 옆 패널 본문에
+  // 새로 보여야 할 것이 생기면 도움말을 닫는다).
+  const closeHelp = useHelp()?.close
   const start = async (): Promise<string | null> => {
-    try {
-      const result = await window.wb.agentRunStart(target, agent ?? 'claude')
-      return result.ok ? null : result.message
-    } catch (e) {
-      return errorText(e)
-    }
+    const why = await (async (): Promise<string | null> => {
+      try {
+        const result = await window.wb.agentRunStart(target, agent ?? 'claude')
+        return result.ok ? null : result.message
+      } catch (e) {
+        return errorText(e)
+      }
+    })()
+    if (why !== null) closeHelp?.()
+    return why
   }
   return { agent, start }
 }

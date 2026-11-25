@@ -15,8 +15,7 @@
 .sk-seg { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .sk-seg button { border: 1px solid transparent; border-radius: var(--radius-pill); background: transparent; color: var(--pearl); padding: var(--space-1) var(--space-3); font: inherit; cursor: pointer; }
 .sk-seg button:hover:not(:disabled) { color: var(--white); }
-.sk-seg button[aria-pressed='true'] { background: var(--charcoal); color: var(--white); }
-.sk-seg.sk-compare button[aria-pressed='true'] { background: transparent; border-color: var(--white); }
+.sk-seg button[aria-pressed='true'] { background: var(--graphite); color: var(--white); }
 .sk-seg button:disabled { color: var(--iron); cursor: default; }
 .sk-seg button:focus-visible { outline: 2px solid var(--pearl); outline-offset: 1px; }
 .sk-stage-options { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
@@ -110,19 +109,24 @@
 /* ── 스킬 한 장 (ux-redesign Skill-Sheet · Skill-Values · Skill-Range · Skill-Godot · Skill-Map) ──
    The stage column never scrolls: the stage takes what the play line and the tabs under it leave. The side panel's
    tabs (값 · 공격 범위 · 에이전트) all stay mounted, so a draft typed in one survives a switch. */
-.sk-stage-col { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.sk-stage-col { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.stage-area:has(> .sk-stage-col) { padding-top: 8px; }
 .sk-stage-col > * { flex-shrink: 0; }
 .fx-stage-card.fx-stage-fill { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; }
 .fx-stage-fill .fx-stage { flex: 1 1 0; min-height: 0; align-items: center; }
 .sk-stage-col > .fx-transport { padding: 0; }
-.fx-intent-line { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; margin-left: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+/* What the frame does: two lines of fixed height under the play line, so playing never moves the stage (U3 review). */
+.fx-intent-line { flex: none; height: 34px; margin: 0; overflow: hidden; color: var(--fog); font-size: 12px; line-height: 17px; word-break: keep-all; }
+.fx-intent-line b { color: var(--white); font-weight: 600; }
 .sk-under { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--graphite); margin: 0 -16px -12px; }
 .sk-under-bar { height: 36px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--graphite); white-space: nowrap; }
 .sk-under-bar .sk-inline select { height: 28px; }
-.sk-under-body { padding: 8px 16px 12px; }
-.sk-under-panels { display: grid; min-height: 0; }
-.sk-under-panels > * { grid-area: 1 / 1; min-width: 0; }
-.sk-under-panels > [data-off] { visibility: hidden; }
+.sk-under-body { padding: 4px 16px 6px; }
+/* Rule 1 (U3 review): the tabs under the stage share one box of fixed height; a long timeline or table scrolls inside
+   its own tab only, so the stage's size never follows how long they are. */
+.sk-under-panels { flex: none; height: clamp(140px, calc(100vh - 700px), 262px); min-height: 0; }
+.sk-under-panels > .sk-under-body { box-sizing: border-box; height: 100%; overflow-y: auto; }
+.sk-under-panels > [data-off] { display: none; }
 .sk-under-body > .fx-tl, .sk-under-body > .sk-meter { border: 0; padding: 0; background: transparent; }
 .sk-under-sweep { display: flex; flex-direction: column; gap: 10px; }
 .sk-tab { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -140,18 +144,35 @@
 .sk-group-body .fx-panel { border: 0; padding: 0; background: transparent; }
 .sk-group-body .fx-panel > .h-card, .sk-group-body .fx-panel-head { display: none; }
 .sk-stage-col .fx-play.btn-icon { border-color: var(--white); background: transparent; color: var(--white); }
-.sk-group-body .combat-fields { display: flex; flex-direction: column; gap: 6px; }
+.sk-group-body .combat-fields { display: flex; flex-direction: column; gap: 4px; }
 .sk-group-body .combat-fields > label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sk-group-body .combat-fields > label > :is(input, select) { width: 140px; flex: none; }
 /* Godot 검사 · 맵에서 싸워 보기: the replay takes the height the table and its rows leave, and keeps its shape. */
 .sk-stage-col > .sk-view { flex: 1 1 0; min-height: 0; }
 .sk-stage-col .combat-case-replay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-.sk-stage-col .combat-replay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.sk-stage-col .combat-replay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
 .sk-stage-col .combat-replay > * { flex: none; margin: 0; }
 .sk-stage-col .combat-replay > .combat-stage { flex: 1 1 0; min-height: 80px; container-type: size; display: flex; align-items: center; justify-content: center; }
 .sk-stage-col .arena-stage-paint { width: min(100cqw, 100cqh * var(--arena-ratio, 1.5)); }
 .sk-stage-col .combat-event-strip.combat-events { flex-wrap: wrap; overflow: visible; min-height: 0; }
 .sk-stage-col .combat-event-strip button[aria-pressed=true] { background: var(--graphite); border-color: var(--white); color: var(--white); }
-.combat-check-foot { flex-wrap: nowrap; white-space: nowrap; }
+/* The row under the replay wraps at narrow widths (it changes with the window only), every control in reach. */
+.combat-check-foot { flex-wrap: wrap; row-gap: 6px; white-space: nowrap; }
 .combat-check-foot > .sk-row { flex-wrap: nowrap; }
 .sk-tab .sk-way .btn { align-self: flex-start; }
+.sk-stage-app .fx-transport { min-height: 30px; padding-top: 0; padding-bottom: 0; }
+.sk-under .tr .fx-lane, .sk-under .tr .fx-lane-track { min-height: 18px; }
+.sk-under .tr .fx-lane-frames, .sk-under .tr .fx-lane-frames .fx-lane-track { min-height: 22px; }
+.sk-stage-app .fx-stage-fill .fx-stage-bar { min-height: 28px; padding-top: 2px; padding-bottom: 2px; }
+.sk-stage-app .sk-under-bar { height: 32px; }
+.sk-stage-app .sk-under .tr-body { padding-top: 2px; padding-bottom: 0; }
+.sk-tab > .sk-detail-host:empty { display: none; }
+.sk-tab > .sk-detail-host:empty + * { border-top: 0; padding-top: 0; }
+/* The side panel's head: a notice from the header's actions above the tabs (U3 review). */
+.side-panel-head:has(> .sk-side-head) { height: auto; padding: 0; }
+.sk-side-head { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sk-side-head > .view-tabs { height: 40px; padding: 0 16px; }
+.sk-side-notice { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--graphite); color: var(--white); font-size: 12px; }
+.sk-side-notice > span { flex: 1; min-width: 0; }
+.sk-stage-col .combat-check-tables { flex: 0 1 auto; min-height: 64px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); }
+.sk-stage-col .combat-check-view > .combat-case-replay { min-height: 160px; }
