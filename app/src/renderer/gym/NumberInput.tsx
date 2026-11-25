@@ -1,11 +1,13 @@
 // A number field that commits on Enter, on leaving it, or after a pause while the typed value is in range.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 
 /** A typed number in range is committed after this pause too, not only on Enter or leaving the field. */
 const NUMBER_PAUSE_MS = 400
 
-export function NumberInput({ id, value, min, max, label, disabled, onCommit }: {
+export function NumberInput({ id, value, min, max, label, disabled, onCommit, inputRef }: {
   id?: string; value: number; min: number; max: number; label: string; disabled?: boolean; onCommit: (value: number) => void
+  /** The input element, for a caller that moves the focus to it. */
+  inputRef?: Ref<HTMLInputElement>
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const pause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -27,7 +29,7 @@ export function NumberInput({ id, value, min, max, label, disabled, onCommit }: 
     if (text.trim() === '' || !Number.isFinite(number) || number < min || number > max) return
     pause.current = setTimeout(() => commit(text), NUMBER_PAUSE_MS)
   }
-  return <input id={id} className="input fx-num" type="number" min={min} max={max} aria-label={label} disabled={disabled} value={draft ?? String(value)}
+  return <input ref={inputRef} id={id} className="input fx-num" type="number" min={min} max={max} aria-label={label} disabled={disabled} value={draft ?? String(value)}
     onChange={(event) => typed(event.target.value)} onBlur={(event) => commit(event.target.value)}
     onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit(event.currentTarget.value) }} />
 }

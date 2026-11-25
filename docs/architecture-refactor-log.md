@@ -353,3 +353,22 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
   - `Progress`와 조각을 쓰는 단위 테스트 10파일 179건이 통과했다.
   - `electron-vite build` 뒤 e2e `maker`·`todo`·`maker-preview`·`maker-management` 51건이 통과했다. `maker.spec.ts`는 WP-0.7(7430751)이 반영된 상태였다.
 - 이 절은 `refactor(wp-3.2d)` 커밋에 담았다.
+
+## WP-3.2e · SkillSheet·SkillTrack
+
+- `SkillSheet`의 `jumpTarget`을 지웠다. 이 함수는 id·aria-label로 DOM에서 칸을 찾고, 접힌 이펙트 머리는 `head.click()`으로 펼쳤다. 이제 SkillSheet는 `focusTarget: { field, nonce }`를 들고 아래로 넘긴다. 칸을 가진 컴포넌트가 `skills/focusTarget.ts`의 `useFocusTarget`으로 자기 ref를 스크롤하고 포커스한다.
+  - 합성 타격음·타격 정지·밀림: `SkillSheet`가 맡는다.
+  - 번쩍임·흔들림: `SkillStagingFields`가 맡는다.
+  - 붙인 소리: `SkillSoundFields`가 맡는다.
+  - 이펙트: `SkillEffectFields`가 그 항목을 펼치고 머리에 포커스한다.
+  - `NumberInput`에 `inputRef`를 더했다.
+  - 예전처럼 요청은 한 번만 쓴다. 모든 값 창이 닫히면 요청을 지워서, 손으로 다시 열었을 때 옛 칸으로 가지 않는다.
+  - 명세와 다른 점: 명세의 `section`은 따로 두지 않았다. `field`의 `kind`가 그 역할을 한다.
+- `SkillTrack`의 조각 종류별 값 칸 다섯 가지를 `skills/feedbackEditors.tsx`의 `FEEDBACK_EDITORS: { [K in FeedbackKind]: FC<…> }`로 옮겼다. `FeedbackEditor`가 조각 종류로 찾아 그린다. 날 `<button className="btn …">` 12개는 `ui/Button`으로 바꿨다. 클래스와 속성은 같다.
+- 줄 수: `SkillSheet` 461→445, `SkillTrack` 472→448(450 이하).
+- 새 e2e 단계(`skills.spec.ts`): '피격 번쩍임 · 기본' 줄을 누르면 모든 값 창이 열리고 그 칸에 포커스가 간다. '합성 타격음 · 기본' 줄을 누르면 그 체크 칸에 포커스가 간다.
+- 테스트:
+  - 타입 검사가 통과했다.
+  - `gym`·`skills`·`assets/play` 단위 10파일 118건이 통과했다.
+  - `electron-vite build` 뒤 e2e `skills`·`effects-lab`·`combat-lab`·`sounds`·`stage`·`workbench-mcp` 27건이 통과했다. 새 단계를 넣은 `skills.spec.ts`를 두 번 더 돌려 12건 모두 통과했다.
+- 이 절은 `refactor(wp-3.2e)` 커밋에 담았다.

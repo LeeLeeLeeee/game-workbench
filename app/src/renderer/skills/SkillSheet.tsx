@@ -1,5 +1,5 @@
 import { isCharacter } from '../../shared/maker/kinds'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { deliveryOf } from '../../shared/arena'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../shared/combat'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
@@ -26,7 +26,8 @@ import { saveText, useAutosave } from './autosave'
 import { EffectSheet } from './EffectSheet'
 import { FrameMeter } from './FrameMeter'
 import { SweepTable } from './SweepTable'
-import { SkillTrack, type DefaultField } from './SkillTrack'
+import { SkillTrack } from './SkillTrack'
+import { useFocusTarget, type FocusTarget } from './focusTarget'
 import { feedbackSoundIds, PREVIEW_RESULTS, RESULT_LABEL, type PreviewResult } from '../../shared/skillFeedback'
 import { useCombatView } from '../gym/combatPlayback'
 import { initialRange, RangeCard, RangeView, type RangeState, type RangeTarget } from './RangeEditor'
@@ -130,7 +131,13 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const [attachedOn, setAttachedOn] = useState(false)
   const [notice, setNotice] = useState('')
   /** 타임라인의 기본 연출 줄을 누르면: 오른쪽 그 값 칸으로 옮겨 포커스한다(모든 값 창에 있으면 창을 연 뒤). */
-  const [jumpTo, setJumpTo] = useState<DefaultField | null>(null)
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null)
+  const synthBox = useRef<HTMLInputElement>(null)
+  const valueInputs = useRef(new Map<string, HTMLInputElement>())
+  // A request is used once: the 모든 값 panel opened again by hand does not jump to an old one.
+  useEffect(() => { if (!expanded) setFocusTarget(null) }, [expanded])
+  useFocusTarget(focusTarget, (field) => field.kind === 'synth' || (field.kind === 'staging' && (field.key === 'hitstop' || field.key === 'knockback')),
+    () => focusTarget?.field.kind === 'synth' ? synthBox.current : focusTarget?.field.kind === 'staging' ? valueInputs.current.get(focusTarget.field.key) : null)
   // The attempt replay Workbench MCP opened, until a view or comparison is picked here.
   const [mcp, setMcp] = useState<ExperimentFocus | null>(focus?.stage ?? null)
   const stageNonce = focus?.stage?.nonce
@@ -150,20 +157,6 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     // the new file, its own fields winning, instead of writing the old values back over it.
     setDraft(dirty && draft && base ? mergeChanges(base, entry.skill, draft) : entry.skill)
   }, [fileVersion]) // reacts to the file only
-  useEffect(() => {
-    if (!jumpTo) return
-    // 모든 값 창은 열린 뒤 그려지므로 못 찾으면 한 프레임 뒤 한 번 더 찾는다.
-    const go = (): boolean => {
-      const field = jumpTarget(jumpTo)
-      if (!field) return false
-      field.scrollIntoView({ block: 'nearest' })
-      field.focus()
-      return true
-    }
-    if (go()) { setJumpTo(null); return }
-    const frame = requestAnimationFrame(() => { go(); setJumpTo(null) })
-    return () => cancelAnimationFrame(frame)
-  }, [jumpTo, expanded])
 
   const effects = useMemo(() => new Map(plays.effects.flatMap((item) => item.effect ? [[item.id, item.effect] as const] : [])), [plays])
   const sheets = useMemo(() => new Map(plays.effects.flatMap((item) => item.sheetImage ? [[item.id, item.sheetImage] as const] : [])), [plays])
@@ -336,7 +329,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
               sounds: (plays.sounds ?? []).flatMap((item) => item.sound ? [{ id: item.id, name: item.sound.name }] : []), targetName: tView?.displayName ?? shownStage.target }}
             onChange={set} onEditDefault={decision ? undefined : (field) => {
               if (field.kind !== 'synth' && !(field.kind === 'staging' && (field.key === 'hitstop' || field.key === 'knockback'))) setExpanded(true)
-              setJumpTo(field)
+              setFocusTarget((was) => ({ field, nonce: (was?.nonce ?? 0) + 1 }))
             }} /> }} />}
         {!mcpAttempt && view === 'app' && aMotion && <FrameMeter skill={shown.skill} durations={durationsOf(aMotion) ?? []} hit={shownStage.scene === 'hit'} playhead={playhead} />}
         {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} target={rangeTarget} state={range} setState={setRange} />}
@@ -355,7 +348,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
               onClick={() => { setGap(null); setResult(item); setStage({ ...shownStage, scene: item === 'miss' ? 'miss' : 'hit' }) }}>{RESULT_LABEL[item]}</button>)}
           </div>
           <label className="fx-check"><input type="checkbox" checked={shownStage.facesLeft} onChange={(e) => setStage({ ...shownStage, facesLeft: e.target.checked })} />피격자 그림이 왼쪽을 보고 있음</label>
-          <label className="fx-check"><input id="sk-synth-sound" type="checkbox" checked={soundOn} onChange={(e) => { if (e.target.checked) sound.unlock(); setSoundOn(e.target.checked) }} />합성 타격음</label>
+          <label className="fx-check"><input ref={synthBox} id="sk-synth-sound" type="checkbox" checked={soundOn} onChange={(e) => { if (e.target.checked) sound.unlock(); setSoundOn(e.target.checked) }} />합성 타격음</label>
           {soundOn && <>
             <ValueRow label="합성 타격음 시점 보정" unit="ms" value={previewAudio.soundOffset ?? shown.skill.staging.soundOffset} min={-60} max={120} onCommit={(soundOffset) => setPreviewAudio({ ...previewAudio, soundOffset })} />
             <ValueRow label="합성 타격음 음량" unit="%" value={previewAudio.volume ?? shown.skill.staging.volume} min={0} max={100} onCommit={(volume) => setPreviewAudio({ ...previewAudio, volume })} />
@@ -399,8 +392,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         {decision ? onOpenSkill && <Button variant="text" className="sk-link" onClick={onOpenSkill}>이 스킬 화면 열기 (값 직접 고치기)</Button>
           : <section className="sk-card sk-values" aria-label="값 직접 고치기">
             <div className="sk-card-head"><h2 className="sk-card-title">값 직접 고치기</h2><span className="sk-meta" role="status">{save.kind === 'saving' && <Spinner />}{saveText(save)}</span></div>
-            <ValueRow id="sk-value-hitstop" label="타격 정지" unit="ms" value={draft.staging.hitstop} min={0} max={200} onCommit={(hitstop) => set({ staging: { ...draft.staging, hitstop } })} />
-            <ValueRow id="sk-value-knockback" label="밀림" unit="px" value={draft.staging.knockback} min={0} max={40} onCommit={(knockback) => set({ staging: { ...draft.staging, knockback } })} />
+            <ValueRow id="sk-value-hitstop" inputRef={(el) => { if (el) valueInputs.current.set('hitstop', el) }} label="타격 정지" unit="ms" value={draft.staging.hitstop} min={0} max={200} onCommit={(hitstop) => set({ staging: { ...draft.staging, hitstop } })} />
+            <ValueRow id="sk-value-knockback" inputRef={(el) => { if (el) valueInputs.current.set('knockback', el) }} label="밀림" unit="px" value={draft.staging.knockback} min={0} max={40} onCommit={(knockback) => set({ staging: { ...draft.staging, knockback } })} />
             <ValueRow label="피해량" unit="" value={draft.damage} min={0} max={9999} onCommit={(damage) => set({ damage })} />
             {issues.length > 0 && !expanded && <ul className="sk-problem" role="alert">{issues.map((item) => <li key={item}>{item}</li>)}</ul>}
             <button type="button" className="sk-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '자주 쓰는 값만 보기' : '모든 값 펼치기 (맞는 프레임, 이펙트, 소리, 공격 영역)'}</button>
@@ -412,12 +405,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
                   <SkillDefinitionFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={views[draft.character]?.motions.find((m) => m.name === draft.motion) ?? null}
                     frameCount={frameCount} pickMotion={pickMotion} issues={issues} effects={plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : [])} />
                   <SkillEffectFields draft={draft} set={set} plays={plays} effects={effects} aMotion={views[draft.character]?.motions.find((m) => m.name === draft.motion) ?? null} frameCount={frameCount}
-                    onOpenEffect={setOpenEffect} />
+                    onOpenEffect={setOpenEffect} focus={focusTarget} />
                 </div>
                 <div className="sk-all-col">
                   <SkillSoundFields draft={draft} set={set} plays={plays} aMotion={views[draft.character]?.motions.find((m) => m.name === draft.motion) ?? null} frameCount={frameCount}
-                    onShowSound={setOpenSound} />
-                  <SkillStagingFields draft={draft} set={set} />
+                    onShowSound={setOpenSound} focus={focusTarget} />
+                  <SkillStagingFields draft={draft} set={set} focus={focusTarget} />
                   <section className="fx-panel" aria-label="이동과 피격"><h2 className="h-card">이동과 피격</h2>
                     <CombatSettingsFields showReaction={false} value={draft.combat ?? DEFAULT_COMBAT} onChange={(combat) => set({ combat })} /></section>
                 </div>
@@ -447,19 +440,6 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   </main></AgentBoxProvider>
 }
 
-/** 기본 연출 줄이 가리키는 오른쪽 값 칸(값 직접 고치기·모든 값 창·무대 아래 합성 타격음). */
-function jumpTarget(field: DefaultField): HTMLElement | null {
-  if (field.kind === 'synth') return document.getElementById('sk-synth-sound')
-  if (field.kind === 'staging') {
-    if (field.key === 'hitstop' || field.key === 'knockback') return document.getElementById(`sk-value-${field.key}`)
-    return document.getElementById(`sk-${field.key}`)?.closest('.fx-prm')?.querySelector<HTMLElement>('input[type="number"]') ?? null
-  }
-  if (field.kind === 'sound') return document.querySelector<HTMLElement>(`section[aria-label="붙인 소리"] [aria-label="소리 ${field.index + 1}"]`)
-  const head = document.querySelectorAll<HTMLElement>('section[aria-label="이펙트 참조"] .pa-ref-head')[field.index]
-  if (head && head.getAttribute('aria-expanded') !== 'true') head.click()
-  return head ?? null
-}
-
-function ValueRow({ id, label, unit, value, min, max, onCommit }: { id?: string; label: string; unit: string; value: number; min: number; max: number; onCommit: (value: number) => void }) {
-  return <label className="sk-value"><span>{label}</span><span className="sk-value-input"><NumberInput id={id} value={value} min={min} max={max} label={unit ? `${label} (${unit})` : label} onCommit={onCommit} />{unit && <span className="sk-meta">{unit}</span>}</span></label>
+function ValueRow({ id, inputRef, label, unit, value, min, max, onCommit }: { id?: string; inputRef?: Ref<HTMLInputElement>; label: string; unit: string; value: number; min: number; max: number; onCommit: (value: number) => void }) {
+  return <label className="sk-value"><span>{label}</span><span className="sk-value-input"><NumberInput id={id} inputRef={inputRef} value={value} min={min} max={max} label={unit ? `${label} (${unit})` : label} onCommit={onCommit} />{unit && <span className="sk-meta">{unit}</span>}</span></label>
 }

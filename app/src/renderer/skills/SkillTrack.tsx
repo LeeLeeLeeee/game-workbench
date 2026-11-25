@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { DEFAULT_COMBAT } from '../../shared/combat'
 import { deliveryOf } from '../../shared/arena'
-import { AT_LABEL, ATTACH_LABEL, attackBoxes, WHEN_LABEL, type EffectAttach, type SkillFile } from '../../shared/playAssets'
+import { AT_LABEL, ATTACH_LABEL, attackBoxes, WHEN_LABEL, type SkillFile } from '../../shared/playAssets'
 import {
   DEFAULT_ROLE_LABEL, EVENT_NAME_MAX, eventIdFor, eventWord, FEEDBACK_KINDS, FEEDBACK_LABEL, fires, MOTION_WORDS, newFeedback, nextPieceId, pieceLength, RESULT_LABEL, replacedDefaults,
   triggerText, withEventName, type DefaultRole, type Feedback, type FeedbackFields, type FeedbackKind, type FeedbackTrigger, type MotionEvent, type PreviewResult, type SkillHit
 } from '../../shared/skillFeedback'
 import { frameAt } from '../gym/effects'
 import { NumberInput } from '../gym/NumberInput'
+import { Button } from '../ui'
+import { FeedbackEditor } from './feedbackEditors'
 import { usePlayhead } from '../gym/playback'
 import { type StageTimelineContext } from '../gym/StageView'
 import { PIECE_INDEX, pieceTimes } from './feedbackPlay'
@@ -34,7 +36,6 @@ export interface TrackOptions {
 }
 
 const CONTACT_TRIGGER: Record<PreviewResult, FeedbackTrigger> = { hit: { kind: 'hit' }, kill: { kind: 'hit' }, block: { kind: 'block' }, miss: { kind: 'miss' } }
-const ATTACH = Object.keys(ATTACH_LABEL) as EffectAttach[]
 const PRESETS = Object.keys(MOTION_WORDS)
 const EVENT_ID = /^[a-z][a-z0-9_]{0,47}$/
 const POP_WIDTH = 320
@@ -162,7 +163,7 @@ export function SkillTrack({ context, skill, result, editable, lockedReason, opt
 
   // 2. 여기서 고침: 동작 사건과 연출 조각.
   rows.push({ head: '여기서 고침', hint: editable ? '⠿ 끌어서 옮김 · 누르면 위 칸에서 값' : lockedReason, tools: <>
-    <button type="button" className="btn btn-ghost tr-add-event" disabled={!editable} onClick={() => openAdd(current)}>+ 동작 사건 ({current + 1}번)</button>
+    <Button variant="ghost" className="tr-add-event" disabled={!editable} onClick={() => openAdd(current)}>+ 동작 사건 ({current + 1}번)</Button>
     <select className="input tr-add" aria-label="조각 더하기" value="" disabled={!editable} onChange={(event) => { if (event.target.value) addPiece(event.target.value as FeedbackKind, CONTACT_TRIGGER[result]) }}>
       <option value="">+ 조각 더하기</option>
       {FEEDBACK_KINDS.map((kind) => <option key={kind} value={kind} disabled={unavailable(kind) !== null}>{FEEDBACK_LABEL[kind]}{unavailable(kind) ? ` · ${unavailable(kind)}` : ''}</option>)}
@@ -331,37 +332,10 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
         {events.map((item) => <option key={item.id} value={`motion:${item.id}`}>동작 사건 · {eventWord(item)}</option>)}
       </select>)}
       {field('지연 ms', <NumberInput value={piece.delayMs} min={0} max={10000} label="지연 ms" disabled={off} onCommit={(delayMs) => setPiece(index, { delayMs })} />)}
-      {piece.kind === 'effect' && <>
-        {field('이펙트', <select className="input" value={piece.effect} disabled={off} onChange={(e) => setPiece(index, { effect: e.target.value })}>
-          {!options.effects.some((item) => item.id === piece.effect) && <option value={piece.effect}>{piece.effect} (없음)</option>}
-          {options.effects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>)}
-        {field('붙는 곳', <select className="input" value={piece.attach} disabled={off} onChange={(e) => setPiece(index, { attach: e.target.value as EffectAttach })}>
-          {ATTACH.map((attach) => <option key={attach} value={attach}>{ATTACH_LABEL[attach]}</option>)}</select>)}
-      </>}
-      {piece.kind === 'sound' && <>
-        {field('소리', <select className="input" value={piece.sound} disabled={off} onChange={(e) => setPiece(index, { sound: e.target.value })}>
-          {!options.sounds.some((item) => item.id === piece.sound) && <option value={piece.sound}>{piece.sound} (없음)</option>}
-          {options.sounds.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>)}
-        {field('크기', <NumberInput value={piece.volume} min={0} max={100} label="소리 크기" disabled={off} onCommit={(volume) => setPiece(index, { volume })} />)}
-      </>}
-      {piece.kind === 'hitstop' && <>
-        {field('멈추는 쪽', <select className="input" value={piece.target} disabled={off} onChange={(e) => setPiece(index, { target: e.target.value as 'both' })}>
-          <option value="both">둘 다</option><option value="attacker">공격자</option><option value="target">피격자</option></select>)}
-        {field('길이 ms', <NumberInput value={piece.ms} min={0} max={1000} label="타격 정지 길이 ms" disabled={off} onCommit={(ms) => setPiece(index, { ms })} />)}
-      </>}
-      {piece.kind === 'shake' && <>
-        {field('크기 px', <NumberInput value={piece.amount} min={0} max={32} label="흔들림 크기 px" disabled={off} onCommit={(amount) => setPiece(index, { amount })} />)}
-        {field('길이 ms', <NumberInput value={piece.ms} min={0} max={2000} label="흔들림 길이 ms" disabled={off} onCommit={(ms) => setPiece(index, { ms })} />)}
-      </>}
-      {piece.kind === 'flash' && <>
-        {field('번쩍이는 쪽', <select className="input" value={piece.target} disabled={off} onChange={(e) => setPiece(index, { target: e.target.value as 'target' })}>
-          <option value="target">피격자</option><option value="attacker">공격자</option></select>)}
-        {field('색', <input type="color" className="tr-color" value={piece.color} disabled={off} aria-label="번쩍임 색" onChange={(e) => setPiece(index, { color: e.target.value })} />)}
-        {field('길이 ms', <NumberInput value={piece.ms} min={0} max={2000} label="번쩍임 길이 ms" disabled={off} onCommit={(ms) => setPiece(index, { ms })} />)}
-      </>}
+      <FeedbackEditor piece={piece} off={off} options={options} set={(patch) => setPiece(index, patch as Partial<Feedback>)} field={field} />
       <span className="tr-grow" />
-      <button type="button" className="btn btn-text" disabled={off} onClick={() => { const copy = { ...piece, id: nextPieceId(pieces, piece.kind) }; setPieces([...pieces, copy]); onPick({ kind: 'piece', index: pieces.length }) }}>복제</button>
-      <button type="button" className="btn btn-text" disabled={off} onClick={() => { setPieces(pieces.filter((_, i) => i !== index)); onPick(null) }}>지우기</button>
+      <Button variant="text" disabled={off} onClick={() => { const copy = { ...piece, id: nextPieceId(pieces, piece.kind) }; setPieces([...pieces, copy]); onPick({ kind: 'piece', index: pieces.length }) }}>복제</Button>
+      <Button variant="text" disabled={off} onClick={() => { setPieces(pieces.filter((_, i) => i !== index)); onPick(null) }}>지우기</Button>
       {(piece.kind === 'hitstop' || piece.kind === 'shake' || piece.kind === 'flash') && (piece.delayMs > 0 || piece.trigger.kind === 'motion' || piece.trigger.kind === 'cast' || (piece.kind === 'flash' && piece.target === 'attacker'))
         && <p className="caption tr-detail-note">앱 미리보기는 맞는 순간의 피격자 쪽 {FEEDBACK_LABEL[piece.kind]}만 그립니다. 이 조각의 시점·대상은 파일에 저장되고 게임 연결(G5)에서 씁니다.</p>}
     </>
@@ -380,16 +354,16 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
         setEvent(e.target.value ? { ...rest, anchor: e.target.value } : rest)
       }}><option value="">발밑</option>{anchors.map((name) => <option key={name} value={name}>{name === 'ground' ? '바닥점 (ground)' : name}</option>)}</select>)}
       <span className="tr-grow" />
-      <button type="button" className="btn btn-text" disabled={off || users > 0} title={users ? '연출이 붙어 있어 지울 수 없습니다' : undefined}
-        onClick={() => { setEvents(events.filter((_, i) => i !== index)); onPick(null) }}>지우기</button>
+      <Button variant="text" disabled={off || users > 0} title={users ? '연출이 붙어 있어 지울 수 없습니다' : undefined}
+        onClick={() => { setEvents(events.filter((_, i) => i !== index)); onPick(null) }}>지우기</Button>
       <div className="tr-attach" role="group" aria-label="이 순간에 연출 붙이기">
         <span className="caption">이 순간에 연출 붙이기</span>
-        {FEEDBACK_KINDS.map((kind) => <button key={kind} type="button" className="btn btn-ghost tr-attach-btn" disabled={off || unavailable(kind) !== null}
-          title={unavailable(kind) ?? undefined} onClick={() => addPiece(kind, { kind: 'motion', id: event.id })}>+ {FEEDBACK_LABEL[kind]}</button>)}
+        {FEEDBACK_KINDS.map((kind) => <Button key={kind} variant="ghost" className="tr-attach-btn" disabled={off || unavailable(kind) !== null}
+          title={unavailable(kind) ?? undefined} onClick={() => addPiece(kind, { kind: 'motion', id: event.id })}>+ {FEEDBACK_LABEL[kind]}</Button>)}
       </div>
       <div className="tr-code">
         <span className="caption">코드 이름 <code>{event.id}</code></span>
-        <button type="button" className="btn btn-text" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>{showCode ? '코드 이름 접기' : '코드 이름 고치기'}</button>
+        <Button variant="text" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>{showCode ? '코드 이름 접기' : '코드 이름 고치기'}</Button>
         {showCode && (users > 0
           ? <span className="caption">연출 {users}개가 이 이름에 붙어 있어 바꿀 수 없습니다. 연출의 사건을 먼저 바꾸세요.</span>
           : <input className="input tr-code-input" defaultValue={event.id} key={event.id} disabled={off} aria-label="동작 사건 코드 이름" title="영문 소문자로 시작, a-z·0-9·_ · 겹치거나 맞지 않으면 그대로 둡니다"
@@ -412,7 +386,7 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
       {field('피해', <NumberInput value={damageOf(group)} min={0} max={9999} label={`공격 ${group} 피해`} disabled={off} onCommit={(damage) => setDamage(damage === skill.damage ? null : damage)} />)}
       <span className="caption">{own?.damage !== undefined ? `이 공격만의 피해 · 스킬 피해는 ${skill.damage}` : `스킬 피해 ${skill.damage}를 씀`}</span>
       <span className="tr-grow" />
-      {own?.damage !== undefined && <button type="button" className="btn btn-text" disabled={off} onClick={() => setDamage(null)}>스킬 피해로 되돌리기</button>}
+      {own?.damage !== undefined && <Button variant="text" disabled={off} onClick={() => setDamage(null)}>스킬 피해로 되돌리기</Button>}
     </>
   }
   return <div className="tr-detail" aria-label="고른 것의 값">{!editable && pick && <p className="caption tr-detail-note">{lockedReason}</p>}{body}</div>
@@ -451,15 +425,15 @@ function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
     <b className="tr-detail-name">동작 사건 더하기</b>
     <p className="caption tr-pop-note">이 그림에 들어갈 때 시전마다 한 번 일어납니다. 더한 뒤 연출을 붙여야 게임에서 쓰입니다.</p>
     <div className="tr-pop-choices" role="radiogroup" aria-label="사건 이름">
-      {PRESETS.map((id) => <button key={id} type="button" role="radio" className="btn btn-ghost tr-choice" aria-checked={adding.choice === id} disabled={taken.includes(id)}
-        onClick={() => choose(id)}>{MOTION_WORDS[id]}{taken.includes(id) ? ' · 이미 있음' : ''}</button>)}
-      <button type="button" role="radio" className="btn btn-ghost tr-choice" aria-checked={adding.choice === 'custom'} onClick={() => choose('custom')}>직접 이름</button>
+      {PRESETS.map((id) => <Button key={id} role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === id} disabled={taken.includes(id)}
+        onClick={() => choose(id)}>{MOTION_WORDS[id]}{taken.includes(id) ? ' · 이미 있음' : ''}</Button>)}
+      <Button role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === 'custom'} onClick={() => choose('custom')}>직접 이름</Button>
     </div>
     {adding.choice === 'custom' && <div className="tr-pop-custom">
       <input className="input" value={adding.name} maxLength={EVENT_NAME_MAX} placeholder="예: 꼬리 휘두름" aria-label="보이는 이름"
         onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) onAdd() }} />
       <span className="caption">코드 이름 <code>{code || '—'}</code></span>
-      <button type="button" className="btn btn-text" aria-expanded={adding.showCode} onClick={() => set({ showCode: !adding.showCode, code: null })}>{adding.showCode ? '자동으로' : '고치기'}</button>
+      <Button variant="text" aria-expanded={adding.showCode} onClick={() => set({ showCode: !adding.showCode, code: null })}>{adding.showCode ? '자동으로' : '고치기'}</Button>
       {adding.showCode && <input className="input tr-code-input" value={adding.code ?? code} aria-label="코드 이름" title="영문 소문자로 시작, a-z·0-9·_"
         onChange={(e) => set({ code: e.target.value.trim() })} />}
     </div>}
@@ -467,8 +441,8 @@ function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
       <NumberInput value={adding.frame + 1} min={1} max={frames} label="더할 동작 사건 그림 번호" onCommit={(frame) => set({ frame: frame - 1 })} /><span className="caption">번 / {frames}</span></label>
     <div className="tr-pop-actions">
       <span className="caption tr-pop-why" role="status">{blocked}</span>
-      <button type="button" className="btn btn-text" onClick={() => setAdding(null)}>그만두기</button>
-      <button type="button" className="btn btn-ghost" disabled={blocked !== ''} onClick={onAdd}>더하기</button>
+      <Button variant="text" onClick={() => setAdding(null)}>그만두기</Button>
+      <Button variant="ghost" disabled={blocked !== ''} onClick={onAdd}>더하기</Button>
     </div>
   </div>
 }

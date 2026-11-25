@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CharacterRow, CharacterView, MotionView, PlayAssetList } from '../../../shared/types'
 import {
   allowedAttach, AT_LABEL, ATTACH_LABEL, defaultAttach, STAGING_SPECS, STYLE_LABEL, WHEN_LABEL,
@@ -6,6 +6,7 @@ import {
 } from '../../../shared/playAssets'
 import { Button } from '../../ui'
 import { NumberInput } from '../../gym/NumberInput'
+import { useFocusTarget, type FocusTarget } from '../../skills/focusTarget'
 import { deliveryOf, type Delivery } from '../../../shared/arena'
 import { DEFAULT_COMBAT } from '../../../shared/combat'
 import { withDelivery } from '../../../shared/playAssets'
@@ -93,11 +94,17 @@ export function SkillDefinitionFields({ draft, set, characters, aView, aMotion, 
 }
 
 /** 이펙트 참조: which effects, when, where; each a placement inside this skill (the effect file is not changed). */
-export function SkillEffectFields({ draft, set, plays, effects, aMotion, frameCount, onOpenEffect }: {
+export function SkillEffectFields({ draft, set, plays, effects, aMotion, frameCount, onOpenEffect, focus }: {
   draft: SkillFile; set: Patch; plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>; aMotion: MotionView | null; frameCount: number | null
   onOpenEffect: (id: string) => void
+  /** A timeline lane asked for one of these placements: it opens and takes the focus. */
+  focus?: FocusTarget | null
 }) {
   const [picked, setPicked] = useState(0)
+  const heads = useRef(new Map<number, HTMLButtonElement>())
+  const asked = focus?.field.kind === 'effect' ? focus.field.index : null
+  useEffect(() => { if (asked !== null) setPicked(asked) }, [focus?.nonce])
+  useFocusTarget(focus, (field) => field.kind === 'effect', () => asked === null ? null : heads.current.get(asked))
   const [adding, setAdding] = useState('')
   const setItem = (index: number, patch: Partial<SkillEffect>): void => set({ effects: draft.effects.map((item, i) => i === index ? { ...item, ...patch } : item) })
   const options = (count: number | null) => frameOptions(count, aMotion)
@@ -119,7 +126,7 @@ export function SkillEffectFields({ draft, set, plays, effects, aMotion, frameCo
             const effect = effects.get(item.effect)
             const open = picked === index
             return <li key={index} className={`pa-ref${open ? ' open' : ''}`}>
-              <button type="button" className="pa-ref-head" aria-expanded={open} onClick={() => setPicked(open ? -1 : index)}>
+              <button ref={(el) => { if (el) heads.current.set(index, el); else heads.current.delete(index) }} type="button" className="pa-ref-head" aria-expanded={open} onClick={() => setPicked(open ? -1 : index)}>
                 <b>{effect?.name ?? `없는 이펙트 ${item.effect}`}</b><span className="caption">{AT_LABEL[item.at]}{item.at === 'frame' ? ` ${item.frame + 1}` : ''} · {WHEN_LABEL[item.when]} · {ATTACH_LABEL[item.attach]}</span></button>
               {open && <div className="pa-ref-body">
                 {!effect && <p className="caption fx-problem">이 이펙트의 파일이 없습니다(지워졌거나 옮겨졌습니다). 다른 이펙트로 바꾸거나 빼세요.</p>}
@@ -154,11 +161,15 @@ export function SkillEffectFields({ draft, set, plays, effects, aMotion, frameCo
 }
 
 /** Imported sounds share the effect placements' timing, without copying their definitions. */
-export function SkillSoundFields({ draft, set, plays, aMotion, frameCount, onShowSound }: {
+export function SkillSoundFields({ draft, set, plays, aMotion, frameCount, onShowSound, focus }: {
   draft: SkillFile; set: Patch; plays: PlayAssetList; aMotion: MotionView | null; frameCount: number | null
   /** 소리 보기: the sound's detail (waveform, 재생) in a panel over the skill. */
   onShowSound: (id: string) => void
+  /** A timeline lane asked for one of these sounds: its picker takes the focus. */
+  focus?: FocusTarget | null
 }) {
+  const pickers = useRef(new Map<number, HTMLSelectElement>())
+  useFocusTarget(focus, (field) => field.kind === 'sound', () => focus?.field.kind === 'sound' ? pickers.current.get(focus.field.index) : null)
   const [adding, setAdding] = useState('')
   const refs = draft.sounds ?? []
   const sounds = (plays.sounds ?? []).filter((entry) => entry.sound && !entry.problem)
@@ -173,7 +184,7 @@ export function SkillSoundFields({ draft, set, plays, aMotion, frameCount, onSho
       }}>소리 붙이기</Button></div>
     <ol className="pa-refs">{refs.map((item, index) => <li key={index} className="pa-ref open">
       <div className="pa-ref-body">
-        <label className="xp-field"><span className="fx-lbl">소리</span><select className="input" aria-label={`소리 ${index + 1}`} value={item.sound} onChange={(event) => change(index, { sound: event.target.value })}>
+        <label className="xp-field"><span className="fx-lbl">소리</span><select ref={(el) => { if (el) pickers.current.set(index, el); else pickers.current.delete(index) }} className="input" aria-label={`소리 ${index + 1}`} value={item.sound} onChange={(event) => change(index, { sound: event.target.value })}>
           {!sounds.some((entry) => entry.id === item.sound) && <option value={item.sound}>{item.sound} (없음)</option>}
           {sounds.map((entry) => <option key={entry.id} value={entry.id}>{entry.sound?.name}</option>)}</select></label>
         <div className="pa-quad">
@@ -193,14 +204,16 @@ export function SkillSoundFields({ draft, set, plays, aMotion, frameCount, onSho
 }
 
 /** 연출: 타격 정지 · 번쩍임 · 밀림 · 흔들림 … as sliders with exact numbers. */
-export function SkillStagingFields({ draft, set }: { draft: SkillFile; set: Patch }) {
+export function SkillStagingFields({ draft, set, focus }: { draft: SkillFile; set: Patch; focus?: FocusTarget | null }) {
+  const inputs = useRef(new Map<string, HTMLInputElement>())
+  useFocusTarget(focus, (field) => field.kind === 'staging', () => focus?.field.kind === 'staging' ? inputs.current.get(focus.field.key) : null)
   return <>
         <section className="fx-panel" aria-label="스킬 연출">
           <h2 className="h-card">연출</h2>
           {STAGING_SPECS.filter((spec) => spec.key !== 'volume' && spec.key !== 'soundOffset').map((spec) => <div key={spec.key} className="fx-prm">
             <label className="fx-prm-lbl" htmlFor={`sk-${spec.key}`}>{spec.label}</label>
             <input id={`sk-${spec.key}`} type="range" min={spec.min} max={spec.max} step={spec.step} value={draft.staging[spec.key]} onChange={(event) => set({ staging: { ...draft.staging, [spec.key]: Number(event.target.value) } })} />
-            <span className="fx-prm-val"><NumberInput value={draft.staging[spec.key]} min={spec.min} max={spec.max} label={`${spec.label} 값 (${spec.unit})`} onCommit={(value) => set({ staging: { ...draft.staging, [spec.key]: value } })} /><span className="fx-unit">{spec.unit}</span></span>
+            <span className="fx-prm-val"><NumberInput inputRef={(el) => { if (el) inputs.current.set(spec.key, el); else inputs.current.delete(spec.key) }} value={draft.staging[spec.key]} min={spec.min} max={spec.max} label={`${spec.label} 값 (${spec.unit})`} onCommit={(value) => set({ staging: { ...draft.staging, [spec.key]: value } })} /><span className="fx-unit">{spec.unit}</span></span>
           </div>)}
           <p className="caption">타격 정지·번쩍임·밀림은 피격자에게, 흔들림·화면 번쩍임은 화면 전체에 걸립니다.</p>
         </section>

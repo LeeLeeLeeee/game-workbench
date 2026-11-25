@@ -496,6 +496,11 @@ test('S4: 결과 네 개 · 조각 더하기 saves a piece on that result, ←�
   // 기본 연출 lanes go to their value on the right.
   await timeline.getByRole('button', { name: '타격 정지 · 기본', exact: true }).click()
   await expect(sheet().getByRole('region', { name: '값 직접 고치기' }).getByLabel('타격 정지 (ms)')).toBeFocused()
+  // A value only in 모든 값 opens that panel and takes the focus there (WP-3.2: no DOM search, the field owner focuses it).
+  await timeline.getByRole('button', { name: '피격 번쩍임 · 기본', exact: true }).click()
+  await expect(page.getByLabel('피격 번쩍임 값 (ms)', { exact: true })).toBeFocused()
+  await timeline.getByRole('button', { name: '합성 타격음 · 기본', exact: true }).click()
+  await expect(page.getByLabel('합성 타격음', { exact: true })).toBeFocused()
 })
 
 test('E5: 새 이펙트 shows nine kinds as chips with one description; a 휘두르기 궤적 is made and its values are shown', async () => {
