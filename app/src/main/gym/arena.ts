@@ -60,12 +60,13 @@ export async function runArena(game: GymGame, repo: string, input: CombatRunInpu
       const end = simulateArena(entry.skill, entry.skill.combat, entry.scene, entry.durations).at(-1)!
       return { ...entry, expected: { x: end.x, y: end.y, targets: end.targets.map((t) => ({ hp: t.hp, hits: t.hits, x: t.x, y: t.y })), events: end.events.map((e) => [e.time, e.kind, e.target ?? '', e.damage ?? -1]) } }
     })
-    files.push(...installArenaRuntime(repo, dir))
+    const engine = modern ? 'modern' : 'legacy'
+    files.push(...installArenaRuntime(repo, dir, engine))
     const runScript = `res://${relative(game.path, dir).replaceAll('\\', '/')}/runtime.gd`
     writeFileSync(join(dir, 'launch.gd'), `extends SceneTree\nfunc _initialize():\n\troot.add_child.call_deferred(load("${runScript}").new())\n`)
     const payload = { version: modern ? 2 : 1, ...(modern ? { rules: arenaRules(game.view ?? 'side', input.scene, target) } : {}), bundle: parsed.bundle, skill, scene: input.scene.arena, durations, art, map: map?.presentation?.kind === 'map' ? map.presentation.data : null, files, cases, resultPath: join(dir, 'result.json') }
     writeFileSync(join(dir, 'input.json'), JSON.stringify(payload, null, 2))
-    installArenaRuntime(repo, sceneDir)
+    installArenaRuntime(repo, sceneDir, engine)
     writeFileSync(join(sceneDir, 'launch.gd'), 'extends SceneTree\nfunc _initialize():\n\troot.add_child.call_deferred(load("res://gym/workbench_arena/runtime.gd").new())\n')
     writeFileSync(join(sceneDir, 'arena.tscn'), '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://gym/workbench_arena/runtime.gd" id="1"]\n\n[node name="WorkbenchArena" type="Node2D"]\nscript = ExtResource("1")\n')
     writeFileSync(join(sceneDir, 'default.json'), JSON.stringify(payload, null, 2))

@@ -204,3 +204,11 @@ WP마다 한 절. 한 일 · 바꾼 파일 · 명세서와 다르게 한 점과 
 - partrig의 특수 도구 5개는 `SPECIAL_HANDLERS` 표를 사용한다. 미리보기 도구는 이전과 같이 캐릭터 잠금 없이 실행한다. 명세의 패키지 구성에 더해 여러 단계가 함께 쓰는 좌표 계산과 요청 읽기·의존성 로드는 각각 별도 파일에 뒀다.
 - Python 관련 테스트 791건을 실행했다. 첫 실행에서 발견한 래퍼·경로 호환 문제는 해당 3건을 다시 돌려 확인했다. 나머지 실패 1건은 작업 폴더에 이미 있던 `__pycache__` 검사였으며, 캐시 없는 복사본에서 통과했다. 두 CLI의 `--help`도 확인했다.
 - 이 절은 `refactor(wp-3.4)` 커밋에 담았다.
+
+## WP-3.5 · Godot 전투 런타임과 호스트 계약
+
+- 8ms 엔진은 `arena_legacy.gd`로 분리해 보존했다. 앱 재생과 Godot 결과를 비교하는 기존 검사와 v1 아레나 내보내기가 이 엔진을 사용한다. `arena_runtime.gd`는 1ms 엔진을 담당하고 두 엔진은 `arena_view.gd`에서 입력·장면·그리기 코드를 공유한다.
+- `arena.ts`의 두 `installArenaRuntime` 호출이 같은 엔진 선택을 전달한다. 실행 스냅샷과 기본 내보내기 장면은 선택된 엔진을 기존 `runtime.gd` 경로로 읽는다. 1ms 엔진은 스테이징된 `combat.gd`와 `judgment_draw.gd`를 원래 이름으로 읽고, 저장소 소스에서 실행할 때는 애드온 경로를 사용한다.
+- `combat.gd`의 `validate_host`가 1ms 아레나와 `WorkbenchPlay`의 필드·메서드를 확인한다. `baked_effects.gd`는 `get_baked_anchor()`와 `get_attacker_z_index()`로 이펙트 위치와 그리기 순서를 받는다.
+- Godot 13건, arena·combat 단위 10건, `arena.spec.ts`·`combat-lab.spec.ts` e2e 2건이 통과했다. 레거시 Godot 테스트에 v1 내보내기와 장면 실행 검사를 추가했고 이 테스트도 다시 통과했다.
+- 이 절은 `refactor(wp-3.5)` 커밋에 담았다.

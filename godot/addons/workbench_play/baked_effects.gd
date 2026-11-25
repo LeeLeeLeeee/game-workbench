@@ -126,7 +126,7 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 			continue
 		var layer: Dictionary = entry.data.layer
 		if not entry.has("sprite") or layer.get("follow", "anchor" if entry.body else "world") == "anchor":
-			var anchor = owner._baked_anchor(entry.attach, entry.event, entry.cast)
+			var anchor = owner.get_baked_anchor(entry.attach, entry.event, entry.cast)
 			if anchor == null:
 				if not entry.has("sprite"): continue
 			else:
@@ -138,7 +138,7 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 					sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 					sprite.offset = -Vector2(cells.anchor.x, cells.anchor.y)
 					sprite.scale = Vector2(-entry.scale if entry.flip and facing.x < 0 else entry.scale, entry.scale)
-					sprite.z_index = clampi(int(owner._attacker.z_index) + int(layer.get("order", 0)), -4096, 4096)
+					sprite.z_index = clampi(owner.get_attacker_z_index() + int(layer.get("order", 0)), -4096, 4096)
 					owner.add_child(sprite)
 					entry.sprite = sprite
 				var offsets := Vector2(layer.get("offsetX", 0), layer.get("offsetY", 0))

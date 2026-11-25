@@ -7,8 +7,8 @@ import { runGodotHeadless } from '../infra/godotRunner'
 import { sha256 } from '../infra/jsonStore'
 
 const runtimeFiles = [
-  ['tools/gym/arena_runtime.gd', 'runtime.gd'],
-  ['godot/addons/workbench_play/combat.gd', 'arena_combat.gd'],
+  ['tools/gym/arena_view.gd', 'arena_view.gd'],
+  ['godot/addons/workbench_play/combat.gd', 'combat.gd'],
   ['godot/addons/workbench_play/judgment_draw.gd', 'judgment_draw.gd'],
 ] as const
 export { sha256 }
@@ -16,8 +16,10 @@ export function snapshotFiles(root: string, paths: string[]) {
   return [...new Set(paths)].sort().map((path) => ({ path, sha256: existsSync(join(root, path)) ? sha256(readFileSync(join(root, path))) : null }))
 }
 
-export function installArenaRuntime(repo: string, dir: string) {
-  const contents = runtimeFiles.map(([path, name]) => ({ name, path, bytes: readFileSync(join(repo, path)) }))
+export function installArenaRuntime(repo: string, dir: string, engine: 'legacy' | 'modern' = 'modern') {
+  const entry = engine === 'legacy' ? 'tools/gym/arena_legacy.gd' : 'tools/gym/arena_runtime.gd'
+  const files = [[entry, 'runtime.gd'], ...runtimeFiles] as const
+  const contents = files.map(([path, name]) => ({ name, path, bytes: readFileSync(join(repo, path)) }))
   for (const { name, bytes } of contents) writeFileSync(join(dir, name), bytes)
   return contents.map(({ path, bytes }) => ({ path, sha256: sha256(bytes) }))
 }

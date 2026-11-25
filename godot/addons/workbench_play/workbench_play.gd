@@ -67,6 +67,7 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 		"readyAt":0,"stopUntil":0,"shots":[],"targets":[],"events":[],"serial":0,"casts":[],"facing":Vector2.RIGHT,"clock":0}
 	var rules := {"view":view,"hurtbox":options.get("hurtbox", DEFAULT_HURTBOX)}
 	if options.has("floorY"): rules.floorY = options.floorY
+	if not Core.validate_host(self): return false
 	_core = Core.new(self, rules)
 	_attacker = attacker
 	_targets.clear()
@@ -257,7 +258,10 @@ func _cue_point(current: Dictionary) -> Dictionary:
 	return {"direction":_core.point(current.facing),"contact":null,"castId":current.id,"animFrame":current.animFrame,"time":state.time-1,
 		"anchors":{"ground":_core.point(ground),"attacker":_core.point(origin),"target":null,"projectile":_core.point(_core.vec(shot)) if shot else null}}
 
-func _baked_anchor(attach: String, event: Dictionary, current: Dictionary):
+func get_attacker_z_index() -> int:
+	return _attacker.z_index
+
+func get_baked_anchor(attach: String, event: Dictionary, current: Dictionary):
 	if attach == "contact": return _core.vec(event.contact) if event.contact else null
 	if event.time == state.time - 1 and event.anchors.get(attach): return _core.vec(event.anchors[attach])
 	if attach == "attacker": return _core.vec(state)

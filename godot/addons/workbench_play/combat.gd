@@ -3,6 +3,25 @@ extends RefCounted
 var runtime
 var rules: Dictionary
 
+## A combat host holds the active skill, scene and mutable simulation state.
+## It resolves animation frames and applies movement/collision in its own coordinate system.
+static func validate_host(host: Object) -> bool:
+	if not is_instance_valid(host):
+		push_error("Combat requires a host.")
+		return false
+	for field in ["skill", "combat", "delivery", "scene", "state"]:
+		if not host.get(field) is Dictionary:
+			push_error("Combat host requires a Dictionary field: " + field)
+			return false
+	if not host.get("durations") is Array:
+		push_error("Combat host requires an Array field: durations")
+		return false
+	for method in ["anim_frame", "blocked", "move_body"]:
+		if not host.has_method(method):
+			push_error("Combat host requires a method: " + method)
+			return false
+	return true
+
 func _init(owner, config: Dictionary):
 	runtime = owner
 	rules = config

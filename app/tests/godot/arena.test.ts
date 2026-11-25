@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,7 +23,10 @@ it.skipIf(!existsSync(godot))('game-side arena agrees with app replay on project
     expect(result, JSON.stringify(result, null, 2)).toMatchObject({ ok: true, passed: true })
     if (!result.ok) return
     expect(result.checks).toHaveLength(3)
-    expect(existsSync(join(game, 'gym/workbench_arena/arena.tscn'))).toBe(true)
+    expect(JSON.parse(readFileSync(join(game, 'gym/workbench_arena/default.json'), 'utf8'))).toMatchObject({ version: 1 })
+    const play = spawnSync(godot, ['--headless', '--path', game, 'res://gym/workbench_arena/arena.tscn', '--quit-after', '5'], { encoding: 'utf8', timeout: 10000 })
+    expect(play.status, play.stdout + play.stderr).toBe(0)
+    expect(play.stderr).not.toMatch(/(?:SCRIPT )?ERROR/)
     expect(readFileSync(join(game, 'assets/characters/lava_shaman/attack.png'))).toEqual(source)
   } finally { rmSync(game, { recursive: true, force: true }) }
 })
