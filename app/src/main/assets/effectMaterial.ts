@@ -94,27 +94,34 @@ export function makeEffectMaterial(game: string, asset: string, key: string): Ef
   mkdirSync(folder, { recursive: true })
   const shaderPath = join(folder, 'effect.gdshader')
   const tresPath = join(folder, 'effect.tres')
-  output(shaderPath)
+  const oldShader = output(shaderPath)
   const oldTres = output(tresPath)
   const stage = mkdtempSync(join(folder, '.effect-'))
   const madeAt = new Date().toISOString()
+  let keepBackup = false
   try {
     writeFileSync(join(stage, 'new-shader'), `// made-at ${madeAt}\n${current.shader}`)
     // A generated .tres always refers to its sibling shader. Normal rebuilds only replace the shader.
     if (oldTres !== material) {
       writeFileSync(join(stage, 'new-material'), material)
-      if (oldTres !== null) copyFileSync(tresPath, join(stage, 'old-material'))
+      if (oldTres !== null) copyFileSync(tresPath, join(stage, 'effect.tres'))
+      if (oldShader !== null) copyFileSync(shaderPath, join(stage, 'effect.gdshader'))
       renameSync(join(stage, 'new-material'), tresPath)
     }
     try {
       renameSync(join(stage, 'new-shader'), shaderPath)
     } catch (error) {
-      if (oldTres === null) rmSync(tresPath)
-      else if (oldTres !== material) renameSync(join(stage, 'old-material'), tresPath)
+      try {
+        if (oldTres === null) rmSync(tresPath)
+        else if (oldTres !== material) renameSync(join(stage, 'effect.tres'), tresPath)
+      } catch (restoreError) {
+        keepBackup = true
+        throw new Error(`셰이더 교체 실패 (${String(error)}). 머티리얼 복구 실패 (${String(restoreError)}). 백업 폴더: ${stage}`)
+      }
       throw error
     }
   } finally {
-    rmSync(stage, { recursive: true, force: true })
+    if (!keepBackup) rmSync(stage, { recursive: true, force: true })
   }
   return { state: 'same', folder, madeAt }
 }

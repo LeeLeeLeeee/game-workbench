@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getEffectMaterial, makeEffectMaterial } from '../../src/main/assets/effectMaterial'
@@ -92,6 +92,29 @@ describe('registered asset effect materials', () => {
     vi.mocked(renameSync).mockImplementation(fs.renameSync)
     expect(makeEffectMaterial(game, asset, 'walk').state).toBe('same')
     expect(getEffectMaterial(game, asset, 'walk').state).toBe('same')
+  })
+
+  it('retains both original files and reports the backup location when rollback also fails', async () => {
+    const { folder } = makeEffectMaterial(game, asset, 'walk')
+    const shader = join(folder, 'effect.gdshader')
+    const tres = join(folder, 'effect.tres')
+    const originalShader = readFileSync(shader)
+    writeFileSync(tres, 'original resource')
+    save([glow])
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      if (to === shader) throw new Error('publish failed')
+      if (to === tres && basename(String(from)) === 'effect.tres') throw new Error('restore failed')
+      fs.renameSync(from, to)
+    })
+    const publish = vi.fn(() => makeEffectMaterial(game, asset, 'walk'))
+    expect(publish).toThrow(/publish failed.*restore failed/)
+    const backups = readdirSync(folder).filter(name => name.startsWith('.effect-'))
+    expect(backups).toHaveLength(1)
+    const backup = join(folder, backups[0])
+    expect(String(publish.mock.results[0].value)).toContain(backup)
+    expect(readFileSync(join(backup, 'effect.tres'), 'utf8')).toBe('original resource')
+    expect(readFileSync(join(backup, 'effect.gdshader'))).toEqual(originalShader)
   })
 
   it('preserves a registered map when its configured root overlaps the output', () => {
