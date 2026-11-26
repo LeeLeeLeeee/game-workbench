@@ -25,3 +25,44 @@
 10. 시간 관문: 03:30에 "꼭" 그림의 진행을 보고 5-7절 줄이는 순서를 적용할지 정함. 3단계 코드와 그림은 06:00에 멈추고 X8, G8 마감을 06:30까지. 4단계 평가 06:30–07:30, 리드 `report.md` 08:00까지.
 
 Godot 명령은 `/Applications/Godot_mono.app/Contents/MacOS/Godot`(전략의 `godot`). Aseprite `/opt/homebrew/bin/aseprite`.
+- 23:20 2단계 시작: codex-a(t2h) 게임 A, codex-a-2(t2j) 게임 B (astra medium fast), claude-a-2(t2k) 그림 (opus high). Fable(t2g)은 일 끝, 자리만 남음(빼기는 사용자 승인이 필요해 아침까지 둠). claude-a-4(t20)는 4단계 평가 대기. 앱 에이전트는 claude-b 런처.
+- 23:21 A0 끝(1baaf09, boot 통과).
+- 23:21 B0 끝(9b59a7f, boot 통과). 그림 G0 진행 중(art-S0-start.png).
+- 23:22 B1 끝(9729270, move 7항목 통과).
+- 23:22 A1 끝(18f1ed5, move 통과).
+- 23:27 교대: codex-a-2(B) 인수 1 → /new, codex-a(A) 인수 1 → /new. 교대 방법: hc keys <t> / n e w → enter → '현재 worktree' enter, 그 뒤 agent-team send로 인수 파일 지시.
+- 23:29 결정: K8 한꺼번에 요청이 뼈대를 한 종류로만 넣어 돌게가 사람 뼈대가 됨(빈 곳). ember-miner/art/make/rock_crab(실행 전 요청) 1건만 앱 '삭제'(휴지통)로 치우고 거미 뼈대로 다시 요청하도록 허락.
+- 23:30 A: 앱 차례 순서 그림 → B0b → A0b. 임시 복사본에서 보상 8종, 좌우 판정, 시드 64개, 보스 실피해, PCK 검사 5종 통과. 창에서 HUD와 효과음 4개 확인.
+- 23:32 교대: codex-a-2(B) 인수 2 → /new. 임시 사본 검사분을 실제 저장소에 먼저 커밋하라고 요청.
+- 23:33 B: 실제 저장소 커밋 B2 fb6b5a3, B3 1d15faa, B4 9d9b50d, B5 ab93661. boot·move 통과, smoke·rooms·loop는 B0b 뒤 재검사.
+- 23:37 교대: codex-a(A) 인수 2 → /new. A2–A5 실제 저장소 커밋 요청.
+- 23:37 G0 끝(ink-archive 3e0e1e9, ember-miner 295389b). 두 게임 앱에 보임, 팔레트 24색 직접 만듦(새 게임은 팔레트 없으면 시작 못 함). S0 폴더 창은 Playwright·cua 모두 못 눌러 실행 중 dialog 반환값 대체로 추가. 빈 곳 7. 23:36 반납.
+- 23:38 B0b 끝: 앱 '게임과 연결' 4/4, 검사 장면 coyote_jump. 실제 게임 smoke 1554프레임, rooms 29(2회 같음), loop 31프레임 통과(디버그 훅이라 짧음, 평가 때 확인). 앱 차례 A0b로.
+- 23:39 B0b 115ea36, 재검사 a18200e. B7: coyote_jump에서 실제 광부의 경계 프레임 실패. 앱 차례 순서 A0b → G1 → B7로 정함(G1은 실행 뒤 반납).
+- 23:39 A: 실제 저장소 커밋 A0b 훅 준비 2c67a90, A2 8e5ff54, A3 dfbc836, A4 b4b11f4, A5 940ecfb. A0b 실앱 검사 진행 중.
+- 23:39 A0b 끝(실앱 4단계, smoke/rooms/loop 시드 1234·22, mechanics 통과). 앱 차례: G1 → B7 → A(L2·L3) → A6(G1 attack 뒤).
+- 23:39 B7 원인: miner.gd가 점프 판정보다 먼저 코요테 타이머를 줄여 6번째 공중 틱에 0이 됨. G1 반납 뒤 앱에서 녹화·재생·수정 요청 후 6틱 허용, 7틱 차단, move 회귀 검사 예정.
+- 23:46 A-S 끝: archive_floor, book_pile, stamp_icon 앱 확정과 게임에 넣기 완료(등록 PNG = 제작 최종본, 검사 실패 0).
+- 23:47 B7 로직 검사 끝(9ecd61c): 앱 녹화 336f 입력 → 338f 실패, 재생 후 '에이전트에게 고쳐 달라고 하기'(claude-b)가 고침, 같은 녹화 337f 통과, 다음 틱 차단, 확정. B-S 3종 등록·게임 로딩, smoke·loop 통과.
+- 23:50 결정: 두 게임 코드가 그림을 기다림(A6·B6은 주인공 attack 대기). 그림 병목을 줄이려고 G4·G5(적 기준 그림과 동작)를 게임 제작 자리로 옮김(A 적 → codex-a, B 적 → codex-a-2, 도구와 image_gen, 확정은 그림 자리). 그림 자리는 G1·G2·G3·G6·G7·G8과 확정.
+- 23:50 그림 중간: 정적 에셋 6개 모두 게임에 넣음(요청→등록 14–24분). G1 archive_hero 디자인 확정(할 일에 실행 5분 뒤 뜸), 손질 단계 실행 중. G2 wick_hero 디자인 실행. 운영: 앱을 닫으면 앱이 띄운 에이전트가 꺼지므로(agents/ipc.ts before-quit) 앱을 켠 채 owner.txt만 바꿔 넘김(빈 곳 후보).
+- 00:01 적 4종 모두 게임에 넣음(00:01, 제작 자리가 단계 실행, 그림 자리 확정). 적 동작 요청 5개 저장. 그림 자리 교대 준비: 앱 운전대가 그림 자리 claude 프로세스의 자식이라, 손질 실행이 끝난 뒤 운전대를 nohup으로 떼어 다시 띄운 다음 교대하기로.
+- 00:08 A: 적 2종 등록 그림으로 모든 방에서 로드(보스는 임시), smoke·rooms·loop 통과. 적 동작 3개 Aseprite 내보내기까지, 그림 자리 재생 승인 대기. ink_blob attack이 아래로 내리찍는 인상 → 검토 지점.
+- 00:11 A: G4 f24acca, G5 72bb948 커밋. 적 동작 3개 승인·등록, 실제 적에서 프레임·시간·반복 확인, smoke/rooms/loop 통과. 종이학 공격 뒤 멈춤 버그 a517a75. 주인공 기준그림 등록, A6은 attack 대기.
+- 00:13 B: 적 동작 3개 승인·등록·커밋(rock_crab idle 1d326f3, coal_thrower idle eb7e61a, rock_crab attack 148d9f8). 예고 500ms 유지, 6프레임 중 3번 피해. smoke·rooms·loop 통과.
+- 00:20 교대: claude-a-2(그림) 인수 2 → /clear. 운전대 nohup(pid 74055, ppid 1)이라 앱 유지. G1 끝(archive_hero attack, cb34d85).
+- 00:23 A6 끝(4c08a40): 앱 스킬 4개 실제 적중, 구운 이펙트 3종, WAV 2개, T3 확정(160→170ms), P6 통과. 빈 곳 기록이 얇아(gaps-a 11줄 대부분 출시 추론, gaps-b 1줄) 매트릭스 줄별 결과 파일 matrix-a/b/art.md와 '됨이어도 불편은 기록'을 세 자리에 요청.
+- 00:25 matrix-b.md 21행. gaps-b.md 화면 불편 9행 추가(외부 명령, 저장 재시도, 재등록 표시, 초안/최종 혼동 등). B6·E1 아직.
+- 00:27 교대: codex-a(A) 인수 3 → /new. matrix-a.md 29행 + B 전용 4행, gaps-a 실측 10·출시 추론 10.
+- 00:28 matrix-art.md 18줄(불편하지만 됨 7, 우회 1, 됨 1, 진행 2, 안 함 7). gaps-art 3줄 추가. G2 관절 확정, 부위 실행 중. G3 A idle·walk, G6 타일셋 두 개 디자인 실행 중. 앱 에이전트 5건 동시(claude-b).
+- 00:36 A7 중간: 주인공 idle 00:32·walk 00:35 등록, 창에서 재생 확인(walk 6×100ms, 3프레임 간격으로 윤곽 비슷, 도장 기울기 약함). K4 타일셋 마름모 테두리 투명도 검사 실패, 00:33 재요청(gaps-a 실측 11).
+- 00:38 결정: K4 A archive_tiles 디자인이 2회 실패(그림 모델 1774×887 출력 → 칸 4.24px → alpha_check 실패). 3번째도 실패하면 원본을 1664×832로 줄이고 기준 마름모로 자른 후처리본을 후보로 올림(RUNBOOK 01-design 82행 예외, 이 타일셋 하나만, 원본·명령·해시 보존, gaps에 버그).
+- 00:46 K4 A ① 적용: 3번째(정사각)도 실패 → design-v2 후처리본 후보로, 픽셀 그림 실행(00:46). 기록 01-design/design-v2.postprocess.md, gaps-art 버그, CONFIRMATIONS 예외. G3 A 세 동작 비교 캡처: 기준점 y60 같음, attack만 몸이 더 정면·도장 작음(동작 간 일관성 빈 곳 후보).
+- 00:53 B: 광부 기준그림·부위 12개 게임 기록(fe5abbb, 68개 파일 해시 = 제작 원본). B6은 wick_hero attack 대기 → 그림 자리에 attack 우선, 등록 즉시 앱을 codex-a-2에게.
+- 00:54 B7 발밑·판정 21e06e3: 스프라이트 1px 내려 신발·충돌 상자 바닥을 y=224에 맞춤, 광차 한 칸 옮김. 5종 검사 통과. attack 인계 대기.
+- 00:55 그림: wick_hero attack(rig) 00:53 실행. 타일셋 05 masks 실패 — A 타일 4·15·16 다시 요청, B 47장 중 39장 실패(바위 그늘 색이 갱도 색과 가까움) 픽셀 손질 다시 요청. gaps-art 2줄.
+- 01:05 G2 끝: wick_hero attack(rig, 6프레임) 01:04 등록 — 앱 '남은 문제 9개'(회전 부위 외곽선 두 칸, 끝이 바닥 1칸 위, 팔 짧음) 상태로 우선순위 때문에 등록. 앱을 codex-a-2(B6)에게. 커밋 ember-miner 85debc5, ink-archive 0fae757(G3 A idle·walk). 남은 그림: archive_tiles 05, mine_tiles 04, 두 맵, E1 A, G3 B(wick idle·run).
+- 01:06 mine_tiles 47장 2차도 실패(02 팔레트 맞춤이 회색을 갈색으로, masks 27/47 실패) → 전략 K4 B 대안대로 16장 옆모습으로 새 요청(B6 뒤 앱 돌려받고). mine_room 늦어짐.
+- 01:12 교대: claude-a-2(그림) 인수 3 → /clear. 앱 유지(74055).
+- 01:12 B6 끝: 앱 원본 d7340ff, 앱 실험값을 게임 JSON에 보정 658f6db, 전투 연결 7bb2d3c. 공격 3번째 그림 230ms에 피해 1회, 불똥·관통·교체 범위, 소리 음량 확인. matrix-b/gaps-b에 P1–P10·T3.
+- 01:15 B6 최종 5efb44c: 이동 검사의 물리 오류 880건과 rooms/loop 종료 경고 고침, 시드 1234 검사 5종 통과(ERROR/WARNING 0). 구운 이펙트 3종 셀 픽셀 차이 0(앱 전체 합성 화면 일치는 미확인).

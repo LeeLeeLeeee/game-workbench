@@ -1,0 +1,70 @@
+{
+  "slash-1": {
+    "preview_ms": 108,
+    "frame": 6,
+    "layers": [
+      {
+        "layer": "layer-1",
+        "visible_pixel_mismatches": 0,
+        "anchor": {
+          "x": 0,
+          "y": 21
+        }
+      }
+    ],
+    "composite_comparison": {
+      "union_non_bg": 65,
+      "different_rgb": 65,
+      "preview_non_bg": 56,
+      "game_non_bg": 57
+    }
+  },
+  "orb-1": {
+    "preview_ms": 634,
+    "frame": 39,
+    "layers": [
+      {
+        "layer": "layer-2",
+        "visible_pixel_mismatches": 0,
+        "anchor": {
+          "x": 12,
+          "y": 0
+        }
+      },
+      {
+        "layer": "layer-1",
+        "visible_pixel_mismatches": 0,
+        "anchor": {
+          "x": 4,
+          "y": 4
+        }
+      }
+    ],
+    "composite_comparison": {
+      "union_non_bg": 85,
+      "different_rgb": 85,
+      "preview_non_bg": 85,
+      "game_non_bg": 70
+    }
+  },
+  "ring-1": {
+    "preview_ms": 25,
+    "frame": 1,
+    "layers": [
+      {
+        "layer": "layer-1",
+        "visible_pixel_mismatches": 0,
+        "anchor": {
+          "x": 14,
+          "y": 11
+        }
+      }
+    ],
+    "composite_comparison": {
+      "union_non_bg": 59,
+      "different_rgb": 59,
+      "preview_non_bg": 35,
+      "game_non_bg": 24
+    }
+  }
+}

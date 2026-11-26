@@ -1,0 +1,51 @@
+23:21 claude-a-2 사용 시작: G0 앱 띄우기 시험, S0 게임 추가, 두 게임 설정·요청 12개
+23:36 claude-a-2 반납 (그 사이 B·A 디자인 고르기 5건, 암석 다시 요청 1건)
+23:36 codex-a-2 사용 시작, B0b 로직 검사 연결
+23:38 codex-a-2 반납, 게임과 연결 4/4 및 coyote_jump 검사 장면 생성
+- 23시 38분 31초 codex-a A0b L1 addons 사용 시작
+- 23시 38분 39초 codex-a A0b L1 addons 반납
+- 23시 38분 46초 codex-a A0b L1 addons 사용 시작
+- 23시 38분 47초 codex-a A0b L1 addons 반납
+- 23시 39분 7초 codex-a A0b L1 scene 사용 시작
+- 23시 39분 10초 codex-a A0b L1 scene 반납
+- 23:39 claude-a-2 G1 사용 시작 (B 확인 대기 3건 포함)
+- 23:39 codex-a A6 사용 요청. G1 뒤 리드 배정 대기.
+- 23:39 리드 배정 G1 → B7 → A7(L2·L3). A6은 주인공 attack 등록 뒤 다음 차례.
+- 23:41 claude-a-2 G1 실행 중 → 앱을 켠 채로 codex-a-2(B7)에게 넘김 (닫으면 G1 에이전트가 꺼짐)
+- 23:42 claude-a-2 B7 중 잠깐 사용(A 픽셀 확정 2·다시 요청 1, B 픽셀 확정 3)
+- 23:43 claude-a-2 codex-a-2에게 돌려줌
+- 23:43 claude-a-2 B7 중 잠깐 사용(마무리 등록 6, 주인공 디자인 고르기·픽셀 실행)
+- 23:47 claude-a-2 codex-a-2에게 돌려줌(G1 픽셀 에이전트 앱 안에서 실행 중)
+- 23:47 codex-a-2 B7 끝, 돌려줌 → claude-a-2가 받아 바로 codex-a(A7)에게 켜진 채로 넘김
+- 23시 47분 53초 codex-a A7 L2/L3 create 사용 시작
+- 23시 47분 53초 codex-a A7 L2/L3 create 단계 완료
+- 23시 47분 58초 codex-a A7 L2/L3 run 사용 시작
+- 23시 48분 21초 codex-a A7 L2/L3 run 사용 시작
+- 23시 49분 1초 codex-a A7 L2/L3 run 사용 시작
+- 23시 49분 17초 codex-a A7 L2/L3 run 사용 시작
+- 23시 49분 18초 codex-a A7 L2/L3 run 단계 완료
+- 23시 49분 26초 codex-a A7 L2/L3 play 사용 시작
+- 23시 49분 31초 codex-a A7 L2/L3 play 단계 완료
+- 23:49 codex-a A7 끝, claude-a-2가 켜진 앱을 돌려받음(G1)
+- 23:49 codex-a A7 L2·L3 완료. 공유 드라이버를 켜 둔 채 사용 종료, claude-a-2에게 반납 요청. A6은 주인공 attack 등록 뒤 차례 요청.
+- 23:50 claude-a-2 G2 시작: wick_hero 디자인 '실행' (G1 손질과 같은 앱에서 함께 돎)
+- 23:50 리드 결정: G4·G5(적 4종) 게임 제작 자리로. 넘길 때 네 폴더 모두 실행 전(01부터)
+- 00:19 claude-a-2 G1 끝(attack 등록). 에이전트 없는 틈에 앱 닫고 운전대를 nohup·disown으로 다시 띄움(ppid 1). wick_hero 픽셀 확정·관절 실행 뒤 codex-a(A6)에게 켜진 채로 넘김
+- 00:22 codex-a A6/X6 끝, claude-a-2가 켜진 앱을 돌려받음(G2 wick_hero 관절)
+- 00:24 claude-a-2 G3 A: archive_hero idle(4, 반복, 서서 숨쉬기) 요청·실행 00:24, walk(6, 반복, 두 발 걷기) 요청·실행 00:25. wick_hero 관절 에이전트는 계속 실행 중
+- 00:26 claude-a-2 G2 wick_hero 관절 확정(할 일에 endedAt 00:25:29 뒤 7초 안에 뜸, T1 B) → 부위(06) 실행 00:26
+- 00:27 claude-a-2 G6 A archive_tiles(16장, 위 archive_floor, 아래 글: 어두운 먹물 바닥) 요청·디자인 실행 00:27
+- 00:28 claude-a-2 G6 B mine_tiles(47장, 위 mine_rock, 아래 글: 갱도 배경) 요청·디자인 실행 00:28
+- 00:33 claude-a-2 G3 A archive_hero idle 게임에 넣기(00:32). G6 archive_tiles 디자인 실패(마름모 테두리 투명도, 그림 1774×887) → 앱 '다시 요청'(크기 416×208 정수배) 후 실행 00:33
+- 00:35 claude-a-2 G3 A archive_hero walk 게임에 넣기(남은 문제 5개 표시 상태에서). mine_tiles 디자인 확인 대기
+- 00:37 claude-a-2 G6 B mine_tiles 디자인 후보 1 확정 → 픽셀 그림 실행 00:37
+- 00:46 claude-a-2 G6 A archive_tiles 3번째도 실패 → 리드 결정 ①: 후처리본 후보 등록, 후보 1로 진행, 픽셀 그림 실행
+- 00:53 claude-a-2 G2 wick_hero 부위 확정·게임에 넣기(00:51). attack(6, 한 번, 90ms, 팔·무기 휘두르기, 닿는 프레임 3) 요청·실행 00:53. 두 타일셋 05 masks 실패, 05 에이전트 마무리 대기
+- 00:55 claude-a-2 G6 두 타일셋 05 masks 실패: A는 타일 4·15(+16 보라 얼룩) 표시해 다시 요청·실행 00:54, B는 바위 그늘 색이 갱도 색에 가까워 39장 실패 → 픽셀 손질 다시 요청(재질 5색으로)·실행 00:55. 리드: wick_hero attack 등록 즉시 codex-a-2(B6)에게 앱 넘김
+- 00:59 claude-a-2 G6 B mine_tiles 04 손질 실패(바꿀 칸 1.5–3만, 손질은 칸 단위뿐) → 디자인 다시 요청(회색 돌·1칸 금·갈색 없음)·실행 00:59
+- 01:04 claude-a-2 G2 wick_hero attack 게임에 넣기(01:04) → codex-a-2(B6)에게 켜진 채로 넘김. 앱 안 archive_tiles·mine_tiles 에이전트 실행 중
+- 01:06 claude-a-2 mine_tiles 04 2차도 실패(갈색 그늘 1.5만 칸). 사본에서 색을 바꿔도 masks 27/47 실패 → K4 B 대안 16장으로, 앱을 돌려받으면 요청
+- 01:07 claude-a-2 codex-a-2에게서 잠깐 받아 mine_tiles16(16장 옆모습, 위 mine_rock) 요청·디자인 실행 01:07 → 01:07 codex-a-2에게 켜진 채로 돌려줌
+- 01:11 codex-a-2 B6 끝, claude-a-2가 켜진 앱을 돌려받음(G6 타일)
+- 01:11 claude-a-2 archive_tiles '표시한 타일 다시 요청'이 00:57에 막힘(앱 실행에 tiles.png 고칠 도구 없음) 발견 → 04 손질 다시 요청(타일 4·15·16 견본 위치 적음)·실행 01:11
+- 01:12 claude-a-2 mine_tiles16 디자인 후보 1 확정 → 다음 단계 실행
