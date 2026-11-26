@@ -134,14 +134,32 @@ describe('registered asset effect materials', () => {
     expect(readdirSync(folder)).toEqual(['effect.tres'])
   })
 
-  it('refuses output that contains another kind’s registration root', () => {
+  it('publishes and rebuilds beside assets registered directly in the game root', () => {
+    renameSync(dir, join(game, asset))
+    dir = join(game, asset)
+    writeSettings(game, { characterDir: '.', palette: null })
+    expect(getEffectMaterial(game, asset, 'walk').state).toBe('missing')
+    expect(makeEffectMaterial(game, asset, 'walk').state).toBe('same')
+    save([glow])
+    expect(getEffectMaterial(game, asset, 'walk').state).toBe('different')
+    expect(makeEffectMaterial(game, asset, 'walk').state).toBe('same')
+    expect(getEffectMaterial(game, asset, 'walk').state).toBe('same')
+
+    // A legacy registered asset can itself be called "generated" and lack a manifest.
+    writeFileSync(join(game, 'generated', 'idle.png'), png(true))
+    expect(() => makeEffectMaterial(game, asset, 'walk')).toThrow('등록 폴더와 겹칩니다')
+  })
+
+  it('refuses output that contains a registered sound', () => {
     const { folder } = getEffectMaterial(game, asset, 'walk')
     const sounds = join(folder, 'sounds')
-    mkdirSync(join(sounds, 'bell'), { recursive: true })
+    mkdirSync(sounds, { recursive: true })
     mkdirSync(join(game, 'assets'))
     symlinkSync(sounds, join(game, 'assets/sounds'))
+    expect(makeEffectMaterial(game, asset, 'walk').state).toBe('same')
+    mkdirSync(join(sounds, 'bell'))
     expect(() => makeEffectMaterial(game, asset, 'walk')).toThrow('등록 폴더와 겹칩니다')
-    expect(readdirSync(folder)).toEqual(['sounds'])
+    expect(readdirSync(folder).sort()).toEqual(['effect.gdshader', 'effect.tres', 'sounds'])
   })
 
   it('uses a nested static target and refuses escaping source and output links', () => {

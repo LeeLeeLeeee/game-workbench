@@ -1,8 +1,9 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, sep } from 'node:path'
 import { PNG } from 'pngjs'
 import { effectTargetFile, hasEffectsTab, validTargetKey } from '../../shared/assetEffects'
 import { godotEffectShader, selectShaderEffects } from '../../shared/effectShader'
+import { PLAY_ID } from '../../shared/validators'
 import { within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 import { readAssetEffects } from './assetEffects'
@@ -77,17 +78,36 @@ export function getEffectMaterial(game: string, asset: string, key: string): Eff
   return { state: same ? 'same' : 'different', folder, madeAt }
 }
 
-export function makeEffectMaterial(game: string, asset: string, key: string): EffectMaterialStatus {
-  const target = materialTarget(game, asset, key)
-  // Registered art shares the configured parent. Effects, skills and sounds use fixed roots.
-  const roots = [dirname(target.dir), ...['effects', 'skills', 'sounds'].map(kind => join(game, 'assets', kind))]
+function protectRegisteredAssets(game: string, sourceDir: string, folder: string) {
+  const roots = [
+    { path: dirname(sourceDir), art: true },
+    ...['effects', 'skills', 'sounds'].map(kind => ({ path: join(game, 'assets', kind), art: false }))
+  ]
   for (const root of roots) {
-    if (!existsSync(root)) continue
-    const registered = realpathSync.native(root)
-    if (within(target.folder, registered) || within(registered, target.folder)) {
-      throw new Error(`머티리얼 출력 위치가 등록 폴더와 겹칩니다: ${registered}`)
+    if (!existsSync(root.path)) continue
+    const parent = realpathSync.native(root.path)
+    if (!within(folder, parent) && !within(parent, folder)) continue
+    for (const entry of readdirSync(parent, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const dir = join(parent, entry.name)
+      if (!within(folder, dir) && !within(dir, folder)) continue
+      if (root.art) {
+        if (!registeredAsset(game, entry.name)) continue
+        // With characterDir ".", discovery also lists our generated/ container.
+        // A registered picture folder has a manifest, maker registration or a legacy PNG.
+        const hasArt = dir === realpathSync.native(sourceDir) || existsSync(join(dir, 'asset.json'))
+          || existsSync(join(dir, 'asset-effects.json')) || existsSync(join(game, 'art/make', entry.name, 'registered.json'))
+          || readdirSync(dir, { withFileTypes: true }).some(child => child.isFile() && /\.png$/i.test(child.name))
+        if (!hasArt && within(folder, dir, false)) continue
+      } else if (!PLAY_ID.test(entry.name)) continue
+      throw new Error(`머티리얼 출력 위치가 등록 폴더와 겹칩니다: ${dir}`)
     }
   }
+}
+
+export function makeEffectMaterial(game: string, asset: string, key: string): EffectMaterialStatus {
+  const target = materialTarget(game, asset, key)
+  protectRegisteredAssets(game, target.dir, target.folder)
   const current = source(game, asset, key, target)
   if (!current.enabled) throw new Error('켠 효과가 없습니다.')
   const { folder } = target
