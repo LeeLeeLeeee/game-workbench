@@ -19,3 +19,8 @@
 | `/_blob/693fa17425acbb1fd292a7d8501ccfe1` | mouse-base.png | `…/mouse/기준그림.png` |
 | `/_blob/b443fea317afb5719808f0539b01eb1f` | map-preview.png | `…/draft_cave_arena/map-preview.png` |
 | `/_blob/551e649075260f58f803d2d6c4f30a40` | golem-attack.png | `…/rock_golem/attack.png` |
+| `/_blob/0a64114b73f48b36eb87ad669ce93e63` | cave-rock.png | `…/draft_cave_rock/draft_cave_rock.png` (바위 16×24) |
+| `/_blob/d2422760cf3404bd5d9fa82d70e87626` | knight-idle-sheet.png | `…/knight/idle.png` (기사 idle 320×64) |
+| `/_blob/7b4d150ca526bd1de9fa335ba214b4e8` | cave-floor.png | 동굴 맵 미리보기에서 바위 넷을 뺀 바닥(디자이너가 만든 그림, 224×120) |
+| `/_blob/9ec8a97039c8ef546c81a5f083cf729e` | mouse2-base.png | `…/mouse_2/기준그림.png` (생쥐 2, 112×60) |
+| `/_blob/2b520681e15d15d4a16d1aa7b0c14e18` | slime-lava-base.png | `…/slime_lava/기준그림.png` (용암 슬라임, 72×64) |

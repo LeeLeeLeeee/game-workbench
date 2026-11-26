@@ -1,0 +1,6098 @@
+{
+ "measuredAt": "2026-11-26",
+ "app": "ux/redesign-2 fd383e2 (built out/, temporary copies and temporary user data)",
+ "viewport": {
+  "1440": 928,
+  "1100": 800
+ },
+ "method": "docs/design/ux-redesign/measure/lib.cjs measureInPage (same function as audit-r2). Script: scratchpad v6/r2-all.spec.ts. Groups: A (audit-r2 a, on a copy of examples/sprite-lab), B (audit-r2 b, temporary fixtures), V5 (new screens), C (CombatLab two modes).",
+ "rows": [
+  {
+   "id": "10-shell-settings",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "10-shell-settings-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 39,
+    "inView": 39,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 에셋",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1333,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     ".settings"
+    ]
+   }
+  },
+  {
+   "id": "10-shell-settings",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "10-shell-settings-1100.png",
+    "10-shell-settings-1100-s2.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".ah-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       116,
+       1100,
+       684
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 39,
+    "inView": 37,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 에셋",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       993,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 1,
+    "list": [
+     ".settings"
+    ]
+   },
+   "scrollParts": {
+    "scrollHeight": 918,
+    "clientHeight": 684,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "12-asset-detail-character",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "12-asset-detail-character-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 34,
+    "inView": 34,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "애니메이션 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1297,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "12-asset-detail-character",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "12-asset-detail-character-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 34,
+    "inView": 34,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "애니메이션 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       957,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "13-asset-detail-character-walk",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "13-asset-detail-character-walk-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 45,
+    "inView": 45,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "애니메이션 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1297,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "13-asset-detail-character-walk",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "13-asset-detail-character-walk-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 44,
+    "inView": 44,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "애니메이션 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       957,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "13b-asset-palette-window",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "13b-asset-palette-window-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 45,
+    "inView": 45,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "애니메이션 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1297,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "13b-asset-palette-window",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "13b-asset-palette-window-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 44,
+    "inView": 44,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "애니메이션 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       957,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "14-asset-animation-make",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "14-asset-animation-make-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 2,
+    "chars": 34,
+    "inView": {
+     "blocks": 1,
+     "sentences": 2,
+     "chars": 34
+    },
+    "longest": [
+     "목적 · 제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다."
+    ],
+    "all": [
+     {
+      "t": "목적 · 제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 36,
+    "inView": 36,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "제작 요청 만들기Enter",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       1250,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "14-asset-animation-make",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "14-asset-animation-make-1100.png",
+    "14-asset-animation-make-1100-s2.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 2,
+    "chars": 34,
+    "inView": {
+     "blocks": 1,
+     "sentences": 2,
+     "chars": 34
+    },
+    "longest": [
+     "목적 · 제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다."
+    ],
+    "all": [
+     {
+      "t": "목적 · 제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".side-panel-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       801,
+       116,
+       299,
+       684
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 36,
+    "inView": 36,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "제작 요청 만들기Enter",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       910,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 691,
+    "clientHeight": 684,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "15-asset-animation-make-done-clip",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "15-asset-animation-make-done-clip-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 2,
+    "chars": 34,
+    "inView": {
+     "blocks": 1,
+     "sentences": 2,
+     "chars": 34
+    },
+    "longest": [
+     "목적 · 제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다."
+    ],
+    "all": [
+     {
+      "t": "목적 · 제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 48,
+    "inView": 48,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "제작 요청 만들기Enter",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       1250,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "15-asset-animation-make-done-clip",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "15-asset-animation-make-done-clip-1100.png",
+    "15-asset-animation-make-done-clip-1100-s2.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 2,
+    "chars": 34,
+    "inView": {
+     "blocks": 1,
+     "sentences": 2,
+     "chars": 34
+    },
+    "longest": [
+     "목적 · 제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다."
+    ],
+    "all": [
+     {
+      "t": "목적 · 제자리에서 쉬는 반복 동작. 마지막에서 처음으로 자연스럽게 이어진다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".side-panel-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       801,
+       116,
+       299,
+       684
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 47,
+    "inView": 47,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "제작 요청 만들기Enter",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       910,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 691,
+    "clientHeight": 684,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "21-asset-detail-prop",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "21-asset-detail-prop-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 20,
+    "inView": 20,
+    "primary": 0,
+    "primaries": []
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "21-asset-detail-prop",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "21-asset-detail-prop-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 20,
+    "inView": 20,
+    "primary": 0,
+    "primaries": []
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "22-asset-detail-material",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "22-asset-detail-material-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 1,
+    "chars": 17,
+    "inView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 17
+    },
+    "longest": [
+     "가로·세로 반복 · 이음새 0 곳 확인 필요"
+    ],
+    "all": [
+     {
+      "t": "가로·세로 반복 · 이음새 0 곳 확인 필요",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 21,
+    "inView": 21,
+    "primary": 0,
+    "primaries": []
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "22-asset-detail-material",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "22-asset-detail-material-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 1,
+    "chars": 17,
+    "inView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 17
+    },
+    "longest": [
+     "가로·세로 반복 · 이음새 0 곳 확인 필요"
+    ],
+    "all": [
+     {
+      "t": "가로·세로 반복 · 이음새 0 곳 확인 필요",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 21,
+    "inView": 21,
+    "primary": 0,
+    "primaries": []
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "23-asset-detail-tileset",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "23-asset-detail-tileset-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 26,
+    "inView": 26,
+    "primary": 0,
+    "primaries": []
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "23-asset-detail-tileset",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "23-asset-detail-tileset-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 26,
+    "inView": 26,
+    "primary": 0,
+    "primaries": []
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "24-asset-detail-map",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "24-asset-detail-map-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inView": 27,
+    "primary": 0,
+    "primaries": []
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "24-asset-detail-map",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "24-asset-detail-map-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inView": 27,
+    "primary": 0,
+    "primaries": []
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "25-asset-detail-character-base-only",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "25-asset-detail-character-base-only-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 37,
+    "inView": 37,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "애니메이션 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1297,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "25-asset-detail-character-base-only",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "25-asset-detail-character-base-only-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 37,
+    "inView": 37,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "애니메이션 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       957,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "26-asset-detail-character-new-anim",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "26-asset-detail-character-new-anim-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 39,
+    "inView": 39,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 동작 확인",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1327,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "26-asset-detail-character-new-anim",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "26-asset-detail-character-new-anim-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 39,
+    "inView": 39,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 동작 확인",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       987,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "27-maker-map",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "27-maker-map-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 2,
+    "sentences": 3,
+    "chars": 76,
+    "inView": {
+     "blocks": 2,
+     "sentences": 3,
+     "chars": 76
+    },
+    "longest": [
+     "게임에 들어감 · 배치 초안이 완성됐습니다. 그림을 확인하고 Godot에서 직접 배치하세요",
+     "배치 초안 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다."
+    ],
+    "all": [
+     {
+      "t": "게임에 들어감 · 배치 초안이 완성됐습니다. 그림을 확인하고 Godot에서 직접 배치하세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "배치 초안 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 28,
+    "inView": 28,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1279,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "27-maker-map",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "27-maker-map-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 2,
+    "sentences": 3,
+    "chars": 76,
+    "inView": {
+     "blocks": 2,
+     "sentences": 3,
+     "chars": 76
+    },
+    "longest": [
+     "게임에 들어감 · 배치 초안이 완성됐습니다. 그림을 확인하고 Godot에서 직접 배치하세요",
+     "배치 초안 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다."
+    ],
+    "all": [
+     {
+      "t": "게임에 들어감 · 배치 초안이 완성됐습니다. 그림을 확인하고 Godot에서 직접 배치하세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "배치 초안 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 28,
+    "inView": 28,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       939,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "28-maker-prop",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "28-maker-prop-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 2,
+    "sentences": 3,
+    "chars": 62,
+    "inView": {
+     "blocks": 2,
+     "sentences": 3,
+     "chars": 62
+    },
+    "longest": [
+     "마무리 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.",
+     "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요"
+    ],
+    "all": [
+     {
+      "t": "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "마무리 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inView": 27,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1279,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "28-maker-prop",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "28-maker-prop-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 2,
+    "sentences": 3,
+    "chars": 62,
+    "inView": {
+     "blocks": 2,
+     "sentences": 3,
+     "chars": 62
+    },
+    "longest": [
+     "마무리 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.",
+     "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요"
+    ],
+    "all": [
+     {
+      "t": "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "마무리 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inView": 27,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       939,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "38-skills-list-rows",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "38-skills-list-rows-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 35,
+    "inView": 35,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 스킬",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1333,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "38-skills-list-rows",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "38-skills-list-rows-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 35,
+    "inView": 35,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 스킬",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       993,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "47-effect-new",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "47-effect-new-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 21,
+    "inView": 21,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이펙트 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1319,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "47-effect-new",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "47-effect-new-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 21,
+    "inView": 21,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이펙트 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       979,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "48-effect-sheet",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "48-effect-sheet-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 24,
+    "inView": 24,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "복제해서 편집",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1319,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "48-effect-sheet",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "48-effect-sheet-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 24,
+    "inView": 24,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "복제해서 편집",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       979,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "49-effect-sheet-draft",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "49-effect-sheet-draft-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 24,
+    "inView": 24,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "복제해서 편집",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1319,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "49-effect-sheet-draft",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "49-effect-sheet-draft-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 24,
+    "inView": 24,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "복제해서 편집",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       979,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "50-free-experiment",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "50-free-experiment-1440.png",
+    "50-free-experiment-1440-s2.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-under-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       666,
+       1060,
+       262
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 43,
+    "inView": 43,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "값 저장Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1299,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 310,
+    "clientHeight": 262,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "50-free-experiment",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "50-free-experiment-1100.png",
+    "50-free-experiment-1100-s2.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-under-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       538,
+       800,
+       262
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 43,
+    "inView": 43,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "값 저장Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       959,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 310,
+    "clientHeight": 262,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "51-logic-check",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "51-logic-check-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 13,
+    "inView": 13,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "검사 애드온 넣기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1305,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "51-logic-check",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "51-logic-check-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 13,
+    "inView": 13,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "검사 애드온 넣기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       965,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "52-cleanup",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "52-cleanup-1440.png",
+    "52-cleanup-1440-s2.png",
+    "52-cleanup-1440-s3.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".cleanup-rows",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       264,
+       194,
+       1152,
+       734
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 65,
+    "inView": 37,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "고른 것 휴지통으로",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1293,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 1632,
+    "clientHeight": 734,
+    "totalParts": 3
+   }
+  },
+  {
+   "id": "52-cleanup",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "52-cleanup-1100.png",
+    "52-cleanup-1100-s2.png",
+    "52-cleanup-1100-s3.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".cleanup-rows",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       224,
+       194,
+       852,
+       606
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 65,
+    "inView": 33,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "고른 것 휴지통으로",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       953,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 1632,
+    "clientHeight": 606,
+    "totalParts": 3
+   }
+  },
+  {
+   "id": "v5-make-done-redo",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "v5-make-done-redo-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 4,
+    "chars": 74,
+    "inView": {
+     "blocks": 3,
+     "sentences": 4,
+     "chars": 74
+    },
+    "longest": [
+     "부위 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.",
+     "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "따로 살펴볼 픽셀이 없습니다."
+    ],
+    "all": [
+     {
+      "t": "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "따로 살펴볼 픽셀이 없습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "부위 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 32,
+    "inView": 32,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1279,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-make-done-redo",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "v5-make-done-redo-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 4,
+    "chars": 74,
+    "inView": {
+     "blocks": 3,
+     "sentences": 4,
+     "chars": 74
+    },
+    "longest": [
+     "부위 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.",
+     "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "따로 살펴볼 픽셀이 없습니다."
+    ],
+    "all": [
+     {
+      "t": "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "따로 살펴볼 픽셀이 없습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "부위 부터 다시 합니다. 다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 32,
+    "inView": 32,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       939,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-make-done-redo-pixel",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "v5-make-done-redo-pixel-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 8,
+    "chars": 148,
+    "inView": {
+     "blocks": 3,
+     "sentences": 8,
+     "chars": 148
+    },
+    "longest": [
+     "픽셀 그림 부터 다시 합니다. 뒤 단계인 관절, 부위도 다시 확인합니다. 기준 그림이 바뀌면 등록한 동작과 맞지 않아 게임에 다시 넣을 수 없습니다. 게임에는 지난 그림과 동작이 남습니다. 손질한 내용은 새 그림에 ",
+     "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "따로 살펴볼 픽셀이 없습니다."
+    ],
+    "all": [
+     {
+      "t": "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "따로 살펴볼 픽셀이 없습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "픽셀 그림 부터 다시 합니다. 뒤 단계인 관절, 부위도 다시 확인합니다. 기준 그림이 바뀌면 등록한 동작과 맞지 않아 게임에 다시 넣을 수 없습니다. 게임에는 지난 그림과 동작이 남습니다. 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.",
+      "s": 6,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 32,
+    "inView": 32,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1279,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-make-done-redo-pixel",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "v5-make-done-redo-pixel-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 8,
+    "chars": 148,
+    "inView": {
+     "blocks": 3,
+     "sentences": 8,
+     "chars": 148
+    },
+    "longest": [
+     "픽셀 그림 부터 다시 합니다. 뒤 단계인 관절, 부위도 다시 확인합니다. 기준 그림이 바뀌면 등록한 동작과 맞지 않아 게임에 다시 넣을 수 없습니다. 게임에는 지난 그림과 동작이 남습니다. 손질한 내용은 새 그림에 ",
+     "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "따로 살펴볼 픽셀이 없습니다."
+    ],
+    "all": [
+     {
+      "t": "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "따로 살펴볼 픽셀이 없습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "픽셀 그림 부터 다시 합니다. 뒤 단계인 관절, 부위도 다시 확인합니다. 기준 그림이 바뀌면 등록한 동작과 맞지 않아 게임에 다시 넣을 수 없습니다. 게임에는 지난 그림과 동작이 남습니다. 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.",
+      "s": 6,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 32,
+    "inView": 32,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       939,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-part-names",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "v5-part-names-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 3,
+    "chars": 49,
+    "inView": {
+     "blocks": 3,
+     "sentences": 3,
+     "chars": 49
+    },
+    "longest": [
+     "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "따로 살펴볼 픽셀이 없습니다.",
+     "부위를 다시 합니다."
+    ],
+    "all": [
+     {
+      "t": "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "따로 살펴볼 픽셀이 없습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "부위를 다시 합니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 28,
+    "inView": 28,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1279,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-part-names",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "v5-part-names-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 3,
+    "chars": 49,
+    "inView": {
+     "blocks": 3,
+     "sentences": 3,
+     "chars": 49
+    },
+    "longest": [
+     "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+     "따로 살펴볼 픽셀이 없습니다.",
+     "부위를 다시 합니다."
+    ],
+    "all": [
+     {
+      "t": "게임에 들어감 · 제작이 끝났습니다. 완성한 그림을 확인하세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "따로 살펴볼 픽셀이 없습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "부위를 다시 합니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 28,
+    "inView": 28,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "게임에 넣은 에셋 보기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       939,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-skill-new-melee",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "v5-skill-new-melee-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 16,
+    "inView": 16,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "스킬 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1330,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-skill-new-melee",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "v5-skill-new-melee-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 16,
+    "inView": 16,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "스킬 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       990,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-skill-new-dash",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "v5-skill-new-dash-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 16,
+    "inView": 16,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "스킬 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1330,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-skill-new-dash",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "v5-skill-new-dash-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 16,
+    "inView": 16,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "스킬 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       990,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-skill-new-projectile",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "v5-skill-new-projectile-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 16,
+    "inView": 16,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "스킬 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1330,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-skill-new-projectile",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "v5-skill-new-projectile-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 16,
+    "inView": 16,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "스킬 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       990,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-skill-new-area",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "v5-skill-new-area-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 16,
+    "inView": 16,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "스킬 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1330,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-skill-new-area",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "v5-skill-new-area-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 16,
+    "inView": 16,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "스킬 만들기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       990,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-dropdown-game-open",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "v5-dropdown-game-open-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 31,
+    "inView": 31,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 에셋",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1333,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-dropdown-game-open",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "v5-dropdown-game-open-1100.png",
+    "v5-dropdown-game-open-1100-s2.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".ah-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       0,
+       116,
+       1100,
+       684
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 31,
+    "inView": 29,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 에셋",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       993,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 918,
+    "clientHeight": 684,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "v5-dropdown-style-open",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "v5-dropdown-style-open-1440.png",
+    "v5-dropdown-style-open-1440-s2.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 6,
+    "sentences": 6,
+    "chars": 84,
+    "inView": {
+     "blocks": 6,
+     "sentences": 6,
+     "chars": 84
+    },
+    "longest": [
+     "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+     "디자인 세 안을 한 장에 그립니다.",
+     "확정하면 게임에 들어갑니다.",
+     "픽셀 그림으로 옮깁니다."
+    ],
+    "all": [
+     {
+      "t": "어떤 캐릭터인가요?",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "디자인 세 안을 한 장에 그립니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "하나를 고릅니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "픽셀 그림으로 옮깁니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "확정하면 게임에 들어갑니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".wb-dropdown-list",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       21,
+       558,
+       502,
+       241
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 29,
+    "inView": 29,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "만들기 시작",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       1330,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 384,
+    "clientHeight": 239,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "v5-dropdown-style-open",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "v5-dropdown-style-open-1100.png",
+    "v5-dropdown-style-open-1100-s2.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 6,
+    "sentences": 6,
+    "chars": 84,
+    "inView": {
+     "blocks": 6,
+     "sentences": 6,
+     "chars": 84
+    },
+    "longest": [
+     "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+     "디자인 세 안을 한 장에 그립니다.",
+     "확정하면 게임에 들어갑니다.",
+     "픽셀 그림으로 옮깁니다."
+    ],
+    "all": [
+     {
+      "t": "어떤 캐릭터인가요?",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "같은 게임에서 지난번(test)에 쓴 값을 그대로 가져왔습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "디자인 세 안을 한 장에 그립니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "하나를 고릅니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "픽셀 그림으로 옮깁니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "확정하면 게임에 들어갑니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".wb-dropdown-list",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       13,
+       378,
+       378,
+       241
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 29,
+    "inView": 29,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "만들기 시작",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       990,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 384,
+    "clientHeight": 239,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "v5-make-progress-redo",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "v5-make-progress-redo-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 3,
+    "chars": 68,
+    "inView": {
+     "blocks": 3,
+     "sentences": 3,
+     "chars": 68
+    },
+    "longest": [
+     "에이전트 작업 중 · 2 픽셀 그림 다시 요청함 · 다음에 내가 할 일: 픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다",
+     "외곽선을 한 칸 줄여 주세요",
+     "아직 결과가 없습니다"
+    ],
+    "all": [
+     {
+      "t": "에이전트 작업 중 · 2 픽셀 그림 다시 요청함 · 다음에 내가 할 일: 픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "아직 결과가 없습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "외곽선을 한 칸 줄여 주세요",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 19,
+    "inView": 19,
+    "primary": 0,
+    "primaries": []
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "v5-make-progress-redo",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "v5-make-progress-redo-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 3,
+    "chars": 68,
+    "inView": {
+     "blocks": 3,
+     "sentences": 3,
+     "chars": 68
+    },
+    "longest": [
+     "에이전트 작업 중 · 2 픽셀 그림 다시 요청함 · 다음에 내가 할 일: 픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다",
+     "외곽선을 한 칸 줄여 주세요",
+     "아직 결과가 없습니다"
+    ],
+    "all": [
+     {
+      "t": "에이전트 작업 중 · 2 픽셀 그림 다시 요청함 · 다음에 내가 할 일: 픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "아직 결과가 없습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "외곽선을 한 칸 줄여 주세요",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 19,
+    "inView": 19,
+    "primary": 0,
+    "primaries": []
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "53-todo-experiment-review",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "53-todo-experiment-review-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 2,
+    "sentences": 2,
+    "chars": 47,
+    "inView": {
+     "blocks": 2,
+     "sentences": 2,
+     "chars": 47
+    },
+    "longest": [
+     "에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요",
+     "타격 정지를 40ms 늘리고 흔들림을 2 올렸습니다."
+    ],
+    "all": [
+     {
+      "t": "에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "타격 정지를 40ms 늘리고 흔들림을 2 올렸습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 51,
+    "inView": 51,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이 값으로 확정Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1262,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "53-todo-experiment-review",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "53-todo-experiment-review-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 2,
+    "sentences": 2,
+    "chars": 47,
+    "inView": {
+     "blocks": 2,
+     "sentences": 2,
+     "chars": 47
+    },
+    "longest": [
+     "에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요",
+     "타격 정지를 40ms 늘리고 흔들림을 2 올렸습니다."
+    ],
+    "all": [
+     {
+      "t": "에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "타격 정지를 40ms 늘리고 흔들림을 2 올렸습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 51,
+    "inView": 51,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이 값으로 확정Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       922,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "54-todo-experiment-many-results",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "54-todo-experiment-many-results-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 4,
+    "sentences": 4,
+    "chars": 84,
+    "inView": {
+     "blocks": 4,
+     "sentences": 4,
+     "chars": 84
+    },
+    "longest": [
+     "에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요",
+     "밀림을 4px 줄이고 타격 정지를 30ms 늘렸습니다.",
+     "타격 정지를 15ms 되돌리고 피해량을 3 올렸습니다.",
+     "밀림을 8px 늘렸습니다."
+    ],
+    "all": [
+     {
+      "t": "에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "밀림을 8px 늘렸습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "밀림을 4px 줄이고 타격 정지를 30ms 늘렸습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "타격 정지를 15ms 되돌리고 피해량을 3 올렸습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 55,
+    "inView": 55,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이 값으로 확정Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1262,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "54-todo-experiment-many-results",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "54-todo-experiment-many-results-1100.png",
+    "54-todo-experiment-many-results-1100-s2.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 4,
+    "sentences": 4,
+    "chars": 84,
+    "inView": {
+     "blocks": 4,
+     "sentences": 4,
+     "chars": 84
+    },
+    "longest": [
+     "에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요",
+     "밀림을 4px 줄이고 타격 정지를 30ms 늘렸습니다.",
+     "타격 정지를 15ms 되돌리고 피해량을 3 올렸습니다.",
+     "밀림을 8px 늘렸습니다."
+    ],
+    "all": [
+     {
+      "t": "에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "밀림을 8px 늘렸습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "밀림을 4px 줄이고 타격 정지를 30ms 늘렸습니다.",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "타격 정지를 15ms 되돌리고 피해량을 3 올렸습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".side-panel-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       801,
+       116,
+       299,
+       518
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 55,
+    "inView": 55,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이 값으로 확정Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       922,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 565,
+    "clientHeight": 518,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "55-todo-experiment-working",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "55-todo-experiment-working-1440.png",
+    "55-todo-experiment-working-1440-s2.png",
+    "55-todo-experiment-working-1440-s3.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 3,
+    "chars": 113,
+    "inView": {
+     "blocks": 3,
+     "sentences": 3,
+     "chars": 113
+    },
+    "longest": [
+     "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "실행 중인 팀이 없습니다."
+    ],
+    "all": [
+     {
+      "t": "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "실행 중인 팀이 없습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 53,
+    "inView": 53,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이 값으로 확정",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       1316,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 5401,
+    "clientHeight": 180,
+    "totalParts": 31
+   }
+  },
+  {
+   "id": "55-todo-experiment-working",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "55-todo-experiment-working-1100.png",
+    "55-todo-experiment-working-1100-s2.png",
+    "55-todo-experiment-working-1100-s3.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 3,
+    "chars": 113,
+    "inView": {
+     "blocks": 3,
+     "sentences": 3,
+     "chars": 113
+    },
+    "longest": [
+     "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "실행 중인 팀이 없습니다."
+    ],
+    "all": [
+     {
+      "t": "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "실행 중인 팀이 없습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 53,
+    "inView": 53,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이 값으로 확정",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       976,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 5401,
+    "clientHeight": 180,
+    "totalParts": 31
+   }
+  },
+  {
+   "id": "56-todo-experiment-failed",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "56-todo-experiment-failed-1440.png",
+    "56-todo-experiment-failed-1440-s2.png",
+    "56-todo-experiment-failed-1440-s3.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 4,
+    "sentences": 4,
+    "chars": 141,
+    "inView": {
+     "blocks": 4,
+     "sentences": 4,
+     "chars": 141
+    },
+    "longest": [
+     "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "멈춤 · 다음: 실행 · 스킬 파일의 공격 범위 형식을 읽지 못했습니다",
+     "실행 중인 팀이 없습니다."
+    ],
+    "all": [
+     {
+      "t": "멈춤 · 다음: 실행 · 스킬 파일의 공격 범위 형식을 읽지 못했습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "실행 중인 팀이 없습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 52,
+    "inView": 52,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "실행",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1368,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 5419,
+    "clientHeight": 180,
+    "totalParts": 31
+   }
+  },
+  {
+   "id": "56-todo-experiment-failed",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "56-todo-experiment-failed-1100.png",
+    "56-todo-experiment-failed-1100-s2.png",
+    "56-todo-experiment-failed-1100-s3.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 4,
+    "sentences": 4,
+    "chars": 141,
+    "inView": {
+     "blocks": 4,
+     "sentences": 4,
+     "chars": 141
+    },
+    "longest": [
+     "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "멈춤 · 다음: 실행 · 스킬 파일의 공격 범위 형식을 읽지 못했습니다",
+     "실행 중인 팀이 없습니다."
+    ],
+    "all": [
+     {
+      "t": "멈춤 · 다음: 실행 · 스킬 파일의 공격 범위 형식을 읽지 못했습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "실행 중인 팀이 없습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 52,
+    "inView": 52,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "실행",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1028,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 5419,
+    "clientHeight": 180,
+    "totalParts": 31
+   }
+  },
+  {
+   "id": "57-todo-experiment-before-run",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "57-todo-experiment-before-run-1440.png",
+    "57-todo-experiment-before-run-1440-s2.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 3,
+    "chars": 113,
+    "inView": {
+     "blocks": 3,
+     "sentences": 3,
+     "chars": 113
+    },
+    "longest": [
+     "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "실행 중인 팀이 없습니다."
+    ],
+    "all": [
+     {
+      "t": "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "실행 중인 팀이 없습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-under-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       240,
+       666,
+       840,
+       262
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 50,
+    "inView": 50,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "실행",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1368,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 264,
+    "clientHeight": 262,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "57-todo-experiment-before-run",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "57-todo-experiment-before-run-1100.png",
+    "57-todo-experiment-before-run-1100-s2.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 3,
+    "sentences": 3,
+    "chars": 113,
+    "inView": {
+     "blocks": 3,
+     "sentences": 3,
+     "chars": 113
+    },
+    "longest": [
+     "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+     "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+     "실행 중인 팀이 없습니다."
+    ],
+    "all": [
+     {
+      "t": "옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "자동 실행이 꺼져 있습니다. 실행을 누르면 Claude Code가 작업을 시작합니다 · 계정 claude-a (따로 고르지 않음) · 모델 기본값 · 깊이 기본값",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "실행 중인 팀이 없습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".sk-under-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       200,
+       538,
+       600,
+       262
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 50,
+    "inView": 50,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "실행",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1028,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 264,
+    "clientHeight": 262,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "58-todo-experiment-logic",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "58-todo-experiment-logic-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 2,
+    "chars": 38,
+    "inView": {
+     "blocks": 1,
+     "sentences": 2,
+     "chars": 38
+    },
+    "longest": [
+     "결과 저장 뒤 실제 Godot 검사 기록이 없습니다. 로직 검사에서 실행한 뒤 확정하세요."
+    ],
+    "all": [
+     {
+      "t": "결과 저장 뒤 실제 Godot 검사 기록이 없습니다. 로직 검사에서 실행한 뒤 확정하세요.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 21,
+    "inView": 21,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "로직 검사에서 열기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1293,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "58-todo-experiment-logic",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "58-todo-experiment-logic-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 2,
+    "chars": 38,
+    "inView": {
+     "blocks": 1,
+     "sentences": 2,
+     "chars": 38
+    },
+    "longest": [
+     "결과 저장 뒤 실제 Godot 검사 기록이 없습니다. 로직 검사에서 실행한 뒤 확정하세요."
+    ],
+    "all": [
+     {
+      "t": "결과 저장 뒤 실제 Godot 검사 기록이 없습니다. 로직 검사에서 실행한 뒤 확정하세요.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 21,
+    "inView": 21,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "로직 검사에서 열기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       953,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "59-todo-experiment-no-skill",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "59-todo-experiment-no-skill-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 1,
+    "chars": 12,
+    "inView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 12
+    },
+    "longest": [
+     "밀림을 6px 늘렸습니다."
+    ],
+    "all": [
+     {
+      "t": "밀림을 6px 늘렸습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 41,
+    "inView": 41,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이 값으로 확정Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1262,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "59-todo-experiment-no-skill",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "59-todo-experiment-no-skill-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 1,
+    "chars": 12,
+    "inView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 12
+    },
+    "longest": [
+     "밀림을 6px 늘렸습니다."
+    ],
+    "all": [
+     {
+      "t": "밀림을 6px 늘렸습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 41,
+    "inView": 41,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이 값으로 확정Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       922,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "60-todo-experiment-deleted-skill",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "60-todo-experiment-deleted-skill-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 1,
+    "chars": 10,
+    "inView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 10
+    },
+    "longest": [
+     "흔들림을 없앴습니다."
+    ],
+    "all": [
+     {
+      "t": "흔들림을 없앴습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 41,
+    "inView": 41,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이 값으로 확정Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1262,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "60-todo-experiment-deleted-skill",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "60-todo-experiment-deleted-skill-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 1,
+    "chars": 10,
+    "inView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 10
+    },
+    "longest": [
+     "흔들림을 없앴습니다."
+    ],
+    "all": [
+     {
+      "t": "흔들림을 없앴습니다.",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 41,
+    "inView": 41,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "이 값으로 확정Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       922,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "61-todo-empty",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "61-todo-empty-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 12,
+    "inView": 12,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 에셋",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1353,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "61-todo-empty",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "61-todo-empty-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 12,
+    "inView": 12,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 에셋",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1013,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "62-assets-list-with-sound",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "62-assets-list-with-sound-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 21,
+    "inView": 21,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 에셋",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1333,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "62-assets-list-with-sound",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "62-assets-list-with-sound-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 21,
+    "inView": 21,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "새 에셋",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       993,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "63-asset-detail-sound",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "63-asset-detail-sound-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 13,
+    "inView": 13,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "저장",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       1368,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "63-asset-detail-sound",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "63-asset-detail-sound-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 13,
+    "inView": 13,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "저장",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       1028,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "65-logic-check-scene",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "65-logic-check-scene-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 1,
+    "chars": 12,
+    "inView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 12
+    },
+    "longest": [
+     "고침 확인한 메모가 없습니다"
+    ],
+    "all": [
+     {
+      "t": "고침 확인한 메모가 없습니다",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inView": 27,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "시도 2 저장Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1276,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "65-logic-check-scene",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "65-logic-check-scene-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 1,
+    "chars": 12,
+    "inView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 12
+    },
+    "longest": [
+     "고침 확인한 메모가 없습니다"
+    ],
+    "all": [
+     {
+      "t": "고침 확인한 메모가 없습니다",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inView": 27,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "시도 2 저장Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       936,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "66-logic-check-inputs",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "66-logic-check-inputs-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 1,
+    "chars": 12,
+    "inView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 12
+    },
+    "longest": [
+     "고침 확인한 메모가 없습니다"
+    ],
+    "all": [
+     {
+      "t": "고침 확인한 메모가 없습니다",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inView": 27,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "시도 2 저장Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1276,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "66-logic-check-inputs",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "66-logic-check-inputs-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 1,
+    "sentences": 1,
+    "chars": 12,
+    "inView": {
+     "blocks": 1,
+     "sentences": 1,
+     "chars": 12
+    },
+    "longest": [
+     "고침 확인한 메모가 없습니다"
+    ],
+    "all": [
+     {
+      "t": "고침 확인한 메모가 없습니다",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inView": 27,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "시도 2 저장Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       936,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "64-logic-check-save-without-godot",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "64-logic-check-save-without-godot-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 2,
+    "sentences": 3,
+    "chars": 39,
+    "inView": {
+     "blocks": 2,
+     "sentences": 3,
+     "chars": 39
+    },
+    "longest": [
+     "Godot 실행 파일을 찾을 수 없습니다. 설정에서 고릅니다.",
+     "고침 확인한 메모가 없습니다"
+    ],
+    "all": [
+     {
+      "t": "고침 확인한 메모가 없습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "Godot 실행 파일을 찾을 수 없습니다. 설정에서 고릅니다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inView": 27,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "시도 2 저장Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1276,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "64-logic-check-save-without-godot",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "64-logic-check-save-without-godot-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 2,
+    "sentences": 3,
+    "chars": 39,
+    "inView": {
+     "blocks": 2,
+     "sentences": 3,
+     "chars": 39
+    },
+    "longest": [
+     "Godot 실행 파일을 찾을 수 없습니다. 설정에서 고릅니다.",
+     "고침 확인한 메모가 없습니다"
+    ],
+    "all": [
+     {
+      "t": "고침 확인한 메모가 없습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "Godot 실행 파일을 찾을 수 없습니다. 설정에서 고릅니다.",
+      "s": 2,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 27,
+    "inView": 27,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "시도 2 저장Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       936,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "67-logic-check-scene-no-input",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "67-logic-check-scene-no-input-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 2,
+    "sentences": 2,
+    "chars": 27,
+    "inView": {
+     "blocks": 2,
+     "sentences": 2,
+     "chars": 27
+    },
+    "longest": [
+     "10초 안에 적이 주인공 옆까지 온다",
+     "고침 확인한 메모가 없습니다"
+    ],
+    "all": [
+     {
+      "t": "고침 확인한 메모가 없습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "10초 안에 적이 주인공 옆까지 온다",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 23,
+    "inView": 23,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "R자동 확인Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1258,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "67-logic-check-scene-no-input",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "67-logic-check-scene-no-input-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 2,
+    "sentences": 2,
+    "chars": 27,
+    "inView": {
+     "blocks": 2,
+     "sentences": 2,
+     "chars": 27
+    },
+    "longest": [
+     "10초 안에 적이 주인공 옆까지 온다",
+     "고침 확인한 메모가 없습니다"
+    ],
+    "all": [
+     {
+      "t": "고침 확인한 메모가 없습니다",
+      "s": 1,
+      "inView": true
+     },
+     {
+      "t": "10초 안에 적이 주인공 옆까지 온다",
+      "s": 1,
+      "inView": true
+     }
+    ]
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 23,
+    "inView": 23,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "R자동 확인Enter",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       918,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "68-experiment-page-from-free-lab",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "68-experiment-page-from-free-lab-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 11,
+    "inView": 11,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "요청",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       1368,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "68-experiment-page-from-free-lab",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "68-experiment-page-from-free-lab-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 11,
+    "inView": 11,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "요청",
+      "disabled": true,
+      "region": "top-bar",
+      "xy": [
+       1028,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "cb-combat-once",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "cb-combat-once-1440.png",
+    "cb-combat-once-1440-s2.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".side-panel-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       1061,
+       156,
+       379,
+       772
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 28,
+    "inView": 28,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "실험으로 남기기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1308,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 833,
+    "clientHeight": 772,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "cb-combat-once",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "cb-combat-once-1100.png",
+    "cb-combat-once-1100-s2.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 1,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": [
+     {
+      "el": ".side-panel-body",
+      "y": true,
+      "x": false,
+      "nestedIn": null,
+      "box": [
+       801,
+       156,
+       299,
+       644
+      ]
+     }
+    ]
+   },
+   "buttons": {
+    "total": 28,
+    "inView": 28,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "실험으로 남기기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       968,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   },
+   "scrollParts": {
+    "scrollHeight": 833,
+    "clientHeight": 644,
+    "totalParts": 2
+   }
+  },
+  {
+   "id": "cb-combat-arena",
+   "width": 1440,
+   "height": 928,
+   "files": [
+    "cb-combat-arena-1440.png"
+   ],
+   "viewport": [
+    1440,
+    928
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 26,
+    "inView": 26,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "실험으로 남기기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       1308,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  },
+  {
+   "id": "cb-combat-arena",
+   "width": 1100,
+   "height": 800,
+   "files": [
+    "cb-combat-arena-1100.png"
+   ],
+   "viewport": [
+    1100,
+    800
+   ],
+   "prose": {
+    "blocks": 0,
+    "sentences": 0,
+    "chars": 0,
+    "inView": {
+     "blocks": 0,
+     "sentences": 0,
+     "chars": 0
+    },
+    "longest": [],
+    "all": []
+   },
+   "scroll": {
+    "areas": 0,
+    "horizontal": 0,
+    "nested": 0,
+    "pageVertical": false,
+    "pageHorizontalOverflow": false,
+    "list": []
+   },
+   "buttons": {
+    "total": 26,
+    "inView": 26,
+    "primary": 1,
+    "primaries": [
+     {
+      "text": "실험으로 남기기",
+      "disabled": false,
+      "region": "top-bar",
+      "xy": [
+       968,
+       66
+      ],
+      "in": ".screen-head-actions"
+     }
+    ]
+   },
+   "floating": {
+    "count": 0,
+    "list": []
+   }
+  }
+ ]
+}

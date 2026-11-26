@@ -80,7 +80,7 @@
 | 캡처 (`r2-capture-brief.md`) | 끝. `audit-r2.md`, `audit-r2.json`, `captures/r2/` 76장 (claude-a-4). 버그: 스킬을 지운 뒤 남은 실험을 누르면 화면이 멈춤(bundleDiff TypeError, 화면 60) |
 | 디자인 (`r2-design-brief.md`) | 끝. 아트보드 24장(새 기능 5장 포함), `design-notes-r2.md` (claude-a-2, Fable) |
 | 사용자 결정 | 새 기능 다섯 모두 넣음, 디자인 결정 1–14 모두 그린 안(2026-11-26) |
-| 구현 (`impl-plan-r2.md`) | V1 진행 중 (claude-a-4, worktree `../game-workbench-ux2`, 브랜치 `ux/redesign-2`) |
+| 구현 (`impl-plan-r2.md`) — 끝, main에 합침(be4b415). 다시 재기 `remeasure-r2.md` | V1 끝(3f74350, 리뷰 두 번 c3bd689·cfe3ee6). V2 끝(05599f1, 리뷰 두 번 2c0f578·640694c). V3 끝(8f290f3, 고침 96c50d4·e0d6396·e8e271c). V4 스킬·피격 실험 c1218fb(고침 027a812), 로직 검사·정리·설정 진행 중. V5 끝(codex-a, ux/redesign-2-v5 852be05, 고침 2377299, worktree 넷 남김) (claude-a-4, worktree `../game-workbench-ux2`, 브랜치 `ux/redesign-2`) |
 
 - 캔버스는 새로 만들었습니다(1차 캔버스는 claude-b 계정 것): https://claude.ai/artifact/EAYWBLVuYYDvNDBoYRStZc. 그림 주소는 `canvas/assets.md`.
 - 결정 페이지: https://claude.ai/artifact/7yVnft1nSHc9THpoCLnwWQ
@@ -91,3 +91,9 @@
 - 디자인 캔버스: https://claude.ai/artifact/DXxCmPmGHQ4qrQFzdoHpkt
 - 결정 비교 페이지: https://claude.ai/artifact/KYxaLWe5PiZfUYNTmEKVf1
 - 진단 페이지: https://claude.ai/artifact/LctjPsgWQ71Yygq7iyprbC
+
+## 2차와 함께 진행한 새 기능 기획·디자인 (2026-11-26)
+
+- 에셋 효과(떨기, 안개, 빛 번짐): 기획 `docs/design/asset-effects/plan.md`(codex-a), 디자인 `design-notes.md`와 아트보드 `AssetFx-*` 6장(Claude 디자이너). 결정 모두 리드 권고대로(사용자 위임). 구현은 아직.
+- 맵 배치(평면 앞뒤 가림, 독립 Godot 장면): 제안 `docs/design/placement/proposal.md`(codex-a), 디자인 `design-notes.md`와 아트보드 `Place-*` 7장. 사용자가 여섯 가지 모두 그린 대로. 구현은 아직.
+- 둘 다 캔버스 https://claude.ai/artifact/EAYWBLVuYYDvNDBoYRStZc 에 올림. 구현은 2차를 main에 합친 뒤 따로 하는 것을 권함.
