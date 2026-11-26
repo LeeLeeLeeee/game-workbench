@@ -502,5 +502,12 @@ button.gym-history-row {
 .side-panel-foot .gym-logic-request .input { flex: none; }
 .side-panel-foot .gym-logic-request > .btn, .side-panel-foot .gym-logic-request > .btn-wrap { align-self: flex-end; }
 .gym-frame-side .gym-play-connection { margin: 0; padding: 0; border: 0; border-radius: 0; }
-/* The run history keeps to a fixed-height strip that scrolls by itself (V4b review P3): the verdict and graph stay put. */
-.gym-frame-tab .gym-history { max-height: 220px; overflow-y: auto; }
+/* The run history takes the 결과 tab's height left under the verdict and graph and scrolls by itself (V4b reviews
+   P3), so a tall graph and a long history do not scroll the tab: the verdict and graph stay put. */
+.gym-frame-tab > .gym-result { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.gym-frame-tab > .gym-result > * { flex: none; }
+.gym-frame-tab > .gym-result > .gym-runs { flex: 1 1 0; min-height: 200px; }
+/* A graph taller than what is left scales down whole (the svg keeps its aspect inside a shorter box). */
+.gym-frame-tab > .gym-result > .gym-graph { flex: 0 1 auto; min-height: 160px; display: flex; flex-direction: column; }
+.gym-frame-tab > .gym-result > .gym-graph svg { flex: 1 1 auto; min-height: 0; height: 100%; }
+.gym-frame-tab .gym-runs .gym-history { flex: 1 1 0; min-height: 0; overflow-y: auto; }

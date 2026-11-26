@@ -31,6 +31,12 @@ export const CLEANUP_GROUPS: readonly { id: CleanupGroup; label: string; note: s
   { id: 'bridge', label: 'Aseprite 연결 작업', note: '에이전트가 Aseprite 저장을 부탁할 때 생긴 폴더입니다. 앱이 성공한 것은 10분, 실패한 것은 7일 뒤 스스로 지웁니다.' }
 ]
 
+const BRIDGE_PREFIX = 'bridge:'
+/** The finished Aseprite jobs shown together: their id names each job folder, so a later one is not taken with them. */
+export const bridgeId = (jobs: readonly string[]): string => BRIDGE_PREFIX + [...jobs].sort().join(',')
+/** The job folders a bridge id names (none for another item). */
+export const bridgeFolders = (id: string): string[] => id.startsWith(BRIDGE_PREFIX) ? id.slice(BRIDGE_PREFIX.length).split(',').filter(Boolean) : []
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`

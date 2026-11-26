@@ -7,6 +7,9 @@ import { EXPERIMENT_LABEL } from '../../../shared/experiments'
 import type { ExperimentRow } from '../../../shared/types'
 import type { BugMemoSelection } from '../BugMemoPanel'
 
+/** The head's 에이전트에게 맡기기: off, why (its title), and what to do first when it is a bug memo to save. */
+export interface AskState { disabled: boolean; reason: string | null; wait: '버그 메모 저장' | null; send: () => void }
+
 export function LogicRequest({ gameId, scene, bug, gymRevision, onRequest }: { gameId: string; scene: string; bug: BugMemoSelection
   /** Counts this game's gym changes (LogicGym listens once for the page): a new value reads the requests again. */
   gymRevision: number
@@ -14,7 +17,7 @@ export function LogicRequest({ gameId, scene, bug, gymRevision, onRequest }: { g
    * The 화면 머리 asks the agent (a reproduced failure, V4b review P2): its 주 버튼 is 에이전트에게 맡기기, off until
    * something is written; the field stays here without its own button. Handed up (null: the button is here).
    */
-  onRequest?: (state: { disabled: boolean; send: () => void } | null) => void
+  onRequest?: (state: AskState | null) => void
 }) {
   const [want, setWant] = useState('')
   const [message, setMessage] = useState('')
@@ -34,7 +37,8 @@ export function LogicRequest({ gameId, scene, bug, gymRevision, onRequest }: { g
   }, [gameId, scene, gymRevision])
   const sendRef = useRef<() => void>(() => undefined)
   const off = busy || Boolean(blocked) || want.trim() === ''
-  useEffect(() => { onRequest?.({ disabled: off, send: () => sendRef.current() }) }, [onRequest, off])
+  useEffect(() => { onRequest?.({ disabled: off, reason: blocked, wait: bug.dirty ? '버그 메모 저장' : null, send: () => sendRef.current() }) },
+    [onRequest, off, blocked, bug.dirty])
   useEffect(() => () => onRequest?.(null), [onRequest])
   const send = async (): Promise<void> => {
     if (busy || blocked || want.trim() === '') return

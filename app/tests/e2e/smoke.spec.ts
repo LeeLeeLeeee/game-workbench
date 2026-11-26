@@ -169,7 +169,7 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   // something is written in the side panel's foot, which has no button of its own; 자동 확인 stays beside it.
   const head = item.locator('.screen-head')
   const ask = head.locator('.btn-primary')
-  await expect(ask).toHaveText('에이전트에게 맡기기')
+  await expect(ask).toHaveAccessibleName('에이전트에게 맡기기')
   await expect(ask).toBeDisabled()
   await expect(status).toContainText('실패 · 다음: 맡길 것 적기')
   await expect(head.getByRole('button', { name: /자동 확인/ })).toBeEnabled()
@@ -180,7 +180,7 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await askField.fill('발판 끝에서 늦게 눌러도 점프되게')
   await expect(ask).toBeEnabled()
   // The 상태 줄's 다음 names the 주 버튼.
-  await expect(status).toContainText(`실패 · 다음: ${await ask.innerText()} · 고친 뒤 자동 확인`)
+  await expect(status).toContainText('실패 · 다음: 에이전트에게 맡기기 · 고친 뒤 자동 확인')
   // Enter in the field asks nothing (only the button does, as the first request on an experiment page).
   await askField.press('Enter')
   await expect(ask).toBeEnabled()

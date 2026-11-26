@@ -61,7 +61,7 @@ describe('gym service', () => {
     process.env.FAKE_GODOT_MODE = 'result'
     expect(await gym.run(game, 'coyote_time')).toEqual({ ok: true })
     expect((await gym.getGymItem(game, 'coyote_time', null))?.statusLine.sentence).toBe(
-      '저장한 입력 1개 중 1개가 실패합니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.'
+      '저장한 입력 1개 중 1개가 실패합니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.'
     )
   })
 

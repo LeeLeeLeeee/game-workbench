@@ -170,7 +170,7 @@ describe('item page', () => {
     expect(v.session?.attempts[1].savedAs).toBe('coyote_time-1')
     expect(v.session?.attempts.some((a) => a.primary)).toBe(false)
     expect(v.session?.judgment).toEqual({ verdict: 'fix', memo: '떨어지고 5프레임 뒤 점프하면 뜨지 않음' })
-    expect(v.statusLine.sentence).toBe('실패를 재현했습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
+    expect(v.statusLine.sentence).toBe('실패를 재현했습니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
     expect(v.statusLine.primary).toBe('run')
     expect(v.result?.runId).toBe('r2')
     expect(v.result?.judgeLabel).toBe('판정 프레임 101')

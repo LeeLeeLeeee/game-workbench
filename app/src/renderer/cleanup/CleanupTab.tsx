@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CLEANUP_GROUPS, formatBytes, type CleanupItem, type CleanupView } from '../../shared/cleanup'
+import { bridgeFolders, CLEANUP_GROUPS, formatBytes, type CleanupItem, type CleanupView } from '../../shared/cleanup'
 type CleanupGroupId = (typeof CLEANUP_GROUPS)[number]['id']
 import { errorText } from '../input'
 import { Button, ScreenHeader, Spinner, useScreenHelp, ViewBar } from '../ui'
@@ -33,11 +33,17 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   const [busy, setBusy] = useState(false)
   // Items seen before keep the user's choice across reloads; new ones start as suggested.
   const seen = useRef<Set<string>>(new Set())
+  // Aseprite jobs the user unticked (V4b re-review P2): the jobs shown together get a new id when one more finishes, and
+  // stay unticked while they hold one of these, so a newly finished job never takes them to the trash.
+  const declined = useRef<Set<string>>(new Set())
+  const suggested = (item: CleanupItem): boolean => item.suggested && !bridgeFolders(item.id).some((job) => declined.current.has(job))
 
   const load = useCallback(async () => {
     try {
       const next = await window.wb.cleanupList(gameId)
-      setPicked((current) => new Set(next.items.filter((item) => seen.current.has(item.id) ? current.has(item.id) : item.suggested).map((item) => item.id)))
+      // What was seen before this read (the updater may run after seen.current below is replaced).
+      const before = seen.current
+      setPicked((current) => new Set(next.items.filter((item) => before.has(item.id) ? current.has(item.id) : suggested(item)).map((item) => item.id)))
       seen.current = new Set(next.items.map((item) => item.id))
       setView(next)
       setError(null)
@@ -58,11 +64,14 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   const [kind, setKind] = useState<CleanupGroupId | null>(null)
   // Only what the kind shown lists counts and goes (V4b review P2): ticks in another kind stay ticked for when it is shown.
   const chosen = useMemo(() => view?.items.filter((item) => picked.has(item.id) && (kind === null || item.group === kind)) ?? [], [view, picked, kind])
-  const pick = (ids: string[], on: boolean): void => setPicked((current) => {
-    const next = new Set(current)
-    for (const id of ids) if (on) next.add(id); else next.delete(id)
-    return next
-  })
+  const pick = (ids: string[], on: boolean): void => {
+    for (const job of ids.flatMap(bridgeFolders)) if (on) declined.current.delete(job); else declined.current.add(job)
+    setPicked((current) => {
+      const next = new Set(current)
+      for (const id of ids) if (on) next.add(id); else next.delete(id)
+      return next
+    })
+  }
   const trash = async (): Promise<void> => {
     setBusy(true)
     setNotice('')

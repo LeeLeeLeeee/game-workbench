@@ -23,7 +23,7 @@ export function ResultCard({ gameId, view, selectRun }: { gameId: string; view: 
     : '자동 확인 R을 누르면 결과와 값 그래프가 여기에 나옵니다.'
 
   return (
-    <Card aria-label="결과">
+    <Card aria-label="결과" className="gym-result">
       <div className="gym-card-head">
         <h2 className="h-card">결과</h2>
         {checking && (
@@ -73,7 +73,7 @@ export function ResultCard({ gameId, view, selectRun }: { gameId: string; view: 
 
       {(result || view.hasJudge) && <div aria-hidden="true" className="divider" />}
 
-      <div className="gym-block">
+      <div className="gym-block gym-runs">
         <div className="gym-count">
           <span className="eyebrow">기록</span>
           <Chip count={history.length} />

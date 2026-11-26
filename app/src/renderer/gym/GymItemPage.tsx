@@ -7,7 +7,7 @@ import { ConfigCard } from './item/ConfigCard'
 import { InputCard } from './item/InputCard'
 import { JudgmentRow, useJudgment } from './item/judgment'
 import { LogicAgentCard } from './item/LogicAgentCard'
-import { LogicRequest } from './item/LogicRequest'
+import { LogicRequest, type AskState } from './item/LogicRequest'
 import { ResultCard } from './item/ResultCard'
 import { ignoreKey } from './keys'
 import { PlayConnection } from './PlayConnection'
@@ -95,8 +95,9 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
     if (event.target instanceof HTMLElement && event.target.closest('button, a')) return
     const primary = statusLine.primary
     if (primary === 'play' && playEnabled) void play()
-    // Asking the agent first takes no Enter (a request, as the first one on an experiment page).
-    if (primary === 'run' && runEnabled && !askFirst) void run()
+    // The screen's Enter runs the 주 버튼 (V4b re-review P3); in the request field Enter sends nothing.
+    if (askFirst) { if (askReady) askState?.send() }
+    else if (primary === 'run' && runEnabled) void run()
     if (primary === 'open_editor') void openEditor()
     const attempt = session?.attempts.find((a) => a.primary)
     if (primary === 'save' && session && attempt && !attempt.savedAs && saving === null) void save(session.session, attempt.n)
@@ -114,7 +115,8 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   // A reproduced failure goes to the agent first (its sentence says so): 에이전트에게 맡기기 is the 주 버튼 then, and
   // 자동 확인 beside it (V4b review P2: the 상태 줄's 다음 is the 주 버튼).
   const askFirst = statusLine.primary === 'run' && statusLine.sentence.includes('에이전트에게')
-  const [askState, setAskState] = useState<{ disabled: boolean; send: () => void } | null>(null)
+  const [askState, setAskState] = useState<AskState | null>(null)
+  const askReady = askState !== null && !askState.disabled
   const primaryAttempt = session?.attempts.find((a) => a.primary && !a.savedAs) ?? null
   const subText = (statusLine.sub ?? []).map((part) => part.text).join('')
   // Kept the same object while its sentences are the same (useScreenHelp sets it on every new one).
@@ -131,7 +133,8 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   const nextStep = statusLine.primary === 'save' && primaryAttempt ? `다음: 시도 ${primaryAttempt.n} 저장 · 저장하면 이 입력으로 자동 확인`
     : statusLine.primary === 'play' ? '다음: 직접 해 보기'
       // A failure the agent is to fix first (its sentence says so): then R checks again.
-      : askFirst ? (askState && !askState.disabled ? '다음: 에이전트에게 맡기기 · 고친 뒤 자동 확인' : '다음: 맡길 것 적기')
+      // A bug memo being edited is saved first (V4b re-review P3); else the field is empty.
+      : askFirst ? (askReady ? '다음: 에이전트에게 맡기기 · 고친 뒤 자동 확인' : `다음: ${askState?.wait ?? '맡길 것 적기'}`)
       : statusLine.primary === 'run' ? '다음: 자동 확인'
         : statusLine.primary === 'open_editor' ? '다음: Godot 에디터에서 장면 열기'
           : statusLine.sentence.replace(/[.。]$/, '')
@@ -144,7 +147,8 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   const primary = statusLine.primary === 'save' && session && primaryAttempt
     ? <Button variant="primary" keycapAfter="Enter" disabled={saving !== null} onClick={() => void save(session.session, primaryAttempt.n)}>시도 {primaryAttempt.n} 저장</Button>
     : statusLine.primary === 'play' ? playButton(true)
-      : askFirst ? <Button variant="primary" disabled={!askState || askState.disabled} onClick={() => askState?.send()}>에이전트에게 맡기기</Button>
+      : askFirst ? <Button variant="primary" keycapAfter="Enter" disabled={!askReady} title={askState?.reason ?? undefined}
+        onClick={() => askState?.send()}>에이전트에게 맡기기</Button>
       : statusLine.primary === 'run' ? runButton(true)
         : statusLine.primary === 'open_editor' ? <Button variant="primary" keycapAfter="Enter" onClick={() => void openEditor()}>Godot 에디터에서 장면 열기</Button> : undefined
   const more: MoreItem[] = [

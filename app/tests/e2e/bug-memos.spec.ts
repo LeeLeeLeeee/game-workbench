@@ -70,6 +70,9 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   await panel.getByLabel('실제로 일어난 일').press('Enter')
   expect(runs()).toHaveLength(2)
   await panel.getByLabel('실제로 일어난 일').fill('점프하지 않고 떨어집니다.')
+  // An unsaved memo comes first (V4b re-review P3): the 상태 줄 says so and the head's 주 버튼 waits.
+  await expect(item.locator('.screen-head-status')).toContainText('다음: 버그 메모 저장')
+  await expect(item.locator('.screen-head .btn-primary')).toBeDisabled()
   await panel.getByRole('button', { name: '메모 저장', exact: true }).click()
   await expect.poll(() => memo().state).toBe('open')
   await expect(panel.getByRole('button', { name: '고침 확인', exact: true })).toBeDisabled()
@@ -77,11 +80,14 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   expect(memo()).not.toHaveProperty('presses')
   expect(memo()).not.toHaveProperty('result')
   await expect(item.getByLabel('에이전트에게 고쳐 달라고 할 것')).toHaveValue(memo().expected)
-  // After a reproduced failure the head asks (V4b review P2); the 상태 줄's 다음 names that 주 버튼.
+  // After a reproduced failure the head asks (V4b review P2); the 상태 줄's 다음 names that 주 버튼, and the screen's
+  // Enter (focus off the fields) runs it, as its keycap says (V4b re-review P3).
   const ask = item.locator('.screen-head .btn-primary')
-  await expect(ask).toHaveText('에이전트에게 맡기기')
-  await expect(item.locator('.screen-head-status')).toContainText(`다음: ${await ask.innerText()}`)
-  await ask.click()
+  await expect(ask).toHaveAccessibleName('에이전트에게 맡기기')
+  await expect(ask).toHaveAttribute('aria-keyshortcuts', 'Enter')
+  await expect(item.locator('.screen-head-status')).toContainText('다음: 에이전트에게 맡기기')
+  await item.getByRole('heading', { name: 'coyote_time', exact: true }).click()
+  await page.keyboard.press('Enter')
   await expect.poll(() => memo().experiment).toBeTruthy()
   const attemptDir = join(game, 'gym/experiments', memo().experiment!, 'attempts/a1')
   expect(read<{ logic: { bug: { id: string; input: string } } }>(join(attemptDir, 'input.json')).logic.bug).toEqual({ id: memo().id, input: 'coyote_time-1' })

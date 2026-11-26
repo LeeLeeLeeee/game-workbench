@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
-import type { CleanupItem, CleanupResult, CleanupView } from '../shared/cleanup'
+import { bridgeFolders, bridgeId, type CleanupItem, type CleanupResult, type CleanupView } from '../shared/cleanup'
 import { ALL_STEPS } from '../shared/maker/steps'
 import { motionTaken } from './assets/animation'
 import { makeDir } from './maker/store'
@@ -106,8 +106,6 @@ function bridgeJobs(game: string, make: string, now: number): Found[] {
     reveal: relative(game, top) }, paths: finished }]
 }
 
-const BRIDGE_PREFIX = 'bridge:'
-const bridgeId = (jobs: readonly string[]): string => BRIDGE_PREFIX + [...jobs].sort().join(',')
 
 function findAll(game: string, busy: CleanupBusy, now: number): Found[] {
   const make = makeDir(game)
@@ -130,7 +128,7 @@ export async function trashCleanup(game: string, ids: readonly string[], busy: C
   // The bridge jobs the page showed that a fresh scan still finds (not ones that finished since).
   const bridge = all.find((f) => f.item.group === 'bridge')
   const stillBridge = (id: string): string[] => {
-    const shown = new Set(id.slice(BRIDGE_PREFIX.length).split(','))
+    const shown = new Set(bridgeFolders(id))
     return bridge ? bridge.paths.filter((path) => shown.has(basename(path))) : []
   }
   let trashed = 0
@@ -138,7 +136,7 @@ export async function trashCleanup(game: string, ids: readonly string[], busy: C
   let skipped = 0
   for (const id of new Set(ids)) {
     // Folders, each counted as one moved (a bridge item is as many folders as it showed and are still there).
-    const paths = id.startsWith(BRIDGE_PREFIX) ? stillBridge(id) : found.get(id)?.paths ?? []
+    const paths = bridgeFolders(id).length > 0 ? stillBridge(id) : found.get(id)?.paths ?? []
     if (paths.length === 0) { skipped += 1; continue }
     for (const path of paths) {
       const moved = size(path).bytes
