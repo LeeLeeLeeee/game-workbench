@@ -55,7 +55,7 @@ export function useEffectBake({ gameId, effectId, dirty, revision, attacker }: {
     error: message || (status?.key === key ? status.error : undefined) }
 }
 
-/** The bake's seed, state and last record; `button` keeps its 굽기 button (the panel over a skill sheet). */
+/** The bake's seed, state and last record; `button` keeps its 굽기 button and error (the panel over a skill sheet). */
 export function EffectBakeBody({ bake, button }: { bake: EffectBake; button: boolean }) {
   const { latest } = bake
   return <>
@@ -71,7 +71,8 @@ export function EffectBakeBody({ bake, button }: { bake: EffectBake; button: boo
         {latest.warnings.map(({ layerId, reason }) => <li key={layerId}>{layerId} · {reason}</li>)}
       </ul>
     </>}
-    {bake.error && <p className="sk-problem" role="alert">{bake.error}</p>}
+    {/* The page shows a failure at its side panel's top, over the help and any tab (V2 review P2-1). */}
+    {button && bake.error && <p className="sk-problem" role="alert">{bake.error}</p>}
   </>
 }
 

@@ -121,7 +121,7 @@ const PALETTE_LABEL = { game: '게임 팔레트', attacker: '공격자 색', tar
 export function LayerFields({ layer, onChange }: { layer: EffectLayer; onChange: (layer: EffectLayer) => void }) {
   const trigger = layer.trigger
   return <div className="fx-layer-grid">
-    <label className="xp-field"><span className="fx-lbl">시작 사건</span><select className="input" value={trigger === 'inherit' ? trigger : trigger.kind} onChange={(event) => {
+    <label className="xp-field fx-layer-wide"><span className="fx-lbl">시작 사건</span><select className="input" value={trigger === 'inherit' ? trigger : trigger.kind} onChange={(event) => {
       const kind = EFFECT_EVENTS.find((value) => value === event.target.value)
       onChange({ ...layer, trigger: kind ? { kind } : event.target.value === 'motion' ? { kind: 'motion', id: 'contact' } : 'inherit' })
     }}>{(['inherit', ...EFFECT_EVENTS, 'motion'] as const).map((key) => <option key={key} value={key}>{TRIGGER_LABEL[key]}</option>)}</select></label>
@@ -329,6 +329,8 @@ export function EffectPreview(props: EffectPreviewProps) {
     <div className="fx-stage-bar fx-effect-choices">{view}</div>
     {stage}
     {canvas && <div className="fx-transport pa-transport fx-effect-transport">{read}</div>}
+    {/* This panel has no "?" of its own (V2 review P3-8): the cross is named beside the preview, as before. */}
+    {canvas && <p className="caption">십자 표시가 이펙트가 붙는 위치</p>}
     {under}
   </div>
 }
@@ -413,7 +415,7 @@ export function useEffectPreview({ effect, sheet, palettes, attacker, target, ma
   </> : <span className="secondary">수명 {life}ms · 재생은 무대 아래에서</span>
   const under = <div className="fx-effect-under">
     <LayerTimeline layers={layers} />
-    {(scattered || layers.some((layer) => layer.style === 'trail') && !attacker) && <div className="pa-preview-notes">
+    {(scattered || layers.some((layer) => layer.style === 'trail') && !attacker?.motions.length) && <div className="pa-preview-notes">
       {layers.some((layer) => layer.style === 'trail') && !attacker?.motions.length && <span className="caption">잔상을 미리 보려면 등록 캐릭터가 필요합니다.</span>}
       {scattered && canvas && <label className="pa-seed">흩어지는 모양의 시드 <NumberInput value={seed} min={0} max={99999} label="미리보기 시드" onCommit={setSeed} /></label>}
     </div>}

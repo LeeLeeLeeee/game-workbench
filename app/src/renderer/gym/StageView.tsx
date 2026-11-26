@@ -6,6 +6,7 @@ import type { SoundAudio } from '../assets/sound/useSoundAudio'
 import { useSheetBitmap } from '../assets/sprite'
 import { Spinner } from '../ui'
 import { ignoreKey } from './keys'
+import { controlTarget } from '../ui/decisionKeys'
 import {
   activeEvents, buildTimeline, effectWindows, frameAt, frozenAt, keepTime,
   layoutStage, motionDurations, phaseOf, resumeFrom, unionBox,
@@ -258,9 +259,11 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined)
   keys.current = (event) => {
     if (ignoreKey(event) || !tl) return
-    const onButton = event.target instanceof HTMLElement && event.target.closest('button') !== null
     if (event.key === ' ') {
-      if (onButton) return
+      // A focused control keeps Space (V2 review P2-5: 모든 값's summary), except the player's own frame cells and play
+      // button, where Space plays and pauses as on 등록 에셋 (V1).
+      const player = event.target instanceof Element && event.target.closest('.fx-frame, .fx-play') !== null
+      if (controlTarget(event.target) && !player) return
       event.preventDefault()
       togglePlay()
     } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {

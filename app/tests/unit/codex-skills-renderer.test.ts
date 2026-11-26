@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
-import type { AttemptView, ChangedEvent, ExperimentView, GymItemView, PlayAssetList, PlaySaveResult } from '../../src/shared/types'
+import type { AttemptView, ChangedEvent, CharacterRow, ExperimentView, GymItemView, PlayAssetList, PlaySaveResult } from '../../src/shared/types'
 import type { PlayBundle } from '../../src/shared/playAssets'
 import type { BugMemoEntry } from '../../src/shared/bugMemos'
 import type { SoundDetail } from '../../src/shared/sounds'
@@ -66,7 +66,7 @@ import { bundleDiff } from '../../src/renderer/skills/AttemptStage'
 import { SoundPage } from '../../src/renderer/assets/sound/SoundPage'
 import { BugMemoPanel } from '../../src/renderer/gym/BugMemoPanel'
 import { GodotView } from '../../src/renderer/gym/SkillViews'
-import { FloatingPanel } from '../../src/renderer/ui'
+import { FloatingPanel, ReviewLayout } from '../../src/renderer/ui'
 
 type Node = ReactElement<Record<string, unknown>>
 let component: () => ReactNode, tree: ReactNode, view: ExperimentView, plays: PlayAssetList, base: PlayBundle
@@ -463,9 +463,23 @@ describe('independent effect sheet image save race', () => {
     expect(wb.saveEffect).toHaveBeenCalledOnce()
     imported('newer-image'); render()
     complete({ ok: true, id: 'effect-1' }); await flush()
-    // The stage's picture shows the newer sheet (the page lays the preview's parts out itself).
-    expect(nodes().some((node) => node.props.sheet === 'newer-image')).toBe(true)
-    expect(nodes().some((node) => node.props.sheet === 'first-image')).toBe(false)
+    // The stage's picture (its EffectCanvas, not the side panel's curves) shows the newer sheet, not the older one (V2 review P3-7).
+    const layout = nodes().find((node) => node.type === ReviewLayout)!
+    const canvas = nodes(layout.props.stage as ReactNode).find((node) => typeof node.type === 'function' && node.type.name === 'EffectCanvas')
+    expect(canvas?.props.sheet).toBe('newer-image')
+  })
+})
+
+describe('effect preview notes', () => {
+  afterEach(() => { h.characters = {} })
+  it('says a trail needs a registered character when the attacker has no motion (V2 review P3-10)', async () => {
+    plays.effects[0].effect = withEffectLayers({ id: 'effect-1', name: '잔상', description: '' }, [newEffectLayer('layer-1', structuredClone(TEMPLATES.trail))])
+    h.characters = { spider: { name: 'spider', motions: [] } }
+    const spider: CharacterRow = { name: 'spider', kind: 'character', badge: { text: '', tier: 'done' }, thumb: null }
+    component = () => EffectSheet({ gameId: 'g', entry: plays.effects[0], characters: [spider], onClose: vi.fn(), onOpenSkill: vi.fn(), onDuplicated: vi.fn(), onDeleted: vi.fn() })
+    render()
+    const layout = nodes().find((node) => node.type === ReviewLayout)!
+    expect(text(layout.props.under as ReactNode)).toContain('잔상을 미리 보려면 등록 캐릭터가 필요합니다.')
   })
 })
 

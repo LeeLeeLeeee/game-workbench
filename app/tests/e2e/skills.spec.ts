@@ -433,6 +433,22 @@ test('effects: one from a template, its name saves by itself, a copy, and deleti
   await bake.getByRole('spinbutton', { name: '굽기 시드' }).fill('42')
   await bake.getByRole('spinbutton', { name: '굽기 시드' }).press('Enter')
   await expect(bake.getByRole('status')).toHaveText('지금 값과 다름')
+  // A bake from the 화면 머리 that fails says so at the side panel's top, over another tab and the help (V2 review P2-1);
+  // a bake that works clears it.
+  const effectDir = readdirSync(join(game, 'assets/effects')).map((id) => join(game, 'assets/effects', id))
+    .find((dir) => existsSync(join(dir, 'effect.json')) && read<{ name: string }>(join(dir, 'effect.json')).name === '작은 고리')
+  if (!effectDir) throw new Error('작은 고리 폴더가 없습니다.')
+  rmSync(join(effectDir, 'baked/latest.json'))
+  mkdirSync(join(effectDir, 'baked/latest.json'))
+  await effectTab('층')
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await effect.locator('.screen-head').getByRole('button', { name: 'Godot용 시트 굽기' }).click()
+  await expect(effect.locator('.side-panel-notice')).toContainText('굽기 실패: baked/latest.json은 일반 파일이어야 합니다.')
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  rmSync(join(effectDir, 'baked/latest.json'), { recursive: true })
+  await effect.locator('.screen-head').getByRole('button', { name: 'Godot용 시트 굽기' }).click()
+  await expect(effect.locator('.side-panel-notice')).toHaveCount(0)
+  await expect(effect.locator('.screen-head-status')).toContainText('지금 값과 같음')
   // 모든 값 folds open in the 값 tab; 복제 and 삭제 are in the 화면 머리's 더 보기.
   await effectTab('값')
   await effect.locator('summary').filter({ hasText: '모든 값' }).click()
@@ -450,6 +466,27 @@ test('effects: one from a template, its name saves by itself, a copy, and deleti
   await page.getByRole('menuitem', { name: '삭제', exact: true }).click()
   await expect(used.getByRole('alert')).toContainText('이 이펙트를 쓰는 스킬이 있어 지울 수 없습니다')
   expect(effectNames()).toContain('용암 접촉 파편')
+})
+
+test('an effect in the 거미와 기사 view: Space on 모든 값 opens it and leaves the stage playing (V2 review P2-5)', async () => {
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: /용암 접촉 파편/ }).first().click()
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
+  await effect.getByRole('group', { name: '이펙트 보기' }).getByRole('button', { name: '거미와 기사', exact: true }).click()
+  const play = effect.locator('.fx-stage-card .fx-play')
+  await expect(play).toBeVisible()
+  const before = await play.getAttribute('aria-label')
+  await effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }).click()
+  const fold = effect.locator('details').filter({ has: page.locator('summary', { hasText: '모든 값' }) })
+  await fold.locator('summary').focus()
+  await page.keyboard.press('Space')
+  await expect(fold).toHaveAttribute('open', '')
+  await expect(play).toHaveAttribute('aria-label', before ?? '')
+  // Space on the stage's own play button still plays and pauses.
+  await play.focus()
+  await page.keyboard.press('Space')
+  await expect(play).not.toHaveAttribute('aria-label', before ?? '')
+  await page.getByRole('region', { name: '이펙트 화면' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
 })
 
 test('로직 검사 asks the agent about a scene; its result is decided in 할 일 and needs a real Godot run first (was 실험 › 새 실험)', async () => {

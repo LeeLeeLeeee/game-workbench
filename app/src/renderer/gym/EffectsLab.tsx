@@ -1,11 +1,12 @@
 import { isCharacter } from '../../shared/maker/kinds'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CharacterRow, CharacterView, MotionView, NewExperiment, PlayAssetList } from '../../shared/types'
 import type { PlayBundle, SkillStaging } from '../../shared/playAssets'
 import type { AssetLocation } from '../assets/AssetsTab'
 import { errorText } from '../input'
 import { useUnsaved } from '../control/appControl'
-import { Button, Icon, Keycap, ReviewLayout, ScreenHeader, Spinner, useScreenHelp, type MoreItem, type ScreenHelp } from '../ui'
+import { Button, Icon, Keycap, ReviewLayout, ScreenHeader, Spinner, useHelp, useScreenHelp, type MoreItem, type ScreenHelp } from '../ui'
+import { decisionKeyIgnored } from '../ui/decisionKeys'
 import {
   GROUPS, PARAMS, PRESETS, chooseActors, defaultHitFrame, defaultMotion, differingParams, formatValue, profileSummary, readLab,
   type ActorCandidate, type ActorPick, type EffectProfile, type GroupId, type LabState, type ParamSpec, type SavedExperiment, type Scene, type Slot
@@ -14,6 +15,7 @@ import { freeBundle, profileToStaging, skillBundle, stagingToProfile, trialSkill
 import { NumberInput } from './NumberInput'
 import { Playhead, useHitSound } from './playback'
 import { StageView, type StagePlay } from './StageView'
+import { ignoreKey } from './keys'
 import './effects.css'
 
 /** Assets inspected for the default pair; others load when picked. */
@@ -80,13 +82,18 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const [saveForm, setSaveForm] = useState<SaveForm>({ name: '', memo: '', pick: null, problem: '' })
   const [skillName, setSkillName] = useState('')
   const [skillNotice, setSkillNotice] = useState('')
+  /** What the 화면 머리's actions (저장, 에이전트와 다듬기) said, at the side panel's top over any tab and the help (rule 4). */
+  const [headNotice, setHeadNotice] = useState('')
+  const [storeFailed, setStoreFailed] = useState(false)
   useScreenHelp(LAB_HELP)
+  const closeHelp = useHelp()?.close
 
   useEffect(() => {
     try {
       localStorage.setItem(labKey, JSON.stringify(lab))
+      setStoreFailed(false)
     } catch {
-      setNotice('연출 값을 이 앱에 저장하지 못했습니다.')
+      setStoreFailed(true)
     }
   }, [labKey, lab])
 
@@ -227,7 +234,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     if (!actor || !target || !aMotion || !tMotion) return '캐릭터를 불러온 뒤 저장할 수 있습니다.'
     setLab((current) => ({ ...current, saved: [{ name: trimmed, memo: memo.trim(), pick, A: { ...current.A }, B: { ...current.B }, scene, seed, hitFrame,
       attacker: { ...actor, motion: aMotion.name }, target: { ...target, motion: tMotion.name }, savedAt: new Date().toISOString() }, ...current.saved] }))
-    setNotice(`“${trimmed}”을 이 앱에 저장했습니다. 게임 파일은 바뀌지 않았습니다.`)
+    setNotice(savedText(trimmed))
     return null
   }
   const load = (name: string): void => {
@@ -261,7 +268,8 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const experimentFrom = (values: EffectProfile, name: string, importedFrom: ExperimentStart['importedFrom'], conditions?: SavedExperiment): void => {
     const bundle = conditions ? freeBundle(values, conditions.attacker.name, conditions.attacker.motion, Math.max(conditions.hitFrame + 1, frameCount), conditions.hitFrame, name) : startBundle(values, name)
     const goal = conditions?.target ?? (target && tMotion ? { ...target, motion: tMotion.name } : null)
-    if (!bundle || !goal) { setNotice('캐릭터를 불러온 뒤 실험을 만들 수 있습니다.'); return }
+    if (!bundle || !goal) { setHeadNotice('캐릭터를 불러온 뒤 실험을 만들 수 있습니다.'); return }
+    setHeadNotice('')
     onExperiment({ name, kind: 'staging', targetLabel: skill ? `스킬 ${skill.name}` : `${bundle.skill.character} ${bundle.skill.motion}`, importedFrom,
       staging: { bundle, conditions: { target: goal, attackerFacesLeft: conditions?.attacker.facesLeft ?? actor?.facesLeft ?? false, scene: conditions?.scene ?? scene, seed: conditions?.seed ?? seed } } })
   }
@@ -276,6 +284,19 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     if (asNew === null) setTrial({ id: skill.id, A: trial.A, B: trial.B, saved: JSON.stringify(staging) })
     return asNew === null ? `${slot} 값을 스킬 “${skill.name}” 파일에 저장했습니다. 이펙트 에셋은 바뀌지 않았습니다.` : `새 스킬 ${result.id}로 저장했습니다.`
   }
+
+  // Enter = the 주 버튼 (저장 is a decision, V2 review P2-4): not while typing, on a focused control, in an open menu,
+  // with the help or a dialog open. Set before the screen's early returns; the 주 버튼 is assigned below.
+  const enterRef = useRef<() => void>(() => undefined)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Enter' || decisionKeyIgnored(event) || ignoreKey(event) || document.querySelector('[role="menu"]') !== null) return
+      event.preventDefault()
+      enterRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const back = { label: '스킬·이펙트', onClick: frame.onList }
   const shell = (body: ReactNode): ReactNode => <div className="review-screen" role="region" aria-label="연출 실험">
@@ -298,17 +319,23 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const diffCount = differingParams(shownLab.A, shownLab.B).filter(visible).length
   const switchSlot = (): void => setSlot((current) => current === 'A' ? 'B' : 'A')
 
-  // FX-Lab.dc.html: the 주 버튼 saves (the values here, or B into the skill); its result shows in the 저장 tab.
+  // FX-Lab.dc.html: the 주 버튼 saves (the values here, or B into the skill). It shows the 저장 tab, closing the help
+  // that would hide it (V2 review P2-3); its result is also at the side panel's top.
   const saveHere = (): void => {
+    closeHelp?.()
     setSideTab('save')
     const reason = save(saveForm.name, saveForm.memo, saveForm.pick ?? slot)
     setSaveForm((form) => reason ? { ...form, problem: reason } : { name: '', memo: '', pick: null, problem: '' })
+    setHeadNotice(reason ?? savedText(saveForm.name.trim()))
     if (reason) window.setTimeout(() => document.getElementById('fx-save-name')?.focus())
   }
   const saveToSkill = (asNew: string | null): void => {
+    closeHelp?.()
     setSideTab('save')
-    void saveSkillStaging(asNew).then(setSkillNotice)
+    void saveSkillStaging(asNew).then((text) => { setSkillNotice(text); setHeadNotice(text) })
   }
+  const savePrimary = (): void => { if (inSkill && skill) saveToSkill(null); else saveHere() }
+  enterRef.current = savePrimary
   const more: MoreItem[] = [
     ...(actor && aMotion ? [{ label: '이 프레임을 에셋에서 보기', onSelect: () => onAsset({ name: actor.name, motion: aMotion.name, frame: playhead.frame }) }] : []),
     ...(frame.returnTo ? [{ label: frame.returnTo.label, onSelect: frame.returnTo.onClick }] : [])
@@ -318,8 +345,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     status={{ word: `${slot} 수정 중`, rest: [skill ? `스킬 ${skill.name}` : '', diffCount ? `A와 다른 값 ${diffCount}개` : 'A와 B가 같음', `시드 ${seed}`].filter(Boolean).join(' · ') }}
     actions={<Button onClick={() => experimentFrom(profile, skill ? `${skill.name} 개선` : `${aTitle} 연출`, null)}>이 장면으로 에이전트와 다듬기</Button>}
     more={more}
-    primary={inSkill && skill ? <Button variant="primary" onClick={() => saveToSkill(null)}>{slot} 값을 스킬에 저장</Button>
-      : <Button variant="primary" onClick={saveHere}>값 저장</Button>} />
+    primary={<Button variant="primary" keycapAfter="Enter" onClick={savePrimary}>{inSkill && skill ? `${slot} 값을 스킬에 저장` : '값 저장'}</Button>} />
   const view = <>
     <div className="view-seg" role="group" aria-label="장면">
       <span className="view-seg-label">장면</span>
@@ -350,7 +376,8 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
     {LAB_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={sideTab === item.id} onClick={() => setSideTab(item.id)}>{item.label}</button>)}
   </div>
-  const warnings = [frame.problem, skillProblem, missingEffects.length ? `없는 이펙트: ${missingEffects.join(', ')} — 스킬 화면에서 다시 고르거나 이펙트를 복구하세요.` : null].filter((item): item is string => Boolean(item))
+  const warnings = [headNotice, storeFailed ? '연출 값을 이 앱에 저장하지 못했습니다.' : null, frame.problem, skillProblem,
+    missingEffects.length ? `없는 이펙트: ${missingEffects.join(', ')} — 스킬 화면에서 다시 고르거나 이펙트를 복구하세요.` : null].filter((item): item is string => Boolean(item))
   const side = <div className="review-side fx-lab-side">
     {/* All four tabs stay mounted (as on 스킬 한 장), so a name or memo being written survives a switch. */}
     <div className="sk-tab" hidden={sideTab !== 'scene'} role="region" aria-label="장면 고르기">
@@ -373,7 +400,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
             {Array.from({ length: frameCount }, (_, index) => <option key={index} value={index}>프레임 {index + 1}{aMotion.frameIntents?.[index]?.intent ? ` · ${aMotion.frameIntents[index].intent}` : ''}</option>)}
           </select></label>}
       </ActorFields>}
-      {skill && <div className="fx-actor"><span className="fx-legend">공격자</span><span className="caption">{aTitle} · {skill.motion} · 맞는 프레임 {skill.hitFrame + 1} (스킬에서 정함)</span></div>}
+      {skill && <div className="fx-actor"><span className="fx-legend">공격자<FrameSize motion={aMotion} /></span><span className="caption">{aTitle} · {skill.motion} · 맞는 프레임 {skill.hitFrame + 1} (스킬에서 정함)</span></div>}
       {target && <ActorFields role="target" title="피격자" rows={rows} pick={target} view={tView} motion={tMotion} onPick={(next) => pickActor('target', next)} />}
       <div className="fx-field">
         <label className="fx-lbl" htmlFor="fx-seed">시드</label>
@@ -406,7 +433,7 @@ function ActorFields({ role, title, rows, pick, view, motion, onPick, children }
   onPick: (next: ActorPick) => void; children?: ReactNode
 }) {
   return <fieldset className="fx-actor">
-    <legend className="fx-legend">{title}</legend>
+    <legend className="fx-legend">{title}<FrameSize motion={motion} /></legend>
     <label className="fx-field"><span className="fx-lbl">에셋</span>
       <select aria-label={`${title} 에셋`} className="input" value={pick.name} onChange={(event) => onPick({ name: event.target.value, motion: '', facesLeft: false })}>
         {rows.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}
@@ -420,6 +447,13 @@ function ActorFields({ role, title, rows, pick, view, motion, onPick, children }
     <label className="fx-check"><input type="checkbox" checked={pick.facesLeft} onChange={(event) => onPick({ ...pick, facesLeft: event.target.checked })} />원본 그림이 왼쪽을 봄</label>
   </fieldset>
 }
+
+/** The actor's frame size beside its pick (impl-plan-r2: the stage's size row moved to the 장면 tab). */
+function FrameSize({ motion }: { motion: MotionView | null }) {
+  return motion ? <span className="caption fx-size">{motion.sheet.frameWidth}×{motion.sheet.frameHeight}</span> : null
+}
+
+const savedText = (name: string): string => `“${name}”을 이 앱에 저장했습니다. 게임 파일은 바뀌지 않았습니다.`
 
 // ───────────────────────── Side panel ─────────────────────────
 

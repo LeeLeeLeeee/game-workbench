@@ -222,14 +222,25 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await expect(lab.getByRole('spinbutton', { name: '타격 정지 값 (ms)' })).toHaveValue('110')
   await expect(lab.locator('.fx-readout b')).toHaveText('프레임 6')
 
-  // The name and memo are in the 저장 tab; 값 저장 is the 화면 머리's 주 버튼.
+  // The name and memo are in the 저장 tab; 값 저장 is the 화면 머리's 주 버튼. Pressed with the help open, it closes
+  // the help to show the 저장 tab, and its result is also at the side panel's top (V2 review P2-3).
   await tab(lab, '저장')
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('묵직한 물기')
   await lab.getByRole('textbox', { name: '실험 메모' }).fill('B는 정지가 길어 물기가 또렷하다')
+  await tab(lab, '연출 값')
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await lab.getByRole('button', { name: '값 저장', exact: true }).click()
+  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toHaveCount(0)
   await expect(lab.getByRole('status').filter({ hasText: '게임 파일은 바뀌지 않았습니다' })).toBeVisible()
-  await lab.getByRole('button', { name: '값 저장', exact: true }).click()
-  await expect(lab.getByRole('alert').filter({ hasText: '이름을 입력하세요' })).toBeVisible()
+  await expect(lab.locator('.side-panel-notice')).toContainText('“묵직한 물기”을 이 앱에 저장했습니다')
+  // Enter is the 주 버튼 too (V2 review P2-4), not in a field: the empty name is said and the cursor goes to it.
+  await lab.getByRole('textbox', { name: '실험 메모' }).press('Enter')
+  await expect(lab.locator('.side-panel-notice')).not.toContainText('이름을 입력하세요')
+  await lab.locator('.fx-stage').click()
+  await page.keyboard.press('Enter')
+  await expect(lab.locator('.fx-problem').filter({ hasText: '이름을 입력하세요' })).toBeVisible()
+  await expect(lab.locator('.side-panel-notice')).toContainText('이름을 입력하세요')
+  await expect(lab.getByRole('textbox', { name: '실험 이름' })).toBeFocused()
 
   await tab(lab, '연출 값')
   await setNumber(lab, '타격 정지 값 (ms)', 10)
@@ -315,9 +326,9 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
   await facing.check()
   expect((await changed(canvas, 0)).all).toBeGreaterThan(200)
   await facing.uncheck()
-  // The stage's bar names who stands there and in which motion (the size row went with FX-Lab.dc.html).
-  await expect(lab.locator('.fx-stage-bar .fx-cast')).toContainText('knight')
-  await expect(lab.locator('.fx-stage-bar .fx-cast')).toContainText('동굴 박쥐')
+  // The frame sizes are beside the picks in the 장면 tab (the stage's size row went with FX-Lab.dc.html, V2 review P2-6).
+  await expect(lab.locator('fieldset').filter({ hasText: '공격자' }).locator('legend')).toContainText('80×64')
+  await expect(lab.locator('fieldset').filter({ hasText: '피격자' }).locator('legend')).toContainText('92×72')
   // The stage names an asset by its displayName (동굴 박쥐 for bat_cave).
   await expect(canvas).toHaveAttribute('aria-label', /knight.*동굴 박쥐/)
   await fits()
@@ -335,4 +346,20 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
   await expect.poll(corner).toEqual([255, 255, 255, 255])
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect.poll(corner).not.toEqual([255, 255, 255, 255])
+})
+
+test('a scene an experiment cannot be made from says why at the side panel\'s top (V2 review P2-2)', async () => {
+  // A registered character with no motion yet, picked as the 피격자.
+  const empty = join(root, 'game/assets/characters/empty_doll')
+  mkdirSync(empty, { recursive: true })
+  writeFileSync(join(empty, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: '빈 인형', motions: {} }))
+  const lab = page.getByRole('region', { name: '연출 실험', exact: true })
+  await lab.getByRole('button', { name: '스킬·이펙트', exact: true }).first().click()
+  await page.getByRole('button', { name: '자유 실험', exact: true }).click()
+  await tab(lab, '장면')
+  await lab.getByLabel('피격자 에셋', { exact: true }).selectOption('empty_doll')
+  await tab(lab, '연출 값')
+  await lab.getByRole('button', { name: '이 장면으로 에이전트와 다듬기', exact: true }).click()
+  await expect(lab.locator('.side-panel-notice')).toContainText('캐릭터를 불러온 뒤 실험을 만들 수 있습니다.')
+  rmSync(empty, { recursive: true, force: true })
 })
