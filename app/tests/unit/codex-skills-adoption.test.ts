@@ -38,11 +38,20 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
+/** The ring effect with a larger end radius, in its top values and every ring layer. */
+function biggerRing(effect: PlayBundle['effects'][number]): PlayBundle['effects'][number] {
+  if (effect.style !== 'ring') return effect
+  const layers = 'layers' in effect && Array.isArray(effect.layers)
+    ? { layers: effect.layers.map((layer) => layer.style === 'ring' ? { ...layer, params: { ...layer.params, endRadius: 30 } } : layer) } : {}
+  return { ...effect, params: { ...effect.params, endRadius: 30 }, ...layers } as PlayBundle['effects'][number]
+}
+
 function proposal(changeEffect = false): void {
   const dir = join(game, 'gym/experiments', id, 'attempts/a1')
   const input = JSON.parse(readFileSync(join(dir, 'input.json'), 'utf8')) as AttemptInput
+  // A changed effect changes its layers too: a new-format effect keeps its values there (V3 lead request).
   const next: PlayBundle = { skill: { ...bundle.skill, staging: { ...bundle.skill.staging, hitstop: 120 } },
-    effects: bundle.effects.map((effect) => changeEffect && effect.style === 'ring' ? { ...effect, params: { ...effect.params, endRadius: 30 } } : effect) }
+    effects: bundle.effects.map((effect) => changeEffect ? biggerRing(effect) : effect) }
   const result: AttemptResult = { version: 1, experiment: id, attempt: 'a1', inputHash: input.inputHash, summary: '정지 늘림', changes: [], bundle: next,
     files: input.staging?.files ?? [], savedAt: new Date().toISOString() }
   writeFileSync(join(dir, 'result.json'), JSON.stringify(result))
@@ -81,6 +90,7 @@ describe('independent skill confirmation on real temporary files', () => {
   it('does not create extra effect copies when confirmation is retried', () => {
     proposal(true); expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
     const first = listPlayAssets(game)
+    expect(first.effects).toHaveLength(bundle.effects.length + 1)
     expect(apply().ok).toBe(true)
     expect(listPlayAssets(game).effects).toHaveLength(first.effects.length)
   })
@@ -175,15 +185,7 @@ describe('확정 writes the skill before it records the adoption', () => {
     expect(getExperiment(game, repo, id).experiment.adoptions).toHaveLength(1)
   })
   it('a second 확정 after a failed adoption reuses the effect copy the first one made (V3 re-review P3)', () => {
-    proposal()
-    // The result changes the shared ring effect, so 확정 makes a copy of it and points the skill there.
-    const file = join(game, 'gym/experiments', id, 'attempts/a1/result.json')
-    // (A new-format effect keeps its values in its layers.)
-    type Layered = { style: string; params: Record<string, unknown>; layers?: { params: Record<string, unknown> }[] }
-    const result = JSON.parse(readFileSync(file, 'utf8')) as { bundle: { effects: Layered[] } }
-    const bigger = (params: Record<string, unknown>): Record<string, unknown> => ({ ...params, endRadius: 47 })
-    result.bundle.effects = result.bundle.effects.map((effect) => effect.style === 'ring' ? { ...effect, params: bigger(effect.params), layers: effect.layers?.map((layer) => ({ ...layer, params: bigger(layer.params) })) } : effect)
-    writeFileSync(file, JSON.stringify(result))
+    proposal(true)
     const folder = join(game, 'gym/experiments', id)
     chmodSync(folder, 0o555)
     try { expect(confirm().ok).toBe(false) } finally { chmodSync(folder, 0o755) }
