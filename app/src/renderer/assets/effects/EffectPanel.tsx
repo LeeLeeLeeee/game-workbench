@@ -61,7 +61,12 @@ export function EffectPanel({ effects, target, label, kinds, locked, narrow }: {
       </ol>}
       <div className="ae-add">
         <span className="ae-add-label">더하기</span>
-        {kinds.map((kind) => <Button key={kind} className="ae-chip" icon={<Icon name="plus" size={14} />} disabled={off} onClick={() => add(kind)}>{EFFECT_LABEL[kind]}</Button>)}
+        {/* One 빛 번짐 per target (lead decision 5: two would multiply the work); 떨기 and 안개 can repeat. */}
+        {kinds.map((kind) => {
+          const taken = kind === 'glow' && list.some((e) => e.kind === 'glow')
+          return <Button key={kind} className="ae-chip" icon={<Icon name="plus" size={14} />} disabled={off || taken}
+            title={taken ? '빛 번짐은 대상마다 하나입니다' : undefined} onClick={() => add(kind)}>{EFFECT_LABEL[kind]}</Button>
+        })}
         <span className="ae-gap" />
         <span role="status" className="ae-save" data-failed={effects.save === 'failed' || undefined}>{SAVE_WORD[effects.save]}</span>
       </div>

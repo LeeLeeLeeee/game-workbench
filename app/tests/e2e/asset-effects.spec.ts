@@ -85,6 +85,9 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   // 빛 번짐 goes to the end and is picked; ↑ moves it first; off says 끔.
   await side.getByRole('button', { name: '빛 번짐', exact: true }).click()
   await expect(side.getByRole('region', { name: '고른 효과' })).toContainText('고른 효과 · 빛 번짐')
+  // One 빛 번짐 per target; 떨기 can be added again.
+  await expect(side.getByRole('button', { name: '빛 번짐', exact: true })).toBeDisabled()
+  await expect(side.getByRole('button', { name: '떨기', exact: true })).toBeEnabled()
   // The preview counts the pixels brighter than the threshold for the 읽는 줄 (WebGL2 EffectCanvas).
   await expect(screen.getByText(/기준보다 밝은 픽셀 \d+개/)).toBeVisible()
   await expect(screen.locator('canvas[aria-label="효과 미리보기"]')).toHaveCount(2)
