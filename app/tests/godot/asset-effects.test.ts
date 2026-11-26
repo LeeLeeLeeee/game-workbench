@@ -101,7 +101,8 @@ it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 
     ])
     const samples = [
       { ...char, seconds: 0.25 }, { ...char, seconds: 0.75 },
-      { ...map, seconds: 0 }, { ...map, seconds: 3 }
+      { ...map, seconds: 0 }, { ...map, seconds: 3 },
+      { ...char, seconds: 0.25, half_rect: true }
     ].map((sample, i) => {
       const pad = effectMargin(sample.effects)
       return { ...sample, frame: sample.frames === 1 ? 0 : 1, pad, width: width + 2 * pad, height: height + 2 * pad, output: join(game, i + '.png') }
@@ -141,6 +142,7 @@ it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 
       expect(positive).toEqual({ shake: 3, glowLeft: 3, glowRight: 3, neighborPixels: 0 })
       expect(negative).toEqual({ ...positive, shake: -3 })
       expect(fog).toBe(6)
+      expect(characterMetrics(pictures[4], samples[4].pad)).toEqual(positive)
     }
     console.info('Maximum RGBA channel difference on black', maxDelta)
     expect(maxDelta).toBeLessThanOrEqual(1)
