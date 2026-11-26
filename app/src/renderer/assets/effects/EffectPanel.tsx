@@ -9,7 +9,7 @@ import './asset-effects.css'
 
 const SAVE_WORD = { saved: '저장됨', saving: '저장 중', failed: '저장 실패' } as const
 
-export function EffectPanel({ effects, target, label, kinds, locked, narrow }: {
+export function EffectPanel({ effects, target, label, kinds, locked, removeOnly = false, narrow }: {
   effects: AssetEffectsState
   /** The target key (walk, map-preview.png) and the name the panel says (walk, map-preview). */
   target: string; label: string
@@ -17,6 +17,8 @@ export function EffectPanel({ effects, target, label, kinds, locked, narrow }: {
   kinds: AssetEffectKind[]
   /** Why nothing can be changed here (기준그림, a picture that is gone, an unreadable file); null when it can. */
   locked: string | null
+  /** While locked, × (빼기) still works (a target whose picture is gone). */
+  removeOnly?: boolean
   narrow: boolean
 }) {
   const list = effects.list(target)
@@ -58,7 +60,7 @@ export function EffectPanel({ effects, target, label, kinds, locked, narrow }: {
             <span className="ae-moves">
               <button type="button" className="ae-icon" disabled={off || index === 0} aria-label={`${name} 위로`} title="위로" onClick={() => move(index, -1)}>↑</button>
               <button type="button" className="ae-icon" disabled={off || index === list.length - 1} aria-label={`${name} 아래로`} title="아래로" onClick={() => move(index, 1)}>↓</button>
-              <button type="button" className="ae-icon" disabled={off} aria-label={`${name} 빼기`} title="빼기" onClick={() => set(list.filter((e) => e.id !== effect.id))}><Icon name="close" size={14} /></button>
+              <button type="button" className="ae-icon" disabled={off && !removeOnly} aria-label={`${name} 빼기`} title="빼기" onClick={() => set(list.filter((e) => e.id !== effect.id))}><Icon name="close" size={14} /></button>
             </span>
           </li>
         })}

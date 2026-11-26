@@ -78,6 +78,10 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await side.getByRole('spinbutton', { name: '폭 값 (px)' }).press('Enter')
   await expect.poll(() => effectsFile('bat_cave').targets.walk?.[0]?.values.amount).toBe(2)
   await expect(list.getByRole('button', { name: /^walk/ })).toContainText('8프레임 · 효과 1')
+  // A pressed frame shows the effects at its start: frame 3 starts at 110 + 70 = 180ms, where a 2px shake at 4회/초 is at
+  // floor(2 · sin(2π · 4 · 0.18) + 0.5) = -2px.
+  await screen.getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 3,/ }).click()
+  await expect(screen.getByText('지금 x -2px')).toBeVisible()
 
   // Another motion opens without asking; walk keeps its last value; idle has nothing.
   await list.getByRole('button', { name: /^idle/ }).click()
@@ -115,6 +119,10 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await expect(status).toContainText('원본을 찾을 수 없음 · assets/characters/bat_cave/run.png')
   await expect(side.getByRole('button', { name: '떨기', exact: true })).toBeDisabled()
   await expect(side.getByRole('checkbox', { name: '빛 번짐 켬' })).toBeDisabled()
+  // Only × works there; taking the last effect off removes the target from the file and the list.
+  await side.getByRole('button', { name: '빛 번짐 빼기' }).click()
+  await expect.poll(() => Object.keys(effectsFile('bat_cave').targets).sort()).toEqual(['attack', 'walk'])
+  await expect(list.getByText('원본 없음')).toHaveCount(0)
 
   // The second 빛 번짐 of a hand-edited file says it is not applied.
   await list.getByRole('button', { name: /^attack/ }).click()

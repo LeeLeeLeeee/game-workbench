@@ -286,9 +286,14 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     setFrame(0)
     pickedOnStage()
   }
-  const step = (delta: number): void => {
+  /** A frame picked (pressed, or ← →) shows its effects at the frame's start; pausing leaves the clock where it was. */
+  const showFrame = (index: number): void => {
     setPlaying(false)
-    setFrame((shown + delta + count) % count)
+    setFrame(index)
+    clock.set(durations.slice(0, index).reduce((sum, ms) => sum + ms, 0))
+  }
+  const step = (delta: number): void => {
+    showFrame((shown + delta + count) % count)
     pickedOnStage()
   }
   const changeFps = (text: string): void => {
@@ -372,13 +377,12 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: effectsTab ? [...EFFECT_HELP, ...(isCharacter ? PLAYER_HELP : [])]
     : [...SHEET_HELP, ...(isCharacter ? PLAYER_HELP : STATIC_HELP), ...(requesting ? REQUEST_HELP : [])] }), [isCharacter, requesting, effectsTab])
 
-  // The effects' clock (impl-plan F1 "시간"): a character's runs while its frames play and starts at the picked frame when
-  // paused; a static picture's runs on its own 재생. A new target starts at 0.
-  const frameStart = durations.slice(0, shown).reduce((sum, ms) => sum + ms, 0)
+  // The effects' clock (impl-plan F1 "시간"): a character's runs while its frames play and stops where it is when paused
+  // (the stage never moves on pausing); a picked frame sets it (showFrame). A static picture's runs on its own 재생.
+  // A new target starts at 0.
   const clockRuns = effectsTab && missing === null && (isCharacter ? playing && count > 1 : effectPlaying)
   useEffect(() => { clock.play(clockRuns) }, [clock, clockRuns])
   useEffect(() => { clock.set(0) }, [clock, effectTarget])
-  useEffect(() => { if (isCharacter && !playing) clock.set(frameStart) }, [clock, isCharacter, playing, frameStart, effectTarget])
   useScreenHelp(help)
 
   const kindLabel = ASSET_KINDS.find((k) => k.id === kind)?.label ?? '에셋'
@@ -501,6 +505,8 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     const compareOn = effectCompare ?? kind !== 'map'
     const missingPath = missing !== null ? `${character.dir}/${effectTargetFile(kind, missing)}` : ''
     const locked = !effects.loaded ? '불러오는 중' : effects.problem ?? (missing !== null ? '원본을 찾을 수 없음' : isReference ? '기준그림' : null)
+    // A target whose picture is gone keeps only × (빼기), to clear what is left in the file (lead, F1 answer 2).
+    const removeOnly = effects.loaded && effects.problem === null && missing !== null
     const on = list.filter((e) => e.on).length
     const fxStatus: ScreenStatus = effects.problem ? { word: '효과 파일을 읽을 수 없음', rest: `다음: ${character.dir}/asset-effects.json 고치기` }
       : effects.save === 'failed' ? { word: '효과 저장 실패', rest: targetLabel }
@@ -516,7 +522,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     const fxStage = missing !== null ? <div className="as-stage"><div className="ae-missing"><b>원본을 찾을 수 없습니다</b><span className="secondary">{missingPath}</span></div></div>
       : isCharacter ? <EffectSpriteStage characterName={character.name} motion={motion} bitmap={bitmap} frame={shown} scale={fxScale} compare={compareOn}
         effects={list} probeId={probeId} clock={clock} onRoom={setEffectRoom} stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow}
-        durations={durations} onFrame={(i) => { setPlaying(false); setFrame(i) }} />
+        durations={durations} onFrame={showFrame} />
       : <EffectStaticStage label={kindLabel} motion={motion} bitmap={bitmap} compare={compareOn} actual={effectActual} effects={list} probeId={probeId}
         clock={clock} onScale={setEffectScale} />
     const fxRead = missing !== null ? undefined : <>
@@ -529,7 +535,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     return <ReviewListContext.Provider value={listColumn}>
       <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head({ status: fxStatus, primary: null })} view={fxView} stage={fxStage} read={fxRead}
         notice={problem ? <p role="alert" className="animation-error">{problem}</p> : undefined}
-        side={<EffectPanel effects={effects} target={effectTarget} label={targetLabel} kinds={effectKinds} locked={locked} narrow={narrow} />} />
+        side={<EffectPanel effects={effects} target={effectTarget} label={targetLabel} kinds={effectKinds} locked={locked} removeOnly={removeOnly} narrow={narrow} />} />
     </ReviewListContext.Provider>
   }
 
