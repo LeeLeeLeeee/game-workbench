@@ -566,10 +566,16 @@ function workingStage(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job
   const requested = job.steps.find((s) => s.id === decision?.step && stage.steps.includes(s.id))
   if (requested && decision && (decision.kind === 'redo' || decision.kind === 'fix')) {
     const pending = requested.waiting?.id === decision.id
-    const attempt = requested.attempt - (pending ? 0 : 1)
-    const file = pending ? requested.outputs.find((output) => /\.png$/i.test(output.file))?.file ?? requested.candidates[0]
-      : archivedPicture(store, char, job, requested.id, attempt)
-    return { step: stage.step.id, redo: { label, reason: decision.reason }, picture: file ? { file, caption: `지난 시도 · ${label} ${attempt}번째 · 고치기 전 그림` } : null }
+    // prepare resets later steps too. A redo after the final confirmation compares against the touched picture.
+    const previousDecision = job.decisions.at(-2)
+    const afterCompletion = pending ? job.steps.every((s) => s.state === 'done')
+      : previousDecision?.kind === 'confirm' && previousDecision.step === job.steps.at(-1)?.id
+    const touch = requested.id === '02-pixel' && afterCompletion ? job.steps.find((s) => s.id === '04-touch') : undefined
+    const source = touch ?? requested
+    const attempt = source.attempt - (pending ? 0 : 1)
+    const currentPicture = touch ? '04-touch/base.png' : source.outputs.find((output) => /\.png$/i.test(output.file))?.file ?? source.candidates[0]
+    const file = pending ? currentPicture : archivedPicture(store, char, job, source.id, attempt)
+    return { step: stage.step.id, redo: { label, reason: decision.reason }, picture: file ? { file, caption: `지난 시도 · ${label} ${attempt}번째 · ${touch ? '고치기 전 손질본' : '고치기 전 그림'}` } : null }
   }
   const previous = stages[index - 1]
   const prior = previous?.step

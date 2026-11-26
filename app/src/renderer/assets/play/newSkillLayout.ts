@@ -18,9 +18,12 @@ function bounds(boxes: CombatBox[]): CombatBox {
 }
 
 /** The same world-pixel coordinates drive sprites, collision outlines and the entire path at every window size. */
-export function trialLayout(skill: SkillFile, delivery: Delivery, attacker: FrameSize, target: TargetFrame | null) {
-  const dash = delivery.kind === 'dash' ? (skill.combat ?? DEFAULT_COMBAT).dashDistance : 0
-  const attacks = boxesAt(skill, skill.hitFrame).map(({ box }) => ({ ...box, x: box.x + dash }))
+export function trialLayout(skill: SkillFile, delivery: Delivery, attacker: FrameSize, target: TargetFrame | null, hitFrameMs: number) {
+  const combat = skill.combat ?? DEFAULT_COMBAT
+  const dash = delivery.kind === 'dash' ? combat.dashDistance : 0
+  // The engine advances in milliseconds and stops testing contact at the next frame's first tick.
+  const hitOffset = dash * Math.min(1, Math.max(0, Math.ceil(hitFrameMs) - 1) / combat.dashMs)
+  const attacks = boxesAt(skill, skill.hitFrame).map(({ box }) => ({ ...box, x: box.x + hitOffset }))
   const bodies = hurtAt(target?.hurtboxes, 0).map(({ box }) => ({ ...box, x: -box.x - box.width }))
   const area = delivery.kind === 'area' ? { x: 45, radius: delivery.radius } : null
   const flight = delivery.kind === 'projectile' ? delivery.speed * delivery.lifetimeMs / 1000 : 0
@@ -41,6 +44,7 @@ export function trialLayout(skill: SkillFile, delivery: Delivery, attacker: Fram
     return { foot, boxes, hit }
   })
   const content = [sheetBox(attacker, 0), ...attacks, ...targets.flatMap((t) => t.boxes)]
+  if (dash) content.push({ x: 0, y: 0, width: dash, height: 0 })
   if (target) content.push(sheetBox(target.sheet, feet[0]))
   if (area) content.push({ x: area.x - area.radius, y: -3, width: area.radius * 2, height: 3 })
   if (wall !== null) content.push({ x: -delivery.radius, y: -delivery.radius, width: flight + delivery.radius, height: delivery.radius * 2 })

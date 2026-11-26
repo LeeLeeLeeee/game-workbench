@@ -3,6 +3,7 @@
 // The editor opens in 옆 view on the assembly pose; 서 있기 / 조립 자세 swap the saved pose.
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -2021,13 +2022,15 @@ test('부위 없는 캐릭터: 그림체 참고, two stages, and the pixel-pictu
   for (let y = 2; y < 14; y++) for (let x = 2; x < 14; x++) png.data.set([82, 150, 77, 255], (y * 16 + x) * 4)
   mkdirSync(join(dir, '04-touch'), { recursive: true })
   writeFileSync(join(dir, '04-touch', 'base.png'), PNG.sync.write(png))
+  mkdirSync(join(dir, '02-pixel'), { recursive: true })
+  writeFileSync(join(dir, '02-pixel/pixel.png'), PNG.sync.write(new PNG({ width: 16, height: 16 })))
   const now = new Date().toISOString()
   const record = (state: StepRecord['state']): StepRecord => ({ state, attempt: 1, startedAt: now, endedAt: now, handled: [], outputs: [], candidates: [], checks: [], message: null })
   const status: StatusFile = {
     version: 1, char: name, manifestSha256: createHash('sha256').update(manifestBytes).digest('hex'), updatedAt: now,
     steps: {
-      '01-design': record('done'), '02-pixel': record('done'), '03-clean': record('done'),
-      '04-touch': { ...record('needs_review'), outputs: [{ file: '04-touch/base.png', label: '기준 그림' }], checks: [{ id: 'fits', ok: true, detail: '그림이 칸에 맞습니다.' }] }
+      '01-design': record('done'), '02-pixel': { ...record('done'), outputs: [{ file: '02-pixel/pixel.png', label: '변환본' }] }, '03-clean': record('done'),
+      '04-touch': { ...record('needs_review'), attempt: 3, outputs: [{ file: '04-touch/base.png', label: '기준 그림' }], checks: [{ id: 'fits', ok: true, detail: '그림이 칸에 맞습니다.' }] }
     }
   }
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status, null, 2))
@@ -2048,6 +2051,19 @@ test('부위 없는 캐릭터: 그림체 참고, two stages, and the pixel-pictu
   await expect(from.getByRole('button')).toHaveText(['1 디자인', '2 픽셀 그림'])
   await expect(from.getByRole('button', { name: '2 픽셀 그림' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('region', { name: '다시 요청', exact: true })).toContainText('기준 그림이 바뀌면 등록한 동작과 맞지 않아 게임에 다시 넣을 수 없습니다.')
+  const redo = page.getByRole('region', { name: '다시 요청', exact: true })
+  await expect(redo).toContainText('손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.')
+  await redo.getByRole('textbox').fill('외곽선을 한 칸 줄여 주세요')
+  await redo.getByRole('button', { name: '다시 요청', exact: true }).click()
+  await expect.poll(() => (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1))
+    .toMatchObject({ kind: 'redo', step: '02-pixel' })
+  const tool = join(APP_DIR, '..', 'tools/make/status.py')
+  execFileSync('python3', [tool, 'prepare', dir])
+  execFileSync('python3', [tool, 'start', dir, '02-pixel'])
+  const archive = readFileSync(join(dir, '04-touch/_attempt-3/base.png'))
+  expect(archive).not.toEqual(readFileSync(join(dir, '02-pixel/_attempt-1/pixel.png')))
+  const previous = page.getByRole('img', { name: '지난 시도 · 2 픽셀 그림 3번째 · 고치기 전 손질본', exact: true })
+  await expect(previous).toHaveAttribute('src', `data:image/png;base64,${archive.toString('base64')}`)
   rmSync(registered, { recursive: true, force: true })
 })
 

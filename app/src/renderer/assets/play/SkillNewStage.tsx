@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Delivery } from '../../../shared/arena'
 import type { SkillFile } from '../../../shared/playAssets'
 import type { MotionView } from '../../../shared/types'
+import { motionDurations } from '../../gym/effects'
 import { sheetBox, trialLayout, trialScale } from './newSkillLayout'
 
 function Sprite({ motion, frame, foot, faceBack = false }: { motion: MotionView; frame: number; foot: number; faceBack?: boolean }) {
@@ -29,7 +30,8 @@ export function SkillNewStage({ skill, delivery, attacker, target, targetName }:
     return () => observer.disconnect()
   }, [])
 
-  const { dash, attacks, area, flight, wall, targets, bounds } = trialLayout(skill, delivery, attacker.sheet, target)
+  const durations = motionDurations({ durations: attacker.durations, fps: attacker.fps, frameCount: attacker.sheet.frameCount })
+  const { dash, attacks, area, flight, wall, targets, bounds } = trialLayout(skill, delivery, attacker.sheet, target, durations[skill.hitFrame])
   const scale = trialScale(bounds, Math.max(1, size.width - 24), Math.max(1, size.height - 20), wall !== null)
   const width = size.width / scale, height = size.height / scale
   const left = Math.round(bounds.x * scale - (size.width - bounds.width * scale) / 2) / scale
