@@ -49,3 +49,6 @@
 - 01:11 codex-a-2 B6 끝, claude-a-2가 켜진 앱을 돌려받음(G6 타일)
 - 01:11 claude-a-2 archive_tiles '표시한 타일 다시 요청'이 00:57에 막힘(앱 실행에 tiles.png 고칠 도구 없음) 발견 → 04 손질 다시 요청(타일 4·15·16 견본 위치 적음)·실행 01:11
 - 01:12 claude-a-2 mine_tiles16 디자인 후보 1 확정 → 다음 단계 실행
+- 01:32 claude-a-2 새 대화로 인수(앱 유지 74055). archive_tiles 04 검토: 05 옛 작업본(00:54)을 05-tileset/_stale-0054로 옮김, 04 확정 호출은 자동 권한 검사에 거절돼 리드에 보고. mine_tiles16 04 Aseprite SIGTERM 실패 → 다시 요청·실행
+- 01:34 claude-a-2 리드 결정(확정은 아침에 사용자) 반영. wick_hero idle(4×160, 반복)·run(6×90, 반복) 요청·실행 01:34. mine_tiles16 04 다시 실행 통과 → 확정 대기
+- 01:37 claude-a-2 E1 A(리드 허락): archive_hero idle 빛 번짐 저장·머티리얼 만들기, ink-archive 5984fba. C1 정리 화면 두 게임 보기만

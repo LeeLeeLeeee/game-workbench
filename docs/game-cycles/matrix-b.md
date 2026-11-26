@@ -30,3 +30,15 @@
 | L3 직접 해 보기·녹화 | 불편하지만 됨 | 에이전트가 macOS의 Godot 창에 키 입력을 보낼 수 있었다. 앱의 직접 해 보기로 띄운 Godot 프로세스를 확인하고 CGEventPostToPid로 이동·점프·종료 키를 보냈다. 세 번째 시도를 앱에서 저장했다. 저장 대본에 오른쪽 이동과 336프레임의 점프 입력이 남았다. | 게임 gym/inputs/coyote_jump-1.json, .workbench/attempts/coyote_jump/20261126-234116/attempt-{1,2,3}.json, STATUS.md B7. 로컬 입력 도구 /tmp/ember-b7-delay.c. 9ecd61c. b7-failed-request.png |
 | L4 에이전트에게 고쳐 달라고 하기 | 앱으로 됨 | 실패 녹화에서 앱의 고침 요청을 실행했다. claude-b가 광부의 점프 판정 뒤에 타이머가 줄도록 고쳤다. 같은 녹화를 재생해 통과를 확인하고 23:47에 앱의 할 일에서 수정안을 확정했다. | 게임 gym/experiments/coyote-jump-1/attempts/a1/{request.md,agent.json,result.json}, scripts/miner.gd, CONFIRMATIONS.md, STATUS.md B7. 9ecd61c. b7-failed-request.png, b7-replay-pass.png, b7-confirm.png |
 | E1 에셋 효과 노드 연결 | 아직 안 함 | 583a14d 빌드에 에셋 효과가 있다. 광부 기준그림은 이미 게임에서 보인다. 대상 동작 idle과 그림 담당의 빛 번짐 머티리얼은 아직 등록되지 않아 B의 게임 노드 연결은 시도 전이다. | docs/game-cycles/log.md 1단계 결정 8, assets/characters/wick_hero/, STATUS.md G2·B7, fe5abbb·21e06e3, scripts/actor_sprite.gd |
+
+## B7에서 도착하지 않은 그림
+
+- **K4 갱도 타일**. 47장 작업의 손질 실패 후 16장으로 줄였다. `art/make/mine_tiles16/status.json`의 04 손질 2차가 **사용자 확정 대기**다. 바위 안에 요청과 다른 갈색이 남았다. 손질 그림을 확인할 때 볼 위치와 이유는 `04-touch/defects.md`에 있다. 05 타일 분리는 대기 중이다.
+- **K6 첫 방 맵**. 타일셋 등록을 기다리고 있다. `mine_room` 제작 요청과 사용자 검토본은 아직 없다. 게임은 30×8 임시 맵과 등록 광차·바위로 첫 방을 표시한다. 등록 맵의 미리보기·프롭과 충돌 지형은 도착 후 확인할 항목이다. 게임 `scripts/mine_room.gd`, `placeholder/maps/mine_room/map.json`, `data/rooms/room_1.json`.
+- **N1·N3 심지 idle·run**. 공격 6장은 등록됐다. 그림 담당은 01:34부터 앱에서 대기(4장×160ms)와 달리기(6장×90ms)를 제작 중이라고 01:38에 보고했다. 게임은 기준그림을 표시한다. 재생 검토 뒤 사용자 확정과 등록은 아침에 진행한다. E1에 필요한 idle과 빛 번짐 머티리얼도 남았다. 게임 `assets/characters/wick_hero/`, `art/make/.animations/b5cff5cdfac4e567/`.
+
+B7 최종 검사에서 앱에 저장한 코요테 점프를 실제 광부로 재생하자 336프레임 입력 뒤 337프레임에 통과했다. 시드 1234에서 일반 입력만으로 두 번 플레이했다. 두 번 모두 네 방과 보스를 지나 7,077프레임에 체력 1로 완주했고 숯돌 9개를 받았다. 게임 커밋 `38650e4`, 검사 결과 `/tmp/ember-final-b7-coyote.json`·`/tmp/ember-b7-playthrough.log`.
+
+## B8 내보내기
+
+게임 소스 `e99338e`에서 만든 PCK는 1,865,324바이트이며 게임 STATUS와 함께 `e0c7041`에 커밋했다. 프로젝트 밖에서 Godot으로 실행해 boot·move·smoke·rooms·loop가 각각 1·440·1,554·29·31프레임에 통과했다. 실제 창의 loop는 32프레임과 캡처 23장, 일반 입력은 7,077프레임·체력 1·숯돌 9로 끝났다. 모두 종료 코드 0이고 경고·오류가 없었다. macOS 독립 앱은 공식 내보내기 템플릿이 없어 종료 코드 1이었다. [B8 실행 로그와 결과](caps/b8-checks/)

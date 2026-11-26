@@ -1,0 +1,122 @@
+WorkerThreadPool: 10 threads, 3 max low-priority.
+Godot Engine v4.7.stable.mono.official.5b4e0cb0f - https://godotengine.org
+TextServer: Added interface "Dummy"
+TextServer: Added interface "ICU / HarfBuzz / Graphite (Built-in)"
+SDL: Init OK!
+Using "default" pen tablet driver...
+
+TextServer: Primary interface set to: "ICU / HarfBuzz / Graphite (Built-in)".
+.NET: Initializing module...
+Found hostfxr: /usr/local/share/dotnet/host/fxr/8.0.0/libhostfxr.dylib
+.NET: hostfxr initialized
+.NET: GodotPlugins initialized
+.NET: Failed to load project assembly
+CORE API HASH: 3727971243
+EDITOR API HASH: 352756578
+SceneTreeFTI: traversal method DEFAULT
+Loading resource: res://addons/gym/gym.gdc remapped: res://addons/gym/gym.gdc
+Completed load for: 'res://addons/gym/gym.gd' remapped 'res://addons/gym/gym.gdc' at thread -1
+Loaded system CA certificates
+Loading resource: res://.godot/exported/133200997/export-3070c538c03ee49b7677ff960a3f5195-main.scn remapped: res://.godot/exported/133200997/export-3070c538c03ee49b7677ff960a3f5195-main.scn
+Loading resource: res://scripts/main.gdc remapped: res://scripts/main.gdc
+Completed load for: 'res://scripts/main.gd' remapped 'res://scripts/main.gdc' at thread -1
+Completed load for: 'res://main.tscn' remapped 'res://.godot/exported/133200997/export-3070c538c03ee49b7677ff960a3f5195-main.scn' at thread -1
+Loading resource: res://assets/characters/ember_icon/ember_icon.png remapped: res://assets/characters/ember_icon/ember_icon.png
+Loading resource: res://.godot/imported/ember_icon.png-6448d7f230483f59ae7e50d542351cb2.ctex remapped: res://.godot/imported/ember_icon.png-6448d7f230483f59ae7e50d542351cb2.ctex
+Completed load for: 'res://assets/characters/ember_icon/ember_icon.png' remapped 'res://assets/characters/ember_icon/ember_icon.png' at thread -1
+Loading resource: res://assets/sounds/sound-1/source.wav remapped: res://assets/sounds/sound-1/source.wav
+Loading resource: res://.godot/imported/source.wav-54e8bad341168efa44400cfb4cb40a3c.sample remapped: res://.godot/imported/source.wav-54e8bad341168efa44400cfb4cb40a3c.sample
+Completed load for: 'res://assets/sounds/sound-1/source.wav' remapped 'res://assets/sounds/sound-1/source.wav' at thread -1
+Loading resource: res://assets/sounds/sound-2/source.wav remapped: res://assets/sounds/sound-2/source.wav
+Loading resource: res://.godot/imported/source.wav-e81265131c6ff29d8cbdea6a686fd267.sample remapped: res://.godot/imported/source.wav-e81265131c6ff29d8cbdea6a686fd267.sample
+Completed load for: 'res://assets/sounds/sound-2/source.wav' remapped 'res://assets/sounds/sound-2/source.wav' at thread -1
+Loading resource: res://assets/sounds/sound-4/source.wav remapped: res://assets/sounds/sound-4/source.wav
+Loading resource: res://.godot/imported/source.wav-7f75db2ac72a42a645c984b951f7cd6f.sample remapped: res://.godot/imported/source.wav-7f75db2ac72a42a645c984b951f7cd6f.sample
+Completed load for: 'res://assets/sounds/sound-4/source.wav' remapped 'res://assets/sounds/sound-4/source.wav' at thread -1
+Loading resource: res://assets/sounds/sound-3/source.wav remapped: res://assets/sounds/sound-3/source.wav
+Loading resource: res://.godot/imported/source.wav-b3d08e8c17b7fdecd8dc9857458ae1c7.sample remapped: res://.godot/imported/source.wav-b3d08e8c17b7fdecd8dc9857458ae1c7.sample
+Completed load for: 'res://assets/sounds/sound-3/source.wav' remapped 'res://assets/sounds/sound-3/source.wav' at thread -1
+Loading resource: res://assets/characters/ore_cart/ore_cart.png remapped: res://assets/characters/ore_cart/ore_cart.png
+Loading resource: res://.godot/imported/ore_cart.png-9068490e47947023acc6f6402aa5de03.ctex remapped: res://.godot/imported/ore_cart.png-9068490e47947023acc6f6402aa5de03.ctex
+Completed load for: 'res://assets/characters/ore_cart/ore_cart.png' remapped 'res://assets/characters/ore_cart/ore_cart.png' at thread -1
+Loading resource: res://assets/characters/mine_rock/tiles.png remapped: res://assets/characters/mine_rock/tiles.png
+Loading resource: res://.godot/imported/tiles.png-e61a6e619ae975656d5f00ae339b5e84.ctex remapped: res://.godot/imported/tiles.png-e61a6e619ae975656d5f00ae339b5e84.ctex
+Completed load for: 'res://assets/characters/mine_rock/tiles.png' remapped 'res://assets/characters/mine_rock/tiles.png' at thread -1
+Loading resource: res://assets/characters/wick_hero/기준그림.png remapped: res://assets/characters/wick_hero/기준그림.png
+Loading resource: res://.godot/imported/기준그림.png-742be065cc73273f2e03b4eeb47f9e29.ctex remapped: res://.godot/imported/기준그림.png-742be065cc73273f2e03b4eeb47f9e29.ctex
+Completed load for: 'res://assets/characters/wick_hero/기준그림.png' remapped 'res://assets/characters/wick_hero/기준그림.png' at thread -1
+Loading resource: res://assets/characters/wick_hero/attack.png remapped: res://assets/characters/wick_hero/attack.png
+Loading resource: res://.godot/imported/attack.png-8ffb0cdc5997ae41340fb9704fa751b0.ctex remapped: res://.godot/imported/attack.png-8ffb0cdc5997ae41340fb9704fa751b0.ctex
+Completed load for: 'res://assets/characters/wick_hero/attack.png' remapped 'res://assets/characters/wick_hero/attack.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/기준그림.png remapped: res://assets/characters/rock_crab/기준그림.png
+Loading resource: res://.godot/imported/기준그림.png-6e2aadaefff068b2579aa3ca4b167e69.ctex remapped: res://.godot/imported/기준그림.png-6e2aadaefff068b2579aa3ca4b167e69.ctex
+Completed load for: 'res://assets/characters/rock_crab/기준그림.png' remapped 'res://assets/characters/rock_crab/기준그림.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/idle.png remapped: res://assets/characters/rock_crab/idle.png
+Loading resource: res://.godot/imported/idle.png-24df19755243295243eef5cf2eb95540.ctex remapped: res://.godot/imported/idle.png-24df19755243295243eef5cf2eb95540.ctex
+Completed load for: 'res://assets/characters/rock_crab/idle.png' remapped 'res://assets/characters/rock_crab/idle.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/attack.png remapped: res://assets/characters/rock_crab/attack.png
+Loading resource: res://.godot/imported/attack.png-17ccd8b6be7833e8016d3f4fbca532df.ctex remapped: res://.godot/imported/attack.png-17ccd8b6be7833e8016d3f4fbca532df.ctex
+Completed load for: 'res://assets/characters/rock_crab/attack.png' remapped 'res://assets/characters/rock_crab/attack.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/기준그림.png remapped: res://assets/characters/rock_crab/기준그림.png
+Loading resource: res://.godot/imported/기준그림.png-6e2aadaefff068b2579aa3ca4b167e69.ctex remapped: res://.godot/imported/기준그림.png-6e2aadaefff068b2579aa3ca4b167e69.ctex
+Completed load for: 'res://assets/characters/rock_crab/기준그림.png' remapped 'res://assets/characters/rock_crab/기준그림.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/idle.png remapped: res://assets/characters/rock_crab/idle.png
+Loading resource: res://.godot/imported/idle.png-24df19755243295243eef5cf2eb95540.ctex remapped: res://.godot/imported/idle.png-24df19755243295243eef5cf2eb95540.ctex
+Completed load for: 'res://assets/characters/rock_crab/idle.png' remapped 'res://assets/characters/rock_crab/idle.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/attack.png remapped: res://assets/characters/rock_crab/attack.png
+Loading resource: res://.godot/imported/attack.png-17ccd8b6be7833e8016d3f4fbca532df.ctex remapped: res://.godot/imported/attack.png-17ccd8b6be7833e8016d3f4fbca532df.ctex
+Completed load for: 'res://assets/characters/rock_crab/attack.png' remapped 'res://assets/characters/rock_crab/attack.png' at thread -1
+Loading resource: res://.godot/exported/133200997/export-48a5aed59bd3c35131084f8daea81590-layer-1.res remapped: res://.godot/exported/133200997/export-48a5aed59bd3c35131084f8daea81590-layer-1.res
+Loading resource: res://assets/effects/ring-1/baked/ab296c0c6ec0fafc52de17503ae78fbefde5f155e105f12827b07f4b403fe005/layer-1.png remapped: res://assets/effects/ring-1/baked/ab296c0c6ec0fafc52de17503ae78fbefde5f155e105f12827b07f4b403fe005/layer-1.png
+Loading resource: res://.godot/imported/layer-1.png-48671bc415fe0d63fee39fc3a7aa3e9a.ctex remapped: res://.godot/imported/layer-1.png-48671bc415fe0d63fee39fc3a7aa3e9a.ctex
+Completed load for: 'res://assets/effects/ring-1/baked/ab296c0c6ec0fafc52de17503ae78fbefde5f155e105f12827b07f4b403fe005/layer-1.png' remapped 'res://assets/effects/ring-1/baked/ab296c0c6ec0fafc52de17503ae78fbefde5f155e105f12827b07f4b403fe005/layer-1.png' at thread -1
+Completed load for: 'res://assets/effects/ring-1/baked/ab296c0c6ec0fafc52de17503ae78fbefde5f155e105f12827b07f4b403fe005/layer-1.tres' remapped 'res://.godot/exported/133200997/export-48a5aed59bd3c35131084f8daea81590-layer-1.res' at thread -1
+Loading resource: res://assets/characters/rock_crab/기준그림.png remapped: res://assets/characters/rock_crab/기준그림.png
+Loading resource: res://.godot/imported/기준그림.png-6e2aadaefff068b2579aa3ca4b167e69.ctex remapped: res://.godot/imported/기준그림.png-6e2aadaefff068b2579aa3ca4b167e69.ctex
+Completed load for: 'res://assets/characters/rock_crab/기준그림.png' remapped 'res://assets/characters/rock_crab/기준그림.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/idle.png remapped: res://assets/characters/rock_crab/idle.png
+Loading resource: res://.godot/imported/idle.png-24df19755243295243eef5cf2eb95540.ctex remapped: res://.godot/imported/idle.png-24df19755243295243eef5cf2eb95540.ctex
+Completed load for: 'res://assets/characters/rock_crab/idle.png' remapped 'res://assets/characters/rock_crab/idle.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/attack.png remapped: res://assets/characters/rock_crab/attack.png
+Loading resource: res://.godot/imported/attack.png-17ccd8b6be7833e8016d3f4fbca532df.ctex remapped: res://.godot/imported/attack.png-17ccd8b6be7833e8016d3f4fbca532df.ctex
+Completed load for: 'res://assets/characters/rock_crab/attack.png' remapped 'res://assets/characters/rock_crab/attack.png' at thread -1
+Loading resource: res://assets/characters/coal_thrower/기준그림.png remapped: res://assets/characters/coal_thrower/기준그림.png
+Loading resource: res://.godot/imported/기준그림.png-b0e132fa88f7dc33dc28e7bc6cb4bd3f.ctex remapped: res://.godot/imported/기준그림.png-b0e132fa88f7dc33dc28e7bc6cb4bd3f.ctex
+Completed load for: 'res://assets/characters/coal_thrower/기준그림.png' remapped 'res://assets/characters/coal_thrower/기준그림.png' at thread -1
+Loading resource: res://assets/characters/coal_thrower/idle.png remapped: res://assets/characters/coal_thrower/idle.png
+Loading resource: res://.godot/imported/idle.png-11911bb5bcc4c66aff9b3c728da73a00.ctex remapped: res://.godot/imported/idle.png-11911bb5bcc4c66aff9b3c728da73a00.ctex
+Completed load for: 'res://assets/characters/coal_thrower/idle.png' remapped 'res://assets/characters/coal_thrower/idle.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/기준그림.png remapped: res://assets/characters/rock_crab/기준그림.png
+Loading resource: res://.godot/imported/기준그림.png-6e2aadaefff068b2579aa3ca4b167e69.ctex remapped: res://.godot/imported/기준그림.png-6e2aadaefff068b2579aa3ca4b167e69.ctex
+Completed load for: 'res://assets/characters/rock_crab/기준그림.png' remapped 'res://assets/characters/rock_crab/기준그림.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/idle.png remapped: res://assets/characters/rock_crab/idle.png
+Loading resource: res://.godot/imported/idle.png-24df19755243295243eef5cf2eb95540.ctex remapped: res://.godot/imported/idle.png-24df19755243295243eef5cf2eb95540.ctex
+Completed load for: 'res://assets/characters/rock_crab/idle.png' remapped 'res://assets/characters/rock_crab/idle.png' at thread -1
+Loading resource: res://assets/characters/rock_crab/attack.png remapped: res://assets/characters/rock_crab/attack.png
+Loading resource: res://.godot/imported/attack.png-17ccd8b6be7833e8016d3f4fbca532df.ctex remapped: res://.godot/imported/attack.png-17ccd8b6be7833e8016d3f4fbca532df.ctex
+Completed load for: 'res://assets/characters/rock_crab/attack.png' remapped 'res://assets/characters/rock_crab/attack.png' at thread -1
+Loading resource: res://assets/characters/coal_thrower/기준그림.png remapped: res://assets/characters/coal_thrower/기준그림.png
+Loading resource: res://.godot/imported/기준그림.png-b0e132fa88f7dc33dc28e7bc6cb4bd3f.ctex remapped: res://.godot/imported/기준그림.png-b0e132fa88f7dc33dc28e7bc6cb4bd3f.ctex
+Completed load for: 'res://assets/characters/coal_thrower/기준그림.png' remapped 'res://assets/characters/coal_thrower/기준그림.png' at thread -1
+Loading resource: res://assets/characters/coal_thrower/idle.png remapped: res://assets/characters/coal_thrower/idle.png
+Loading resource: res://.godot/imported/idle.png-11911bb5bcc4c66aff9b3c728da73a00.ctex remapped: res://.godot/imported/idle.png-11911bb5bcc4c66aff9b3c728da73a00.ctex
+Completed load for: 'res://assets/characters/coal_thrower/idle.png' remapped 'res://assets/characters/coal_thrower/idle.png' at thread -1
+Loading resource: res://placeholder/characters/big_bellows/idle.png remapped: res://placeholder/characters/big_bellows/idle.png
+Loading resource: res://.godot/imported/idle.png-fbd945979fd19f3e1a3938cf4b7d7f95.ctex remapped: res://.godot/imported/idle.png-fbd945979fd19f3e1a3938cf4b7d7f95.ctex
+Completed load for: 'res://placeholder/characters/big_bellows/idle.png' remapped 'res://placeholder/characters/big_bellows/idle.png' at thread -1
+{"check":"loop","events":[{"event":"run_started","frame":0},{"event":"room_entered","frame":0,"index":1,"room":"room_1"},{"event":"room_cleared","frame":3,"room":"room_1"},{"choices":["blue_ember","light_boots","air_dash"],"event":"reward_offered","frame":3},{"event":"reward_picked","frame":6,"id":"blue_ember","room":1},{"event":"room_entered","frame":7,"index":2,"room":"room_2"},{"event":"form_swapped","form":"blue","frame":10},{"event":"room_cleared","frame":11,"room":"room_2"},{"choices":["after_glow","thick_wick","sharp_pick"],"event":"reward_offered","frame":11},{"event":"reward_picked","frame":14,"id":"after_glow","room":2},{"event":"room_entered","frame":15,"index":3,"room":"room_4"},{"event":"room_cleared","frame":17,"room":"room_4"},{"choices":["air_dash","hot_swap","thick_wick"],"event":"reward_offered","frame":17},{"event":"reward_picked","frame":20,"id":"air_dash","room":3},{"event":"room_entered","frame":21,"index":4,"room":"room_3"},{"event":"room_cleared","frame":23,"room":"room_3"},{"choices":["quick_swap","air_dash","sharp_pick"],"event":"reward_offered","frame":23},{"event":"reward_picked","frame":26,"id":"quick_swap","room":4},{"event":"room_entered","frame":27,"index":5,"room":"boss"},{"event":"boss_entered","frame":27,"hp":40},{"event":"boss_phase","frame":29,"hp":20,"phase":2},{"event":"boss_defeated","frame":29},{"earned":9,"event":"run_cleared","frame":29,"stones":9}],"failed":[],"frames":31,"ok":true,"seed":1234}
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2535)
+ERROR: 1 resources still in use at exit.
+   at: clear (core/io/resource.cpp:817)
+Unloading: Disposing tracked instances...
+Unloading: Finished disposing tracked instances.
+XR: Clearing primary interface
+XR: Removed interface "Native mobile"
+XR: Removed interface "OpenXR"
+Leaked instance: AudioStreamWAV:9223372072657356310 - Reference count: 1
+Leaked instance: AudioStreamPlaybackWAV:9223372082673354333 - Reference count: 1
+Hint: Leaked instances typically happen when nodes are removed from the scene tree (with `remove_child()`) but not freed (with `free()` or `queue_free()`).
+Resource still in use: res://assets/sounds/sound-3/source.wav (AudioStreamWAV)
+Orphan StringName: Master (static: 0, total: 2)
+StringName: 1 unclaimed string names at exit.

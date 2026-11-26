@@ -1,0 +1,98 @@
+{
+  "attack_from_walk": "attack",
+  "book_cells_blocked": true,
+  "cell_roundtrips": 192,
+  "door_walkable": true,
+  "floor_texture": "res://assets/characters/archive_floor/tiles.png",
+  "foot_offset_delta": 0.0,
+  "held_move_after_attack": "walk",
+  "idle_frames_seen": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "idle_return": "idle",
+  "left_facing": true,
+  "map": "archive_room",
+  "map_origin": [
+    16.0,
+    23.0
+  ],
+  "material": "",
+  "motions": {
+    "attack": {
+      "frames": 6,
+      "loop": false,
+      "opaque_bottoms": [
+        63,
+        63,
+        63,
+        63,
+        63,
+        63
+      ],
+      "path": "res://assets/characters/archive_hero/attack.png"
+    },
+    "idle": {
+      "frames": 4,
+      "loop": true,
+      "opaque_bottoms": [
+        63,
+        63,
+        63,
+        63
+      ],
+      "path": "res://assets/characters/archive_hero/idle.png"
+    },
+    "walk": {
+      "frames": 6,
+      "loop": true,
+      "opaque_bottoms": [
+        63,
+        63,
+        63,
+        63,
+        63,
+        63
+      ],
+      "path": "res://assets/characters/archive_hero/walk.png"
+    }
+  },
+  "next_room_material_cleared": true,
+  "next_room_uses_fallback": true,
+  "outside_blocked": true,
+  "preview": "",
+  "preview_origin": [
+    0.0,
+    0.0
+  ],
+  "prop_count": 2,
+  "prop_nodes": 2,
+  "prop_textures": [
+    "res://assets/characters/book_pile/book_pile.png",
+    "res://assets/characters/book_pile/book_pile.png"
+  ],
+  "released_after_attack": "idle",
+  "size": [
+    16,
+    12
+  ],
+  "solid_blocked": true,
+  "solid_tiles": {
+    "ph:wall": 51
+  },
+  "spawns_walkable": true,
+  "sprite_foot_y": 0.0,
+  "start_walkable": true,
+  "walk_distance": 29.333251953125,
+  "walk_frames_seen": [
+    2,
+    3,
+    4,
+    5,
+    0,
+    1
+  ],
+  "walk_played": "walk"
+}

@@ -1,0 +1,139 @@
+{
+  "check": "rooms",
+  "events": [
+    {
+      "event": "run_started",
+      "frame": 0
+    },
+    {
+      "event": "room_entered",
+      "frame": 0,
+      "index": 1,
+      "room": "room_1"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 12,
+      "room": "room_1"
+    },
+    {
+      "choices": [
+        "double_stamp",
+        "two_drops",
+        "dry_paper"
+      ],
+      "event": "reward_offered",
+      "frame": 12
+    },
+    {
+      "event": "reward_picked",
+      "frame": 24,
+      "id": "double_stamp",
+      "stacks": {
+        "double_stamp": 1
+      }
+    },
+    {
+      "event": "room_entered",
+      "frame": 36,
+      "index": 2,
+      "room": "room_3"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 48,
+      "room": "room_3"
+    },
+    {
+      "choices": [
+        "bold_stamp",
+        "double_stamp",
+        "counter_stamp"
+      ],
+      "event": "reward_offered",
+      "frame": 48
+    },
+    {
+      "event": "reward_picked",
+      "frame": 60,
+      "id": "bold_stamp",
+      "stacks": {
+        "bold_stamp": 1,
+        "double_stamp": 1
+      }
+    },
+    {
+      "event": "room_entered",
+      "frame": 72,
+      "index": 3,
+      "room": "room_2"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 84,
+      "room": "room_2"
+    },
+    {
+      "choices": [
+        "bold_stamp",
+        "quick_hand",
+        "two_drops"
+      ],
+      "event": "reward_offered",
+      "frame": 84
+    },
+    {
+      "event": "reward_picked",
+      "frame": 96,
+      "id": "bold_stamp",
+      "stacks": {
+        "bold_stamp": 2,
+        "double_stamp": 1
+      }
+    },
+    {
+      "event": "room_entered",
+      "frame": 108,
+      "index": 4,
+      "room": "room_4"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 120,
+      "room": "room_4"
+    },
+    {
+      "choices": [
+        "spread_ink",
+        "long_slide",
+        "quick_hand"
+      ],
+      "event": "reward_offered",
+      "frame": 120
+    },
+    {
+      "event": "reward_picked",
+      "frame": 132,
+      "id": "spread_ink",
+      "stacks": {
+        "bold_stamp": 2,
+        "double_stamp": 1,
+        "spread_ink": 1
+      }
+    },
+    {
+      "event": "room_entered",
+      "frame": 144,
+      "index": 5,
+      "room": "boss"
+    },
+    {
+      "event": "boss_entered",
+      "frame": 144
+    }
+  ],
+  "failed": [],
+  "frames": 144,
+  "ok": true,
+  "seed": 777
+}
