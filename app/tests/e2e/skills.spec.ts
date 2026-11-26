@@ -555,7 +555,7 @@ test('로직 검사 asks the agent about a scene; its result is decided in 할 �
 })
 
 /** A new-format skill's experiment with a result (as the app writes it: hitboxes only); `remove` takes the skill away after. */
-function skillExperiment(skillId: string, name: string, remove: 'folder' | 'broken' | null): { id: string; attempt: string; folder: string } {
+function skillExperiment(skillId: string, name: string, remove: 'folder' | 'broken' | null, withResult = true): { id: string; attempt: string; folder: string; finish: () => void } {
   const definition = withDelivery(read<SkillFile>(join(SOURCE, 'assets/skills/lava-burst/skill.json')), 'area')
   const current = { ...definition, id: skillId, name: `${name} 스킬`, effects: [], sounds: [] }
   const folder = join(game, 'assets/skills', current.id)
@@ -572,10 +572,11 @@ function skillExperiment(skillId: string, name: string, remove: 'folder' | 'brok
   mkdirSync(join(dir, 'work'))
   const proposal = join(dir, 'work/bundle.json')
   writeFileSync(proposal, JSON.stringify({ skill: skillDefinition({ ...current, staging: { ...current.staging, hitstop: 90 } }), effects: [] }))
-  execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.'])
+  const finish = (): void => { execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.']) }
+  if (withResult) finish()
   if (remove === 'folder') rmSync(folder, { recursive: true })
   if (remove === 'broken') writeFileSync(join(folder, 'skill.json'), '{ 깨진')
-  return { id: experiment.id, attempt: attempt.id, folder }
+  return { id: experiment.id, attempt: attempt.id, folder, finish }
 }
 const todoRow = (name: RegExp): Locator => page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name })
 const toTodo = (): Promise<void> => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
@@ -604,6 +605,25 @@ test('an experiment whose new-format skill was deleted opens in 할 일 without 
   await expect.poll(() => read<{ adopted: string | null }>(join(game, 'gym/experiments', made.id, 'experiment.json')).adopted).toBe(made.attempt)
   expect(existsSync(made.folder)).toBe(false)
   await expect(todoRow(/지운 스킬 다듬기/)).toHaveCount(0)
+})
+
+test('what is being written stays when the result arrives (V3 re-review P2)', async () => {
+  const made = skillExperiment('gone-skill-wait', '결과 기다림', 'folder', false)
+  execFileSync('python3', [TOOL, 'start', join(game, 'gym/experiments', made.id, 'attempts', made.attempt)])
+  await toTodo()
+  await todoRow(/결과 기다림/).click()
+  await expect(page.locator('.screen-head-status')).toContainText('에이전트 작업 중')
+  const foot = page.locator('.side-panel-foot').getByRole('textbox')
+  await foot.fill('흔들림은 원래대로')
+  const feedback = page.getByRole('textbox', { name: '피드백' })
+  await feedback.fill('4프레임에서 고리가 먼저 사라짐')
+  made.finish()
+  await expect(page.locator('.screen-head-status')).toContainText('내 차례')
+  await expect(foot).toHaveValue('흔들림은 원래대로')
+  await expect(feedback).toHaveValue('4프레임에서 고리가 먼저 사라짐')
+  await foot.fill('')
+  await feedback.fill('')
+  expect(setVerdict(game, REPO, made.id, made.attempt, { kind: 'reject', reason: '정리' })).toMatchObject({ ok: true })
 })
 
 test('R with a reason written asks again from outside the field (V3 review P2)', async () => {

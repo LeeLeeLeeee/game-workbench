@@ -218,8 +218,9 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   // 더 고칠 점 and 다시 요청: in the card, or in the side panel's foot (footHost).
   const form: ReactNode = <>
     <label className="sk-label" htmlFor={`${id}-more`}>{asked ? '더 고칠 점이 있다면' : '에이전트에게 부탁할 것'}</label>
+    {/* Before the first request on a page whose 화면 머리 has 요청 (V3 re-review P2), Enter in the field sends nothing. */}
     <input id={`${id}-more`} className="input" value={text} placeholder={asked ? '예: 흔들림은 원래대로' : '예: 맞는 순간이 가볍다. 묵직하게.'}
-      onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); request() } }} />
+      onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!firstAsk) request() } }} />
     <div className="sk-row">
       {footHost && proposal && <Button variant="text" disabled={busy || running} onClick={discard}>제안 버리기</Button>}
       {!firstAsk && <Button variant={proposal || quiet ? 'ghost' : 'primary'} disabled={requestOff} onClick={request}
@@ -245,7 +246,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
       {view.attempts.map((item) => <li key={item.record.id} data-current={latest(item)}>
         <span className="sk-meta">내 요청 {item.record.n}</span>
         <span className="sk-said">{item.input?.request.want || item.record.summary || '—'}</span>
-        <span className="sk-meta">{latest(item) && !proposal && !item.record.rejected && running && <Spinner />}결과 {item.record.n} · {latest(item) && proposal ? (footHost ? '도착' : '도착 · 비교해 보세요') : item.record.rejected ? `버림 · ${item.record.rejected.reason}` : latest(item) && running ? '에이전트 작업 중' : latest(item) && queued !== null ? '대기' : ATTEMPT_LABEL[item.state]}</span>
+        <span className="sk-meta">{latest(item) && !proposal && !item.record.rejected && running && <Spinner />}결과 {item.record.n} · {latest(item) && proposal ? (footHost ? '도착' : '도착 · 비교해 보세요') : item.record.rejected ? `버림 · ${item.record.rejected.reason}` : latest(item) && running ? '에이전트 작업 중' : latest(item) && queued !== null ? '대기' : latest(item) && ended ? '멈춤' : ATTEMPT_LABEL[item.state]}</span>
         {item.result && <span className={latest(item) ? 'sk-result' : 'sk-said'}>{item.result.summary}</span>}
         {onPast !== undefined && item.result?.bundle != null && !(latest(item) && proposal) && <button type="button" className="sk-link" aria-pressed={past?.attempt === item.record.id && past.experiment === view.experiment.id}
           onClick={() => onPast(view.experiment.id, item.record.id)}>결과 {item.record.n}을 지금 값과 비교</button>}
@@ -270,7 +271,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
       <p className="sk-said">대기 · {queued === 0 ? '다음 차례입니다' : `앞에 ${queued}건`}. 자동 실행은 동시에 {AUTO_RUN_LIMIT}개까지라 앞의 작업이 끝나면 시작합니다.</p>
       <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).then((result) => { if (!result.ok) setMessage(`대기를 취소하지 못했습니다: ${result.message}`) },
         (e: unknown) => setMessage(errorText(e)))}>대기 취소</Button>
-    </div> : experiment && attempt && (working || attempt.state === 'failed') && <AgentHandoff compact progressed={false} commands={attempt.commands}
+    </div> : experiment && attempt && (working || ended || attempt.state === 'failed') && <AgentHandoff compact progressed={false} commands={attempt.commands}
       target={target} returnTo="결과가 저장되면 이 화면이 새로 고쳐집니다." selection={onRun ? agentPick : undefined} startInHead={runnable} />}
     {proposal && <div className="sk-confirm">
       {reverts.length > 0 && !onPrimary && <div role="alert" className="sk-problem">

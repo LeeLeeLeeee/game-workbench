@@ -177,6 +177,7 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
   if (logic) return frame({ view: null, stage: logicStage })
   // 59, 60, 68 (V3 lead decision): the result's choices in the 보기 줄, the stage, its timeline and 바뀐 점 as tabs under it.
   if (!attempt) return frame({ view: null, stage: <p className="caption xp-empty">{experiment.target.label || experiment.name} · 아직 요청 없음</p> })
-  return <StagingReview key={`${attempt.record.id}:${attempt.result?.savedAt ?? 'waiting'}:${stage?.nonce ?? 0}`} gameId={gameId} view={view} attempt={attempt}
+  // Not keyed by the result: StagingReview keys its stage only, so what is being written in the side panel stays.
+  return <StagingReview gameId={gameId} view={view} attempt={attempt}
     playhead={playhead} onPlayAsset={() => undefined} focus={stage && stage.attemptId === attempt.record.id ? stage : null} layout={frame} />
 }

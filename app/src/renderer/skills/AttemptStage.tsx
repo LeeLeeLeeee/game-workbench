@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT } from '../../shared/combat'
 import { AT_LABEL, ATTACH_LABEL, sameValue, STAGING_SPECS, WHEN_LABEL, type PlayBundle, type SkillEffect, type SkillSound } from '../../shared/playAssets'
@@ -144,8 +144,21 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const input = attempt.input?.staging ?? view.experiment.start.staging
   const mine = attempt.result?.bundle ?? null
   const others = view.attempts.filter((item) => item.record.id !== attempt.record.id && item.result?.bundle)
-  const [compare, setCompare] = useState<string>(focus?.show === 'attempt' && focus.compareAttempt ? focus.compareAttempt : 'input')
-  const [side, setSide] = useState<'mine' | 'other'>(focus ? (focus.show === 'result' ? 'mine' : 'other') : mine ? 'mine' : 'other')
+  const firstCompare = focus?.show === 'attempt' && focus.compareAttempt ? focus.compareAttempt : 'input'
+  const firstSide = focus ? (focus.show === 'result' ? 'mine' : 'other') : mine ? 'mine' : 'other'
+  const [compare, setCompare] = useState<string>(firstCompare)
+  const [side, setSide] = useState<'mine' | 'other'>(firstSide)
+  // A new result (or a replay Workbench MCP asked for) starts the stage over (V3 re-review P2): in a frame only the stage
+  // is keyed by it, so the side panel and the foot keep what is being written.
+  const stageKey = `${attempt.record.id}:${attempt.result?.savedAt ?? 'waiting'}:${focus?.nonce ?? 0}`
+  const seen = useRef(stageKey)
+  useEffect(() => {
+    if (seen.current === stageKey) return
+    seen.current = stageKey
+    setCompare(firstCompare)
+    setSide(firstSide)
+    setUnderTab('play')
+  }, [stageKey, firstCompare, firstSide])
   const [sheets, setSheets] = useState<ReadonlyMap<string, string>>(new Map())
   const [soundOn, setSoundOn] = useState(false)
   const [attachedOn, setAttachedOn] = useState(false)
@@ -200,10 +213,10 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
       </div>
     </section>
     // A combat scene (from 스킬·피격 실험) keeps its replay card on the stage until that replay hands out its parts (V4).
-    if (conditions.combat && bundle) return layout({ view: choices, stage: <div className="sk-stage-col xp-stage"><CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null}
+    if (conditions.combat && bundle) return layout({ view: choices, stage: <div key={stageKey} className="sk-stage-col xp-stage"><CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null}
       prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} control={control} /></div>, under: under(null, '사건') })
     // As on 자유 실험 (FX-Lab): the timeline's legend is in its tab bar, the sentence it replaces in "?".
-    return layout({ view: choices, stage: <div className="sk-stage-col sk-stage-app fx-lab-stage"><StageView playhead={playhead}
+    return layout({ view: choices, stage: <div key={stageKey} className="sk-stage-col sk-stage-app fx-lab-stage"><StageView playhead={playhead}
       cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft } : null,
         target: tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null,
         waiting: missing, hitFrame: bundle?.skill.hitFrame ?? 0 }}

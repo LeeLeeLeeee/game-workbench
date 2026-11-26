@@ -174,6 +174,29 @@ describe('확정 writes the skill before it records the adoption', () => {
     expect(skillFile()).toBe(written)
     expect(getExperiment(game, repo, id).experiment.adoptions).toHaveLength(1)
   })
+  it('a second 확정 after a failed adoption reuses the effect copy the first one made (V3 re-review P3)', () => {
+    proposal()
+    // The result changes the shared ring effect, so 확정 makes a copy of it and points the skill there.
+    const file = join(game, 'gym/experiments', id, 'attempts/a1/result.json')
+    // (A new-format effect keeps its values in its layers.)
+    type Layered = { style: string; params: Record<string, unknown>; layers?: { params: Record<string, unknown> }[] }
+    const result = JSON.parse(readFileSync(file, 'utf8')) as { bundle: { effects: Layered[] } }
+    const bigger = (params: Record<string, unknown>): Record<string, unknown> => ({ ...params, endRadius: 47 })
+    result.bundle.effects = result.bundle.effects.map((effect) => effect.style === 'ring' ? { ...effect, params: bigger(effect.params), layers: effect.layers?.map((layer) => ({ ...layer, params: bigger(layer.params) })) } : effect)
+    writeFileSync(file, JSON.stringify(result))
+    const folder = join(game, 'gym/experiments', id)
+    chmodSync(folder, 0o555)
+    try { expect(confirm().ok).toBe(false) } finally { chmodSync(folder, 0o755) }
+    const first = listPlayAssets(game)
+    const reference = first.skills[0].skill?.effects.map((item) => item.effect)
+    expect(first.effects).toHaveLength(2)
+    expect(reference?.[0]).not.toBe(bundle.effects[0].id)
+    expect(confirm().ok).toBe(true)
+    const second = listPlayAssets(game)
+    expect(second.effects).toHaveLength(2)
+    expect(second.skills[0].skill?.effects.map((item) => item.effect)).toEqual(reference)
+    expect(getExperiment(game, repo, id).experiment.adopted).toBe('a1')
+  })
   it('records the choice only when there is no skill to write', () => {
     proposal()
     const before = skillFile()

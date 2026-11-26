@@ -70,6 +70,7 @@ import { SoundPage } from '../../src/renderer/assets/sound/SoundPage'
 import { BugMemoPanel } from '../../src/renderer/gym/BugMemoPanel'
 import { GodotView } from '../../src/renderer/gym/SkillViews'
 import { FloatingPanel, ReviewLayout } from '../../src/renderer/ui'
+import { AgentHandoff } from '../../src/renderer/ui/AgentHandoff'
 
 type Node = ReactElement<Record<string, unknown>>
 let component: () => ReactNode, tree: ReactNode, view: ExperimentView, plays: PlayAssetList, base: PlayBundle
@@ -284,6 +285,35 @@ describe('independent refine panel actions and keyboard', () => {
   it('does not confirm on input Enter/R or Korean composition', () => {
     refine(); press('INPUT'); press('TEXTAREA', { key: 'r', code: 'KeyR' }); press('DIV', { isComposing: true }); press('DIV', { repeat: true })
     expect(wb.setExperimentVerdict).not.toHaveBeenCalled()
+    // (V3 re-review P3) 확정 is one call now: these keys start it neither.
+    expect(wb.adoptExperimentAttempt).not.toHaveBeenCalled()
+  })
+  it('keeps the run area and says 멈춤 for an attempt whose app run ended without a result (V3 re-review P2)', () => {
+    view.attempts[0].state = 'working'; view.attempts[0].result = null; h.run = { state: 'failed' }
+    // 스킬 한 장 (no 화면 머리 실행): the run area with 실행 stays, so the same request can be run again.
+    refine()
+    expect(nodes().some((node) => node.type === AgentHandoff)).toBe(true)
+    expect(text()).toContain('결과 1 · 멈춤')
+    type('다시'); expect(find('다시 요청').props.disabled).toBe(false)
+    // 할 일 (실행 handed up): the run area stays too, without its own 실행.
+    for (const slot of h.slots) slot.cleanup?.(); h.slots = []
+    const run = vi.fn()
+    component = () => RefinePanel({ gameId: 'g', view, plan: () => ({ experiment: 'exp-1', from: 'a1' }), onChanged: vi.fn(), decision: true, quiet: true, onRun: run }); render()
+    const handoff = nodes().find((node) => node.type === AgentHandoff)
+    expect(handoff?.props.startInHead).toBe(true)
+    expect((run.mock.calls.at(-1)?.[0] as { disabled: boolean } | null)?.disabled).toBe(false)
+  })
+  it('sends nothing on Enter in the field before the first request when the 화면 머리 has 요청 (V3 re-review P2)', async () => {
+    view.attempts = []
+    const ask = vi.fn()
+    component = () => RefinePanel({ gameId: 'g', view, plan: () => ({ experiment: 'exp-1', from: null }), onChanged: vi.fn(), quiet: true, onRequest: ask }); render()
+    expect(nodes().some((node) => text(node.props.children as ReactNode) === '요청')).toBe(false)
+    type('묵직하게'); enter(); await flush()
+    expect(wb.saveExperimentRequest).not.toHaveBeenCalled(); expect(wb.createExperiment).not.toHaveBeenCalled()
+    const handed = ask.mock.calls.at(-1)?.[0] as { disabled: boolean; send: () => void } | null
+    expect(handed?.disabled).toBe(false)
+    handed?.send(); await flush()
+    expect(wb.saveExperimentRequest).toHaveBeenCalledWith('g', 'exp-1', { want: '묵직하게', problem: '', keep: '' }, null)
   })
   it('does not request from an input while Korean is composing', async () => { refine(); type('바꾸기'); enter(true); await flush(); expect(wb.saveExperimentRequest).not.toHaveBeenCalled() })
   it('keeps running attempts from being requested again via input Enter', async () => {
