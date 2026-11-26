@@ -270,13 +270,14 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined)
   keys.current = (event) => {
     if (ignoreKey(event) || !tl) return
+    // One stage takes a key: the one holding the focus, else the newest on screen (V2 re-review P2-3; ←→ Home X too).
+    const target = event.target instanceof Element ? event.target : null
+    const owner = target?.closest('[data-stage]')?.getAttribute('data-stage') ?? null
+    if (owner !== null ? owner !== stageId : openStages.at(-1) !== stageId) return
     if (event.key === ' ') {
       // A focused control keeps Space (V2 review P2-5: 모든 값's summary; a timeline frame moves there), except the play
-      // button, where Space plays and pauses. One stage takes it: the one holding the focus, else the newest (V2 re-review P2-3).
-      const target = event.target instanceof Element ? event.target : null
+      // button, where Space plays and pauses.
       if (controlTarget(target) && target?.closest('.fx-play') === null) return
-      const owner = target?.closest('[data-stage]')?.getAttribute('data-stage') ?? null
-      if (owner !== null ? owner !== stageId : openStages.at(-1) !== stageId) return
       event.preventDefault()
       togglePlay()
     } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
