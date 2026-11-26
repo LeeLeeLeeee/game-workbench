@@ -1,0 +1,108 @@
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join, sep } from 'node:path'
+import { PNG } from 'pngjs'
+import { effectTargetFile, hasEffectsTab, validTargetKey } from '../../shared/assetEffects'
+import { godotEffectShader } from '../../shared/effectShader'
+import { sha256 } from '../infra/jsonStore'
+import { readAssetEffects } from './assetEffects'
+import { readAssetLayout } from './layout'
+import { registeredAsset } from './scan'
+
+export interface EffectMaterialStatus {
+  state: 'missing' | 'same' | 'different'
+  folder: string
+  madeAt: string | null
+}
+
+const material = `[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="effect.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+`
+
+function materialTarget(game: string, asset: string, key: string) {
+  const found = registeredAsset(game, asset)
+  if (!found || !hasEffectsTab(found.kind) || !validTargetKey(found.kind, key)) throw new Error('효과를 넣을 수 없는 대상입니다.')
+  if (found.kind === 'character' && ['base', '기준그림'].includes(key)) throw new Error('기준그림에는 효과를 넣을 수 없습니다.')
+  const target = found.kind === 'character' ? key : key.slice(0, -4)
+  // Keep unusual PNG stems (including ".png" and "..png") distinct and inside the output root.
+  const parts = target.split('/').map(part => /^\.*$|^~/.test(part) ? `~${part}` : part)
+  let folder = realpathSync(game)
+  for (const part of ['generated', 'asset-effects', found.kind, asset, ...parts]) {
+    folder = join(folder, part)
+    const stat = lstatSync(folder, { throwIfNoEntry: false })
+    if (stat && !stat.isDirectory()) throw new Error(`일반 폴더가 아닙니다: ${folder}`)
+  }
+  return { ...found, folder }
+}
+
+function source(game: string, asset: string, key: string, target: ReturnType<typeof materialTarget>) {
+  const picture = realpathSync(join(target.dir, effectTargetFile(target.kind, key)))
+  if (!picture.startsWith(realpathSync(target.dir) + sep)) throw new Error('등록 폴더 밖의 그림입니다.')
+  const bytes = readFileSync(picture)
+  const { width, height } = PNG.sync.read(bytes)
+  const layout = target.kind === 'character' ? readAssetLayout(target.dir).motions[key] : undefined
+  const frameWidth = Math.min(width, layout?.frameWidth ?? width)
+  const saved = readAssetEffects(game, asset)
+  if (saved.problem) throw new Error(saved.problem)
+  const effects = (saved.file.targets[key] ?? []).filter(effect => effect.on)
+  const shader = godotEffectShader(effects, frameWidth, height)
+  const sourceHash = sha256(bytes)
+  const settingsHash = sha256(JSON.stringify(effects.map(({ kind, values }) => ({ kind, values }))))
+  return { enabled: effects.length, shader: `// source-sha256 ${sourceHash}\n// settings-sha256 ${settingsHash}\n${shader}` }
+}
+
+function output(path: string): string | null {
+  const stat = lstatSync(path, { throwIfNoEntry: false })
+  if (!stat) return null
+  if (!stat.isFile()) throw new Error(`일반 파일이 아닙니다: ${path}`)
+  return readFileSync(path, 'utf8')
+}
+
+export function getEffectMaterial(game: string, asset: string, key: string): EffectMaterialStatus {
+  const target = materialTarget(game, asset, key)
+  const { folder } = target
+  const shader = output(join(folder, 'effect.gdshader'))
+  const tres = output(join(folder, 'effect.tres'))
+  if (shader === null && tres === null) return { state: 'missing', folder, madeAt: null }
+  const madeAt = shader?.match(/^\/\/ made-at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)\n/)?.[1] ?? null
+  if (!madeAt || tres !== material) return { state: 'different', folder, madeAt }
+  const current = source(game, asset, key, target)
+  const same = current.enabled > 0 && shader === `// made-at ${madeAt}\n${current.shader}`
+  return { state: same ? 'same' : 'different', folder, madeAt }
+}
+
+export function makeEffectMaterial(game: string, asset: string, key: string): EffectMaterialStatus {
+  const target = materialTarget(game, asset, key)
+  const current = source(game, asset, key, target)
+  if (!current.enabled) throw new Error('켠 효과가 없습니다.')
+  const { folder } = target
+  mkdirSync(folder, { recursive: true })
+  const shaderPath = join(folder, 'effect.gdshader')
+  const tresPath = join(folder, 'effect.tres')
+  output(shaderPath)
+  const oldTres = output(tresPath)
+  const stage = mkdtempSync(join(folder, '.effect-'))
+  const madeAt = new Date().toISOString()
+  try {
+    writeFileSync(join(stage, 'new-shader'), `// made-at ${madeAt}\n${current.shader}`)
+    // A generated .tres always refers to its sibling shader. Normal rebuilds only replace the shader.
+    if (oldTres !== material) {
+      writeFileSync(join(stage, 'new-material'), material)
+      if (oldTres !== null) copyFileSync(tresPath, join(stage, 'old-material'))
+      renameSync(join(stage, 'new-material'), tresPath)
+    }
+    try {
+      renameSync(join(stage, 'new-shader'), shaderPath)
+    } catch (error) {
+      if (oldTres === null) rmSync(tresPath)
+      else if (oldTres !== material) renameSync(join(stage, 'old-material'), tresPath)
+      throw error
+    }
+  } finally {
+    rmSync(stage, { recursive: true, force: true })
+  }
+  return { state: 'same', folder, madeAt }
+}

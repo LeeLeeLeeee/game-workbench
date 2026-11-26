@@ -1,0 +1,113 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getEffectMaterial, makeEffectMaterial } from '../../src/main/assets/effectMaterial'
+import { writeSettings } from '../../src/main/workbench'
+import { newEffect, type AssetEffect } from '../../src/shared/assetEffects'
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>()
+  return { ...fs, renameSync: vi.fn(fs.renameSync) }
+})
+
+let game: string
+let dir: string
+const asset = 'bat'
+const shake = newEffect('shake', 'a')
+const glow = newEffect('glow', 'b')
+function save(effects: AssetEffect[], key = 'walk') {
+  writeFileSync(join(dir, 'asset-effects.json'), JSON.stringify({ version: 1, targets: { [key]: effects } }))
+}
+function png(white: boolean) {
+  const image = new PNG({ width: 8, height: 4 })
+  image.data.fill(white ? 255 : 0)
+  return PNG.sync.write(image)
+}
+function manifest(kind: 'character' | 'map', width: number) {
+  writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, kind, motions: { walk: { frameWidth: width, frameHeight: 4, frameCount: 8 / width } } }))
+}
+
+beforeEach(() => {
+  game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-effect-material-')))
+  dir = join(game, 'registered', asset)
+  mkdirSync(dir, { recursive: true })
+  writeSettings(game, { characterDir: 'registered', palette: null })
+  manifest('character', 4)
+  writeFileSync(join(dir, 'walk.png'), png(true))
+  save([shake, glow])
+})
+afterEach(() => {
+  vi.mocked(renameSync).mockReset()
+  rmSync(game, { recursive: true, force: true })
+})
+
+describe('registered asset effect materials', () => {
+  it('compares source pixels, frame layout and enabled effect order against the published files', () => {
+    const status = () => getEffectMaterial(game, asset, 'walk')
+    const { folder } = status()
+    expect(status()).toEqual({ folder: join(game, 'generated/asset-effects/character/bat/walk'), state: 'missing', madeAt: null })
+    expect(existsSync(folder)).toBe(false)
+    const made = makeEffectMaterial(game, asset, 'walk')
+    expect(status()).toEqual(made)
+    const shader = readFileSync(join(folder, 'effect.gdshader'), 'utf8')
+    expect(shader).toMatch(/source-sha256 [0-9a-f]{64}/)
+    expect(shader).toMatch(/settings-sha256 [0-9a-f]{64}/)
+    expect(readFileSync(join(folder, 'effect.tres'), 'utf8')).toContain('path="effect.gdshader"')
+
+    save([glow, shake])
+    expect(status().state).toBe('different')
+    save([shake, glow, { ...glow, id: 'off', on: false }])
+    expect(status().state).toBe('same')
+    manifest('character', 8)
+    expect(status().state).toBe('different')
+    manifest('character', 4)
+    writeFileSync(join(dir, 'walk.png'), png(false))
+    expect(status().state).toBe('different')
+    writeFileSync(join(dir, 'walk.png'), png(true))
+    writeFileSync(join(folder, 'effect.gdshader'), shader + '// edited')
+    expect(status().state).toBe('different')
+  })
+
+  it('leaves an existing export intact after a failed rebuild and succeeds on retry', async () => {
+    const { folder } = makeEffectMaterial(game, asset, 'walk')
+    const shader = join(folder, 'effect.gdshader')
+    const tres = join(folder, 'effect.tres')
+    const before = readFileSync(shader)
+    writeFileSync(tres, 'previous resource bytes')
+    save([])
+    expect(getEffectMaterial(game, asset, 'walk').state).toBe('different')
+    expect(() => makeEffectMaterial(game, asset, 'walk')).toThrow('켠 효과')
+    save([glow])
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    vi.mocked(renameSync).mockImplementation((from, to) => {
+      if (to === shader) throw new Error('simulated write failure')
+      fs.renameSync(from, to)
+    })
+    expect(() => makeEffectMaterial(game, asset, 'walk')).toThrow('simulated write failure')
+    expect(readFileSync(shader)).toEqual(before)
+    expect(readFileSync(tres, 'utf8')).toBe('previous resource bytes')
+    expect(readdirSync(folder).sort()).toEqual(['effect.gdshader', 'effect.tres'])
+    vi.mocked(renameSync).mockImplementation(fs.renameSync)
+    expect(makeEffectMaterial(game, asset, 'walk').state).toBe('same')
+    expect(getEffectMaterial(game, asset, 'walk').state).toBe('same')
+  })
+
+  it('uses a nested static target and refuses escaping source and output links', () => {
+    manifest('map', 4)
+    const key = 'layers/wall.png'
+    mkdirSync(join(dir, 'layers'))
+    writeFileSync(join(dir, key), png(true))
+    save([newEffect('fog', 'c')], key)
+    expect(makeEffectMaterial(game, asset, key).folder).toBe(join(game, 'generated/asset-effects/map/bat/layers/wall'))
+    const outside = join(game, 'outside.png')
+    writeFileSync(outside, png(false))
+    rmSync(join(dir, key))
+    symlinkSync(outside, join(dir, key))
+    expect(() => makeEffectMaterial(game, asset, key)).toThrow('등록 폴더 밖')
+    renameSync(join(game, 'generated'), join(game, 'old-generated'))
+    symlinkSync(join(game, 'old-generated'), join(game, 'generated'))
+    expect(() => makeEffectMaterial(game, asset, key)).toThrow('일반 폴더')
+  })
+})
