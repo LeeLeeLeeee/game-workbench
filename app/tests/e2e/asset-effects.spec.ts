@@ -269,8 +269,10 @@ test('F2: 머티리얼 만들기 follows the effects: none, made and the same, d
   chmodSync(out, 0o555)
   try {
     await make.click()
-    await expect(status).toContainText('머티리얼 만들기 실패 · 다음: 머티리얼 만들기')
-    await expect(side.getByRole('alert')).toContainText('전에 만든 파일은 그대로 있습니다.')
+    // The reason in plain words; the full file error stays on hover (lead, F3).
+    await expect(status).toContainText('머티리얼 만들기 실패 · 다음: 머티리얼 만들기 · 폴더에 쓸 수 없습니다')
+    await expect(side.getByRole('alert')).toContainText('폴더에 쓸 수 없습니다 전에 만든 파일은 그대로 있습니다.')
+    await expect(side.getByRole('alert').locator('p').first()).toHaveAttribute('title', /^EACCES: permission denied/)
     await expect(make).toBeEnabled()
     expect(readFileSync(join(out, 'effect.gdshader'), 'utf8')).toBe(made)
   } finally {

@@ -241,5 +241,8 @@ export type EffectMaterialView =
     }
   | { state: null; resFolder: null; madeAt: null; files: []; problem: string }
 
+/** A make: the files' state, or why not in plain words with the original error in `detail` (shown on hover). */
+export type EffectMaterialMakeResult = { ok: true; material: EffectMaterialView } | { ok: false; message: string; detail?: string }
+
 /** The files a material is: the material to set on the node, and the shader it loads. */
 export const EFFECT_MATERIAL_FILES = ['effect.tres', 'effect.gdshader'] as const

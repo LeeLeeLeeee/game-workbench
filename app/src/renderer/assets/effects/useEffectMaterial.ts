@@ -12,6 +12,8 @@ export interface EffectMaterialState {
   making: boolean
   /** Why the last 머티리얼 만들기 failed; the files made before stay. Cleared by a later read of the state. */
   failure: string | null
+  /** The original error behind a plain failure, shown on hover in the 알림 칸. */
+  failureDetail: string | null
   make: () => void
   open: () => void
   /** Why 폴더 열기 did not open the folder. */
@@ -54,7 +56,7 @@ export function useEffectMaterial(gameId: string, asset: string, target: string 
   const entry = book.entry(target)
   const view = entry.view !== null && unsaved && entry.view.state === 'same' ? { ...entry.view, state: 'different' as const } : entry.view
   return {
-    view, making: entry.making, failure: entry.failure, openError,
+    view, making: entry.making, failure: entry.failure, failureDetail: entry.failureDetail, openError,
     make: () => {
       if (target === null || entry.making) return
       const key = target

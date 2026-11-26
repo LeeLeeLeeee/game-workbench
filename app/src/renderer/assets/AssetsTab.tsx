@@ -524,7 +524,8 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     return <ReviewListContext.Provider value={listColumn}>
       <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head({ status: fxStatus, primary: <Button variant="primary" disabled={!canMake} onClick={material.make}>머티리얼 만들기</Button> })} view={fxView} stage={fxStage} read={fxRead}
         notice={problem || failed.length > 0 || effects.saveDropped.size > 0 ? <div className="animation-error ae-notice">
-          {problem && <p>{problem}</p>}
+          {/* A plain failure reason keeps the full error on hover (lead, F3). */}
+          {problem && <p title={problem === failure ? material.failureDetail ?? undefined : undefined}>{problem}</p>}
           {failed.map(([target, why]) => <p key={target}>{target}의 효과를 저장하지 못했습니다. 화면의 목록은 파일과 다릅니다. {why}</p>)}
           {[...effects.saveDropped].map(([target, why]) => <p key={`dropped-${target}`}>{target}: {why} 에셋을 다시 열면 지금 폴더의 효과가 보입니다.</p>)}
         </div> : undefined}

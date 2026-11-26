@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { EffectMaterialView } from '../../src/shared/assetEffects'
 import { MaterialBook } from '../../src/renderer/assets/effects/materialBook'
 import { materialStatus } from '../../src/renderer/assets/effects/materialStatus'
+import { makeFailure } from '../../src/main/assets/effectMaterialView'
 
 const view = (state: 'missing' | 'same' | 'different'): Extract<EffectMaterialView, { problem: null }> =>
   ({ state, resFolder: 'res://generated/asset-effects/character/bat/walk/', madeAt: null, files: state === 'missing' ? [] : ['effect.tres', 'effect.gdshader'], problem: null })
@@ -12,10 +13,10 @@ describe('MaterialBook (F2b P2-5: late answers)', () => {
     book.readDone('attack', book.startRead(), view('missing'))
     const make = book.startMake('walk')
     expect(book.entry('walk').making).toBe(true)
-    expect(book.entry('attack')).toEqual({ view: view('missing'), making: false, failure: null })
+    expect(book.entry('attack')).toEqual({ view: view('missing'), making: false, failure: null, failureDetail: null })
     book.makeDone('walk', make, { ok: true, view: view('same') })
     expect(book.entry('attack').view).toEqual(view('missing'))
-    expect(book.entry('walk')).toEqual({ view: view('same'), making: false, failure: null })
+    expect(book.entry('walk')).toEqual({ view: view('same'), making: false, failure: null, failureDetail: null })
   })
 
   it('drops a make answer older than a read sent after it (effects changed while making)', () => {
@@ -24,7 +25,7 @@ describe('MaterialBook (F2b P2-5: late answers)', () => {
     const read = book.startRead()
     book.readDone('idle', read, view('different'))
     book.makeDone('idle', make, { ok: true, view: view('same') })
-    expect(book.entry('idle')).toEqual({ view: view('different'), making: false, failure: null })
+    expect(book.entry('idle')).toEqual({ view: view('different'), making: false, failure: null, failureDetail: null })
     // And an older read never covers a newer one.
     const older = book.startRead()
     const newer = book.startRead()
@@ -69,5 +70,23 @@ describe('materialStatus (AssetFx-Export, F2b P3-6/7/8)', () => {
     expect(materialStatus({ ...base, saveFailed: true, view: view('different') }).canMake).toBe(false)
     expect(materialStatus({ ...base, view: view('same') })).toEqual({ status: { word: '머티리얼 만들어짐', rest: '지금 효과와 같음 · Godot에서 idle 동작을 재생할 때 연결' }, canMake: false })
     expect(materialStatus({ ...base, failure: '실패', view: view('same') }).canMake).toBe(true)
+  })
+})
+
+describe('makeFailure (lead, F3: plain words for common file errors)', () => {
+  const fsError = (code: string, message: string): Error => Object.assign(new Error(message), { code })
+  it('says common file errors plainly and keeps the original as detail', () => {
+    const eacces = "EACCES: permission denied, mkdtemp '/game/generated/asset-effects/character/bat/walk/.effect-XXXXXX'"
+    expect(makeFailure(fsError('EACCES', eacces))).toEqual({ message: '폴더에 쓸 수 없습니다', detail: eacces })
+    expect(makeFailure(fsError('EPERM', 'EPERM: operation not permitted')).message).toBe('폴더에 쓸 수 없습니다')
+    expect(makeFailure(fsError('EROFS', 'EROFS: read-only file system')).message).toBe('폴더에 쓸 수 없습니다')
+    expect(makeFailure(fsError('ENOSPC', 'ENOSPC: no space left on device')).message).toBe('디스크 공간이 모자랍니다')
+    // A code only in the words (an error wrapped in another).
+    expect(makeFailure(new Error('셰이더 교체 실패 (Error: EACCES: permission denied)')).message).toBe('폴더에 쓸 수 없습니다')
+  })
+  it('leaves other reasons, and one naming the backup folder, as they are', () => {
+    expect(makeFailure(new Error('켠 효과가 없습니다.'))).toEqual({ message: '켠 효과가 없습니다.' })
+    const backup = '셰이더 교체 실패 (Error: EACCES). 머티리얼 복구 실패 (Error: EPERM). 백업 폴더: /game/generated/x/.effect-abc'
+    expect(makeFailure(new Error(backup))).toEqual({ message: backup })
   })
 })

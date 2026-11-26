@@ -8,9 +8,11 @@ export interface MaterialEntry {
   making: boolean
   /** Why the newest make failed; cleared once the files read differently or the effects are saved again (F2b P3-7). */
   failure: string | null
+  /** The original error behind a plain `failure` (EACCES and the like), for hovering. */
+  failureDetail: string | null
 }
 
-const EMPTY: MaterialEntry = { view: null, making: false, failure: null }
+const EMPTY: MaterialEntry = { view: null, making: false, failure: null, failureDetail: null }
 
 interface Book {
   view: EffectMaterialView | null
@@ -20,7 +22,7 @@ interface Book {
    * With the files known when it failed (a read that finds the same files keeps it, as the file watcher's echo does)
    * and the effects it was made from (other effects clear it).
    */
-  failure: { message: string; seq: number; seen: string; effects: string } | null
+  failure: { message: string; detail: string | null; seq: number; seen: string; effects: string } | null
 }
 
 
@@ -46,7 +48,7 @@ export class MaterialBook {
 
   entry(target: string | null): MaterialEntry {
     const b = target === null ? undefined : this.targets.get(target)
-    return b ? { view: b.view, making: b.makeSeq !== null, failure: b.failure?.message ?? null } : EMPTY
+    return b ? { view: b.view, making: b.makeSeq !== null, failure: b.failure?.message ?? null, failureDetail: b.failure?.detail ?? null } : EMPTY
   }
 
   /** A read is sent: its number. */
@@ -77,7 +79,7 @@ export class MaterialBook {
   }
 
   /** A make answered: its state when nothing newer was read; a failure is kept until a later read. */
-  makeDone(target: string, seq: number, result: { ok: true; view: EffectMaterialView } | { ok: false; message: string }, effects = ''): void {
+  makeDone(target: string, seq: number, result: { ok: true; view: EffectMaterialView } | { ok: false; message: string; detail?: string }, effects = ''): void {
     const b = this.book(target)
     if (b.makeSeq === seq) b.makeSeq = null
     if (result.ok) {
@@ -85,7 +87,7 @@ export class MaterialBook {
       b.view = result.view
       b.viewSeq = seq
     } else if (b.failure === null || b.failure.seq < seq) {
-      b.failure = { message: result.message, seq, seen: filesOf(b.view), effects }
+      b.failure = { message: result.message, detail: result.detail ?? null, seq, seen: filesOf(b.view), effects }
     }
   }
 }
