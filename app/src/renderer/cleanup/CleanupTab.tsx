@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CLEANUP_GROUPS, formatBytes, type CleanupItem, type CleanupView } from '../../shared/cleanup'
+type CleanupGroupId = (typeof CLEANUP_GROUPS)[number]['id']
 import { errorText } from '../input'
-import { Button, Spinner } from '../ui'
+import { Button, ScreenHeader, Spinner, useScreenHelp, ViewBar } from '../ui'
 import './cleanup.css'
 
 /** Changes that add or remove a listed folder: made assets, animation requests, registered assets. */
 const SCOPES = new Set(['maker', 'assets', 'games'])
+
+/** 왜 지워도 되나 in a word (Cleanup.dc.html: `확정한 단계의 지난 시도`); the whole reason is the cell's title. */
+const shortReason = (reason: string): string => reason.split('. ')[0].replace(/(입니다)?\.?$/, '')
 
 const total = (items: readonly CleanupItem[]): number => items.reduce((sum, item) => sum + item.bytes, 0)
 
@@ -71,50 +75,71 @@ export function CleanupTab({ gameId }: { gameId: string }) {
     }
   }
 
-  if (view === null && error === null) return <main className="cleanup placeholder" role="status"><Spinner />작업 파일을 살펴보는 중…</main>
   const items = view?.items ?? []
+  const [kind, setKind] = useState<CleanupGroupId | null>(null)
+  useScreenHelp(useMemo(() => ({ topic: 'help', items: [
+    '정리는 에이전트 작업이 남긴 폴더 중 다시 쓰이지 않는 것입니다. 지우면 Mac 휴지통으로 가서 되살릴 수 있습니다. 에이전트가 작업 중인 것은 보이지 않습니다.',
+    ...CLEANUP_GROUPS.map((group) => `${group.label}: ${group.note}`)
+  ] }), []))
+  const head = <ScreenHeader title="정리" meta={`에이전트 작업이 남긴 폴더 중 다시 쓰이지 않는 것 · ${items.length}개`}
+    status={{ word: `${chosen.length}개 고름`, rest: formatBytes(total(chosen)), live: true }}
+    primary={<Button variant="primary" disabled={busy || chosen.length === 0} title={busy ? '옮기는 중입니다' : chosen.length === 0 ? '지울 것을 고르세요' : undefined}
+      onClick={() => void trash()}>{busy ? '옮기는 중…' : '고른 것 휴지통으로'}</Button>} />
+  if (view === null && error === null) return <div className="review-screen" role="region" aria-label="정리">{head}
+    <p className="caption cleanup-loading" role="status"><Spinner />작업 파일을 살펴보는 중…</p></div>
 
-  return <main className="cleanup" aria-label="정리">
-    <header className="cleanup-head">
-      <div className="cleanup-intro">
-        <h1 className="h-page">정리</h1>
-        <p className="caption">에이전트 작업이 남긴 폴더 중 다시 쓰이지 않는 것입니다. 지우면 Mac 휴지통으로 가서 되살릴 수 있습니다. 에이전트가 작업 중인 것은 보이지 않습니다.</p>
+  // Cleanup.dc.html (V4): the kinds are the 목록 칸; the 보기 줄 ticks the kind shown; each folder is one 32px row with
+  // why it can go. A kind's own sentence is in "?".
+  const groups = CLEANUP_GROUPS.map((group) => ({ ...group, rows: items.filter((item) => item.group === group.id) }))
+  const shown = groups.filter((group) => (kind === null || group.id === kind) && group.rows.length > 0)
+  const shownRows = shown.flatMap((group) => group.rows)
+  const single = kind !== null ? groups.find((group) => group.id === kind) ?? null : shown.length === 1 ? shown[0] : null
+  const list = <nav aria-label="종류" className="workspace-list cleanup-kinds">
+    <button type="button" className="todo-row" aria-current={kind === null ? 'true' : undefined} onClick={() => setKind(null)}>
+      <span className="todo-row-title">전체</span><span className="todo-row-task">{items.length}</span></button>
+    {groups.map((group) => <button key={group.id} type="button" className="todo-row" aria-current={kind === group.id ? 'true' : undefined} onClick={() => setKind(group.id)}>
+      <span className="todo-row-title">{group.label}</span><span className="todo-row-task">{group.rows.length}</span></button>)}
+  </nav>
+  const viewBar = <>
+    <label className="cleanup-check">
+      <GroupBox label={single?.label ?? '전체'} items={single?.rows ?? shownRows} picked={picked} onPick={pick} />
+      <b>{single?.label ?? '전체'}</b>
+    </label>
+    <span className="caption">{(single?.rows ?? shownRows).length}개 · {formatBytes(total(single?.rows ?? shownRows))}</span>
+    <span className="view-gap" />
+    {notice && <span role="status" className="caption">{notice}</span>}
+    <span className="caption">지우면 Mac 휴지통으로</span>
+  </>
+  const rowsOf = (rows: readonly CleanupItem[]) => rows.map((item) => <div key={item.id} className="cleanup-row">
+    <input type="checkbox" aria-label={item.title} checked={picked.has(item.id)} onChange={(e) => pick([item.id], e.target.checked)} />
+    <span className="cleanup-title" title={item.title}>{item.title}</span>
+    <span className="caption cleanup-why" title={item.reason}>{shortReason(item.reason)}</span>
+    <span className="caption cleanup-num">{formatBytes(item.bytes)}</span>
+    <span className="caption cleanup-num">{item.files}개</span>
+    <span className="caption cleanup-num">{item.at ? item.at.slice(0, 10) : ''}</span>
+    <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, item.reveal)}>위치 보기</Button>
+  </div>)
+  const stage = <div className="cleanup-table">
+    {error && <p role="alert" className="sk-problem">{error}</p>}
+    {view !== null && shownRows.length === 0 ? <p className="cleanup-empty">정리할 것 없음</p> : <>
+      <div className="cleanup-row cleanup-row-head" aria-hidden="true"><span /><span>폴더</span><span>왜 지워도 되나</span><span>크기</span><span>파일</span><span>옮긴 날</span><span /></div>
+      <div className="cleanup-rows">
+        {shown.map((group) => <section key={group.id} aria-label={group.label}>
+          {!single && <div className="cleanup-subhead"><label className="cleanup-check"><GroupBox label={group.label} items={group.rows} picked={picked} onPick={pick} /><b>{group.label}</b></label>
+            <span className="caption">{group.rows.length}개 · {formatBytes(total(group.rows))}</span></div>}
+          {rowsOf(group.rows)}
+        </section>)}
       </div>
-      <div className="cleanup-action">
-        <span className="caption">{chosen.length}개 고름 · {formatBytes(total(chosen))}</span>
-        <Button variant="primary" disabled={busy || chosen.length === 0} disabledReason={busy ? '옮기는 중입니다' : '지울 것을 고르세요'}
-          onClick={() => void trash()}>{busy ? '옮기는 중…' : '고른 것 휴지통으로'}</Button>
-      </div>
-    </header>
-    {notice && <p role="status" className="caption">{notice}</p>}
-    {error && <p role="alert" className="cleanup-error">{error}</p>}
-    {view !== null && items.length === 0 && <p className="cleanup-empty">정리할 것이 없습니다.</p>}
-    {CLEANUP_GROUPS.map((group) => {
-      const rows = items.filter((item) => item.group === group.id)
-      if (rows.length === 0) return null
-      return <section key={group.id} className="cleanup-group card" aria-label={group.label}>
-        <header className="cleanup-group-head">
-          <label className="cleanup-check">
-            <GroupBox label={group.label} items={rows} picked={picked} onPick={pick} />
-            <span className="h-section">{group.label}</span>
-          </label>
-          <span className="caption">{rows.length}개 · {formatBytes(total(rows))}</span>
-        </header>
-        <p className="caption cleanup-note">{group.note}</p>
-        <ul className="cleanup-rows">
-          {rows.map((item) => <li key={item.id} className="cleanup-row">
-            <label className="cleanup-check">
-              <input type="checkbox" checked={picked.has(item.id)} onChange={(e) => pick([item.id], e.target.checked)} />
-              <span className="cleanup-text">
-                <span className="cleanup-title">{item.title}</span>
-                <span className="caption">{item.reason}</span>
-              </span>
-            </label>
-            <span className="cleanup-size caption">{formatBytes(item.bytes)} · 파일 {item.files}개{item.at ? ` · ${item.at.slice(0, 10)}` : ''}</span>
-            <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, item.reveal)}>위치 보기</Button>
-          </li>)}
-        </ul>
-      </section>
-    })}
-  </main>
+    </>}
+  </div>
+  return <div className="review-screen" role="region" aria-label="정리">
+    {head}
+    <div className="workspace">
+      {list}
+      <main className="workspace-stage" aria-label="정리 목록">
+        <ViewBar>{viewBar}</ViewBar>
+        <div className="stage-area cleanup-stage">{stage}</div>
+      </main>
+    </div>
+  </div>
 }

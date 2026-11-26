@@ -47,7 +47,8 @@ test.afterAll(async () => {
 
 test('lists the leftover folders by kind and sends the ticked ones to the trash', async ({}, testInfo) => {
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '정리', exact: true })).toHaveAttribute('aria-current', 'page')
-  const main = page.getByRole('main', { name: '정리' })
+  // 2차 V4 (Cleanup.dc.html): a review screen; the kinds are the 목록 칸, the folders one row each.
+  const main = page.getByRole('region', { name: '정리' })
   const requests = main.getByRole('region', { name: '애니메이션 요청' })
   const attempts = main.getByRole('region', { name: '에셋 만들기 지난 시도' })
   await expect(requests.getByRole('checkbox', { name: /spider · walk/ })).toBeChecked()
@@ -67,7 +68,7 @@ test('lists the leftover folders by kind and sends the ticked ones to the trash'
     }
   }, join(root, 'trash'))
   await main.getByRole('button', { name: '고른 것 휴지통으로' }).click()
-  await expect(main.getByRole('status')).toContainText('2개')
+  await expect(main.locator('.view-bar').getByRole('status')).toContainText('2개')
   expect(existsSync(make('.animations/a1b2c3d4e5f60718', LEFTOVER))).toBe(false)
   expect(existsSync(make('spider/05-joints/_attempt-1'))).toBe(false)
   expect(existsSync(make('spider/06-parts/_attempt-1'))).toBe(true)

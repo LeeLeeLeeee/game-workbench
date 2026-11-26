@@ -146,3 +146,15 @@
   align-items: center;
   justify-content: space-between;
 }
+
+/* Settings.dc.html (V4): three tabs, the same height for each, no scrolling; "?" shows the sentences in place. */
+.settings { height: min(720px, calc(100vh - 40px)); }
+.settings-head-actions { display: flex; gap: 8px; }
+.settings-tabs { margin-top: 12px; border-bottom: 1px solid var(--graphite); flex: none; }
+.settings > .settings-grid, .settings > .settings-help { flex: 1 1 0; min-height: 0; overflow-y: auto; margin-top: 16px; }
+.settings > .settings-grid[hidden] { display: none; }
+.settings-help ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--pearl); line-height: 1.6; }
+.settings-agents { align-items: center; }
+.settings-gap { flex: 1; }
+.settings > .settings-grid { margin-bottom: 0; row-gap: 10px; }
+.settings > .settings-grid .field { gap: 4px; }

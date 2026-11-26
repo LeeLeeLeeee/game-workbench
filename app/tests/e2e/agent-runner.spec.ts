@@ -253,6 +253,8 @@ test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept 
   const saved = (): Record<string, unknown> => (JSON.parse(readFileSync(join(root, 'userData', 'config.json'), 'utf8')) as AppConfig).agents as unknown as Record<string, unknown>
   const open = async (): Promise<Locator> => {
     await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+    // 2차 V4 (Settings.dc.html): the agents are the window's second tab.
+    await page.getByRole('dialog').getByRole('group', { name: '설정 탭' }).getByRole('button', { name: '에이전트', exact: true }).click()
     return page.getByRole('dialog')
   }
   let dialog = await open()
@@ -264,7 +266,7 @@ test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept 
   await expect(dialog.getByLabel('Codex 모델', { exact: true }).locator('option')).toHaveText(['기본값 (비워 두면 프로그램 기본)', 'GPT Fake (gpt-fake)', '직접 입력…'])
   await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 3개$/)).toBeVisible()
   expect(existsSync(join(root, 'userData', 'agent-models.json'))).toBe(true)
-  await dialog.getByRole('button', { name: '목록 새로 받기', exact: true }).click()
+  await dialog.getByRole('button', { name: '모델 목록 새로 받기', exact: true }).click()
   await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 1개$/)).toBeVisible()
 
   await model().selectOption('직접 입력')

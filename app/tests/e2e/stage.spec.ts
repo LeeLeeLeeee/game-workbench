@@ -180,7 +180,10 @@ test('missing metadata preserves the whole image and game settings have no share
   await expect(page.getByRole('region', { name: '자동 검사' }).getByText('기준 없음', { exact: true })).toHaveCount(2)
   await page.getByRole('button', { name: '게임 설정', exact: true }).click()
   const dialog = page.getByRole('dialog')
+  // 2차 V4 (Settings.dc.html): the sentence is behind the window's own "?".
+  await dialog.getByRole('button', { name: '설정 도움말', exact: true }).click()
   await expect(dialog.getByText('프레임 크기와 개수는 에셋마다 따로 관리합니다.', { exact: false })).toBeVisible()
+  await dialog.getByRole('group', { name: '설정 탭' }).getByRole('button', { name: '게임', exact: true }).click()
   await expect(dialog.getByRole('spinbutton')).toHaveCount(0)
   await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
 })
@@ -241,6 +244,8 @@ test('the baseline palette is visible beside used colors and follows edits in ga
 
   await palette.getByRole('button', { name: '게임 팔레트 설정' }).click()
   const dialog = page.getByRole('dialog')
+  // 2차 V4 (Settings.dc.html): the palette is the window's third tab.
+  await dialog.getByRole('group', { name: '설정 탭' }).getByRole('button', { name: '게임 팔레트', exact: true }).click()
   const settingsPalette = dialog.getByRole('region', { name: '게임 팔레트' })
   const colors = settingsPalette.getByRole('list', { name: '게임 팔레트 색상' })
   const path = settingsPalette.getByRole('textbox', { name: '게임 팔레트', exact: true })
