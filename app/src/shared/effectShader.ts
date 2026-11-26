@@ -22,11 +22,138 @@ export function effectMargin(effects: readonly AssetEffect[]): number {
 export function brightPixelCount(rgba: ArrayLike<number>, w: number, h: number, thresholdPct: number): number {
   let count = 0
   for (let i = 0; i < w * h * 4; i += 4) {
-    const brightness = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2]
-    if (rgba[i + 3] > 0 && brightness > thresholdPct * 2.55) count++
+    const brightness = 2126 * rgba[i] + 7152 * rgba[i + 1] + 722 * rgba[i + 2]
+    if (rgba[i + 3] > 0 && brightness > thresholdPct * 25500) count++
   }
   return count
 }
 
-// Shared shader API: effectChainGlsl and webglEffectFragment implement EffectChain.
-// godotEffectShader implements GodotEffectShader.
+// The sampler and frame travel through each stage explicitly. Godot exposes its default
+// texture only inside fragment(), while WebGL binds it as a global uniform.
+const args = 'sampler2D sheet, ivec4 frame, float t, vec2 p'
+const pass = 'sheet, frame, t, '
+const scalar = (n: number): string => Number.isInteger(n) ? n.toFixed(1) : String(n)
+
+const noise = `
+float fx_hash(ivec2 point) {
+  uvec2 v = uvec2(point);
+  uint h = v.x * 1664525u + v.y * 1013904223u;
+  h ^= h >> 16u;
+  h *= 2246822519u;
+  return float((h ^ (h >> 13u)) & 16777215u) / 16777215.0;
+}
+float fx_noise(vec2 p) {
+  ivec2 c = ivec2(floor(p));
+  vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(p));
+  return mix(mix(fx_hash(c), fx_hash(c + ivec2(1, 0)), f.x),
+             mix(fx_hash(c + ivec2(0, 1)), fx_hash(c + ivec2(1, 1)), f.x), f.y);
+}`
+
+function stage(effect: AssetEffect, prev: string): string {
+  const input = `${prev}(${pass}p)`
+  if (effect.kind === 'shake') {
+    const { amount, rate, axis } = effect.values
+    const direction = axis === 'x' ? 'vec2(1.0, 0.0)' : 'vec2(0.0, 1.0)'
+    return `float shift = floor(${scalar(amount)} * sin(6.28318530718 * ${scalar(rate)} * t) + 0.5);
+  return ${prev}(${pass}p - ${direction} * shift);`
+  }
+  if (effect.kind === 'fog') {
+    const { direction, speed, color, density } = effect.values
+    const rgb = [1, 3, 5].map(i => scalar(parseInt(color.slice(i, i + 2), 16) / 255)).join(', ')
+    return `vec4 c = ${input};
+  vec2 q = p - vec2(${direction === 'left' ? '-' : ''}floor(${scalar(speed)} * t), 0.0);
+  float n = 0.65 * fx_noise(q / 24.0) + 0.35 * fx_noise(q / 9.0 + vec2(17.0, 5.0));
+  return vec4(mix(c.rgb, vec3(${rgb}), ${scalar(density / 100)} * (0.35 + 0.65 * n)), c.a);`
+  }
+  const { radius, strength, threshold } = effect.values
+  if (strength === 0) return `return ${input};`
+  return `vec4 c = ${input};
+  vec4 halo = vec4(0.0);
+  for (int y = -${radius}; y <= ${radius}; y++) {
+    for (int x = -${radius}; x <= ${radius}; x++) {
+      vec2 delta = vec2(float(x), float(y));
+      float d = length(delta);
+      if (d > ${scalar(radius)}) { continue; }
+      vec4 s = ${prev}(${pass}p + delta);
+      if (!fx_bright(s, ${scalar(threshold / 100)})) { continue; }
+      float weight = s.a * (1.0 - d / ${scalar(radius + 1)}) * ${scalar(strength / 100)};
+      halo = max(halo, vec4(s.rgb * weight, weight));
+    }
+  }
+  float alpha = c.a + (1.0 - c.a) * halo.a;
+  if (alpha == 0.0) { return vec4(0.0); }
+  return vec4(min((c.rgb * c.a + halo.rgb) / alpha, vec3(1.0)), alpha);`
+}
+
+/** A probe renders the threshold mask of the image entering the selected glow. */
+export const effectChainGlsl: EffectChain = (effects, probeId) => {
+  const parts = [`
+bool fx_bright(vec4 c, float threshold) {
+  return c.a > 0.0 && dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) > threshold;
+}
+vec4 fx_source(${args}) {
+  ivec2 xy = ivec2(floor(p));
+  if (any(lessThan(xy, ivec2(0))) || any(greaterThanEqual(xy, frame.zw))) { return vec4(0.0); }
+  return texelFetch(sheet, frame.xy + xy, 0);
+}`]
+  if (effects.some(e => e.on && e.kind === 'fog')) parts.push(noise)
+  let prev = 'fx_source'
+  for (const [i, effect] of effects.entries()) {
+    if (effect.id === probeId && effect.kind === 'glow') {
+      parts.push(`vec4 fx_result(${args}) {
+  return fx_bright(${prev}(${pass}p), ${scalar(effect.values.threshold / 100)}) ? vec4(1.0) : vec4(0.0);
+}`)
+      return parts.join('\n')
+    }
+    if (!effect.on) continue
+    const name = `fx_stage_${i}`
+    parts.push(`vec4 ${name}(${args}) {
+  ${stage(effect, prev)}
+}`)
+    prev = name
+  }
+  parts.push(`vec4 fx_result(${args}) { return ${prev}(${pass}p); }`)
+  return parts.join('\n')
+}
+
+export const webglEffectFragment: EffectChain = (effects, probeId) => `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp sampler2D fx_sheet;
+uniform ivec4 fx_frame;
+uniform int fx_pad;
+uniform float fx_time;
+out vec4 fx_color;
+${effectChainGlsl(effects, probeId)}
+void main() {
+  vec2 p = vec2(floor(gl_FragCoord.x) - float(fx_pad), float(fx_frame.w + fx_pad - 1) - floor(gl_FragCoord.y));
+  vec4 c = fx_result(fx_sheet, fx_frame, fx_time, p);
+  fx_color = vec4(c.rgb * c.a, c.a);
+}`
+
+export const godotEffectShader: GodotEffectShader = (effects, frameWidth, frameHeight) => `shader_type canvas_item;
+render_mode unshaded;
+uniform float fx_clock = -1.0;
+// Sprite2D at native texture size uses the default, including when its Node2D is scaled.
+// For draw_texture_rect_region use destination size / source size. Negate a flipped axis.
+uniform vec2 fx_rect_scale = vec2(1.0);
+const vec2 fx_size = vec2(${scalar(frameWidth)}, ${scalar(frameHeight)});
+const float fx_pad = ${scalar(effectMargin(effects))};
+varying vec2 fx_pos;
+varying flat vec2 fx_origin;
+varying vec4 fx_modulate;
+void vertex() {
+  int id = VERTEX_ID % 6;
+  vec2 corner = vec2(float(id == 2 || id == 3 || id == 5), float(id == 1 || id == 2 || id == 5));
+  vec2 outward = (2.0 * corner - 1.0) * fx_pad;
+  fx_origin = round(UV / TEXTURE_PIXEL_SIZE - corner * fx_size);
+  fx_pos = corner * fx_size + outward;
+  fx_modulate = COLOR;
+  VERTEX += outward * fx_rect_scale;
+}
+${effectChainGlsl(effects)}
+void fragment() {
+  float t = fx_clock < 0.0 ? TIME : fx_clock;
+  COLOR = fx_result(TEXTURE, ivec4(ivec2(fx_origin), ivec2(fx_size)), t, floor(fx_pos)) * fx_modulate;
+}
+`
