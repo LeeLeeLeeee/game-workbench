@@ -84,6 +84,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const [redoTarget, setRedoTarget] = useState<StepId | null>(null)
   const [detailsStage, setDetailsStage] = useState<StageId | null>(null)
   const [now, setNow] = useState(() => new Date().toISOString())
+  const [outputControls, setOutputControls] = useState<HTMLDivElement | null>(null)
   const [backdrop, setBackdrop] = useState<Backdrop>('dark')
   const [touchView, setTouchView] = useState<TouchView>('original')
   /** 디자인 고르기 (2026-11-18): candidates show as silhouettes first; a blob that only reads in colour is caught here. */
@@ -327,6 +328,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const fixable = stage.id === 'parts' && step.canFix && !frozen
   const helpItems = [
     ...stageHelp(stageNotes),
+    ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 프롭으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 Godot용 배치 초안을 받습니다. Godot에서 직접 배치하세요.'] : []),
+    ...(showFinal && job.kind === 'prop' ? ['빨간 점은 프롭을 놓을 바닥 기준점이고 초록 상자는 부딪히는 영역입니다. 마무리 단계에서 점을 끌거나 방향키로 옮길 수 있습니다.'] : []),
     ...(partsView?.note ? [partsView.note] : []),
     ...(partsListed ? [PART_CONTROLS_HELP.list, ...(fixable ? [PART_CONTROLS_HELP.fix] : []), PART_CONTROLS_HELP.suspects] : []),
     ...(active.id === 'complete' && !registered ? [COPY_NOTE] : [])
@@ -377,6 +380,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
     view={<>
       <StagePills layout="tabs" page={page} narrow={narrow} stages={stages} active={active} shown={stage} waiting={waiting} onSelect={select} />
       <span className="view-gap" />
+      <div className="mk-output-controls" ref={setOutputControls} />
       {partsView?.views && <div role="group" aria-label="그림 보기" className="mk-part-views">{partsView.views}</div>}
       <ResultViews candidates={picking ? { view: candidateView, set: setCandidateView } : null} touch={!picking && touchReview ? { view: touchView, set: setTouchView } : null}
         backdrop={narrow ? null : backdropViews} />
@@ -391,7 +395,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
         {stage.id === 'joints' && step.outputs.length > 0 && <JointsReview gameId={gameId} view={view} version={reviewVersion} waitingId={step.waiting?.id ?? ''}
           jointView={jointView} onJointView={setJointView} editable={!frozen && step.canFix} backdrop={backdrop} onChange={setFix} />}
         {stage.id === 'joints' && step.outputs.length === 0 && <div className="mk-empty">아직 결과가 없습니다</div>}
-        {showFinal && <FinalOutput gameId={gameId} view={view} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen} backdrop={backdrop} edits={fix}
+        {showFinal && <FinalOutput controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen} backdrop={backdrop} edits={fix}
           onEdits={setFix}>
           {partsView && <>{partsView.editBar}{partsView.picture}</>}</FinalOutput>}
         {!picking && touchReview && <TouchCompare review={touchReview} image={image} view={touchView} />}

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react'
 import { isMapFix, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, type MapOutput as MapData } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
@@ -6,7 +7,7 @@ import type { FinalOutputProps } from './FinalOutput'
 
 const MOVES: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
-export function MapOutput({ gameId, view, version, editable, backdrop, edits, onEdits }: FinalOutputProps<'map'>) {
+export function MapOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits }: FinalOutputProps<'map'>) {
   const [data, setData] = useState<MapData | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [concept, setConcept] = useState<string | null>(null)
@@ -100,11 +101,12 @@ export function MapOutput({ gameId, view, version, editable, backdrop, edits, on
     return mapCellAt(settings, local.x - data.preview.origin[0], local.y - data.preview.origin[1])
   }
   return <section aria-label="맵 배치 초안" className="mk-map-output">
-    <div className="light-views mk-view-switch" role="group" aria-label="맵 보기"><Button pressed={mode === 'preview'} onClick={() => setMode('preview')}>배치 보기</Button><Button pressed={mode === 'concept'} onClick={() => setMode('concept')}>디자인</Button><Button pressed={mode === 'terrain'} onClick={() => setMode('terrain')}>칸 색상표</Button></div>
-    <p className="caption">받는 것: 그림과 Godot용 배치 초안. Godot에서 직접 배치하세요.</p>
+    {controls && createPortal(<>
+      <div className="light-views" role="group" aria-label="맵 보기"><Button variant="segment" pressed={mode === 'preview'} onClick={() => setMode('preview')}>배치 보기</Button><Button variant="segment" pressed={mode === 'concept'} onClick={() => setMode('concept')}>디자인</Button><Button variant="segment" pressed={mode === 'terrain'} onClick={() => setMode('terrain')}>칸 색상표</Button></div>
+      {mode !== 'concept' && <div className="light-views" role="group" aria-label="맵 배율">{[1, 2, 4].map((value) => <Button variant="segment" key={value} pressed={scale === value} onClick={() => setZoom(value)}>{value}배</Button>)}<Button variant="segment" pressed={zoom === 'fit' || (zoom === null && initial < 1)} onClick={() => setZoom('fit')}>맞춤</Button></div>}
+    </>, controls)}
     {editable && mode !== 'concept' && <div className="mk-map-tools"><label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" value={selected} onChange={(e) => setTerrain(e.target.value)}>{data.terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>{draft && <Button onClick={() => onEdits(null)}>수정 되돌리기</Button>}</div>}
-    {mode !== 'concept' && <div className="light-views mk-view-switch" role="group" aria-label="맵 배율">{[1, 2, 4].map((value) => <Button key={value} pressed={scale === value} onClick={() => setZoom(value)}>{value}배</Button>)}<Button pressed={zoom === 'fit' || (zoom === null && initial < 1)} onClick={() => setZoom('fit')}>맞춤</Button></div>}
-    <figure className="mk-map-picture"><figcaption className="caption">{mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 프롭으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
+    <figure className="mk-map-picture"><figcaption className="sr-only">{mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 프롭으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
       <div ref={setStage} className="mk-img-stage mk-map-stage" data-backdrop={backdrop}>
         {mode === 'concept' ? concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p> : <svg width={width * scale + 20} height={height * scale + 20} viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`} aria-label="맵 편집 그림" style={{ touchAction: 'none' }}
           onPointerDown={(e) => { if (!editable) return; const cell = pointerCell(e); if (!cell) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); lastCell.current = cell; paint(cell) }}

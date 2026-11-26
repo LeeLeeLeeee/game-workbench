@@ -14,6 +14,7 @@ export interface FinalOutputProps<K extends ReadyAssetKind = ReadyAssetKind> {
   gameId: string
   view: MakerViewOf<K>
   version: string | null
+  controls: HTMLElement | null
   children: ReactNode
   editable: boolean
   backdrop: 'light' | 'dark'

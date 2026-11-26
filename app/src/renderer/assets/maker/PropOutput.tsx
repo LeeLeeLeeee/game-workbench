@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useId, useState, type PointerEvent } from 'react'
 import { defaultPropPlacement, isPropFix, propCanvas, propDiamond, propFixProblem, type PropPlacement } from '../../../shared/maker/prop'
 import type { Point } from '../../../shared/maker/projection'
@@ -11,7 +12,7 @@ const HANDLES: readonly { id: Handle; label: string }[] = [
 ]
 const clamp = (n: number, min: number, max: number): number => Math.max(min, Math.min(max, Math.round(n)))
 
-export function PropOutput({ gameId, view, version, editable, backdrop, edits, onEdits }: FinalOutputProps<'prop'>) {
+export function PropOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits }: FinalOutputProps<'prop'>) {
   const [src, setSrc] = useState<string | null>(null)
   const [saved, setSaved] = useState<PropPlacement | null>(null)
   const [zoom, setZoom] = useState<number | 'fit' | null>(null)
@@ -69,8 +70,10 @@ export function PropOutput({ gameId, view, version, editable, backdrop, edits, o
     if (rect) move(handle, [(event.clientX - rect.left) / rect.width * (width + pad * 2) - pad, (event.clientY - rect.top) / rect.height * (height + pad * 2) - pad])
   }
   return <section aria-label="프롭 마무리" className="mk-item-output">
-    <div className="light-views mk-view-switch mk-prop-zoom" role="group" aria-label="프롭 배율">{[1, 2, 4].map((value) => <Button key={value} pressed={scale === value} onClick={() => setZoom(value)}>{value}배</Button>)}<Button pressed={zoom === 'fit' || (zoom === null && initial < 1)} onClick={() => setZoom('fit')}>맞춤</Button></div>
-    <figure className="mk-figure"><figcaption className="caption">{zoom === 'fit' || scale < 1 ? '맞춤' : `${scale}배`} · {backdrop === 'light' ? '밝은' : '어두운'} 바탕</figcaption>
+    {controls && createPortal(<>
+      <div className="light-views" role="group" aria-label="프롭 배율">{[1, 2, 4].map((value) => <Button variant="segment" key={value} pressed={scale === value} onClick={() => setZoom(value)}>{value}배</Button>)}<Button variant="segment" pressed={zoom === 'fit' || (zoom === null && initial < 1)} onClick={() => setZoom('fit')}>맞춤</Button></div>
+    </>, controls)}
+    <figure className="mk-figure"><figcaption className="sr-only">{zoom === 'fit' || scale < 1 ? '맞춤' : `${scale}배`} · {backdrop === 'light' ? '밝은' : '어두운'} 바탕</figcaption>
       <div ref={setStage} className="mk-img-stage" data-backdrop={backdrop}>
         <svg width={width * scale + 20} height={height * scale + 20} viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`} aria-label="타일 격자 위 프롭">
           <defs><pattern id={id} width={prop.tileSize} height={prop.tileSize} patternUnits="userSpaceOnUse"><path d={`M${prop.tileSize} 0H0V${prop.tileSize}`} fill="none" stroke={backdrop === 'light' ? '#8495a7' : '#8290a0'} strokeWidth={0.4} /></pattern></defs>
@@ -93,7 +96,6 @@ export function PropOutput({ gameId, view, version, editable, backdrop, edits, o
         </svg>
       </div>
     </figure>
-    <p className="caption">빨간 점은 바닥 기준점(게임에서 이 프롭을 놓는 자리), 초록 상자는 부딪히는 영역입니다.{editable && ' 점을 끌거나 방향키로 옮기세요.'}</p>
     {placement ? <p className="caption">기준점 {placement.anchor.join(', ')} · 영역 왼쪽 {box.x} · 위 {box.y} · 크기 {box.width}×{box.height}</p> : <p role="alert" className="caption">위치와 영역을 아직 정하지 못했습니다. 에이전트의 검사 결과를 확인하세요.</p>}
     {draft && <Button onClick={() => onEdits(null)}>위치와 영역 되돌리기</Button>}
   </section>

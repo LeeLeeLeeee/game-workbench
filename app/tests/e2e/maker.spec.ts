@@ -2338,11 +2338,12 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   await expectPropHandlesFit(output)
   for (const bg of ['밝은', '어두운']) for (const scale of [1, 2, 4]) {
     await page.getByRole('group', { name: '바탕', exact: true }).getByRole('button', { name: `${bg} 바탕`, exact: true }).click()
-    await output.getByRole('group', { name: '프롭 배율', exact: true }).getByRole('button', { name: `${scale}배`, exact: true }).click()
+    await page.locator('.view-bar').getByRole('group', { name: '프롭 배율', exact: true }).getByRole('button', { name: `${scale}배`, exact: true }).click()
     await expect(picture).toHaveAttribute('width', String(36 * scale + 20))
     await expectCompactReview(picture, '확정하고 게임에 넣기')
   }
-  await expect(output.getByRole('button')).toHaveCount(9)
+  await expect(output.getByRole('button')).toHaveCount(5)
+  await expect(page.getByRole('group', { name: '프롭 배율' }).getByRole('button')).toHaveCount(4)
   const anchor = output.getByRole('button', { name: '바닥 기준점', exact: true })
   await anchor.focus()
   await anchor.press('ArrowRight')
@@ -2491,7 +2492,7 @@ test('프롭: a large canvas warns without capping; fit keeps all handles visibl
   await openMade('large_prop')
   await stage('마무리').click()
   const output = page.getByRole('region', { name: '프롭 마무리', exact: true })
-  const fit = output.getByRole('button', { name: '맞춤', exact: true })
+  const fit = page.getByRole('group', { name: '프롭 배율' }).getByRole('button', { name: '맞춤', exact: true })
   await expect(fit).toHaveAttribute('aria-pressed', 'true')
   await expectPropHandlesFit(output)
   await expectCompactReview(output.locator('.mk-figure'), '확정하고 게임에 넣기')
@@ -2505,7 +2506,7 @@ test('프롭: a large canvas warns without capping; fit keeps all handles visibl
   await expect(output).toContainText('영역 왼쪽 0 · 위 512 · 크기 512×512')
   await output.getByRole('button', { name: '위치와 영역 되돌리기', exact: true }).click()
   for (const scale of [1, 2, 4]) {
-    await output.getByRole('button', { name: `${scale}배`, exact: true }).click()
+    await page.getByRole('group', { name: '프롭 배율' }).getByRole('button', { name: `${scale}배`, exact: true }).click()
     const box = (await output.getByRole('button', { name: '바닥 기준점', exact: true }).boundingBox())!
     expect(Math.abs(box.width - 12)).toBeLessThanOrEqual(1.5) // 12 px across plus the white ring
     expect(Math.abs(box.height - 12)).toBeLessThanOrEqual(1.5) // 12 px across plus the white ring
@@ -3326,10 +3327,10 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expectNoPageScroll()
   await finish.click()
   const result = page.getByRole('region', { name: '맵 배치 초안', exact: true })
-  await result.getByRole('button', { name: '디자인', exact: true }).click()
+  await page.getByRole('group', { name: '맵 보기' }).getByRole('button', { name: '디자인', exact: true }).click()
   await expect(result.getByRole('img', { name: '고른 맵 디자인', exact: true })).toBeVisible()
   await expectNoPageScroll()
-  await result.getByRole('button', { name: '배치 보기', exact: true }).click()
+  await page.getByRole('group', { name: '맵 보기' }).getByRole('button', { name: '배치 보기', exact: true }).click()
   await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toHaveCount(0)
   await expectNoPageScroll()
   finishStep.checks[0].ok = true
@@ -3338,7 +3339,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
   await expect(confirm).toBeEnabled()
   const prop = result.getByRole('button', { name: '프롭 1 map_tree', exact: true })
-  const zoom = result.getByRole('group', { name: '맵 배율', exact: true })
+  const zoom = page.locator('.view-bar').getByRole('group', { name: '맵 배율', exact: true })
   for (const value of [1, 2, 4]) {
     await zoom.getByRole('button', { name: `${value}배`, exact: true }).click()
     const marker = (await prop.boundingBox())!
@@ -3385,7 +3386,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   const redo = page.getByRole('region', { name: '다시 요청', exact: true })
   await expect(redo).toContainText('칠한 칸과 옮긴 프롭을 보존합니다. 에이전트가 적은 이유에 맞춰 프롭이나 칸을 바꿉니다.')
   await expect(redo.getByRole('button', { name: '이유만 적고 다시 요청', exact: true })).toBeDisabled()
-  await result.getByRole('button', { name: '칸 색상표', exact: true }).click()
+  await page.getByRole('group', { name: '맵 보기' }).getByRole('button', { name: '칸 색상표', exact: true }).click()
   await expect(svg.locator('path')).toHaveCount(65)
   const fixAction = '이 배치로 다시 요청'
   await expectCompactReview(svg, fixAction)
@@ -3517,7 +3518,7 @@ test('맵: zoom and scroll a large colour map to paint its last cell', async () 
   await expect(terrain.locator('option')).toHaveText(['색 1', '색 2'])
   await terrain.selectOption('color:#805030')
   await expect(result.locator('.mk-map-swatch')).toHaveCSS('background-color', 'rgb(128, 80, 48)')
-  await result.getByRole('group', { name: '맵 배율', exact: true }).getByRole('button', { name: '4배', exact: true }).click()
+  await page.locator('.view-bar').getByRole('group', { name: '맵 배율', exact: true }).getByRole('button', { name: '4배', exact: true }).click()
   const mapStage = result.locator('.mk-map-stage')
   const overflow = await mapStage.evaluate((el) => {
     const box = el as unknown as { scrollLeft: number; scrollTop: number; scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number }
@@ -3539,7 +3540,7 @@ test('맵: zoom and scroll a large colour map to paint its last cell', async () 
   await page.mouse.click(lastCell.x, lastCell.y)
   await expect(result.getByRole('button', { name: '지형 칸', exact: true })).toHaveAttribute('aria-description', /현재 127, 95/)
   await expectNoPageScroll()
-  await result.getByRole('group', { name: '맵 배율', exact: true }).getByRole('button', { name: '맞춤', exact: true }).click()
+  await page.locator('.view-bar').getByRole('group', { name: '맵 배율', exact: true }).getByRole('button', { name: '맞춤', exact: true }).click()
   await expect(svg).toBeInViewport({ ratio: 1 })
   await expectNoPageScroll()
   await page.getByRole('button', { name: '이 배치로 다시 요청', exact: true }).click()
