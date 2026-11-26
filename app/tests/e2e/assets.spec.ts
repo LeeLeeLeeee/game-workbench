@@ -146,7 +146,7 @@ test('에셋 목록: made assets by 할 일\'s state, and the ones in the game',
   // A registered asset opens its player; back returns to this list.
   await card(section('게임에 들어간 것'), '영웅').click()
   await expect(page.getByRole('heading', { name: '영웅' })).toBeVisible()
-  await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   await expect(home()).toBeVisible()
 })
 

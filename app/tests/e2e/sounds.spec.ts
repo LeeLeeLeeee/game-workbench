@@ -23,7 +23,8 @@ const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
 const skillPath = (): string => join(game, 'assets/skills/lava-burst/skill.json')
 const skill = (): SkillFile => read<SkillFile>(skillPath())
 const menu = (name: string): Locator => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name, exact: true })
-const detail = (): Locator => page.getByRole('main', { name: '소리 상세' })
+// 2차 V1 (Sound-Sheet): the sound is a screen with a 화면 머리 (저장), the file's numbers in the side panel.
+const detail = (): Locator => page.getByRole('region', { name: '소리 상세' })
 const starts = (): Promise<number> => page.evaluate(() => window.soundPlayback.starts.length)
 const stops = (): Promise<number> => page.evaluate(() => window.soundPlayback.stops)
 
@@ -88,7 +89,7 @@ test.afterAll(async () => {
 
 test('sound: import WAV/OGG → list/detail → skill frame → reopen → play and clean up', async () => {
   await pick(wav)
-  await expect(detail().getByRole('region', { name: '소리 정보' })).toContainText('WAV')
+  await expect(detail().getByRole('region', { name: '소리 파일' })).toContainText('WAV')
   await expect(detail()).toContainText('2.00초')
   await expect(detail().getByRole('checkbox', { name: '반복 재생' })).not.toBeChecked()
   await detail().getByLabel('소리 이름').fill('칼 맞는 소리')
@@ -102,7 +103,7 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   await expect.poll(stops).toBe(1)
   await detail().getByRole('button', { name: '에셋', exact: true }).click()
   await pick(ogg)
-  await expect(detail().getByRole('region', { name: '소리 정보' })).toContainText('OGG')
+  await expect(detail().getByRole('region', { name: '소리 파일' })).toContainText('OGG')
   expect(readFileSync(join(game, 'assets/sounds/sound-2/source.ogg'))).toEqual(readFileSync(ogg))
   await detail().getByRole('button', { name: '에셋', exact: true }).click()
   const home = page.getByRole('main', { name: '에셋 목록' })

@@ -87,7 +87,7 @@ function render(): ReactNode {
 }
 async function flush(): Promise<void> { for (let n = 0; n < 8; n++) await Promise.resolve(); render() }
 // (2026-11-25, ux-redesign U3) The sheet is a ReviewLayout: its head, stage and side panel are props, not children.
-const SLOTS = ['head', 'view', 'stage', 'side', 'sideHead', 'overlay', 'actions', 'primary'] as const
+const SLOTS = ['head', 'view', 'stage', 'read', 'side', 'sideHead', 'overlay', 'actions', 'primary'] as const
 const inside = (element: Node): ReactNode[] => [element.props.children ?? null, ...SLOTS.map((slot) => (element.props[slot] ?? null) as ReactNode)] as ReactNode[]
 function nodes(node: ReactNode = tree): Node[] {
   if (Array.isArray(node)) return node.flatMap((child) => nodes(child ?? null))

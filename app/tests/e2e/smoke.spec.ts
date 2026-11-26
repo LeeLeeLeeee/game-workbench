@@ -102,25 +102,25 @@ test.afterAll(async () => {
 test('asset tab: motion checks and 확인 badge', async () => {
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
 
-  // attack: 5 frames where 6 are expected → frame-count check fails.
-  const attackRow = page.locator('.motion-rail').getByRole('button', { name: /^attack / })
-  await expect(attackRow).toContainText('5 / 6')
+  // attack: 5 frames where 6 are expected → frame-count check fails (the 목록 칸 says 5프레임 · 실패 1, 2차 V1).
+  const attackRow = page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ })
+  await expect(attackRow).toContainText('5프레임')
   await expect(attackRow).toContainText('실패 1')
 
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByText('5개 · 기대 6개')).toBeVisible()
-  await page.locator('.motion-rail').getByRole('button', { name: /^walk / }).click()
+  await expect(page.getByRole('region', { name: '자동 검사' }).getByText('5개 · 기대 6개')).toBeVisible()
+  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
 
   // walk: the palette check names the two off-palette colors.
-  await expect(page.getByText('팔레트 밖 2색 · 3픽셀 (프레임 5, 6)')).toBeVisible()
+  await expect(page.getByRole('region', { name: '자동 검사' }).getByText('팔레트 밖 2색 · 3픽셀 (프레임 5, 6)')).toBeVisible()
   // 2026-11-15: the game list counts what 할 일 counts (내가 확인할 것), not the motions judged on this tab; this game
   // has nothing on 할 일, so no 확인 count (it was 확인 4 from the motion judgments before).
   await expect(page.getByRole('combobox', { name: '게임', exact: true })).not.toContainText('확인')
 
   // Frame 5 like the Main artboard (→ steps and pauses).
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
-  await expect(page.getByText('프레임 5 / 8')).toBeVisible()
+  await expect(page.locator('.read-bar').getByText('5 / 8', { exact: true })).toBeVisible()
   await shot('asset.png', 1080)
 })
 

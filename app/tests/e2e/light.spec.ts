@@ -21,12 +21,14 @@ let root = ''
 let app: ElectronApplication
 let page: Page
 
-const player = (): Locator => page.getByRole('region', { name: '재생' })
+// 2차 V1: the stage with its 보기 줄 (그린 명암 / 빛 계산 L) and 읽는 줄; the light card is the side panel's 빛 tab.
+const player = (): Locator => page.getByRole('main', { name: '그림 작업 공간' })
 const stageCanvas = (): Locator => player().getByRole('img', { name: /번 프레임/ })
-const stageMeta = (): Locator => player().locator('.stage-meta')
+const stageMeta = (): Locator => player().locator('.as-stage-meta')
 const lightCard = (): Locator => page.getByRole('region', { name: '빛' })
 const handle = (n: number): Locator => player().getByRole('button', { name: new RegExp(`^빛 ${n} 위치`) })
-const stage = (): Locator => player().locator('.stage')
+const stage = (): Locator => player().locator('.as-stage')
+const lightViews = (): Locator => player().getByRole('group', { name: '보기' })
 
 /** The light circle's whole 44px box lies inside the stage. */
 async function expectInStage(n: number): Promise<void> {
@@ -50,9 +52,9 @@ async function openKnight(game: RegExp): Promise<void> {
   await page.getByRole('combobox', { name: '게임', exact: true }).selectOption(id)
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:knight"]').click()
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
-  // 빛 미리보기 opens the light card in a floating panel beside the stage.
-  const toggle = page.getByRole('button', { name: '빛 미리보기', exact: true })
-  if (await toggle.count() && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+  // The side panel's 빛 tab shows the light card (a normal-map game only).
+  const tab = page.getByRole('complementary', { name: '옆 패널' }).getByRole('button', { name: '빛', exact: true })
+  if (await tab.count() && (await tab.getAttribute('aria-pressed')) !== 'true') await tab.click()
 }
 
 test.beforeAll(async () => {
@@ -99,8 +101,8 @@ test('without _n.png the light preview stays off: no light card, column or L hin
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '노멀맵' })).toHaveCount(0)
   await expect(lightCard()).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '빛 미리보기', exact: true })).toHaveCount(0)
-  await expect(player().locator('.key-hints')).not.toContainText('빛 계산')
+  await expect(page.getByRole('button', { name: '빛', exact: true })).toHaveCount(0)
+  await expect(lightViews()).toHaveCount(0)
   await page.keyboard.press('KeyL')
   await expect(stageMeta()).not.toContainText('빛 계산')
   await expect(handle(1)).toHaveCount(0)
@@ -108,19 +110,22 @@ test('without _n.png the light preview stays off: no light card, column or L hin
 
 test('with _n.png: motion rail shows normal maps, L lights the stage with light 1 at the spec defaults', async () => {
   await openKnight(/^Sprite Lab N/)
-  await page.locator('.motion-rail').getByRole('button', { name: /^walk/ }).click()
-  for (const motion of ['idle', 'walk', 'attack']) await expect(page.locator('.motion-rail').getByRole('button', { name: new RegExp(`^${motion}`) })).toContainText('있음')
+  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
+  // The 목록 칸 names only a missing normal map (2차 V1); every motion has one here.
+  for (const motion of ['idle', 'walk', 'attack']) await expect(page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: new RegExp(`^${motion}`) })).not.toContainText('노멀맵 없음')
+  await page.getByRole('complementary', { name: '옆 패널' }).getByRole('button', { name: '검사·색', exact: true }).click()
   const checks = page.getByRole('region', { name: '자동 검사' })
-  await expect(checks).toContainText('walk.png, walk_n.png 저장 직후 갱신')
+  await expect(checks).toContainText('자동 검사 · walk')
   await expect(checks).toContainText('크기·실루엣 같음 · 초록 위 · 가장자리 바깥 99%')
-  await expect(player().locator('.key-hints')).toContainText('빛 계산')
+  await expect(lightViews()).toContainText('빛 계산')
+  await page.getByRole('complementary', { name: '옆 패널' }).getByRole('button', { name: '빛', exact: true }).click()
 
   await player().getByRole('group', { name: '프레임' }).getByRole('button').first().click()
   const drawn = await canvasPixels()
   await page.keyboard.press('KeyL')
   await expect(stageMeta()).toContainText('빛 계산')
   await expect(handle(1)).toHaveAccessibleName('빛 1 위치 x 9, y 6. 끌거나 화살표 키로 옮깁니다')
-  await expect(lightCard().getByRole('group', { name: '보기' }).getByRole('button', { name: /빛 계산/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(lightViews().getByRole('button', { name: /빛 계산/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(lightCard()).toContainText('x 9 · y 6')
   await expect.poll(canvasPixels).not.toBe(drawn)
   await page.screenshot({ path: join(SHOTS, 'light-default.png') })
@@ -132,14 +137,13 @@ test('with _n.png: motion rail shows normal maps, L lights the stage with light 
   await page.keyboard.press('KeyL')
   await expect(handle(1)).toBeVisible()
 
-  // The card floats beside the stage; closing it leaves the lights on the stage, and it opens again where it was.
-  const panel = page.getByRole('dialog', { name: '빛 미리보기' })
-  await expect(panel.getByRole('region', { name: '빛' })).toBeVisible()
-  await panel.getByRole('button', { name: '빛 미리보기 닫기', exact: true }).click()
+  // The card is the side panel's 빛 tab; the 검사·색 tab leaves the lights on the stage, and 빛 shows it again as it was.
+  const side = page.getByRole('complementary', { name: '옆 패널' })
+  await side.getByRole('button', { name: '검사·색', exact: true }).click()
   await expect(lightCard()).toHaveCount(0)
   await expect(handle(1)).toBeVisible()
   await expect(stageMeta()).toContainText('빛 계산')
-  await page.getByRole('button', { name: '빛 미리보기', exact: true }).click()
+  await side.getByRole('button', { name: '빛', exact: true }).click()
   await expect(lightCard()).toContainText('x 9 · y 6')
 })
 
@@ -164,8 +168,8 @@ test('dragging a light recomputes the frame; arrows nudge it while the circle ha
   await page.keyboard.press('Shift+ArrowDown')
   await expect(handle(1)).toHaveAccessibleName(`빛 1 위치 x ${Number(lx) + 1}, y ${Number(ly) + 10}. 끌거나 화살표 키로 옮깁니다`)
   // The arrows moved the light, not the frame or the motion.
-  await expect(player().locator('.stage-title')).toContainText('프레임 1 /')
-  await expect(page.locator('.motion-rail').getByRole('button', { name: /^walk/ })).toHaveAttribute('aria-current', 'true')
+  await expect(player().locator('.read-bar')).toContainText('1 / ')
+  await expect(page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ })).toHaveAttribute('aria-current', 'true')
   await page.keyboard.press('Escape')
   await expect(handle(1)).not.toBeFocused()
 })
@@ -196,11 +200,11 @@ test('빛 추가 stops at 3 lights; 좌우 뒤집기 changes the image', async (
 
 test('lights stay across motions and games; pixel-knights is unaffected', async () => {
   await page.keyboard.press('ArrowDown')
-  await expect(page.locator('.motion-rail').getByRole('button', { name: /^attack/ })).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ })).toHaveAttribute('aria-current', 'true')
   await expect(handle(3)).toBeVisible()
 
   await openKnight(/^Pixel Knights/)
-  await expect(page.getByText(/^32×32 · /)).toBeVisible()
+  await expect(page.getByText(/· 32×32 · /)).toBeVisible()
   await expect(page.getByRole('columnheader', { name: '노멀맵' })).toHaveCount(0)
   await expect(lightCard()).toHaveCount(0)
   await page.keyboard.press('KeyL')
@@ -226,12 +230,12 @@ test('지우기 shows the next light in the fields; no lights → 그린 명암;
 
   await card.getByRole('button', { name: '지우기' }).click()
   await card.getByRole('button', { name: '지우기' }).click()
-  await expect(card.getByRole('group', { name: '보기' }).getByRole('button', { name: '그린 명암' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(lightViews().getByRole('button', { name: '그린 명암' })).toHaveAttribute('aria-pressed', 'true')
   await expect(stageMeta()).not.toContainText('빛 계산')
   await expect(card).not.toContainText('그림에서 끌어서 옮깁니다')
 
   await card.getByRole('button', { name: '빛 추가' }).click()
-  await expect(card.getByRole('group', { name: '보기' }).getByRole('button', { name: /빛 계산/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(lightViews().getByRole('button', { name: /빛 계산/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(handle(1)).toBeVisible()
   await expect(stageMeta()).toContainText('빛 계산')
   await expect(card).toContainText('그림에서 끌어서 옮깁니다')
@@ -263,17 +267,20 @@ test('a light circle stays whole inside the stage at the corners and after a 배
 
 test('a normal map of another size: no lights on the stage and no outline toggle on its failing row', async () => {
   await openKnight(/^Sprite Lab Size/)
-  await page.locator('.motion-rail').getByRole('button', { name: /^walk/ }).click()
+  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
+  const side = page.getByRole('complementary', { name: '옆 패널' })
+  await side.getByRole('button', { name: '검사·색', exact: true }).click()
   const checks = page.getByRole('region', { name: '자동 검사' })
   await expect(checks).toContainText('크기 다름 · 그림 640×64, 노멀맵 320×64')
   await expect(checks.getByRole('button', { name: /노멀맵/ })).toHaveCount(0)
+  await side.getByRole('button', { name: '빛', exact: true }).click()
   await page.keyboard.press('KeyL')
-  await expect(lightCard().getByRole('group', { name: '보기' }).getByRole('button', { name: /빛 계산/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(lightViews().getByRole('button', { name: /빛 계산/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(handle(1)).toHaveCount(0)
   await expect(stageMeta()).not.toContainText('빛 계산')
   await expect(lightCard()).not.toContainText('그림에서 끌어서 옮깁니다')
   // idle has no _n.png: the same light is computed without normals.
-  await page.locator('.motion-rail').getByRole('button', { name: /^idle/ }).click()
+  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^idle/ }).click()
   await expect(handle(1)).toBeVisible()
   await expect(stageMeta()).toContainText('노멀맵 없음 · 굴곡 없이 계산')
 })

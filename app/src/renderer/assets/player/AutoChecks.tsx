@@ -1,4 +1,4 @@
-// 자동 검사 on a registered asset: one row per check; a failing palette, transparency or normal map row outlines its
+// 자동 검사 on a registered asset (the side panel's first section): one row per check; a failing palette, transparency or normal map row outlines its
 // pixels on the stage.
 import type { CheckId, MotionView } from '../../../shared/types'
 import { CheckRow } from './CheckRow'
@@ -34,25 +34,24 @@ export function AutoChecks({ motion, isCharacter, highlight, onHighlight, onOpen
     if (id === 'normal') return normalPressed
     return semiPressed
   }
+  const shown = motion.checks.filter((check) => isCharacter || (check.id !== 'size' && check.id !== 'frameCount'))
+  const failed = shown.filter((check) => check.status === 'fail').length
   return (
-    <section aria-label="자동 검사" className="panel checks">
-      <div className="panel-head">
-        <span className="eyebrow">자동 검사 · {motion.name}</span>
-        <span className="caption">
-          {[motion.file, motion.light?.normalFile].flatMap((f) => (f ? [f.split('/').pop()] : [])).join(', ')} 저장 직후
-          갱신
-        </span>
+    <section aria-label="자동 검사" className="review-section as-checks">
+      <div className="as-section-head"><h2 className="side-panel-title">자동 검사 · {motion.name}</h2>
+        <span className="caption">{failed > 0 ? `실패 ${failed}` : shown.every((c) => c.status === 'pass') ? `${shown.length}개 모두 통과` : ''}</span></div>
+      <div className="as-check-rows">
+        {shown.map((check) => (
+          <CheckRow
+            key={check.id}
+            check={check}
+            normalIssues={motion.normalIssuePixels.length}
+            pressed={checkPressed(check.id)}
+            onToggle={() => toggleCheck(check.id)}
+            onOpenSettings={onOpenSettings}
+          />
+        ))}
       </div>
-      {motion.checks.filter((check) => isCharacter || (check.id !== 'size' && check.id !== 'frameCount')).map((check) => (
-        <CheckRow
-          key={check.id}
-          check={check}
-          normalIssues={motion.normalIssuePixels.length}
-          pressed={checkPressed(check.id)}
-          onToggle={() => toggleCheck(check.id)}
-          onOpenSettings={onOpenSettings}
-        />
-      ))}
     </section>
   )
 }

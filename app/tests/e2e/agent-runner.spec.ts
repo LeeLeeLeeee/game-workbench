@@ -233,11 +233,13 @@ test('애니메이션: 실행 gives the agent the request folder, the animate to
   const animations = join(game, 'art', 'make', '.animations')
   const requests = (): string[] => existsSync(animations) ? readdirSync(animations).flatMap((a) => readdirSync(join(animations, a)).map((id) => join(animations, a, id))) : []
   const before = requests()
-  const panel = page.getByRole('region', { name: '애니메이션 제작' })
-  await panel.getByRole('radio', { name: '에이전트에게 맡기기', exact: true }).click()
-  await panel.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
-  const box = panel.getByRole('region', { name: '에이전트 실행' })
-  await box.getByRole('button', { name: '실행', exact: true }).click()
+  // 2차 V1: the request is a side-panel form sent by the 화면 머리; its review screen has 실행 as the 주 버튼.
+  const form = page.getByRole('region', { name: '새 동작 요청' })
+  const head = page.locator('.review-screen .screen-head')
+  await form.getByRole('radio', { name: '에이전트에게 맡기기', exact: true }).click()
+  await head.getByRole('button', { name: '제작 요청 만들기', exact: true }).click()
+  const box = page.getByRole('complementary', { name: '옆 패널' }).getByRole('region', { name: '에이전트 실행' })
+  await head.getByRole('button', { name: '실행', exact: true }).click()
   await expect(box).toContainText('끝: 재생 검토에서 멈췄습니다.')
   const dir = requests().find((d) => !before.includes(d))!
   const { args, cwd } = JSON.parse(readFileSync(argsFile(), 'utf8')) as { args: string[]; cwd: string }
@@ -295,7 +297,7 @@ test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept 
 test('앱 종료: quitting stops a running agent and what it started, and records why', async () => {
   const pidFile = join(root, 'grandchild.pid')
   script([init, { child: pidFile }, { wait: join(root, 'never') }])
-  await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   await openCard(`make:${CHAR}`)
   await runButton().click()
   await expect.poll(() => existsSync(pidFile) && existsSync(argsFile())).toBe(true)

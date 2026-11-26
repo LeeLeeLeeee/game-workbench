@@ -1,0 +1,125 @@
+/* 등록 에셋 한 장 (2차 V1: Asset-Sheet, Asset-Sheet-1100, Asset-Base, Asset-Static, Asset-Pending, Asset-AnimNew,
+   Sound-Sheet): the 확인 화면 frame (ui/ReviewLayout) with the asset's motions in the 목록 칸. Only the side panel scrolls;
+   a frame row of more than 8 frames scrolls sideways inside itself (design-notes-r2). */
+
+.as-message { padding: 16px 20px; }
+
+/* ── 목록 칸 ── */
+.as-list { gap: 6px; padding: 14px 8px; overflow-y: auto; }
+.as-list-head { display: flex; justify-content: space-between; margin: 0; padding: 0 10px; color: var(--fog); font-size: 12px; font-weight: 400; }
+.as-list-group { margin-top: 10px; }
+.as-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 32px; flex: none; padding: 0 10px; border: 0; border-radius: var(--radius-card); background: transparent; color: var(--pearl); font-size: 13px; text-align: left; cursor: pointer; }
+.as-row[aria-current='true'] { background: var(--graphite); color: var(--white); }
+.as-row:focus-visible { outline: 2px solid var(--pearl); outline-offset: 1px; }
+.as-row-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-row-meta { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--fog); font-size: 12px; white-space: nowrap; }
+.as-list-gap { flex: 1; }
+.as-list-keys { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 10px; }
+
+/* ── 보기 줄 ── */
+.view-seg { display: flex; align-items: center; gap: 2px; flex: none; }
+.view-seg-label { margin-right: 6px; color: var(--fog); font-size: 12px; }
+.view-seg .btn-segment { height: 26px; padding: 0 10px; font-size: 13px; }
+.view-seg .btn-segment .keycap { margin-left: 6px; }
+.view-title { font-weight: 600; }
+
+/* ── 무대: the pictures side by side, captions under them ── */
+.as-stage { position: relative; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 40px; overflow: hidden; border-radius: var(--radius-stage);
+  background: repeating-conic-gradient(#11161e 0% 25%, var(--midnight) 0% 50%) 0 0 / 24px 24px; user-select: none; }
+.as-stage:focus { outline: none; }
+.as-picture { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+.as-picture canvas { display: block; image-rendering: pixelated; }
+.as-sprite { position: relative; }
+.static-preview-stage.as-stage { height: auto; }
+
+/* ── 프레임 줄: a thin band of play times over the frame pictures ── */
+.as-strip { flex: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.as-strip-band { display: flex; gap: 2px; }
+.as-strip-band span { flex: 1 1 0; height: 6px; border-radius: 3px; background: var(--graphite); }
+.as-strip-band span[data-on] { background: var(--pearl); }
+.as-frames { display: flex; gap: 6px; min-width: 0; }
+.as-frame { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 4px 6px; border: 1px solid var(--iron); border-radius: var(--radius-card); background: transparent; color: var(--fog); font-size: 12px; cursor: pointer; }
+.as-frame canvas { display: block; image-rendering: pixelated; }
+.as-frame[aria-pressed='true'] { border-color: var(--pearl); background: var(--graphite); color: var(--white); }
+.as-frame-time { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.as-frame-intent { height: 30px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 11px; line-height: 15px; text-align: center; word-break: keep-all; }
+.as-frame[aria-pressed='true'] .as-frame-intent { color: var(--pearl); }
+/* Past 8 frames the row keeps its height and scrolls sideways by itself (the band follows the cells' widths). */
+.as-strip[data-many] { overflow-x: auto; }
+.as-strip[data-many] .as-frames, .as-strip[data-many] .as-strip-band { width: max-content; }
+.as-strip[data-many] .as-frame { flex: none; width: 88px; }
+
+/* ── 읽는 줄 ── */
+.read-bar .as-play { gap: 6px; }
+.read-bar .as-play .keycap { margin-left: 2px; }
+.read-bar .btn-icon { width: 28px; }
+.read-sep { flex: none; width: 1px; height: 16px; background: var(--graphite); }
+.as-fps { display: inline-flex; align-items: center; gap: 6px; }
+.as-fps .fps-input { width: 56px; height: 26px; }
+
+/* ── 옆 패널 ── */
+.as-side > * + * { padding-top: 16px; border-top: 1px solid var(--graphite); }
+.as-palette .as-folds { margin-top: 4px; }
+.as-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.as-section-head h2 { flex: none; }
+.as-section-head .caption { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-check-rows { display: flex; flex-direction: column; }
+.as-check-rows .check-row { display: flex; align-items: baseline; gap: 10px; min-height: 0; padding: 3px 8px; border-radius: 6px; }
+.as-check-rows .check-label { flex: none; width: 76px; font-weight: 600; }
+.as-check-rows .check-state { flex: none; width: 34px; color: var(--fog); }
+.as-check-rows .check-state[data-fail] { color: var(--white); font-weight: 600; }
+.as-check-rows .check-detail { flex: 1; min-width: 0; color: var(--fog); text-align: right; }
+.as-check-rows button.check-row[aria-pressed='true'] .check-detail { color: var(--white); }
+.as-side .swatches { gap: 6px; }
+.as-side .swatch { width: 24px; height: 24px; border-radius: 6px; }
+.as-color-line { height: 18px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-folds { display: flex; flex-direction: column; gap: 2px; }
+.as-fold > summary { display: flex; align-items: center; gap: 6px; padding: 4px 0; list-style: none; }
+.as-fold > summary::-webkit-details-marker { display: none; }
+.as-fold > summary::before { content: '›'; width: 12px; color: var(--fog); }
+.as-fold[open] > summary::before { content: '⌄'; }
+.as-fold > summary > span:first-of-type { flex: 1; }
+.as-fold-body { display: flex; flex-direction: column; gap: 8px; padding: 2px 0 8px 18px; }
+.as-props { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 20px; }
+.as-props li { display: flex; justify-content: space-between; gap: 8px; }
+.as-fact b { font-weight: 600; }
+.as-fact span { color: var(--fog); }
+
+/* ── 새 동작 요청 (Asset-AnimNew): the form in the side panel ── */
+.as-request { display: flex; flex-direction: column; gap: 14px; }
+.as-request-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.as-request-title { margin: 0; font-size: 13px; font-weight: 600; }
+.as-field { display: flex; flex-direction: column; gap: 6px; color: var(--fog); font-size: 12px; }
+.as-field-head { display: flex; justify-content: space-between; gap: 8px; color: var(--fog); font-size: 12px; }
+.as-field .input, .as-field-row .input { color: var(--white); font-size: 13px; }
+.as-source { display: flex; align-items: center; gap: 12px; color: var(--white); font-size: 13px; }
+.as-source canvas { flex: none; border-radius: 6px; background: var(--midnight); image-rendering: pixelated; }
+.as-source p { margin: 2px 0 0; }
+.as-draft-pick { display: flex; flex-direction: column; gap: 4px; }
+.as-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.as-chips .btn-segment { height: 26px; padding: 0 10px; font-size: 13px; }
+.as-style-detail { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--radius-card); background: var(--charcoal); }
+.as-style-detail p { margin: 0; line-height: 1.5; }
+.as-style-detail textarea { resize: none; }
+.as-field-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 92px; gap: 10px; }
+.as-field-row label { display: flex; flex-direction: column; gap: 6px; color: var(--fog); font-size: 12px; white-space: nowrap; }
+.as-unit { display: flex; align-items: center; gap: 4px; }
+.as-unit .input { min-width: 0; }
+.as-request .animation-check { display: flex; align-items: center; gap: 6px; }
+.as-request textarea { resize: none; }
+
+/* ── 소리 한 장 (Sound-Sheet) ── */
+.sound-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 24px; border-radius: var(--radius-stage); background: var(--midnight); }
+.sound-stage .sound-wave { width: 100%; height: 50%; border: 0; background: transparent; }
+.sound-wave .sound-at { stroke: var(--white); stroke-width: 1; }
+.sound-name .input { color: var(--white); }
+
+@media (max-width: 1279px) {
+  .as-stage { gap: 24px; }
+  .as-frame-intent { display: none; }
+}
+
+/* 재생 is a plain outlined button whether playing or not; its words say which (Asset-Sheet: 일시정지). */
+.read-bar .as-play[aria-pressed='true'] { border-color: var(--slate); background: transparent; }
+/* A frame cell keeps an eighth of the row whatever the count, so 기준그림's one cell does not fill it (design-notes-r2). */
+.as-strip:not([data-many]) .as-frame { max-width: calc((100% - 42px) / 8); }
