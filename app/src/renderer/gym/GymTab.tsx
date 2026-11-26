@@ -76,6 +76,10 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
   if (mode === 'effects') return <main className="gym-workspace"><div className="skills-library">
     <EffectsLab gameId={gameId} assetLocation={assetLocation} onAsset={onAsset} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment}
       frame={{ onList: () => setMode('library'), returnTo, problem }} /></div></main>
+  // 스킬·피격 실험 (V4) has the same frame as 자유 실험: its 화면 머리 has the way back and where it was opened from.
+  if (mode === 'combat') return <main className="gym-workspace"><div className="skills-library">
+    <CombatLab gameId={gameId} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment}
+      frame={{ onList: () => setMode('library'), returnTo, problem }} /></div></main>
   return <main className="gym-workspace">
     <header className="gym-workspace-head"><div><div className="eyebrow">스킬·이펙트</div><h1 className="h-page">스킬·피격 실험</h1></div>
       {problem && <span role="alert" className="caption">{problem}</span>}
@@ -83,7 +87,6 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
       {playLocation && <Button onClick={() => openPlay(playLocation)}>{playLocation.kind === 'skill' ? '스킬로 돌아가기' : '이펙트로 돌아가기'}</Button>}
       {!playLocation && assetLocation && <Button onClick={() => onAsset(assetLocation)}>에셋으로 돌아가기</Button>}
     </header>
-    {mode === 'combat' && <CombatLab gameId={gameId} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment} />}
     {mode === 'experiments' && <p className="caption">열 실험이 없습니다.</p>}
   </main>
 }

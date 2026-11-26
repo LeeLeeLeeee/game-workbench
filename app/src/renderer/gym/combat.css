@@ -62,3 +62,17 @@
 .combat-hp-graph { box-sizing: border-box; min-height: 64px; height: 64px; overflow: auto; font-size: 11px; }
 .combat-hp-lane { display: grid; grid-template-columns: 85px minmax(0, 1fr); height: 20px; align-items: center; }
 .combat-hp-lane svg { width: 100%; height: 20px; background: #171717; }
+
+/* 스킬·피격 실험 (V4, FX-Lab's frame): the replay fills the stage, its play line is the 읽는 줄, what happened is the
+   무대 아래 칸, and the settings are the side panel's tabs (no cards of their own). */
+.combat-side .combat-panel { padding: 0; background: transparent; border: 0; border-radius: 0; }
+.combat-stage-col > .combat-replay { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.combat-stage-col .combat-stage { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.combat-stage-col .combat-stage canvas { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+.combat-stage-col .arena-stage-paint { width: auto; height: 100%; max-width: 100%; aspect-ratio: var(--arena-ratio); }
+.combat-stage-col .arena-stage-paint canvas:first-child { width: 100%; height: 100%; max-height: none; }
+.combat-time { flex: 1 1 160px; min-width: 120px; accent-color: var(--white); }
+.combat-under { display: flex; flex-direction: column; gap: 6px; }
+.combat-under .combat-readout, .combat-under .combat-events, .combat-under .combat-intent { margin: 0; }
+.combat-run { display: flex; flex-direction: column; gap: 4px; }
+.workspace-stage > .sk-under { margin: 0; }

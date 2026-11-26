@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CharacterView, MotionView, StageTarget, StageState } from '../../shared/types'
 import { COMBAT_FLOOR, COMBAT_WIDTH, DEFAULT_COMBAT, combatSample, frameAt, simulateCombat, type CombatBox, type CombatScene, type CombatView } from '../../shared/combat'
 import { deliveryOf, type CombatEvent } from '../../shared/arena'
@@ -11,7 +11,7 @@ import { Playhead, useHitSound, usePlayhead } from './playback'
 import { sprite } from './effectsDraw'
 import { decodeImage, drawEffect, type EffectDrawOptions } from './playDraw'
 import './combat.css'
-import { ArenaReplay } from './ArenaReplay'
+import { ArenaReplay, type ReplayParts } from './ArenaReplay'
 import { rectangle } from '../../shared/arenaGeometry'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView } from './combatPlayback'
@@ -26,7 +26,9 @@ export function propCollider(scene: CombatScene, view: CharacterView | null): Co
   return { ...p.collision, x: scene.propX - p.anchor[0] + p.collision.x, y: COMBAT_FLOOR - p.anchor[1] + p.collision.y }
 }
 
-function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map = null, prop = null, playhead, effectSheets = EMPTY_SHEETS, control = null, inspect }: {
+function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map = null, prop = null, playhead, effectSheets = EMPTY_SHEETS, control = null, inspect, layout }: {
+  /** 스킬·피격 실험 (V4): the frame lays the parts out (ArenaReplay's ReplayParts). */
+  layout?: (parts: ReplayParts) => ReactNode
   gameId?: string; inspect?: boolean; view: CombatView; bundle: PlayBundle; scene: CombatScene; attacker: CharacterView | null; target: CharacterView | null
   map?: CharacterView | null; prop?: CharacterView | null; playhead: Playhead; effectSheets?: ReadonlyMap<string, string>; control?: StageTarget | null
 }) {
@@ -294,6 +296,36 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
   }, [control, replay, playhead, a, idle, aBitmap, images, map, mapBitmap, prop, propBitmap, bundle, loop, speed, effectCues])
   const intent = a?.frameIntents?.[sample.frame]
   const selectedReaction = sample.targetState !== 'idle' && !reaction
+  if (layout) {
+    const hit = [replay.hitAt === null ? '빗나감 · 피해와 밀림 없음' : `접촉 ${replay.hitAt}ms`, replay.wallAt !== null ? `벽·프롭 정지 ${replay.wallAt}ms` : '', selectedReaction ? '피격 동작 미연결 · 지금 그림 유지' : ''].filter(Boolean).join(' · ')
+    return layout({
+      view: <>
+        <label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 영역 보기</label>
+        <label className="fx-check"><input type="checkbox" checked={effectsOn} onChange={(e) => setEffectsOn(e.target.checked)} />효과</label>
+      </>,
+      stage: <section className="combat-replay" aria-label="스킬 판정 재생"><div className="combat-stage"><canvas ref={canvas} width={COMBAT_WIDTH * 3} height={186 * 3} role="img" aria-label="공격자와 피격자 · 스킬 판정" /></div></section>,
+      read: <>
+        <Button onClick={() => playhead.playing ? playhead.seek(time) : playhead.play(time >= replay.total ? 0 : time)}>{playhead.playing ? '일시정지' : '재생'}</Button>
+        <Button variant="text" onClick={() => playhead.seek(0)}>처음</Button>
+        <input type="range" className="combat-time" aria-label="스킬 시점" min={0} max={replay.total} value={Math.min(time, replay.total)} onChange={(e) => playhead.seek(Number(e.target.value))} />
+        <span className="caption">{Math.round(time)} / {replay.total}ms</span>
+        <Button variant="segment" pressed={loop} onClick={() => setLoop(!loop)}>반복</Button>
+        <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(e) => { if (e.target.checked) { sound.unlock(); authoredAudio.unlock() } else authoredAudio.stop(); setSoundOn(e.target.checked) }} />타격음</label>
+      </>,
+      events: <>
+        {inspect ? <>
+          <CombatEvents events={replay.contacts ?? []} selected={selected} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
+          <CombatHpGraph targets={replay.contacts ? laneArena(scene, replay.total).targets : []} events={replay.contacts ?? []} selected={selected} time={Math.min(time, replay.total)} total={replay.total} />
+        </> : <div className="combat-events">{replay.events.map((e, i) => <button key={i} onClick={() => playhead.seek(e.time)}>{e.label}<small>{e.time}ms</small></button>)}</div>}
+        <div className="combat-readout" aria-live="polite"><b>{sample.phase}</b><span>HP {selected?.hpAfter ?? sample.hp}/{scene.targetHp} · 재사용까지 {sample.cooldown}ms</span><span>{sample.targetCanAct ? '대상 행동 가능' : sample.targetState === 'dead' ? '사망 · 행동 불가' : sample.hitstop ? '타격 정지 · 행동 불가' : '경직 · 행동 불가'}</span><span>{hit}</span></div>
+        <p className="caption">다음: {sample.next} · 공격 시작 뒤 {sample.attackerTime}ms · 맞은 뒤 {sample.targetTime}ms</p>
+        {effectCues.some(({ triggers }) => triggers.some(({ at, origin }) => at <= time && !origin)) && <p className="caption" role="alert">기준점을 찾을 수 없는 이펙트가 있음</p>}
+        {sound.problem && <p role="alert">{sound.problem}</p>}
+        <div className="combat-intent"><b>프레임 {sample.frame + 1} · {intent?.intent ?? '적어 둔 것 없음'}</b>{intent?.next && <span>{intent.next}</span>}</div>
+        {a?.keyPoses && <details className="combat-poses"><summary>이 동작의 핵심 자세 · 프레임 {a.keyPoses.frames.join(', ')}</summary><img src={a.keyPoses.image} alt="이미지 생성으로 만든 핵심 자세 원본" /></details>}
+      </>
+    })
+  }
   return <section className="combat-replay" aria-label="스킬 판정 재생">
     <div className="combat-stage"><canvas ref={canvas} width={COMBAT_WIDTH * 3} height={186 * 3} role="img" aria-label="공격자와 피격자 · 스킬 판정" /></div>
     <div className="combat-toolbar">

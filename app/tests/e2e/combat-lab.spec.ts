@@ -87,32 +87,38 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
   await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
+  // 2차 V4 (FX-Lab's frame): the replay is the stage, its play line the 읽는 줄 and what happened the 무대 아래 칸; the
+  // settings are the side panel's tabs 장면 · 이동과 피격 · 판정 · 피해·연출.
+  const tab = (name: string): Promise<void> => lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
   await expect(lab.getByLabel('판정 스킬')).toHaveValue('skill-1')
   const replay = lab.getByRole('region', { name: '스킬 판정 재생' })
-  await expect(replay).toContainText(/\d+ms에 공격 영역이 피격 영역에 닿음/)
+  const readout = lab.locator('.combat-readout')
+  await expect(readout).toContainText(/접촉 \d+ms/)
   await painted(replay)
-  await seek(replay, 1200)
-  await expect(replay.locator('.combat-readout')).toContainText('HP 20/30')
+  await seek(lab, 1200)
+  await expect(readout).toContainText('HP 20/30')
   await number(lab, '피격자 위치 (px)', 240)
-  await seek(replay, 1200)
-  await expect(replay).toContainText('빗나감 · 피해와 밀림 없음')
-  await expect(replay.locator('.combat-readout')).toContainText('HP 30/30')
+  await seek(lab, 1200)
+  await expect(readout).toContainText('빗나감 · 피해와 밀림 없음')
+  await expect(readout).toContainText('HP 30/30')
   await number(lab, '피격자 위치 (px)', 140)
+  await tab('이동과 피격')
   await number(lab, '돌진 거리 (px)', 60)
+  await tab('피해·연출')
   await number(lab, '밀림 거리 (px)', 40)
+  await tab('장면')
   await lab.getByLabel('등록 맵', { exact: true }).selectOption('draft_cave_arena')
   await lab.getByLabel('충돌 프롭', { exact: true }).selectOption('draft_cave_rock')
   await number(lab, '프롭 위치 (px)', 175)
-  await seek(replay, 650)
-  await expect(replay).toContainText('벽/프롭 정지')
+  await seek(lab, 650)
+  await expect(readout).toContainText('벽·프롭 정지')
   await painted(replay)
-  await page.evaluate(() => { document.scrollingElement?.scrollTo(0, 0); document.querySelector('.combat-lab')?.scrollTo(0, 0) })
   await shot('1440-contact-prop')
   const points = []
   for (const [locator, label] of [
     [lab.getByLabel('등록 맵', { exact: true }), '등록 맵과 충돌 프롭 선택'],
-    [replay.locator('.combat-intent'), '지금 단계와 다음 변화'],
-    [lab.getByLabel('피격 경직 (ms)', { exact: true }), '경직·회복·밀림 따로 조정'],
+    [lab.locator('.combat-intent'), '지금 단계와 다음 변화'],
+    [lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '이동과 피격', exact: true }), '경직·회복·밀림 따로 조정'],
     [lab.getByRole('button', { name: '실험으로 남기기' }), '같은 장면으로 요청·비교 시작']
   ] as const) {
     const box = await locator.boundingBox()
@@ -120,24 +126,31 @@ test('real contact, miss, collision, death and an immutable replay survive reque
     points.push({ ...box, label })
   }
   writeFileSync(join(SHOTS, 'combat-screen.json'), JSON.stringify({ width: 1440, height: 960, points }, null, 2))
-  await resize(1100, 800); await noOverflow(); await shot('1100-contact-prop')
+  await resize(1100, 800); await noOverflow()
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true)
+  await shot('1100-contact-prop')
   await resize(1440, 960)
+  // A placement problem: the 상태 줄 says it, the stage says why, and 실험으로 남기기 is off.
   await number(lab, '피격자 위치 (px)', 175)
-  await expect(lab.getByRole('alert')).toContainText('시작 위치가 충돌 프롭 안')
+  await expect(lab.getByRole('alert').filter({ hasText: '시작 위치가 충돌 프롭 안' })).toBeVisible()
+  await expect(lab.locator('.screen-head-status')).toContainText('배치 문제')
   await expect(lab.getByRole('button', { name: '실험으로 남기기' })).toBeDisabled()
   await number(lab, '피격자 위치 (px)', 140)
   await number(lab, '피격자 HP', 5)
-  await seek(replay, 1200)
-  await expect(replay.locator('.combat-readout')).toContainText('사망 · 행동 불가')
-  await expect(replay).toContainText('피격 동작 미연결')
+  await seek(lab, 1200)
+  await expect(readout).toContainText('사망 · 행동 불가')
+  await expect(readout).toContainText('피격 동작 미연결')
   await number(lab, '피격자 HP', 30)
-  await lab.getByRole('button', { name: 'Godot에서 판정 검사' }).click()
-  await expect(lab.getByRole('status')).toContainText('Godot 검사 통과')
+  // The Godot check is the 화면 머리's; its result is the 상태 줄's and the 무대 아래 칸's Godot 검사 tab.
+  await lab.locator('.screen-head').getByRole('button', { name: 'Godot에서 판정 검사' }).click()
+  await expect(lab.locator('.screen-head-status')).toContainText('Godot 검사 통과')
+  await expect(lab.getByRole('region', { name: '무대 아래' })).toContainText('Godot 검사 통과')
   // Toggling looping during playback must keep it running.
-  await replay.getByRole('button', { name: '재생', exact: true }).click()
-  await replay.getByRole('button', { name: '반복', exact: true }).click()
-  await expect(replay.getByRole('button', { name: '일시정지', exact: true })).toBeVisible()
-  await replay.getByRole('button', { name: '처음', exact: true }).click()
+  const read = lab.locator('.read-bar')
+  await read.getByRole('button', { name: '재생', exact: true }).click()
+  await read.getByRole('button', { name: '반복', exact: true }).click()
+  await expect(read.getByRole('button', { name: '일시정지', exact: true })).toBeVisible()
+  await read.getByRole('button', { name: '처음', exact: true }).click()
   // 실험으로 남기기 makes the experiment with this scene and opens it on the skill's sheet, where the request is written.
   await lab.getByRole('button', { name: '실험으로 남기기' }).click()
   const work = page.getByRole('region', { name: '스킬 화면' })
