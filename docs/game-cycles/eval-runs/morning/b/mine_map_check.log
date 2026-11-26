@@ -1,0 +1,4 @@
+Godot Engine v4.7.stable.mono.official.5b4e0cb0f - https://godotengine.org
+
+rock pixels 68268, differing from preview 0, open pixels that are not background 0, black background kept as rock 819
+PASS mine_room rock matches the app preview, cart and collision follow the map

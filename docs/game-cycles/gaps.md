@@ -1,19 +1,19 @@
 # 앱의 빈 곳 합본
 
-밤새 두 게임을 만들며 네 자리가 따로 적은 빈 곳을 한 표로 모았습니다. 줄을 빼거나 합치지 않았고, 칸 내용은 원문 그대로입니다. 칸이 어긋난 줄은 없어서 고친 칸도 없습니다. ID는 파일 순서(a, b, art, eval)와 파일 안의 줄 순서대로 붙였습니다. 기능 영역별 묶음은 [gaps-grouped.md](gaps-grouped.md)에 있습니다.
+밤새 두 게임을 만들며 네 자리가 따로 적은 빈 곳을 한 표로 모았습니다. 줄을 빼거나 합치지 않았고, 칸 내용은 원문 그대로입니다. 칸이 어긋난 줄은 없어서 고친 칸도 없습니다. ID는 파일 순서(a, b, art, eval)와 파일 안의 줄 순서대로 붙였습니다. **아침 추가**(2026-11-27 아침): 밤 합본(G-001–G-094) 뒤 a, b, art 세 파일에 새로 생긴 16줄을 G-095–G-110에, 아침 재평가자가 gaps-eval.md에 더한 3줄을 G-111–G-113에 같은 방식으로 이어 붙였습니다. 밤 줄은 그대로입니다. 기능 영역별 묶음은 [gaps-grouped.md](gaps-grouped.md)에 있습니다.
 
 | 출처 파일 | 원본 | 줄 수 | ID |
 |---|---|---|---|
-| a | [gaps-a.md](gaps-a.md) (게임 A 자리) | 22 | G-001–G-022 |
-| b | [gaps-b.md](gaps-b.md) (게임 B 자리) | 27 | G-023–G-049 |
-| art | [gaps-art.md](gaps-art.md) (그림 자리) | 42 | G-050–G-091 |
-| eval | [gaps-eval.md](gaps-eval.md) (평가자) | 3 | G-092–G-094 |
-| 합계 | | 94 | |
+| a | [gaps-a.md](gaps-a.md) (게임 A 자리) | 26 (밤 22, 아침 추가 4) | G-001–G-022, G-095–G-098 |
+| b | [gaps-b.md](gaps-b.md) (게임 B 자리) | 30 (밤 27, 아침 추가 3) | G-023–G-049, G-099–G-101 |
+| art | [gaps-art.md](gaps-art.md) (그림 자리) | 51 (밤 42, 아침 추가 9) | G-050–G-091, G-102–G-110 |
+| eval | [gaps-eval.md](gaps-eval.md) (평가자) | 6 (밤 3, 아침 추가 3) | G-092–G-094, G-111–G-113 |
+| 합계 | | 113 (밤 94, 아침 추가 19) | |
 
 읽을 때 주의할 점:
 
 - gaps-art.md 중간의 "에셋별 걸린 시간" 표 6줄은 빈 곳이 아니라 에셋마다 걸린 시간 기록이라 넣지 않았습니다. 그 표 뒤에 머리줄 없이 이어진 빈 곳 27줄(G-065–G-091)은 넣었습니다.
-- 정해진 값과 다르게 적힌 칸은 원문대로 두었습니다. 출시에 필요한 정도의 "꼭 필요"(gaps-art.md)와 "필수(게임에서 수정)"(G-038), 범위의 "횡스크롤"(G-031, G-033, G-034), 종류의 "설명 불일치"(G-037), "불편하지만 됨"(G-079), "확인 못 함"(G-085, G-088), "기능 없음(운영)"(G-080)이 그렇습니다. 게임 칸의 "공통"(G-080–G-082)은 두 게임 모두를 뜻합니다.
+- 정해진 값과 다르게 적힌 칸은 원문대로 두었습니다. 출시에 필요한 정도의 "꼭 필요"(gaps-art.md)와 "필수(게임에서 수정)"(G-038), 범위의 "횡스크롤"(G-031, G-033, G-034), 출처의 "실측(파일 형식)"(G-099), 종류의 "설명 불일치"(G-037), "불편하지만 됨"(G-079), "확인 못 함"(G-085, G-088), "기능 없음(운영)"(G-080)이 그렇습니다. 게임 칸의 "공통"(G-080–G-082)은 두 게임 모두를 뜻합니다.
 - 근거 칸이 "—"인 줄이 12개 있습니다(G-039–G-048, G-085, G-090). 모두 출시 추론입니다.
 
 ## 표
@@ -114,6 +114,25 @@
 | G-092 | eval | A | 죽음과 다시 시작 | 실측 | 공통 | 한 판(방 4개 → 보스 → 클리어)을 일반 전투로 끝까지 자동 확인 | 게임의 `--check=loop`는 12프레임마다 적을 지우고 보스 HP를 직접 내려 180프레임에 끝난다. 2~4번 방 전투와 보스 2단계 공격은 한 판 검사에서 돌지 않는다. 앱의 로직 검사는 장면 하나의 판정을 보는 곳이라, 정상 입력으로 한 판 전체를 돌려 보는 자리가 없다 | 기능 없음 | 게임의 `tests/mechanics.gd`가 보상과 보스 2단계를 따로 검사 | 필수 | ink-archive `tests/checks.gd` `check_loop()`, docs/game-cycles/eval-runs/a/loop-1234.json |
 | G-093 | eval | A, B | 적 | 실측 | 공통 | 제작 기록의 근거로 남긴 Aseprite 브리지 폴더 다시 보기 | 앱은 `art/make/.aseprite-bridge/`의 끝난 작업을 정해진 시간 뒤 스스로 지운다(`app/src/main/maker/asepriteBridge.ts:189-215`, 성공 10분, 실패 7일). 이 폴더는 게임 폴더 안에 있어 팀이 git에 커밋했고, 커밋된 파일이 A에서 27개, B에서 54개 작업 트리에서 이미 지워져 있다. gaps-a.md와 gaps-b.md에 이 폴더를 근거로 든 줄이 하나씩 있다. | 화면 불편 | 없음(평가 시점에 해당 폴더는 아직 있음) | 있으면 좋음 | `git -C ~/agent-lab/games/ink-archive status --short`의 ` D art/make/.aseprite-bridge/…` 27줄, ember-miner는 54줄 |
 | G-094 | eval | A | 조작과 카메라 | 실측 | 공통 | 에이전트가 게임 창에 키를 넣어 첫 방을 직접 깨 보기 | 화면이 잠긴 밤에는 cua-driver가 Godot 창에 포커스를 얻지 못하고(“exact target window did not become focused”) 창 캡처도 실패했다. 앱의 “직접 해 보기”(L3)도 실제 창에 키를 보내는 방식이라 같은 조건에서 막힐 것으로 예상한다(확인하지 않음) | 기능 없음 | 게임의 입력 대본 검사(`smoke`)로 대신 | 있으면 좋음 | evaluation.md "평가 중 막힌 것" |
+| G-095 | a | A | 방과 맵 | 실측 | 공통 | 등록 맵 `archive_room`을 게임이 타일셋으로 다시 그리기 | 등록 `map.json`에는 지형 id(`asset:archive_floor`, `words:<설명>`)만 있고 어느 타일셋으로 이었는지 없다. 등록 `tileset.json`에도 위·아래 재질 id가 없어, 게임은 등록 파일만으로 지형과 타일을 연결할 수 없다 | 기능 없음 | 제작 폴더의 `art/make/archive_tiles/spec.json`에서 재질 쌍을 게임 `data/tilesets.json`으로 옮겨 적었다. 앱 렌더러와 픽셀 단위로 같은지 검사로 확인했다 | 필수 | 게임 04a62f0, tests/map_tiles_check.gd, caps/wire-a-loader-fixture.png |
+| G-096 | a | A | 방과 맵 | 실측 | 2.5D 쿼터뷰 | 맵 미리보기를 첫 방 배경으로 쓰고 책더미와 주인공의 앞뒤를 발밑으로 정하기 | `map-preview.png`에 프롭이 구워져 있어, 배경으로 쓰면 주인공이 책더미 뒤에 서도 항상 앞에 그려진다. 프롭 없는 바닥 그림은 따로 나오지 않는다 | 기능 없음 | 게임이 바닥을 타일셋으로 직접 그리고 프롭은 따로 세웠다(위 줄과 같은 로더) | 필수 | 게임 04a62f0, scripts/map_tiles.gd |
+| G-097 | a | A | 방과 맵 | 실측 | 공통 | 맵의 벽·먹물 칸을 게임 충돌로 쓰기 | 맵 형식(architecture 4-9)에 막힌 칸이나 지형별 통행 속성이 없다. 프롭 `collision` 상자도 맵 충돌을 만들지 않는다 | 기능 없음 | 방 데이터 `solid`에 막을 지형 id를 게임에서 적는다 | 필수 | data/rooms/room_1.json |
+| G-098 | a | A | 이펙트 | 실측 | 공통 | 앱이 만든 빛 번짐 셰이더를 붙인 채 헤드리스 자동 검사 돌리기 | `effect.gdshader`가 `TEXTURE`를 함수 인자(`sampler2D sheet`)로 넘겨, 헤드리스 Godot 4.7이 불러올 때 `ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)"`를 한 줄 남긴다. 창 모드에서는 오류 없이 그려진다 | 버그 | 헤드리스에서는 머티리얼을 붙이지 않고, 창 모드 검사로 붙음과 그려짐을 확인했다. `--headless --export-pack`도 같은 ERROR를 내보내기 로그에 남겨, 두 게임 PCK는 창 모드로 내보냈다(크기 같음, 0줄) | 있으면 좋음 | 셰이더 ink-archive/generated/asset-effects/character/archive_hero/idle/effect.gdshader(88행 `fx_result(TEXTURE, …)`가 47·54행 `fx_source(sheet, …)`로 넘김. 게임 B의 wick_hero idle 셰이더도 머리 3줄 빼고 같음). Godot 4.7 헤드리스 원문: `ERROR: Condition "!actions.custom_samplers.has(function->arguments[j].tex_builtin)" is true. Continuing.` at `_dump_node_code (servers/rendering/shader_compiler.cpp:1329)`. 게임 scripts/actor.gd, tests/hero_glow_check.gd, caps/wire-a-hero-idle-compare.png |
+| G-099 | b | B | 보스 | 실측(파일 형식) | 공통 | 보스가 2단계로 바뀌는 순간과 그 뒤를 화면에 보이기(평가 7번 감점) | 효과 탭의 `asset-effects.json`은 등록 에셋의 동작 이름(`targets.idle`)에만 효과를 건다. 같은 동작을 쓰는 상태(2단계)나 사건(전환 순간)에 거는 칸이 없다. 임시 그림인 큰 풀무는 등록 에셋이 아니라 대상도 아니다. 스킬 staging(멈춤·번쩍임·흔들림)은 스킬 적중 때만 쓰인다 | 기능 없음 | 게임 코드로 전환 0.6초 번쩍임·부풂·고리, 카메라 흔들림, 1.6초 배너, 2단계 색과 HP 막대 색을 넣었다 | 있으면 좋음 | 게임 enemy.gd·main.gd·mine_hud.gd, tests/boss_phase_check.gd, caps/wire-b-boss-strip.png |
+| G-100 | b | B | 방과 맵 | 실측 | 2D 횡스크롤 | 등록 맵 `mine_room`을 갱도 배경 위에 바위 칸만 얹어 쓰기 | `map-preview.png`는 빈 칸(갱도 바탕 재질)까지 불투명하게 칠해, 바탕 타일의 불씨 점이 32px 격자로 반복된다. 바위만 담은 층이나 투명 바탕 선택이 없다. 등록 맵·타일셋 어디에도 재질↔타일셋 연결이 없다 | 기능 없음 | 게임이 `mine_tiles16`으로 꼭짓점 층을 직접 그리고 순수 바탕 타일과 같은 픽셀을 투명으로 뺐다. 재질 쌍은 제작 폴더 spec.json에서 `data/tilesets.json`으로 옮겼다. 바위 68,268픽셀이 미리보기와 같음 | 필수 | 게임 scripts/mine_room.gd, tests/mine_map_check.gd, caps/wire-b-room.png |
+| G-101 | b | B | 방과 맵 | 실측 | 공통 | 맵의 바위 칸으로 바닥·천장·발판 충돌 만들기 | 맵 형식에 막힌 칸이나 한쪽 통과 발판 속성이 없다 | 기능 없음 | 방 데이터 `solid: ["asset:mine_rock"]`로 정하고, 게임이 맨 위 줄은 막힘, 가운데 줄은 한쪽 통과 발판으로 해석한다 | 필수 | data/rooms/room_1.json |
+| G-102 | art | B | 방과 맵 | 실측 | 2D 횡스크롤 | 16장 타일셋 마무리 확정(아침, mine_tiles16) | 마무리 07:01 끝, masks 실패 타일 4·6·10(모양은 위 반쪽·대각·왼쪽 반쪽으로 맞음). 바위 재질 mine_rock에 없는 짙은 회색 #35302f·갈색 #4a3324가 아래 재질 #2a1e17에 더 가깝게 분류돼 영역 40% 넘게 '아래'로 읽힘. 검사가 위 재질 색을 등록 재질의 5색으로만 잡아, 견본에 쓴 같은 팔레트 그늘색을 모름. masks 실패는 이유 적고 확정도 못 함 | 버그 | 2번 탭 픽셀 손질 다시 요청에 견본 칸 좌표·바꿀 색을 적어 #35302f → #4f4743(07:05 실행) | 꼭 필요 | caps/art-M-mine16-finish.png, caps/art-M-mine16-tab2.png |
+| G-103 | art | A, B | 방과 맵 | 실측 | 공통 | 다시 요청 뒤 그 에셋을 이어서 실행 | 마무리 화면에서 '다시 요청'을 누르면 화면이 다른 항목(접은 갱도 타일 47장, 멈춘 것)으로 넘어감. 방금 요청한 갱도 타일 16은 '다시 요청을 저장했습니다'로 목록에 남아 다시 눌러야 '실행'이 보임 | 화면 불편 | 목록에서 다시 눌러 실행 | 있으면 좋음 | caps/art-M-mine16-after-rerequest.png |
+| G-104 | art | B | 방과 맵 | 실측 | 공통 | 맵 요청(K6 B mine_room) | 새 맵의 '쓸 타일셋'에는 게임에 넣은 타일셋만 나옴. mine_tiles16이 마무리 확정 전이라 "고를 에셋이 없습니다" → 타일셋 확정이 끝나야 맵 요청을 넣을 수 있음(제작 중 타일셋을 미리 골라 둘 수 없음) | 화면 불편 | mine_tiles16 확정 뒤 요청 | 있으면 좋음 | caps/art-M-b-room-form.png |
+| G-105 | art | B | 주인공 | 실측 | 공통 | 주인공 idle에 빛 번짐(E1 B) | 기본값(밝기 기준 70%)에서 머리 위 촛불보다 흰 두건 전체가 더 크게 번짐(밝은 픽셀 94개). 밝기만으로 고르므로 '불꽃만 빛나게'를 고를 방법이 없음(색·영역 고르기 없음) | 기능 없음 | 기본값 그대로 저장·머티리얼 | 있으면 좋음 | caps/art-M-b-wick-glow-added.png |
+| G-106 | art | B | 방과 맵 | 실측 | 2D 횡스크롤 | 맵 칸 색상표(K6 B mine_room) | 디자인에 뚜렷한 바위 발판(9칸)과 천장이 칸 색상표에서 모두 갱도로 분류됨. 분류가 "타일셋 순수 위/아래 타일의 평균색에 가까운 쪽"이라, 그림 속 바위 그늘 #35302f(어두운 회색)가 갱도 검정 쪽으로 감. 반대로 수레 그림 4칸은 바위로 잡힘. 칸 색상표 단계는 확인 지점이 아니라 사람이 보기 전에 배치까지 감 | 버그 | 배치 초안 '이유만 적고 다시 요청'에 칸 좌표(천장 y0, 발판 y5 x10–17, 수레 뒤 칸)를 적음 | 꼭 필요 | caps/art-M-b-room-design-side.png, caps/art-M-b-room-preview1.png |
+| G-107 | art | A | 방과 맵 | 실측 | 2.5D 쿼터뷰 | 맵 칸 색상표(K6 A archive_room) | 디자인은 둘레가 고르게 먹물인데 16×12로 줄이자 둘레 먹물이 위·왼쪽 일부만 남고 안쪽에 먹물 구멍 2칸. 프롭 6개는 그림 위치대로 놓였지만 4개가 맨 가장자리 줄(먹물이어야 할 곳)에 놓임 | 화면 불편 | 둘레 한 칸 먹물·안쪽 바닥, 책 더미 한 칸 안쪽으로 다시 요청 | 꼭 필요 | caps/art-M-a-room-design-side.png, caps/art-M-a-room-preview1.png |
+| G-108 | art | B | 방과 맵 | 실측 | 2D 횡스크롤 | 갱도 배경 칸을 넓게 깔기 | 16장 타일셋의 순수 아래 타일(0번)에 불씨 주황 점이 1개 있어 맵 배경에 32px마다 같은 점이 격자로 반복됨(미리보기에 바둑판처럼 보임). 아래 재질 변형이 1종뿐 | 화면 불편 | 없음(게임에서 배경 타일을 따로 쓰거나 점 없는 변형이 필요) | 있으면 좋음 | caps/art-M-b-room-preview1.png |
+| G-109 | art | A | 방과 맵 | 실측 | 2.5D 쿼터뷰 | 넓은 서고 바닥 깔기(K6 A archive_room) | 16장 타일셋의 순수 바닥 타일에 먹물 점이 하나씩 있어 방 전체(안쪽 14×10)에 같은 점이 격자로 반복됨. B 불씨 점과 같은 종류 — 순수 타일 변형이 1종뿐이고 맵이 변형을 섞을 방법이 없음. 오른쪽 아래 변에만 옅은 베이지 톱니 테두리도 보임 | 화면 불편 | 없음 | 있으면 좋음 | caps/art-M-a-room-preview2.png |
+| G-110 | art | A | 방과 맵 | 실측 | 공통 | 타일셋 등록 내용 확인 | 밤에 05 옛 작업본을 손으로 옮긴 `art/make/archive_tiles/05-tileset/_stale-0054/`가 '확정하고 게임에 넣기' 때 단계 폴더째 복사돼 `assets/characters/archive_tiles/05-tileset/_stale-0054/`(README·SHA256·edits.json)로 게임 에셋에 들어감. 등록이 단계 폴더 안 모르는 하위 폴더도 그대로 가져감 | 버그 | 없음(지우지 않음, 리드에게 알림) | 있으면 좋음 | ink-archive `6e96468` |
+| G-111 | eval | A | 방과 맵 | 실측 | 공통 | 앱으로 만든 맵 `archive_room`을 첫 방으로 쓰면서, 방을 비운 뒤 어디로 나가는지 화면에 보이기 | 맵 만들기 요청과 등록 맵(`map.json`, `05-map/placement.json`)에 문이나 출구 자리를 적는 칸이 없고, 타일셋에도 문 타일이 없다. 그래서 게임의 문 칸 (15,6)이 둘레 먹물 위에 그림 없이 놓인다. 아침 재평가자가 PCK 창 모드로 첫 방을 깨자 화면 아래 "Enter 다음 방으로" 글자만 뜨고 문은 보이지 않았다 | 기능 없음 | 게임 `scripts/room.gd`가 문 칸만 막힌 칸에서 빼고, Enter 키로도 넘어가게 함 | 필수 | docs/game-cycles/caps/reeval-a-room-cleared.png, ink-archive STATUS.md "아침 연결 3", data/rooms/room_1.json |
+| G-112 | eval | B | 방과 맵 | 실측 | 2D 횡스크롤 | 앱의 맵 미리보기로 게임 첫 방에서 보일 모습을 미리 확인하기 | 앱의 `map-preview.png`는 빈 칸을 검은 갱도 바탕으로 칠해서, 경계 타일 가장자리에 남은 검정 외곽선 점이 바탕에 묻혀 보이지 않는다. 게임은 자기 갱도 배경 위에 바위 칸만 얹으므로(gaps-b.md 33행), 같은 점이 바닥 윗면과 발판 위아래에 32px 간격의 1픽셀 검은 점으로 드러난다(게임 검사 기준 819픽셀). 앱에는 맵을 투명 바탕이나 게임 배경 위에 겹쳐 보는 방법이 없어, 이 차이를 앱에서 미리 잡을 수 없다 | 화면 불편 | 없음(게임에 그대로 보임) | 있으면 좋음 | docs/game-cycles/caps/reeval-b-room-edge.png, caps/reeval-b-room-vs-preview.png, docs/game-cycles/eval-runs/morning/b/mine_map_check.log |
+| G-113 | eval | A, B | 실행 파일 만들기 | 실측 | 공통 | 최종 PCK에 게임이 쓰는 그림 파일만 담기 | 앱은 에셋을 등록할 때 마지막 확정 단계 폴더(`04-touch/`, `05-tileset/` 등의 `checks.json`, `patches.json`, `harmonize.json`)를 `assets/characters/<이름>/` 아래로 함께 복사한다. 두 게임의 내보내기 설정은 `art/`만 빼므로 이 제작 기록이 그대로 PCK에 들어간다. A PCK에는 밤에 손으로 옮긴 작업본 `archive_tiles/05-tileset/_stale-0054/`(edits.json, harmonize.json, tiles.png)까지 들어 있다(그 폴더가 등록에 섞인 일은 gaps-art.md 68행). 앱은 등록본에서 게임에 필요한 파일과 제작 기록을 나누지 않고, 내보내기에서 뺄 경로도 알려 주지 않는다 | 기능 없음 | 없음 | 있으면 좋음 | 두 게임 `build/*.pck`의 `assets/characters/*/0N-*` 경로(`strings`로 확인), 각 게임 `export_presets.cfg` 8행 `exclude_filter` |
 ## 겹치는 줄
 
 아래 줄들은 표에 모두 남겨 두었습니다. 묶어서 셀 때 참고하도록 겹치는 이유만 적습니다.

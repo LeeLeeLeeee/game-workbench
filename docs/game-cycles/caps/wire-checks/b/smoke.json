@@ -1,0 +1,120 @@
+{
+  "check": "smoke",
+  "events": [
+    {
+      "event": "run_started",
+      "frame": 0
+    },
+    {
+      "event": "room_entered",
+      "frame": 0,
+      "index": 1,
+      "room": "room_1"
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "enemy_telegraph",
+      "frame": 38
+    },
+    {
+      "damage": 2,
+      "event": "player_attack_hit",
+      "frame": 46,
+      "target": "rock_crab"
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "player_hit",
+      "frame": 68,
+      "hp": 5
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "enemy_telegraph",
+      "frame": 91
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "player_hit",
+      "frame": 121,
+      "hp": 4
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "enemy_telegraph",
+      "frame": 129
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "player_hit",
+      "frame": 159,
+      "hp": 3
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "enemy_telegraph",
+      "frame": 206
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "player_hit",
+      "frame": 236,
+      "hp": 2
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "enemy_telegraph",
+      "frame": 236
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "enemy_telegraph",
+      "frame": 321
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "player_hit",
+      "frame": 351,
+      "hp": 1
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "enemy_telegraph",
+      "frame": 351
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "enemy_telegraph",
+      "frame": 436
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "player_hit",
+      "frame": 466,
+      "hp": 0
+    },
+    {
+      "attack": "집게 내려치기",
+      "event": "player_died",
+      "frame": 466
+    },
+    {
+      "event": "run_restarted",
+      "frame": 1553
+    },
+    {
+      "event": "run_started",
+      "frame": 1553
+    },
+    {
+      "event": "room_entered",
+      "frame": 1553,
+      "index": 1,
+      "room": "room_1"
+    }
+  ],
+  "failed": [],
+  "frames": 1554,
+  "ok": true,
+  "seed": 1234
+}

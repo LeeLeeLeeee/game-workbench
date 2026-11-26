@@ -1,0 +1,19 @@
+{
+  "check": "boot",
+  "events": [
+    {
+      "event": "run_started",
+      "frame": 0
+    },
+    {
+      "event": "room_entered",
+      "frame": 0,
+      "index": 1,
+      "room": "room_1"
+    }
+  ],
+  "failed": [],
+  "frames": 6,
+  "ok": true,
+  "seed": 1234
+}

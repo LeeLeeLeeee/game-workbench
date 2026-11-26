@@ -54,3 +54,6 @@
 - 01:37 claude-a-2 E1 A(리드 허락): archive_hero idle 빛 번짐 저장·머티리얼 만들기, ink-archive 5984fba. C1 정리 화면 두 게임 보기만
 - 01:47 claude-a-2 wick_hero idle·run 검토 대기(01:46) → confirm-queue에 승인 대기 2줄
 - 01:49 claude-a-2 반납: 앱 켜 둔 채 owner.txt를 '아침 사용자'로. 확정 대기 4건 안내 morning-confirm.md
+- 07:01 claude-a-2 리드에게서 켜진 앱 받음(아침 그림: mine_tiles16 마무리, archive_room, mine_room, E1 B)
+- 07:13 claude-a-2 mine_tiles16 마무리 확정(리드)·등록, mine_room 요청·디자인 실행, archive_room 02 실행 중
+- 07:21 claude-a-2 아침 그림 끝: archive_room·mine_room 등록(리드 확정), E1 B. 앱 켜 둔 채 owner.txt를 리드로 반납

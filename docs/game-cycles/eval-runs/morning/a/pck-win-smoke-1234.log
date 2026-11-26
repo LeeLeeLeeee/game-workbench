@@ -1,0 +1,155 @@
+Godot Engine v4.7.stable.mono.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M1 Pro
+
+{
+  "check": "smoke",
+  "events": [
+    {
+      "event": "run_started",
+      "frame": 0
+    },
+    {
+      "event": "room_entered",
+      "frame": 0,
+      "index": 1,
+      "room": "room_1"
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 18
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 50
+    },
+    {
+      "attack": "hero_special",
+      "damage": 2,
+      "enemy": "ink_blob",
+      "event": "player_attack_hit",
+      "frame": 67
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 68,
+      "hp": 5
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 110
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 142
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 158,
+      "hp": 4
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 202
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 234
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 251,
+      "hp": 3
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 294
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 326
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 342,
+      "hp": 2
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 386
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 419
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 434,
+      "hp": 1
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 471,
+      "hp": 0
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_died",
+      "frame": 471,
+      "pages": 0
+    },
+    {
+      "event": "run_restarted",
+      "frame": 690
+    },
+    {
+      "event": "run_started",
+      "frame": 690
+    },
+    {
+      "event": "room_entered",
+      "frame": 690,
+      "index": 1,
+      "room": "room_1"
+    }
+  ],
+  "failed": [],
+  "frames": 691,
+  "ok": true,
+  "seed": 1234
+}

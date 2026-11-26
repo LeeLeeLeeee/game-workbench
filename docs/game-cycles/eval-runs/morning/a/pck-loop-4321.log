@@ -1,0 +1,157 @@
+Godot Engine v4.7.stable.mono.official.5b4e0cb0f - https://godotengine.org
+
+{
+  "check": "loop",
+  "events": [
+    {
+      "event": "run_started",
+      "frame": 0
+    },
+    {
+      "event": "room_entered",
+      "frame": 0,
+      "index": 1,
+      "room": "room_1"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 12,
+      "room": "room_1"
+    },
+    {
+      "choices": [
+        "two_drops",
+        "dry_paper",
+        "quick_hand"
+      ],
+      "event": "reward_offered",
+      "frame": 12
+    },
+    {
+      "event": "reward_picked",
+      "frame": 24,
+      "id": "two_drops",
+      "stacks": {
+        "two_drops": 1
+      }
+    },
+    {
+      "event": "room_entered",
+      "frame": 36,
+      "index": 2,
+      "room": "room_2"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 48,
+      "room": "room_2"
+    },
+    {
+      "choices": [
+        "quick_hand",
+        "long_slide",
+        "counter_stamp"
+      ],
+      "event": "reward_offered",
+      "frame": 48
+    },
+    {
+      "event": "reward_picked",
+      "frame": 60,
+      "id": "quick_hand",
+      "stacks": {
+        "quick_hand": 1,
+        "two_drops": 1
+      }
+    },
+    {
+      "event": "room_entered",
+      "frame": 72,
+      "index": 3,
+      "room": "room_3"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 84,
+      "room": "room_3"
+    },
+    {
+      "choices": [
+        "bold_stamp",
+        "two_drops",
+        "spread_ink"
+      ],
+      "event": "reward_offered",
+      "frame": 84
+    },
+    {
+      "event": "reward_picked",
+      "frame": 96,
+      "id": "bold_stamp",
+      "stacks": {
+        "bold_stamp": 1,
+        "quick_hand": 1,
+        "two_drops": 1
+      }
+    },
+    {
+      "event": "room_entered",
+      "frame": 108,
+      "index": 4,
+      "room": "room_4"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 120,
+      "room": "room_4"
+    },
+    {
+      "choices": [
+        "dry_paper",
+        "counter_stamp",
+        "long_slide"
+      ],
+      "event": "reward_offered",
+      "frame": 120
+    },
+    {
+      "event": "reward_picked",
+      "frame": 132,
+      "id": "dry_paper",
+      "stacks": {
+        "bold_stamp": 1,
+        "dry_paper": 1,
+        "quick_hand": 1,
+        "two_drops": 1
+      }
+    },
+    {
+      "event": "room_entered",
+      "frame": 144,
+      "index": 5,
+      "room": "boss"
+    },
+    {
+      "event": "boss_entered",
+      "frame": 144
+    },
+    {
+      "event": "boss_phase",
+      "frame": 156,
+      "phase": 2
+    },
+    {
+      "event": "boss_defeated",
+      "frame": 168
+    },
+    {
+      "event": "run_cleared",
+      "frame": 168,
+      "pages": 9
+    }
+  ],
+  "failed": [],
+  "frames": 180,
+  "ok": true,
+  "seed": 4321
+}

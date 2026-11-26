@@ -1,0 +1,152 @@
+{
+  "check": "smoke",
+  "events": [
+    {
+      "event": "run_started",
+      "frame": 0
+    },
+    {
+      "event": "room_entered",
+      "frame": 0,
+      "index": 1,
+      "room": "room_1"
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 19
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 51
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 71,
+      "hp": 5
+    },
+    {
+      "attack": "hero_special",
+      "damage": 2,
+      "enemy": "ink_blob",
+      "event": "player_attack_hit",
+      "frame": 78
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 111
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 143
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 158,
+      "hp": 4
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 203
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 238
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 254,
+      "hp": 3
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 290,
+      "hp": 2
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 295
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 330
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 342,
+      "hp": 1
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 387
+    },
+    {
+      "attack": "blob_ram",
+      "duration": 0.5,
+      "enemy": "ink_blob",
+      "event": "enemy_telegraph",
+      "frame": 422
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_hit",
+      "frame": 438,
+      "hp": 0
+    },
+    {
+      "attack": "납작 박치기",
+      "event": "player_died",
+      "frame": 438,
+      "pages": 0
+    },
+    {
+      "event": "run_restarted",
+      "frame": 690
+    },
+    {
+      "event": "run_started",
+      "frame": 690
+    },
+    {
+      "event": "room_entered",
+      "frame": 690,
+      "index": 1,
+      "room": "room_1"
+    }
+  ],
+  "failed": [],
+  "frames": 691,
+  "ok": true,
+  "seed": 22
+}

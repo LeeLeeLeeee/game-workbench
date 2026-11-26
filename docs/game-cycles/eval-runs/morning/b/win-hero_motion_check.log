@@ -1,0 +1,9 @@
+Godot Engine v4.7.stable.mono.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M1 Pro
+
+기준그림 soles: [224.0]
+idle soles: [224.0, 224.0, 224.0, 224.0]
+run soles: [224.0, 224.0, 222.0, 224.0, 224.0, 222.0]
+attack soles: [224.0, 224.0, 224.0, 224.0, 224.0, 224.0]
+glow changes 368 screen pixels
+PASS miner idle/run/attack timings from asset.json, soles on y=224, run only on ground

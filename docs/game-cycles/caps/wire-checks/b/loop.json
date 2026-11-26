@@ -1,0 +1,149 @@
+{
+  "check": "loop",
+  "events": [
+    {
+      "event": "run_started",
+      "frame": 0
+    },
+    {
+      "event": "room_entered",
+      "frame": 0,
+      "index": 1,
+      "room": "room_1"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 3,
+      "room": "room_1"
+    },
+    {
+      "choices": [
+        "blue_ember",
+        "light_boots",
+        "air_dash"
+      ],
+      "event": "reward_offered",
+      "frame": 3
+    },
+    {
+      "event": "reward_picked",
+      "frame": 6,
+      "id": "blue_ember",
+      "room": 1
+    },
+    {
+      "event": "room_entered",
+      "frame": 7,
+      "index": 2,
+      "room": "room_2"
+    },
+    {
+      "event": "form_swapped",
+      "form": "blue",
+      "frame": 10
+    },
+    {
+      "event": "room_cleared",
+      "frame": 11,
+      "room": "room_2"
+    },
+    {
+      "choices": [
+        "after_glow",
+        "thick_wick",
+        "sharp_pick"
+      ],
+      "event": "reward_offered",
+      "frame": 11
+    },
+    {
+      "event": "reward_picked",
+      "frame": 14,
+      "id": "after_glow",
+      "room": 2
+    },
+    {
+      "event": "room_entered",
+      "frame": 15,
+      "index": 3,
+      "room": "room_4"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 17,
+      "room": "room_4"
+    },
+    {
+      "choices": [
+        "air_dash",
+        "hot_swap",
+        "thick_wick"
+      ],
+      "event": "reward_offered",
+      "frame": 17
+    },
+    {
+      "event": "reward_picked",
+      "frame": 20,
+      "id": "air_dash",
+      "room": 3
+    },
+    {
+      "event": "room_entered",
+      "frame": 21,
+      "index": 4,
+      "room": "room_3"
+    },
+    {
+      "event": "room_cleared",
+      "frame": 23,
+      "room": "room_3"
+    },
+    {
+      "choices": [
+        "quick_swap",
+        "air_dash",
+        "sharp_pick"
+      ],
+      "event": "reward_offered",
+      "frame": 23
+    },
+    {
+      "event": "reward_picked",
+      "frame": 26,
+      "id": "quick_swap",
+      "room": 4
+    },
+    {
+      "event": "room_entered",
+      "frame": 27,
+      "index": 5,
+      "room": "boss"
+    },
+    {
+      "event": "boss_entered",
+      "frame": 27,
+      "hp": 40
+    },
+    {
+      "event": "boss_phase",
+      "frame": 29,
+      "hp": 20,
+      "phase": 2
+    },
+    {
+      "event": "boss_defeated",
+      "frame": 29
+    },
+    {
+      "earned": 9,
+      "event": "run_cleared",
+      "frame": 29,
+      "stones": 9
+    }
+  ],
+  "failed": [],
+  "frames": 31,
+  "ok": true,
+  "seed": 1234
+}

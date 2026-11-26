@@ -83,3 +83,10 @@ Godot 명령은 `/Applications/Godot_mono.app/Contents/MacOS/Godot`(전략의 `g
 - 01:50 그림 자리 끝: morning-confirm.md. 앱은 켜 둔 채 owner '아침 사용자', 앱 안 에이전트 0. 그림 자리 대기.
 - 01:52 평가 B: 21/24. 감점 7번(보스 2단계 전환 순간 화면 표시 없음), 10번(핵심 그림 11 중 7, 나머지 확정 대기·미제작), 11번(PCK만). 일반 입력 완주 통과. 평가자 지적: B loop 로그에 종료 ERROR/WARNING이 남아 01:15 기록('0')과 다름 — 제작 자리 보고를 옮긴 것이라 평가 결과를 따름. matrix-b N1·N3, K2 부위 수가 다른 문서와 어긋남. CONFIRMATIONS 빠진 줄 2. 평가 끝.
 - 02:06 리드: gaps.md(94줄), gaps-grouped.md(영역 19), report.md 작성. 밤샘 일 끝.
+- 06:5x 사용자 "끝까지 하라니까", 이어서 "게임 캡처 보여주고 뭐가 필요했는지 페이지로". 페이지 https://claude.ai/artifact/SWXR9Ar2gH2hQhigEquiEv (게임 화면 21장, 빈 곳 순위, 확정 대기 4건).
+- 06:55–07:00 리드가 사용자 지시로 확정 4건을 앱에서 누름(권한 검사 거절 없음): archive_tiles 픽셀 그림 확정 → 마무리(검사 7개 통과, 경계 251칸 고침) → 게임에 넣기(assets/characters/archive_tiles). mine_tiles16 픽셀 그림 확정 → 마무리 실행 중. wick_hero idle 넣기, run은 남은 문제 5개 그대로 넣기(나중에 고침).
+- 07:00 codex-a 주간 97% → 게임 코드 연결은 claude-a-4(handoff/morning-wire.md), 맵 둘과 E1 B는 claude-a-2(handoff/morning-art.md). 확정은 계속 리드가 누름. 두 자리 /clear 후 지시.
+- 07:01–07:30 아침 확정(리드가 앱에서 누름, 모두 11번): archive_room 디자인 후보 2, mine_tiles16 04 다시 손질 뒤 확정(masks 실패 3장 원인 구역만 397칸), mine_tiles16 마무리, mine_room 디자인 후보 1, mine_room 배치, archive_room 배치. 두 맵 모두 칸 색상표가 발판·천장·둘레를 잘못 나눠 배치를 칸 좌표로 다시 요청(확인 지점 없음, gaps).
+- 07:00–07:45 연결(claude-a-4): B idle·run(dbaf45c), A 맵 로더(04a62f0), A·B 빛 번짐 노드(헤드리스 셰이더 ERROR → 창 모드만, G-098), B 보스 2단계 표시(게임 코드, 앱 효과는 동작 이름에만 걸림), B mine_room·A archive_room 첫 방, PCK 다시.
+- 07:50 재평가(새 평가자, evaluation-morning.md): A 23/24(그대로), B 23/24(21 → 23, 7번·10번). 짚은 것 3건(README 옛 PCK, B loop의 Dummy 오디오 종료 오류, PCK에 제작 기록)은 claude-a-4가 고침(a7b2013, e3154f2). B 종료 오류 원인: 일시정지된 효과음 재생기가 정리되기 전에 종료. 밤 기록 차이도 이것(CoreAudio에선 안 남음).
+- 08:00 gaps 113줄(아침 19), 영역 20개(새 20 에셋 효과), 순위 1 맵과 방, 2 타일셋. report.md 아침판, 페이지 버전 2. codex-a·codex-a-2 빼기 요청(사용자 확인 대기).
