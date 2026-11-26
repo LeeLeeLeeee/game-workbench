@@ -27,7 +27,11 @@ test.beforeAll(async () => {
     cpSync(join(APP_DIR, '../examples/sprite-lab/assets/characters', name), join(chars, name), { recursive: true })
   }
   // A motion that is gone but still has effects (lead decision 1).
-  writeFileSync(join(chars, 'bat_cave/asset-effects.json'), JSON.stringify({ version: 1, targets: { run: [{ id: 'fx-old', kind: 'glow', on: true, values: { threshold: 70, strength: 40, radius: 3 } }] } }))
+  writeFileSync(join(chars, 'bat_cave/asset-effects.json'), JSON.stringify({ version: 1, targets: {
+    run: [{ id: 'fx-old', kind: 'glow', on: true, values: { threshold: 70, strength: 40, radius: 3 } }],
+    // A hand-edited file with two 빛 번짐 turned on: only the first is drawn (lead decision 5).
+    attack: [{ id: 'fx-g1', kind: 'glow', on: true, values: { threshold: 70, strength: 40, radius: 3 } }, { id: 'fx-g2', kind: 'glow', on: true, values: { threshold: 50, strength: 40, radius: 2 } }]
+  } }))
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Effects"\n')
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
@@ -80,7 +84,7 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await expect(status).toContainText('효과 없음 · 다음: 효과 더하기 · idle')
   await list.getByRole('button', { name: /^walk/ }).click()
   await expect(side.getByRole('spinbutton', { name: '폭 값 (px)' })).toHaveValue('2')
-  expect(Object.keys(effectsFile('bat_cave').targets).sort()).toEqual(['run', 'walk'])
+  expect(Object.keys(effectsFile('bat_cave').targets).sort()).toEqual(['attack', 'run', 'walk'])
 
   // 빛 번짐 goes to the end and is picked; ↑ moves it first; off says 끔.
   await side.getByRole('button', { name: '빛 번짐', exact: true }).click()
@@ -100,7 +104,7 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   // 열었을 때로 되돌리기 empties walk (it had nothing when the screen opened); 되돌리기 전으로 brings it back.
   await side.getByRole('button', { name: '열었을 때로 되돌리기' }).click()
   await expect(side.getByRole('list', { name: 'walk의 효과' })).toHaveCount(0)
-  await expect.poll(() => Object.keys(effectsFile('bat_cave').targets)).toEqual(['run'])
+  await expect.poll(() => Object.keys(effectsFile('bat_cave').targets).sort()).toEqual(['attack', 'run'])
   await side.getByRole('button', { name: '되돌리기 전으로' }).click()
   await expect(side.getByRole('list', { name: 'walk의 효과' }).getByRole('listitem')).toHaveCount(2)
   await expect.poll(() => effectsFile('bat_cave').targets.walk?.length).toBe(2)
@@ -111,6 +115,14 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await expect(status).toContainText('원본을 찾을 수 없음 · assets/characters/bat_cave/run.png')
   await expect(side.getByRole('button', { name: '떨기', exact: true })).toBeDisabled()
   await expect(side.getByRole('checkbox', { name: '빛 번짐 켬' })).toBeDisabled()
+
+  // The second 빛 번짐 of a hand-edited file says it is not applied.
+  await list.getByRole('button', { name: /^attack/ }).click()
+  const attackRows = side.getByRole('list', { name: 'attack의 효과' }).getByRole('listitem')
+  await expect(attackRows.nth(0)).not.toContainText('적용 안 됨')
+  await expect(attackRows.nth(1)).toContainText('적용 안 됨 · 기준 50% · 2px')
+  await attackRows.nth(1).getByRole('button', { name: /빛 번짐/ }).first().click()
+  await expect(screen.getByText('적용 안 됨 · 빛 번짐은 하나만')).toBeVisible()
 
   // 기준그림 is not a motion the game plays.
   await list.getByRole('button', { name: /^기준그림/ }).click()

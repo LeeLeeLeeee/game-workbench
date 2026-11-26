@@ -185,11 +185,16 @@ export function EffectViewControls({ compare, onCompare, scales, actual }: {
 }
 
 /** What the picked effect is doing now, after the 읽는 줄's play position (design-notes "효과의 값"). */
-export function EffectReadout({ effect, clock, narrow }: { effect: AssetEffect | null; clock: EffectClock; narrow: boolean }) {
+export function EffectReadout({ effect, ignored, clock, narrow }: {
+  effect: AssetEffect | null
+  /** A second 빛 번짐 the preview does not draw (lead decision 5). */
+  ignored: boolean
+  clock: EffectClock; narrow: boolean
+}) {
   const timeMs = useClockTime(clock)
   const bright = useBrightPixels(clock)
   if (!effect) return null
-  const text = !effect.on ? '꺼져 있음'
+  const text = !effect.on ? '꺼져 있음' : ignored ? '적용 안 됨 · 빛 번짐은 하나만'
     : effect.kind === 'shake' ? (() => { const n = shakeOffset(effect.values, timeMs); return `지금 ${effect.values.axis} ${n > 0 ? '+' : ''}${n}px` })()
     : effect.kind === 'fog' ? (() => { const n = fogShift(effect.values, timeMs); return `${n < 0 ? '왼쪽' : '오른쪽'}으로 ${Math.abs(n)}px 흘러감` })()
     : bright === null ? '' : `${narrow ? '' : '기준보다 '}밝은 픽셀 ${bright}개`

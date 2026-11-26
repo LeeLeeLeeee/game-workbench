@@ -17,6 +17,7 @@ import { PaletteCard } from './player/PaletteCard'
 import { PlayerReadBar, PlayerViewBar, SpriteStage, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
 import { useNormalLighting } from './player/useNormalLighting'
 import { effectKindsFor, effectTargetFile, effectTargetKey } from '../../shared/assetEffects'
+import { selectShaderEffects } from '../../shared/effectShader'
 import { EffectPanel } from './effects/EffectPanel'
 import { EffectClockRead, EffectReadout, EffectSpriteStage, EffectStaticStage, EffectViewControls, ViewTabs } from './effects/EffectStage'
 import { useEffectClock } from './effects/effectClock'
@@ -495,7 +496,8 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     const targetLabel = missing ?? motion.name
     const list = effects.list(effectTarget)
     const picked = list.find((e) => e.id === effects.selected(effectTarget)) ?? null
-    const probeId = picked?.kind === 'glow' && picked.on ? picked.id : null
+    const ignoredGlows = selectShaderEffects(list).ignoredGlowIds
+    const probeId = picked?.kind === 'glow' && picked.on && !ignoredGlows.includes(picked.id) ? picked.id : null
     const compareOn = effectCompare ?? kind !== 'map'
     const missingPath = missing !== null ? `${character.dir}/${effectTargetFile(kind, missing)}` : ''
     const locked = !effects.loaded ? '불러오는 중' : effects.problem ?? (missing !== null ? '원본을 찾을 수 없음' : isReference ? '기준그림' : null)
@@ -521,7 +523,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
       {isCharacter ? <PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
         onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} intents={false} />
         : <EffectClockRead playing={effectPlaying} onPlaying={setEffectPlaying} clock={clock} />}
-      <EffectReadout effect={picked} clock={clock} narrow={narrow} />
+      <EffectReadout effect={picked} ignored={picked !== null && ignoredGlows.includes(picked.id)} clock={clock} narrow={narrow} />
     </>
     const problem = effects.problem ?? (effects.save === 'failed' ? effects.saveError : null) ?? animations.error
     return <ReviewListContext.Provider value={listColumn}>

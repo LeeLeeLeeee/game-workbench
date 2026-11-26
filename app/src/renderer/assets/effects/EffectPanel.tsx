@@ -3,6 +3,7 @@
 import { EFFECT_LABEL, FOG_FIELDS, GLOW_FIELDS, SHAKE_FIELDS, effectSummary, newEffect, newEffectId, type AssetEffect, type AssetEffectKind, type NumberField } from '../../../shared/assetEffects'
 import { Button, Icon } from '../../ui'
 import { NumberInput } from '../../gym/NumberInput'
+import { selectShaderEffects } from '../../../shared/effectShader'
 import type { AssetEffectsState } from './useAssetEffects'
 import './asset-effects.css'
 
@@ -22,6 +23,8 @@ export function EffectPanel({ effects, target, label, kinds, locked, narrow }: {
   const selectedId = effects.selected(target)
   const selected = list.find((e) => e.id === selectedId) ?? null
   const revert = effects.revert(target)
+  /** A second 빛 번짐 turned on in a hand-edited file is not drawn (lead decision 5): its row says so. */
+  const ignored = new Set(selectShaderEffects(list).ignoredGlowIds)
   const set = (next: AssetEffect[]): void => effects.change(target, next)
   const patch = (id: string, change: (effect: AssetEffect) => AssetEffect): void => set(list.map((e) => (e.id === id ? change(e) : e)))
   const move = (index: number, by: number): void => {
@@ -45,11 +48,12 @@ export function EffectPanel({ effects, target, label, kinds, locked, narrow }: {
       {list.length > 0 && <ol className="ae-list" aria-label={`${label}의 효과`}>
         {list.map((effect, index) => {
           const name = EFFECT_LABEL[effect.kind]
-          return <li key={effect.id} className="ae-row" aria-current={effect.id === selectedId ? 'true' : undefined} data-off={effect.on ? undefined : true}>
+          return <li key={effect.id} className="ae-row" aria-current={effect.id === selectedId ? 'true' : undefined} data-off={effect.on && !ignored.has(effect.id) ? undefined : true}
+            title={ignored.has(effect.id) ? '빛 번짐은 대상마다 하나만 적용됩니다. 위의 빛 번짐만 그립니다.' : undefined}>
             <input type="checkbox" className="ae-check" checked={effect.on} disabled={off} aria-label={`${name} 켬`}
               onChange={(e) => patch(effect.id, (was) => ({ ...was, on: e.target.checked }))} />
             <button type="button" className="ae-pick" onClick={() => effects.select(target, effect.id)}>
-              <span className="ae-name">{name}</span><span className="ae-summary">{effectSummary(effect)}</span>
+              <span className="ae-name">{name}</span><span className="ae-summary">{ignored.has(effect.id) ? `적용 안 됨 · ${effectSummary(effect)}` : effectSummary(effect)}</span>
             </button>
             <span className="ae-moves">
               <button type="button" className="ae-icon" disabled={off || index === 0} aria-label={`${name} 위로`} title="위로" onClick={() => move(index, -1)}>↑</button>
