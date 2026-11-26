@@ -84,6 +84,8 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const [skillNotice, setSkillNotice] = useState('')
   /** What the 화면 머리's actions (저장, 에이전트와 다듬기) said, at the side panel's top over any tab and the help (rule 4). */
   const [headNotice, setHeadNotice] = useState('')
+  /** 값 저장's result at the top: what the 저장 tab does next (typing a name, 불러오기, 지우기) replaces it (V2 re-review P3-4). */
+  const [saveNotice, setSaveNotice] = useState('')
   const [storeFailed, setStoreFailed] = useState(false)
   useScreenHelp(LAB_HELP)
   const closeHelp = useHelp()?.close
@@ -232,8 +234,15 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     if (!trimmed) return '이름을 입력하세요.'
     if (lab.saved.some((item) => item.name === trimmed)) return '같은 이름의 실험이 있습니다. 다른 이름을 쓰세요.'
     if (!actor || !target || !aMotion || !tMotion) return '캐릭터를 불러온 뒤 저장할 수 있습니다.'
-    setLab((current) => ({ ...current, saved: [{ name: trimmed, memo: memo.trim(), pick, A: { ...current.A }, B: { ...current.B }, scene, seed, hitFrame,
-      attacker: { ...actor, motion: aMotion.name }, target: { ...target, motion: tMotion.name }, savedAt: new Date().toISOString() }, ...current.saved] }))
+    const next: LabState = { ...lab, saved: [{ name: trimmed, memo: memo.trim(), pick, A: { ...lab.A }, B: { ...lab.B }, scene, seed, hitFrame,
+      attacker: { ...actor, motion: aMotion.name }, target: { ...target, motion: tMotion.name }, savedAt: new Date().toISOString() }, ...lab.saved] }
+    // Saved only once it is written (V2 re-review P2-1): a write that fails adds nothing to the list and says so alone.
+    try {
+      localStorage.setItem(labKey, JSON.stringify(next))
+    } catch {
+      return STORE_FAILED
+    }
+    setLab(next)
     setNotice(savedText(trimmed))
     return null
   }
@@ -252,10 +261,12 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     if (exists(item.target)) setTarget({ ...item.target })
     setHitChoice(item.hitFrame)
     setLoadNonce((n) => n + 1)
+    setSaveNotice('')
     setNotice(missing.length ? `“${item.name}”의 연출 값을 불러왔습니다. ${missing.join(', ')} 에셋이 없어 지금 공격자·피격자를 그대로 둡니다.` : `“${item.name}”을 불러왔습니다.`)
   }
   const remove = (name: string): void => {
     setLab((current) => ({ ...current, saved: current.saved.filter((item) => item.name !== name) }))
+    setSaveNotice('')
     setNotice(`“${name}”을 목록에서 지웠습니다.`)
   }
 
@@ -325,9 +336,11 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
     closeHelp?.()
     setSideTab('save')
     const reason = save(saveForm.name, saveForm.memo, saveForm.pick ?? slot)
-    setSaveForm((form) => reason ? { ...form, problem: reason } : { name: '', memo: '', pick: null, problem: '' })
-    setHeadNotice(reason ?? savedText(saveForm.name.trim()))
-    if (reason) window.setTimeout(() => document.getElementById('fx-save-name')?.focus())
+    // A failed write keeps the form as it is; a problem with the name is said under it, and the cursor goes there.
+    const named = reason !== null && reason !== STORE_FAILED
+    setSaveForm((form) => reason === null ? { name: '', memo: '', pick: null, problem: '' } : named ? { ...form, problem: reason } : form)
+    setSaveNotice(reason ?? savedText(saveForm.name.trim()))
+    if (named) window.setTimeout(() => document.getElementById('fx-save-name')?.focus())
   }
   const saveToSkill = (asNew: string | null): void => {
     closeHelp?.()
@@ -376,7 +389,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
     {LAB_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={sideTab === item.id} onClick={() => setSideTab(item.id)}>{item.label}</button>)}
   </div>
-  const warnings = [headNotice, storeFailed ? '연출 값을 이 앱에 저장하지 못했습니다.' : null, frame.problem, skillProblem,
+  const warnings = [headNotice, saveNotice, storeFailed ? '연출 값을 이 앱에 저장하지 못했습니다.' : null, frame.problem, skillProblem,
     missingEffects.length ? `없는 이펙트: ${missingEffects.join(', ')} — 스킬 화면에서 다시 고르거나 이펙트를 복구하세요.` : null].filter((item): item is string => Boolean(item))
   const side = <div className="review-side fx-lab-side">
     {/* All four tabs stay mounted (as on 스킬 한 장), so a name or memo being written survives a switch. */}
@@ -414,7 +427,10 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
       context={{ scene, seed, hitFrame, attacker: actor && aMotion ? `${aTitle} ${aMotion.name}` : '', target: target && tMotion ? `${tTitle} ${tMotion.name}` : '' }}
       skill={inSkill && skill ? { name: skill.name, effects: skill.effects.map((item) => `${effects.get(item.effect)?.name ?? `없는 이펙트 ${item.effect}`}`),
         onEdit: () => onPlayAsset({ kind: 'skill', id: skill.id }) } : null}
-      saveForm={saveForm} onSaveForm={(change) => setSaveForm((form) => ({ ...form, ...change }))} onSaveHere={saveHere}
+      saveForm={saveForm} onSaveForm={(change) => {
+        if (change.name !== undefined) setSaveNotice('')
+        setSaveForm((form) => ({ ...form, ...change }))
+      }} onSaveHere={saveHere}
       skillSave={{ name: skillName, notice: skillNotice, onName: setSkillName, onSaveNew: () => saveToSkill(skillName) }}
       onSlot={setSlot} onValue={setValue} onProfile={applyProfile} onCopy={copyOther}
       onSound={(on) => { if (on) sound.unlock(); setSoundOn(on) }}
@@ -453,6 +469,7 @@ function FrameSize({ motion }: { motion: MotionView | null }) {
   return motion ? <span className="caption fx-size">{motion.sheet.frameWidth}×{motion.sheet.frameHeight}</span> : null
 }
 
+const STORE_FAILED = '이 앱에 저장하지 못했습니다. 목록에 넣지 않았습니다.'
 const savedText = (name: string): string => `“${name}”을 이 앱에 저장했습니다. 게임 파일은 바뀌지 않았습니다.`
 
 // ───────────────────────── Side panel ─────────────────────────

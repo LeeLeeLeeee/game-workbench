@@ -1,5 +1,5 @@
 import { DEFAULT_COMBAT } from '../../shared/combat'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import type { MotionView, StageTarget } from '../../shared/types'
 import { playWindows, type EffectPalettes, soundWindows, type EffectFile, type PlayWindow, type SkillFile, type SoundWindow } from '../../shared/playAssets'
 import type { SoundAudio } from '../assets/sound/useSoundAudio'
@@ -107,7 +107,18 @@ export interface StageTimelineContext {
 const effectFree = (profile: EffectProfile): EffectProfile => ({ ...profile, particles: 0, ring: false, trail: false, dust: false })
 const EMPTY_SHEETS: ReadonlyMap<string, string> = new Map()
 
+/** Stages on screen, oldest first: Space with the focus in no stage plays the newest (an effect panel over a skill). */
+const openStages: string[] = []
+
 export function StageView({ playhead, cast, show, sound, extras }: StageViewProps) {
+  const stageId = useId()
+  useEffect(() => {
+    openStages.push(stageId)
+    return () => {
+      const at = openStages.indexOf(stageId)
+      if (at >= 0) openStages.splice(at, 1)
+    }
+  }, [stageId])
   const { attacker, target, hitFrame } = cast
   const { scene, seed, play } = show
   const result: PreviewResult = show.result ?? (scene === 'hit' ? 'hit' : 'miss')
@@ -260,10 +271,12 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   keys.current = (event) => {
     if (ignoreKey(event) || !tl) return
     if (event.key === ' ') {
-      // A focused control keeps Space (V2 review P2-5: 모든 값's summary), except the player's own frame cells and play
-      // button, where Space plays and pauses as on 등록 에셋 (V1).
-      const player = event.target instanceof Element && event.target.closest('.fx-frame, .fx-play') !== null
-      if (controlTarget(event.target) && !player) return
+      // A focused control keeps Space (V2 review P2-5: 모든 값's summary; a timeline frame moves there), except the play
+      // button, where Space plays and pauses. One stage takes it: the one holding the focus, else the newest (V2 re-review P2-3).
+      const target = event.target instanceof Element ? event.target : null
+      if (controlTarget(target) && target?.closest('.fx-play') === null) return
+      const owner = target?.closest('[data-stage]')?.getAttribute('data-stage') ?? null
+      if (owner !== null ? owner !== stageId : openStages.at(-1) !== stageId) return
       event.preventDefault()
       togglePlay()
     } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
@@ -288,7 +301,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     ?? <TimelineView playhead={playhead} tl={tl} profile={profile} cursorRef={cursorRef} play={play} windows={windows} phase={phase}
       sound={{ on: sound.on, windows: sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false }} nav={{ onSeek: (t) => playhead.seek(t), onFrame: goFrame }} />)
   return <>
-    <section className={`fx-stage-card${under ? ' fx-stage-fill' : ''}`} aria-label="무대">
+    <section className={`fx-stage-card${under ? ' fx-stage-fill' : ''}`} aria-label="무대" data-stage={stageId}>
       <div className="fx-stage-bar">
         <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}</span>
         {play && !under && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
@@ -309,10 +322,10 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         <span>공격자 · {aTitle} {aMotion && `${aMotion.name} ${aMotion.sheet.frameWidth}×${aMotion.sheet.frameHeight}`}</span>
         <span>피격자 · {tTitle} {tMotion && `${tMotion.name} ${tMotion.sheet.frameWidth}×${tMotion.sheet.frameHeight}`}</span>
       </div>}
-      {tl && !under && <Transport playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
+      {tl && !under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
         onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
     </section>
-    {tl && under && <Transport playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
+    {tl && under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={loop} onSpeed={setSpeed} onLoop={setLoop}
       onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
     {tl && under && <IntentLine playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} />}
     {sound.attachedOn && sound.attachedAudio?.loading && <p className="caption" role="status"><Spinner />소리를 불러오는 중</p>}

@@ -241,6 +241,25 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await expect(lab.locator('.fx-problem').filter({ hasText: '이름을 입력하세요' })).toBeVisible()
   await expect(lab.locator('.side-panel-notice')).toContainText('이름을 입력하세요')
   await expect(lab.getByRole('textbox', { name: '실험 이름' })).toBeFocused()
+  // Typing a name takes the old problem off the top too (V2 re-review P3-4).
+  await lab.getByRole('textbox', { name: '실험 이름' }).fill('가벼운 물기')
+  await expect(lab.locator('.side-panel-notice')).toHaveCount(0)
+  // A write the app cannot make is said alone: no success words, nothing added to the list (V2 re-review P2-1).
+  await page.evaluate(() => {
+    const store = Storage.prototype as Storage & { realSetItem?: Storage['setItem'] }
+    store.realSetItem = store.setItem
+    store.setItem = () => { throw new Error('quota') }
+  })
+  await lab.getByRole('button', { name: '값 저장', exact: true }).click()
+  await expect(lab.locator('.side-panel-notice')).toHaveText('이 앱에 저장하지 못했습니다. 목록에 넣지 않았습니다.')
+  await expect(lab.getByText('“가벼운 물기”을 이 앱에 저장했습니다', { exact: false })).toHaveCount(0)
+  await expect(lab.getByRole('button', { name: '가벼운 물기 불러오기' })).toHaveCount(0)
+  await expect(lab.getByRole('textbox', { name: '실험 이름' })).toHaveValue('가벼운 물기')
+  await page.evaluate(() => {
+    const store = Storage.prototype as Storage & { realSetItem?: Storage['setItem'] }
+    if (store.realSetItem) store.setItem = store.realSetItem
+  })
+  await lab.getByRole('textbox', { name: '실험 이름' }).fill('')
 
   await tab(lab, '연출 값')
   await setNumber(lab, '타격 정지 값 (ms)', 10)
@@ -326,6 +345,9 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
   await facing.check()
   expect((await changed(canvas, 0)).all).toBeGreaterThan(200)
   await facing.uncheck()
+  // The stage's bar names who stands there and in which motion.
+  await expect(lab.locator('.fx-stage-bar .fx-cast')).toContainText('knight')
+  await expect(lab.locator('.fx-stage-bar .fx-cast')).toContainText('동굴 박쥐')
   // The frame sizes are beside the picks in the 장면 tab (the stage's size row went with FX-Lab.dc.html, V2 review P2-6).
   await expect(lab.locator('fieldset').filter({ hasText: '공격자' }).locator('legend')).toContainText('80×64')
   await expect(lab.locator('fieldset').filter({ hasText: '피격자' }).locator('legend')).toContainText('92×72')

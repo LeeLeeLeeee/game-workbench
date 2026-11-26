@@ -322,5 +322,6 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     </section></div>
   </div>
   return <ReviewLayout rootLabel="이펙트 화면" label="이펙트 무대" head={head} view={parts.view} stage={parts.stage} read={parts.read} under={parts.under}
-    sideHead={sideHead} side={side} notice={notice || bake.error ? <>{notice && <p>{notice}</p>}{bake.error && <p>굽기 실패: {bake.error}</p>}</> : undefined} />
+    sideHead={sideHead} side={side} notice={notice || bake.error ? <>{notice && <p>{notice}</p>}
+      {bake.failure && <p>굽기 실패: {bake.failure}</p>}{bake.readError && <p>굽기 기록을 읽을 수 없음: {bake.readError}</p>}</> : undefined} />
 }

@@ -14,6 +14,10 @@ export interface EffectBake {
   state: string
   latest: EffectBakeStatus['latest'] | undefined
   error: string | undefined
+  /** The last 굽기 that ran and failed (cleared when the next starts). */
+  failure: string
+  /** The bake record could not be read (no 굽기 ran). */
+  readError: string | undefined
 }
 
 export function useEffectBake({ gameId, effectId, dirty, revision, attacker }: {
@@ -51,8 +55,9 @@ export function useEffectBake({ gameId, effectId, dirty, revision, attacker }: {
   const state = busy ? '굽는 중…' : dirty ? '변경을 저장하는 중'
     : key !== status?.key ? '굽기 기록 확인 중' : status.error ? '굽기 기록을 읽을 수 없음'
       : !latest ? '굽기 기록 없음' : status.value?.matches ? '지금 값과 같음' : '지금 값과 다름'
+  const readError = status?.key === key ? status.error : undefined
   return { seed, setSeed, busy, canBake: !busy && !dirty, bake: () => void bake(), state, latest,
-    error: message || (status?.key === key ? status.error : undefined) }
+    error: message || readError, failure: message, readError }
 }
 
 /** The bake's seed, state and last record; `button` keeps its 굽기 button and error (the panel over a skill sheet). */
