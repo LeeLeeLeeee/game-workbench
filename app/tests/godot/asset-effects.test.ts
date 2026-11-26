@@ -36,9 +36,9 @@ function sourceImage(character: boolean): Buffer {
   return PNG.sync.write(png)
 }
 
-function prepare(game: string, asset: 'character' | 'map', effects: AssetEffect[]) {
+function prepare(game: string, asset: 'character' | 'map', effects: AssetEffect[], folder: string = asset) {
   const character = asset === 'character'
-  const dir = join(game, 'assets', asset)
+  const dir = join(game, 'assets', folder)
   const name = character ? 'walk' : 'background'
   const target = character ? name : name + '.png'
   const source = join(dir, name + '.png')
@@ -49,7 +49,7 @@ function prepare(game: string, asset: 'character' | 'map', effects: AssetEffect[
     [name]: { frameCount: frames, frameWidth: width, frameHeight: height }
   } }))
   writeFileSync(join(dir, 'asset-effects.json'), JSON.stringify({ version: 1, targets: { [target]: effects } }))
-  const material = makeEffectMaterial(game, asset, target)
+  const material = makeEffectMaterial(game, folder, target)
   return { source, effects, frames, material: 'res://' + relative(game, join(material.folder, 'effect.tres')).split('\\').join('/') }
 }
 
@@ -99,15 +99,23 @@ it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 
     const map = prepare(game, 'map', [
       { id: 'mist', kind: 'fog', on: true, values: { color: '#BDD3DF', density: 100, direction: 'right', speed: 2 } }
     ])
-    const samples = [
+    const fastFog = prepare(game, 'map', [
+      { id: 'fast', kind: 'fog', on: true, values: { color: '#BDD3DF', density: 100, direction: 'right', speed: 15 } }
+    ], 'fast-fog')
+    const fogTimes = [4.19, 4.2, 4.201, 3599.999, 0]
+    const cases: (ReturnType<typeof prepare> & {
+      seconds: number; scale?: number; rectScale?: number; animated?: boolean; flipH?: boolean; flipV?: boolean
+    })[] = [
       { ...char, seconds: 0.25 }, { ...char, seconds: 0.75 },
       { ...map, seconds: 0 }, { ...map, seconds: 3 },
       { ...char, seconds: 0.25, rectScale: 0.5 }, { ...char, seconds: 0.25, rectScale: 2 },
       ...[false, true].flatMap(animated => [[true, false], [false, true], [true, true]].map(([flipH, flipV]) =>
-        ({ ...char, seconds: 0.25, animated, flipH, flipV, scale: 2 })))
-    ].map((sample, i) => {
+        ({ ...char, seconds: 0.25, animated, flipH, flipV, scale: 2 }))),
+      ...fogTimes.map(seconds => ({ ...fastFog, seconds }))
+    ]
+    const samples = cases.map((sample, i) => {
       const pad = effectMargin(sample.effects)
-      const scale = 'scale' in sample ? sample.scale : 1
+      const scale = sample.scale ?? 1
       return { ...sample, scale, frame: sample.frames === 1 ? 0 : 1, pad, width: (width + 2 * pad) * scale, height: (height + 2 * pad) * scale, output: join(game, i + '.png') }
     })
     writeFileSync(join(game, 'samples.json'), JSON.stringify(samples))
@@ -128,7 +136,7 @@ it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 
       const input: PreviewInput = {
         source: 'data:image/png;base64,' + readFileSync(sample.source).toString('base64'),
         frame: { x: sample.frame * width, y: 0, width, height }, effects: sample.effects, timeMs: sample.seconds * 1000,
-        scale: sample.scale, flipH: 'flipH' in sample && sample.flipH, flipV: 'flipV' in sample && sample.flipV
+        scale: sample.scale, flipH: sample.flipH ?? false, flipV: sample.flipV ?? false
       }
       const base64 = await page.evaluate((data) =>
         window.FxPreview.capture(data), input)
@@ -142,6 +150,10 @@ it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 
       const positive = characterMetrics(pictures[0], samples[0].pad)
       const negative = characterMetrics(pictures[1], samples[1].pad)
       const fog = fogTravel(pictures[2], pictures[3])
+      const [early, boundary, next, beforeRollover, afterRollover] = pictures.slice(-fogTimes.length)
+      expect(early.data.equals(boundary.data)).toBe(true)
+      expect(fogTravel(boundary, next)).toBe(1)
+      expect(fogTravel(beforeRollover, afterRollover)).toBe(1)
       console.info(renderer, { positive, negative, fog })
       expect(positive).toEqual({ shake: 3, glowLeft: 3, glowRight: 3, neighborPixels: 0 })
       expect(negative).toEqual({ ...positive, shake: -3 })

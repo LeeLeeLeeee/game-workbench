@@ -9,6 +9,12 @@ it('uses the parent clock in milliseconds and the signed direction of travel', (
   expect(fogShift({ color: '#ffffff', density: 35, direction: 'left', speed: 2 }, 3200)).toBe(-6)
 })
 
+it('rounds fog time and speed to shader precision before counting whole pixels', () => {
+  const fog = { color: '#ffffff', density: 100, direction: 'right', speed: 15 } as const
+  expect([4190, 4200, 4201].map(ms => fogShift(fog, ms))).toEqual([62, 62, 63])
+  expect(fogShift({ ...fog, direction: 'left' }, 4200)).toBe(-62)
+})
+
 it('keeps only the first enabled glow and reports ignored IDs without discarding other stages', () => {
   const active = (['shake', 'fog', 'glow', 'shake', 'fog'] as const).map((kind, i) => newEffect(kind, String(i)))
   const laterGlow = newEffect('glow', 'later')

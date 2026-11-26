@@ -7,9 +7,11 @@ export function shakeOffset(values: ShakeValues, timeMs: number): number {
   return Math.floor(values.amount * Math.sin(2 * Math.PI * values.rate * timeMs / 1000) + 0.5)
 }
 
-/** Signed horizontal displacement, in picture pixels. */
+/** Match the float uniform and multiplication in the fragment shader before taking whole pixels. */
 export function fogShift(values: FogValues, timeMs: number): number {
-  return (values.direction === 'right' ? 1 : -1) * Math.floor(values.speed * timeMs / 1000)
+  const seconds = Math.fround(timeMs / 1000)
+  const pixels = Math.floor(Math.fround(Math.fround(values.speed) * seconds))
+  return values.direction === 'right' ? pixels : -pixels
 }
 
 /** Preserve render order and report enabled glow rows skipped after the first. */
@@ -51,19 +53,22 @@ const args = 'sampler2D sheet, ivec4 frame, float t, vec2 p'
 const pass = 'sheet, frame, t, '
 const scalar = (n: number): string => Number.isInteger(n) ? n.toFixed(1) : String(n)
 
+// Both noise grids tile after 360 picture pixels, including across the default 3600 s Godot TIME rollover at integer speeds.
+const fogPeriod = 360
 const noise = `
-float fx_hash(ivec2 point) {
+float fx_hash(ivec2 point, int period) {
+  point.x = int(mod(float(point.x), float(period)));
   uvec2 v = uvec2(point);
   uint h = v.x * 1664525u + v.y * 1013904223u;
   h ^= h >> 16u;
   h *= 2246822519u;
   return float((h ^ (h >> 13u)) & 16777215u) / 16777215.0;
 }
-float fx_noise(vec2 p) {
+float fx_noise(vec2 p, int period) {
   ivec2 c = ivec2(floor(p));
   vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(p));
-  return mix(mix(fx_hash(c), fx_hash(c + ivec2(1, 0)), f.x),
-             mix(fx_hash(c + ivec2(0, 1)), fx_hash(c + ivec2(1, 1)), f.x), f.y);
+  return mix(mix(fx_hash(c, period), fx_hash(c + ivec2(1, 0), period), f.x),
+             mix(fx_hash(c + ivec2(0, 1), period), fx_hash(c + ivec2(1, 1), period), f.x), f.y);
 }`
 
 function stage(effect: AssetEffect, prev: string): string {
@@ -78,8 +83,8 @@ function stage(effect: AssetEffect, prev: string): string {
     const { direction, speed, color, density } = effect.values
     const rgb = [1, 3, 5].map(i => scalar(parseInt(color.slice(i, i + 2), 16) / 255)).join(', ')
     return `vec4 c = ${input};
-  vec2 q = p - vec2(${direction === 'left' ? '-' : ''}floor(${scalar(speed)} * t), 0.0);
-  float n = 0.65 * fx_noise(q / 24.0) + 0.35 * fx_noise(q / 9.0 + vec2(17.0, 5.0));
+  vec2 q = p - vec2(${direction === 'left' ? '-' : ''}mod(floor(${scalar(speed)} * t), ${scalar(fogPeriod)}), 0.0);
+  float n = 0.65 * fx_noise(q / 24.0, ${fogPeriod / 24}) + 0.35 * fx_noise(q / 9.0 + vec2(17.0, 5.0), ${fogPeriod / 9});
   return vec4(mix(c.rgb, vec3(${rgb}), ${scalar(density / 100)} * (0.35 + 0.65 * n)), c.a);`
   }
   const { radius, strength, threshold } = effect.values
