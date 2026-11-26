@@ -112,8 +112,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const stageSteps = job.steps.filter((s) => stage.steps.includes(s.id))
   const step = stage.step ?? job.steps[job.steps.length - 1]
   const failedTarget = failureRedoStep(active.step, job.kind)
+  const complete = stage.id === 'complete' && active.id === 'complete' && stage.state === 'done'
+  const redoStages = stages.filter((s) => s.steps.length > 0)
+  const lastStage = redoStages.at(-1)
+  const defaultRedo = complete && lastStage ? job.steps.find((s) => lastStage.steps.includes(s.id)) : undefined
   // A past stage picked from the pills is the one asked again (R and 다시 요청); the failed stage's target is only its own.
-  const redoStep = job.steps.find((s) => s.id === redoTarget) ?? (stage.id === active.id ? job.steps.find((s) => s.id === failedTarget) : undefined) ?? step
+  const redoStep = job.steps.find((s) => s.id === redoTarget) ?? defaultRedo ?? (stage.id === active.id ? job.steps.find((s) => s.id === failedTarget) : undefined) ?? step
+  const canRedo = redoStep.canRedo && (stage.id !== 'complete' || complete)
   const frozen = view.fileProblem !== null || job.broken !== null || busy
   /**
    * The last confirm was recorded but the asset is not in the game yet (the app stopped, or prepare could not record it):
@@ -235,7 +240,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
     if (focusTarget.field === 'reason') reasonInput.current?.focus({ preventScroll: true })
   }, [focusTarget])
 
-  const act = async (call: () => Promise<MakerActionResult>): Promise<void> => {
+  const act = async (call: () => Promise<MakerActionResult>, onSaved?: () => void): Promise<void> => {
     setBusy(true)
     try {
       const result = await call()
@@ -243,7 +248,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       if (!result.ok) return
       setReason('')
       setRedoTarget(null)
-        setFix(null)
+      setFix(null)
+      onSaved?.()
       setNotice(autoRunNotice(result.autoRun) ?? '')
       if (result.register && !result.register.ok) setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
       onChanged()
@@ -257,6 +263,18 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
     }
   }
 
+  const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => setSelected(null)) }
+  const register = (): void => { void act(async () => {
+    if (!registered) {
+      const result = await window.wb.makerRegister(gameId, view.char)
+      if (!result.ok) return { ok: false, problems: [{ field: 'register', message: result.message }] }
+    }
+    await onRegistered(view.char)
+    return { ok: true }
+  }) }
+  const finish = (): void => { void act(() => window.wb.makerFinish(gameId, view.char)) }
+  const enterAction = canConfirmNow ? confirm : !view.stale && finishing ? finish : !view.stale && active.id === 'complete' && !registered ? register : null
+
   // 할 일 keys: 1–9 pick that candidate, Enter confirms, R opens 다시 요청 (or sends it once a reason is written).
   // Registered once per mount; the handler reads this render's state through the ref.
   const decisionKey = useRef<(e: KeyboardEvent) => void>(() => undefined)
@@ -268,10 +286,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       pick(pickStep.candidates[n - 1])
       return
     }
-    if (e.key === 'Enter' && canConfirmNow) { e.preventDefault(); confirm(); return }
-    if (e.code !== 'KeyR' || !redoStep.canRedo || stage.id === 'complete') return
+    if (e.key === 'Enter' && enterAction) { e.preventDefault(); enterAction(); return }
+    if (e.code !== 'KeyR' || !canRedo) return
     e.preventDefault()
-    if (reason.trim() !== '') void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason))
+    if (reason.trim() !== '') redo()
     else focusReason()
   }
   useEffect(() => {
@@ -346,21 +364,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
             aria-describedby={unsentJoints ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined} onClick={confirm}>{confirmLabel}</Button>
         )}
         {finishing && !view.stale && !frozen && (
-          <Button variant="primary" onClick={() => void act(() => window.wb.makerFinish(gameId, view.char))}>게임에 넣기</Button>
+          <Button variant="primary" keycapAfter="Enter" onClick={finish}>게임에 넣기</Button>
         )}
         {active.state === 'failed' && !view.stale && !frozen && (
           <Button variant="primary" onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
         {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
         {active.id === 'complete' && !view.stale && !frozen && (
-          <Button variant="primary" onClick={() => void act(async () => {
-            if (!registered) {
-              const result = await window.wb.makerRegister(gameId, view.char)
-              if (!result.ok) return { ok: false, problems: [{ field: 'register', message: result.message }] }
-            }
-            await onRegistered(view.char)
-            return { ok: true }
-          })}>{registered ? '게임에 넣은 에셋 보기' : '게임에 넣기'}</Button>
+          <Button variant="primary" keycapAfter={registered ? undefined : 'Enter'} onClick={register}>{registered ? '게임에 넣은 에셋 보기' : '게임에 넣기'}</Button>
         )}
       </>} />}
     view={<>
@@ -426,9 +437,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       </details>
       {frame?.sideEnd}
     </div>}
-    foot={redoStep.canRedo && stage.id !== 'complete' ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={fixInRequest} hasFix={fix !== null}
+    foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest} hasFix={fix !== null}
+      from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason)) },
-        onRedo: () => void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason)) }} /> : undefined}
+        onRedo: redo }} /> : undefined}
   />
 }

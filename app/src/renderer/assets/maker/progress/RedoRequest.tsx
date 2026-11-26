@@ -2,7 +2,7 @@
 import type { RefObject } from 'react'
 import type { JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
-import { requestStepLabel } from '../../../../shared/maker/stages'
+import { requestStepLabel, type MakerStage } from '../../../../shared/maker/stages'
 import { stepById } from '../../../../shared/maker/steps'
 import { Button } from '../../../ui'
 
@@ -18,25 +18,40 @@ interface RedoProps {
   dropsTouch: boolean
   reason: { value: string; set: (text: string) => void; input: RefObject<HTMLTextAreaElement | null>; panel: RefObject<HTMLElement | null> }
   frozen: boolean
+  from?: { stages: MakerStage[]; select: (stage: MakerStage) => void; registered: boolean }
   /** 이대로 다시 요청 (with the fix), 다시 요청 (the reason only). */
   actions: { onFix: () => void; onRedo: () => void }
 }
 
 /** The review screen's side-panel foot (Todo-Review.dc.html): always there, 고칠 점 and 다시 요청 R. */
-export function RedoRequest({ id, kind, steps, withFix, hasFix, dropsTouch, reason, frozen, actions }: RedoProps) {
+export function RedoRequest({ id, kind, steps, withFix, hasFix, dropsTouch, reason, frozen, from, actions }: RedoProps) {
   const { onFix, onRedo } = actions
-  const note = <>
+  const index = from?.stages.findIndex((stage) => stage.steps.includes(steps.redo.id)) ?? -1
+  const chosen = from?.stages[index]
+  const later = from?.stages.slice(index + 1).map((stage) => stage.label).join(', ')
+  const changesBase = kind === 'character' && (chosen?.id === 'design' || chosen?.id === 'pixel')
+  const note = from && chosen ? <>
+    {chosen.label}부터 다시 합니다. {later && `뒤 단계인 ${later}도 다시 확인합니다. `}
+    {from.registered && (changesBase ? '기준 그림이 바뀌면 등록한 동작과 맞지 않아 게임에 다시 넣을 수 없습니다. 게임에는 지난 그림과 동작이 남습니다.' : '다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.')}
+  </> : <>
     {stepById(steps.redo.id, kind).redoNote ?? `${requestStepLabel(steps.redo.id, kind).replace(' · ', ' 중 ')}부터 다시 합니다. 뒤 단계도 다시 합니다.`}
     {dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}
   </>
   return (
     <section ref={reason.panel} aria-label="다시 요청" className="review-redo">
+      {from && <>
+        <span id={`${id}-from`} className="side-panel-title">어디부터 다시</span>
+        <div role="group" aria-labelledby={`${id}-from`} className="mk-redo-from">
+          {from.stages.map((stage, i) => <Button key={stage.id} variant="segment" pressed={i === index} disabled={frozen}
+            onClick={() => from.select(stage)}>{i + 1} {stage.label}</Button>)}
+        </div>
+      </>}
       <label htmlFor={id} className="side-panel-title">{withFix ? '고칠 점 (선택)' : '고칠 점'}</label>
       <textarea id={id} ref={reason.input} className="input" rows={3} placeholder="예: 칼날을 조금 더 길게" value={reason.value} onChange={(e) => reason.set(e.target.value)} />
-      <span className="caption">{note}</span>
+      <span id={`${id}-note`} className="caption">{note}</span>
       <div className="review-redo-actions">
         {withFix && <Button disabled={frozen || !hasFix} onClick={onFix}>{stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
-        <Button keycapAfter="R" disabled={frozen || reason.value.trim() === ''} onClick={onRedo}>{withFix ? '이유만 적고 다시 요청' : '다시 요청'}</Button>
+        <Button keycapAfter="R" aria-describedby={`${id}-note`} disabled={frozen || reason.value.trim() === ''} onClick={onRedo}>{withFix ? '이유만 적고 다시 요청' : '다시 요청'}</Button>
       </div>
     </section>
   )

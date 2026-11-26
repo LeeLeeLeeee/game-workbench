@@ -2084,3 +2084,5 @@
   font-weight: 600;
 }
 
+.mk-redo-from { display: flex; flex-wrap: wrap; gap: 2px; }
+.mk-redo-from .btn { padding-inline: 7px; }
