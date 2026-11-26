@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createEffect, createSkill, listPlayAssets, saveSkill } from '../../src/main/assets/playAssets'
 import { importSound } from '../../src/main/assets/sounds'
-import { applyAttempt, createExperiment, getExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
+import { adoptAttempt, applyAttempt, createExperiment, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { newSkill, TEMPLATES, type PlayBundle } from '../../src/shared/playAssets'
 import type { AttemptInput, AttemptResult } from '../../src/shared/experiments'
 
@@ -115,5 +115,70 @@ describe('independent skill confirmation on real temporary files', () => {
     expect(() => getExperiment(game, repo, id)).toThrow()
     expect(adopt().ok).toBe(false)
     expect(readFileSync(path, 'utf8')).toBe('{ damaged')
+  })
+})
+
+// V3 review P1: 확정 is one call that writes the skill first and records the adoption after it, so an experiment whose
+// skill did not change is not recorded as adopted and stays in 할 일 (its state stays review).
+describe('확정 writes the skill before it records the adoption', () => {
+  const confirm = () => adoptAttempt(game, repo, id, 'a1', true)
+  const skillFile = (): string => readFileSync(join(game, 'assets/skills', bundle.skill.id, 'skill.json'), 'utf8')
+  const undecided = (): void => {
+    const view = getExperiment(game, repo, id)
+    expect(view.experiment.adopted).toBeNull()
+    expect(view.attempts[0].state).toBe('review')
+    expect(listExperiments(game).find((row) => row.id === id)?.state).toBe('review')
+  }
+  it('does not adopt when the skill file cannot be written, and the skill stays as it was', () => {
+    proposal()
+    const before = skillFile()
+    const folder = join(game, 'assets/skills', bundle.skill.id)
+    chmodSync(folder, 0o555)
+    try {
+      const result = confirm()
+      expect(result).toMatchObject({ ok: false })
+      if (!result.ok) expect(result.message).toContain('스킬 파일에 반영하지 못해 확정하지 않았습니다')
+    } finally { chmodSync(folder, 0o755) }
+    expect(skillFile()).toBe(before)
+    undecided()
+  })
+  it('does not adopt when the result cannot be read, and the skill stays as it was', () => {
+    proposal()
+    const before = skillFile()
+    writeFileSync(join(game, 'gym/experiments', id, 'attempts/a1/result.json'), '{')
+    expect(confirm().ok).toBe(false)
+    expect(skillFile()).toBe(before)
+    expect(getExperiment(game, repo, id).experiment.adopted).toBeNull()
+  })
+  it('does not adopt when the pictures it was made with changed, and the skill stays as it was', () => {
+    proposal()
+    const before = skillFile()
+    writeFileSync(join(game, 'assets/characters/hero/idle.png'), PNG.sync.write(new PNG({ width: 8, height: 2 })))
+    expect(confirm().ok).toBe(false)
+    expect(skillFile()).toBe(before)
+    undecided()
+  })
+  it('says the skill was written when only the adoption failed, and a second 확정 records it with the same skill', () => {
+    proposal()
+    const folder = join(game, 'gym/experiments', id)
+    chmodSync(folder, 0o555)
+    try {
+      const result = confirm()
+      expect(result).toMatchObject({ ok: false })
+      if (!result.ok) expect(result.message).toContain('스킬 파일에는 반영했지만 확정을 기록하지 못했습니다')
+    } finally { chmodSync(folder, 0o755) }
+    expect(listPlayAssets(game).skills[0].skill?.staging.hitstop).toBe(120)
+    undecided()
+    const written = skillFile()
+    expect(confirm().ok).toBe(true)
+    expect(skillFile()).toBe(written)
+    expect(getExperiment(game, repo, id).experiment.adoptions).toHaveLength(1)
+  })
+  it('records the choice only when there is no skill to write', () => {
+    proposal()
+    const before = skillFile()
+    expect(adoptAttempt(game, repo, id, 'a1', false).ok).toBe(true)
+    expect(skillFile()).toBe(before)
+    expect(getExperiment(game, repo, id).experiment.adopted).toBe('a1')
   })
 })

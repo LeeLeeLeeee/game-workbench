@@ -248,6 +248,8 @@ export interface GymApi {
   duplicateExperiment(gameId: string, id: string): Promise<PlaySaveResult>
   /** Writes the attempt's proposed skill to the target skill or a new skill (`name`); never changes shared effects. */
   applyExperimentAttempt(gameId: string, id: string, attempt: string, mode: 'skill' | 'new', name: string): Promise<PlaySaveResult>
+  /** 확정: the skill file first when `apply`, then the adoption (V3 review P1). */
+  adoptExperimentAttempt(gameId: string, id: string, attempt: string, apply: boolean): Promise<PlaySaveResult>
 }
 
 export interface AgentsApi {

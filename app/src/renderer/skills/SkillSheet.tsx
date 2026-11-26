@@ -35,7 +35,7 @@ import { DELIVERY_KINDS, DELIVERY_WORDS, legacyRepeat, summaryLine, wayOf } from
 import { currentAttempt, RefinePanel, type RequestPlan } from './RefinePanel'
 import { AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
 import { LookCard } from './LookCard'
-import { experimentStatus } from './experimentStatus'
+import { experimentStatus, runEnded } from './experimentStatus'
 import './skills.css'
 
 type View = 'app' | 'range' | 'godot' | 'map'
@@ -274,8 +274,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // what 확정 would write, and the values it would set back are listed before it.
   const proposal = offered && from ? mergeBundles(from, current, offered) : offered
   const reverts = offered && from ? bundleDiff(current, mergeBundles(from, current, offered, true)) : []
-  // What the header's 이 값으로 확정 writes: the latest attempt's result (a proposal, or one adopted whose write failed and
-  // is offered again), whichever past result is being compared (U2·U3 re-review P1). Its conflict is warned of.
+  // What the header's 이 값으로 확정 writes: the latest attempt's result (a proposal; one whose write failed is still one,
+  // V3 review P1), whichever past result is being compared (U2·U3 re-review P1). Its conflict is warned of.
   const confirmBundle = confirmState ? attempt?.result?.bundle ?? null : null
   const confirmFrom = !confirmBundle || !attempt ? null : attempt.mergeBase !== undefined ? attempt.mergeBase
     : known ? proposalBase(known.experiment, (id) => known.attempts.find((item) => item.record.id === id)?.input?.staging?.bundle ?? null, attempt.record.id).bundle : null
@@ -567,7 +567,10 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const latestExperiment = known?.experiment.id ?? null
   const pastOther = past !== null && past.experiment !== latestExperiment
   const which = confirmState !== null && pastAttempt !== null && attempt !== null && (pastOther || pastAttempt.record.id !== attempt.record.id)
-  const sideNotice = notice || confirmProblem || conflict || which ? <>
+  // 할 일: a result made with pictures that changed since cannot be confirmed; why is said here (V3 review P2).
+  const blocked = decision && attempt?.state === 'review' ? attempt.adoptBlock : null
+  const sideNotice = notice || confirmProblem || conflict || which || blocked ? <>
+    {blocked && <p>{blocked}</p>}
     {notice && <p className="sk-side-notice"><span>{notice}</span>
       <Button variant="icon" aria-label="알림 닫기" icon={<Icon name="close" size={14} />} onClick={() => setNotice('')} /></p>}
     {confirmProblem && <p>{confirmProblem}</p>}
@@ -591,8 +594,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   </>
   const decisionFrame = (): { head: ReactNode; side: ReactNode; foot: ReactNode } => {
     const n = attempt?.record.n
-    const decisionStatus = experimentStatus({ view: experiment.view, attempt, running: run?.state === 'running', queued, changes: changes.length })
-    const working = attempt !== null && (run?.state === 'running' || attempt.state === 'working' || queued !== null)
+    const decisionStatus = experimentStatus({ view: experiment.view, attempt, run, queued, changes: changes.length })
+    const working = attempt !== null && (run?.state === 'running' || (attempt.state === 'working' && !runEnded(attempt, run)) || queued !== null)
     const primary = confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>이 값으로 확정</Button>
       : runState ? <Button variant="primary" disabled={runState.disabled} onClick={runState.start}>실행</Button>
         : working ? <Button variant="primary" disabled title="에이전트 결과가 오면 켜집니다">이 값으로 확정</Button> : undefined

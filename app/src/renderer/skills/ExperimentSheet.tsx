@@ -6,8 +6,8 @@ import { Button, ReviewLayout, ScreenHeader, Spinner } from '../ui'
 import { useAgentRun } from '../ui/useAgentRun'
 import { useQueued } from '../todo/TodoContext'
 import type { AgentTarget } from '../../shared/agents'
-import { experimentStatus } from './experimentStatus'
-import { FeedbackBox, StagingReview, type ExperimentFocus } from './AttemptStage'
+import { experimentStatus, runEnded } from './experimentStatus'
+import { FeedbackBox, StagingReview, type ExperimentFocus, type StagingParts } from './AttemptStage'
 import { currentAttempt, RefinePanel } from './RefinePanel'
 import { SkillSheet } from './SkillSheet'
 import { useWorkbenchQuery } from '../wb/useWorkbenchQuery'
@@ -75,6 +75,11 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
   if (!view || !data.plays) return frame(<p className="sk-meta" role="status"><Spinner />결과를 불러오는 중…</p>)
   const skill = view.experiment.kind === 'staging' && view.experiment.target.skill ? data.plays.skills.find((entry) => entry.id === view.experiment.target.skill) ?? null : null
   const attempt = attemptId ?? view.attempts.at(-1)?.record.id ?? ''
+  // The target skill's file cannot be read (V3 review P2): why and where, inside the frame (할 일 keeps its list and head).
+  if (skill && !skill.skill) return frame(<>
+    <p role="alert" className="sk-problem">대상 스킬 파일을 읽을 수 없습니다: {skill.problem}</p>
+    <div><Button onClick={() => void window.wb.revealInFinder(gameId, `${skill.dir}/skill.json`)}>파일 위치 열기</Button></div>
+  </>)
   if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={data.plays} characters={data.characters} layout={layout} title={title}
     focus={{ experiment: experimentId, attempt, stage }} onOpenSettings={onOpenSettings} onOpenSkill={() => onOpenSkill(skill.id)} onDecided={onDecided}
     onClose={onClose} onCombat={onCombat} />
@@ -103,6 +108,7 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
   const [confirmState, setConfirmState] = useState<PrimaryState | null>(null)
   const [runState, setRunState] = useState<RunState | null>(null)
   const [footHost, setFootHost] = useState<HTMLElement | null>(null)
+  const [requestState, setRequestState] = useState<{ disabled: boolean; send: () => void } | null>(null)
   const [playhead] = useState(() => new Playhead())
   const { experiment } = view
   const attempt = currentAttempt(view, attemptId)
@@ -113,7 +119,7 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
   const queued = running ? null : inLine
   const logic = experiment.kind === 'logic'
   const changes = attempt?.result?.changes ?? []
-  const working = attempt !== null && (running || attempt.state === 'working' || queued !== null)
+  const working = attempt !== null && (running || (attempt.state === 'working' && !runEnded(attempt, run)) || queued !== null)
   const scene = experiment.target.scene
   const blocked = (attempt?.adoptBlock ?? null) !== null
   const saveAsSkill = async (): Promise<void> => {
@@ -128,26 +134,23 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
   const runButton = runState && <Button variant="primary" disabled={runState.disabled} onClick={runState.start}>실행</Button>
   // One white button: 실행 for a request not run, 확정 once it can be decided, else (logic) 로직 검사에서 열기.
   const canDecide = confirmState !== null && !blocked
-  const primary = runButton ?? (canDecide ? confirmButton(true) : logic ? logicButton(true) : working ? confirmButton(true) : undefined)
+  // Before the first request (V3 lead decision, audit-r2 68): 요청, off until something is written in the foot's field.
+  const requestButton = requestState && <Button variant="primary" disabled={requestState.disabled} onClick={requestState.send}>요청</Button>
+  const primary = requestButton ?? runButton ?? (canDecide ? confirmButton(true) : logic ? logicButton(true) : working ? confirmButton(true) : undefined)
   const actions = logic ? <>{(runButton || canDecide) && logicButton(false)}{!runButton && !canDecide && (confirmState || working) && confirmButton(false)}</> : undefined
   const n = attempt?.record.n
   const head = <ScreenHeader back={back ? { label: '스킬·이펙트', onClick: back } : undefined} title={title}
     meta={`${logic ? '로직 실험' : '연출 실험'}${n ? ` · 결과 ${n}` : ''}`}
-    status={experimentStatus({ view, attempt, running, queued, changes: changes.length })} actions={actions} primary={primary} />
+    status={experimentStatus({ view, attempt, run, queued, changes: changes.length })} actions={actions} primary={primary} />
 
-  const viewBar = <span className="view-seg-label">{logic ? '실제 검사 기록' : '에이전트 결과'}</span>
+  const label = <span className="view-seg-label">{logic ? '실제 검사 기록' : '에이전트 결과'}</span>
   const record = (label: string, value: ReactNode) => <div className="xp-record-row"><span className="xp-record-key">{label}</span><span>{value}</span></div>
-  const stageBody = logic ? <div className="xp-record" role="region" aria-label="실제 Godot 검사">
+  const logicStage = <div className="xp-record" role="region" aria-label="실제 Godot 검사">
     {record('장면', scene ?? '—')}
     {record('에이전트가 한 일', attempt?.result?.summary ?? '아직 결과 없음')}
     {attempt?.result && record('에이전트가 바꾼 파일', attempt.result.files.length ? attempt.result.files.map((file) => file.path).join(', ') : '없음')}
     {record('Godot 검사', attempt?.runsAfter.length ? <ul className="sk-links">{attempt.runsAfter.map((item) => <li key={item.runId}>{when(item.at)} · {verdict(item.outcome)} · 입력 {item.input ?? '없음'}</li>)}</ul>
       : <b>아직 안 함</b>)}
-  </div> : <div className="sk-stage-col xp-stage" role="region" aria-label="에이전트 결과">
-    {attempt ? <StagingReview key={`${attempt.record.id}:${attempt.result?.savedAt ?? 'waiting'}:${stage?.nonce ?? 0}`} gameId={gameId} view={view} attempt={attempt}
-      playhead={playhead} onPlayAsset={() => undefined} focus={stage && stage.attemptId === attempt.record.id ? stage : null} />
-      : <p className="caption">{experiment.target.label || experiment.name} · 아직 요청 없음</p>}
-    {attempt && <FeedbackBox gameId={gameId} experiment={experiment.id} attempt={attempt} playhead={playhead} onSaved={onChanged} onMessage={setMessage} />}
   </div>
 
   const side = <div className="review-side sk-decision-side">
@@ -160,10 +163,20 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
       <div className="sk-row"><input className="input" aria-label="새 스킬 이름" placeholder="새 스킬 이름" value={name} onChange={(e) => setName(e.target.value)} />
         <Button onClick={() => void saveAsSkill()}>새 스킬로 저장</Button></div>
     </section>}
+    {!logic && attempt && <section className="review-section" aria-label="피드백"><FeedbackBox gameId={gameId} experiment={experiment.id} attempt={attempt} playhead={playhead} onSaved={onChanged} onMessage={setMessage} /></section>}
     {message && <p role="status" className="caption">{message}</p>}
     <RefinePanel gameId={gameId} view={view} attemptId={attemptId} plan={() => ({ experiment: experiment.id, from: attemptId || null })} apply={false} decision={decision}
-      quiet onPrimary={setConfirmState} onFailure={setNotice} onRun={setRunState} footHost={footHost} onChanged={onChanged} onDecided={onDecided} onLogic={onLogic} />
+      quiet onPrimary={setConfirmState} onFailure={setNotice} onRun={setRunState} footHost={footHost} onRequest={setRequestState} onChanged={onChanged} onDecided={onDecided} onLogic={onLogic} />
   </div>
-  return <ReviewLayout rootLabel={decision ? undefined : '실험 화면'} label={decision ? '결정' : '실험 무대'} head={head} view={viewBar} stage={stageBody} side={side}
-    foot={<div ref={setFootHost} className="sk-decision-foot" />} notice={notice ? <p>{notice}</p> : undefined} />
+  // A staging result that cannot be confirmed (its pictures changed): why, at the side panel's top (V3 review P2).
+  const blockedWhy = !logic && attempt?.state === 'review' ? attempt.adoptBlock : null
+  const notices = [blockedWhy, notice].filter((text): text is string => Boolean(text))
+  const frame = (parts: StagingParts): ReactNode => <ReviewLayout rootLabel={decision ? undefined : '실험 화면'} label={decision ? '결정' : '실험 무대'} head={head}
+    view={<>{label}{parts.view}</>} stage={parts.stage} read={parts.read} under={parts.under} side={side}
+    foot={<div ref={setFootHost} className="sk-decision-foot" />} notice={notices.length ? <>{notices.map((text) => <p key={text}>{text}</p>)}</> : undefined} />
+  if (logic) return frame({ view: null, stage: logicStage })
+  // 59, 60, 68 (V3 lead decision): the result's choices in the 보기 줄, the stage, its timeline and 바뀐 점 as tabs under it.
+  if (!attempt) return frame({ view: null, stage: <p className="caption xp-empty">{experiment.target.label || experiment.name} · 아직 요청 없음</p> })
+  return <StagingReview key={`${attempt.record.id}:${attempt.result?.savedAt ?? 'waiting'}:${stage?.nonce ?? 0}`} gameId={gameId} view={view} attempt={attempt}
+    playhead={playhead} onPlayAsset={() => undefined} focus={stage && stage.attemptId === attempt.record.id ? stage : null} layout={frame} />
 }

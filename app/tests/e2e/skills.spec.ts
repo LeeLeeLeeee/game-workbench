@@ -554,15 +554,15 @@ test('로직 검사 asks the agent about a scene; its result is decided in 할 �
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true })).toHaveAttribute('aria-current', 'page')
 })
 
-test('an experiment whose new-format skill was deleted opens in 할 일 without stopping the app (audit-r2 60)', async () => {
+/** A new-format skill's experiment with a result (as the app writes it: hitboxes only); `remove` takes the skill away after. */
+function skillExperiment(skillId: string, name: string, remove: 'folder' | 'broken' | null): { id: string; attempt: string; folder: string } {
   const definition = withDelivery(read<SkillFile>(join(SOURCE, 'assets/skills/lava-burst/skill.json')), 'area')
-  const current = { ...definition, id: 'gone-skill', name: '지울 스킬', effects: [], sounds: [] }
+  const current = { ...definition, id: skillId, name: `${name} 스킬`, effects: [], sounds: [] }
   const folder = join(game, 'assets/skills', current.id)
   mkdirSync(folder, { recursive: true })
   writeFileSync(join(folder, 'skill.json'), JSON.stringify(skillDefinition(current)))
-  // The skill as the app writes it (new format: hitboxes only, no preview box) in the request and the result.
   const experiment = createExperiment(game, {
-    name: '지운 스킬 다듬기', kind: 'staging', targetLabel: current.name, scene: null, importedFrom: null,
+    name, kind: 'staging', targetLabel: current.name, scene: null, importedFrom: null,
     staging: { bundle: { skill: skillDefinition(current) as SkillFile, effects: [] }, conditions: { target: { name: 'bat_cave', motion: 'idle', facesLeft: true }, attackerFacesLeft: false, scene: 'hit', seed: 1234 } }
   })
   if (!experiment.ok) throw new Error(experiment.message)
@@ -573,20 +573,64 @@ test('an experiment whose new-format skill was deleted opens in 할 일 without 
   const proposal = join(dir, 'work/bundle.json')
   writeFileSync(proposal, JSON.stringify({ skill: skillDefinition({ ...current, staging: { ...current.staging, hitstop: 90 } }), effects: [] }))
   execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.'])
-  rmSync(folder, { recursive: true })
+  if (remove === 'folder') rmSync(folder, { recursive: true })
+  if (remove === 'broken') writeFileSync(join(folder, 'skill.json'), '{ 깨진')
+  return { id: experiment.id, attempt: attempt.id, folder }
+}
+const todoRow = (name: RegExp): Locator => page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name })
+const toTodo = (): Promise<void> => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
 
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
-  const row = page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /지운 스킬 다듬기/ })
+test('an experiment whose new-format skill was deleted opens in 할 일 without stopping the app (audit-r2 60)', async () => {
+  const made = skillExperiment('gone-skill', '지운 스킬 다듬기', 'folder')
+  await toTodo()
   // The row's second words are its short state (design-notes-r2).
-  await expect(row).toContainText('결과 1')
-  await row.click()
+  await expect(todoRow(/지운 스킬 다듬기/)).toContainText('결과 1')
+  await todoRow(/지운 스킬 다듬기/).click()
   await expect(page.locator('.screen-head h1')).toHaveText('실험 · 지운 스킬 다듬기')
   await expect(page.locator('.screen-head-status')).toContainText('내 차례 · 다음: 재생해 보고 확정')
-  await expect(page.getByRole('region', { name: '에이전트 결과' })).toBeVisible()
   await expect(page.getByRole('region', { name: '새 스킬로 저장' })).toBeVisible()
   await expect(page.locator('.side-panel-foot')).toContainText('확정은 고른 기록만 남김 · 스킬 파일은 그대로')
   await expect(page.getByRole('navigation', { name: '주 메뉴' })).toBeVisible()
-  expect(setVerdict(game, REPO, experiment.id, attempt.id, { kind: 'reject', reason: '정리' })).toMatchObject({ ok: true })
+  // The stage as on 스킬 한 장 (V3 lead decision): the result's choices in the 보기 줄, the timeline and 바뀐 점 as tabs
+  // under the play line, and a stage that does not scroll.
+  await expect(page.locator('.view-bar').getByRole('group', { name: '재생할 쪽' })).toBeVisible()
+  const under = page.getByRole('region', { name: '무대 아래' })
+  await expect(under.getByRole('button', { name: '타임라인' })).toBeVisible()
+  await under.getByRole('button', { name: /^바뀐 점/ }).click()
+  await expect(under).toContainText('타격 정지')
+  expect(await page.locator('.stage-area').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  // The 화면 머리's 확정 records the choice only (V3 review P3): the experiment is adopted, no skill file is made.
+  await page.locator('.screen-head').getByRole('button', { name: '이 값으로 확정', exact: true }).click()
+  await expect.poll(() => read<{ adopted: string | null }>(join(game, 'gym/experiments', made.id, 'experiment.json')).adopted).toBe(made.attempt)
+  expect(existsSync(made.folder)).toBe(false)
+  await expect(todoRow(/지운 스킬 다듬기/)).toHaveCount(0)
+})
+
+test('R with a reason written asks again from outside the field (V3 review P2)', async () => {
+  const made = skillExperiment('gone-skill-r', '다시 요청 R', 'folder')
+  await toTodo()
+  await todoRow(/다시 요청 R/).click()
+  const foot = page.locator('.side-panel-foot')
+  nextRun(61)
+  await foot.getByRole('textbox').fill('흔들림은 원래대로')
+  await page.locator('.screen-head h1').click()
+  await page.keyboard.press('r')
+  await expect.poll(() => existsSync(join(game, 'gym/experiments', made.id, 'attempts/a2/input.json'))).toBe(true)
+  await expect.poll(() => existsSync(join(root, 'started-61')), { timeout: 20_000 }).toBe(true)
+  writeFileSync(join(root, 'release-61'), 'go')
+  expect(setVerdict(game, REPO, made.id, 'a2', { kind: 'reject', reason: '정리' })).toMatchObject({ ok: true })
+})
+
+test('a target skill whose file cannot be read keeps 할 일 around it: its list, head and the way to the file (V3 review P2)', async () => {
+  const made = skillExperiment('broken-skill', '깨진 스킬 다듬기', 'broken')
+  await toTodo()
+  await todoRow(/깨진 스킬 다듬기/).click()
+  await expect(page.getByRole('alert').filter({ hasText: '대상 스킬 파일을 읽을 수 없습니다' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '파일 위치 열기' })).toBeVisible()
+  await expect(page.locator('.screen-head h1')).toHaveText('실험 · 깨진 스킬 다듬기')
+  await expect(page.getByRole('complementary', { name: '할 일 목록' })).toBeVisible()
+  rmSync(made.folder, { recursive: true })
+  expect(setVerdict(game, REPO, made.id, made.attempt, { kind: 'reject', reason: '정리' })).toMatchObject({ ok: true })
 })
 
 test('a past result compares with the current values (read only); 새 에셋 › 자세히 정하기 saves a draft and opens the old editors', async () => {
@@ -1043,16 +1087,23 @@ test('re-review: 확정 warns of what it overwrites (a long list, a past result 
   await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await sheet().getByRole('button', { name: '비교 끝내기' }).click()
 
-  // 3. 확정 recorded but its write failed (a test bridge answers the write once with a failure): the failure is told in
-  // the notice only; after a hand edit the retry warns of its conflict and writes the proposal.
+  // 3. 확정 whose skill write fails (the skill folder cannot be written): the skill file is written first and the
+  // adoption only after it (V3 review P1), so nothing is adopted and the skill stays; the failure is told in the notice
+  // only; after a hand edit the retry warns of its conflict and writes the proposal.
   await request(refine, '더 고칠 점이 있다면', '조금 더', 33)
   resultFor('clash', 33, (b) => { b.skill.staging.hitstop = 170 }, '타격 정지 170')
   await expect(confirm).toBeVisible()
-  await wrapHandler('wb:apply-experiment-attempt', `async (...args) => { if (!g.__wbFailed) { g.__wbFailed = true; return { ok: false, message: '결과가 쓰는 그림이 바뀌었습니다: test' } } return orig(...args) }`)
-  await confirm.click()
-  await expect(notice).toContainText('스킬 파일에 반영하지 못해 확정하지 않았습니다')
+  const attempt33 = latestAttempt('clash')
+  const clashDir = join(game, 'assets/skills/clash')
+  chmodSync(clashDir, 0o555)
+  try {
+    await confirm.click()
+    await expect(notice).toContainText('스킬 파일에 반영하지 못해 확정하지 않았습니다')
+  } finally { chmodSync(clashDir, 0o755) }
   await expect(refine).not.toContainText('반영하지 못해')
-  await restoreHandlers()
+  expect(clash().staging.hitstop).toBe(150)
+  expect(read<{ adopted: string | null }>(join(attempt33, '../../experiment.json')).adopted).not.toBe(attempt33.split('/').at(-1))
+  await expect(confirm).toBeEnabled()
   await sideTab('값')
   await hitstop.fill('160')
   await hitstop.press('Enter')

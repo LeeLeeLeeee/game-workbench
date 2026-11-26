@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT } from '../../shared/combat'
 import { AT_LABEL, ATTACH_LABEL, sameValue, STAGING_SPECS, WHEN_LABEL, type PlayBundle, type SkillEffect, type SkillSound } from '../../shared/playAssets'
@@ -132,9 +132,15 @@ export function useCharacters(gameId: string, names: string[]): Record<string, C
   return views
 }
 
-export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, focus }: {
+/** A staging result's parts for a review frame (V3 lead decision: 보기 줄, 무대, 무대 아래 탭; no scrolling stage). */
+export interface StagingParts { view: ReactNode; stage: ReactNode; read?: ReactNode; under?: ReactNode }
+
+export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, focus, layout }: {
   gameId: string; view: ExperimentView; attempt: AttemptView; playhead: Playhead; onPlayAsset: (location: PlayLocation) => void; focus: ExperimentFocus | null
+  /** The frame lays the parts out (할 일's experiment without a skill to write); without it they stack in one card. */
+  layout?: (parts: StagingParts) => ReactNode
 }) {
+  const [underTab, setUnderTab] = useState<'play' | 'diff'>('play')
   const input = attempt.input?.staging ?? view.experiment.start.staging
   const mine = attempt.result?.bundle ?? null
   const others = view.attempts.filter((item) => item.record.id !== attempt.record.id && item.result?.bundle)
@@ -156,14 +162,58 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
     return () => { alive = false }
   }, [gameId])
   const play: StagePlay | null = useMemo(() => bundle ? { skill: bundle.skill, effects: new Map(bundle.effects.map((effect) => [effect.id, effect])), sheets } : null, [bundle, sheets])
-  if (!input || !conditions) return <p className="caption">시작 조건이 없어 재생할 수 없습니다.</p>
-  if (conditions.combat && assetNames.some((name) => name && !(name in views))) return <p className="caption" role="status">전투 장면에 쓸 에셋을 불러오는 중입니다.</p>
+  const alone = (body: ReactNode): ReactNode => layout ? layout({ view: null, stage: body }) : body
+  if (!input || !conditions) return alone(<p className="caption">시작 조건이 없어 재생할 수 없습니다.</p>)
+  if (conditions.combat && assetNames.some((name) => name && !(name in views))) return alone(<p className="caption" role="status">전투 장면에 쓸 에셋을 불러오는 중입니다.</p>)
   const aView = bundle ? views[bundle.skill.character] ?? null : null
   const tView = views[conditions.target.name] ?? null
   const aMotion: MotionView | null = bundle ? aView?.motions.find((m) => m.name === bundle.skill.motion) ?? null : null
   const tMotion: MotionView | null = tView?.motions.find((m) => m.name === conditions.target.motion) ?? null
   const diff = mine && other ? bundleDiff(other, mine) : []
   const missing = bundle && aView === null && bundle.skill.character in views ? `${bundle.skill.character}를 찾을 수 없습니다. 원본 캐릭터가 바뀌거나 사라졌습니다.` : null
+  const control = { gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' as const : compare === 'input' ? 'input' as const : 'attempt' as const,
+    compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }
+  if (layout) {
+    const choices = <>
+      <div className="view-seg" role="group" aria-label="재생할 쪽">
+        <Button variant="segment" pressed={side === 'mine' && mine !== null} disabled={!mine} onClick={() => setSide('mine')}>결과 {attempt.record.n}</Button>
+        <Button variant="segment" pressed={side === 'other' || !mine} onClick={() => setSide('other')}>비교할 것</Button>
+      </div>
+      <select className="input" aria-label="비교할 것" value={compare} onChange={(event) => setCompare(event.target.value)}>
+        <option value="input">요청하기 전 값</option>
+        {others.map((item) => <option key={item.record.id} value={item.record.id}>결과 {item.record.n}</option>)}
+      </select>
+      <span className="view-gap" />
+      {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(event) => { if (event.target.checked) sound.unlock(); setSoundOn(event.target.checked) }} />합성 타격음</label>}
+      {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={attachedOn} onChange={(event) => { if (event.target.checked) attachedAudio.unlock(); setAttachedOn(event.target.checked) }} />붙인 소리 듣기</label>}
+    </>
+    const diffBody = mine && other ? <div className="xp-diff" aria-label="바뀐 점"><b>비교할 것 → 결과 {attempt.record.n}</b>
+      {diff.length ? <ul>{diff.map((line, index) => <li key={index}>{line}</li>)}</ul> : <span className="caption">달라진 값 없음</span>}</div> : <p className="caption">결과 없음</p>
+    const under = (play: ReactNode, label: string): ReactNode => <section className="sk-under" aria-label="무대 아래">
+      <div className="sk-under-bar"><div className="view-tabs" role="group" aria-label="무대 아래 탭">
+        <button type="button" className="view-tab" aria-pressed={underTab === 'play'} onClick={() => setUnderTab('play')}>{label}</button>
+        <button type="button" className="view-tab" aria-pressed={underTab === 'diff'} onClick={() => setUnderTab('diff')}>바뀐 점{mine && other ? ` ${diff.length}` : ''}</button>
+      </div>{label === '타임라인' && <><span className="view-gap" /><span className="caption">폭 = 실제 시간 · 빗금 = 타격 정지</span></>}</div>
+      <div className="sk-under-panels">
+        <div className="sk-under-body" hidden={underTab !== 'play'}>{play}</div>
+        <div className="sk-under-body" hidden={underTab !== 'diff'}>{diffBody}</div>
+      </div>
+    </section>
+    // A combat scene (from 스킬·피격 실험) keeps its replay card on the stage until that replay hands out its parts (V4).
+    if (conditions.combat && bundle) return layout({ view: choices, stage: <div className="sk-stage-col xp-stage"><CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null}
+      prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} control={control} /></div>, under: under(null, '사건') })
+    // As on 자유 실험 (FX-Lab): the timeline's legend is in its tab bar, the sentence it replaces in "?".
+    return layout({ view: choices, stage: <div className="sk-stage-col sk-stage-app fx-lab-stage"><StageView playhead={playhead}
+      cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft } : null,
+        target: tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null,
+        waiting: missing, hitFrame: bundle?.skill.hitFrame ?? 0 }}
+      show={{ scene: conditions.scene, seed: conditions.seed, profile: stagingToProfile(bundle?.skill.staging ?? input.bundle.skill.staging), play,
+        seekKey: `${bundle?.skill.character}|${bundle?.skill.motion}|${bundle?.skill.hitFrame}`, showHitbox: true }}
+      sound={{ on: soundOn, onSound: sound.play, attachedAudio, attachedOn }}
+      extras={{ slot: null, onSwap: () => setSide((current) => current === 'mine' ? 'other' : 'mine'),
+        tag: side === 'mine' && mine ? `결과 ${attempt.record.n}` : compare === 'input' ? '요청하기 전 값' : `비교: 결과 ${compare.slice(1)}`,
+        control, under: (timeline) => under(timeline, '타임라인') }} /></div> })
+  }
   return <section className="xp-review" aria-label="결과 재생">
     <div className="xp-compare">
       <div className="fx-seg" role="group" aria-label="재생할 쪽">

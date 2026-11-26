@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig, AssetManifest } from '../../src/shared/types'
@@ -384,4 +384,25 @@ test('a scene an experiment cannot be made from says why at the side panel\'s to
   await lab.getByRole('button', { name: '이 장면으로 에이전트와 다듬기', exact: true }).click()
   await expect(lab.locator('.side-panel-notice')).toContainText('캐릭터를 불러온 뒤 실험을 만들 수 있습니다.')
   rmSync(empty, { recursive: true, force: true })
+})
+
+test('an experiment page before its first request: 요청 is the 주 버튼, off until something is written (V3 lead decision)', async () => {
+  const lab = page.getByRole('region', { name: '연출 실험', exact: true })
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name: '자유 실험', exact: true }).click()
+  await lab.getByRole('button', { name: '이 장면으로 에이전트와 다듬기', exact: true }).click()
+  const sheet = page.getByRole('region', { name: '실험 화면' })
+  const ask = sheet.locator('.screen-head').getByRole('button', { name: '요청', exact: true })
+  await expect(ask).toBeDisabled()
+  await expect(sheet.locator('.screen-head-status')).toContainText('요청 없음 · 다음: 부탁할 것 적기')
+  const foot = sheet.locator('.side-panel-foot')
+  await expect(foot.getByRole('button', { name: '요청', exact: true })).toHaveCount(0)
+  await foot.getByRole('textbox').fill('맞는 순간을 더 묵직하게')
+  await expect(ask).toBeEnabled()
+  await ask.click()
+  await expect.poll(() => {
+    const dir = join(root, 'game/gym/experiments')
+    return existsSync(dir) && readdirSync(dir).some((id) => existsSync(join(dir, id, 'attempts/a1/input.json')))
+  }).toBe(true)
+  await expect(sheet.locator('.screen-head').getByRole('button', { name: '요청', exact: true })).toHaveCount(0)
 })

@@ -7,7 +7,7 @@ import type { SoundDetail } from '../../src/shared/sounds'
 
 type Slot = { deps?: readonly unknown[]; value?: unknown; cleanup?: void | (() => void) }
 const h = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], pending: [] as (() => void)[], updated: false,
-  run: null as null | { state: string }, queued: null as number | null, characters: {} }))
+  run: null as null | { state: string }, queued: null as number | null, characters: {}, startWhy: null as string | null }))
 vi.mock('react', async (original) => {
   const same = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
   return { ...await original<typeof import('react')>(),
@@ -53,7 +53,7 @@ vi.mock('../../src/renderer/skills/AttemptStage', async (original) => ({ ...awai
 vi.mock('../../src/renderer/gym/StageView', () => ({ StageView: () => null }))
 // (2차 V3) 할 일's experiment screen hands 실행 up to its 화면 머리; the agent settings it reads live in the app's context.
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(),
-  useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
+  useStartRun: () => ({ agent: 'claude', start: async () => h.startWhy }) }))
 vi.mock('../../src/renderer/gym/NumberInput', () => ({ NumberInput: () => null }))
 vi.mock('../../src/renderer/gym/playback', () => ({
   Playhead: class { seek() {} }, useHitSound: () => ({ play: vi.fn(), unlock: vi.fn() })
@@ -65,7 +65,7 @@ import { ExperimentSheet } from '../../src/renderer/skills/ExperimentSheet'
 import { EffectSheet } from '../../src/renderer/skills/EffectSheet'
 // (2026-11-15, Claude) the effect fields moved from the removed 이펙트 편집 screen (EffectEditor) to EffectFields.
 import { ParamsEditor } from '../../src/renderer/assets/play/EffectFields'
-import { bundleDiff } from '../../src/renderer/skills/AttemptStage'
+import { bundleDiff, StagingReview, type StagingParts } from '../../src/renderer/skills/AttemptStage'
 import { SoundPage } from '../../src/renderer/assets/sound/SoundPage'
 import { BugMemoPanel } from '../../src/renderer/gym/BugMemoPanel'
 import { GodotView } from '../../src/renderer/gym/SkillViews'
@@ -76,7 +76,7 @@ let component: () => ReactNode, tree: ReactNode, view: ExperimentView, plays: Pl
 let changes: Set<(event: ChangedEvent) => void>, keys: Set<(event: KeyboardEvent) => void>
 const wb = {
   getExperiment: vi.fn(), listExperiments: vi.fn(), getSettings: vi.fn(), listPlayAssets: vi.fn(), listCharacters: vi.fn(),
-  onChanged: vi.fn(), setExperimentVerdict: vi.fn(), applyExperimentAttempt: vi.fn(), saveExperimentRequest: vi.fn(),
+  onChanged: vi.fn(), setExperimentVerdict: vi.fn(), applyExperimentAttempt: vi.fn(), adoptExperimentAttempt: vi.fn(), saveExperimentRequest: vi.fn(),
   createExperiment: vi.fn(), saveSkill: vi.fn(), saveEffect: vi.fn(), agentRunStop: vi.fn(),
   getSound: vi.fn(), saveSound: vi.fn(), gymBugList: vi.fn(), gymBugSave: vi.fn(), onGymProgress: vi.fn(),
   // (2차 V2) 이펙트 한 장 holds its bake itself: the 화면 머리 has Godot용 시트 굽기.
@@ -132,7 +132,7 @@ function press(tag: string, extra: Partial<KeyboardEvent> = {}): void {
   for (const listener of keys) listener(event as unknown as KeyboardEvent)
 }
 beforeEach(() => {
-  vi.useFakeTimers(); h.cursor = 0; h.slots = []; h.pending = []; h.run = null; h.queued = null; changes = new Set(); keys = new Set()
+  vi.useFakeTimers(); h.cursor = 0; h.slots = []; h.pending = []; h.run = null; h.queued = null; h.startWhy = null; changes = new Set(); keys = new Set()
   base = { skill: newSkill('skill-1', '시험', 'hero', 'idle', 8, 3, 'melee'), effects: [{ version: 1, id: 'effect-1', name: '고리', description: '', ...TEMPLATES.ring }] }
   base.skill.effects = [{ effect: 'effect-1', at: 'hit', frame: 0, when: 'hit', attach: 'contact', offsetX: 0, offsetY: 0, scale: 1, flip: false }]
   const proposed = structuredClone(base); proposed.skill.staging.hitstop = 130
@@ -148,7 +148,7 @@ beforeEach(() => {
   wb.listPlayAssets.mockImplementation(async () => plays); wb.listCharacters.mockResolvedValue({ characters: [] })
   wb.onChanged.mockImplementation((listener: (event: ChangedEvent) => void) => { changes.add(listener); return () => changes.delete(listener) })
   wb.onGymProgress.mockReturnValue(() => undefined); wb.gymBugList.mockResolvedValue([])
-  for (const name of ['setExperimentVerdict', 'applyExperimentAttempt', 'saveExperimentRequest', 'createExperiment', 'saveSkill', 'saveEffect', 'agentRunStop'] as const) wb[name].mockResolvedValue({ ok: true, id: 'saved' })
+  for (const name of ['setExperimentVerdict', 'applyExperimentAttempt', 'adoptExperimentAttempt', 'saveExperimentRequest', 'createExperiment', 'saveSkill', 'saveEffect', 'agentRunStop'] as const) wb[name].mockResolvedValue({ ok: true, id: 'saved' })
   vi.stubGlobal('HTMLElement', ElementStub)
   vi.stubGlobal('document', { getElementById: () => ({ focus: vi.fn() }) })
   vi.stubGlobal('window', { wb, addEventListener: (name: string, listener: (e: KeyboardEvent) => void) => { if (name === 'keydown') keys.add(listener) },
@@ -280,7 +280,7 @@ describe('independent refine panel actions and keyboard', () => {
     view.attempts.push(attempt('a2', base)); refine()
     expect(text().indexOf('request-a1')).toBeLessThan(text().indexOf('request-a2'))
   })
-  it('requires an explicit decision even after a proposal arrives', () => { refine(); expect(wb.setExperimentVerdict).not.toHaveBeenCalled() })
+  it('requires an explicit decision even after a proposal arrives', () => { refine(); expect(wb.setExperimentVerdict).not.toHaveBeenCalled(); expect(wb.adoptExperimentAttempt).not.toHaveBeenCalled() })
   it('does not confirm on input Enter/R or Korean composition', () => {
     refine(); press('INPUT'); press('TEXTAREA', { key: 'r', code: 'KeyR' }); press('DIV', { isComposing: true }); press('DIV', { repeat: true })
     expect(wb.setExperimentVerdict).not.toHaveBeenCalled()
@@ -302,12 +302,15 @@ describe('independent refine panel actions and keyboard', () => {
   })
   it('submits one verdict for a double activation before rerender', async () => {
     refine(); const handler = find('이 값으로 확정').props.onClick as () => void
-    handler(); handler(); await flush(); expect(wb.setExperimentVerdict).toHaveBeenCalledOnce()
+    handler(); handler(); await flush(); expect(wb.adoptExperimentAttempt).toHaveBeenCalledOnce()
   })
-  it('shows the failed apply and leaves a way to retry after a verdict reload', async () => {
-    wb.applyExperimentAttempt.mockResolvedValue({ ok: false, message: 'disk full' })
+  it('confirms with one call that writes the skill first, and offers 확정 again when it failed', async () => {
+    // (V3 review P1) main writes the skill, then records the adoption: a failure leaves the attempt a proposal.
+    wb.adoptExperimentAttempt.mockResolvedValue({ ok: false, message: '스킬 파일에 반영하지 못해 확정하지 않았습니다: disk full' })
     refine(); click('이 값으로 확정'); await flush(); expect(text()).toContain('disk full')
-    view.attempts[0].state = 'adopted'; render()
+    expect(wb.adoptExperimentAttempt).toHaveBeenCalledWith('g', 'exp-1', 'a1', true)
+    expect(wb.setExperimentVerdict).not.toHaveBeenCalled(); expect(wb.applyExperimentAttempt).not.toHaveBeenCalled()
+    render()
     expect(nodes().some((node) => typeof node.props.onClick === 'function' && text(node).includes('이 값으로 확정'))).toBe(true)
   })
   it('reports a resolved queue cancellation failure', async () => {
@@ -319,6 +322,15 @@ describe('independent refine panel actions and keyboard', () => {
     expect(wb.setExperimentVerdict).toHaveBeenCalledWith('g', 'exp-1', 'a1', expect.objectContaining({ kind: 'reject' }))
     view.attempts[0].state = 'rejected'; view.attempts[0].record.rejected = { reason: 'no', at: '' }; render(); type('다르게'); click('다시 요청'); await flush()
     expect(wb.saveExperimentRequest).toHaveBeenCalledWith('g', 'exp-1', { want: '다르게', problem: '', keep: '' }, 'a1')
+  })
+  it('tells a refused 실행 from the 화면 머리 at the side panel top, not under the field (V3 review P2)', async () => {
+    view.attempts[0].state = 'waiting'; h.startWhy = 'claude 실행 파일을 찾을 수 없습니다'
+    const run = vi.fn(), failure = vi.fn()
+    component = () => RefinePanel({ gameId: 'g', view, plan: () => ({ experiment: 'exp-1', from: 'a1' }), onChanged: vi.fn(), decision: true, quiet: true, onRun: run, onFailure: failure }); render()
+    const handed = run.mock.calls.at(-1)?.[0] as { disabled: boolean; start: () => void } | null
+    handed?.start(); await flush()
+    expect(failure).toHaveBeenLastCalledWith('claude 실행 파일을 찾을 수 없습니다')
+    expect(text()).not.toContain('claude 실행 파일을 찾을 수 없습니다')
   })
   it('saves a request without starting an agent when automatic running is off', async () => {
     wb.saveExperimentRequest.mockResolvedValue({ ok: true, id: 'a2', autoRun: { state: 'off' } })
@@ -377,6 +389,9 @@ describe('independent experiment decision routing', () => {
     const child = tree as Node
     component = () => (child.type as (props: Record<string, unknown>) => ReactNode)(child.props)
     for (const slot of h.slots) slot.cleanup?.(); h.slots = []; render()
+    // (V3 lead decision) A staging result hands the frame to StagingReview's layout: the frame is read with empty parts.
+    const staged = tree as Node
+    if (staged?.type === StagingReview) tree = (staged.props.layout as (parts: StagingParts) => ReactNode)({ view: null, stage: null })
   }
   it('uses exactly the normal SkillSheet for a valid target skill', async () => { await open(); expect((tree as Node).type).toBe(SkillSheet); expect((tree as Node).props.layout).toBe('decision') })
   it('supports a staging experiment without a target skill', async () => {
@@ -400,9 +415,19 @@ describe('independent experiment decision routing', () => {
     const panel = nodes().find((node) => node.type === RefinePanel)!
     expect(panel.props.apply).toBe(false)
     for (const slot of h.slots) slot.cleanup?.(); h.slots = []
-    // The panel in its card (no 화면 머리 to hand 확정 to): its line says 확정 records the choice only (audit-r2 59/68).
-    component = () => RefinePanel({ ...panel.props as Parameters<typeof RefinePanel>[0], quiet: false, onPrimary: undefined, onRun: undefined, footHost: undefined, onChanged: vi.fn() })
-    render(); expect(text()).toContain('확정은 고른 기록만 남깁니다'); click('이 값으로 확정'); await flush()
+    // In its card (no 화면 머리), its line says 확정 records the choice only (audit-r2 59/68).
+    component = () => RefinePanel({ ...panel.props as Parameters<typeof RefinePanel>[0], quiet: false, onPrimary: undefined, onRun: undefined, onRequest: undefined, footHost: undefined, onChanged: vi.fn() })
+    render(); expect(text()).toContain('확정은 고른 기록만 남깁니다')
+    // (V3 review P3) The panel as the screen gives it: 확정 handed up to the 화면 머리 (onPrimary), records the choice only.
+    // (The screen's own setters are replaced: this harness keeps one component's hooks at a time.)
+    for (const slot of h.slots) slot.cleanup?.(); h.slots = []
+    const primary = vi.fn()
+    component = () => RefinePanel({ ...panel.props as Parameters<typeof RefinePanel>[0], onPrimary: primary, onRun: vi.fn(), onRequest: vi.fn(), onFailure: vi.fn(), onChanged: vi.fn() })
+    render()
+    const handed = primary.mock.calls.at(-1)?.[0] as { disabled: boolean; confirm: () => void } | null
+    expect(handed?.disabled).toBe(false)
+    handed?.confirm(); await flush()
+    expect(wb.adoptExperimentAttempt).toHaveBeenCalledWith('g', 'exp-1', 'a1', false)
     expect(wb.applyExperimentAttempt).not.toHaveBeenCalled()
   })
   it('does not let a slower old experiment read replace the latest file event result', async () => {

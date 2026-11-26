@@ -67,7 +67,11 @@ describe('gym experiments', () => {
     expect(written.hitbox).toBeUndefined()
     const box = written.hitboxes?.[0]?.box
     expect(box).toBeDefined()
+    // Read only (V3 review P3): the files are the same before and after the read.
+    const files = [join(dir('a1'), 'input.json'), join(game, 'gym/experiments', id, 'experiment.json')]
+    const before = files.map((file) => readFileSync(file, 'utf8'))
     const view = getExperiment(game, REPO, id)
+    expect(files.map((file) => readFileSync(file, 'utf8'))).toEqual(before)
     expect(view.attempts[0].input?.staging?.bundle.skill.hitbox).toEqual(box)
     expect(view.experiment.start.staging?.bundle.skill.hitbox).toEqual(box)
   })
