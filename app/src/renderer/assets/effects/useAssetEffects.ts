@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { targetList, type AssetEffect } from '../../../shared/assetEffects'
 import { errorText } from '../../input'
-import { EffectSaveQueue, type SaveProgress } from './effectSaveQueue'
+import { assetEffectQueue, type SaveProgress } from './effectSaveQueue'
 
 /** What the 더하기 줄 says at its right end; a failure goes to the 상태 한 줄 and the 알림 칸 too. */
 export type SaveState = 'saved' | 'saving' | 'failed'
@@ -56,14 +56,18 @@ export function useAssetEffects(gameId: string, asset: string): AssetEffectsStat
   /** Each target as the screen opened it, and the list a revert replaced (for 되돌리기 전으로). */
   const [opened, setOpened] = useState<Map<string, AssetEffect[]> | null>(null)
   const [undo, setUndo] = useState<Map<string, AssetEffect[]>>(() => new Map())
-  const [queue] = useState(() => new EffectSaveQueue((target, list) => window.wb.assetEffectsSave(gameId, asset, target, list), setProgress))
+  // The app keeps one queue per asset: saves started here go on after leaving, and opening again shows what did not save.
+  const [queue] = useState(() => assetEffectQueue(gameId, asset))
+  useEffect(() => queue.subscribe(setProgress), [queue])
 
   const read = useCallback(async (first: boolean) => {
     try {
       const got = await window.wb.assetEffectsGet(gameId, asset)
       // A change made while reading, or a list that did not save, is newer than what was read.
       if (!first && (queue.busy || queue.hasFailures)) return
+      // What the file has, with the lists still to save (or that failed) over it: never the file's older list in silence.
       const map = toMap(got.file.targets)
+      for (const [target, list] of queue.unsaved()) map.set(target, list)
       setTargets(map)
       setProblem(got.problem)
       if (first) setOpened(map)

@@ -92,6 +92,11 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   // floor(2 · sin(2π · 4 · 0.18) + 0.5) = -2px.
   await screen.getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 3,/ }).click()
   await expect(screen.getByText('지금 x -2px')).toBeVisible()
+  // A frame picked on the picture tab sets the clock too: frame 5 starts at 320ms, where the shake is at +2px.
+  await screen.getByRole('tab', { name: '그림' }).click()
+  await screen.getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 5,/ }).click()
+  await screen.getByRole('tab', { name: '효과' }).click()
+  await expect(screen.getByText('지금 x +2px')).toBeVisible()
 
   // Another motion opens without asking; walk keeps its last value; idle has nothing.
   await list.getByRole('button', { name: /^idle/ }).click()

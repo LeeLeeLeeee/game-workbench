@@ -7,6 +7,14 @@ import { effectSummary, newEffect, parseEffectsFile, validTargetKey, type AssetE
 
 // A fixed temp-file name, so a test can put a link where the save's temp file goes.
 vi.mock('node:crypto', async (original) => ({ ...await original<typeof import('node:crypto')>(), randomBytes: (n: number) => Buffer.alloc(n) }))
+// A write that stops short (a full disk): the test decides how many bytes each write takes.
+const writes = vi.hoisted(() => ({ limit: null as ((wanted: number) => number) | null }))
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  const writeSync = ((fd: number, buffer: Buffer, offset: number, length: number) =>
+    fs.writeSync(fd, buffer, offset, writes.limit ? writes.limit(length) : length)) as typeof fs.writeSync
+  return { ...fs, default: { ...fs, writeSync }, writeSync }
+})
 
 let game = ''
 const chars = (): string => join(game, 'assets/characters')
@@ -129,6 +137,30 @@ describe('F1 review: paths, links and names', () => {
     expect(Object.keys(readAssetEffects(game, 'bat').file.targets)).toEqual(['constructor', '__proto__', 'toString', 'walk'])
     expect(saveAssetEffects(game, 'bat', '__proto__', [])).toEqual({ ok: true })
     expect(Object.keys(readAssetEffects(game, 'bat').file.targets)).toEqual(['constructor', 'toString', 'walk'])
+  })
+
+  it('replaces the file only with a temp file that has the whole JSON in it', () => {
+    expect(saveAssetEffects(game, 'bat', 'walk', [shake()])).toEqual({ ok: true })
+    const before = readFileSync(join(chars(), 'bat/asset-effects.json'), 'utf8')
+    // The disk takes 12 bytes, then nothing: the save fails, the file stays whole, no temp file is left.
+    let first = true
+    writes.limit = (wanted) => { const n = first ? Math.min(12, wanted) : 0; first = false; return n }
+    try {
+      const result = saveAssetEffects(game, 'bat', 'idle', [shake('fx-b')])
+      expect(result.ok).toBe(false)
+    } finally {
+      writes.limit = null
+    }
+    expect(readFileSync(join(chars(), 'bat/asset-effects.json'), 'utf8')).toBe(before)
+    expect(readdirSync(join(chars(), 'bat')).sort()).toEqual(['asset-effects.json', 'walk.png'])
+    // Writes that each take part of it still make the whole file.
+    writes.limit = (wanted) => Math.min(7, wanted)
+    try {
+      expect(saveAssetEffects(game, 'bat', 'idle', [shake('fx-b')])).toEqual({ ok: true })
+    } finally {
+      writes.limit = null
+    }
+    expect(Object.keys(readAssetEffects(game, 'bat').file.targets)).toEqual(['walk', 'idle'])
   })
 
   it('puts values from the file on their field steps', () => {

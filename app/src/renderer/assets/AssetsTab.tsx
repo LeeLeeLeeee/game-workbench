@@ -558,7 +558,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
       light={normalMaps ? { lit, onView: lighting.setView } : null} /></>
   const stage = staticView ? <StaticStage view={staticView} pixels={pixels} />
     : <SpriteStage asset={{ characterName: character.name, motion, reference, bitmap }} frame={shown} scale={shownScale} compare={shownCompare} onRoom={setRoom}
-      stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={(i) => { setPlaying(false); setFrame(i); pickedOnStage() }}
+      stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={(i) => { showFrame(i); pickedOnStage() }}
       lighting={{
         stageImage: litFrame ?? bitmap,
         stageFrame: litFrame ? 0 : shown,

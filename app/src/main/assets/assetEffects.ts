@@ -56,13 +56,19 @@ export function readAssetEffects(gamePath: string, asset: string): AssetEffectsR
 function writeEffects(dir: string, data: unknown): void {
   const file = join(dir, ASSET_EFFECTS_FILE)
   const tmp = join(dir, `${ASSET_EFFECTS_FILE}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
+  const bytes = Buffer.from(`${JSON.stringify(data, null, 2)}\n`, 'utf8')
   const fd = openSync(tmp, 'wx')
   try {
-    writeSync(fd, `${JSON.stringify(data, null, 2)}\n`)
-  } finally {
-    closeSync(fd)
-  }
-  try {
+    // Only a temp file with the whole JSON in it replaces the file (F1 re-review P2-3: a short write once left a cut file).
+    try {
+      for (let done = 0; done < bytes.length;) {
+        const wrote = writeSync(fd, bytes, done, bytes.length - done)
+        if (wrote <= 0) throw new Error(`임시 파일에 ${done}/${bytes.length}바이트만 썼습니다.`)
+        done += wrote
+      }
+    } finally {
+      closeSync(fd)
+    }
     renameSync(tmp, file)
   } catch (error) {
     rmSync(tmp, { force: true })

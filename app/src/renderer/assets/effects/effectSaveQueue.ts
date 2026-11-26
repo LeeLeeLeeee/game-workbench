@@ -1,64 +1,105 @@
 import type { AssetEffect } from '../../../shared/assetEffects'
 import type { ActionResult } from '../../../shared/types'
 
-/** What the screen says about saving: in progress, and which targets did not save (with why). */
+/** What the screen says about saving: in progress, which targets did not save (with why), and how many saves went through. */
 export interface SaveProgress { saving: boolean; failures: ReadonlyMap<string, string>; saved: number }
 
+/** One target: the newest list changed on screen, and how far the file has it. */
+interface TargetSave {
+  /** The newest change; only this list is ever sent (an older attempt that fails is dropped, F1 re-review P2-1). */
+  seq: number
+  list: AssetEffect[]
+  /** The newest change the file has. */
+  savedSeq: number
+  /** Why the newest change did not save; null when it did or is still to be sent. */
+  failure: string | null
+}
+
 /**
- * Effect saves for one asset (F1 review P2-1): a change waits `delayMs` (a dragged slider saves once it rests), then
- * every waiting target is sent one after another, each tried even when one before it failed. A target that failed keeps
- * its list and reason and is sent again with the next save, until it goes through or is changed again.
+ * Effect saves for one asset (F1 review P2-1, re-review P2-1/2): a change waits `delayMs` (a dragged slider saves once
+ * it rests), then every target whose newest list is not in the file is sent, one after another, each tried even when
+ * one before it failed. Only the newest list of a target is sent, read when its turn comes; an older attempt that fails
+ * after a newer list exists is forgotten, and a newer list that saves clears the failure. A failed list is sent again
+ * with the next save. The queue outlives the screen (assetEffectQueue): what is still to save goes on after leaving,
+ * and opening the asset again shows the lists not yet in the file and why.
  */
 export class EffectSaveQueue {
-  private readonly waiting = new Map<string, AssetEffect[]>()
-  private readonly failed = new Map<string, { list: AssetEffect[]; reason: string }>()
+  private readonly targets = new Map<string, TargetSave>()
+  private readonly listeners = new Set<(progress: SaveProgress) => void>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private chain: Promise<void> = Promise.resolve()
   private running = 0
+  private seq = 0
   private saved = 0
 
-  constructor(
-    private readonly send: (target: string, list: AssetEffect[]) => Promise<ActionResult>,
-    private readonly report: (progress: SaveProgress) => void,
-    private readonly delayMs = 250
-  ) {}
+  constructor(private readonly send: (target: string, list: AssetEffect[]) => Promise<ActionResult>, private readonly delayMs = 250) {}
 
-  get busy(): boolean { return this.waiting.size > 0 || this.running > 0 }
-  /** Some target's last save failed: the screen's list for it is not what the file has. */
-  get hasFailures(): boolean { return this.failed.size > 0 }
-  failedTarget(target: string): boolean { return this.failed.has(target) }
+  /** Tells `listener` the progress now and after every change; returns how to stop. */
+  subscribe(listener: (progress: SaveProgress) => void): () => void {
+    this.listeners.add(listener)
+    listener(this.progress())
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private readonly waitingFor = (t: TargetSave): boolean => t.seq > t.savedSeq && t.failure === null
+
+  /** A save is waiting or being sent. */
+  get busy(): boolean { return this.running > 0 || [...this.targets.values()].some(this.waitingFor) }
+  /** Some target's newest list failed to save: the screen's list for it is not what the file has. */
+  get hasFailures(): boolean { return [...this.targets.values()].some((t) => t.failure !== null) }
+  failedTarget(target: string): boolean { return (this.targets.get(target)?.failure ?? null) !== null }
+
+  /** The lists not yet in the file, by target: shown over what the file has when the asset opens again. */
+  unsaved(): Map<string, AssetEffect[]> {
+    return new Map([...this.targets].filter(([, t]) => t.seq > t.savedSeq).map(([target, t]) => [target, t.list]))
+  }
+
+  private progress(): SaveProgress {
+    const failures = new Map([...this.targets].flatMap(([target, t]) => (t.failure === null ? [] : [[target, t.failure] as const])))
+    return { saving: this.busy, failures, saved: this.saved }
+  }
 
   private tell(): void {
-    this.report({ saving: this.busy, failures: new Map([...this.failed].map(([target, f]) => [target, f.reason])), saved: this.saved })
+    const progress = this.progress()
+    for (const listener of this.listeners) listener(progress)
   }
 
   change(target: string, list: AssetEffect[]): void {
-    this.waiting.set(target, list)
-    this.failed.delete(target)
+    const was = this.targets.get(target)
+    this.targets.set(target, { seq: ++this.seq, list, savedSeq: was?.savedSeq ?? 0, failure: null })
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.flush(), this.delayMs)
     this.tell()
   }
 
-  /** Sends what waits (and what failed before) now; resolves when those saves are done. */
+  /** Sends every target whose newest list is not in the file (failed ones again); resolves when those saves are done. */
   flush(): Promise<void> {
     clearTimeout(this.timer)
-    const batch = new Map([...[...this.failed].map(([target, f]) => [target, f.list] as const), ...this.waiting])
-    this.waiting.clear()
-    this.failed.clear()
-    if (batch.size === 0) return this.chain
+    const due = [...this.targets].filter(([, t]) => t.seq > t.savedSeq).map(([target]) => target)
+    if (due.length === 0) return this.chain
+    for (const target of due) this.targets.get(target)!.failure = null
     this.running += 1
     this.tell()
     this.chain = this.chain.then(async () => {
-      for (const [target, list] of batch) {
-        // A newer change of the same target waits for its own turn; this older list is not sent over it.
-        if (this.waiting.has(target)) continue
+      for (const target of due) {
+        // The newest list when its turn comes; nothing when the file already has it.
+        const now = this.targets.get(target)
+        if (!now || now.seq <= now.savedSeq) continue
+        const { seq, list } = now
+        let failure: string | null = null
         try {
           const result = await this.send(target, list)
-          if (!result.ok) throw new Error(result.message)
-          this.saved += 1
+          if (!result.ok) failure = result.message
         } catch (error) {
-          if (!this.waiting.has(target)) this.failed.set(target, { list, reason: error instanceof Error ? error.message : String(error) })
+          failure = error instanceof Error ? error.message : String(error)
+        }
+        const after = this.targets.get(target)!
+        if (failure === null) {
+          after.savedSeq = Math.max(after.savedSeq, seq)
+          if (after.seq <= after.savedSeq) after.failure = null
+          this.saved += 1
+        } else if (after.seq === seq) {
+          after.failure = failure
         }
       }
       this.running -= 1
@@ -67,10 +108,23 @@ export class EffectSaveQueue {
     return this.chain
   }
 
-  /** Every save done: true when none failed. */
+  /** Every save done (what waits sent now): true when none failed. */
   async whenDone(): Promise<boolean> {
-    await this.flush()
-    while (this.busy) await this.flush()
-    return this.failed.size === 0
+    do await this.flush()
+    while ([...this.targets.values()].some(this.waitingFor) || this.running > 0)
+    return !this.hasFailures
   }
+}
+
+/** One queue per game and asset for the whole app session, so saving goes on after the screen closes. */
+const queues = new Map<string, EffectSaveQueue>()
+
+export function assetEffectQueue(gameId: string, asset: string): EffectSaveQueue {
+  const key = JSON.stringify([gameId, asset])
+  let queue = queues.get(key)
+  if (!queue) {
+    queue = new EffectSaveQueue((target, list) => window.wb.assetEffectsSave(gameId, asset, target, list))
+    queues.set(key, queue)
+  }
+  return queue
 }
