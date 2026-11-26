@@ -1,0 +1,149 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { MANUAL_AGENTS } from './agents-off'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AppConfig } from '../../src/shared/types'
+
+// 에셋 효과 F1 (docs/design/asset-effects/impl-plan.md): the 효과 tab on temp copies of sprite-lab's registered assets.
+
+const APP_DIR = join(__dirname, '../..')
+let root = ''
+let chars = ''
+let app: ElectronApplication
+let page: Page
+
+const hash = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex')
+const effectsFile = (asset: string): { targets: Record<string, { kind: string; on: boolean; values: Record<string, unknown> }[]> } =>
+  existsSync(join(chars, asset, 'asset-effects.json')) ? JSON.parse(readFileSync(join(chars, asset, 'asset-effects.json'), 'utf8')) : { targets: {} }
+
+test.beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wb-asset-fx-'))
+  const game = join(root, 'game')
+  chars = join(game, 'assets/characters')
+  mkdirSync(chars, { recursive: true })
+  for (const name of ['bat_cave', 'draft_cave_arena', 'draft_cave_rock', 'draft_cave_stone']) {
+    cpSync(join(APP_DIR, '../examples/sprite-lab/assets/characters', name), join(chars, name), { recursive: true })
+  }
+  // A motion that is gone but still has effects (lead decision 1).
+  writeFileSync(join(chars, 'bat_cave/asset-effects.json'), JSON.stringify({ version: 1, targets: { run: [{ id: 'fx-old', kind: 'glow', on: true, values: { threshold: 70, strength: 40, radius: 3 } }] } }))
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Effects"\n')
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = { games: [{ id: 'fx', path: game, name: 'Effects', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'fx', tab: 'assets', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1440, height: 960 }))
+})
+
+test.afterAll(async () => {
+  await app?.close()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+const open = async (name: string): Promise<void> => {
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
+  await expect(page.getByRole('region', { name: '게임에 넣은 에셋' })).toBeVisible()
+}
+const back = (): Promise<void> => page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).first().click()
+
+test('a character motion keeps its own effects, saved as they change, and the pictures stay as they were', async ({}, testInfo) => {
+  const before = { png: hash(join(chars, 'bat_cave/walk.png')), aseprite: hash(join(chars, 'bat_cave/walk.aseprite')) }
+  await open('bat_cave')
+  const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
+  const list = screen.getByRole('navigation', { name: '동작' })
+  // The picture tab does not list the effects whose motion is gone.
+  await expect(list.getByText('원본 없음')).toHaveCount(0)
+  await screen.getByRole('tab', { name: '효과' }).click()
+  await list.getByRole('button', { name: /^walk/ }).click()
+  const status = screen.locator('.screen-head-status')
+  await expect(status).toContainText('효과 없음 · 다음: 효과 더하기 · walk')
+  const side = screen.getByRole('complementary', { name: '옆 패널' })
+  await side.getByRole('button', { name: '떨기', exact: true }).click()
+  await expect(side.getByRole('list', { name: 'walk의 효과' }).getByRole('listitem')).toHaveCount(1)
+  await expect(side.getByRole('status')).toHaveText('저장됨')
+  await expect(status).toContainText('효과 1개 켬 · walk')
+  await side.getByRole('spinbutton', { name: '폭 값 (px)' }).fill('2')
+  await side.getByRole('spinbutton', { name: '폭 값 (px)' }).press('Enter')
+  await expect.poll(() => effectsFile('bat_cave').targets.walk?.[0]?.values.amount).toBe(2)
+  await expect(list.getByRole('button', { name: /^walk/ })).toContainText('8프레임 · 효과 1')
+
+  // Another motion opens without asking; walk keeps its last value; idle has nothing.
+  await list.getByRole('button', { name: /^idle/ }).click()
+  await expect(status).toContainText('효과 없음 · 다음: 효과 더하기 · idle')
+  await list.getByRole('button', { name: /^walk/ }).click()
+  await expect(side.getByRole('spinbutton', { name: '폭 값 (px)' })).toHaveValue('2')
+  expect(Object.keys(effectsFile('bat_cave').targets).sort()).toEqual(['run', 'walk'])
+
+  // 빛 번짐 goes to the end and is picked; ↑ moves it first; off says 끔.
+  await side.getByRole('button', { name: '빛 번짐', exact: true }).click()
+  await expect(side.getByRole('region', { name: '고른 효과' })).toContainText('고른 효과 · 빛 번짐')
+  await side.getByRole('button', { name: '빛 번짐 위로' }).click()
+  await side.getByRole('checkbox', { name: '빛 번짐 켬' }).uncheck()
+  await expect(side.getByRole('list', { name: 'walk의 효과' }).getByRole('listitem').first()).toContainText('끔 · 기준 70% · 3px')
+  await expect.poll(() => effectsFile('bat_cave').targets.walk?.map((e) => `${e.kind}:${e.on}`)).toEqual(['glow:false', 'shake:true'])
+
+  // 열었을 때로 되돌리기 empties walk (it had nothing when the screen opened); 되돌리기 전으로 brings it back.
+  await side.getByRole('button', { name: '열었을 때로 되돌리기' }).click()
+  await expect(side.getByRole('list', { name: 'walk의 효과' })).toHaveCount(0)
+  await expect.poll(() => Object.keys(effectsFile('bat_cave').targets)).toEqual(['run'])
+  await side.getByRole('button', { name: '되돌리기 전으로' }).click()
+  await expect(side.getByRole('list', { name: 'walk의 효과' }).getByRole('listitem')).toHaveCount(2)
+  await expect.poll(() => effectsFile('bat_cave').targets.walk?.length).toBe(2)
+  await page.screenshot({ path: testInfo.outputPath('bat-walk-1440.png') })
+
+  // The motion that is gone is listed apart; nothing can be added to it and its effects stay in the file.
+  await list.getByRole('button', { name: /^run/ }).click()
+  await expect(status).toContainText('원본을 찾을 수 없음 · assets/characters/bat_cave/run.png')
+  await expect(side.getByRole('button', { name: '떨기', exact: true })).toBeDisabled()
+  await expect(side.getByRole('checkbox', { name: '빛 번짐 켬' })).toBeDisabled()
+
+  // 기준그림 is not a motion the game plays.
+  await list.getByRole('button', { name: /^기준그림/ }).click()
+  await expect(status).toContainText('기준그림 · 다음: 동작 고르기')
+  await expect(side.getByRole('button', { name: '떨기', exact: true })).toBeDisabled()
+
+  expect(hash(join(chars, 'bat_cave/walk.png'))).toBe(before.png)
+  expect(hash(join(chars, 'bat_cave/walk.aseprite'))).toBe(before.aseprite)
+  expect(readdirSync(join(chars, 'bat_cave')).filter((f) => f.includes('asset-effects'))).toEqual(['asset-effects.json'])
+  await back()
+})
+
+test('a map adds fog and glow on its whole picture with its own clock; a prop compares with the original; a material has no effects tab', async ({}, testInfo) => {
+  await open('draft_cave_arena')
+  const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
+  await screen.getByRole('tab', { name: '효과' }).click()
+  const side = screen.getByRole('complementary', { name: '옆 패널' })
+  await expect(side.getByRole('button', { name: '떨기', exact: true })).toHaveCount(0)
+  await side.getByRole('button', { name: '안개', exact: true }).click()
+  await expect.poll(() => effectsFile('draft_cave_arena').targets['map-preview.png']?.[0]?.kind).toBe('fog')
+  await expect(screen.getByText(/오른쪽으로 \d+px 흘러감/)).toBeVisible()
+  // The map starts without 원본 beside it; 비교 원본 adds it.
+  const preview = screen.getByRole('region', { name: '맵 미리보기' })
+  await expect(preview.locator('figure')).toHaveCount(1)
+  await screen.getByRole('group', { name: '비교' }).getByRole('button', { name: '원본' }).click()
+  await expect(preview.locator('figure')).toHaveCount(2)
+  await page.screenshot({ path: testInfo.outputPath('arena-compare-1440.png') })
+  await preview.click()
+  await page.keyboard.press('Space')
+  await expect(screen.getByRole('button', { name: '재생' })).toContainText('재생')
+  await back()
+
+  await open('draft_cave_rock')
+  await screen.getByRole('tab', { name: '효과' }).click()
+  await side.getByRole('button', { name: '떨기', exact: true }).click()
+  await expect(screen.getByRole('region', { name: '프롭 미리보기' }).locator('figure')).toHaveCount(2)
+  await expect.poll(() => effectsFile('draft_cave_rock').targets['draft_cave_rock.png']?.[0]?.kind).toBe('shake')
+  await back()
+
+  await open('draft_cave_stone')
+  await expect(screen.getByRole('tab', { name: '효과' })).toHaveCount(0)
+  expect(existsSync(join(chars, 'draft_cave_stone/asset-effects.json'))).toBe(false)
+})

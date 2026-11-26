@@ -149,7 +149,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, ov
  * The frames in one row (design-notes-r2 3번): a thin band above shows each frame's share of the play time, the frame
  * pictures below are what is pressed. Past 8 frames the row keeps its height and scrolls sideways by itself.
  */
-function FrameStrip({ motion, bitmap, frame, narrow, durations, onFrame }: {
+export function FrameStrip({ motion, bitmap, frame, narrow, durations, onFrame }: {
   motion: MotionView; bitmap: ImageBitmap | null; frame: number; narrow: boolean; durations: number[]; onFrame: (index: number) => void
 }) {
   const count = motion.sheet.frameCount
