@@ -86,6 +86,9 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, fra
   const [scene, setScene] = useState<CombatScene>({ ...DEFAULT_SCENE, targetX: 120 })
   const [playhead] = useState(() => new Playhead())
   const [message, setMessage] = useState('')
+  // The Godot runs live here, outside the two scenes (V4a review P2): switching 한 번 맞히기 / 맵 전투 while one runs
+  // keeps its 실행 중 and its result.
+  const [runs, setRuns] = useState<Record<RunKind, RunSlot>>({ once: EMPTY_RUN, arena: EMPTY_RUN })
   useScreenHelp(COMBAT_HELP)
   useEffect(() => {
     let alive = true
@@ -108,24 +111,49 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, fra
   const bundle: PlayBundle | null = useMemo(() => skill ? { skill, effects: plays?.effects.flatMap((e) => e.effect && skillEffectIds(skill).includes(e.id) ? [e.effect] : []) ?? [] } : null, [skill, plays])
 
   const back = { label: '스킬·이펙트', onClick: frame.onList }
+  // Loading or failing, the way back to where it was opened from stays (V4a review P3).
   const shell = (body: ReactNode): ReactNode => <div className="review-screen" role="region" aria-label="스킬·피격 실험">
-    <ScreenHeader back={back} title="스킬·피격 실험" status={frame.problem ? { word: '멈춤', rest: frame.problem } : undefined} />
+    <ScreenHeader back={back} title="스킬·피격 실험" status={frame.problem ? { word: '멈춤', rest: frame.problem } : undefined}
+      actions={frame.returnTo ? <Button onClick={frame.returnTo.onClick}>{frame.returnTo.label}</Button> : undefined} />
     <div className="as-message">{body}</div>
   </div>
   if (!plays) return shell(<p role="status" className="caption">{message || <><Spinner />등록 에셋을 불러오는 중…</>}</p>)
   if (!skill || !bundle) return shell(<><h2 className="h-section">먼저 스킬을 만드세요</h2><p className="secondary">‘스킬·이펙트’ → ‘새 스킬’에서 캐릭터와 동작을 골라 만든 뒤 다시 오세요.</p></>)
 
   const target = assets[targetName] ?? null
-  const patchScene = (patch: Partial<CombatScene>): void => { playhead.seek(0); setScene((s) => ({ ...s, ...patch })) }
-  const patchSkill = (patch: Partial<SkillFile>): void => { playhead.seek(0); setSkill((s) => s ? { ...s, ...patch } : null) }
-  const chooseSkill = (id: string): void => { const s = plays.skills.find((row) => row.id === id)?.skill; if (s) { setSkill({ ...s, combat: s.combat ?? { ...DEFAULT_COMBAT } }); playhead.seek(0) } }
-  const common: LabCommon = { gameId, frame, skill, bundle, plays, assets, target, targetName, setTargetName, scene, patchScene, patchSkill, chooseSkill, sheets, playhead,
-    message, onPlayAsset, playLocation,
+  const kind: RunKind = scene.arena ? 'arena' : 'once'
+  // A change to what is checked takes the scene's last result away (as each scene did); a run still going keeps going.
+  const stale = (): void => setRuns((current) => ({ ...current, [kind]: { ...current[kind], report: null, message: '' } }))
+  const patchScene = (patch: Partial<CombatScene>): void => { playhead.seek(0); stale(); setScene((s) => ({ ...s, ...patch })) }
+  const patchSkill = (patch: Partial<SkillFile>): void => { playhead.seek(0); stale(); setSkill((s) => s ? { ...s, ...patch } : null) }
+  const chooseSkill = (id: string): void => { const s = plays.skills.find((row) => row.id === id)?.skill; if (s) { stale(); setSkill({ ...s, combat: s.combat ?? { ...DEFAULT_COMBAT } }); playhead.seek(0) } }
+  const chooseTarget = (name: string): void => { stale(); setTargetName(name) }
+  // Godot에서 판정 검사 / 기록 검사, or (맵 전투) 직접 조작: the scene as it is when pressed.
+  const godot = (play: boolean): void => {
+    const run = kind
+    if (runs[run].busy) return
+    const input = { bundle, scene, target: targetName }
+    setRuns((current) => ({ ...current, [run]: { busy: true, report: null, message: '' } }))
+    const done = (slot: RunSlot): void => setRuns((current) => ({ ...current, [run]: slot }))
+    void (async (): Promise<void> => {
+      try {
+        if (play) {
+          const result = await window.wb.gymArenaPlay(gameId, input)
+          done({ ...EMPTY_RUN, message: result.ok ? `Godot 게임 장면을 열었습니다. WASD 이동 · 마우스 조준 · Space 발사 · R 초기화. 저장: ${result.dir}` : result.message })
+          return
+        }
+        const result = await window.wb.gymCombatRun(gameId, input)
+        done(result.ok ? { ...EMPTY_RUN, report: result } : { ...EMPTY_RUN, message: result.message })
+      } catch (e) { done({ ...EMPTY_RUN, message: errorText(e) }) }
+    })()
+  }
+  const common: LabCommon = { gameId, frame, skill, bundle, plays, assets, target, targetName, setTargetName: chooseTarget, scene, patchScene, patchSkill, chooseSkill, sheets, playhead,
+    message, onPlayAsset, playLocation, run: runs[kind], godot,
     experiment: () => onExperiment({ name: `${skill.name} · 피격`, kind: 'staging', targetLabel: skill.name,
       staging: { bundle, conditions: { target: { name: targetName, motion: target?.motions.find((m) => m.name === 'idle')?.name ?? target?.motions[0]?.name ?? '', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 42, combat: scene } }, importedFrom: null }),
     modes: <div className="view-tabs" role="group" aria-label="장면 종류">
-      <button type="button" className="view-tab" aria-pressed={!scene.arena} onClick={() => patchScene({ arena: undefined })}>한 번 맞히기</button>
-      <button type="button" className="view-tab" aria-pressed={!!scene.arena} onClick={() => patchScene({ arena: structuredClone(DEFAULT_ARENA), map: scene.map ?? Object.values(assets).find((v) => v.kind === 'map')?.name ?? null })}>맵 전투</button>
+      <button type="button" className="view-tab" aria-pressed={!scene.arena} onClick={() => { playhead.seek(0); setScene((s) => ({ ...s, arena: undefined })) }}>한 번 맞히기</button>
+      <button type="button" className="view-tab" aria-pressed={!!scene.arena} onClick={() => { playhead.seek(0); setScene((s) => ({ ...s, arena: structuredClone(DEFAULT_ARENA), map: s.map ?? Object.values(assets).find((v) => v.kind === 'map')?.name ?? null })) }}>맵 전투</button>
     </div> }
   return scene.arena ? <ArenaScreen {...common} scene={scene as CombatScene & { arena: ArenaScene }} /> : <OnceScreen {...common} />
 }
@@ -138,15 +166,27 @@ interface LabCommon {
   experiment: () => void
   /** 한 번 맞히기 / 맵 전투, the 보기 줄's left. */
   modes: ReactNode
+  /** This scene's Godot run (kept by CombatLab across a switch), and starting one (`play`: 맵 전투's 직접 조작). */
+  run: RunSlot
+  godot: (play: boolean) => void
 }
 
+type RunKind = 'once' | 'arena'
+interface RunSlot { busy: boolean; report: RunReport | null; message: string }
+const EMPTY_RUN: RunSlot = { busy: false, report: null, message: '' }
+
 /** The frame both scenes share: 화면 머리, 보기 줄, the replay's parts, 무대 아래 칸 and the side panel. */
-function labFrame({ common, arena, problems, busy, report, passedWord, check, extraMore, viewRight, side, sideHead, notices, under }: {
-  common: LabCommon; arena: boolean; problems: string[]; busy: boolean; report: RunReport | null; passedWord: string
-  check: () => void; extraMore: MoreItem[]; viewRight: ReactNode; side: ReactNode; sideHead: ReactNode; notices: string[]
+function labFrame({ common, arena, problems, problemAction, passedWord, extraMore, viewRight, side, sideHead, notices, under }: {
+  common: LabCommon; arena: boolean; problems: string[]
+  /** Beside a placement problem on the stage (맵 전투's 배치 초기화). */
+  problemAction?: ReactNode
+  passedWord: string
+  extraMore: MoreItem[]; viewRight: ReactNode; side: ReactNode; sideHead: ReactNode; notices: string[]
   under: { tab: 'events' | 'godot'; onTab: (tab: 'events' | 'godot') => void }
 }): (parts: ReplayParts | null) => ReactNode {
   const { skill, target, frame } = common
+  const { busy, report } = common.run
+  const check = (): void => common.godot(false)
   const failed = report ? report.checks.filter((item) => !item.passed).length : 0
   const status: ScreenStatus = problems.length ? { word: `배치 문제 ${problems.length}`, rest: problems[0] }
     : busy ? { word: 'Godot 실행 중', live: true }
@@ -168,10 +208,12 @@ function labFrame({ common, arena, problems, busy, report, passedWord, check, ex
       <div className="sk-under-body combat-under" hidden={under.tab !== 'godot'}><RunChecks gameId={common.gameId} report={report} passed={passedWord} /></div>
     </div>
   </section>
-  const notice = [frame.problem, common.message, ...notices].filter((text): text is string => Boolean(text))
+  // A placement problem is said at the side panel's top too (V4a review P2); the head and the inputs stay to fix it.
+  const notice = [frame.problem, common.message, common.run.message, problems.length ? `배치 문제: ${problems.join(' · ')}` : null, ...notices]
+    .filter((text): text is string => Boolean(text))
   return (parts) => <ReviewLayout rootLabel="스킬·피격 실험" label="판정 무대" wide head={head}
     view={<>{common.modes}<span className="view-gap" />{viewRight}{parts?.view}</>}
-    stage={<div className="sk-stage-col combat-stage-col">{parts ? parts.stage : <p role="alert" className="sk-problem">{problems.join(' · ')}</p>}</div>}
+    stage={<div className="sk-stage-col combat-stage-col">{parts ? parts.stage : <div className="combat-problem"><p className="sk-problem">{problems.join(' · ')}</p>{problemAction}</div>}</div>}
     read={parts?.read} under={underStrip(parts?.events ?? null)} sideHead={sideHead} side={side}
     notice={notice.length ? <>{notice.map((text) => <p key={text}>{text}</p>)}</> : undefined} />
 }
@@ -179,11 +221,7 @@ function labFrame({ common, arena, problems, busy, report, passedWord, check, ex
 function OnceScreen(common: LabCommon) {
   const { gameId, skill, bundle, plays, assets, target, targetName, scene, patchScene, patchSkill, playhead, sheets } = common
   const [tab, setTab] = useState<OnceTab>('scene')
-  const [underTab, setUnderTab] = useState<'events' | 'godot'>('events')
-  const [running, setRunning] = useState(false)
-  const [runMessage, setRunMessage] = useState('')
-  const [report, setReport] = useState<RunReport | null>(null)
-  useEffect(() => { setReport(null) }, [bundle, scene, targetName])
+  const underTab = useUnderTab(common.run.report)
   const c = skill.combat ?? DEFAULT_COMBAT
   const motion = assets[skill.character]?.motions.find((m) => m.name === skill.motion)
   const selectedDelivery = deliveryOf(skill)
@@ -196,16 +234,6 @@ function OnceScreen(common: LabCommon) {
   const frameMax = Math.max(0, (motion?.sheet.frameCount ?? 1) - 1)
   const problems = [...combatSceneProblems(scene), ...combatPlacementProblems(scene, propCollider(scene, assets[scene.prop ?? ''] ?? null))]
   const characters = Object.values(assets).filter((v) => (v.kind ?? 'character') === 'character')
-  const inspectGodot = async (): Promise<void> => {
-    if (!target || running || !motion) return
-    setRunning(true); setRunMessage('')
-    try {
-      const result = await window.wb.gymCombatRun(gameId, { bundle, scene, target: targetName })
-      if (!result.ok) { setRunMessage(result.message); return }
-      setReport(result)
-      setUnderTab('godot')
-    } catch (e) { setRunMessage(errorText(e)) } finally { setRunning(false) }
-  }
   const side = <SideTabs tabs={ONCE_TABS} tab={tab}>{{
     scene: <div className="combat-panel">
       <label>스킬<select className="input" aria-label="판정 스킬" value={skill.id} onChange={(e) => common.chooseSkill(e.target.value)}>{plays.skills.filter((s) => s.skill).map((s) => <option key={s.id} value={s.id}>{s.skill?.name}</option>)}</select></label>
@@ -228,8 +256,8 @@ function OnceScreen(common: LabCommon) {
     </div>,
     damage: <div className="combat-panel"><div className="combat-fields"><NumberField label="피해량" value={skill.damage} max={9999} onChange={(n) => patchSkill({ damage: n })} /><NumberField label="재사용 시간 (ms)" value={skill.cooldownMs} max={60000} onChange={(n) => patchSkill({ cooldownMs: n })} />{(['hitstop', 'flash', 'knockback'] as const).map((key, i) => <NumberField key={key} label={['타격 정지 (ms)', '번쩍임 시간 (ms)', '밀림 거리 (px)'][i]} value={skill.staging[key]} max={[200, 240, 40][i]} onChange={(n) => patchSkill({ staging: { ...skill.staging, [key]: n } })} />)}</div></div>
   }}</SideTabs>
-  const layout = labFrame({ common, arena: false, problems, busy: running, report, passedWord: 'Godot 검사 통과', check: () => void inspectGodot(), extraMore: [], viewRight: null,
-    side, sideHead: <TabBar tabs={ONCE_TABS} tab={tab} onTab={setTab} label="옆 패널 탭" />, notices: [runMessage], under: { tab: underTab, onTab: setUnderTab } })
+  const layout = labFrame({ common, arena: false, problems, passedWord: 'Godot 검사 통과', extraMore: [], viewRight: null,
+    side, sideHead: <TabBar tabs={ONCE_TABS} tab={tab} onTab={setTab} label="옆 패널 탭" />, notices: [], under: underTab })
   if (problems.length) return layout(null)
   return <CombatReplay gameId={gameId} bundle={bundle} scene={scene} attacker={assets[skill.character] ?? null} target={target} map={assets[scene.map ?? ''] ?? null}
     prop={assets[scene.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} layout={layout} />
@@ -238,19 +266,25 @@ function OnceScreen(common: LabCommon) {
 function ArenaScreen(props: LabCommon & { scene: CombatScene & { arena: ArenaScene } }) {
   const { gameId, bundle, scene, assets, plays, targetName, setTargetName, patchScene, patchSkill, chooseSkill, sheets, playhead } = props
   const [tab, setTab] = useState<ArenaTab>('scene')
-  const [underTab, setUnderTab] = useState<'events' | 'godot'>('events')
+  const underTab = useUnderTab(props.run.report)
   const lab = useArenaLab({ gameId, bundle, scene, assets, plays, targetName, setTarget: setTargetName, patchScene, patchSkill, chooseSkill, sheets, playhead })
-  const [checked, setChecked] = useState<RunReport | null>(null)
-  // A finished 기록 검사 shows its checks in the 무대 아래 칸.
-  useEffect(() => { if (lab.report && lab.report !== checked) { setChecked(lab.report); setUnderTab('godot') } }, [lab.report, checked])
-  const busyOrBad = lab.busy || lab.problems.length > 0
-  const layout = labFrame({ common: props, arena: true, problems: lab.problems, busy: lab.busy, report: lab.report, passedWord: '앱 ↔ Godot 재생 일치', check: () => lab.run(true),
-    extraMore: [{ label: 'Godot에서 직접 조작', disabled: busyOrBad, onSelect: () => lab.run(false) }],
+  const busyOrBad = props.run.busy || lab.problems.length > 0
+  const layout = labFrame({ common: props, arena: true, problems: lab.problems, passedWord: '앱 ↔ Godot 재생 일치',
+    problemAction: <Button onClick={lab.reset} title="대상, 장애물, 기록한 조작을 모두 기본값으로 돌립니다">배치 초기화 (대상·장애물·기록 모두 기본값)</Button>,
+    extraMore: [{ label: 'Godot에서 직접 조작', disabled: busyOrBad, onSelect: () => props.godot(true) }],
     viewRight: <div className="view-seg" role="group" aria-label="예시 장면"><span className="view-seg-label">예시</span>{lab.presets}</div>,
     side: <SideTabs tabs={ARENA_TABS} tab={tab}>{{
       scene: <div className="combat-panel">{lab.tabs.scene}</div>, map: <div className="combat-panel">{lab.tabs.map}</div>,
       targets: <div className="combat-panel">{lab.tabs.targets}</div>, start: <div className="combat-panel">{lab.tabs.start}</div>
     }}</SideTabs>,
-    sideHead: <TabBar tabs={ARENA_TABS} tab={tab} onTab={setTab} label="옆 패널 탭" />, notices: [lab.message], under: { tab: underTab, onTab: setUnderTab } })
-  return <>{lab.replay(layout)}</>
+    sideHead: <TabBar tabs={ARENA_TABS} tab={tab} onTab={setTab} label="옆 패널 탭" />, notices: [lab.message], under: underTab })
+  // A placement problem keeps the frame (head, 보기 줄, side panel) and puts the problem on the stage (V4a review P2).
+  return <>{lab.problems.length ? layout(null) : lab.replay(layout)}</>
+}
+
+/** The 무대 아래 칸's tab: Godot 검사 when a result arrives (or is there when the scene opens again). */
+function useUnderTab(report: RunReport | null): { tab: 'events' | 'godot'; onTab: (tab: 'events' | 'godot') => void } {
+  const [tab, setTab] = useState<'events' | 'godot'>(report ? 'godot' : 'events')
+  useEffect(() => { if (report) setTab('godot') }, [report])
+  return { tab, onTab: setTab }
 }

@@ -76,3 +76,6 @@
 .combat-under .combat-readout, .combat-under .combat-events, .combat-under .combat-intent { margin: 0; }
 .combat-run { display: flex; flex-direction: column; gap: 4px; }
 .workspace-stage > .sk-under { margin: 0; }
+/* A hidden tab panel stays hidden though its class shows it as a column (V4a review P2). */
+.combat-under[hidden] { display: none; }
+.combat-problem { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }

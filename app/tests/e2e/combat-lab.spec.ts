@@ -141,12 +141,28 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await expect(readout).toContainText('사망 · 행동 불가')
   await expect(readout).toContainText('피격 동작 미연결')
   await number(lab, '피격자 HP', 30)
-  // The Godot check is the 화면 머리's; its result is the 상태 줄's and the 무대 아래 칸's Godot 검사 tab.
+  // The Godot check is the 화면 머리's; its result is the 상태 줄's and the 무대 아래 칸's Godot 검사 tab. Switching to
+  // 맵 전투 and back while it runs keeps it (V4a review P2).
   await lab.locator('.screen-head').getByRole('button', { name: 'Godot에서 판정 검사' }).click()
+  const modes = lab.getByRole('group', { name: '장면 종류' })
+  await modes.getByRole('button', { name: '맵 전투', exact: true }).click()
+  await modes.getByRole('button', { name: '한 번 맞히기', exact: true }).click()
+  await expect(lab.locator('.screen-head-status')).toContainText(/Godot 실행 중|Godot 검사 통과/)
   await expect(lab.locator('.screen-head-status')).toContainText('Godot 검사 통과')
-  await expect(lab.getByRole('region', { name: '무대 아래' })).toContainText('Godot 검사 통과')
-  // Toggling looping during playback must keep it running.
+  const under = lab.getByRole('region', { name: '무대 아래' })
+  await expect(under.locator('.combat-run')).toContainText('Godot 검사 통과')
+  await expect(under.locator('.combat-under').first()).toBeHidden()
+  await expect(under.getByRole('button', { name: '검사 파일 보기' })).toBeInViewport()
+  await under.getByRole('button', { name: '사건', exact: true }).click()
+  await expect(readout).toBeVisible()
+  // Space plays and pauses with the focus on no control (V4a review P3).
   const read = lab.locator('.read-bar')
+  await lab.locator('.screen-head h1').click()
+  await page.keyboard.press('Space')
+  await expect(read.getByRole('button', { name: '일시정지', exact: true })).toBeVisible()
+  await page.keyboard.press('Space')
+  await expect(read.getByRole('button', { name: '재생', exact: true })).toBeVisible()
+  // Toggling looping during playback must keep it running.
   await read.getByRole('button', { name: '재생', exact: true }).click()
   await read.getByRole('button', { name: '반복', exact: true }).click()
   await expect(read.getByRole('button', { name: '일시정지', exact: true })).toBeVisible()

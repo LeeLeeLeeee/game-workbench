@@ -212,9 +212,10 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
         <div className="sk-under-body" hidden={underTab !== 'diff'}>{diffBody}</div>
       </div>
     </section>
-    // A combat scene (from 스킬·피격 실험) keeps its replay card on the stage until that replay hands out its parts (V4).
-    if (conditions.combat && bundle) return layout({ view: choices, stage: <div key={stageKey} className="sk-stage-col xp-stage"><CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null}
-      prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} control={control} /></div>, under: under(null, '사건') })
+    // A combat scene (from 스킬·피격 실험): its replay hands out the same parts (V4).
+    if (conditions.combat && bundle) return <CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null}
+      prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} control={control}
+      layout={(parts) => layout({ view: <>{choices}{parts.view}</>, stage: <div key={stageKey} className="sk-stage-col combat-stage-col">{parts.stage}</div>, read: parts.read, under: under(parts.events, '사건') })} />
     // As on 자유 실험 (FX-Lab): the timeline's legend is in its tab bar, the sentence it replaces in "?".
     return layout({ view: choices, stage: <div key={stageKey} className="sk-stage-col sk-stage-app fx-lab-stage"><StageView playhead={playhead}
       cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft } : null,

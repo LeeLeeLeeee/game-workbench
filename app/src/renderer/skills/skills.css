@@ -213,4 +213,3 @@
 .xp-record-row { display: flex; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--charcoal); }
 .xp-record-key { width: 140px; flex: none; color: var(--pearl); }
 .xp-record-row ul { margin: 0; padding: 0; list-style: none; }
-.xp-stage { overflow-y: auto; }

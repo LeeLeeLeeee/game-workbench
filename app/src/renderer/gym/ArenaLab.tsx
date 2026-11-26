@@ -1,10 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DEFAULT_ARENA, deliveryOf, legacyArenaDelivery, type ArenaScene, type ArenaTarget } from '../../shared/arena'
-import { DEFAULT_COMBAT, combatSceneProblems, type CombatScene, type CombatRunResult } from '../../shared/combat'
+import { DEFAULT_COMBAT, combatSceneProblems, type CombatScene } from '../../shared/combat'
 import { withDelivery, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CharacterView, PlayAssetList } from '../../shared/types'
-import { errorText } from '../input'
-import { Button, Spinner } from '../ui'
+import { Button } from '../ui'
 import { ArenaReplay, type ReplayParts } from './ArenaReplay'
 import { NumberInput } from './NumberInput'
 import { Playhead } from './playback'
@@ -13,13 +12,11 @@ import { Playhead } from './playback'
 export interface ArenaLabParts {
   tabs: { scene: ReactNode; map: ReactNode; targets: ReactNode; start: ReactNode }
   presets: ReactNode
-  /** The replay laid out by the frame, or the placement problem with 배치 초기화. */
+  /** The replay laid out by the frame (the frame shows a placement problem itself, the inputs staying). */
   replay: (layout: (parts: ReplayParts) => ReactNode) => ReactNode
   problems: string[]
-  busy: boolean
-  /** Godot에서 기록 검사 (true) or Godot에서 직접 조작 (false). */
-  run: (check: boolean) => void
-  report: Extract<CombatRunResult, { ok: true }> | null
+  /** 배치 초기화: the targets, obstacles and the recorded input back to the defaults. */
+  reset: () => void
   message: string
 }
 
@@ -28,13 +25,12 @@ export function useArenaLab({ gameId, bundle, scene, assets, plays, targetName, 
   targetName: string; setTarget: (name: string) => void; patchScene: (value: Partial<CombatScene>) => void
   patchSkill: (value: Partial<SkillFile>) => void; chooseSkill: (id: string) => void; sheets: ReadonlyMap<string, string>; playhead: Playhead
 }): ArenaLabParts {
-  const [editTerrain, setEditTerrain] = useState(false), [message, setMessage] = useState(''), [busy, setBusy] = useState(false)
-  const [report, setReport] = useState<Extract<CombatRunResult, { ok: true }> | null>(null)
+  const [editTerrain, setEditTerrain] = useState(false), [message, setMessage] = useState('')
   const skill = bundle.skill, c = skill.combat ?? DEFAULT_COMBAT, selected = deliveryOf(skill), d = selected ?? legacyArenaDelivery(skill), arena = scene.arena
   const multiHit = skill.version === 1 && !!selected && (d.kind !== 'projectile' || d.pierce)
   const problems = combatSceneProblems(scene)
-  useEffect(() => { setReport(null); setMessage('') }, [bundle, scene, targetName])
-  const change = (patch: Partial<ArenaScene>): void => { setReport(null); patchScene({ arena: { ...arena, ...patch } }) }
+  useEffect(() => { setMessage('') }, [bundle, scene, targetName])
+  const change = (patch: Partial<ArenaScene>): void => { patchScene({ arena: { ...arena, ...patch } }) }
   const targetChange = (index: number, patch: Partial<ArenaTarget>): void => change({ targets: arena.targets.map((t, i) => i === index ? { ...t, ...patch } : t) })
   const delivery = (patch: Partial<Omit<typeof d, 'kind'>>): void => {
     const current = c.delivery
@@ -42,19 +38,6 @@ export function useArenaLab({ gameId, bundle, scene, assets, plays, targetName, 
     else if (current?.kind === 'projectile' || current?.kind === 'area') patchSkill({ combat: { ...c, delivery: { ...current, ...patch } } })
   }
   const num = (label: string, value: number, min: number, max: number, onCommit: (n: number) => void) => <label>{label}<NumberInput label={label} value={value} min={min} max={max} onCommit={onCommit} /></label>
-  const native = async (play: boolean): Promise<void> => {
-    setBusy(true); setMessage(''); setReport(null)
-    try {
-      const input = { bundle, scene, target: targetName }
-      if (play) {
-        const result = await window.wb.gymArenaPlay(gameId, input)
-        setMessage(result.ok ? `Godot 게임 장면을 열었습니다. WASD 이동 · 마우스 조준 · Space 발사 · R 초기화. 저장: ${result.dir}` : result.message)
-      } else {
-        const result = await window.wb.gymCombatRun(gameId, input)
-        if (result.ok) setReport(result); else setMessage(result.message)
-      }
-    } catch (e) { setMessage(errorText(e)) } finally { setBusy(false) }
-  }
   const tabs = {
     scene: <>
       <label>스킬<select className="input" aria-label="맵 전투 스킬" value={skill.id} onChange={(e) => chooseSkill(e.target.value)}>{plays.skills.filter((s) => s.skill).map((s) => <option key={s.id} value={s.id}>{s.skill?.name}</option>)}</select></label>
@@ -85,14 +68,13 @@ export function useArenaLab({ gameId, bundle, scene, assets, plays, targetName, 
 </>
   }
   return {
-    tabs, problems, busy, report, message,
+    tabs, problems, message, reset: () => change(structuredClone(DEFAULT_ARENA)),
     presets: <><Button onClick={() => { chooseSkill('lava-bolt'); change(structuredClone(DEFAULT_ARENA)) }}>용암탄 테스트</Button><Button onClick={() => { chooseSkill('lava-burst'); change({ ...structuredClone(DEFAULT_ARENA), aim: { x: 225, y: 115 }, inputs: [{ time: 0, dx: 0, dy: 0, fire: true, aimX: 225, aimY: 115 }] }) }}>폭발 · 방어 · 다단히트</Button></>,
-    replay: (layout) => problems.length ? <p role="alert">{problems.join(' · ')}<Button onClick={() => change(structuredClone(DEFAULT_ARENA))}>배치 초기화</Button></p> : <ArenaReplay layout={layout} gameId={gameId} bundle={bundle} scene={scene} attacker={assets[skill.character] ?? null} target={assets[targetName] ?? null} map={assets[scene.map ?? ''] ?? null} prop={assets[scene.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} onRecord={(record) => change(record)} onCell={editTerrain ? (x, y) => {
+    replay: (layout) => <ArenaReplay layout={layout} gameId={gameId} bundle={bundle} scene={scene} attacker={assets[skill.character] ?? null} target={assets[targetName] ?? null} map={assets[scene.map ?? ''] ?? null} prop={assets[scene.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} onRecord={(record) => change(record)} onCell={editTerrain ? (x, y) => {
         const cellX = Math.floor(x / 16) * 16, cellY = Math.floor(y / 16) * 16
         if ([arena.attacker, ...arena.targets].some((p) => p.x + 8 > cellX && p.x - 8 < cellX + 16 && p.y + 8 > cellY && p.y - 8 < cellY + 16)) { setMessage('캐릭터의 시작 위치에는 장애물을 놓을 수 없습니다.'); return }
         const exists = arena.obstacles.some((b) => b.kind === 'terrain' && b.x === cellX && b.y === cellY)
         change({ obstacles: exists ? arena.obstacles.filter((b) => !(b.kind === 'terrain' && b.x === cellX && b.y === cellY)) : [...arena.obstacles, { x: cellX, y: cellY, width: 16, height: 16, kind: 'terrain' }] })
-      } : undefined} />,
-    run: (check) => void native(!check)
+      } : undefined} />
   }
 }

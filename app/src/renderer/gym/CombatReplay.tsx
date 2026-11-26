@@ -8,6 +8,8 @@ import { useSheetBitmap } from '../assets/sprite'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
 import { Playhead, useHitSound, usePlayhead } from './playback'
+import { ignoreKey } from './keys'
+import { controlTarget } from '../ui/decisionKeys'
 import { sprite } from './effectsDraw'
 import { decodeImage, drawEffect, type EffectDrawOptions } from './playDraw'
 import './combat.css'
@@ -294,9 +296,25 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
       reveal: () => canvas.current?.scrollIntoView({ block: 'nearest' }), seek: (t) => playhead.seek(t),
       paint: () => paintRef.current(), png: () => canvas.current?.toDataURL('image/png').split(',')[1] ?? null })
   }, [control, replay, playhead, a, idle, aBitmap, images, map, mapBitmap, prop, propBitmap, bundle, loop, speed, effectCues])
+  // 스킬·피격 실험 (V4a review P3): Space plays and pauses unless a control has the focus (its play button excepted).
+  const keysRef = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (!layout) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== ' ' || ignoreKey(event) || event.repeat) return
+      const target = event.target instanceof Element ? event.target : null
+      if (controlTarget(target) && target?.closest('.combat-play') === null) return
+      event.preventDefault()
+      keysRef.current?.()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [layout !== undefined])
   const intent = a?.frameIntents?.[sample.frame]
   const selectedReaction = sample.targetState !== 'idle' && !reaction
   if (layout) {
+    const toggle = (): void => { if (playhead.playing) playhead.seek(time); else playhead.play(time >= replay.total ? 0 : time) }
+    keysRef.current = toggle
     const hit = [replay.hitAt === null ? '빗나감 · 피해와 밀림 없음' : `접촉 ${replay.hitAt}ms`, replay.wallAt !== null ? `벽·프롭 정지 ${replay.wallAt}ms` : '', selectedReaction ? '피격 동작 미연결 · 지금 그림 유지' : ''].filter(Boolean).join(' · ')
     return layout({
       view: <>
@@ -305,7 +323,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, map =
       </>,
       stage: <section className="combat-replay" aria-label="스킬 판정 재생"><div className="combat-stage"><canvas ref={canvas} width={COMBAT_WIDTH * 3} height={186 * 3} role="img" aria-label="공격자와 피격자 · 스킬 판정" /></div></section>,
       read: <>
-        <Button onClick={() => playhead.playing ? playhead.seek(time) : playhead.play(time >= replay.total ? 0 : time)}>{playhead.playing ? '일시정지' : '재생'}</Button>
+        <Button className="combat-play" keycapAfter="Space" onClick={toggle}>{playhead.playing ? '일시정지' : '재생'}</Button>
         <Button variant="text" onClick={() => playhead.seek(0)}>처음</Button>
         <input type="range" className="combat-time" aria-label="스킬 시점" min={0} max={replay.total} value={Math.min(time, replay.total)} onChange={(e) => playhead.seek(Number(e.target.value))} />
         <span className="caption">{Math.round(time)} / {replay.total}ms</span>
