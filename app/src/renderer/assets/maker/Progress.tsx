@@ -84,6 +84,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const [redoTarget, setRedoTarget] = useState<StepId | null>(null)
   const [detailsStage, setDetailsStage] = useState<StageId | null>(null)
   const [now, setNow] = useState(() => new Date().toISOString())
+  const [outputControls, setOutputControls] = useState<HTMLDivElement | null>(null)
   const [backdrop, setBackdrop] = useState<Backdrop>('dark')
   const [touchView, setTouchView] = useState<TouchView>('original')
   /** 디자인 고르기 (2026-11-18): candidates show as silhouettes first; a blob that only reads in colour is caught here. */
@@ -111,9 +112,15 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const stage = stages.find((s) => s.id === selected) ?? stages.find((s) => s.step?.waiting) ?? active
   const stageSteps = job.steps.filter((s) => stage.steps.includes(s.id))
   const step = stage.step ?? job.steps[job.steps.length - 1]
+  const working = stage.id === active.id && ['running', 'stale'].includes(stage.state) && view.workingStage?.step === step.id ? view.workingStage : null
   const failedTarget = failureRedoStep(active.step, job.kind)
+  const complete = stage.id === 'complete' && active.id === 'complete' && stage.state === 'done'
+  const redoStages = stages.filter((s) => s.steps.length > 0)
+  const lastStage = redoStages.at(-1)
+  const defaultRedo = complete && lastStage ? job.steps.find((s) => lastStage.steps.includes(s.id)) : undefined
   // A past stage picked from the pills is the one asked again (R and 다시 요청); the failed stage's target is only its own.
-  const redoStep = job.steps.find((s) => s.id === redoTarget) ?? (stage.id === active.id ? job.steps.find((s) => s.id === failedTarget) : undefined) ?? step
+  const redoStep = job.steps.find((s) => s.id === redoTarget) ?? defaultRedo ?? (stage.id === active.id ? job.steps.find((s) => s.id === failedTarget) : undefined) ?? step
+  const canRedo = redoStep.canRedo && (stage.id !== 'complete' || complete)
   const frozen = view.fileProblem !== null || job.broken !== null || busy
   /**
    * The last confirm was recorded but the asset is not in the game yet (the app stopped, or prepare could not record it):
@@ -235,7 +242,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
     if (focusTarget.field === 'reason') reasonInput.current?.focus({ preventScroll: true })
   }, [focusTarget])
 
-  const act = async (call: () => Promise<MakerActionResult>): Promise<void> => {
+  const act = async (call: () => Promise<MakerActionResult>, onSaved?: () => void): Promise<void> => {
     setBusy(true)
     try {
       const result = await call()
@@ -243,7 +250,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       if (!result.ok) return
       setReason('')
       setRedoTarget(null)
-        setFix(null)
+      setFix(null)
+      onSaved?.()
       setNotice(autoRunNotice(result.autoRun) ?? '')
       if (result.register && !result.register.ok) setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
       onChanged()
@@ -257,6 +265,18 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
     }
   }
 
+  const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => setSelected(null)) }
+  const register = (): void => { void act(async () => {
+    if (!registered) {
+      const result = await window.wb.makerRegister(gameId, view.char)
+      if (!result.ok) return { ok: false, problems: [{ field: 'register', message: result.message }] }
+    }
+    await onRegistered(view.char)
+    return { ok: true }
+  }) }
+  const finish = (): void => { void act(() => window.wb.makerFinish(gameId, view.char)) }
+  const enterAction = canConfirmNow ? confirm : !view.stale && finishing ? finish : !view.stale && active.id === 'complete' && !registered ? register : null
+
   // 할 일 keys: 1–9 pick that candidate, Enter confirms, R opens 다시 요청 (or sends it once a reason is written).
   // Registered once per mount; the handler reads this render's state through the ref.
   const decisionKey = useRef<(e: KeyboardEvent) => void>(() => undefined)
@@ -268,10 +288,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       pick(pickStep.candidates[n - 1])
       return
     }
-    if (e.key === 'Enter' && canConfirmNow) { e.preventDefault(); confirm(); return }
-    if (e.code !== 'KeyR' || !redoStep.canRedo || stage.id === 'complete') return
+    if (e.key === 'Enter' && enterAction) { e.preventDefault(); enterAction(); return }
+    if (e.code !== 'KeyR' || !canRedo) return
     e.preventDefault()
-    if (reason.trim() !== '') void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason))
+    if (reason.trim() !== '') redo()
     else focusReason()
   }
   useEffect(() => {
@@ -300,15 +320,17 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
 
   const stageNotes = { jointsReopened: stage.id === 'joints' && jointsReopened, unsent: unsentJoints ? { id: `${reasonId}-unsent`, message: unsentMessage } : null,
     picking: picking ? candidateView : null, touch: touchReview }
-  const showFinal = !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
+  const showFinal = !working && !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
   const partsProps = { view, step, image, data: partReview, picture: { selected: pictureView, onSelect: setPictureView }, backdrop,
     parts: { active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing } }
   // The review screen places 부위's pieces itself: views in the 보기 줄, the picture on the stage, 같음/다름 in the 읽는 줄.
   const partsView = showFinal && job.kind === 'character' ? partsReviewParts(partsProps) : null
-  const partsListed = (stage.id === 'parts' || stage.id === 'complete') && partReview !== null
+  const partsListed = !working && (stage.id === 'parts' || stage.id === 'complete') && partReview !== null
   const fixable = stage.id === 'parts' && step.canFix && !frozen
   const helpItems = [
     ...stageHelp(stageNotes),
+    ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 프롭으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 Godot용 배치 초안을 받습니다. Godot에서 직접 배치하세요.'] : []),
+    ...(showFinal && job.kind === 'prop' ? ['빨간 점은 프롭을 놓을 바닥 기준점이고 초록 상자는 부딪히는 영역입니다. 마무리 단계에서 점을 끌거나 방향키로 옮길 수 있습니다.'] : []),
     ...(partsView?.note ? [partsView.note] : []),
     ...(partsListed ? [PART_CONTROLS_HELP.list, ...(fixable ? [PART_CONTROLS_HELP.fix] : []), PART_CONTROLS_HELP.suspects] : []),
     ...(active.id === 'complete' && !registered ? [COPY_NOTE] : [])
@@ -329,12 +351,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete')}` : null
+  const currentTask = active.state === 'running' && !view.stale && working?.redo ? `${working.redo.label} 다시 요청함` : task
   const confirmLabel = lastGate ? '확정하고 게임에 넣기' : `${active.label} 확정`
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary(step.checks, job.kind)
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
-    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={{ word, rest: choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${task} · ${next}` : task }}
+    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={{ word, rest: choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }}
       actions={<>{frame?.actions}{onOpenAsset && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
@@ -346,33 +369,28 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
             aria-describedby={unsentJoints ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined} onClick={confirm}>{confirmLabel}</Button>
         )}
         {finishing && !view.stale && !frozen && (
-          <Button variant="primary" onClick={() => void act(() => window.wb.makerFinish(gameId, view.char))}>게임에 넣기</Button>
+          <Button variant="primary" keycapAfter="Enter" onClick={finish}>게임에 넣기</Button>
         )}
         {active.state === 'failed' && !view.stale && !frozen && (
           <Button variant="primary" onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
         {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
         {active.id === 'complete' && !view.stale && !frozen && (
-          <Button variant="primary" onClick={() => void act(async () => {
-            if (!registered) {
-              const result = await window.wb.makerRegister(gameId, view.char)
-              if (!result.ok) return { ok: false, problems: [{ field: 'register', message: result.message }] }
-            }
-            await onRegistered(view.char)
-            return { ok: true }
-          })}>{registered ? '게임에 넣은 에셋 보기' : '게임에 넣기'}</Button>
+          <Button variant="primary" keycapAfter={registered ? undefined : 'Enter'} onClick={register}>{registered ? '게임에 넣은 에셋 보기' : '게임에 넣기'}</Button>
         )}
       </>} />}
     view={<>
       <StagePills layout="tabs" page={page} narrow={narrow} stages={stages} active={active} shown={stage} waiting={waiting} onSelect={select} />
       <span className="view-gap" />
+      <div className="mk-output-controls" ref={setOutputControls} />
       {partsView?.views && <div role="group" aria-label="그림 보기" className="mk-part-views">{partsView.views}</div>}
-      <ResultViews candidates={picking ? { view: candidateView, set: setCandidateView } : null} touch={!picking && touchReview ? { view: touchView, set: setTouchView } : null}
+      <ResultViews candidates={!working && picking ? { view: candidateView, set: setCandidateView } : null} touch={!working && !picking && touchReview ? { view: touchView, set: setTouchView } : null}
         backdrop={narrow ? null : backdropViews} />
     </>}
     stage={<section aria-labelledby="mk-result-title" className="mk-result review-result" data-kind={job.kind} data-review={['joints', 'parts', 'finish', 'complete'].includes(stage.id)}>
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
-      <div className="mk-picture">
+      <div className="mk-picture" data-working={working ? true : undefined}>
+        {working ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
         {picking && (
           <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} onPick={pick} />
         )}
@@ -380,18 +398,21 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
         {stage.id === 'joints' && step.outputs.length > 0 && <JointsReview gameId={gameId} view={view} version={reviewVersion} waitingId={step.waiting?.id ?? ''}
           jointView={jointView} onJointView={setJointView} editable={!frozen && step.canFix} backdrop={backdrop} onChange={setFix} />}
         {stage.id === 'joints' && step.outputs.length === 0 && <div className="mk-empty">아직 결과가 없습니다</div>}
-        {showFinal && <FinalOutput gameId={gameId} view={view} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen} backdrop={backdrop} edits={fix}
+        {showFinal && <FinalOutput controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen} backdrop={backdrop} edits={fix}
           onEdits={setFix}>
           {partsView && <>{partsView.editBar}{partsView.picture}</>}</FinalOutput>}
         {!picking && touchReview && <TouchCompare review={touchReview} image={image} view={touchView} />}
         {!picking && !touchReview && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
           mainImage ? image(mainImage.file, stage.label, 640) : <div className="mk-empty">아직 결과가 없습니다</div>
         )}
+        </>}
       </div>
     </section>}
     read={<>
+      {working && <span className="secondary">아직 결과가 없습니다</span>}
+      {partsView?.readPart}
       {partsView?.same}
-      {summary && <span className="secondary read-shrink" title={summary}>{summary}</span>}
+      {!working && summary && <span className="secondary read-shrink" title={summary}>{summary}</span>}
       {page && run?.state === 'running' && <span className="secondary read-shrink">끝나면 할 일에 올라옵니다 · 이 화면을 닫아도 계속 진행됩니다</span>}
       <span className="read-gap" />
       {narrow && backdropViews && <ResultViews candidates={null} touch={null} backdrop={backdropViews} />}
@@ -404,6 +425,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
         <input id={`${reasonId}-confirm`} className="input" value={confirmReason} onChange={(e) => setConfirmReason(e.target.value)} />
       </div>}
       {frame?.sideTop}
+      {working?.redo && <section className="review-section" aria-label="보낸 고칠 점">
+        <h3>보낸 고칠 점</h3><span className="secondary">{working.redo.label}부터</span>
+        {working.redo.reason && <p>{working.redo.reason}</p>}
+      </section>}
       {notice && <p role="status" className="caption mk-notice">{notice}</p>}
       {showDecisionDestination && <DecisionDestination manual={manualAgent[0]} />}
       {showRun && <section aria-label="이어 가기" className="review-section mk-handoff">
@@ -426,9 +451,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       </details>
       {frame?.sideEnd}
     </div>}
-    foot={redoStep.canRedo && stage.id !== 'complete' ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={fixInRequest} hasFix={fix !== null}
+    foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest} hasFix={fix !== null}
+      from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason)) },
-        onRedo: () => void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason)) }} /> : undefined}
+        onRedo: redo }} /> : undefined}
   />
 }

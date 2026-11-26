@@ -48,8 +48,8 @@ async function canvasPixels(): Promise<string> {
 }
 
 async function openKnight(game: RegExp): Promise<void> {
-  const id = game.test('Sprite Lab N') ? 'sprite-lab-n' : game.test('Sprite Lab Size') ? 'sprite-lab-size' : 'pixel-knights'
-  await page.getByRole('combobox', { name: '게임', exact: true }).selectOption(id)
+  await page.getByRole('combobox', { name: '게임', exact: true }).click()
+  await page.getByRole('option', { name: game }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:knight"]').click()
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
   // The side panel's 빛 tab shows the light card (a normal-map game only).

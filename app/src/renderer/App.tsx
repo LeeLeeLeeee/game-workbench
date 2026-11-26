@@ -17,6 +17,7 @@ import { TodoContext } from './todo/TodoContext'
 import { TodoTab, useTodo } from './todo/TodoTab'
 import { CleanupTab } from './cleanup/CleanupTab'
 import { Button, HelpPanel, HelpProvider, Icon, Spinner, useHelpState, type GuideTopic, type ScreenHelp } from './ui'
+import { Dropdown } from './ui/Dropdown'
 import './shell.css'
 
 const MENU: readonly { id: TabId; label: string }[] = [
@@ -187,9 +188,11 @@ export function App() {
           {game && running + waiting > 0 && <span className="topbar-hint" role="status">{running > 0 && <Spinner />}에이전트 {running}건 작업 중{waiting > 0 ? ` · 대기 ${waiting}건` : ''}</span>}
           {game && <div className="project-switcher">
             <label htmlFor="project-select" className="caption">게임</label>
-            <select id="project-select" className="input" value={game.id} onChange={(event) => go(event.target.value, tab)}>
-              {games.map((project) => <option key={project.id} value={project.id}>{project.name}{project.attention > 0 ? ` · 확인할 것 ${project.attention}` : ''}</option>)}
-            </select>
+            <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onChange={(id) => go(id, tab)}
+              options={games.map((project) => ({
+                value: project.id, label: project.name,
+                detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined
+              }))} />
             <Button variant="icon" aria-label="게임 추가" icon={<Icon name="plus" />} onClick={() => void addGame()} />
           </div>}
           <Button disabled={!game} aria-describedby={game ? undefined : hintId} icon={<Icon name="plus" size={14} />} onClick={() => game && toAssets(null, null, Date.now())}>새로 만들기</Button>

@@ -5,7 +5,7 @@ import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button, MoreMenu } from '../../../ui'
 import { baseImage, splitOutputs, userMessage } from '../helpers'
-import { PartEditBar, PartLayerView, PartPicture, type PartEdit, type PartReviewData } from '../PartReview'
+import { PartEditBar, PartLayerView, PartName, PartPicture, type PartEdit, type PartReviewData } from '../PartReview'
 import type { Backdrop, ImageFn } from './MakerImage'
 
 /**
@@ -31,6 +31,7 @@ export interface PartsReviewParts {
   /** 부위 고치기's commands, right above the picture they act on. */
   editBar: ReactNode
   picture: ReactNode
+  readPart: ReactNode
   same: ReactNode
 }
 
@@ -40,6 +41,7 @@ export function partsReviewParts({ view, step, image, data, picture, parts, back
   const { selected, onSelect } = picture
   const { active, suspect, onHover, onPin, edit } = parts
   const visual = data !== null && data.layers.length > 0
+  const readName = edit?.target ?? suspect?.part ?? active
   const base = baseImage(view.job.steps)
   const { recompose, review } = splitOutputs(step.outputs)
   const same = step.checks.find((c) => c.id === 'recompose')
@@ -64,7 +66,7 @@ export function partsReviewParts({ view, step, image, data, picture, parts, back
   ]
   const shown: { id: string; label: string; note: string; file?: string } | undefined = choices.find((c) => c.id === selected) ?? choices[0]
   if (shown === undefined) {
-    return { views: null, note: null, editBar: null, same: null, picture: (
+    return { views: null, note: null, editBar: null, readPart: null, same: null, picture: (
       <div className="mk-empty">
         <p>아직 결과가 없습니다</p>
         <p className="caption">관절과 부위를 맞춘 그림을 기다립니다.</p>
@@ -83,9 +85,10 @@ export function partsReviewParts({ view, step, image, data, picture, parts, back
     editBar: edit !== null && data !== null && (shown.id === 'map' || shown.id === 'plain') ? <PartEditBar edit={edit} rig={data.rig} /> : null,
     picture: <section aria-label="검토 그림">
       {visual && (shown.id === 'map' || shown.id === 'plain') ? <PartPicture data={data} tint={shown.id === 'map'} active={active} suspect={suspect} backdrop={backdrop} onHover={onHover} onPin={onPin} edit={edit} />
-        : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} />
+        : visual && shown.id === 'layers' ? <PartLayerView data={data} backdrop={backdrop} active={active} onHover={onHover} onPin={onPin} />
         : shown.file && image(shown.file, shown.label, 640)}
     </section>,
+    readPart: visual && readName ? <PartName name={readName} read /> : null,
     same: same ? (
       <p className="mk-same">
         <span>합친 그림 = 기준 그림</span>

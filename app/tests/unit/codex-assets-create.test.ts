@@ -275,8 +275,8 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     api.makerStyleRefs.mockResolvedValueOnce([{ name: 'knight', title: '기사', kind: 'character' }])
     await mount()
     const select = elements(tree).find((e) => e.props['aria-label'] === '그림체 참고')!
-    expect(elements(select).filter((e) => e.type === 'option').map(textOf)).toEqual(['없음', '기사 · 캐릭터'])
-    input('그림체 참고', 'knight')
+    expect(select.props.options).toEqual([{ value: '', label: '없음' }, { value: 'knight', label: '기사', detail: '캐릭터' }])
+    ;(select.props.onChange as (value: string) => void)('knight'); render()
     click('만들기 시작'); await flush()
     expect(api.makerCreate.mock.calls[0][3]).toEqual({ styleRef: 'knight' })
   })
