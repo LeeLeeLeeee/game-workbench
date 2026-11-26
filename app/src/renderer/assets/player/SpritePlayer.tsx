@@ -202,8 +202,10 @@ export function PlayerViewBar({ compares, compare, onCompare, light, scales, sca
 }
 
 /** The 읽는 줄 of a registered character: play, the frame and its time, and what the frame does (moved off the stage). */
-export function PlayerReadBar({ motion, frame, playing, durations, fps, narrow, onPlaying, onStep }: {
+export function PlayerReadBar({ motion, frame, playing, durations, fps, narrow, onPlaying, onStep, intents = true }: {
   motion: MotionView; frame: number; playing: boolean; durations: number[]
+  /** What the frame does; the effects tab leaves the room to the picked effect (AssetFx-Character). */
+  intents?: boolean
   /** The FPS field of a motion without frame times (2차 질문 2). */
   fps: { draft: string; onChange: (text: string) => void }
   narrow: boolean
@@ -212,7 +214,7 @@ export function PlayerReadBar({ motion, frame, playing, durations, fps, narrow, 
   const fpsId = useId()
   const count = motion.sheet.frameCount
   if (count < 2) return <><b>{motion.name}</b><span className="secondary">1프레임 · {motion.sheet.frameWidth}×{motion.sheet.frameHeight}</span></>
-  const intent = motion.frameIntents?.[frame]
+  const intent = intents ? motion.frameIntents?.[frame] : undefined
   const total = durations.reduce((sum, ms) => sum + ms, 0)
   const loop = motion.loop === false ? '한 번' : '반복'
   return <>

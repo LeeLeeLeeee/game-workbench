@@ -39,3 +39,7 @@
 .ae-field input[type='range']:disabled { opacity: .35; }
 .ae-unit { width: 30px; flex: none; color: var(--fog); font-size: 12px; white-space: nowrap; }
 .ae-color { width: 40px; height: 26px; padding: 0 2px; border: 1px solid var(--iron); border-radius: 8px; background: transparent; }
+
+/* The effect picture takes the frame's box; the canvas, larger by what the effects draw past the frame, sits centred on it. */
+.ae-picture { position: relative; display: block; flex: none; }
+.ae-picture-canvas { position: absolute; display: block; }

@@ -519,7 +519,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
         clock={clock} onScale={setEffectScale} />
     const fxRead = missing !== null ? undefined : <>
       {isCharacter ? <PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
-        onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
+        onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} intents={false} />
         : <EffectClockRead playing={effectPlaying} onPlaying={setEffectPlaying} clock={clock} />}
       <EffectReadout effect={picked} clock={clock} narrow={narrow} />
     </>

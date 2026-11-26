@@ -1,13 +1,14 @@
 // 효과 탭의 무대, 보기 줄, 읽는 줄 (AssetFx-*.dc.html). The pictures read the effects' clock themselves, so only they
 // and the 읽는 줄 draw again while it runs.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { EFFECT_LABEL, type AssetEffect } from '../../../shared/assetEffects'
-import { fogShift, shakeOffset } from '../../../shared/effectShader'
+import { effectMargin, fogShift, shakeOffset } from '../../../shared/effectShader'
 import type { MotionView, SpriteSheet } from '../../../shared/types'
 import { Button, Icon, Keycap } from '../../ui'
 import { FrameCanvas } from '../sprite'
 import { FrameStrip } from '../player/SpritePlayer'
 import { useBrightPixels, useClockTime, type EffectClock } from './effectClock'
+import { EffectCanvas } from './EffectCanvas'
 import './asset-effects.css'
 
 const SIDE_ROOM = 16
@@ -26,14 +27,23 @@ export function ViewTabs({ tab, onTab }: { tab: 'picture' | 'effects'; onTab: (t
 
 /**
  * One picture with its effects at `scale`, laid out in the frame's box (with its 1px pad, like the 원본 beside it); what
- * the effects draw past the frame shows outside the box (lead decision 7: the stage does not crop).
- * Until the effect canvas is in, the picture is drawn as it is.
+ * the effects draw past the frame shows outside the box (lead decision 7: the stage does not crop). The picture that
+ * counts bright pixels for the 읽는 줄 hands them to the clock.
  */
-function EffectPicture({ sheet, bitmap, frame, scale, label }: {
-  sheet: SpriteSheet; bitmap: ImageBitmap | null; frame: number; effects: readonly AssetEffect[]; timeMs: number; scale: number
-  probeId: string | null; clock: EffectClock; label?: string
+function EffectPicture({ sheet, frame, effects, timeMs, scale, probeId, clock, counts, label }: {
+  sheet: SpriteSheet; frame: number; effects: readonly AssetEffect[]; timeMs: number; scale: number
+  probeId: string | null; clock: EffectClock; counts: boolean; label?: string
 }) {
-  return <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={scale} pad={1} label={label} />
+  const margin = effectMargin(effects)
+  useEffect(() => { if (counts && probeId === null) clock.setBright(null) }, [counts, probeId, clock])
+  return <span className="ae-picture" role={label ? 'img' : undefined} aria-label={label}
+    style={{ width: (sheet.frameWidth + 2) * scale, height: (sheet.frameHeight + 2) * scale }}>
+    <span className="ae-picture-canvas" style={{ left: (1 - margin) * scale, top: (1 - margin) * scale }}>
+      <EffectCanvas src={sheet.image} frame={{ x: frame * sheet.frameWidth, y: 0, width: sheet.frameWidth, height: sheet.frameHeight }}
+        effects={effects} timeMs={timeMs} scale={scale} probeId={counts ? probeId : null}
+        onBrightPixels={counts ? (n) => clock.setBright(n) : undefined} />
+    </span>
+  </span>
 }
 
 /** The picture at the clock's time. */
@@ -87,12 +97,12 @@ export function EffectSpriteStage({ characterName, motion, bitmap, frame, scale,
         <figcaption className="caption">원본 · {scale}배</figcaption>
       </figure>}
       <figure className="as-picture">
-        <ClockedPicture sheet={motion.sheet} bitmap={bitmap} frame={frame} effects={on} scale={scale} probeId={probeId} clock={clock}
+        <ClockedPicture sheet={motion.sheet} frame={frame} effects={on} scale={scale} probeId={probeId} clock={clock} counts
           label={on.length > 0 ? `${at}, ${on.map((e) => EFFECT_LABEL[e.kind]).join('와 ')}` : at} />
         <figcaption className="caption">{effects.length === 0 ? '효과 없음' : '효과'} · {scale}배</figcaption>
       </figure>
       <figure ref={actualRef} className="as-picture as-actual">
-        <ClockedPicture sheet={motion.sheet} bitmap={bitmap} frame={frame} effects={on} scale={1} probeId={null} clock={clock} />
+        <ClockedPicture sheet={motion.sheet} frame={frame} effects={on} scale={1} probeId={null} clock={clock} counts={false} />
         <figcaption className="caption">실제 크기</figcaption>
       </figure>
     </div>
@@ -144,7 +154,7 @@ export function EffectStaticStage({ label, motion, bitmap, compare, actual, effe
       <figcaption className="caption">원본 · {shown}</figcaption>
     </figure>}
     <figure className="as-picture">
-      <ClockedPicture sheet={sheet} bitmap={bitmap} frame={0} effects={on} scale={scale} probeId={probeId} clock={clock}
+      <ClockedPicture sheet={sheet} frame={0} effects={on} scale={scale} probeId={probeId} clock={clock} counts
         label={on.length > 0 ? `${motion.name}, ${on.map((e) => EFFECT_LABEL[e.kind]).join('와 ')}` : `${motion.name} 전체 그림`} />
       {both && <figcaption className="caption">효과 · {shown}</figcaption>}
     </figure>
