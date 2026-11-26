@@ -149,7 +149,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, ov
  * The frames in one row (design-notes-r2 3번): a thin band above shows each frame's share of the play time, the frame
  * pictures below are what is pressed. Past 8 frames the row keeps its height and scrolls sideways by itself.
  */
-function FrameStrip({ motion, bitmap, frame, narrow, durations, onFrame }: {
+export function FrameStrip({ motion, bitmap, frame, narrow, durations, onFrame }: {
   motion: MotionView; bitmap: ImageBitmap | null; frame: number; narrow: boolean; durations: number[]; onFrame: (index: number) => void
 }) {
   const count = motion.sheet.frameCount
@@ -202,17 +202,19 @@ export function PlayerViewBar({ compares, compare, onCompare, light, scales, sca
 }
 
 /** The 읽는 줄 of a registered character: play, the frame and its time, and what the frame does (moved off the stage). */
-export function PlayerReadBar({ motion, frame, playing, durations, fps, narrow, onPlaying, onStep }: {
+export function PlayerReadBar({ motion, frame, playing, durations, fps, narrow, onPlaying, onStep, intents = true }: {
   motion: MotionView; frame: number; playing: boolean; durations: number[]
-  /** The FPS field of a motion without frame times (2차 질문 2). */
-  fps: { draft: string; onChange: (text: string) => void }
+  /** What the frame does; the effects tab leaves the room to the picked effect (AssetFx-Character). */
+  intents?: boolean
+  /** The FPS field of a motion without frame times (2차 질문 2); without onChange it is only said (the effects tab). */
+  fps: { draft: string; onChange: ((text: string) => void) | null }
   narrow: boolean
   onPlaying: (playing: boolean) => void; onStep: (delta: number) => void
 }) {
   const fpsId = useId()
   const count = motion.sheet.frameCount
   if (count < 2) return <><b>{motion.name}</b><span className="secondary">1프레임 · {motion.sheet.frameWidth}×{motion.sheet.frameHeight}</span></>
-  const intent = motion.frameIntents?.[frame]
+  const intent = intents ? motion.frameIntents?.[frame] : undefined
   const total = durations.reduce((sum, ms) => sum + ms, 0)
   const loop = motion.loop === false ? '한 번' : '반복'
   return <>
@@ -223,8 +225,9 @@ export function PlayerReadBar({ motion, frame, playing, durations, fps, narrow, 
     <Button variant="icon" aria-label="다음 프레임" title="다음 프레임" icon={<Icon name="chevronRight" size={16} />} onClick={() => onStep(1)} />
     <b>{frame + 1} / {count}</b>
     {motion.durations ? <span className="secondary">{durations[frame]}ms{narrow ? '' : ` · 전체 ${total}ms`} · {loop}</span>
+      : fps.onChange === null ? <span className="secondary">{fps.draft} FPS · {loop}</span>
       : <span className="secondary as-fps"><label htmlFor={fpsId}>FPS</label>
-        <input id={fpsId} type="number" min={1} max={60} className="fps-input" value={fps.draft} onChange={(e) => fps.onChange(e.target.value)} onKeyDown={blurOnEscape} /> · {loop}</span>}
+        <input id={fpsId} type="number" min={1} max={60} className="fps-input" value={fps.draft} onChange={(e) => fps.onChange?.(e.target.value)} onKeyDown={blurOnEscape} /> · {loop}</span>}
     {intent && <>
       <span className="read-sep" aria-hidden="true" />
       <b className="read-shrink" title={intent.intent}>{intent.intent}</b>

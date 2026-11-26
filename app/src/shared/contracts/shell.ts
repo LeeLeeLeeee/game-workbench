@@ -128,7 +128,7 @@ export interface SettingsView {
 
 // ───────────────────────── Events (main → renderer) ─────────────────────────
 
-export type ChangeScope = 'games' | 'assets' | 'gym' | 'settings' | 'maker' | 'effects'
+export type ChangeScope = 'games' | 'assets' | 'gym' | 'settings' | 'maker' | 'effects' | 'assetEffects'
 
 export interface ChangedEvent {
   /** null for app-wide changes (scope `games`). */

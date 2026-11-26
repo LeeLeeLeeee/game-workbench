@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
+import { within } from '../infra/pathGuard'
 import { pngThumbnail } from '../infra/pngThumb'
 import {
   assetAutoBadge,
@@ -54,12 +55,12 @@ function loadContext(gamePath: string): AssetContext {
     judgments: readJudgments(gamePath),
     charRoot,
     ...readPalette(gamePath, settings.palette),
-    normalMaps: hasNormalMaps(charRoot)
+    normalMaps: hasNormalMaps(gamePath, charRoot)
   }
 }
 
-function hasNormalMaps(charRoot: string | null): boolean {
-  return characterNames(charRoot).some((character) => {
+function hasNormalMaps(gamePath: string, charRoot: string | null): boolean {
+  return characterNames(gamePath, charRoot).some((character) => {
     const names = pngNames(charRoot, character)
     return names.some((name) => isCompanion(name, names, '_n'))
   })
@@ -105,10 +106,15 @@ function isPlayFolder(charRoot: string, name: string): boolean {
   return (name === 'effects' || name === 'skills' || name === 'sounds') && basename(charRoot) === 'assets'
 }
 
-function characterNames(charRoot: string | null): string[] {
+function characterNames(gamePath: string, charRoot: string | null): string[] {
   if (charRoot === null || !existsSync(charRoot)) return []
+  const root = realpathSync.native(charRoot)
+  const game = realpathSync.native(gamePath)
+  const generated = join(game, 'generated')
+  if (within(root, join(generated, 'asset-effects'))) return []
+  const reserved = root === game ? 'generated' : root === generated ? 'asset-effects' : null
   return readdirSync(charRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && !isPlayFolder(charRoot, entry.name))
+    .filter((entry) => entry.isDirectory() && entry.name !== reserved && !entry.name.startsWith('.') && !isPlayFolder(charRoot, entry.name))
     .map((entry) => entry.name)
     .sort((a, b) => a.localeCompare(b))
 }
@@ -262,7 +268,7 @@ function readMotions(ctx: AssetContext, character: string, normalImage = false):
 
 export function listCharacters(gamePath: string): CharacterListView {
   const ctx = loadContext(gamePath)
-  const characters: CharacterRow[] = characterNames(ctx.charRoot).map((name) => {
+  const characters: CharacterRow[] = characterNames(gamePath, ctx.charRoot).map((name) => {
     const motions = readMotions(ctx, name)
     const info = readAssetInfo(join(ctx.charRoot!, name))
     return { name, displayName: info.displayName, kind: info.kind ?? assetKind(gamePath, name), badge: characterBadge(motions.map((m) => m.autoBadge)), thumb: motions[0]?.sheet ?? null }
@@ -284,6 +290,17 @@ function assetKind(gamePath: string, name: string): ReadyAssetKind {
   } catch {
     return 'character'
   }
+}
+
+/** A registered asset's absolute folder and kind; null when the name is not a folder of the character folder. */
+export function registeredAsset(gamePath: string, name: string): { dir: string; kind: ReadyAssetKind } | null {
+  if (!isPlainName(name)) return null
+  const settings = readSettings(gamePath)
+  if (settings.characterDir === null) return null
+  const charRoot = resolve(gamePath, settings.characterDir)
+  if (!characterNames(gamePath, charRoot).includes(name)) return null
+  const dir = join(charRoot, name)
+  return { dir, kind: readAssetInfo(dir).kind ?? assetKind(gamePath, name) }
 }
 
 export function getCharacter(gamePath: string, character: string): CharacterView | null {
@@ -365,7 +382,7 @@ function pngSize(file: string): [number, number] | null {
 export function registeredAssets(gamePath: string): { characterDir: string | null; dirExists: boolean; assets: { name: string; title: string; kind: ReadyAssetKind; detail: string }[] } {
   const settings = readSettings(gamePath)
   const charRoot = settings.characterDir === null ? null : resolve(gamePath, settings.characterDir)
-  const assets = characterNames(charRoot).map((name) => {
+  const assets = characterNames(gamePath, charRoot).map((name) => {
     const dir = join(charRoot!, name)
     const info = readAssetInfo(dir)
     const kind = info.kind ?? assetKind(gamePath, name)

@@ -16,6 +16,14 @@ import { LightCard } from './player/LightCard'
 import { PaletteCard } from './player/PaletteCard'
 import { PlayerReadBar, PlayerViewBar, SpriteStage, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
 import { useNormalLighting } from './player/useNormalLighting'
+import { effectKindsFor, effectTargetFile, effectTargetKey } from '../../shared/assetEffects'
+import { selectShaderEffects } from '../../shared/effectShader'
+import { EffectClockRead, EffectReadout, EffectSpriteStage, EffectStaticStage, EffectViewControls, ViewTabs } from './effects/EffectStage'
+import { useEffectClock } from './effects/effectClock'
+import { useAssetEffects } from './effects/useAssetEffects'
+import { useEffectMaterial } from './effects/useEffectMaterial'
+import { materialStatus } from './effects/materialStatus'
+import { EffectPanel, MaterialBox } from './effects/EffectPanel'
 import './assets.css'
 import './asset-sheet.css'
 
@@ -143,9 +151,24 @@ const SHEET_HELP = [
   '쓴 색을 누르면 그림에서 그 색이 쓰인 자리를 표시합니다. 비교 팔레트에 없는 색은 점선으로 보이고 ‘팔레트 밖’으로 셉니다.',
   '게임 팔레트와 비교는 알려 주기만 하고 검사 실패로 치지 않습니다.'
 ]
+/** The effects tab's keys: no L there (the effects sit on the drawn shading). */
+const EFFECT_KEYS_HELP = 'Space 재생과 일시정지, ← → 프레임, ↑ ↓ 동작을 옮깁니다.'
 const PLAYER_HELP = [
   '프레임 줄 위의 가는 띠는 프레임마다 재생 시간의 비율입니다. 프레임 그림을 누르면 그 프레임에서 멈춥니다.',
   'Space 재생과 일시정지, ← → 프레임, ↑ ↓ 동작을 옮깁니다. 노멀맵이 있으면 L로 빛 계산을 켜고 끕니다.'
+]
+/** The effects tab's sentences (design-notes "?에 넣을 글"). */
+const EFFECT_HELP = [
+  '효과의 px는 확대하기 전 그림의 한 픽셀입니다.',
+  '적용 순서: 위에서 아래로 켠 효과만 차례로 적용합니다. 빛 번짐은 그 줄까지 만들어진 그림에서 밝은 곳을 찾습니다.',
+  '저장: 고치는 대로 asset-effects.json에 저장합니다. 원본 PNG와 Aseprite 파일은 바뀌지 않습니다.',
+  '캐릭터는 고른 동작 하나에, 프롭과 맵은 그림 한 장 전체에 효과가 붙습니다. 다른 동작을 고르면 묻지 않고 그 동작의 효과를 엽니다.',
+  '열었을 때로 되돌리기는 이 화면을 연 뒤 고른 대상에 한 것을 모두 되돌립니다. 누른 뒤에는 같은 자리의 ‘되돌리기 전으로’로 돌아옵니다.',
+  // Godot에서 연결 (design-notes "?에 넣을 글"; the 지원하는 연결 / 지원하지 않음 note at the top of effect.gdshader,
+  // effectShader.ts godotEffectShader, F2a-fix3-picks).
+  'Godot에서 연결: 캐릭터는 그 동작을 재생하는 노드의, 맵과 프롭은 그 그림을 보이는 노드의 Material에 effect.tres를 넣습니다.',
+  '지원하는 연결: Sprite2D(그림 한 장 전체, 또는 region_rect나 hframes/vframes로 고른 한 프레임. 반전, 배율, centered, offset 포함), AnimatedSprite2D(SpriteFrames의 한 프레임. 트림한 AtlasTexture와 margin 포함), 직접 그리기(사각형 하나에 그림 한 장이나 한 프레임. 원본보다 크게 그리면 fx_rect_scale에 그리는 크기 ÷ 원본 크기).',
+  '지원하지 않음: 한 사각형에 여러 프레임을 한꺼번에 그리기, 그림보다 넓은 영역에 투명 여백을 더해 그리기, 트림한 아틀라스 프레임에 안개.'
 ]
 
 /**
@@ -180,10 +203,23 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const [compare, setCompare] = useState<Compare>('poses')
   const [scale, setScale] = useState(0)
   const [room, setRoom] = useState({ width: 0, height: 0 })
+  const [effectRoom, setEffectRoom] = useState({ width: 0, height: 0 })
   const [sideTab, setSideTab] = useState<'checks' | 'light'>('checks')
   const [highlight, setHighlight] = useState<Highlight>(null)
   const [fpsDraft, setFpsDraft] = useState('')
   const staticState = useStaticState()
+  /** 그림 / 효과 (design-notes 1). */
+  const [viewTab, setViewTab] = useState<'picture' | 'effects'>('picture')
+  /** 비교 원본 on the effects tab; null = the kind's default (on for characters and props, off for maps). */
+  const [effectCompare, setEffectCompare] = useState<boolean | null>(null)
+  const [effectActual, setEffectActual] = useState(false)
+  const [effectScale, setEffectScale] = useState(1)
+  /** A static picture's effects clock plays on its own (a character's follows its frames). */
+  const [effectPlaying, setEffectPlaying] = useState(true)
+  /** A target in asset-effects.json whose picture is gone (lead decision 1), picked in the 목록 칸's last group. */
+  const [missingKey, setMissingKey] = useState<string | null>(null)
+  const effects = useAssetEffects(gameId, character.name)
+  const clock = useEffectClock()
 
   const motions = character.motions
   const kind = character.kind ?? 'character'
@@ -199,6 +235,15 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const fps = typedFps !== null && typedFps <= 60 ? typedFps : (motion?.fps ?? 12)
   const durations = motion ? motion.durations ?? Array.from({ length: count }, () => Math.round(1000 / fps)) : []
   const animations = useAnimationJobs(gameId, isCharacter ? character.name : null)
+  const effectKinds = effectKindsFor(kind)
+  const effectsTab = viewTab === 'effects' && effectKinds.length > 0
+  const motionKeys = new Set(motions.map((m) => effectTargetKey(kind, m.name)))
+  /** Targets with effects whose picture is not there (lead decision 1): listed apart, never moved to another picture. */
+  const missingTargets = effectKinds.length > 0 ? effects.keys.filter((key) => !motionKeys.has(key)).sort((a, b) => a.localeCompare(b)) : []
+  // With no picture left at all, the effects tab opens on the first target whose picture is gone (F1 review P2-4).
+  const missing = !effectsTab ? null : missingKey !== null && missingTargets.includes(missingKey) ? missingKey : motions.length === 0 ? missingTargets[0] ?? null : null
+  const effectTarget = missing ?? (motion ? effectTargetKey(kind, motion.name) : null)
+  const effectCount = (name: string): number => effects.list(effectTargetKey(kind, name)).length
   /** Requests not yet in the game, old pictures' ones too (2차 질문 5): with the window's tabs gone, none is lost. */
   const pending = animations.jobs.filter((j) => j.state !== 'published')
   const toReview = pending.filter((j) => j.state === 'review' && !j.stale)
@@ -236,20 +281,29 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const shownScale = scales.includes(scale) ? scale : scales[scales.length - 1]
 
   /** The 목록 칸's rows in order: the motions, then the requests not yet in the game. ↑↓ move through them. */
-  const rows = [...motions.map((m) => ({ motion: m.name, job: null as string | null })), ...pending.map((j) => ({ motion: null as string | null, job: j.spec.id }))]
-  const rowAt = jobId !== null ? rows.findIndex((r) => r.job === jobId) : motionIndex
+  type Row = { motion: string | null; job: string | null; missing: string | null }
+  const rows: Row[] = [...motions.map((m) => ({ motion: m.name, job: null, missing: null })), ...pending.map((j) => ({ motion: null, job: j.spec.id, missing: null })),
+    ...(effectsTab ? missingTargets.map((key) => ({ motion: null, job: null, missing: key })) : [])]
+  const rowAt = jobId !== null ? rows.findIndex((r) => r.job === jobId) : missing !== null ? rows.findIndex((r) => r.missing === missing) : motionIndex
   const selectRow = (index: number): void => {
     const row = rows[index]
     if (!row) return
     if (row.job !== null) { setJobId(row.job); setRequesting(false); return }
     setJobId(null)
+    setMissingKey(row.missing)
+    if (row.missing !== null) return
     setMotionName(row.motion)
     setFrame(0)
     pickedOnStage()
   }
-  const step = (delta: number): void => {
+  /** A frame picked (pressed, or ← →) shows its effects at the frame's start; pausing leaves the clock where it was. */
+  const showFrame = (index: number): void => {
     setPlaying(false)
-    setFrame((shown + delta + count) % count)
+    setFrame(index)
+    clock.set(durations.slice(0, index).reduce((sum, ms) => sum + ms, 0))
+  }
+  const step = (delta: number): void => {
+    showFrame((shown + delta + count) % count)
     pickedOnStage()
   }
   const changeFps = (text: string): void => {
@@ -269,7 +323,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     // An editor opened into the side panel closes the help, which would hide it (1차 rule, V1 review P2-5).
     closeHelp?.()
     form.refreshName()
-    setPlaying(false); setJobId(null); setRequesting(true)
+    setPlaying(false); setJobId(null); setRequesting(true); setViewTab('picture')
     focusAfter.current = 'form'
   }
   const closeRequest = (): void => { form.reset(); setRequesting(false); focusAfter.current = 'opener' }
@@ -297,12 +351,15 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
         break
       case 'Enter':
         // Enter is the 주 버튼 (V1 review P2-8): on the request form, 제작 요청 만들기 when it is on.
-        if (!requesting || jobId !== null || decisionKeyIgnored(e) || !form.canCreate) return
+        // On the effects tab the 주 버튼 (머티리얼 만들기) has no Enter, and the request form is not on screen (F1 review P2-5).
+        if (effectsTab || !requesting || jobId !== null || decisionKeyIgnored(e) || !form.canCreate) return
         form.create()
         break
       case 'Space':
         // The frame cells and 재생 are the player's own: Space there plays or pauses (lead, 2차 V1) instead of pressing them.
         if (controlTarget(e.target) && !playerControl(e.target)) return
+        // A static picture's effects clock plays and pauses on its own (AssetFx-Map).
+        if (jobId === null && effectsTab && !isCharacter && missing === null) { setEffectPlaying((p) => !p); break }
         if (jobId !== null || !isCharacter || count < 2 || !motion) return
         if (!playing && motion.loop === false && shown === count - 1) setFrame(0)
         setPlaying((p) => !p)
@@ -313,7 +370,8 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
         step(e.code === 'ArrowLeft' ? -1 : 1)
         break
       case 'KeyL':
-        if (jobId !== null || !normalMaps) return
+        // The effects tab works on the drawn shading (lead decision 8).
+        if (jobId !== null || !normalMaps || effectsTab) return
         if (!e.repeat) lighting.setView(lit ? 'drawn' : 'light')
         break
       default:
@@ -327,7 +385,22 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: [...SHEET_HELP, ...(isCharacter ? PLAYER_HELP : STATIC_HELP), ...(requesting ? REQUEST_HELP : [])] }), [isCharacter, requesting])
+  // The target's Godot material (F2): read on the effects tab for a motion or picture that is there (not 기준그림).
+  const isReference = isCharacter && reference !== null && motion !== null && motion.name === reference.name
+  const materialTarget = effectsTab && missing === null && !isReference ? effectTarget : null
+  const material = useEffectMaterial(gameId, character.name, materialTarget, effects.savedVersion, materialTarget !== null && effects.unsaved(materialTarget),
+    materialTarget === null ? '' : JSON.stringify(effects.list(materialTarget)), () => materialTarget === null ? Promise.resolve(false) : effects.whenSaved(materialTarget))
+  const madeAt = material.view?.madeAt ?? null
+  const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: effectsTab
+    ? [...EFFECT_HELP, ...(madeAt ? [`머티리얼을 만든 시각: ${new Date(madeAt).toLocaleString('ko-KR')}`] : []), ...(isCharacter ? [PLAYER_HELP[0], EFFECT_KEYS_HELP] : [])]
+    : [...SHEET_HELP, ...(isCharacter ? PLAYER_HELP : STATIC_HELP), ...(requesting ? REQUEST_HELP : [])] }), [isCharacter, requesting, effectsTab, madeAt])
+
+  // The effects' clock (impl-plan F1 "시간"): a character's runs while its frames play and stops where it is when paused
+  // (the stage never moves on pausing); a picked frame sets it (showFrame). A static picture's runs on its own 재생.
+  // A new target starts at 0.
+  const clockRuns = effectsTab && missing === null && (isCharacter ? playing && count > 1 : effectPlaying)
+  useEffect(() => { clock.play(clockRuns) }, [clock, clockRuns])
+  useEffect(() => { clock.set(0) }, [clock, effectTarget])
   useScreenHelp(help)
 
   const kindLabel = ASSET_KINDS.find((k) => k.id === kind)?.label ?? '에셋'
@@ -339,21 +412,37 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     ...(isCharacter ? [{ label: '동작 요청 다시 읽기', onSelect: () => void animations.reload() }] : [])
   ]
   const back = { label: '에셋', onClick: onLibrary }
+  const tabs = effectKinds.length > 0 ? <ViewTabs tab={viewTab} onTab={setViewTab} /> : null
 
   const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
     <h2 className="as-list-head"><span>{isCharacter ? '동작' : '이미지 파일'}</span><span>{motions.length}</span></h2>
-    {motions.map((entry, index) => <button key={entry.name} type="button" className="as-row" aria-current={jobId === null && index === motionIndex ? 'true' : undefined}
-      onClick={() => selectRow(index)} title={`${entry.name} · 자동 검사 ${entry.autoBadge.text}`}>
-      <span className="as-row-name">{entry.name}</span>
-      <span className="as-row-meta">{isCharacter ? `${entry.sheet.frameCount}프레임` : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`}
-        {entry.autoBadge.text !== '통과' ? ` · ${entry.autoBadge.text}` : ''}{normalMaps && !entry.light ? ' · 노멀맵 없음' : ''}</span>
-    </button>)}
+    {motions.map((entry, index) => {
+      // `8프레임 · 효과 2` on both tabs; a picture with effects drops its size, which the 화면 머리 says (AssetFx-Map).
+      const fx = effectKinds.length > 0 ? effectCount(entry.name) : 0
+      const meta = [isCharacter ? `${entry.sheet.frameCount}프레임` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
+        entry.autoBadge.text !== '통과' ? entry.autoBadge.text : null, normalMaps && !entry.light ? '노멀맵 없음' : null, fx > 0 ? `효과 ${fx}` : null,
+        effects.saveFailures.has(effectTargetKey(kind, entry.name)) ? '저장 실패' : null]
+      return <button key={entry.name} type="button" className="as-row" aria-current={jobId === null && missing === null && index === motionIndex ? 'true' : undefined}
+        onClick={() => selectRow(index)} title={`${entry.name} · 자동 검사 ${entry.autoBadge.text}`}>
+        <span className="as-row-name">{entry.name}</span>
+        <span className="as-row-meta">{meta.filter(Boolean).join(' · ')}</span>
+      </button>
+    })}
     {pending.length > 0 && <>
       <h2 className="as-list-head as-list-group"><span>새 동작</span><span>{pending.length}</span></h2>
       {pending.map((j) => <button key={j.spec.id} type="button" className="as-row" aria-current={jobId === j.spec.id ? 'true' : undefined}
         onClick={() => { setJobId(j.spec.id); setRequesting(false) }} title={`${j.spec.motion} · ${j.label}${j.message ? ` · ${j.message}` : ''}`}>
         <span className="as-row-name">{j.spec.motion}</span>
         <span className="as-row-meta">{j.running && <Spinner />}{jobState(j)}</span>
+      </button>)}
+    </>}
+    {effectsTab && missingTargets.length > 0 && <>
+      {/* Effects whose picture is gone (lead decision 1): kept in the file, shown apart, never moved to another picture. */}
+      <h2 className="as-list-head as-list-group"><span>원본 없음</span><span>{missingTargets.length}</span></h2>
+      {missingTargets.map((key) => <button key={key} type="button" className="as-row" aria-current={missing === key ? 'true' : undefined}
+        onClick={() => selectRow(rows.findIndex((r) => r.missing === key))} title={`${key} · 원본을 찾을 수 없음`}>
+        <span className="as-row-name">{key}</span>
+        <span className="as-row-meta">효과 {effects.list(key).length}{effects.saveFailures.has(key) ? ' · 저장 실패' : ''}</span>
       </button>)}
     </>}
     <span className="as-list-gap" />
@@ -386,19 +475,79 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
       ? <Button variant="primary" onClick={() => setJobId(toReview[0].spec.id)}>새 동작 확인</Button>
       : <Button ref={makeButton} variant="primary" disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>} />
 
+  if (effectsTab && effectTarget !== null) {
+    // 효과 탭 (AssetFx-*.dc.html): the same 목록 칸 and 화면 머리; the stage shows the effects, the side panel their order and values.
+    // The motion or picture shown; null for a target whose picture is gone.
+    const shownMotion = missing === null ? motion : null
+    const targetLabel = missing ?? shownMotion?.name ?? ''
+    const list = effects.list(effectTarget)
+    const picked = list.find((e) => e.id === effects.selected(effectTarget)) ?? null
+    const ignoredGlows = selectShaderEffects(list).ignoredGlowIds
+    const probeId = picked?.kind === 'glow' && picked.on && !ignoredGlows.includes(picked.id) ? picked.id : null
+    const compareOn = effectCompare ?? kind !== 'map'
+    const missingPath = missing !== null ? `${character.dir}/${effectTargetFile(kind, missing)}` : ''
+    const locked = !effects.loaded ? '불러오는 중' : effects.problem ?? (missing !== null ? '원본을 찾을 수 없음' : isReference ? '기준그림' : null)
+    // A target whose picture is gone keeps only × (빼기), to clear what is left in the file (lead, F1 answer 2).
+    const removeOnly = effects.loaded && effects.problem === null && missing !== null
+    // What the material is for (AssetFx-Export): 효과 없음, 없음, 만드는 중, 만들어짐, 다시 만들기 필요, 실패.
+    const active = selectShaderEffects(list).active.length
+    const fxMaterial = materialStatus({ label: targetLabel, isCharacter, effects: list.length, active, making: material.making, failure: material.failure,
+      saveFailed: materialTarget !== null && effects.saveFailures.has(materialTarget), view: material.view })
+    const canMake = materialTarget !== null && fxMaterial.canMake
+    // A list that did not save stays on screen as changed; the 상태 한 줄 names the targets, the 알림 칸 says why (F1 review P2-1).
+    const failed = [...effects.saveFailures]
+    const fxStatus: ScreenStatus = effects.problem ? { word: '효과 파일을 읽을 수 없음', rest: `다음: ${character.dir}/asset-effects.json 고치기` }
+      : failed.length > 0 ? { word: '효과 저장 실패', rest: failed.map(([target]) => target).join(', ') }
+      : missing !== null ? { word: '원본을 찾을 수 없음', rest: missingPath }
+      : isReference ? { word: '기준그림', rest: '다음: 동작 고르기' }
+      : fxMaterial.status
+    const fxScales = shownMotion ? scaleOptions(shownMotion.sheet.frameWidth, shownMotion.sheet.frameHeight, effectRoom.width, effectRoom.height) : [1]
+    const fxScale = fxScales.includes(scale) ? scale : fxScales[fxScales.length - 1]
+    const fxView = <>{tabs}{shownMotion !== null && <EffectViewControls compare={compareOn} onCompare={setEffectCompare}
+      scales={isCharacter ? { options: fxScales, scale: fxScale, onScale: setScale } : null}
+      actual={isCharacter ? null : { on: effectActual, onToggle: () => setEffectActual((a) => !a), scale: effectScale }} />}</>
+    const fxStage = shownMotion === null ? <div className="as-stage"><div className="ae-missing"><b>원본을 찾을 수 없습니다</b><span className="secondary">{missingPath}</span></div></div>
+      : isCharacter ? <EffectSpriteStage characterName={character.name} motion={shownMotion} bitmap={bitmap} frame={shown} scale={fxScale} compare={compareOn}
+        effects={list} probeId={probeId} clock={clock} onRoom={setEffectRoom} stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow}
+        durations={durations} onFrame={showFrame} />
+      : <EffectStaticStage label={kindLabel} motion={shownMotion} bitmap={bitmap} compare={compareOn} actual={effectActual} effects={list} probeId={probeId}
+        clock={clock} onScale={setEffectScale} />
+    // The FPS is read only here: the effects tab writes asset-effects.json and nothing else (F1 review P3-6).
+    const fxRead = shownMotion === null ? undefined : <>
+      {isCharacter ? <PlayerReadBar motion={shownMotion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: String(fps), onChange: null }}
+        onPlaying={(play) => { if (play && shownMotion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} intents={false} />
+        : <EffectClockRead playing={effectPlaying} onPlaying={setEffectPlaying} clock={clock} />}
+      <EffectReadout effect={picked} ignored={picked !== null && ignoredGlows.includes(picked.id)} clock={clock} narrow={narrow} />
+    </>
+    const failure = material.failure ? `${material.failure} 전에 만든 파일은 그대로 있습니다.` : null
+    const problem = effects.problem ?? failure ?? material.openError ?? animations.error
+    return <ReviewListContext.Provider value={listColumn}>
+      <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head({ status: fxStatus, primary: <Button variant="primary" disabled={!canMake} onClick={material.make}>머티리얼 만들기</Button> })} view={fxView} stage={fxStage} read={fxRead}
+        notice={problem || failed.length > 0 || effects.saveDropped.size > 0 ? <div className="animation-error ae-notice">
+          {/* A plain failure reason keeps the full error on hover (lead, F3). */}
+          {problem && <p title={problem === failure ? material.failureDetail ?? undefined : undefined}>{problem}</p>}
+          {failed.map(([target, why]) => <p key={target}>{target}의 효과를 저장하지 못했습니다. 화면의 목록은 파일과 다릅니다. {why}</p>)}
+          {[...effects.saveDropped].map(([target, why]) => <p key={`dropped-${target}`}>{target}: {why} 에셋을 다시 열면 지금 폴더의 효과가 보입니다.</p>)}
+        </div> : undefined}
+        side={<EffectPanel effects={effects} target={effectTarget} label={targetLabel} kinds={effectKinds} locked={locked} removeOnly={removeOnly} narrow={narrow} />}
+        foot={materialTarget !== null ? <MaterialBox label={targetLabel} material={material} /> : undefined} />
+    </ReviewListContext.Provider>
+  }
+
   if (!motion) {
     return <ReviewListContext.Provider value={listColumn}>
-      <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head()} stage={<p className="secondary">보여 줄 그림 파일이 없습니다.</p>} side={null} />
+      <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head()} stage={<p className="secondary">보여 줄 그림 파일이 없습니다.</p>} side={null}
+        view={effectKinds.length > 0 && missingTargets.length > 0 ? tabs : undefined} />
     </ReviewListContext.Provider>
   }
 
   const staticView: StaticView | null = isCharacter ? null : { ...staticState, kind, motion, presentation: character.presentation }
-  const view = staticView ? <StaticViewBar view={staticView} />
-    : <PlayerViewBar compares={compares} compare={shownCompare} onCompare={setCompare} scales={scales} scale={shownScale} onScale={setScale}
-      light={normalMaps ? { lit, onView: lighting.setView } : null} />
+  const view = staticView ? <>{tabs}<StaticViewBar view={staticView} /></>
+    : <>{tabs}<PlayerViewBar compares={compares} compare={shownCompare} onCompare={setCompare} scales={scales} scale={shownScale} onScale={setScale}
+      light={normalMaps ? { lit, onView: lighting.setView } : null} /></>
   const stage = staticView ? <StaticStage view={staticView} pixels={pixels} />
     : <SpriteStage asset={{ characterName: character.name, motion, reference, bitmap }} frame={shown} scale={shownScale} compare={shownCompare} onRoom={setRoom}
-      stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={(i) => { setPlaying(false); setFrame(i); pickedOnStage() }}
+      stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={(i) => { showFrame(i); pickedOnStage() }}
       lighting={{
         stageImage: litFrame ?? bitmap,
         stageFrame: litFrame ? 0 : shown,

@@ -1,5 +1,6 @@
 import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
 import type { AnimationRequest, AnimationResult, AnimationView } from '../animation'
+import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CleanupResult, CleanupView } from '../cleanup'
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
@@ -58,6 +59,16 @@ export interface AssetsApi {
   listCharacters(gameId: string): Promise<CharacterListView>
   getCharacter(gameId: string, character: string): Promise<CharacterView | null>
   setFps(gameId: string, character: string, motion: string, fps: number): Promise<void>
+  /** 에셋 효과: the registered asset's asset-effects.json (an empty list when it has none). */
+  assetEffectsGet(gameId: string, asset: string): Promise<AssetEffectsRead>
+  /** Replaces one target's effects in asset-effects.json (the only file it writes); an empty list removes the target. */
+  assetEffectsSave(gameId: string, asset: string, target: string, effects: AssetEffect[], folder: string): Promise<EffectSaveResult>
+  /** The target's Godot material: not made, the same as the effects now, or made before a change. */
+  effectMaterialGet(gameId: string, asset: string, target: string): Promise<EffectMaterialView>
+  /** Makes effect.gdshader and effect.tres from the saved effects; a failure leaves the files made before. */
+  effectMaterialMake(gameId: string, asset: string, target: string): Promise<EffectMaterialMakeResult>
+  /** Opens the material's folder (made already) in the file manager. */
+  effectMaterialOpen(gameId: string, asset: string, target: string): Promise<ActionResult>
   animationList(gameId: string, asset: string): Promise<AnimationView[]>
   /** 에셋 목록: made assets by 할 일's rules and the assets in the game; no pictures. */
   assetOverview(gameId: string): Promise<AssetOverview>
