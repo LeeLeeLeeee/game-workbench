@@ -278,5 +278,13 @@ test('F2: 머티리얼 만들기 follows the effects: none, made and the same, d
   await expect(status).toContainText('머티리얼이 지금 효과와 다름 · 켠 효과 없음')
   await expect(make).toBeDisabled()
   expect(existsSync(join(out, 'effect.tres'))).toBe(true)
+
+  // "?" says how to connect the material in Godot, as the note at the top of effect.gdshader does.
+  await page.getByRole('button', { name: '이 화면 도움말' }).click()
+  const help = page.getByRole('region', { name: '이 화면 도움말' })
+  await expect(help).toContainText('지원하는 연결: Sprite2D')
+  await expect(help).toContainText('지원하지 않음: 한 사각형에 여러 프레임을 한꺼번에 그리기')
+  expect(readFileSync(join(out, 'effect.gdshader'), 'utf8')).toContain('// 지원하지 않음')
+  await help.getByRole('button', { name: '도움말 닫기' }).click()
   await back()
 })
