@@ -3059,7 +3059,7 @@ test('타일셋 마무리: island seams, bitmask hover, pointer and keyboard fix
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(finish).toContainText('작업 중')
-  await expect(nextTask()).toContainText('마무리를 만들고 있습니다')
+  await expect(nextTask()).toContainText(/에이전트 작업 중.*마무리 다시 요청함/)
   status.updatedAt = new Date(Date.now() - 25 * 60 * 1000).toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(finish).toContainText('응답 없음')
@@ -3463,7 +3463,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   finishStep.state = 'running'
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
-  await expect(nextTask()).toContainText('배치 초안을 만들고 있습니다')
+  await expect(nextTask()).toContainText(/에이전트 작업 중.*배치 초안 다시 요청함/)
   status.updatedAt = new Date(Date.now() - 25 * 60 * 1000).toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(finish).toContainText('응답 없음')
