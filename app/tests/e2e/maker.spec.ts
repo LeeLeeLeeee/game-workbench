@@ -3479,7 +3479,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(nextTask()).toContainText('Godot에서 직접 배치')
   await stage('게임에 들어감').click()
-  await expect(result).toContainText('받는 것: 그림과 Godot용 배치 초안')
+  await expectHelp('그림과 Godot용 배치 초안')
   await expect(result.getByRole('button', { name: '지형 칸', exact: true })).toHaveCount(0)
   await expect(result.getByRole('button', { name: /^프롭 / })).toHaveCount(0)
   await expectNoPageScroll()
