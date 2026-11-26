@@ -94,6 +94,33 @@ describe('registered asset effect materials', () => {
     expect(getEffectMaterial(game, asset, 'walk').state).toBe('same')
   })
 
+  it('preserves a registered map when its configured root overlaps the output', () => {
+    const root = 'generated/asset-effects/map'
+    mkdirSync(join(game, root), { recursive: true })
+    renameSync(dir, join(game, root, asset))
+    dir = join(game, root, asset)
+    writeSettings(game, { characterDir: root, palette: null })
+    manifest('map', 4)
+    writeFileSync(join(dir, 'wall.png'), png(true))
+    save([glow], 'wall.png')
+    const folder = join(dir, 'wall')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'effect.tres'), 'registered material')
+    expect(() => makeEffectMaterial(game, asset, 'wall.png')).toThrow('등록 폴더와 겹칩니다')
+    expect(readFileSync(join(folder, 'effect.tres'), 'utf8')).toBe('registered material')
+    expect(readdirSync(folder)).toEqual(['effect.tres'])
+  })
+
+  it('refuses output that contains another kind’s registration root', () => {
+    const { folder } = getEffectMaterial(game, asset, 'walk')
+    const sounds = join(folder, 'sounds')
+    mkdirSync(join(sounds, 'bell'), { recursive: true })
+    mkdirSync(join(game, 'assets'))
+    symlinkSync(sounds, join(game, 'assets/sounds'))
+    expect(() => makeEffectMaterial(game, asset, 'walk')).toThrow('등록 폴더와 겹칩니다')
+    expect(readdirSync(folder)).toEqual(['sounds'])
+  })
+
   it('uses a nested static target and refuses escaping source and output links', () => {
     manifest('map', 4)
     const key = 'layers/wall.png'

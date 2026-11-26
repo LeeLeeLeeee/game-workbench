@@ -1,8 +1,9 @@
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, sep } from 'node:path'
 import { PNG } from 'pngjs'
 import { effectTargetFile, hasEffectsTab, validTargetKey } from '../../shared/assetEffects'
 import { godotEffectShader, selectShaderEffects } from '../../shared/effectShader'
+import { within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 import { readAssetEffects } from './assetEffects'
 import { readAssetLayout } from './layout'
@@ -33,7 +34,9 @@ function materialTarget(game: string, asset: string, key: string) {
   for (const part of ['generated', 'asset-effects', found.kind, asset, ...parts]) {
     folder = join(folder, part)
     const stat = lstatSync(folder, { throwIfNoEntry: false })
-    if (stat && !stat.isDirectory()) throw new Error(`일반 폴더가 아닙니다: ${folder}`)
+    if (!stat) continue
+    if (!stat.isDirectory()) throw new Error(`일반 폴더가 아닙니다: ${folder}`)
+    folder = realpathSync.native(folder)
   }
   return { ...found, folder }
 }
@@ -76,6 +79,15 @@ export function getEffectMaterial(game: string, asset: string, key: string): Eff
 
 export function makeEffectMaterial(game: string, asset: string, key: string): EffectMaterialStatus {
   const target = materialTarget(game, asset, key)
+  // Registered art shares the configured parent. Effects, skills and sounds use fixed roots.
+  const roots = [dirname(target.dir), ...['effects', 'skills', 'sounds'].map(kind => join(game, 'assets', kind))]
+  for (const root of roots) {
+    if (!existsSync(root)) continue
+    const registered = realpathSync.native(root)
+    if (within(target.folder, registered) || within(registered, target.folder)) {
+      throw new Error(`머티리얼 출력 위치가 등록 폴더와 겹칩니다: ${registered}`)
+    }
+  }
   const current = source(game, asset, key, target)
   if (!current.enabled) throw new Error('켠 효과가 없습니다.')
   const { folder } = target
