@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 
 // 에셋 효과 F1 (docs/design/asset-effects/impl-plan.md): the 효과 tab on temp copies of sprite-lab's registered assets.
@@ -277,6 +278,34 @@ test('F2: 머티리얼 만들기 follows the effects: none, made and the same, d
   }
   await make.click()
   await expect(status).toContainText('머티리얼 만들어짐 · 지금 효과와 같음')
+
+  // F2b P2-4: a picture redrawn outside makes the material different, with the button on.
+  const png = PNG.sync.read(readFileSync(join(chars, 'bat_cave/idle.png')))
+  png.data[3] = png.data[3] === 255 ? 254 : 255
+  writeFileSync(join(chars, 'bat_cave/idle.png'), PNG.sync.write(png))
+  await expect(status).toContainText('머티리얼이 지금 효과와 다름 · 다음: 머티리얼 만들기')
+  await expect(make).toBeEnabled()
+  await make.click()
+  await expect(status).toContainText('머티리얼 만들어짐 · 지금 효과와 같음')
+  // The same for asset-effects.json changed outside.
+  const fx = JSON.parse(readFileSync(join(chars, 'bat_cave/asset-effects.json'), 'utf8')) as { targets: Record<string, { values: Record<string, unknown> }[]> }
+  fx.targets.idle[0].values.amount = 4
+  writeFileSync(join(chars, 'bat_cave/asset-effects.json'), JSON.stringify(fx))
+  await expect(side.getByRole('spinbutton', { name: '폭 값 (px)' })).toHaveValue('4')
+  await expect(status).toContainText('머티리얼이 지금 효과와 다름 · 다음: 머티리얼 만들기')
+  await make.click()
+  await expect(status).toContainText('머티리얼 만들어짐 · 지금 효과와 같음')
+
+  // F2b P3-8: with one file left, only that file is named and the material is different.
+  rmSync(join(out, 'effect.tres'))
+  await screen.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
+  await screen.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^idle/ }).click()
+  await expect(box).toContainText('지금 효과와 다름')
+  await expect(box).toContainText('effect.gdshader')
+  await expect(box).not.toContainText('effect.tres')
+  await expect(make).toBeEnabled()
+  await make.click()
+  await expect(box).toContainText('effect.tres · effect.gdshader')
 
   // Nothing on with a material made before (lead decision 2): nothing to make, and the files stay.
   await side.getByRole('checkbox', { name: '떨기 켬' }).uncheck()

@@ -22,6 +22,7 @@ import { EffectClockRead, EffectReadout, EffectSpriteStage, EffectStaticStage, E
 import { useEffectClock } from './effects/effectClock'
 import { useAssetEffects } from './effects/useAssetEffects'
 import { useEffectMaterial } from './effects/useEffectMaterial'
+import { materialStatus } from './effects/materialStatus'
 import { EffectPanel, MaterialBox } from './effects/EffectPanel'
 import './assets.css'
 import './asset-sheet.css'
@@ -387,7 +388,8 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   // The target's Godot material (F2): read on the effects tab for a motion or picture that is there (not 기준그림).
   const isReference = isCharacter && reference !== null && motion !== null && motion.name === reference.name
   const materialTarget = effectsTab && missing === null && !isReference ? effectTarget : null
-  const material = useEffectMaterial(gameId, character.name, materialTarget, effects.savedVersion, () => materialTarget === null ? Promise.resolve(false) : effects.whenSaved(materialTarget))
+  const material = useEffectMaterial(gameId, character.name, materialTarget, effects.savedVersion, materialTarget !== null && effects.unsaved(materialTarget),
+    materialTarget === null ? '' : JSON.stringify(effects.list(materialTarget)), () => materialTarget === null ? Promise.resolve(false) : effects.whenSaved(materialTarget))
   const madeAt = material.view?.madeAt ?? null
   const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: effectsTab
     ? [...EFFECT_HELP, ...(madeAt ? [`머티리얼을 만든 시각: ${new Date(madeAt).toLocaleString('ko-KR')}`] : []), ...(isCharacter ? [PLAYER_HELP[0], EFFECT_KEYS_HELP] : [])]
@@ -489,31 +491,16 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     const removeOnly = effects.loaded && effects.problem === null && missing !== null
     // What the material is for (AssetFx-Export): 효과 없음, 없음, 만드는 중, 만들어짐, 다시 만들기 필요, 실패.
     const active = selectShaderEffects(list).active.length
-    const view = material.view
-    const materialStatus = (): ScreenStatus => {
-      if (material.making) return { word: '머티리얼 만드는 중', rest: targetLabel }
-      if (material.failure) return { word: '머티리얼 만들기 실패', rest: `다음: 머티리얼 만들기 · ${material.failure}` }
-      if (view?.problem) return { word: '머티리얼 상태를 읽을 수 없음', rest: view.problem }
-      const made = view !== null && view.state !== 'missing'
-      // Nothing on but a material made before (lead decision 2): nothing to make; the files stay.
-      if (active === 0 && made) return { word: '머티리얼이 지금 효과와 다름', rest: '켠 효과 없음' }
-      if (list.length === 0) return { word: '효과 없음', rest: `다음: 효과 더하기 · ${targetLabel}` }
-      if (active === 0) return { word: '켠 효과 없음', rest: `다음: 효과 켜기 · ${targetLabel}` }
-      if (view === null) return { word: '머티리얼 확인 중', rest: targetLabel }
-      if (view.state === 'missing') return { word: '머티리얼 없음', rest: `다음: 머티리얼 만들기 · ${targetLabel}에 효과 ${active}개 켬` }
-      if (view.state === 'same') return { word: '머티리얼 만들어짐', rest: `지금 효과와 같음 · Godot에서 ${isCharacter ? `${targetLabel} 동작을 재생할 때` : '그림을 보이는 노드에'} 연결` }
-      return { word: '머티리얼이 지금 효과와 다름', rest: '다음: 머티리얼 만들기 · 만든 뒤 효과를 고침' }
-    }
-    // 머티리얼 만들기 is white only when there is something to make; no Enter (it makes new files, 2차 rule).
-    const canMake = materialTarget !== null && !material.making && active > 0 && !effects.saveFailures.has(materialTarget) && view !== null && view.problem === null
-      && (view.state !== 'same' || material.failure !== null)
+    const fxMaterial = materialStatus({ label: targetLabel, isCharacter, effects: list.length, active, making: material.making, failure: material.failure,
+      saveFailed: materialTarget !== null && effects.saveFailures.has(materialTarget), view: material.view })
+    const canMake = materialTarget !== null && fxMaterial.canMake
     // A list that did not save stays on screen as changed; the 상태 한 줄 names the targets, the 알림 칸 says why (F1 review P2-1).
     const failed = [...effects.saveFailures]
     const fxStatus: ScreenStatus = effects.problem ? { word: '효과 파일을 읽을 수 없음', rest: `다음: ${character.dir}/asset-effects.json 고치기` }
       : failed.length > 0 ? { word: '효과 저장 실패', rest: failed.map(([target]) => target).join(', ') }
       : missing !== null ? { word: '원본을 찾을 수 없음', rest: missingPath }
       : isReference ? { word: '기준그림', rest: '다음: 동작 고르기' }
-      : materialStatus()
+      : fxMaterial.status
     const fxScales = shownMotion ? scaleOptions(shownMotion.sheet.frameWidth, shownMotion.sheet.frameHeight, effectRoom.width, effectRoom.height) : [1]
     const fxScale = fxScales.includes(scale) ? scale : fxScales[fxScales.length - 1]
     const fxView = <>{tabs}{shownMotion !== null && <EffectViewControls compare={compareOn} onCompare={setEffectCompare}

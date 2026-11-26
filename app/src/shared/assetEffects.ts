@@ -235,9 +235,11 @@ export type EffectMaterialView =
       resFolder: string
       /** When the files were made (ISO), null when unknown. */
       madeAt: string | null
+      /** Which of EFFECT_MATERIAL_FILES are there (F2b P3-8: only those are named on screen). */
+      files: string[]
       problem: null
     }
-  | { state: null; resFolder: null; madeAt: null; problem: string }
+  | { state: null; resFolder: null; madeAt: null; files: []; problem: string }
 
 /** The files a material is: the material to set on the node, and the shader it loads. */
 export const EFFECT_MATERIAL_FILES = ['effect.tres', 'effect.gdshader'] as const

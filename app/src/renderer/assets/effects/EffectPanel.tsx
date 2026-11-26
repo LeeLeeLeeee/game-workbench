@@ -1,6 +1,6 @@
 // 효과 탭의 옆 패널 (AssetFx-Character, AssetFx-Map): 적용 순서, 더하기 with the save state at its right end, and the
 // picked effect's values. Everything changed is saved right away (useAssetEffects).
-import { EFFECT_LABEL, EFFECT_MATERIAL_FILES, FOG_FIELDS, GLOW_FIELDS, SHAKE_FIELDS, effectSummary, newEffect, newEffectId, type AssetEffect, type AssetEffectKind, type NumberField } from '../../../shared/assetEffects'
+import { EFFECT_LABEL, FOG_FIELDS, GLOW_FIELDS, SHAKE_FIELDS, effectSummary, newEffect, newEffectId, type AssetEffect, type AssetEffectKind, type NumberField } from '../../../shared/assetEffects'
 import { Button, Icon } from '../../ui'
 import { NumberInput } from '../../gym/NumberInput'
 import { selectShaderEffects } from '../../../shared/effectShader'
@@ -145,7 +145,8 @@ export function MaterialBox({ label, material }: { label: string; material: Effe
   const { view, making } = material
   const word = making ? '만드는 중' : view === null ? '' : view.problem !== null ? '읽을 수 없음'
     : view.state === 'missing' ? '없음' : view.state === 'same' ? '지금 효과와 같음' : '지금 효과와 다름'
-  const files = making ? '만드는 중' : view?.state === 'missing' ? '아직 만들지 않음' : view?.state ? EFFECT_MATERIAL_FILES.join(' · ') : ''
+  // Only the files that are there are named (F2b P3-8).
+  const files = making ? '만드는 중' : view?.state === 'missing' ? '아직 만들지 않음' : view?.state ? view.files.join(' · ') : ''
   return <section className="ae-material" aria-label="Godot 머티리얼">
     <div className="ae-material-head"><h2 className="side-panel-title">Godot 머티리얼 · {label}</h2><b>{word}</b></div>
     <div className="ae-material-path mono" title={view?.resFolder ?? view?.problem ?? undefined}>{view?.resFolder ?? view?.problem ?? ''}</div>

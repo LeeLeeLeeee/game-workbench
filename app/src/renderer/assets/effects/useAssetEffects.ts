@@ -23,6 +23,8 @@ export interface AssetEffectsState {
   saveFailures: ReadonlyMap<string, string>
   /** Edits not saved because the asset folder moved since they were made, with why. */
   saveDropped: ReadonlyMap<string, string>
+  /** The target's list on screen is not in the file yet (waiting, being saved, or failed). */
+  unsaved: (target: string) => boolean
   revert: (target: string) => RevertControl
   /** The effect whose values the side panel shows, per target (the first one unless one was picked). */
   selected: (target: string) => string | null
@@ -111,6 +113,7 @@ export function useAssetEffects(gameId: string, asset: string): AssetEffectsStat
     save: progress.saving ? 'saving' : progress.failures.size > 0 ? 'failed' : 'saved',
     saveFailures: progress.failures,
     saveDropped: progress.dropped,
+    unsaved: (target) => queue?.unsaved().has(target) ?? false,
     savedVersion: progress.saved,
     whenSaved: async (target) => {
       if (queue === null) return false
