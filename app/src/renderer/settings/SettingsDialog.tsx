@@ -47,6 +47,8 @@ const SETTINGS_HELP: readonly string[] = [
 
 interface SettingsDialogProps {
   focusAgents?: boolean
+  /** Opened from 게임 팔레트 설정 (an asset's palette card): its 게임 팔레트 tab first. */
+  focusPalette?: boolean
   gameId: string
   /** App-wide Godot path. While it is unset the dialog sets it; otherwise it writes this game's override. */
   globalGodotPath: string | null
@@ -54,7 +56,7 @@ interface SettingsDialogProps {
 }
 
 /** Settings artboard: one modal dialog, saved as you type (no save button). */
-export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotPath, onClose }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const settingsHub = useAgentSettingsHub()
@@ -124,7 +126,7 @@ export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }
 
   const close = (): void => ref.current?.close()
   // Settings.dc.html (V4): three tabs and no scrolling; the field sentences are behind the window's own "?".
-  const [tab, setTab] = useState<SettingsTab>(focusAgents ? 'agent' : 'game')
+  const [tab, setTab] = useState<SettingsTab>(focusAgents ? 'agent' : focusPalette ? 'palette' : 'game')
   const [help, setHelp] = useState(false)
 
   return (

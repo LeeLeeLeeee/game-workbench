@@ -18,7 +18,8 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memo
   gameId: string; route: AssetsRoute; onRoute: (route: AssetsRoute) => void
   /** The list's search, filter and last card (kept by App across these screens). */
   memory: ListMemory
-  onGym: (location: AssetLocation) => void; onOpenSettings: () => void
+  /** `palette`: the settings window opens on its 게임 팔레트 tab (PaletteCard's 게임 팔레트 설정). */
+  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void
 }) {
   const home = (): void => onRoute({ view: 'home' })
   if (route.view === 'sound') return <SoundPage key={route.id} gameId={gameId} id={route.id} onBack={home} />

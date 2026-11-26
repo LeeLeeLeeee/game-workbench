@@ -115,11 +115,13 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   // Kept the same object while its sentences are the same (useScreenHelp sets it on every new one).
   const help: ScreenHelp = useMemo(() => ({ topic: 'gym', items: [
     statusLine.sentence, ...(subText ? [subText] : []),
+    ...(statusLine.playDisabledReason ? [`직접 해 보기가 꺼진 이유: ${statusLine.playDisabledReason}`] : []),
+    ...(statusLine.runDisabledReason ? [`자동 확인이 꺼진 이유: ${statusLine.runDisabledReason}`] : []),
     '직접 해 보기는 별도 Godot 창에서 진행합니다. 저장한 입력과 검사 결과는 이 화면에 모입니다.',
     'Godot 창에서 F5를 누를 때마다 시도 하나가 끝납니다. 창을 닫으면 시도가 입력 탭에 나옵니다. 실패한 시도를 저장하면 그 입력으로 자동 확인합니다.',
     'R은 저장한 입력을 모두 돌립니다. 다시 보기는 저장한 입력을 지금 코드로 Godot 창에서 재생합니다. 지우면 휴지통으로 옮깁니다.',
     '판단(G 좋음, F 수정 필요, M 메모)은 입력하면 바로 저장합니다.'
-  ] }), [statusLine.sentence, subText])
+  ] }), [statusLine.sentence, subText, statusLine.playDisabledReason, statusLine.runDisabledReason])
   useScreenHelp(help)
   const nextStep = statusLine.primary === 'save' && primaryAttempt ? `다음: 시도 ${primaryAttempt.n} 저장 · 저장하면 이 입력으로 자동 확인`
     : statusLine.primary === 'play' ? '다음: 직접 해 보기'
@@ -128,13 +130,17 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
       : statusLine.primary === 'run' ? '다음: 자동 확인'
         : statusLine.primary === 'open_editor' ? '다음: Godot 에디터에서 장면 열기'
           : statusLine.sentence.replace(/[.。]$/, '')
-  const playButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} disabled={!playEnabled} disabledReason={statusLine.playDisabledReason} onClick={() => void play()}>직접 해 보기</Button>
-  const runButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} keycap="R" disabled={!runEnabled} disabledReason={statusLine.runDisabledReason} onClick={() => void run()}>자동 확인</Button>
+  // Why a button is off is its title and in "?" (lead decision), not a line under it. Enter runs whichever is the 주
+  // 버튼 (as since round 1), so the 주 버튼 carries its keycap.
+  const playButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} keycapAfter={primary ? 'Enter' : undefined} disabled={!playEnabled}
+    title={statusLine.playDisabledReason ?? undefined} onClick={() => void play()}>직접 해 보기</Button>
+  const runButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} keycap="R" keycapAfter={primary ? 'Enter' : undefined} disabled={!runEnabled}
+    title={statusLine.runDisabledReason ?? undefined} onClick={() => void run()}>자동 확인</Button>
   const primary = statusLine.primary === 'save' && session && primaryAttempt
     ? <Button variant="primary" keycapAfter="Enter" disabled={saving !== null} onClick={() => void save(session.session, primaryAttempt.n)}>시도 {primaryAttempt.n} 저장</Button>
     : statusLine.primary === 'play' ? playButton(true)
       : statusLine.primary === 'run' ? runButton(true)
-        : statusLine.primary === 'open_editor' ? <Button variant="primary" onClick={() => void openEditor()}>Godot 에디터에서 장면 열기</Button> : undefined
+        : statusLine.primary === 'open_editor' ? <Button variant="primary" keycapAfter="Enter" onClick={() => void openEditor()}>Godot 에디터에서 장면 열기</Button> : undefined
   const more: MoreItem[] = [
     { label: '장면 구성', onSelect: () => setConfigOpen(true) },
     ...(statusLine.primary === 'open_editor' ? [] : [{ label: 'Godot 에디터에서 장면 열기', onSelect: () => void openEditor() }]),

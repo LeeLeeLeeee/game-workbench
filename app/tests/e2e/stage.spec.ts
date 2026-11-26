@@ -244,8 +244,8 @@ test('the baseline palette is visible beside used colors and follows edits in ga
 
   await palette.getByRole('button', { name: '게임 팔레트 설정' }).click()
   const dialog = page.getByRole('dialog')
-  // 2차 V4 (Settings.dc.html): the palette is the window's third tab.
-  await dialog.getByRole('group', { name: '설정 탭' }).getByRole('button', { name: '게임 팔레트', exact: true }).click()
+  // 2차 V4 (Settings.dc.html): 게임 팔레트 설정 opens the window on its 게임 팔레트 tab.
+  await expect(dialog.getByRole('group', { name: '설정 탭' }).getByRole('button', { name: '게임 팔레트', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const settingsPalette = dialog.getByRole('region', { name: '게임 팔레트' })
   const colors = settingsPalette.getByRole('list', { name: '게임 팔레트 색상' })
   const path = settingsPalette.getByRole('textbox', { name: '게임 팔레트', exact: true })

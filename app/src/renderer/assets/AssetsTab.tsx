@@ -41,7 +41,7 @@ interface AssetsTabProps {
   gameId: string
   /** Character to open first (restored last location); falls back to the first one. */
   initialCharacter: string | null
-  onOpenSettings: () => void
+  onOpenSettings: (tab?: 'palette') => void
   onLibrary: () => void
   /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
   onMake?: (char: string) => void
@@ -157,7 +157,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   gameId: string; character: CharacterView; normalMaps: boolean; initialLocation: AssetLocation | null
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
-  onGym: (location: AssetLocation) => void; onOpenSettings: () => void; onLibrary: () => void; onMake?: (char: string) => void
+  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; onMake?: (char: string) => void
 }) {
   const { overview } = useAssetOverview(gameId)
   const narrow = useNarrow()

@@ -132,7 +132,8 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await expect(item).toBeVisible()
   await expect(status).toContainText('미확인 · 다음: 직접 해 보기')
   await expect(item.locator('.screen-head').getByRole('button', { name: /자동 확인/ })).toBeDisabled()
-  await expect(item.getByText('시도를 저장하면 켜집니다')).toBeVisible()
+  // Why it is off is its title (and "?"), not a line under it (2차 V4 lead decision).
+  await expect(item.locator('.screen-head').getByRole('button', { name: /자동 확인/ })).toHaveAttribute('title', '시도를 저장하면 켜집니다')
   await shot('gym-first.png', 1400)
 
   // Seed the play session as the add-on writes it (Attempts artboard: 1 통과, 2 실패, 3 판정 없음).

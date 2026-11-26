@@ -10,7 +10,8 @@ interface PaletteCardProps {
   motion: MotionView
   highlight: Highlight
   onHighlight: (highlight: Highlight) => void
-  onOpenSettings: () => void
+  /** Opens the settings window on its 게임 팔레트 tab. */
+  onOpenSettings: (tab?: 'palette') => void
 }
 
 export function PaletteCard({ character, motion, highlight, onHighlight, onOpenSettings }: PaletteCardProps) {
@@ -44,7 +45,7 @@ export function PaletteCard({ character, motion, highlight, onHighlight, onOpenS
             {character.paletteOrigin && <p className="caption">{character.paletteOrigin}</p>}
             <PaletteColors colors={character.paletteSwatches} />
           </> : <p className="caption">{character.paletteIssue ?? '게임 설정에서 게임 팔레트를 지정할 수 있습니다.'}</p>}
-          {character.paletteSource !== 'production' && <div><Button onClick={onOpenSettings}>게임 팔레트 설정</Button></div>}
+          {character.paletteSource !== 'production' && <div><Button onClick={() => onOpenSettings('palette')}>게임 팔레트 설정</Button></div>}
         </div>
       </details>
       {character.paletteSource === 'production' && character.gamePalette && <details className="review-fold as-fold">
@@ -54,7 +55,7 @@ export function PaletteCard({ character, motion, highlight, onHighlight, onOpenS
             ? `게임 팔레트 밖 색 ${motion.gamePaletteDifference.colors}개 · ${motion.gamePaletteDifference.pixels}픽셀 · 알림만, 실패 아님`
             : '게임 팔레트를 지정하면 제작 색과 비교할 수 있습니다.')}</p>
           <PaletteColors colors={character.gamePalette.swatches} />
-          <div><Button onClick={onOpenSettings}>게임 팔레트 설정</Button></div>
+          <div><Button onClick={() => onOpenSettings('palette')}>게임 팔레트 설정</Button></div>
         </div>
       </details>}
     </div>
