@@ -153,12 +153,17 @@ void main() {
   fx_color = vec4(c.rgb * c.a, c.a);
 }`
 
-export const godotEffectShader: GodotEffectShader = (effects, frameWidth, frameHeight) => `shader_type canvas_item;
+export const godotEffectShader: GodotEffectShader = (effects, frameWidth, frameHeight) => `// 지원하는 연결
+// Sprite2D는 그림 한 장 전체 또는 region_rect, hframes/vframes로 고른 한 프레임을 그립니다.
+// 반전, 배율, centered, offset을 사용할 수 있습니다.
+// AnimatedSprite2D는 SpriteFrames의 한 프레임을 그립니다. 트림한 AtlasTexture와 margin도 지원합니다.
+// 직접 그릴 때는 사각형 하나에 그림 한 장이나 한 프레임을 그립니다.
+// 원본보다 크게 그리면 fx_rect_scale을 대상 사각형 크기 / 원본 영역 크기로 설정하세요.
+// 지원하지 않음
+// 한 사각형에 여러 프레임 그리기, 그림보다 넓은 영역에 투명 여백 더하기, 트림한 아틀라스 프레임에 안개 적용.
+shader_type canvas_item;
 render_mode unshaded;
 uniform float fx_clock = -1.0;
-// Sprite2D, AnimatedSprite2D and draw rects up to source size work as-is, including flips.
-// Only for a larger custom draw_texture_rect_region destination: set fx_rect_scale to
-// destination size / source size. Node2D scale and the signs of flipped axes are automatic.
 uniform vec2 fx_rect_scale = vec2(1.0);
 const vec2 fx_size = vec2(${scalar(frameWidth)}, ${scalar(frameHeight)});
 const float fx_pad = ${scalar(effectMargin(effects))};

@@ -92,8 +92,7 @@ function protectRegisteredAssets(game: string, sourceDir: string, folder: string
       const dir = join(parent, entry.name)
       if (!within(folder, dir) && !within(dir, folder)) continue
       if (root.art) {
-        if (!registeredAsset(game, entry.name)) continue
-        // With characterDir ".", discovery also lists our generated/ container.
+        // Discovery hides output folders. Still protect existing art at that location.
         // A registered picture folder has a manifest, maker registration or a legacy PNG.
         const hasArt = dir === realpathSync.native(sourceDir) || existsSync(join(dir, 'asset.json'))
           || existsSync(join(dir, 'asset-effects.json')) || existsSync(join(game, 'art/make', entry.name, 'registered.json'))
@@ -126,8 +125,9 @@ export function makeEffectMaterial(game: string, asset: string, key: string): Ef
       writeFileSync(join(stage, 'new-material'), material)
       if (oldTres !== null) copyFileSync(tresPath, join(stage, 'effect.tres'))
       if (oldShader !== null) copyFileSync(shaderPath, join(stage, 'effect.gdshader'))
-      renameSync(join(stage, 'new-material'), tresPath)
     }
+    protectRegisteredAssets(game, target.dir, folder)
+    if (oldTres !== material) renameSync(join(stage, 'new-material'), tresPath)
     try {
       renameSync(join(stage, 'new-shader'), shaderPath)
     } catch (error) {

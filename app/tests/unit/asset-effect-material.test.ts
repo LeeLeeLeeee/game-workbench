@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getEffectMaterial, makeEffectMaterial } from '../../src/main/assets/effectMaterial'
+import { listCharacters, registeredAsset, registeredAssets } from '../../src/main/assets/scan'
 import { writeSettings } from '../../src/main/workbench'
 import { newEffect, type AssetEffect } from '../../src/shared/assetEffects'
 
@@ -129,7 +130,8 @@ describe('registered asset effect materials', () => {
     const folder = join(dir, 'wall')
     mkdirSync(folder)
     writeFileSync(join(folder, 'effect.tres'), 'registered material')
-    expect(() => makeEffectMaterial(game, asset, 'wall.png')).toThrow('등록 폴더와 겹칩니다')
+    expect(registeredAssets(game).assets).toEqual([])
+    expect(() => makeEffectMaterial(game, asset, 'wall.png')).toThrow('효과를 넣을 수 없는 대상')
     expect(readFileSync(join(folder, 'effect.tres'), 'utf8')).toBe('registered material')
     expect(readdirSync(folder)).toEqual(['effect.tres'])
   })
@@ -138,6 +140,9 @@ describe('registered asset effect materials', () => {
     renameSync(dir, join(game, asset))
     dir = join(game, asset)
     writeSettings(game, { characterDir: '.', palette: null })
+    const names = () => registeredAssets(game).assets.map(row => row.name)
+    const before = names()
+    expect(before).toContain(asset)
     expect(getEffectMaterial(game, asset, 'walk').state).toBe('missing')
     expect(makeEffectMaterial(game, asset, 'walk').state).toBe('same')
     save([glow])
@@ -145,9 +150,39 @@ describe('registered asset effect materials', () => {
     expect(makeEffectMaterial(game, asset, 'walk').state).toBe('same')
     expect(getEffectMaterial(game, asset, 'walk').state).toBe('same')
 
-    // A legacy registered asset can itself be called "generated" and lack a manifest.
+    expect(names()).toEqual(before)
+    expect(listCharacters(game).characters.map(row => row.name)).toEqual(before)
+    expect(registeredAsset(game, 'generated')).toBeNull()
+
+    // Keep any legacy pictures in the reserved folder safe too.
     writeFileSync(join(game, 'generated', 'idle.png'), png(true))
     expect(() => makeEffectMaterial(game, asset, 'walk')).toThrow('등록 폴더와 겹칩니다')
+  })
+
+  it('preserves files when artwork appears in generated during a rebuild', () => {
+    renameSync(dir, join(game, asset))
+    dir = join(game, asset)
+    writeSettings(game, { characterDir: '.', palette: null })
+    const { folder } = makeEffectMaterial(game, asset, 'walk')
+    const idle = png(true)
+    const decode = PNG.sync.read
+    const reader = vi.spyOn(PNG.sync, 'read').mockImplementationOnce((bytes, options) => {
+      writeFileSync(join(game, 'generated/idle.png'), idle)
+      writeFileSync(join(folder, 'effect.tres'), 'existing material')
+      writeFileSync(join(folder, 'effect.gdshader'), 'existing shader')
+      return decode(bytes, options)
+    })
+    try {
+      expect(() => makeEffectMaterial(game, asset, 'walk')).toThrow('등록 폴더와 겹칩니다')
+    } finally {
+      reader.mockRestore()
+    }
+    expect(readFileSync(join(folder, 'effect.tres'), 'utf8')).toBe('existing material')
+    expect(readFileSync(join(folder, 'effect.gdshader'), 'utf8')).toBe('existing shader')
+    expect(readdirSync(folder).sort()).toEqual(['effect.gdshader', 'effect.tres'])
+    writeSettings(game, { characterDir: 'generated', palette: null })
+    mkdirSync(join(game, 'generated/sibling'))
+    expect(registeredAssets(game).assets.map(row => row.name)).toEqual(['sibling'])
   })
 
   it('refuses output that contains a registered sound', () => {
