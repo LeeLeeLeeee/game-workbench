@@ -128,7 +128,8 @@ function LogicSetup({ gameId, word, next, primary, more, list }: {
   const connectMore: MoreItem[] = [
     { label: '연결 상태 다시 확인', onSelect: conn.recheck },
     ...(conn.connection?.runtimeInstalled ? [{ label: '잇기 안내 보기', onSelect: () => conn.act('open-guide') }] : []),
-    ...(conn.connection?.ready ? [{ label: '전투 장면 다시 고르기', onSelect: () => conn.act('pick-scene') }] : [])
+    // Before the connection is done too (V4b review P2): an existing combat scene can be picked any time.
+    ...(conn.connection ? [{ label: conn.connection.scene ? '전투 장면 다시 고르기' : '전투 장면 고르기', onSelect: () => conn.act('pick-scene') }] : [])
   ]
   const head = <ScreenHeader title="로직 검사" meta={useGameName(gameId)} status={status} more={[...more, ...connectMore]}
     actions={<Button onClick={() => void window.wb.openGodotEditor(gameId).then((r) => setMessage(r.ok ? null : r.message))}>Godot에서 열기</Button>}

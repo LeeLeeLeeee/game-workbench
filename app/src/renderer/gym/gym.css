@@ -502,3 +502,5 @@ button.gym-history-row {
 .side-panel-foot .gym-logic-request .input { flex: none; }
 .side-panel-foot .gym-logic-request > .btn, .side-panel-foot .gym-logic-request > .btn-wrap { align-self: flex-end; }
 .gym-frame-side .gym-play-connection { margin: 0; padding: 0; border: 0; border-radius: 0; }
+/* The run history keeps to a fixed-height strip that scrolls by itself (V4b review P3): the verdict and graph stay put. */
+.gym-frame-tab .gym-history { max-height: 220px; overflow-y: auto; }

@@ -113,6 +113,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
         const inherited = accounts.find((a) => a.inherited)
         const active = selected ?? inherited
         const remaining = active && usage?.remaining[active.name]
+        const left = usage === undefined ? '한도를 읽는 중' : remaining && usage ? `남은 한도 · ${remaining} (${new Date(usage.at).toLocaleString('ko-KR')} 기준)` : '한도를 읽지 못했습니다'
         return (
           <div className="field" key={agent}>
             {accounts.length > 0 && <>
@@ -121,7 +122,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
                 <option value="">{inheritedAccountLabel(inherited)}</option>
                 {accounts.map((a) => <option key={a.name}>{a.name}</option>)}
               </select>
-              <p className="field-help" role="status">{usage === undefined ? '한도를 읽는 중' : remaining && usage ? `남은 한도 · ${remaining} (${new Date(usage.at).toLocaleString('ko-KR')} 기준)` : '한도를 읽지 못했습니다'}</p>
+              <p className="field-help settings-line" role="status" title={left}>{left}</p>
             </>}
             <label htmlFor={`${id}-${agent}`} className="field-label">{AGENT_LABELS[agent]} 실행 파일</label>
             <input
@@ -134,7 +135,8 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
               onChange={(e) => setPaths((p) => ({ ...p, [agent]: e.target.value }))}
               onBlur={() => { if ((paths[agent].trim() || null) !== view.settings[pathKey(agent)]) void save({ [pathKey(agent)]: paths[agent].trim() || null }) }}
             />
-            <p id={`${id}-${agent}-help`} className="field-help">{found.path ? <>사용: <span className="mono">{found.path}</span></> : found.problem}</p>
+            {/* One line each, the whole sentence in its title (V4b review P3: both warnings fit without a scroll). */}
+            <p id={`${id}-${agent}-help`} className="field-help settings-line" title={found.path ? `사용: ${found.path}` : found.problem ?? undefined}>{found.path ? <>사용: <span className="mono">{found.path}</span></> : found.problem}</p>
           </div>
         )
       })}
@@ -164,7 +166,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
                 onBlur={() => saveModel(agent)}
               />
             )}
-            <p id={`${id}-${agent}-model-help`} className="field-help" role={modelProblems[agent] ? 'alert' : undefined}>{modelProblems[agent] ?? listCaption(agent)}</p>
+            <p id={`${id}-${agent}-model-help`} className="field-help settings-line" role={modelProblems[agent] ? 'alert' : undefined} title={modelProblems[agent] ?? listCaption(agent)}>{modelProblems[agent] ?? listCaption(agent)}</p>
           </div>
         )
       })}

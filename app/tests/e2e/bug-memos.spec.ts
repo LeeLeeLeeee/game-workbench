@@ -77,7 +77,11 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   expect(memo()).not.toHaveProperty('presses')
   expect(memo()).not.toHaveProperty('result')
   await expect(item.getByLabel('에이전트에게 고쳐 달라고 할 것')).toHaveValue(memo().expected)
-  await item.getByRole('button', { name: '에이전트에게 고쳐 달라고 하기', exact: true }).click()
+  // After a reproduced failure the head asks (V4b review P2); the 상태 줄's 다음 names that 주 버튼.
+  const ask = item.locator('.screen-head .btn-primary')
+  await expect(ask).toHaveText('에이전트에게 맡기기')
+  await expect(item.locator('.screen-head-status')).toContainText(`다음: ${await ask.innerText()}`)
+  await ask.click()
   await expect.poll(() => memo().experiment).toBeTruthy()
   const attemptDir = join(game, 'gym/experiments', memo().experiment!, 'attempts/a1')
   expect(read<{ logic: { bug: { id: string; input: string } } }>(join(attemptDir, 'input.json')).logic.bug).toEqual({ id: memo().id, input: 'coyote_time-1' })

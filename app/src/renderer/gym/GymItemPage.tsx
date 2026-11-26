@@ -95,7 +95,8 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
     if (event.target instanceof HTMLElement && event.target.closest('button, a')) return
     const primary = statusLine.primary
     if (primary === 'play' && playEnabled) void play()
-    if (primary === 'run' && runEnabled) void run()
+    // Asking the agent first takes no Enter (a request, as the first one on an experiment page).
+    if (primary === 'run' && runEnabled && !askFirst) void run()
     if (primary === 'open_editor') void openEditor()
     const attempt = session?.attempts.find((a) => a.primary)
     if (primary === 'save' && session && attempt && !attempt.savedAs && saving === null) void save(session.session, attempt.n)
@@ -110,6 +111,10 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   // to "?". 입력, 결과 and 버그 메모 are the stage's tabs; 판단 is the 읽는 줄; the agent's report and 게임과 연결 are the
   // side panel, with 에이전트에게 맡길 것 at its foot.
   const [tab, setTab] = useState<'input' | 'result' | 'bugs'>('input')
+  // A reproduced failure goes to the agent first (its sentence says so): 에이전트에게 맡기기 is the 주 버튼 then, and
+  // 자동 확인 beside it (V4b review P2: the 상태 줄's 다음 is the 주 버튼).
+  const askFirst = statusLine.primary === 'run' && statusLine.sentence.includes('에이전트에게')
+  const [askState, setAskState] = useState<{ disabled: boolean; send: () => void } | null>(null)
   const primaryAttempt = session?.attempts.find((a) => a.primary && !a.savedAs) ?? null
   const subText = (statusLine.sub ?? []).map((part) => part.text).join('')
   // Kept the same object while its sentences are the same (useScreenHelp sets it on every new one).
@@ -126,7 +131,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   const nextStep = statusLine.primary === 'save' && primaryAttempt ? `다음: 시도 ${primaryAttempt.n} 저장 · 저장하면 이 입력으로 자동 확인`
     : statusLine.primary === 'play' ? '다음: 직접 해 보기'
       // A failure the agent is to fix first (its sentence says so): then R checks again.
-      : statusLine.primary === 'run' && statusLine.sentence.includes('에이전트에게') ? '다음: 에이전트에게 맡기기 · 고친 뒤 자동 확인'
+      : askFirst ? (askState && !askState.disabled ? '다음: 에이전트에게 맡기기 · 고친 뒤 자동 확인' : '다음: 맡길 것 적기')
       : statusLine.primary === 'run' ? '다음: 자동 확인'
         : statusLine.primary === 'open_editor' ? '다음: Godot 에디터에서 장면 열기'
           : statusLine.sentence.replace(/[.。]$/, '')
@@ -139,6 +144,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   const primary = statusLine.primary === 'save' && session && primaryAttempt
     ? <Button variant="primary" keycapAfter="Enter" disabled={saving !== null} onClick={() => void save(session.session, primaryAttempt.n)}>시도 {primaryAttempt.n} 저장</Button>
     : statusLine.primary === 'play' ? playButton(true)
+      : askFirst ? <Button variant="primary" disabled={!askState || askState.disabled} onClick={() => askState?.send()}>에이전트에게 맡기기</Button>
       : statusLine.primary === 'run' ? runButton(true)
         : statusLine.primary === 'open_editor' ? <Button variant="primary" keycapAfter="Enter" onClick={() => void openEditor()}>Godot 에디터에서 장면 열기</Button> : undefined
   const more: MoreItem[] = [
@@ -148,7 +154,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   ]
   const head = <ScreenHeader title={view.name} meta={`검사 장면 · ${view.gameName}`}
     status={{ word: statusLine.badge?.text ?? '검사 장면', rest: nextStep, live: true }}
-    actions={<>{statusLine.primary !== 'play' && playButton(false)}{statusLine.primary !== 'run' && runButton(false)}</>} more={more} primary={primary} />
+    actions={<>{statusLine.primary !== 'play' && playButton(false)}{(statusLine.primary !== 'run' || askFirst) && runButton(false)}</>} more={more} primary={primary} />
   const tabs = [{ id: 'input', label: '입력' }, { id: 'result', label: `결과 ${view.history.length}` }, { id: 'bugs', label: '버그 메모' }] as const
   const viewBar = <>
     <div className="view-tabs" role="group" aria-label="검사 장면 보기">
@@ -195,7 +201,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
   return <>
     <ReviewLayout rootLabel={`${view.name} 검사 장면`} label="검사 장면 무대" wide head={head} view={viewBar} stage={stage}
       read={session ? <JudgmentRow judgment={judgment} memoRef={memoRef} compact /> : undefined}
-      side={side} foot={<LogicRequest gameId={gameId} scene={view.name} bug={bug} gymRevision={gymRevision} />}
+      side={side} foot={<LogicRequest gameId={gameId} scene={view.name} bug={bug} gymRevision={gymRevision} onRequest={askFirst ? setAskState : undefined} />}
       notice={notice ? <p>{notice}</p> : undefined}
       overlay={configOpen ? <FloatingPanel id="gym-item-config" title="장면 구성" onClose={() => setConfigOpen(false)} size={lowRight(600, 560)}>
         <ConfigCard view={view} onOpenEditor={() => void openEditor()} />

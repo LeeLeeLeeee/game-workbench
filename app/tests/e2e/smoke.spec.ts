@@ -4,7 +4,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig, Attempt, InputPress, Judgments, RunVerdict } from '../../src/shared/types'
@@ -165,7 +165,27 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await item.locator('.screen-head').getByRole('button', { name: '시도 2 저장' }).click()
   const inputCard = item.getByRole('region', { name: '입력', exact: true })
   await expect(inputCard.getByText('재현됨')).toBeVisible({ timeout: 60_000 })
-  await expect(status).toContainText('실패 · 다음: 에이전트에게 맡기기 · 고친 뒤 자동 확인')
+  // A reproduced failure goes to the agent first (V4b review P2): the head's 주 버튼 is 에이전트에게 맡기기, off until
+  // something is written in the side panel's foot, which has no button of its own; 자동 확인 stays beside it.
+  const head = item.locator('.screen-head')
+  const ask = head.locator('.btn-primary')
+  await expect(ask).toHaveText('에이전트에게 맡기기')
+  await expect(ask).toBeDisabled()
+  await expect(status).toContainText('실패 · 다음: 맡길 것 적기')
+  await expect(head.getByRole('button', { name: /자동 확인/ })).toBeEnabled()
+  await expect(item.getByRole('button', { name: '에이전트에게 고쳐 달라고 하기', exact: true })).toHaveCount(0)
+  const askField = item.getByLabel('에이전트에게 고쳐 달라고 할 것')
+  const experiments = (): number => existsSync(join(game, 'gym/experiments')) ? readdirSync(join(game, 'gym/experiments')).length : 0
+  const before = experiments()
+  await askField.fill('발판 끝에서 늦게 눌러도 점프되게')
+  await expect(ask).toBeEnabled()
+  // The 상태 줄's 다음 names the 주 버튼.
+  await expect(status).toContainText(`실패 · 다음: ${await ask.innerText()} · 고친 뒤 자동 확인`)
+  // Enter in the field asks nothing (only the button does, as the first request on an experiment page).
+  await askField.press('Enter')
+  await expect(ask).toBeEnabled()
+  expect(experiments()).toBe(before)
+  await askField.fill('')
   await expect(inputCard.getByText('저장함 →')).toBeVisible()
   await item.getByRole('group', { name: '검사 장면 보기' }).getByRole('button', { name: /^결과/ }).click()
   const result = item.getByRole('region', { name: '결과', exact: true })
