@@ -58,6 +58,17 @@ test('lists the leftover folders by kind and sends the ticked ones to the trash'
   await expect(attempts.getByRole('checkbox', { name: /06 부위 나누기·저장 · 1번째 시도/ })).not.toBeChecked()
   await expect(attempts.getByRole('checkbox', { name: '에셋 만들기 지난 시도 모두 고르기' })).toHaveJSProperty('indeterminate', true)
   await expect(main.getByText('2개 고름')).toBeVisible()
+  // Only the kind shown counts and goes (V4b review P2): a kind with nothing listed has nothing to send, the other
+  // kind's ticks stay for when it is shown again.
+  const kinds = main.getByRole('navigation', { name: '종류' })
+  const send = main.getByRole('button', { name: '고른 것 휴지통으로' })
+  await kinds.getByRole('button', { name: /Aseprite 연결 작업/ }).click()
+  await expect(main.locator('.screen-head-status')).toContainText('0개 고름')
+  await expect(send).toBeDisabled()
+  await kinds.getByRole('button', { name: /애니메이션 요청/ }).click()
+  await expect(main.locator('.screen-head-status')).toContainText('1개 고름')
+  await kinds.getByRole('button', { name: /^전체/ }).click()
+  await expect(main.locator('.screen-head-status')).toContainText('2개 고름')
   await page.screenshot({ path: testInfo.outputPath('cleanup.png') })
 
   // Replace OS trash with a move inside the disposable fixture, preserving the user's Trash.

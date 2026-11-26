@@ -87,7 +87,8 @@ it('lists what nothing reads again, with why, and leaves out finals, live reques
     ['spider · 06 부위 나누기·저장 · 1번째 시도', false],
     ['spider · 06 부위 나누기·저장 · 2번째 시도', false]
   ])
-  expect(items.filter((item) => item.group === 'bridge')).toEqual([expect.objectContaining({ id: 'bridge', title: '끝난 작업 2개', suggested: true })])
+  // The item's id names the job folders it shows (V4b review P2).
+  expect(items.filter((item) => item.group === 'bridge')).toEqual([expect.objectContaining({ id: expect.stringMatching(/^bridge:[0-9a-f-]+,[0-9a-f-]+$/), title: '끝난 작업 2개', suggested: true })])
 })
 
 it('trashes only what a fresh scan still lists, every finished bridge job with its item', async () => {
@@ -98,13 +99,28 @@ it('trashes only what a fresh scan still lists, every finished bridge job with i
   const trashed: string[] = []
   const trash = async (path: string): Promise<void> => { trashed.push(path); rmSync(path, { recursive: true }) }
 
-  const id = scanCleanup(game, idle, now).items.find((item) => item.id.endsWith(ids.leftover))!.id
-  const r = await trashCleanup(game, [id, 'bridge', 'art/make/.animations/a1b2c3d4e5f60718/' + ids.live, '../outside'], idle, trash, now)
+  const scanned = scanCleanup(game, idle, now).items
+  const id = scanned.find((item) => item.id.endsWith(ids.leftover))!.id
+  const bridge = scanned.find((item) => item.group === 'bridge')!.id
+  const r = await trashCleanup(game, [id, bridge, 'art/make/.animations/a1b2c3d4e5f60718/' + ids.live, '../outside'], idle, trash, now)
 
   expect(r).toEqual({ ok: true, trashed: 2, bytes: expect.any(Number), skipped: 2 })
   expect(trashed.sort()).toEqual([done, leftover].sort())
   expect(existsSync(live)).toBe(true)
   expect(existsSync(fresh)).toBe(true)
+})
+
+it('takes only the bridge jobs the page showed, not one that finished after it listed them (V4b review P2)', async () => {
+  const shown = job('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true, 5 * 60_000)
+  const bridge = scanCleanup(game, idle, now).items.find((item) => item.group === 'bridge')!
+  expect(bridge.title).toBe('끝난 작업 1개')
+  // Another job's result appears and is a minute old by the time 휴지통으로 is pressed.
+  const later = job('cccccccc-cccc-4ccc-8ccc-cccccccccccc', true, 2 * 60_000)
+  const trashed: string[] = []
+  const r = await trashCleanup(game, [bridge.id], idle, async (path) => { trashed.push(path); rmSync(path, { recursive: true }) }, now)
+  expect(r).toEqual({ ok: true, trashed: 1, bytes: expect.any(Number), skipped: 0 })
+  expect(trashed).toEqual([shown])
+  expect(existsSync(later)).toBe(true)
 })
 
 it('stops at a trash failure and says how many went before it', async () => {

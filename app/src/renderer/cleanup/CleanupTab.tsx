@@ -55,7 +55,9 @@ export function CleanupTab({ gameId }: { gameId: string }) {
     return () => { window.clearTimeout(timer); off() }
   }, [gameId, load])
 
-  const chosen = useMemo(() => view?.items.filter((item) => picked.has(item.id)) ?? [], [view, picked])
+  const [kind, setKind] = useState<CleanupGroupId | null>(null)
+  // Only what the kind shown lists counts and goes (V4b review P2): ticks in another kind stay ticked for when it is shown.
+  const chosen = useMemo(() => view?.items.filter((item) => picked.has(item.id) && (kind === null || item.group === kind)) ?? [], [view, picked, kind])
   const pick = (ids: string[], on: boolean): void => setPicked((current) => {
     const next = new Set(current)
     for (const id of ids) if (on) next.add(id); else next.delete(id)
@@ -76,7 +78,6 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   }
 
   const items = view?.items ?? []
-  const [kind, setKind] = useState<CleanupGroupId | null>(null)
   useScreenHelp(useMemo(() => ({ topic: 'help', items: [
     '정리는 에이전트 작업이 남긴 폴더 중 다시 쓰이지 않는 것입니다. 지우면 Mac 휴지통으로 가서 되살릴 수 있습니다. 에이전트가 작업 중인 것은 보이지 않습니다.',
     ...CLEANUP_GROUPS.map((group) => `${group.label}: ${group.note}`)

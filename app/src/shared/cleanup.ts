@@ -5,7 +5,7 @@
 export type CleanupGroup = 'animation' | 'attempt' | 'bridge'
 
 export interface CleanupItem {
-  /** The folder relative to the game, or `bridge` for the finished Aseprite jobs together. */
+  /** The folder relative to the game, or `bridge:<job>,<job>…` for the finished Aseprite jobs shown together. */
   id: string
   group: CleanupGroup
   title: string
