@@ -185,6 +185,17 @@ export function attemptRunLaunch(game: string, repo: string, id: string, attempt
   return attemptLaunch(repo, game, experiment, dir)
 }
 
+/**
+ * A staging bundle as the screens read it: the file of a new-format (v2) skill keeps only its hitboxes, and the one-box
+ * preview (`hitbox`) is derived on reading, as it is for results and skill files (parseBundle). A bundle that does not
+ * parse stays as written (its problems are told where it is used). V3: a v2 experiment whose skill was deleted showed
+ * this raw input, and the diff of its attempt stopped the whole screen (audit-r2 60).
+ */
+function readable(bundle: PlayBundle): PlayBundle {
+  const parsed = parseBundle(bundle)
+  return 'bundle' in parsed ? parsed.bundle : bundle
+}
+
 function readAttempt(game: string, repo: string, experiment: ExperimentFile, record: ExperimentFile['attempts'][number]): AttemptView {
   const dir = attemptDir(game, experiment.id, record.id)
   let input: AttemptInput | null = null
@@ -221,8 +232,9 @@ function readAttempt(game: string, repo: string, experiment: ExperimentFile, rec
   const changed = result ? changedFiles(game, experiment.kind === 'staging' ? result.files : []) : []
   const runs = experiment.kind === 'logic' && result ? runsAfter(game, experiment.target.scene, result.savedAt) : []
   const prompt = existsSync(join(dir, 'request.md')) ? readFileSync(join(dir, 'request.md'), 'utf8') : ''
+  const shown = input?.staging ? { ...input, staging: { ...input.staging, bundle: readable(input.staging.bundle) } } : input
   return {
-    record, input, agent, result, resultProblem, changedFiles: changed, runsAfter: runs,
+    record, input: shown, agent, result, resultProblem, changedFiles: changed, runsAfter: runs,
     state: attemptState(experiment, record, agent, result, resultProblem),
     adoptBlock: adoptBlock(experiment.kind, result, resultProblem, changed, runs.length),
     dir: relative(game, dir).split(sep).join('/'),
@@ -248,7 +260,9 @@ export function listExperiments(game: string): ExperimentRow[] {
 }
 
 export function getExperiment(game: string, repo: string, id: string): ExperimentView {
-  const experiment = readExperiment(game, id)
+  const read = readExperiment(game, id)
+  const start = read.start.staging
+  const experiment = start ? { ...read, start: { ...read.start, staging: { ...start, bundle: readable(start.bundle) } } } : read
   const attempts = experiment.attempts.map((record) => readAttempt(game, repo, experiment, record))
   const inputOf = (attempt: string): PlayBundle | null => attempts.find((item) => item.record.id === attempt)?.input?.staging?.bundle ?? null
   return { experiment, attempts: attempts.map((item) => ({ ...item, mergeBase: mergeBase(game, experiment, inputOf, item.record.id) })) }

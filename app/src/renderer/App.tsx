@@ -212,7 +212,8 @@ export function App() {
         {error && <main className="detail-col placeholder">{error}</main>}
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
         {!error && game && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo}
-          onOpenMake={(char) => toAssets(null, char)} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)} />}
+          onOpenMake={(char) => toAssets(null, char)} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
+          go={{ assets: () => toAssets(null), skills: () => toSkills('library', null), newAsset: () => toAssets(null, null, Date.now()) }} />}
         {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id}
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
           route={assetsRoute.key === 0 && initialCharacter ? { view: 'registered', name: initialCharacter, location: null } : assetsRoute.route}

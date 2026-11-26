@@ -203,3 +203,14 @@
 .fx-sheet-side .fx-layer-list .sk-link { text-decoration: none; }
 .fx-sheet-side .fx-layer-list li { border: 0; padding: 0; background: transparent; }
 .read-bar .fx-play, .read-bar .fx-play[aria-pressed='true'] { border-color: var(--slate); background: transparent; color: var(--white); }
+
+/* 할 일 › 실험 결정 (Todo-Experiment, Todo-Experiment-Logic; V3): 바뀐 곳 and 요청과 결과 are side-panel sections, 다시 요청 is its foot. */
+.sk-decision-side > .sk-card { border: 0; border-radius: 0; padding: 0; background: transparent; }
+.sk-decision-foot:empty { display: none; }
+.sk-refine-foot .sk-row { justify-content: flex-end; }
+.sk-refine-foot .input { width: 100%; }
+.xp-record { width: min(640px, 100%); margin: 40px 16px; display: flex; flex-direction: column; }
+.xp-record-row { display: flex; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--charcoal); }
+.xp-record-key { width: 140px; flex: none; color: var(--pearl); }
+.xp-record-row ul { margin: 0; padding: 0; list-style: none; }
+.xp-stage { overflow-y: auto; }

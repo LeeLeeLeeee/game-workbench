@@ -51,6 +51,9 @@ vi.mock('../../src/renderer/todo/TodoContext', () => ({ useQueued: () => h.queue
 // (2026-11-15, Claude) bundleDiff and useCharacters moved from the removed gym/ExperimentsPanel to skills/AttemptStage.
 vi.mock('../../src/renderer/skills/AttemptStage', async (original) => ({ ...await original<typeof import('../../src/renderer/skills/AttemptStage')>(), useCharacters: () => h.characters }))
 vi.mock('../../src/renderer/gym/StageView', () => ({ StageView: () => null }))
+// (2차 V3) 할 일's experiment screen hands 실행 up to its 화면 머리; the agent settings it reads live in the app's context.
+vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(),
+  useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
 vi.mock('../../src/renderer/gym/NumberInput', () => ({ NumberInput: () => null }))
 vi.mock('../../src/renderer/gym/playback', () => ({
   Playhead: class { seek() {} }, useHitSound: () => ({ play: vi.fn(), unlock: vi.fn() })
@@ -378,12 +381,15 @@ describe('independent experiment decision routing', () => {
   it('uses exactly the normal SkillSheet for a valid target skill', async () => { await open(); expect((tree as Node).type).toBe(SkillSheet); expect((tree as Node).props.layout).toBe('decision') })
   it('supports a staging experiment without a target skill', async () => {
     view.experiment.target.skill = null; await open(); other()
-    expect(text()).toContain('대상 스킬이 없어'); expect(find('새 스킬로 저장')).toBeDefined()
+    // (2차 V3) The side panel's 새 스킬로 저장 says why in its caption; what 확정 does is the foot's line.
+    expect(text()).toContain('대상 스킬 없음'); expect(find('새 스킬로 저장')).toBeDefined()
     expect(nodes().find((node) => node.type === RefinePanel)).toBeDefined()
   })
   it('supports logic experiments and explains absent real run evidence', async () => {
     view.experiment.kind = 'logic'; view.experiment.target.scene = 'arena'; view.experiment.target.skill = null; view.attempts[0].result!.bundle = null
-    await open(); other(); expect(text()).toContain('아직 Godot으로 검사하지 않았습니다.'); expect(find('로직 검사에서 열기')).toBeDefined()
+    // (2차 V3, Todo-Experiment-Logic) The stage's check record says it; 로직 검사에서 열기 is the 화면 머리's, once.
+    await open(); other(); expect(text()).toContain('Godot 검사아직 안 함'); expect(find('로직 검사에서 열기')).toBeDefined()
+    expect(nodes().filter((node) => text(node.props.children as ReactNode) === '로직 검사에서 열기' && node.props.onClick)).toHaveLength(1)
   })
   it('reports a malformed experiment read without offering confirmation', async () => {
     wb.getExperiment.mockRejectedValue(new Error('experiment.json 파싱 실패')); await open()
@@ -391,10 +397,12 @@ describe('independent experiment decision routing', () => {
   })
   it('does not claim both record-only and immediate-apply for a deleted target skill', async () => {
     plays.skills = []; await open(); other()
-    expect(text()).toContain('확정은 고른 기록만 남깁니다')
     const panel = nodes().find((node) => node.type === RefinePanel)!
+    expect(panel.props.apply).toBe(false)
     for (const slot of h.slots) slot.cleanup?.(); h.slots = []
-    component = () => RefinePanel({ ...panel.props as Parameters<typeof RefinePanel>[0], onChanged: vi.fn() }); render(); click('이 값으로 확정'); await flush()
+    // The panel in its card (no 화면 머리 to hand 확정 to): its line says 확정 records the choice only (audit-r2 59/68).
+    component = () => RefinePanel({ ...panel.props as Parameters<typeof RefinePanel>[0], quiet: false, onPrimary: undefined, onRun: undefined, footHost: undefined, onChanged: vi.fn() })
+    render(); expect(text()).toContain('확정은 고른 기록만 남깁니다'); click('이 값으로 확정'); await flush()
     expect(wb.applyExperimentAttempt).not.toHaveBeenCalled()
   })
   it('does not let a slower old experiment read replace the latest file event result', async () => {

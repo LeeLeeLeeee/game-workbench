@@ -176,8 +176,9 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await app.close(); await launch()
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /기사 돌진 · 피격/ }).click()
-  const decision = page.getByRole('main', { name: '결정' })
-  await expect(decision.getByRole('region', { name: '바뀐 곳' })).toContainText('320→500')
+  // 2차 V3 (Todo-Experiment.dc.html): 바뀐 곳 is in the experiment screen's side panel.
+  const decision = page.getByRole('region', { name: '스킬 화면' })
+  await expect(decision.getByRole('complementary', { name: '옆 패널' }).getByRole('region', { name: '바뀐 곳' })).toContainText('320→500')
   await openReplay(id)
   const reopened = page.getByRole('region', { name: '결과 재생' }).getByRole('region', { name: '스킬 판정 재생' })
   await seek(reopened, 650)

@@ -8,7 +8,7 @@ import { Progress } from '../assets/maker/Progress'
 import type { PlayLocation } from '../gym/EffectsLab'
 import { errorText, isEditableTarget } from '../input'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
-import { Keycap, ReviewListContext, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
+import { Button, Keycap, ReviewListContext, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
 import { useAutoContinue } from '../ui/useAutoContinue'
 import { useMinutesSince } from '../ui/useAgentRun'
 import './todo.css'
@@ -83,7 +83,7 @@ const bundleOf = (items: readonly TodoItem[], item: TodoItem | null): string | n
 function RowMeta({ item }: { item: TodoItem }) {
   const running = item.run?.state === 'running'
   const minutes = useMinutesSince(running ? item.run!.startedAt : null, running)
-  return <span className="todo-row-task">{running && <Spinner />}{item.task}{running ? ` · ${minutes < 1 ? '1분 미만' : `${minutes}분째`}` : ''}</span>
+  return <span className="todo-row-task">{running && <Spinner />}{item.short ?? item.task}{running ? ` · ${minutes < 1 ? '1분 미만' : `${minutes}분째`}` : ''}</span>
 }
 
 function Row({ item, label, current, onSelect, child = false }: { item: TodoItem; label: string; current: boolean; onSelect: () => void; child?: boolean }) {
@@ -99,9 +99,11 @@ function Row({ item, label, current, onSelect, child = false }: { item: TodoItem
  * beside it. Deciding moves to the next item; ↑/↓ move between items when no field has focus. One asset's animation
  * requests fold into one row that opens when chosen.
  */
-export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpenSettings }: {
+export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpenSettings, go }: {
   gameId: string; todo: TodoView | null; onOpenMake: (char: string) => void
   onLogic: (scene: string) => void; onPlayAsset: (location: PlayLocation) => void; onOpenSettings: () => void
+  /** Where an empty 할 일 points (Todo-Empty.dc.html): 에셋, 스킬·이펙트, 새 에셋. */
+  go: { assets: () => void; skills: () => void; newAsset: () => void }
 }) {
   // In the order the list shows them (a folded asset's requests together): deciding and ↑/↓ follow the list.
   const items = useMemo(() => {
@@ -184,7 +186,10 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
     </aside>
 
   return <ReviewListContext.Provider value={listColumn}>
-    {current === null ? <TodoFrame head={<ScreenHeader title="확인할 것이 없습니다" />}><div className="todo-empty"><p className="caption">에이전트가 결과를 올리면 여기에 나타납니다.</p></div></TodoFrame>
+    {current === null ? <TodoFrame head={<ScreenHeader title="할 일" status={{ word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
+        actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
+        primary={<Button variant="primary" onClick={go.newAsset}>새 에셋</Button>} />}>
+        <div className="todo-empty"><p className="caption">확인할 것 없음</p></div></TodoFrame>
       : current.target.kind === 'make' ? <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenSettings={onOpenSettings} />
       : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id} onDecided={decided} />
       : <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
@@ -236,12 +241,14 @@ function AnimationDecision({ item, gameId, asset, id, onDecided }: { item: TodoI
   return <AnimationJobView gameId={gameId} asset={asset} job={job} decision={{ title: item.title, status: itemStatus(item), error }} onChanged={() => void load()} onPublished={onDecided} onRetried={onDecided} />
 }
 
-/** An experiment attempt's decision: the skill's own sheet (스킬 한 장) and its 에이전트와 다듬기. */
+/**
+ * An experiment attempt's decision (Todo-Experiment, Todo-Experiment-Logic): the experiment draws its own 화면 머리 and
+ * side panel beside the list; while it loads or cannot be read, this frame holds the item's head.
+ */
 function ExperimentDecision({ item, gameId, experiment, attempt, onDecided, onLogic, onOpenSkill, onOpenSettings }: {
   item: TodoItem; gameId: string; experiment: string; attempt: string; onDecided: () => void
   onLogic: (scene: string) => void; onOpenSkill: (id: string) => void; onOpenSettings: () => void
 }) {
-  return <TodoFrame head={<Head item={item} />}>
-    <ExperimentSheet gameId={gameId} experimentId={experiment} attemptId={attempt} onDecided={onDecided} onLogic={onLogic} onOpenSkill={onOpenSkill} onOpenSettings={onOpenSettings} />
-  </TodoFrame>
+  return <ExperimentSheet gameId={gameId} experimentId={experiment} attemptId={attempt} title={item.title} shell={(body) => <TodoFrame head={<Head item={item} />}>{body}</TodoFrame>}
+    onDecided={onDecided} onLogic={onLogic} onOpenSkill={onOpenSkill} onOpenSettings={onOpenSettings} />
 }

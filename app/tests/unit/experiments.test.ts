@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { addFeedback, applyAttempt, attemptRunLaunch, createExperiment, getExperiment, listExperiments, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { createEffect, createSkill, listPlayAssets } from '../../src/main/assets/playAssets'
-import { effectDefinition, newSkill, TEMPLATES, type PlayBundle } from '../../src/shared/playAssets'
+import { effectDefinition, newSkill, skillDefinition, TEMPLATES, type PlayBundle } from '../../src/shared/playAssets'
 import { DEFAULT_COMBAT, DEFAULT_SCENE } from '../../src/shared/combat'
 
 const REPO = join(__dirname, '..', '..', '..')
@@ -52,6 +52,26 @@ function result(dir: string, hitstop: number, summary: string): void {
 }
 
 describe('gym experiments', () => {
+  // V3 (audit-r2 60): a v2 skill's file keeps only hitboxes; the screens read the one-box preview, which a raw input
+  // bundle lacked, so the diff of an experiment whose skill was deleted stopped the whole screen.
+  it('reads an attempt input and the start of a v2 skill with its preview box derived, as results are', () => {
+    // A bundle as a skill file or Workbench MCP writes it (skillDefinition): no preview box.
+    const created = createExperiment(game, { name: 'Bite as written', kind: 'staging', targetLabel: '스킬 물기', scene: null, importedFrom: null,
+      staging: { bundle: { ...bundle, skill: skillDefinition(bundle.skill) as PlayBundle['skill'] }, conditions: { target: { name: 'slime_lava', motion: 'idle', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 4172 } } })
+    if (!created.ok) throw new Error(created.message)
+    const id = created.id
+    const dir = (attempt: string): string => join(game, 'gym/experiments', id, 'attempts', attempt)
+    saveRequest(game, REPO, id, { want: '묵직하게', problem: '', keep: '' }, null)
+    const written = (JSON.parse(readFileSync(join(dir('a1'), 'input.json'), 'utf8')) as { staging: { bundle: PlayBundle } }).staging.bundle.skill
+    expect(written.version).toBe(2)
+    expect(written.hitbox).toBeUndefined()
+    const box = written.hitboxes?.[0]?.box
+    expect(box).toBeDefined()
+    const view = getExperiment(game, REPO, id)
+    expect(view.attempts[0].input?.staging?.bundle.skill.hitbox).toEqual(box)
+    expect(view.experiment.start.staging?.bundle.skill.hitbox).toEqual(box)
+  })
+
   it('keeps combat conditions, prop metadata and reaction images across agent revisions and detects changed inputs', () => {
     const prop = join(game, 'assets/characters/rock')
     mkdirSync(prop)
@@ -132,7 +152,12 @@ describe('gym experiments', () => {
   })
 
   it('rerunning an agent command cannot overwrite a completed, adopted attempt', () => {
-    const { id, dir } = start()
+    // A bundle as a skill file or Workbench MCP writes it (skillDefinition): no preview box.
+    const created = createExperiment(game, { name: 'Bite as written', kind: 'staging', targetLabel: '스킬 물기', scene: null, importedFrom: null,
+      staging: { bundle: { ...bundle, skill: skillDefinition(bundle.skill) as PlayBundle['skill'] }, conditions: { target: { name: 'slime_lava', motion: 'idle', facesLeft: false }, attackerFacesLeft: false, scene: 'hit', seed: 4172 } } })
+    if (!created.ok) throw new Error(created.message)
+    const id = created.id
+    const dir = (attempt: string): string => join(game, 'gym/experiments', id, 'attempts', attempt)
     saveRequest(game, REPO, id, { want: '묵직하게', problem: '', keep: '' }, null)
     result(dir('a1'), 120, '보존할 결과')
     expect(setVerdict(game, REPO, id, 'a1', { kind: 'adopt' }).ok).toBe(true)
