@@ -539,6 +539,47 @@ describe('getMake / makeThumb', () => {
     expect(getMake(mem.store, CHAR, AT)?.touchReview).toBeNull()
   })
 
+
+  it('keeps the last requested attempt and its reason until a new result arrives', () => {
+    sent('redo-handled', 2)
+    const file = '04-touch/_attempt-1/base.png'
+    mem.files.set(`${CHAR}/${file}`, 'png')
+    const view = getMake(mem.store, CHAR, AT)
+    expect(view?.workingStage).toEqual({ step: '04-touch', picture: { file, caption: '지난 시도 · 2 픽셀 그림 1번째 · 고치기 전 그림' },
+      redo: { label: '2 픽셀 그림', reason: view?.job.decisions.at(-1)?.reason } })
+    mem.files.delete(`${CHAR}/${file}`)
+    expect(getMake(mem.store, CHAR, AT)?.workingStage?.picture).toBeNull()
+  })
+
+  it('uses the second picked design before and after the agent records the pick', () => {
+    for (const snapshot of ['01-pick', 'gate1']) {
+      mem = memoryStore()
+      sent(snapshot, 1)
+      const status = mem.statuses.get(CHAR)!
+      if (snapshot === 'gate1') {
+        Object.assign(status.steps['04-touch']!, { state: 'running', outputs: [] })
+        status.steps['01-design']!.outputs.unshift({ file: '01-design/design-v1.png', label: '옛 기록의 첫 후보' })
+      }
+      expect(getMake(mem.store, CHAR, AT)?.workingStage?.picture).toEqual({
+        file: '01-design/design-v2.png', caption: '앞 단계에서 확정한 그림 · 1 디자인' })
+    }
+  })
+
+  it('shows the newly confirmed picture at a following stage even if the following stage has an archive', () => {
+    sent('gate2', 5)
+    const status = mem.statuses.get(CHAR)!
+    Object.assign(status.steps['06-parts']!, { state: 'running', attempt: 2, outputs: [] })
+    mem.files.set(`${CHAR}/06-parts/_attempt-1/recompose.png`, 'old')
+    expect(getMake(mem.store, CHAR, AT)?.workingStage).toEqual({ step: '06-parts', redo: null,
+      picture: { file: '05-joints/review/joints-8x.png', caption: '앞 단계에서 확정한 그림 · 3 관절' } })
+  })
+
+  it('leaves the first stage empty on its first run and removes the working picture at a review gate', () => {
+    sent(null, 0)
+    expect(getMake(mem.store, CHAR, AT)?.workingStage?.picture).toBeNull()
+    sent('gate1', 1)
+    expect(getMake(mem.store, CHAR, AT)?.workingStage).toBeNull()
+  })
   it('carries a failed step\'s cause and its diagnosis text, cut to a size', () => {
     sent('generated', 1)
     const status = mem.statuses.get(CHAR)!

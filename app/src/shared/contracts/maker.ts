@@ -62,6 +62,12 @@ export interface MakerView {
   diagnoses: Partial<Record<StepId, MakerDiagnosis>>
   /** 픽셀 그림 확정 (04-touch): what to put side by side and check; null before 04 has a result or for kinds without 04. */
   touchReview: TouchReview | null
+  /** Picture to keep on stage while the agent works, with its source and the reason sent for a direct redo. */
+  workingStage?: {
+    step: StepId
+    picture: { file: string; caption: string } | null
+    redo: { label: string; reason: string | null } | null
+  } | null
 }
 
 /** A diagnosis .md as the agent wrote it, cut to MakerDiagnosis text limits. */

@@ -112,6 +112,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const stage = stages.find((s) => s.id === selected) ?? stages.find((s) => s.step?.waiting) ?? active
   const stageSteps = job.steps.filter((s) => stage.steps.includes(s.id))
   const step = stage.step ?? job.steps[job.steps.length - 1]
+  const working = stage.id === active.id && ['running', 'stale'].includes(stage.state) && view.workingStage?.step === step.id ? view.workingStage : null
   const failedTarget = failureRedoStep(active.step, job.kind)
   const complete = stage.id === 'complete' && active.id === 'complete' && stage.state === 'done'
   const redoStages = stages.filter((s) => s.steps.length > 0)
@@ -319,12 +320,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
 
   const stageNotes = { jointsReopened: stage.id === 'joints' && jointsReopened, unsent: unsentJoints ? { id: `${reasonId}-unsent`, message: unsentMessage } : null,
     picking: picking ? candidateView : null, touch: touchReview }
-  const showFinal = !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
+  const showFinal = !working && !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
   const partsProps = { view, step, image, data: partReview, picture: { selected: pictureView, onSelect: setPictureView }, backdrop,
     parts: { active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing } }
   // The review screen places 부위's pieces itself: views in the 보기 줄, the picture on the stage, 같음/다름 in the 읽는 줄.
   const partsView = showFinal && job.kind === 'character' ? partsReviewParts(partsProps) : null
-  const partsListed = (stage.id === 'parts' || stage.id === 'complete') && partReview !== null
+  const partsListed = !working && (stage.id === 'parts' || stage.id === 'complete') && partReview !== null
   const fixable = stage.id === 'parts' && step.canFix && !frozen
   const helpItems = [
     ...stageHelp(stageNotes),
@@ -355,7 +356,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const summary = checkSummary(step.checks, job.kind)
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
-    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={{ word, rest: choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${task} · ${next}` : task }}
+    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={{ word, rest: choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${working?.redo ? `${working.redo.label} 다시 요청함` : task} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }}
       actions={<>{frame?.actions}{onOpenAsset && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
@@ -382,12 +383,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       <span className="view-gap" />
       <div className="mk-output-controls" ref={setOutputControls} />
       {partsView?.views && <div role="group" aria-label="그림 보기" className="mk-part-views">{partsView.views}</div>}
-      <ResultViews candidates={picking ? { view: candidateView, set: setCandidateView } : null} touch={!picking && touchReview ? { view: touchView, set: setTouchView } : null}
+      <ResultViews candidates={!working && picking ? { view: candidateView, set: setCandidateView } : null} touch={!working && !picking && touchReview ? { view: touchView, set: setTouchView } : null}
         backdrop={narrow ? null : backdropViews} />
     </>}
     stage={<section aria-labelledby="mk-result-title" className="mk-result review-result" data-kind={job.kind} data-review={['joints', 'parts', 'finish', 'complete'].includes(stage.id)}>
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
-      <div className="mk-picture">
+      <div className="mk-picture" data-working={working ? true : undefined}>
+        {working ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
         {picking && (
           <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} onPick={pick} />
         )}
@@ -402,12 +404,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
         {!picking && !touchReview && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
           mainImage ? image(mainImage.file, stage.label, 640) : <div className="mk-empty">아직 결과가 없습니다</div>
         )}
+        </>}
       </div>
     </section>}
     read={<>
+      {working && <span className="secondary">아직 결과가 없습니다</span>}
       {partsView?.readPart}
       {partsView?.same}
-      {summary && <span className="secondary read-shrink" title={summary}>{summary}</span>}
+      {!working && summary && <span className="secondary read-shrink" title={summary}>{summary}</span>}
       {page && run?.state === 'running' && <span className="secondary read-shrink">끝나면 할 일에 올라옵니다 · 이 화면을 닫아도 계속 진행됩니다</span>}
       <span className="read-gap" />
       {narrow && backdropViews && <ResultViews candidates={null} touch={null} backdrop={backdropViews} />}
@@ -420,6 +424,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
         <input id={`${reasonId}-confirm`} className="input" value={confirmReason} onChange={(e) => setConfirmReason(e.target.value)} />
       </div>}
       {frame?.sideTop}
+      {working?.redo && <section className="review-section" aria-label="보낸 고칠 점">
+        <h3>보낸 고칠 점</h3><span className="secondary">{working.redo.label}부터</span>
+        {working.redo.reason && <p>{working.redo.reason}</p>}
+      </section>}
       {notice && <p role="status" className="caption mk-notice">{notice}</p>}
       {showDecisionDestination && <DecisionDestination manual={manualAgent[0]} />}
       {showRun && <section aria-label="이어 가기" className="review-section mk-handoff">

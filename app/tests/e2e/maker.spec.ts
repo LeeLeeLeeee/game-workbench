@@ -1064,8 +1064,22 @@ test('redo from 자동 정리 resets to 손질 after the agent finishes the new 
   handled.steps['03-clean'].handled.push(decisions.decisions.at(-1)!.id)
   handled.steps['03-clean'].attempt += 1
   handled.steps['04-touch'].attempt += 1
+  const working = structuredClone(handled)
+  Object.assign(working.steps['03-clean'], { state: 'running', outputs: [] })
+  Object.assign(working.steps['04-touch'], { state: 'pending', outputs: [] })
+  working.updatedAt = new Date().toISOString()
+  const archive = join(charDir(), '03-clean/_attempt-1')
+  mkdirSync(archive, { recursive: true })
+  writeFileSync(join(archive, 'clean.png'), PNG.sync.write(new PNG({ width: 8, height: 8 })))
+  writeFileSync(join(charDir(), 'status.json'), JSON.stringify(working))
+  const oldPicture = page.getByRole('img', { name: '지난 시도 · 2 픽셀 그림 1번째 · 고치기 전 그림' })
+  await expect(oldPicture).toBeVisible()
+  await expect(page.getByRole('region', { name: '보낸 고칠 점' })).toContainText('외곽선을 다시 정리해 주세요')
+  await expect(page.locator('.read-bar')).toContainText('아직 결과가 없습니다')
+  await expect(page.locator('.view-bar')).not.toContainText('실루엣')
   writeFileSync(join(charDir(), 'status.json'), JSON.stringify(handled, null, 2))
   await expect(pixel).toContainText('내 차례')
+  await expect(oldPicture).toHaveCount(0)
   // 다시 요청 stays at the foot (2026-11-25), empty again for the new attempt.
   await expect(redo.getByRole('textbox')).toHaveValue('')
   await expect(details).toHaveCount(0)

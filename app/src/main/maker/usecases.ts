@@ -38,6 +38,7 @@ import { isPropFix, propFixProblem, propReference, type PropSettings } from '../
 import { isMaterialFix, materialEdges, readMaterialOutput, type MaterialSettings } from '../../shared/maker/material'
 import { isTilesetFix, tilesetReference, tilesetScale, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
 import { isMapFix, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
+import { currentStage, makerStages } from '../../shared/maker/stages'
 import type { StepId } from '../../shared/maker/steps'
 import { referencePixels } from '../../shared/maker/stickFigure'
 import type { SideSkeleton } from '../../shared/maker/projection'
@@ -548,9 +549,50 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     job,
     fileProblem,
     previews: candidatePreviews(store, char, job),
+    workingStage: workingStage(store, char, job, now),
     diagnoses: stepDiagnoses(store, char, job),
     touchReview: touchReview(store, char, spec, job)
   }
+}
+
+/** status.py archives the contents of a step under its old attempt number, including its review/ folder. */
+function workingStage(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job: Job.MakeJob, now: string): MakerView['workingStage'] {
+  const stages = makerStages(job, now)
+  const stage = currentStage(stages)
+  if (!stage.step || !['running', 'agent_turn', 'before_run', 'stale'].includes(stage.state)) return null
+  const index = stages.indexOf(stage)
+  const label = `${index + 1} ${stage.label}`
+  const decision = job.decisions.at(-1)
+  const requested = job.steps.find((s) => s.id === decision?.step && stage.steps.includes(s.id))
+  if (requested && decision && (decision.kind === 'redo' || decision.kind === 'fix')) {
+    const pending = requested.waiting?.id === decision.id
+    const attempt = requested.attempt - (pending ? 0 : 1)
+    const file = pending ? requested.outputs.find((output) => /\.png$/i.test(output.file))?.file ?? requested.candidates[0]
+      : archivedPicture(store, char, job, requested.id, attempt)
+    return { step: stage.step.id, redo: { label, reason: decision.reason }, picture: file ? { file, caption: `지난 시도 · ${label} ${attempt}번째 · 고치기 전 그림` } : null }
+  }
+  const previous = stages[index - 1]
+  const prior = previous?.step
+  const picked = previous?.id === 'design' ? job.decisions.findLast((d) => d.kind === 'pick' && d.step === '01-design')?.choice : null
+  const file = picked ?? prior?.outputs.find((o) => /\.png$/i.test(o.file))?.file
+  return { step: stage.step.id, redo: null, picture: file ? { file, caption: `앞 단계에서 확정한 그림 · ${index} ${previous.label}` } : null }
+}
+
+function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job: Job.MakeJob, step: StepId, attempt: number): string | undefined {
+  if (attempt < 1) return undefined
+  const dir = `${step}/_attempt-${attempt}`
+  if (step === '05-joints') return store.listFiles(char, `${dir}/review`).find((f) => /\/joints[^/]*\.png$/i.test(f))
+  const files = store.listFiles(char, dir)
+  if (step === '01-design') {
+    const picked = job.decisions.findLast((d) => d.step === step && d.kind === 'pick')?.choice?.split('/').at(-1)
+    return files.find((f) => f === `${dir}/${picked}`) ?? files.find((f) => /\/design-[^/]+\.main\.png$/i.test(f))
+      ?? files.find((f) => /\/design-[^/.]+\.png$/i.test(f))
+  }
+  const names = {
+    '02-pixel': 'pixel.png', '03-clean': 'clean.png', '04-touch': 'base.png', '06-parts': 'recompose.png',
+    '05-item': `${char}.png`, '05-prop': `${char}.png`, '05-map': 'map-preview.png', '05-material': 'tiles.png', '05-tileset': 'tiles.png'
+  }
+  return files.find((f) => f === `${dir}/${names[step]}`)
 }
 
 /** Characters of a diagnosis the view carries; the file has the rest. */
