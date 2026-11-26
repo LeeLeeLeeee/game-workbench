@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync, type Stats } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Stats } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
@@ -25,6 +25,17 @@ afterEach(() => {
   syncAsepriteHosts([])
   syncWatchers([])
   rmSync(game, { recursive: true, force: true })
+})
+
+it.each(['new', 'existing'])('adds a .gitignore when syncing a %s Aseprite bridge folder', (folder) => {
+  game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-bridge-ignore-')))
+  const bridge = join(game, 'art/make/.aseprite-bridge')
+  if (folder === 'existing') mkdirSync(bridge, { recursive: true })
+  configureAsepriteBridge(game)
+
+  syncAsepriteHosts([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+
+  expect(readFileSync(join(bridge, '.gitignore'), 'utf8')).toBe('*\n!.gitignore\n')
 })
 
 it('watches only the files whose change is used: .json in art/make, request.json in the Aseprite bridge', () => {

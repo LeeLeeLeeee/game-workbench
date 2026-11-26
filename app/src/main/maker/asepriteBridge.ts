@@ -233,6 +233,8 @@ export function syncAsepriteHosts(games: GameEntry[]): void {
   const roots = new Set(games.map((game) => {
     const root = resolve(makeDir(game.path), '.aseprite-bridge')
     mkdirSync(root, { recursive: true })
+    try { writeFileSync(join(root, '.gitignore'), '*\n!.gitignore\n', { flag: 'wx' }) }
+    catch (error) { if (!record(error) || error.code !== 'EEXIST') throw error }
     return realpathSync(root)
   }))
   for (const [root, host] of hosts) {
