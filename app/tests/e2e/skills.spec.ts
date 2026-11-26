@@ -1184,3 +1184,27 @@ test('E5: 새 이펙트 shows nine kinds as chips with one description; a 휘두
     .find((item) => item.name === '검 궤적')
   expect(saved?.style ?? saved?.layers?.[0].style).toBe('slash')
 })
+
+test('새 스킬의 처음 열리는 시험 배치는 네 공격 방식의 판정을 보여 준다', async () => {
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: '새 스킬', exact: true }).click()
+  const form = page.getByRole('main', { name: '새 스킬' })
+  const stage = form.getByRole('region', { name: '처음 열리는 시험 배치' })
+  await form.getByLabel('새 스킬 캐릭터').selectOption('lava_shaman')
+  await expect(stage.locator('canvas')).toBeVisible()
+  for (const [way, caption, shape] of [
+    ['직접 때림', '1 피격자 · 범위 안 · 2 피격자 · 범위 밖', '.pa-attack-box'],
+    ['돌진해서 때림', '1 피격자 · 돌진 끝 안 · 2 피격자 · 바로 밖', '.pa-dash'],
+    ['날려서 맞힘', '1 피격자 · 벽 뒤', '.pa-wall'],
+    ['바닥에 깔림', '1 피격자 · 범위 안 · 2 피격자 · 범위 밖', '.pa-area']
+  ]) {
+    await form.getByRole('radio', { name: new RegExp(way) }).click()
+    await expect(stage.locator('.pa-trial-caption')).toContainText(caption)
+    await expect(stage.locator(shape)).toHaveCount(1)
+    expect(await stage.locator(shape).evaluate((element) => (element as SVGGeometryElement).getTotalLength())).toBeGreaterThan(0)
+    await expect(stage.locator('svg image')).toHaveCount(2)
+    await expect(stage.locator('.pa-target-boxes')).toHaveCount(way === '날려서 맞힘' ? 1 : 2)
+    await expect(stage.locator('svg text')).toHaveCount(0)
+  }
+  await form.getByRole('button', { name: '그만두기' }).click()
+})
