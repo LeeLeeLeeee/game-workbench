@@ -293,3 +293,36 @@ test('F2: 머티리얼 만들기 follows the effects: none, made and the same, d
   await help.getByRole('button', { name: '도움말 닫기' }).click()
   await back()
 })
+
+test('F1 re-review 2: a file change heard while a save failed is read, and a later save does not write over it', async () => {
+  await open('bat_cave')
+  const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
+  const list = screen.getByRole('navigation', { name: '동작' })
+  const side = screen.getByRole('complementary', { name: '옆 패널' })
+  const fileOf = join(chars, 'bat_cave/asset-effects.json')
+  type Saved = { version: number; targets: Record<string, { id: string; values: Record<string, unknown> }[]> }
+  const saved = (): Saved => JSON.parse(readFileSync(fileOf, 'utf8')) as Saved
+  await screen.getByRole('tab', { name: '효과' }).click()
+  await list.getByRole('button', { name: /^walk/ }).click()
+  // walk's save fails: the asset folder cannot take a new file.
+  chmodSync(join(chars, 'bat_cave'), 0o555)
+  try {
+    await side.getByRole('button', { name: '떨기', exact: true }).click()
+    await expect(screen.locator('.screen-head-status')).toContainText('효과 저장 실패 · walk')
+    // Someone changes attack's first glow outside the app; the screen reads it although walk did not save.
+    const outside = saved()
+    outside.targets.attack[0].values.threshold = 25
+    writeFileSync(fileOf, JSON.stringify(outside))
+    await list.getByRole('button', { name: /^attack/ }).click()
+    await expect(side.getByRole('list', { name: 'attack의 효과' }).getByRole('listitem').first()).toContainText('기준 25%')
+    await expect(list.getByRole('button', { name: /^walk/ })).toContainText('저장 실패')
+  } finally {
+    chmodSync(join(chars, 'bat_cave'), 0o755)
+  }
+  // The next save sends walk again; attack keeps what was written outside.
+  await list.getByRole('button', { name: /^idle/ }).click()
+  await side.getByRole('button', { name: '빛 번짐', exact: true }).click()
+  await expect.poll(() => saved().targets.walk?.length).toBe(3)
+  expect(saved().targets.attack[0].values.threshold).toBe(25)
+  await back()
+})

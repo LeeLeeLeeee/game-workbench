@@ -57,7 +57,17 @@ export interface AssetEffectsRead {
   file: AssetEffectsFile
   /** The file is there but cannot be read; nothing is saved over it. */
   problem: string | null
+  /**
+   * The asset folder's real path when it was read; saves carry it, so an edit made before the game's asset folder moved
+   * never lands in another folder's asset of the same name (F1 re-review 2 P2-1). null when the asset is not found.
+   */
+  folder: string | null
 }
+
+/** A save: done, or why not; `folderChanged` when the asset folder is no longer the one the edit was made in. */
+export type EffectSaveResult = { ok: true } | { ok: false; message: string; folderChanged?: true }
+
+export const FOLDER_CHANGED = '에셋 폴더가 바뀌어 저장하지 않았습니다.'
 
 export const EMPTY_EFFECTS: AssetEffectsFile = { version: ASSET_EFFECTS_VERSION, targets: {} }
 

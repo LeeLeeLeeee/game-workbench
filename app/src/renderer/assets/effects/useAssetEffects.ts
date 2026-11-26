@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { targetList, type AssetEffect } from '../../../shared/assetEffects'
 import { errorText } from '../../input'
 import { assetEffectQueue, type SaveProgress } from './effectSaveQueue'
@@ -21,6 +21,8 @@ export interface AssetEffectsState {
   save: SaveState
   /** Targets whose last save failed, with why; the screen's list for them is not what the file has. */
   saveFailures: ReadonlyMap<string, string>
+  /** Edits not saved because the asset folder moved since they were made, with why. */
+  saveDropped: ReadonlyMap<string, string>
   revert: (target: string) => RevertControl
   /** The effect whose values the side panel shows, per target (the first one unless one was picked). */
   selected: (target: string) => string | null
@@ -51,42 +53,55 @@ export function useAssetEffects(gameId: string, asset: string): AssetEffectsStat
   const [loaded, setLoaded] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [targets, setTargets] = useState<Map<string, AssetEffect[]>>(() => new Map())
-  const [progress, setProgress] = useState<SaveProgress>({ saving: false, failures: new Map(), saved: 0 })
+  const [progress, setProgress] = useState<SaveProgress>({ saving: false, failures: new Map(), saved: 0, dropped: new Map(), rereads: 0 })
   const [picked, setPicked] = useState<Map<string, string>>(() => new Map())
   /** Each target as the screen opened it, and the list a revert replaced (for 되돌리기 전으로). */
   const [opened, setOpened] = useState<Map<string, AssetEffect[]> | null>(null)
   const [undo, setUndo] = useState<Map<string, AssetEffect[]>>(() => new Map())
-  // The app keeps one queue per asset: saves started here go on after leaving, and opening again shows what did not save.
-  const [queue] = useState(() => assetEffectQueue(gameId, asset))
-  useEffect(() => queue.subscribe(setProgress), [queue])
+  /** The asset folder (real path) the file was read from: edits are saved there only (F1 re-review 2 P2-1). */
+  const [folder, setFolder] = useState<string | null>(null)
+  // The app keeps one queue per asset and folder: saves started here go on after leaving, and opening again shows
+  // what did not save; an asset opened from a folder the game moved to gets its own.
+  const queue = useMemo(() => (folder === null ? null : assetEffectQueue(gameId, asset, folder)), [gameId, asset, folder])
+  const queueRef = useRef(queue)
+  queueRef.current = queue
+  useEffect(() => queue?.subscribe(setProgress), [queue])
 
-  const read = useCallback(async (first: boolean) => {
+  const read = useCallback(async () => {
     try {
       const got = await window.wb.assetEffectsGet(gameId, asset)
-      // A change made while reading, or a list that did not save, is newer than what was read.
-      if (!first && (queue.busy || queue.hasFailures)) return
+      const was = queueRef.current
+      const now = got.folder === null ? null : assetEffectQueue(gameId, asset, got.folder)
+      // A change made while reading is newer than what was read (the queue reads again once it is saved).
+      if (was !== null && was === now && !was.heardChange()) return
       // What the file has, with the lists still to save (or that failed) over it: never the file's older list in silence.
       const map = toMap(got.file.targets)
-      for (const [target, list] of queue.unsaved()) map.set(target, list)
+      for (const [target, list] of now?.unsaved() ?? []) map.set(target, list)
       setTargets(map)
       setProblem(got.problem)
-      if (first) setOpened(map)
+      // Another folder (first read, or the game's asset folder moved): "열었을 때" is now.
+      if (was !== now) { setOpened(map); setUndo(new Map()) }
+      setFolder(got.folder)
     } catch (e) {
       setProblem(errorText(e))
-      if (first) setOpened(new Map())
+      setOpened((was) => was ?? new Map())
     } finally {
       setLoaded(true)
     }
-  }, [gameId, asset, queue])
+  }, [gameId, asset])
 
-  useEffect(() => { void read(true) }, [read])
-  // Changed by someone else (an agent, an editor): read again unless this screen has lists still to save.
+  useEffect(() => { void read() }, [read])
+  // Changed by someone else (an agent, an editor), or the game's asset folder moved: read again; a change heard while
+  // saving is read once the saves are done (rereads).
   useEffect(() => window.wb.onChanged((event) => {
-    if (event.gameId === gameId && event.scope === 'assetEffects' && !queue.busy && !queue.hasFailures) void read(false)
-  }), [gameId, read, queue])
-  useEffect(() => () => void queue.flush(), [queue])
+    if (event.gameId !== gameId || (event.scope !== 'assetEffects' && event.scope !== 'settings')) return
+    if (queueRef.current?.heardChange() ?? true) void read()
+  }), [gameId, read])
+  useEffect(() => { if (progress.rereads > 0) void read() }, [progress.rereads, read])
+  useEffect(() => () => void queue?.flush(), [queue])
 
   const change = (target: string, list: AssetEffect[]): void => {
+    if (queue === null) return
     setTargets((was) => new Map(was).set(target, list))
     queue.change(target, list)
   }
@@ -95,10 +110,12 @@ export function useAssetEffects(gameId: string, asset: string): AssetEffectsStat
     loaded, problem, keys: [...targets.keys()], list,
     save: progress.saving ? 'saving' : progress.failures.size > 0 ? 'failed' : 'saved',
     saveFailures: progress.failures,
+    saveDropped: progress.dropped,
     savedVersion: progress.saved,
     whenSaved: async (target) => {
+      if (queue === null) return false
       await queue.whenDone()
-      return !queue.failedTarget(target)
+      return !queue.failedTarget(target) && !queue.droppedTarget(target)
     },
     change: (target, next) => {
       setUndo((was) => without(was, target))

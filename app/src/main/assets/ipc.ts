@@ -76,7 +76,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('openAssetInAseprite', (gameId, name, source, motion) => openAssetInAseprite(getGame(gameId).path, name, source, motion))
   handle('setFps', (gameId, character, motion, fps) => setFps(getGame(gameId).path, character, motion, fps))
   handle('assetEffectsGet', (gameId, asset) => readAssetEffects(getGame(gameId).path, asset))
-  handle('assetEffectsSave', (gameId, asset, target, effects) => saveAssetEffects(getGame(gameId).path, asset, target, effects))
+  handle('assetEffectsSave', (gameId, asset, target, effects, folder) => saveAssetEffects(getGame(gameId).path, asset, target, effects, folder))
   handle('effectMaterialGet', (gameId, asset, target) => materialView(getGame(gameId).path, asset, target))
   handle('effectMaterialMake', (gameId, asset, target) => makeMaterial(getGame(gameId).path, asset, target))
   handle('effectMaterialOpen', async (gameId, asset, target): Promise<ActionResult> => {

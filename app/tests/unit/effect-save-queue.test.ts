@@ -119,4 +119,42 @@ describe('EffectSaveQueue (F1 review P2-1, re-review P2-1/2)', () => {
     expect(h.file.get('walk')).toBe('new')
     expect(queue.unsaved().size).toBe(0)
   })
+
+  it('drops an edit made in a folder the asset is no longer in, and says so (re-review 2 P2-1)', async () => {
+    const sent: string[] = []
+    const queue = new EffectSaveQueue(async (target) => {
+      sent.push(target)
+      return target === 'walk' ? { ok: false, message: '에셋 폴더가 바뀌어 저장하지 않았습니다.', folderChanged: true } : { ok: true }
+    })
+    let last: SaveProgress | null = null
+    queue.subscribe((p) => { last = p })
+    queue.change('walk', fx('old'))
+    queue.change('idle', fx('i'))
+    await vi.advanceTimersByTimeAsync(250)
+    expect([...last!.dropped]).toEqual([['walk', '에셋 폴더가 바뀌어 저장하지 않았습니다.']])
+    expect(last!.failures.size).toBe(0)
+    expect(queue.unsaved().has('walk')).toBe(false)
+    // Never sent again.
+    queue.change('attack', [])
+    await vi.advanceTimersByTimeAsync(250)
+    expect(sent).toEqual(['walk', 'idle', 'attack'])
+  })
+
+  it('remembers a file change heard while saving and asks for a read once the saves are done (re-review 2 P2-3)', async () => {
+    const h = harness()
+    const queue = new EffectSaveQueue(h.send)
+    let last: SaveProgress | null = null
+    queue.subscribe((p) => { last = p })
+    expect(queue.heardChange()).toBe(true)
+    h.setHold(true)
+    queue.change('walk', fx('a'))
+    await vi.advanceTimersByTimeAsync(250)
+    // The file changes outside while walk's save is on its way: not read now.
+    expect(queue.heardChange()).toBe(false)
+    expect(last!.rereads).toBe(0)
+    h.held.shift()!.answer({ ok: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(last!.saving).toBe(false)
+    expect(last!.rereads).toBe(1)
+  })
 })
