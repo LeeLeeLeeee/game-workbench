@@ -104,13 +104,14 @@ it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 
     ], 'fast-fog')
     const fogTimes = [4.19, 4.2, 4.201, 3599.999, 0]
     const cases: (ReturnType<typeof prepare> & {
-      seconds: number; scale?: number; rectScale?: number; animated?: boolean; flipH?: boolean; flipV?: boolean
+      seconds: number; scale?: number; rectScale?: number; trimLeft?: number; animated?: boolean; flipH?: boolean; flipV?: boolean
     })[] = [
       { ...char, seconds: 0.25 }, { ...char, seconds: 0.75 },
       { ...map, seconds: 0 }, { ...map, seconds: 3 },
       { ...char, seconds: 0.25, rectScale: 0.5 }, { ...char, seconds: 0.25, rectScale: 2 },
       ...[false, true].flatMap(animated => [[true, false], [false, true], [true, true]].map(([flipH, flipV]) =>
         ({ ...char, seconds: 0.25, animated, flipH, flipV, scale: 2 }))),
+      ...[false, true].map(flipH => ({ ...char, seconds: 0.25, animated: true, trimLeft: 6, flipH, flipV: false })),
       ...fogTimes.map(seconds => ({ ...fastFog, seconds }))
     ]
     const samples = cases.map((sample, i) => {
@@ -142,6 +143,7 @@ it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 
         window.FxPreview.capture(data), input)
       const a = PNG.sync.read(Buffer.from(base64, 'base64')), b = PNG.sync.read(readFileSync(sample.output))
       expect([a.width, a.height, b.width, b.height]).toEqual([sample.width, sample.height, sample.width, sample.height])
+      if (sample.trimLeft) expect(characterMetrics(b, sample.pad).neighborPixels).toBe(0)
       for (let i = 0; i < a.data.length; i++) maxDelta = Math.max(maxDelta, Math.abs(a.data[i] - b.data[i]))
       web.push(a)
       engine.push(b)

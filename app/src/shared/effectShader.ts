@@ -167,13 +167,11 @@ varying vec2 fx_original;
 vec2 fx_guard() {
   return (fx_size + fx_pad) * abs(fx_rect_scale);
 }
-varying flat vec2 fx_origin;
 varying vec4 fx_modulate;
 void vertex() {
   int id = VERTEX_ID % 6;
   vec2 corner = vec2(float(id == 2 || id == 3 || id == 5), float(id == 1 || id == 2 || id == 5));
 
-  fx_origin = round(UV / TEXTURE_PIXEL_SIZE - corner * fx_size);
   fx_corner = corner;
   fx_original = VERTEX;
   fx_modulate = COLOR;
@@ -186,15 +184,27 @@ void vertex() {
 ${effectChainGlsl(effects)}
 void fragment() {
   float t = fx_clock < 0.0 ? TIME : fx_clock;
-  vec2 pos = fx_corner * fx_size;
+  // The sprite's visible region may be smaller than its exported cell after atlas trimming.
+  vec2 origin = round(REGION_RECT.xy / TEXTURE_PIXEL_SIZE);
+  vec2 size = round(abs(REGION_RECT.zw) / TEXTURE_PIXEL_SIZE);
+  vec2 pos = fx_corner * size;
   if (fx_pad > 0.0) {
     // Both varyings are affine on this quad. Their screen gradients give the
     // original signed local width/height, even under a rotated or scaled Node2D.
     vec2 dx = dFdx(fx_corner), dy = dFdy(fx_corner);
     vec2 span = (dx * dFdx(fx_original) + dy * dFdy(fx_original)) / (dx * dx + dy * dy);
-    pos -= (2.0 * fx_corner - 1.0) * fx_guard() * fx_size / span;
-    if (any(lessThan(pos, vec2(-fx_pad))) || any(greaterThanEqual(pos, fx_size + fx_pad))) { discard; }
+    pos -= (2.0 * fx_corner - 1.0) * fx_guard() * size / span;
+    if (any(lessThan(pos, vec2(-fx_pad))) || any(greaterThanEqual(pos, size + fx_pad))) { discard; }
   }
-  COLOR = fx_result(TEXTURE, ivec4(ivec2(fx_origin), ivec2(fx_size)), t, floor(pos)) * fx_modulate;
+  vec2 start = origin, end = origin + size;
+  // A draw region can also span several exported frames. Isolate each cell on those axes.
+  bvec2 multi = greaterThan(size, fx_size);
+  if (any(multi)) {
+    vec2 pixel = origin + clamp(floor(pos), vec2(0.0), size - 1.0);
+    vec2 cell = floor(pixel / fx_size) * fx_size;
+    start = mix(start, max(start, cell), multi);
+    end = mix(end, min(end, cell + fx_size), multi);
+  }
+  COLOR = fx_result(TEXTURE, ivec4(ivec2(start), ivec2(end - start)), t, floor(pos) + origin - start) * fx_modulate;
 }
 `

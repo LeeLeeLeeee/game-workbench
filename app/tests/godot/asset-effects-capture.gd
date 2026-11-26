@@ -23,7 +23,9 @@ func capture():
 		elif sample.get("animated", false):
 			var atlas := AtlasTexture.new()
 			atlas.atlas = texture
-			atlas.region = Rect2(Vector2(sample.frame * size.x, 0), size)
+			var trim := Vector2(sample.get("trimLeft", 0), 0)
+			atlas.region = Rect2(Vector2(sample.frame * size.x, 0) + trim, size - trim)
+			atlas.margin = Rect2(trim, trim)
 			var animated := AnimatedSprite2D.new()
 			animated.sprite_frames = SpriteFrames.new()
 			animated.sprite_frames.add_frame("default", atlas)
