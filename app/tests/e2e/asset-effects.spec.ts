@@ -32,6 +32,15 @@ test.beforeAll(async () => {
     // A hand-edited file with two 빛 번짐 turned on: only the first is drawn (lead decision 5).
     attack: [{ id: 'fx-g1', kind: 'glow', on: true, values: { threshold: 70, strength: 40, radius: 3 } }, { id: 'fx-g2', kind: 'glow', on: true, values: { threshold: 50, strength: 40, radius: 2 } }]
   } }))
+  // F1 review: motion names that are Object's own (constructor), and file keys like __proto__ and toString.
+  cpSync(join(chars, 'bat_cave'), join(chars, 'bat_keys'), { recursive: true })
+  cpSync(join(chars, 'bat_keys/idle.png'), join(chars, 'bat_keys/constructor.png'))
+  const glow = '{ "id": "fx-k", "kind": "glow", "on": true, "values": { "threshold": 70, "strength": 40, "radius": 3 } }'
+  writeFileSync(join(chars, 'bat_keys/asset-effects.json'), `{ "version": 1, "targets": { "__proto__": [${glow}], "toString": [${glow}] } }`)
+  // A prop whose only picture is gone, with effects left in its file.
+  cpSync(join(chars, 'draft_cave_rock'), join(chars, 'rock_gone'), { recursive: true })
+  rmSync(join(chars, 'rock_gone/draft_cave_rock.png'))
+  writeFileSync(join(chars, 'rock_gone/asset-effects.json'), `{ "version": 1, "targets": { "draft_cave_rock.png": [${glow}] } }`)
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Effects"\n')
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
@@ -173,4 +182,43 @@ test('a map adds fog and glow on its whole picture with its own clock; a prop co
   await open('draft_cave_stone')
   await expect(screen.getByRole('tab', { name: '효과' })).toHaveCount(0)
   expect(existsSync(join(chars, 'draft_cave_stone/asset-effects.json'))).toBe(false)
+  await back()
+})
+
+test('F1 review: own-name targets, an asset with no picture left, and no Enter on the effects tab', async () => {
+  const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
+  const status = screen.locator('.screen-head-status')
+  const side = screen.getByRole('complementary', { name: '옆 패널' })
+  const keysFile = (): Record<string, unknown> => JSON.parse(readFileSync(join(chars, 'bat_keys/asset-effects.json'), 'utf8')).targets
+
+  await open('bat_keys')
+  const list = screen.getByRole('navigation', { name: '동작' })
+  await screen.getByRole('tab', { name: '효과' }).click()
+  await expect(list.getByRole('button', { name: /^__proto__/ })).toBeVisible()
+  await expect(list.getByRole('button', { name: /^toString/ })).toBeVisible()
+  await list.getByRole('button', { name: /^constructor/ }).click()
+  await expect(status).toContainText('효과 없음 · 다음: 효과 더하기 · constructor')
+  await side.getByRole('button', { name: '떨기', exact: true }).click()
+  await expect.poll(() => Object.keys(keysFile())).toEqual(['__proto__', 'toString', 'constructor'])
+
+  // Enter belongs to the tab on screen: a request written on 그림 is not made from 효과.
+  await screen.getByRole('tab', { name: '그림' }).click()
+  await screen.getByRole('button', { name: '애니메이션 만들기' }).click()
+  await screen.getByRole('radiogroup', { name: '동작 방식' }).getByRole('radio').first().click()
+  await expect(screen.getByRole('button', { name: '제작 요청 만들기' })).toBeEnabled()
+  await screen.getByRole('tab', { name: '효과' }).click()
+  await screen.locator('.as-stage').first().click()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(500)
+  await expect(list.getByText('새 동작')).toHaveCount(0)
+  await back()
+
+  // No picture left: the effects tab still opens on what the file keeps, and × clears it.
+  await open('rock_gone')
+  await expect(screen.getByText('보여 줄 그림 파일이 없습니다.')).toBeVisible()
+  await screen.getByRole('tab', { name: '효과' }).click()
+  await expect(status).toContainText('원본을 찾을 수 없음 · assets/characters/rock_gone/draft_cave_rock.png')
+  await side.getByRole('button', { name: '빛 번짐 빼기' }).click()
+  await expect.poll(() => JSON.parse(readFileSync(join(chars, 'rock_gone/asset-effects.json'), 'utf8')).targets).toEqual({})
+  await back()
 })

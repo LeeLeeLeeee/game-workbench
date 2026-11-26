@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { EMPTY_EFFECTS, type AssetEffect } from '../../../shared/assetEffects'
+import { useCallback, useEffect, useState } from 'react'
+import { targetList, type AssetEffect } from '../../../shared/assetEffects'
 import { errorText } from '../../input'
+import { EffectSaveQueue, type SaveProgress } from './effectSaveQueue'
 
 /** What the 더하기 줄 says at its right end; a failure goes to the 상태 한 줄 and the 알림 칸 too. */
 export type SaveState = 'saved' | 'saving' | 'failed'
@@ -12,117 +13,98 @@ export interface AssetEffectsState {
   loaded: boolean
   /** The file is there but unreadable: nothing can be changed. */
   problem: string | null
-  targets: Record<string, AssetEffect[]>
+  /** Every target the file or the screen has, in the file's order. */
+  keys: string[]
   list: (target: string) => AssetEffect[]
   /** Changes one target's list; saved shortly after (each change, no 저장 button). */
   change: (target: string, list: AssetEffect[]) => void
   save: SaveState
-  saveError: string | null
+  /** Targets whose last save failed, with why; the screen's list for them is not what the file has. */
+  saveFailures: ReadonlyMap<string, string>
   revert: (target: string) => RevertControl
   /** The effect whose values the side panel shows, per target (the first one unless one was picked). */
   selected: (target: string) => string | null
   select: (target: string, id: string) => void
 }
 
-/** Wait after a change before saving: a slider dragged saves once it rests, not on every step. */
-const SAVE_DELAY_MS = 250
-
 const same = (a: readonly AssetEffect[], b: readonly AssetEffect[]): boolean => JSON.stringify(a) === JSON.stringify(b)
 
+/** A Map from the file's own keys only (a target named `constructor` or `__proto__` is a name like any other). */
+const toMap = (targets: Record<string, AssetEffect[]>): Map<string, AssetEffect[]> =>
+  new Map(Object.keys(targets).map((key) => [key, targetList(targets, key) ?? []]))
+
+const without = <T,>(map: Map<string, T>, key: string): Map<string, T> => {
+  const next = new Map(map)
+  next.delete(key)
+  return next
+}
+
 /**
- * A registered asset's effects (asset-effects.json), read when the screen opens and saved as they change. The list on
- * screen is the one changed; saves go one at a time, the latest list of each target last. Leaving the screen sends what
- * is still waiting.
+ * A registered asset's effects (asset-effects.json), read when the screen opens and saved as they change
+ * (EffectSaveQueue). The list on screen is the one changed. Leaving the screen sends what is still waiting.
  */
 export function useAssetEffects(gameId: string, asset: string): AssetEffectsState {
   const [loaded, setLoaded] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [targets, setTargets] = useState<Record<string, AssetEffect[]>>({})
-  const [save, setSave] = useState<SaveState>('saved')
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const [picked, setPicked] = useState<Record<string, string>>({})
+  const [targets, setTargets] = useState<Map<string, AssetEffect[]>>(() => new Map())
+  const [progress, setProgress] = useState<SaveProgress>({ saving: false, failures: new Map(), saved: 0 })
+  const [picked, setPicked] = useState<Map<string, string>>(() => new Map())
   /** Each target as the screen opened it, and the list a revert replaced (for 되돌리기 전으로). */
-  const [opened, setOpened] = useState<Record<string, AssetEffect[]> | null>(null)
-  const [undo, setUndo] = useState<Record<string, AssetEffect[]>>({})
-  const pending = useRef(new Map<string, AssetEffect[]>())
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const chain = useRef<Promise<void>>(Promise.resolve())
-  const inFlight = useRef(0)
+  const [opened, setOpened] = useState<Map<string, AssetEffect[]> | null>(null)
+  const [undo, setUndo] = useState<Map<string, AssetEffect[]>>(() => new Map())
+  const [queue] = useState(() => new EffectSaveQueue((target, list) => window.wb.assetEffectsSave(gameId, asset, target, list), setProgress))
 
   const read = useCallback(async (first: boolean) => {
     try {
       const got = await window.wb.assetEffectsGet(gameId, asset)
-      // A change made while reading is newer than what was read.
-      if (!first && (pending.current.size > 0 || inFlight.current > 0)) return
-      setTargets(got.file.targets)
+      // A change made while reading, or a list that did not save, is newer than what was read.
+      if (!first && (queue.busy || queue.hasFailures)) return
+      const map = toMap(got.file.targets)
+      setTargets(map)
       setProblem(got.problem)
-      if (first) setOpened(got.file.targets)
+      if (first) setOpened(map)
     } catch (e) {
       setProblem(errorText(e))
-      if (first) setOpened(EMPTY_EFFECTS.targets)
+      if (first) setOpened(new Map())
     } finally {
       setLoaded(true)
     }
-  }, [gameId, asset])
+  }, [gameId, asset, queue])
 
   useEffect(() => { void read(true) }, [read])
-  // Changed by someone else (an agent, an editor): read again unless this screen is saving.
+  // Changed by someone else (an agent, an editor): read again unless this screen has lists still to save.
   useEffect(() => window.wb.onChanged((event) => {
-    if (event.gameId === gameId && event.scope === 'assetEffects' && pending.current.size === 0 && inFlight.current === 0) void read(false)
-  }), [gameId, read])
+    if (event.gameId === gameId && event.scope === 'assetEffects' && !queue.busy && !queue.hasFailures) void read(false)
+  }), [gameId, read, queue])
+  useEffect(() => () => void queue.flush(), [queue])
 
-  const flush = useCallback(() => {
-    clearTimeout(timer.current)
-    const batch = [...pending.current]
-    pending.current.clear()
-    if (batch.length === 0) return
-    inFlight.current += 1
-    chain.current = chain.current.then(async () => {
-      try {
-        for (const [target, list] of batch) {
-          const result = await window.wb.assetEffectsSave(gameId, asset, target, list)
-          if (!result.ok) throw new Error(result.message)
-        }
-        if (inFlight.current === 1 && pending.current.size === 0) { setSave('saved'); setSaveError(null) }
-      } catch (e) {
-        setSave('failed')
-        setSaveError(errorText(e))
-      } finally {
-        inFlight.current -= 1
-      }
-    })
-  }, [gameId, asset])
-  useEffect(() => () => flush(), [flush])
-
-  const change = useCallback((target: string, list: AssetEffect[]) => {
-    setTargets((was) => ({ ...was, [target]: list }))
-    pending.current.set(target, list)
-    setSave('saving')
-    clearTimeout(timer.current)
-    timer.current = setTimeout(flush, SAVE_DELAY_MS)
-  }, [flush])
-
-  const list = (target: string): AssetEffect[] => targets[target] ?? []
+  const change = (target: string, list: AssetEffect[]): void => {
+    setTargets((was) => new Map(was).set(target, list))
+    queue.change(target, list)
+  }
+  const list = (target: string): AssetEffect[] => targets.get(target) ?? []
   return {
-    loaded, problem, targets, list, save, saveError,
+    loaded, problem, keys: [...targets.keys()], list,
+    save: progress.saving ? 'saving' : progress.failures.size > 0 ? 'failed' : 'saved',
+    saveFailures: progress.failures,
     change: (target, next) => {
-      setUndo((was) => { const { [target]: _, ...rest } = was; return rest })
+      setUndo((was) => without(was, target))
       change(target, next)
     },
     revert: (target) => {
       const now = list(target)
-      const start = opened?.[target] ?? []
-      const before = undo[target]
+      const start = opened?.get(target) ?? []
+      const before = undo.get(target)
       if (before !== undefined && same(now, start)) {
-        return { label: '되돌리기 전으로', disabled: false, run: () => { setUndo(({ [target]: _, ...rest }) => rest); change(target, before) } }
+        return { label: '되돌리기 전으로', disabled: false, run: () => { setUndo((was) => without(was, target)); change(target, before) } }
       }
-      return { label: '열었을 때로 되돌리기', disabled: opened === null || same(now, start), run: () => { setUndo((was) => ({ ...was, [target]: now })); change(target, start) } }
+      return { label: '열었을 때로 되돌리기', disabled: opened === null || same(now, start), run: () => { setUndo((was) => new Map(was).set(target, now)); change(target, start) } }
     },
     selected: (target) => {
       const items = list(target)
-      const id = picked[target]
-      return items.some((e) => e.id === id) ? id : items[0]?.id ?? null
+      const id = picked.get(target)
+      return items.some((e) => e.id === id) ? id ?? null : items[0]?.id ?? null
     },
-    select: (target, id) => setPicked((was) => ({ ...was, [target]: id }))
+    select: (target, id) => setPicked((was) => new Map(was).set(target, id))
   }
 }

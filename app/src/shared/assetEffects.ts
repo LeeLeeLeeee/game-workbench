@@ -42,7 +42,11 @@ export type AssetEffect =
   | { id: string; kind: 'fog'; on: boolean; values: FogValues }
   | { id: string; kind: 'glow'; on: boolean; values: GlowValues }
 
-/** The file: per target (a character's motion key, or a picture's path inside the asset folder) its effects in order. */
+/**
+ * The file: per target (a character's motion key, or a picture's path inside the asset folder) its effects in order.
+ * Target names are the file's own keys only (`constructor`, `__proto__` and `toString` are motion names like any other):
+ * read them with `targetList` and build the record with `ownTargets`.
+ */
 export interface AssetEffectsFile {
   version: typeof ASSET_EFFECTS_VERSION
   targets: Record<string, AssetEffect[]>
@@ -56,6 +60,17 @@ export interface AssetEffectsRead {
 }
 
 export const EMPTY_EFFECTS: AssetEffectsFile = { version: ASSET_EFFECTS_VERSION, targets: {} }
+
+/** A targets record without a prototype: setting `__proto__` or reading `constructor` touches only its own keys. */
+export const ownTargets = (from?: Record<string, AssetEffect[]>): Record<string, AssetEffect[]> => {
+  const targets: Record<string, AssetEffect[]> = Object.create(null)
+  if (from) for (const key of Object.keys(from)) targets[key] = from[key]
+  return targets
+}
+
+/** A target's list when the record has it as its own key; null otherwise. */
+export const targetList = (targets: Record<string, AssetEffect[]>, key: string): AssetEffect[] | null =>
+  Object.hasOwn(targets, key) ? targets[key] : null
 
 export const EFFECT_LABEL: Record<AssetEffectKind, string> = { shake: '떨기', fog: '안개', glow: '빛 번짐' }
 
@@ -133,9 +148,14 @@ export function effectSummary(effect: AssetEffect): string {
 const HEX = /^#[0-9a-fA-F]{6}$/
 const ID = /^[A-Za-z0-9_-]{1,40}$/
 
+/**
+ * A value inside its field's range and on its step (F1 review 8: a hand-written fog speed of 15.05 made the fog jump
+ * when Godot's clock wraps at 3600 s; whole steps do not).
+ */
 const clampNumber = (value: unknown, field: NumberField, fallback: number): number => {
   const n = typeof value === 'number' && Number.isFinite(value) ? value : fallback
-  return Math.min(field.max, Math.max(field.min, n))
+  const stepped = field.min + Math.round((n - field.min) / field.step) * field.step
+  return Math.min(field.max, Math.max(field.min, stepped))
 }
 const field = (fields: NumberField[], key: string): NumberField => fields.find((f) => f.key === key)!
 
@@ -167,7 +187,7 @@ export function parseEffect(raw: unknown): AssetEffect | null {
     return { id: raw.id, kind: 'glow', on: raw.on, values: {
       threshold: clampNumber(v.threshold, field(GLOW_FIELDS, 'threshold'), d.threshold),
       strength: clampNumber(v.strength, field(GLOW_FIELDS, 'strength'), d.strength),
-      radius: Math.round(clampNumber(v.radius, field(GLOW_FIELDS, 'radius'), d.radius))
+      radius: clampNumber(v.radius, field(GLOW_FIELDS, 'radius'), d.radius)
     } }
   }
   return null
@@ -187,7 +207,7 @@ export function parseEffectsFile(raw: unknown): AssetEffectsFile {
   if (!isRecord(raw)) throw new Error('JSON 객체가 아닙니다.')
   if (raw.version !== ASSET_EFFECTS_VERSION) throw new Error(`형식 버전이 ${ASSET_EFFECTS_VERSION}이 아닙니다.`)
   if (!isRecord(raw.targets)) throw new Error('targets가 없습니다.')
-  const targets: Record<string, AssetEffect[]> = {}
+  const targets = ownTargets()
   for (const [key, value] of Object.entries(raw.targets)) {
     const list = parseEffectList(value)
     if (list === null) throw new Error(`${key}의 효과 목록을 읽을 수 없습니다.`)

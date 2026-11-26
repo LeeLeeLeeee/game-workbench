@@ -1,35 +1,72 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { closeSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   ASSET_EFFECTS_FILE,
   EMPTY_EFFECTS,
+  effectTargetFile,
+  ownTargets,
   parseEffectList,
   parseEffectsFile,
   validTargetKey,
   type AssetEffectsRead
 } from '../../shared/assetEffects'
 import type { ActionResult } from '../../shared/types'
-import { writeJsonAtomic } from '../infra/jsonStore'
 import { registeredAsset } from './scan'
 
 // 에셋 효과 (docs/design/asset-effects/impl-plan.md F1): the one file this changes is <asset folder>/asset-effects.json,
-// written whole to a temp file and renamed over it. Pictures, Aseprite files, asset.json and check results stay as they are.
+// written whole to a new temp file and renamed over it. Pictures, Aseprite files, asset.json and check results stay as
+// they are. A link in place of the file is never read or written through.
 
+/** `path` is below `dir`, judged by path parts (`..walk.png` is inside, `../walk.png` is not). */
 const inside = (path: string, dir: string): boolean => {
   const rel = relative(dir, path)
-  return rel !== '' && !rel.startsWith('..') && !rel.startsWith(sep) && !rel.includes(`..${sep}`)
+  return rel !== '' && !isAbsolute(rel) && rel.split(sep)[0] !== '..'
 }
 
-/** The asset's effects; an empty list when it has none, the reason when the file is there but unreadable. */
+/** The real path (links followed) is below `dir`; a broken link is not. */
+const realInside = (path: string, dir: string): boolean => {
+  try { return inside(realpathSync(path), dir) } catch { return false }
+}
+
+/** What is at `path` without following a link: a link (even a broken one) is reported as such. */
+const kindAt = (path: string): 'none' | 'file' | 'link' | 'other' => {
+  const stat = lstatSync(path, { throwIfNoEntry: false })
+  return !stat ? 'none' : stat.isSymbolicLink() ? 'link' : stat.isFile() ? 'file' : 'other'
+}
+
+/** The asset's effects; an empty list when it has none, the reason when the file is there but cannot be read. */
 export function readAssetEffects(gamePath: string, asset: string): AssetEffectsRead {
   const found = registeredAsset(gamePath, asset)
   if (found === null) return { file: EMPTY_EFFECTS, problem: '등록 에셋을 찾을 수 없습니다.' }
   const file = join(found.dir, ASSET_EFFECTS_FILE)
-  if (!existsSync(file)) return { file: EMPTY_EFFECTS, problem: null }
+  const unreadable = (why: string): AssetEffectsRead => ({ file: EMPTY_EFFECTS, problem: `${ASSET_EFFECTS_FILE}을 읽을 수 없어 효과를 저장하지 않습니다: ${why}` })
+  const at = kindAt(file)
+  if (at === 'none') return { file: EMPTY_EFFECTS, problem: null }
+  if (at === 'link') return unreadable('파일 대신 링크가 있습니다.')
+  if (at === 'other') return unreadable('일반 파일이 아닙니다.')
   try {
     return { file: parseEffectsFile(JSON.parse(readFileSync(file, 'utf8'))), problem: null }
   } catch (error) {
-    return { file: EMPTY_EFFECTS, problem: `${ASSET_EFFECTS_FILE}을 읽을 수 없어 효과를 저장하지 않습니다: ${error instanceof Error ? error.message : String(error)}` }
+    return unreadable(error instanceof Error ? error.message : String(error))
+  }
+}
+
+/** Writes the JSON to a temp file made new (never one already there) and renames it over the effects file. */
+function writeEffects(dir: string, data: unknown): void {
+  const file = join(dir, ASSET_EFFECTS_FILE)
+  const tmp = join(dir, `${ASSET_EFFECTS_FILE}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
+  const fd = openSync(tmp, 'wx')
+  try {
+    writeSync(fd, `${JSON.stringify(data, null, 2)}\n`)
+  } finally {
+    closeSync(fd)
+  }
+  try {
+    renameSync(tmp, file)
+  } catch (error) {
+    rmSync(tmp, { force: true })
+    throw error
   }
 }
 
@@ -37,21 +74,20 @@ export function readAssetEffects(gamePath: string, asset: string): AssetEffectsR
 export function saveAssetEffects(gamePath: string, asset: string, target: string, effects: unknown): ActionResult {
   const found = registeredAsset(gamePath, asset)
   if (found === null) return { ok: false, message: '등록 에셋을 찾을 수 없습니다.' }
-  // The target and the file written must both stay inside this asset's folder (symlinks followed).
   if (!validTargetKey(found.kind, target)) return { ok: false, message: `효과를 넣을 수 없는 대상입니다: ${target}` }
+  // The picture the target stands for (walk → walk.png) stays inside this asset's folder, links followed.
   const dir = realpathSync(found.dir)
-  const picture = resolve(dir, target)
-  if (!inside(picture, dir) || (existsSync(picture) && !inside(realpathSync(picture), dir))) return { ok: false, message: `에셋 폴더 밖의 대상입니다: ${target}` }
-  const file = join(dir, ASSET_EFFECTS_FILE)
+  const picture = resolve(dir, effectTargetFile(found.kind, target))
+  if (!inside(picture, dir) || (kindAt(picture) !== 'none' && !realInside(picture, dir))) return { ok: false, message: `에셋 폴더 밖의 대상입니다: ${target}` }
   const list = parseEffectList(effects)
   if (list === null) return { ok: false, message: '효과 값을 읽을 수 없습니다.' }
   const read = readAssetEffects(gamePath, asset)
   if (read.problem !== null) return { ok: false, message: read.problem }
-  const targets = { ...read.file.targets }
+  const targets = ownTargets(read.file.targets)
   if (list.length > 0) targets[target] = list
   else delete targets[target]
   try {
-    writeJsonAtomic(file, { ...read.file, targets })
+    writeEffects(dir, { ...read.file, targets })
     return { ok: true }
   } catch (error) {
     return { ok: false, message: `효과를 저장하지 못했습니다: ${error instanceof Error ? error.message : String(error)}` }

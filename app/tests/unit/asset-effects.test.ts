@@ -1,9 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readAssetEffects, saveAssetEffects } from '../../src/main/assets/assetEffects'
 import { effectSummary, newEffect, parseEffectsFile, validTargetKey, type AssetEffect } from '../../src/shared/assetEffects'
+
+// A fixed temp-file name, so a test can put a link where the save's temp file goes.
+vi.mock('node:crypto', async (original) => ({ ...await original<typeof import('node:crypto')>(), randomBytes: (n: number) => Buffer.alloc(n) }))
 
 let game = ''
 const chars = (): string => join(game, 'assets/characters')
@@ -73,6 +76,64 @@ describe('asset-effects.json', () => {
     expect(saveAssetEffects(game, 'bat', 'walk', [shake(), shake()]).ok).toBe(false)
     expect(saveAssetEffects(game, 'bat', 'walk', [{ ...shake(), values: { axis: 'y', amount: 99, rate: -3 } }]).ok).toBe(true)
     expect(readAssetEffects(game, 'bat').file.targets.walk[0].values).toEqual({ axis: 'y', amount: 8, rate: 0 })
+  })
+})
+
+describe('F1 review: paths, links and names', () => {
+  it('judges "outside the folder" by path parts: ..walk is a motion inside it', () => {
+    writeFileSync(join(chars(), 'bat/..walk.png'), 'png')
+    expect(saveAssetEffects(game, 'bat', '..walk', [shake()])).toEqual({ ok: true })
+    expect(Object.keys(readAssetEffects(game, 'bat').file.targets)).toEqual(['..walk'])
+  })
+
+  it('treats asset-effects.json as unreadable when it is a link, broken or not, and never writes through it', () => {
+    mkdirSync(join(game, 'outside'))
+    writeFileSync(join(game, 'outside/effects.json'), JSON.stringify({ version: 1, targets: {} }))
+    symlinkSync(join(game, 'outside/effects.json'), join(chars(), 'bat/asset-effects.json'))
+    expect(readAssetEffects(game, 'bat').problem).toMatch(/링크/)
+    expect(saveAssetEffects(game, 'bat', 'walk', [shake()]).ok).toBe(false)
+    expect(readFileSync(join(game, 'outside/effects.json'), 'utf8')).toBe(JSON.stringify({ version: 1, targets: {} }))
+    symlinkSync(join(game, 'outside/gone.json'), join(chars(), 'arena/asset-effects.json'))
+    expect(saveAssetEffects(game, 'arena', 'map-preview.png', [newEffect('fog', 'fx-a')]).ok).toBe(false)
+    expect(lstatSync(join(chars(), 'arena/asset-effects.json')).isSymbolicLink()).toBe(true)
+    expect(existsSync(join(game, 'outside/gone.json'))).toBe(false)
+  })
+
+  it('checks the motion\'s real picture: walk.png linked outside the folder is refused', () => {
+    mkdirSync(join(game, 'outside'))
+    writeFileSync(join(game, 'outside/run.png'), 'png')
+    symlinkSync(join(game, 'outside/run.png'), join(chars(), 'bat/run.png'))
+    expect(saveAssetEffects(game, 'bat', 'run', [shake()]).ok).toBe(false)
+    symlinkSync(join(game, 'outside/none.png'), join(chars(), 'bat/fly.png'))
+    expect(saveAssetEffects(game, 'bat', 'fly', [shake()]).ok).toBe(false)
+  })
+
+  it('makes its temp file new: a link already at that name fails the save and nothing is written through it', () => {
+    mkdirSync(join(game, 'outside'))
+    const tmp = join(chars(), `bat/asset-effects.json.${process.pid}.000000000000.tmp`)
+    symlinkSync(join(game, 'outside/written.json'), tmp)
+    expect(saveAssetEffects(game, 'bat', 'walk', [shake()]).ok).toBe(false)
+    expect(existsSync(join(game, 'outside/written.json'))).toBe(false)
+    expect(existsSync(join(chars(), 'bat/asset-effects.json'))).toBe(false)
+  })
+
+  it('reads and writes constructor, __proto__ and toString as plain target names', () => {
+    for (const name of ['constructor', '__proto__', 'toString']) expect(saveAssetEffects(game, 'bat', name, [shake(`fx-${name.replace(/_/g, '')}`)])).toEqual({ ok: true })
+    const raw = JSON.parse(readFileSync(join(chars(), 'bat/asset-effects.json'), 'utf8')) as { targets: object }
+    expect(Object.keys(raw.targets)).toEqual(['constructor', '__proto__', 'toString'])
+    const read = readAssetEffects(game, 'bat').file.targets
+    expect(Object.keys(read)).toEqual(['constructor', '__proto__', 'toString'])
+    expect(Object.hasOwn(read, '__proto__') && read['__proto__'][0].id).toBe('fx-proto')
+    // Saving another target keeps them.
+    expect(saveAssetEffects(game, 'bat', 'walk', [shake()])).toEqual({ ok: true })
+    expect(Object.keys(readAssetEffects(game, 'bat').file.targets)).toEqual(['constructor', '__proto__', 'toString', 'walk'])
+    expect(saveAssetEffects(game, 'bat', '__proto__', [])).toEqual({ ok: true })
+    expect(Object.keys(readAssetEffects(game, 'bat').file.targets)).toEqual(['constructor', 'toString', 'walk'])
+  })
+
+  it('puts values from the file on their field steps', () => {
+    const read = parseEffectsFile({ version: 1, targets: { 'map-preview.png': [{ id: 'f', kind: 'fog', on: true, values: { density: 35.4, color: '#bdd3df', direction: 'right', speed: 15.05 } }] } })
+    expect(read.targets['map-preview.png'][0].values).toEqual({ density: 35, color: '#BDD3DF', direction: 'right', speed: 15 })
   })
 })
 
