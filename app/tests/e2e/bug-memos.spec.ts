@@ -51,8 +51,9 @@ test.afterAll(async () => {
 })
 
 test('bug memo: saved input → existing fix request → R → 고침 확인 → fixed-scene recheck', async () => {
-  const item = page.getByRole('main', { name: 'coyote_time 검사 장면' })
-  await item.getByRole('button', { name: '시도 2 저장', exact: true }).click()
+  // 2차 V4 (Logic-Scene.dc.html): the scene is a review screen; its 주 버튼 is the next step, 시도 2 저장.
+  const item = page.getByRole('region', { name: 'coyote_time 검사 장면' })
+  await item.locator('.screen-head').getByRole('button', { name: '시도 2 저장', exact: true }).click()
   const inputs = item.getByRole('region', { name: '입력', exact: true })
   await expect(inputs.getByText('재현됨', { exact: true })).toBeVisible({ timeout: 60_000 })
   const inputFile = join(game, 'gym/inputs/coyote_time-1.json')
@@ -92,7 +93,7 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   // Focus leaves the memo panel (clicking the item's own title; the top bar's corner is the 게임 설정 button).
   await item.getByRole('heading', { name: 'coyote_time', exact: true }).click()
   await page.keyboard.press('KeyR')
-  await expect(item.getByText('저장한 입력 1개가 모두 통과합니다.', { exact: true })).toBeVisible({ timeout: 60_000 })
+  await expect(item.locator('.screen-head-status')).toContainText('저장한 입력 1개가 모두 통과합니다', { timeout: 60_000 })
   await expect(panel.getByRole('button', { name: '고침 확인', exact: true })).toBeEnabled()
   await panel.getByRole('button', { name: '고침 확인', exact: true }).click()
   await expect.poll(() => memo().state).toBe('verified')
@@ -117,12 +118,11 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   await panel.getByRole('button', { name: '안 고침으로 되돌리기', exact: true }).click()
   await expect.poll(() => memo().state).toBe('open')
 
-  // 항목 구성 opens in its own panel over the page and closes from the same button.
-  const config = item.getByRole('button', { name: '장면 구성', exact: true })
-  await config.click()
-  await expect(config).toHaveAttribute('aria-pressed', 'true')
+  // 장면 구성 opens from the 화면 머리's 더 보기 in its own panel over the page.
+  await item.getByRole('button', { name: '더 보기', exact: true }).click()
+  await page.getByRole('menuitem', { name: '장면 구성', exact: true }).click()
   const configPanel = item.getByRole('dialog', { name: '장면 구성' })
   await expect(configPanel.getByRole('button', { name: 'Godot 에디터에서 장면 열기', exact: true })).toBeVisible()
-  await config.click()
+  await configPanel.getByRole('button', { name: '장면 구성 닫기', exact: true }).click()
   await expect(configPanel).toHaveCount(0)
 })

@@ -46,7 +46,7 @@ export function LogicAgentCard({ gameId, item, gymRevision, canOpen, onOpen }: {
       <h2 className="h-card">에이전트 보고</h2>
       {runs.length > 0 && <span className="caption">대신 싸워 보기 {runs.length}건 중 {exceptions.length}건 확인 필요</span>}
     </div>
-    {runs.length === 0 && <p className="gym-muted">이 장면의 에이전트 실행 기록이 없습니다.</p>}
+    {runs.length === 0 && <p className="gym-muted">이 장면의 실행 기록 없음</p>}
     {exceptions.map((row) => <div key={row.runId} className="gym-block">
       <div className="gym-line">
         <strong>{row.verdict === 'error' ? '실행 오류' : row.verdict === 'fail' ? '실패' : row.verdict === 'no_judge' ? '판정 없음' : '조건을 타지 못함'}</strong>

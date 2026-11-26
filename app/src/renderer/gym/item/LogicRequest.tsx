@@ -47,8 +47,10 @@ export function LogicRequest({ gameId, scene, bug, gymRevision }: { gameId: stri
       setBusy(false)
     }
   }
-  return <div className="gym-logic-request">
-    <input className="input" aria-label="에이전트에게 고쳐 달라고 할 것" placeholder="예: 발판 끝에서 늦게 눌러도 점프되게" value={want} onChange={(e) => setWant(e.target.value)}
+  // 로직 검사 (Logic-Scene, V4): the side panel's foot, the field under its label and the button at its right.
+  return <section className="review-redo gym-logic-request" aria-label="에이전트에게 맡기기">
+    <label className="caption" htmlFor="gym-logic-ask">에이전트에게 맡길 것</label>
+    <input id="gym-logic-ask" className="input" aria-label="에이전트에게 고쳐 달라고 할 것" placeholder="예: 발판 끝에서 늦게 눌러도 점프되게" value={want} onChange={(e) => setWant(e.target.value)}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} />
     <Button disabled={busy || Boolean(blocked) || want.trim() === ''} disabledReason={blocked} onClick={() => void send()}>에이전트에게 고쳐 달라고 하기</Button>
     {memo && <span className="caption">버그 메모 · {memo.expected}</span>}
@@ -56,6 +58,6 @@ export function LogicRequest({ gameId, scene, bug, gymRevision }: { gameId: stri
     {message && <span role="status" className="caption">{message}</span>}
     {earlier.length > 0 && <details className="gym-logic-earlier"><summary className="caption">이 장면에 맡긴 요청 {earlier.length}개</summary>
       <ul>{earlier.map((row) => <li key={row.id} className="caption">{row.name} · {EXPERIMENT_LABEL[row.state]} · 요청 {row.attempts}번{row.adopted ? ` · 결과 ${row.adopted} 확정` : ''}</li>)}</ul>
-      <p className="caption">결정할 결과는 할 일에 올라옵니다.</p></details>}
-  </div>
+      <p className="caption">결과는 할 일에서 결정</p></details>}
+  </section>
 }

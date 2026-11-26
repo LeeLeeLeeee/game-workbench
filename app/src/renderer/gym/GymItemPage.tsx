@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ActionResult, GymItemView } from '../../shared/types'
 import { errorText } from '../input'
-import { Badge, Button, Card, FloatingPanel, Icon, RichText } from '../ui'
+import { Button, FloatingPanel, ReviewLayout, RichText, ScreenHeader, useScreenHelp, type MoreItem, type ScreenHelp } from '../ui'
 import { BugMemoPanel, type BugMemoSelection, type BugMemoStart } from './BugMemoPanel'
 import { ConfigCard } from './item/ConfigCard'
 import { InputCard } from './item/InputCard'
-import { useJudgment } from './item/judgment'
+import { JudgmentRow, useJudgment } from './item/judgment'
 import { LogicAgentCard } from './item/LogicAgentCard'
 import { LogicRequest } from './item/LogicRequest'
 import { ResultCard } from './item/ResultCard'
@@ -106,114 +106,95 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision }: P
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  return (
-    <main className="detail-col gym-detail" aria-label={`${view.name} 검사 장면`}>
-      <div className="gym-head">
-        <div className="gym-head-text">
-          <div className="eyebrow">{view.gameName} · gym</div>
-          <h1 className="h-page">{view.name}</h1>
-          {view.expect && (
-            <div className="gym-expect">
-              <span className="caption">기대 결과</span>
-              <span>{view.expect}</span>
-            </div>
-          )}
-          <div className="caption">
-            <RichText value={view.headerLine} />
-          </div>
-          <p className="caption">직접 해 보기는 별도 Godot 창에서 진행합니다. 저장한 입력과 검사 결과는 이 화면에 모입니다.</p>
-          <LogicRequest gameId={gameId} scene={view.name} bug={bug} gymRevision={gymRevision} />
-        </div>
-        <div className="gym-actions">
-          <Button pressed={configOpen} onClick={() => setConfigOpen((open) => !open)}>장면 구성</Button>
-          <Button icon={<Icon name="folder" />} onClick={() => void window.wb.revealInFinder(gameId, view.scenePath)}>
-            파일 위치 열기
-          </Button>
-        </div>
-      </div>
-
-      <PlayConnection gameId={gameId} />
-
-      <Card className="gym-status" aria-label="상태">
-        <div className="gym-status-text">
-          <div className="gym-line">
-            {statusLine.badge && <Badge {...statusLine.badge} />}
-            <span className="gym-sentence">{statusLine.sentence}</span>
-          </div>
-          {statusLine.sub && (
-            <div className="gym-sub">
-              <RichText value={statusLine.sub} />
-            </div>
-          )}
-          {notice && (
-            <div className="gym-sub" role="alert">
-              {notice}
-            </div>
-          )}
-        </div>
-        <div className="gym-actions">
-          {/* 항목 구성 floats in a panel now; its editor button stays here while it is this state's main action. */}
-          {statusLine.primary === 'open_editor' && (
-            <Button variant="primary" icon={<Icon name="external" />} onClick={() => void openEditor()}>
-              Godot 에디터에서 장면 열기
-            </Button>
-          )}
-          <Button
-            variant={statusLine.primary === 'play' ? 'primary' : 'ghost'}
-            icon={<Icon name="play" />}
-            disabled={!playEnabled}
-            disabledReason={statusLine.playDisabledReason}
-            onClick={() => void play()}
-          >
-            직접 해 보기
-          </Button>
-          <Button
-            variant={statusLine.primary === 'run' ? 'primary' : 'ghost'}
-            keycap="R"
-            disabled={!runEnabled}
-            disabledReason={statusLine.runDisabledReason}
-            onClick={() => void run()}
-          >
-            자동 확인
-          </Button>
-        </div>
-      </Card>
-
-      <div className="gym-check-main">
-        {view.showCards && <>
-        <InputCard
-          gameId={gameId}
-          view={view}
-          saving={{ attempt: saving, onSave: (s, n) => void save(s, n) }}
-          judgment={{ state: judgment, memoRef }}
-          actions={{
-            selectRun,
-            refresh,
-            onNotice: setNotice,
-            onReplay: (name) => void replay(name),
-            onBug: (input) => setBugStart((current) => ({ nonce: (current?.nonce ?? 0) + 1, input }))
-          }}
-          opened={{ name: openedInput, set: setOpenedInput }}
-          cardRef={inputCard}
-        />
-        <ResultCard gameId={gameId} view={view} selectRun={selectRun} />
-        </>}
-        <LogicAgentCard gameId={gameId} item={view.name} gymRevision={gymRevision} canOpen={(name) => view.savedInputs.some((row) => row.name === name)}
-          onOpen={(name, runId) => {
-            setOpenedInput(name)
-            selectRun(runId)
-            inputCard.current?.scrollIntoView({ block: 'nearest' })
-          }} />
-        <BugMemoPanel gameId={gameId} view={view} start={bugStart} onSelect={setBug} onReplay={(input) => void replay(input)} />
-      </div>
-      {/* Inside the page, so its keys are ignored like the page's other dialogs (ignoreKey). */}
-      {configOpen && (
-        <FloatingPanel id="gym-item-config" title="장면 구성" onClose={() => setConfigOpen(false)} size={lowRight(600, 560)}>
-          <ConfigCard view={view} onOpenEditor={() => void openEditor()} />
-        </FloatingPanel>
-      )}
-    </main>
-  )
+  // Logic-Scene.dc.html (V4): the 상태 줄 says the next step and the 주 버튼 is it; its sentence and the page's own go
+  // to "?". 입력, 결과 and 버그 메모 are the stage's tabs; 판단 is the 읽는 줄; the agent's report and 게임과 연결 are the
+  // side panel, with 에이전트에게 맡길 것 at its foot.
+  const [tab, setTab] = useState<'input' | 'result' | 'bugs'>('input')
+  const primaryAttempt = session?.attempts.find((a) => a.primary && !a.savedAs) ?? null
+  const subText = (statusLine.sub ?? []).map((part) => part.text).join('')
+  // Kept the same object while its sentences are the same (useScreenHelp sets it on every new one).
+  const help: ScreenHelp = useMemo(() => ({ topic: 'gym', items: [
+    statusLine.sentence, ...(subText ? [subText] : []),
+    '직접 해 보기는 별도 Godot 창에서 진행합니다. 저장한 입력과 검사 결과는 이 화면에 모입니다.',
+    'Godot 창에서 F5를 누를 때마다 시도 하나가 끝납니다. 창을 닫으면 시도가 입력 탭에 나옵니다. 실패한 시도를 저장하면 그 입력으로 자동 확인합니다.',
+    'R은 저장한 입력을 모두 돌립니다. 다시 보기는 저장한 입력을 지금 코드로 Godot 창에서 재생합니다. 지우면 휴지통으로 옮깁니다.',
+    '판단(G 좋음, F 수정 필요, M 메모)은 입력하면 바로 저장합니다.'
+  ] }), [statusLine.sentence, subText])
+  useScreenHelp(help)
+  const nextStep = statusLine.primary === 'save' && primaryAttempt ? `다음: 시도 ${primaryAttempt.n} 저장 · 저장하면 이 입력으로 자동 확인`
+    : statusLine.primary === 'play' ? '다음: 직접 해 보기'
+      // A failure the agent is to fix first (its sentence says so): then R checks again.
+      : statusLine.primary === 'run' && statusLine.sentence.includes('에이전트에게') ? '다음: 에이전트에게 맡기기 · 고친 뒤 자동 확인'
+      : statusLine.primary === 'run' ? '다음: 자동 확인'
+        : statusLine.primary === 'open_editor' ? '다음: Godot 에디터에서 장면 열기'
+          : statusLine.sentence.replace(/[.。]$/, '')
+  const playButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} disabled={!playEnabled} disabledReason={statusLine.playDisabledReason} onClick={() => void play()}>직접 해 보기</Button>
+  const runButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} keycap="R" disabled={!runEnabled} disabledReason={statusLine.runDisabledReason} onClick={() => void run()}>자동 확인</Button>
+  const primary = statusLine.primary === 'save' && session && primaryAttempt
+    ? <Button variant="primary" keycapAfter="Enter" disabled={saving !== null} onClick={() => void save(session.session, primaryAttempt.n)}>시도 {primaryAttempt.n} 저장</Button>
+    : statusLine.primary === 'play' ? playButton(true)
+      : statusLine.primary === 'run' ? runButton(true)
+        : statusLine.primary === 'open_editor' ? <Button variant="primary" onClick={() => void openEditor()}>Godot 에디터에서 장면 열기</Button> : undefined
+  const more: MoreItem[] = [
+    { label: '장면 구성', onSelect: () => setConfigOpen(true) },
+    ...(statusLine.primary === 'open_editor' ? [] : [{ label: 'Godot 에디터에서 장면 열기', onSelect: () => void openEditor() }]),
+    { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, view.scenePath) }
+  ]
+  const head = <ScreenHeader title={view.name} meta={`검사 장면 · ${view.gameName}`}
+    status={{ word: statusLine.badge?.text ?? '검사 장면', rest: nextStep, live: true }}
+    actions={<>{statusLine.primary !== 'play' && playButton(false)}{statusLine.primary !== 'run' && runButton(false)}</>} more={more} primary={primary} />
+  const tabs = [{ id: 'input', label: '입력' }, { id: 'result', label: `결과 ${view.history.length}` }, { id: 'bugs', label: '버그 메모' }] as const
+  const viewBar = <>
+    <div className="view-tabs" role="group" aria-label="검사 장면 보기">
+      {tabs.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={tab === item.id} onClick={() => setTab(item.id)}>{item.label}</button>)}
+    </div>
+    <span className="view-gap" />
+    <span className="caption"><RichText value={view.headerLine} /></span>
+  </>
+  const stage = <div className="gym-frame-stage">
+    <div className="gym-frame-tab" hidden={tab !== 'input'} role="region" aria-label="입력 탭">
+      {view.expect && <div className="gym-expect"><span className="caption">기대 결과</span><span>{view.expect}</span></div>}
+      {view.showCards ? <InputCard
+        gameId={gameId}
+        view={view}
+        saving={{ attempt: saving, onSave: (s, n) => void save(s, n) }}
+        actions={{
+          selectRun,
+          refresh,
+          onNotice: setNotice,
+          onReplay: (name) => void replay(name),
+          onBug: (input) => { setTab('bugs'); setBugStart((current) => ({ nonce: (current?.nonce ?? 0) + 1, input })) }
+        }}
+        opened={{ name: openedInput, set: setOpenedInput }}
+        cardRef={inputCard}
+      /> : <ConfigCard view={view} onOpenEditor={() => void openEditor()} />}
+    </div>
+    <div className="gym-frame-tab" hidden={tab !== 'result'} role="region" aria-label="결과 탭">
+      {view.showCards ? <ResultCard gameId={gameId} view={view} selectRun={selectRun} /> : <p className="caption">맵과 배치를 채우면 결과가 생김</p>}
+    </div>
+    <div className="gym-frame-tab" hidden={tab !== 'bugs'} role="region" aria-label="버그 메모 탭">
+      <BugMemoPanel gameId={gameId} view={view} start={bugStart} onSelect={setBug} onReplay={(input) => void replay(input)} />
+    </div>
+  </div>
+  const side = <div className="review-side gym-frame-side">
+    <LogicAgentCard gameId={gameId} item={view.name} gymRevision={gymRevision} canOpen={(name) => view.savedInputs.some((row) => row.name === name)}
+      onOpen={(name, runId) => {
+        setTab('input')
+        setOpenedInput(name)
+        selectRun(runId)
+        inputCard.current?.scrollIntoView({ block: 'nearest' })
+      }} />
+    <PlayConnection gameId={gameId} />
+  </div>
+  return <>
+    <ReviewLayout rootLabel={`${view.name} 검사 장면`} label="검사 장면 무대" wide head={head} view={viewBar} stage={stage}
+      read={session ? <JudgmentRow judgment={judgment} memoRef={memoRef} compact /> : undefined}
+      side={side} foot={<LogicRequest gameId={gameId} scene={view.name} bug={bug} gymRevision={gymRevision} />}
+      notice={notice ? <p>{notice}</p> : undefined}
+      overlay={configOpen ? <FloatingPanel id="gym-item-config" title="장면 구성" onClose={() => setConfigOpen(false)} size={lowRight(600, 560)}>
+        <ConfigCard view={view} onOpenEditor={() => void openEditor()} />
+      </FloatingPanel> : undefined} />
+  </>
 }
 
 /** A panel's first place: low on the right, clear of the head's buttons and the status card's actions. */

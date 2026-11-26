@@ -6,6 +6,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
+import { DEFAULT_SCENE, type CombatScene } from '../../src/shared/combat'
 
 // 스킬 한 장 (Skill.dc.html, 2026-11-15): 목록 opens a skill as one sheet; 에이전트와 다듬기 asks the agent (started by
 // 자동 이어서 실행 — a fake agent, never the real CLIs), its result is written with tools/gym/gym.py as an agent would,
@@ -555,7 +556,7 @@ test('로직 검사 asks the agent about a scene; its result is decided in 할 �
 })
 
 /** A new-format skill's experiment with a result (as the app writes it: hitboxes only); `remove` takes the skill away after. */
-function skillExperiment(skillId: string, name: string, remove: 'folder' | 'broken' | null, withResult = true): { id: string; attempt: string; folder: string; finish: () => void } {
+function skillExperiment(skillId: string, name: string, remove: 'folder' | 'broken' | null, withResult = true, combat: CombatScene | null = null): { id: string; attempt: string; folder: string; finish: () => void } {
   const definition = withDelivery(read<SkillFile>(join(SOURCE, 'assets/skills/lava-burst/skill.json')), 'area')
   const current = { ...definition, id: skillId, name: `${name} 스킬`, effects: [], sounds: [] }
   const folder = join(game, 'assets/skills', current.id)
@@ -563,7 +564,7 @@ function skillExperiment(skillId: string, name: string, remove: 'folder' | 'brok
   writeFileSync(join(folder, 'skill.json'), JSON.stringify(skillDefinition(current)))
   const experiment = createExperiment(game, {
     name, kind: 'staging', targetLabel: current.name, scene: null, importedFrom: null,
-    staging: { bundle: { skill: skillDefinition(current) as SkillFile, effects: [] }, conditions: { target: { name: 'bat_cave', motion: 'idle', facesLeft: true }, attackerFacesLeft: false, scene: 'hit', seed: 1234 } }
+    staging: { bundle: { skill: skillDefinition(current) as SkillFile, effects: [] }, conditions: { target: { name: 'bat_cave', motion: 'idle', facesLeft: true }, attackerFacesLeft: false, scene: 'hit', seed: 1234, ...(combat ? { combat } : {}) } }
   })
   if (!experiment.ok) throw new Error(experiment.message)
   const attempt = saveRequest(game, REPO, experiment.id, { want: '타격 정지 늘리기', problem: '', keep: '' }, null)
@@ -624,6 +625,24 @@ test('what is being written stays when the result arrives (V3 re-review P2)', as
   await foot.fill('')
   await feedback.fill('')
   expect(setVerdict(game, REPO, made.id, made.attempt, { kind: 'reject', reason: '정리' })).toMatchObject({ ok: true })
+})
+
+test('a combat experiment whose skill was deleted lays out as 스킬 한 장: 보기 줄, stage, 사건 with the real events (V3 re-review 3)', async () => {
+  // As 스킬·피격 실험's 실험으로 남기기 makes it (the scene in its conditions), then its skill taken away.
+  skillExperiment('gone-combat', '지운 전투 스킬 다듬기', 'folder', true, { ...DEFAULT_SCENE, targetX: 120 })
+  await toTodo()
+  await todoRow(/지운 전투 스킬 다듬기/).click()
+  await expect(page.locator('.view-bar').getByRole('group', { name: '재생할 쪽' })).toBeVisible()
+  await expect(page.locator('.view-bar').getByRole('checkbox', { name: '공격·피격 영역 보기' })).toBeVisible()
+  await expect(page.getByRole('main', { name: '결정' }).getByRole('region', { name: '스킬 판정 재생' })).toBeVisible()
+  await expect(page.locator('.read-bar').getByRole('slider', { name: '스킬 시점' })).toBeVisible()
+  const under = page.getByRole('region', { name: '무대 아래' })
+  await expect(under.getByRole('button', { name: '사건', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(under.locator('.combat-events button').first()).toBeVisible()
+  await expect(under.locator('.combat-readout')).toBeVisible()
+  expect(await page.locator('.stage-area').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  await page.locator('.screen-head').getByRole('button', { name: '이 값으로 확정', exact: true }).click()
+  await expect(todoRow(/지운 전투 스킬 다듬기/)).toHaveCount(0)
 })
 
 test('R with a reason written asks again from outside the field (V3 review P2)', async () => {

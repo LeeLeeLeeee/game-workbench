@@ -83,7 +83,8 @@ export function BugMemoPanel({ gameId, view, start, onSelect, onReplay }: {
       </button>
     })}
     {/* The editor floats (2026-11-17) but stays inside this card, so its labels and the page's key rules still apply. */}
-    {draft && <FloatingPanel id="gym-bug-memo" title="버그 메모" onClose={close} size={{ width: 420, height: 460, y: Math.max(64, window.innerHeight - 484) }}>
+    {/* First placed over the stage, clear of the side panel whose foot asks the agent (Logic-Scene, V4). */}
+    {draft && <FloatingPanel id="gym-bug-memo" title="버그 메모" onClose={close} size={{ width: 420, height: 460, x: Math.max(24, window.innerWidth - 380 - 420 - 24), y: Math.max(64, window.innerHeight - 484) }}>
       <div className="gym-bug-fields">
         <p className="caption">장면 · {view.name}</p>
         <label><span className="caption">연결할 입력</span><select className="input" aria-label="연결할 입력" value={draft.input ?? ''} onChange={(event) => setDraft({ ...draft, input: event.target.value || null })}>

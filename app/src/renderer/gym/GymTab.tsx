@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GymItemView, GymListView } from '../../shared/types'
 import type { BugMemoEntry } from '../../shared/bugMemos'
 import { errorText } from '../input'
-import { Badge, Button, Icon, Keycap, RichText } from '../ui'
+import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, ViewBar, type MoreItem, type ScreenStatus } from '../ui'
 import { GymItemPage } from './GymItemPage'
 import { ignoreKey } from './keys'
-import { PlayConnection } from './PlayConnection'
+import { ConnectionSteps, useConnection } from './PlayConnection'
 import type { AssetLocation } from '../assets/AssetsTab'
 import { EffectsLab, type ExperimentStart, type PlayLocation } from './EffectsLab'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
@@ -97,15 +97,58 @@ export function LogicTab({ gameId, focus }: { gameId: string; focus: string | nu
     reportGymMode('logic')
     return () => reportGymMode(null)
   }, [])
-  const [message, setMessage] = useState<string | null>(null)
-  return <main className="gym-workspace">
-    <header className="gym-workspace-head"><div><div className="eyebrow">로직 검사</div><h1 className="h-page">맵 위에서 로직이 맞게 도는지 확인하기</h1></div>
-      {message && <span role="status" className="caption">{message}</span>}
-      <Button icon={<Icon name="external" />} onClick={() => void window.wb.openGodotEditor(gameId).then((r) => setMessage(r.ok ? null : r.message))}>Godot에서 열기</Button>
-    </header>
-    <div className="gym-logic"><LogicGym key={focus ?? ''} gameId={gameId} focus={focus} /></div>
-  </main>
+  // Logic-Setup / Logic-Scene (V4): each state draws its own 화면 머리, 목록 칸 and stage.
+  return <main className="gym-workspace"><div className="skills-library"><LogicGym key={focus ?? ''} gameId={gameId} focus={focus} /></div></main>
 }
+
+/** The game's name for 로직 검사's 화면 머리. */
+function useGameName(gameId: string): string {
+  const [name, setName] = useState('')
+  useEffect(() => {
+    let alive = true
+    void window.wb.getState().then((state) => { if (alive) setName(state.games.find((game) => game.id === gameId)?.name ?? '') }, () => undefined)
+    return () => { alive = false }
+  }, [gameId])
+  return name
+}
+
+/** No add-on yet, or no scene yet (Logic-Setup.dc.html): 화면 머리, 목록 칸, and 게임과 연결's four steps on the stage. */
+function LogicSetup({ gameId, word, next, primary, more, list }: {
+  gameId: string
+  /** The 상태 줄's word: 검사 애드온 없음, 검사 장면 없음. */
+  word: string
+  /** The next step when it is not a connection step (새 검사 장면), with its 주 버튼. */
+  next?: string; primary?: ReactNode
+  more: MoreItem[]; list: ReactNode
+}) {
+  const conn = useConnection(gameId)
+  const step = next ?? (conn.next ? conn.next.label : null)
+  const status: ScreenStatus = { word, rest: [step ? `다음: ${step}` : '', `게임과 연결 ${conn.done} / 4`].filter(Boolean).join(' · '), live: true }
+  const [message, setMessage] = useState<string | null>(null)
+  const connectMore: MoreItem[] = [
+    { label: '연결 상태 다시 확인', onSelect: conn.recheck },
+    ...(conn.connection?.runtimeInstalled ? [{ label: '잇기 안내 보기', onSelect: () => conn.act('open-guide') }] : []),
+    ...(conn.connection?.ready ? [{ label: '전투 장면 다시 고르기', onSelect: () => conn.act('pick-scene') }] : [])
+  ]
+  const head = <ScreenHeader title="로직 검사" meta={useGameName(gameId)} status={status} more={[...more, ...connectMore]}
+    actions={<Button onClick={() => void window.wb.openGodotEditor(gameId).then((r) => setMessage(r.ok ? null : r.message))}>Godot에서 열기</Button>}
+    primary={primary ?? (conn.next && <Button variant="primary" disabled={conn.busy} onClick={() => conn.next && conn.act(conn.next.action)}>{conn.next.label}</Button>)} />
+  const problem = message ?? (conn.notice && conn.notice.action !== 'pick-scene' ? conn.notice.message : null)
+  return <div className="review-screen" role="region" aria-label="로직 검사">
+    {head}
+    <div className="workspace">
+      {list}
+      <main className="workspace-stage" aria-label="게임과 연결">
+        <ViewBar><span className="view-seg-label">게임과 연결</span><span className="view-gap" /><span className="caption">{conn.done} / 4</span></ViewBar>
+        <div className="stage-area gym-setup-stage">
+          {problem && <p role="alert" className="sk-problem">{problem}</p>}
+          <ConnectionSteps conn={conn} />
+        </div>
+      </main>
+    </div>
+  </div>
+}
+
 
 /** Real gym items, captured inputs and Godot run results. */
 function LogicGym(props: { gameId: string; focus: string | null }) {
@@ -264,109 +307,46 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   if (error && !list) return <main className="detail-col placeholder">{error}</main>
   if (!list) return <main className="detail-col" />
 
-  if (!list.addonPresent) {
-    return (
-      <main className="detail-col gym-empty">
-        <div className="gym-empty-inner">
-          <h1 className="h-sheet">로직 검사 애드온을 게임에 넣으세요</h1>
-          <p className="secondary">
-            게임의 <span className="mono">addons/</span>에 gym 폴더를 넣으면, Godot에서 한 조작을 기록해 두고 같은 조작으로 다시 검사할 수 있습니다.
-          </p>
-          <PlayConnection key={gameId} gameId={gameId} />
-          <Button icon={<Icon name="folder" />} onClick={() => void window.wb.revealAddon()}>
-            파일 위치 열기
-          </Button>
-        </div>
-      </main>
-    )
-  }
-
-  if (list.items.length === 0) {
-    return (
-      <main className="detail-col gym-empty">
-        <div className="gym-empty-inner">
-          <h1 className="h-sheet">검사 장면이 없습니다</h1>
-          <p className="secondary">검사 장면 하나는 "이 맵에서 이렇게 하면 이렇게 된다"를 확인합니다.</p>
-          {!creating && (
-            <Button variant="primary" icon={<Icon name="plus" />} onClick={() => setCreating(true)}>
-              새 검사 장면
-            </Button>
-          )}
-          {creating && <NewItemForm gameId={gameId} onDone={created} onCancel={() => setCreating(false)} />}
-          <p className="caption">에이전트가 게임의 gym 폴더에 장면을 만들어도 여기에 바로 나옵니다.</p>
-          <PlayConnection key={gameId} gameId={gameId} />
-        </div>
-      </main>
-    )
-  }
-
   const { runAll: runAllView } = list
+  const verified = bugs.some((entry) => entry.memo?.state === 'verified' && !entry.problem)
+  // 목록 칸 (Logic-Scene.dc.html): 검사 장면 with their state words, 새 검사 장면, and the bug memos and the run of all at
+  // its foot.
+  const listColumn = <section aria-label="검사 장면 목록" className="workspace-list logic-list">
+    <h2 className="todo-group-head">검사 장면 <span>{list.items.length}</span></h2>
+    {list.items.map((row) => <button key={row.name} type="button" className="todo-row logic-row" aria-current={row.name === selected ? 'true' : undefined}
+      title={row.sub.map((part) => part.text).join('')} onClick={() => select(row.name)}>
+      <span className="todo-row-title">{row.name}</span><span className="todo-row-task">{row.badge.text}</span>
+    </button>)}
+    {list.addonPresent && <Button variant="text" icon={<Icon name="plus" />} onClick={() => setCreating(true)} aria-expanded={creating}>새 검사 장면</Button>}
+    {creating && <NewItemForm gameId={gameId} onDone={created} onCancel={() => setCreating(false)} />}
+    {createdNotice && <p className="caption gym-runall" role="alert">{createdNotice}</p>}
+    <span className="logic-list-gap" />
+    {list.addonPresent && list.items.length > 0 && <div className="logic-list-foot">
+      <span className="caption">버그 메모 {bugs.filter((entry) => entry.memo).length} · 고침 확인 {bugs.filter((entry) => entry.memo?.state === 'verified').length}</span>
+      <Button disabled={fixedChecking || Boolean(runAllView?.running) || !verified} disabledReason={verified ? null : '고침 확인한 메모가 없습니다'} onClick={() => void runAll(true)}>
+        {fixedChecking ? '다시 확인 중' : '고친 버그 다시 확인'}
+      </Button>
+      {!runAllView?.running && <Button keycapAfter="Shift+R" onClick={() => void runAll()}>모두 자동 확인</Button>}
+      {runAllView && <div className="gym-runall" role="status">
+        <span className="caption">{runAllView.label}</span>
+        {runAllView.running && <Button onClick={() => void window.wb.gymCancelRunAll(gameId)}>취소</Button>}
+      </div>}
+      {runAllNotice && <p className="caption gym-runall" role="alert">{runAllNotice}</p>}
+    </div>}
+  </section>
 
-  return (
-    <>
-      <section aria-label="검사 장면 목록" className="list-col">
-        <div className="list-head">
-          <span className="eyebrow">검사 장면</span>
-          <span className="caption">{list.items.length}</span>
-        </div>
-        <div className="gym-list-controls">
-          <span className="caption">버그 메모 {bugs.filter((entry) => entry.memo).length}개 · 고침 확인 {bugs.filter((entry) => entry.memo?.state === 'verified').length}개</span>
-          <Button disabled={fixedChecking || Boolean(runAllView?.running) || !bugs.some((entry) => entry.memo?.state === 'verified' && !entry.problem)}
-            disabledReason={bugs.some((entry) => entry.memo?.state === 'verified' && !entry.problem) ? null : '고침 확인한 메모가 없습니다'} onClick={() => void runAll(true)}>
-            {fixedChecking ? '다시 확인 중' : '고친 버그 다시 확인'}
-          </Button>
-          {!runAllView?.running && (
-            <Button keycap="Shift+R" onClick={() => void runAll()}>
-              모두 자동 확인
-            </Button>
-          )}
-          {runAllView && (
-            <div className="gym-runall" role="status">
-              <span className="caption">{runAllView.label}</span>
-              {runAllView.running && <Button onClick={() => void window.wb.gymCancelRunAll(gameId)}>취소</Button>}
-            </div>
-          )}
-          {runAllNotice && (
-            <p className="caption gym-runall" role="alert">
-              {runAllNotice}
-            </p>
-          )}
-          <Button variant="text" icon={<Icon name="plus" />} onClick={() => setCreating(true)} aria-expanded={creating}>
-            새 검사 장면
-          </Button>
-          {createdNotice && (
-            <p className="caption gym-runall" role="alert">
-              {createdNotice}
-            </p>
-          )}
-        </div>
-        {creating && <NewItemForm gameId={gameId} onDone={created} onCancel={() => setCreating(false)} />}
-        {list.items.map((row) => (
-          <button
-            key={row.name}
-            type="button"
-            className="list-row gym-list-row"
-            aria-current={row.name === selected ? 'true' : undefined}
-            onClick={() => select(row.name)}
-          >
-            <span className="gym-list-text">
-              <span>{row.name}</span>
-              <span className="caption">
-                <RichText value={row.sub} />
-              </span>
-            </span>
-            <Badge {...row.badge} />
-          </button>
-        ))}
-      </section>
-
-      {view && view.name === selected ? (
-        <GymItemPage key={`${gameId}:${view.name}`} gameId={gameId} view={view} selectRun={setRunId} refresh={() => refreshRef.current()} gymRevision={gymRevision} />
-      ) : (
-        <main className="detail-col gym-detail"><PlayConnection key={gameId} gameId={gameId} /></main>
-      )}
-    </>
-  )
+  if (!list.addonPresent) {
+    return <LogicSetup gameId={gameId} word="검사 애드온 없음" list={listColumn}
+      more={[{ label: '애드온 파일 위치 열기', onSelect: () => void window.wb.revealAddon() }]} />
+  }
+  if (list.items.length === 0) {
+    return <LogicSetup gameId={gameId} word="검사 장면 없음" next="새 검사 장면" list={listColumn} more={[]}
+      primary={<Button variant="primary" onClick={() => setCreating(true)}>새 검사 장면</Button>} />
+  }
+  return <ReviewListContext.Provider value={listColumn}>
+    {view && view.name === selected ? <GymItemPage key={`${gameId}:${view.name}`} gameId={gameId} view={view} selectRun={setRunId} refresh={() => refreshRef.current()} gymRevision={gymRevision} />
+      : <LogicSetup gameId={gameId} word="불러오는 중" list={listColumn} more={[]} />}
+  </ReviewListContext.Provider>
 }
 
 /** Inline name field for 새 항목 (Enter 만들기 · Esc 취소). */
