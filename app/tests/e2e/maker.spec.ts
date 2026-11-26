@@ -2379,6 +2379,8 @@ test('프롭 마무리: tile grid, keyboard and drag edits send placement only; 
   const output = page.getByRole('region', { name: '프롭 마무리', exact: true })
   const picture = output.getByLabel('타일 격자 위 프롭', { exact: true })
   await expectPropHandlesFit(output)
+  await expectViewBarOnTop()
+  await expectHelp('빨간 점은 프롭을 놓을 바닥 기준점')
   for (const bg of ['밝은', '어두운']) for (const scale of [1, 2, 4]) {
     await page.getByRole('group', { name: '바탕', exact: true }).getByRole('button', { name: `${bg} 바탕`, exact: true }).click()
     await page.locator('.view-bar').getByRole('group', { name: '프롭 배율', exact: true }).getByRole('button', { name: `${scale}배`, exact: true }).click()
@@ -3370,7 +3372,8 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expectNoPageScroll()
   await finish.click()
   const result = page.getByRole('region', { name: '맵 배치 초안', exact: true })
-  await page.getByRole('group', { name: '맵 보기' }).getByRole('button', { name: '디자인', exact: true }).click()
+  await expectViewBarOnTop()
+  await page.locator('.view-bar').getByRole('group', { name: '맵 보기' }).getByRole('button', { name: '디자인', exact: true }).click()
   await expect(result.getByRole('img', { name: '고른 맵 디자인', exact: true })).toBeVisible()
   await expectNoPageScroll()
   await page.getByRole('group', { name: '맵 보기' }).getByRole('button', { name: '배치 보기', exact: true }).click()
