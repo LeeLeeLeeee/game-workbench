@@ -61,7 +61,7 @@ import { SkillSheet } from '../../src/renderer/skills/SkillSheet'
 import { ExperimentSheet } from '../../src/renderer/skills/ExperimentSheet'
 import { EffectSheet } from '../../src/renderer/skills/EffectSheet'
 // (2026-11-15, Claude) the effect fields moved from the removed 이펙트 편집 screen (EffectEditor) to EffectFields.
-import { ParamsEditor, EffectPreview } from '../../src/renderer/assets/play/EffectFields'
+import { ParamsEditor } from '../../src/renderer/assets/play/EffectFields'
 import { bundleDiff } from '../../src/renderer/skills/AttemptStage'
 import { SoundPage } from '../../src/renderer/assets/sound/SoundPage'
 import { BugMemoPanel } from '../../src/renderer/gym/BugMemoPanel'
@@ -75,7 +75,9 @@ const wb = {
   getExperiment: vi.fn(), listExperiments: vi.fn(), getSettings: vi.fn(), listPlayAssets: vi.fn(), listCharacters: vi.fn(),
   onChanged: vi.fn(), setExperimentVerdict: vi.fn(), applyExperimentAttempt: vi.fn(), saveExperimentRequest: vi.fn(),
   createExperiment: vi.fn(), saveSkill: vi.fn(), saveEffect: vi.fn(), agentRunStop: vi.fn(),
-  getSound: vi.fn(), saveSound: vi.fn(), gymBugList: vi.fn(), gymBugSave: vi.fn(), onGymProgress: vi.fn()
+  getSound: vi.fn(), saveSound: vi.fn(), gymBugList: vi.fn(), gymBugSave: vi.fn(), onGymProgress: vi.fn(),
+  // (2차 V2) 이펙트 한 장 holds its bake itself: the 화면 머리 has Godot용 시트 굽기.
+  effectBakeStatus: vi.fn(), bakeEffect: vi.fn()
 }
 function render(): ReactNode {
   for (let n = 0; n < 20; n++) {
@@ -139,6 +141,7 @@ beforeEach(() => {
   wb.getExperiment.mockImplementation(async () => view)
   wb.listExperiments.mockResolvedValue([{ id: 'exp-1', kind: 'staging', skill: 'skill-1', archived: false, updatedAt: '' }])
   wb.getSettings.mockResolvedValue({ godotPath: null, godotPathExists: false })
+  wb.effectBakeStatus.mockResolvedValue({ latest: null, matches: false })
   wb.listPlayAssets.mockImplementation(async () => plays); wb.listCharacters.mockResolvedValue({ characters: [] })
   wb.onChanged.mockImplementation((listener: (event: ChangedEvent) => void) => { changes.add(listener); return () => changes.delete(listener) })
   wb.onGymProgress.mockReturnValue(() => undefined); wb.gymBugList.mockResolvedValue([])
@@ -453,13 +456,16 @@ describe('independent effect sheet image save race', () => {
     let complete!: (result: { ok: true; id: string }) => void
     wb.saveEffect.mockImplementationOnce(() => new Promise((resolve) => { complete = resolve }))
     component = () => EffectSheet({ gameId: 'g', entry: plays.effects[0], characters: [], onClose: vi.fn(), onOpenSkill: vi.fn(), onDuplicated: vi.fn(), onDeleted: vi.fn() })
-    render(); click('모든 값 펼치기'); render()
+    // (2차 V2) The page keeps 모든 값 in its side panel's 값 tab, mounted with the other tabs.
+    render()
     const imported = (image: string) => (nodes().find((node) => node.type === ParamsEditor)!.props.onImported as (value: unknown) => void)({ width: 1, height: 1, image })
     imported('first-image'); render(); await vi.advanceTimersByTimeAsync(400)
     expect(wb.saveEffect).toHaveBeenCalledOnce()
     imported('newer-image'); render()
     complete({ ok: true, id: 'effect-1' }); await flush()
-    expect(nodes().find((node) => node.type === EffectPreview)!.props.sheet).toBe('newer-image')
+    // The stage's picture shows the newer sheet (the page lays the preview's parts out itself).
+    expect(nodes().some((node) => node.props.sheet === 'newer-image')).toBe(true)
+    expect(nodes().some((node) => node.props.sheet === 'first-image')).toBe(false)
   })
 })
 

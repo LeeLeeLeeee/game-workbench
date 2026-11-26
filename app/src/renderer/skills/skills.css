@@ -178,3 +178,28 @@
 .sk-side-notice > span { flex: 1; min-width: 0; }
 .sk-stage-col .combat-check-tables { flex: 0 1 auto; min-height: 64px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); }
 .sk-stage-col .combat-check-view > .combat-case-replay { min-height: 160px; }
+
+/* ── 이펙트 한 장 (2차 V2: Effect-Sheet, Effect-Edit): the picture fills the stage; play is the 읽는 줄; the layer
+   timeline is a fixed strip under it; the cards are the side panel's tabs. ── */
+.review-screen .fx-effect-canvas { flex: 1 1 0; min-height: 0; height: auto; display: flex; align-items: center; justify-content: center; padding: 8px; border: 0; border-radius: var(--radius-stage); background: var(--midnight); }
+.review-screen .fx-effect-viewport { flex: 1 1 0; min-height: 0; height: auto; }
+.read-bar .fx-play { gap: 6px; }
+.read-bar .pa-time { flex: 1 1 auto; min-width: 120px; }
+.read-bar .fx-readout { margin: 0; font-size: 13px; }
+.fx-effect-under { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 16px 10px; border-top: 1px solid var(--graphite); }
+.fx-effect-under .fx-layer-timeline { height: 86px; border: 0; border-radius: 0; padding: 0; }
+.fx-effect-under .fx-layer-timeline > .caption { margin: 0 0 4px; }
+.fx-sheet-message { display: flex; flex-direction: column; gap: 10px; }
+.fx-sheet-side .fx-layer-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.fx-sheet-side .fx-layer-row { display: flex; align-items: center; gap: 6px; }
+.fx-sheet-side .fx-layer-list .fx-layer-row { min-height: 36px; padding: 0 10px; border-radius: var(--radius-card); }
+.fx-sheet-side .fx-layer-list .fx-layer-row:has(.sk-link[aria-pressed='true']) { background: var(--graphite); }
+.fx-sheet-side .fx-layer-list .sk-link[aria-pressed='true'] { font-weight: 600; text-decoration: none; }
+.fx-sheet-side .fx-layer-where { margin-left: auto; }
+.fx-sheet-side .fx-layer-row > select { flex: 1; min-width: 0; }
+.fx-sheet-side .sk-all-cols { display: flex; flex-direction: column; gap: 12px; }
+/* The stacked layout of the panel over a skill sheet. */
+.fx-effect-stack { display: flex; flex-direction: column; gap: 8px; }
+.fx-sheet-side .fx-layer-list .sk-link { text-decoration: none; }
+.fx-sheet-side .fx-layer-list li { border: 0; padding: 0; background: transparent; }
+.read-bar .fx-play, .read-bar .fx-play[aria-pressed='true'] { border-color: var(--slate); background: transparent; color: var(--white); }

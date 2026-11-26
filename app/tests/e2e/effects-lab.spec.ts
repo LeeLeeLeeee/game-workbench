@@ -91,6 +91,11 @@ async function changed(canvas: Locator, band = 6): Promise<{ left: number; right
   }, band)
 }
 
+/** 2차 V2 (FX-Lab.dc.html): the lab's side panel tabs 장면, 연출 값, A/B, 저장. */
+async function tab(lab: Locator, name: '장면' | '연출 값' | 'A/B' | '저장'): Promise<void> {
+  await lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
+}
+
 async function setNumber(lab: Locator, name: string, value: number): Promise<void> {
   const input = lab.getByRole('spinbutton', { name, exact: true })
   await input.fill(String(value))
@@ -113,7 +118,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   await expect(lab.getByRole('spinbutton', { name: '밀림 값 (px)' })).toHaveValue('24')
   const canvas = lab.getByRole('img', { name: /연출 미리보기/ })
   await expect(canvas).toHaveAttribute('data-contact-x', /\d/)
-  const intent = lab.getByRole('region', { name: '선택한 프레임' })
+  const intent = lab.getByRole('group', { name: '선택한 프레임' })
   const frames = lab.getByRole('region', { name: '타임라인' })
 
   // Before contact: the attacker moves in, nothing hits yet; the trail belongs to the attacker side only.
@@ -131,7 +136,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
 
   // Contact: time stops, the target (not the attacker) flashes.
   await frames.getByRole('button', { name: /^프레임 5로 이동/ }).click()
-  await expect(intent).toContainText('타격 정지 중: 가장 낮은 물기 타격')
+  await expect(intent).toContainText('타격 정지 중 · 가장 낮은 물기 타격')
   await expect(intent).toContainText('피격자 번쩍임')
   await expect(lab.locator('.fx-readout')).toContainText('정지 0/110ms')
   await page.screenshot({ path: join(SHOTS, '1440-2-hitstop.png') })
@@ -217,6 +222,8 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await expect(lab.getByRole('spinbutton', { name: '타격 정지 값 (ms)' })).toHaveValue('110')
   await expect(lab.locator('.fx-readout b')).toHaveText('프레임 6')
 
+  // The name and memo are in the 저장 tab; 값 저장 is the 화면 머리's 주 버튼.
+  await tab(lab, '저장')
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('묵직한 물기')
   await lab.getByRole('textbox', { name: '실험 메모' }).fill('B는 정지가 길어 물기가 또렷하다')
   await lab.getByRole('button', { name: '값 저장', exact: true }).click()
@@ -224,9 +231,12 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await lab.getByRole('button', { name: '값 저장', exact: true }).click()
   await expect(lab.getByRole('alert').filter({ hasText: '이름을 입력하세요' })).toBeVisible()
 
+  await tab(lab, '연출 값')
   await setNumber(lab, '타격 정지 값 (ms)', 10)
   await lab.getByRole('button', { name: '빗나감', exact: true }).click()
+  await tab(lab, '저장')
   await lab.getByRole('button', { name: '묵직한 물기 불러오기' }).click()
+  await tab(lab, '연출 값')
   await expect(lab.getByRole('spinbutton', { name: '타격 정지 값 (ms)' })).toHaveValue('110')
   await expect(lab.getByRole('button', { name: '맞음', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await ab.getByRole('button', { name: /^A/ }).click()
@@ -239,16 +249,21 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   await expect(frames).toContainText('소리 꺼짐')
   await sound.check()
   await expect(frames).toContainText('합성 임시음')
-  await expect(lab).toContainText('앱이 만든 임시 타격음입니다. 내가 가져온 소리 파일이나 게임(Godot)의 소리는 여기서 나지 않습니다.')
+  // What the sound is, is said in "?" (FX-Lab.dc.html moves the sentence there).
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toContainText('앱이 만든 임시 타격음입니다.')
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await lab.getByRole('button', { name: '임시 소리 듣기', exact: true }).click()
   await expect(lab.getByRole('img', { name: /연출 미리보기/ })).toBeVisible()
   await sound.uncheck()
 
   // Leaving the mode keeps the saved list and current values (stored in this app only).
   // 2026-11-15: 자유 실험 opens from the 스킬·이펙트 list; leaving to the list and back keeps them.
-  await page.getByRole('button', { name: '스킬·이펙트 목록', exact: true }).click()
+  await lab.getByRole('button', { name: '스킬·이펙트', exact: true }).first().click()
   await page.getByRole('button', { name: '자유 실험', exact: true }).click()
+  await tab(lab, '저장')
   await expect(lab.getByRole('button', { name: '묵직한 물기 불러오기' })).toBeVisible()
+  await tab(lab, '연출 값')
   for (const [file, hash] of hashes) expect(sha(file)).toBe(hash)
 })
 
@@ -279,14 +294,15 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
   await fits()
   await page.screenshot({ path: join(SHOTS, '1100-2-hitstop.png') })
   for (const group of ['화면', '소리']) await lab.getByRole('button', { name: new RegExp(`^${group}`) }).click()
-  await expect.poll(() => lab.locator('.fx-side').evaluate((side) => [...side.querySelectorAll<HTMLElement>('.fx-prm-lbl, .fx-prm-val, .fx-grp-head')]
+  await expect.poll(() => lab.locator('.fx-lab-side').evaluate((side) => [...side.querySelectorAll<HTMLElement>('.fx-prm-lbl, .fx-prm-val, .fx-grp-head')]
     .filter((el) => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > side.getBoundingClientRect().right + 0.5).map((el) => el.textContent))).toEqual([])
-  await lab.locator('.fx-side').screenshot({ path: join(SHOTS, '1100-side-panel.png') })
+  await lab.locator('.fx-lab-side').screenshot({ path: join(SHOTS, '1100-side-panel.png') })
   for (const group of ['화면', '소리']) await lab.getByRole('button', { name: new RegExp(`^${group}`) }).click()
   await lab.evaluate((el) => el.scrollTo(0, 0))
   await frames.getByRole('button', { name: /^프레임 6로 이동/ }).click()
   await page.screenshot({ path: join(SHOTS, '1100-3-after.png') })
 
+  await tab(lab, '장면')
   await lab.getByLabel('공격자 에셋', { exact: true }).selectOption('knight')
   await expect(lab.getByLabel('공격자 동작', { exact: true })).toHaveValue('attack')
   await lab.getByLabel('피격자 에셋', { exact: true }).selectOption('bat_cave')
@@ -299,8 +315,9 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
   await facing.check()
   expect((await changed(canvas, 0)).all).toBeGreaterThan(200)
   await facing.uncheck()
-  await expect(lab.locator('.fx-cast-row')).toContainText('80×64')
-  await expect(lab.locator('.fx-cast-row')).toContainText('92×72')
+  // The stage's bar names who stands there and in which motion (the size row went with FX-Lab.dc.html).
+  await expect(lab.locator('.fx-stage-bar .fx-cast')).toContainText('knight')
+  await expect(lab.locator('.fx-stage-bar .fx-cast')).toContainText('동굴 박쥐')
   // The stage names an asset by its displayName (동굴 박쥐 for bat_cave).
   await expect(canvas).toHaveAttribute('aria-label', /knight.*동굴 박쥐/)
   await fits()

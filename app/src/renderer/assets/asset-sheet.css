@@ -16,13 +16,6 @@
 .as-list-gap { flex: 1; }
 .as-list-keys { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 10px; }
 
-/* ── 보기 줄 ── */
-.view-seg { display: flex; align-items: center; gap: 2px; flex: none; }
-.view-seg-label { margin-right: 6px; color: var(--fog); font-size: 12px; }
-.view-seg .btn-segment { height: 26px; padding: 0 10px; font-size: 13px; }
-.view-seg .btn-segment .keycap { margin-left: 6px; }
-.view-title { font-weight: 600; }
-
 /* ── 무대: the pictures side by side, captions under them ── */
 .as-stage { position: relative; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 40px; overflow: hidden; border-radius: var(--radius-stage);
   background: repeating-conic-gradient(#11161e 0% 25%, var(--midnight) 0% 50%) 0 0 / 24px 24px; user-select: none; }

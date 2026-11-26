@@ -70,14 +70,19 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
   if (mode === 'experiments' && page) return <main className="gym-workspace"><div className="skills-library">
     <ExperimentSheet key={`${page.id}:${page.stage?.nonce ?? 0}`} gameId={gameId} experimentId={page.id} attemptId={page.attempt} layout="page" stage={page.stage}
       onLogic={onLogic} onOpenSkill={(id) => openPlay({ kind: 'skill', id })} onOpenSettings={onOpenSettings} onClose={() => setMode('library')} onCombat={combat} /></div></main>
+  // 자유 실험 is a screen of its own (FX-Lab.dc.html): its 화면 머리 has the way back and where it was opened from.
+  const returnTo = playLocation ? { label: playLocation.kind === 'skill' ? '스킬로 돌아가기' : '이펙트로 돌아가기', onClick: () => openPlay(playLocation) }
+    : assetLocation ? { label: '에셋으로 돌아가기', onClick: () => onAsset(assetLocation) } : null
+  if (mode === 'effects') return <main className="gym-workspace"><div className="skills-library">
+    <EffectsLab gameId={gameId} assetLocation={assetLocation} onAsset={onAsset} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment}
+      frame={{ onList: () => setMode('library'), returnTo, problem }} /></div></main>
   return <main className="gym-workspace">
-    <header className="gym-workspace-head"><div><div className="eyebrow">스킬·이펙트</div><h1 className="h-page">{mode === 'combat' ? '스킬·피격 실험' : '자유 실험'}</h1></div>
+    <header className="gym-workspace-head"><div><div className="eyebrow">스킬·이펙트</div><h1 className="h-page">스킬·피격 실험</h1></div>
       {problem && <span role="alert" className="caption">{problem}</span>}
       <Button variant="text" onClick={() => setMode('library')}>스킬·이펙트 목록</Button>
       {playLocation && <Button onClick={() => openPlay(playLocation)}>{playLocation.kind === 'skill' ? '스킬로 돌아가기' : '이펙트로 돌아가기'}</Button>}
       {!playLocation && assetLocation && <Button onClick={() => onAsset(assetLocation)}>에셋으로 돌아가기</Button>}
     </header>
-    {mode === 'effects' && <EffectsLab gameId={gameId} assetLocation={assetLocation} onAsset={onAsset} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment} />}
     {mode === 'combat' && <CombatLab gameId={gameId} playLocation={playLocation} onPlayAsset={openPlay} onExperiment={experiment} />}
     {mode === 'experiments' && <p className="caption">열 실험이 없습니다.</p>}
   </main>

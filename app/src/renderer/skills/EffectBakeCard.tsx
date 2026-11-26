@@ -3,9 +3,22 @@ import type { EffectBakeInput, EffectBakeStatus } from '../../shared/effectBake'
 import { NumberInput } from '../gym/NumberInput'
 import { Button } from '../ui'
 
-export function EffectBakeCard({ gameId, effectId, dirty, revision, attacker }: {
+/** Baking an effect into a Godot sheet: the seed, the bake itself, and what the last bake says against the current values. */
+export interface EffectBake {
+  seed: number; setSeed: (seed: number) => void
+  busy: boolean
+  /** Off while baking or while a change is not saved yet. */
+  canBake: boolean
+  bake: () => void
+  /** 굽기 기록 없음, 지금 값과 같음, 지금 값과 다름, … */
+  state: string
+  latest: EffectBakeStatus['latest'] | undefined
+  error: string | undefined
+}
+
+export function useEffectBake({ gameId, effectId, dirty, revision, attacker }: {
   gameId: string; effectId: string; dirty: boolean; revision: string; attacker?: readonly string[]
-}) {
+}): EffectBake {
   const [seed, setSeed] = useState(1)
   const [status, setStatus] = useState<{ key: string; value?: EffectBakeStatus; error?: string } | null>(null)
   const [message, setMessage] = useState('')
@@ -21,7 +34,7 @@ export function EffectBakeCard({ gameId, effectId, dirty, revision, attacker }: 
     return () => { active = false }
   }, [gameId, input, key, refresh])
 
-  const bake = async () => {
+  const bake = async (): Promise<void> => {
     setMessage('')
     setBusy(true)
     try {
@@ -38,15 +51,19 @@ export function EffectBakeCard({ gameId, effectId, dirty, revision, attacker }: 
   const state = busy ? '굽는 중…' : dirty ? '변경을 저장하는 중'
     : key !== status?.key ? '굽기 기록 확인 중' : status.error ? '굽기 기록을 읽을 수 없음'
       : !latest ? '굽기 기록 없음' : status.value?.matches ? '지금 값과 같음' : '지금 값과 다름'
-  const error = message || (status?.key === key ? status.error : undefined)
+  return { seed, setSeed, busy, canBake: !busy && !dirty, bake: () => void bake(), state, latest,
+    error: message || (status?.key === key ? status.error : undefined) }
+}
 
-  return <section className="sk-card" aria-label="굽기">
-    <h2 className="sk-card-title">굽기</h2>
+/** The bake's seed, state and last record; `button` keeps its 굽기 button (the panel over a skill sheet). */
+export function EffectBakeBody({ bake, button }: { bake: EffectBake; button: boolean }) {
+  const { latest } = bake
+  return <>
     <label className="sk-value"><span>시드</span>
-      <NumberInput value={seed} min={0} max={0xffffffff} label="굽기 시드" disabled={busy} onCommit={setSeed} />
+      <NumberInput value={bake.seed} min={0} max={0xffffffff} label="굽기 시드" disabled={bake.busy} onCommit={bake.setSeed} />
     </label>
-    <Button disabled={busy || dirty} onClick={() => void bake()}>Godot용 시트 굽기</Button>
-    <p className="sk-meta" role="status">{state}</p>
+    {button && <Button disabled={!bake.canBake} onClick={bake.bake}>Godot용 시트 굽기</Button>}
+    <p className="sk-meta" role="status">{bake.state}</p>
     {latest && <>
       <p className="sk-meta">마지막으로 구운 시각 <time dateTime={latest.bakedAt}>{new Date(latest.bakedAt).toLocaleString()}</time></p>
       <ul className="sk-meta">
@@ -54,6 +71,14 @@ export function EffectBakeCard({ gameId, effectId, dirty, revision, attacker }: 
         {latest.warnings.map(({ layerId, reason }) => <li key={layerId}>{layerId} · {reason}</li>)}
       </ul>
     </>}
-    {error && <p className="sk-problem" role="alert">{error}</p>}
+    {bake.error && <p className="sk-problem" role="alert">{bake.error}</p>}
+  </>
+}
+
+export function EffectBakeCard(props: { gameId: string; effectId: string; dirty: boolean; revision: string; attacker?: readonly string[] }) {
+  const bake = useEffectBake(props)
+  return <section className="sk-card" aria-label="굽기">
+    <h2 className="sk-card-title">굽기</h2>
+    <EffectBakeBody bake={bake} button />
   </section>
 }

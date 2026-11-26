@@ -10,8 +10,10 @@ export const ReviewListContext = createContext<ReactNode>(null)
  * 확인 화면 (Todo-Review.dc.html): 화면 머리, then 목록 칸 (in 할 일), the stage with 보기 줄 above and 읽는 줄 below, and the
  * side panel whose `foot` (다시 요청) stays at the bottom. Only the side panel scrolls.
  */
-export function ReviewLayout({ head, view, stage, read, side, sideHead, notice, foot, wide = false, label = '결정', rootLabel, overlay, onSideUse }: {
+export function ReviewLayout({ head, view, stage, read, under, side, sideHead, notice, foot, wide = false, label = '결정', rootLabel, overlay, onSideUse }: {
   head: ReactNode; view?: ReactNode; stage: ReactNode; read?: ReactNode; side: ReactNode; foot?: ReactNode
+  /** Below the 읽는 줄, a fixed-height strip (이펙트 한 장's layer timeline, Effect-Sheet.dc.html). */
+  under?: ReactNode
   /** Fixed above the side panel's scrolling body (스킬 화면's 값 · 공격 범위 · 에이전트 tabs). */
   sideHead?: ReactNode
   /** The 380px side panel (스킬 화면). */
@@ -36,6 +38,7 @@ export function ReviewLayout({ head, view, stage, read, side, sideHead, notice, 
         {view !== undefined && <ViewBar>{view}</ViewBar>}
         <div className="stage-area">{stage}</div>
         {read !== undefined && <ReadBar>{read}</ReadBar>}
+        {under}
       </main>
       <SidePanel label="옆 패널" footer={foot} head={sideHead} notice={notice} wide={wide} onUse={onSideUse}>{side}</SidePanel>
     </div>

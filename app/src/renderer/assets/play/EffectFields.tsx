@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CharacterView } from '../../../shared/types'
 import { allowedAttach, ATTACH_LABEL, EFFECT_EVENTS, EFFECT_PALETTES, effectLife, effectLayers, HEX, materialLife, PARAM_SPECS, resolveEffectColor, STYLE_LABEL, withEffectLayers, type ColorStop, type CurvePoint, type EffectFile, type EffectLayer, type EffectPalettes, type NumSpec, type SheetSpec, type SkillFile } from '../../../shared/playAssets'
-import { Button, Icon } from '../../ui'
+import { Button, Icon, Keycap } from '../../ui'
 import { decodeImage, drawEffect, type EffectDrawOptions } from '../../gym/playDraw'
 import { sprite } from '../../gym/effectsDraw'
 import { NumberInput } from '../../gym/NumberInput'
@@ -10,6 +10,8 @@ import { StageView, type StagePlay } from '../../gym/StageView'
 import { stagingToProfile } from '../../gym/bundles'
 import type { Scene } from '../../gym/effects'
 import { useSheetBitmap } from '../sprite'
+import { isEditableTarget } from '../../input'
+import { controlTarget } from '../../ui/decisionKeys'
 import '../../gym/effects.css'
 import './play.css'
 
@@ -301,77 +303,137 @@ interface EffectPreviewProps {
   skills: { id: string; name: string }[]
   skillId: string
   onSkill: (id: string) => void
+  /** Space plays and pauses (the page; not the panel over a skill sheet, whose own stage has Space). */
+  spaceKey?: boolean
 }
+
+/**
+ * The preview's parts: the view choices (보기 줄), the picture (stage), play (읽는 줄) and the layer timeline under it.
+ * 이펙트 한 장 (Effect-Sheet.dc.html) lays them out itself; the panel over a skill sheet stacks them (EffectPreview).
+ */
+export interface EffectPreviewParts { view: ReactNode; stage: ReactNode; read: ReactNode; under: ReactNode; canvas: boolean }
 
 type PreviewMode = 'original' | 'actors' | 'map'
 
-export function EffectPreview({ effect, sheet, palettes, attacker, target, map, mapName, skill, skills, skillId, onSkill }: EffectPreviewProps) {
+/** Sentences the preview used to show, for "?". */
+export const EFFECT_PREVIEW_HELP = [
+  '원본 크기의 십자 표시는 이펙트가 붙는 위치입니다. 시간 막대를 끌면 그 순간에 멈춥니다.',
+  '‘거미와 기사’는 이 이펙트를 쓰는 스킬이 있을 때, ‘게임 바닥’은 등록한 맵이 있을 때 켜집니다.',
+  '흩어지는 모양의 시드가 같으면 파편과 먼지 모양이 같습니다.'
+]
+
+/** The preview stacked in one column (the panel over a skill sheet). */
+export function EffectPreview(props: EffectPreviewProps) {
+  const { view, stage, read, under, canvas } = useEffectPreview(props)
+  return <div className="fx-effect-stack">
+    <div className="fx-stage-bar fx-effect-choices">{view}</div>
+    {stage}
+    {canvas && <div className="fx-transport pa-transport fx-effect-transport">{read}</div>}
+    {under}
+  </div>
+}
+
+/** The preview's state and parts; `effect` null (a file that cannot be read) gives empty parts. */
+export function useEffectPreview({ effect, sheet, palettes, attacker, target, map, mapName, skill, skills, skillId, onSkill, spaceKey = false }: Omit<EffectPreviewProps, 'effect'> & { effect: EffectFile | null }): EffectPreviewParts {
   const [mode, setMode] = useState<PreviewMode>('original')
   const [scene, setScene] = useState<Scene>('hit')
   const [playhead] = useState(() => new Playhead())
+  const [playing, setPlaying] = useState(true)
+  const [light, setLight] = useState(false)
+  const [seed, setSeed] = useState(1)
+  const clock = useRef<EffectClock>({ age: 0, time: null, read: null, draw: () => undefined })
   const preview = mode === 'actors' && !skills.length || mode === 'map' && !mapName ? 'original' : mode
   const motion = attacker?.motions.find((item) => item.name === skill?.motion)
   const targetMotion = target?.motions.find((item) => item.name === 'idle') ?? target?.motions[0]
-  const stagePlay = useMemo((): StagePlay | null => skill && ({
+  const stagePlay = useMemo((): StagePlay | null => skill && effect && ({
     skill: { ...skill, effects: skill.effects.filter((ref) => ref.effect === effect.id) },
     effects: new Map([[effect.id, effect]]),
     sheets: sheet ? new Map([[effect.id, sheet]]) : new Map()
   }), [skill, effect, sheet])
   const mapMotion = map?.motions.find((item) => item.name === 'map-preview') ?? map?.motions[0]
   const mapScale = stagePlay?.skill.effects[0]?.scale ?? 1
-  const reasonId = useId()
-  const reason = [!skills.length && '이 이펙트를 쓰는 스킬이 없습니다.', !mapName && '등록한 맵이 없습니다.'].filter(Boolean).join(' ')
-  return <>
-    <div className="fx-stage-bar fx-effect-choices">
-      <div className="fx-seg" role="group" aria-label="이펙트 보기" aria-describedby={reason ? reasonId : undefined}>
-        <Button variant="segment" pressed={preview === 'original'} onClick={() => setMode('original')}>원본 크기</Button>
-        <Button variant="segment" pressed={preview === 'actors'} disabled={!skills.length} onClick={() => setMode('actors')}>거미와 기사</Button>
-        <Button variant="segment" pressed={preview === 'map'} disabled={!mapName} onClick={() => setMode('map')}>게임 바닥</Button>
+  const layers = effect ? effectLayers(effect) : []
+  const life = effect ? effectLife(effect, 800) : 0
+  const scattered = layers.some((layer) => layer.style === 'dust' || layer.style === 'sparks' || layer.style === 'lines')
+  const canvas = preview !== 'actors'
+  const keys = useRef({ canvas, toggle: () => setPlaying((value) => !value) })
+  keys.current = { canvas, toggle: () => setPlaying((value) => !value) }
+  useEffect(() => {
+    if (!spaceKey) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.code !== 'Space' || event.repeat || event.metaKey || event.ctrlKey || event.altKey || !keys.current.canvas) return
+      // A focused control keeps Space for itself (V1 review P2-7's rule).
+      if (isEditableTarget(event.target) || controlTarget(event.target)) return
+      if (document.querySelector('section.help') !== null) return
+      event.preventDefault()
+      keys.current.toggle()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [spaceKey])
+  if (!effect) return { view: null, stage: null, read: null, under: null, canvas: false }
+
+  const view = <>
+    <div className="view-tabs" role="group" aria-label="이펙트 보기">
+      <button type="button" className="view-tab" aria-pressed={preview === 'original'} onClick={() => setMode('original')}>원본 크기</button>
+      <button type="button" className="view-tab" aria-pressed={preview === 'actors'} disabled={!skills.length} title={skills.length ? undefined : '이 이펙트를 쓰는 스킬이 없습니다'} onClick={() => setMode('actors')}>거미와 기사</button>
+      <button type="button" className="view-tab" aria-pressed={preview === 'map'} disabled={!mapName} title={mapName ? undefined : '등록한 맵이 없습니다'} onClick={() => setMode('map')}>게임 바닥</button>
+    </div>
+    <span className="view-gap" />
+    {preview === 'actors' ? <>
+      <label className="fx-preview-skill">스킬 <select className="input" value={skillId} onChange={(event) => onSkill(event.target.value)}>
+        {skills.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>
+      <div className="view-seg" role="group" aria-label="결과">
+        <Button variant="segment" pressed={scene === 'miss'} onClick={() => setScene('miss')}>빈 바닥</Button>
+        <Button variant="segment" pressed={scene === 'hit'} onClick={() => setScene('hit')}>{target?.displayName ?? '기사'} 명중</Button>
       </div>
-      {preview !== 'actors' && <span className="caption fx-effect-scale" title={preview === 'map' ? map?.displayName ?? mapName : undefined}>{preview === 'map' ? mapScale : 1}배</span>}
-    </div>
-    <p id={reasonId} className="caption fx-effect-reason" role="status">{reason}</p>
-    <div className="fx-effect-viewport">
-      {preview === 'actors' && <div className="fx-stage-bar">
-        <label className="fx-preview-skill">스킬 <select className="input" value={skillId} onChange={(event) => onSkill(event.target.value)}>
-          {skills.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
-        <div className="fx-seg" role="group" aria-label="결과">
-          <Button variant="segment" pressed={scene === 'miss'} onClick={() => setScene('miss')}>빈 바닥</Button>
-          <Button variant="segment" pressed={scene === 'hit'} onClick={() => setScene('hit')}>{target?.displayName ?? '기사'} 명중</Button>
-        </div>
-      </div>}
-      {preview === 'actors' ? stagePlay && attacker && motion && target && targetMotion
-        ? <StageView playhead={playhead}
-            cast={{ attacker: { title: attacker.displayName ?? attacker.name, motion, facesLeft: false },
-              target: { title: target.displayName ?? target.name, motion: targetMotion, facesLeft: true }, waiting: null, hitFrame: stagePlay.skill.hitFrame }}
-            show={{ scene, seed: 1, profile: stagingToProfile(stagePlay.skill.staging), play: stagePlay, palettes, seekKey: skillId + scene }}
-            sound={{ on: false, onSound: () => undefined }}
-            extras={{ slot: null }} />
-        : <p className="fx-effect-message" role="status">스킬의 공격 동작과 피격자를 읽을 수 없습니다.</p>
-        : <EffectCanvas effect={effect} sheet={sheet} palettes={palettes} attacker={attacker}
-            scale={preview === 'map' ? mapScale : 1}
-            mapImage={preview === 'map' ? mapMotion?.sheet.image ?? null : undefined} />}
-    </div>
-    <LayerTimeline layers={effectLayers(effect)} />
+    </> : <>
+      {preview === 'original' && <div className="view-seg" role="group" aria-label="바탕"><Button variant="segment" pressed={!light} onClick={() => setLight(false)}>어두운 바탕</Button><Button variant="segment" pressed={light} onClick={() => setLight(true)}>밝은 바탕</Button></div>}
+      <span className="secondary fx-effect-scale" title={preview === 'map' ? map?.displayName ?? mapName : undefined}>{preview === 'map' ? mapScale : 1}배</span>
+    </>}
   </>
+  const stage = preview === 'actors' ? stagePlay && attacker && motion && target && targetMotion
+    ? <div className="fx-effect-viewport"><StageView playhead={playhead}
+        cast={{ attacker: { title: attacker.displayName ?? attacker.name, motion, facesLeft: false },
+          target: { title: target.displayName ?? target.name, motion: targetMotion, facesLeft: true }, waiting: null, hitFrame: stagePlay.skill.hitFrame }}
+        show={{ scene, seed: 1, profile: stagingToProfile(stagePlay.skill.staging), play: stagePlay, palettes, seekKey: skillId + scene }}
+        sound={{ on: false, onSound: () => undefined }}
+        extras={{ slot: null }} /></div>
+    : <p className="fx-effect-message" role="status">스킬의 공격 동작과 피격자를 읽을 수 없습니다.</p>
+    : <EffectCanvas effect={effect} sheet={sheet} palettes={palettes} attacker={attacker} clock={clock} playing={playing} light={light} seed={seed} life={life}
+        scale={preview === 'map' ? mapScale : 1} mapImage={preview === 'map' ? mapMotion?.sheet.image ?? null : undefined} />
+  const read = canvas ? <>
+    <Button className="fx-play" aria-label={playing ? '일시정지' : '재생'} icon={<Icon name={playing ? 'pause' : 'play'} size={14} />} onClick={() => setPlaying((value) => !value)}>
+      {playing ? '일시정지' : '재생'}{spaceKey && <Keycap hidden>Space</Keycap>}</Button>
+    <input ref={(el) => { clock.current.time = el }} type="range" aria-label="시간 (ms)" min={0} max={life} step={1} defaultValue={0} className="pa-time"
+      onChange={(event) => { setPlaying(false); clock.current.age = event.target.valueAsNumber; clock.current.draw() }} />
+    <b ref={(el) => { clock.current.read = el }} className="fx-readout" />
+    <span className="secondary">수명 {life}ms</span>
+  </> : <span className="secondary">수명 {life}ms · 재생은 무대 아래에서</span>
+  const under = <div className="fx-effect-under">
+    <LayerTimeline layers={layers} />
+    {(scattered || layers.some((layer) => layer.style === 'trail') && !attacker) && <div className="pa-preview-notes">
+      {layers.some((layer) => layer.style === 'trail') && !attacker?.motions.length && <span className="caption">잔상을 미리 보려면 등록 캐릭터가 필요합니다.</span>}
+      {scattered && canvas && <label className="pa-seed">흩어지는 모양의 시드 <NumberInput value={seed} min={0} max={99999} label="미리보기 시드" onCommit={setSeed} /></label>}
+    </div>}
+  </div>
+  return { view, stage, read, under, canvas }
 }
 
-function EffectCanvas({ effect, sheet, palettes, attacker, mapImage, scale }: Pick<EffectPreviewProps, 'effect' | 'sheet' | 'palettes' | 'attacker'> & { mapImage?: string | null; scale: number }) {
+/** The canvas loop's state, shared with the 읽는 줄: the time, the slider and readout it writes, and a redraw. */
+interface EffectClock { age: number; time: HTMLInputElement | null; read: HTMLElement | null; draw: () => void }
+
+function EffectCanvas({ effect, sheet, palettes, attacker, mapImage, scale, clock, playing, light, seed, life }: Pick<EffectPreviewProps, 'effect' | 'sheet' | 'palettes' | 'attacker'> & {
+  mapImage?: string | null; scale: number; clock: { current: EffectClock }; playing: boolean; light: boolean; seed: number; life: number
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const timeRef = useRef<HTMLInputElement>(null)
-  const readRef = useRef<HTMLSpanElement>(null)
-  const age = useRef(0)
-  const [playing, setPlaying] = useState(true)
-  const [light, setLight] = useState(false)
-  const [seed, setSeed] = useState(1)
   const bitmap = useSheetBitmap(sheet)
   const terrain = useSheetBitmap(mapImage ?? null)
   const layers = effectLayers(effect)
   const hasTrail = layers.some((layer) => layer.style === 'trail')
   const motion = attacker?.motions.find((item) => item.name === 'walk') ?? attacker?.motions.find((item) => item.sheet.frameCount > 1) ?? attacker?.motions[0]
   const figure = useSheetBitmap(hasTrail ? motion?.sheet.image ?? null : null)
-  const life = effectLife(effect, 800)
   const width = Math.max(WORLD.w, ...layers.map((layer) => layer.style === 'sheet' ? layer.sheet.frameWidth * 2 : 0), figure && motion ? motion.sheet.frameWidth + 48 : 0, terrain?.width ?? 0)
   const height = Math.max(WORLD.h, ...layers.map((layer) => layer.style === 'sheet' ? layer.sheet.frameHeight * 2 : 0), figure && motion ? motion.sheet.frameHeight + 20 : 0, terrain?.height ?? 0)
   const ground = height - (WORLD.h - WORLD.ground)
@@ -415,24 +477,27 @@ function EffectCanvas({ effect, sheet, palettes, attacker, mapImage, scale }: Pi
         return { ...origin, y: !terrain && (layer.attach === 'ground' || layer.style === 'dust') ? ground : origin.y }
       }
     }
-    drawEffect(ctx, effect, age.current, origin, { ...options, pass: 'behind' })
-    const pose = trailAt(age.current)
+    const age = clock.current.age
+    drawEffect(ctx, effect, age, origin, { ...options, pass: 'behind' })
+    const pose = trailAt(age)
     if (pose) sprite(ctx, pose.actor, pose.frame, pose.x, pose.y, pose.flip, 0)
-    drawEffect(ctx, effect, age.current, origin, { ...options, pass: 'front' })
+    drawEffect(ctx, effect, age, origin, { ...options, pass: 'front' })
   }, [effect, bitmap, terrain, light, seed, motion, figure, life, palettes, width, height, ground, scale])
 
   const updateReadout = (): void => {
-    const time = Math.round(Math.min(age.current, life))
-    if (timeRef.current) timeRef.current.value = String(time)
-    if (readRef.current) readRef.current.textContent = `${time} / ${life}ms${age.current >= life ? ' · 끝남' : ''}`
+    const { age, time: slider, read } = clock.current
+    const time = Math.round(Math.min(age, life))
+    if (slider) slider.value = String(time)
+    if (read) read.textContent = `${time} / ${life}ms${age >= life ? ' · 끝남' : ''}`
   }
+  clock.current.draw = () => { updateReadout(); draw() }
 
   useEffect(() => {
     let raf = 0
     let last = 0
     const tick = (now: number): void => {
       if (playing) {
-        age.current = (age.current + (last ? Math.min(64, now - last) : 0)) % (life + 300)
+        clock.current.age = (clock.current.age + (last ? Math.min(64, now - last) : 0)) % (life + 300)
         last = now
       }
       updateReadout()
@@ -443,22 +508,8 @@ function EffectCanvas({ effect, sheet, palettes, attacker, mapImage, scale }: Pi
     return () => cancelAnimationFrame(raf)
   }, [playing, draw, life])
 
-  return <>
-    <div className="pa-stage fx-effect-canvas">
-      <canvas ref={ref} role="img" aria-label={`${effect.name} 미리보기`} style={{ width, height }} />
-      {mapImage === null && <span className="caption fx-effect-message" role="status">등록한 맵의 그림을 읽을 수 없습니다.</span>}
-    </div>
-    <div className="fx-transport pa-transport fx-effect-transport">
-      <Button variant="icon" className="fx-play" aria-label={playing ? '일시정지' : '재생'} icon={<Icon name={playing ? 'pause' : 'play'} />} onClick={() => setPlaying((value) => !value)} />
-      <input ref={timeRef} type="range" aria-label="시간 (ms)" min={0} max={life} step={1} defaultValue={0} className="pa-time"
-        onChange={(event) => { setPlaying(false); age.current = event.target.valueAsNumber; updateReadout(); draw() }} />
-      <span ref={readRef} className="caption fx-readout" />
-      {mapImage === undefined && <div className="fx-seg" role="group" aria-label="바탕"><Button variant="segment" pressed={!light} onClick={() => setLight(false)}>어두운 바탕</Button><Button variant="segment" pressed={light} onClick={() => setLight(true)}>밝은 바탕</Button></div>}
-    </div>
-    <div className="pa-preview-notes">
-      <span className="caption">수명 {life}ms · 십자 표시가 붙는 위치</span>
-      {hasTrail && !motion && <span className="caption">잔상을 미리 보려면 등록 캐릭터가 필요합니다.</span>}
-      {layers.some((layer) => layer.style === 'dust' || layer.style === 'sparks' || layer.style === 'lines') && <label className="pa-seed">흩어지는 모양의 시드 <NumberInput value={seed} min={0} max={99999} label="미리보기 시드" onCommit={setSeed} /></label>}
-    </div>
-  </>
+  return <div className="pa-stage fx-effect-canvas">
+    <canvas ref={ref} role="img" aria-label={`${effect.name} 미리보기`} style={{ width, height }} />
+    {mapImage === null && <span className="caption fx-effect-message" role="status">등록한 맵의 그림을 읽을 수 없습니다.</span>}
+  </div>
 }

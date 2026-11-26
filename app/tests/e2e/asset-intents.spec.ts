@@ -79,16 +79,20 @@ test('Gym keeps the selected asset, motion and impact frame, saves only the loca
   await expect(lab.getByLabel('피격자 에셋', { exact: true })).toHaveValue('legacy')
   await expect(lab.getByLabel('피격자 동작', { exact: true })).toHaveValue('idle')
   await expect(lab.getByRole('img', { name: /연출 미리보기/ })).toHaveCount(1)
-  await expect(lab.getByRole('region', { name: '선택한 프레임' })).toContainText('타격 정지 중: 가장 접은 상승')
+  await expect(lab.getByRole('group', { name: '선택한 프레임' })).toContainText('타격 정지 중 · 가장 접은 상승')
   await lab.getByRole('button', { name: '강하게', exact: true }).click()
   await expect(lab.getByRole('slider', { name: /^타격 정지/ })).toHaveValue('120')
+  // 2차 V2 (FX-Lab.dc.html): the name is in the side panel's 저장 tab; 값 저장 is the 화면 머리's 주 버튼.
+  const tabs = lab.getByRole('group', { name: '옆 패널 탭' })
+  await tabs.getByRole('button', { name: '저장', exact: true }).click()
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('walk 6 강하게')
   await lab.getByRole('button', { name: '값 저장', exact: true }).click()
   await expect(lab.getByRole('status').filter({ hasText: '게임 파일은 바뀌지 않았습니다' })).toBeVisible()
   // 2026-11-15: leaving 자유 실험 for the 스킬·이펙트 list and coming back (its button there) keeps the values.
-  await page.getByRole('button', { name: '스킬·이펙트 목록', exact: true }).click()
+  await lab.getByRole('button', { name: '스킬·이펙트', exact: true }).first().click()
   await page.getByRole('button', { name: '자유 실험', exact: true }).click()
   await expect(lab.getByRole('slider', { name: /^타격 정지/ })).toHaveValue('120')
+  await tabs.getByRole('button', { name: '저장', exact: true }).click()
   await expect(lab.getByRole('button', { name: 'walk 6 강하게 불러오기' })).toBeVisible()
   const canvas = lab.getByRole('img', { name: /연출 미리보기/ })
   await expect(canvas).toHaveAttribute('data-contact-x', /\d/)
@@ -96,7 +100,9 @@ test('Gym keeps the selected asset, motion and impact frame, saves only the loca
   const pixels = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
   await page.waitForTimeout(120)
   expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(pixels)
-  await lab.getByRole('button', { name: '이 프레임을 에셋에서 보기', exact: true }).click()
+  // 이 프레임을 에셋에서 보기 is in the 화면 머리's 더 보기.
+  await lab.getByRole('button', { name: '더 보기', exact: true }).click()
+  await page.getByRole('menuitem', { name: '이 프레임을 에셋에서 보기', exact: true }).click()
   // 2차 V1: what the frame does is in the 읽는 줄, after the frame number.
   await expect(page.locator('.read-bar')).toContainText('6 / 8')
   await expect(page.locator('.read-bar')).toContainText('가장 접은 상승')
