@@ -15,6 +15,13 @@ const LIT = '#ffd24d'
 /** The outline of the part that suspect cells may belong to. */
 const COUNTERPART = '#5fd4ff'
 
+export function PartName({ name, read = false }: { name: string; read?: boolean }) {
+  return <span className="mk-part-name">
+    {read && <span className="secondary">부위</span>}
+    <span className="mk-part-label">{partLabel(name)}</span><code>{name}</code>
+  </span>
+}
+
 async function layerImage(gameId: string, char: string, folder: string, name: string, rig: PartRig): Promise<string | null> {
   const src = await window.wb.makerImage(gameId, char, `${folder}/layers/${name}.png`).catch(() => null)
   if (src !== null) return src
@@ -188,11 +195,11 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
   const moves = edit?.cells ?? null
   const target = edit?.target ?? null
   const litName = edit !== null ? target : suspect?.part ?? active
-  const lit = layers.find((l) => l.name === litName) ?? null
-  const suspects = edit !== null ? [] : suspect !== null ? [suspect] : checks.suspects.filter((s) => s.part === litName)
+  const lit = shownParts === null ? layers.find((l) => l.name === litName) ?? null : null
+  const suspects = edit !== null || shownParts !== null ? [] : suspect !== null ? [suspect] : checks.suspects.filter((s) => s.part === litName)
   const counterparts = layers.filter((l) => l !== lit && suspects.some((s) => s.suggestedPart === l.name))
   const pinkCells = suspects.reduce((n, s) => n + s.cells.length, 0)
-  const pivot = rig.parts.find((p) => p.name === lit?.name)?.pivot
+  const pivot = rig.parts.find((p) => p.name === litName)?.pivot
   const label = tint ? '부위 색 지도' : '부위 원래 색'
   const colourOf = (part: string): string => partColour(Math.max(0, rig.parts.findIndex((p) => p.name === part)))
   /** 부위 고치기: the outline of the widened part's land now (its own cells and those it took). */
@@ -268,10 +275,11 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
     return { fill: 'none', stroke: FAR, dashed: true, text: `${partLabel(target)}에 닿은 칸만 가져옵니다` }
   })()
   const moved = dragging !== null && moves !== null ? changedCells(dragging.before, moves) : 0
-  const tipText = edit === null ? pointer?.name && partLabel(pointer.name)
+  const tipText = edit === null ? null
     : dragging !== null ? (dragging.back ? `돌려줌 ${moved}칸` : `${target === null ? '' : partLabel(target)} +${moved}칸`) : preview?.text
   const tip = pointer && tipText && <text className="mk-joint-name" x={Math.min(Math.max(pointer.cell[0] + 0.5, 4), w - 4)} y={pointer.cell[1] < 4 ? pointer.cell[1] + 4 : pointer.cell[1] - 1}
     textAnchor="middle" fontSize={13 / shown} strokeWidth={3 / shown} pointerEvents="none">{tipText}</text>
+  const tipAt = pointer && pointer.name === litName ? pointer.cell : pivot
 
   // The wheel zooms around the pointer and a drag pans, as on 관절; a press let go without moving pins the part under it
   // (or lets go on an empty cell), and a double click fits the picture again. In 부위 고치기 the left drag pushes borders.
@@ -335,11 +343,15 @@ export function PartPicture({ data, tint, active, suspect, backdrop, onHover, on
             fill={tint ? colourOf(part) : 'none'} fillOpacity={0.85} stroke={!tint && part !== target ? colourOf(part) : 'none'} strokeWidth={2 / shown} />
         })}
         {land && <g data-land={target} pointerEvents="none">{masked('land', land, LIT)}</g>}
-        {pivot && <circle cx={pivot[0] + 0.5} cy={pivot[1] + 0.5} r={0.9 / zoom} fill={LIT} stroke="#161622" strokeWidth={0.3 / zoom} pointerEvents="none" />}
+        {lit && pivot && <circle cx={pivot[0] + 0.5} cy={pivot[1] + 0.5} r={0.9 / zoom} fill={LIT} stroke="#161622" strokeWidth={0.3 / zoom} pointerEvents="none" />}
         {preview && pointer && <rect data-preview="" x={pointer.cell[0]} y={pointer.cell[1]} width={1} height={1} pointerEvents="none"
           fill={preview.fill} fillOpacity={0.9} stroke={preview.stroke} strokeWidth={2 / shown} strokeDasharray={preview.dashed ? `${3 / shown} ${2 / shown}` : undefined} />}
         {tip}
       </svg>
+      {edit === null && litName && tipAt && <span role="tooltip" className="mk-part-tip" style={{
+        top: Math.max(4, Math.min(room.height - 28, view.at[1] + (tipAt[1] + 0.5) * shown - 30)),
+        transform: `translateX(clamp(4px, calc(${view.at[0] + (tipAt[0] + 0.5) * shown}px - 50%), calc(${room.width - 4}px - 100%)))`
+      }}><PartName name={litName} /></span>}
     </div>
     <figcaption className="caption">{edit !== null
       ? `${label} · ${target === null ? '넓힐 부위를 목록에서 고르세요' : `노란 테두리가 ${partLabel(target)} 영역`}. 왼쪽 버튼으로 끌면 맞닿은 이웃 칸을 가져오고, Alt(Option)를 누른 채 끌면 돌려줍니다. 오른쪽 버튼으로 끌면 그림이 움직입니다.`
@@ -453,7 +465,7 @@ const SIDE_LABEL: Record<LayerSide, string> = { body: '몸', near: '가까운 �
  * 겹쳐 보기 (2026-11-23, 사용자 요청): every part with a check box. Checked parts are drawn in order (back to front), so
  * turning off a part in front shows what the parts behind it filled there; 채운 칸 표시 marks those filled cells in pink.
  */
-export function PartLayerView({ data, backdrop }: { data: PartReviewData; backdrop: 'dark' | 'light' }) {
+export function PartLayerView({ data, backdrop, active, onHover, onPin }: Pick<PictureProps, 'data' | 'backdrop' | 'active' | 'onHover' | 'onPin'>) {
   const names = data.layers.map((l) => l.name)
   const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set(names))
   const [fills, setFills] = useState(false)
@@ -471,7 +483,6 @@ export function PartLayerView({ data, backdrop }: { data: PartReviewData; backdr
     else next.delete(name)
     return next
   })
-  const noop = (): void => undefined
   return <div className="mk-layer-view">
     <div role="toolbar" aria-label="겹쳐 볼 부위 고르기" className="mk-view-tabs">
       <Button onClick={() => only(() => true)}>모두 켜기</Button>
@@ -480,7 +491,8 @@ export function PartLayerView({ data, backdrop }: { data: PartReviewData; backdr
       {sides.includes('near') && <Button onClick={() => only((n) => sideOf(n) !== 'near')}>가까운 쪽 빼고</Button>}
       <label className="mk-check mk-layer-fill"><input type="checkbox" checked={fills} onChange={(e) => setFills(e.target.checked)} />채운 칸 표시</label>
     </div>
-    <PartPicture data={data} tint={false} active={null} suspect={null} backdrop={backdrop} onHover={noop} onPin={noop} shownParts={shown} fills={fills} />
+    <PartPicture data={data} tint={false} active={active && shown.has(active) ? active : null} suspect={null}
+      backdrop={backdrop} onHover={onHover} onPin={onPin} shownParts={shown} fills={fills} />
     <p className="caption">켠 부위 {shown.size}개 / {names.length}개{fills && ' · 분홍은 가려진 곳에 채운 칸'} · 목록은 뒤에서 앞으로 겹치는 순서입니다.</p>
     <div className="mk-layer-groups">{sides.map((s) => <section key={s} aria-label={`${SIDE_LABEL[s]} 부위`}>
       <h4 className="caption">{SIDE_LABEL[s]}</h4>

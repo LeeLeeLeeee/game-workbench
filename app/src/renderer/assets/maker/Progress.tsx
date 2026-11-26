@@ -405,6 +405,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       </div>
     </section>}
     read={<>
+      {partsView?.readPart}
       {partsView?.same}
       {summary && <span className="secondary read-shrink" title={summary}>{summary}</span>}
       {page && run?.state === 'running' && <span className="secondary read-shrink">끝나면 할 일에 올라옵니다 · 이 화면을 닫아도 계속 진행됩니다</span>}

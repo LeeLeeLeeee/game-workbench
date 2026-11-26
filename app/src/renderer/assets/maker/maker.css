@@ -1828,6 +1828,37 @@
   image-rendering: pixelated;
 }
 
+.mk-part-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.mk-part-name code {
+  color: var(--fog);
+  font: 12px var(--font-mono);
+}
+
+.read-bar .mk-part-label { font-weight: 600; }
+
+.mk-part-tip {
+  position: absolute;
+  left: 0;
+  box-sizing: border-box;
+  max-width: calc(100% - 8px);
+  padding: 3px 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--graphite);
+  color: var(--white);
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+}
+
 .mk-part-controls,
 .mk-part-controls section,
 .mk-quality-list li {

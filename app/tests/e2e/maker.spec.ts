@@ -1093,7 +1093,7 @@ test('부위 review → large result first; an old record without layers keeps i
   for (const file of ['joints.png', 'order.png', 'stand.png']) cpSync(join(game, 'art', 'review', 'palette-compare-4x.png'), join(charDir(), '06-parts', 'review', file))
   split.outputs = [...split.outputs, { file: '06-parts/review/parts-sheet.png', label: '부위 하나씩' },
     { file: '06-parts/review/joints.png', label: '관절' }, { file: '06-parts/review/order.png', label: '순서' }, { file: '06-parts/review/stand.png', label: '서 있기' }]
-  split.checks.push({ id: 'tinyParts', ok: false, detail: '먼 발이 작음' }, { id: 'review', ok: true, detail: '06-parts/rig.json: 작은 발은 그림 때문이라 그대로 두었습니다.' })
+  split.checks.push({ id: 'tinyParts', ok: false, detail: '먼 발이 작음' }, { id: 'review', ok: true, detail: '06-parts/rig.json: foot_far 부위는 그림 때문에 작아 그대로 두었습니다.' })
   writeFileSync(join(charDir(), 'status.json'), JSON.stringify({ ...status, updatedAt: new Date().toISOString() }, null, 2))
 
   const row = stage('부위')
@@ -1106,7 +1106,7 @@ test('부위 review → large result first; an old record without layers keeps i
   await makerRow.click()
   await expect(sheetPage().locator('.screen-head')).toContainText('소인')
   await expect(page.getByText('자동 검사 3개 중 1개 안 맞음: 너무 작은 부위', { exact: true })).toBeVisible()
-  await expect(page.getByText('에이전트의 검토 의견: 결과 파일: 작은 발은 그림 때문이라 그대로 두었습니다.', { exact: true })).toBeVisible()
+  await expect(page.getByText('에이전트의 검토 의견: 결과 파일: foot_far 부위는 그림 때문에 작아 그대로 두었습니다.', { exact: true })).toBeVisible()
   expect(await sheetPage().innerText()).not.toMatch(/\b0[1-5]\b|\.png|\.json/)
   // Without layers there is no part list or rotation note; the layer names were the part list again (removed 2026-11-18).
   await expect(page.getByRole('region', { name: '부위 목록', includeHidden: true })).toHaveCount(0)
@@ -1703,7 +1703,10 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await expect(map.locator('g[data-lit]')).toHaveCount(1)
   const lit = await map.locator('g[data-lit]').getAttribute('data-lit')
-  await expect(map.locator('text.mk-joint-name')).not.toHaveText('')
+  const tooltip = picture.getByRole('tooltip')
+  await expect(tooltip.locator('.mk-part-label')).not.toHaveText('')
+  await expect(tooltip.locator('code')).toHaveText(lit!)
+  await expect(page.locator('.read-bar code')).toHaveText(lit!)
   await page.mouse.down()
   await page.mouse.up()
   await page.mouse.move(0, 0)
@@ -1717,6 +1720,19 @@ test('부위: hovering a part lights it on the whole picture; a pinned part or a
   await page.mouse.move(0, 0)
   await expect(map.locator('g[data-lit]')).toHaveCount(0)
   await expect(legend.getByRole('button', { pressed: true })).toHaveCount(0)
+
+  // The list supports keyboard pinning in all three views. The layer stack stays in its own order.
+  for (const label of ['부위 색', '원래 색', '겹쳐 보기']) {
+    await views.getByRole('button', { name: label, exact: true }).click()
+    await head.focus()
+    await head.press('Enter')
+    await expect(head).toHaveAttribute('aria-pressed', 'true')
+    await expect(tooltip.locator('.mk-part-label')).toHaveText('머리')
+    await expect(tooltip.locator('code')).toHaveText('head')
+    await expect(page.locator('.read-bar code')).toHaveText('head')
+    await head.press('Enter')
+  }
+  await views.getByRole('button', { name: '부위 색', exact: true }).click()
 
   // As on 관절: the wheel zooms around the pointer, a drag pans without pinning, and a double click fits the picture again.
   const badge = picture.locator('.mk-zoom-badge')
