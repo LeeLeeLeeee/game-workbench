@@ -38,6 +38,8 @@ const assets: AssetsApi = {
   listCharacters: invoke('listCharacters'),
   getCharacter: invoke('getCharacter'),
   setFps: invoke('setFps'),
+  assetEffectsGet: invoke('assetEffectsGet'),
+  assetEffectsSave: invoke('assetEffectsSave'),
   animationList: invoke('animationList'),
   assetOverview: invoke('assetOverview'),
   assetThumb: invoke('assetThumb'),

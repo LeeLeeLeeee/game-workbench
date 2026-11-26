@@ -1,6 +1,7 @@
 import { watch, type FSWatcher } from 'chokidar'
 import { readdirSync, statSync, type Stats } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
+import { ASSET_EFFECTS_FILE } from '../shared/assetEffects'
 import { EVENTS } from '../shared/ipc'
 import type { ChangeScope, GameEntry } from '../shared/types'
 import type { MainContext } from './context'
@@ -159,9 +160,11 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
       const mtime = mtimeOf(dir)
       if (mtime !== null) seen.set(dir, mtime)
     }
-    const scope = scopeOf(resolve(path), list)
-    if (scope === null) return
-    if (scope === 'maker' && !path.endsWith('.json')) return
+    const found = scopeOf(resolve(path), list)
+    if (found === null) return
+    if (found === 'maker' && !path.endsWith('.json')) return
+    // Saving effects (asset-effects.json and its temp file) is its own change: the asset screens do not read the pictures again.
+    const scope = found === 'assets' && basename(path).startsWith(ASSET_EFFECTS_FILE) ? 'assetEffects' : found
     // settings.json may move characterDir: re-arm once the debounce fires.
     schedule(game.id, scope, () => {
       if (scope === 'settings' && watches.has(game.id)) arm(game)

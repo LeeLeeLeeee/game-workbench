@@ -1,0 +1,98 @@
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { readAssetEffects, saveAssetEffects } from '../../src/main/assets/assetEffects'
+import { effectSummary, newEffect, parseEffectsFile, validTargetKey, type AssetEffect } from '../../src/shared/assetEffects'
+
+let game = ''
+const chars = (): string => join(game, 'assets/characters')
+
+beforeEach(() => {
+  game = mkdtempSync(join(tmpdir(), 'wb-asset-effects-'))
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
+  mkdirSync(join(chars(), 'bat'), { recursive: true })
+  writeFileSync(join(chars(), 'bat/walk.png'), 'png')
+  mkdirSync(join(chars(), 'arena'), { recursive: true })
+  writeFileSync(join(chars(), 'arena/asset.json'), JSON.stringify({ version: 1, kind: 'map', motions: {} }))
+  writeFileSync(join(chars(), 'arena/map-preview.png'), 'png')
+})
+
+afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+const shake = (id = 'fx-a'): AssetEffect => newEffect('shake', id)
+const file = (asset: string): unknown => JSON.parse(readFileSync(join(chars(), asset, 'asset-effects.json'), 'utf8'))
+
+describe('asset-effects.json', () => {
+  it('reads as an empty list when the asset has no file, and creates nothing', () => {
+    expect(readAssetEffects(game, 'bat')).toEqual({ file: { version: 1, targets: {} }, problem: null })
+    expect(readdirSync(join(chars(), 'bat'))).toEqual(['walk.png'])
+  })
+
+  it('saves one target in order, keeps the others, and removes a target saved empty', () => {
+    const glow = newEffect('glow', 'fx-b')
+    expect(saveAssetEffects(game, 'bat', 'walk', [shake(), glow])).toEqual({ ok: true })
+    expect(saveAssetEffects(game, 'bat', 'idle', [shake('fx-c')])).toEqual({ ok: true })
+    expect(file('bat')).toEqual({ version: 1, targets: { walk: [shake(), glow], idle: [shake('fx-c')] } })
+    expect(saveAssetEffects(game, 'bat', 'idle', [])).toEqual({ ok: true })
+    expect(readAssetEffects(game, 'bat').file.targets).toEqual({ walk: [shake(), glow] })
+    // Only the effects file is written; no temp file is left beside it and the picture is untouched.
+    expect(readdirSync(join(chars(), 'bat')).sort()).toEqual(['asset-effects.json', 'walk.png'])
+    expect(readFileSync(join(chars(), 'bat/walk.png'), 'utf8')).toBe('png')
+  })
+
+  it('keys a picture by its path in the asset folder and refuses targets outside it', () => {
+    expect(saveAssetEffects(game, 'arena', 'map-preview.png', [newEffect('fog', 'fx-a')])).toEqual({ ok: true })
+    expect(Object.keys(readAssetEffects(game, 'arena').file.targets)).toEqual(['map-preview.png'])
+    for (const target of ['../bat/walk.png', '/etc/x.png', 'map-preview', 'a/../../x.png', '']) {
+      expect(saveAssetEffects(game, 'arena', target, []).ok).toBe(false)
+    }
+    for (const target of ['../walk', 'a/walk', '..']) expect(saveAssetEffects(game, 'bat', target, []).ok).toBe(false)
+    expect(saveAssetEffects(game, '../bat', 'walk', []).ok).toBe(false)
+    expect(saveAssetEffects(game, 'nobody', 'walk', []).ok).toBe(false)
+  })
+
+  it('refuses a picture reached through a link that leads outside the asset folder', () => {
+    mkdirSync(join(game, 'outside'))
+    writeFileSync(join(game, 'outside/x.png'), 'png')
+    symlinkSync(join(game, 'outside'), join(chars(), 'arena/linked'))
+    expect(saveAssetEffects(game, 'arena', 'linked/x.png', [newEffect('fog', 'fx-a')]).ok).toBe(false)
+    expect(readdirSync(join(game, 'outside'))).toEqual(['x.png'])
+  })
+
+  it('never saves over a file it cannot read', () => {
+    writeFileSync(join(chars(), 'bat/asset-effects.json'), '{ broken')
+    expect(readAssetEffects(game, 'bat').problem).toMatch(/읽을 수 없어/)
+    expect(saveAssetEffects(game, 'bat', 'walk', [shake()]).ok).toBe(false)
+    expect(readFileSync(join(chars(), 'bat/asset-effects.json'), 'utf8')).toBe('{ broken')
+  })
+
+  it('refuses values that are not effects and duplicate ids, and keeps values inside their ranges', () => {
+    expect(saveAssetEffects(game, 'bat', 'walk', [{ id: 'x', kind: 'wobble', on: true, values: {} }]).ok).toBe(false)
+    expect(saveAssetEffects(game, 'bat', 'walk', [shake(), shake()]).ok).toBe(false)
+    expect(saveAssetEffects(game, 'bat', 'walk', [{ ...shake(), values: { axis: 'y', amount: 99, rate: -3 } }]).ok).toBe(true)
+    expect(readAssetEffects(game, 'bat').file.targets.walk[0].values).toEqual({ axis: 'y', amount: 8, rate: 0 })
+  })
+})
+
+describe('the effects contract', () => {
+  it('reads only version 1 with effect lists', () => {
+    expect(() => parseEffectsFile({ version: 2, targets: {} })).toThrow(/형식 버전/)
+    expect(() => parseEffectsFile({ version: 1, targets: { walk: [{}] } })).toThrow(/walk/)
+  })
+
+  it('says each effect in one line, off ones starting with 끔', () => {
+    expect(effectSummary(newEffect('shake', 'a'))).toBe('좌우 1px · 4회/초')
+    expect(effectSummary(newEffect('fog', 'a'))).toBe('35% · 오른쪽 2px/초')
+    expect(effectSummary({ ...newEffect('glow', 'a'), on: false })).toBe('끔 · 기준 70% · 3px')
+  })
+
+  it('takes motion names for characters and relative png paths for pictures', () => {
+    expect(validTargetKey('character', 'walk')).toBe(true)
+    expect(validTargetKey('character', 'a/b')).toBe(false)
+    expect(validTargetKey('prop', 'rock.png')).toBe(true)
+    expect(validTargetKey('prop', 'sub/rock.png')).toBe(true)
+    expect(validTargetKey('prop', 'rock')).toBe(false)
+  })
+})

@@ -286,6 +286,17 @@ function assetKind(gamePath: string, name: string): ReadyAssetKind {
   }
 }
 
+/** A registered asset's absolute folder and kind; null when the name is not a folder of the character folder. */
+export function registeredAsset(gamePath: string, name: string): { dir: string; kind: ReadyAssetKind } | null {
+  if (!isPlainName(name)) return null
+  const settings = readSettings(gamePath)
+  if (settings.characterDir === null) return null
+  const charRoot = resolve(gamePath, settings.characterDir)
+  if (!characterNames(charRoot).includes(name)) return null
+  const dir = join(charRoot, name)
+  return { dir, kind: readAssetInfo(dir).kind ?? assetKind(gamePath, name) }
+}
+
 export function getCharacter(gamePath: string, character: string): CharacterView | null {
   if (!isPlainName(character)) return null
   const ctx = loadContext(gamePath)

@@ -24,6 +24,8 @@ export const IPC = {
   listCharacters: 'wb:list-characters',
   getCharacter: 'wb:get-character',
   setFps: 'wb:set-fps',
+  assetEffectsGet: 'wb:asset-effects-get',
+  assetEffectsSave: 'wb:asset-effects-save',
   animationList: 'wb:animation-list',
   assetOverview: 'wb:asset-overview',
   assetThumb: 'wb:asset-thumb',

@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import type { ActionResult } from '../../shared/types'
 import { handle } from '../context'
 import { getCharacter, listCharacters, registeredThumb, setFps } from './scan'
+import { readAssetEffects, saveAssetEffects } from './assetEffects'
 import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
@@ -71,6 +72,8 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('getCharacter', (gameId, character) => getCharacter(getGame(gameId).path, character))
   handle('openAssetInAseprite', (gameId, name, source, motion) => openAssetInAseprite(getGame(gameId).path, name, source, motion))
   handle('setFps', (gameId, character, motion, fps) => setFps(getGame(gameId).path, character, motion, fps))
+  handle('assetEffectsGet', (gameId, asset) => readAssetEffects(getGame(gameId).path, asset))
+  handle('assetEffectsSave', (gameId, asset, target, effects) => saveAssetEffects(getGame(gameId).path, asset, target, effects))
 
   handle('getSound', (gameId, id) => getSound(getGame(gameId).path, id))
   handle('saveSound', (gameId, sound) => saveSound(getGame(gameId).path, sound))
