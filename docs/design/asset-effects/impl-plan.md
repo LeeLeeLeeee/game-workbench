@@ -32,6 +32,22 @@
 | F2 머티리얼 만들기 | `.gdshader`와 `.tres` 생성, 상태 다섯, 실패 때 이전 출력 보존, 폴더 열기, Godot에서 앱 미리보기와 비교 | codex-a-3 |
 | F3 마무리 | 전체 테스트 한 번, 효과 탭 화면 재기(1440×928, 1100×800), 보고 | — |
 
+### 나눠 맡기 (2026-11-26, 사용자 지시로 codex-a astra를 더함)
+
+같은 worktree에서 파일을 나눠 씁니다. 남의 파일은 고치지 않고, 고쳐야 하면 그 주인에게 말합니다. 커밋은 자기 파일만 골라 add 합니다(`index.lock`이 있으면 잠시 뒤 다시).
+
+| 맡은 이 | 파일 | 내용 |
+|---|---|---|
+| codex-a (효과 계산과 Godot) | `app/src/shared/effectShader.ts`, `app/src/renderer/assets/effects/EffectCanvas.tsx`, `app/src/main/assets/effectMaterial.ts`, Godot 비교 도구와 그 테스트 | 효과 계산(셰이더 본문 하나), WebGL2 미리보기 캔버스, 읽는 줄에 쓸 값(떨기 지금 위치, 안개 흐른 거리, 기준보다 밝은 픽셀 수), 머티리얼 파일 생성과 같음/다름 판정, Godot에서 앱과 비교 |
+| claude-a-4 (화면과 저장) | 그 밖의 전부(`shared/assetEffects.ts` 계약, 저장, IPC, preload, 효과 탭 UI, 머티리얼 상태 UI와 IPC 연결) | F1의 화면과 저장, F2의 화면 쪽, F3 |
+
+처음 맞출 모양(codex-a가 먼저 `effectShader.ts`의 타입과 함수 이름을 커밋하고 claude-a-4에게 알립니다. 바꿀 때도 알립니다):
+
+- `effectShader.ts`: 켠 효과 목록을 순서대로 받아 셰이더 본문을 만드는 함수 하나와, 그 본문으로 WebGL2 조각 셰이더와 Godot `.gdshader`를 만드는 함수. 읽는 줄용 `shakeOffset(values, timeMs)`, `fogShift(values, timeMs)`, `brightPixelCount(rgba, w, h, thresholdPct)`, 그림이 커지는 여백 `effectMargin(effects)`.
+- `EffectCanvas.tsx`: 그림 주소, 시트면 프레임 사각형, 효과 목록, 시각(ms), 배율을 받아 그립니다. 자기 시계는 없고 시각은 부모가 줍니다.
+- `effectMaterial.ts`: 머티리얼 만들기(실패하면 이유를 던지고 전 파일은 그대로)와 지금 효과와 같음/다름 판정. IPC 연결은 claude-a-4가 합니다.
+- claude-a-4는 `EffectCanvas`가 들어오기 전까지 원본 그림으로 자리만 잡아 두고 화면 일을 먼저 합니다.
+
 ### F1에서 지킬 것
 
 - **저장**: 바꾸는 파일은 등록 폴더의 `asset-effects.json` 하나입니다(임시 파일에 쓰고 바꿔 넣기). PNG, Aseprite, `asset.json`, 팔레트 검사 결과는 건드리지 않습니다. 형식 버전, 대상 키(캐릭터는 동작 키, 정적 그림은 등록 폴더 기준 경로), 효과마다 ID, 종류, 켬 여부, 값. 배열 순서가 적용 순서입니다. 파일이 없으면 빈 목록입니다.
