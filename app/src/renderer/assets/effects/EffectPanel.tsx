@@ -1,10 +1,11 @@
 // 효과 탭의 옆 패널 (AssetFx-Character, AssetFx-Map): 적용 순서, 더하기 with the save state at its right end, and the
 // picked effect's values. Everything changed is saved right away (useAssetEffects).
-import { EFFECT_LABEL, FOG_FIELDS, GLOW_FIELDS, SHAKE_FIELDS, effectSummary, newEffect, newEffectId, type AssetEffect, type AssetEffectKind, type NumberField } from '../../../shared/assetEffects'
+import { EFFECT_LABEL, EFFECT_MATERIAL_FILES, FOG_FIELDS, GLOW_FIELDS, SHAKE_FIELDS, effectSummary, newEffect, newEffectId, type AssetEffect, type AssetEffectKind, type NumberField } from '../../../shared/assetEffects'
 import { Button, Icon } from '../../ui'
 import { NumberInput } from '../../gym/NumberInput'
 import { selectShaderEffects } from '../../../shared/effectShader'
 import type { AssetEffectsState } from './useAssetEffects'
+import type { EffectMaterialState } from './useEffectMaterial'
 import './asset-effects.css'
 
 const SAVE_WORD = { saved: '저장됨', saving: '저장 중', failed: '저장 실패' } as const
@@ -134,4 +135,23 @@ function EffectFields({ effect, disabled, onChange }: { effect: AssetEffect; dis
     <Slider field={field(GLOW_FIELDS, 'strength')} value={v.strength} disabled={disabled} onChange={(strength) => onChange({ ...effect, values: { ...v, strength } })} />
     <Slider field={field(GLOW_FIELDS, 'radius')} value={v.radius} disabled={disabled} onChange={(radius) => onChange({ ...effect, values: { ...v, radius } })} />
   </>
+}
+
+/**
+ * 옆 패널 맨 아래의 고정 칸 "Godot 머티리얼" (AssetFx-Export): the state in a word, the folder the files go to, the
+ * files or what is happening, and 폴더 열기. It keeps one height whatever the state.
+ */
+export function MaterialBox({ label, material }: { label: string; material: EffectMaterialState }) {
+  const { view, making } = material
+  const word = making ? '만드는 중' : view === null ? '' : view.problem !== null ? '읽을 수 없음'
+    : view.state === 'missing' ? '없음' : view.state === 'same' ? '지금 효과와 같음' : '지금 효과와 다름'
+  const files = making ? '만드는 중' : view?.state === 'missing' ? '아직 만들지 않음' : view?.state ? EFFECT_MATERIAL_FILES.join(' · ') : ''
+  return <section className="ae-material" aria-label="Godot 머티리얼">
+    <div className="ae-material-head"><h2 className="side-panel-title">Godot 머티리얼 · {label}</h2><b>{word}</b></div>
+    <div className="ae-material-path mono" title={view?.resFolder ?? view?.problem ?? undefined}>{view?.resFolder ?? view?.problem ?? ''}</div>
+    <div className="ae-material-row">
+      <span className="ae-material-files">{files}</span>
+      <Button disabled={making || view?.state === 'missing' || !view?.state} onClick={material.open}>폴더 열기</Button>
+    </div>
+  </section>
 }

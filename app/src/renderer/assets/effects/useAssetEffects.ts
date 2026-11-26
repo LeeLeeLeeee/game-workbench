@@ -25,6 +25,10 @@ export interface AssetEffectsState {
   /** The effect whose values the side panel shows, per target (the first one unless one was picked). */
   selected: (target: string) => string | null
   select: (target: string, id: string) => void
+  /** Counts saves that went through: what depends on the saved file (the material's state) reads it again. */
+  savedVersion: number
+  /** Sends what waits and resolves once every save is done: true when `target`'s list is the one in the file. */
+  whenSaved: (target: string) => Promise<boolean>
 }
 
 const same = (a: readonly AssetEffect[], b: readonly AssetEffect[]): boolean => JSON.stringify(a) === JSON.stringify(b)
@@ -87,6 +91,11 @@ export function useAssetEffects(gameId: string, asset: string): AssetEffectsStat
     loaded, problem, keys: [...targets.keys()], list,
     save: progress.saving ? 'saving' : progress.failures.size > 0 ? 'failed' : 'saved',
     saveFailures: progress.failures,
+    savedVersion: progress.saved,
+    whenSaved: async (target) => {
+      await queue.whenDone()
+      return !queue.failedTarget(target)
+    },
     change: (target, next) => {
       setUndo((was) => without(was, target))
       change(target, next)

@@ -26,6 +26,7 @@ export class EffectSaveQueue {
   get busy(): boolean { return this.waiting.size > 0 || this.running > 0 }
   /** Some target's last save failed: the screen's list for it is not what the file has. */
   get hasFailures(): boolean { return this.failed.size > 0 }
+  failedTarget(target: string): boolean { return this.failed.has(target) }
 
   private tell(): void {
     this.report({ saving: this.busy, failures: new Map([...this.failed].map(([target, f]) => [target, f.reason])), saved: this.saved })

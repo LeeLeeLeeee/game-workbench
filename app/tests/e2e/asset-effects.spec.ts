@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
@@ -11,6 +11,7 @@ import type { AppConfig } from '../../src/shared/types'
 const APP_DIR = join(__dirname, '../..')
 let root = ''
 let chars = ''
+let game = ''
 let app: ElectronApplication
 let page: Page
 
@@ -20,7 +21,7 @@ const effectsFile = (asset: string): { targets: Record<string, { kind: string; o
 
 test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-asset-fx-'))
-  const game = join(root, 'game')
+  game = join(root, 'game')
   chars = join(game, 'assets/characters')
   mkdirSync(chars, { recursive: true })
   for (const name of ['bat_cave', 'draft_cave_arena', 'draft_cave_rock', 'draft_cave_stone']) {
@@ -82,7 +83,7 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await side.getByRole('button', { name: '떨기', exact: true }).click()
   await expect(side.getByRole('list', { name: 'walk의 효과' }).getByRole('listitem')).toHaveCount(1)
   await expect(side.getByRole('status')).toHaveText('저장됨')
-  await expect(status).toContainText('효과 1개 켬 · walk')
+  await expect(status).toContainText('머티리얼 없음 · 다음: 머티리얼 만들기 · walk에 효과 1개 켬')
   await side.getByRole('spinbutton', { name: '폭 값 (px)' }).fill('2')
   await side.getByRole('spinbutton', { name: '폭 값 (px)' }).press('Enter')
   await expect.poll(() => effectsFile('bat_cave').targets.walk?.[0]?.values.amount).toBe(2)
@@ -220,5 +221,62 @@ test('F1 review: own-name targets, an asset with no picture left, and no Enter o
   await expect(status).toContainText('원본을 찾을 수 없음 · assets/characters/rock_gone/draft_cave_rock.png')
   await side.getByRole('button', { name: '빛 번짐 빼기' }).click()
   await expect.poll(() => JSON.parse(readFileSync(join(chars, 'rock_gone/asset-effects.json'), 'utf8')).targets).toEqual({})
+  await back()
+})
+
+test('F2: 머티리얼 만들기 follows the effects: none, made and the same, different after a change, a failure keeps the files', async ({}, testInfo) => {
+  await open('bat_cave')
+  const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
+  const status = screen.locator('.screen-head-status')
+  const side = screen.getByRole('complementary', { name: '옆 패널' })
+  const box = side.getByRole('region', { name: 'Godot 머티리얼' })
+  const make = screen.getByRole('button', { name: '머티리얼 만들기' })
+  const out = join(game, 'generated/asset-effects/character/bat_cave/idle')
+  await screen.getByRole('tab', { name: '효과' }).click()
+  await screen.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^idle/ }).click()
+  await expect(status).toContainText('효과 없음 · 다음: 효과 더하기 · idle')
+  await expect(make).toBeDisabled()
+  await side.getByRole('button', { name: '떨기', exact: true }).click()
+  await expect(status).toContainText('머티리얼 없음 · 다음: 머티리얼 만들기 · idle에 효과 1개 켬')
+  await expect(box).toContainText('Godot 머티리얼 · idle')
+  await expect(box).toContainText('res://generated/asset-effects/character/bat_cave/idle/')
+  await expect(box).toContainText('아직 만들지 않음')
+  await expect(box.getByRole('button', { name: '폴더 열기' })).toBeDisabled()
+  // A new file, so no Enter on it (2차 rule).
+  await expect(make).not.toHaveAttribute('aria-keyshortcuts')
+
+  await make.click()
+  await expect(status).toContainText('머티리얼 만들어짐 · 지금 효과와 같음 · Godot에서 idle 동작을 재생할 때 연결')
+  await expect(make).toBeDisabled()
+  await expect(box).toContainText('지금 효과와 같음')
+  await expect(box).toContainText('effect.tres · effect.gdshader')
+  await expect(box.getByRole('button', { name: '폴더 열기' })).toBeEnabled()
+  const made = readFileSync(join(out, 'effect.gdshader'), 'utf8')
+  await page.screenshot({ path: testInfo.outputPath('idle-material-same-1440.png') })
+
+  await side.getByRole('spinbutton', { name: '폭 값 (px)' }).fill('3')
+  await side.getByRole('spinbutton', { name: '폭 값 (px)' }).press('Enter')
+  await expect(status).toContainText('머티리얼이 지금 효과와 다름 · 다음: 머티리얼 만들기')
+  await expect(box).toContainText('지금 효과와 다름')
+
+  // The folder cannot be written: the reason goes to the 알림 칸, the files made before stay, the same button tries again.
+  chmodSync(out, 0o555)
+  try {
+    await make.click()
+    await expect(status).toContainText('머티리얼 만들기 실패 · 다음: 머티리얼 만들기')
+    await expect(side.getByRole('alert')).toContainText('전에 만든 파일은 그대로 있습니다.')
+    await expect(make).toBeEnabled()
+    expect(readFileSync(join(out, 'effect.gdshader'), 'utf8')).toBe(made)
+  } finally {
+    chmodSync(out, 0o755)
+  }
+  await make.click()
+  await expect(status).toContainText('머티리얼 만들어짐 · 지금 효과와 같음')
+
+  // Nothing on with a material made before (lead decision 2): nothing to make, and the files stay.
+  await side.getByRole('checkbox', { name: '떨기 켬' }).uncheck()
+  await expect(status).toContainText('머티리얼이 지금 효과와 다름 · 켠 효과 없음')
+  await expect(make).toBeDisabled()
+  expect(existsSync(join(out, 'effect.tres'))).toBe(true)
   await back()
 })

@@ -18,10 +18,11 @@ import { PlayerReadBar, PlayerViewBar, SpriteStage, compareOptions, scaleOptions
 import { useNormalLighting } from './player/useNormalLighting'
 import { effectKindsFor, effectTargetFile, effectTargetKey } from '../../shared/assetEffects'
 import { selectShaderEffects } from '../../shared/effectShader'
-import { EffectPanel } from './effects/EffectPanel'
 import { EffectClockRead, EffectReadout, EffectSpriteStage, EffectStaticStage, EffectViewControls, ViewTabs } from './effects/EffectStage'
 import { useEffectClock } from './effects/effectClock'
 import { useAssetEffects } from './effects/useAssetEffects'
+import { useEffectMaterial } from './effects/useEffectMaterial'
+import { EffectPanel, MaterialBox } from './effects/EffectPanel'
 import './assets.css'
 import './asset-sheet.css'
 
@@ -161,7 +162,10 @@ const EFFECT_HELP = [
   '적용 순서: 위에서 아래로 켠 효과만 차례로 적용합니다. 빛 번짐은 그 줄까지 만들어진 그림에서 밝은 곳을 찾습니다.',
   '저장: 고치는 대로 asset-effects.json에 저장합니다. 원본 PNG와 Aseprite 파일은 바뀌지 않습니다.',
   '캐릭터는 고른 동작 하나에, 프롭과 맵은 그림 한 장 전체에 효과가 붙습니다. 다른 동작을 고르면 묻지 않고 그 동작의 효과를 엽니다.',
-  '열었을 때로 되돌리기는 이 화면을 연 뒤 고른 대상에 한 것을 모두 되돌립니다. 누른 뒤에는 같은 자리의 ‘되돌리기 전으로’로 돌아옵니다.'
+  '열었을 때로 되돌리기는 이 화면을 연 뒤 고른 대상에 한 것을 모두 되돌립니다. 누른 뒤에는 같은 자리의 ‘되돌리기 전으로’로 돌아옵니다.',
+  // Godot에서 연결 (design-notes "?에 넣을 글"; the note at the top of effect.gdshader says the same).
+  'Godot에서 연결: 캐릭터는 그 동작을 재생하는 Sprite2D나 AnimatedSprite2D의 Material에, 맵과 프롭은 그 그림을 보이는 노드의 Material에 effect.tres를 넣습니다. 반전과 배율은 저절로 맞습니다.',
+  '직접 그리는 노드에서 원본보다 큰 사각형에 그릴 때만 머티리얼의 fx_rect_scale에 그리는 크기 ÷ 원본 크기를 넣습니다.'
 ]
 
 /**
@@ -378,8 +382,14 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: effectsTab ? [...EFFECT_HELP, ...(isCharacter ? [PLAYER_HELP[0], EFFECT_KEYS_HELP] : [])]
-    : [...SHEET_HELP, ...(isCharacter ? PLAYER_HELP : STATIC_HELP), ...(requesting ? REQUEST_HELP : [])] }), [isCharacter, requesting, effectsTab])
+  // The target's Godot material (F2): read on the effects tab for a motion or picture that is there (not 기준그림).
+  const isReference = isCharacter && reference !== null && motion !== null && motion.name === reference.name
+  const materialTarget = effectsTab && missing === null && !isReference ? effectTarget : null
+  const material = useEffectMaterial(gameId, character.name, materialTarget, effects.savedVersion, () => materialTarget === null ? Promise.resolve(false) : effects.whenSaved(materialTarget))
+  const madeAt = material.view?.madeAt ?? null
+  const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: effectsTab
+    ? [...EFFECT_HELP, ...(madeAt ? [`머티리얼을 만든 시각: ${new Date(madeAt).toLocaleString('ko-KR')}`] : []), ...(isCharacter ? [PLAYER_HELP[0], EFFECT_KEYS_HELP] : [])]
+    : [...SHEET_HELP, ...(isCharacter ? PLAYER_HELP : STATIC_HELP), ...(requesting ? REQUEST_HELP : [])] }), [isCharacter, requesting, effectsTab, madeAt])
 
   // The effects' clock (impl-plan F1 "시간"): a character's runs while its frames play and stops where it is when paused
   // (the stage never moves on pausing); a picked frame sets it (showFrame). A static picture's runs on its own 재생.
@@ -465,7 +475,6 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     // 효과 탭 (AssetFx-*.dc.html): the same 목록 칸 and 화면 머리; the stage shows the effects, the side panel their order and values.
     // The motion or picture shown; null for a target whose picture is gone.
     const shownMotion = missing === null ? motion : null
-    const isReference = shownMotion !== null && isCharacter && reference !== null && shownMotion.name === reference.name
     const targetLabel = missing ?? shownMotion?.name ?? ''
     const list = effects.list(effectTarget)
     const picked = list.find((e) => e.id === effects.selected(effectTarget)) ?? null
@@ -476,15 +485,33 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     const locked = !effects.loaded ? '불러오는 중' : effects.problem ?? (missing !== null ? '원본을 찾을 수 없음' : isReference ? '기준그림' : null)
     // A target whose picture is gone keeps only × (빼기), to clear what is left in the file (lead, F1 answer 2).
     const removeOnly = effects.loaded && effects.problem === null && missing !== null
-    const on = list.filter((e) => e.on).length
+    // What the material is for (AssetFx-Export): 효과 없음, 없음, 만드는 중, 만들어짐, 다시 만들기 필요, 실패.
+    const active = selectShaderEffects(list).active.length
+    const view = material.view
+    const materialStatus = (): ScreenStatus => {
+      if (material.making) return { word: '머티리얼 만드는 중', rest: targetLabel }
+      if (material.failure) return { word: '머티리얼 만들기 실패', rest: `다음: 머티리얼 만들기 · ${material.failure}` }
+      if (view?.problem) return { word: '머티리얼 상태를 읽을 수 없음', rest: view.problem }
+      const made = view !== null && view.state !== 'missing'
+      // Nothing on but a material made before (lead decision 2): nothing to make; the files stay.
+      if (active === 0 && made) return { word: '머티리얼이 지금 효과와 다름', rest: '켠 효과 없음' }
+      if (list.length === 0) return { word: '효과 없음', rest: `다음: 효과 더하기 · ${targetLabel}` }
+      if (active === 0) return { word: '켠 효과 없음', rest: `다음: 효과 켜기 · ${targetLabel}` }
+      if (view === null) return { word: '머티리얼 확인 중', rest: targetLabel }
+      if (view.state === 'missing') return { word: '머티리얼 없음', rest: `다음: 머티리얼 만들기 · ${targetLabel}에 효과 ${active}개 켬` }
+      if (view.state === 'same') return { word: '머티리얼 만들어짐', rest: `지금 효과와 같음 · Godot에서 ${isCharacter ? `${targetLabel} 동작을 재생할 때` : '그림을 보이는 노드에'} 연결` }
+      return { word: '머티리얼이 지금 효과와 다름', rest: '다음: 머티리얼 만들기 · 만든 뒤 효과를 고침' }
+    }
+    // 머티리얼 만들기 is white only when there is something to make; no Enter (it makes new files, 2차 rule).
+    const canMake = materialTarget !== null && !material.making && active > 0 && !effects.saveFailures.has(materialTarget) && view !== null && view.problem === null
+      && (view.state !== 'same' || material.failure !== null)
     // A list that did not save stays on screen as changed; the 상태 한 줄 names the targets, the 알림 칸 says why (F1 review P2-1).
     const failed = [...effects.saveFailures]
     const fxStatus: ScreenStatus = effects.problem ? { word: '효과 파일을 읽을 수 없음', rest: `다음: ${character.dir}/asset-effects.json 고치기` }
       : failed.length > 0 ? { word: '효과 저장 실패', rest: failed.map(([target]) => target).join(', ') }
       : missing !== null ? { word: '원본을 찾을 수 없음', rest: missingPath }
       : isReference ? { word: '기준그림', rest: '다음: 동작 고르기' }
-      : list.length === 0 ? { word: '효과 없음', rest: `다음: 효과 더하기 · ${targetLabel}` }
-      : { word: on > 0 ? `효과 ${on}개 켬` : '켠 효과 없음', rest: targetLabel }
+      : materialStatus()
     const fxScales = shownMotion ? scaleOptions(shownMotion.sheet.frameWidth, shownMotion.sheet.frameHeight, effectRoom.width, effectRoom.height) : [1]
     const fxScale = fxScales.includes(scale) ? scale : fxScales[fxScales.length - 1]
     const fxView = <>{tabs}{shownMotion !== null && <EffectViewControls compare={compareOn} onCompare={setEffectCompare}
@@ -503,14 +530,16 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
         : <EffectClockRead playing={effectPlaying} onPlaying={setEffectPlaying} clock={clock} />}
       <EffectReadout effect={picked} ignored={picked !== null && ignoredGlows.includes(picked.id)} clock={clock} narrow={narrow} />
     </>
-    const problem = effects.problem ?? animations.error
+    const failure = material.failure ? `${material.failure} 전에 만든 파일은 그대로 있습니다.` : null
+    const problem = effects.problem ?? failure ?? material.openError ?? animations.error
     return <ReviewListContext.Provider value={listColumn}>
-      <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head({ status: fxStatus, primary: null })} view={fxView} stage={fxStage} read={fxRead}
-        notice={problem || failed.length > 0 ? <div role="alert" className="animation-error">
+      <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head({ status: fxStatus, primary: <Button variant="primary" disabled={!canMake} onClick={material.make}>머티리얼 만들기</Button> })} view={fxView} stage={fxStage} read={fxRead}
+        notice={problem || failed.length > 0 ? <div className="animation-error">
           {problem && <p>{problem}</p>}
           {failed.map(([target, why]) => <p key={target}>{target}의 효과를 저장하지 못했습니다. 화면의 목록은 파일과 다릅니다. {why}</p>)}
         </div> : undefined}
-        side={<EffectPanel effects={effects} target={effectTarget} label={targetLabel} kinds={effectKinds} locked={locked} removeOnly={removeOnly} narrow={narrow} />} />
+        side={<EffectPanel effects={effects} target={effectTarget} label={targetLabel} kinds={effectKinds} locked={locked} removeOnly={removeOnly} narrow={narrow} />}
+        foot={materialTarget !== null ? <MaterialBox label={targetLabel} material={material} /> : undefined} />
     </ReviewListContext.Provider>
   }
 

@@ -10,6 +10,9 @@ import type { ActionResult } from '../../shared/types'
 import { handle } from '../context'
 import { getCharacter, listCharacters, registeredThumb, setFps } from './scan'
 import { readAssetEffects, saveAssetEffects } from './assetEffects'
+import { makeMaterial, materialView } from './effectMaterialView'
+import { getEffectMaterial } from './effectMaterial'
+import { existsSync } from 'node:fs'
 import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
@@ -74,6 +77,16 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('setFps', (gameId, character, motion, fps) => setFps(getGame(gameId).path, character, motion, fps))
   handle('assetEffectsGet', (gameId, asset) => readAssetEffects(getGame(gameId).path, asset))
   handle('assetEffectsSave', (gameId, asset, target, effects) => saveAssetEffects(getGame(gameId).path, asset, target, effects))
+  handle('effectMaterialGet', (gameId, asset, target) => materialView(getGame(gameId).path, asset, target))
+  handle('effectMaterialMake', (gameId, asset, target) => makeMaterial(getGame(gameId).path, asset, target))
+  handle('effectMaterialOpen', async (gameId, asset, target): Promise<ActionResult> => {
+    try {
+      const { folder, state } = getEffectMaterial(getGame(gameId).path, asset, target)
+      if (state === 'missing' || !existsSync(folder)) return { ok: false, message: '아직 만든 머티리얼이 없습니다.' }
+      const failed = await shell.openPath(folder)
+      return failed ? { ok: false, message: failed } : { ok: true }
+    } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
+  })
 
   handle('getSound', (gameId, id) => getSound(getGame(gameId).path, id))
   handle('saveSound', (gameId, sound) => saveSound(getGame(gameId).path, sound))

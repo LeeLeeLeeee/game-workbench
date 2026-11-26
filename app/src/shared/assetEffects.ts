@@ -215,3 +215,19 @@ export function parseEffectsFile(raw: unknown): AssetEffectsFile {
   }
   return { version: ASSET_EFFECTS_VERSION, targets }
 }
+
+/** A target's Godot material (F2) as the screen shows it; `problem` when its state cannot be read. */
+export type EffectMaterialView =
+  | {
+      /** missing: never made; same: made from the effects as they are now; different: made before a change. */
+      state: 'missing' | 'same' | 'different'
+      /** The output folder as Godot names it (res://generated/asset-effects/…/), with a trailing slash. */
+      resFolder: string
+      /** When the files were made (ISO), null when unknown. */
+      madeAt: string | null
+      problem: null
+    }
+  | { state: null; resFolder: null; madeAt: null; problem: string }
+
+/** The files a material is: the material to set on the node, and the shader it loads. */
+export const EFFECT_MATERIAL_FILES = ['effect.tres', 'effect.gdshader'] as const
