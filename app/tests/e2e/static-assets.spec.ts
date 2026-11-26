@@ -38,31 +38,33 @@ test.afterAll(async () => {
 })
 
 test('shows repeated materials, tile indices, map placements and prop collision without animation controls', async ({}, testInfo) => {
+  // 2차 V1: the toggles are in the 보기 줄, the numbers in the 읽는 줄, a map's props in the side panel; the stage is the preview.
   const cases = [
     ['draft_cave_stone', '재질', '반복 보기'],
     ['draft_cave_tiles', '타일셋', '타일 16개'],
     ['draft_cave_arena', '맵', '프롭 4개'],
-    ['draft_cave_rock', '프롭', '부딪히는 영역']
+    ['draft_cave_rock', '프롭', '바닥 기준점']
   ] as const
   for (const [name, kind, expected] of cases) {
     await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
-    const preview = page.getByRole('region', { name: `${kind} 미리보기` })
+    const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
+    const preview = screen.getByRole('region', { name: `${kind} 미리보기` })
     await expect(preview).toBeVisible()
-    await expect(preview.getByText(expected, { exact: false }).first()).toBeVisible()
+    await expect(screen.getByText(expected, { exact: false }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: '애니메이션 만들기', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: '검사 장면에서 시험', exact: true })).toHaveCount(0)
     for (const width of [1100, 1440]) {
       await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setBounds({ width, height: 960 }), width)
-      await expect.poll(() => preview.locator('.static-preview-stage').evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight))).toBeLessThanOrEqual(1)
+      await expect.poll(() => preview.evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight))).toBeLessThanOrEqual(1)
       await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`) })
     }
-    if (kind === '맵') await expect(preview.locator('.static-props li')).toHaveCount(4)
+    if (kind === '맵') await expect(screen.getByRole('region', { name: '프롭' }).locator('li')).toHaveCount(4)
     if (kind === '프롭') await expect(preview.locator('.static-collision')).toHaveCount(1)
     if (kind === '재질') {
       await expect(preview.locator('pattern')).toHaveCount(1)
-      await preview.getByRole('button', { name: '반복 보기', exact: true }).click()
+      await screen.getByRole('button', { name: '반복 보기', exact: true }).click()
       await expect(preview.locator('pattern')).toHaveCount(0)
     }
-    await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+    await screen.getByRole('button', { name: '에셋', exact: true }).first().click()
   }
 })

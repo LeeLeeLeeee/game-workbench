@@ -11,7 +11,8 @@ interface InputCardProps {
   view: GymItemView
   /** 저장: the attempt being saved (null: none), and saving one. */
   saving: { attempt: number | null; onSave: (session: string, attempt: number) => void }
-  judgment: { state: JudgmentState; memoRef: RefObject<HTMLInputElement | null> }
+  /** The 판단 row inside the card; 로직 검사's frame (Logic-Scene, V4) has it in its 읽는 줄 instead. */
+  judgment?: { state: JudgmentState; memoRef: RefObject<HTMLInputElement | null> }
   actions: {
     selectRun: (runId: string | null) => void
     refresh: () => void
@@ -26,7 +27,7 @@ interface InputCardProps {
 
 export function InputCard({ gameId, view, saving: savingGroup, judgment: judged, actions, opened: openedGroup, cardRef }: InputCardProps) {
   const { attempt: saving, onSave } = savingGroup
-  const { state: judgment, memoRef } = judged
+  const judgmentRow = judged ? <JudgmentRow judgment={judged.state} memoRef={judged.memoRef} /> : null
   const { selectRun, refresh, onNotice, onReplay, onBug } = actions
   const { name: opened, set: setOpened } = openedGroup
   const { session, savedInputs } = view
@@ -35,9 +36,9 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
     return (
       <Card aria-label="입력">
         <h2 className="h-card">입력</h2>
-        <p className="gym-muted">입력 없이 시작 배치에서 그대로 돌립니다.</p>
-        {session && <div aria-hidden="true" className="divider" />}
-        {session && <JudgmentRow judgment={judgment} memoRef={memoRef} />}
+        <p className="gym-muted">입력 없이 시작 배치에서 그대로 돌림</p>
+        {session && judgmentRow && <div aria-hidden="true" className="divider" />}
+        {session && judgmentRow}
       </Card>
     )
   }
@@ -63,7 +64,6 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
     <Card aria-label="입력">
       <div className="gym-card-head" ref={cardRef}>
         <h2 className="h-card">입력</h2>
-        {savedInputs.length > 0 && <span className="caption">R은 저장한 입력을 모두 돌립니다.</span>}
       </div>
 
       <div className="gym-block">
@@ -71,7 +71,7 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
           <span className="eyebrow">저장한 입력</span>
           <Chip count={savedInputs.length} />
         </div>
-        {savedInputs.length === 0 && <p className="gym-muted">직접 해 본 시도를 저장하면 입력 표가 생깁니다.</p>}
+        {savedInputs.length === 0 && <p className="gym-muted">없음</p>}
         {savedInputs.map((row) => (
           <div key={row.name} className="gym-block">
             <div className="gym-input-row" aria-current={(opened ? opened === row.name : row.latestRunId !== null && row.latestRunId === view.result?.runId) ? 'true' : undefined}>
@@ -112,7 +112,6 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
             {row.note && <p className="caption">{row.note}</p>}
           </div>
         ))}
-        {savedInputs.length > 0 && <p className="caption">다시 보기는 이 입력을 지금 코드로 Godot 창에서 재생합니다. 지우면 휴지통으로 옮깁니다.</p>}
         {opened && <InputTable key={opened} gameId={gameId} item={view.name} name={opened} onFork={(name) => {
           setOpened(name)
           selectRun(null)
@@ -125,7 +124,7 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
       {!session && (
         <div className="gym-block">
           <div className="eyebrow">직접 해 본 시도</div>
-          <p className="gym-muted">Godot 창에서 F5를 누를 때마다 시도 하나가 끝납니다. 창을 닫으면 시도가 여기에 나옵니다.</p>
+          <p className="gym-muted">없음</p>
         </div>
       )}
       {session && (
@@ -163,7 +162,8 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
                     )}
                     {!a.savedAs && (
                       <Button
-                        variant={a.primary ? 'primary' : 'ghost'}
+                        // The 화면 머리 has the white 시도 N 저장 (Logic-Scene, V4); the row's stays outlined.
+                        variant="ghost"
                         aria-label={`시도 ${a.n} 저장`}
                         disabled={saving !== null}
                         onClick={() => onSave(session.session, a.n)}
@@ -179,8 +179,8 @@ export function InputCard({ gameId, view, saving: savingGroup, judgment: judged,
         </div>
       )}
 
-      {session && <div aria-hidden="true" className="divider" />}
-      {session && <JudgmentRow judgment={judgment} memoRef={memoRef} />}
+      {session && judgmentRow && <div aria-hidden="true" className="divider" />}
+      {session && judgmentRow}
     </Card>
   )
 }

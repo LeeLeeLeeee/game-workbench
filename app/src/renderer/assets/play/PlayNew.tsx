@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { CharacterRow, CharacterView } from '../../../shared/types'
 import { newSkill, STYLE_HINT, STYLE_LABEL, TEMPLATES, type EffectFile, type EffectStyle } from '../../../shared/playAssets'
 import { Button, HelpSlot, ScreenHeader, SidePanel, useScreenHelp, type ScreenHelp } from '../../ui'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
-import { defaultHitFrame } from '../../gym/effects'
+import { defaultHitFrame, defaultMotion } from '../../gym/effects'
 import { EffectThumb } from './EffectThumb'
 import { DELIVERY_KINDS, DELIVERY_WORDS } from '../../skills/skillRange'
-import type { Delivery } from '../../../shared/arena'
+import { useCharacters } from '../../skills/AttemptStage'
+import { SkillNewStage } from './SkillNewStage'
+import { deliveryOf, type Delivery } from '../../../shared/arena'
 import './play.css'
 
 // 종류가 9개라 카드 격자 대신 칩 줄 + 고른 종류의 설명 칸 하나(design.md E5, 1-6 "긴 선택지는 접습니다").
@@ -35,21 +37,26 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
 }) {
   const [style, setStyle] = useState<EffectStyle>('ring')
   const [name, setName] = useState('')
-  const [character, setCharacter] = useState(characters[0]?.name ?? '')
-  const [view, setView] = useState<CharacterView | null>(null)
-  const [motion, setMotion] = useState('')
+  const [chosenCharacter, setCharacter] = useState('')
+  const [chosenMotion, setMotion] = useState('')
   const [delivery, setDelivery] = useState<Delivery['kind'] | ''>('')
   const [problem, setProblem] = useState('')
-  useEffect(() => {
-    if (kind !== 'skill' || !character) return
-    let alive = true
-    void window.wb.getCharacter(gameId, character).then((next) => {
-      if (!alive) return
-      setView(next)
-      setMotion(next?.motions.find((m) => m.name === 'attack')?.name ?? next?.motions.find((m) => m.sheet.frameCount > 1)?.name ?? next?.motions[0]?.name ?? '')
-    })
-    return () => { alive = false }
-  }, [gameId, kind, character])
+  const character = characters.find((row) => row.name === chosenCharacter)?.name ?? characters[0]?.name ?? ''
+  const targetRow = characters.find((row) => row.name !== character) ?? characters[0]
+  const targetName = targetRow?.name ?? ''
+  const names = kind === 'skill' ? [character, ...(delivery && targetName !== character ? [targetName] : [])] : []
+  const views = useCharacters(gameId, names)
+  const view = views[character] ?? null
+  const targetView = views[targetName]
+  const fallbackMotion = (actor: CharacterView | null | undefined, role: 'attacker' | 'target'): string => actor
+    ? defaultMotion({ name: actor.name, kind: 'character', motions: actor.motions.map((m) => ({ name: m.name, frameCount: m.sheet.frameCount })) }, role) : ''
+  const motion = chosenMotion || fallbackMotion(view, 'attacker')
+  const picked = view?.motions.find((m) => m.name === motion)
+  const targetMotion = fallbackMotion(targetView, 'target')
+  const target = targetView?.motions.find((m) => m.name === targetMotion) ?? null
+  const draft = picked && delivery ? newSkill('new', name.trim() || `${view?.displayName ?? character} ${motion}`.slice(0, 40),
+    character, motion, picked.sheet.frameCount, defaultHitFrame(picked.sheet.frameCount, picked.frameIntents), delivery) : null
+  const way = draft && deliveryOf(draft)
 
   const create = async (): Promise<void> => {
     setProblem('')
@@ -58,15 +65,13 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
       if (result.ok) onCreated(result.id); else setProblem(result.message)
       return
     }
-    const m = view?.motions.find((item) => item.name === motion)
-    if (!m) { setProblem('캐릭터와 동작을 고르세요. 스킬은 게임에 넣은 캐릭터의 동작에 붙입니다.'); return }
-    if (!delivery) { setProblem('공격 방식을 고르세요.'); return }
-    const result = await window.wb.createSkill(gameId, newSkill('new', name.trim() || `${view?.displayName ?? character} ${motion}`.slice(0, 40), character, motion, m.sheet.frameCount, defaultHitFrame(m.sheet.frameCount, m.frameIntents), delivery))
+    if (!picked) { setProblem('캐릭터와 동작을 고르세요. 스킬은 게임에 넣은 캐릭터의 동작에 붙입니다.'); return }
+    if (!draft) { setProblem('공격 방식을 고르세요.'); return }
+    const result = await window.wb.createSkill(gameId, draft)
     if (result.ok) onCreated(result.id); else setProblem(result.message)
   }
 
   const skill = kind === 'skill'
-  const picked = view?.motions.find((item) => item.name === motion) ?? null
   const blocker = skill && characters.length === 0 ? '캐릭터를 먼저 게임에 넣기' : skill && !delivery ? '공격 방식 고르기' : null
   const make = skill ? '스킬 만들기' : '이펙트 만들기'
   useScreenHelp(skill ? SKILL_HELP : EFFECT_HELP)
@@ -79,7 +84,7 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
       </div>
       <h2 className="pa-step"><span>2</span>캐릭터 · 동작 · 이름</h2>
       <div className="pa-trio pa-trio-name">
-        <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="새 스킬 캐릭터" value={character} onChange={(event) => setCharacter(event.target.value)}>
+        <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="새 스킬 캐릭터" value={character} onChange={(event) => { setCharacter(event.target.value); setMotion('') }}>
           {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
         <label className="xp-field"><span className="fx-lbl">동작</span><select className="input" aria-label="새 스킬 동작" value={motion} onChange={(event) => setMotion(event.target.value)}>
           {view?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}프레임</option>)}</select></label>
@@ -90,7 +95,9 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose }: {
       {problem && <p className="caption fx-problem" role="alert">{problem}</p>}
       <section className="pa-preview" aria-label="처음 열리는 시험 배치">
         <p className="pa-preview-bar">{delivery ? `처음 열리는 시험 배치 · ${DELIVERY_WORDS[delivery].layout}` : '처음 열리는 시험 배치 · 공격 방식을 고르면 나옴'}</p>
-        <div className="pa-preview-stage">{picked && <HitFrame view={view} motion={picked} />}</div>
+        {draft && way && picked
+          ? <SkillNewStage skill={draft} delivery={way} attacker={picked} target={target} targetName={targetRow?.displayName ?? targetName} />
+          : <div className="pa-preview-stage">{picked && <HitFrame view={view} motion={picked} />}</div>}
       </section>
     </> : <>
       <h2 className="pa-step"><span>1</span>시작 모양</h2>

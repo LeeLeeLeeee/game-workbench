@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
@@ -23,7 +23,8 @@ const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
 const skillPath = (): string => join(game, 'assets/skills/lava-burst/skill.json')
 const skill = (): SkillFile => read<SkillFile>(skillPath())
 const menu = (name: string): Locator => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name, exact: true })
-const detail = (): Locator => page.getByRole('main', { name: '소리 상세' })
+// 2차 V1 (Sound-Sheet): the sound is a screen with a 화면 머리 (저장), the file's numbers in the side panel.
+const detail = (): Locator => page.getByRole('region', { name: '소리 상세' })
 const starts = (): Promise<number> => page.evaluate(() => window.soundPlayback.starts.length)
 const stops = (): Promise<number> => page.evaluate(() => window.soundPlayback.stops)
 
@@ -88,7 +89,7 @@ test.afterAll(async () => {
 
 test('sound: import WAV/OGG → list/detail → skill frame → reopen → play and clean up', async () => {
   await pick(wav)
-  await expect(detail().getByRole('region', { name: '소리 정보' })).toContainText('WAV')
+  await expect(detail().getByRole('region', { name: '소리 파일' })).toContainText('WAV')
   await expect(detail()).toContainText('2.00초')
   await expect(detail().getByRole('checkbox', { name: '반복 재생' })).not.toBeChecked()
   await detail().getByLabel('소리 이름').fill('칼 맞는 소리')
@@ -96,13 +97,36 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   await detail().getByRole('button', { name: '저장', exact: true }).click()
   await expect.poll(() => read<SoundFile>(join(game, 'assets/sounds/sound-1/sound.json'))).toMatchObject({ name: '칼 맞는 소리', loop: true })
   expect(readFileSync(join(game, 'assets/sounds/sound-1/source.wav'))).toEqual(readFileSync(wav))
+  // Enter is 저장 (V1 review P2-8): not while typing in the name, then from the stage; with nothing changed it does nothing.
+  await detail().getByLabel('소리 이름').fill('칼 맞는 소리 B')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  expect(read<SoundFile>(join(game, 'assets/sounds/sound-1/sound.json')).name).toBe('칼 맞는 소리')
+  await detail().locator('.sound-stage').click()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => read<SoundFile>(join(game, 'assets/sounds/sound-1/sound.json')).name).toBe('칼 맞는 소리 B')
+  // The screen reads the saved file again first (its title is the saved name), so the next edit is not taken over by
+  // that reload (V1 re-review P3-1).
+  await expect(detail().locator('h1')).toHaveText('칼 맞는 소리 B')
+  await detail().getByLabel('소리 이름').fill('칼 맞는 소리')
+  await detail().locator('.sound-stage').click()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => read<SoundFile>(join(game, 'assets/sounds/sound-1/sound.json')).name).toBe('칼 맞는 소리')
+  await expect(detail().locator('h1')).toHaveText('칼 맞는 소리')
+  await expect(detail().getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  // With nothing changed 저장 is off, and Enter from the stage does not save: the file is not written again (re-review P3-2).
+  const written = statSync(join(game, 'assets/sounds/sound-1/sound.json')).mtimeMs
+  await detail().locator('.sound-stage').click()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(600)
+  expect(statSync(join(game, 'assets/sounds/sound-1/sound.json')).mtimeMs).toBe(written)
   await detail().getByRole('button', { name: '재생', exact: true }).click()
   await expect.poll(starts).toBe(1)
   await detail().getByRole('button', { name: '멈춤', exact: true }).click()
   await expect.poll(stops).toBe(1)
   await detail().getByRole('button', { name: '에셋', exact: true }).click()
   await pick(ogg)
-  await expect(detail().getByRole('region', { name: '소리 정보' })).toContainText('OGG')
+  await expect(detail().getByRole('region', { name: '소리 파일' })).toContainText('OGG')
   expect(readFileSync(join(game, 'assets/sounds/sound-2/source.ogg'))).toEqual(readFileSync(ogg))
   await detail().getByRole('button', { name: '에셋', exact: true }).click()
   const home = page.getByRole('main', { name: '에셋 목록' })

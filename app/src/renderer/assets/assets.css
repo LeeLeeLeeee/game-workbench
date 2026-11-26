@@ -1,111 +1,5 @@
 /* Asset tab, values from Main.dc.html. */
 
-.registered-asset {
-  padding: 12px 16px 16px;
-  gap: 10px;
-}
-
-.registered-asset .h-page {
-  font-size: 22px;
-  overflow-wrap: anywhere;
-}
-
-.registered-asset .detail-title {
-  min-width: 0;
-  gap: 4px;
-}
-
-.registered-asset .detail-head {
-  gap: 8px;
-}
-
-/* 만들고 있는 동작 (2026-11-18): the animation requests under way, one line each, under the name. */
-.animation-underway {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 10px;
-  border: 1px solid var(--graphite);
-  border-radius: var(--radius-card);
-}
-
-.animation-underway-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.animation-underway-row .spinner {
-  margin-inline-end: 0;
-}
-
-.animation-underway-note {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.registered-asset .btn {
-  height: 28px;
-  padding: 0 10px;
-  gap: 6px;
-  font-size: 12px;
-}
-
-.registered-asset .btn-icon {
-  width: 28px;
-  padding: 0;
-}
-
-.registered-asset .btn-segment {
-  height: 26px;
-  padding: 0 7px;
-}
-
-.registered-asset .keycap {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  font-size: 11px;
-}
-
-.registered-asset .badge {
-  height: 20px;
-  padding: 0 7px;
-  font-size: 11px;
-}
-
-.registered-asset .panel {
-  padding: 10px;
-  gap: 8px;
-}
-
-.registered-asset .panel-head {
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  overflow-wrap: anywhere;
-}
-
-.registered-asset .panel.checks {
-  gap: 2px;
-}
-
-.registered-asset .panel.checks .panel-head {
-  padding-bottom: 4px;
-}
-
-.registered-asset .memo {
-  gap: 6px;
-}
-
-.registered-asset .memo textarea {
-  padding: 6px 8px;
-  font-size: 12px;
-}
-
 .list-row-name {
   flex: 1 1 auto;
 }
@@ -119,27 +13,6 @@
   height: 32px;
   border-radius: 4px;
   background: var(--midnight);
-}
-
-.detail-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.detail-title {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.asset-file-actions {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .aseprite-open {
@@ -163,143 +36,6 @@
 /* Light.dc.html: the judgment card keeps its height beside the taller light + palette column. */
 .pair.top {
   align-items: flex-start;
-}
-
-/* ── Player ───────────────────────────────────────── */
-
-.player {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  container-type: inline-size;
-}
-
-.stage {
-  min-height: 240px;
-  border-radius: var(--radius-stage);
-  background: var(--checker);
-  overflow: hidden;
-  /* Rows and columns keep the overlays off the sprite: title row on top, 실제 크기 box beside the sprite's
-     lower part. Padding and column gap match STAGE_PAD / STAGE_GAP in AssetsTab.tsx. */
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  grid-template-rows: auto 1fr auto;
-  gap: 8px;
-  padding: 12px;
-  /* A light drag never selects the title or meta text. */
-  user-select: none;
-}
-
-.stage-head {
-  grid-column: 1 / -1;
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-}
-
-.stage-title {
-  display: flex;
-  align-items: baseline;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  overflow-wrap: anywhere;
-}
-
-.stage-motion {
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.stage-meta {
-  font-size: 12px;
-  color: var(--fog);
-}
-
-.stage-sprite {
-  position: relative;
-  grid-column: 2;
-  grid-row: 2 / 4;
-  align-self: center;
-}
-
-.stage.has-reference {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: auto auto 1fr;
-}
-
-.stage-comparison-labels {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  text-align: center;
-  align-items: center;
-}
-
-.stage-reference-heading {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.reference-modes {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 2px;
-}
-
-.reference-modes .btn {
-  min-height: 24px;
-  padding: 3px 6px;
-  font-size: 12px;
-}
-
-.stage.has-reference .stage-sprite {
-  grid-column: 1;
-  grid-row: 3;
-  justify-self: center;
-}
-
-.stage-reference {
-  grid-column: 2;
-  grid-row: 3;
-  place-self: center;
-}
-
-.stage.has-reference .stage-actual {
-  display: none;
-}
-
-.frame-intent {
-  padding: 8px 10px;
-  border-radius: var(--radius-card);
-  background: var(--charcoal);
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.frame-intent-current {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-}
-
-.frame-intent-current strong {
-  font-weight: 500;
-}
-
-.frame-intent-next {
-  color: var(--fog);
 }
 
 /* ── Light preview (Light.dc.html) ────────────────── */
@@ -483,42 +219,6 @@
   white-space: nowrap;
 }
 
-.stage-actual {
-  grid-column: 3;
-  grid-row: 3;
-  justify-self: end;
-  align-self: end;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 8px;
-  border-radius: var(--radius-card);
-  background: var(--obsidian);
-  white-space: nowrap;
-}
-
-.controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.controls-sep {
-  width: 1px;
-  height: 20px;
-  margin: 0 4px;
-  background: var(--graphite);
-}
-
-.fps-label {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  color: var(--fog);
-}
-
 .fps-input {
   width: 56px;
   height: 28px;
@@ -530,86 +230,11 @@
   font-size: 12px;
 }
 
-.scales {
-  display: flex;
-  gap: 4px;
-}
-
-.frames {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-}
-
-.frame-btn {
-  flex: 0 0 auto;
-  min-width: 48px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--graphite);
-  background: var(--midnight);
-  color: var(--fog);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.frame-btn[aria-pressed='true'] {
-  border-color: var(--white);
-  color: var(--white);
-  font-weight: 500;
-}
-
-.frames.has-intents {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  overflow: visible;
-}
-
-.frames.has-intents .frame-btn {
-  min-width: 0;
-}
-
-@container (min-width: 680px) {
-  .frames.has-intents {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-  }
-}
-
-.frame-intent-label {
-  width: 100%;
-  overflow-wrap: anywhere;
-  line-height: 1.4;
-}
-
-.frame-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .frame-dot {
   width: 6px;
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--white);
-}
-
-.key-hints {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  font-size: 11px;
-  color: var(--fog);
-}
-
-.key-hints > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }
 
 /* ── Motion table ─────────────────────────────────── */
@@ -712,19 +337,6 @@
   padding: 4px 6px;
 }
 
-.check-detail.with-action {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 4px;
-}
-
-.check-detail.with-action .btn {
-  max-width: 100%;
-  height: auto;
-  white-space: normal;
-}
-
 button.check-row {
   width: 100%;
   border-radius: var(--radius-card);
@@ -768,45 +380,6 @@ button.check-row[aria-pressed='true'] .check-detail {
   gap: 6px;
 }
 
-/* 사용한 색 · 기준 팔레트 and 빛 미리보기 open as floating panels; their cards sit in the panel without a second frame. */
-.inspector-toggle {
-  justify-content: flex-start;
-  width: 100%;
-}
-
-.inspector-toggle[aria-expanded='true'] {
-  border-color: transparent;
-  background: var(--graphite);
-  color: var(--white);
-}
-
-.registered-asset .floating-panel-body > .panel {
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.baseline-palette {
-  border-top: 1px solid var(--graphite);
-  padding-top: 8px;
-}
-
-.baseline-palette > summary {
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--fog);
-}
-
-.baseline-palette-body {
-  display: grid;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.baseline-palette-body > .btn {
-  justify-self: start;
-}
-
 .swatch {
   width: 28px;
   height: 28px;
@@ -846,18 +419,6 @@ button.check-row[aria-pressed='true'] .check-detail {
   width: 100%;
 }
 
-.static-preview {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-
-.static-preview-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .static-preview-stage {
   display: flex;
   align-items: center;
@@ -886,4 +447,3 @@ button.check-row[aria-pressed='true'] .check-detail {
 .static-anchor { fill: #a8e4cb; stroke: #a8e4cb; stroke-opacity: 1; }
 .static-collision { fill: #efb94b55; stroke: #efb94b; stroke-width: 0.5px; }
 .static-tile-label { fill: white; stroke: #151719; stroke-width: 0.5px; paint-order: stroke; font-size: 4px; }
-.static-props { display: flex; flex-wrap: wrap; gap: 4px 28px; padding-left: 20px; color: var(--fog); font-size: 12px; }

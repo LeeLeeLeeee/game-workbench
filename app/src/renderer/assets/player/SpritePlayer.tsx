@@ -1,5 +1,5 @@
-// 재생 on a registered character: the stage (with the 핵심 자세 or 기준 그림 beside it and 실제 크기), what the frame
-// does, the controls, the frame timeline and thumbnails, and the key hints.
+// 재생 on a registered character (Asset-Sheet.dc.html): the stage (the motion, the 핵심 자세 or 기준 그림 beside it, and
+// 실제 크기), one frame row (a thin band of play times over the frame pictures), and the 보기 줄 and 읽는 줄 around it.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { MotionView, PixelPos } from '../../../shared/types'
 import { blurOnEscape } from '../../input'
@@ -7,107 +7,96 @@ import { Button, Icon, Keycap } from '../../ui'
 import type { Light } from '../light'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import { highlightName, type Highlight } from './highlight'
-import { LightOverlay, STAGE_PAD } from './LightOverlay'
+import { LightOverlay } from './LightOverlay'
 
-/** 배율 steps; the stage offers the three largest that fit (4/6/8 for 32px frames on the Main artboard). */
+/** 배율 steps; the 보기 줄 offers the three largest that fit the stage. */
 const SCALE_STEPS = [1, 2, 3, 4, 6, 8]
-/** .stage in assets.css: the gaps around the canvas column. */
-const STAGE_GAP = 8
+/** Room kept at the stage's sides, and the caption under each picture (.as-stage; the gap between pictures is its CSS gap). */
+const SIDE_ROOM = 16
+const CAPTION = 32
 
-/** Scales whose canvas (frame plus 1px pad each side) fits in `room` CSS px; at least 1배. */
-function scaleOptions(frameWidth: number, room: number, frameHeight: number, height: number): number[] {
+/** What sits beside the motion on the stage: its 핵심 자세 (AI key poses) or the one-frame 기준 그림. */
+export type Compare = 'poses' | 'base'
+
+/** The motion, the one-frame 기준그림 / base beside it, and the bitmap of the motion's sheet. */
+export interface PlayerAsset { characterName: string; motion: MotionView; reference: MotionView | null; bitmap: ImageBitmap | null }
+
+/** What can be compared for this motion: both (the 보기 줄 offers 비교), one, or none. */
+export function compareOptions(motion: MotionView, reference: MotionView | null): Compare[] {
+  return [...(motion.keyPoses ? ['poses' as const] : []), ...(reference && reference.name !== motion.name ? ['base' as const] : [])]
+}
+
+/** Scales whose frame (with its 1px pad) fits `room` CSS px wide and `height` high; at least 1배. */
+export function scaleOptions(frameWidth: number, frameHeight: number, room: number, height: number): number[] {
   const fits = SCALE_STEPS.filter((s) => (frameWidth + 2) * s <= room && (frameHeight + 2) * s <= height).slice(-3)
   return fits.length > 0 ? fits : [1]
 }
 
-interface PlayerProps {
-  asset: {
-    characterName: string
-    motion: MotionView
-    /** A one-frame 기준그림 / base motion to show beside the stage. */
-    reference: MotionView | null
-    bitmap: ImageBitmap | null
-  }
-  playback: {
-    /** 0-based frame on the stage. */
-    frame: number
-    count: number
-    fps: number
-    fpsDraft: string
-    /** Chosen 배율; when it does not fit this stage, the middle option is shown. */
-    scale: number
-    playing: boolean
-    onFps: (text: string) => void
-    onScale: (scale: number) => void
-    onPlaying: (playing: boolean) => void
-    onStep: (delta: number) => void
-    onFrame: (index: number) => void
-  }
+export function SpriteStage({ asset, frame, scale, compare, onRoom, lighting, overlay, stripPlace, narrow, durations, onFrame }: {
+  asset: PlayerAsset
+  /** 0-based frame on the stage. */
+  frame: number
+  scale: number
+  /** The picture beside the motion; null shows the motion alone. */
+  compare: Compare | null
+  /** The room one picture has (CSS px), measured from the stage, for the 보기 줄's 배율. */
+  onRoom: (room: { width: number; height: number }) => void
   lighting: {
     /** What the stage and 실제 크기 show: the sheet, or the lit frame (then stageFrame is 0). */
     stageImage: CanvasImageSource | null
     stageFrame: number
     /** Lights on the stage while 빛 계산 is on; null otherwise. */
     lights: { lights: Light[]; selected: number } | null
-    /** The game has normal maps: show the L hint. */
-    normalMaps: boolean
     onLightSelect: (index: number) => void
     /** New position in sprite pixels, already kept inside the stage. */
     onLightMove: (index: number, x: number, y: number) => void
   }
-  overlay: {
-    /** Outlined pixels as drawn on the stage (mirrored with the lit, flipped frame). */
-    stageOutline: PixelPos[]
-    highlight: Highlight
-  }
-}
-
-export function SpritePlayer({ asset, playback, lighting, overlay }: PlayerProps) {
+  overlay: { stageOutline: PixelPos[]; highlight: Highlight }
+  /** The frame row's place is kept for a one-frame motion of a character that has motions (no size change on switching). */
+  stripPlace: boolean
+  narrow: boolean
+  /** Each frame's play time in ms. */
+  durations: number[]
+  onFrame: (index: number) => void
+}) {
   const { characterName, motion, reference, bitmap } = asset
-  const { frame, count } = playback
-  const [referenceMode, setReferenceMode] = useState<'poses' | 'base'>('poses')
+  const count = motion.sheet.frameCount
   const poses = motion.keyPoses
-  const showPoses = Boolean(poses && (referenceMode === 'poses' || !reference))
-  const hasReference = showPoses || reference !== null
-  const referenceBitmap = useSheetBitmap(showPoses ? poses!.image : reference?.sheet.image ?? null)
+  const showPoses = compare === 'poses' && poses !== undefined
+  const shownReference = compare === 'base' ? reference : null
+  const referenceBitmap = useSheetBitmap(showPoses ? poses.image : shownReference?.sheet.image ?? null)
   const poseIndex = Math.max(0, poses?.frames.findLastIndex((at) => at <= frame + 1) ?? 0)
   const poseFrame = poses?.frames[poseIndex]
-  const sourceRect = showPoses && referenceBitmap && poses ? {
+  const sourceRect = showPoses && referenceBitmap ? {
     x: poseIndex % poses.columns * referenceBitmap.width / poses.columns,
     y: Math.floor(poseIndex / poses.columns) * referenceBitmap.height / Math.ceil(poses.frames.length / poses.columns),
     width: referenceBitmap.width / poses.columns,
     height: referenceBitmap.height / Math.ceil(poses.frames.length / poses.columns)
   } : undefined
-  const intent = motion.frameIntents?.[frame]
-  const fpsId = useId()
+  const hasReference = showPoses || shownReference !== null
   const stageRef = useRef<HTMLDivElement>(null)
-  const actualRef = useRef<HTMLDivElement>(null)
-  const sepRef = useRef<HTMLSpanElement>(null)
-  const scalesRef = useRef<HTMLDivElement>(null)
+  const actualRef = useRef<HTMLElement>(null)
   const spriteRef = useRef<HTMLDivElement>(null)
-  /** Widest canvas the stage holds beside the reference, or the 실제 크기 box. */
-  const [room, setRoom] = useState(0)
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 })
-  /** The sprite box's top-left in the stage; it moves with the 배율, the stage size and the title row. */
+  /** The sprite box's top-left in the stage; the light circles are placed from it. */
   const [spriteAt, setSpriteAt] = useState({ x: 0, y: 0 })
-  /** The 배율 segment wrapped to its own line, so its separator would trail the line above. */
-  const [wrapped, setWrapped] = useState(false)
+  const room = useRef(onRoom)
+  room.current = onRoom
   useLayoutEffect(() => {
-    const [stage, actual, sep, segment] = [stageRef.current, actualRef.current, sepRef.current, scalesRef.current]
-    if (!stage || !actual || !segment) return
+    const [stage, actual] = [stageRef.current, actualRef.current]
+    if (!stage) return
     const measure = (): void => {
-      const innerWidth = stage.clientWidth - 2 * STAGE_PAD
-      setRoom(hasReference ? (innerWidth - STAGE_GAP) / 2 : innerWidth - 2 * STAGE_GAP - actual.offsetWidth)
+      const gap = parseFloat(getComputedStyle(stage).columnGap) || 0
+      const width = stage.clientWidth - 2 * SIDE_ROOM - (actual ? actual.offsetWidth + gap : 0)
+      room.current({ width: hasReference ? (width - gap) / 2 : width, height: stage.clientHeight - 2 * CAPTION })
       setStageSize({ width: stage.clientWidth, height: stage.clientHeight })
-      setWrapped(sep !== null && segment.getBoundingClientRect().top >= sep.getBoundingClientRect().bottom)
     }
     measure()
     const observer = new ResizeObserver(measure)
-    for (const el of [stage, actual, segment]) observer.observe(el)
+    observer.observe(stage)
+    if (actual) observer.observe(actual)
     return () => observer.disconnect()
-  }, [hasReference, count])
-  // The sprite's place in the stage grid follows the stage's and its grid items' sizes, so those are watched instead
-  // of measuring after every render. The comparison row comes and goes with hasReference.
+  }, [hasReference])
   const measureSprite = useRef<() => void>(() => undefined)
   useLayoutEffect(() => {
     const [stage, sprite] = [stageRef.current, spriteRef.current]
@@ -120,178 +109,126 @@ export function SpritePlayer({ asset, playback, lighting, overlay }: PlayerProps
     measureSprite.current = measure
     measure()
     const observer = new ResizeObserver(measure)
-    for (const el of [stage, ...stage.children]) observer.observe(el)
+    for (const el of [stage, ...stage.querySelectorAll('.as-picture')]) observer.observe(el)
     return () => observer.disconnect()
   }, [hasReference])
-  const fittingScales = scaleOptions(Math.max(motion.sheet.frameWidth, showPoses ? 0 : reference?.sheet.frameWidth ?? 0), room, Math.max(motion.sheet.frameHeight, showPoses ? 0 : reference?.sheet.frameHeight ?? 0), Math.max(1, stageSize.height - 110))
-  const scales = hasReference && !fittingScales.includes(1) ? [1, ...fittingScales.slice(-2)] : fittingScales
-  const scale = scales.includes(playback.scale) ? playback.scale : scales[Math.floor(scales.length / 2)]
-  // A new 배율 moves the sprite box: measured again in the same commit, so the light circles placed from spriteAt are
-  // right before the next paint. The observer alone reports after that paint, when a circle can stand outside the stage.
+  // A new 배율 moves the sprite box: measured again in the same commit, so the light circles are right before the paint.
   useLayoutEffect(() => measureSprite.current(), [scale])
-  const offFrames = new Set(motion.offPixels.map((p) => p.frame))
-  const thumbScale = fitScale(motion.sheet, 64)
   const lights = lighting.lights
   const stageLabel =
     `${characterName} ${motion.name} ${frame + 1}번 프레임` +
     (lights ? `. 그린 그림에 ${motion.light ? '노멀맵으로 ' : ''}빛 ${lights.lights.length}개를 계산한 모습` : '') +
     (overlay.highlight ? `. ${highlightName(overlay.highlight)} 픽셀에 테두리 표시` : '')
-  const lightMeta = lights ? ` · 빛 계산${motion.light ? '' : ' · 노멀맵 없음 · 굴곡 없이 계산'}` : ''
-
-  return (
-    <section aria-label="재생" className="player">
-      <div ref={stageRef} className={`stage${hasReference ? ' has-reference' : ''}`} tabIndex={-1}>
-        <div className="stage-head">
-          <div className="stage-title">
-            <span className="stage-motion">{motion.name}</span>
-            <span className="caption">
-              프레임 {frame + 1} / {count}
-            </span>
-          </div>
-          <span className="stage-meta">
-            {scale}배{hasReference && scale === 1 ? ' · 실제 크기' : ''}{lightMeta}
-          </span>
+  return <>
+    <div ref={stageRef} className="as-stage" tabIndex={-1}>
+      <figure className="as-picture">
+        <div ref={spriteRef} className="as-sprite">
+          <FrameCanvas bitmap={lighting.stageImage} sheet={motion.sheet} frame={lighting.stageFrame} scale={scale} pad={1} outline={overlay.stageOutline} label={stageLabel} />
+          {/* The circles are placed in the sprite box's px and kept inside the stage (LightOverlay). */}
+          {lights && <LightOverlay lights={lights} scale={scale} box={{ spriteAt, stageSize }} refs={{ stage: stageRef, sprite: spriteRef }}
+            onSelect={lighting.onLightSelect} onMove={lighting.onLightMove} />}
         </div>
-        {hasReference && (
-          <div className="stage-comparison-labels caption">
-            <span>동작 그림</span>
-            <div className="stage-reference-heading">
-              {poses && reference ? (
-                <div role="group" aria-label="비교 그림" className="reference-modes">
-                  <Button variant="segment" pressed={showPoses} onClick={() => setReferenceMode('poses')}>핵심 자세</Button>
-                  <Button variant="segment" pressed={!showPoses} onClick={() => setReferenceMode('base')}>기준 그림</Button>
-                </div>
-              ) : <span>{showPoses ? '핵심 자세' : '기준 그림'}</span>}
-              <span>{showPoses ? `그림 AI가 그린 핵심 자세 ${poseIndex + 1}/${poses!.frames.length} · 프레임 ${poseFrame}의 바탕${poseFrame === frame + 1 ? '' : ' · 지금 프레임은 그 사이'}` : `${reference!.sheet.frameWidth}×${reference!.sheet.frameHeight}`}</span>
-            </div>
-          </div>
-        )}
-        <div ref={spriteRef} className="stage-sprite">
-          <FrameCanvas
-            bitmap={lighting.stageImage}
-            sheet={motion.sheet}
-            frame={lighting.stageFrame}
-            scale={scale}
-            pad={1}
-            outline={overlay.stageOutline}
-            label={stageLabel}
-          />
-          {lights && (
-            <LightOverlay lights={lights} scale={scale} box={{ spriteAt, stageSize }} refs={{ stage: stageRef, sprite: spriteRef }} onSelect={lighting.onLightSelect} onMove={lighting.onLightMove} />
-          )}
-        </div>
-        {hasReference && (
-          <div className="stage-reference">
-            <FrameCanvas bitmap={referenceBitmap} sheet={showPoses ? motion.sheet : reference!.sheet} frame={0} scale={scale} pad={1}
-              sourceRect={sourceRect}
-              label={showPoses ? `${characterName} ${motion.name} 핵심 자세 ${poseIndex + 1}, 프레임 ${poseFrame} 기준` : `${characterName} 기준 그림`} />
-          </div>
-        )}
-        <div ref={actualRef} className="stage-actual">
-          <FrameCanvas bitmap={lighting.stageImage} sheet={motion.sheet} frame={lighting.stageFrame} scale={1} />
-          <span className="caption">실제 크기</span>
-        </div>
-      </div>
+        <figcaption className="caption as-stage-meta">{count > 1 ? '동작 그림' : motion.name} · {scale}배{lights ? ` · 빛 계산${motion.light ? '' : ' · 노멀맵 없음 · 굴곡 없이 계산'}` : ''}</figcaption>
+      </figure>
+      {hasReference && <figure className="as-picture as-reference">
+        <FrameCanvas bitmap={referenceBitmap} sheet={showPoses ? motion.sheet : shownReference!.sheet} frame={0} scale={scale} pad={1} sourceRect={sourceRect}
+          label={showPoses ? `${characterName} ${motion.name} 핵심 자세 ${poseIndex + 1}, 프레임 ${poseFrame} 기준` : `${characterName} 기준 그림`} />
+        <figcaption className="caption">{showPoses ? `핵심 자세 ${poseIndex + 1} / ${poses.frames.length} · 프레임 ${poseFrame}의 바탕${poseFrame === frame + 1 ? '' : ' · 지금 프레임은 그 사이'}`
+          : `기준 그림 · ${shownReference!.sheet.frameWidth}×${shownReference!.sheet.frameHeight}`}</figcaption>
+      </figure>}
+      <figure ref={actualRef} className="as-picture as-actual">
+        <FrameCanvas bitmap={lighting.stageImage} sheet={motion.sheet} frame={lighting.stageFrame} scale={1} />
+        <figcaption className="caption">실제 크기</figcaption>
+      </figure>
+    </div>
+    {(count > 1 || stripPlace) && <FrameStrip motion={motion} bitmap={bitmap} frame={frame} narrow={narrow} durations={durations} onFrame={onFrame} />}
+  </>
+}
 
-      {intent && (
-        <div className="frame-intent" role="region" aria-label="프레임이 하는 일">
-          <div className="frame-intent-current"><span className="caption">프레임 {frame + 1}이 하는 일</span><strong>{intent.intent}</strong></div>
-          <div className="frame-intent-next"><span>{frame === count - 1 && motion.loop === false ? '마무리' : '다음 변화'}</span> · {intent.next}</div>
-        </div>
-      )}
+/**
+ * The frames in one row (design-notes-r2 3번): a thin band above shows each frame's share of the play time, the frame
+ * pictures below are what is pressed. Past 8 frames the row keeps its height and scrolls sideways by itself.
+ */
+function FrameStrip({ motion, bitmap, frame, narrow, durations, onFrame }: {
+  motion: MotionView; bitmap: ImageBitmap | null; frame: number; narrow: boolean; durations: number[]; onFrame: (index: number) => void
+}) {
+  const count = motion.sheet.frameCount
+  const offFrames = new Set(motion.offPixels.map((p) => p.frame))
+  const thumb = fitScale(motion.sheet, narrow ? 44 : 50)
+  return <div className="as-strip" data-many={count > 8 || undefined}>
+    {/* With fewer than 8 frames the cells keep an eighth each; the band spans only those cells. */}
+    <div className="as-strip-band" aria-hidden="true" style={count < 8 ? { width: `calc((100% + 6px) * ${count} / 8 - 6px)` } : undefined}>
+      {durations.map((ms, i) => <span key={i} style={{ flexGrow: ms }} data-on={i === frame || undefined} />)}
+    </div>
+    <div role="group" aria-label="프레임" className="as-frames">
+      {Array.from({ length: count }, (_, i) => {
+        const note = motion.frameIntents?.[i]
+        const marked = offFrames.has(i + 1)
+        const label = `프레임 ${i + 1}` + (note ? `, ${note.intent}` : '') + `, ${durations[i]}ms` + (marked ? ', 팔레트 밖 색 있음' : '')
+        return <button key={i} type="button" className="as-frame" aria-label={label} aria-pressed={i === frame}
+          title={note ? `${i + 1}. ${note.intent} · ${note.next}` : `${i + 1}번 · ${durations[i]}ms`} onClick={() => onFrame(i)}>
+          <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={i} scale={thumb} />
+          <span className="as-frame-time">{i + 1} · {durations[i]}ms{marked && <span aria-hidden="true" className="frame-dot" />}</span>
+          {/* The line is there with or without a note, so motions with and without notes keep one stage height (V1 review P2-10). */}
+          {!narrow && <span className="as-frame-intent">{note?.intent ?? ''}</span>}
+        </button>
+      })}
+    </div>
+  </div>
+}
 
-      <div className="controls">
-        {count > 1 && <><Button variant="icon" aria-label="이전 프레임" icon={<Icon name="chevronLeft" size={18} />} onClick={() => playback.onStep(-1)} />
-        <Button
-          variant="icon"
-          aria-label="재생"
-          pressed={playback.playing}
-          icon={<Icon name={playback.playing ? 'pause' : 'play'} size={18} />}
-          onClick={() => playback.onPlaying(!playback.playing)}
-        />
-        <Button variant="icon" aria-label="다음 프레임" icon={<Icon name="chevronRight" size={18} />} onClick={() => playback.onStep(1)} />
-        <span aria-hidden="true" className="controls-sep" />
-        <label htmlFor={fpsId} className="fps-label">
-          {motion.durations ? '프레임 시간' : 'FPS'}
-        </label>
-        {motion.durations ? <span className="caption">{motion.durations[frame]}ms · {motion.loop === false ? '한 번' : '반복'}</span> : <input
-          id={fpsId}
-          type="number"
-          min={1}
-          max={60}
-          className="fps-input"
-          value={playback.fpsDraft}
-          onChange={(e) => playback.onFps(e.target.value)}
-          onKeyDown={blurOnEscape}
-        />}
-        <span ref={sepRef} aria-hidden="true" className="controls-sep" style={wrapped ? { visibility: 'hidden' } : undefined} /></>}
-        <div ref={scalesRef} role="group" aria-label="배율" className="scales">
-          {scales.map((s) => (
-            <Button key={s} variant="segment" pressed={scale === s} onClick={() => playback.onScale(s)}>
-              {s}배
-            </Button>
-          ))}
-        </div>
-      </div>
+/** The 보기 줄 of a registered character: 비교 on the left, then 빛 (normal-map games) and 배율 on the right. */
+export function PlayerViewBar({ compares, compare, onCompare, light, scales, scale, onScale }: {
+  compares: Compare[]; compare: Compare | null; onCompare: (compare: Compare) => void
+  light: { lit: boolean; onView: (view: 'drawn' | 'light') => void } | null
+  scales: number[]; scale: number; onScale: (scale: number) => void
+}) {
+  return <>
+    {compares.length > 1 && <div role="group" aria-label="비교" className="view-seg">
+      <span className="view-seg-label">비교</span>
+      <Button variant="segment" pressed={compare === 'poses'} onClick={() => onCompare('poses')}>핵심 자세</Button>
+      <Button variant="segment" pressed={compare === 'base'} onClick={() => onCompare('base')}>기준 그림</Button>
+    </div>}
+    <span className="view-gap" />
+    {light && <div role="group" aria-label="보기" className="view-seg">
+      <Button variant="segment" pressed={!light.lit} onClick={() => light.onView('drawn')}>그린 명암</Button>
+      <Button variant="segment" pressed={light.lit} onClick={() => light.onView('light')}>빛 계산<Keycap>L</Keycap></Button>
+    </div>}
+    <div role="group" aria-label="배율" className="view-seg">
+      <span className="view-seg-label">배율</span>
+      {scales.map((s) => <Button key={s} variant="segment" pressed={scale === s} onClick={() => onScale(s)}>{s}배</Button>)}
+    </div>
+  </>
+}
 
-      {count > 1 && <><div className="duration-timeline" role="group" aria-label="프레임 시간표">
-        {Array.from({ length: count }, (_, index) => {
-          const duration = motion.durations?.[index] ?? Math.round(1000 / playback.fps)
-          return <button key={index} type="button" style={{ flexGrow: duration }} aria-pressed={frame === index} aria-label={`${index + 1}번 프레임 · ${duration}ms`} title={`${index + 1}번 · ${duration}ms`} onClick={() => playback.onFrame(index)}>{index + 1}<small>{duration}ms</small></button>
-        })}
-      </div>
-      <p className="caption timeline-total">전체 {Math.round(motion.durations?.reduce((sum, value) => sum + value, 0) ?? count * 1000 / playback.fps)}ms · 칸의 너비는 재생 시간입니다</p>
-
-      <div role="group" aria-label="프레임" className={`frames${motion.frameIntents ? ' has-intents' : ''}`}>
-        {Array.from({ length: count }, (_, i) => {
-          const marked = offFrames.has(i + 1)
-          const note = motion.frameIntents?.[i]
-          const label = `프레임 ${i + 1}` + (note ? `, ${note.intent}` : '') +
-            (i === frame ? ', 지금 보는 프레임' : '') + (marked ? ', 팔레트 밖 색 있음' : '')
-          return (
-            <button
-              key={i}
-              type="button"
-              className="frame-btn"
-              aria-label={label}
-              aria-pressed={i === frame ? true : undefined}
-              title={note ? `${i + 1}. ${note.intent} · ${note.next}` : undefined}
-              onClick={() => playback.onFrame(i)}
-            >
-              <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={i} scale={thumbScale} />
-              {marked ? (
-                <span className="frame-mark">
-                  {i + 1}
-                  <span aria-hidden="true" className="frame-dot" />
-                </span>
-              ) : (
-                i + 1
-              )}
-              {note && <span className="frame-intent-label">{note.intent}</span>}
-            </button>
-          )
-        })}
-      </div>
-
-      </>}
-      <div className="key-hints">
-        {count > 1 && <><span>
-          <Keycap>Space</Keycap>재생
-        </span>
-        <span>
-          <Keycap>←</Keycap>
-          <Keycap>→</Keycap>프레임
-        </span></>}
-        <span>
-          <Keycap>↑</Keycap>
-          <Keycap>↓</Keycap>동작
-        </span>
-        {lighting.normalMaps && (
-          <span>
-            <Keycap>L</Keycap>빛 계산
-          </span>
-        )}
-      </div>
-    </section>
-  )
+/** The 읽는 줄 of a registered character: play, the frame and its time, and what the frame does (moved off the stage). */
+export function PlayerReadBar({ motion, frame, playing, durations, fps, narrow, onPlaying, onStep }: {
+  motion: MotionView; frame: number; playing: boolean; durations: number[]
+  /** The FPS field of a motion without frame times (2차 질문 2). */
+  fps: { draft: string; onChange: (text: string) => void }
+  narrow: boolean
+  onPlaying: (playing: boolean) => void; onStep: (delta: number) => void
+}) {
+  const fpsId = useId()
+  const count = motion.sheet.frameCount
+  if (count < 2) return <><b>{motion.name}</b><span className="secondary">1프레임 · {motion.sheet.frameWidth}×{motion.sheet.frameHeight}</span></>
+  const intent = motion.frameIntents?.[frame]
+  const total = durations.reduce((sum, ms) => sum + ms, 0)
+  const loop = motion.loop === false ? '한 번' : '반복'
+  return <>
+    <Button variant="icon" aria-label="이전 프레임" title="이전 프레임" icon={<Icon name="chevronLeft" size={16} />} onClick={() => onStep(-1)} />
+    <Button className="as-play" aria-label="재생" pressed={playing} icon={<Icon name={playing ? 'pause' : 'play'} size={14} />} onClick={() => onPlaying(!playing)}>
+      {playing ? '일시정지' : '재생'}<Keycap hidden>Space</Keycap>
+    </Button>
+    <Button variant="icon" aria-label="다음 프레임" title="다음 프레임" icon={<Icon name="chevronRight" size={16} />} onClick={() => onStep(1)} />
+    <b>{frame + 1} / {count}</b>
+    {motion.durations ? <span className="secondary">{durations[frame]}ms{narrow ? '' : ` · 전체 ${total}ms`} · {loop}</span>
+      : <span className="secondary as-fps"><label htmlFor={fpsId}>FPS</label>
+        <input id={fpsId} type="number" min={1} max={60} className="fps-input" value={fps.draft} onChange={(e) => fps.onChange(e.target.value)} onKeyDown={blurOnEscape} /> · {loop}</span>}
+    {intent && <>
+      <span className="read-sep" aria-hidden="true" />
+      <b className="read-shrink" title={intent.intent}>{intent.intent}</b>
+      <span className="secondary read-shrink" title={`${frame === count - 1 && motion.loop === false ? '마무리' : '다음 변화'} · ${intent.next}`}>→ {intent.next}</span>
+    </>}
+  </>
 }

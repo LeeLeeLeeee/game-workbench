@@ -2,23 +2,27 @@
 /* 목록 칸 240px (ux-redesign Main.dc.html), 200px under 1280px. */
 .al-workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0,1fr) auto; }
 @media (max-width: 1279px) { .al-workspace { grid-template-columns: 200px minmax(0,1fr) auto; } }
-.al-sidebar { padding: 18px 10px; border-right: 1px solid var(--graphite); display: flex; flex-direction: column; gap: 4px; }
+.al-sidebar { padding: 14px 8px; border-right: 1px solid var(--graphite); display: flex; flex-direction: column; gap: 4px; }
 .al-sidebar .eyebrow { padding: 0 8px 12px; }
-.al-sidebar .side-row { width: 100%; min-height: 34px; }
+.al-sidebar .side-row { width: 100%; min-height: 32px; }
 .al-sidebar .side-row span { font-size: 11px; color: var(--fog); }
-.al-main { display: flex; flex-direction: column; padding: 22px 24px; min-width: 0; min-height: 0; }
+.al-main { display: flex; flex-direction: column; padding: 0; min-width: 0; min-height: 0; }
 .al-main > :not(.al-scroll) { flex-shrink: 0; }
-.al-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
-.al-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--graphite); }
+.al-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 0 24px 16px; }
+.al-controls { display: flex; gap: 12px; align-items: center; }
+/* The 보기 줄 (40px, Skill-List.dc.html): one line; the count and 카드 / 목록 at its right end. */
+.al-controls.view-bar { flex-wrap: nowrap; }
+.al-controls .input { height: 32px; }
+.al-group-check { flex: none; white-space: nowrap; }
 .al-search { width: 220px; }
 .al-filters { display: flex; gap: 8px; }
 .al-filters select { width: 138px; }
 .al-toolbar { display: flex; align-items: center; gap: 12px; margin-left: auto; }
-.al-view { display: flex; gap: 2px; background: var(--charcoal); padding: 2px; border: 1px solid var(--graphite); border-radius: 6px; }
-.al-view button { border: 0; border-radius: 4px; background: transparent; color: var(--fog); padding: 3px 9px; font-size: 12px; cursor: pointer; }
+.al-view { display: flex; gap: 2px; }
+.al-view button { height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--fog); padding: 0 10px; font-size: 13px; cursor: pointer; }
 .al-view button[aria-pressed='true'] { background: var(--graphite); color: var(--white); }
-.al-group { display: flex; align-items: center; gap: 8px; margin: 20px 0 10px; color: var(--pearl); font-size: 12px; font-weight: 500; }
-.al-group span { color: var(--ash); }
+.al-group { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px; color: var(--fog); font-size: 12px; font-weight: 400; }
+.al-group span { color: var(--fog); }
 .al-items { display: grid; grid-template-columns: repeat(auto-fill,minmax(176px,1fr)); gap: 12px; }
 .al-card { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 8px; padding: 8px 8px 12px; border: 1px solid var(--graphite); border-radius: 8px; background: #0a0a0a; color: var(--fog); text-align: left; cursor: pointer; transition: border-color .12s,background .12s; }
 .al-card:hover { border-color: var(--fog); background: var(--charcoal); }
@@ -41,4 +45,16 @@
 .al-empty { padding: 60px 16px; color: var(--fog); text-align: center; display: grid; justify-items: center; gap: 12px; }
 .al-notice { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; margin-bottom:12px; border:1px solid var(--graphite); border-radius:6px; font-size:12px; color:var(--fog); }
 @media(max-width:1023px) { .al-workspace { grid-template-columns: 164px minmax(0,1fr) auto; } .al-main { padding: 18px 16px; } .al-list .al-card { grid-template-columns: 52px minmax(0,1fr) 90px; } .al-list .al-kind,.al-list .al-subtitle { display: none; } .al-list .al-status { grid-column: 3; } }
+/* Effects in the 목록 view: 44px rows (Skill-List.dc.html). */
+.al-rows { display: flex; flex-direction: column; border-top: 1px solid var(--graphite); }
+.al-row { display: grid; grid-template-columns: 44px minmax(0, 360px) 130px minmax(0, 1fr) 76px; align-items: center; gap: 14px; height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--charcoal); background: transparent; color: var(--white); font-size: 13px; text-align: left; cursor: pointer; }
+.al-row:hover { background: #0d0d0d; }
+.al-row-thumb { width: 44px; height: 30px; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; background: var(--midnight); color: var(--fog); }
+.al-row-thumb canvas { width: 44px !important; height: 44px !important; }
+.al-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.al-row-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--pearl); }
+.al-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fog); }
+.al-row-state { color: var(--fog); text-align: right; white-space: nowrap; }
+.al-row-state[data-problem] { color: var(--white); font-weight: 600; }
+@media (max-width: 1279px) { .al-row { grid-template-columns: 44px minmax(0, 1fr) 110px 70px; } .al-row-sub { display: none; } }
 @media(prefers-reduced-motion:reduce) { .al-card { transition: none; } }

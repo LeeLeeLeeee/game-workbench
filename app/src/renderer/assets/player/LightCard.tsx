@@ -3,7 +3,7 @@
 import { useId, useState } from 'react'
 import type { MotionView } from '../../../shared/types'
 import { blurOnEscape } from '../../input'
-import { Button, Icon, Keycap } from '../../ui'
+import { Button, Icon } from '../../ui'
 import { WARM, WHITE, type Light } from '../light'
 import { MAX_LIGHTS, type NormalLighting } from './useNormalLighting'
 
@@ -20,9 +20,9 @@ export function cssColor(color: Light['color']): string {
   return `rgb(${color.map((v) => Math.round(v * 255)).join(' ')})`
 }
 
+/** In the registered asset's side panel tab 빛; the 그린 명암 / 빛 계산 toggle is in the 보기 줄 there (2차 질문 1). */
 export function LightCard({ motion, lighting }: { motion: MotionView; lighting: NormalLighting }) {
   const { state } = lighting
-  const lit = state.view === 'light'
   const current = state.lights[state.selected]
   const full = state.lights.length >= MAX_LIGHTS
   const limitId = useId()
@@ -41,15 +41,6 @@ export function LightCard({ motion, lighting }: { motion: MotionView; lighting: 
               motion.noNormalNote
             )}
           </span>
-        </div>
-        <div role="group" aria-label="보기" className="light-views">
-          <Button variant="segment" pressed={!lit} onClick={() => lighting.setView('drawn')}>
-            그린 명암
-          </Button>
-          <Button variant="segment" pressed={lit} onClick={() => lighting.setView('light')}>
-            빛 계산
-            <Keycap>L</Keycap>
-          </Button>
         </div>
       </div>
       <div className="light-chips">

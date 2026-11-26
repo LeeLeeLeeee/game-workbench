@@ -440,12 +440,12 @@ function noInputResultState(worst: RunFacts, listBadge: BadgeView): LineState {
   if (worst.outcome === 'not_triggered') {
     return { badge: listBadge, sentence: '입력 없이 돌려 확인할 상황이 생기지 않았습니다.', primary: null }
   }
-  return { badge: listBadge, sentence: '입력 없이 돌려 실패했습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.', primary: 'run' }
+  return { badge: listBadge, sentence: '입력 없이 돌려 실패했습니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.', primary: 'run' }
 }
 
 function resultState(item: GymItemFacts, runs: RunFacts[], worst: RunFacts, listBadge: BadgeView): LineState {
   if (worst.outcome === 'error') {
-    return { badge: listBadge, sentence: '판정 전에 멈췄습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.', primary: 'run' }
+    return { badge: listBadge, sentence: '판정 전에 멈췄습니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.', primary: 'run' }
   }
   if (!item.usesInput) return noInputResultState(worst, listBadge)
   if (worst.outcome === 'not_triggered') {
@@ -467,7 +467,7 @@ function resultState(item: GymItemFacts, runs: RunFacts[], worst: RunFacts, list
   if (only?.latest?.kind === 'save_check') {
     return {
       badge: runBadge('fail'),
-      sentence: '실패를 재현했습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.',
+      sentence: '실패를 재현했습니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.',
       sub: [{ text: only.name, mono: true }, { text: `${josa(only.name, '을', '를')} 창 없이 2번 돌려 2번 모두 실패했습니다.` }],
       primary: 'run'
     }
@@ -475,7 +475,7 @@ function resultState(item: GymItemFacts, runs: RunFacts[], worst: RunFacts, list
   const failed = runs.filter((r) => r.outcome === 'fail').length
   return {
     badge: listBadge,
-    sentence: `저장한 입력 ${runs.length}개 중 ${failed}개가 실패합니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.`,
+    sentence: `저장한 입력 ${runs.length}개 중 ${failed}개가 실패합니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.`,
     primary: 'run'
   }
 }
@@ -572,7 +572,7 @@ function lineState(item: GymItemFacts, listBadge: BadgeView): LineState {
  * - not_triggered: `저장한 입력이 확인할 상황을 만들지 못했습니다. 다시 해 보고 새 시도를 저장합니다.`, primary play.
  * - fail, latest runs are the save check of a single input: badge 실패, `실패를 재현했습니다. 코드를 고친 뒤 R을 누릅니다.`,
  *   sub mono `{input}` + `을 창 없이 2번 돌려 2번 모두 실패했습니다.`, primary run.
- * - fail otherwise: `저장한 입력 {n}개 중 {k}개가 실패합니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.`, primary run.
+ * - fail otherwise: `저장한 입력 {n}개 중 {k}개가 실패합니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.`, primary run.
  * - all pass: badge 통과, `저장한 입력 {n}개가 모두 통과합니다.`, sub `코드를 바꾼 뒤에는 R로 다시 확인합니다.`, primary null.
  * - uses_input = false (no exact sentence in the redesign): pass → badge 통과 `입력 없이 돌려 통과했습니다.` + the
  *   R sub; fail → `입력 없이 돌려 실패했습니다. 코드를 고친 뒤 R을 누릅니다.` (run); not_triggered →

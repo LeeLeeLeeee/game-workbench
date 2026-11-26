@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
-import type { CleanupItem, CleanupResult, CleanupView } from '../shared/cleanup'
+import { basename, join, relative } from 'node:path'
+import { bridgeFolders, bridgeId, type CleanupItem, type CleanupResult, type CleanupView } from '../shared/cleanup'
 import { ALL_STEPS } from '../shared/maker/steps'
 import { motionTaken } from './assets/animation'
 import { makeDir } from './maker/store'
@@ -100,10 +100,12 @@ function bridgeJobs(game: string, make: string, now: number): Found[] {
   })
   if (finished.length === 0) return []
   const total = finished.map(size).reduce((a, b) => ({ bytes: a.bytes + b.bytes, files: a.files + b.files }), { bytes: 0, files: 0 })
-  return [{ item: { id: 'bridge', group: 'bridge', title: `끝난 작업 ${finished.length}개`,
+  // The id names the folders shown (V4b review P2): a job finished after the page listed them is not taken with them.
+  return [{ item: { id: bridgeId(finished.map((dir) => relative(top, dir))), group: 'bridge', title: `끝난 작업 ${finished.length}개`,
     reason: '결과를 가져간 뒤로는 쓰이지 않습니다. 실패한 작업은 진단을 볼 때만 씁니다.', ...total, suggested: true, at: null,
     reveal: relative(game, top) }, paths: finished }]
 }
+
 
 function findAll(game: string, busy: CleanupBusy, now: number): Found[] {
   const make = makeDir(game)
@@ -121,21 +123,32 @@ export function scanCleanup(game: string, busy: CleanupBusy, now = Date.now()): 
  */
 export async function trashCleanup(game: string, ids: readonly string[], busy: CleanupBusy, trash: (path: string) => Promise<void>,
   now = Date.now()): Promise<CleanupResult> {
-  const found = new Map(findAll(game, busy, now).map((f) => [f.item.id, f]))
+  const all = findAll(game, busy, now)
+  const found = new Map(all.map((f) => [f.item.id, f]))
+  // The bridge jobs the page showed that a fresh scan still finds (not ones that finished since).
+  const bridge = all.find((f) => f.item.group === 'bridge')
+  const stillBridge = (id: string): string[] => {
+    const shown = new Set(bridgeFolders(id))
+    return bridge ? bridge.paths.filter((path) => shown.has(basename(path))) : []
+  }
   let trashed = 0
   let bytes = 0
   let skipped = 0
   for (const id of new Set(ids)) {
-    const f = found.get(id)
-    if (!f) { skipped += 1; continue }
-    try {
-      for (const path of f.paths) await trash(path)
-    } catch (error) {
-      const why = error instanceof Error ? error.message : String(error)
-      return { ok: false, message: trashed > 0 ? `${trashed}개를 휴지통으로 옮긴 뒤 멈췄습니다: ${why}` : why }
+    // Folders, each counted as one moved (a bridge item is as many folders as it showed and are still there).
+    const paths = bridgeFolders(id).length > 0 ? stillBridge(id) : found.get(id)?.paths ?? []
+    if (paths.length === 0) { skipped += 1; continue }
+    for (const path of paths) {
+      const moved = size(path).bytes
+      try {
+        await trash(path)
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error)
+        return { ok: false, message: trashed > 0 ? `${trashed}개를 휴지통으로 옮긴 뒤 멈췄습니다: ${why}` : why }
+      }
+      trashed += 1
+      bytes += moved
     }
-    trashed += 1
-    bytes += f.item.bytes
   }
   return { ok: true, trashed, bytes, skipped }
 }

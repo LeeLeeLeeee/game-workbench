@@ -477,3 +477,37 @@ button.gym-history-row {
 .gym-bug-fields { display: flex; flex-direction: column; gap: 12px; }
 .gym-bug-fields label { display: flex; flex-direction: column; gap: 4px; }
 .gym-bug-fields textarea { resize: vertical; }
+
+/* 로직 검사 (Logic-Setup, Logic-Scene; V4): the 목록 칸 with the run of all at its foot, the stage's tabs, the 판단
+   line as the 읽는 줄, and the cards as plain sections in the stage and the side panel. */
+.logic-list { display: flex; flex-direction: column; gap: 2px; padding: 14px 8px; min-height: 0; overflow-y: auto; }
+.logic-list > .btn-text { align-self: flex-start; }
+.logic-list-gap { flex: 1; }
+.logic-list-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 6px; }
+.gym-frame-stage { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.gym-frame-tab { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 18px 24px; display: flex; flex-direction: column; gap: 16px; }
+.gym-frame-tab[hidden] { display: none; }
+.gym-frame-stage .card, .gym-frame-side .card { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; }
+.gym-judge-line { flex-wrap: nowrap; width: 100%; }
+.gym-judge-line .gym-memo { flex: 1 1 0; }
+.gym-setup-stage { padding: 40px 16px; overflow-y: auto; }
+.logic-connect { width: min(640px, 100%); }
+.logic-connect ol { margin: 0; padding: 0; list-style: none; }
+.logic-connect li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 12px 0; border-bottom: 1px solid var(--charcoal); }
+.logic-connect-n { width: 24px; color: var(--fog); }
+.logic-connect li[aria-current='step'] .logic-connect-title { font-weight: 600; }
+.logic-connect-gap { flex: 1; }
+.logic-connect-reason { flex-basis: 100%; margin: 0 0 0 36px; }
+.side-panel-foot .gym-logic-request { margin: 0; flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.side-panel-foot .gym-logic-request .input { flex: none; }
+.side-panel-foot .gym-logic-request > .btn, .side-panel-foot .gym-logic-request > .btn-wrap { align-self: flex-end; }
+.gym-frame-side .gym-play-connection { margin: 0; padding: 0; border: 0; border-radius: 0; }
+/* The run history takes the 결과 tab's height left under the verdict and graph and scrolls by itself (V4b reviews
+   P3), so a tall graph and a long history do not scroll the tab: the verdict and graph stay put. */
+.gym-frame-tab > .gym-result { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.gym-frame-tab > .gym-result > * { flex: none; }
+.gym-frame-tab > .gym-result > .gym-runs { flex: 1 1 0; min-height: 200px; }
+/* A graph taller than what is left scales down whole (the svg keeps its aspect inside a shorter box). */
+.gym-frame-tab > .gym-result > .gym-graph { flex: 0 1 auto; min-height: 160px; display: flex; flex-direction: column; }
+.gym-frame-tab > .gym-result > .gym-graph svg { flex: 1 1 auto; min-height: 0; height: 100%; }
+.gym-frame-tab .gym-runs .gym-history { flex: 1 1 0; min-height: 0; overflow-y: auto; }

@@ -1,5 +1,5 @@
 // Asset tab stage layout at the default 1440×960 window: every 배율 option keeps the canvas inside the stage
-// and clear of the overlays (title, meta, 실제 크기), using each asset's own manifest.
+// and clear of the overlays (the captions and 실제 크기), using each asset's own manifest.
 // No Godot needed: fixtures live in temporary game folders.
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
@@ -41,10 +41,11 @@ function intersects(a: Box, b: Box): boolean {
 
 /** Clicks every 배율 option and checks the stage canvas against the stage and its overlays. Returns the labels. */
 async function checkScales(gameId: string, frameWidth: number, frameHeight = frameWidth): Promise<string[]> {
-  const player = page.getByRole('region', { name: '재생' })
-  const stage = player.locator('.stage')
+  // 2차 V1: the stage is the 그림 작업 공간's picture row; 배율 is in its 보기 줄.
+  const player = page.getByRole('main', { name: '그림 작업 공간' })
+  const stage = player.locator('.as-stage')
   const canvas = player.getByRole('img', { name: /번 프레임/ })
-  const overlays = [stage.locator('.stage-title'), stage.locator('.stage-meta'), stage.locator('.stage-actual')]
+  const overlays = [...await stage.locator('figcaption').all(), stage.locator('.as-actual canvas')]
   const buttons = player.getByRole('group', { name: '배율' }).getByRole('button')
   const labels = await buttons.allTextContents()
   expect(labels.length).toBeGreaterThan(0)
@@ -96,6 +97,22 @@ test.beforeAll(async () => {
   }
   writeFileSync(join(dir, 'idle.png'), PNG.sync.write(image))
   writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, motions: { idle: { frameWidth: 96, frameHeight: 84, frameCount: 2 } } }))
+  // V1 review P2-9, P2-10 (re-review P2-4): motions of 10, 9 and 8 frames, one of 3 with notes on what each frame does
+  // and one of 4 without.
+  const paced = join(root, 'sprite-lab/assets/characters/paced')
+  mkdirSync(paced)
+  for (const [motion, frames] of [['run', 10], ['hop', 9], ['eight', 8], ['jab', 3], ['step', 4]] as const) {
+    const sheet = new PNG({ width: 32 * frames, height: 32 })
+    for (let i = 0; i < frames; i++) for (let y = 8; y < 24; y++) for (let x = 8 + i; x < 20 + i; x++) sheet.data.set([200, 180, 60, 255], (y * sheet.width + i * 32 + x) * 4)
+    writeFileSync(join(paced, `${motion}.png`), PNG.sync.write(sheet))
+  }
+  writeFileSync(join(paced, 'asset.json'), JSON.stringify({ version: 1, motions: {
+    run: { frameWidth: 32, frameHeight: 32, frameCount: 10, durations: [60, 80, 100, 60, 80, 100, 60, 80, 100, 120] },
+    jab: { frameWidth: 32, frameHeight: 32, frameCount: 3, frameIntents: [{ intent: '준비', next: '뻗음' }, { intent: '뻗음', next: '돌아옴' }, { intent: '돌아옴', next: '준비' }] },
+    step: { frameWidth: 32, frameHeight: 32, frameCount: 4 },
+    hop: { frameWidth: 32, frameHeight: 32, frameCount: 9 },
+    eight: { frameWidth: 32, frameHeight: 32, frameCount: 8 }
+  } }))
   const unknown = join(root, 'sprite-lab/assets/characters/unknown')
   mkdirSync(unknown)
   writeFileSync(join(unknown, 'idle.png'), PNG.sync.write(new PNG({ width: 96, height: 84 })))
@@ -121,24 +138,36 @@ test.afterAll(async () => {
 test('sprite-lab frames: every 배율 fits the stage, overlays stay off the sprite', async () => {
   const manifest = JSON.parse(readFileSync(join(root, 'sprite-lab/assets/characters/knight/asset.json'), 'utf8')) as AssetManifest
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
-  await page.locator('.motion-rail').getByRole('button', { name: /^attack / }).click()
+  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ }).click()
   await checkScales('sprite-lab', manifest.motions.attack.frameWidth!, manifest.motions.attack.frameHeight!)
 })
 
 test('32px frames keep 4배 / 6배 / 8배, all clear of the overlays', async () => {
-  await page.getByRole('combobox', { name: '게임', exact: true }).selectOption('pixel-knights')
+  const game = page.getByRole('combobox', { name: '게임', exact: true })
+  await game.press('ArrowDown')
+  await game.pressSequentially('pi')
+  const target = page.getByRole('option', { name: /^Pixel Knights/ })
+  await expect(game).toHaveAttribute('aria-activedescendant', (await target.getAttribute('id'))!)
+  await game.press('Escape')
+  await expect(game).toBeFocused()
+  await expect(game).toHaveValue(/^Sprite Lab/)
+  await game.press('ArrowDown')
+  await game.press('ArrowDown')
+  await game.press('Enter')
+  await expect(game).toHaveValue(/^Pixel Knights/)
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:knight"]').click()
-  await expect(page.getByText(/^32×32 · /)).toBeVisible()
-  await page.locator('.motion-rail').getByRole('button', { name: /^attack / }).click()
+  await expect(page.getByText(/· 32×32 · /)).toBeVisible()
+  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ }).click()
   expect(await checkScales('pixel-knights', 32)).toEqual(['4배', '6배', '8배'])
 })
 
 test('the same game displays a rectangular asset using its own frame layout and pixels', async () => {
-  await page.getByRole('combobox', { name: '게임', exact: true }).selectOption('sprite-lab')
+  await page.getByRole('combobox', { name: '게임', exact: true }).click()
+  await page.getByRole('option', { name: /^Sprite Lab/ }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:rectangular"]').click()
-  await expect(page.getByText(/^96×84 · /)).toBeVisible()
-  await expect(page.locator('.motion-rail').getByRole('button', { name: /^idle / })).toContainText('2 / 2')
-  const player = page.getByRole('region', { name: '재생' })
+  await expect(page.getByText(/· 96×84 · /)).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^idle/ })).toContainText('2프레임')
+  const player = page.getByRole('main', { name: '그림 작업 공간' })
   const playback = player.getByRole('button', { name: '재생', exact: true })
   if (await playback.getAttribute('aria-pressed') === 'true') await playback.click()
   await checkScales('rectangular', 96, 84)
@@ -156,14 +185,17 @@ test('the same game displays a rectangular asset using its own frame layout and 
 })
 
 test('missing metadata preserves the whole image and game settings have no shared frame controls', async () => {
-  await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:unknown"]').click()
-  await expect(page.getByText(/^96×84 · /)).toBeVisible()
+  await expect(page.getByText(/· 96×84 · /)).toBeVisible()
   await expect(page.getByText('프레임 정보 없음 · 원본 전체 표시', { exact: false })).toBeVisible()
   await expect(page.getByRole('region', { name: '자동 검사' }).getByText('기준 없음', { exact: true })).toHaveCount(2)
   await page.getByRole('button', { name: '게임 설정', exact: true }).click()
   const dialog = page.getByRole('dialog')
+  // 2차 V4 (Settings.dc.html): the sentence is behind the window's own "?".
+  await dialog.getByRole('button', { name: '설정 도움말', exact: true }).click()
   await expect(dialog.getByText('프레임 크기와 개수는 에셋마다 따로 관리합니다.', { exact: false })).toBeVisible()
+  await dialog.getByRole('group', { name: '설정 탭' }).getByRole('button', { name: '게임', exact: true }).click()
   await expect(dialog.getByRole('spinbutton')).toHaveCount(0)
   await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
 })
@@ -172,10 +204,9 @@ test('palette colors share one compact layout and keep pixel highlighting inside
   let colorSize: { width: number; height: number } | null = null
   // The heading shows asset.json's displayName when there is one.
   for (const [name, title] of [['knight', 'knight'], ['slime_lava', '용암 슬라임']] as const) {
-    await page.getByRole('main', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+    await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
     await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
-    await page.getByText('쓴 색과 팔레트', { exact: true }).click()
     const palette = page.getByRole('region', { name: '팔레트', exact: true })
     const colors = palette.locator('.swatches').getByRole('button')
     expect(await colors.count()).toBeGreaterThan(0)
@@ -190,12 +221,12 @@ test('palette colors share one compact layout and keep pixel highlighting inside
     await color.click()
     await expect(color).toHaveAttribute('aria-pressed', 'true')
     await expect(palette.locator('[aria-live="polite"]')).toContainText(`${hex} ·`)
-    await expect(page.getByRole('region', { name: '재생' }).getByRole('img', { name: /번 프레임/ }))
+    await expect(page.getByRole('main', { name: '그림 작업 공간' }).getByRole('img', { name: /번 프레임/ }))
       .toHaveAccessibleName(new RegExp(`색 ${hex} 픽셀에 테두리 표시`))
     if (name === 'slime_lava') {
       await expect(color).toHaveAccessibleDescription(/팔레트 밖/)
       // Every motion of slime_lava uses 10 colours, none of them in the 24-colour game palette.
-      await expect(palette).toContainText('점선: 팔레트 밖 10색')
+      await expect(palette).toContainText('점선 = 팔레트 밖 10')
       // The check names its baseline (scan.ts): 게임 팔레트 here, 제작 팔레트 for a make's own palette.
       await expect(page.getByRole('region', { name: '자동 검사' }).getByRole('button', { name: /^게임 팔레트/ }))
         .toHaveAttribute('aria-pressed', 'true')
@@ -203,13 +234,14 @@ test('palette colors share one compact layout and keep pixel highlighting inside
     await page.screenshot({ path: join(SHOTS, `${name}-palette.png`) })
     await color.click()
     await expect(color).toHaveAttribute('aria-pressed', 'false')
-    await expect(palette).toContainText('색을 누르면 그림에서 사용 위치를 표시합니다.')
+    // The colour line keeps its place and is empty again (its sentence is in "?", 2차 V1).
+    await expect(palette.locator('[aria-live="polite"]')).toHaveText('')
   }
 })
 
 test('the baseline palette is visible beside used colors and follows edits in game settings', async () => {
   const palette = page.getByRole('region', { name: '팔레트', exact: true })
-  await palette.getByText('게임 팔레트 · 24색', { exact: true }).click()
+  await palette.locator('summary').filter({ hasText: '게임 팔레트' }).filter({ hasText: '24색' }).click()
   const reference = palette.getByRole('list', { name: '게임 팔레트 색상' })
   await expect(reference.getByRole('listitem')).toHaveCount(24)
   await expect(reference.locator('code').first()).toHaveText('#14121a')
@@ -224,6 +256,8 @@ test('the baseline palette is visible beside used colors and follows edits in ga
 
   await palette.getByRole('button', { name: '게임 팔레트 설정' }).click()
   const dialog = page.getByRole('dialog')
+  // 2차 V4 (Settings.dc.html): 게임 팔레트 설정 opens the window on its 게임 팔레트 tab.
+  await expect(dialog.getByRole('group', { name: '설정 탭' }).getByRole('button', { name: '게임 팔레트', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const settingsPalette = dialog.getByRole('region', { name: '게임 팔레트' })
   const colors = settingsPalette.getByRole('list', { name: '게임 팔레트 색상' })
   const path = settingsPalette.getByRole('textbox', { name: '게임 팔레트', exact: true })
@@ -240,5 +274,63 @@ test('the baseline palette is visible beside used colors and follows edits in ga
   await path.fill('palettes/sprite-lab.gpl')
   await expect(colors.getByRole('listitem')).toHaveCount(24)
   await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
-  await expect(palette.getByText('게임 팔레트 · 24색', { exact: true })).toBeVisible()
+  await expect(palette.locator('summary').filter({ hasText: '게임 팔레트' }).filter({ hasText: '24색' })).toBeVisible()
+})
+
+test('10 frames: the time band keeps a piece over each cell; notes or none keep one stage height', async () => {
+  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:paced"]').click()
+  const motions = page.getByRole('navigation', { name: '동작' })
+  const stage = page.getByRole('main', { name: '그림 작업 공간' }).locator('.as-stage')
+  // V1 review P2-9: past 8 frames the row scrolls sideways by itself and the band's pieces are as wide as the cells.
+  await motions.getByRole('button', { name: /^run/ }).click()
+  const strip = page.locator('.as-strip')
+  await expect(strip).toHaveAttribute('data-many', 'true')
+  const pieces = await strip.locator('.as-strip-band span').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width))
+  const cells = await strip.getByRole('group', { name: '프레임' }).getByRole('button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width))
+  expect(pieces).toHaveLength(10)
+  expect(cells).toHaveLength(10)
+  for (const [i, width] of pieces.entries()) {
+    expect(width).toBeGreaterThan(0)
+    expect(Math.abs(width - cells[i])).toBeLessThan(1)
+  }
+  expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  // V1 review P2-10: a motion with notes and one without keep one stage height.
+  await motions.getByRole('button', { name: /^jab/ }).click()
+  await expect(page.locator('.read-bar')).toContainText('준비')
+  const withNotes = (await box(stage)).height
+  await motions.getByRole('button', { name: /^step/ }).click()
+  await expect(page.locator('.read-bar')).not.toContainText('→')
+  expect((await box(stage)).height).toBe(withNotes)
+  await motions.getByRole('button', { name: /^run/ }).click()
+  expect((await box(stage)).height).toBe(withNotes)
+})
+
+// V1 re-review P2-4: the frame row is as high with 8 frames as with 9, whether the 9 fit (1920) or scroll (1440, 1100).
+test('8 and 9 frames keep one stage height at 1100, 1440 and 1920; Space on a frame cell plays', async () => {
+  const motions = page.getByRole('navigation', { name: '동작' })
+  const stage = page.getByRole('main', { name: '그림 작업 공간' }).locator('.as-stage')
+  const strip = page.locator('.as-strip')
+  for (const width of [1920, 1440, 1100]) {
+    await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: 960 }), width)
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+    await motions.getByRole('button', { name: /^eight/ }).click()
+    await expect(strip).not.toHaveAttribute('data-many', 'true')
+    const eight = (await box(stage)).height
+    await motions.getByRole('button', { name: /^hop/ }).click()
+    await expect(strip).toHaveAttribute('data-many', 'true')
+    const fits = await strip.evaluate((el) => el.scrollWidth <= el.clientWidth)
+    if (width === 1920) expect(fits).toBe(true)
+    expect((await box(stage)).height, `${width}: 9 frames${fits ? ' that fit' : ''}`).toBe(eight)
+  }
+  // 2차 V1 decision: a frame cell is part of the player; Space there plays and pauses instead of pressing it again.
+  await motions.getByRole('button', { name: /^eight/ }).click()
+  const play = page.locator('.read-bar').getByRole('button', { name: '재생', exact: true })
+  await page.getByRole('main', { name: '그림 작업 공간' }).getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 3,/ }).click()
+  await expect(play).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Space')
+  await expect(play).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Space')
+  await expect(play).toHaveAttribute('aria-pressed', 'false')
 })

@@ -48,7 +48,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onFree 
 
   if (play === null) return <AssetLibrary notice={error} onOpenSettings={onOpenSettings} onNew={(kind) => setPlay({ kind, id: null })}
     plays={plays} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree}
-    skillTable={(skills) => <SkillTable gameId={gameId} skills={skills} effects={plays?.effects ?? []} characters={rows} onOpen={(id) => setPlay({ kind: 'skill', id })} onSaved={() => void loadPlays()} />} />
+    skillTable={(skills, grouped) => <SkillTable gameId={gameId} skills={skills} grouped={grouped} effects={plays?.effects ?? []} characters={rows} onOpen={(id) => setPlay({ kind: 'skill', id })} onSaved={() => void loadPlays()} />} />
   if (play.id === null) return <PlayNew gameId={gameId} kind={play.kind} characters={rows.filter(isCharacter)} onClose={back} onCreated={(id) => open({ kind: play.kind, id })} />
   if (!plays) return <main className="detail-col placeholder" role="status"><Spinner />불러오는 중…</main>
   const effect = play.kind === 'effect' ? plays.effects.find((entry) => entry.id === play.id) : undefined

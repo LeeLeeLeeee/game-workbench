@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { GymPlayConnection, GymPlayConnectionAction } from '../../shared/gymPlayConnection'
 import { errorText } from '../input'
 import { Button } from '../ui'
@@ -26,13 +26,20 @@ export function usePlayConnection(gameId: string, revision = 0) {
   return loaded?.gameId === gameId ? loaded : null
 }
 
-export function PlayConnection({ gameId }: { gameId: string }) {
+type ConnectionAction = GymPlayConnectionAction | 'editor'
+export interface ConnectionStep { title: string; detail?: string | null; done?: boolean; complete: string }
+
+/**
+ * 게임과 연결's state and actions, shared by the side panel's steps (Logic-Scene) and 로직 검사's first screen
+ * (Logic-Setup), whose 주 버튼 is the next step (`next`).
+ */
+export function useConnection(gameId: string) {
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState<{ action: GymPlayConnectionAction | 'editor'; message: string }>()
+  const [notice, setNotice] = useState<{ action: ConnectionAction; message: string }>()
   const data = usePlayConnection(gameId, revision)
   const connection = data?.connection
-  const act = async (action: GymPlayConnectionAction | 'editor'): Promise<void> => {
+  const act = async (action: ConnectionAction): Promise<void> => {
     setBusy(true)
     setNotice(undefined)
     try {
@@ -43,35 +50,75 @@ export function PlayConnection({ gameId }: { gameId: string }) {
     finally { setBusy(false) }
   }
   const current = connection?.step
-  const actions = (step: number) => {
+  const steps: ConnectionStep[] = [
+    { title: '검사 애드온 넣기', detail: 'addons/gym', done: connection?.gymInstalled, complete: '넣음' },
+    { title: '실행 애드온 넣기', detail: 'addons/workbench_play', done: connection?.runtimeInstalled, complete: '넣음' },
+    { title: '공격·피격·HP 잇기', detail: '게임 코드', done: connection?.wiringConfirmed, complete: '이었음' },
+    { title: '내 게임 전투 장면 고르기', detail: connection?.scene, done: connection?.ready, complete: '연결됨' }
+  ]
+  const next: { label: string; action: ConnectionAction } | null = !connection || connection.ready ? null
+    : current === 1 ? (connection.gymCopied ? { label: 'Godot 편집기 열기', action: 'editor' } : { label: '검사 애드온 넣기', action: 'install-gym' })
+      : current === 2 ? { label: '실행 애드온 넣기', action: 'install-runtime' }
+        : current === 3 && connection.runtimeInstalled ? { label: '공격·피격·HP를 이었음', action: 'confirm-wiring' }
+          : current === 4 ? { label: '전투 장면 고르기', action: 'pick-scene' } : null
+  const run = (action: ConnectionAction): void => void act(action)
+  const recheck = (): void => setRevision((value) => value + 1)
+  /** A step's own buttons (outlined; the screen's 주 버튼 is the next step): on the stage's rows and in the side panel. */
+  const stepActions = (step: number): ReactNode => {
     if (!connection) return null
     if (step === 1 && current === 1) {
       return connection.gymCopied ? <>
-        <Button variant="primary" disabled={busy} onClick={() => void act('editor')}>Godot 편집기 열기</Button>
-        <Button disabled={busy} onClick={() => setRevision((value) => value + 1)}>다시 확인</Button>
-      </> : <Button variant="primary" disabled={busy} onClick={() => void act('install-gym')}>검사 애드온 넣기</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => run('editor')}>Godot 편집기 열기</Button>
+        <Button disabled={busy} onClick={recheck}>다시 확인</Button>
+      </> : <Button disabled={busy} onClick={() => run('install-gym')}>검사 애드온 넣기</Button>
     }
-    if (step === 2 && current === 2) return <Button variant="primary" disabled={busy} onClick={() => void act('install-runtime')}>실행 애드온 넣기</Button>
+    if (step === 2 && current === 2) return <Button disabled={busy} onClick={() => run('install-runtime')}>실행 애드온 넣기</Button>
     if (step === 3 && connection.runtimeInstalled) return <>
-      <Button variant="text" disabled={busy} onClick={() => void act('open-guide')}>잇기 안내 보기 ›</Button>
-      {current === 3 && <Button variant="primary" disabled={busy} onClick={() => void act('confirm-wiring')}>공격·피격·HP를 이었음</Button>}
+      <Button variant="text" disabled={busy} onClick={() => run('open-guide')}>잇기 안내 보기 ›</Button>
+      {current === 3 && <Button disabled={busy} onClick={() => run('confirm-wiring')}>공격·피격·HP를 이었음</Button>}
     </>
-    if (step === 4 && (current === 4 || connection.ready)) return <Button variant={connection.ready ? 'text' : 'primary'} disabled={busy}
-      onClick={() => void act('pick-scene')}>{connection.scene ? '전투 장면 다시 고르기' : '전투 장면 고르기'}</Button>
+    if (step === 4 && (current === 4 || connection.ready)) return <Button variant={connection.ready ? 'text' : 'ghost'} disabled={busy}
+      onClick={() => run('pick-scene')}>{connection.scene ? '전투 장면 다시 고르기' : '전투 장면 고르기'}</Button>
     return null
   }
-  const steps = [
-    { title: '검사 애드온 넣기', detail: 'addons/gym', done: connection?.gymInstalled, complete: '넣음' },
-    { title: '실행 애드온 넣기', detail: 'addons/workbench_play', done: connection?.runtimeInstalled, complete: '넣음' },
-    { title: '공격·피격·HP 잇기', detail: '게임 코드에서 공격 시작과 맞았을 때의 처리를 연결하세요.', done: connection?.wiringConfirmed, complete: '이었음' },
-    { title: '내 게임 전투 장면 고르기', detail: connection?.scene, done: connection?.ready, complete: '연결됨' }
-  ]
+  return { data, connection, busy, notice, current, steps, next, done: steps.filter((step) => step.done).length, act: run, recheck, stepActions }
+}
+export type Connection = ReturnType<typeof useConnection>
+
+/** The four steps as rows (Logic-Setup's stage): number, step, where, and its state word. */
+export function ConnectionSteps({ conn }: { conn: Connection }) {
+  const { connection, current, notice } = conn
+  return <div className="logic-connect">
+    {!conn.data && <p className="caption">연결 상태를 읽는 중</p>}
+    {conn.data?.error && <p role="alert" className="caption">{conn.data.error}</p>}
+    {connection && <ol aria-label="게임과 연결">{conn.steps.map((entry, index) => {
+      const step = index + 1
+      const pickProblem = step === 4 && notice?.action === 'pick-scene' ? notice.message : undefined
+      const reason = pickProblem ?? (current === step ? connection.problem : undefined)
+      return <li key={entry.title} aria-current={current === step ? 'step' : undefined}>
+        <span className="logic-connect-n">{String(step).padStart(2, '0')}</span>
+        <span className="logic-connect-title">{entry.title}</span>
+        {entry.detail && <span className="caption">{entry.detail}</span>}
+        <span className="logic-connect-gap" />
+        <span>{entry.done ? entry.complete : reason ? '막힘' : current === step ? '다음' : '아직'}</span>
+        {/* Each step keeps its own button here too (V4b review P2: with no scene the 주 버튼 is 새 검사 장면). */}
+        <span className="gym-play-actions">{conn.stepActions(step)}</span>
+        {reason && <p role={pickProblem ? 'alert' : undefined} className="caption gym-play-reason logic-connect-reason">{reason}</p>}
+      </li>
+    })}</ol>}
+  </div>
+}
+
+/** 게임과 연결 folded in the side panel (Logic-Scene): N / 4 and the next step in its line, the steps with their buttons inside. */
+export function PlayConnection({ gameId }: { gameId: string }) {
+  const conn = useConnection(gameId)
+  const { connection, notice, current } = conn
   return <details className="gym-play-connection" open={!connection?.ready}>
-    <summary>게임과 연결{connection?.ready && <span> · 연결됨</span>}</summary>
-    {!data && <p className="caption">연결 상태를 읽는 중입니다.</p>}
-    {data?.error && <p role="alert" className="caption">{data.error}</p>}
+    <summary>게임과 연결<span className="caption"> · {connection?.ready ? '연결됨' : `${conn.done} / 4${conn.next ? ` · 다음: ${conn.next.label}` : ''}`}</span></summary>
+    {!conn.data && <p className="caption">연결 상태를 읽는 중</p>}
+    {conn.data?.error && <p role="alert" className="caption">{conn.data.error}</p>}
     {connection && <ol>
-      {steps.map((entry, index) => {
+      {conn.steps.map((entry, index) => {
         const step = index + 1
         const pickProblem = step === 4 && notice?.action === 'pick-scene' ? notice.message : undefined
         const reason = pickProblem ?? (current === step ? connection.problem : undefined)
@@ -82,7 +129,7 @@ export function PlayConnection({ gameId }: { gameId: string }) {
           </div>
           <div className="gym-play-actions">
             <span className="caption">{entry.done ? entry.complete : reason ? '막힘' : '아직'}</span>
-            {actions(step)}
+            {conn.stepActions(step)}
           </div>
         </li>
       })}

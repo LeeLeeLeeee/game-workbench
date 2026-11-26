@@ -403,7 +403,7 @@ describe('gym status line', () => {
       item({ savedInputs: [input({ latest: run() })], latestSession: session([attempt(2, 'fail', 'coyote_time-1')]) })
     )
     expect(line.badge).toEqual({ text: '실패', tier: 'attention' })
-    expect(line.sentence).toBe('실패를 재현했습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
+    expect(line.sentence).toBe('실패를 재현했습니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
     expect(line.sub).toEqual([{ text: 'coyote_time-1', mono: true }, { text: '을 창 없이 2번 돌려 2번 모두 실패했습니다.' }])
     expect(line.primary).toBe('run')
     expect(line.runDisabledReason).toBeNull()
@@ -421,7 +421,7 @@ describe('gym status line', () => {
     const line = gymStatusLine(item({ savedInputs: [input({ latest: run({ kind: 'auto' }) }), input({ name: 'coyote_time-2', latest: passRun() })], running: { activity: 'auto', done: 0, total: 2 } }))
     expect(line.runDisabledReason).toBe('확인하는 중입니다')
     expect(line.primary).toBeNull()
-    expect(line.sentence).toBe('저장한 입력 2개 중 1개가 실패합니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
+    expect(line.sentence).toBe('저장한 입력 2개 중 1개가 실패합니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
   })
 
   it('edge states: map changed, not reproduced, error, not triggered', () => {
@@ -439,7 +439,7 @@ describe('gym status line', () => {
     const error = gymStatusLine(
       item({ savedInputs: [input({ latest: run({ kind: 'auto', outcome: 'error', error: { line: 'res://a.gd:1 · x', frame: 12 } }) })] })
     )
-    expect(error.sentence).toBe('판정 전에 멈췄습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
+    expect(error.sentence).toBe('판정 전에 멈췄습니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
     expect(error.primary).toBe('run')
     expect(error.badge).toEqual({ text: '오류', tier: 'attention' })
 

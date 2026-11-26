@@ -1,28 +1,36 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { AnimationView } from '../../shared/animation'
 import type { CharacterListView, CharacterView, MotionView } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
-import { Button, FloatingPanel, Icon, Spinner } from '../ui'
+import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
+import { controlTarget, decisionKeyIgnored } from '../ui/decisionKeys'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
 import { AsepriteButton } from './AsepriteButton'
-import { AnimationPanel, useAnimationJobs } from './AnimationPanel'
-import { StaticAssetPreview } from './StaticAssetPreview'
+import { AnimationJobView, AnimationRequestForm, REQUEST_HELP, RequestRecord, useAnimationJobs, useAnimationRequest } from './AnimationPanel'
+import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
 import { useSheetBitmap } from './sprite'
 import { AutoChecks } from './player/AutoChecks'
 import { NONE, highlightPixels, type Highlight } from './player/highlight'
 import { LightCard } from './player/LightCard'
 import { PaletteCard } from './player/PaletteCard'
-import { SpritePlayer } from './player/SpritePlayer'
+import { PlayerReadBar, PlayerViewBar, SpriteStage, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
 import { useNormalLighting } from './player/useNormalLighting'
 import './assets.css'
+import './asset-sheet.css'
 
 function isLightHandle(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.dataset.lightHandle !== undefined
 }
 
-/** Keys typed in the 애니메이션 만들기 panel (its buttons, checkboxes, review) belong to it, not to the workspace. */
-function inAnimationPanel(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('.animation-float') !== null
+/** A frame cell or the 재생 button: parts of the player, which leave Space to it (2차 V1 decision). */
+function playerControl(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('.as-frame, .as-play') !== null
+}
+
+/** Keys typed in the 새 동작 요청 form (its chips, checkboxes) belong to it, not to the stage. */
+function inRequestForm(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('.as-request') !== null
 }
 
 export interface AssetLocation { name: string; motion: string; frame: number }
@@ -33,7 +41,7 @@ interface AssetsTabProps {
   gameId: string
   /** Character to open first (restored last location); falls back to the first one. */
   initialCharacter: string | null
-  onOpenSettings: () => void
+  onOpenSettings: (tab?: 'palette') => void
   onLibrary: () => void
   /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
   onMake?: (char: string) => void
@@ -49,26 +57,14 @@ function patchMotion(view: CharacterView | null, name: string, patch: (m: Motion
   return { ...view, motions: view.motions.map((m) => (m.name === name ? patch(m) : m)) }
 }
 
-/** A registered asset (에셋 › 게임에 들어간 것): player, motion table, checks, palette and judgment. */
+/** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
 export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, onOpenSettings, onLibrary, onMake }: AssetsTabProps) {
-  const { overview } = useAssetOverview(gameId)
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [character, setCharacter] = useState<CharacterView | null>(null)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [motionName, setMotionName] = useState<string | null>(initialLocation?.motion ?? null)
-  const [frame, setFrame] = useState(initialLocation?.frame ?? 0)
-  const [playing, setPlaying] = useState(true)
-  const [animationOpen, setAnimationOpen] = useState(false)
-  /** The request shown in 애니메이션 만들기 (null = 새 동작 요청); 보기 on the character screen opens one. */
-  const [animationJob, setAnimationJob] = useState<string | null>(null)
-  const [paletteOpen, setPaletteOpen] = useState(false)
-  const [lightOpen, setLightOpen] = useState(false)
-  const [scale, setScale] = useState(6)
-  const [highlight, setHighlight] = useState<Highlight>(null)
-  const [fpsDraft, setFpsDraft] = useState('')
 
   const loadList = useCallback(async () => {
     try {
@@ -116,106 +112,208 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
     if (selected) void window.wb.setLast({ gameId, tab: 'assets', item: selected })
   }, [gameId, selected])
 
-  const motions = character?.motions ?? []
-  const primaryImage = character?.kind === 'tileset' || character?.kind === 'material' ? 'tiles' : null
+  const frame = (children: ReactNode, title = '에셋'): ReactNode => <div className="review-screen" role="region" aria-label="게임에 넣은 에셋">
+    <ScreenHeader back={{ label: '에셋', onClick: onLibrary }} title={title} />
+    <div className="as-message">{children}</div>
+  </div>
+  if (list && list.characters.length === 0) return frame(<p className="caption">등록 에셋을 찾을 수 없습니다.</p>)
+  if (error) return frame(<p role="alert">{error}</p>)
+  if (!character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
+  return <AssetSheet key={character.name} gameId={gameId} character={character} normalMaps={list?.normalMaps ?? false} initialLocation={initialLocation ?? null}
+    onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
+    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} onMake={onMake} />
+}
+
+/** A failing check's words for the 상태 한 줄: how many fail across the asset, then the first one. */
+function checkStatus(motions: MotionView[]): ScreenStatus | null {
+  const failing = motions.flatMap((m) => m.checks.filter((c) => c.status === 'fail'))
+  if (failing.length === 0) return null
+  return { word: `자동 검사 실패 ${failing.length}`, rest: `${failing[0].label} · ${failing[0].detail}` }
+}
+
+/** A request's state in the 목록 칸, in 할 일's words (Asset-Pending.dc.html: `내 차례 · 초안`). */
+function jobState(job: AnimationView): string {
+  const word = job.state === 'review' && !job.stale ? '내 차례' : job.running ? '에이전트 작업 중' : '멈춤'
+  const more = job.stale ? '옛 그림 기준' : job.state === 'review' && job.facts.verdict === 'draft' ? '초안' : job.state === 'failed' ? '실패' : job.state === 'requested' && !job.running ? '실행 전' : ''
+  return more ? `${word} · ${more}` : word
+}
+
+const SHEET_HELP = [
+  '자동 검사는 그림 파일을 저장하면 바로 다시 합니다. 실패한 팔레트·투명 배경 줄을 누르면 그 픽셀을 그림에 표시합니다.',
+  '쓴 색을 누르면 그림에서 그 색이 쓰인 자리를 표시합니다. 비교 팔레트에 없는 색은 점선으로 보이고 ‘팔레트 밖’으로 셉니다.',
+  '게임 팔레트와 비교는 알려 주기만 하고 검사 실패로 치지 않습니다.'
+]
+const PLAYER_HELP = [
+  '프레임 줄 위의 가는 띠는 프레임마다 재생 시간의 비율입니다. 프레임 그림을 누르면 그 프레임에서 멈춥니다.',
+  'Space 재생과 일시정지, ← → 프레임, ↑ ↓ 동작을 옮깁니다. 노멀맵이 있으면 L로 빛 계산을 켜고 끕니다.'
+]
+
+/**
+ * 등록 에셋 한 장 (Asset-Sheet, Asset-Base, Asset-Static, Asset-Pending .dc.html): 화면 머리, the motions (and requests
+ * not yet in the game) in the 목록 칸, the stage with its 보기 줄 and 읽는 줄, and checks and colours in the side panel.
+ * 애니메이션 만들기 opens its form in the side panel (Asset-AnimNew); a request opens its review (Asset-MotionReview).
+ */
+function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLocation, onCharacter, onReload, onGym, onOpenSettings, onLibrary, onMake }: {
+  gameId: string; character: CharacterView; normalMaps: boolean; initialLocation: AssetLocation | null
+  onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
+  onReload: () => void
+  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; onMake?: (char: string) => void
+}) {
+  const { overview } = useAssetOverview(gameId)
+  const narrow = useNarrow()
+  const [motionName, setMotionName] = useState<string | null>(initialLocation?.name === character.name ? initialLocation.motion : null)
+  const [frame, setFrame] = useState(initialLocation?.name === character.name ? initialLocation.frame : 0)
+  const [playing, setPlaying] = useState(true)
+  /** The request whose review is open (새 동작 확인); null shows the sheet. */
+  const [jobId, setJobId] = useState<string | null>(null)
+  /** 새 동작 요청 is open in the side panel. */
+  const [requesting, setRequesting] = useState(false)
+  /** Counts what is picked on the stage while the form is open (a frame, a step, a motion): picking the shown frame again
+   *  still takes the 기준 back from a draft, and nothing else does (V1 re-review P2-1). */
+  const [stagePick, setStagePick] = useState(0)
+  const pickedOnStage = (): void => { if (requesting) setStagePick((n) => n + 1) }
+  /** Where the focus goes once the request form opens or closes (V1 review P2-6). */
+  const focusAfter = useRef<'form' | 'opener' | null>(null)
+  const makeButton = useRef<HTMLButtonElement>(null)
+  /** What creating a request said about the agent run, shown on its review. */
+  const [created, setCreated] = useState('')
+  const [compare, setCompare] = useState<Compare>('poses')
+  const [scale, setScale] = useState(0)
+  const [room, setRoom] = useState({ width: 0, height: 0 })
+  const [sideTab, setSideTab] = useState<'checks' | 'light'>('checks')
+  const [highlight, setHighlight] = useState<Highlight>(null)
+  const [fpsDraft, setFpsDraft] = useState('')
+  const staticState = useStaticState()
+
+  const motions = character.motions
+  const kind = character.kind ?? 'character'
+  const isCharacter = kind === 'character'
+  const primaryImage = kind === 'tileset' || kind === 'material' ? 'tiles' : null
   const requestedIndex = motions.findIndex((m) => m.name === motionName)
   const motionIndex = requestedIndex >= 0 ? requestedIndex : Math.max(0, motions.findIndex((m) => m.name === primaryImage))
   const motion: MotionView | null = motions[motionIndex] ?? null
-  const motionKey = character && motion ? `${character.name}/${motion.name}` : null
-  const isCharacter = (character?.kind ?? 'character') === 'character'
+  const motionKey = motion ? `${character.name}/${motion.name}` : null
   const count = Math.max(1, motion?.sheet.frameCount ?? 1)
   const shown = frame % count
   const typedFps = positiveInt(fpsDraft)
   const fps = typedFps !== null && typedFps <= 60 ? typedFps : (motion?.fps ?? 12)
-  const animations = useAnimationJobs(gameId, character !== null && isCharacter ? character.name : null)
-  /** Requests not yet in the game and still on the current picture: shown under the name, the running ones turning. */
-  const underway = animations.jobs.filter((j) => j.state !== 'published' && !j.stale)
-  useEffect(() => { setAnimationOpen(false); setAnimationJob(null) }, [gameId, selected])
+  const durations = motion ? motion.durations ?? Array.from({ length: count }, () => Math.round(1000 / fps)) : []
+  const animations = useAnimationJobs(gameId, isCharacter ? character.name : null)
+  /** Requests not yet in the game, old pictures' ones too (2차 질문 5): with the window's tabs gone, none is lost. */
+  const pending = animations.jobs.filter((j) => j.state !== 'published')
+  const toReview = pending.filter((j) => j.state === 'review' && !j.stale)
+  const job = pending.find((j) => j.spec.id === jobId) ?? null
+  /** The newest registered request of the motion shown (옆 패널 "제작 요청 기록"). */
+  const record = motion ? animations.jobs.filter((j) => j.state === 'published' && j.spec.motion === motion.name).at(-1) ?? null : null
 
   useEffect(() => {
     setFpsDraft(motion ? String(motion.fps) : '')
   }, [motionKey, motion?.fps])
 
   useEffect(() => {
-    if (!isCharacter || !playing || !motionKey) return
+    if (!isCharacter || !playing || !motionKey || jobId !== null) return
     const id = window.setTimeout(() => {
       if (shown === count - 1 && motion?.loop === false) { setPlaying(false); return }
       setFrame((f) => (f + 1) % count)
     }, motion?.durations?.[shown] ?? 1000 / fps)
     return () => window.clearTimeout(id)
-  }, [isCharacter, playing, motionKey, fps, count, shown, motion?.durations, motion?.loop])
-
-  // The workspace stays beside 애니메이션 만들기: opening it pauses on the shown frame, which becomes the 기준 프레임.
-  const toggleAnimation = (): void => {
-    if (!animationOpen) { setPlaying(false); setAnimationJob(null) }
-    setAnimationOpen(!animationOpen)
-  }
-  const openAnimationJob = (id: string): void => {
-    setAnimationJob(id)
-    setAnimationOpen(true)
-  }
+  }, [isCharacter, playing, motionKey, fps, count, shown, motion?.durations, motion?.loop, jobId])
 
   const bitmap = useSheetBitmap(motion?.sheet.image ?? null)
   const pixels = useMemo(() => (motion ? highlightPixels(highlight, motion, bitmap) : NONE), [highlight, motion, bitmap])
   const frameOutline = useMemo(() => pixels.filter((p) => p.frame === shown + 1), [pixels, shown])
-
-  const normalMaps = isCharacter && (list?.normalMaps ?? false)
+  const normalMaps = isCharacter && gameNormalMaps
   const lighting = useNormalLighting({ gameId, motion, bitmap, shown, normalMaps, frameOutline })
   const { lit, litFrame, lightsShown } = lighting
 
-  const selectMotion = (index: number): void => {
-    const next = motions[index]
-    if (!next) return
-    setMotionName(next.name)
-    setFrame(0)
-  }
+  const reference = motions.find((entry) => entry.sheet.frameCount === 1 && ['기준그림', 'base'].includes(entry.name.toLowerCase())) ?? null
+  const compares = motion ? compareOptions(motion, reference) : []
+  const shownCompare = compares.includes(compare) ? compare : compares[0] ?? null
+  const widest = motion ? Math.max(motion.sheet.frameWidth, shownCompare === 'base' ? reference?.sheet.frameWidth ?? 0 : 0) : 1
+  const tallest = motion ? Math.max(motion.sheet.frameHeight, shownCompare === 'base' ? reference?.sheet.frameHeight ?? 0 : 0) : 1
+  const scales = scaleOptions(widest, tallest, room.width, room.height)
+  // The largest 배율 that fits unless one that fits was picked (Asset-Sheet: 3배 at 1440, 2배 at 1100).
+  const shownScale = scales.includes(scale) ? scale : scales[scales.length - 1]
 
+  /** The 목록 칸's rows in order: the motions, then the requests not yet in the game. ↑↓ move through them. */
+  const rows = [...motions.map((m) => ({ motion: m.name, job: null as string | null })), ...pending.map((j) => ({ motion: null as string | null, job: j.spec.id }))]
+  const rowAt = jobId !== null ? rows.findIndex((r) => r.job === jobId) : motionIndex
+  const selectRow = (index: number): void => {
+    const row = rows[index]
+    if (!row) return
+    if (row.job !== null) { setJobId(row.job); setRequesting(false); return }
+    setJobId(null)
+    setMotionName(row.motion)
+    setFrame(0)
+    pickedOnStage()
+  }
   const step = (delta: number): void => {
     setPlaying(false)
     setFrame((shown + delta + count) % count)
+    pickedOnStage()
   }
-
   const changeFps = (text: string): void => {
     setFpsDraft(text)
     const n = positiveInt(text)
-    if (!character || !motion || n === null || n > 60) return
+    if (!motion || n === null || n > 60) return
     const name = motion.name
     void window.wb.setFps(gameId, character.name, name, n)
-    setCharacter((view) => patchMotion(view, name, (m) => ({ ...m, fps: n })))
+    onCharacter((view) => patchMotion(view, name, (m) => ({ ...m, fps: n })))
   }
+  // 애니메이션 만들기: the stage stays beside the form and pauses on the shown frame, which becomes the 기준 프레임. The form
+  // is kept while this screen is open (looking at other rows keeps it); making the request or Esc drops it.
+  const form = useAnimationRequest({ gameId, character, sourceMotion: motion?.name ?? '', sourceFrame: shown, stagePick, jobs: animations.jobs,
+    onReload: animations.reload, onCreated: (id, said) => { form.reset(); focusAfter.current = null; setRequesting(false); setJobId(id); setCreated(said) } })
+  const closeHelp = useHelp()?.close
+  const openRequest = (): void => {
+    // An editor opened into the side panel closes the help, which would hide it (1차 rule, V1 review P2-5).
+    closeHelp?.()
+    form.refreshName()
+    setPlaying(false); setJobId(null); setRequesting(true)
+    focusAfter.current = 'form'
+  }
+  const closeRequest = (): void => { form.reset(); setRequesting(false); focusAfter.current = 'opener' }
+  useEffect(() => {
+    const where = focusAfter.current
+    if (where === null) return
+    focusAfter.current = null
+    if (where === 'form') document.querySelector<HTMLElement>('.as-request :is(input, select, textarea)')?.focus()
+    else makeButton.current?.focus()
+  }, [requesting])
 
-  // Keyboard per plan-v1 §3; never while typing in a field or using the 애니메이션 만들기 panel.
-  // Registered once per mount; the handler reads this render's state through the ref.
+  // Keyboard per plan-v1 §3; never while typing in a field or using the request form. On a request's review only ↑↓
+  // (its own Enter and R decide). Registered once per mount; the handler reads this render's state through the ref.
   const playerKey = useRef<(e: KeyboardEvent) => void>(() => undefined)
   playerKey.current = (e) => {
-    if (!motion || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isEditableTarget(e.target) || inAnimationPanel(e.target)) return
-    // A focused light circle uses the arrows to move the light.
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isEditableTarget(e.target) || inRequestForm(e.target)) return
     if (e.code.startsWith('Arrow') && isLightHandle(e.target)) return
+    if (document.querySelector('section.help') !== null) return
     switch (e.code) {
       case 'ArrowUp':
-        selectMotion(Math.max(0, motionIndex - 1))
+        selectRow(Math.max(0, rowAt - 1))
         break
       case 'ArrowDown':
-        selectMotion(Math.min(motions.length - 1, motionIndex + 1))
+        selectRow(Math.min(rows.length - 1, rowAt + 1))
+        break
+      case 'Enter':
+        // Enter is the 주 버튼 (V1 review P2-8): on the request form, 제작 요청 만들기 when it is on.
+        if (!requesting || jobId !== null || decisionKeyIgnored(e) || !form.canCreate) return
+        form.create()
         break
       case 'Space':
-        if (count < 2) return
-        if (!isCharacter) return
-        if (!playing && motion.loop === false && shown === count-1) setFrame(0)
+        // The frame cells and 재생 are the player's own: Space there plays or pauses (lead, 2차 V1) instead of pressing them.
+        if (controlTarget(e.target) && !playerControl(e.target)) return
+        if (jobId !== null || !isCharacter || count < 2 || !motion) return
+        if (!playing && motion.loop === false && shown === count - 1) setFrame(0)
         setPlaying((p) => !p)
         break
       case 'ArrowLeft':
-        if (count < 2) return
-        if (!isCharacter) return
-        step(-1)
-        break
       case 'ArrowRight':
-        if (count < 2) return
-        if (!isCharacter) return
-        step(1)
+        if (jobId !== null || !isCharacter || count < 2) return
+        step(e.code === 'ArrowLeft' ? -1 : 1)
         break
       case 'KeyL':
-        if (!normalMaps) return
+        if (jobId !== null || !normalMaps) return
         if (!e.repeat) lighting.setView(lit ? 'drawn' : 'light')
         break
       default:
@@ -229,106 +327,115 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, onGym, on
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const rows = list?.characters ?? []
-  if (list && rows.length === 0) return <main className="detail-col" aria-label="게임에 넣은 에셋"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button><p className="caption">등록 에셋을 찾을 수 없습니다.</p></main>
-  if (error) return <main className="detail-col" aria-label="게임에 넣은 에셋"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button><p role="alert">{error}</p></main>
-  if (!character) return <main className="detail-col placeholder" role="status"><Spinner />에셋을 불러오는 중…</main>
+  const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: [...SHEET_HELP, ...(isCharacter ? PLAYER_HELP : STATIC_HELP), ...(requesting ? REQUEST_HELP : [])] }), [isCharacter, requesting])
+  useScreenHelp(help)
 
-  return (
-    <main className="detail-col registered-asset" aria-label="게임에 넣은 에셋">
-        <div className="detail-head">
-          {/* The same head as 에셋 한 장: back to 에셋, the name, then its kind and what it holds. */}
-          <div className="detail-title"><Button variant="text" icon={<Icon name="chevronLeft" />} className="ah-back" onClick={onLibrary}>에셋</Button>
-            <h1 className="h-page">{character.displayName ?? character.name}</h1>
-            <div className="caption">{ASSET_KINDS.find((k) => k.id === (character.kind ?? 'character'))?.label ?? '에셋'} · <span>{character.summary}</span></div>
-          </div>
-          <div className="asset-file-actions">
-            {isCharacter && <Button pressed={animationOpen} disabled={!motion} onClick={toggleAnimation}>애니메이션 만들기</Button>}
-            <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
-            <Button icon={<Icon name="folder" />} onClick={() => void window.wb.revealInFinder(gameId, character.dir)}>파일 위치 열기</Button>
-            {onMake && overview?.registered.some((r) => r.name === character.name && r.made) && <Button onClick={() => onMake(character.name)}>제작 화면 열기</Button>}
-          </div>
-        </div>
-        {/* 2026-11-18: the requests under way show here too, not only in 애니메이션 만들기; 보기 opens one there. */}
-        {isCharacter && underway.length > 0 && <div className="animation-underway" role="status" aria-label="만들고 있는 동작">
-          {underway.map((j) => <div key={j.spec.id} className="animation-underway-row">
-            {j.running && <Spinner />}
-            <strong>{j.spec.motion}</strong>
-            <span className="caption animation-underway-note">{j.label}{j.message && ` · ${j.message}`}</span>
-            <Button variant="text" pressed={animationOpen && animationJob === j.spec.id} onClick={() => openAnimationJob(j.spec.id)}>보기</Button>
-          </div>)}
-        </div>}
-        {/* The request follows the motion and frame shown in the workspace; what is typed stays until the panel closes. */}
-        {animationOpen && motion && <FloatingPanel id="animation-request" title="애니메이션 만들기" className="animation-float"
-          size={{ width: 640, height: Math.min(800, window.innerHeight - 88) }} onClose={() => setAnimationOpen(false)}>
-          <AnimationPanel key={character.name} gameId={gameId} character={character} sourceMotion={motion.name} sourceFrame={shown}
-            jobs={animations.jobs} loadError={animations.error} onReload={animations.reload} selected={animationJob} onSelect={setAnimationJob}
-            onPublished={(name) => { setMotionName(name); setFrame(0); setPlaying(true); setRevision((r) => r+1); void loadList(); setAnimationOpen(false) }} />
-        </FloatingPanel>}
-        {!motion && <p className="secondary">보여 줄 그림 파일이 없습니다.</p>}
+  const kindLabel = ASSET_KINDS.find((k) => k.id === kind)?.label ?? '에셋'
+  const title = character.displayName ?? character.name
+  const made = onMake !== undefined && (overview?.registered.some((r) => r.name === character.name && r.made) ?? false)
+  const more: MoreItem[] = [
+    { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, character.dir) },
+    ...(made && onMake ? [{ label: '제작 화면 열기', onSelect: () => onMake(character.name) }] : []),
+    ...(isCharacter ? [{ label: '동작 요청 다시 읽기', onSelect: () => void animations.reload() }] : [])
+  ]
+  const back = { label: '에셋', onClick: onLibrary }
 
-      {motion && <div className="asset-workspace">
-        <aside className="motion-rail" aria-label={isCharacter ? '동작' : '이미지 파일'}>
-          <div className="list-head"><span className="eyebrow">{isCharacter ? '동작' : '이미지 파일'}</span><span className="caption">{motions.length}</span></div>
-          {motions.map((entry, index) => <button key={entry.name} type="button" className="motion-row" aria-current={index === motionIndex ? 'true' : undefined} onClick={() => selectMotion(index)}>
-            <span className="motion-row-title">{entry.name}</span>
-            <span className="caption motion-row-meta">{isCharacter ? `${entry.framesLabel} 프레임` : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`} · 자동 {entry.autoBadge.text}</span>
-            {normalMaps && <span className="caption motion-row-meta">노멀맵 {entry.light ? '있음' : '없음'}</span>}
-          </button>)}
-          {isCharacter && <div className="rail-footer"> <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>검사 장면에서 시험</Button></div>}
-        </aside>
-        <section className="asset-artboard" aria-label="그림 작업 공간">
-              {!isCharacter ? <StaticAssetPreview key={`${character.name}/${motion.name}`} kind={character.kind!} presentation={character.presentation} motion={motion} pixels={pixels} /> : <SpritePlayer
-                asset={{
-                  characterName: character.name,
-                  motion,
-                  reference: motions.find((entry) => entry.name !== motion.name && entry.sheet.frameCount === 1 &&
-                    ['기준그림', 'base'].includes(entry.name.toLowerCase())) ?? null,
-                  bitmap
-                }}
-                playback={{
-                  frame: shown,
-                  count,
-                  fps,
-                  fpsDraft,
-                  scale,
-                  playing,
-                  onFps: changeFps,
-                  onScale: setScale,
-                  onPlaying: (play) => { if (play && motion.loop === false && shown === count-1) setFrame(0); setPlaying(play) },
-                  onStep: step,
-                  onFrame: (i) => {
-                    setPlaying(false)
-                    setFrame(i)
-                  }
-                }}
-                lighting={{
-                  stageImage: litFrame ?? bitmap,
-                  stageFrame: litFrame ? 0 : shown,
-                  lights: lightsShown ? lighting.state : null,
-                  normalMaps,
-                  onLightSelect: lighting.select,
-                  onLightMove: (index, x, y) => lighting.patch(index, { x, y })
-                }}
-                overlay={{ stageOutline: lighting.stageOutline, highlight }}
-              />}
-        </section>
-        <aside className="asset-inspector" aria-label="검수 패널">
-          <AutoChecks motion={motion} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
-          {/* Palette and light open beside the stage and stay open while frames and motions change. */}
-          <Button className="inspector-toggle" aria-expanded={paletteOpen} onClick={() => setPaletteOpen(!paletteOpen)}>쓴 색과 팔레트</Button>
-          {paletteOpen && <FloatingPanel id="asset-palette" title="쓴 색과 팔레트" onClose={() => setPaletteOpen(false)}
-            size={{ width: 300, height: Math.min(560, window.innerHeight - 120), x: window.innerWidth - 308, y: 96 }}>
-            <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
-          </FloatingPanel>}
-          {normalMaps && <Button className="inspector-toggle" aria-expanded={lightOpen} onClick={() => setLightOpen(!lightOpen)}>빛 미리보기</Button>}
-          {/* Narrow and over the inspector, so the light circles on the stage stay free to drag. */}
-          {normalMaps && lightOpen && <FloatingPanel id="asset-light" title="빛 미리보기" onClose={() => setLightOpen(false)} minWidth={260}
-            size={{ width: 280, height: Math.min(480, window.innerHeight - 160), x: window.innerWidth - 288, y: 136 }}>
-                  <LightCard motion={motion} lighting={lighting} />
-          </FloatingPanel>}
-        </aside>
-      </div>}
-    </main>
-  )
+  const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
+    <h2 className="as-list-head"><span>{isCharacter ? '동작' : '이미지 파일'}</span><span>{motions.length}</span></h2>
+    {motions.map((entry, index) => <button key={entry.name} type="button" className="as-row" aria-current={jobId === null && index === motionIndex ? 'true' : undefined}
+      onClick={() => selectRow(index)} title={`${entry.name} · 자동 검사 ${entry.autoBadge.text}`}>
+      <span className="as-row-name">{entry.name}</span>
+      <span className="as-row-meta">{isCharacter ? `${entry.sheet.frameCount}프레임` : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`}
+        {entry.autoBadge.text !== '통과' ? ` · ${entry.autoBadge.text}` : ''}{normalMaps && !entry.light ? ' · 노멀맵 없음' : ''}</span>
+    </button>)}
+    {pending.length > 0 && <>
+      <h2 className="as-list-head as-list-group"><span>새 동작</span><span>{pending.length}</span></h2>
+      {pending.map((j) => <button key={j.spec.id} type="button" className="as-row" aria-current={jobId === j.spec.id ? 'true' : undefined}
+        onClick={() => { setJobId(j.spec.id); setRequesting(false) }} title={`${j.spec.motion} · ${j.label}${j.message ? ` · ${j.message}` : ''}`}>
+        <span className="as-row-name">{j.spec.motion}</span>
+        <span className="as-row-meta">{j.running && <Spinner />}{jobState(j)}</span>
+      </button>)}
+    </>}
+    <span className="as-list-gap" />
+    {rows.length > 1 && <p className="caption as-list-keys"><Keycap>↑</Keycap><Keycap>↓</Keycap> 동작 옮기기</p>}
+  </nav>
+
+  // 새 동작 확인 (Asset-MotionReview): 할 일's review screen with this asset's 목록 칸.
+  if (job) {
+    return <ReviewListContext.Provider value={listColumn}>
+      <AnimationJobView key={job.spec.id} gameId={gameId} asset={character.name} job={job}
+        decision={{ title: `${title} · ${job.spec.motion}`, status: { word: jobState(job), rest: job.message }, error: animations.error || null, back, notice: created, rootLabel: '게임에 넣은 에셋' }}
+        onChanged={() => void animations.reload()}
+        onPublished={(name) => { setJobId(null); setMotionName(name); setFrame(0); setPlaying(true); setCreated(''); onReload() }}
+        onRetried={(id) => { setJobId(id); setCreated(''); void animations.reload() }}
+        onDeleted={() => { setJobId(null); setCreated(''); void animations.reload() }} />
+    </ReviewListContext.Provider>
+  }
+
+  const status: ScreenStatus = isCharacter && toReview.length > 0 ? { word: '내 차례', rest: `다음: 새 동작 확인 · ${toReview.map((j) => j.spec.motion).join(', ')}` }
+    : checkStatus(motions) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만', rest: '다음: 애니메이션 만들기' }
+      : { word: '게임에 넣음', rest: motions.every((m) => m.checks.every((c) => c.status === 'pass')) ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
+  const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
+    status={override?.status ?? status} more={more}
+    actions={<>
+      {isCharacter && motion && <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>검사 장면에서 시험</Button>}
+      <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
+      {isCharacter && toReview.length > 0 && !requesting && <Button ref={makeButton} disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>}
+    </>}
+    primary={override ? override.primary : !isCharacter ? null : toReview.length > 0
+      ? <Button variant="primary" onClick={() => setJobId(toReview[0].spec.id)}>새 동작 확인</Button>
+      : <Button ref={makeButton} variant="primary" disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>} />
+
+  if (!motion) {
+    return <ReviewListContext.Provider value={listColumn}>
+      <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head()} stage={<p className="secondary">보여 줄 그림 파일이 없습니다.</p>} side={null} />
+    </ReviewListContext.Provider>
+  }
+
+  const staticView: StaticView | null = isCharacter ? null : { ...staticState, kind, motion, presentation: character.presentation }
+  const view = staticView ? <StaticViewBar view={staticView} />
+    : <PlayerViewBar compares={compares} compare={shownCompare} onCompare={setCompare} scales={scales} scale={shownScale} onScale={setScale}
+      light={normalMaps ? { lit, onView: lighting.setView } : null} />
+  const stage = staticView ? <StaticStage view={staticView} pixels={pixels} />
+    : <SpriteStage asset={{ characterName: character.name, motion, reference, bitmap }} frame={shown} scale={shownScale} compare={shownCompare} onRoom={setRoom}
+      stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={(i) => { setPlaying(false); setFrame(i); pickedOnStage() }}
+      lighting={{
+        stageImage: litFrame ?? bitmap,
+        stageFrame: litFrame ? 0 : shown,
+        lights: lightsShown ? lighting.state : null,
+        onLightSelect: lighting.select,
+        onLightMove: (index, x, y) => lighting.patch(index, { x, y })
+      }}
+      overlay={{ stageOutline: lighting.stageOutline, highlight }} />
+  const read = staticView ? <StaticReadBar view={staticView} pixels={pixels} />
+    : <PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
+      onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
+  const checksSide = <div className="review-side as-side">
+    <AutoChecks motion={motion} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
+    <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
+    {staticView && <StaticProps view={staticView} />}
+    {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request (V1 review P2-1). */}
+    {record && <RequestRecord key={record.spec.id} gameId={gameId} asset={character.name} job={record} onDeleted={() => void animations.reload()} />}
+  </div>
+  const side = normalMaps && sideTab === 'light' ? <div className="review-side as-side"><LightCard motion={motion} lighting={lighting} /></div> : checksSide
+  const sideHead = normalMaps ? <>
+    <button type="button" className="view-tab" aria-pressed={sideTab === 'checks'} onClick={() => setSideTab('checks')}>검사·색</button>
+    <button type="button" className="view-tab" aria-pressed={sideTab === 'light'} onClick={() => setSideTab('light')}>빛</button>
+  </> : undefined
+  const notice = animations.error ? <p className="animation-error">{animations.error}</p> : undefined
+
+  if (requesting) {
+    return <ReviewListContext.Provider value={listColumn}>
+      <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" view={view} stage={stage} read={read} sideHead={sideHead}
+        head={head({
+          status: { word: '새 동작 요청', rest: `다음: ${form.next ?? '제작 요청 만들기'} · 기준 ${form.draftSource ? `아직 안 넣은 ${form.draftSource.spec.motion}` : form.request.sourceMotion} ${form.request.sourceFrame + 1}번 프레임` },
+          primary: <Button variant="primary" keycapAfter="Enter" disabled={!form.canCreate} onClick={form.create}>제작 요청 만들기</Button>
+        })}
+        notice={form.error || animations.error ? <p className="animation-error">{form.error || animations.error}</p> : undefined}
+        side={<AnimationRequestForm form={form} onClose={closeRequest} />} />
+    </ReviewListContext.Provider>
+  }
+  return <ReviewListContext.Provider value={listColumn}>
+    <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head()} view={view} stage={stage} read={read} side={side} sideHead={sideHead} notice={notice} />
+  </ReviewListContext.Provider>
 }

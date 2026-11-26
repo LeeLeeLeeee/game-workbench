@@ -38,14 +38,20 @@ export function hsvToHex([h, s, v]: Hsv): string {
   return `#${[f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`
 }
 
-const PART_WORDS: Readonly<Record<string, string>> = {
+const PART_WORDS = new Map(Object.entries({
   root: '골반',
+  body: '몸',
   torso: '몸통',
   neck: '목',
   head: '머리',
   weapon: '무기',
   spine: '등',
   chest: '가슴',
+  ear: '귀',
+  wing: '날개',
+  arm: '팔',
+  f1: '손가락 1',
+  f2: '손가락 2',
   arm_up: '위팔',
   arm_lo: '아래팔',
   leg_up: '허벅지',
@@ -54,6 +60,7 @@ const PART_WORDS: Readonly<Record<string, string>> = {
   hand: '손',
   muzzle: '주둥이',
   hock: '뒷발목',
+  tail: '꼬리',
   tail_base: '꼬리 밑동',
   tail_tip: '꼬리 끝',
   shoulder: '어깨',
@@ -68,25 +75,29 @@ const PART_WORDS: Readonly<Record<string, string>> = {
   hl_meta: '뒷다리 발목',
   hl_foot: '뒷발',
   abdomen: '배'
+}))
+
+function partWord(stem: string): string | null {
+  const whole = PART_WORDS.get(stem)
+  if (whole !== undefined) return whole
+  // Spider legs are numbered from front to back, independently of added joint numbers.
+  const leg = /^leg(\d+)_(up|lo)$/.exec(stem)
+  if (leg) return `${leg[1]}번 다리 ${leg[2] === 'up' ? '위' : '아래'}`
+  const hip = /^hip(\d+)$/.exec(stem)
+  if (hip) return `${hip[1]}번 다리 뿌리`
+  const words = stem.split('_').map((word) => PART_WORDS.get(word))
+  return words.every((word) => word !== undefined) ? words.join(' ') : null
 }
 
-/** Korean name of a part / bone: `arm_far_up` → `먼 위팔`, `tail_2` → `꼬리 2`. Unknown names stay as they are. */
+/** Names only affect display. If any word is unknown, keep the original order and spell out the entire id. */
 export function partLabel(name: string): string {
-  const tail = /^tail_(\d+)$/.exec(name)
-  if (tail) return `꼬리 ${tail[1]}`
-  // A spider's numbered legs, front to back: leg1_far_up → 먼 1번 다리 위, hip1_far → 먼 1번 다리 뿌리.
-  const leg = /^leg(\d+)_(far|near)_(up|lo)$/.exec(name)
-  if (leg) return `${leg[2] === 'far' ? '먼' : '가까운'} ${leg[1]}번 다리 ${leg[3] === 'up' ? '위' : '아래'}`
-  const root = /^hip(\d+)_(far|near)$/.exec(name)
-  if (root) return `${root[2] === 'far' ? '먼' : '가까운'} ${root[1]}번 다리 뿌리`
-  // A joint added on the 관절 stage is numbered after its parent: head_1 → 머리 1.
-  const numbered = /^(.+)_(\d+)$/.exec(name)
-  if (numbered && partLabel(numbered[1]) !== numbered[1]) return `${partLabel(numbered[1])} ${numbered[2]}`
-  const side = /_(far|near)/.exec(name)
-  if (!side) return PART_WORDS[name] ?? name
-  const word = PART_WORDS[name.replace(side[0], '')]
-  if (word === undefined) return name
-  return `${side[1] === 'far' ? '먼' : '가까운'} ${word}`
+  const tokens = name.split('_')
+  const sideIndex = tokens.findIndex((word) => word === 'far' || word === 'near')
+  const side = sideIndex < 0 ? '' : tokens.splice(sideIndex, 1)[0] === 'far' ? '먼 ' : '가까운 '
+  const stem = tokens.join('_')
+  const numbers = /(?:_\d+)+$/.exec(stem)?.[0] ?? ''
+  const word = partWord(stem.slice(0, stem.length - numbers.length))
+  return word === null ? name.replaceAll('_', ' ') : `${side}${word}${numbers.replaceAll('_', ' ')}`
 }
 
 /** A word with 로/으로: 으로 after a final consonant other than ㄹ (몸통으로, 발로, 머리로); (으)로 when it is not Hangul. */

@@ -1,0 +1,69 @@
+// 로직 검사 with the Gym add-on on and no scene yet (Logic-Setup, V4b review P2): the 주 버튼 is 새 검사 장면, and each
+// 게임과 연결 step keeps its own button on the stage's rows.
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AppConfig } from '../../src/shared/types'
+import { MANUAL_AGENTS } from './agents-off'
+
+const APP_DIR = join(__dirname, '..', '..')
+const KNIGHTS = join(APP_DIR, '..', 'examples/pixel-knights')
+let root = ''
+let game = ''
+let app: ElectronApplication
+let page: Page
+
+test.beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'wb-logic-setup-'))
+  game = join(root, 'game')
+  mkdirSync(game)
+  // The Gym add-on copied and on (project.godot's autoload), no gym scenes and no workbench_play yet; no Godot path,
+  // so nothing here starts Godot.
+  cpSync(join(KNIGHTS, 'project.godot'), join(game, 'project.godot'))
+  cpSync(join(KNIGHTS, 'addons/gym'), join(game, 'addons/gym'), { recursive: true })
+  const userData = join(root, 'userData')
+  mkdirSync(userData)
+  const config: AppConfig = { games: [{ id: 'logic', path: game, name: 'Logic', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'logic', tab: 'gym', item: null } }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+})
+
+test.afterAll(async () => {
+  await app?.close()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+test('with no scene the connection steps keep their own buttons', async () => {
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
+  const screen = page.getByRole('region', { name: '로직 검사', exact: true })
+  const head = screen.locator('.screen-head')
+  await expect(head.locator('.screen-head-status')).toContainText('검사 장면 없음 · 다음: 새 검사 장면 · 게임과 연결 1 / 4')
+  await expect(head.locator('.btn-primary')).toHaveText('새 검사 장면')
+  const steps = screen.getByRole('list', { name: '게임과 연결' }).getByRole('listitem')
+
+  // 02: its own (outlined) button puts the add-on into the game copy.
+  const install = steps.nth(1).getByRole('button', { name: '실행 애드온 넣기', exact: true })
+  await expect(install).toBeVisible()
+  await install.click()
+  await expect.poll(() => existsSync(join(game, 'addons/workbench_play/workbench_play.gd'))).toBe(true)
+  await expect(steps.nth(1)).toContainText('넣음')
+
+  // 03: confirming the wiring is on its row too; the 주 버튼 stays 새 검사 장면.
+  const wired = steps.nth(2).getByRole('button', { name: '공격·피격·HP를 이었음', exact: true })
+  await expect(wired).toBeVisible()
+  await wired.click()
+  await expect.poll(() => existsSync(join(game, '.workbench/play-connection.json')) &&
+    JSON.parse(readFileSync(join(game, '.workbench/play-connection.json'), 'utf8')).wiringConfirmed).toBe(true)
+  await expect(head.locator('.btn-primary')).toHaveText('새 검사 장면')
+
+  // 04: 전투 장면 고르기 is on its row and in 더 보기 (not pressed: it opens the system's file window).
+  await expect(steps.nth(3).getByRole('button', { name: '전투 장면 고르기', exact: true })).toBeVisible()
+  await head.getByRole('button', { name: '더 보기' }).click()
+  await expect(page.getByRole('menuitem', { name: '전투 장면 고르기', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+})

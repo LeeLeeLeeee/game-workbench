@@ -5,7 +5,7 @@
 .topbar .tabs { align-self: stretch; gap: 20px; }
 .topbar .tab { padding: 0 0 1px; border-bottom-width: 2px; }
 .project-switcher { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.project-switcher select { width: 178px; }
+.project-switcher .wb-dropdown-game { max-width: 178px; }
 .topbar-actions { margin-left: auto; gap: var(--space-2); min-width: 0; }
 .topbar .tab { display: inline-flex; align-items: center; gap: var(--space-2); }
 .tab-count { min-width: 18px; height: 18px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--graphite); color: var(--white); font-size: var(--text-xs); font-weight: 500; line-height: 18px; text-align: center; }
@@ -50,7 +50,7 @@
 .gym-input-row { min-height:36px; padding:6px 10px; }
 @media (max-width: 1279px) { .asset-workspace { grid-template-columns: 172px minmax(0, 1fr) 272px; } .asset-artboard { padding: 12px; } .asset-inspector { padding: 12px 10px; } }
 @media (max-width: 1023px) {
-  .topbar { gap: 16px; } .project-switcher label { display: none; } .project-switcher select { width: 140px; }
+  .topbar { gap: 16px; } .project-switcher label { display: none; } .project-switcher .wb-dropdown-game { max-width: 140px; }
   .asset-workspace { grid-template-columns: 156px minmax(0, 1fr); }
   .asset-inspector { grid-column: 2; border-left: 0; border-top: 1px solid var(--charcoal); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .motion-rail { grid-row: 1 / 3; }

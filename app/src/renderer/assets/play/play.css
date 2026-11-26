@@ -55,7 +55,6 @@
 
 /* S5 스킬 표(스킬·이펙트 목록의 '목록' 보기). 줄 높이 40px 고정, 입력칸 열만 입력칸 모양, 계산 열은 글자. 색으로 상태를 말하지 않음. */
 .st { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.st-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .st-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; font-variant-numeric: tabular-nums; }
 .st-table th, .st-table td { height: 40px; padding: 0 6px; border-bottom: 1px solid var(--charcoal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .st-table thead th { height: 32px; color: var(--fog); font-weight: 400; border-bottom-color: var(--graphite); }
@@ -68,6 +67,8 @@
 .st-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .st-sort:hover { color: var(--white); }
 .st-name-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* 옛 형식 beside the name (Skill-List.dc.html): the table's own note about it is in "?". */
+.st-old { flex: none; color: var(--fog); font-size: 12px; }
 .st-name { min-width: 0; padding: 0; border: 0; background: none; color: var(--white); font: inherit; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .st-save { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--fog); font-weight: 400; }
 .st-mono { word-spacing: 2px; }
@@ -101,3 +102,16 @@
 .pa-after li > span:last-child { margin-left: auto; color: var(--fog); }
 .pa-after-n { width: 14px; color: var(--fog); text-align: right; }
 .pa-new-body > .side-panel { width: 360px; }
+
+.pa-trial { background: #0b0f15; }
+.pa-trial svg { display: block; }
+.pa-trial image { image-rendering: pixelated; }
+.pa-trial line, .pa-trial rect, .pa-trial circle, .pa-trial path { vector-effect: non-scaling-stroke; }
+.pa-floor { stroke: var(--iron); }
+.pa-dash, .pa-wall { stroke: var(--pearl); stroke-width: 4px; }
+.pa-flight { stroke: var(--pearl); fill: var(--pearl); }
+.pa-flight line:first-child { stroke-dasharray: 5 4; }
+.pa-area { fill: var(--iron); stroke: var(--pearl); }
+.pa-attack-box { fill: none; stroke: var(--white); stroke-width: 2px; }
+.pa-target-boxes { fill: none; stroke: var(--fog); }
+.pa-foot { fill: none; stroke: var(--white); }

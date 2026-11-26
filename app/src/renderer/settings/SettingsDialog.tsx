@@ -31,8 +31,24 @@ function toSettings(form: Form): GameSettings {
   }
 }
 
+type SettingsTab = 'game' | 'agent' | 'palette'
+const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }]
+/** The sentences the fields used to carry, behind the window's "?" (Settings.dc.html). */
+const SETTINGS_HELP: readonly string[] = [
+  '프레임 크기와 개수는 에셋마다 따로 관리합니다. 프롭·재질·타일셋·맵은 초안을 만들 때 게임의 한 칸 크기를 가져옵니다.',
+  'Godot 실행 파일: C# 게임이면 .NET판을 고릅니다.',
+  '에셋 폴더: 게임에 넣은 에셋이 있는 곳입니다. 에셋마다 폴더 하나, 동작마다 PNG 하나(<에셋>/<동작>.png)가 들어갑니다. PNG는 프레임을 가로로 이어 붙인 것입니다.',
+  '게임 팔레트: 게임 폴더에서 시작하는 .gpl 파일 경로를 적습니다. 앱에서 만든 에셋은 제작 팔레트로 검사하고 게임 팔레트와 색을 비교합니다. 제작 팔레트가 없는 에셋은 게임 팔레트로 검사합니다.',
+  '에이전트: 기본 에이전트와 자동 실행, 알림은 모든 게임에 공통입니다. 계정, 실행 파일, 모델, 생각하는 깊이는 에이전트마다 정합니다.',
+  '기본 에이전트: 에셋, 동작, 스킬 화면에서 “실행”을 누르면 이 에이전트가 일합니다. 실행할 때 다른 에이전트를 고를 수도 있습니다.',
+  '확정하면 자동으로 이어서 실행: 확정, 후보 고르기, 다시 요청, 요청 저장 뒤 에이전트 차례가 되면 기본 에이전트를 바로 실행합니다. 끄면 “실행”을 직접 누릅니다.',
+  '입력하면 바로 저장합니다.'
+]
+
 interface SettingsDialogProps {
   focusAgents?: boolean
+  /** Opened from 게임 팔레트 설정 (an asset's palette card): its 게임 팔레트 tab first. */
+  focusPalette?: boolean
   gameId: string
   /** App-wide Godot path. While it is unset the dialog sets it; otherwise it writes this game's override. */
   globalGodotPath: string | null
@@ -40,7 +56,7 @@ interface SettingsDialogProps {
 }
 
 /** Settings artboard: one modal dialog, saved as you type (no save button). */
-export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }: SettingsDialogProps) {
+export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotPath, onClose }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const settingsHub = useAgentSettingsHub()
@@ -109,6 +125,9 @@ export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }
   }
 
   const close = (): void => ref.current?.close()
+  // Settings.dc.html (V4): three tabs and no scrolling; the field sentences are behind the window's own "?".
+  const [tab, setTab] = useState<SettingsTab>(focusAgents ? 'agent' : focusPalette ? 'palette' : 'game')
+  const [help, setHelp] = useState(false)
 
   return (
     <dialog
@@ -126,14 +145,20 @@ export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }
             {view?.name}
           </h2>
         </div>
-        <Button variant="icon" aria-label="닫기" icon={<Icon name="close" size={18} />} onClick={close} />
+        <div className="settings-head-actions">
+          <Button variant="icon" aria-label="설정 도움말" title="설정 도움말" pressed={help} icon={<Icon name="help" size={18} />} onClick={() => setHelp((open) => !open)} />
+          <Button variant="icon" aria-label="닫기" title="닫기 (Esc)" icon={<Icon name="close" size={18} />} onClick={close} />
+        </div>
       </div>
-      <p id={`${id}-desc`} className="settings-desc">
-        프레임 크기와 개수는 에셋마다 따로 관리합니다. 프롭·재질·타일셋·맵은 초안을 만들 때 게임의 한 칸 크기를 가져옵니다.
-      </p>
+      <div className="view-tabs settings-tabs" role="group" aria-label="설정 탭">
+        {SETTINGS_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={!help && tab === item.id} onClick={() => { setHelp(false); setTab(item.id) }}>{item.label}</button>)}
+      </div>
+      {help && <section className="settings-help" aria-label="설정 도움말">
+        <ul id={`${id}-desc`}>{SETTINGS_HELP.map((line) => <li key={line}>{line}</li>)}</ul>
+      </section>}
 
       {view && form && (
-        <div className="settings-grid">
+        <div className="settings-grid" hidden={help || tab !== 'game'}>
           <div className="field wide">
             <label htmlFor={`${id}-folder`} className="field-label">
               게임 폴더 <span className="field-required">필수</span>
@@ -166,20 +191,12 @@ export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }
                 type="text"
                 className="input mono"
                 value={godotPath}
-                aria-describedby={`${id}-godot-help`}
-                onChange={(e) => setGodotPath(e.target.value)}
+                  onChange={(e) => setGodotPath(e.target.value)}
                 onBlur={commitGodotPath}
               />
               <Button onClick={() => void pickGodotPath()}>파일 고르기</Button>
             </div>
-            <p id={`${id}-godot-help`} className="field-help">
-              C# 게임이면 .NET판을 고릅니다.
-            </p>
           </div>
-
-          <div aria-hidden="true" className="settings-divider" />
-          <AgentSettingsFields focusAgents={focusAgents} onSaved={settingsHub.saved} />
-          <div aria-hidden="true" className="settings-divider" />
 
           <div className="field">
             <label htmlFor={`${id}-chars`} className="field-label">
@@ -190,12 +207,8 @@ export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }
               type="text"
               className="input mono"
               value={form.characterDir}
-              aria-describedby={`${id}-chars-help`}
               onChange={(e) => update({ characterDir: e.target.value })}
             />
-            <p id={`${id}-chars-help`} className="field-help">
-              에셋마다 폴더 하나, 동작마다 PNG 하나(<span className="mono">&lt;에셋&gt;/&lt;동작&gt;.png</span>)가 들어갑니다. PNG는 프레임을 가로로 이어 붙인 것입니다.
-            </p>
           </div>
 
           <div className="field">
@@ -206,6 +219,13 @@ export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }
             </select>
           </div>
 
+        </div>
+      )}
+      {view && form && <div className="settings-grid" hidden={help || tab !== 'agent'}>
+        <AgentSettingsFields focusAgents={focusAgents} onSaved={settingsHub.saved} />
+      </div>}
+      {view && form && (
+        <div className="settings-grid" hidden={help || tab !== 'palette'}>
           <section className="field wide" aria-label="게임 팔레트">
             <label htmlFor={`${id}-palette`} className="field-label">
               게임 팔레트
@@ -215,12 +235,9 @@ export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }
               type="text"
               className="input mono"
               value={form.palette}
-              aria-describedby={`${id}-palette-help`}
+              placeholder="palettes/game.gpl"
               onChange={(e) => update({ palette: e.target.value })}
             />
-            <p id={`${id}-palette-help`} className="field-help">
-              게임 폴더에서 시작하는 .gpl 파일 경로를 적습니다. 앱에서 만든 에셋은 제작 팔레트로 검사하고 게임 팔레트와 색을 비교합니다. 제작 팔레트가 없는 에셋은 게임 팔레트로 검사합니다.
-            </p>
             <div className="settings-palette" aria-live="polite">
               {!form.palette.trim() ? (
                 <p className="caption">게임 팔레트를 정하지 않았습니다.</p>
@@ -240,7 +257,7 @@ export function SettingsDialog({ focusAgents, gameId, globalGodotPath, onClose }
       )}
 
       <div className="settings-foot">
-        <p className="caption">입력하면 바로 저장합니다.</p>
+        <p className="caption">입력하면 바로 저장</p>
         <Button onClick={close}>닫기</Button>
       </div>
     </dialog>

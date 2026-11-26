@@ -1,6 +1,6 @@
 // 정리 (2026-11-24): the agents' leftover folders by kind, the suggested ones ticked, sent to the trash by the user.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
@@ -47,7 +47,8 @@ test.afterAll(async () => {
 
 test('lists the leftover folders by kind and sends the ticked ones to the trash', async ({}, testInfo) => {
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '정리', exact: true })).toHaveAttribute('aria-current', 'page')
-  const main = page.getByRole('main', { name: '정리' })
+  // 2차 V4 (Cleanup.dc.html): a review screen; the kinds are the 목록 칸, the folders one row each.
+  const main = page.getByRole('region', { name: '정리' })
   const requests = main.getByRole('region', { name: '애니메이션 요청' })
   const attempts = main.getByRole('region', { name: '에셋 만들기 지난 시도' })
   await expect(requests.getByRole('checkbox', { name: /spider · walk/ })).toBeChecked()
@@ -57,6 +58,17 @@ test('lists the leftover folders by kind and sends the ticked ones to the trash'
   await expect(attempts.getByRole('checkbox', { name: /06 부위 나누기·저장 · 1번째 시도/ })).not.toBeChecked()
   await expect(attempts.getByRole('checkbox', { name: '에셋 만들기 지난 시도 모두 고르기' })).toHaveJSProperty('indeterminate', true)
   await expect(main.getByText('2개 고름')).toBeVisible()
+  // Only the kind shown counts and goes (V4b review P2): a kind with nothing listed has nothing to send, the other
+  // kind's ticks stay for when it is shown again.
+  const kinds = main.getByRole('navigation', { name: '종류' })
+  const send = main.getByRole('button', { name: '고른 것 휴지통으로' })
+  await kinds.getByRole('button', { name: /Aseprite 연결 작업/ }).click()
+  await expect(main.locator('.screen-head-status')).toContainText('0개 고름')
+  await expect(send).toBeDisabled()
+  await kinds.getByRole('button', { name: /애니메이션 요청/ }).click()
+  await expect(main.locator('.screen-head-status')).toContainText('1개 고름')
+  await kinds.getByRole('button', { name: /^전체/ }).click()
+  await expect(main.locator('.screen-head-status')).toContainText('2개 고름')
   await page.screenshot({ path: testInfo.outputPath('cleanup.png') })
 
   // Replace OS trash with a move inside the disposable fixture, preserving the user's Trash.
@@ -67,10 +79,51 @@ test('lists the leftover folders by kind and sends the ticked ones to the trash'
     }
   }, join(root, 'trash'))
   await main.getByRole('button', { name: '고른 것 휴지통으로' }).click()
-  await expect(main.getByRole('status')).toContainText('2개')
+  await expect(main.locator('.view-bar').getByRole('status')).toContainText('2개')
   expect(existsSync(make('.animations/a1b2c3d4e5f60718', LEFTOVER))).toBe(false)
   expect(existsSync(make('spider/05-joints/_attempt-1'))).toBe(false)
   expect(existsSync(make('spider/06-parts/_attempt-1'))).toBe(true)
   await expect(requests).toHaveCount(0)
   await expect(attempts.getByRole('checkbox', { name: /06 부위 나누기·저장 · 1번째 시도/ })).not.toBeChecked()
+})
+
+// Runs after the first test (same app and fixture, its trash stub in place).
+test('an unticked Aseprite job stays unticked when another one finishes and the list reloads', async () => {
+  // A finished bridge job (its result two minutes old) and another animation leftover; the page reads them on opening.
+  const finished = (id: string): void => {
+    folder(make('.aseprite-bridge', id), 'result.json', '{}')
+    const old = new Date(Date.now() - 120_000)
+    utimesSync(make('.aseprite-bridge', id, 'result.json'), old, old)
+  }
+  finished('22222222-2222-4222-8222-222222222222')
+  folder(make('.animations/a1b2c3d4e5f60718', '33333333-3333-4333-8333-333333333333'), 'request.json',
+    JSON.stringify({ version: 1, id: '33333333-3333-4333-8333-333333333333', asset: 'spider', motion: 'walk', createdAt: '2026-11-25T00:00:00.000Z' }))
+  const menu = page.getByRole('navigation', { name: '주 메뉴' })
+  await menu.getByRole('button', { name: '에셋', exact: true }).click()
+  await menu.getByRole('button', { name: '정리', exact: true }).click()
+  const main = page.getByRole('region', { name: '정리' })
+  const kinds = main.getByRole('navigation', { name: '종류' })
+  const status = main.locator('.screen-head-status')
+  const bridge = main.getByRole('region', { name: 'Aseprite 연결 작업' })
+  await expect(bridge.getByRole('checkbox', { name: '끝난 작업 1개' })).toBeChecked()
+  await bridge.getByRole('checkbox', { name: '끝난 작업 1개' }).uncheck()
+
+  // One more job finishes and another request is left over; sending the shown request to the trash reloads the list.
+  finished('44444444-4444-4444-8444-444444444444')
+  const later = '55555555-5555-4555-8555-555555555555'
+  folder(make('.animations/a1b2c3d4e5f60718', later), 'request.json', JSON.stringify({ version: 1, id: later, asset: 'spider', motion: 'walk', createdAt: '2026-11-26T00:00:00.000Z' }))
+  await kinds.getByRole('button', { name: /애니메이션 요청/ }).click()
+  await expect(status).toContainText('1개 고름')
+  await main.getByRole('button', { name: '고른 것 휴지통으로' }).click()
+  await expect(main.locator('.view-bar').getByRole('status')).toContainText('1개')
+  await kinds.getByRole('button', { name: /^전체/ }).click()
+  // The new request starts ticked as suggested; the two jobs together hold the one the user unticked, so they stay
+  // unticked and only the request goes.
+  await expect(main.getByRole('region', { name: '애니메이션 요청' }).getByRole('checkbox', { name: /spider · walk/ })).toBeChecked()
+  await expect(bridge.getByRole('checkbox', { name: '끝난 작업 2개' })).not.toBeChecked()
+  await expect(status).toContainText('1개 고름')
+  await main.getByRole('button', { name: '고른 것 휴지통으로' }).click()
+  await expect.poll(() => existsSync(make('.animations/a1b2c3d4e5f60718', later))).toBe(false)
+  expect(existsSync(make('.aseprite-bridge/22222222-2222-4222-8222-222222222222'))).toBe(true)
+  expect(existsSync(make('.aseprite-bridge/44444444-4444-4444-8444-444444444444'))).toBe(true)
 })

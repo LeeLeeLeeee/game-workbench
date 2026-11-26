@@ -20,3 +20,12 @@ export function decisionKeyIgnored(e: KeyboardEvent): boolean {
   // `dataset` is read defensively: key handlers also receive minimal element fixtures in tests.
   return (target.dataset as DOMStringMap | undefined)?.decisionKeys !== 'true'
 }
+
+/**
+ * A focused control keeps Space for itself (V1 review P2-7, by decisionKeyIgnored's measure): a button, link, field,
+ * picker or summary is pressed by Space, not the screen's play key.
+ */
+export function controlTarget(target: EventTarget | null): boolean {
+  return typeof Element !== 'undefined' && target instanceof Element && typeof target.closest === 'function' &&
+    target.closest('button, a[href], input, select, textarea, summary, [role="button"], [role="radio"], [role="checkbox"], [role="menuitem"], [role="tab"], [contenteditable="true"]') !== null
+}

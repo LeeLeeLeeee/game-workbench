@@ -25,12 +25,8 @@ export const stopped = (target: AgentTarget, title: string, reason: string, next
   item(target, 'stopped', title, `${sentence(reason)} · ${next}`, run, updatedAt)
 
 /** Why the app's last run left a target waiting, when it did. */
-export function runReason(run: AgentRunView | null): string | null {
-  if (run === null || run.state === 'running') return null
-  if (run.state === 'stopped') return run.reason ?? '실행을 멈췄습니다'
-  if (run.state === 'failed') return `실행 실패: ${run.reason ?? '이유가 기록되지 않았습니다'}`
-  return '지난 실행은 끝났고, 이 단계는 아직 실행하지 않았습니다'
-}
+/** Why a run that is not going did not finish the step (shared with the experiment screen, V3 review P2). */
+export { runReason } from '../shared/agents'
 
 export const activity = (run: AgentRunView | null, fallback: string): string => (run?.state === 'running' ? run.activity : fallback)
 

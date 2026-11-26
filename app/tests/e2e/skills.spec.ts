@@ -6,6 +6,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
+import { DEFAULT_SCENE, type CombatScene } from '../../src/shared/combat'
 
 // 스킬 한 장 (Skill.dc.html, 2026-11-15): 목록 opens a skill as one sheet; 에이전트와 다듬기 asks the agent (started by
 // 자동 이어서 실행 — a fake agent, never the real CLIs), its result is written with tools/gym/gym.py as an agent would,
@@ -307,11 +308,16 @@ test('제안 버리기 keeps the skill; 할 일 decides the next proposal on the
 
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /용암 폭발 다듬기/ }).click()
-  const decision = page.getByRole('main', { name: '결정' })
-  await expect(decision.getByRole('main', { name: '스킬 화면' })).toBeVisible()
+  // 2차 V3 (Todo-Experiment.dc.html): the skill's stage and 보기 줄 with the experiment's 화면 머리 (확정 at its right
+  // end) and side panel (바뀐 곳, 요청과 결과, 다시 요청 at the foot).
+  const decision = page.getByRole('region', { name: '스킬 화면' })
+  await expect(decision.getByRole('main', { name: '스킬 무대' })).toBeVisible()
+  await expect(decision.locator('.screen-head h1')).toHaveText('실험 · 용암 폭발 다듬기')
+  await expect(decision.locator('.screen-head-status')).toContainText('내 차례 · 다음: 재생해 보고 확정')
   await expect(decision.getByRole('region', { name: '바뀐 곳' })).toContainText('밀림 7→6px')
   await expect(decision.getByRole('region', { name: '값 직접 고치기' })).toHaveCount(0)
-  await expect(decision.getByRole('button', { name: '이 값으로 확정 (Enter)' })).toBeVisible()
+  await expect(decision.locator('.screen-head').getByRole('button', { name: '이 값으로 확정', exact: true })).toBeVisible()
+  await expect(decision.locator('.side-panel-foot').getByRole('button', { name: '다시 요청', exact: true })).toBeVisible()
   await page.keyboard.press('Enter')
   await expect.poll(() => skill().staging.knockback).toBe(6)
   expect(skill().damage).toBe(21)
@@ -321,15 +327,20 @@ test('제안 버리기 keeps the skill; 할 일 decides the next proposal on the
 test('an effect opens in the same frame: 값 직접 고치기 saves by itself and its skills open their sheets', async () => {
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 접촉 파편/ }).first().click()
-  const effect = page.getByRole('main', { name: '이펙트 화면' })
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
   await expect(effect.getByRole('heading', { level: 1, name: '용암 접촉 파편' })).toBeVisible()
   await expect(effect.getByRole('img', { name: '용암 접촉 파편 미리보기' })).toBeVisible()
+  // 2차 V2 (Effect-Sheet.dc.html): the cards are the side panel's tabs 층, 값, 굽기, 에이전트. 용암 접촉 파편 is a
+  // new-format effect here, so its 값 tab is on.
+  const effectTab = (name: string) => effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
+  await effectTab('값')
   const values = effect.getByRole('region', { name: '값 직접 고치기' })
   const life = values.getByRole('spinbutton', { name: '수명 (ms)' })
   await life.fill('300')
   await life.press('Enter')
   await expect.poll(() => read<{ layers: { params: { lifeMs: number } }[] }>(join(game, 'assets/effects/lava-impact/effect.json')).layers[0].params.lifeMs).toBe(300)
   await expect(values.getByRole('status')).toHaveText('저장됨')
+  await effectTab('에이전트')
   await effect.getByRole('region', { name: '에이전트와 다듬기' }).getByRole('button', { name: '용암 폭발 스킬 화면 열기' }).click()
   await expect(sheet().getByRole('heading', { level: 1, name: '용암 폭발' })).toBeVisible()
 })
@@ -352,6 +363,40 @@ test('이펙트 원본 편집 opens the effect in a panel over the skill: its va
   await life.press('Enter')
   await expect.poll(() => read<{ layers: { params: { lifeMs: number } }[] }>(join(game, 'assets/effects/lava-impact/effect.json')).layers[0].params.lifeMs).toBe(320)
   await expect(editor.getByRole('region', { name: '값 직접 고치기' }).getByRole('status')).toHaveText('저장됨')
+  // Two stages on screen, the skill's and the panel's 거미와 기사 (V2 re-review): Space on the skill's play button plays
+  // that stage only (P2-3), and Space on a timeline frame button moves there as before, the play state kept (P2-2).
+  await editor.getByRole('group', { name: '이펙트 보기' }).getByRole('button', { name: '거미와 기사', exact: true }).click()
+  const outside = ':not([role="dialog"] *)'
+  const skillPlay = sheet().locator(`.fx-play${outside}`)
+  const editorPlay = editor.locator('.fx-stage-card .fx-play')
+  await expect(editorPlay).toBeVisible()
+  if (await skillPlay.getAttribute('aria-label') === '일시정지') await skillPlay.click()
+  await expect(skillPlay).not.toHaveAttribute('aria-label', '일시정지')
+  await sheet().locator(`[aria-label^="프레임 3로 이동"]${outside}`).focus()
+  await page.keyboard.press('Space')
+  await expect(sheet().locator(`.fx-readout b${outside}`)).toHaveText('프레임 3')
+  await expect(skillPlay).not.toHaveAttribute('aria-label', '일시정지')
+  if (await editorPlay.getAttribute('aria-label') === '일시정지') await editorPlay.click()
+  const editorBefore = await editorPlay.getAttribute('aria-label')
+  await skillPlay.focus()
+  await page.keyboard.press('Space')
+  await expect(skillPlay).toHaveAttribute('aria-label', '일시정지')
+  await expect(editorPlay).toHaveAttribute('aria-label', editorBefore ?? '')
+  await skillPlay.click()
+  // ←→ and Home follow the same rule: with the focus in no stage the newest (the panel's) moves; from the skill's play
+  // button, the skill's.
+  const skillFrame = sheet().locator(`.fx-readout b${outside}`)
+  const editorFrame = editor.locator('.fx-readout b')
+  const skillAt = await skillFrame.textContent()
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  await expect(editorFrame).toHaveText('프레임 2')
+  await expect(skillFrame).toHaveText(skillAt ?? '')
+  await skillPlay.focus()
+  await page.keyboard.press('Home')
+  await expect(skillFrame).toHaveText('프레임 1')
+  await expect(editorFrame).toHaveText('프레임 2')
   await editor.getByRole('button', { name: '이펙트 원본 편집 · 용암 접촉 파편 닫기' }).click()
   await expect(editor).toHaveCount(0)
   await values.getByRole('button', { name: /^붙인 이펙트/ }).click()
@@ -391,13 +436,16 @@ test('effects: one from a template, its name saves by itself, a copy, and deleti
   await page.getByRole('radiogroup', { name: '이펙트 시작 모양' }).getByRole('radio').first().click()
   await page.getByLabel('새 이펙트 이름').fill('작은 고리')
   await page.getByRole('button', { name: '이펙트 만들기', exact: true }).click()
-  const effect = page.getByRole('main', { name: '이펙트 화면' })
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
   await expect(effect.getByRole('heading', { level: 1, name: '작은 고리' })).toBeVisible()
   const views = effect.getByRole('group', { name: '이펙트 보기' })
   await expect(views.getByRole('button', { name: '거미와 기사', exact: true })).toBeDisabled()
   await expect(views).not.toContainText('이 이펙트를 쓰는 스킬이 없습니다')
-  await expect(effect.getByText('이 이펙트를 쓰는 스킬이 없습니다.')).toHaveCount(1)
+  // Why it is off is the button's own title (the sentence under the 보기 줄 went to it and to "?").
+  await expect(views.getByRole('button', { name: '거미와 기사', exact: true })).toHaveAttribute('title', '이 이펙트를 쓰는 스킬이 없습니다')
   await expect(effect.getByText('1배', { exact: true })).toBeVisible()
+  const effectTab = (name: string) => effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
+  await effectTab('값')
   const values = effect.getByRole('region', { name: '값 직접 고치기' })
   await values.getByText('크기 곡선 · 기본 모양', { exact: true }).click()
   await values.getByRole('button', { name: '크기 곡선 추가' }).click()
@@ -416,27 +464,69 @@ test('effects: one from a template, its name saves by itself, a copy, and deleti
   await expect.poll(() => strip.evaluate((canvas: HTMLCanvasElement) =>
     canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0)
   )).toBe(true)
+  // Godot용 시트 굽기 is the 화면 머리's 주 버튼 of a new-format effect; its record is the 굽기 tab.
+  await effectTab('굽기')
   const bake = effect.getByRole('region', { name: '굽기', exact: true })
-  await bake.getByRole('button', { name: 'Godot용 시트 굽기' }).click()
+  await effect.locator('.screen-head').getByRole('button', { name: 'Godot용 시트 굽기' }).click()
   await expect(bake.getByRole('status')).toHaveText('지금 값과 같음')
   await expect(bake.getByText(/layer-1 · \d+칸 · \d+×\d+px · 기준점/)).toBeVisible()
   await bake.getByRole('spinbutton', { name: '굽기 시드' }).fill('42')
   await bake.getByRole('spinbutton', { name: '굽기 시드' }).press('Enter')
   await expect(bake.getByRole('status')).toHaveText('지금 값과 다름')
-  await values.getByRole('button', { name: /모든 값 펼치기/ }).click()
-  await values.getByLabel('이펙트 이름').fill('작은 흰 고리')
+  // A bake from the 화면 머리 that fails says so at the side panel's top, over another tab and the help (V2 review P2-1);
+  // a bake that works clears it.
+  const effectDir = readdirSync(join(game, 'assets/effects')).map((id) => join(game, 'assets/effects', id))
+    .find((dir) => existsSync(join(dir, 'effect.json')) && read<{ name: string }>(join(dir, 'effect.json')).name === '작은 고리')
+  if (!effectDir) throw new Error('작은 고리 폴더가 없습니다.')
+  rmSync(join(effectDir, 'baked/latest.json'))
+  mkdirSync(join(effectDir, 'baked/latest.json'))
+  await effectTab('층')
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await effect.locator('.screen-head').getByRole('button', { name: 'Godot용 시트 굽기' }).click()
+  await expect(effect.locator('.side-panel-notice')).toContainText('굽기 실패: baked/latest.json은 일반 파일이어야 합니다.')
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  rmSync(join(effectDir, 'baked/latest.json'), { recursive: true })
+  await effect.locator('.screen-head').getByRole('button', { name: 'Godot용 시트 굽기' }).click()
+  await expect(effect.locator('.side-panel-notice')).toHaveCount(0)
+  await expect(effect.locator('.screen-head-status')).toContainText('지금 값과 같음')
+  // 모든 값 folds open in the 값 tab; 복제 and 삭제 are in the 화면 머리's 더 보기.
+  await effectTab('값')
+  await effect.locator('summary').filter({ hasText: '모든 값' }).click()
+  await effect.getByLabel('이펙트 이름').fill('작은 흰 고리')
   await expect.poll(effectNames).toContain('작은 흰 고리')
-  await values.getByRole('button', { name: '복제', exact: true }).click()
-  await expect(page.getByRole('main', { name: '이펙트 화면' }).getByRole('heading', { level: 1, name: '작은 흰 고리 복사' })).toBeVisible()
+  await effect.getByRole('button', { name: '더 보기', exact: true }).click()
+  await page.getByRole('menuitem', { name: '복제', exact: true }).click()
+  await expect(page.getByRole('region', { name: '이펙트 화면' }).getByRole('heading', { level: 1, name: '작은 흰 고리 복사' })).toBeVisible()
   expect(effectNames()).toContain('작은 흰 고리 복사')
 
-  await page.getByRole('main', { name: '이펙트 화면' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('region', { name: '이펙트 화면' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: /용암 접촉 파편/ }).first().click()
-  const used = page.getByRole('main', { name: '이펙트 화면' }).getByRole('region', { name: '값 직접 고치기' })
-  await used.getByRole('button', { name: /모든 값 펼치기/ }).click()
-  await used.getByRole('button', { name: '삭제', exact: true }).click()
+  const used = page.getByRole('region', { name: '이펙트 화면' })
+  await used.getByRole('button', { name: '더 보기', exact: true }).click()
+  await page.getByRole('menuitem', { name: '삭제', exact: true }).click()
   await expect(used.getByRole('alert')).toContainText('이 이펙트를 쓰는 스킬이 있어 지울 수 없습니다')
   expect(effectNames()).toContain('용암 접촉 파편')
+})
+
+test('an effect in the 거미와 기사 view: Space on 모든 값 opens it and leaves the stage playing (V2 review P2-5)', async () => {
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: /용암 접촉 파편/ }).first().click()
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
+  await effect.getByRole('group', { name: '이펙트 보기' }).getByRole('button', { name: '거미와 기사', exact: true }).click()
+  const play = effect.locator('.fx-stage-card .fx-play')
+  await expect(play).toBeVisible()
+  const before = await play.getAttribute('aria-label')
+  await effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }).click()
+  const fold = effect.locator('details').filter({ has: page.locator('summary', { hasText: '모든 값' }) })
+  await fold.locator('summary').focus()
+  await page.keyboard.press('Space')
+  await expect(fold).toHaveAttribute('open', '')
+  await expect(play).toHaveAttribute('aria-label', before ?? '')
+  // Space on the stage's own play button still plays and pauses.
+  await play.focus()
+  await page.keyboard.press('Space')
+  await expect(play).not.toHaveAttribute('aria-label', before ?? '')
+  await page.getByRole('region', { name: '이펙트 화면' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
 })
 
 test('로직 검사 asks the agent about a scene; its result is decided in 할 일 and needs a real Godot run first (was 실험 › 새 실험)', async () => {
@@ -453,11 +543,133 @@ test('로직 검사 asks the agent about a scene; its result is decided in 할 �
   writeFileSync(join(root, 'release-logic'), 'go')
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /coyote_time 고치기/ }).click()
+  // 2차 V3 (Todo-Experiment-Logic.dc.html): the stage is the real check record; 로직 검사에서 열기 is the 주 버튼 and in
+  // one place, with 확정 off to its left until a Godot run is recorded.
   const decision = page.getByRole('main', { name: '결정' })
-  await expect(decision.getByRole('region', { name: '실제 Godot 검사' })).toContainText('에이전트가 결과를 낸 뒤 아직 Godot으로 검사하지 않았습니다.')
-  await expect(decision.getByRole('button', { name: /이 값으로 확정/ })).toBeDisabled()
-  await decision.getByRole('button', { name: '로직 검사에서 열기' }).first().click()
+  await expect(decision.getByRole('region', { name: '실제 Godot 검사' })).toContainText('Godot 검사아직 안 함')
+  const head = page.locator('.screen-head')
+  await expect(head.locator('.screen-head-status')).toContainText('내 차례 · 다음: 로직 검사에서 Godot으로 검사')
+  await expect(head.getByRole('button', { name: '이 값으로 확정' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '로직 검사에서 열기' })).toHaveCount(1)
+  await head.getByRole('button', { name: '로직 검사에서 열기' }).click()
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true })).toHaveAttribute('aria-current', 'page')
+})
+
+/** A new-format skill's experiment with a result (as the app writes it: hitboxes only); `remove` takes the skill away after. */
+function skillExperiment(skillId: string, name: string, remove: 'folder' | 'broken' | null, withResult = true, combat: CombatScene | null = null): { id: string; attempt: string; folder: string; finish: () => void } {
+  const definition = withDelivery(read<SkillFile>(join(SOURCE, 'assets/skills/lava-burst/skill.json')), 'area')
+  const current = { ...definition, id: skillId, name: `${name} 스킬`, effects: [], sounds: [] }
+  const folder = join(game, 'assets/skills', current.id)
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'skill.json'), JSON.stringify(skillDefinition(current)))
+  const experiment = createExperiment(game, {
+    name, kind: 'staging', targetLabel: current.name, scene: null, importedFrom: null,
+    staging: { bundle: { skill: skillDefinition(current) as SkillFile, effects: [] }, conditions: { target: { name: 'bat_cave', motion: 'idle', facesLeft: true }, attackerFacesLeft: false, scene: 'hit', seed: 1234, ...(combat ? { combat } : {}) } }
+  })
+  if (!experiment.ok) throw new Error(experiment.message)
+  const attempt = saveRequest(game, REPO, experiment.id, { want: '타격 정지 늘리기', problem: '', keep: '' }, null)
+  if (!attempt.ok) throw new Error(attempt.message)
+  const dir = join(game, 'gym/experiments', experiment.id, 'attempts', attempt.id)
+  mkdirSync(join(dir, 'work'))
+  const proposal = join(dir, 'work/bundle.json')
+  writeFileSync(proposal, JSON.stringify({ skill: skillDefinition({ ...current, staging: { ...current.staging, hitstop: 90 } }), effects: [] }))
+  const finish = (): void => { execFileSync('python3', [TOOL, 'result', dir, '--bundle', proposal, '--summary', '타격 정지를 늘렸습니다.']) }
+  if (withResult) finish()
+  if (remove === 'folder') rmSync(folder, { recursive: true })
+  if (remove === 'broken') writeFileSync(join(folder, 'skill.json'), '{ 깨진')
+  return { id: experiment.id, attempt: attempt.id, folder, finish }
+}
+const todoRow = (name: RegExp): Locator => page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name })
+const toTodo = (): Promise<void> => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
+
+test('an experiment whose new-format skill was deleted opens in 할 일 without stopping the app (audit-r2 60)', async () => {
+  const made = skillExperiment('gone-skill', '지운 스킬 다듬기', 'folder')
+  await toTodo()
+  // The row's second words are its short state (design-notes-r2).
+  await expect(todoRow(/지운 스킬 다듬기/)).toContainText('결과 1')
+  await todoRow(/지운 스킬 다듬기/).click()
+  await expect(page.locator('.screen-head h1')).toHaveText('실험 · 지운 스킬 다듬기')
+  await expect(page.locator('.screen-head-status')).toContainText('내 차례 · 다음: 재생해 보고 확정')
+  await expect(page.getByRole('region', { name: '새 스킬로 저장' })).toBeVisible()
+  await expect(page.locator('.side-panel-foot')).toContainText('확정은 고른 기록만 남김 · 스킬 파일은 그대로')
+  await expect(page.getByRole('navigation', { name: '주 메뉴' })).toBeVisible()
+  // The stage as on 스킬 한 장 (V3 lead decision): the result's choices in the 보기 줄, the timeline and 바뀐 점 as tabs
+  // under the play line, and a stage that does not scroll.
+  await expect(page.locator('.view-bar').getByRole('group', { name: '재생할 쪽' })).toBeVisible()
+  const under = page.getByRole('region', { name: '무대 아래' })
+  await expect(under.getByRole('button', { name: '타임라인' })).toBeVisible()
+  await under.getByRole('button', { name: /^바뀐 점/ }).click()
+  await expect(under).toContainText('타격 정지')
+  expect(await page.locator('.stage-area').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  // The 화면 머리's 확정 records the choice only (V3 review P3): the experiment is adopted, no skill file is made.
+  await page.locator('.screen-head').getByRole('button', { name: '이 값으로 확정', exact: true }).click()
+  await expect.poll(() => read<{ adopted: string | null }>(join(game, 'gym/experiments', made.id, 'experiment.json')).adopted).toBe(made.attempt)
+  expect(existsSync(made.folder)).toBe(false)
+  await expect(todoRow(/지운 스킬 다듬기/)).toHaveCount(0)
+})
+
+test('what is being written stays when the result arrives (V3 re-review P2)', async () => {
+  const made = skillExperiment('gone-skill-wait', '결과 기다림', 'folder', false)
+  execFileSync('python3', [TOOL, 'start', join(game, 'gym/experiments', made.id, 'attempts', made.attempt)])
+  await toTodo()
+  await todoRow(/결과 기다림/).click()
+  await expect(page.locator('.screen-head-status')).toContainText('에이전트 작업 중')
+  const foot = page.locator('.side-panel-foot').getByRole('textbox')
+  await foot.fill('흔들림은 원래대로')
+  const feedback = page.getByRole('textbox', { name: '피드백' })
+  await feedback.fill('4프레임에서 고리가 먼저 사라짐')
+  made.finish()
+  await expect(page.locator('.screen-head-status')).toContainText('내 차례')
+  await expect(foot).toHaveValue('흔들림은 원래대로')
+  await expect(feedback).toHaveValue('4프레임에서 고리가 먼저 사라짐')
+  await foot.fill('')
+  await feedback.fill('')
+  expect(setVerdict(game, REPO, made.id, made.attempt, { kind: 'reject', reason: '정리' })).toMatchObject({ ok: true })
+})
+
+test('a combat experiment whose skill was deleted lays out as 스킬 한 장: 보기 줄, stage, 사건 with the real events (V3 re-review 3)', async () => {
+  // As 스킬·피격 실험's 실험으로 남기기 makes it (the scene in its conditions), then its skill taken away.
+  skillExperiment('gone-combat', '지운 전투 스킬 다듬기', 'folder', true, { ...DEFAULT_SCENE, targetX: 120 })
+  await toTodo()
+  await todoRow(/지운 전투 스킬 다듬기/).click()
+  await expect(page.locator('.view-bar').getByRole('group', { name: '재생할 쪽' })).toBeVisible()
+  await expect(page.locator('.view-bar').getByRole('checkbox', { name: '공격·피격 영역 보기' })).toBeVisible()
+  await expect(page.getByRole('main', { name: '결정' }).getByRole('region', { name: '스킬 판정 재생' })).toBeVisible()
+  await expect(page.locator('.read-bar').getByRole('slider', { name: '스킬 시점' })).toBeVisible()
+  const under = page.getByRole('region', { name: '무대 아래' })
+  await expect(under.getByRole('button', { name: '사건', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(under.locator('.combat-events button').first()).toBeVisible()
+  await expect(under.locator('.combat-readout')).toBeVisible()
+  expect(await page.locator('.stage-area').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+  await page.locator('.screen-head').getByRole('button', { name: '이 값으로 확정', exact: true }).click()
+  await expect(todoRow(/지운 전투 스킬 다듬기/)).toHaveCount(0)
+})
+
+test('R with a reason written asks again from outside the field (V3 review P2)', async () => {
+  const made = skillExperiment('gone-skill-r', '다시 요청 R', 'folder')
+  await toTodo()
+  await todoRow(/다시 요청 R/).click()
+  const foot = page.locator('.side-panel-foot')
+  nextRun(61)
+  await foot.getByRole('textbox').fill('흔들림은 원래대로')
+  await page.locator('.screen-head h1').click()
+  await page.keyboard.press('r')
+  await expect.poll(() => existsSync(join(game, 'gym/experiments', made.id, 'attempts/a2/input.json'))).toBe(true)
+  await expect.poll(() => existsSync(join(root, 'started-61')), { timeout: 20_000 }).toBe(true)
+  writeFileSync(join(root, 'release-61'), 'go')
+  expect(setVerdict(game, REPO, made.id, 'a2', { kind: 'reject', reason: '정리' })).toMatchObject({ ok: true })
+})
+
+test('a target skill whose file cannot be read keeps 할 일 around it: its list, head and the way to the file (V3 review P2)', async () => {
+  const made = skillExperiment('broken-skill', '깨진 스킬 다듬기', 'broken')
+  await toTodo()
+  await todoRow(/깨진 스킬 다듬기/).click()
+  await expect(page.getByRole('alert').filter({ hasText: '대상 스킬 파일을 읽을 수 없습니다' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '파일 위치 열기' })).toBeVisible()
+  await expect(page.locator('.screen-head h1')).toHaveText('실험 · 깨진 스킬 다듬기')
+  await expect(page.getByRole('complementary', { name: '할 일 목록' })).toBeVisible()
+  rmSync(made.folder, { recursive: true })
+  expect(setVerdict(game, REPO, made.id, made.attempt, { kind: 'reject', reason: '정리' })).toMatchObject({ ok: true })
 })
 
 test('a past result compares with the current values (read only); 새 에셋 › 자세히 정하기 saves a draft and opens the old editors', async () => {
@@ -914,16 +1126,23 @@ test('re-review: 확정 warns of what it overwrites (a long list, a past result 
   await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await sheet().getByRole('button', { name: '비교 끝내기' }).click()
 
-  // 3. 확정 recorded but its write failed (a test bridge answers the write once with a failure): the failure is told in
-  // the notice only; after a hand edit the retry warns of its conflict and writes the proposal.
+  // 3. 확정 whose skill write fails (the skill folder cannot be written): the skill file is written first and the
+  // adoption only after it (V3 review P1), so nothing is adopted and the skill stays; the failure is told in the notice
+  // only; after a hand edit the retry warns of its conflict and writes the proposal.
   await request(refine, '더 고칠 점이 있다면', '조금 더', 33)
   resultFor('clash', 33, (b) => { b.skill.staging.hitstop = 170 }, '타격 정지 170')
   await expect(confirm).toBeVisible()
-  await wrapHandler('wb:apply-experiment-attempt', `async (...args) => { if (!g.__wbFailed) { g.__wbFailed = true; return { ok: false, message: '결과가 쓰는 그림이 바뀌었습니다: test' } } return orig(...args) }`)
-  await confirm.click()
-  await expect(notice).toContainText('스킬 파일에 반영하지 못해 확정하지 않았습니다')
+  const attempt33 = latestAttempt('clash')
+  const clashDir = join(game, 'assets/skills/clash')
+  chmodSync(clashDir, 0o555)
+  try {
+    await confirm.click()
+    await expect(notice).toContainText('스킬 파일에 반영하지 못해 확정하지 않았습니다')
+  } finally { chmodSync(clashDir, 0o755) }
   await expect(refine).not.toContainText('반영하지 못해')
-  await restoreHandlers()
+  expect(clash().staging.hitstop).toBe(150)
+  expect(read<{ adopted: string | null }>(join(attempt33, '../../experiment.json')).adopted).not.toBe(attempt33.split('/').at(-1))
+  await expect(confirm).toBeEnabled()
   await sideTab('값')
   await hitstop.fill('160')
   await hitstop.press('Enter')
@@ -996,10 +1215,35 @@ test('E5: 새 이펙트 shows nine kinds as chips with one description; a 휘두
   await expect(page.getByLabel('고른 모양')).toContainText('무기 그림과 다른 층(fx.<이름>)에 둡니다')
   await page.getByLabel('새 이펙트 이름').fill('검 궤적')
   await page.getByRole('button', { name: '이펙트 만들기', exact: true }).click()
-  const effect = page.getByRole('main', { name: '이펙트 화면' })
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
   await expect(effect.getByRole('heading', { level: 1, name: '검 궤적' })).toBeVisible()
+  await effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }).click()
   await expect(effect.getByRole('spinbutton', { name: '반지름 (px)' })).toHaveValue('20')
   const saved = readdirSync(join(game, 'assets/effects')).map((id) => read<{ name: string; style?: string; layers?: { style: string }[] }>(join(game, 'assets/effects', id, 'effect.json')))
     .find((item) => item.name === '검 궤적')
   expect(saved?.style ?? saved?.layers?.[0].style).toBe('slash')
+})
+
+test('새 스킬의 처음 열리는 시험 배치는 네 공격 방식의 판정을 보여 준다', async () => {
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: '새 스킬', exact: true }).click()
+  const form = page.getByRole('main', { name: '새 스킬' })
+  const stage = form.getByRole('region', { name: '처음 열리는 시험 배치' })
+  await form.getByLabel('새 스킬 캐릭터').selectOption('lava_shaman')
+  await expect(stage.locator('canvas')).toBeVisible()
+  for (const [way, caption, shape] of [
+    ['직접 때림', '1 피격자 · 범위 안 · 2 피격자 · 범위 밖', '.pa-attack-box'],
+    ['돌진해서 때림', '1 피격자 · 돌진 끝 안 · 2 피격자 · 바로 밖', '.pa-dash'],
+    ['날려서 맞힘', '1 피격자 · 벽 뒤', '.pa-wall'],
+    ['바닥에 깔림', '1 피격자 · 범위 안 · 2 피격자 · 범위 밖', '.pa-area']
+  ]) {
+    await form.getByRole('radio', { name: new RegExp(way) }).click()
+    await expect(stage.locator('.pa-trial-caption')).toContainText(caption)
+    await expect(stage.locator(shape)).toHaveCount(1)
+    expect(await stage.locator(shape).evaluate((element) => (element as SVGGeometryElement).getTotalLength())).toBeGreaterThan(0)
+    await expect(stage.locator('svg image')).toHaveCount(2)
+    await expect(stage.locator('.pa-target-boxes')).toHaveCount(way === '날려서 맞힘' ? 1 : 2)
+    await expect(stage.locator('svg text')).toHaveCount(0)
+  }
+  await form.getByRole('button', { name: '그만두기' }).click()
 })

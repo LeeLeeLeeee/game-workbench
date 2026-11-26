@@ -126,6 +126,7 @@ export const IPC = {
   updateExperiment: 'wb:update-experiment',
   duplicateExperiment: 'wb:duplicate-experiment',
   applyExperimentAttempt: 'wb:apply-experiment-attempt',
+  adoptExperimentAttempt: 'wb:adopt-experiment-attempt',
   agentRunStart: 'wb:agent-run-start',
   agentRunStop: 'wb:agent-run-stop',
   agentRunGet: 'wb:agent-run-get',

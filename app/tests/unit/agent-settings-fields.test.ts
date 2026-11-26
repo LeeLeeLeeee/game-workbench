@@ -148,9 +148,9 @@ describe('목록 새로 받기', () => {
     expect(api.agentModelsRefresh).toHaveBeenCalledTimes(1)
     expect(textOf(button())).toBe('불러오는 중…')
     expect(button().props.disabled).toBe(true)
-    expect(help('Codex 모델')).toBe('목록을 불러오는 중입니다.')
+    expect(help('Codex 모델')).toBe('목록을 불러오는 중')
     refreshed[0].resolve(KEPT); await settle()
-    expect(textOf(button())).toBe('목록 새로 받기')
+    expect(textOf(button())).toBe('모델 목록 새로 받기')
     expect(options('Claude Code 모델')).toContain('sonnet')
     expect(help('Claude Code 모델')).toBe('목록: 11월 17일 23:51 · 3개')
 

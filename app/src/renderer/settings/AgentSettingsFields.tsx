@@ -82,7 +82,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
     if ((value || null) !== (view.settings[modelKey(agent)] ?? null)) void save({ [modelKey(agent)]: value || null })
   }
   const listCaption = (agent: AgentId): string => {
-    if (lists === null || lists.fetchedAt === null) return refreshing ? '목록을 불러오는 중입니다.' : '목록을 아직 불러오지 않았습니다. ‘목록 새로 받기’를 누르세요.'
+    if (lists === null || lists.fetchedAt === null) return refreshing ? '목록을 불러오는 중' : '목록 없음 · 다음: 목록 새로 받기'
     const list = lists.lists[agent]
     return list.problem ?? `목록: ${listTime(lists.fetchedAt)} · ${list.models.length}개`
   }
@@ -98,10 +98,11 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
               {AGENT_LABELS[agent]}
             </label>
           ))}
+          {/* Settings.dc.html: 모델 목록 새로 받기 sits on the default agent's line. */}
+          <span className="settings-gap" />
+          <Button onClick={refreshLists} disabled={refreshing} icon={refreshing ? <Spinner /> : undefined}>{refreshing ? '불러오는 중…' : '모델 목록 새로 받기'}</Button>
         </div>
-        <p className="field-help">에셋·동작·스킬 화면에서 “실행”을 누르면 이 에이전트가 일합니다. 실행할 때 다른 에이전트를 고를 수도 있습니다.</p>
         <label className="settings-agent"><input type="checkbox" checked={view.settings.autoContinue} onChange={(e) => void save({ autoContinue: e.target.checked })} />확정하면 자동으로 이어서 실행</label>
-        <p className="field-help">확정·후보 고르기·다시 요청·요청 저장 뒤 에이전트 차례가 되면 기본 에이전트를 바로 실행합니다. 끄면 “실행”을 직접 누릅니다.</p>
         <Destination view={view} />
         <label className="settings-agent"><input type="checkbox" checked={view.settings.notify} onChange={(e) => void save({ notify: e.target.checked })} />확인할 것이 생기면 알림</label>
       </div>
@@ -112,6 +113,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
         const inherited = accounts.find((a) => a.inherited)
         const active = selected ?? inherited
         const remaining = active && usage?.remaining[active.name]
+        const left = usage === undefined ? '한도를 읽는 중' : remaining && usage ? `남은 한도 · ${remaining} (${new Date(usage.at).toLocaleString('ko-KR')} 기준)` : '한도를 읽지 못했습니다'
         return (
           <div className="field" key={agent}>
             {accounts.length > 0 && <>
@@ -120,7 +122,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
                 <option value="">{inheritedAccountLabel(inherited)}</option>
                 {accounts.map((a) => <option key={a.name}>{a.name}</option>)}
               </select>
-              <p className="field-help" role="status">{usage === undefined ? '한도를 읽는 중입니다.' : remaining && usage ? `남은 한도 · ${remaining} (${new Date(usage.at).toLocaleString('ko-KR')} 기준)` : '한도를 읽지 못했습니다'}</p>
+              <p className="field-help settings-line" role="status" title={left}>{left}</p>
             </>}
             <label htmlFor={`${id}-${agent}`} className="field-label">{AGENT_LABELS[agent]} 실행 파일</label>
             <input
@@ -133,14 +135,11 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
               onChange={(e) => setPaths((p) => ({ ...p, [agent]: e.target.value }))}
               onBlur={() => { if ((paths[agent].trim() || null) !== view.settings[pathKey(agent)]) void save({ [pathKey(agent)]: paths[agent].trim() || null }) }}
             />
-            <p id={`${id}-${agent}-help`} className="field-help">{found.path ? <>사용: <span className="mono">{found.path}</span></> : found.problem}</p>
+            {/* One line each, the whole sentence in its title (V4b review P3: both warnings fit without a scroll). */}
+            <p id={`${id}-${agent}-help`} className="field-help settings-line" title={found.path ? `사용: ${found.path}` : found.problem ?? undefined}>{found.path ? <>사용: <span className="mono">{found.path}</span></> : found.problem}</p>
           </div>
         )
       })}
-      <div className="field wide settings-models">
-        <div className="field-label">모델 목록 <span className="caption">각 프로그램이 알려 준 모델</span></div>
-        <Button onClick={refreshLists} disabled={refreshing} icon={refreshing ? <Spinner /> : undefined}>{refreshing ? '불러오는 중…' : '목록 새로 받기'}</Button>
-      </div>
       {AGENT_IDS.map((agent) => {
         const saved = view.settings[modelKey(agent)] ?? ''
         const listed = lists?.lists[agent].models ?? []
@@ -167,7 +166,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
                 onBlur={() => saveModel(agent)}
               />
             )}
-            <p id={`${id}-${agent}-model-help`} className="field-help" role={modelProblems[agent] ? 'alert' : undefined}>{modelProblems[agent] ?? listCaption(agent)}</p>
+            <p id={`${id}-${agent}-model-help`} className="field-help settings-line" role={modelProblems[agent] ? 'alert' : undefined} title={modelProblems[agent] ?? listCaption(agent)}>{modelProblems[agent] ?? listCaption(agent)}</p>
           </div>
         )
       })}

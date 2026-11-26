@@ -7,7 +7,9 @@ import { activeEvents, frameAt, frozenAt, type EffectProfile, type Timeline } fr
 import { usePlayhead, type Playhead } from './playback'
 import { activeWindows } from './stagePaint'
 
-export function Transport({ playhead, tl, readoutRef, speed, loop, onSpeed, onLoop, onToggle, onRestart, onStep }: {
+export function Transport({ stageId, playhead, tl, readoutRef, speed, loop, onSpeed, onLoop, onToggle, onRestart, onStep }: {
+  /** The stage these controls play (StageView's keys: Space on its play button is that stage's only). */
+  stageId?: string
   playhead: Playhead; tl: Timeline; readoutRef: RefObject<HTMLSpanElement | null>; speed: number; loop: boolean
   onSpeed: (value: number) => void; onLoop: (value: boolean) => void; onToggle: () => void; onRestart: () => void; onStep: (direction: number) => void
 }) {
@@ -15,7 +17,7 @@ export function Transport({ playhead, tl, readoutRef, speed, loop, onSpeed, onLo
   const frame = frameAt(tl, t)
   const playing = playhead.playing
   const name = playing ? '일시정지' : t <= 0 || t >= tl.total - 0.5 ? '재생' : '이어서 재생'
-  return <div className="fx-transport">
+  return <div className="fx-transport" data-stage={stageId}>
     <Button variant="icon" aria-label="처음으로" icon={<Icon name="rewind" />} onClick={onRestart} />
     <Button variant="icon" aria-label="이전 프레임" icon={<Icon name="chevronLeft" />} onClick={() => onStep(-1)} />
     <Button variant="icon" className="fx-play" aria-label={name} icon={<Icon name={playing ? 'pause' : 'play'} />} onClick={onToggle} />

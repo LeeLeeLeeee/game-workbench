@@ -13,7 +13,10 @@ const STATES: readonly { id: MakeListState; label: string }[] = [
 
 /** The list's sentences, moved off the screen into "?" (ux-redesign U0). */
 const HELP: ScreenHelp = {
-  items: ['타격 시점과 연출을 정하고 시험합니다.', '스킬은 캐릭터 동작에 이펙트와 연출을 붙인 것입니다.', '스킬 화면이나 ‘자유 실험’에서 재생해 봅니다.'],
+  items: ['타격 시점과 연출을 정하고 시험합니다.', '스킬은 캐릭터 동작에 이펙트와 연출을 붙인 것입니다.', '스킬 화면이나 ‘자유 실험’에서 재생해 봅니다.',
+    // The 목록 view's table sentences (Skill-List.dc.html moves them here).
+    '목록 보기의 스킬 표: 준비/판정/회복, 닿는 거리, 다음 공격까지, 초당 피해는 앱이 계산합니다. 피해와 재사용 칸은 눌러 바로 고치면 저장됩니다. 줄을 누르면 스킬 화면이 열립니다.',
+    '이름 옆에 ‘옛 형식’이 붙은 스킬(v1)은 여기서 고칠 수 없습니다. 스킬 화면에서 새 형식으로 옮기면(방식이 없으면 방식을 고르면) 고칠 수 있습니다.'],
   topic: 'skill'
 }
 
@@ -28,8 +31,11 @@ interface Props {
   plays: PlayAssetList | null
   onEffect: (id: string) => void
   onSkill: (id: string) => void
-  /** S5: in the 목록 view the skill group is this table (computed and directly edited columns) instead of rows. */
-  skillTable?: (skills: SkillEntry[]) => ReactNode
+  /**
+   * S5: in the 목록 view the skill group is this table (computed and directly edited columns) instead of rows;
+   * `grouped` is the 보기 줄's 캐릭터별로 묶기.
+   */
+  skillTable?: (skills: SkillEntry[], grouped: boolean) => ReactNode
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill assets with search, kind and state filters, as cards or rows. */
@@ -38,6 +44,7 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
   const [kind, setKind] = useState('all')
   const [state, setState] = useState('all')
   const [view, setView] = useState<'cards' | 'list'>('cards')
+  const [grouped, setGrouped] = useState(true)
   useScreenHelp(HELP)
   const search = query.trim().toLocaleLowerCase()
   const playState = (entry: EffectEntry | SkillEntry): MakeListState => entry.problem || ('missing' in entry && (entry.missing.length || entry.missingSounds?.length)) ? 'attention' : 'ready'
@@ -53,7 +60,7 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
 
   return (
     <main aria-label="스킬·이펙트 목록" className="asset-library">
-      <ScreenHeader title="스킬·이펙트"
+      <ScreenHeader title="스킬·이펙트" meta={plays ? `스킬 ${plays.skills.length} · 이펙트 ${plays.effects.length}` : undefined}
         actions={<>{onFree && <Button variant="text" onClick={onFree}>자유 실험</Button>}<Button icon={<Icon name="plus" size={14} />} onClick={() => onNew('effect')}>새 이펙트</Button></>}
         primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={() => onNew('skill')}>새 스킬</Button>} />
       <div className="al-workspace">
@@ -64,7 +71,8 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
         </button>)}
       </aside>
       <section className="al-main">
-      <div className="al-controls">
+      {/* 보기 줄 (Skill-List.dc.html): search, kind, 캐릭터별로 묶기 (목록), then the count and 카드 / 목록. */}
+      <div className="al-controls view-bar">
         <input className="input al-search" type="search" aria-label="에셋 검색" placeholder="이름 검색" value={query} onChange={(event) => setQuery(event.target.value)} />
         <div className="al-filters">
           <select className="input" aria-label="에셋 종류" value={kind} onChange={(event) => setKind(event.target.value)}>
@@ -72,6 +80,7 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
             <option value="effect">이펙트</option><option value="skill">스킬</option>
           </select>
         </div>
+        {view === 'list' && skillTable && <label className="fx-check al-group-check"><input type="checkbox" checked={grouped} onChange={(event) => setGrouped(event.target.checked)} />캐릭터별로 묶기</label>}
         <div className="al-toolbar">
           <span className="caption" role="status">{filtered ? `${count} / ${total}개` : `${total}개`}</span>
           <div className="al-view" role="group" aria-label="에셋 표시 방식">
@@ -84,7 +93,7 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
       <div className={`al-scroll al-${view}`}>
         {visibleSkills.length > 0 && <>
           <h3 className="al-group">스킬 <span>{visibleSkills.length}</span></h3>
-          {view === 'list' && skillTable ? skillTable(visibleSkills) : <div className="al-items">
+          {view === 'list' && skillTable ? skillTable(visibleSkills, grouped) : <div className="al-items">
             {visibleSkills.map((entry) => {
               // A card without a problem has no badge: its kind is already on it.
               const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.missing.length ? { text: '붙인 이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일이 없습니다', tier: 'attention' } : null
@@ -96,12 +105,14 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
         </>}
         {visibleEffects.length > 0 && <>
           <h3 className="al-group">이펙트 <span>{visibleEffects.length}</span></h3>
-          <div className="al-items">
+          {view === 'list' ? <div className="al-rows">
+            {visibleEffects.map((entry) => <EffectRow key={entry.id} entry={entry} onSelect={() => onEffect(entry.id)} />)}
+          </div> : <div className="al-items">
             {visibleEffects.map((entry) => <PlayCard key={entry.id} name={entry.effect?.name ?? entry.id} kindLabel={entry.effect ? STYLE_LABEL[entry.effect.style] : '이펙트'}
               badge={entry.problem ? { text: entry.effect ? '확인 필요' : '읽기 오류', tier: 'attention' } : entry.usedBy.length ? { text: `스킬 ${entry.usedBy.length}개 사용`, tier: 'done' } : null}
               subtitle={entry.problem ?? (entry.effect?.description || entry.id)} onSelect={() => onEffect(entry.id)}
               thumb={entry.effect ? <EffectThumb effect={entry.effect} sheet={entry.sheetImage} /> : <span className="al-placeholder">!</span>} />)}
-          </div>
+          </div>}
         </>}
         {count === 0 && <div className="al-empty">
           <p>{filtered ? '조건에 맞는 스킬·이펙트가 없습니다.' : '아직 스킬·이펙트가 없습니다.'}</p>
@@ -128,4 +139,22 @@ function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect }: {
       <span className="al-subtitle">{subtitle}</span>
     </button>
   )
+}
+
+/**
+ * An effect in the 목록 view (Skill-List.dc.html): one 44px row with a small still, its name, kind, description and how
+ * many skills use it; a problem takes the place of the count, in words.
+ */
+function EffectRow({ entry, onSelect }: { entry: EffectEntry; onSelect: () => void }) {
+  const name = entry.effect?.name ?? entry.id
+  const kind = entry.effect ? STYLE_LABEL[entry.effect.style] : '이펙트'
+  const subtitle = entry.problem ?? (entry.effect?.description || entry.id)
+  const state = entry.problem ? (entry.effect ? '확인 필요' : '읽기 오류') : entry.usedBy.length ? `스킬 ${entry.usedBy.length}개` : ''
+  return <button type="button" className="al-row" title={`${name} · ${kind} · ${subtitle}`} onClick={onSelect}>
+    <span className="al-row-thumb" aria-hidden="true">{entry.effect ? <EffectThumb effect={entry.effect} sheet={entry.sheetImage} size={58} /> : '!'}</span>
+    <span className="al-row-name">{name}</span>
+    <span className="al-row-kind">{kind}</span>
+    <span className="al-row-sub">{subtitle}</span>
+    <span className="al-row-state" data-problem={entry.problem ? true : undefined}>{state}</span>
+  </button>
 }

@@ -145,7 +145,8 @@ const gym: GymApi = {
   setExperimentVerdict: invoke('setExperimentVerdict'),
   updateExperiment: invoke('updateExperiment'),
   duplicateExperiment: invoke('duplicateExperiment'),
-  applyExperimentAttempt: invoke('applyExperimentAttempt')
+  applyExperimentAttempt: invoke('applyExperimentAttempt'),
+  adoptExperimentAttempt: invoke('adoptExperimentAttempt')
 }
 
 const agents: AgentsApi = {

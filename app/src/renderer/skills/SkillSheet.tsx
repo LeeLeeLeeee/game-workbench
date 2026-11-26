@@ -35,6 +35,7 @@ import { DELIVERY_KINDS, DELIVERY_WORDS, legacyRepeat, summaryLine, wayOf } from
 import { currentAttempt, RefinePanel, type RequestPlan } from './RefinePanel'
 import { AgentBoxCard, AgentBoxProvider } from './AgentBoxProposal'
 import { LookCard } from './LookCard'
+import { experimentStatus, runEnded } from './experimentStatus'
 import './skills.css'
 
 type View = 'app' | 'range' | 'godot' | 'map'
@@ -119,9 +120,11 @@ function useGodotReady(gameId: string): boolean | null {
  * 에이전트와 다듬기 and 값 직접 고치기 (saved by itself). 할 일 shows the same sheet in its decision layout for one
  * experiment attempt (no 값 직접 고치기 there; Enter 확정, R 다시 요청).
  */
-export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, onClose, onOpenSettings, onOpenSkill, onCombat, onDecided, onDuplicated, onDeleted }: {
+export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, title, onClose, onOpenSettings, onOpenSkill, onCombat, onDecided, onDuplicated, onDeleted }: {
   gameId: string; entry: SkillEntry; plays: PlayAssetList; characters: CharacterRow[]
   layout?: 'page' | 'decision'
+  /** 할 일's line for the experiment (실험 · …): the decision screen's title. */
+  title?: string
   /** 할 일: the experiment and attempt to decide. */
   /** 할 일 or Workbench MCP: the experiment and attempt; `stage` is the replay MCP asked for (open_attempt). */
   focus?: { experiment: string; attempt: string; stage?: ExperimentFocus | null } | null
@@ -159,6 +162,10 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const [godotState, setGodotState] = useState<GodotPrimary | null>(null)
   /** 이 값으로 확정, handed up by the 에이전트 tab while a proposal waits (then it is the white button). */
   const [confirmState, setConfirmState] = useState<{ disabled: boolean; confirm: () => void } | null>(null)
+  /** 할 일 (Todo-Experiment, V3): 실행 handed up for a request not run yet or one that failed. */
+  const [runState, setRunState] = useState<{ disabled: boolean; start: () => void } | null>(null)
+  /** 할 일: the side panel's foot, where 더 고칠 점 and 다시 요청 go. */
+  const [footHost, setFootHost] = useState<HTMLElement | null>(null)
   const showAgent = useCallback(() => setSideTab('agent'), [])
   /** The 값 tab's top, where a timeline pick shows its values (SkillTrack portals them here). */
   const [detailHost, setDetailHost] = useState<HTMLElement | null>(null)
@@ -267,8 +274,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // what 확정 would write, and the values it would set back are listed before it.
   const proposal = offered && from ? mergeBundles(from, current, offered) : offered
   const reverts = offered && from ? bundleDiff(current, mergeBundles(from, current, offered, true)) : []
-  // What the header's 이 값으로 확정 writes: the latest attempt's result (a proposal, or one adopted whose write failed and
-  // is offered again), whichever past result is being compared (U2·U3 re-review P1). Its conflict is warned of.
+  // What the header's 이 값으로 확정 writes: the latest attempt's result (a proposal; one whose write failed is still one,
+  // V3 review P1), whichever past result is being compared (U2·U3 re-review P1). Its conflict is warned of.
   const confirmBundle = confirmState ? attempt?.result?.bundle ?? null : null
   const confirmFrom = !confirmBundle || !attempt ? null : attempt.mergeBase !== undefined ? attempt.mergeBase
     : known ? proposalBase(known.experiment, (id) => known.attempts.find((item) => item.record.id === id)?.input?.staging?.bundle ?? null, attempt.record.id).bundle : null
@@ -420,38 +427,11 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const basis = basisOf(plan())
   const refine = <RefinePanel gameId={gameId} view={experiment.view} earlier={experiment.earlier} attemptId={focus?.attempt ?? null} plan={plan}
     basis={!decision && basis !== null && GENERIC_BASIS.includes(basis) ? null : basis} reverts={pastAttempt ? [] : reverts} decision={decision}
-    quiet={!decision} onPrimary={decision ? undefined : setConfirmState} onReveal={decision ? undefined : showAgent} onFailure={decision ? undefined : setConfirmProblem} onPast={(experimentId, attemptId) => { setMcp(null); setCompare('proposal'); setPast({ experiment: experimentId, attempt: attemptId }) }} past={past}
+    quiet onPrimary={setConfirmState} onReveal={decision ? undefined : showAgent} onFailure={setConfirmProblem}
+    onRun={decision ? setRunState : undefined} footHost={decision ? footHost : undefined} onPast={(experimentId, attemptId) => { setMcp(null); setCompare('proposal'); setPast({ experiment: experimentId, attempt: attemptId }) }} past={past}
     onChanged={experiment.reload} onDecided={onDecided} />
   const pastNote = pastAttempt && <p className="sk-meta" role="status">결과 {pastAttempt.record.n}을 지금 값과 비교하는 중입니다(읽기만 합니다).
     {' '}<button type="button" className="sk-link" onClick={() => setPast(null)}>비교 끝내기</button></p>
-
-  if (decision) return <AgentBoxProvider key={`${gameId}/${draft.id}/${draft.character}/${draft.motion}`} gameId={gameId} skill={draft} enabled={false}><main className="sk-sheet sk-decision" aria-label="스킬 화면">
-    {experiment.problem && <p role="alert" className="sk-problem">실험 기록을 읽지 못했습니다: {experiment.problem}</p>}
-    <div className="sk-body">
-      <section className="sk-stage" aria-label="무대">
-        <div className="sk-toggles">
-          <div className="sk-seg" role="group" aria-label="보기">
-            {VIEWS.map((item) => <button key={item.id} type="button" aria-pressed={!mcp && view === item.id} onClick={() => pickView(item.id)}>{item.label}</button>)}
-          </div>
-          {compareGroup}
-        </div>
-        {diffCard}
-        {mcpReplay}
-        {!mcpAttempt && view === 'app' && stageView()}
-        {!mcpAttempt && view === 'app' && meter}
-        {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} target={rangeTarget} state={range} setState={setRange} />}
-        {!mcpAttempt && view === 'godot' && godotView}
-        {!mcpAttempt && view === 'map' && mapView}
-        {!mcpAttempt && view === 'app' && <div className="sk-stage-options">{targetPick}{resultPick}{checks}</div>}
-        {!mcpAttempt && view === 'app' && sweep}
-      </section>
-      <aside className="sk-side" aria-label="다듬기">
-        {pastNote}
-        {refine}
-        {onOpenSkill && <Button variant="text" className="sk-link" onClick={onOpenSkill}>이 스킬 화면 열기 (값 직접 고치기)</Button>}
-      </aside>
-    </div>
-  </main></AgentBoxProvider>
 
   // ── 스킬 한 장 (Skill-Sheet.dc.html): 화면 머리, 보기 줄, 무대와 그 아래 탭, 옆 패널의 값 · 공격 범위 · 에이전트 ──
   const summary = summaryLine(draft, durationsOf(draftMotion)).split(' · ').slice(1).join(' · ')
@@ -587,7 +567,10 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const latestExperiment = known?.experiment.id ?? null
   const pastOther = past !== null && past.experiment !== latestExperiment
   const which = confirmState !== null && pastAttempt !== null && attempt !== null && (pastOther || pastAttempt.record.id !== attempt.record.id)
-  const sideNotice = notice || confirmProblem || conflict || which ? <>
+  // 할 일: a result made with pictures that changed since cannot be confirmed; why is said here (V3 review P2).
+  const blocked = decision && attempt?.state === 'review' ? attempt.adoptBlock : null
+  const sideNotice = notice || confirmProblem || conflict || which || blocked ? <>
+    {blocked && <p>{blocked}</p>}
     {notice && <p className="sk-side-notice"><span>{notice}</span>
       <Button variant="icon" aria-label="알림 닫기" icon={<Icon name="close" size={14} />} onClick={() => setNotice('')} /></p>}
     {confirmProblem && <p>{confirmProblem}</p>}
@@ -609,8 +592,29 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       <SoundPage key={openSound} gameId={gameId} id={openSound} embedded />
     </FloatingPanel>}
   </>
-  return <AgentBoxProvider key={`${gameId}/${draft.id}/${draft.character}/${draft.motion}`} gameId={gameId} skill={draft} enabled>
-    <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide head={head} view={viewBar} sideHead={sideHead} notice={sideNotice} side={panel} onSideUse={touched} overlay={overlay}
+  const decisionFrame = (): { head: ReactNode; side: ReactNode; foot: ReactNode } => {
+    const n = attempt?.record.n
+    const decisionStatus = experimentStatus({ view: experiment.view, attempt, run, queued, changes: changes.length })
+    const working = attempt !== null && (run?.state === 'running' || (attempt.state === 'working' && !runEnded(attempt, run)) || queued !== null)
+    const primary = confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>이 값으로 확정</Button>
+      : runState ? <Button variant="primary" disabled={runState.disabled} onClick={runState.start}>실행</Button>
+        : working ? <Button variant="primary" disabled title="에이전트 결과가 오면 켜집니다">이 값으로 확정</Button> : undefined
+    const decisionHead = <ScreenHeader title={title ?? experiment.view?.experiment.name ?? draft.name} meta={`연출 실험${n ? ` · 결과 ${n}` : ''}`}
+      status={decisionStatus} actions={onOpenSkill && <Button onClick={onOpenSkill}>이 스킬 화면 열기</Button>} primary={primary} />
+    const diffList = proposal && <section className="review-section sk-diff-list" aria-label="바뀐 곳">
+      <div className="as-section-head"><h2 className="side-panel-title">바뀐 곳 {changes.length}</h2><span className="caption">지금 값 → 에이전트 제안</span></div>
+      {changes.length ? <ul>{changes.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="caption">지금 값과 같음</p>}
+    </section>
+    return { head: decisionHead, side: <div className="review-side sk-decision-side">{diffList}{pastNote}{refine}</div>, foot: <div ref={setFootHost} className="sk-decision-foot" /> }
+  }
+
+  // 할 일 › 실험 결정 (Todo-Experiment.dc.html, V3): the same stage and 보기 줄; the 화면 머리 says the attempt's state and
+  // has its next step as the 주 버튼; the side panel has 바뀐 곳 and 요청과 결과, with 다시 요청 at its foot. No 값 tab
+  // (이 스킬 화면 열기 goes to the skill's own sheet).
+  const decided = decision ? decisionFrame() : null
+  return <AgentBoxProvider key={`${gameId}/${draft.id}/${draft.character}/${draft.motion}`} gameId={gameId} skill={draft} enabled={!decision}>
+    <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide={!decision} head={decided?.head ?? head} view={viewBar} sideHead={decided ? undefined : sideHead} notice={sideNotice}
+      side={decided?.side ?? panel} foot={decided?.foot} onSideUse={touched} overlay={overlay}
       stage={<div className={`sk-stage-col sk-stage-${mcpAttempt ? 'mcp' : view}`}>
         {experiment.problem && <p role="alert" className="sk-problem">실험 기록을 읽지 못했습니다: {experiment.problem}</p>}
         {mcpReplay}

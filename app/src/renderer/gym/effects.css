@@ -10,15 +10,11 @@
 .gym-connect-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; list-style:none; margin:22px 0; padding:0; max-width:780px; text-align:left; }
 .gym-connect-steps li { display:flex; flex-direction:column; gap:10px; background:var(--charcoal); border-radius:8px; padding:16px; font-size:12px; color:var(--fog); line-height:1.65; }
 .gym-connect-steps strong { color:var(--white); font-weight:500; }
-.effects-empty { padding:40px; display:grid; gap:12px; align-content:center; text-align:center; flex:1; }
+
 @media(max-width:1050px) { .gym-workspace-head { flex-wrap:wrap; gap:8px 16px; } }
 
 /* 연출 실험: setup | stage + timeline | A/B and values. The page scrolls; the stage never does. */
-.fx-lab { flex:1; min-height:0; overflow:auto; display:grid; grid-template-columns:200px minmax(0,1fr) 312px; align-items:start; }
-.fx-setup, .fx-side { align-self:stretch; display:flex; flex-direction:column; gap:12px; padding:12px; min-width:0; }
-.fx-setup { border-right:1px solid var(--charcoal); }
-.fx-side { border-left:1px solid var(--charcoal); }
-.fx-main { min-width:0; display:flex; flex-direction:column; gap:10px; padding:12px 16px; }
+
 .fx-grow { flex:1 1 auto; }
 .fx-lbl { color:var(--fog); font-size:12px; font-weight:400; }
 .fx-field { display:flex; flex-direction:column; gap:4px; min-width:0; }
@@ -88,7 +84,6 @@
 .fx-tick.end { border-left:0; border-right:1px solid var(--iron); transform:translateX(-100%); }
 .fx-tick.lab.end { padding:2px 3px 0 0; border-right-color:var(--slate); }
 .fx-tl-cursor { position:absolute; top:0; bottom:0; width:1px; margin-left:-.5px; left:calc(var(--lbl) + (100% - var(--lbl) - 10px) * var(--p, 0)); background:var(--white); pointer-events:none; }
-.fx-keys { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 
 .fx-panel { display:flex; flex-direction:column; gap:8px; padding-bottom:12px; border-bottom:1px solid var(--charcoal); }
 .fx-panel:last-child { border-bottom:0; }
@@ -129,7 +124,7 @@
 .fx-col { display:flex; flex-direction:column; gap:4px; }
 .fx-col .input { width:100%; }
 .fx-problem { color:var(--white); }
-.fx-save-acts { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+
 .fx-saved ul { list-style:none; margin:4px 0 0; padding:0; display:flex; flex-direction:column; gap:6px; }
 .fx-saved-item { display:flex; flex-direction:column; gap:2px; padding:6px 8px; border:1px solid var(--graphite); border-radius:8px; }
 .fx-saved-top { display:flex; align-items:center; gap:6px; min-width:0; }
@@ -137,8 +132,8 @@
 .fx-saved-top .btn-text { min-height:24px; padding:0 4px; font-size:12px; }
 .fx-saved-memo { color:var(--pearl); font-size:12px; }
 
-@media(max-width:1279px) { .fx-lab { grid-template-columns:180px minmax(0,1fr) 288px; } .fx-main { padding:12px; } .fx-prm { grid-template-columns:88px minmax(36px,1fr) auto; } }
-@media(max-width:1023px) { .fx-lab { grid-template-columns:180px minmax(0,1fr); } .fx-side { grid-column:1/-1; border-left:0; border-top:1px solid var(--charcoal); } .fx-intent { grid-template-columns:1fr; } }
+@media(max-width:1279px) { .fx-prm { grid-template-columns:88px minmax(36px,1fr) auto; } }
+@media(max-width:1023px) { .fx-intent { grid-template-columns:1fr; } }
 /* Skill playback in the free lab / skill editor */
 .fx-skill-tag { padding: 1px 6px; border: 1px solid var(--iron); border-radius: 4px; color: var(--pearl); font-size: 11px; white-space: nowrap; }
 .fx-skill-tag b { color: var(--white); font-weight: 500; }
@@ -157,7 +152,7 @@
 .fx-effect-choices { flex-wrap:nowrap; }
 .fx-effect-choices .fx-seg { flex:none; }
 .fx-effect-scale { margin-inline-start:auto; white-space:nowrap; }
-.fx-effect-reason { block-size:32px; margin:0; padding-inline:10px; overflow:auto; }
+
 .fx-effect-viewport { height:416px; min-width:0; overflow:auto; }
 .pa-stage.fx-effect-canvas { position:relative; height:304px; justify-content:flex-start; overflow:auto; padding:8px; }
 .fx-effect-canvas canvas { flex:none; margin:auto; }
@@ -193,3 +188,18 @@
 .fx-layer-stop { padding-top:6px; border-top:1px solid var(--graphite); }
 .fx-layer-swatch { display:inline-flex; align-items:center; gap:6px; }
 .fx-layer-swatch > span { width:14px; height:14px; border:1px solid var(--fog); border-radius:3px; }
+
+/* ── 자유 실험 (2차 V2, FX-Lab.dc.html): the 스킬 한 장 frame; the left column is the side panel's 장면 tab. ── */
+.fx-lab-stage .fx-stage-card { border: 0; }
+.fx-lab-side .fx-panel { border: 0; border-radius: 0; padding: 0; background: transparent; display: flex; flex-direction: column; gap: 10px; }
+.fx-lab-side .fx-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fx-lab-side .sk-tab { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.fx-lab-side .sk-tab[hidden] { display: none; }
+.fx-lab-side .fx-actor { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fx-lab-side .fx-ab { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+/* The timeline is the strip's only tab: its own heading and legend sentence are the strip's bar and "?". */
+.fx-lab-stage .fx-tl-head { display: none; }
+.fx-lab-stage .sk-under-bar .view-gap { flex: 1; }
+.fx-lab-stage .sk-under-body > .fx-tl { border: 0; padding: 0; background: transparent; }
+.fx-lab-stage .fx-tl-body { border: 0; border-radius: 0; }
+.fx-size { margin-inline-start:6px; font-weight:400; }

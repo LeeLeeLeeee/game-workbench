@@ -28,6 +28,23 @@ function setup() {
 }
 
 describe('attached sound playback', () => {
+  // V1 review P2-4: the sound page's Space and play mark follow what is really sounding; a reload stops the sound.
+  it('says whether a sound is playing: on play, off when it is stopped, reloaded or ends', async () => {
+    const { audio, sources } = setup()
+    await audio.load(['sound-1'], async () => detail)
+    audio.unlock()
+    expect(audio.isPlaying()).toBe(false)
+    expect(audio.play('sound-1', 100, 1, true)).toBe(true)
+    expect(audio.isPlaying()).toBe(true)
+    await audio.load(['sound-1'], async () => detail)
+    expect(sources[0].stop).toHaveBeenCalled()
+    expect(audio.isPlaying()).toBe(false)
+    audio.play('sound-1', 100, 1, false)
+    expect(audio.isPlaying()).toBe(true)
+    audio.stop()
+    expect(audio.isPlaying()).toBe(false)
+  })
+
   it('keeps the current detail mounted while reloading it, and removes unrelated sounds', async () => {
     const { audio } = setup()
     await audio.load(['sound-1'], async () => detail)

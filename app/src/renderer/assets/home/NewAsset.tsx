@@ -18,6 +18,7 @@ import { tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type
 import type { MakerActionResult, MakerView, PresetView, StyleRefOption } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, FloatingPanel, Icon, ScreenHeader, SidePanel, SideSlotHost, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
+import { Dropdown } from '../../ui/Dropdown'
 import { useAutoContinue } from '../../ui/useAutoContinue'
 import { screenOf } from '../maker/kindScreens'
 import { useMakerActions } from '../maker/MakerActions'
@@ -728,14 +729,15 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
           {fieldError('style', '그림체를')}{editing !== 'palette' && fieldError('palette', '팔레트를')}{fieldError('outline', '외곽선을')}
           {styleFrom && <span className="caption">{styleFrom}</span>}
         </div>
-        <label className="na-field"><span className="na-label">그림체 참고 (선택)</span>
-          <select className="input" aria-label="그림체 참고" value={styleRef ?? ''} disabled={busy || made?.job.started === true}
-            onChange={(e) => { edited.fields.add('options'); setStyleRef(e.target.value === '' ? null : e.target.value) }}>
-            <option value="">없음</option>
-            {styleRef !== null && !styleRefs.some((r) => r.name === styleRef) && <option value={styleRef}>{styleRef} (찾을 수 없음)</option>}
-            {styleRefs.map((r) => <option key={r.name} value={r.name}>{r.title} · {ASSET_KINDS.find((k) => k.id === r.kind)?.label ?? r.kind}</option>)}
-          </select>
-        </label>
+        <div className="na-field"><label className="na-label" htmlFor={`${id}-style-ref`}>그림체 참고 (선택)</label>
+          <Dropdown id={`${id}-style-ref`} aria-label="그림체 참고" value={styleRef ?? ''} disabled={busy || made?.job.started === true}
+            onChange={(value) => { edited.fields.add('options'); setStyleRef(value || null) }}
+            options={[
+              { value: '', label: '없음' },
+              ...(styleRef !== null && !styleRefs.some((r) => r.name === styleRef) ? [{ value: styleRef, label: `${styleRef} (찾을 수 없음)` }] : []),
+              ...styleRefs.map((r) => ({ value: r.name, label: r.title, detail: ASSET_KINDS.find((k) => k.id === r.kind)?.label ?? r.kind }))
+            ]} />
+        </div>
         <div className="na-links">
           {!batch && <DetailSettings gameId={gameId} view={made} open={detail} openTo={detailOpen.n} openBone={detailOpen.bone} skeletonOnly kind={kind} saves={detailSaves} onGame={changeGame} onTileValid={setTileValid} onSaved={async () => {
             const view = await window.wb.makerGet(gameId, made?.char ?? char)

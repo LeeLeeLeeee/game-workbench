@@ -5,7 +5,7 @@
 export type CleanupGroup = 'animation' | 'attempt' | 'bridge'
 
 export interface CleanupItem {
-  /** The folder relative to the game, or `bridge` for the finished Aseprite jobs together. */
+  /** The folder relative to the game, or `bridge:<job>,<job>…` for the finished Aseprite jobs shown together. */
   id: string
   group: CleanupGroup
   title: string
@@ -30,6 +30,12 @@ export const CLEANUP_GROUPS: readonly { id: CleanupGroup; label: string; note: s
   { id: 'attempt', label: '에셋 만들기 지난 시도', note: '단계를 다시 요청할 때 옮겨 둔 지난 시도입니다. 확정한 단계의 것만 미리 골라 두었습니다.' },
   { id: 'bridge', label: 'Aseprite 연결 작업', note: '에이전트가 Aseprite 저장을 부탁할 때 생긴 폴더입니다. 앱이 성공한 것은 10분, 실패한 것은 7일 뒤 스스로 지웁니다.' }
 ]
+
+const BRIDGE_PREFIX = 'bridge:'
+/** The finished Aseprite jobs shown together: their id names each job folder, so a later one is not taken with them. */
+export const bridgeId = (jobs: readonly string[]): string => BRIDGE_PREFIX + [...jobs].sort().join(',')
+/** The job folders a bridge id names (none for another item). */
+export const bridgeFolders = (id: string): string[] => id.startsWith(BRIDGE_PREFIX) ? id.slice(BRIDGE_PREFIX.length).split(',').filter(Boolean) : []
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`

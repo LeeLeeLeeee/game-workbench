@@ -4,7 +4,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig, Attempt, InputPress, Judgments, RunVerdict } from '../../src/shared/types'
@@ -102,36 +102,38 @@ test.afterAll(async () => {
 test('asset tab: motion checks and 확인 badge', async () => {
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
 
-  // attack: 5 frames where 6 are expected → frame-count check fails.
-  const attackRow = page.locator('.motion-rail').getByRole('button', { name: /^attack / })
-  await expect(attackRow).toContainText('5 / 6')
+  // attack: 5 frames where 6 are expected → frame-count check fails (the 목록 칸 says 5프레임 · 실패 1, 2차 V1).
+  const attackRow = page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ })
+  await expect(attackRow).toContainText('5프레임')
   await expect(attackRow).toContainText('실패 1')
 
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByText('5개 · 기대 6개')).toBeVisible()
-  await page.locator('.motion-rail').getByRole('button', { name: /^walk / }).click()
+  await expect(page.getByRole('region', { name: '자동 검사' }).getByText('5개 · 기대 6개')).toBeVisible()
+  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
 
   // walk: the palette check names the two off-palette colors.
-  await expect(page.getByText('팔레트 밖 2색 · 3픽셀 (프레임 5, 6)')).toBeVisible()
+  await expect(page.getByRole('region', { name: '자동 검사' }).getByText('팔레트 밖 2색 · 3픽셀 (프레임 5, 6)')).toBeVisible()
   // 2026-11-15: the game list counts what 할 일 counts (내가 확인할 것), not the motions judged on this tab; this game
   // has nothing on 할 일, so no 확인 count (it was 확인 4 from the motion judgments before).
-  await expect(page.getByRole('combobox', { name: '게임', exact: true })).not.toContainText('확인')
+  await expect(page.getByRole('combobox', { name: '게임', exact: true })).not.toHaveValue(/확인/)
 
   // Frame 5 like the Main artboard (→ steps and pauses).
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
-  await expect(page.getByText('프레임 5 / 8')).toBeVisible()
+  await expect(page.locator('.read-bar').getByText('5 / 8', { exact: true })).toBeVisible()
   await shot('asset.png', 1080)
 })
 
 test('gym: play session → save → reproduced failure → fix → R → 통과', async () => {
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
-  const item = page.getByRole('main', { name: 'coyote_time 검사 장면' })
+  // 2차 V4 (Logic-Scene.dc.html): the 상태 줄 says the next step, the 주 버튼 is it; 입력 and 결과 are the stage's tabs.
+  const item = page.getByRole('region', { name: 'coyote_time 검사 장면' })
+  const status = item.locator('.screen-head-status')
   await expect(item).toBeVisible()
-  await expect(item.getByText('직접 해 보고, 실패한 시도를 저장합니다.')).toBeVisible()
-  await expect(item.getByRole('region', { name: '상태' }).getByText('미확인')).toBeVisible()
-  await expect(item.getByRole('button', { name: /자동 확인/ })).toBeDisabled()
-  await expect(item.getByText('시도를 저장하면 켜집니다')).toBeVisible()
+  await expect(status).toContainText('미확인 · 다음: 직접 해 보기')
+  await expect(item.locator('.screen-head').getByRole('button', { name: /자동 확인/ })).toBeDisabled()
+  // Why it is off is its title (and "?"), not a line under it (2차 V4 lead decision).
+  await expect(item.locator('.screen-head').getByRole('button', { name: /자동 확인/ })).toHaveAttribute('title', '시도를 저장하면 켜집니다')
   await shot('gym-first.png', 1400)
 
   // Seed the play session as the add-on writes it (Attempts artboard: 1 통과, 2 실패, 3 판정 없음).
@@ -151,7 +153,7 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await list.getByRole('button', { name: /enemy_chase/ }).click()
   await list.getByRole('button', { name: /coyote_time/ }).click()
   await expect(item.getByText(/직접 해 본 시도 · \d\d:\d\d · 3개/)).toBeVisible()
-  await expect(item.getByText('시도 2가 실패했습니다. 저장하면 이 입력으로 자동 확인합니다.')).toBeVisible()
+  await expect(status).toContainText('다음: 시도 2 저장 · 저장하면 이 입력으로 자동 확인')
 
   // 판단 (선택) by keyboard: F, then M + memo.
   await page.keyboard.press('KeyF')
@@ -160,14 +162,35 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await page.keyboard.press('Escape')
   await expect.poll(() => judgments().gym.coyote_time?.[0]?.memo).toBe('떨어지고 5프레임 뒤 점프하면 뜨지 않음')
 
-  await item.getByRole('button', { name: '시도 2 저장' }).click()
-  const inputCard = item.getByRole('region', { name: '입력' })
+  await item.locator('.screen-head').getByRole('button', { name: '시도 2 저장' }).click()
+  const inputCard = item.getByRole('region', { name: '입력', exact: true })
   await expect(inputCard.getByText('재현됨')).toBeVisible({ timeout: 60_000 })
-  await expect(item.getByText('실패를 재현했습니다. 아래 ‘에이전트에게 고쳐 달라고 하기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')).toBeVisible()
-  const result = item.getByRole('region', { name: '결과' })
+  // A reproduced failure goes to the agent first (V4b review P2): the head's 주 버튼 is 에이전트에게 맡기기, off until
+  // something is written in the side panel's foot, which has no button of its own; 자동 확인 stays beside it.
+  const head = item.locator('.screen-head')
+  const ask = head.locator('.btn-primary')
+  await expect(ask).toHaveAccessibleName('에이전트에게 맡기기')
+  await expect(ask).toBeDisabled()
+  await expect(status).toContainText('실패 · 다음: 맡길 것 적기')
+  await expect(head.getByRole('button', { name: /자동 확인/ })).toBeEnabled()
+  await expect(item.getByRole('button', { name: '에이전트에게 고쳐 달라고 하기', exact: true })).toHaveCount(0)
+  const askField = item.getByLabel('에이전트에게 고쳐 달라고 할 것')
+  const experiments = (): number => existsSync(join(game, 'gym/experiments')) ? readdirSync(join(game, 'gym/experiments')).length : 0
+  const before = experiments()
+  await askField.fill('발판 끝에서 늦게 눌러도 점프되게')
+  await expect(ask).toBeEnabled()
+  // The 상태 줄's 다음 names the 주 버튼.
+  await expect(status).toContainText('실패 · 다음: 에이전트에게 맡기기 · 고친 뒤 자동 확인')
+  // Enter in the field asks nothing (only the button does, as the first request on an experiment page).
+  await askField.press('Enter')
+  await expect(ask).toBeEnabled()
+  expect(experiments()).toBe(before)
+  await askField.fill('')
+  await expect(inputCard.getByText('저장함 →')).toBeVisible()
+  await item.getByRole('group', { name: '검사 장면 보기' }).getByRole('button', { name: /^결과/ }).click()
+  const result = item.getByRole('region', { name: '결과', exact: true })
   await expect(result.getByText('판정 프레임 101')).toBeVisible()
   await expect(result).toContainText('프레임 98부터 3프레임 안에 기대 결과가 나오지 않았습니다. 프레임 101: velocity_y = +160')
-  await expect(inputCard.getByText('저장함 →')).toBeVisible()
   await expect(list.getByRole('button', { name: /coyote_time/ })).toContainText('실패')
   await shot('gym-failed.png', 1760)
 
@@ -177,7 +200,7 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   expect(source).toMatch(/COYOTE_FRAMES\s*:?=\s*3\b/)
   writeFileSync(hero, source.replace(/(COYOTE_FRAMES\s*:?=\s*)3\b/, '$16'))
   await page.keyboard.press('KeyR')
-  await expect(item.getByText('저장한 입력 1개가 모두 통과합니다.')).toBeVisible({ timeout: 60_000 })
+  await expect(status).toContainText('저장한 입력 1개가 모두 통과합니다', { timeout: 60_000 })
   await expect(result.getByText('판정 프레임 99')).toBeVisible()
   await expect(result).toContainText('프레임 98부터 1프레임 만에 기대 결과가 나왔습니다. 프레임 99: velocity_y = −280')
   await expect(list.getByRole('button', { name: /coyote_time/ })).toContainText('통과')
@@ -189,11 +212,13 @@ test('gym: enemy_chase runs without input → 통과 with a distance_to_hero gra
   if (await gym.getAttribute('aria-current') !== 'page') await gym.click()
   const list = page.getByRole('region', { name: '검사 장면 목록' })
   await list.getByRole('button', { name: /enemy_chase/ }).click()
-  const item = page.getByRole('main', { name: 'enemy_chase 검사 장면' })
-  await expect(item.getByText('R을 누르면 입력 없이 시작 배치에서 그대로 돌립니다.')).toBeVisible()
+  const item = page.getByRole('region', { name: 'enemy_chase 검사 장면' })
+  const status = item.locator('.screen-head-status')
+  await expect(status).toContainText('다음: 자동 확인')
   await page.keyboard.press('KeyR')
-  await expect(item.getByText('입력 없이 돌려 통과했습니다.')).toBeVisible({ timeout: 60_000 })
-  const result = item.getByRole('region', { name: '결과' })
+  await expect(status).toContainText('입력 없이 돌려 통과했습니다', { timeout: 60_000 })
+  await item.getByRole('group', { name: '검사 장면 보기' }).getByRole('button', { name: /^결과/ }).click()
+  const result = item.getByRole('region', { name: '결과', exact: true })
   await expect(result.locator('svg')).toContainText('distance_to_hero')
   await expect(list.getByRole('button', { name: /enemy_chase/ })).toContainText('통과')
 })

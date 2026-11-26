@@ -185,6 +185,17 @@ export function attemptRunLaunch(game: string, repo: string, id: string, attempt
   return attemptLaunch(repo, game, experiment, dir)
 }
 
+/**
+ * A staging bundle as the screens read it: the file of a new-format (v2) skill keeps only its hitboxes, and the one-box
+ * preview (`hitbox`) is derived on reading, as it is for results and skill files (parseBundle). A bundle that does not
+ * parse stays as written (its problems are told where it is used). V3: a v2 experiment whose skill was deleted showed
+ * this raw input, and the diff of its attempt stopped the whole screen (audit-r2 60).
+ */
+function readable(bundle: PlayBundle): PlayBundle {
+  const parsed = parseBundle(bundle)
+  return 'bundle' in parsed ? parsed.bundle : bundle
+}
+
 function readAttempt(game: string, repo: string, experiment: ExperimentFile, record: ExperimentFile['attempts'][number]): AttemptView {
   const dir = attemptDir(game, experiment.id, record.id)
   let input: AttemptInput | null = null
@@ -221,8 +232,9 @@ function readAttempt(game: string, repo: string, experiment: ExperimentFile, rec
   const changed = result ? changedFiles(game, experiment.kind === 'staging' ? result.files : []) : []
   const runs = experiment.kind === 'logic' && result ? runsAfter(game, experiment.target.scene, result.savedAt) : []
   const prompt = existsSync(join(dir, 'request.md')) ? readFileSync(join(dir, 'request.md'), 'utf8') : ''
+  const shown = input?.staging ? { ...input, staging: { ...input.staging, bundle: readable(input.staging.bundle) } } : input
   return {
-    record, input, agent, result, resultProblem, changedFiles: changed, runsAfter: runs,
+    record, input: shown, agent, result, resultProblem, changedFiles: changed, runsAfter: runs,
     state: attemptState(experiment, record, agent, result, resultProblem),
     adoptBlock: adoptBlock(experiment.kind, result, resultProblem, changed, runs.length),
     dir: relative(game, dir).split(sep).join('/'),
@@ -248,7 +260,9 @@ export function listExperiments(game: string): ExperimentRow[] {
 }
 
 export function getExperiment(game: string, repo: string, id: string): ExperimentView {
-  const experiment = readExperiment(game, id)
+  const read = readExperiment(game, id)
+  const start = read.start.staging
+  const experiment = start ? { ...read, start: { ...read.start, staging: { ...start, bundle: readable(start.bundle) } } } : read
   const attempts = experiment.attempts.map((record) => readAttempt(game, repo, experiment, record))
   const inputOf = (attempt: string): PlayBundle | null => attempts.find((item) => item.record.id === attempt)?.input?.staging?.bundle ?? null
   return { experiment, attempts: attempts.map((item) => ({ ...item, mergeBase: mergeBase(game, experiment, inputOf, item.record.id) })) }
@@ -426,7 +440,7 @@ export function applyAttempt(game: string, repo: string, id: string, attempt: st
     const target = mode === 'skill' ? list.skills.find((entry) => entry.id === experiment.target.skill)?.skill ?? null : null
     if (mode === 'skill' && !target) {
       undoAdoption(game, id, attempt)
-      return { ok: false, message: experiment.target.skill ? `대상 스킬 ${experiment.target.skill}을 찾을 수 없어 반영하지 않았습니다. 확정도 되돌렸습니다.` : '이 실험에는 대상 스킬이 없습니다. 새 스킬로 저장하세요.' }
+      return { ok: false, message: experiment.target.skill ? `대상 스킬 ${experiment.target.skill}을 찾거나 읽을 수 없어 반영하지 않았습니다.` : '이 실험에는 대상 스킬이 없습니다. 새 스킬로 저장하세요.' }
     }
     const input = getExperiment(game, repo, id).attempts.find((item) => item.record.id === attempt)?.mergeBase ?? null
     const assets = new Map(list.effects.flatMap((entry) => entry.effect ? [[entry.id, entry.effect] as const] : []))
@@ -464,6 +478,26 @@ export function applyAttempt(game: string, repo: string, id: string, attempt: st
       : createSkill(game, { ...skill, name: name.trim().slice(0, 40) || `${skill.name} 새 버전`.slice(0, 40) })
     if (!result.ok) return undo(result.message)
     return { ok: true, id: result.id, message: created.length ? `새 이펙트 ${created.join(', ')}를 만들어 연결했습니다. 기존 이펙트는 그대로입니다.` : undefined }
+  } catch (error) { return fail(error) }
+}
+
+/**
+ * 확정 (V3 review P1): the skill file first (`apply`, when the experiment has a skill to write), then the adoption, so an
+ * experiment whose skill did not change is never recorded as adopted and stays in 할 일. Confirming again after the
+ * adoption alone failed writes the same skill again (the merge and reused effect copies give the same file).
+ */
+export function adoptAttempt(game: string, repo: string, id: string, attempt: string, apply: boolean): PlaySaveResult {
+  try {
+    const experiment = readExperiment(game, id)
+    const record = experiment.attempts.find((entry) => entry.id === attempt)
+    if (!record) return { ok: false, message: `시도 ${attempt}이 없습니다.` }
+    const view = readAttempt(game, repo, experiment, record)
+    if (view.adoptBlock) return { ok: false, message: view.adoptBlock }
+    const applied = apply ? applyAttempt(game, repo, id, attempt, 'skill', '') : null
+    if (applied && !applied.ok) return { ok: false, message: `스킬 파일에 반영하지 못해 확정하지 않았습니다: ${applied.message} 고친 뒤 다시 확정하세요.` }
+    const adopted = setVerdict(game, repo, id, attempt, { kind: 'adopt' })
+    if (!adopted.ok) return { ok: false, message: applied ? `스킬 파일에는 반영했지만 확정을 기록하지 못했습니다: ${adopted.message} 다시 확정하면 기록합니다.` : adopted.message }
+    return { ok: true, id: attempt, message: applied?.ok ? applied.message : undefined }
   } catch (error) { return fail(error) }
 }
 

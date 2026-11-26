@@ -36,7 +36,20 @@ export function useJudgment(gameId: string, item: string, session: PlaySessionVi
   }
 }
 
-export function JudgmentRow({ judgment, memoRef }: { judgment: JudgmentState; memoRef: RefObject<HTMLInputElement | null> }) {
+/** 판단 (선택): 좋음 G, 수정 필요 F and the memo M; `compact` is the 읽는 줄's one line (Logic-Scene, V4). */
+export function JudgmentRow({ judgment, memoRef, compact = false }: { judgment: JudgmentState; memoRef: RefObject<HTMLInputElement | null>; compact?: boolean }) {
+  if (compact) return <div className="gym-judge gym-judge-line">
+    <span className="caption">판단 (선택)</span>
+    <div role="group" aria-label="판단" className="gym-judge-buttons">
+      <Button keycap="G" pressed={judgment.verdict === 'good'} onClick={() => judgment.toggle('good')}>좋음</Button>
+      <Button keycap="F" pressed={judgment.verdict === 'fix'} onClick={() => judgment.toggle('fix')}>수정 필요</Button>
+    </div>
+    <div className="gym-memo">
+      <label htmlFor="gym-memo"><Keycap>M</Keycap><span className="sr-only">메모</span></label>
+      <input id="gym-memo" ref={memoRef} type="text" className="input" placeholder="메모" value={judgment.memo}
+        onChange={(e) => judgment.setMemo(e.target.value)} onKeyDown={blurOnEscape} />
+    </div>
+  </div>
   return (
     <div className="gym-block">
       <div className="gym-judge">

@@ -17,6 +17,7 @@ import { TodoContext } from './todo/TodoContext'
 import { TodoTab, useTodo } from './todo/TodoTab'
 import { CleanupTab } from './cleanup/CleanupTab'
 import { Button, HelpPanel, HelpProvider, Icon, Spinner, useHelpState, type GuideTopic, type ScreenHelp } from './ui'
+import { Dropdown } from './ui/Dropdown'
 import './shell.css'
 
 const MENU: readonly { id: TabId; label: string }[] = [
@@ -59,7 +60,7 @@ export function App() {
   }
   const [skillsEntry, setSkillsEntry] = useState<SkillsEntry>({ key: 0, mode: 'library', play: null, asset: null })
   const [logicFocus, setLogicFocus] = useState<{ key: number; scene: string | null }>({ key: 0, scene: null })
-  const [settingsOpen, setSettingsOpen] = useState<boolean | 'agent'>(false)
+  const [settingsOpen, setSettingsOpen] = useState<boolean | 'agent' | 'palette'>(false)
   /** The full guide, opened from the help panel at that screen's topic. */
   const [guideOpen, setGuideOpen] = useState<{ topic: GuideTopic } | null>(null)
   /** Workbench MCP asked to show an experiment attempt. */
@@ -187,9 +188,11 @@ export function App() {
           {game && running + waiting > 0 && <span className="topbar-hint" role="status">{running > 0 && <Spinner />}에이전트 {running}건 작업 중{waiting > 0 ? ` · 대기 ${waiting}건` : ''}</span>}
           {game && <div className="project-switcher">
             <label htmlFor="project-select" className="caption">게임</label>
-            <select id="project-select" className="input" value={game.id} onChange={(event) => go(event.target.value, tab)}>
-              {games.map((project) => <option key={project.id} value={project.id}>{project.name}{project.attention > 0 ? ` · 확인할 것 ${project.attention}` : ''}</option>)}
-            </select>
+            <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onChange={(id) => go(id, tab)}
+              options={games.map((project) => ({
+                value: project.id, label: project.name,
+                detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined
+              }))} />
             <Button variant="icon" aria-label="게임 추가" icon={<Icon name="plus" />} onClick={() => void addGame()} />
           </div>}
           <Button disabled={!game} aria-describedby={game ? undefined : hintId} icon={<Icon name="plus" size={14} />} onClick={() => game && toAssets(null, null, Date.now())}>새로 만들기</Button>
@@ -212,12 +215,13 @@ export function App() {
         {error && <main className="detail-col placeholder">{error}</main>}
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
         {!error && game && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo}
-          onOpenMake={(char) => toAssets(null, char)} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)} />}
+          onOpenMake={(char) => toAssets(null, char)} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
+          go={{ assets: () => toAssets(null), skills: () => toSkills('library', null), newAsset: () => toAssets(null, null, Date.now()) }} />}
         {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id}
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
           route={assetsRoute.key === 0 && initialCharacter ? { view: 'registered', name: initialCharacter, location: null } : assetsRoute.route}
           onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))} onGym={(location) => toSkills('effects', null, location)}
-          onOpenSettings={() => setSettingsOpen(true)} memory={memoryOf(game.id)} />}
+          onOpenSettings={(tab) => setSettingsOpen(tab ?? true)} memory={memoryOf(game.id)} />}
         {!error && game && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
           initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} experimentFocus={experimentFocus}
           onAsset={(location) => toAssets(location)} onLogic={toLogic} onOpenSettings={() => setSettingsOpen(true)} />}
@@ -228,7 +232,7 @@ export function App() {
 
       {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} />}
       {settingsOpen && game && (
-        <SettingsDialog focusAgents={settingsOpen === 'agent'} gameId={game.id} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} />
+        <SettingsDialog focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} gameId={game.id} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} />
       )}
     </div></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
   )

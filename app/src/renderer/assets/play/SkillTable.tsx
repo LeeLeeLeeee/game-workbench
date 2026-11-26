@@ -43,8 +43,10 @@ function reachText(skill: SkillFile): { text: string; value: number } {
 
 const dps = (skill: SkillFile, timing: Timing): number => timing.readyHit > 0 ? skill.damage / (timing.readyHit / 1000) : 0
 
-export function SkillTable({ gameId, skills, effects, characters, onOpen, onSaved }: {
+export function SkillTable({ gameId, skills, effects, characters, grouped, onOpen, onSaved }: {
   gameId: string
+  /** 캐릭터별로 묶기, in the list's 보기 줄. */
+  grouped: boolean
   skills: SkillEntry[]
   effects: EffectEntry[]
   characters: CharacterRow[]
@@ -52,7 +54,6 @@ export function SkillTable({ gameId, skills, effects, characters, onOpen, onSave
   /** 저장한 뒤 목록을 다시 읽는다. */
   onSaved: () => void
 }) {
-  const [grouped, setGrouped] = useState(true)
   const [sort, setSort] = useState<{ key: SortKey; up: boolean }>({ key: 'name', up: true })
   const [saving, setSaving] = useState<Record<string, Saving>>({})
   /** 저장한 값: 목록을 다시 읽기 전까지 칸이 옛 값으로 돌아가 보이지 않게 덮어 보인다. 실패하면 지운다. */
@@ -117,10 +118,6 @@ export function SkillTable({ gameId, skills, effects, characters, onOpen, onSave
   }
 
   return <section className="st" aria-label="스킬 표">
-    <div className="st-tools">
-      <label className="fx-check"><input type="checkbox" checked={grouped} onChange={(event) => setGrouped(event.target.checked)} />캐릭터별로 묶기</label>
-      <span className="caption">계산 열은 앱이 계산함 · 입력칸 열(피해, 재사용)은 눌러 바로 고치면 저장됨 · 줄을 누르면 스킬 화면</span>
-    </div>
     <table className="st-table">
       <colgroup><col className="st-c-char" /><col className="st-c-name" /><col className="st-c-way" /><col className="st-c-meter" /><col className="st-c-reach" />
         <col className="st-c-dmg" /><col className="st-c-ready" /><col className="st-c-cd" /><col className="st-c-dps" /><col className="st-c-fx" /></colgroup>
@@ -144,6 +141,7 @@ export function SkillTable({ gameId, skills, effects, characters, onOpen, onSave
         return <tr key={entry.id} onClick={open}>
           <td title={skill.character}>{row.character}</td>
           <td><span className="st-name-cell"><button type="button" className="st-name" title={`${skill.name} · ${entry.id}`} onClick={(event) => { event.stopPropagation(); open() }}>{skill.name}</button>
+            {!editable && <span className="st-old">· 옛 형식</span>}
             <span className="st-save" title={status?.state === 'failed' ? status.message : undefined}>{status?.state === 'saving' ? <><Spinner />저장 중</> : status?.state === 'saved' ? '저장됨' : status?.state === 'failed' ? '실패' : ''}</span></span></td>
           <td>{way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}</td>
           <td className="st-mono" title="게임 프레임(60분의 1초)">{meter}</td>
@@ -161,6 +159,5 @@ export function SkillTable({ gameId, skills, effects, characters, onOpen, onSave
       })}</tbody>
     </table>
     <p className="caption st-foot" role="status">{lastProblem || '\u00a0'}</p>
-    {rows.some((row) => row.skill && row.skill.version !== 2) && <p className="caption">옛 형식(v1) 스킬은 여기서 고칠 수 없습니다. 스킬 화면에서 새 형식으로 옮기면(방식이 없으면 방식을 고르면) 고칠 수 있습니다.</p>}
   </section>
 }

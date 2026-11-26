@@ -43,6 +43,13 @@
 .view-tabs { display: flex; align-self: stretch; gap: 18px; }
 .view-tab { height: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--fog); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .view-tab[aria-current]:not([aria-current='false']), .view-tab[aria-selected='true'], .view-tab[aria-pressed='true'] { border-bottom-color: var(--white); color: var(--white); }
+/* A labelled toggle group in the 보기 줄 (2차: 비교, 배율, 장면, 보고 고칠 쪽, 바탕); `view-title` names what the stage shows. */
+.view-seg { display: flex; align-items: center; gap: 2px; flex: none; }
+.view-seg-label { margin-right: 6px; color: var(--fog); font-size: 12px; }
+.view-seg .btn-segment { height: 26px; padding: 0 10px; font-size: 13px; }
+.view-seg .btn-segment .keycap { margin-left: 6px; }
+.view-seg > .keycap { margin-left: 6px; }
+.view-title { font-weight: 600; }
 .read-bar { height: 36px; flex: none; display: flex; align-items: center; gap: 12px; overflow: hidden; padding: 0 16px; border-top: 1px solid var(--graphite); font-size: 13px; white-space: nowrap; }
 
 /* ── 옆 패널 ───────────────────────────────────────── */

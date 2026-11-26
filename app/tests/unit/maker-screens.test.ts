@@ -59,6 +59,13 @@ describe('hexToHsv / hsvToHex (the palette colour picker)', () => {
 })
 
 describe('partLabel', () => {
+  it.each([
+    ['body', '몸'], ['ear_far', '먼 귀'], ['wing_near_arm', '가까운 날개 팔'],
+    ['wing_far_f1', '먼 날개 손가락 1'], ['wing_near_f2', '가까운 날개 손가락 2'],
+    ['wing_far_claw', 'wing far claw'], ['antenna_near_2', 'antenna near 2'],
+    ['arm_far_up_1', '먼 위팔 1'], ['head_2_1', '머리 2 1'], ['leg1_far_up', '먼 1번 다리 위']
+  ])('%s displays as %s', (name, label) => expect(partLabel(name)).toBe(label))
+
   it('names every part of every template in Korean', () => {
     for (const id of TEMPLATE_IDS) {
       for (const name of partNames(projectSide(generateSkeleton(id)))) expect(partLabel(name), name).not.toBe(name)
