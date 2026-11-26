@@ -265,7 +265,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
     }
   }
 
-  const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => setSelected(null)) }
+  // A redo that went through keeps the stage it asked for selected (1차 behavior; from 완성 the stage chosen in 어디부터 다시).
+  const redoStage = stages.find((s) => s.steps.includes(redoStep.id))?.id ?? null
+  const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => setSelected(redoStage)) }
   const register = (): void => { void act(async () => {
     if (!registered) {
       const result = await window.wb.makerRegister(gameId, view.char)
