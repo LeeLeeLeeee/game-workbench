@@ -77,3 +77,9 @@ Godot 명령은 `/Applications/Godot_mono.app/Contents/MacOS/Godot`(전략의 `g
 - 01:37 4단계 평가 앞당김: 게임 A 마감돼서 claude-a-4(/clear 후)에게 A 평가부터(brief-eval.md). 게임 B는 마감 뒤.
 - 01:37 E1 A 끝: archive_hero idle 빛 번짐 저장 + 머티리얼(ink-archive 5984fba), 노드 연결 안 함. C1 정리 화면 보기: 빈 곳 3줄(UTC 날짜, 확인 중 단계도 지울 거리로, 접은 타일셋을 에셋 단위로 못 치움). C2 휴지통은 아침 사용자 몫으로 둠(그림 자리 판단 그대로).
 - 01:38 게임 B 마감: B7 38650e4(일반 입력 2회 같은 보스 격파), B8 e0c7041 build/ember-miner.pck(1.87MB), 프로젝트 밖 5종 + 창 loop + 일반 입력 7077프레임 완주, 경고·오류 0. macOS 앱은 내보내기 틀 없어 안 만듦. 타일16·광부 idle/run 승인과 mine_room은 아침 사용자 몫. codex-a-2 대기.
+- 01:45 평가 A: 22/24. 감점 1번(화면 잠김으로 창에서 --debug 없이 직접 깨기 못 함), 11번(PCK만). loop는 12프레임마다 적 제거·보스 HP 직접 내림(180프레임) → 2–4번 방 전투와 보스 2단계는 mechanics로만 확인. 시도 안 함 4줄(K6, N4, C1, C2). CONFIRMATIONS에 00:50 이후 빠짐. gaps-eval 3줄. B 평가 시작.
+- 01:47 평가 A 정정 23/24: 입력 대본(디버그 훅 없음)으로 PCK에서 시드 1234 첫 방 클리어 → 보상 → 2번 방 확인, 1번 항목 2점.
+- 01:47 그림 줄 모두 확정 지점: 확정 대기 4건(archive_tiles 04, mine_tiles16 04, wick idle, wick run). 맵 둘·E1 B는 그 뒤. gaps-art 실측 7 + 출시 추론 8. 그림 자리 마지막 일: morning-confirm.md(사용자 아침 확정 안내).
+- 01:50 그림 자리 끝: morning-confirm.md. 앱은 켜 둔 채 owner '아침 사용자', 앱 안 에이전트 0. 그림 자리 대기.
+- 01:52 평가 B: 21/24. 감점 7번(보스 2단계 전환 순간 화면 표시 없음), 10번(핵심 그림 11 중 7, 나머지 확정 대기·미제작), 11번(PCK만). 일반 입력 완주 통과. 평가자 지적: B loop 로그에 종료 ERROR/WARNING이 남아 01:15 기록('0')과 다름 — 제작 자리 보고를 옮긴 것이라 평가 결과를 따름. matrix-b N1·N3, K2 부위 수가 다른 문서와 어긋남. CONFIRMATIONS 빠진 줄 2. 평가 끝.
+- 02:06 리드: gaps.md(94줄), gaps-grouped.md(영역 19), report.md 작성. 밤샘 일 끝.
