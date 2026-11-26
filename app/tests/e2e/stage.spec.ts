@@ -97,6 +97,19 @@ test.beforeAll(async () => {
   }
   writeFileSync(join(dir, 'idle.png'), PNG.sync.write(image))
   writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, motions: { idle: { frameWidth: 96, frameHeight: 84, frameCount: 2 } } }))
+  // V1 review P2-9, P2-10: a motion of 10 frames, one of 3 with notes on what each frame does and one of 4 without.
+  const paced = join(root, 'sprite-lab/assets/characters/paced')
+  mkdirSync(paced)
+  for (const [motion, frames] of [['run', 10], ['jab', 3], ['step', 4]] as const) {
+    const sheet = new PNG({ width: 32 * frames, height: 32 })
+    for (let i = 0; i < frames; i++) for (let y = 8; y < 24; y++) for (let x = 8 + i; x < 20 + i; x++) sheet.data.set([200, 180, 60, 255], (y * sheet.width + i * 32 + x) * 4)
+    writeFileSync(join(paced, `${motion}.png`), PNG.sync.write(sheet))
+  }
+  writeFileSync(join(paced, 'asset.json'), JSON.stringify({ version: 1, motions: {
+    run: { frameWidth: 32, frameHeight: 32, frameCount: 10, durations: [60, 80, 100, 60, 80, 100, 60, 80, 100, 120] },
+    jab: { frameWidth: 32, frameHeight: 32, frameCount: 3, frameIntents: [{ intent: '준비', next: '뻗음' }, { intent: '뻗음', next: '돌아옴' }, { intent: '돌아옴', next: '준비' }] },
+    step: { frameWidth: 32, frameHeight: 32, frameCount: 4 }
+  } }))
   const unknown = join(root, 'sprite-lab/assets/characters/unknown')
   mkdirSync(unknown)
   writeFileSync(join(unknown, 'idle.png'), PNG.sync.write(new PNG({ width: 96, height: 84 })))
@@ -242,4 +255,34 @@ test('the baseline palette is visible beside used colors and follows edits in ga
   await expect(colors.getByRole('listitem')).toHaveCount(24)
   await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
   await expect(palette.locator('summary').filter({ hasText: '게임 팔레트' }).filter({ hasText: '24색' })).toBeVisible()
+})
+
+test('10 frames: the time band keeps a piece over each cell; notes or none keep one stage height', async () => {
+  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:paced"]').click()
+  const motions = page.getByRole('navigation', { name: '동작' })
+  const stage = page.getByRole('main', { name: '그림 작업 공간' }).locator('.as-stage')
+  // V1 review P2-9: past 8 frames the row scrolls sideways by itself and the band's pieces are as wide as the cells.
+  await motions.getByRole('button', { name: /^run/ }).click()
+  const strip = page.locator('.as-strip')
+  await expect(strip).toHaveAttribute('data-many', 'true')
+  const pieces = await strip.locator('.as-strip-band span').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width))
+  const cells = await strip.getByRole('group', { name: '프레임' }).getByRole('button').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width))
+  expect(pieces).toHaveLength(10)
+  expect(cells).toHaveLength(10)
+  for (const [i, width] of pieces.entries()) {
+    expect(width).toBeGreaterThan(0)
+    expect(Math.abs(width - cells[i])).toBeLessThan(1)
+  }
+  expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  // V1 review P2-10: a motion with notes and one without keep one stage height.
+  await motions.getByRole('button', { name: /^jab/ }).click()
+  await expect(page.locator('.read-bar')).toContainText('준비')
+  const withNotes = (await box(stage)).height
+  await motions.getByRole('button', { name: /^step/ }).click()
+  await expect(page.locator('.read-bar')).not.toContainText('→')
+  expect((await box(stage)).height).toBe(withNotes)
+  await motions.getByRole('button', { name: /^run/ }).click()
+  expect((await box(stage)).height).toBe(withNotes)
 })

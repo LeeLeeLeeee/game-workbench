@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AnimationView } from '../../shared/animation'
 import type { CharacterListView, CharacterView, MotionView } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
-import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
+import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
+import { controlTarget, decisionKeyIgnored } from '../ui/decisionKeys'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
 import { AsepriteButton } from './AsepriteButton'
-import { AnimationJobView, AnimationRequestForm, REQUEST_HELP, RequestRecord, useAnimationJobs, useAnimationRequest, type AnimationRequestState } from './AnimationPanel'
+import { AnimationJobView, AnimationRequestForm, REQUEST_HELP, RequestRecord, useAnimationJobs, useAnimationRequest } from './AnimationPanel'
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
 import { useSheetBitmap } from './sprite'
@@ -162,6 +163,11 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const [jobId, setJobId] = useState<string | null>(null)
   /** 새 동작 요청 is open in the side panel. */
   const [requesting, setRequesting] = useState(false)
+  /** Counts picks on the stage (a frame or a motion), so picking the shown frame again takes the 기준 back from a draft. */
+  const [stagePick, setStagePick] = useState(0)
+  /** Where the focus goes once the request form opens or closes (V1 review P2-6). */
+  const focusAfter = useRef<'form' | 'opener' | null>(null)
+  const makeButton = useRef<HTMLButtonElement>(null)
   /** What creating a request said about the agent run, shown on its review. */
   const [created, setCreated] = useState('')
   const [compare, setCompare] = useState<Compare>('poses')
@@ -232,6 +238,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     setJobId(null)
     setMotionName(row.motion)
     setFrame(0)
+    setStagePick((n) => n + 1)
   }
   const step = (delta: number): void => {
     setPlaying(false)
@@ -245,8 +252,25 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     void window.wb.setFps(gameId, character.name, name, n)
     onCharacter((view) => patchMotion(view, name, (m) => ({ ...m, fps: n })))
   }
-  // 애니메이션 만들기: the stage stays beside the form and pauses on the shown frame, which becomes the 기준 프레임.
-  const openRequest = (): void => { setPlaying(false); setJobId(null); setRequesting(true) }
+  // 애니메이션 만들기: the stage stays beside the form and pauses on the shown frame, which becomes the 기준 프레임. The form
+  // is kept while this screen is open (looking at other rows keeps it); making the request or Esc drops it.
+  const form = useAnimationRequest({ gameId, character, sourceMotion: motion?.name ?? '', sourceFrame: shown, stagePick, jobs: animations.jobs,
+    onReload: animations.reload, onCreated: (id, said) => { form.reset(); focusAfter.current = null; setRequesting(false); setJobId(id); setCreated(said) } })
+  const closeHelp = useHelp()?.close
+  const openRequest = (): void => {
+    // An editor opened into the side panel closes the help, which would hide it (1차 rule, V1 review P2-5).
+    closeHelp?.()
+    setPlaying(false); setJobId(null); setRequesting(true)
+    focusAfter.current = 'form'
+  }
+  const closeRequest = (): void => { form.reset(); setRequesting(false); focusAfter.current = 'opener' }
+  useEffect(() => {
+    const where = focusAfter.current
+    if (where === null) return
+    focusAfter.current = null
+    if (where === 'form') document.querySelector<HTMLElement>('.as-request :is(input, select, textarea)')?.focus()
+    else makeButton.current?.focus()
+  }, [requesting])
 
   // Keyboard per plan-v1 §3; never while typing in a field or using the request form. On a request's review only ↑↓
   // (its own Enter and R decide). Registered once per mount; the handler reads this render's state through the ref.
@@ -262,7 +286,13 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
       case 'ArrowDown':
         selectRow(Math.min(rows.length - 1, rowAt + 1))
         break
+      case 'Enter':
+        // Enter is the 주 버튼 (V1 review P2-8): on the request form, 제작 요청 만들기 when it is on.
+        if (!requesting || jobId !== null || decisionKeyIgnored(e) || !form.canCreate) return
+        form.create()
+        break
       case 'Space':
+        if (controlTarget(e.target)) return
         if (jobId !== null || !isCharacter || count < 2 || !motion) return
         if (!playing && motion.loop === false && shown === count - 1) setFrame(0)
         setPlaying((p) => !p)
@@ -340,11 +370,11 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     actions={<>
       {isCharacter && motion && <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>검사 장면에서 시험</Button>}
       <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
-      {isCharacter && toReview.length > 0 && !requesting && <Button disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>}
+      {isCharacter && toReview.length > 0 && !requesting && <Button ref={makeButton} disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>}
     </>}
     primary={override ? override.primary : !isCharacter ? null : toReview.length > 0
       ? <Button variant="primary" onClick={() => setJobId(toReview[0].spec.id)}>새 동작 확인</Button>
-      : <Button variant="primary" disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>} />
+      : <Button ref={makeButton} variant="primary" disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>} />
 
   if (!motion) {
     return <ReviewListContext.Provider value={listColumn}>
@@ -358,7 +388,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
       light={normalMaps ? { lit, onView: lighting.setView } : null} />
   const stage = staticView ? <StaticStage view={staticView} pixels={pixels} />
     : <SpriteStage asset={{ characterName: character.name, motion, reference, bitmap }} frame={shown} scale={shownScale} compare={shownCompare} onRoom={setRoom}
-      stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={(i) => { setPlaying(false); setFrame(i) }}
+      stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={(i) => { setPlaying(false); setFrame(i); setStagePick((n) => n + 1) }}
       lighting={{
         stageImage: litFrame ?? bitmap,
         stageFrame: litFrame ? 0 : shown,
@@ -374,7 +404,8 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     <AutoChecks motion={motion} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
-    {record && <RequestRecord gameId={gameId} asset={character.name} job={record} onDeleted={() => void animations.reload()} />}
+    {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request (V1 review P2-1). */}
+    {record && <RequestRecord key={record.spec.id} gameId={gameId} asset={character.name} job={record} onDeleted={() => void animations.reload()} />}
   </div>
   const side = normalMaps && sideTab === 'light' ? <div className="review-side as-side"><LightCard motion={motion} lighting={lighting} /></div> : checksSide
   const sideHead = normalMaps ? <>
@@ -385,24 +416,16 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
 
   if (requesting) {
     return <ReviewListContext.Provider value={listColumn}>
-      <RequestSheet gameId={gameId} character={character} sourceMotion={motion.name} sourceFrame={shown} jobs={animations.jobs} onReload={animations.reload}
-        onCreated={(id, said) => { setRequesting(false); setJobId(id); setCreated(said) }}
-        render={(form) => <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" view={view} stage={stage} read={read} sideHead={sideHead}
-          head={head({
-            status: { word: '새 동작 요청', rest: `다음: ${form.next ?? '제작 요청 만들기'} · 기준 ${form.draftSource ? `아직 안 넣은 ${form.draftSource.spec.motion}` : form.request.sourceMotion} ${form.request.sourceFrame + 1}번 프레임` },
-            primary: <Button variant="primary" disabled={!form.canCreate} onClick={form.create}>제작 요청 만들기</Button>
-          })}
-          notice={form.error || animations.error ? <p className="animation-error">{form.error || animations.error}</p> : undefined}
-          side={<AnimationRequestForm form={form} character={character} onClose={() => setRequesting(false)} />} />} />
+      <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" view={view} stage={stage} read={read} sideHead={sideHead}
+        head={head({
+          status: { word: '새 동작 요청', rest: `다음: ${form.next ?? '제작 요청 만들기'} · 기준 ${form.draftSource ? `아직 안 넣은 ${form.draftSource.spec.motion}` : form.request.sourceMotion} ${form.request.sourceFrame + 1}번 프레임` },
+          primary: <Button variant="primary" keycapAfter="Enter" disabled={!form.canCreate} onClick={form.create}>제작 요청 만들기</Button>
+        })}
+        notice={form.error || animations.error ? <p className="animation-error">{form.error || animations.error}</p> : undefined}
+        side={<AnimationRequestForm form={form} onClose={closeRequest} />} />
     </ReviewListContext.Provider>
   }
   return <ReviewListContext.Provider value={listColumn}>
     <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head()} view={view} stage={stage} read={read} side={side} sideHead={sideHead} notice={notice} />
   </ReviewListContext.Provider>
-}
-
-/** The request being written lives while the form is open: closing it drops what was typed, as the window did. */
-function RequestSheet({ render, ...args }: Parameters<typeof useAnimationRequest>[0] & { render: (form: AnimationRequestState) => ReactNode }) {
-  const form = useAnimationRequest(args)
-  return <>{render(form)}</>
 }

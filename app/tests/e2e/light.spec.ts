@@ -279,7 +279,9 @@ test('a normal map of another size: no lights on the stage and no outline toggle
   await expect(handle(1)).toHaveCount(0)
   await expect(stageMeta()).not.toContainText('빛 계산')
   await expect(lightCard()).not.toContainText('그림에서 끌어서 옮깁니다')
-  // idle has no _n.png: the same light is computed without normals.
+  // idle has no _n.png: its row says so (V1 review P3-2), and the same light is computed without normals.
+  await expect(page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^idle/ })).toContainText('노멀맵 없음')
+  await expect(page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ })).not.toContainText('노멀맵 없음')
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^idle/ }).click()
   await expect(handle(1)).toBeVisible()
   await expect(stageMeta()).toContainText('노멀맵 없음 · 굴곡 없이 계산')

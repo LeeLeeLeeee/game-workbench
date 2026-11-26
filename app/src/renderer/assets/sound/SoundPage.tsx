@@ -3,6 +3,7 @@ import type { SoundFile } from '../../../shared/sounds'
 import { errorText, isEditableTarget } from '../../input'
 import { Badge, Button, Card, Icon, Keycap, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHelp } from '../../ui'
 import { useSoundAudio } from './useSoundAudio'
+import { controlTarget, decisionKeyIgnored } from '../../ui/decisionKeys'
 import '../asset-sheet.css'
 import './sound.css'
 
@@ -64,6 +65,9 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
   }
   const play = (): void => { audio.unlock(); audio.stop(); if (audio.play(id, 100, 1, loop)) setPlayingSince(performance.now()) }
   const stop = (): void => { audio.stop(); setPlayingSince(null) }
+  // A reload (the file changed, or saved here) stops the sound and decodes it again: the play mark stops with it (V1 review P2-4).
+  const buffer = item?.buffer ?? null
+  useEffect(() => { setPlayingSince(null) }, [buffer])
   const duration = (analysis?.durationMs ?? 0) / 1000
   const position = usePosition(playingSince, duration, loop, () => setPlayingSince(null))
   const warnings = analysis ? [analysis.silent ? '소리가 없습니다' : '', analysis.late ? '앞부분이 조용합니다' : '', analysis.hot ? '소리가 찌그러질 수 있습니다' : ''].filter(Boolean) : []
@@ -87,7 +91,8 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
         {item?.problem && <p role="alert">{item.problem}</p>}
         {analysis && <>
           {wave}
-          <dl className="sound-facts">{facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>
+          {/* No "?" in this panel over a skill sheet: the dBFS reading keeps its note here (V1 review P3-3). */}
+          <dl className="sound-facts">{facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}{term === '최대 크기' && analysis.peakDb !== null ? ' (0에 가까울수록 큼)' : ''}</dd></div>)}</dl>
           <div className="sound-notices">{warnings.length ? warnings.map((text) => <Badge key={text} tier="attention" text={text} />) : <Badge tier="done" text="문제 없음" />}</div>
         </>}
         <div className="sound-actions"><Button disabled={!item?.buffer} onClick={play}>재생</Button><Button onClick={stop}>멈춤</Button></div>
@@ -106,7 +111,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
     changed: sound !== null && (name !== sound.name || loop !== sound.loop), notice,
     save: { disabled: saving || !sound || !name.trim() || (name === sound.name && loop === sound.loop), run: () => void save() },
     wave, facts,
-    play: { canPlay: Boolean(item?.buffer), playing: playingSince !== null, position, duration, loop, onPlay: play, onStop: stop, onLoop: (on) => { stop(); setLoop(on) } },
+    play: { canPlay: Boolean(item?.buffer), playing: playingSince !== null, isPlaying: () => audio.isPlaying(), position, duration, loop, onPlay: play, onStop: stop, onLoop: (on) => { stop(); setLoop(on) } },
     name: sound ? { value: name, onChange: setName } : null, problem: item?.problem ?? null })
 }
 
@@ -119,7 +124,7 @@ function soundSheet({ title, meta, onBack, state, changed, notice, save, wave, f
   state: { word: string; more: string[] }; changed: boolean; notice: string
   save: { disabled: boolean; run: () => void }
   wave: ReactNode; facts: string[][]
-  play: { canPlay: boolean; playing: boolean; position: number; duration: number; loop: boolean; onPlay: () => void; onStop: () => void; onLoop: (on: boolean) => void }
+  play: { canPlay: boolean; playing: boolean; isPlaying: () => boolean; position: number; duration: number; loop: boolean; onPlay: () => void; onStop: () => void; onLoop: (on: boolean) => void }
   name: { value: string; onChange: (value: string) => void } | null
   problem: string | null
 }): ReactNode {
@@ -142,23 +147,31 @@ function soundSheet({ title, meta, onBack, state, changed, notice, save, wave, f
       <span className="read-gap" />
       <label className="animation-check"><input type="checkbox" checked={play.loop} onChange={(event) => play.onLoop(event.target.checked)} />반복 재생</label>
     </>}
-    side={side} notice={notice && notice !== '저장했습니다' ? <p>{notice}</p> : undefined} overlay={<SoundSheetKeys play={play} />} />
+    side={side} notice={notice && notice !== '저장했습니다' ? <p>{notice}</p> : undefined} overlay={<SoundSheetKeys play={play} save={save} />} />
 }
 
-/** The sound screen's "?" sentences and Space (play, or stop while playing); renders nothing. */
-function SoundSheetKeys({ play }: { play: { canPlay: boolean; playing: boolean; onPlay: () => void; onStop: () => void } }) {
+/**
+ * The sound screen's "?" sentences and keys; renders nothing. Space plays, or stops what is really sounding (V1 review
+ * P2-4); Enter is 저장 when it is on (V1 review P2-8). A focused control keeps both keys for itself.
+ */
+function SoundSheetKeys({ play, save }: { play: { canPlay: boolean; isPlaying: () => boolean; onPlay: () => void; onStop: () => void }; save: { disabled: boolean; run: () => void } }) {
   useScreenHelp(HELP)
-  const keys = useRef(play)
-  keys.current = play
+  const keys = useRef({ play, save })
+  keys.current = { play, save }
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.code !== 'Space' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || isEditableTarget(e.target)) return
+      if (e.key === 'Enter') {
+        if (decisionKeyIgnored(e) || keys.current.save.disabled) return
+        e.preventDefault()
+        keys.current.save.run()
+        return
+      }
+      if (e.code !== 'Space' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || isEditableTarget(e.target) || controlTarget(e.target)) return
       if (document.querySelector('section.help') !== null) return
-      if (e.target instanceof HTMLElement && ['BUTTON', 'A', 'SUMMARY'].includes(e.target.tagName)) return
-      const now = keys.current
+      const now = keys.current.play
       if (!now.canPlay) return
       e.preventDefault()
-      if (now.playing) now.onStop()
+      if (now.isPlaying()) now.onStop()
       else now.onPlay()
     }
     window.addEventListener('keydown', onKey)

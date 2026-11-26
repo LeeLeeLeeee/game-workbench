@@ -169,7 +169,8 @@ function FrameStrip({ motion, bitmap, frame, narrow, durations, onFrame }: {
           title={note ? `${i + 1}. ${note.intent} · ${note.next}` : `${i + 1}번 · ${durations[i]}ms`} onClick={() => onFrame(i)}>
           <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={i} scale={thumb} />
           <span className="as-frame-time">{i + 1} · {durations[i]}ms{marked && <span aria-hidden="true" className="frame-dot" />}</span>
-          {note && !narrow && <span className="as-frame-intent">{note.intent}</span>}
+          {/* The line is there with or without a note, so motions with and without notes keep one stage height (V1 review P2-10). */}
+          {!narrow && <span className="as-frame-intent">{note?.intent ?? ''}</span>}
         </button>
       })}
     </div>

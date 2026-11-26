@@ -46,8 +46,16 @@
 .as-frame[aria-pressed='true'] .as-frame-intent { color: var(--pearl); }
 /* Past 8 frames the row keeps its height and scrolls sideways by itself (the band follows the cells' widths). */
 .as-strip[data-many] { overflow-x: auto; }
+/* Every row keeps room for a thin sideways scrollbar, so a row of 9+ frames is as high as the others (V1 review P2-10). */
+.as-strip { padding-bottom: 8px; }
+.as-strip[data-many] { padding-bottom: 0; }
+.as-strip[data-many]::-webkit-scrollbar { height: 8px; }
+.as-strip[data-many]::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--iron); }
 .as-strip[data-many] .as-frames, .as-strip[data-many] .as-strip-band { width: max-content; }
 .as-strip[data-many] .as-frame { flex: none; width: 88px; }
+/* There the band's pieces take the cells' width and gap, one piece over each cell (V1 review P2-9: empty pieces had none). */
+.as-strip[data-many] .as-strip-band { gap: 6px; }
+.as-strip[data-many] .as-strip-band span { flex: none; width: 88px; }
 
 /* ── 읽는 줄 ── */
 .read-bar .as-play { gap: 6px; }

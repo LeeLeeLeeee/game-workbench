@@ -50,8 +50,14 @@ export function useAnimationJobs(gameId: string, asset: string | null): { jobs: 
 
 /** The request being written (Asset-AnimNew.dc.html): its form lives in the side panel, its 제작 요청 만들기 in the 화면 머리. */
 export interface AnimationRequestState {
+  /** The request as it will be sent: the 기준 is the draft picked in the form, or else the stage's motion and frame. */
   request: AnimationRequest
-  patch: (change: Partial<AnimationRequest>) => void
+  patch: (change: Partial<Omit<AnimationRequest, 'sourceMotion' | 'sourceFrame' | 'sourceJob'>>) => void
+  /** A draft still in review as the 기준 (its first frame), or null to go back to what the stage shows now. */
+  chooseDraft: (id: string | null) => void
+  pickDraftFrame: (frame: number) => void
+  /** Back to a new request (made, or closed with Esc): what was written is dropped. */
+  reset: () => void
   preset: MotionPreset
   choosePreset: (preset: MotionPreset) => void
   /** The picked style's id ('agent' = the agent picks; null = not picked yet). */
@@ -72,37 +78,45 @@ export interface AnimationRequestState {
   create: () => void
 }
 
+type RequestFields = Omit<AnimationRequest, 'sourceMotion' | 'sourceFrame' | 'sourceJob'>
+
 /**
  * 애니메이션 만들기 (design-notes-r2 4번): the motion and frame picked on the stage are the 기준 (`sourceMotion`,
- * `sourceFrame`); a draft still in review can be picked in the form instead. `onCreated` gets the new request and what
- * the app's auto run said.
+ * `sourceFrame`); a draft still in review can be picked in the form instead, and going back to the stage takes what the
+ * stage shows then (V1 review P2-2). `stagePick` counts picks on the stage, so picking the frame already shown still takes
+ * the 기준 back from a draft. The asset screen holds this while it is open, so looking at other rows keeps what was
+ * written (V1 review P2-3). `onCreated` gets the new request and what the app's auto run said.
  */
-export function useAnimationRequest({ gameId, character, sourceMotion, sourceFrame, jobs, onReload, onCreated }: {
-  gameId: string; character: CharacterView; sourceMotion: string; sourceFrame: number
+export function useAnimationRequest({ gameId, character, sourceMotion, sourceFrame, stagePick, jobs, onReload, onCreated }: {
+  gameId: string; character: CharacterView; sourceMotion: string; sourceFrame: number; stagePick: number
   jobs: AnimationView[]; onReload: () => Promise<void>; onCreated: (id: string, notice: string) => void
 }): AnimationRequestState {
   const first = ANIMATION_PRESETS[0]
   const movement = character.body ? BODY_MOVEMENT[character.body] : null
-  const [request, setRequest] = useState<AnimationRequest>(() => ({ motion: freeName(character, first.id),
-    sourceMotion, sourceFrame, frameCount: first.frames, durationMs: first.ms, loop: first.loop,
-    direction: '기준 그림과 같은 방향', purpose: first.purpose, brief: '', route: 'sheet' }))
+  const blank = (): RequestFields => ({ motion: freeName(character, first.id), frameCount: first.frames, durationMs: first.ms, loop: first.loop,
+    direction: '기준 그림과 같은 방향', purpose: first.purpose, brief: '', route: 'sheet' })
+  const [fields, setFields] = useState<RequestFields>(blank)
+  const [draft, setDraft] = useState<{ job: string; frame: number } | null>(null)
   const [preset, setPreset] = useState<MotionPreset>(first)
   const [styleId, setStyleId] = useState<string | null>(() => fittingStyle(first, movement)?.id ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const drafts = jobs.filter((j) => j.sheet !== null && j.state === 'review' && !j.stale)
-  const draftSource = request.sourceJob ? drafts.find((j) => j.spec.id === request.sourceJob) ?? null : null
-  const source: { sheet: SpriteSheet } | undefined = request.sourceJob
+  const draftSource = draft ? drafts.find((j) => j.spec.id === draft.job) ?? null : null
+  const request: AnimationRequest = draft
+    ? { ...fields, sourceMotion: draftSource?.spec.motion ?? sourceMotion, sourceFrame: draft.frame, sourceJob: draft.job }
+    : { ...fields, sourceMotion, sourceFrame }
+  const source: { sheet: SpriteSheet } | undefined = draft
     ? (draftSource?.sheet ? { sheet: draftSource.sheet } : undefined)
-    : character.motions.find((m) => m.name === request.sourceMotion)
+    : character.motions.find((m) => m.name === sourceMotion)
   const picked = preset.styles.find((st) => st.id === styleId) ?? null
-  const patch = (change: Partial<AnimationRequest>): void => setRequest((r) => ({ ...r, ...change }))
-  // The stage stays beside the form: the motion or frame picked there becomes the 기준 (the latest pick wins over a draft
-  // picked in the form). The rest of the request being written is kept.
-  useEffect(() => {
-    setRequest((r) => (r.sourceMotion === sourceMotion && r.sourceFrame === sourceFrame && !r.sourceJob ? r : { ...r, sourceMotion, sourceFrame, sourceJob: undefined }))
-  }, [sourceMotion, sourceFrame])
-  const canCreate = !busy && source !== undefined && styleId !== null
+  const patch = (change: Partial<RequestFields>): void => setFields((r) => ({ ...r, ...change }))
+  // The stage stays beside the form: a motion or frame picked there takes the 기준 back from a draft picked in the form.
+  // The rest of the request being written is kept.
+  useEffect(() => { setDraft(null) }, [sourceMotion, sourceFrame, stagePick])
+  // A 기준 frame the picture does not have (a stale pick) never turns 만들기 on.
+  const inRange = source !== undefined && request.sourceFrame >= 0 && request.sourceFrame < source.sheet.frameCount
+  const canCreate = !busy && inRange && styleId !== null
   const create = (): void => {
     if (!canCreate) return
     setBusy(true); setError('')
@@ -117,7 +131,16 @@ export function useAnimationRequest({ gameId, character, sourceMotion, sourceFra
     })()
   }
   return { request, patch, preset, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
-    next: styleId === null ? '동작 방식 고르기' : source === undefined ? '기준 프레임 고르기' : null,
+    next: styleId === null ? '동작 방식 고르기' : !inRange ? '기준 프레임 고르기' : null,
+    chooseDraft: (id) => setDraft(id ? { job: id, frame: 0 } : null),
+    pickDraftFrame: (frame) => setDraft((was) => was ? { ...was, frame } : was),
+    reset: () => {
+      setFields(blank())
+      setDraft(null)
+      setPreset(first)
+      setStyleId(fittingStyle(first, movement)?.id ?? null)
+      setError('')
+    },
     choosePreset: (p) => {
       patch({ motion: freeName(character, p.id), frameCount: p.frames, durationMs: p.ms, loop: p.loop, purpose: p.purpose })
       setPreset(p)
@@ -133,7 +156,7 @@ export const REQUEST_HELP = [
 ]
 
 /** The request form in the side panel (Asset-AnimNew.dc.html). */
-export function AnimationRequestForm({ form, character, onClose }: { form: AnimationRequestState; character: CharacterView; onClose: () => void }) {
+export function AnimationRequestForm({ form, onClose }: { form: AnimationRequestState; onClose: () => void }) {
   const { request, patch, preset, styleId, picked, movement, drafts, draftSource, source } = form
   const bitmap = useSheetBitmap(source?.sheet.image ?? null)
   const sourceName = draftSource ? `아직 안 넣은 ${draftSource.spec.motion}` : request.sourceMotion
@@ -156,13 +179,13 @@ export function AnimationRequestForm({ form, character, onClose }: { form: Anima
       </div>
       {/* Only a request still in review is picked here: a registered motion's frame is picked on the stage. */}
       {drafts.length > 0 && <label className="as-draft-pick">아직 게임에 넣지 않은 동작에서 고르기
-        <select className="input" value={request.sourceJob ?? ''} onChange={(e) => patch(e.target.value ? { sourceJob: e.target.value, sourceFrame: 0 } : { sourceJob: undefined, sourceMotion: character.motions[0]?.name ?? request.sourceMotion })}>
+        <select className="input" value={request.sourceJob ?? ''} onChange={(e) => form.chooseDraft(e.target.value || null)}>
           <option value="">무대에서 고른 것</option>
           {drafts.map((j) => <option key={j.spec.id} value={j.spec.id}>{j.spec.motion}{j.facts.verdict === 'draft' ? ' (초안)' : ''}</option>)}
         </select>
       </label>}
       {draftSource?.sheet && <>
-        <SourceFrames sheet={draftSource.sheet} label={draftSource.spec.motion} picked={request.sourceFrame} onPick={(frame) => patch({ sourceFrame: frame })} />
+        <SourceFrames sheet={draftSource.sheet} label={draftSource.spec.motion} picked={request.sourceFrame} onPick={form.pickDraftFrame} />
         <p className="caption">아직 게임에 넣지 않은 그림을 기준으로 골랐습니다. 그 그림의 흠도 새 동작에 따라올 수 있습니다.</p>
       </>}
     </div>

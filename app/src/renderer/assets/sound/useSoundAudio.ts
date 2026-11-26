@@ -88,6 +88,10 @@ export class SoundAudio {
     for (const source of this.sources) { try { source.stop() } catch { /* Already ended. */ } }
     this.sources.clear()
   }
+  /** A sound started here is still sounding (not ended, stopped or dropped by a reload). */
+  isPlaying(): boolean {
+    return this.sources.size > 0
+  }
   dispose(): void {
     this.closed = true
     ++this.generation
