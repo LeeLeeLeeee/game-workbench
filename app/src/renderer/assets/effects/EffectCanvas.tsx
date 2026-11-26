@@ -115,8 +115,8 @@ export class EffectRenderer {
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
     let count: number | null = null
-    const index = probeId ? effects.findIndex((e) => e.id === probeId && e.on && e.kind === 'glow') : -1
-    if (index >= 0) {
+    const index = probeId ? effects.findIndex((e) => e.on && e.kind === 'glow') : -1
+    if (index >= 0 && effects[index].id === probeId) {
       const p = this.programFor(effects, probeId)
       // A static map with glow first can play indefinitely without another GPU readback.
       const moving = effects.slice(0, index).some((e) => e.on && (e.kind === 'shake' || e.kind === 'fog'))

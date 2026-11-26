@@ -2,7 +2,7 @@ import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpath
 import { join, sep } from 'node:path'
 import { PNG } from 'pngjs'
 import { effectTargetFile, hasEffectsTab, validTargetKey } from '../../shared/assetEffects'
-import { godotEffectShader } from '../../shared/effectShader'
+import { godotEffectShader, selectShaderEffects } from '../../shared/effectShader'
 import { sha256 } from '../infra/jsonStore'
 import { readAssetEffects } from './assetEffects'
 import { readAssetLayout } from './layout'
@@ -47,7 +47,7 @@ function source(game: string, asset: string, key: string, target: ReturnType<typ
   const frameWidth = Math.min(width, layout?.frameWidth ?? width)
   const saved = readAssetEffects(game, asset)
   if (saved.problem) throw new Error(saved.problem)
-  const effects = (saved.file.targets[key] ?? []).filter(effect => effect.on)
+  const effects = selectShaderEffects(saved.file.targets[key] ?? []).active
   const shader = godotEffectShader(effects, frameWidth, height)
   const sourceHash = sha256(bytes)
   const settingsHash = sha256(JSON.stringify(effects.map(({ kind, values }) => ({ kind, values }))))

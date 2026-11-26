@@ -12,9 +12,26 @@ export function fogShift(values: FogValues, timeMs: number): number {
   return (values.direction === 'right' ? 1 : -1) * Math.floor(values.speed * timeMs / 1000)
 }
 
+/** Preserve render order and report enabled glow rows skipped after the first. */
+export function selectShaderEffects(effects: readonly AssetEffect[]) {
+  const active: AssetEffect[] = []
+  const ignoredGlowIds: string[] = []
+  let hasGlow = false
+  for (const effect of effects) {
+    if (!effect.on) continue
+    if (effect.kind === 'glow' && hasGlow) {
+      ignoredGlowIds.push(effect.id)
+      continue
+    }
+    if (effect.kind === 'glow') hasGlow = true
+    active.push(effect)
+  }
+  return { active, ignoredGlowIds }
+}
+
 export function effectMargin(effects: readonly AssetEffect[]): number {
-  return effects.reduce((margin, e) => {
-    if (!e.on || e.kind === 'fog') return margin
+  return selectShaderEffects(effects).active.reduce((margin, e) => {
+    if (e.kind === 'fog') return margin
     return margin + Math.ceil(e.kind === 'shake' ? e.values.amount : e.values.radius)
   }, 0)
 }
@@ -96,16 +113,16 @@ vec4 fx_source(${args}) {
   if (any(lessThan(xy, ivec2(0))) || any(greaterThanEqual(xy, frame.zw))) { return vec4(0.0); }
   return texelFetch(sheet, frame.xy + xy, 0);
 }`]
-  if (effects.some(e => e.on && e.kind === 'fog')) parts.push(noise)
+  const { active } = selectShaderEffects(effects)
+  if (active.some(e => e.kind === 'fog')) parts.push(noise)
   let prev = 'fx_source'
-  for (const [i, effect] of effects.entries()) {
+  for (const [i, effect] of active.entries()) {
     if (effect.id === probeId && effect.kind === 'glow') {
       parts.push(`vec4 fx_result(${args}) {
   return fx_bright(${prev}(${pass}p), ${scalar(effect.values.threshold / 100)}) ? vec4(1.0) : vec4(0.0);
 }`)
       return parts.join('\n')
     }
-    if (!effect.on) continue
     const name = `fx_stage_${i}`
     parts.push(`vec4 ${name}(${args}) {
   ${stage(effect, prev)}

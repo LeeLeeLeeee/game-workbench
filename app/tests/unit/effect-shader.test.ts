@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { newEffect } from '../../src/shared/assetEffects'
-import { brightPixelCount, effectMargin, fogShift, shakeOffset } from '../../src/shared/effectShader'
+import { brightPixelCount, effectChainGlsl, effectMargin, fogShift, selectShaderEffects, shakeOffset } from '../../src/shared/effectShader'
 
 it('uses the parent clock in milliseconds and the signed direction of travel', () => {
   const shake = { axis: 'x', rate: 1, amount: 3 } as const
@@ -9,9 +9,14 @@ it('uses the parent clock in milliseconds and the signed direction of travel', (
   expect(fogShift({ color: '#ffffff', density: 35, direction: 'left', speed: 2 }, 3200)).toBe(-6)
 })
 
-it('reserves room for every enabled displacement and glow', () => {
-  const effects = [newEffect('shake', 'a'), newEffect('glow', 'b'), newEffect('glow', 'c')]
-  expect(effectMargin([...effects, { ...effects[1], on: false }, newEffect('fog', 'e')])).toBe(7)
+it('keeps only the first enabled glow and reports ignored IDs without discarding other stages', () => {
+  const active = (['shake', 'fog', 'glow', 'shake', 'fog'] as const).map((kind, i) => newEffect(kind, String(i)))
+  const laterGlow = newEffect('glow', 'later')
+  const effects = [{ ...laterGlow, id: 'off', on: false }, ...active, laterGlow]
+  expect(selectShaderEffects(effects)).toEqual({ active, ignoredGlowIds: ['later'] })
+  expect(effectMargin(effects)).toBe(5)
+  expect(effectChainGlsl(effects)).toBe(effectChainGlsl(active))
+  expect(effectChainGlsl(effects, 'later')).toBe(effectChainGlsl(active))
 })
 
 it('counts visible pixels strictly above the weighted brightness threshold', () => {
