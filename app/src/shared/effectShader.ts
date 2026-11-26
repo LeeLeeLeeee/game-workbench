@@ -151,26 +151,45 @@ void main() {
 export const godotEffectShader: GodotEffectShader = (effects, frameWidth, frameHeight) => `shader_type canvas_item;
 render_mode unshaded;
 uniform float fx_clock = -1.0;
-// Sprite2D at native texture size uses the default, including when its Node2D is scaled.
-// For draw_texture_rect_region use destination size / source size. Negate a flipped axis.
+// Sprite2D, AnimatedSprite2D and draw rects up to source size work as-is, including flips.
+// Only for a larger custom draw_texture_rect_region destination: set fx_rect_scale to
+// destination size / source size. Node2D scale and the signs of flipped axes are automatic.
 uniform vec2 fx_rect_scale = vec2(1.0);
 const vec2 fx_size = vec2(${scalar(frameWidth)}, ${scalar(frameHeight)});
 const float fx_pad = ${scalar(effectMargin(effects))};
-varying vec2 fx_pos;
+varying vec2 fx_corner;
+varying vec2 fx_original;
+vec2 fx_guard() {
+  return (fx_size + fx_pad) * abs(fx_rect_scale);
+}
 varying flat vec2 fx_origin;
 varying vec4 fx_modulate;
 void vertex() {
   int id = VERTEX_ID % 6;
   vec2 corner = vec2(float(id == 2 || id == 3 || id == 5), float(id == 1 || id == 2 || id == 5));
-  vec2 outward = (2.0 * corner - 1.0) * fx_pad;
+
   fx_origin = round(UV / TEXTURE_PIXEL_SIZE - corner * fx_size);
-  fx_pos = corner * fx_size + outward;
+  fx_corner = corner;
+  fx_original = VERTEX;
   fx_modulate = COLOR;
-  VERTEX += outward * fx_rect_scale;
+  // The vertex API has no signed destination rectangle. Cross the two ends of
+  // the quad to cover both flip directions; an ordinary native rect gets exactly its padding.
+  if (fx_pad > 0.0) {
+    VERTEX -= (2.0 * corner - 1.0) * fx_guard();
+  }
 }
 ${effectChainGlsl(effects)}
 void fragment() {
   float t = fx_clock < 0.0 ? TIME : fx_clock;
-  COLOR = fx_result(TEXTURE, ivec4(ivec2(fx_origin), ivec2(fx_size)), t, floor(fx_pos)) * fx_modulate;
+  vec2 pos = fx_corner * fx_size;
+  if (fx_pad > 0.0) {
+    // Both varyings are affine on this quad. Their screen gradients give the
+    // original signed local width/height, even under a rotated or scaled Node2D.
+    vec2 dx = dFdx(fx_corner), dy = dFdy(fx_corner);
+    vec2 span = (dx * dFdx(fx_original) + dy * dFdy(fx_original)) / (dx * dx + dy * dy);
+    pos -= (2.0 * fx_corner - 1.0) * fx_guard() * fx_size / span;
+    if (any(lessThan(pos, vec2(-fx_pad))) || any(greaterThanEqual(pos, fx_size + fx_pad))) { discard; }
+  }
+  COLOR = fx_result(TEXTURE, ivec4(ivec2(fx_origin), ivec2(fx_size)), t, floor(pos)) * fx_modulate;
 }
 `

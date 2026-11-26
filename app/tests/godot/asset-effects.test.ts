@@ -102,10 +102,13 @@ it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 
     const samples = [
       { ...char, seconds: 0.25 }, { ...char, seconds: 0.75 },
       { ...map, seconds: 0 }, { ...map, seconds: 3 },
-      { ...char, seconds: 0.25, half_rect: true }, { ...char, seconds: 0.25, flip: true }
+      { ...char, seconds: 0.25, rectScale: 0.5 }, { ...char, seconds: 0.25, rectScale: 2 },
+      ...[false, true].flatMap(animated => [[true, false], [false, true], [true, true]].map(([flipH, flipV]) =>
+        ({ ...char, seconds: 0.25, animated, flipH, flipV, scale: 2 })))
     ].map((sample, i) => {
       const pad = effectMargin(sample.effects)
-      return { ...sample, frame: sample.frames === 1 ? 0 : 1, pad, width: width + 2 * pad, height: height + 2 * pad, output: join(game, i + '.png') }
+      const scale = 'scale' in sample ? sample.scale : 1
+      return { ...sample, scale, frame: sample.frames === 1 ? 0 : 1, pad, width: (width + 2 * pad) * scale, height: (height + 2 * pad) * scale, output: join(game, i + '.png') }
     })
     writeFileSync(join(game, 'samples.json'), JSON.stringify(samples))
     const result = spawnSync(godot, ['--path', game, '--resolution', '128x128', '--rendering-method', process.env.GODOT_RENDERING_METHOD ?? 'gl_compatibility', '--script', join(__dirname, 'asset-effects-capture.gd')], { encoding: 'utf8', timeout: 30000 })
@@ -124,7 +127,8 @@ it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 
     for (const sample of samples) {
       const input: PreviewInput = {
         source: 'data:image/png;base64,' + readFileSync(sample.source).toString('base64'),
-        frame: { x: sample.frame * width, y: 0, width, height }, effects: sample.effects, timeMs: sample.seconds * 1000, flip: 'flip' in sample
+        frame: { x: sample.frame * width, y: 0, width, height }, effects: sample.effects, timeMs: sample.seconds * 1000,
+        scale: sample.scale, flipH: 'flipH' in sample && sample.flipH, flipV: 'flipV' in sample && sample.flipV
       }
       const base64 = await page.evaluate((data) =>
         window.FxPreview.capture(data), input)

@@ -7,7 +7,9 @@ export interface PreviewInput {
   frame: { x: number; y: number; width: number; height: number }
   effects: AssetEffect[]
   timeMs: number
-  flip: boolean
+  flipH: boolean
+  flipV: boolean
+  scale: number
 }
 
 export async function capture(input: PreviewInput): Promise<string> {
@@ -17,12 +19,14 @@ export async function capture(input: PreviewInput): Promise<string> {
   try {
     renderer.draw(image, input.frame, input.effects, input.timeMs)
     const flat = document.createElement('canvas')
-    flat.width = canvas.width
-    flat.height = canvas.height
+    flat.width = canvas.width * input.scale
+    flat.height = canvas.height * input.scale
     const ctx = flat.getContext('2d')!
     ctx.fillStyle = 'black'
     ctx.fillRect(0, 0, flat.width, flat.height)
-    if (input.flip) { ctx.translate(flat.width, 0); ctx.scale(-1, 1) }
+    ctx.imageSmoothingEnabled = false
+    ctx.translate(input.flipH ? flat.width : 0, input.flipV ? flat.height : 0)
+    ctx.scale(input.flipH ? -input.scale : input.scale, input.flipV ? -input.scale : input.scale)
     ctx.drawImage(canvas, 0, 0)
     return flat.toDataURL('image/png').split(',')[1]
   } finally {
