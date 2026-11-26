@@ -26,6 +26,7 @@ func capture():
 			sprite.hframes = sample.frames
 			sprite.frame = sample.frame
 			sprite.centered = false
+			sprite.flip_h = sample.get("flip", false)
 			node = sprite
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		node.position = Vector2(sample.pad, sample.pad)
@@ -33,6 +34,8 @@ func capture():
 		node.material.set_shader_parameter("fx_clock", sample.seconds)
 		if sample.get("half_rect", false):
 			node.material.set_shader_parameter("fx_rect_scale", Vector2(0.5, 0.5))
+		if sample.get("flip", false):
+			node.material.set_shader_parameter("fx_rect_scale", Vector2(-1, 1))
 		viewport.size = Vector2i(sample.width, sample.height)
 		viewport.add_child(node)
 		await RenderingServer.frame_post_draw
