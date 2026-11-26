@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
@@ -105,13 +105,21 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   await detail().locator('.sound-stage').click()
   await page.keyboard.press('Enter')
   await expect.poll(() => read<SoundFile>(join(game, 'assets/sounds/sound-1/sound.json')).name).toBe('칼 맞는 소리 B')
-  // The saved file is read again first (저장 turns off), so the next edit is not taken over by that reload.
-  await expect(detail().getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  // The screen reads the saved file again first (its title is the saved name), so the next edit is not taken over by
+  // that reload (V1 re-review P3-1).
+  await expect(detail().locator('h1')).toHaveText('칼 맞는 소리 B')
   await detail().getByLabel('소리 이름').fill('칼 맞는 소리')
   await detail().locator('.sound-stage').click()
   await page.keyboard.press('Enter')
   await expect.poll(() => read<SoundFile>(join(game, 'assets/sounds/sound-1/sound.json')).name).toBe('칼 맞는 소리')
+  await expect(detail().locator('h1')).toHaveText('칼 맞는 소리')
   await expect(detail().getByRole('button', { name: '저장', exact: true })).toBeDisabled()
+  // With nothing changed 저장 is off, and Enter from the stage does not save: the file is not written again (re-review P3-2).
+  const written = statSync(join(game, 'assets/sounds/sound-1/sound.json')).mtimeMs
+  await detail().locator('.sound-stage').click()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(600)
+  expect(statSync(join(game, 'assets/sounds/sound-1/sound.json')).mtimeMs).toBe(written)
   await detail().getByRole('button', { name: '재생', exact: true }).click()
   await expect.poll(starts).toBe(1)
   await detail().getByRole('button', { name: '멈춤', exact: true }).click()

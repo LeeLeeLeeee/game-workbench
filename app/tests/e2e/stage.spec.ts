@@ -97,10 +97,11 @@ test.beforeAll(async () => {
   }
   writeFileSync(join(dir, 'idle.png'), PNG.sync.write(image))
   writeFileSync(join(dir, 'asset.json'), JSON.stringify({ version: 1, motions: { idle: { frameWidth: 96, frameHeight: 84, frameCount: 2 } } }))
-  // V1 review P2-9, P2-10: a motion of 10 frames, one of 3 with notes on what each frame does and one of 4 without.
+  // V1 review P2-9, P2-10 (re-review P2-4): motions of 10, 9 and 8 frames, one of 3 with notes on what each frame does
+  // and one of 4 without.
   const paced = join(root, 'sprite-lab/assets/characters/paced')
   mkdirSync(paced)
-  for (const [motion, frames] of [['run', 10], ['jab', 3], ['step', 4]] as const) {
+  for (const [motion, frames] of [['run', 10], ['hop', 9], ['eight', 8], ['jab', 3], ['step', 4]] as const) {
     const sheet = new PNG({ width: 32 * frames, height: 32 })
     for (let i = 0; i < frames; i++) for (let y = 8; y < 24; y++) for (let x = 8 + i; x < 20 + i; x++) sheet.data.set([200, 180, 60, 255], (y * sheet.width + i * 32 + x) * 4)
     writeFileSync(join(paced, `${motion}.png`), PNG.sync.write(sheet))
@@ -108,7 +109,9 @@ test.beforeAll(async () => {
   writeFileSync(join(paced, 'asset.json'), JSON.stringify({ version: 1, motions: {
     run: { frameWidth: 32, frameHeight: 32, frameCount: 10, durations: [60, 80, 100, 60, 80, 100, 60, 80, 100, 120] },
     jab: { frameWidth: 32, frameHeight: 32, frameCount: 3, frameIntents: [{ intent: '준비', next: '뻗음' }, { intent: '뻗음', next: '돌아옴' }, { intent: '돌아옴', next: '준비' }] },
-    step: { frameWidth: 32, frameHeight: 32, frameCount: 4 }
+    step: { frameWidth: 32, frameHeight: 32, frameCount: 4 },
+    hop: { frameWidth: 32, frameHeight: 32, frameCount: 9 },
+    eight: { frameWidth: 32, frameHeight: 32, frameCount: 8 }
   } }))
   const unknown = join(root, 'sprite-lab/assets/characters/unknown')
   mkdirSync(unknown)
@@ -285,4 +288,32 @@ test('10 frames: the time band keeps a piece over each cell; notes or none keep 
   expect((await box(stage)).height).toBe(withNotes)
   await motions.getByRole('button', { name: /^run/ }).click()
   expect((await box(stage)).height).toBe(withNotes)
+})
+
+// V1 re-review P2-4: the frame row is as high with 8 frames as with 9, whether the 9 fit (1920) or scroll (1440, 1100).
+test('8 and 9 frames keep one stage height at 1100, 1440 and 1920; Space on a frame cell plays', async () => {
+  const motions = page.getByRole('navigation', { name: '동작' })
+  const stage = page.getByRole('main', { name: '그림 작업 공간' }).locator('.as-stage')
+  const strip = page.locator('.as-strip')
+  for (const width of [1920, 1440, 1100]) {
+    await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ width: w, height: 960 }), width)
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+    await motions.getByRole('button', { name: /^eight/ }).click()
+    await expect(strip).not.toHaveAttribute('data-many', 'true')
+    const eight = (await box(stage)).height
+    await motions.getByRole('button', { name: /^hop/ }).click()
+    await expect(strip).toHaveAttribute('data-many', 'true')
+    const fits = await strip.evaluate((el) => el.scrollWidth <= el.clientWidth)
+    if (width === 1920) expect(fits).toBe(true)
+    expect((await box(stage)).height, `${width}: 9 frames${fits ? ' that fit' : ''}`).toBe(eight)
+  }
+  // 2차 V1 decision: a frame cell is part of the player; Space there plays and pauses instead of pressing it again.
+  await motions.getByRole('button', { name: /^eight/ }).click()
+  const play = page.locator('.read-bar').getByRole('button', { name: '재생', exact: true })
+  await page.getByRole('main', { name: '그림 작업 공간' }).getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 3,/ }).click()
+  await expect(play).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Space')
+  await expect(play).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Space')
+  await expect(play).toHaveAttribute('aria-pressed', 'false')
 })

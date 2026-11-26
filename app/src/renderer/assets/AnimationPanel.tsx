@@ -58,6 +58,10 @@ export interface AnimationRequestState {
   pickDraftFrame: (frame: number) => void
   /** Back to a new request (made, or closed with Esc): what was written is dropped. */
   reset: () => void
+  /** The 동작 이름 typed by the person (marks it as theirs: opening the form again keeps it). */
+  setName: (name: string) => void
+  /** On opening: a name the person did not type follows the motions there are now (V1 re-review P2-3). */
+  refreshName: () => void
   preset: MotionPreset
   choosePreset: (preset: MotionPreset) => void
   /** The picked style's id ('agent' = the agent picks; null = not picked yet). */
@@ -83,9 +87,10 @@ type RequestFields = Omit<AnimationRequest, 'sourceMotion' | 'sourceFrame' | 'so
 /**
  * 애니메이션 만들기 (design-notes-r2 4번): the motion and frame picked on the stage are the 기준 (`sourceMotion`,
  * `sourceFrame`); a draft still in review can be picked in the form instead, and going back to the stage takes what the
- * stage shows then (V1 review P2-2). `stagePick` counts picks on the stage, so picking the frame already shown still takes
- * the 기준 back from a draft. The asset screen holds this while it is open, so looking at other rows keeps what was
- * written (V1 review P2-3). `onCreated` gets the new request and what the app's auto run said.
+ * stage shows then (V1 review P2-2). `stagePick` counts what the person picks on the stage while the form is open (a frame,
+ * a step, a motion): only that takes the 기준 back from a draft, never looking at other rows or the stage playing (V1
+ * re-review P2-1). The asset screen holds this while it is open, so looking at other rows keeps what was written (V1
+ * review P2-3). `onCreated` gets the new request and what the app's auto run said.
  */
 export function useAnimationRequest({ gameId, character, sourceMotion, sourceFrame, stagePick, jobs, onReload, onCreated }: {
   gameId: string; character: CharacterView; sourceMotion: string; sourceFrame: number; stagePick: number
@@ -96,6 +101,8 @@ export function useAnimationRequest({ gameId, character, sourceMotion, sourceFra
   const blank = (): RequestFields => ({ motion: freeName(character, first.id), frameCount: first.frames, durationMs: first.ms, loop: first.loop,
     direction: '기준 그림과 같은 방향', purpose: first.purpose, brief: '', route: 'sheet' })
   const [fields, setFields] = useState<RequestFields>(blank)
+  /** The person typed the name: it is theirs, not the preset's default. */
+  const [named, setNamed] = useState(false)
   const [draft, setDraft] = useState<{ job: string; frame: number } | null>(null)
   const [preset, setPreset] = useState<MotionPreset>(first)
   const [styleId, setStyleId] = useState<string | null>(() => fittingStyle(first, movement)?.id ?? null)
@@ -113,10 +120,12 @@ export function useAnimationRequest({ gameId, character, sourceMotion, sourceFra
   const patch = (change: Partial<RequestFields>): void => setFields((r) => ({ ...r, ...change }))
   // The stage stays beside the form: a motion or frame picked there takes the 기준 back from a draft picked in the form.
   // The rest of the request being written is kept.
-  useEffect(() => { setDraft(null) }, [sourceMotion, sourceFrame, stagePick])
+  useEffect(() => { setDraft(null) }, [stagePick])
   // A 기준 frame the picture does not have (a stale pick) never turns 만들기 on.
   const inRange = source !== undefined && request.sourceFrame >= 0 && request.sourceFrame < source.sheet.frameCount
-  const canCreate = !busy && inRange && styleId !== null
+  // A name the asset already has is refused by the app (animation.ts): 만들기 stays off and says why.
+  const taken = character.motions.some((m) => m.name === fields.motion.trim())
+  const canCreate = !busy && inRange && styleId !== null && !taken
   const create = (): void => {
     if (!canCreate) return
     setBusy(true); setError('')
@@ -131,11 +140,14 @@ export function useAnimationRequest({ gameId, character, sourceMotion, sourceFra
     })()
   }
   return { request, patch, preset, styleId, setStyleId, picked, movement, drafts, draftSource, source, busy, error, canCreate, create,
-    next: styleId === null ? '동작 방식 고르기' : !inRange ? '기준 프레임 고르기' : null,
+    next: styleId === null ? '동작 방식 고르기' : !inRange ? '기준 프레임 고르기' : taken ? `다른 동작 이름 쓰기 (${fields.motion.trim()}는 이미 있음)` : null,
+    setName: (name) => { setNamed(true); patch({ motion: name }) },
+    refreshName: () => { if (!named) patch({ motion: freeName(character, preset.id) }) },
     chooseDraft: (id) => setDraft(id ? { job: id, frame: 0 } : null),
     pickDraftFrame: (frame) => setDraft((was) => was ? { ...was, frame } : was),
     reset: () => {
       setFields(blank())
+      setNamed(false)
       setDraft(null)
       setPreset(first)
       setStyleId(fittingStyle(first, movement)?.id ?? null)
@@ -143,6 +155,7 @@ export function useAnimationRequest({ gameId, character, sourceMotion, sourceFra
     },
     choosePreset: (p) => {
       patch({ motion: freeName(character, p.id), frameCount: p.frames, durationMs: p.ms, loop: p.loop, purpose: p.purpose })
+      setNamed(false)
       setPreset(p)
       setStyleId(fittingStyle(p, movement)?.id ?? null)
     } }
@@ -213,7 +226,7 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
       </div>
     </div>
     <div className="as-field-row">
-      <label className="as-name">동작 이름<input className="input" value={request.motion} maxLength={48} onChange={(e) => patch({ motion: e.target.value })} placeholder="idle" /></label>
+      <label className="as-name">동작 이름<input className="input" value={request.motion} maxLength={48} onChange={(e) => form.setName(e.target.value)} placeholder="idle" /></label>
       <label>프레임 수<input className="input" type="number" min={2} max={16} value={request.frameCount} onChange={(e) => patch({ frameCount: Number(e.target.value) })} /></label>
       <label>한 프레임 시간<span className="as-unit"><input className="input" type="number" min={20} max={60000} step={10} value={request.durationMs} aria-label="한 프레임 기본 시간(ms)" onChange={(e) => patch({ durationMs: Number(e.target.value) })} />ms</span></label>
     </div>

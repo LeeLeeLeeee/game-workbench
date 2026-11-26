@@ -45,8 +45,9 @@
 .as-frame-intent { height: 30px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 11px; line-height: 15px; text-align: center; word-break: keep-all; }
 .as-frame[aria-pressed='true'] .as-frame-intent { color: var(--pearl); }
 /* Past 8 frames the row keeps its height and scrolls sideways by itself (the band follows the cells' widths). */
-.as-strip[data-many] { overflow-x: auto; }
-/* Every row keeps room for a thin sideways scrollbar, so a row of 9+ frames is as high as the others (V1 review P2-10). */
+/* Every row keeps 8px for a thin sideways scrollbar. A row of 9+ frames always shows that track (scroll, not auto), so it is
+   as high as the others whether its frames fit or not (V1 review P2-10, re-review P2-4). */
+.as-strip[data-many] { overflow-x: scroll; }
 .as-strip { padding-bottom: 8px; }
 .as-strip[data-many] { padding-bottom: 0; }
 .as-strip[data-many]::-webkit-scrollbar { height: 8px; }

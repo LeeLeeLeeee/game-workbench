@@ -23,6 +23,11 @@ function isLightHandle(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.dataset.lightHandle !== undefined
 }
 
+/** A frame cell or the 재생 button: parts of the player, which leave Space to it (2차 V1 decision). */
+function playerControl(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('.as-frame, .as-play') !== null
+}
+
 /** Keys typed in the 새 동작 요청 form (its chips, checkboxes) belong to it, not to the stage. */
 function inRequestForm(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('.as-request') !== null
@@ -163,8 +168,10 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const [jobId, setJobId] = useState<string | null>(null)
   /** 새 동작 요청 is open in the side panel. */
   const [requesting, setRequesting] = useState(false)
-  /** Counts picks on the stage (a frame or a motion), so picking the shown frame again takes the 기준 back from a draft. */
+  /** Counts what is picked on the stage while the form is open (a frame, a step, a motion): picking the shown frame again
+   *  still takes the 기준 back from a draft, and nothing else does (V1 re-review P2-1). */
   const [stagePick, setStagePick] = useState(0)
+  const pickedOnStage = (): void => { if (requesting) setStagePick((n) => n + 1) }
   /** Where the focus goes once the request form opens or closes (V1 review P2-6). */
   const focusAfter = useRef<'form' | 'opener' | null>(null)
   const makeButton = useRef<HTMLButtonElement>(null)
@@ -238,11 +245,12 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     setJobId(null)
     setMotionName(row.motion)
     setFrame(0)
-    setStagePick((n) => n + 1)
+    pickedOnStage()
   }
   const step = (delta: number): void => {
     setPlaying(false)
     setFrame((shown + delta + count) % count)
+    pickedOnStage()
   }
   const changeFps = (text: string): void => {
     setFpsDraft(text)
@@ -260,6 +268,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const openRequest = (): void => {
     // An editor opened into the side panel closes the help, which would hide it (1차 rule, V1 review P2-5).
     closeHelp?.()
+    form.refreshName()
     setPlaying(false); setJobId(null); setRequesting(true)
     focusAfter.current = 'form'
   }
@@ -292,7 +301,8 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
         form.create()
         break
       case 'Space':
-        if (controlTarget(e.target)) return
+        // The frame cells and 재생 are the player's own: Space there plays or pauses (lead, 2차 V1) instead of pressing them.
+        if (controlTarget(e.target) && !playerControl(e.target)) return
         if (jobId !== null || !isCharacter || count < 2 || !motion) return
         if (!playing && motion.loop === false && shown === count - 1) setFrame(0)
         setPlaying((p) => !p)
@@ -388,7 +398,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
       light={normalMaps ? { lit, onView: lighting.setView } : null} />
   const stage = staticView ? <StaticStage view={staticView} pixels={pixels} />
     : <SpriteStage asset={{ characterName: character.name, motion, reference, bitmap }} frame={shown} scale={shownScale} compare={shownCompare} onRoom={setRoom}
-      stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={(i) => { setPlaying(false); setFrame(i); setStagePick((n) => n + 1) }}
+      stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={(i) => { setPlaying(false); setFrame(i); pickedOnStage() }}
       lighting={{
         stageImage: litFrame ?? bitmap,
         stageFrame: litFrame ? 0 : shown,

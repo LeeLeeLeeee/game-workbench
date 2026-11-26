@@ -63,13 +63,20 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
       setNotice(result.ok ? '저장했습니다' : result.message)
     } catch (error) { setNotice(errorText(error)) } finally { setSaving(false) }
   }
-  const play = (): void => { audio.unlock(); audio.stop(); if (audio.play(id, 100, 1, loop)) setPlayingSince(performance.now()) }
+  // A reload (the file changed, or saved here) stops the sound at once and decodes it again. From its start the play mark
+  // is off and play waits for the new sound; the old one is never played again (V1 re-review P2-2).
+  const reloading = audio.loading
+  const play = (): void => {
+    if (audio.loading) return
+    audio.unlock(); audio.stop()
+    if (audio.play(id, 100, 1, loop)) setPlayingSince(performance.now())
+  }
   const stop = (): void => { audio.stop(); setPlayingSince(null) }
-  // A reload (the file changed, or saved here) stops the sound and decodes it again: the play mark stops with it (V1 review P2-4).
   const buffer = item?.buffer ?? null
-  useEffect(() => { setPlayingSince(null) }, [buffer])
+  useEffect(() => { setPlayingSince(null) }, [buffer, reloading])
+  const since = reloading ? null : playingSince
   const duration = (analysis?.durationMs ?? 0) / 1000
-  const position = usePosition(playingSince, duration, loop, () => setPlayingSince(null))
+  const position = usePosition(since, duration, loop, () => setPlayingSince(null))
   const warnings = analysis ? [analysis.silent ? '소리가 없습니다' : '', analysis.late ? '앞부분이 조용합니다' : '', analysis.hot ? '소리가 찌그러질 수 있습니다' : ''].filter(Boolean) : []
   const format = sound?.file.endsWith('.ogg') ? 'OGG' : 'WAV'
   const facts = analysis ? [
@@ -81,7 +88,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
   const wave = analysis && <svg className="sound-wave" viewBox="0 0 512 100" preserveAspectRatio="none" role="img" aria-label="소리 파형">
     <line x1="0" y1="50" x2="512" y2="50" />
     {analysis.waveform.map((peak, index) => <line key={index} x1={(index + 0.5) * 512 / analysis.waveform.length} x2={(index + 0.5) * 512 / analysis.waveform.length} y1={50 - peak * 48} y2={50 + peak * 48} />)}
-    {playingSince !== null && duration > 0 && <line className="sound-at" x1={position / duration * 512} x2={position / duration * 512} y1="0" y2="100" />}
+    {since !== null && duration > 0 && <line className="sound-at" x1={position / duration * 512} x2={position / duration * 512} y1="0" y2="100" />}
   </svg>
 
   if (embedded) {
@@ -111,7 +118,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
     changed: sound !== null && (name !== sound.name || loop !== sound.loop), notice,
     save: { disabled: saving || !sound || !name.trim() || (name === sound.name && loop === sound.loop), run: () => void save() },
     wave, facts,
-    play: { canPlay: Boolean(item?.buffer), playing: playingSince !== null, isPlaying: () => audio.isPlaying(), position, duration, loop, onPlay: play, onStop: stop, onLoop: (on) => { stop(); setLoop(on) } },
+    play: { canPlay: Boolean(item?.buffer) && !reloading, playing: since !== null, isPlaying: () => audio.isPlaying(), position, duration, loop, onPlay: play, onStop: stop, onLoop: (on) => { stop(); setLoop(on) } },
     name: sound ? { value: name, onChange: setName } : null, problem: item?.problem ?? null })
 }
 
@@ -166,7 +173,9 @@ function SoundSheetKeys({ play, save }: { play: { canPlay: boolean; isPlaying: (
         keys.current.save.run()
         return
       }
-      if (e.code !== 'Space' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || isEditableTarget(e.target) || controlTarget(e.target)) return
+      // 재생 is the player's own: Space there plays or stops (2차 V1 decision) instead of pressing it.
+      const own = e.target instanceof Element && e.target.closest('.as-play') !== null
+      if (e.code !== 'Space' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || isEditableTarget(e.target) || (controlTarget(e.target) && !own)) return
       if (document.querySelector('section.help') !== null) return
       const now = keys.current.play
       if (!now.canPlay) return

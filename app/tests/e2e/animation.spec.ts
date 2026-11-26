@@ -319,7 +319,10 @@ test('등록 에셋: the request form keeps its 기준, its words and the focus;
   await form.getByLabel('아직 게임에 넣지 않은 동작에서 고르기').selectOption('')
   await expect(form.getByText('attack · 4번 프레임', { exact: true })).toBeVisible()
 
-  // P2-3: what was written stays while other rows are looked at, and is there when the form opens again.
+  // P2-3 and re-review P2-1: what was written and a draft picked as the 기준 stay while other rows are looked at; only a
+  // pick on the stage while the form is open takes the 기준 back.
+  await form.getByLabel('아직 게임에 넣지 않은 동작에서 고르기').selectOption({ label: 'dash (초안)' })
+  await form.getByRole('button', { name: 'dash 2번 프레임', exact: true }).click()
   await form.getByLabel('추가로 바라는 점 (선택)').fill('끝에 숨을 고르게')
   await form.getByRole('radio', { name: '에이전트에게 맡기기', exact: true }).click()
   // P2-7: a focused row takes Space (it opens), not the screen's play key.
@@ -327,10 +330,12 @@ test('등록 에셋: the request form keeps its 기준, its words and the focus;
   await page.keyboard.press('Space')
   await expect(head.locator('h1')).toHaveText(/ · dash$/)
   await list.getByRole('button', { name: /^attack/ }).click()
-  await page.getByRole('main', { name: '그림 작업 공간' }).getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 4,/ }).click()
   await head.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
+  await expect(form.getByText('아직 안 넣은 dash · 2번 프레임', { exact: true })).toBeVisible()
   await expect(form.getByLabel('추가로 바라는 점 (선택)')).toHaveValue('끝에 숨을 고르게')
   await expect(form.getByRole('radio', { name: '에이전트에게 맡기기', exact: true })).toHaveAttribute('aria-checked', 'true')
+  await page.getByRole('main', { name: '그림 작업 공간' }).getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 4,/ }).click()
+  await expect(form.getByText('attack · 4번 프레임', { exact: true })).toBeVisible()
 
   // P2-8: Enter outside the form's fields is 제작 요청 만들기; the request's 기준 is attack 4.
   const count = (await requests()).length
@@ -341,9 +346,25 @@ test('등록 에셋: the request form keeps its 기준, its words and the focus;
   expect(made2).toMatchObject({ sourceMotion: 'attack', sourceFrame: 3 })
   expect(made2?.sourceJob).toBeUndefined()
   await expect(head.locator('h1')).toHaveText(/ · idle$/)
-  // Made, the form starts again empty.
-  await list.getByRole('button', { name: /^attack/ }).click()
+
+  // Re-review P2-3: idle made and put in the game, the next form's own name is idle_2; a name the asset has keeps 만들기 off.
+  const idleDir = dirOf(made2!.id)
+  const frames = new PNG({ width: 80 * 6, height: 96 })
+  for (let i = 0; i < 6; i++) for (let y = 16; y < 88; y++) for (let x = 28 + i; x < 52 + i; x++) frames.data.set([48, 64, 80, 255], (y * frames.width + i * 80 + x) * 4)
+  writeFileSync(join(idleDir, 'raw.png'), PNG.sync.write(frames))
+  await cli(['import', idleDir, join(idleDir, 'raw.png'), '--columns', '6'])
+  writeFileSync(join(idleDir, 'review.md'), '전송 검사용 합성 프레임입니다. 실제 Aseprite 저장·내보내기와 시간만 확인하며 그림 완성도 검증은 아닙니다.')
+  await cli(['review', idleDir, '--notes', 'review.md', '--verdict', 'draft', '--open', '합성 프레임의 동작 완성도는 확인하지 않았습니다.'])
+  await head.getByRole('checkbox', { name: '재생·정지하며 확인함' }).check()
+  await head.getByRole('button', { name: '게임에 넣기', exact: true }).click()
+  await expect(list.getByRole('button', { name: /^idle/ })).toHaveAttribute('aria-current', 'true')
   await head.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
+  // Made, the form started again: empty words, and its own name follows the motions there are now.
   await expect(form.getByLabel('추가로 바라는 점 (선택)')).toHaveValue('')
+  await expect(form.getByLabel('동작 이름')).toHaveValue('idle_2')
+  await form.getByRole('radio', { name: '에이전트에게 맡기기', exact: true }).click()
+  await form.getByLabel('동작 이름').fill('attack')
+  await expect(head.getByRole('button', { name: '제작 요청 만들기', exact: true })).toBeDisabled()
+  await expect(head.locator('.screen-head-status')).toContainText('attack는 이미 있음')
   await page.keyboard.press('Escape')
 })
