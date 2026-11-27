@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { importPaletteFile, readPaletteFile } from '../../src/main/maker/palette'
+import { createDefaultPalette, importPaletteFile, readPaletteFile } from '../../src/main/maker/palette'
 
 const GPL = ['GIMP Palette', 'Name: squad', 'Columns: 0', '#', '  0   0   0\ttransparent', ' 30  13  10\toutline', '175 157 145\tsteel.3', ' 30  13  10\tdup', ''].join('\n')
 
@@ -24,6 +24,18 @@ afterEach(() => {
 
 it('reads a .gpl in order without the transparent row or repeats', () => {
   expect(readPaletteFile(game, 'palettes/squad.gpl')).toEqual({ ok: true, colors: ['#1e0d0a', '#af9d91'] })
+})
+
+it('creates a reusable 24-color game palette without overwriting an existing palette', () => {
+  const existing = join(game, 'palettes', 'workbench-24.gpl')
+  writeFileSync(existing, GPL)
+  const created = createDefaultPalette(game)
+  expect(created).toMatchObject({ ok: true, file: 'palettes/workbench-24-2.gpl', copied: true })
+  if (!created.ok) throw new Error(created.message)
+  expect(created.colors).toHaveLength(24)
+  expect(readPaletteFile(game, created.file)).toEqual({ ok: true, colors: created.colors })
+  expect(createDefaultPalette(game)).toEqual({ ...created, copied: false })
+  expect(readFileSync(existing, 'utf8')).toBe(GPL)
 })
 
 it('reads #rrggbb from any other text file', () => {

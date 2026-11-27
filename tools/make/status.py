@@ -130,6 +130,8 @@ def load(d):
         view = read_json(game_file)["view"] if game_file.exists() else "side"
         if kind in ("prop", "material", "tileset", "map"):
             view = spec[kind].get("view", view)
+        if kind == "character" and view != "quarter":
+            view = "side"
         if manifest.get("view", "side") != view:
             raise Stop("시점이 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
     skeleton = read_json(d / "skeleton.json") if kind == "character" else None

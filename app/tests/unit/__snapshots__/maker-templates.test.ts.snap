@@ -840,6 +840,38 @@ exports[`generateSkeleton > human matches the fixed snapshot and comes out the s
 }
 `;
 
+exports[`generateSkeleton > limbless matches the fixed snapshot and comes out the same twice 1`] = `
+{
+  "body": "custom",
+  "bones": [
+    {
+      "connected": false,
+      "group": "torso",
+      "head": [
+        0,
+        0,
+        0,
+      ],
+      "name": "body",
+      "parent": null,
+      "partOf": null,
+      "radius": 9,
+      "side": "center",
+      "tail": [
+        0,
+        20,
+        0,
+      ],
+    },
+  ],
+  "from": {
+    "preset": null,
+    "template": "limbless",
+  },
+  "pose": {},
+}
+`;
+
 exports[`generateSkeleton > quadruped matches the fixed snapshot and comes out the same twice 1`] = `
 {
   "body": "quadruped",

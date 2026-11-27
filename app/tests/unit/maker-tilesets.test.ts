@@ -283,7 +283,7 @@ describe('finished material references and tileset use cases', () => {
   })
 
   it.each([16, 47] as const)('refuses odd quarter game sizes for layout %i with a remedy, without changing props or materials', (layout) => {
-    expect(saveGameMake(store, 'quarter', 15).ok).toBe(true)
+    store.writeGame({ version: 1, view: 'quarter', tileSize: 15 })
     const result = createAsset(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, layout } }, NOW)
     expect(result).toMatchObject({ ok: false, problems: [{ message: tilesetSizeProblem({ view: 'quarter', tileSize: 15 }) }] })
     expect(createAsset(store, 'stone', { kind: 'material', material: { tileSize: 15, repeat: 'both', variants: 1 } }, NOW).ok).toBe(true)

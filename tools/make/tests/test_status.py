@@ -62,6 +62,17 @@ def test_a_changed_spec_stops_before_anything(char_dir):
     assert not (char_dir / "status.json").exists()
 
 
+def test_character_view_change_requires_new_requests_only_before_starting(char_dir):
+    game = char_dir.parent / "_game.json"
+    status.write_json_atomic(game, {"version": 1, "view": "quarter", "tileSize": 24})
+    assert "시점이 바뀌었습니다" in status.prepare(char_dir)["stop"]
+    assert not (char_dir / "status.json").exists()
+    status.write_json_atomic(game, {"version": 1, "view": "top-down"})
+    assert status.prepare(char_dir)["next"] == "01-design"
+    status.write_json_atomic(game, {"version": 1, "view": "quarter", "tileSize": 24})
+    assert status.prepare(char_dir)["next"] == "01-design"
+
+
 def test_no_manifest_and_newer_formats_stop(char_dir, tmp_path):
     empty = tmp_path / "empty"
     empty.mkdir()

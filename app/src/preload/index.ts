@@ -104,7 +104,8 @@ const maker: MakerApi = {
   makerImage: invoke('makerImage'),
   makerJson: invoke('makerJson'),
   makerReadPalette: invoke('makerReadPalette'),
-  makerPickPalette: invoke('makerPickPalette')
+  makerPickPalette: invoke('makerPickPalette'),
+  makerCreateDefaultPalette: invoke('makerCreateDefaultPalette')
 }
 
 const gym: GymApi = {

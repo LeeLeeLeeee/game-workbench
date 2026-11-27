@@ -13,13 +13,14 @@ const armed = (id: (typeof TEMPLATE_IDS)[number]): Skeleton => {
 }
 
 describe('generateSkeleton', () => {
-  it('has six cards, 빈 뼈대 last', () => {
+  it('has seven cards, 빈 뼈대 last', () => {
     expect(TEMPLATE_CARDS.map((t) => [t.label, t.body])).toEqual([
       ['사람', 'biped'],
       ['소인', 'biped'],
       ['거인', 'biped'],
       ['네발 동물', 'quadruped'],
       ['거미', 'custom'],
+      ['팔다리 없음', 'custom'],
       ['빈 뼈대', 'custom']
     ])
   })

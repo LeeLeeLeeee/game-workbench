@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type MutableRefObject } from 'react'
-import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, validTileSize, type AssetKind, type CameraView } from '../../../shared/maker/kinds'
+import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validTileSize, type AssetKind, type CameraView } from '../../../shared/maker/kinds'
 import { errorText } from '../../input'
 
 /**
@@ -47,6 +47,8 @@ export function KindPicker({ gameId, kind, fixed, onSaved, saves, kept, onTileVa
   const [problem, setProblem] = useState<string | null>(kept.current.problem)
   const id = useId()
   const tileOk = validTileSize(Number(tileSize))
+  const oddQuarterTile = hasOddQuarterTileSize(view, Number(tileSize))
+  const validSize = tileOk && !oddQuarterTile
   /** The tile size on disk: a view-only save reports this one, not a size still typed or failed. */
   const diskTile = useRef(DEFAULT_TILE_SIZE)
 
@@ -72,9 +74,9 @@ export function KindPicker({ gameId, kind, fixed, onSaved, saves, kept, onTileVa
 
   // Told when it changes only: the callback is the parent's state setter.
   useEffect(() => {
-    onTileValid?.(tileOk)
+    onTileValid?.(validSize)
     return () => onTileValid?.(true)
-  }, [tileOk])
+  }, [validSize])
 
   /** Sends everything unsaved (a tile size always goes with a view); resolves whether it went through. */
   const write = async (): Promise<boolean> => {
@@ -147,10 +149,10 @@ export function KindPicker({ gameId, kind, fixed, onSaved, saves, kept, onTileVa
           ))}
         </div>
         {kind === 'item' ? <p className="caption">이 시점은 게임 전체에서 써서 다른 아이템에도 적용됩니다. 시점을 바꾸면 이미 요청을 저장한 아이템은 요청을 다시 저장하세요.</p> : <>
-        <label className="mk-field">한 칸 크기 (px)<input className="input" type="number" min={8} max={64} step={1} value={tileSize} disabled={view === null} onChange={(e) => { setTileSize(e.target.value); setProblem(null); kept.current.problem = null; kept.current.typed = e.target.value === savedTile ? null : e.target.value }} onBlur={() => { if (view !== null && tileSize !== savedTile && tileOk) void save({ view, tile: Number(tileSize) }) }} /></label>
+        <label className="mk-field">한 칸 크기 (px)<input className="input" type="number" min={8} max={64} step={view === 'quarter' ? 2 : 1} value={tileSize} disabled={view === null} onChange={(e) => { setTileSize(e.target.value); setProblem(null); kept.current.problem = null; kept.current.typed = e.target.value === savedTile ? null : e.target.value }} onBlur={() => { if (view !== null && validSize && (tileSize !== savedTile || kept.current.unsaved.view !== undefined)) void save({ view, tile: Number(tileSize) }) }} /></label>
         {/* Same line either way: a message that pushes the cards down would swallow the click that blurred the field. */}
-        <p className="caption" aria-live="polite">{tileOk ? '프롭·재질·타일셋·맵에 쓰는 타일 크기입니다. 이미 만든 에셋의 크기는 바뀌지 않습니다.' : '한 칸 크기는 8–64px 정수로 정하세요. 타일을 쓰는 에셋은 이 값이 맞아야 만들 수 있습니다.'}</p></>}
-        {problem && (
+        <p className="caption" aria-live="polite">{!tileOk ? '한 칸 크기는 8–64px 정수로 정하세요. 타일을 쓰는 에셋은 이 값이 맞아야 만들 수 있습니다.' : oddQuarterTile ? QUARTER_TILE_SIZE_MESSAGE : '프롭·재질·타일셋·맵에 쓰는 타일 크기입니다. 이미 만든 에셋의 크기는 바뀌지 않습니다.'}</p></>}
+        {problem && (kind === 'item' || problem !== QUARTER_TILE_SIZE_MESSAGE || !oddQuarterTile) && (
           <p role="alert" className="mk-message">
             {problem}
           </p>

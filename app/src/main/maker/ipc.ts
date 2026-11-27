@@ -11,7 +11,7 @@ import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle } from '../context'
 import { makeRunCommands } from './commands'
-import { importPaletteFile, readPaletteFile } from './palette'
+import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
 import { listMapAssets } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
@@ -145,19 +145,22 @@ export function registerMakerIpc(agents: AgentOrchestrator): void {
   handle('makerImage', (gameId, char, relPath) => readImage(store(gameId), char, relPath))
   handle('makerJson', (gameId, char, relPath) => readJson(store(gameId), char, relPath))
   handle('makerReadPalette', (gameId, file) => readPaletteFile(getGame(gameId).path, file))
-  handle('makerPickPalette', async (gameId) => {
+  handle('makerCreateDefaultPalette', (gameId) => createDefaultPalette(getGame(gameId).path))
+  handle('makerPickPalette', async (gameId, forGame = false) => {
     const game = getGame(gameId).path
     const palettes = join(game, 'palettes')
     const options: OpenDialogOptions = {
       title: '팔레트 파일 고르기',
       defaultPath: existsSync(palettes) ? palettes : game,
-      filters: [{ name: '팔레트 (.gpl, .hex, .txt)', extensions: ['gpl', 'hex', 'txt'] }],
+      filters: forGame
+        ? [{ name: '게임 팔레트 (.gpl)', extensions: ['gpl'] }]
+        : [{ name: '팔레트 (.gpl, .hex, .txt)', extensions: ['gpl', 'hex', 'txt'] }],
       properties: ['openFile']
     }
     // Modal on the app window, so the form cannot change while the dialog is open.
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     const picked = result.canceled ? undefined : result.filePaths[0]
-    return picked === undefined ? null : importPaletteFile(game, picked)
+    return picked === undefined ? null : importPaletteFile(game, picked, forGame)
   })
 }

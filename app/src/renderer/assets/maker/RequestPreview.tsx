@@ -46,12 +46,14 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
 
   const steps = requests?.requests.steps ?? []
   const current = steps.find((s) => s.step === selected) ?? steps[0]
-  const blocked = view.sendProblems[0]?.message ?? null
+  const blocked = spec.kind === 'tileset' || spec.kind === 'map'
+    ? view.sendProblems[0]?.message
+    : (requests?.problems ?? view.sendProblems).find((problem) => problem.field === 'parts')?.message
   const colors = spec.criteria.palette.colors
 
   return (
     <>
-      {(spec.kind === 'tileset' || spec.kind === 'map') && blocked && problems.length === 0 && <p className="mk-tileset-problems" role="alert">{blocked}</p>}
+      {blocked && problems.length === 0 && <p className="mk-tileset-problems" role="alert">{blocked}</p>}
       {spec.kind === 'map' && <p className="caption">받는 것: 그림과 Godot용 배치 초안. Godot에서 직접 배치하세요.</p>}
       {problems.length > 0 && (
         <div role="alert" className="mk-problems">
@@ -97,7 +99,7 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
                     })}
                   </>}
                   {view.skeleton && <figure>
-                    <StickCanvas skeleton={view.skeleton} box={120} label="뼈대 그림" />
+                    <StickCanvas skeleton={view.skeleton} box={120} label="뼈대 그림" reference={requests?.reference} />
                     <figcaption className="caption">
                       뼈대 그림
                     </figcaption>

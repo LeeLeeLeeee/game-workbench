@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import type { GameSettings, SettingsView } from '../../shared/types'
+import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validTileSize, type CameraView } from '../../shared/maker/kinds'
+import type { GameSettings, PalettePickResult, SettingsView } from '../../shared/types'
+import { errorText } from '../input'
 import { Button, Icon, Spinner } from '../ui'
 import { PaletteColors } from '../ui/PaletteColors'
 import { useSaveQueue } from '../wb/useSaveQueue'
@@ -32,6 +34,13 @@ function toSettings(form: Form): GameSettings {
 }
 
 type SettingsTab = 'game' | 'agent' | 'palette'
+type MakeForm = { view: CameraView; tileSize: string }
+
+function tileSizeProblem({ view, tileSize }: MakeForm): string | null {
+  if (!validTileSize(Number(tileSize))) return '한 칸 크기는 8–64px 정수로 정하세요.'
+  return hasOddQuarterTileSize(view, Number(tileSize)) ? QUARTER_TILE_SIZE_MESSAGE : null
+}
+
 const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }]
 /** The sentences the fields used to carry, behind the window's "?" (Settings.dc.html). */
 const SETTINGS_HELP: readonly string[] = [
@@ -62,14 +71,21 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
   const settingsHub = useAgentSettingsHub()
   const [view, setView] = useState<SettingsView | null>(null)
   const [form, setForm] = useState<Form | null>(null)
+  const [make, setMake] = useState<MakeForm | null>(null)
+  const [paletteBusy, setPaletteBusy] = useState(false)
+  const [paletteProblem, setPaletteProblem] = useState<string | null>(null)
   const [godotPath, setGodotPath] = useState('')
   const savedGodotPath = useRef<string | null>(null)
   const save = useSaveQueue()
+  const makeSave = useSaveQueue()
+  const makeProblem = make === null ? null : tileSizeProblem(make)
 
   const load = useCallback(async () => {
-    const next = await window.wb.getSettings(gameId)
+    const [next, settings] = await Promise.all([window.wb.getSettings(gameId), window.wb.makerGameSettings(gameId)])
     setView(next)
     setForm(toForm(next.settings))
+    setMake({ view: settings.view, tileSize: String(settings.tileSize ?? DEFAULT_TILE_SIZE) })
+    setPaletteProblem(null)
     setGodotPath(next.godotPath ?? '')
     savedGodotPath.current = next.godotPath
   }, [gameId])
@@ -93,6 +109,34 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
     })
   }
 
+  const updateMake = (next: MakeForm): void => {
+    setMake(next)
+    if (tileSizeProblem(next)) return
+    makeSave.schedule(async () => {
+      const result = await window.wb.makerSaveGameSettings(gameId, next.view, Number(next.tileSize))
+      if (!result.ok) throw new Error(result.problems.map((p) => p.message).join(' '))
+    })
+  }
+
+  const setGamePalette = async (action: () => Promise<PalettePickResult | null>): Promise<void> => {
+    setPaletteBusy(true)
+    setPaletteProblem(null)
+    try {
+      const palette = await action()
+      if (palette === null) return
+      if (!palette.ok) {
+        setPaletteProblem(palette.message)
+        return
+      }
+      update({ palette: palette.file })
+      await save.flush()
+    } catch (e) {
+      setPaletteProblem(errorText(e))
+    } finally {
+      setPaletteBusy(false)
+    }
+  }
+
   // Godot path is written on blur / close, not per keystroke: a half-typed path must not become the global one.
   const commitGodotPath = (): void => {
     const path = godotPath.trim() || null
@@ -113,14 +157,14 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
   }
 
   const pickGamePath = async (): Promise<void> => {
-    await save.flush() // pending edits belong to the current folder
+    await Promise.allSettled([save.flush(), makeSave.flush()]) // pending edits belong to the current folder
     if (await window.wb.pickGamePath(gameId)) await load()
   }
 
   // Every way out (닫기, X, Esc) closes the native dialog; this runs once on its close event.
-  const finish = (): void => {
-    void save.flush()
+  const finish = async (): Promise<void> => {
     commitGodotPath()
+    await Promise.allSettled([save.flush(), makeSave.flush()])
     onClose()
   }
 
@@ -135,7 +179,8 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
       className="settings"
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-desc`}
-      onClose={finish}
+      onClose={() => void finish()}
+      onCancel={(e) => { if (paletteBusy) e.preventDefault() }}
       onKeyDown={(e) => e.stopPropagation()}
     >
       <div className="settings-head">
@@ -147,7 +192,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
         </div>
         <div className="settings-head-actions">
           <Button variant="icon" aria-label="설정 도움말" title="설정 도움말" pressed={help} icon={<Icon name="help" size={18} />} onClick={() => setHelp((open) => !open)} />
-          <Button variant="icon" aria-label="닫기" title="닫기 (Esc)" icon={<Icon name="close" size={18} />} onClick={close} />
+          <Button variant="icon" aria-label="닫기" title="닫기 (Esc)" icon={<Icon name="close" size={18} />} disabled={paletteBusy} onClick={close} />
         </div>
       </div>
       <div className="view-tabs settings-tabs" role="group" aria-label="설정 탭">
@@ -173,7 +218,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
                 readOnly
                 required
               />
-              <Button icon={<Icon name="folder" />} onClick={() => void pickGamePath()}>
+              <Button icon={<Icon name="folder" />} disabled={paletteBusy} onClick={() => void pickGamePath()}>
                 폴더 고르기
               </Button>
             </div>
@@ -219,6 +264,26 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
             </select>
           </div>
 
+          {make && <>
+            <div className="field">
+              <label htmlFor={`${id}-make-view`} className="field-label">제작 시점</label>
+              <select id={`${id}-make-view`} className="input" value={make.view} onChange={(e) => {
+                const camera = CAMERA_VIEWS.find((v) => v.id === e.target.value)
+                if (camera) updateMake({ ...make, view: camera.id })
+              }}>
+                {CAMERA_VIEWS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor={`${id}-tile-size`} className="field-label">한 칸 크기 (px)</label>
+              <input id={`${id}-tile-size`} className="input number" type="number" min={8} max={64} step={make.view === 'quarter' ? 2 : 1}
+                aria-invalid={makeProblem !== null} aria-describedby={`${id}-tile-help`} value={make.tileSize}
+                onChange={(e) => updateMake({ ...make, tileSize: e.target.value })} />
+              <p id={`${id}-tile-help`} className="field-help" aria-live="polite">
+                {makeProblem ?? (makeSave.state.kind === 'error' ? makeSave.state.message : '새 프롭, 재질, 타일셋, 맵에 적용합니다.')}
+              </p>
+            </div>
+          </>}
         </div>
       )}
       {view && form && <div className="settings-grid" hidden={help || tab !== 'agent'}>
@@ -236,8 +301,14 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
               className="input mono"
               value={form.palette}
               placeholder="palettes/game.gpl"
-              onChange={(e) => update({ palette: e.target.value })}
+              disabled={paletteBusy}
+              onChange={(e) => { setPaletteProblem(null); update({ palette: e.target.value }) }}
             />
+            <div className="settings-agents">
+              <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerPickPalette(gameId, true))}>팔레트 파일 고르기</Button>
+              <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerCreateDefaultPalette(gameId))}>기본 팔레트 만들기 (24색)</Button>
+            </div>
+            {paletteProblem && <p className="field-help" role="alert">{paletteProblem}</p>}
             <div className="settings-palette" aria-live="polite">
               {!form.palette.trim() ? (
                 <p className="caption">게임 팔레트를 정하지 않았습니다.</p>
@@ -258,7 +329,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
 
       <div className="settings-foot">
         <p className="caption">입력하면 바로 저장</p>
-        <Button onClick={close}>닫기</Button>
+        <Button disabled={paletteBusy} onClick={close}>닫기</Button>
       </div>
     </dialog>
   )

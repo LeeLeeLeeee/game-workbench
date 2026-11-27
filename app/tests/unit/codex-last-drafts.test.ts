@@ -67,6 +67,7 @@ const NOW = '2026-11-15T00:00:00Z'
 const store = () => createMakeStore(game)
 const view = (): MakerView => ({ ...getMake(store(), 'asset_test', NOW)!, runCommands: { claude: '', codex: '' } })
 const api = {
+  onChanged: () => () => undefined,
   makerDefaults: async () => ({ view: getGameMake(store()).view, tileSize: getGameMake(store()).tileSize ?? 16, artStyle: null, palette: { file: null, colors: ['#000000', '#ffffff', '#ff0000', '#00ff00'] }, outline: 'darkest', from: { kind: 'game' } }),
   makerPresets: async () => [], makerMaterials: async () => [], makerMapAssets: async () => ({ tilesets: [], props: [] }),
   makerStyleRefs: async () => [],

@@ -5,6 +5,7 @@ import { fitsMap, type MapAssets, type MapSettings } from '../../../shared/maker
 import { REPEAT_DIRECTIONS, type MaterialSettings, type RepeatDirection } from '../../../shared/maker/material'
 import type { SideSkeleton } from '../../../shared/maker/projection'
 import type { PropSettings } from '../../../shared/maker/prop'
+import type { ReferenceFigure } from '../../../shared/maker/stickFigure'
 import { TEMPLATE_CARDS, templateById, type TemplateId } from '../../../shared/maker/templates'
 import { TILESET_LAYOUT_NOTES, type FinishedMaterial, type TilesetMaterial, type TilesetSettings } from '../../../shared/maker/tileset'
 import type { PresetView } from '../../../shared/types'
@@ -31,6 +32,8 @@ export interface Settings {
 type FormProps = {
   kind: ReadyAssetKind; settings: Settings; update: <K extends keyof Settings>(key: K, value: Settings[K]) => void
   presets: PresetView[]; materials: FinishedMaterial[]; mapAssets: MapAssets; camera: CameraView; side: SideSkeleton; locked: boolean
+  reference?: ReferenceFigure
+  quarterCharacter?: boolean
   /** A draft's skeleton was changed in the editor. */
   reshaped: boolean
   /** 뼈대 편집: opens 자세히 정하기 at the skeleton editor; null where it is not shown (여러 개 한꺼번에). */
@@ -49,7 +52,7 @@ export function KindSettings(props: Omit<FormProps, 'id'>) {
   return FORMS[props.kind]({ ...props, id })
 }
 
-function characterForm({ settings, update, presets, side, locked, reshaped, onEditSkeleton, editReason }: FormProps) {
+function characterForm({ settings, update, presets, side, locked, reference, quarterCharacter, reshaped, onEditSkeleton, editReason }: FormProps) {
   const chosen = settings.template
   const name = chosen.kind === 'template' ? templateById(chosen.id)?.label ?? chosen.id : chosen.preset.label
   // 거미 · 다리 8개 · 머리가슴과 배 before it is made; 거미에서 고침 once the draft's skeleton was edited.
@@ -66,7 +69,7 @@ function characterForm({ settings, update, presets, side, locked, reshaped, onEd
         {onEditSkeleton && <Button className="na-skeleton-edit" disabled={editReason !== null} title={editReason ?? undefined} onClick={onEditSkeleton}>뼈대 편집</Button>}
         {locked && <span className="caption">기본 뼈대({name})는 처음 만들 때 정해져 바꿀 수 없습니다. 모양은 ‘뼈대 편집’에서 고칩니다.</span>}
       </div>
-      <StickCanvas skeleton={side} box={176} label={`옆에서 본 뼈대: ${origin}`} />
+      <StickCanvas skeleton={side} box={176} label={`${quarterCharacter ? '쿼터뷰 참조 그림' : '옆에서 본 뼈대'}: ${origin}`} reference={reference} />
     </div>
   </div>
 }

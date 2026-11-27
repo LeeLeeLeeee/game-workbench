@@ -214,7 +214,7 @@ describe('map resources and saved decisions', () => {
     expect(createAsset(store, CHAR, { kind: 'map', map: { ...SETTINGS, props: ['tree'], tilesets: ['grass_dirt'] } }, NOW).ok).toBe(true)
     expect(saveSetup(store, CHAR, { kind: 'map', map: { ...SETTINGS, size: [16, 8], view: 'quarter', tileSize: 32 } }).ok).toBe(true)
     expect(store.readSpec(CHAR)).toMatchObject({ map: { size: [16, 8], view: 'side', tileSize: 16 }, criteria: { grid: { cols: 16, rows: 8 } } })
-    saveGameMake(store, 'quarter', 15)
+    store.writeGame({ version: 1, view: 'quarter', tileSize: 15 })
     expect(createAsset(store, 'odd_map', { kind: 'map', map: SETTINGS }, NOW)).toMatchObject({ ok: false, problems: [{ message: mapSizeProblem({ view: 'quarter', tileSize: 15 }) }] })
   })
 

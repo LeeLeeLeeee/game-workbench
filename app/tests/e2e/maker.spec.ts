@@ -3224,12 +3224,8 @@ test('타일셋: 16 corner tiles can describe both materials in words with side-
 })
 
 test('타일셋: odd quarter sizes explain how to choose an even game size before starting', async () => {
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 15 }))
   await newAsset('타일셋')
-  const tile = page.getByLabel('한 칸 크기 (px)', { exact: true })
-  await tile.fill('15')
-  await tile.blur()
-  await page.getByRole('radiogroup', { name: '이 게임의 시점' }).getByRole('radio', { name: /^쿼터뷰/ }).check()
-  await expect.poll(() => JSON.parse(readFileSync(join(game, 'art/make/_game.json'), 'utf8'))).toMatchObject({ tileSize: 15, view: 'quarter' })
   const form = await describeAsset('타일셋', 'odd_terrain', '풀과 흙의 경계.')
   await form.getByRole('textbox', { name: '위 재질 설명', exact: true }).fill('초록 풀')
   await form.getByRole('textbox', { name: '아래 재질 설명', exact: true }).fill('갈색 흙')
@@ -3526,7 +3522,7 @@ test('맵: quarter view uses a diamond grid, refuses odd tiles and allows no fin
   await tile.blur()
   await page.getByRole('radiogroup', { name: '이 게임의 시점' }).getByRole('radio', { name: /^쿼터뷰/ }).check()
   const form = await describeAsset('맵', 'quarter_map', '작은 마을과 흙길')
-  await expect(form.getByRole('alert')).toContainText('짝수')
+  await expect(detail().getByText('쿼터뷰의 한 칸 크기는 짝수로 정하세요.')).toBeVisible()
   await expect(form.getByRole('button', { name: '만들기 시작', exact: true })).toBeDisabled()
   await expect(detail().getByRole('button', { name: '초안으로 저장하고 자세히 정하기', exact: true })).toBeDisabled()
   await expectNoPageScroll()
@@ -3623,4 +3619,28 @@ test('맵: zoom and scroll a large colour map to paint its last cell', async () 
   const fix = (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
   expect(fix).toMatchObject({ kind: 'fix', edits: { terrain: [{ x: 127, y: 95, terrain: 'color:#805030' }], props: [] } })
   await page.screenshot({ path: test.info().outputPath('map-compact.png') })
+})
+
+test('quarter-view characters preview a limbless body and save a request without parts', async () => {
+  await page.evaluate(async () => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    await wb.makerSaveGameSettings('sprite-lab', 'quarter', 24)
+  })
+  await newAsset('캐릭터')
+  const form = await describeAsset('캐릭터', 'ink_drop', '바닥에 닿는 둥근 먹물방울')
+  await detail().getByRole('button', { name: '팔다리 없음', exact: true }).click()
+  await expect(detail().getByRole('img', { name: /^쿼터뷰 참조 그림: 팔다리 없음/ })).toBeVisible()
+  await expect(detail().getByRole('checkbox', { name: /관절·부위까지 만들기/ })).toBeDisabled()
+  await showRequests()
+  const requests = page.getByRole('dialog', { name: '에이전트에게 보낼 요청문', exact: true })
+  await requests.getByText('자세히', { exact: true }).click()
+  await expect(requests.getByLabel('요청문 내용')).toContainText('Place the flat underside on the 2:1 ground diamond')
+  await closeRequestPreview()
+  await expect(form.getByRole('button', { name: '만들기 시작', exact: true })).toBeEnabled()
+  await startMaking()
+  const dir = join(game, 'art', 'make', 'ink_drop')
+  expect(existsSync(join(dir, 'skeleton-ref.png'))).toBe(true)
+  const manifest = JSON.parse(readFileSync(join(dir, 'requests', 'manifest.json'), 'utf8')) as ManifestFile
+  expect(manifest.view).toBe('quarter')
+  expect(manifest.steps.map((step) => step.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch'])
 })

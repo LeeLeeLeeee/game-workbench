@@ -48,7 +48,18 @@ describe('buildRequests', () => {
   })
 
   it('writes the same markdown as the fixture request files', () => {
-    for (const s of buildRequests(spec, skeleton).steps) expect(s.markdown).toBe(read(s.file))
+    for (const s of buildRequests(spec, skeleton, undefined, 'side').steps) expect(s.markdown).toBe(read(s.file))
+  })
+
+  it('separates the quarter-view body direction and camera elevation', () => {
+    const design = buildRequests({ ...assembled, parts: false }, assembledSide, undefined, 'quarter').steps[0].markdown
+    expect(design).toContain('BODY DIRECTION: turn the body 45 degrees in plan')
+    expect(design).toContain('CAMERA: look 30 degrees downward from horizontal')
+    expect(design).toContain('crown and the tops of the shoulders')
+    expect(design).toContain('feet on the 2:1 ground diamond')
+    expect(design).toContain('including overlaps')
+    expect(design).not.toContain('separated from the torso by background')
+    expect(design).not.toContain('Feet on the ground line')
   })
 
   it('stops after the pixel picture for a character not requested with parts, and keeps parts for old specs', () => {

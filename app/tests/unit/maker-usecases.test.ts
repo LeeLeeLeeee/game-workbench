@@ -717,6 +717,16 @@ describe('game view (이 게임의 시점)', () => {
     expect(saveGameMake(mem.store, 'fisheye' as unknown as 'side').ok).toBe(false)
     expect(mem.writes).toEqual([])
   })
+
+  it('rejects odd quarter tile sizes on save and still opens legacy settings', () => {
+    expect(saveGameMake(mem.store, 'side', 15).ok).toBe(true)
+    expect(saveGameMake(mem.store, 'quarter').ok).toBe(false)
+    expect(saveGameMake(mem.store, 'quarter', 17).ok).toBe(false)
+    expect(getGameMake(mem.store)).toEqual({ version: 1, view: 'side', tileSize: 15 })
+    mem.store.writeGame({ version: 1, view: 'quarter', tileSize: 15 })
+    expect(getGameMake(mem.store)).toEqual({ version: 1, view: 'quarter', tileSize: 15 })
+    expect(saveGameMake(mem.store, 'quarter', 24).ok).toBe(true)
+  })
 })
 
 describe('poses (내 자세)', () => {

@@ -17,6 +17,7 @@ export const TEMPLATE_CARDS = [
   { id: 'giant', label: '거인', line: '머리 1/9 · 넓은 어깨', body: 'biped' },
   { id: 'quadruped', label: '네발 동물', line: '다리 4개 · 꼬리', body: 'quadruped' },
   { id: 'spider', label: '거미', line: '다리 8개 · 머리가슴과 배', body: 'custom' },
+  { id: 'limbless', label: '팔다리 없음', line: '바닥에 닿는 몸통 하나', body: 'custom' },
   { id: 'empty', label: '빈 뼈대', line: '뿌리 하나에서 직접 만듭니다', body: 'custom' }
 ] as const satisfies readonly TemplateCardData[]
 
@@ -30,6 +31,10 @@ export const TEMPLATE_IDS: readonly TemplateId[] = TEMPLATE_CARDS.map((t) => t.i
 
 export function templateById(id: string): TemplateCard | null {
   return TEMPLATE_CARDS.find((t) => t.id === id) ?? null
+}
+
+export function isLimblessSkeleton(skeleton: Skeleton): boolean {
+  return skeleton.from.template === 'limbless' && skeleton.bones.length === 1 && skeleton.bones[0].group === 'torso'
 }
 
 /** Radius left out = the default flesh for its group (withBoneDefaults). */
@@ -215,6 +220,8 @@ export function generateSkeleton(id: TemplateId): Skeleton {
       return settled('quadruped', id, quadruped())
     case 'spider':
       return settled('custom', id, spider())
+    case 'limbless':
+      return settled('custom', id, [{ ...bone('body', null, [0, 0, 0], [0, 20, 0], false, 'torso', 'center'), radius: 9 }])
     case 'empty':
       return settled('custom', id, [bone('root', null, [0, 0, 0], [0, 16, 0], false, 'torso', 'center')])
   }

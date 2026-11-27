@@ -8,6 +8,7 @@ import type { RequestSet } from '../maker/requests'
 import type { Problem } from '../maker/result'
 import type { BodyKind, Skeleton } from '../maker/skeleton3d'
 import type { StepId } from '../maker/steps'
+import type { ReferenceFigure } from '../maker/stickFigure'
 import type { ActionResult } from './shell'
 
 // ───────────────────────── View models: asset maker (새 에셋, art/make/<char>/) ─────────────────────────
@@ -123,6 +124,7 @@ export interface PresetView {
 
 export interface MakerRequestsView {
   requests: RequestSet
+  reference?: ReferenceFigure
   /** Same as MakerView.sendProblems. */
   problems: Problem[]
 }

@@ -18,9 +18,9 @@ import { KindPicker } from '../../src/renderer/assets/maker/KindPicker'
 import { screenOf } from '../../src/renderer/assets/maker/kindScreens'
 import { ART_STYLES } from '../../src/shared/maker/artStyles'
 import type { AssetSetup, SpecStart } from '../../src/shared/maker/spec'
-import type { Criteria } from '../../src/shared/maker/files'
+import type { Criteria, SpecOptions } from '../../src/shared/maker/files'
 import type { CameraView, ReadyAssetKind } from '../../src/shared/maker/kinds'
-import type { MakerActionResult, MakerView } from '../../src/shared/types'
+import type { ChangedEvent, MakerActionResult, MakerView } from '../../src/shared/types'
 import { createDraftHarness, elements, textOf, type Element, type Instance, type Slot } from './draft-form-harness'
 
 // Deterministic component lifecycle, including keyed remounts and effect cleanups.
@@ -72,14 +72,19 @@ const opened = vi.fn(), back = vi.fn()
 const NOW = '2026-11-15T00:00:00Z'
 const store = () => createMakeStore(game)
 const view = (): MakerView => ({ ...getMake(store(), 'asset_test', NOW)!, runCommands: { claude: '', codex: '' } })
+let onChanged: ((event: ChangedEvent) => void) | null = null
 const api = {
+  onChanged: (fn: (event: ChangedEvent) => void) => {
+    onChanged = fn
+    return () => { onChanged = null }
+  },
   makerDefaults: async () => ({ view: getGameMake(store()).view, tileSize: getGameMake(store()).tileSize ?? 16, artStyle: null, palette: { file: null, colors: ['#000000', '#ffffff', '#ff0000', '#00ff00'] }, outline: 'darkest', from: { kind: 'game' } }),
   makerPresets: async () => [], makerMaterials: async (): Promise<FinishedMaterial[]> => [], makerMapAssets: async () => ({ tilesets: [], props: [] }),
   makerStyleRefs: async () => [],
   makerGameSettings: async () => getGameMake(store()),
   makerSaveGameSettings: vi.fn(async (_id: string, camera: CameraView, size?: number) => saveGameMake(store(), camera, size)),
   makerGet: async () => view(),
-  makerCreate: vi.fn(async (_id: string, char: string, spec: SpecStart) => createAsset(store(), char, spec, NOW)),
+  makerCreate: vi.fn(async (_id: string, char: string, spec: SpecStart, options?: SpecOptions) => createAsset(store(), char, spec, NOW, options)),
   makerSaveSetup: vi.fn(async (_id: string, char: string, spec: AssetSetup) => saveSetup(store(), char, spec)),
   makerSaveCriteria: vi.fn(async (_id: string, char: string, criteria: Criteria) => saveCriteria(store(), char, criteria)),
   makerSend: vi.fn(async (_id: string, char: string) => sendToAgent(store(), char, NOW)),
@@ -107,6 +112,20 @@ beforeEach(() => {
 afterEach(async () => { unmount(); for (let n = 0; n < 30; n++) await Promise.resolve(); vi.unstubAllGlobals(); rmSync(game, { recursive: true, force: true }) })
 
 describe('final draft adversarial saves with actual persistence', () => {
+  it('uses newly saved game camera settings in an open character form', async () => {
+    await mount('character', false)
+    expect(labeled('팔다리를 따로 움직일 캐릭터').props.disabled).toBe(false)
+    expect(saveGameMake(store(), 'quarter', 24)).toEqual({ ok: true })
+    onChanged?.({ gameId: 'g', scope: 'maker' })
+    await drain()
+    expect(labeled('팔다리를 따로 움직일 캐릭터').props.disabled).toBe(true)
+    click('팔다리 없음')
+    click('만들기 시작'); await drain()
+    expect(opened).toHaveBeenCalledWith('asset_test')
+    expect(view().spec).toMatchObject({ skeleton: { from: { template: 'limbless' } }, parts: false })
+    expect(store().readManifest('asset_test')?.view).toBe('quarter')
+  })
+
   it.each(kinds)('%s: saves four-colour palette and immediate last criteria edit before start', async (kind) => {
     await mount(kind); setKeep('시작 직전 마지막 편집'); click('만들기 시작'); await drain()
     expect(view().spec.criteria.mustKeep[0]?.text).toBe('시작 직전 마지막 편집')
@@ -230,7 +249,7 @@ describe('final draft adversarial saves with actual persistence', () => {
     expect(kind in spec && (spec as unknown as Record<string, { tileSize: number }>)[kind].tileSize).toBe(32)
   })
   it.each(['tileset', 'map'] as const)('%s: backend blocks odd quarter tile after an external game setting change', async (kind) => {
-    await mount(kind, false); saveGameMake(store(), 'quarter', 17)
+    await mount(kind, false); store().writeGame({ version: 1, view: 'quarter', tileSize: 17 })
     click('만들기 시작'); await drain()
     expect(api.makerSend).not.toHaveBeenCalled()
     expect(getMake(store(), 'asset_test', NOW)).toBeNull()

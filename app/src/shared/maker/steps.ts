@@ -162,6 +162,8 @@ export const OLD_REQUEST = '예전 방식으로 만든 요청이라 이어서 �
 /** A character spec without `parts` (made before it existed) keeps its joints and parts. */
 export const wantsParts = (spec: Pick<CharacterSpecFile, 'parts'>): boolean => spec.parts !== false
 
+export const QUARTER_PARTS_MESSAGE = '쿼터뷰 캐릭터는 그림까지만 만들 수 있습니다. 관절·부위 만들기를 끄세요.'
+
 /** The steps a new request for this spec lists in its manifest. */
 export function requestSteps(spec: SpecFile): readonly StepDef[] {
   if ((spec.kind === undefined || spec.kind === 'character') && !wantsParts(spec)) return PICTURE_STEPS

@@ -107,6 +107,7 @@ export const IPC = {
   makerJson: 'wb:maker-json',
   makerReadPalette: 'wb:maker-read-palette',
   makerPickPalette: 'wb:maker-pick-palette',
+  makerCreateDefaultPalette: 'wb:maker-create-default-palette',
   listPlayAssets: 'wb:list-play-assets',
   importSound: 'wb:import-sound',
   getSound: 'wb:get-sound',

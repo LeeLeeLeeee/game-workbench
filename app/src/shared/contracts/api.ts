@@ -184,7 +184,8 @@ export interface MakerApi {
   /** A .gpl (a row named `transparent` skipped) or a text file of #rrggbb, relative to the game folder; never outside it. */
   makerReadPalette(gameId: string, file: string): Promise<PaletteReadResult>
   /** 팔레트 파일 고르기: an open dialog (.gpl, .hex, .txt) from <game>/palettes/; null when cancelled (importPaletteFile). */
-  makerPickPalette(gameId: string): Promise<PalettePickResult | null>
+  makerPickPalette(gameId: string, forGame?: boolean): Promise<PalettePickResult | null>
+  makerCreateDefaultPalette(gameId: string): Promise<PalettePickResult>
 }
 
 export interface GymApi {

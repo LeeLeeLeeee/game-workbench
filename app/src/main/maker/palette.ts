@@ -1,6 +1,6 @@
 // 기준 › 팔레트 파일: the colours of a .gpl (a row named transparent is skipped, as tools/make/material.py does) or of
 // a text file of #rrggbb, read only from inside the game folder.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, relative, resolve, sep } from 'node:path'
 import type { PalettePickResult, PaletteReadResult } from '../../shared/types'
 import { parseGpl } from '../assets/checks'
@@ -20,6 +20,37 @@ const hexColors = (text: string): string[] => [...new Set((text.match(/#[0-9a-f]
 
 /** setCriteria takes 2–64 colours: a file with more is refused before anything is copied. */
 const MAX_COLORS = 64
+
+// RGB rows from examples/pixel-knights/palettes/pixel-knights-24.gpl.
+const DEFAULT_GPL = `GIMP Palette
+Name: Workbench 24
+Columns: 8
+#
+26 28 44
+34 32 52
+41 54 111
+51 60 87
+93 39 93
+177 62 83
+208 70 72
+27 27 42
+78 84 112
+139 147 175
+199 207 221
+148 176 194
+232 176 75
+90 58 41
+106 190 48
+153 229 80
+69 40 60
+118 66 138
+239 125 87
+255 205 117
+59 93 201
+65 166 246
+115 239 247
+244 244 244
+`
 
 /** The colours of a file named `name` (its extension decides .gpl or #rrggbb text), or why it cannot be a palette. */
 function paletteColors(name: string, text: string): PaletteReadResult {
@@ -47,9 +78,10 @@ function occupied(path: string): boolean {
  * file already there under its name or a numbered one (`-2`, `-3` …) is reused, else it takes the first free name. The
  * spec keeps the path relative to the game folder. Nothing is copied for a file that is not a palette.
  */
-export function importPaletteFile(gamePath: string, picked: string): PalettePickResult {
+export function importPaletteFile(gamePath: string, picked: string, forGame = false): PalettePickResult {
   const root = realpathSync(resolve(gamePath))
   const chosen = resolve(picked)
+  if (forGame && extname(chosen).toLowerCase() !== '.gpl') return fail('게임 팔레트는 .gpl 파일을 고르세요.')
   let bytes: Buffer
   try {
     if (!statSync(chosen).isFile()) return fail('파일을 읽을 수 없습니다.')
@@ -58,19 +90,25 @@ export function importPaletteFile(gamePath: string, picked: string): PalettePick
     return fail('파일을 찾을 수 없습니다.')
   }
   const base = [resolve(gamePath), root].find((r) => within(chosen, r, false))
-  if (base !== undefined) {
-    const file = relative(base, chosen).split(sep).join('/')
-    const read = readPaletteFile(gamePath, file)
-    return read.ok ? { ...read, file, copied: false } : read
-  }
-  const read = paletteColors(chosen, bytes.toString('utf8'))
+  const file = base === undefined ? null : relative(base, chosen).split(sep).join('/')
+  const read = file === null ? paletteColors(chosen, bytes.toString('utf8')) : readPaletteFile(gamePath, file)
   if (!read.ok) return read
+  if (forGame && read.colors.length < 2) return fail('게임 팔레트는 2색 이상이어야 합니다.')
+  if (file !== null) return { ...read, file: forGame && file.startsWith(' ') ? `./${file}` : file, copied: false }
+  return writePaletteFile(root, basename(chosen), bytes, read.colors)
+}
+
+export function createDefaultPalette(gamePath: string): PalettePickResult {
+  return writePaletteFile(realpathSync(resolve(gamePath)), 'workbench-24.gpl', Buffer.from(DEFAULT_GPL), gplColors(DEFAULT_GPL))
+}
+
+function writePaletteFile(root: string, name: string, bytes: Buffer, colors: string[]): PalettePickResult {
   const dir = join(root, 'palettes')
   mkdirSync(dir, { recursive: true })
   // palettes/ itself may be a link out of the game: then nothing is copied there.
   if (!within(realpathSync(dir), root, false)) return fail(OUTSIDE)
-  const ext = extname(chosen)
-  const stem = basename(chosen, ext)
+  const ext = extname(name)
+  const stem = basename(name, ext)
   const numbered = new RegExp(`^${escapeRe(stem)}(-\\d+)?${escapeRe(ext)}$`)
   const same = readdirSync(dir)
     .filter((name) => numbered.test(name))
@@ -78,12 +116,12 @@ export function importPaletteFile(gamePath: string, picked: string): PalettePick
       const path = join(dir, name)
       return !lstatSync(path).isSymbolicLink() && statSync(path).isFile() && readFileSync(path).equals(bytes)
     })
-  if (same !== undefined) return { ...read, file: `palettes/${same}`, copied: false }
+  if (same !== undefined) return { ok: true, colors, file: `palettes/${same}`, copied: false }
   let n = 1
   const nameOf = (k: number): string => (k === 1 ? `${stem}${ext}` : `${stem}-${k}${ext}`)
   while (occupied(join(dir, nameOf(n)))) n++
-  copyFileSync(chosen, join(dir, nameOf(n)))
-  return { ...read, file: `palettes/${nameOf(n)}`, copied: true }
+  writeFileSync(join(dir, nameOf(n)), bytes, { flag: 'wx' })
+  return { ok: true, colors, file: `palettes/${nameOf(n)}`, copied: true }
 }
 
 /** `file` is relative to the game folder (`palettes/squad.gpl`), exactly as picked (a name may start with a space). */

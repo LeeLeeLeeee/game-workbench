@@ -83,6 +83,7 @@ export interface GameMakeFile {
 export const DEFAULT_TILE_SIZE = 16
 export const validTileSize = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 8 && value <= 64
 export const hasOddQuarterTileSize = (view: unknown, tileSize: number): boolean => view === 'quarter' && tileSize % 2 !== 0
+export const QUARTER_TILE_SIZE_MESSAGE = '쿼터뷰의 한 칸 크기는 짝수로 정하세요.'
 
 /** A game without _game.json: the side view, which every character so far was drawn in. */
 export const DEFAULT_GAME_MAKE: GameMakeFile = { version: 1, view: 'side' }

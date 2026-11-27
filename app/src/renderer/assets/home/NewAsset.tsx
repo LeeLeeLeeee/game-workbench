@@ -5,15 +5,16 @@ import { PaletteSwatches } from '../maker/CriteriaForm'
 import { materialStylePrompt } from '../../../shared/maker/requests'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
 import { CHARACTER_VIEWS, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
-import { ASSET_KINDS, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
+import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { fitsMap, isMapSettings, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
 import { isPropSettings } from '../../../shared/maker/prop'
 import { projectSide } from '../../../shared/maker/projection'
 import { groundJoints, validateSkeleton, type CheckProblem, type Skeleton } from '../../../shared/maker/skeleton3d'
 import { ASSET_NAME, CHARACTER_VIEW_LABELS, characterView, viewConflict, type AssetSetup, type CharacterStart, type SpecStart } from '../../../shared/maker/spec'
 import { KIND_USER_STAGES } from '../../../shared/maker/stages'
-import { wantsParts } from '../../../shared/maker/steps'
-import { generateSkeleton } from '../../../shared/maker/templates'
+import { QUARTER_PARTS_MESSAGE, wantsParts } from '../../../shared/maker/steps'
+import { characterReference } from '../../../shared/maker/stickFigure'
+import { generateSkeleton, isLimblessSkeleton } from '../../../shared/maker/templates'
 import { tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type FinishedMaterial } from '../../../shared/maker/tileset'
 import type { MakerActionResult, MakerView, PresetView, StyleRefOption } from '../../../shared/types'
 import { errorText } from '../../input'
@@ -221,6 +222,20 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
     return () => { alive = false }
   }, [gameId, draft])
 
+  useEffect(() => {
+    if (kind !== 'character') return
+    let alive = true
+    const off = window.wb.onChanged((event) => {
+      if (event.gameId !== gameId || event.scope !== 'maker') return
+      void window.wb.makerGameSettings(gameId).then(({ view, tileSize = DEFAULT_TILE_SIZE }) => {
+        if (!alive) return
+        gameNow.current = { view, tileSize }
+        setGame((current) => current.view === view && current.tileSize === tileSize ? current : { view, tileSize })
+      }, (e: unknown) => { if (alive) setProblems([errorText(e)]) })
+    })
+    return () => { alive = false; off() }
+  }, [gameId, gameNow, kind])
+
   // 그림체 참고's choices; none when they cannot be read (the request goes without one).
   useEffect(() => {
     let alive = true
@@ -272,6 +287,10 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   }, [madeSkeleton, presets, settings.template])
   const skeleton = useMemo(() => madeSkeleton ?? (settings.template.kind === 'template' ? generateSkeleton(settings.template.id) : settings.template.preset.skeleton), [madeSkeleton, settings.template])
   const side = useMemo(() => projectSide(skeleton), [skeleton])
+  const quarterCharacter = kind === 'character' && game.view === 'quarter' && made?.job.started !== true
+  const reference = useMemo(() => quarterCharacter || isLimblessSkeleton(skeleton)
+    ? characterReference(skeleton, side, quarterCharacter ? 'quarter' : 'side', game.tileSize) : undefined,
+    [quarterCharacter, skeleton, side, game.tileSize])
   /** A draft's skeleton changed in the editor since it was made: not the template's (or the preset's) any more. */
   const reshaped = useMemo(() => {
     if (madeSkeleton === null) return false
@@ -576,7 +595,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
     if (missing?.source === 'asset') return `${missing.name} 재질이 다시 제작 중이거나 삭제되었습니다. 완성한 재질을 다시 고르거나 글로 적어 주세요.`
     return tilesetMaterialProblem(tileset) ?? (tilesetMaterialsReady(tileset) ? null : '위와 아래에 쓸 재질을 고르거나 설명을 적으세요.')
   }
-  const setupProblem = sizeProblem ?? shapeProblem ?? requestSetupProblem()
+  const setupProblem = sizeProblem ?? shapeProblem ?? (quarterCharacter && parts ? QUARTER_PARTS_MESSAGE : requestSetupProblem())
   // A 한 칸 크기 typed out of range in 자세히 정하기 is not saved: a tiled kind would start with the older one.
   const tileProblem = made === null && usesGameTileSize(kind) && !tileValid
   const valid = (batch ? runnable.length > 0 && entries.every((e) => !('problem' in e.parsed)) : ASSET_NAME.test(char) && description.trim() !== '') && setupProblem === null && !tileProblem
@@ -752,17 +771,18 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
 
       <div className="na-column">
         <fieldset className="mk-fieldset" disabled={frozen || (!assetsLoaded && (kind === 'prop' || kind === 'map' || kind === 'tileset'))}>
-          <KindSettings kind={kind} settings={{ ...settings, template }} update={update} presets={presets} materials={materials} mapAssets={mapAssets} camera={game.view} side={side} locked={locked}
+          <KindSettings kind={kind} settings={{ ...settings, template }} update={update} presets={presets} materials={materials} mapAssets={mapAssets} camera={game.view} side={side} locked={locked} reference={reference} quarterCharacter={quarterCharacter}
           reshaped={reshaped} mapDescription={kind === 'map' && !batch ? descriptionField : null} onEditSkeleton={batch ? null : () => void editSkeleton()}
           editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
         </fieldset>
         {setupProblem && <p role="alert" className="na-problems">{setupProblem}</p>}
         {fieldError('setup', '종류별 설정을')}
         {kind === 'character' && <div className="na-field">
-          <label className="na-check"><input type="checkbox" checked={parts} disabled={busy || made?.job.started === true}
+          <label className="na-check"><input type="checkbox" checked={parts} disabled={busy || made?.job.started === true || (quarterCharacter && !parts)}
             onChange={(e) => { edited.fields.add('options'); setParts(e.target.checked) }} />팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)</label>
+          {quarterCharacter && <span className="caption">게임 설정의 쿼터뷰로 그립니다. 관절·부위 만들기는 옆모습에서 지원합니다.</span>}
         </div>}
-        {kind === 'character' && <div className="na-field" role="radiogroup" aria-label="보는 방향">
+        {kind === 'character' && !quarterCharacter && <div className="na-field" role="radiogroup" aria-label="보는 방향">
           <span className="na-label">보는 방향</span>
           <div className="na-options">{CHARACTER_VIEWS.map((v) => <label key={v}>
             <input type="radio" name={`${id}-view`} checked={shownView === v} disabled={busy || made?.job.started === true || (parts && v !== 'side')}
