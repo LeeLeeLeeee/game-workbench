@@ -1,4 +1,4 @@
-import type { AgentTarget, DecisionMark } from '../../shared/agents'
+import type { AgentStepProgress, AgentTarget, DecisionMark } from '../../shared/agents'
 import type { TodoItem } from '../../shared/todo'
 import type { TodoQuery } from '../todoItems'
 import type { AgentLaunch } from './launch'
@@ -16,6 +16,7 @@ export interface AgentTargetAdapter<K extends AgentTarget['kind']> {
   buildLaunch(target: TargetOf<K>, gamePath: string, repoDir: string): AgentLaunch
   /** The last saved decision a run starts after; undefined when this kind keeps none or it cannot be read. Never throws. */
   lastDecision?(target: TargetOf<K>): DecisionMark | null | undefined
+  progress?(target: TargetOf<K>): AgentStepProgress | undefined
   /** Still something for an agent (an automatic start in the 대기 line checks this when its turn comes). Never throws. */
   wantsAgent(target: TargetOf<K>): boolean
   /** A decision made during the last run still waits for the agent. Never throws. */

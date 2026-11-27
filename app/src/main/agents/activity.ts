@@ -12,7 +12,7 @@ export interface LineEvent {
   /** An error the agent reported; used as the failure reason when nothing better ends the run. */
   error?: string
   /** The agent's own end of the session. */
-  end?: { ok: boolean; message: string | null }
+  end?: { ok: boolean; message: string | null; blocked?: true }
 }
 
 type Json = Record<string, unknown>
@@ -92,6 +92,18 @@ function toolBlock(output: string, command: string): string | undefined {
   return missing ? oneLine(missing) : undefined
 }
 
+function blockedEnding(value: string): LineEvent | undefined {
+  const message = value.trim()
+  if (!message.startsWith('{')) return undefined
+  try {
+    const result: unknown = JSON.parse(message)
+    if (!isObject(result) || result.outcome !== 'blocked') return undefined
+    const reason = oneLine(text(result.reason), 300)
+    if (reason) return { activity: `막힘: ${reason}`, blockedReason: reason, end: { ok: false, message: reason, blocked: true } }
+  } catch { /* ordinary response text */ }
+  return undefined
+}
+
 /** The two stream formats; a provider picks its own (agents/providers). */
 export type StreamFormat = 'claude' | 'codex'
 
@@ -130,13 +142,16 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
         if (block.is_error !== true) return []
         const output = Array.isArray(block.content) ? block.content.filter(isObject).map((part) => text(part.text)).join('\n') : text(block.content)
         if (/^Permission to use \S+ has been denied|haven't granted/.test(output)) return deny(id, description)
-        const blockedReason = toolBlock(output, description)
+        const blockedReason = toolBlock(output, description) ??
+          (description.startsWith('mcp__') ? `${description}: ${oneLine(output) || '도구 호출 실패'}` : undefined)
         return blockedReason ? [{ activity: `막힘: ${blockedReason}`, blockedReason }] : []
       })
     }
     if (e.type !== 'result') return []
     const refusals = (Array.isArray(e.permission_denials) ? e.permission_denials.filter(isObject) : [])
       .flatMap((d) => deny(text(d.tool_use_id), deniedTool(text(d.tool_name), d.tool_input)))
+    const blocked = blockedEnding(text(e.result))
+    if (blocked) return [...refusals, blocked]
     const ok = e.subtype === 'success' && e.is_error !== true
     const message = plainText(text(e.result)).trim() || (e.subtype === 'error_max_turns' ? '최대 턴 수에 도달해 멈췄습니다.' : ok ? '' : '실행 중 오류로 멈췄습니다.')
     return [...refusals, { activity: `${ok ? '끝' : '실패'}: ${oneLine(message) || '완료'}`, end: { ok, message: message || null } }]
@@ -149,7 +164,12 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
       const message = isObject(e.error) ? text(e.error.message) : ''
       return [{ activity: `실패: ${oneLine(message) || '작업이 실패했습니다.'}`, end: { ok: false, message: message || null } }]
     }
-    if (e.type === 'turn.completed') return [{ activity: `끝: ${lastMessage ? oneLine(lastMessage) : '완료'}`, end: { ok: true, message: lastMessage } }]
+    if (e.type === 'turn.completed') {
+      const blocked = blockedEnding(lastMessage ?? '')
+      if (blocked) return [blocked]
+      const message = lastMessage === null ? null : plainText(lastMessage).trim()
+      return [{ activity: `끝: ${message ? oneLine(message) : '완료'}`, end: { ok: true, message } }]
+    }
     const item = isObject(e.item) ? e.item : null
     if (item === null) return []
     if (e.type === 'item.started' && item.type === 'command_execution') return [{ activity: `명령 실행: ${oneLine(unwrapShell(text(item.command)))}` }]
@@ -160,8 +180,13 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
     if (e.type === 'item.started' && item.type === 'mcp_tool_call') return [{ activity: `도구 사용: ${text(item.server)}.${text(item.tool)}` }]
     if (e.type !== 'item.completed') return []
     if (item.type === 'agent_message' && text(item.text).trim()) {
-      lastMessage = plainText(text(item.text)).trim()
-      return [{ activity: `에이전트: ${oneLine(lastMessage)}` }]
+      lastMessage = text(item.text).trim()
+      return [{ activity: `에이전트: ${oneLine(plainText(lastMessage))}` }]
+    }
+    if (item.type === 'mcp_tool_call' && item.status === 'failed') {
+      const message = isObject(item.error) ? text(item.error.message) : text(item.error)
+      const blockedReason = `${text(item.server)}.${text(item.tool)}: ${oneLine(message) || '도구 호출 실패'}`
+      return [{ activity: `막힘: ${blockedReason}`, blockedReason }]
     }
     if (item.type === 'command_execution' && typeof item.exit_code === 'number' && item.exit_code !== 0) {
       const command = oneLine(unwrapShell(text(item.command)))

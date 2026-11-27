@@ -12,17 +12,17 @@ const sentence = (text: string): string => text.trim().replace(/[.。]$/, '')
  * One line. Refused commands of the last run block the item (멈춘 것) unless the target moved on after that run
  * (`progressed`): then they were only skipped and stay a note on the line.
  */
-export function item(target: AgentTarget, group: TodoGroup, title: string, task: string, run: AgentRunView | null, updatedAt: string, progressed = true): TodoItem {
+export function item(target: AgentTarget, group: TodoGroup, title: string, task: string, run: AgentRunView | null, updatedAt: string, progressed = group !== 'stopped'): TodoItem {
   const key = agentTargetKey(target)
   const denied = run !== null && run.state !== 'running' ? run.denied.length : 0
   if (denied === 0) return { key, target, group, title, task, run, updatedAt }
-  if (group === 'stopped' || !progressed) return { key, target, group: 'stopped', title, task: `${deniedText(denied, false)} · ${task}`, run, updatedAt }
+  if (!progressed) return { key, target, group: 'stopped', title, task: `${deniedText(denied, false)} · ${task}`, run, updatedAt }
   return { key, target, group, title, task: `${task} · ${deniedText(denied, true)}`, run, updatedAt }
 }
 
 /** 멈춘 것: why it stopped, then what to do next. */
-export const stopped = (target: AgentTarget, title: string, reason: string, next: string, run: AgentRunView | null, updatedAt: string): TodoItem =>
-  item(target, 'stopped', title, `${sentence(reason)} · ${next}`, run, updatedAt)
+export const stopped = (target: AgentTarget, title: string, reason: string, next: string, run: AgentRunView | null, updatedAt: string, progressed = false): TodoItem =>
+  item(target, 'stopped', title, `${sentence(reason)} · ${next}`, run, updatedAt, progressed)
 
 /** Why the app's last run left a target waiting, when it did. */
 /** Why a run that is not going did not finish the step (shared with the experiment screen, V3 review P2). */

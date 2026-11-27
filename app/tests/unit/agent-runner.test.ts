@@ -105,6 +105,49 @@ describe('agent runner', () => {
     ])
   })
 
+  it.each(['claude', 'codex'] as const)('keeps a structured blocked ending from %s despite exit code 0', async (agent) => {
+    const reason = '타일 그림을 편집할 허용 도구가 없습니다.'
+    const report = JSON.stringify({ outcome: 'blocked', reason })
+    const events = agent === 'claude'
+      ? [{ type: 'result', subtype: 'success', result: report }]
+      : [{ type: 'item.completed', item: { type: 'agent_message', text: report } }, { type: 'turn.completed' }]
+    start(events.map((out) => ({ out })), MAKE, agent)
+    expect(await ended()).toMatchObject({ state: 'failed', activity: `막힘: ${reason}`, reason, blockedReason: reason, exitCode: 0 })
+    expect(activities().at(-1)).toContain('종료: 막힘')
+  })
+
+  it('records a failed Codex MCP call and keeps the blocker after a successful read', async () => {
+    const reason = 'partrig.edit: tool unavailable'
+    start([
+      { out: { type: 'item.completed', item: { type: 'mcp_tool_call', server: 'partrig', tool: 'edit', status: 'failed', error: { message: 'tool unavailable' } } } },
+      { out: { type: 'item.completed', item: { type: 'command_execution', command: 'python3 tools/make/tileset_edit.py D --read 3', exit_code: 0 } } },
+      { out: { type: 'item.completed', item: { type: 'agent_message', text: '타일 그림을 편집할 허용 도구가 없어 여기서 멈춥니다.' } } },
+      { out: { type: 'turn.completed' } }
+    ], MAKE, 'codex')
+    expect(await ended()).toMatchObject({ state: 'failed', blockedReason: reason, reason })
+    expect(updates.find((update) => update.blockedReason)).toMatchObject({ state: 'running', blockedAt: expect.any(String) })
+  })
+
+  it('persists the stage at the refusal and keeps it in the log after later progress', async () => {
+    const reason = 'tools/agent/run: 도구를 실행할 수 없습니다.'
+    const gate = join(root, 'proceed')
+    let progress = { step: '04-touch', at: null as string | null }
+    const key = agentTargetKey(MAKE)
+    runner.start({ target: MAKE, agent: 'codex', executable: FAKE, args: [], cwd: root, progress: () => progress,
+      env: { ...process.env, FAKE_AGENT_SCRIPT: script([
+        { out: { type: 'item.completed', item: { type: 'command_execution', command: 'paint', exit_code: 126, aggregated_output: reason } } },
+        { wait: gate }, { out: { type: 'turn.completed' } }
+      ]) } })
+    await expect.poll(() => runner.get(key)?.blockedStep).toBe('04-touch')
+    const persisted = createAgentRunner({ dir: join(root, 'runs'), onUpdate: () => undefined }).get(key)
+    expect(persisted).toMatchObject({ blockedStep: '04-touch', blockedAt: expect.any(String) })
+    progress = { step: '05-tileset', at: new Date(Date.now() + 100).toISOString() }
+    writeFileSync(gate, '')
+    expect(await ended()).toMatchObject({ state: 'succeeded' })
+    expect(runner.get(key)?.blockedReason).toBeUndefined()
+    expect(activities()).toContain('막힘: 도구를 실행할 수 없습니다.')
+  })
+
   it('ignores lines it does not understand and fails with the last stderr line', async () => {
     start([{ out: 'not json at all' }, { out: { type: 'brand_new_event', x: 1 } }, { out: [1, 2] }, { err: 'Error: credit exhausted' }, { exit: 3 }])
     const run = await ended()
@@ -133,7 +176,7 @@ describe('agent runner', () => {
     const run = await ended()
     expect(run.denied).toEqual(['Bash: rm -rf /tmp/x', 'Edit: …/tools/make/status.py'])
     expect(activities()).toContain('권한 없음: Bash: rm -rf /tmp/x')
-    expect(run.state).toBe('succeeded')
+    expect(run).toMatchObject({ state: 'failed', blockedReason: '허용되지 않은 도구입니다. Edit: …/tools/make/status.py' })
   })
 
   it('refuses a second run of the same target and runs different targets side by side', async () => {

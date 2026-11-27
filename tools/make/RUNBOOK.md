@@ -4,7 +4,9 @@
 
 명령은 모두 저장소 맨 위에서 돌립니다. 아래 `D`는 에셋 폴더(`<game>/art/make/<이름>`)입니다. `spec.json`의 `kind`가 없으면 캐릭터, `item`이면 아이템, `prop`이면 프롭, `material`이면 재질, `tileset`이면 타일셋, `map`이면 맵입니다. 아래 `<char>`는 에셋 이름 자리입니다.
 
-**앱이 실행한 경우 (2026-11-14):** 앱의 “실행”은 이 지침과 같은 지시로 Claude Code(`claude -p`, 권한 `dontAsk`)나 Codex(`codex exec --json`)를 비대화형으로 띄웁니다. 대답할 사람이 없으므로 질문 대신 이유를 남기고 멈춥니다. Claude Code는 에셋 폴더 쓰기와, 아래 도구 명령 앞에 `tools/agent/run`을 붙인 실행(예: `tools/agent/run python3 tools/make/status.py prepare "D"`, `tools/agent/run tools/make/gen.sh "D" design-v1`)만 허용됩니다. 이 진입점은 도구와 대상 폴더가 이번 실행의 것인지 확인합니다. 거절된 작업은 우회하지 말고 무엇이 막혔는지 알리고 끝냅니다. 터미널에서 직접 실행해도 절차는 같습니다.
+**앱이 실행한 경우 (2026-11-14):** 앱의 “실행”은 이 지침과 같은 지시로 Claude Code(`claude -p`, 권한 `dontAsk`)나 Codex(`codex exec --json`)를 비대화형으로 띄웁니다. 대답할 사람이 없으므로 질문 대신 이유를 남기고 멈춥니다. Claude Code는 에셋 폴더 쓰기와, 아래 도구 명령 앞에 `tools/agent/run`을 붙인 실행(예: `tools/agent/run python3 tools/make/status.py prepare "D"`, `tools/agent/run tools/make/gen.sh "D" design-v1`)만 허용됩니다. 이 진입점은 도구와 대상 폴더가 이번 실행의 것인지 확인합니다. 터미널에서 직접 실행할 때는 아래 명령을 그대로 씁니다.
+
+거절됐거나 사용할 수 없는 도구 때문에 작업을 끝내야 하면 실패 사유를 `status.py finish`에 기록합니다. 앱이 실행했고 상태 파일도 쓸 수 없으면 마지막 응답에 `{"outcome":"blocked","reason":"실행하지 못한 도구와 이유"}`만 보냅니다. 앱은 `reason`을 할 일에 표시합니다.
 
 ## 1. 에셋 폴더 찾기
 

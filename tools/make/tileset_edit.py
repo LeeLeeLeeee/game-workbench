@@ -1,6 +1,11 @@
 """Read or repaint pixels of the tiles marked in a Workbench finishing retry."""
 import argparse
+from contextlib import ExitStack, contextmanager
+import fcntl
+from hashlib import sha256
+from io import BytesIO
 import json
+import os
 import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -14,8 +19,20 @@ from tileset_geometry import tile_mask, tile_size, valid_fix
 from touch import colour
 
 
+@contextmanager
+def lock_asset(d):
+    # The asset directory survives retry archival of the step's files.
+    fd = os.open(d, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def repaint(targets, patches, mask, palette):
     touched = set()
+    changed = set()
     h, w = mask.shape
     for i, patch in enumerate(patches, 1):
         if not isinstance(patch, dict):
@@ -40,10 +57,17 @@ def repaint(targets, patches, mask, palette):
         if not isinstance(before, str) or current != before.lower():
             raise status.Stop(f"패치 {i}의 현재 색은 {current}입니다. before를 확인하세요.")
         image[y, x] = (*bytes.fromhex(after[1:]), 255)
-    return {tile for tile, _, _ in touched}
+        changed.add(tile)
+    return changed
 
 
 def run(d, read=None):
+    d = Path(d)
+    with lock_asset(d):
+        return edit(d, read)
+
+
+def edit(d, read):
     _, spec, _, job, decisions = status.load(d)
     if spec.get("kind") != "tileset":
         raise status.Stop("타일셋에서만 타일을 손질할 수 있습니다.")
@@ -63,10 +87,25 @@ def run(d, read=None):
     latest = max((dec for dec in decisions if dec["step"] == tileset.STEP), key=status.decision_number, default=None)
     if not latest or latest["kind"] != "fix" or not valid_fix(settings, latest.get("edits")) or marks != {**latest["edits"], "source": "app"}:
         raise status.Stop("앱에서 표시한 타일을 다시 요청하세요.")
+    if read is None:
+        patch_file = out / "tile-patches.json"
+        receipt_file = out / "applied-tile-patches.json"
+        document = json.loads(patch_file.read_text(encoding="utf-8")) if patch_file.exists() else None
+        patches = document.get("patches") if isinstance(document, dict) else None
+        digest = sha256(json.dumps(patches, sort_keys=True).encode()).hexdigest()
+        receipt = {"version": 1, "decision": latest["id"], "patchesSha256": digest}
+        if step["state"] == "needs_review":
+            if not receipt_file.exists() or status.read_json(receipt_file) != receipt or not step["checks"]:
+                raise status.Stop("검토 중인 타일을 고치려면 앱에서 다시 요청하세요.")
+            print(json.dumps(step["checks"], ensure_ascii=False))
+            return 0 if all(check["ok"] for check in step["checks"]) else 1
+        if not isinstance(patches, list) or not patches:
+            raise status.Stop("05-tileset/tile-patches.json에 고칠 칸을 적으세요.")
     w, h = tile_size(settings)
     working, lower_file = out / "tiles.png", out / "lower.png"
-    atlas = load_rgba(working)
-    lower = atlas[:h, :w] if settings["layout"] == 16 else load_rgba(lower_file)
+    originals = {path: path.read_bytes() for path in ((working,) if settings["layout"] == 16 else (working, lower_file))}
+    atlas = load_rgba(BytesIO(originals[working]))
+    lower = atlas[:h, :w] if settings["layout"] == 16 else load_rgba(BytesIO(originals[lower_file]))
     if not all(c["ok"] for c in tileset.atlas_checks(atlas, lower, settings, colors)):
         raise status.Stop("작업 타일 모음의 크기·색·투명도 검사를 통과하지 못했습니다.")
     targets = {tile: lower if tile == -1 else atlas[tile // 8 * h:(tile // 8 + 1) * h, tile % 8 * w:(tile % 8 + 1) * w]
@@ -76,21 +115,22 @@ def run(d, read=None):
             raise status.Stop(f"타일 {read}은 이번 요청에서 표시하지 않았습니다.")
         print(json.dumps({"tile": read, "rows": [[colour(px) for px in row] for row in targets[read]]}))
         return 0
-    document = json.loads((out / "tile-patches.json").read_text(encoding="utf-8"))
-    patches = document.get("patches") if isinstance(document, dict) else None
-    if not isinstance(patches, list) or not patches:
-        raise status.Stop("05-tileset/tile-patches.json에 고칠 칸을 적으세요.")
     changed = repaint(targets, patches, tile_mask(settings), {c.lower() for c in colors})
-    for needs_save, path, image in ((bool(changed - {-1}), working, atlas), (-1 in changed, lower_file, lower)):
-        if not needs_save:
-            continue
-        with NamedTemporaryFile(dir=out, suffix=".png", delete=False) as temp:
-            source = Path(temp.name)
-        try:
+    with ExitStack() as cleanup:
+        staged = {}
+        for needs_save, path, image in ((bool(changed - {-1}), working, atlas), (-1 in changed, lower_file, lower)):
+            if not needs_save:
+                continue
+            with NamedTemporaryFile(dir=out, suffix=".png", delete=False) as temp:
+                source = Path(temp.name)
+            cleanup.callback(source.unlink, missing_ok=True)
             Image.fromarray(image).save(source)
+            staged[path] = source
+        if any(not path.exists() or path.read_bytes() != content for path, content in originals.items()):
+            raise status.Stop("작업 PNG가 읽은 뒤 바뀌었습니다. 타일을 다시 읽고 패치를 확인하세요.")
+        for path, source in staged.items():
             source.replace(path)
-        finally:
-            source.unlink(missing_ok=True)
+    status.write_json_atomic(receipt_file, receipt)
     return tileset.run(d)
 
 

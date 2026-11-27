@@ -72,8 +72,9 @@ export function createAgentOrchestrator(deps: {
   const runner = createAgentRunner({ dir: join(deps.userDataDir, 'agent-runs'), onUpdate: (run) => {
     ctx.emit(EVENTS.agentRun, run)
     if (run.state !== 'running') reportedBlocks.delete(run.key)
-    else if (run.target.kind === 'make' && run.blockedReason && reportedBlocks.get(run.key) !== run.blockedReason) {
-      reportedBlocks.set(run.key, run.blockedReason)
+    else if (run.target.kind === 'make' && reportedBlocks.get(run.key) !== run.blockedReason) {
+      if (run.blockedReason === undefined) reportedBlocks.delete(run.key)
+      else reportedBlocks.set(run.key, run.blockedReason)
       notifyQueue(run.target)
     }
     runEnded(run)
@@ -127,7 +128,11 @@ export function createAgentOrchestrator(deps: {
       // 설정's model as it is now: the copied commands read the same (config modelChoice).
       const choice = modelChoiceOf(settings, agent)
       const args = provider.buildRunArgs(launch, choice)
-      return runner.start({ target, agent, executable: found.path, args, cwd: launch.cwd, env: { ...env, ...agentScopeEnv(launch) }, choice: choiceText(choice), decision: lastDecision(target) })
+      return runner.start({
+        target, agent, executable: found.path, args, cwd: launch.cwd, env: { ...env, ...agentScopeEnv(launch) },
+        choice: choiceText(choice), decision: lastDecision(target),
+        progress: () => withAdapter(targets, target, (adapter, concrete) => adapter.progress?.(concrete))
+      })
     } finally {
       starting.delete(key)
       notifyQueue(target)

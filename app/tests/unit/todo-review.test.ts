@@ -100,13 +100,43 @@ describe('refused commands', () => {
       })
       expect(Date.now() - startTime).toBeLessThan(60_000)
       writeFileSync(gate, '')
-      await expect.poll(() => runner.get(key)?.state).toBe('succeeded')
+      await expect.poll(() => runner.get(key)?.state).toBe('failed')
       expect(list().find((item) => item.key === key)).toMatchObject({ short: '막힘' })
       const restarted = createAgentRunner({ dir: join(game, 'runs'), onUpdate: () => undefined })
       expect(restarted.get(key)?.blockedReason).toContain('unavailable.py')
     } finally {
       await runner.stopAll('test end')
     }
+  })
+
+  it('keeps a blocker after a read and a heartbeat, then shows newer stage progress and its own failure', () => {
+    const char = 'recovering'
+    const target: AgentTarget = { kind: 'make', gameId: 'g', char }
+    const blockedAt = '2026-11-14T08:30:00.000Z'
+    const blockedRun = { ...run(target, ['거부된 명령']), state: 'running' as const, endedAt: null,
+      blockedReason: '허용된 도구가 아닙니다', blockedAt, blockedStep: '04-touch' }
+    runs.set(agentTargetKey(target), blockedRun)
+    maker(char, '04-touch', 'running')
+    const file = join(makerDir(char), 'status.json')
+    const writeStatus = (update: (status: StatusFile) => void): void => {
+      const status = JSON.parse(readFileSync(file, 'utf8')) as StatusFile
+      update(status)
+      writeFileSync(file, JSON.stringify(status))
+    }
+    writeStatus((status) => { status.updatedAt = NOW })
+    expect(list().find((item) => item.title === char)).toMatchObject({ short: '막힘' })
+    writeStatus((status) => { status.steps['04-touch'].startedAt = NOW })
+    expect(list().find((item) => item.title === char)).toMatchObject({ group: 'running' })
+    writeStatus((status) => {
+      status.steps['04-touch'].state = 'failed'
+      status.steps['04-touch'].endedAt = NOW
+      status.steps['04-touch'].cause = 'design'
+      status.steps['04-touch'].message = '픽셀 그림의 검사를 통과하지 못했습니다.'
+    })
+    runs.set(agentTargetKey(target), { ...blockedRun, state: 'failed', endedAt: NOW })
+    const failed = list().find((item) => item.title === char)
+    expect(failed?.task).toMatch(/실패: 픽셀 그림의 검사를 통과하지 못했습니다.*허용되지 않아 건너뛴 명령 1개/)
+    expect(failed?.blockedReason).toBeUndefined()
   })
 
   it('shows a reported tool failure and drops an earlier blocker when review is ready', () => {

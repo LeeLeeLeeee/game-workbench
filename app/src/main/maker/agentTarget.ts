@@ -1,9 +1,10 @@
 // 만들기 as an agent target: how a run of it starts and what 할 일 and 에셋 목록 say about each made asset.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { agentLiveness, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
+import { agentLiveness, progressedAfterBlock, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
 import { currentStage, failureRoute, finishing, makerStages, STAGE_TIERS, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
+import type { JobStep } from '../../shared/maker/job'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
@@ -26,6 +27,11 @@ export interface MakeEntry {
   updatedAt: string
   /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
   waitsForRun?: boolean
+}
+
+function latestStepWrite(steps: readonly JobStep[]): string | null {
+  const times = steps.flatMap((step) => [step.startedAt, step.endedAt]).filter((at): at is string => !!at)
+  return times.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null
 }
 
 function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry | null {
@@ -62,8 +68,10 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const agent = agentLiveness(lastRun, view.job.updatedAt)
   const stage = currentStage(makerStages(view.job, now, agent))
   const at = (made: TodoItem): MakeEntry => entry(made, kind, stage.id === 'complete' ? null : stage.label)
+  const recovered = run !== null && progressedAfterBlock(run, latestStepWrite(view.job.steps))
+  const blocker = recovered ? undefined : run?.blockedReason
   const blocked = (reason: string, next: string): MakeEntry => at({
-    ...stopped(target, title, reason, next, run, updatedAt), short: '막힘', blockedReason: reason
+    ...stopped(target, title, reason, next, run, updatedAt, recovered), short: '막힘', blockedReason: reason
   })
   const progressed = run === null || (runProgressed(run, view.job.updatedAt) && STAGE_TIERS[stage.state] !== 'stopped')
   if (stage.state === 'done') {
@@ -82,18 +90,18 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
     const reason = stage.reason ?? '이유가 기록되지 않았습니다'
     if (stage.step?.cause === 'tool') return blocked(reason, action)
-    if (run?.blockedReason) return blocked(run.blockedReason, '실행 기록에서 명령과 이유를 확인하세요')
-    return at(stopped(target, title, `${stage.label} 실패: ${reason}`, action, run, updatedAt))
+    if (blocker) return blocked(blocker, '실행 기록에서 명령과 이유를 확인하세요')
+    return at(stopped(target, title, `${stage.label} 실패: ${reason}`, action, run, updatedAt, recovered))
   }
   if (stage.state === 'review') {
     const saveCheck = stage.step?.checks.find((check) => check.id === 'aseprite' && !check.ok)
     if (saveCheck && stage.step?.id === '05-tileset') return blocked(saveCheck.detail, '편집 도구를 확인하고 마무리를 다시 요청하세요')
   }
-  if (run?.blockedReason && (stage.state !== 'review' || !progressed)) {
-    return blocked(run.blockedReason, '실행 기록에서 명령과 이유를 확인하세요')
+  if (blocker && (run?.blockedAt !== undefined || stage.state !== 'review' || !progressed)) {
+    return blocked(blocker, '실행 기록에서 명령과 이유를 확인하세요')
   }
   if (stage.state === 'running') return at(item(target, 'running', title, `${stage.label} · ${activity(run, '에이전트가 작업 중입니다')}`, run, updatedAt))
-  if (stage.state === 'review') return at(item(target, 'review', title, stageTask(stage, agent, auto), run, updatedAt, progressed))
+  if (stage.state === 'review') return at(item(target, 'review', title, stageTask(stage, agent, auto), run, updatedAt, progressed || recovered))
   // 대기: the automatic run waits for a free agent (AUTO_RUN_LIMIT); nothing for the user to do.
   const waiting = queued(target)
   if (waiting !== null && (stage.state === 'before_run' || stage.state === 'agent_turn')) {
@@ -101,12 +109,13 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   const next = stageTask(stage, agent, auto, false, startFailed(run))
   // A recorded last confirm says itself why it waits (확정했지만 게임에 넣지 못했습니다).
-  const reason = finishing(stage) ? null : runReason(run) ?? (stage.state === 'before_run' ? '실행 전입니다' : null)
-  const last = at(reason ? stopped(target, title, reason, next, run, updatedAt) : item(target, 'stopped', title, next, run, updatedAt))
+  const runProblem = recovered && run?.reason === run?.blockedReason ? null : runReason(run)
+  const reason = finishing(stage) ? null : runProblem ?? (stage.state === 'before_run' ? '실행 전입니다' : null)
+  const last = at(reason ? stopped(target, title, reason, next, run, updatedAt, recovered) : item(target, 'stopped', title, next, run, updatedAt, recovered))
   // Nothing went wrong (no failed or stopped run, no refused command, not a confirm left out of the game): it waits for a run.
-  const denied = run !== null && run.state !== 'running' && run.denied.length > 0
+  const denied = !recovered && run !== null && run.state !== 'running' && run.denied.length > 0
   const idle = stage.state === 'before_run' || stage.state === 'agent_turn'
-  return { ...last, waitsForRun: idle && !finishing(stage) && runReason(run) === null && !denied }
+  return { ...last, waitsForRun: idle && !finishing(stage) && runProblem === null && !denied }
 }
 
 export function makeEntries(gameId: string, game: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry[] {
@@ -138,6 +147,12 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
     } catch {
       return undefined
     }
+  },
+  progress: (target) => {
+    const view = viewOf(target)
+    if (view === null) return undefined
+    const stage = currentStage(makerStages(view.job, new Date().toISOString(), 'alive'))
+    return { step: stage.step?.id ?? stage.id, at: latestStepWrite(view.job.steps) }
   },
   // A saved request not started yet, or a decision not handled; a make that cannot be read wants nothing.
   wantsAgent: (target) => {

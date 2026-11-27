@@ -40,6 +40,9 @@ export interface AgentRunView {
   denied: string[]
   /** A tool refusal or unavailable command recorded by the app, including before the process exits. */
   blockedReason?: string
+  /** When the blocker was reported and which make step was current. */
+  blockedAt?: string
+  blockedStep?: string
   /**
    * A make run's last saved decision when it started (decisions.json id and time; null: none yet), 2026-11-15: tells
    * whether a waiting decision came before the run without comparing clocks. Missing on older records and other targets.
@@ -49,6 +52,12 @@ export interface AgentRunView {
 
 /** A decision as a run remembers it. */
 export interface DecisionMark { id: string; at: string }
+
+export interface AgentStepProgress { step: string; at: string | null }
+
+export function progressedAfterBlock(run: AgentRunView, progressAt: string | null): boolean {
+  return run.blockedAt !== undefined && progressAt !== null && Date.parse(progressAt) > Date.parse(run.blockedAt)
+}
 
 export interface AgentActivityLine { at: string; text: string }
 

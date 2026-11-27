@@ -5,10 +5,10 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_IDS, agentTargetKey, type AgentActivityLine, type AgentId, type AgentRunLog, type AgentRunState, type AgentRunView, type AgentStartResult, type AgentTarget, type DecisionMark, START_FAILED } from '../../shared/agents'
+import { AGENT_IDS, agentTargetKey, progressedAfterBlock, type AgentActivityLine, type AgentId, type AgentRunLog, type AgentRunState, type AgentRunView, type AgentStartResult, type AgentStepProgress, type AgentTarget, type DecisionMark, START_FAILED } from '../../shared/agents'
 import type { ActionResult } from '../../shared/types'
 import { isRecord, writeJsonAtomic } from '../workbench'
-import { oneLine } from './activity'
+import { oneLine, type LineEvent } from './activity'
 import { providerOf } from './providers'
 
 export interface RunSpec {
@@ -23,6 +23,8 @@ export interface RunSpec {
   choice?: string
   /** A make target's last saved decision now (AgentRunView.decision); left out when unknown. */
   decision?: DecisionMark | null
+  /** Current make step and last start/finish time, when status can be read. */
+  progress?: () => AgentStepProgress | undefined
 }
 
 export interface RunnerOptions {
@@ -95,7 +97,8 @@ interface Live {
   activityFull: boolean
   stopReason: string | null
   spawnError: string | null
-  end: { ok: boolean; message: string | null } | null
+  end: LineEvent['end']
+  progress: RunSpec['progress']
   lastError: string | null
   lastStderr: string | null
   exit: { code: number | null; signal: NodeJS.Signals | null } | null
@@ -115,6 +118,8 @@ const view = (r: RunRecord): AgentRunView => ({
   id: r.id, key: r.key, target: r.target, agent: r.agent, state: r.state, stopping: r.stopping, startedAt: r.startedAt,
   endedAt: r.endedAt, exitCode: r.exitCode, activity: r.activity, reason: r.reason, denied: [...r.denied],
   ...(r.blockedReason !== undefined ? { blockedReason: r.blockedReason } : {}),
+  ...(r.blockedAt !== undefined ? { blockedAt: r.blockedAt } : {}),
+  ...(r.blockedStep !== undefined ? { blockedStep: r.blockedStep } : {}),
   ...(r.decision !== undefined ? { decision: r.decision } : {})
 })
 
@@ -134,6 +139,8 @@ function readRecord(folder: string, key: string): RunRecord | null {
   if (!str(v.startedAt) || !strOrNull(v.endedAt) || !(v.exitCode === null || typeof v.exitCode === 'number') || !str(v.activity) || !strOrNull(v.reason)) return null
   if (!Array.isArray(v.denied) || !v.denied.every(str)) return null
   if (v.blockedReason !== undefined && !str(v.blockedReason)) return null
+  if (v.blockedAt !== undefined && !str(v.blockedAt)) return null
+  if (v.blockedStep !== undefined && !str(v.blockedStep)) return null
   if (v.decision !== undefined && v.decision !== null && !(isRecord(v.decision) && str(v.decision.id) && str(v.decision.at))) return null
   return v as unknown as RunRecord
 }
@@ -270,20 +277,29 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     l.activityBytes += bytes
   }
 
+  const clearResolvedBlock = (l: Live): void => {
+    if (!l.record.blockedReason || l.end?.blocked || !progressedAfterBlock(l.record, l.progress?.()?.at ?? null)) return
+    delete l.record.blockedReason
+  }
+
   const finish = (l: Live): void => {
     if (l.record.state !== 'running') return
     if (l.killTimer) clearTimeout(l.killTimer)
     const code = l.exit?.code ?? null
     const signal = l.exit?.signal ?? null
     const fallback = signal ? `신호 ${signal}로 끝났습니다.` : `종료 코드 ${code ?? '없음'}로 끝났습니다.`
+    clearResolvedBlock(l)
     let state: AgentRunView['state'] = 'failed'
     let reason: string | null = null
     if (l.stopReason !== null) [state, reason] = ['stopped', l.stopReason]
     else if (l.spawnError !== null) reason = l.spawnError
+    else if (l.record.blockedReason && (l.end?.blocked || l.end?.ok !== false && code === 0)) reason = l.record.blockedReason
     else if (code === 0 && l.end?.ok !== false) state = 'succeeded'
     else reason = (l.end && !l.end.ok ? l.end.message : null) ?? l.lastError ?? l.lastStderr ?? fallback
     l.record = { ...l.record, state, stopping: false, endedAt: new Date().toISOString(), exitCode: code, reason }
-    note(l, `종료: ${{ succeeded: '성공', failed: '실패', stopped: '멈춤', running: '' }[state]}${code === null ? '' : ` (코드 ${code})`}${reason ? ` · ${oneLine(reason)}` : ''}`, false, true)
+    const outcome = state === 'failed' && reason === l.record.blockedReason ? '막힘' :
+      { succeeded: '성공', failed: '실패', stopped: '멈춤', running: '' }[state]
+    note(l, `종료: ${outcome}${code === null ? '' : ` (코드 ${code})`}${reason ? ` · ${oneLine(reason)}` : ''}`, false, true)
     save(l)
     // Only the record and its lines stay in memory; the process, its streams and listeners go.
     live.delete(l.record.key)
@@ -396,7 +412,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
           ...(spec.decision !== undefined ? { decision: spec.decision } : {})
         },
         child, folder, lines: [], outputBytes: 0, outputFull: false, activityBytes: 0, activityFull: false, stopReason: null, spawnError: null,
-        end: null, lastError: null, lastStderr: null, exit: null, killTimer: null, exited, resolveExited
+        end: undefined, progress: spec.progress, lastError: null, lastStderr: null, exit: null, killTimer: null, exited, resolveExited
       }
       live.set(key, l)
       const read = providerOf(spec.agent).createActivityParser()
@@ -404,16 +420,24 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
         writeOutput(l, line, cut)
         if (cut) return
         const events = read(line)
+        if (events.length === 0) return
         const previousBlock = l.record.blockedReason
+        const previousBlockAt = l.record.blockedAt
+        clearResolvedBlock(l)
         for (const e of events) {
           if (e.activity) note(l, e.activity)
           if (e.denied) l.record.denied.push(e.denied)
-          if (e.blockedReason) l.record.blockedReason = e.blockedReason
+          if (e.blockedReason) {
+            l.record.blockedAt = new Date().toISOString()
+            l.record.blockedStep = l.progress?.()?.step
+            l.record.blockedReason = e.blockedReason
+            if (e.activity !== `막힘: ${e.blockedReason}`) note(l, `막힘: ${e.blockedReason}`, false)
+          }
           if (e.error) l.lastError = e.error
           if (e.end) l.end = e.end
         }
-        if (l.record.blockedReason !== previousBlock) save(l)
-        if (events.length > 0 && l.record.state === 'running') emit(l)
+        if (l.record.blockedReason !== previousBlock || l.record.blockedAt !== previousBlockAt) save(l)
+        if (l.record.state === 'running') emit(l)
       })
       lines(child.stderr!, (line, cut) => {
         writeOutput(l, `[stderr] ${line}`, cut)
