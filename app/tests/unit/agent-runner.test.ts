@@ -209,6 +209,32 @@ describe('agent runner', () => {
     expect(told).toHaveLength(1)
   })
 
+  // T7 final P3-2: a run from an earlier session is stopped while the screens keep reading it: its end is told once.
+  it('tells one end when a run from an earlier session is stopped while it is read', async () => {
+    start(claudeOk)
+    await ended()
+    // Ignores SIGTERM, so it ends at the SIGKILL after the grace, while the reads below go on.
+    const sleeper = spawn('sh', ['-c', 'trap "" TERM; sleep 30'], { detached: true, stdio: 'ignore' })
+    const pid = sleeper.pid!
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const pidStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim()
+    const folder = join(root, 'runs', readdirSync(join(root, 'runs'))[0])
+    const runFile = join(folder, readdirSync(folder)[0], 'run.json')
+    writeFileSync(runFile, JSON.stringify({ ...JSON.parse(readFileSync(runFile, 'utf8')), state: 'running', endedAt: null, pid, pidStart }))
+    const told: AgentRunView[] = []
+    const next = createAgentRunner({ dir: join(root, 'runs'), onUpdate: (run) => told.push(run), stopGraceMs: 200 })
+    expect(next.get(agentTargetKey(MAKE))).toMatchObject({ state: 'running' })
+    let done = false
+    const stopping = next.stop(agentTargetKey(MAKE)).finally(() => { done = true })
+    while (!done) {
+      next.get(agentTargetKey(MAKE))
+      await new Promise((resolve) => setTimeout(resolve, 2))
+    }
+    expect(await stopping).toEqual({ ok: true })
+    expect(told.filter((run) => run.state !== 'running').map((run) => run.state)).toEqual(['stopped'])
+    expect(next.get(agentTargetKey(MAKE))).toMatchObject({ state: 'stopped' })
+  })
+
   it('caps a very long output line', async () => {
     start([{ out: 'x'.repeat(100_000) }, { out: { type: 'result', subtype: 'success', result: 'ok' } }])
     await ended()

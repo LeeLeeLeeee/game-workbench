@@ -170,7 +170,9 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       </div>
     </figure>
     {editable && <p className="caption">칸을 끌어 칠하거나 노란 칸에서 방향키와 Enter를 쓰세요. 빨간 점은 프롭입니다. 수정 요청 뒤 새 초안을 확인하세요.</p>}
-    <span className="caption" role="status" aria-live="polite">{announcement || [`맵 ${settings.size.join('×')}칸`, showClear ? clearNote : offNote].filter(Boolean).join(' · ')}</span>
+    <span className="caption" role="status" aria-live="polite">{announcement || [`맵 ${settings.size.join('×')}칸`, showClear ? clearNote : null].filter(Boolean).join(' · ')}</span>
+    {/* Why 바탕 재질 빼기 is off stays on its own line while the cell line changes (T7 final P3-3). */}
+    {offNote && <p className="caption">{offNote}</p>}
     {settings.tilesets.length === 0 ? <p className="caption">타일셋 없이 색 블록으로 그립니다.</p> : (data.missingTilesets.length > 0 || data.junctions > 0) && <details><summary>자세히 · 색 블록으로 남은 곳</summary>{data.missingTilesets.map((pair) => <p className="caption" key={`${pair.a},${pair.b}`}>이어 줄 타일셋 없음: {data.terrains.find((t) => t.id === pair.a)?.name} / {data.terrains.find((t) => t.id === pair.b)?.name}</p>)}{data.junctions > 0 && <p className="caption">세 지형 이상이 만나는 곳 {data.junctions}개는 색 블록으로 표시했습니다.</p>}</details>}
   </section>
 }

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -178,4 +178,63 @@ it('never lists or moves a folder that holds the game\'s character folder', asyn
   expect(r).toEqual({ ok: true, trashed: 1, bytes: expect.any(Number), skipped: 1 })
   expect(existsSync(join(held, 'characters/knight/asset.json'))).toBe(true)
   expect(existsSync(free)).toBe(false)
+})
+
+/** hero's 05-joints confirmed, with attempt 1 and 2, and 06-parts confirmed with attempt 1. */
+function hero(): { a: string; b: string; c: string } {
+  mkdirSync(make('hero'), { recursive: true })
+  writeFileSync(make('hero', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'done' } } }))
+  return { a: attempt('hero', '05-joints', 1), b: attempt('hero', '05-joints', 2), c: attempt('hero', '06-parts', 1) }
+}
+const character = (dir: string): void => writeSettings(game, { characterDir: dir, palette: null, defaultFps: null })
+const titles = (): string[] => scanCleanup(game, idle, now).items.map((item) => item.title)
+
+// T7 final P1-1: the setting names the folder in another case; a case-insensitive volume reads the same folder.
+it('protects the character folder named in another case', () => {
+  const { a } = hero()
+  if (!existsSync(make('HERO'))) return // a case-sensitive volume: two different folders
+  mkdirSync(join(a, 'knight'), { recursive: true })
+  character('art/make/HERO/05-joints/_attempt-1')
+  expect(titles()).not.toContain('hero · 05 관절 맞추기 · 1번째 시도')
+})
+
+// T7 final P2-1: the character folder the game reads is a link inside an attempt.
+it('protects an attempt that holds the link the game reads its characters through', () => {
+  const { a } = hero()
+  mkdirSync(join(game, 'assets/characters/knight'), { recursive: true })
+  symlinkSync(join(game, 'assets/characters'), join(a, 'characters'))
+  character('art/make/hero/05-joints/_attempt-1/characters')
+  expect(titles()).not.toContain('hero · 05 관절 맞추기 · 1번째 시도')
+})
+
+// T7 final P1-2: while the first folder goes, the second becomes protected or its step is asked again.
+it('checks each folder again right before it goes', async () => {
+  const { a, b, c } = hero()
+  const picks = scanCleanup(game, idle, now).items.filter((item) => item.group === 'attempt').map((item) => ({ id: item.id, group: item.group }))
+  const moved: string[] = []
+  const r = await trashCleanup(game, picks, idle, async (path) => {
+    if (moved.length === 0) {
+      mkdirSync(join(b, 'characters/knight'), { recursive: true })
+      character('art/make/hero/05-joints/_attempt-2/characters')
+      writeFileSync(make('hero', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'needs_review' } } }))
+    }
+    moved.push(path)
+    rmSync(path, { recursive: true })
+  }, now)
+  expect(moved).toEqual([a])
+  expect(r).toEqual({ ok: true, trashed: 1, bytes: expect.any(Number), skipped: 2 })
+  expect(existsSync(b) && existsSync(c)).toBe(true)
+})
+
+// T7 final P3-1: one finished Aseprite job holds the character folder; the others can still go.
+it('leaves out only the Aseprite job that holds the character folder', async () => {
+  const held = job('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true, 5 * 60_000)
+  const free = job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true, 5 * 60_000)
+  const before = scanCleanup(game, idle, now).items.find((item) => item.group === 'bridge')!
+  mkdirSync(join(held, 'characters'), { recursive: true })
+  character('art/make/.aseprite-bridge/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/characters')
+  expect(scanCleanup(game, idle, now).items.filter((item) => item.group === 'bridge').map((item) => item.title)).toEqual(['끝난 작업 1개'])
+  const moved: string[] = []
+  await trashCleanup(game, [{ id: before.id, group: 'bridge' }], idle, async (path) => { moved.push(path); rmSync(path, { recursive: true }) }, now)
+  expect(moved).toEqual([free])
 })

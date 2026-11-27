@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { basename, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { bridgeFolders, bridgeId, type CleanupItem, type CleanupPick, type CleanupResult, type CleanupView } from '../shared/cleanup'
 import { ALL_STEPS } from '../shared/maker/steps'
 import { motionTaken } from './assets/animation'
@@ -48,14 +48,20 @@ function size(dir: string): { bytes: number; files: number } {
   return { bytes, files }
 }
 
-function animationRequests(game: string, make: string, busy: CleanupBusy): Found[] {
+/** What a listing needs besides the game: a folder the game reads from (never listed), and whether to measure sizes. */
+interface Look { busy: CleanupBusy; unsafe: (path: string) => boolean; measure: boolean }
+
+const measured = (dir: string, look: Look): { bytes: number; files: number } => look.measure ? size(dir) : { bytes: 0, files: 0 }
+
+function animationRequests(game: string, make: string, look: Look): Found[] {
+  const { busy } = look
   const top = join(make, '.animations')
   return folders(top, /^[0-9a-f]+$/).flatMap((key) => folders(join(top, key), UUID).flatMap((id): Found[] => {
     const dir = join(top, key, id)
     const spec = readJson(join(dir, 'request.json'))
     // An unreadable request stays on 할 일, which shows it as failed.
     if (!isRecord(spec) || typeof spec.asset !== 'string' || typeof spec.motion !== 'string' || spec.id !== id) return []
-    if (busy.animation(spec.asset, id) || existsSync(join(dir, 'published.json'))) return []
+    if (busy.animation(spec.asset, id) || existsSync(join(dir, 'published.json')) || look.unsafe(dir)) return []
     let reason: string
     try {
       if (motionTaken(game, spec.asset, spec.motion)) reason = `${spec.motion} 동작을 이미 게임에 넣었습니다. 이 요청은 더 넣을 수 없습니다.`
@@ -65,14 +71,14 @@ function animationRequests(game: string, make: string, busy: CleanupBusy): Found
       reason = '이 요청의 에셋이 게임에서 없어졌습니다.'
     }
     const rel = relative(game, dir)
-    return [{ item: { id: rel, group: 'animation', title: `${spec.asset} · ${spec.motion}`, reason, ...size(dir), suggested: true,
+    return [{ item: { id: rel, group: 'animation', title: `${spec.asset} · ${spec.motion}`, reason, ...measured(dir, look), suggested: true,
       at: typeof spec.createdAt === 'string' ? spec.createdAt : null, reveal: rel }, paths: [dir] }]
   }))
 }
 
-function attempts(game: string, make: string, busy: CleanupBusy): Found[] {
+function attempts(game: string, make: string, look: Look): Found[] {
   return folders(make, /^[^.]/).flatMap((char) => {
-    if (busy.make(char)) return []
+    if (look.busy.make(char)) return []
     const status = readJson(join(make, char, 'status.json'))
     const steps = isRecord(status) && isRecord(status.steps) ? status.steps : {}
     return folders(join(make, char), /^\d\d-[a-z-]+$/).flatMap((step) => {
@@ -81,25 +87,28 @@ function attempts(game: string, make: string, busy: CleanupBusy): Found[] {
       const label = ALL_STEPS.find((s) => s.id === step)?.label ?? step
       return folders(join(make, char, step), /^_attempt-\d+$/)
         .sort((a, b) => Number(a.slice(9)) - Number(b.slice(9)))
-        .map((name): Found => {
+        .flatMap((name): Found[] => {
           const dir = join(make, char, step, name)
+          if (look.unsafe(dir)) return []
           const rel = relative(game, dir)
-          return { item: { id: rel, group: done ? 'attempt' : 'checking', title: `${char} · ${label} · ${name.slice(9)}번째 시도`,
+          return [{ item: { id: rel, group: done ? 'attempt' : 'checking', title: `${char} · ${label} · ${name.slice(9)}번째 시도`,
             reason: done ? '확정한 단계의 지난 시도입니다. 다시 쓰이지 않습니다.' : '아직 확인 중인 단계의 지난 시도입니다. 지금 것과 비교할 때 씁니다.',
-            ...size(dir), suggested: done, at: statSync(dir).mtime.toISOString(), reveal: rel }, paths: [dir] }
+            ...measured(dir, look), suggested: done, at: statSync(dir).mtime.toISOString(), reveal: rel }, paths: [dir] }]
         })
     })
   })
 }
 
-function bridgeJobs(game: string, make: string, now: number): Found[] {
+function bridgeJobs(game: string, make: string, now: number, look: Look): Found[] {
   const top = join(make, '.aseprite-bridge')
+  // Each job folder on its own: one the game reads from stays, the others are still listed (T7 final P3-1).
   const finished = folders(top, UUID).map((id) => join(top, id)).filter((dir) => {
+    if (look.unsafe(dir)) return false
     const result = join(dir, 'result.json')
     return existsSync(result) ? now - statSync(result).mtimeMs > BRIDGE_DONE_MS : now - statSync(dir).mtimeMs > BRIDGE_UNFINISHED_MS
   })
   if (finished.length === 0) return []
-  const total = finished.map(size).reduce((a, b) => ({ bytes: a.bytes + b.bytes, files: a.files + b.files }), { bytes: 0, files: 0 })
+  const total = finished.map((dir) => measured(dir, look)).reduce((a, b) => ({ bytes: a.bytes + b.bytes, files: a.files + b.files }), { bytes: 0, files: 0 })
   // The id names the folders shown (V4b review P2): a job finished after the page listed them is not taken with them.
   return [{ item: { id: bridgeId(finished.map((dir) => relative(top, dir))), group: 'bridge', title: `끝난 작업 ${finished.length}개`,
     reason: '결과를 가져간 뒤로는 쓰이지 않습니다. 실패한 작업은 진단을 볼 때만 씁니다.', ...total, suggested: true, at: null,
@@ -111,32 +120,44 @@ const real = (path: string): string | null => {
   try { return realpathSync(path) } catch { return null }
 }
 
-/**
- * The game's character folder and each registered asset in it, as real paths (T7 re-review P1-1, also at f98c355): a
- * folder that is one of them or holds one is never listed, so the game's own files never go with a leftover.
- */
-function gameFolders(game: string): string[] {
-  const root = real(resolve(game, readSettings(game).characterDir ?? 'assets/characters'))
-  if (root === null) return []
-  let names: string[] = []
-  try { names = readdirSync(root) } catch { /* the root alone */ }
-  return [root, ...names.map((name) => real(join(root, name))).filter((path): path is string => path !== null)]
+/** A folder's identity on disk: the same folder however its path is spelled (case, links). */
+const identity = (path: string): string | null => {
+  try {
+    const stat = statSync(path)
+    return `${stat.dev}:${stat.ino}`
+  } catch { return null }
 }
 
-const holdsGame = (paths: readonly string[], kept: readonly string[]): boolean => paths.some((path) => {
-  const at = real(path)
-  return at !== null && kept.some((folder) => folder === at || folder.startsWith(at + sep))
-})
+function lineage(path: string): string[] {
+  const out: string[] = []
+  for (let at = path; ; at = dirname(at)) {
+    out.push(at)
+    if (dirname(at) === at) return out
+  }
+}
 
-function findAll(game: string, busy: CleanupBusy, now: number): Found[] {
+/**
+ * The folders the game reads its characters from (T7 re-review P1-1, also at f98c355): the character folder as the
+ * setting names it and as it resolves, each registered asset in it, and every folder above them, by identity on disk.
+ * A leftover that is one of these holds the game's files or a link the game goes through (T7 final P1-1, P2-1).
+ */
+function gameFolders(game: string): Set<string> {
+  const named = resolve(game, readSettings(game).characterDir ?? 'assets/characters')
+  const roots = [named, real(named)].filter((path): path is string => path !== null)
+  const assets = roots.flatMap((root) => {
+    try {
+      return readdirSync(root).flatMap((name) => [join(root, name), real(join(root, name))].filter((path): path is string => path !== null))
+    } catch { return [] }
+  })
+  return new Set([...roots, ...assets].flatMap(lineage).map(identity).filter((id): id is string => id !== null))
+}
+
+function findAll(game: string, busy: CleanupBusy, now: number, measure = true): Found[] {
   const make = makeDir(game)
   const kept = gameFolders(game)
-  return listAll(game, make, busy, now).filter((found) => !holdsGame(found.paths, kept))
-}
-
-function listAll(game: string, make: string, busy: CleanupBusy, now: number): Found[] {
-  return [...animationRequests(game, make, busy).sort((a, b) => (b.item.at ?? '').localeCompare(a.item.at ?? '')),
-    ...attempts(game, make, busy), ...bridgeJobs(game, make, now)]
+  const look: Look = { busy, measure, unsafe: (path) => { const id = identity(path); return id !== null && kept.has(id) } }
+  return [...animationRequests(game, make, look).sort((a, b) => (b.item.at ?? '').localeCompare(a.item.at ?? '')),
+    ...attempts(game, make, look), ...bridgeJobs(game, make, now, look)]
 }
 
 export function scanCleanup(game: string, busy: CleanupBusy, now = Date.now()): CleanupView {
@@ -157,6 +178,10 @@ export async function trashCleanup(game: string, picks: readonly CleanupPick[], 
     const shown = new Set(bridgeFolders(id))
     return bridge ? bridge.paths.filter((path) => shown.has(basename(path))) : []
   }
+  // Right before each folder goes, the listing is read again (T7 final P1-2): a folder that became one the game reads
+  // from, an agent's, or of another kind since (its step asked again) stays.
+  const stillListed = (path: string, group: CleanupPick['group']): boolean =>
+    findAll(game, busy, now, false).some((f) => f.item.group === group && f.paths.includes(path))
   let trashed = 0
   let bytes = 0
   let skipped = 0
@@ -168,8 +193,9 @@ export async function trashCleanup(game: string, picks: readonly CleanupPick[], 
     // kind changed since the page listed it (a step asked again: no longer suggested) is skipped (T7 re-review P2-1).
     const listed = found.get(id)
     const paths = bridgeFolders(id).length > 0 ? stillBridge(id) : listed?.item.group === group ? listed.paths : []
-    if (paths.length === 0) { skipped += 1; continue }
+    const before = trashed
     for (const path of paths) {
+      if (!stillListed(path, group)) continue
       const moved = size(path).bytes
       try {
         await trash(path)
@@ -180,6 +206,7 @@ export async function trashCleanup(game: string, picks: readonly CleanupPick[], 
       trashed += 1
       bytes += moved
     }
+    if (trashed === before) skipped += 1
   }
   return { ok: true, trashed, bytes, skipped }
 }

@@ -315,7 +315,8 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
   const fromDisk = (key: string): RunRecord | null => {
     const known = orphans.get(key)
     if (known !== undefined) {
-      if (orphanAlive(known)) return known
+      // Being stopped: stop records and tells its end, once (T7 final P3-2).
+      if (known.stopping || orphanAlive(known)) return known
       // Seen running in this session and now gone: no process of ours ends it, so the screens hear it here, once
       // (T7 re-review P3-1). A record found ended on its first read is not told: nothing showed it running.
       const ended = close(known, 'failed', LOST)
@@ -341,7 +342,9 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     if (l === undefined) {
       const orphan = fromDisk(key)
       if (orphan === null || orphan.state !== 'running' || typeof orphan.pid !== 'number') return { ok: false, message: '실행 중인 에이전트가 없습니다.' }
-      onUpdate(view({ ...orphan, stopping: true }))
+      const stopping = { ...orphan, stopping: true }
+      orphans.set(key, stopping)
+      onUpdate(view(stopping))
       await endGroup(orphan.pid, stopGraceMs)
       onUpdate(view(close(orphan, 'stopped', reason)))
       return { ok: true }
