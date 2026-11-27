@@ -7,6 +7,8 @@ import type { AgentTargetAdapter } from '../agents/targetRegistry'
 import { makeDir } from '../maker/store'
 import { item, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { animationRunLaunch, animationTodoRows } from './animation'
+import { readAssetInfo } from './layout'
+import { registeredDirectory } from './transfer'
 
 /** Registered assets that have animation requests (art/make/.animations/<hash>/<id>/request.json names the asset). */
 function animationAssets(game: string): string[] {
@@ -35,10 +37,13 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
     } catch {
       return [] // the asset name itself is not a registered asset folder: nothing here can be approved
     }
+    // The name the user gave the asset (G-064), its folder name when it has none.
+    let name = asset
+    try { name = readAssetInfo(registeredDirectory(game, asset)).displayName ?? asset } catch { /* the folder name */ }
     return rows.flatMap((row): TodoItem[] => {
       if (row.state === 'published' || row.superseded) return []
       const target: AgentTarget = { kind: 'animation', gameId, asset, id: row.id }
-      const title = `${asset} · ${row.motion ?? row.id.slice(0, 8)}`
+      const title = `${name} · ${row.motion ?? row.id.slice(0, 8)}`
       const run = runOf(target)
       const at = row.createdAt
       if (row.motion === null) return [stopped(target, title, row.message, '에셋 화면에서 새 동작을 다시 요청하세요', run, at)]

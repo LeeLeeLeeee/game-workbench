@@ -2053,6 +2053,8 @@
 .mk-result .mk-picture .mk-map-stage { display: block; flex: none; height: clamp(240px, calc(100vh - 660px), 332px); min-height: 160px; padding: 0; overflow: auto; }
 .mk-map-stage > svg { display: block; max-width: none; margin: auto; image-rendering: pixelated; }
 .mk-map-concept { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+/* 바탕 재질 빼기 (G-112): a mid grey, so black dots and dark tiles both show. */
+.mk-img-stage.mk-map-stage[data-clear='true'] { background: #7a7a7a; }
 .mk-map-stage [role="button"]:focus { outline: none; stroke: #fff; stroke-dasharray: 2 1; }
 .mk-map-swatch { flex-shrink: 0; width: 20px; height: 20px; border: 1px solid var(--pearl); border-radius: 4px; }
 .mk-map-output > details { max-height: 100px; overflow-y: auto; }

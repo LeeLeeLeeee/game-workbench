@@ -29,13 +29,20 @@ test.beforeAll(async () => {
   folder(make('spider'), 'status.json', JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'needs_review' } } }))
   folder(make('spider/05-joints/_attempt-1'), 'base.png', 'joints')
   folder(make('spider/06-parts/_attempt-1'), 'base.png', 'parts')
+  // Moved at 01:30 in Seoul (16:30 UTC the day before): 옮긴 날 is the user's day (G-081).
+  const night = new Date('2026-11-26T16:30:00.000Z')
+  utimesSync(make('spider/05-joints/_attempt-1'), night, night)
+  // A tileset given up for another one (G-083): not in the game, no agent on it.
+  folder(make('mine_tiles'), 'spec.json', '{}')
+  folder(make('mine_tiles'), '_display.json', JSON.stringify({ name: '갱도 타일' }))
+  folder(make('mine_tiles'), 'status.json', JSON.stringify({ updatedAt: '2026-11-26T16:05:30.000Z', steps: { '01-design': { state: 'done' }, '04-touch': { state: 'failed' } } }))
   const userData = join(root, 'userData')
   mkdirSync(userData)
   const config: AppConfig = { games: [{ id: 'cleanup', path: game, name: 'Cleanup', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'cleanup', tab: 'cleanup', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData, TZ: 'Asia/Seoul' } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
 })
@@ -51,12 +58,20 @@ test('lists the leftover folders by kind and sends the ticked ones to the trash'
   const main = page.getByRole('region', { name: '정리' })
   const requests = main.getByRole('region', { name: '애니메이션 요청' })
   const attempts = main.getByRole('region', { name: '에셋 만들기 지난 시도' })
+  const checking = main.getByRole('region', { name: '확인 중인 단계의 지난 시도' })
+  const unfinished = main.getByRole('region', { name: '만들다 만 에셋' })
   await expect(requests.getByRole('checkbox', { name: /spider · walk/ })).toBeChecked()
   await expect(requests).toContainText('walk 동작을 이미 게임에 넣었습니다')
   await expect(attempts.getByRole('checkbox', { name: /05 관절 맞추기 · 1번째 시도/ })).toBeChecked()
-  // A step still being checked keeps its last attempt for comparing, so it is listed but not ticked.
-  await expect(attempts.getByRole('checkbox', { name: /06 부위 나누기·저장 · 1번째 시도/ })).not.toBeChecked()
-  await expect(attempts.getByRole('checkbox', { name: '에셋 만들기 지난 시도 모두 고르기' })).toHaveJSProperty('indeterminate', true)
+  await expect(attempts).toContainText('2026-11-27')
+  // A step still being checked keeps its last attempt for comparing: listed in its own kind, not ticked (G-082).
+  await expect(checking.getByRole('checkbox', { name: /06 부위 나누기·저장 · 1번째 시도/ })).not.toBeChecked()
+  await expect(attempts.getByRole('checkbox', { name: /06 부위 나누기/ })).toHaveCount(0)
+  // A whole made asset not in the game, never ticked by the page (G-083).
+  await expect(unfinished.getByRole('checkbox', { name: '갱도 타일 (mine_tiles)' })).not.toBeChecked()
+  await expect(unfinished).toContainText('04 손질 실패')
+  // 전체's box covers only what nothing reads again.
+  await expect(main.getByRole('checkbox', { name: '다시 쓰이지 않는 것 모두 고르기' })).toBeChecked()
   await expect(main.getByText('2개 고름')).toBeVisible()
   // Only the kind shown counts and goes (V4b review P2): a kind with nothing listed has nothing to send, the other
   // kind's ticks stay for when it is shown again.
@@ -84,7 +99,14 @@ test('lists the leftover folders by kind and sends the ticked ones to the trash'
   expect(existsSync(make('spider/05-joints/_attempt-1'))).toBe(false)
   expect(existsSync(make('spider/06-parts/_attempt-1'))).toBe(true)
   await expect(requests).toHaveCount(0)
-  await expect(attempts.getByRole('checkbox', { name: /06 부위 나누기·저장 · 1번째 시도/ })).not.toBeChecked()
+  await expect(checking.getByRole('checkbox', { name: /06 부위 나누기·저장 · 1번째 시도/ })).not.toBeChecked()
+  expect(existsSync(make('mine_tiles'))).toBe(true)
+
+  // The given-up asset goes as one folder when the user ticks it.
+  await unfinished.getByRole('checkbox', { name: '갱도 타일 (mine_tiles)' }).check()
+  await main.getByRole('button', { name: '고른 것 휴지통으로' }).click()
+  await expect.poll(() => existsSync(make('mine_tiles'))).toBe(false)
+  await expect(unfinished).toHaveCount(0)
 })
 
 // Runs after the first test (same app and fixture, its trash stub in place).

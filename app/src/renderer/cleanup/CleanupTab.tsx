@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { bridgeFolders, CLEANUP_GROUPS, formatBytes, type CleanupItem, type CleanupView } from '../../shared/cleanup'
+import { bridgeFolders, CLEANUP_GROUPS, formatBytes, localDay, type CleanupItem, type CleanupView } from '../../shared/cleanup'
 type CleanupGroupId = (typeof CLEANUP_GROUPS)[number]['id']
 import { errorText } from '../input'
 import { Button, ScreenHeader, Spinner, useScreenHelp, ViewBar } from '../ui'
@@ -17,7 +17,7 @@ function GroupBox({ label, items, picked, onPick }: { label: string; items: read
   const box = useRef<HTMLInputElement>(null)
   const count = items.filter((item) => picked.has(item.id)).length
   useEffect(() => { if (box.current) box.current.indeterminate = count > 0 && count < items.length }, [count, items.length])
-  return <input ref={box} type="checkbox" aria-label={`${label} 모두 고르기`} checked={count === items.length}
+  return <input ref={box} type="checkbox" aria-label={`${label} 모두 고르기`} checked={items.length > 0 && count === items.length} disabled={items.length === 0}
     onChange={(e) => onPick(items.map((item) => item.id), e.target.checked)} />
 }
 
@@ -104,6 +104,9 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   const shown = groups.filter((group) => (kind === null || group.id === kind) && group.rows.length > 0)
   const shownRows = shown.flatMap((group) => group.rows)
   const single = kind !== null ? groups.find((group) => group.id === kind) ?? null : shown.length === 1 ? shown[0] : null
+  // 전체's box takes only what nothing reads again (G-082): a step still checked and a whole asset are ticked in their own kind.
+  const bulk = single?.rows ?? shownRows.filter((item) => item.suggested)
+  const bulkLabel = single?.label ?? '다시 쓰이지 않는 것'
   const list = <nav aria-label="종류" className="workspace-list cleanup-kinds">
     <button type="button" className="todo-row" aria-current={kind === null ? 'true' : undefined} onClick={() => setKind(null)}>
       <span className="todo-row-title">전체</span><span className="todo-row-task">{items.length}</span></button>
@@ -112,8 +115,8 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   </nav>
   const viewBar = <>
     <label className="cleanup-check">
-      <GroupBox label={single?.label ?? '전체'} items={single?.rows ?? shownRows} picked={picked} onPick={pick} />
-      <b>{single?.label ?? '전체'}</b>
+      <GroupBox label={bulkLabel} items={bulk} picked={picked} onPick={pick} />
+      <b>{bulkLabel}</b>
     </label>
     <span className="caption">{(single?.rows ?? shownRows).length}개 · {formatBytes(total(single?.rows ?? shownRows))}</span>
     <span className="view-gap" />
@@ -126,7 +129,7 @@ export function CleanupTab({ gameId }: { gameId: string }) {
     <span className="caption cleanup-why" title={item.reason}>{shortReason(item.reason)}</span>
     <span className="caption cleanup-num">{formatBytes(item.bytes)}</span>
     <span className="caption cleanup-num">{item.files}개</span>
-    <span className="caption cleanup-num">{item.at ? item.at.slice(0, 10) : ''}</span>
+    <span className="caption cleanup-num">{item.at ? localDay(item.at) : ''}</span>
     <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, item.reveal)}>위치 보기</Button>
   </div>)
   const stage = <div className="cleanup-table">

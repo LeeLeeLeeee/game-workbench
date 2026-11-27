@@ -345,6 +345,9 @@ test('with 자동 이어서 실행 off, a decision waits for 실행', async () =
   await page.waitForTimeout(500)
   expect(existsSync(argsFile())).toBe(false)
   await expect(group('멈춘 것')).toContainText('gamma_item')
+  // 다시 요청 stays on the asset (G-103): its 실행 is the next thing to press, not another item's decision.
+  await expect(title()).toHaveText('gamma_item')
+  await expect(head().getByRole('button', { name: '실행', exact: true })).toBeVisible()
 })
 
 test('확정하고 게임에 넣기 registers the asset; when it cannot, the reason stays on screen', async () => {
@@ -378,7 +381,8 @@ test('one asset\'s animation requests fold into one row that opens to decide the
   const png = new PNG({ width: 4, height: 4 })
   png.data.set([128, 128, 128, 255], 5 * 4)
   writeFileSync(join(hero, 'base.png'), PNG.sync.write(png))
-  writeFileSync(join(hero, 'asset.json'), JSON.stringify({ version: 1, motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1 } } }))
+  // The list names the asset as the user does (G-064), not by its folder.
+  writeFileSync(join(hero, 'asset.json'), JSON.stringify({ version: 1, displayName: '용사', motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1 } } }))
   for (const motion of ['walk', 'jump']) {
     const made = await page.evaluate(async (name) => {
       const { wb } = globalThis as unknown as { wb: WorkbenchApi }
@@ -386,14 +390,14 @@ test('one asset\'s animation requests fold into one row that opens to decide the
     }, motion)
     expect(made.ok).toBe(true)
   }
-  const folded = group('멈춘 것').getByRole('button', { name: /hero · 새 동작 2개/ })
+  const folded = group('멈춘 것').getByRole('button', { name: /용사 · 새 동작 2개/ })
   await expect(folded).toHaveAttribute('aria-expanded', 'false')
   await folded.click()
   await expect(folded).toHaveAttribute('aria-expanded', 'true')
-  await expect(title()).toHaveText(/^hero · (walk|jump)$/)
+  await expect(title()).toHaveText(/^용사 · (walk|jump)$/)
   await expect(stateLine()).toHaveText('멈춤 · 실행 전입니다 · 실행하세요')
   await group('멈춘 것').getByRole('button', { name: /^jump/ }).click()
-  await expect(title()).toHaveText('hero · jump')
+  await expect(title()).toHaveText('용사 · jump')
   await expect(stateLine()).toHaveText('멈춤 · 실행 전입니다 · 실행하세요')
   // A request to run shows the one-line run strip, not the big box.
   await expect(page.locator('.review-screen .agent-handoff.compact')).toBeVisible()

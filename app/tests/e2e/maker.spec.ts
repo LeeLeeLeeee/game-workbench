@@ -3420,6 +3420,14 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
     await expectNoPageScroll()
   }
   await zoom.getByRole('button', { name: '맞춤', exact: true }).click()
+  // 바탕 재질 빼기 (G-112): the pixels equal to map_ground's lower tile (all white here) go, over a grey stage.
+  const backdrop = page.locator('.view-bar').getByRole('group', { name: '맵 바탕', exact: true })
+  await backdrop.getByRole('button', { name: '바탕 재질 빼기', exact: true }).click()
+  await expect(result.getByRole('status')).toContainText('바탕 재질과 같은 픽셀 65,536개를 빼고 회색 위에 보임')
+  await expect(result.locator('.mk-map-stage')).toHaveAttribute('data-clear', 'true')
+  await expectNoPageScroll()
+  await backdrop.getByRole('button', { name: '그림 그대로', exact: true }).click()
+  await expect(result.locator('.mk-map-stage')).not.toHaveAttribute('data-clear', 'true')
   await result.locator('summary').click()
   await expect(result).toContainText('이어 줄 타일셋 없음: 풀 / 흙')
   await result.getByLabel('칠할 지형', { exact: true }).selectOption('dirt')

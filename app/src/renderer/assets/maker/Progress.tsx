@@ -45,6 +45,8 @@ interface ProgressProps {
   layout: 'decision' | 'page'
   /** A decision was saved (or the asset was put in the game); 할 일 moves to the next item. */
   onDecided?: () => void
+  /** 다시 요청 or 수정 요청 was saved (G-103): the asset needs its next run, so 할 일 stays on it. */
+  onRequested?: () => void
   /** 이 에셋 전체 보기 in the review screen's 화면 머리 (할 일). */
   onOpenAsset?: () => void
   /** 에셋 한 장 (Make-*.dc.html): what its 화면 머리 and side panel add around the same review screen. */
@@ -73,7 +75,7 @@ export interface AssetFrame {
 
 const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.'
 
-export function Progress({ gameId, view, onChanged, onRequests, registered, onRegistered, layout, onDecided, onOpenAsset, frame, run: runOptions = {} }: ProgressProps) {
+export function Progress({ gameId, view, onChanged, onRequests, registered, onRegistered, layout, onDecided, onRequested, onOpenAsset, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings } = runOptions
   const { job } = view
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
@@ -242,7 +244,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
     if (focusTarget.field === 'reason') reasonInput.current?.focus({ preventScroll: true })
   }, [focusTarget])
 
-  const act = async (call: () => Promise<MakerActionResult>, onSaved?: () => void): Promise<void> => {
+  const act = async (call: () => Promise<MakerActionResult>, onSaved?: () => void, request = false): Promise<void> => {
     setBusy(true)
     try {
       const result = await call()
@@ -257,7 +259,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       onChanged()
       if (result.register?.ok) await onRegistered(view.char)
       // A failed 게임에 넣기 stays on screen with its reason (and the manual button once the job is complete).
-      if (result.register?.ok !== false) onDecided?.()
+      if (request) onRequested?.()
+      else if (result.register?.ok !== false) onDecided?.()
     } catch (e) {
       setProblems([{ field: 'ipc', message: errorText(e) }])
     } finally {
@@ -267,7 +270,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
 
   // A redo that went through keeps the stage it asked for selected (1차 behavior; from 완성 the stage chosen in 어디부터 다시).
   const redoStage = stages.find((s) => s.steps.includes(redoStep.id))?.id ?? null
-  const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => setSelected(redoStage)) }
+  const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => setSelected(redoStage), true) }
   const register = (): void => { void act(async () => {
     if (!registered) {
       const result = await window.wb.makerRegister(gameId, view.char)
@@ -456,7 +459,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
     foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest} hasFix={fix !== null}
       from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
-        onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason)) },
+        onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason), undefined, true) },
         onRedo: redo }} /> : undefined}
   />
 }

@@ -7,8 +7,15 @@ import { controlTarget, decisionKeyIgnored } from '../../ui/decisionKeys'
 import '../asset-sheet.css'
 import './sound.css'
 
+/**
+ * What the game does with a sound (gaps.md G-037): workbench_play plays a skill's sounds when the game uses the skill;
+ * nothing plays a sound on its own, and 반복 재생 is not read by the game.
+ */
+const GAME_NOTE = '게임과 연결한 스킬은 게임에서 쓸 때 붙인 소리가 함께 납니다. 소리만 따로 트는 기능(배경음 등)은 없고, 반복 재생은 앱에서 들을 때만 씁니다.'
+
 const HELP: ScreenHelp = { topic: 'start', items: [
-  '게임에서 소리를 트는 기능은 아직 없습니다. 지금은 앱에서 듣고 보관만 합니다.',
+  GAME_NOTE,
+  '새로 가져온 소리가 게임에서 들리지 않으면 Godot 에디터로 게임을 한 번 열어 가져오기를 마치세요.',
   '최대 크기는 0 dBFS에 가까울수록 큽니다. 앞 무음이 길면 소리가 늦게 들립니다.'
 ] }
 
@@ -109,7 +116,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false }: {
           <Button disabled={saving || !name.trim()} onClick={() => void save()}>저장</Button>
         </>}
         {notice && <p className="caption" role="status">{notice}</p>}
-        <p className="caption">게임에서 소리를 트는 기능은 아직 없습니다. 지금은 앱에서 듣고 보관만 합니다.</p>
+        <p className="caption">{GAME_NOTE}</p>
       </Card>
     </section>
   }

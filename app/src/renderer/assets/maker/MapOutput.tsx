@@ -4,6 +4,7 @@ import { isMapFix, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileH
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
+import { previewWithoutBackground } from './mapBackdrop'
 
 const MOVES: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
@@ -18,6 +19,9 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const [terrain, setTerrain] = useState('')
   const [active, setActive] = useState<Point>([0, 0])
   const [announcement, setAnnouncement] = useState('')
+  // 바탕 재질 빼기 (G-112): the preview over a grey backdrop without its tilesets' lower tiles, as the game lays it.
+  const [clear, setClear] = useState(false)
+  const [cleared, setCleared] = useState<{ url: string; count: number } | { problem: string } | null>(null)
   const id = useId()
   const settings = view.spec.map
   const draft = isMapFix(edits) ? edits : null
@@ -52,7 +56,19 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     }, () => { if (alive) { setData(null); setPreview(null); setConcept(null) } })
     return () => { alive = false }
   }, [gameId, view.char, settings, version, view.job.steps])
+  useEffect(() => {
+    setCleared(null)
+    if (!clear || !data || !preview) return
+    let alive = true
+    previewWithoutBackground(gameId, settings, preview, data.preview.origin).then(
+      ({ url, cleared: count }) => { if (alive) setCleared({ url, count }) },
+      (e: unknown) => { if (alive) setCleared({ problem: e instanceof Error ? e.message : String(e) }) })
+    return () => { alive = false }
+  }, [clear, gameId, settings, preview, data])
   if (!data || !preview) return <div className="mk-empty">아직 배치 초안이 없습니다</div>
+  const showClear = clear && mode === 'preview' && settings.tilesets.length > 0
+  const clearNote = cleared === null ? '바탕 재질을 빼는 중' : 'problem' in cleared ? cleared.problem
+    : `바탕 재질과 같은 픽셀 ${cleared.count.toLocaleString()}개를 빼고 회색 위에 보임. 남은 점은 게임 배경 위에도 보입니다`
   const tw = settings.tileSize, th = mapTileHeight(settings)
   const selected = data.terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
   const colors = new Map(data.terrains.map((t) => [t.id, t.color]))
@@ -103,17 +119,18 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   return <section aria-label="맵 배치 초안" className="mk-map-output">
     {controls && createPortal(<>
       <div className="light-views" role="group" aria-label="맵 보기"><Button variant="segment" pressed={mode === 'preview'} onClick={() => setMode('preview')}>배치 보기</Button><Button variant="segment" pressed={mode === 'concept'} onClick={() => setMode('concept')}>디자인</Button><Button variant="segment" pressed={mode === 'terrain'} onClick={() => setMode('terrain')}>칸 색상표</Button></div>
+      {mode === 'preview' && settings.tilesets.length > 0 && <div className="light-views" role="group" aria-label="맵 바탕"><Button variant="segment" pressed={!clear} onClick={() => setClear(false)}>그림 그대로</Button><Button variant="segment" pressed={clear} onClick={() => setClear(true)}>바탕 재질 빼기</Button></div>}
       {mode !== 'concept' && <div className="light-views" role="group" aria-label="맵 배율">{[1, 2, 4].map((value) => <Button variant="segment" key={value} pressed={scale === value} onClick={() => setZoom(value)}>{value}배</Button>)}<Button variant="segment" pressed={zoom === 'fit' || (zoom === null && initial < 1)} onClick={() => setZoom('fit')}>맞춤</Button></div>}
     </>, controls)}
     {editable && mode !== 'concept' && <div className="mk-map-tools"><label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" value={selected} onChange={(e) => setTerrain(e.target.value)}>{data.terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>{draft && <Button onClick={() => onEdits(null)}>수정 되돌리기</Button>}</div>}
     <figure className="mk-map-picture"><figcaption className="sr-only">{mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 프롭으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
-      <div ref={setStage} className="mk-img-stage mk-map-stage" data-backdrop={backdrop}>
+      <div ref={setStage} className="mk-img-stage mk-map-stage" data-backdrop={backdrop} data-clear={showClear || undefined}>
         {mode === 'concept' ? concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p> : <svg width={width * scale + 20} height={height * scale + 20} viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`} aria-label="맵 편집 그림" style={{ touchAction: 'none' }}
           onPointerDown={(e) => { if (!editable) return; const cell = pointerCell(e); if (!cell) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); lastCell.current = cell; paint(cell) }}
           onPointerMove={(e) => { if (!editable || !e.currentTarget.hasPointerCapture(e.pointerId)) return; const cell = pointerCell(e); if (!cell) return; paint(cell, lastCell.current ?? cell); lastCell.current = cell }}
           onPointerUp={(e) => { lastCell.current = null; if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
           onPointerCancel={() => { lastCell.current = null }}>
-          {mode === 'preview' && <image href={preview} width={data.preview.size[0]} height={data.preview.size[1]} style={{ imageRendering: 'pixelated' }} />}
+          {mode === 'preview' && <image href={showClear && cleared !== null && 'url' in cleared ? cleared.url : preview} width={data.preview.size[0]} height={data.preview.size[1]} style={{ imageRendering: 'pixelated' }} />}
           {data.terrain.flatMap((row, y) => row.map((saved, x) => mode === 'terrain' || changed.has(`${x},${y}`) ? <path key={`${x},${y}`} d={path(x, y)} fill={colors.get(changed.get(`${x},${y}`) ?? saved)} stroke={mode === 'terrain' ? '#ffffff30' : '#ffe870'} strokeWidth={0.5} /> : null))}
           {editable && <path d={path(...active)} fill="transparent" stroke="#ffe870" strokeWidth={1.5} role="button" aria-label="지형 칸" aria-description={`현재 ${active.join(', ')}. 방향키로 칸을 고르고 Enter 또는 Space로 칠합니다.`} tabIndex={0}
             onKeyDown={(e) => {
@@ -134,7 +151,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       </div>
     </figure>
     {editable && <p className="caption">칸을 끌어 칠하거나 노란 칸에서 방향키와 Enter를 쓰세요. 빨간 점은 프롭입니다. 수정 요청 뒤 새 초안을 확인하세요.</p>}
-    <span className="caption" role="status" aria-live="polite">{announcement || `맵 ${settings.size.join('×')}칸`}</span>
+    <span className="caption" role="status" aria-live="polite">{announcement || [`맵 ${settings.size.join('×')}칸`, showClear ? clearNote : null].filter(Boolean).join(' · ')}</span>
     {settings.tilesets.length === 0 ? <p className="caption">타일셋 없이 색 블록으로 그립니다.</p> : (data.missingTilesets.length > 0 || data.junctions > 0) && <details><summary>자세히 · 색 블록으로 남은 곳</summary>{data.missingTilesets.map((pair) => <p className="caption" key={`${pair.a},${pair.b}`}>이어 줄 타일셋 없음: {data.terrains.find((t) => t.id === pair.a)?.name} / {data.terrains.find((t) => t.id === pair.b)?.name}</p>)}{data.junctions > 0 && <p className="caption">세 지형 이상이 만나는 곳 {data.junctions}개는 색 블록으로 표시했습니다.</p>}</details>}
   </section>
 }

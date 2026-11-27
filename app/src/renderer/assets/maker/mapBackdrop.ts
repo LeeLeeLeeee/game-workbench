@@ -1,0 +1,108 @@
+// 맵 미리보기의 바탕 빼기 (G-112): map-preview.png fills the background cells with the tileset's lower tile, so a black
+// outline dot left on a tile edge vanishes into a black background. The game lays the tiles over its own backdrop and
+// drops the pixels equal to that tile at the same place (ember-miner scripts/mine_room.gd); this does the same here.
+import { isRecord } from '../../../shared/validators'
+import { mapCellPosition, mapTileHeight, type MapSettings } from '../../../shared/maker/map'
+import { tilesetMasks } from '../../../shared/maker/tileset'
+import type { Point } from '../../../shared/maker/projection'
+import { dataUrlToBlob } from '../sprite'
+
+export interface Rgba { data: Uint8ClampedArray<ArrayBuffer>; width: number; height: number }
+
+/** A background tile and the top-left of every place the preview drew a tile of its set. */
+export interface BackgroundLayer { tile: Rgba; places: readonly Point[] }
+
+/**
+ * Clears every preview pixel that equals the background tile's pixel at the same place in a drawn tile. Returns how
+ * many were cleared; what stays is what the game shows over its own backdrop.
+ */
+export function clearBackground(preview: Rgba, layers: readonly BackgroundLayer[]): number {
+  const { data, width, height } = preview
+  let cleared = 0
+  for (const { tile, places } of layers) {
+    for (const [cx, cy] of places) {
+      for (let ty = 0; ty < tile.height; ty++) {
+        const py = cy + ty
+        if (py < 0 || py >= height) continue
+        for (let tx = 0; tx < tile.width; tx++) {
+          const px = cx + tx
+          if (px < 0 || px >= width) continue
+          const t = (ty * tile.width + tx) * 4
+          const p = (py * width + px) * 4
+          if (tile.data[t + 3] === 0 || data[p + 3] === 0) continue
+          if (data[p] !== tile.data[t] || data[p + 1] !== tile.data[t + 1] || data[p + 2] !== tile.data[t + 2] || data[p + 3] !== tile.data[t + 3]) continue
+          data[p + 3] = 0
+          cleared += 1
+        }
+      }
+    }
+  }
+  return cleared
+}
+
+/**
+ * Where a finished tileset keeps its pure lower tile, as tools/make/map.py reads it: `lower.png` for 47 tiles, the
+ * all-lower tile (mask 0) of `tiles.png` for 16. Null when tileset.json is not a finished tileset's.
+ */
+export function lowerTileSource(meta: unknown): { layout: 16 | 47; file: 'lower.png' | 'tiles.png'; rect: [number, number, number, number] } | null {
+  if (!isRecord(meta) || (meta.layout !== 16 && meta.layout !== 47)) return null
+  const { tileWidth: w, tileHeight: h, columns } = meta
+  if (typeof w !== 'number' || typeof h !== 'number' || typeof columns !== 'number' || w <= 0 || h <= 0 || columns <= 0) return null
+  if (meta.layout === 47) return { layout: 47, file: 'lower.png', rect: [0, 0, w, h] }
+  const index = tilesetMasks(16).indexOf(0)
+  return index < 0 ? null : { layout: 16, file: 'tiles.png', rect: [(index % columns) * w, Math.floor(index / columns) * h, w, h] }
+}
+
+/**
+ * Where map_geometry.py render() drew a set's tiles: 47 tiles on the cells, 16 tiles on the layer shifted half a tile
+ * (its corner_position), which in side view covers every cell. The game compares on that same shifted layer.
+ */
+export function tilePlaces(settings: MapSettings, layout: 16 | 47): Point[] {
+  const [cols, rows] = settings.size
+  const w = settings.tileSize, h = mapTileHeight(settings)
+  const places: Point[] = []
+  if (layout === 47) {
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) places.push(mapCellPosition(settings, x, y))
+    return places
+  }
+  const round = (n: number): number => Math.floor(n + 0.5)
+  for (let y = 0; y <= rows; y++) {
+    for (let x = 0; x <= cols; x++) {
+      places.push(settings.view === 'quarter' ? [round((x - y + rows - 1) * w / 2), round((x + y - 1) * h / 2)] : [round((x - 0.5) * w), round((y - 0.5) * h)])
+    }
+  }
+  return places
+}
+
+/** A data URL's pixels as stored (no colour-space conversion), or a part of them. */
+async function pixelsOf(url: string, rect?: [number, number, number, number]): Promise<Rgba> {
+  const bitmap = await createImageBitmap(dataUrlToBlob(url), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+  const [x, y, width, height] = rect ?? [0, 0, bitmap.width, bitmap.height]
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('그림을 읽을 수 없습니다.')
+  ctx.drawImage(bitmap, x, y, width, height, 0, 0, width, height)
+  return { data: ctx.getImageData(0, 0, width, height).data, width, height }
+}
+
+/** The map preview without its tilesets' lower tiles, as a PNG data URL, and how many pixels went. */
+export async function previewWithoutBackground(gameId: string, settings: MapSettings, preview: string, origin: Point): Promise<{ url: string; cleared: number }> {
+  const layers: BackgroundLayer[] = []
+  for (const name of settings.tilesets) {
+    const source = lowerTileSource(await window.wb.makerJson(gameId, name, 'tileset.json'))
+    const image = source ? await window.wb.makerImage(gameId, name, source.file) : null
+    if (!source || !image) throw new Error(`${name}의 바탕 타일을 읽을 수 없습니다.`)
+    layers.push({ tile: await pixelsOf(image, source.rect), places: tilePlaces(settings, source.layout).map(([x, y]) => [x + origin[0], y + origin[1]]) })
+  }
+  const picture = await pixelsOf(preview)
+  const cleared = clearBackground(picture, layers)
+  const canvas = document.createElement('canvas')
+  canvas.width = picture.width
+  canvas.height = picture.height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('그림을 만들 수 없습니다.')
+  ctx.putImageData(new ImageData(picture.data, picture.width, picture.height), 0, 0)
+  return { url: canvas.toDataURL('image/png'), cleared }
+}

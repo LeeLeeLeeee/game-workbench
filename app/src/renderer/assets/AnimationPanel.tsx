@@ -5,6 +5,7 @@ import type { CharacterView, SpriteSheet } from '../../shared/types'
 import { errorText } from '../input'
 import { Button, Icon, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
 import { AgentHandoff, useStartRun } from '../ui/AgentHandoff'
+import { useAgentRun, useMinutesSince } from '../ui/useAgentRun'
 import type { AgentId } from '../../shared/agents'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
 import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
@@ -326,7 +327,16 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     setNotice(autoRunNotice(r.autoRun) ?? '')
     onRetried(r.id)
   })
-  const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy
+  // 할 일: 실행 is the screen's 주 버튼 when it is the next thing to do; the side panel keeps the agent to run with.
+  const agentPick = useState<AgentId | null>(null)
+  const target = useMemo(() => ({ kind: 'animation' as const, gameId, asset, id: job.spec.id }), [gameId, asset, job.spec.id])
+  const startRun = useStartRun(target, agentPick)
+  // The result is up for review while the agent still writes its last notes (G-071): 게임에 넣기 waits for it to end,
+  // and the 상태 한 줄 says so with how long and what it is doing.
+  const run = useAgentRun(target)
+  const finishing = job.state === 'review' && run?.state === 'running'
+  const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
+  const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy && !finishing
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (decisionKeyIgnored(e)) return
@@ -342,10 +352,6 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => window.removeEventListener('keydown', onKey)
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
-  // 할 일: 실행 is the screen's 주 버튼 when it is the next thing to do; the side panel keeps the agent to run with.
-  const agentPick = useState<AgentId | null>(null)
-  const target = useMemo(() => ({ kind: 'animation' as const, gameId, asset, id: job.spec.id }), [gameId, asset, job.spec.id])
-  const startRun = useStartRun(target, agentPick)
   const runInHead = !job.running && !job.stale && job.state !== 'review' && job.state !== 'published'
   const handoff = <AgentHandoff selection={agentPick} startInHead={runInHead} commands={job.commands} target={target} compact
     progressed={job.state === 'review' || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
@@ -358,7 +364,9 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   ] }), [draft, job.state, job.checks.join('·')])
   useScreenHelp(help)
   const next = job.state === 'review' ? (confirmed ? '다음: 게임에 넣기' : '다음: 재생해 보고 확인함에 표시') : null
-  const status: ScreenStatus = draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
+  const status: ScreenStatus = finishing ? { word: '에이전트 마무리 중',
+      rest: [minutes < 1 ? '1분 미만' : `${minutes}분째`, run.activity, '끝나면 게임에 넣을 수 있음'].filter(Boolean).join(' · ') }
+    : draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
     : job.state === 'review' ? { word: decision.status.word, rest: next } : decision.status
   const meta = `새 동작 · ${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
   const openable = job.state !== 'published' && !job.stale
@@ -371,7 +379,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         {job.state === 'review' && <label className="animation-check review-confirm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />재생·정지하며 확인함</label>}
       </>}
       primary={job.state === 'published' ? <Button variant="primary" onClick={() => onPublished(job.spec.motion)}>게임에 넣은 동작 보기</Button>
-        : job.state === 'review' ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} onClick={publish}>게임에 넣기</Button>
+        : job.state === 'review' ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} title={finishing ? '에이전트가 마무리하는 중입니다. 끝나면 넣을 수 있습니다.' : undefined} onClick={publish}>게임에 넣기</Button>
         : runInHead ? <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void perform(async () => { const why = await startRun.start(); if (why !== null) throw new Error(why) })}>실행</Button> : null} />}
     notice={problem || deleting ? <>
       {problem && <p className="animation-error">{problem}</p>}
@@ -479,15 +487,43 @@ function useClip(job: AnimationView, sheet: SpriteSheet): Clip {
     warned: new Set(job.facts.warnings.map((w) => w.frame)) }
 }
 
+/** The gap between the stage's pictures and a caption's height under one (animation.css). */
+const STAGE_GAP = 28
+const CAPTION = 24
+
+/**
+ * The largest scale at which 기준 그림 and the made motion fit side by side (with 실제 크기) in the stage's own box
+ * (G-064: a 72×64 character filled a sixth of it at a fixed 200px). Whole numbers keep pixels square.
+ */
+export function stageScale([width, height]: readonly [number, number], sheet: SpriteSheet, reference: SpriteSheet): number {
+  const actual = sheet.frameWidth <= 200 && sheet.frameHeight <= 200 ? sheet.frameWidth + STAGE_GAP : 0
+  const across = (width - STAGE_GAP - actual) / (sheet.frameWidth + reference.frameWidth)
+  const down = (height - CAPTION) / Math.max(sheet.frameHeight, reference.frameHeight)
+  const fit = Math.min(across, down, 12)
+  return fit >= 1 ? Math.floor(fit) : Math.max(0.01, fit)
+}
+
 /** 기준 그림, the made motion (with the onion skin) and 실제 크기, side by side at one scale. */
 function ClipStage({ clip }: { clip: Clip }) {
   const { job, sheet, bitmap, reference, frame, onion } = clip
-  return <div className="animation-stage">
-      <div className="animation-reference"><FrameCanvas bitmap={reference} sheet={job.reference} frame={0} scale={fitScale(sheet, 200)} label="요청 당시 기준 그림" /><span className="caption">기준 그림 · 같은 배율</span></div>
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const [space, setSpace] = useState<[number, number] | null>(null)
+  useEffect(() => {
+    if (stage === null) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width > 0 && height > 0) setSpace([width, height])
+    })
+    observer.observe(stage)
+    return () => observer.disconnect()
+  }, [stage])
+  const scale = space ? stageScale(space, sheet, job.reference) : fitScale(sheet, 200)
+  return <div ref={setStage} className="animation-stage">
+      <div className="animation-reference"><FrameCanvas bitmap={reference} sheet={job.reference} frame={0} scale={scale} label="요청 당시 기준 그림" /><span className="caption">기준 그림 · 같은 배율</span></div>
       <div className="animation-output">
         <div className="animation-canvas-stack">
-          {onion && <div className="animation-onion"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={(frame+sheet.frameCount-1)%sheet.frameCount} scale={fitScale(sheet, 200)} /></div>}
-          <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={fitScale(sheet, 200)} label="만든 동작 미리보기" />
+          {onion && <div className="animation-onion"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={(frame+sheet.frameCount-1)%sheet.frameCount} scale={scale} /></div>}
+          <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={scale} label="만든 동작 미리보기" />
         </div>
         <span className="caption">만든 동작 · 같은 배율</span>
       </div>

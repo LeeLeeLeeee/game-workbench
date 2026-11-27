@@ -54,7 +54,7 @@ export function useTodo(gameId: string | null): TodoView | null {
 
 
 /** The list's own sentence, moved into "?" (Todo-Review.dc.html keeps only ↑↓ 옮기기). */
-const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘어갑니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
+const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘어갑니다. 다시 요청하면 그 항목에 머뭅니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
 
 /** The state word of a list group, for the 상태 한 줄. */
 const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', stopped: '멈춤' }
@@ -75,6 +75,12 @@ function bundles(rows: readonly TodoItem[]): Bundle[] {
     out.push(bundle)
   }
   return out
+}
+
+/** An animation item's title is `<asset name> · <motion>` (G-064: the name the user sees): its two halves. */
+const splitTitle = (title: string): [string, string] => {
+  const at = title.lastIndexOf(' · ')
+  return at < 0 ? [title, title] : [title.slice(0, at), title.slice(at + 3)]
 }
 
 const bundleOf = (items: readonly TodoItem[], item: TodoItem | null): string | null =>
@@ -116,6 +122,8 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
   const list = useRef<HTMLElement>(null)
   const focusNext = useRef<string | null>(null)
   const decided = useCallback(() => setSelected((key) => nextReview(items, key ?? current?.key ?? null)?.key ?? null), [items, current?.key])
+  // 다시 요청 keeps the asset on screen (G-103): it leaves 내 차례, so the list's first review item would take its place.
+  const stay = useCallback(() => setSelected((key) => key ?? current?.key ?? null), [current?.key])
   useScreenHelp(HELP)
   const currentBundle = bundleOf(items, current)
 
@@ -167,7 +175,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
             const [first] = bundle.items
             if (bundle.items.length === 1) return <Row key={first.key} item={first} label={first.title} current={first.key === current?.key} onSelect={() => setSelected(first.key)} />
             if (first.target.kind !== 'animation') return null
-            const asset = first.target.asset
+            const [asset] = splitTitle(first.title)
             const expanded = open.has(bundle.id)
             const same = bundle.items.every((item) => item.task === first.task)
             return <div key={bundle.id} className="todo-bundle">
@@ -177,7 +185,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
                 <span className="todo-row-task">{same ? first.task : '펼쳐서 하나씩 보세요'}</span>
               </button>
               {expanded && bundle.items.map((item) => <Row key={item.key} item={item} child current={item.key === current?.key} onSelect={() => setSelected(item.key)}
-                label={item.target.kind === 'animation' ? item.title.slice(asset.length + 3) || item.title : item.title} />)}
+                label={splitTitle(item.title)[1]} />)}
             </div>
           })}
         </section>
@@ -190,7 +198,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
         actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
         primary={<Button variant="primary" onClick={go.newAsset}>새 에셋</Button>} />}>
         <div className="todo-empty"><p className="caption">확인할 것 없음</p></div></TodoFrame>
-      : current.target.kind === 'make' ? <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenSettings={onOpenSettings} />
+      : current.target.kind === 'make' ? <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onRequested={stay} onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenSettings={onOpenSettings} />
       : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id} onDecided={decided} />
       : <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
         onLogic={onLogic} onOpenSkill={(id) => onPlayAsset({ kind: 'skill', id })} onOpenSettings={onOpenSettings} />}
@@ -214,7 +222,7 @@ function Head({ item }: { item: TodoItem }) {
 }
 
 /** A made asset's stage review: the 제작 screen's own Progress in its decision layout. */
-function MakeDecision({ item, gameId, char, onDecided, onOpen, onOpenSettings }: { item: TodoItem; gameId: string; char: string; onDecided: () => void; onOpen: () => void; onOpenSettings: () => void }) {
+function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOpenSettings }: { item: TodoItem; gameId: string; char: string; onDecided: () => void; onRequested: () => void; onOpen: () => void; onOpenSettings: () => void }) {
   const [view, setView] = useState<MakerView | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const autoContinue = useAutoContinue()
@@ -230,7 +238,7 @@ function MakeDecision({ item, gameId, char, onDecided, onOpen, onOpenSettings }:
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
   if (view === null) return <TodoFrame head={<Head item={item} />}><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></TodoFrame>
   return <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} onOpenAsset={onOpen} registered={false}
-    onRegistered={async () => undefined} onDecided={onDecided} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings }} />
+    onRegistered={async () => undefined} onDecided={onDecided} onRequested={onRequested} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings }} />
 }
 
 /** An animation request's playback review (애니메이션 만들기's AnimationJobView), read on its own. */

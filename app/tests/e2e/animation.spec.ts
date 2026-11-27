@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
+import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
 
 const APP = join(__dirname, '../..')
 const REPO = join(APP, '..')
@@ -187,22 +188,25 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const motions = (): string[] => Object.keys((JSON.parse(readFileSync(join(game, 'assets/characters/hero/asset.json'), 'utf8')) as { motions: Record<string, unknown> }).motions)
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   const list = page.getByRole('complementary', { name: '할 일 목록' })
-  const folded = list.getByRole('button', { name: /hero · 새 동작 3개/ })
+  // The list names the asset as the user does (G-064): its 보이는 이름, not the folder.
+  const folded = list.getByRole('button', { name: /테스트 기사 · 새 동작 3개/ })
   await expect(folded).toBeVisible()
   if (await folded.getAttribute('aria-expanded') === 'false') await folded.click()
   const head = page.locator('.review-screen .screen-head')
   const publish = head.getByRole('button', { name: '게임에 넣기', exact: true })
   const checked = head.getByRole('checkbox', { name: '재생·정지하며 확인함' })
-  // A folded row says only the motion ("jump …"); the last one left is a row of its own ("hero · hit …").
-  const row = (motion: string) => list.getByRole('button', { name: new RegExp(`^(hero · )?${motion}`) })
+  // A folded row says only the motion ("jump …"); the last one left is a row of its own ("테스트 기사 · hit …").
+  const row = (motion: string) => list.getByRole('button', { name: new RegExp(`^(테스트 기사 · )?${motion}`) })
   const open = async (motion: string): Promise<void> => {
     await row(motion).click()
-    await expect(head.locator('h1')).toHaveText(`hero · ${motion}`)
+    await expect(head.locator('h1')).toHaveText(`테스트 기사 · ${motion}`)
     await expect(page.getByLabel('만든 동작 미리보기')).toBeVisible()
   }
 
   // jump: before 확인함 neither the button nor Enter registers it; after it, the button does.
   await open('jump')
+  // The clip fills the stage (G-064): an 80×96 frame at more than the old fixed 2×.
+  expect((await page.getByLabel('만든 동작 미리보기').boundingBox())!.width).toBeGreaterThanOrEqual(80 * 3)
   // The full guide opens at this screen's topic (동작 확인·추가), not the list's (U1 review).
   const helpButton = page.getByRole('button', { name: '이 화면 도움말', exact: true })
   await helpButton.click()
@@ -232,8 +236,23 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await page.keyboard.press('Enter')
   await expect.poll(motions).toContain('walk')
 
-  // hit: R with an empty reason puts the cursor in 고칠 점; with a reason written (cursor elsewhere) R asks again.
+  // hit: while the agent still finishes its run after the review is up (G-071), 게임에 넣기 waits and the 상태 한 줄
+  // says why; when the run ends it turns on.
   await open('hit')
+  const run = (state: AgentRunView['state']): Promise<void> => app.evaluate(({ BrowserWindow }, view) => {
+    for (const window of BrowserWindow.getAllWindows()) window.webContents.send('wb:agent-run', view)
+  }, { id: 'run-hit', key: agentTargetKey({ kind: 'animation', gameId: 'animation', asset: 'hero', id: ids.get('hit')! }),
+    target: { kind: 'animation', gameId: 'animation', asset: 'hero', id: ids.get('hit')! }, agent: 'claude', state, stopping: false,
+    startedAt: new Date().toISOString(), endedAt: null, exitCode: null, activity: '결과 정리 중', reason: null, denied: [] } satisfies AgentRunView)
+  await run('running')
+  await checked.check()
+  await expect(head.locator('.screen-head-status')).toHaveText(/^에이전트 마무리 중 · 1분 미만 · 결과 정리 중 · 끝나면 게임에 넣을 수 있음$/)
+  await expect(publish).toBeDisabled()
+  await run('succeeded')
+  await expect(publish).toBeEnabled()
+  await checked.uncheck()
+
+  // hit: R with an empty reason puts the cursor in 고칠 점; with a reason written (cursor elsewhere) R asks again.
   const reason = page.getByLabel('고칠 점', { exact: true })
   await row('hit').focus()
   await page.keyboard.press('r')

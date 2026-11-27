@@ -6,6 +6,7 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { animationRunLaunch, createAnimation, listAnimations, publishAnimation, retryAnimation, sameMotionRequests } from '../../src/main/assets/animation'
 import { readAssetLayout } from '../../src/main/assets/layout'
+import { animationTodoItems } from '../../src/main/assets/animationTarget'
 import { getCharacter } from '../../src/main/assets/scan'
 import { writeSettings } from '../../src/main/workbench'
 import type { AnimationRequest } from '../../src/shared/animation'
@@ -252,4 +253,12 @@ it('takes the asset and motion name as the same animation: every other request f
   if (!retried.ok || !anew.ok || !walk.ok) throw new Error('fixture')
   expect(sameMotionRequests(game, asset, first.spec.id).map((r) => r.id).sort()).toEqual([retried.id, anew.id].sort())
   expect(sameMotionRequests(game, asset, walk.id)).toEqual([])
+})
+
+it('names a 할 일 line by the asset\'s shown name, the folder name when it has none (G-064)', () => {
+  make()
+  const titles = () => animationTodoItems('g', game, () => null, () => null).map((item) => item.title)
+  expect(titles()).toEqual(['기사 · attack'])
+  writeFileSync(join(registered(), 'asset.json'), JSON.stringify({ version: 1, motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1 } } }))
+  expect(titles()).toEqual(['hero · attack'])
 })

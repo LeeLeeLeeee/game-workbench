@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../../src/main/cleanup'
+import { localDay } from '../../src/shared/cleanup'
 import { writeSettings } from '../../src/main/workbench'
 
 let game = ''
@@ -81,11 +82,12 @@ it('lists what nothing reads again, with why, and leaves out finals, live reques
   expect(of(ids.orphan)!.reason).toContain('없어졌습니다')
   for (const id of [ids.published, ids.live, ids.working]) expect(of(id)).toBeUndefined()
 
-  const attempts = items.filter((item) => item.group === 'attempt')
-  expect(attempts.map((item) => [item.title, item.suggested])).toEqual([
-    ['spider · 05 관절 맞추기 · 1번째 시도', true],
-    ['spider · 06 부위 나누기·저장 · 1번째 시도', false],
-    ['spider · 06 부위 나누기·저장 · 2번째 시도', false]
+  // A confirmed step's attempts are ticked; a step still being checked keeps its own kind, never ticked (G-082).
+  const attempts = items.filter((item) => item.group === 'attempt' || item.group === 'checking')
+  expect(attempts.map((item) => [item.group, item.title, item.suggested])).toEqual([
+    ['attempt', 'spider · 05 관절 맞추기 · 1번째 시도', true],
+    ['checking', 'spider · 06 부위 나누기·저장 · 1번째 시도', false],
+    ['checking', 'spider · 06 부위 나누기·저장 · 2번째 시도', false]
   ])
   // The item's id names the job folders it shows (V4b review P2).
   expect(items.filter((item) => item.group === 'bridge')).toEqual([expect.objectContaining({ id: expect.stringMatching(/^bridge:[0-9a-f-]+,[0-9a-f-]+$/), title: '끝난 작업 2개', suggested: true })])
@@ -130,4 +132,50 @@ it('stops at a trash failure and says how many went before it', async () => {
   let calls = 0
   const r = await trashCleanup(game, items.map((item) => item.id), idle, async () => { calls += 1; if (calls === 2) throw new Error('휴지통 이동 실패') }, now)
   expect(r).toEqual({ ok: false, message: '1개를 휴지통으로 옮긴 뒤 멈췄습니다: 휴지통 이동 실패' })
+})
+
+/** A made asset folder as the maker writes it (only what 정리 reads). */
+function asset(char: string, steps: Record<string, string>, extra: Record<string, string> = {}): string {
+  const dir = make(char)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'spec.json'), '{}')
+  writeFileSync(join(dir, 'status.json'), JSON.stringify({ updatedAt: '2026-11-26T16:05:30.934Z', steps: Object.fromEntries(Object.entries(steps).map(([id, state]) => [id, { state }])) }))
+  for (const [file, body] of Object.entries(extra)) writeFileSync(join(dir, file), body)
+  return dir
+}
+
+it('lists a made asset not in the game as a whole, never ticked, and leaves out finished and worked-on ones (G-083)', () => {
+  asset('mine_tiles', { '01-design': 'done', '04-touch': 'failed', '05-tileset': 'pending' }, { '_display.json': JSON.stringify({ name: '갱도 타일' }) })
+  asset('mine_tiles16', { '01-design': 'done' }, { 'registered.json': '{}' })
+  asset('busy_one', { '01-design': 'needs_review' })
+  mkdirSync(make('no_spec'), { recursive: true })
+  const busy: CleanupBusy = { animation: () => false, make: (char) => char === 'busy_one' }
+  const rows = scanCleanup(game, busy, now).items.filter((item) => item.group === 'unfinished')
+  expect(rows).toEqual([expect.objectContaining({ id: 'art/make/mine_tiles', title: '갱도 타일 (mine_tiles)', suggested: false, at: '2026-11-26T16:05:30.934Z' })])
+  expect(rows[0].reason).toContain('04 손질 실패')
+})
+
+it('trashes a whole asset once, with its own attempts that went with it', async () => {
+  const dir = asset('mine_tiles', { '01-design': 'done', '04-touch': 'failed' })
+  const old = attempt('mine_tiles', '01-design', 1)
+  const items = scanCleanup(game, idle, now).items
+  const trashed: string[] = []
+  const r = await trashCleanup(game, [old, dir].map((path) => items.find((item) => join(game, item.id) === path)!.id), idle,
+    async (path) => { trashed.push(path); rmSync(path, { recursive: true }) }, now)
+  expect(r).toEqual({ ok: true, trashed: 1, bytes: expect.any(Number), skipped: 0 })
+  expect(trashed).toEqual([dir])
+})
+
+it('shows the day in the user\'s time zone, not UTC (G-081)', () => {
+  const zone = process.env.TZ
+  try {
+    process.env.TZ = 'Asia/Seoul'
+    expect(localDay('2026-11-26T16:05:30.934Z')).toBe('2026-11-27')
+    process.env.TZ = 'UTC'
+    expect(localDay('2026-11-26T16:05:30.934Z')).toBe('2026-11-26')
+    expect(localDay('not a date')).toBe('')
+  } finally {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  }
 })
