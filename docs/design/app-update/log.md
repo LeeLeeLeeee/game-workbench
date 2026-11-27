@@ -111,3 +111,4 @@
 - 20:56 Wave 4 시작(사용자 승인 'rr'=ㄱㄱ). 지침 brief-w4-E1/E2/art, 공통 지시에 대비 범위와 건너뜀 수 적기 추가. worktree: w1-files(app/w4-e1), w1-bugs(app/w4-e2), 새 w4-art(app/w4-art). app/w3-d1, app/w3-d2 브랜치 삭제(내용 main에 있음). 구현 E1, E2, 그림 실험 codex-b sol high 시작.
 - 21:11 그림 실험 끝(app/w4-art: 10fe115 E3, 94e33e0 E4). E4 블라인드 판정: 새 참조 시트 A는 세 후보 모두 모자 없음, 40–45°, 도장이 바로 읽힘. 지난 T8 시트 B는 세 후보 모두 원반 모자, 25–30°. 리드도 그림으로 확인. 약점: A1·A2 도장 꼭지가 얼굴 옆에 붙음. E4 코드는 claude-a-2 리뷰 중, E3 판정 중.
 - 21:15 E4 리뷰(claude-a-2) P 0(P3 1: 고정 해시 시험 없음 → followups). E3, E4 main cherry-pick. 리드가 maker 단위 297, typecheck, maker.spec·asset-intents E2E 46 통과 확인.
+- 21:18 E3 블라인드 판정: 조각 틀 방식 v2·v7 둘 다 18점(재현), 조립된 방 자르기 v3 17·v8 18, 바닥 타일셋 그림을 같이 준 v4·v5·v6은 10·14·6(벽과 바닥 색이 섞임), 숫자만 v1 13. 리드 권고: 8단계를 조각 틀 방식 6장으로, 바닥 그림은 참조로 주지 않음. 8단계 문제: 모서리 윗면 자국, 낮은 벽이 너무 낮아 가림이 약하게 읽힘, 시험 방 문틀이 정면 그림. notes/E3-judgement.md.
