@@ -57,16 +57,25 @@ type ContractPath = { path: string; source: string; role: OutputRole }
 export type RegistrationOutput = ContractPath & { sha256: string | null }
 export type RegistrationContract = { files: RegistrationOutput[]; issues: string[] }
 
+function motionPosePaths(motion: unknown): string[] {
+  if (!isRecord(motion) || motion.keyPoses === undefined) return []
+  const pose = motion.keyPoses
+  if (!isRecord(pose) || !safeRegistrationPath(pose.file) || !/\.png$/i.test(pose.file)) {
+    throw new Error('asset.json의 keyPoses.file에 일반 PNG 경로가 필요합니다.')
+  }
+  return [pose.file]
+}
+
 export function posePaths(manifest: unknown): string[] {
   if (!isRecord(manifest) || !isRecord(manifest.motions)) return []
-  return Object.values(manifest.motions).flatMap(motion => {
-    if (!isRecord(motion) || motion.keyPoses === undefined) return []
-    const pose = motion.keyPoses
-    if (!isRecord(pose) || !safeRegistrationPath(pose.file) || !/\.png$/i.test(pose.file)) {
-      throw new Error('asset.json의 keyPoses.file에 일반 PNG 경로가 필요합니다.')
-    }
-    return [pose.file]
-  })
+  return Object.values(manifest.motions).flatMap(motionPosePaths)
+}
+
+export function otherMotionSheets(manifest: unknown, makeMotion: string) {
+  if (!isRecord(manifest) || !isRecord(manifest.motions)) return new Set<string>()
+  return new Set(Object.entries(manifest.motions).filter(([name]) => name !== makeMotion)
+    .flatMap(([name, motion]) => [`${name}.png`, ...motionPosePaths(motion)])
+    .map(path => path.normalize('NFC').toLowerCase()))
 }
 
 export function outputContract(

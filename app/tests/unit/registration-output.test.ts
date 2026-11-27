@@ -1,6 +1,6 @@
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { classifyLegacyFiles, compareRegistration, outputContract } from '../../src/main/assets/registrationOutput'
 import { sha256 } from '../../src/main/infra/jsonStore'
@@ -122,8 +122,12 @@ it.skipIf(!process.env.WB_REGISTRATION_GAMES)('classifies the 16 original v1 reg
   let root = 0
   let base = 0
   let matchingRoot = 0
+  let matchingAnyStagePng = 0
   for (const name of ['ink-archive', 'ember-miner']) {
-    const original = join(homedir(), 'agent-lab/games', name)
+    const source = join(homedir(), 'agent-lab/games', name)
+    const original = join(game, name)
+    for (const folder of ['art/make', 'assets/characters']) cpSync(join(source, folder), join(original, folder), { recursive: true })
+    expect(original.startsWith(game + '/')).toBe(true)
     for (const char of readdirSync(join(original, 'art/make'))) {
       const make = 'art/make/' + char
       let record: { dir: string; files: Record<string, string> }
@@ -142,6 +146,14 @@ it.skipIf(!process.env.WB_REGISTRATION_GAMES)('classifies the 16 original v1 reg
         counts[file.role]++
         if (file.matchingRoot) matchingRoot++
       }
+      const rootPngs = new Set(output.files.filter(file => !file.path.includes('/') && file.path.endsWith('.png')).map(file => file.path))
+      for (const file of Object.keys(record.files)) {
+        if (!file.endsWith('.png')) continue
+        const rootFile = spec.kind && spec.kind !== 'character' ? basename(file) : '기준그림.png'
+        if (rootPngs.has(rootFile) && readFileSync(join(original, record.dir, id, file)).equals(readFileSync(join(original, record.dir, rootFile)))) {
+          matchingAnyStagePng++
+        }
+      }
       for (const file of output.files.filter(file => !file.path.includes('/'))) {
         expect(sha256(readFileSync(join(original, record.dir, file.path))), file.path).toBe(file.sha256)
         if (file.path === '기준그림.png') base++
@@ -150,5 +162,5 @@ it.skipIf(!process.env.WB_REGISTRATION_GAMES)('classifies the 16 original v1 reg
       assets++
     }
   }
-  expect({ assets, counts, root, base, matchingRoot }).toEqual({ assets: 16, counts: { stage: 31, duplicate: 6, work: 96, import: 3 }, root: 28, base: 6, matchingRoot: 12 })
+  expect({ assets, counts, root, base, matchingRoot, matchingAnyStagePng }).toEqual({ assets: 16, counts: { stage: 31, duplicate: 6, work: 96, import: 3 }, root: 28, base: 6, matchingRoot: 12, matchingAnyStagePng: 13 })
 })

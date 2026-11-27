@@ -42,10 +42,12 @@ type Element = ReactElement<Record<string, unknown>>
 class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
 let view: MakerView
 let tree: unknown
+const onRegistered = vi.fn(async (_name: string) => undefined)
+const makerRegister = vi.fn()
 function render(): void {
   for (let n = 0; n < 10; n++) {
     h.cursor = 0; h.dirty = false
-    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page' })
+    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered, layout: 'page' })
     for (const effect of h.effects.splice(0)) effect()
     if (!h.dirty) return
   }
@@ -79,7 +81,8 @@ beforeEach(() => {
   h.cursor = 0; h.slots = []; h.effects = []; h.deps.clear(); h.cleanups.clear(); h.keys.clear(); h.run = null
   h.confirm.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('HTMLElement', ElementStub)
-  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
+  onRegistered.mockClear(); makerRegister.mockReset().mockResolvedValue({ ok: true })
+  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo, makerRegister }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
     addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
     removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
   const spec = newSpec('item', { kind: 'item', item: { size: 24, held: false } }, new Date().toISOString(), [])
@@ -93,6 +96,17 @@ beforeEach(() => {
 afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); for (const cleanup of h.cleanups.values()) cleanup(); vi.unstubAllGlobals() })
 
 const settle = async (): Promise<void> => { for (let n = 0; n < 20; n++) { await Promise.resolve(); render() } }
+it('opens the installed asset from a current preview without invoking registration', async () => {
+  for (const step of view.job.steps) { step.state = 'done'; step.canConfirm = false }
+  view.job.current = null
+  view.registration = { state: 'current', dir: 'assets/characters/item', files: [] }
+  render()
+  click('게임에 넣은 에셋 보기')
+  await settle()
+  expect(onRegistered).toHaveBeenCalledWith('item')
+  expect(makerRegister).not.toHaveBeenCalled()
+})
+
 describe('recheck 5: viewed stage and decision behavior', () => {
   it('the visible redo button targets the viewed past stage and keeps it selected after success', async () => {
     click('1 디자인'); click('다시 요청'); reason('다른 디자인'); click('다시 요청')

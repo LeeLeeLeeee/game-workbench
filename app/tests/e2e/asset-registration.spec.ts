@@ -112,7 +112,7 @@ test('opens both sources in Aseprite and registers the completed result without 
 })
 
 test('shows the material migration evidence, then registers on explicit approval', async () => {
-  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'Requires the archived material fixture')
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived material fixture')
   const registeredView = page.getByRole('region', { name: '게임에 넣은 에셋' })
   if (await registeredView.isVisible()) await registeredView.getByRole('button', { name: '에셋', exact: true }).click()
   const list = page.getByRole('main', { name: '에셋 목록' })

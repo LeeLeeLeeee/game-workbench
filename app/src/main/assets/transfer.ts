@@ -2,19 +2,19 @@ import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
-import type { ActionResult, AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
+import type { ActionResult, AssetManifest, MakerView, MaterialPngChoices, MaterialRegistrationPreview } from '../../shared/types'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { makeDisplayName } from '../maker/management'
 import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
-import { readSettings, writeJsonAtomic, writeSettings } from '../workbench'
+import { isRecord, readSettings, writeJsonAtomic, writeSettings } from '../workbench'
 import { readAssetLayout } from './layout'
 import { realInside, within } from '../infra/pathGuard'
 
-import { compareRegistration, outputContract } from './registrationOutput'
-import { readRegistration } from './registrationState'
+import { compareRegistration, outputContract, registrationJson, safeRegistrationPath } from './registrationOutput'
+import { pendingRegistration, readRegistration } from './registrationState'
 import { planMaterialRegistration } from './materialRegistration'
-import { executeRegistration, recoverRegistration, type RegistrationCheckpoint } from './registrationTransaction'
+import { executeRegistration, recoverRegistration, registrationWorkInProgress, type RegistrationCheckpoint } from './registrationTransaction'
 
 /** Resolve only existing, ordinary files inside this game's folder. */
 export function assetFile(gamePath: string, file: string): string | null {
@@ -193,11 +193,26 @@ export function registeredFromMake(gamePath: string, char: string, outputs: read
   })
 }
 
-export function materialRegistrationPreview(gamePath: string, char: string, loaded?: Omit<MakerView, 'runCommands'>): MaterialRegistrationPreview | undefined {
+export function materialRegistrationPreview(gamePath: string, char: string, loaded?: Omit<MakerView, 'runCommands'>, pngChoices?: MaterialPngChoices): MaterialRegistrationPreview | undefined {
   const view = loaded ?? getMake(createMakeStore(gamePath), char, new Date().toISOString())
   if (!view || view.job.kind !== 'material') return undefined
   try {
-    return planMaterialRegistration(gamePath, view, relative(gamePath, registeredDirectory(gamePath, char))).preview
+    const maker = view.dir
+    const waiting = pendingRegistration(gamePath, maker)
+    if (waiting) {
+      const journal = registrationJson(gamePath, waiting)
+      if (isRecord(journal) && journal.maker === maker && safeRegistrationPath(journal.dir)) {
+        if (registrationWorkInProgress(gamePath, maker, journal.dir)) {
+          return { state: 'blocked', dir: journal.dir, files: [], reason: '다른 앱에서 등록 작업을 진행 중입니다.' }
+        }
+        return { state: 'recovery-needed', dir: journal.dir, files: [], journal: waiting, reason: `중단된 등록 작업이 있습니다: ${waiting}` }
+      }
+    }
+    const dir = relative(gamePath, registeredDirectory(gamePath, char))
+    if (registrationWorkInProgress(gamePath, maker, dir)) {
+      return { state: 'blocked', dir, files: [], reason: '다른 앱에서 등록 작업을 진행 중입니다.' }
+    }
+    return planMaterialRegistration(gamePath, view, dir, pngChoices).preview
   } catch (error) {
     return { state: 'blocked', dir: '', files: [], reason: error instanceof Error ? error.message : String(error) }
   }
@@ -210,9 +225,11 @@ function applyDefaultRegistrationSettings(gamePath: string) {
 
 export function restoreMaterialRegistration(gamePath: string, char: string): ActionResult {
   try {
-    const preview = materialRegistrationPreview(gamePath, char)
-    if (preview?.state !== 'recovery-needed' || !preview.journal) throw new Error('복원할 재질 등록 일지를 찾을 수 없습니다.')
-    if (recoverRegistration(gamePath, relative(gamePath, join(makeDir(gamePath), char)), char, preview.journal)) {
+    if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
+    const maker = relative(gamePath, join(makeDir(gamePath), char))
+    const journal = pendingRegistration(gamePath, maker)
+    if (!journal) throw new Error('복원할 재질 등록 일지를 찾을 수 없습니다.')
+    if (recoverRegistration(gamePath, maker, char, journal)) {
       applyDefaultRegistrationSettings(gamePath)
     }
     return { ok: true }
@@ -222,7 +239,7 @@ export function restoreMaterialRegistration(gamePath: string, char: string): Act
 }
 
 /** Copy a finished result, leaving the maker's request, layers and history intact. */
-export function registerMake(gamePath: string, char: string, options?: { approval?: string; checkpoint?: (point: RegistrationCheckpoint) => void }): ActionResult {
+export function registerMake(gamePath: string, char: string, options?: { approval?: string; pngChoices?: MaterialPngChoices; checkpoint?: (point: RegistrationCheckpoint) => void }): ActionResult {
   let staging: string | null = null
   let created: string | null = null
   try {
@@ -230,7 +247,7 @@ export function registerMake(gamePath: string, char: string, options?: { approva
     const view = getMake(createMakeStore(gamePath), char, new Date().toISOString())
     if (view?.job.kind === 'material') {
       const dir = relative(gamePath, registeredDirectory(gamePath, char))
-      const { preview, transaction } = planMaterialRegistration(gamePath, view, dir)
+      const { preview, transaction } = planMaterialRegistration(gamePath, view, dir, options?.pngChoices)
       if (preview.state === 'current') {
         applyDefaultRegistrationSettings(gamePath)
         return { ok: true }

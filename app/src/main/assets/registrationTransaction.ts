@@ -1,8 +1,9 @@
+import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
-  accessSync, closeSync, constants, fsyncSync, linkSync, mkdirSync, openSync, renameSync, rmdirSync, unlinkSync, writeFileSync
+  closeSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync
 } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
@@ -12,7 +13,7 @@ import {
 } from './registrationState'
 
 export type RegistrationCheckpoint = 'before-originals' | 'after-originals' | 'before-publish' |
-  'after-publish' | 'before-commit' | 'after-commit'
+  'after-directory' | 'after-publish' | 'before-commit' | 'after-commit'
 type FileIdentity = { dev: number; ino: number }
 type ExpectedFile = { path: string; hash: string | null }
 export type RegistrationWrite = { path: string; before: string | null; bytes: Buffer }
@@ -65,13 +66,117 @@ function ensureDirectory(game: string, rel: string) {
   if (item.stat) throw new Error(`등록 폴더를 만들 수 없습니다: ${rel}`)
   if (rel.includes('/')) ensureDirectory(game, dirname(rel))
   const current = registrationPath(game, rel)
-  mkdirSync(current.path)
+  try { mkdirSync(current.path) } catch (error) {
+    if (!isRecord(error) || error.code !== 'EEXIST' || !registrationPath(game, rel).stat?.isDirectory()) throw error
+  }
   syncFile(dirname(current.path))
   return registrationPath(game, rel)
 }
 
+const locks = '.workbench/registration-locks'
+const busy = '다른 앱에서 등록 작업을 진행 중입니다.'
+const lockKey = (path: string) => sha256(path.normalize('NFC').toLowerCase())
+
+export function registrationWorkInProgress(game: string, maker: string, dir?: string, own?: string) {
+  const folder = registrationPath(game, locks)
+  if (!folder.stat) return false
+  const makerKey = lockKey(maker)
+  const dirKey = dir && lockKey(dir)
+  return readdirSync(folder.path).some(name => {
+    if (name === own) return false
+    const [source, destination, pid] = name.split('.')
+    if (source !== makerKey && (!dirKey || destination !== dirKey)) return false
+    const owner = Number(pid)
+    if (!Number.isSafeInteger(owner) || owner < 1) return true
+    try {
+      process.kill(owner, 0)
+      return true
+    } catch (error) {
+      return !isRecord(error) || error.code !== 'ESRCH'
+    }
+  })
+}
+
+function withRegistrationLock<T>(game: string, maker: string, dir: string, action: () => T): T {
+  const folder = ensureDirectory(game, locks)
+  const name = [lockKey(maker), lockKey(dir), process.pid, randomUUID()].join('.')
+  const path = join(folder.path, name)
+  // Publish our claim before looking for competing claims. At most one live writer can see no other claim.
+  closeSync(openSync(path, 'wx'))
+  try {
+    if (registrationWorkInProgress(game, maker, dir, name)) throw new Error(busy)
+    return action()
+  } finally {
+    unlinkSync(path)
+  }
+}
+
+function renameDirectoryExclusively(from: string, to: string) {
+  // Node rename can replace an existing empty directory. Use the platform's exclusive rename.
+  const result = spawnSync('python3', ['-I', '-c', `
+import ctypes, os, sys
+source, destination = map(os.fsencode, sys.argv[1:])
+if sys.platform == 'win32':
+    os.rename(source, destination)
+else:
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == 'darwin':
+        status = libc.renamex_np(source, destination, 4)  # RENAME_EXCL
+    elif sys.platform.startswith('linux'):
+        status = libc.renameat2(-100, source, -100, destination, 1)  # AT_FDCWD, RENAME_NOREPLACE
+    else:
+        raise OSError('exclusive directory rename is unavailable')
+    if status != 0:
+        raise OSError(os.strerror(ctypes.get_errno()))
+`, from, to], { encoding: 'utf8' })
+  if (result.status !== 0) throw new Error(`등록 폴더를 빈 경로에 옮길 수 없습니다: ${to} · ${result.error?.message ?? result.stderr.trim().split('\n').at(-1)}`)
+}
+
+function preflight(game: string, work: string, folders: string[]) {
+  const staged = registrationPath(game, work + '/staged').path
+  const originals = registrationPath(game, work + '/originals').path
+  const name = '.registration-probe-' + randomUUID()
+  const source = join(staged, name)
+  const saved = join(originals, name)
+  writeNew(source, Buffer.alloc(0))
+  linkSync(source, saved)
+  const parents = new Map<string, boolean>()
+  for (const folder of folders) {
+    let parent = folder
+    while (parent !== '.' && !registrationPath(game, parent).stat) parent = dirname(parent)
+    parents.set(parent, parents.get(parent) === true || parent !== folder)
+  }
+  for (const [parent, needsDirectory] of parents) {
+    const location = parent === '.' ? realpathSync(game) : registrationPath(game, parent).path
+    const target = join(location, name)
+    linkSync(saved, target)
+    unlinkSync(target)
+    if (!needsDirectory) continue
+    const directory = source + '-dir'
+    mkdirSync(directory)
+    renameDirectoryExclusively(directory, target)
+    rmdirSync(target)
+  }
+  unlinkSync(saved)
+  unlinkSync(source)
+}
+
 function checkHash(game: string, path: string, hash: string | null) {
   if (registrationHash(game, path) !== hash) throw new Error(`등록을 준비한 뒤 파일이 바뀌었습니다: ${path}`)
+}
+
+function verifyMovedFile(game: string, from: string, to: string, expected: FileIdentity | null, hash: string | null) {
+  try {
+    const moved = registrationPath(game, to)
+    if (moved.stat?.isFile() && sameFile(moved.stat, expected) && registrationHash(game, to) === hash) return
+    // An editor saved during the move. Restore its name only if the path is still free.
+    if (moved.stat?.isFile()) {
+      const former = registrationPath(game, from).path
+      linkSync(moved.path, former)
+      syncFile(dirname(former))
+    }
+  } catch { /* Leave the moved file in its retained location. */ }
+  throw new Error(`등록 중 다른 저장본을 발견했습니다: ${from}, ${to}`)
 }
 
 function checkParents(game: string, parents: Journal['parents']) {
@@ -110,6 +215,10 @@ function publishRecord(game: string, work: string, tx: RegistrationTransaction, 
 }
 
 export function executeRegistration(game: string, tx: RegistrationTransaction, checkpoint?: (point: RegistrationCheckpoint) => void) {
+  return withRegistrationLock(game, tx.maker, tx.record.dir, () => executeLocked(game, tx, checkpoint))
+}
+
+function executeLocked(game: string, tx: RegistrationTransaction, checkpoint?: (point: RegistrationCheckpoint) => void) {
   const { record, maker } = tx
   const { dir, registrationId: id, transactionId: transaction } = record
   const work = `${REGISTRATION_JOURNALS}/${id}/${transaction}`
@@ -119,67 +228,60 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   if (pendingRegistration(game, maker, dir)) throw new Error('중단된 작업을 먼저 복원하세요.')
   if (tx.fresh && registrationPath(game, dir).stat) throw new Error(`같은 ID의 등록 에셋이 이미 있습니다: ${dir}`)
   checkHash(game, registrationRecordPath(maker), tx.previousHash)
-  ensureDirectory(game, work + '/staged')
-  ensureDirectory(game, work + '/originals')
-  const workFolder = registrationPath(game, work)
-  const device = workFolder.stat!.dev
+  ensureDirectory(game, dirname(work))
+  const privateFolder = registrationPath(game, work).path
+  mkdirSync(privateFolder)
   const parents: Journal['parents'] = Object.create(null)
-  for (const path of [maker, work, work + '/staged', work + '/originals', ...tx.writes.map(file => dirname(`${dir}/${file.path}`))]) {
-    // Record existing ancestors too, including those above newly created destination directories.
-    for (let parent = path; parent !== '.'; parent = dirname(parent)) {
-      if (Object.hasOwn(parents, parent)) continue
-      const item = registrationPath(game, parent)
-      if (!item.stat) continue
-      if (!item.stat.isDirectory() || item.stat.dev !== device) {
-        throw new Error(`등록 경로와 보관소가 같은 파일시스템의 폴더여야 합니다: ${parent}`)
+  let journal: Journal
+  try {
+    ensureDirectory(game, work + '/staged')
+    ensureDirectory(game, work + '/originals')
+    const workFolder = registrationPath(game, work)
+    const device = workFolder.stat!.dev
+    for (const path of [maker, work, work + '/staged', work + '/originals', ...tx.writes.map(file => dirname(`${dir}/${file.path}`))]) {
+      // Record existing ancestors too, including those above newly created destination directories.
+      for (let parent = path; parent !== '.'; parent = dirname(parent)) {
+        if (Object.hasOwn(parents, parent)) continue
+        const item = registrationPath(game, parent)
+        if (!item.stat) continue
+        if (!item.stat.isDirectory() || item.stat.dev !== device) {
+          throw new Error(`등록 경로와 보관소가 같은 파일시스템의 폴더여야 합니다: ${parent}`)
+        }
+        parents[parent] = identity(item.stat)
       }
-      parents[parent] = identity(item.stat)
     }
-  }
-  if (!sameFile(makerStat, parents[maker])) throw new Error(`제작 폴더가 바뀌었습니다: ${maker}`)
-  const bytes = registrationJsonBytes(record)
-  const journal: Journal = {
-    version: 1, state: 'prepared', maker, dir, previousRevision: record.revision - 1,
-    previousHash: tx.previousHash, nextHash: sha256(bytes), parents,
-    files: tx.writes.map((file, index) => {
-      const target = dir + '/' + file.path
-      checkHash(game, target, file.before)
-      const stat = registrationPath(game, target).stat
-      if ((stat?.dev ?? device) !== device) throw new Error(`보관소와 다른 파일시스템입니다: ${target}`)
-      const staged = slot(work, 'staged', index)
-      writeNew(registrationPath(game, staged).path, file.bytes)
-      const after = sha256(file.bytes)
-      checkHash(game, staged, after)
-      return { path: file.path, before: file.before, after, original: stat ? identity(stat) : null }
-    })
-  }
-  const stagedRecord = registrationPath(game, work + '/staged/record').path
-  writeNew(stagedRecord, bytes)
-  // Both publication and restoration require an exclusive hard link. Confirm support
-  // on the destination filesystem, and check every existing parent before taking originals.
-  const probe = registrationPath(game, work + '/originals/.probe').path
-  linkSync(stagedRecord, probe)
-  unlinkSync(probe)
-  syncFile(dirname(stagedRecord))
-  syncFile(dirname(probe))
-  for (const path of [maker, ...tx.writes.map(file => dirname(`${dir}/${file.path}`))]) {
-    let parent = path
-    let location = registrationPath(game, parent)
-    while (!location.stat && parent !== '.') {
-      parent = dirname(parent)
-      location = parent === '.' ? { path: game, stat: undefined } : registrationPath(game, parent)
+    if (!sameFile(makerStat, parents[maker])) throw new Error(`제작 폴더가 바뀌었습니다: ${maker}`)
+    checkParents(game, parents)
+    preflight(game, work, [maker, ...tx.writes.map(file => dirname(`${dir}/${file.path}`))])
+    checkParents(game, parents)
+    const bytes = registrationJsonBytes(record)
+    journal = {
+      version: 1, state: 'prepared', maker, dir, previousRevision: record.revision - 1,
+      previousHash: tx.previousHash, nextHash: sha256(bytes), parents,
+      files: tx.writes.map((file, index) => {
+        const target = dir + '/' + file.path
+        checkHash(game, target, file.before)
+        const stat = registrationPath(game, target).stat
+        if ((stat?.dev ?? device) !== device) throw new Error(`보관소와 다른 파일시스템입니다: ${target}`)
+        const staged = slot(work, 'staged', index)
+        writeNew(registrationPath(game, staged).path, file.bytes)
+        const after = sha256(file.bytes)
+        checkHash(game, staged, after)
+        return { path: file.path, before: file.before, after, original: stat ? identity(stat) : null }
+      })
     }
-    accessSync(location.path, constants.W_OK)
+    const stagedRecord = registrationPath(game, work + '/staged/record').path
+    writeNew(stagedRecord, bytes)
+    syncFile(dirname(stagedRecord))
+    writeJournal(game, journalPath, journal)
+  } catch (error) {
+    if (!registrationPath(game, journalPath).stat) rmSync(privateFolder, { recursive: true })
+    throw error
   }
-  writeJournal(game, journalPath, journal)
   const verify = () => {
     checkParents(game, parents)
     checkHash(game, registrationRecordPath(maker), tx.previousHash)
     for (const file of tx.checks) checkHash(game, file.path, file.hash)
-  }
-  if (pendingRegistration(game, maker, dir, undefined, journalPath)) {
-    writeJournal(game, journalPath, { ...journal, state: 'restored' })
-    throw new Error('다른 등록 작업이 진행 중입니다.')
   }
   verify()
   checkpoint?.('before-originals')
@@ -195,7 +297,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     renameSync(current.path, backup.path)
     syncFile(dirname(current.path))
     syncFile(dirname(backup.path))
-    checkHash(game, slot(work, 'originals', index), file.before)
+    verifyMovedFile(game, target, slot(work, 'originals', index), file.original, file.before)
   }
   checkpoint?.('after-originals')
   checkpoint?.('before-publish')
@@ -205,19 +307,22 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   const publishParents = { ...parents }
   const createTargetFolder = (path: string) => {
     if (Object.hasOwn(publishParents, path)) return
-    if (path === dir) ensureDirectory(game, dirname(path))
-    else createTargetFolder(dirname(path))
+    if (path === '.') return
+    createTargetFolder(dirname(path))
     checkParents(game, publishParents)
-    const target = registrationPath(game, path).path
-    mkdirSync(target)
-    syncFile(dirname(target))
-    const { stat } = registrationPath(game, path)
-    if (!stat?.isDirectory() || stat.dev !== device) {
-      throw new Error(`등록 폴더를 확인하세요: ${path}`)
-    }
+    const location = registrationPath(game, path)
+    if (location.stat) throw new Error(`등록 경로가 이미 사용 중입니다: ${path}`)
     const entry = registrationPath(game, directoryEntry(work, path)).path
+    const prepared = entry + '.folder'
+    mkdirSync(prepared)
+    const { stat } = registrationPath(game, directoryEntry(work, path) + '.folder')
+    if (!stat?.isDirectory()) throw new Error(`준비한 등록 폴더를 확인하세요: ${path}`)
     writeNew(entry, registrationJsonBytes({ path, ...identity(stat) }))
     syncFile(dirname(entry))
+    renameDirectoryExclusively(prepared, location.path)
+    checkpoint?.('after-directory')
+    syncFile(dirname(location.path))
+    syncFile(dirname(prepared))
     publishParents[path] = identity(stat)
   }
   if (tx.fresh) createTargetFolder(dir)
@@ -227,7 +332,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     checkParents(game, publishParents)
     createTargetFolder(parent)
     const folder = registrationPath(game, parent)
-    if (folder.stat?.dev !== device) throw new Error(`보관소와 다른 파일시스템입니다: ${parent}`)
+    checkParents(game, publishParents)
     const staged = slot(work, 'staged', index)
     checkHash(game, staged, file.after)
     linkSync(registrationPath(game, staged).path, registrationPath(game, target).path)
@@ -251,7 +356,6 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
 
 export function recoverRegistration(game: string, maker: string, asset: string, path: string) {
   const parts = path.split('/')
-  const work = dirname(path)
   if (parts.length !== 5 || !path.startsWith(REGISTRATION_JOURNALS + '/') || parts[4] !== 'journal' ||
       !registrationId(parts[2]) || !registrationId(parts[3])) throw new Error(`올바르지 않은 등록 일지 경로입니다: ${path}`)
   const raw = registrationJson(game, path)
@@ -262,6 +366,13 @@ export function recoverRegistration(game: string, maker: string, asset: string, 
     throw new Error(`등록 일지를 확인하세요: ${path}`)
   }
   const journal = raw as unknown as Journal
+  return withRegistrationLock(game, maker, journal.dir, () => recoverLocked(game, maker, asset, path, journal))
+}
+
+function recoverLocked(game: string, maker: string, asset: string, path: string, journal: Journal) {
+  if (pendingRegistration(game, maker, journal.dir) !== path) throw new Error(`복원할 등록 일지가 바뀌었습니다: ${path}`)
+  const parts = path.split('/')
+  const work = dirname(path)
   const { dir } = journal
   const recordPath = registrationRecordPath(maker)
   checkHash(game, work + '/staged/record', journal.nextHash)
@@ -292,10 +403,15 @@ export function recoverRegistration(game: string, maker: string, asset: string, 
     const target = dir + '/' + file.path
     const backup = slot(work, 'originals', index)
     const staged = slot(work, 'staged', index)
-    checkHash(game, staged, file.after)
+    const retained = `${work}/originals/rollback-${index}`
+    const stagedFile = registrationPath(game, staged).stat
+    if (!committed && registrationPath(game, retained).stat) {
+      // A previous restore may have stopped immediately after moving the game file.
+      verifyMovedFile(game, target, retained, stagedFile ?? null, file.after)
+    }
     const current = registrationPath(game, target)
     const previous = registrationPath(game, backup)
-    const ours = sameFile(current.stat, registrationPath(game, staged).stat)
+    const ours = sameFile(current.stat, stagedFile)
     const original = sameFile(current.stat, file.original)
     if (previous.stat) {
       checkHash(game, backup, file.before)
@@ -305,19 +421,26 @@ export function recoverRegistration(game: string, maker: string, asset: string, 
       : (current.stat && !ours && !original) || (file.original && !previous.stat && !original)) {
       throw new Error(`현재 파일과 보관 위치를 확인하세요: ${target}, ${backup}`)
     }
-    if (ours) checkHash(game, target, file.after)
+    if (ours && registrationHash(game, target) !== file.after) {
+      throw new Error(`게시한 파일이 바뀌었습니다: ${target}, ${backup}`)
+    }
     if (original) checkHash(game, target, file.before)
-    return { target, backup, staged, previous, original, ours, file }
+    return { target, backup, staged, retained, previous, original, ours, file }
   })
   if (!committed) {
-    for (const { target, backup, staged, previous, original, ours, file } of locations) {
+    for (const { target, backup, staged, retained, previous, original, ours, file } of locations) {
       checkParents(game, journal.parents)
       const current = registrationPath(game, target)
       if (ours) {
-        if (!sameFile(current.stat, registrationPath(game, staged).stat)) throw new Error(`복원 중 파일이 바뀌었습니다: ${target}`)
+        const stagedFile = registrationPath(game, staged).stat
+        if (!stagedFile || !sameFile(current.stat, stagedFile)) throw new Error(`복원 중 파일이 바뀌었습니다: ${target}`)
         checkHash(game, target, file.after)
-        unlinkSync(current.path)
+        const location = registrationPath(game, retained)
+        if (location.stat) throw new Error(`복원 보관 위치가 이미 사용 중입니다: ${target}, ${retained}`)
+        renameSync(current.path, location.path)
         syncFile(dirname(current.path))
+        syncFile(dirname(location.path))
+        verifyMovedFile(game, target, retained, stagedFile, file.after)
       }
       if (!previous.stat || original) continue
       const saved = registrationPath(game, backup)
@@ -327,7 +450,8 @@ export function recoverRegistration(game: string, maker: string, asset: string, 
       syncFile(dirname(current.path))
     }
     // Empty directories are removable only with evidence that this transaction created them.
-    const directories = new Set([dir])
+    const directories = new Set<string>()
+    for (let parent = dir; parent !== '.' && !Object.hasOwn(journal.parents, parent); parent = dirname(parent)) directories.add(parent)
     for (const { target } of locations) {
       for (let parent = dirname(target); parent.startsWith(dir + '/'); parent = dirname(parent)) directories.add(parent)
     }

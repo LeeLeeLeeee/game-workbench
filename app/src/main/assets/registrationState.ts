@@ -3,7 +3,7 @@ import { PNG } from 'pngjs'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
-  classifyLegacyFiles, OUTPUT_CONTRACT_VERSION, outputContract, registrationBytes, registrationHash,
+  classifyLegacyFiles, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
   registrationJson, registrationPath, safeRegistrationPath, type OutputRole
 } from './registrationOutput'
 
@@ -235,11 +235,17 @@ export function previewLegacyRegistration(game: string, maker: string, asset: st
     preview.issues.push(...contract.issues)
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
+    const motionSheets = preview.kind === 'material'
+      ? otherMotionSheets(registrationJson(game, dest + '/asset.json'), 'tiles') : new Set<string>()
     for (const file of contract.files) {
       const current = registrationHash(game, `${dest}/${file.path}`)
       const stageHash = ownedStage.get(file.path)
       const isStage = file.path.startsWith(step + '/')
-      const proven = isStage ? stageHash !== undefined && stageHash === current : current !== null && current === file.sha256
+      const motionConflict = motionSheets.has(file.path.normalize('NFC').toLowerCase())
+      // A reference needs a matching v1 hash at its actual path. Identical bytes at a custom root are insufficient.
+      const legacyHash = file.role === 'reference' ? hashes[file.path.slice(step.length + 1)] : stageHash
+      const proven = !motionConflict && (isStage ? legacyHash === current
+        : file.role !== 'reference' && current !== null && current === file.sha256)
       if (proven && current !== null) {
         preview.files.push({ path: file.path, state: 'adopt', evidence: isStage ? 'v1 단계 해시 일치' : '표준 루트와 확정 원본 일치',
           record: { sha256: current, role: file.role, writer: 'make', source: file.source, origin: 'adopted', state: 'active' } })

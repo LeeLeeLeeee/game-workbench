@@ -26,11 +26,15 @@ export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready
 
 export type MakerViewOf<K extends ReadyAssetKind> = Omit<MakerView, 'spec'> & { spec: SpecByKind[K] }
 
+export type MaterialPngPurpose = 'deploy' | 'review'
+export type MaterialPngChoices = Readonly<Record<string, MaterialPngPurpose>>
+
 export interface MaterialRegistrationPreview {
   state: 'new' | 'migrate' | 'update' | 'repair' | 'current' | 'blocked' | 'recovery-needed'
   dir: string
   files: { path: string; detail: string }[]
   reason?: string
+  pngChoices?: { path: string; token: string }[]
   approval?: string
   journal?: string
 }

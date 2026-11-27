@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -33,7 +33,8 @@ function snapshot(root: string, folder = ''): [string, string][] {
   return readdirSync(join(root, folder), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(entry => {
     const path = join(folder, entry.name)
     if (entry.isDirectory()) return [[path, 'directory'] as [string, string], ...snapshot(root, path)]
-    return entry.isFile() ? [[path, sha256(readFileSync(join(root, path)))]] : [[path, 'special']]
+    const absolute = join(root, path)
+    return entry.isFile() ? [[path, `${sha256(readFileSync(absolute))}:${statSync(absolute).mtimeMs}`]] : [[path, 'special']]
   })
 }
 
@@ -53,9 +54,14 @@ it('reads v1, v2 and mixed games, then gives any pending journal or inconsistent
   expect(status().state).toBe('v2')
   put(record, { ...captured, version: 99 })
   expect(status().state).toBe('recovery-needed')
+  for (const field of ['files', 'transactionId']) {
+    put(record, Object.fromEntries(Object.entries(captured).filter(([key]) => key !== field)))
+    expect(status().state, field).toBe('recovery-needed')
+  }
   put(record, captured)
   put(dest + '/.workbench-registration', { ...marker, registrationId: 'other' })
   expect(status().state).toBe('link-check')
+  put(dest + '/.workbench-registration', marker)
   put('.workbench/registration/registration1/test2/journal', { maker, dir: dest, state: 'prepared' })
   expect(status()).toMatchObject({ state: 'recovery-needed', journal: '.workbench/registration/registration1/test2/journal' })
 })
@@ -94,7 +100,10 @@ it.skipIf(!process.env.WB_REGISTRATION_GAMES)('previews the original 16 without 
   let rootCount = 0
   let staticMotions = 0
   for (const name of ['ink-archive', 'ember-miner']) {
-    const root = join(homedir(), 'agent-lab/games', name)
+    const source = join(homedir(), 'agent-lab/games', name)
+    const root = join(game, name)
+    for (const folder of ['art/make', 'assets/characters']) cpSync(join(source, folder), join(root, folder), { recursive: true })
+    expect(root.startsWith(game + '/')).toBe(true)
     const before = snapshot(root)
     for (const char of readdirSync(join(root, 'art/make'))) {
       if (!before.some(([path]) => path === `art/make/${char}/registered.json`)) continue
@@ -141,9 +150,12 @@ it.skipIf(!process.env.WB_D1_OLD_TRANSFER)('runs the pinned old writer for each 
     expect(registeredCurrent(copy, id, finalStep)).toBe(true)
     if (id !== 'rock_crab') continue
     const edit = '04-touch/base.aseprite'
+    const gameOnlyEdit = path + '/04-touch/my-tiles.aseprite'
+    put(gameOnlyEdit, 'game-only edit', copy)
     put(folder + '/' + edit, 'new maker edit', copy)
     expect(old.registerMake(copy, id)).toEqual({ ok: true })
     expect(readFileSync(join(copy, path, edit), 'utf8')).toBe('new maker edit')
+    expect(existsSync(join(copy, gameOnlyEdit))).toBe(false)
     expect(readFileSync(join(copy, record))).toEqual(before)
     expect(registeredCurrent(copy, id, finalStep)).toBe(false)
     expect(registerMake(copy, id).ok).toBe(false)

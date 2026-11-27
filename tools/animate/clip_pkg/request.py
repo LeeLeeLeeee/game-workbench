@@ -2,6 +2,8 @@
 import hashlib
 import importlib
 import json
+import re
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -77,18 +79,105 @@ def _registration_json(path):
     return raw if isinstance(raw, dict) else None
 
 
+# Record and journal readers mirror app/src/main/assets/registrationState.ts.
+def _registration_path(value):
+    return isinstance(value, str) and all(
+        part not in ("", ".", "..") and not re.search(r"[\\:\x00-\x1f]", part)
+        for part in value.split("/")
+    )
+
+
 def _registration_dir(game, relative):
-    if not isinstance(relative, str):
-        return None
-    parts = relative.split("/")
-    if any(part in ("", ".", "..") or any(c in part for c in ("\\", ":", "\0")) for part in parts):
+    if not _registration_path(relative):
         return None
     path = game
-    for part in parts:
+    for part in relative.split("/"):
         path = path / part
         if path.is_symlink():
             return None
     return path
+
+
+def _registration_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9-]{1,100}", value) is not None
+
+
+def _registration_date(value):
+    if not isinstance(value, str):
+        return False
+    try:
+        datetime.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _registration_integer(value):
+    return type(value) in (int, float) and 1 <= value <= 2**53 - 1 and int(value) == value
+
+
+def _valid_registration(record):
+    if (record.get("version") != 2 or record.get("outputContractVersion") != 1
+            or type(record.get("outputContractVersion")) is bool
+            or record.get("kind") not in ("character", "item", "prop", "material", "tileset", "map")
+            or not _registration_path(record.get("dir"))
+            or not all(_registration_id(record.get(key)) for key in ("sourceId", "registrationId", "transactionId"))
+            or not all(_registration_date(record.get(key)) for key in ("at", "updatedAt"))
+            or not _registration_integer(record.get("revision"))
+            or not isinstance(record.get("files"), dict) or not isinstance(record.get("assetJsonFields"), list)):
+        return False
+    paths = {".workbench-registration", "asset.json"}
+    for path, file in record["files"].items():
+        key = unicodedata.normalize("NFC", path).lower()
+        if (not _registration_path(path) or key in paths or not isinstance(file, dict)
+                or not isinstance(file.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", file["sha256"])
+                or file.get("role") not in ("output", "editor", "rig", "part", "layer", "reference")
+                or file.get("writer") != "make" or not _registration_path(file.get("source"))
+                or file.get("origin") not in ("installed", "adopted") or file.get("state") not in ("active", "referenced")):
+            return False
+        paths.add(key)
+    fields = set()
+    for field in record["assetJsonFields"]:
+        if (not isinstance(field, dict) or not _registration_path(field.get("motion"))
+                or field.get("field") not in ("frameWidth", "frameHeight", "frameCount")
+                or not _registration_integer(field.get("value"))
+                or field.get("evidence") not in ("v1 기본 모양 일치", "PNG 크기")):
+            return False
+        key = (field["motion"], field["field"])
+        if key in fields:
+            return False
+        fields.add(key)
+    return True
+
+
+def _pending_registration(game, maker, destination):
+    root = _registration_dir(game, ".workbench/registration")
+    if root is None:
+        return True
+    try:
+        if not root.exists():
+            return False
+        for registration in root.iterdir():
+            if not _registration_id(registration.name):
+                continue
+            if registration.is_symlink():
+                return True
+            for transaction in registration.iterdir():
+                if not _registration_id(transaction.name):
+                    continue
+                if transaction.is_symlink() or not transaction.is_dir():
+                    return True
+                journal = transaction / "journal"
+                if not journal.exists() and not journal.is_symlink():
+                    continue
+                raw = _registration_json(journal)
+                if not raw or not _registration_path(raw.get("maker")) or not _registration_path(raw.get("dir")):
+                    return True
+                if raw.get("state") not in ("complete", "restored") and (raw["maker"] == maker or raw["dir"] == destination):
+                    return True
+    except OSError:
+        return True
+    return False
 
 
 def made_spec(folder, asset):
@@ -99,7 +188,7 @@ def made_spec(folder, asset):
     root = settings.get("characterDir") or "assets/characters"
     configured = asset if root == "." else f"{root}/{asset}"
     destination = _registration_dir(game, configured)
-    if destination is None:
+    if destination is None or _pending_registration(game, None, configured):
         return None, None
     marker_path = destination / ".workbench-registration"
     marker = _registration_json(marker_path)
@@ -111,12 +200,10 @@ def made_spec(folder, asset):
         if not record or record.get("asset") != asset or record.get("dir") != configured:
             continue
         ids = [record.get(key) for key in ("sourceId", "registrationId")]
-        if (record.get("version") == 2 and record.get("outputContractVersion") == 1
-                and marker and marker.get("version") == 1
-                and all(isinstance(value, str) and value for value in ids)
-                and ids == [marker.get("sourceId"), marker.get("registrationId")]):
+        if (_valid_registration(record) and marker and type(marker.get("version")) in (int, float)
+                and marker.get("version") == 1 and ids == [marker.get("sourceId"), marker.get("registrationId")]):
             matched.append(rec.parent)
-    if len(matched) == 1:
+    if len(matched) == 1 and not _pending_registration(game, matched[0].relative_to(game).as_posix(), configured):
         return matched[0], _registration_json(matched[0] / "spec.json")
     if marker_path.exists() or marker_path.is_symlink():
         return None, None
@@ -125,7 +212,8 @@ def made_spec(folder, asset):
         if rec.parent.is_symlink() or v2.exists() or v2.is_symlink():
             continue
         record = _registration_json(rec)
-        if record and record.get("asset") == asset:
+        if (record and record.get("asset") == asset
+                and not _pending_registration(game, rec.parent.relative_to(game).as_posix(), configured)):
             return rec.parent, _registration_json(rec.parent / "spec.json")
     return None, None
 

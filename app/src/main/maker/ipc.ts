@@ -69,13 +69,13 @@ function deleteRefusal(agents: AgentOrchestrator, gameId: string, char: string):
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
   handle('makerMapAssets', (gameId) => listMapAssets(store(gameId)))
   handle('makerMaterials', (gameId) => listFinishedMaterials(store(gameId)))
-  handle('makerGet', (gameId, char) => {
+  handle('makerGet', (gameId, char, pngChoices) => {
     const view = getMake(store(gameId), char, now())
     if (view === null) return null
     const game = getGame(gameId).path
     let canOpenAseprite = false
     try { canOpenAseprite = makerAsepriteFile(game, view) !== null } catch { /* Unreadable work files cannot be opened. */ }
-    return { ...view, canOpenAseprite, registration: materialRegistrationPreview(game, char, view),
+    return { ...view, canOpenAseprite, registration: materialRegistrationPreview(game, char, view, pngChoices),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })
   handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
@@ -85,8 +85,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (refusal !== null) return { ok: false, problems: [{ field: 'agent', message: refusal }] }
     return deleteMake(getGame(gameId).path, char, (path) => shell.trashItem(path))
   })
-  handle('makerRegister', (gameId, char, approval) => {
-    const result = registerMake(getGame(gameId).path, char, { approval })
+  handle('makerRegister', (gameId, char, approval, pngChoices) => {
+    const result = registerMake(getGame(gameId).path, char, { approval, pngChoices })
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

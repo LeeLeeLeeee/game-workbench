@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { PNG } from 'pngjs'
 import { readMaterialOutput } from '../../shared/maker/material'
-import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
+import type { AssetManifest, MakerView, MaterialPngChoices, MaterialRegistrationPreview } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
 import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
-  compareRegistration, OUTPUT_CONTRACT_VERSION, outputContract, posePaths, registrationBytes, registrationHash, registrationJson,
-  registrationPath, type FileState
+  compareRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths, registrationBytes, registrationHash, registrationJson,
+  registrationPath, safeRegistrationPath, type FileState
 } from './registrationOutput'
 import {
   AUTO_FRAME_FIELDS, previewLegacyRegistration, readRegistration, REGISTRATION_MARKER, registrationRecordPath,
@@ -45,7 +45,7 @@ const readTileImage = (bytes: Buffer | null) => {
   return PNG.sync.read(bytes)
 }
 
-export function planMaterialRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string): PlannedRegistration {
+export function planMaterialRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string, pngChoices?: MaterialPngChoices): PlannedRegistration {
   const { char, dir: maker, spec, job } = view
   const preview: MaterialRegistrationPreview = { state: 'blocked', dir, files: [] }
   try {
@@ -64,6 +64,28 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     if (contract.issues.length) throw new Error(contract.issues.join('\n'))
     const sources = new Map<string, { bytes: Buffer; file: OwnedRegistrationFile }>()
     const checked = new Map<string, string | null>()
+    const previous = state.state === 'v2' ? state.record : undefined
+    const standard = new Set([...contract.files.map(file => file.source), '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
+    const extra = [...new Set(final.outputs.map(output => output.file))].filter(path => /\.png$/i.test(path) && !standard.has(path))
+    const choices: NonNullable<MaterialRegistrationPreview['pngChoices']> = []
+    const undecided: string[] = []
+    if (state.state !== 'v1') {
+      for (const path of extra) {
+        if (!safeRegistrationPath(path)) throw new Error(`제작 파일 경로가 올바르지 않습니다: ${path}`)
+        const source = `${maker}/${path}`
+        const hash = registrationHash(game, source)
+        if (hash === null) throw new Error(`확정한 제작 파일을 다시 확인하세요: ${source}`)
+        const token = sha256(registrationJsonBytes([game, maker, dir, path, hash]))
+        const owned = previous?.files[path]
+        const purpose = owned?.role === 'reference' && owned.source === path ? 'deploy' : pngChoices?.[token]
+        if (!owned || owned.role !== 'reference' || owned.source !== path) choices.push({ path, token })
+        if (purpose === 'deploy') contract.files.push({ path, source: path, role: 'reference', sha256: hash })
+        else if (purpose === 'review') checked.set(source, hash)
+        else undecided.push(path)
+      }
+      if (choices.length) preview.pngChoices = choices
+      if (undecided.length) throw new Error(`추가 PNG의 용도를 선택하세요: ${undecided.join(', ')}`)
+    }
     const names = new Set<string>()
     for (const source of contract.files) {
       const key = source.path.normalize('NFC').toLowerCase()
@@ -72,7 +94,7 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       const path = maker + '/' + source.source
       const bytes = registrationBytes(game, path)
       if (!bytes || sha256(bytes) !== source.sha256) throw new Error(`확정한 제작 파일을 다시 확인하세요: ${path}`)
-      if (source.path.endsWith('.png') && source.role === 'reference') PNG.sync.read(bytes)
+      if (source.role === 'reference') PNG.sync.read(bytes)
       sources.set(source.path, { bytes, file: { sha256: source.sha256, role: source.role, writer: 'make', source: source.source,
         origin: 'installed', state: 'active' } })
       checked.set(path, source.sha256)
@@ -90,7 +112,6 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
         !readMaterialOutput(JSON.parse(sources.get('material.json')!.bytes.toString('utf8')), settings)) {
       throw new Error('재질 PNG 크기와 material.json을 제작 설정에 맞춰 주세요.')
     }
-    const previous = state.state === 'v2' ? state.record : undefined
     const previousBytes = registrationBytes(game, recordPath)
     const previousHash = previousBytes === null ? null : sha256(previousBytes)
     if (previousBytes !== null && (!previous || JSON.stringify(previous) !== JSON.stringify(JSON.parse(previousBytes.toString('utf8'))))) {
@@ -118,6 +139,12 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       version: 1, sourceId: record.sourceId, registrationId: record.registrationId
     }))
     const targetLayout = registrationJson(game, layoutPath)
+    const protectedSheets = otherMotionSheets(targetLayout, 'tiles')
+    for (const path of sources.keys()) {
+      if (protectedSheets.has(path.normalize('NFC').toLowerCase())) {
+        throw new Error(`다른 동작의 PNG와 경로가 겹칩니다: ${dir}/${path}`)
+      }
+    }
     if (state.state === 'none') {
       if (registrationPath(game, dir).stat) throw new Error(`같은 ID의 에셋이 이미 있습니다. 제작 기록과 게임 경로를 확인하세요: ${dir}`)
       const original = readAssetLayout(registrationPath(game, maker).path)
@@ -142,6 +169,7 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       const legacy = previewLegacyRegistration(game, maker, char, dir)
       preview.files = legacy.files.map(file => ({ path: file.path, detail: file.state === 'adopt' ? file.evidence :
         `인수 근거 없음${file.candidates.length ? ' · 후보 ' + file.candidates.join(', ') : ''}` }))
+      preview.files.push(...extra.map(path => ({ path, detail: '등록 기록 이전 후 용도 확인' })))
       if (legacy.issues.length || legacy.kind !== 'material') throw new Error(legacy.issues.join('\n') || '재질 등록 기록을 확인하세요.')
       const original = registrationJson(game, v1)
       if (isRecord(original) && typeof original.at === 'string') {

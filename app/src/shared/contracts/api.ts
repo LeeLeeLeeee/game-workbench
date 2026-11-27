@@ -19,7 +19,7 @@ import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
 import type { CharacterListView, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, NewExperiment, NewItemResult } from './gym'
-import type { MakerActionResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PaletteReadResult, PresetView, StyleRefOption } from './maker'
+import type { MakerActionResult, MakerRequestsView, MakerView, MaterialPngChoices, NewAssetDefaults, PalettePickResult, PaletteReadResult, PresetView, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
 
@@ -115,7 +115,7 @@ export interface MakerApi {
   makerMapAssets(gameId: string): Promise<MapAssets>
   makerMaterials(gameId: string): Promise<FinishedMaterial[]>
   /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */
-  makerGet(gameId: string, char: string): Promise<MakerView | null>
+  makerGet(gameId: string, char: string, pngChoices?: MaterialPngChoices): Promise<MakerView | null>
   /**
    * newSpec → spec.json. Fails with `이미 있는 이름입니다.` or a name / template / preset problem. `options`: 부위로 움직일
    * 캐릭터 (characters; the new-asset default is false) and 그림체 참고, as makerSaveOptions checks them.
@@ -125,7 +125,7 @@ export interface MakerApi {
   makerRename(gameId: string, char: string, name: string): Promise<MakerActionResult>
   /** Moves art/make/<char>, including its requests and generated images, to the OS trash. */
   makerDelete(gameId: string, char: string): Promise<MakerActionResult>
-  makerRegister(gameId: string, char: string, approval?: string): Promise<ActionResult>
+  makerRegister(gameId: string, char: string, approval?: string, pngChoices?: MaterialPngChoices): Promise<ActionResult>
   makerRestoreRegistration(gameId: string, char: string): Promise<ActionResult>
   /** 게임에 넣기 again after a last confirm that was recorded but not put in the game (status.py prepare, then register). */
   makerFinish(gameId: string, char: string): Promise<MakerActionResult>
