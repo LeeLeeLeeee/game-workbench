@@ -627,6 +627,7 @@ export function parseManifest(v: unknown): Result<ManifestFile> {
   })
   if (!result.ok) return result
   const ids = result.value.steps.map((s) => s.id)
+  if (result.value.steps.length === 1 && ids[0] === '05-map') return result
   if (SUPPORTED_STEP_ORDERS.some((steps) => steps.length === ids.length && steps.every((s, i) => s.id === ids[i]))) return result
   return fail([{ field: 'steps', message: '저장한 요청의 단계 목록을 읽을 수 없습니다.' }])
 }

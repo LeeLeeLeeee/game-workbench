@@ -15,11 +15,16 @@ const SIDE_ROOM = 16
 const CAPTION = 32
 
 /** 그림 / 효과, at the 보기 줄's left end on both tabs (design-notes 1). */
-export function ViewTabs({ tab, onTab }: { tab: 'picture' | 'effects'; onTab: (tab: 'picture' | 'effects') => void }) {
+type AssetViewTab = 'picture' | 'effects' | 'room'
+
+export function ViewTabs({ tab, onTab, effects = true, room = false }: {
+  tab: AssetViewTab; onTab: (tab: AssetViewTab) => void; effects?: boolean; room?: boolean
+}) {
   return <>
     <div role="tablist" aria-label="보기" className="view-tabs">
       <button type="button" role="tab" className="view-tab" aria-selected={tab === 'picture'} onClick={() => onTab('picture')}>그림</button>
-      <button type="button" role="tab" className="view-tab" aria-selected={tab === 'effects'} onClick={() => onTab('effects')}>효과</button>
+      {effects && <button type="button" role="tab" className="view-tab" aria-selected={tab === 'effects'} onClick={() => onTab('effects')}>효과</button>}
+      {room && <button type="button" role="tab" className="view-tab" aria-selected={tab === 'room'} onClick={() => onTab('room')}>방 편집</button>}
     </div>
     <span className="read-sep" aria-hidden="true" />
   </>

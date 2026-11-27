@@ -1,0 +1,41 @@
+.room-screen { min-width: 0; }
+.room-screen .view-bar { overflow-x: auto; }
+.room-screen select, .room-create input {
+  color: var(--pearl);
+  background: var(--charcoal);
+  border: 1px solid var(--graphite);
+  border-radius: 4px;
+  padding: 4px 6px;
+}
+.room-controls, .room-create { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.room-create { flex: none; padding: 10px 16px; border-bottom: 1px solid var(--graphite); }
+.room-create input[type="number"] { width: 58px; }
+.room-message { padding: 12px 16px; }
+.room-workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr) 200px; }
+.room-tools, .room-side { min-height: 0; padding: 12px; display: flex; gap: 8px; flex-direction: column; }
+.room-tools { border-right: 1px solid var(--graphite); overflow: auto; }
+.room-side { border-left: 1px solid var(--graphite); }
+.room-tools h2, .room-side h2 { margin: 0; font-size: 13px; }
+.room-side p { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.room-props, .room-game, .room-links { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.room-props { flex: 1; min-height: 0; overflow: auto; }
+.room-game { flex: 0 0 155px; padding-top: 10px; border-top: 1px solid var(--graphite); overflow: auto; }
+.room-terrain { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+.room-terrain button { overflow: hidden; text-overflow: ellipsis; }
+.room-terrain button, .room-props button { justify-content: flex-start; }
+.room-swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--graphite); flex: none; }
+.room-links label { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.room-links select { max-width: 110px; }
+.room-stage { min-width: 0; min-height: 0; overflow: auto; background: var(--obsidian); }
+.room-stage-pad { display: flex; min-width: max-content; min-height: 100%; padding: 40px; }
+.room-board { position: relative; margin: auto; flex: none; isolation: isolate; }
+.room-bitmap, .room-original, .room-overlay { position: absolute; display: block; image-rendering: pixelated; }
+.room-bitmap, .room-original { pointer-events: none; }
+.room-overlay { inset: 0; cursor: crosshair; touch-action: none; }
+.room-original { background: var(--obsidian); }
+.room-screen button[aria-pressed="true"] { border-color: var(--fog); background: var(--graphite); }
+.room-read-cell { min-width: 150px; }
+@media (max-width: 1020px) {
+  .room-workspace { grid-template-columns: 170px minmax(0, 1fr) 150px; }
+  .room-tools, .room-side { padding: 8px; }
+}

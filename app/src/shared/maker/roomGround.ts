@@ -1,0 +1,185 @@
+import { mapCanvas, mapCellPosition, mapTileHeight, type MapSettings, type MapV2 } from './map'
+import { diamondPixel, normalizeBlob, type TilesetLayout } from './tileset'
+import rules from './tilesetRules.json'
+
+export interface RoomImage { width: number; height: number; data: Uint8Array }
+export interface RoomTiles { upper: string; lower: string; layout: TilesetLayout; tiles: Record<number, RoomImage>; lowerImage: RoomImage }
+
+export function roomImage(width: number, height: number): RoomImage {
+  return { width, height, data: new Uint8Array(width * height * 4) }
+}
+
+/** Pillow's integer RGBA alpha composite, including its rounding for translucent pixels. */
+export function compositeRoomImage(target: RoomImage, source: RoomImage, left: number, top: number): void {
+  const dst = target.data, src = source.data
+  const divide255 = (n: number): number => ((n >> 8) + n) >> 8
+  for (let y = Math.max(0, -top); y < Math.min(source.height, target.height - top); y++) {
+    for (let x = Math.max(0, -left); x < Math.min(source.width, target.width - left); x++) {
+      const s = (y * source.width + x) * 4, d = ((y + top) * target.width + x + left) * 4
+      const alpha = src[s + 3]
+      if (alpha === 0) continue
+      if (alpha === 255 || dst[d + 3] === 0) {
+        for (let c = 0; c < 4; c++) dst[d + c] = src[s + c]
+        continue
+      }
+      const blend = dst[d + 3] * (255 - alpha)
+      const outAlpha = alpha * 255 + blend
+      const first = Math.floor(alpha * 255 * 255 * 128 / outAlpha), second = 255 * 128 - first
+      for (let c = 0; c < 3; c++) dst[d + c] = divide255(src[s + c] * first + dst[d + c] * second + 128 * 128) >> 7
+      dst[d + 3] = divide255(outAlpha + 128)
+    }
+  }
+}
+
+const corners = [{ dx: -1, dy: -1, bit: 1 }, { dx: 0, dy: -1, bit: 2 }, { dx: 0, dy: 0, bit: 4 }, { dx: -1, dy: 0, bit: 8 }]
+const pairKey = (ids: Iterable<string>): string => JSON.stringify([...new Set(ids)].sort())
+const upperTile = (set: RoomTiles): RoomImage => set.tiles[set.layout === 47 ? 255 : 15]
+
+/** Python sorts strings by code point, including characters outside the BMP. */
+function terrainOrder(a: string, b: string): number {
+  let offset = 0
+  for (const letter of a) {
+    const other = b.codePointAt(offset)
+    if (other === undefined) return 1
+    const difference = letter.codePointAt(0)! - other
+    if (difference) return difference
+    offset += letter.length
+  }
+  return offset - b.length
+}
+
+/** Mirrors tools/make/map_geometry.py::render_ground. The parity test covers both implementations. */
+export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrain' | 'terrains'>, sets: readonly RoomTiles[]): {
+  image: RoomImage; missingTilesets: MapV2['missingTilesets']; junctions: number
+} {
+  const [width, height] = mapCanvas(settings)
+  const [cols, rows] = settings.size
+  const w = settings.tileSize, h = mapTileHeight(settings)
+  const image = roomImage(width, height)
+  const hidden = new Set(map.terrains.filter((t) => t.draw === false).map((t) => t.id))
+  const pairs = new Map<string, RoomTiles>(), pure = new Map<string, RoomImage>()
+  const blocks = new Map<string, RoomImage>()
+  const mask = Array.from({ length: w * h }, (_, i) => settings.view !== 'quarter' || diamondPixel(i % w, Math.floor(i / w), w, h))
+  for (const t of map.terrains) {
+    const block = roomImage(w, h)
+    const rgb = parseInt(t.color.slice(1), 16)
+    mask.forEach((inside, i) => { if (inside) block.data.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255], i * 4) })
+    blocks.set(t.id, block)
+  }
+  for (const set of sets) {
+    const key = pairKey([set.upper, set.lower])
+    if (!pairs.has(key)) pairs.set(key, set)
+    if (!pure.has(set.upper)) pure.set(set.upper, upperTile(set))
+    if (!pure.has(set.lower)) pure.set(set.lower, set.lowerImage)
+  }
+
+  const coords = (x: number, y: number): number => Math.min(rows - 1, Math.max(0, y)) * cols + Math.min(cols - 1, Math.max(0, x))
+  const terrainAt = (i: number): string => map.terrain[Math.floor(i / cols)][i % cols]
+  const adjacent = (x: number, y: number): string[] => rules.neighbors.map(({ dx, dy }) => terrainAt(coords(x + dx, y + dy)))
+  const cornerCells = (x: number, y: number): number[] => corners.map(({ dx, dy }) => coords(x + dx, y + dy))
+  const blocked = new Set<number>()
+  const missing = new Map<string, { a: string; b: string }>()
+  let junctions = 0
+  for (let y = 0; y <= rows; y++) {
+    for (let x = 0; x <= cols; x++) {
+      const around = cornerCells(x, y)
+      const ids = [...new Set(around.map(terrainAt))].sort(terrainOrder)
+      if (ids.length > 2) {
+        junctions++
+        around.forEach((i) => blocked.add(i))
+      }
+      ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => {
+        const key = pairKey([a, b])
+        if (pairs.has(key)) return
+        missing.set(key, { a, b })
+        around.forEach((cell) => blocked.add(cell))
+      }))
+    }
+  }
+  const blobPairs = [...pairs.values()].filter((set) => set.layout === 47)
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const own = map.terrain[y][x]
+      const ids = new Set([own, ...adjacent(x, y)])
+      if (ids.size > 2 && blobPairs.some((set) => set.upper === own && ids.has(set.lower))) {
+        blocked.add(y * cols + x)
+        junctions++
+      }
+    }
+  }
+
+  const field = new Uint8Array(width * height)
+  const footprint = (left: number, top: number, apply: (i: number) => void): void => {
+    for (let y = Math.max(0, -top); y < Math.min(h, height - top); y++) {
+      for (let x = Math.max(0, -left); x < Math.min(w, width - left); x++) {
+        if (mask[y * w + x]) apply((y + top) * width + x + left)
+      }
+    }
+  }
+  const clear = (left: number, top: number): void => footprint(left, top, (i) => image.data.fill(0, i * 4, i * 4 + 4))
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const id = map.terrain[y][x], block = blocks.get(id)!
+      const [left, top] = mapCellPosition(settings, x, y)
+      if (hidden.size) footprint(left, top, (i) => { field[i] = 255 })
+      if (!hidden.has(id)) compositeRoomImage(image, blocked.has(y * cols + x) ? block : pure.get(id) ?? block, left, top)
+    }
+  }
+  if (!hidden.size) for (let i = 0; i < field.length; i++) field[i] = image.data[i * 4 + 3]
+
+  const stripped = new Map<RoomImage, RoomImage>()
+  const stripHidden = (set: RoomTiles, bitmask: number): RoomImage => {
+    const tile = set.tiles[bitmask]
+    const cached = stripped.get(tile)
+    if (cached) return cached
+    const references = [hidden.has(set.upper) ? upperTile(set).data : null, hidden.has(set.lower) ? set.lowerImage.data : null]
+    const data = tile.data.slice()
+    for (let i = 0; i < data.length; i += 4) {
+      if (references.some((ref) => ref && [0, 1, 2, 3].every((c) => ref[i + c] === data[i + c]))) data.fill(0, i, i + 4)
+    }
+    const result = { ...tile, data }
+    stripped.set(tile, result)
+    return result
+  }
+  for (let y = 0; y < rows && blobPairs.length; y++) {
+    for (let x = 0; x < cols; x++) {
+      if (blocked.has(y * cols + x)) continue
+      const own = map.terrain[y][x], neighbors = adjacent(x, y)
+      const set = pairs.get(pairKey([own, ...neighbors]))
+      if (set?.layout !== 47 || own !== set.upper) continue
+      const bitmask = normalizeBlob(rules.neighbors.reduce((sum, { bit }, i) => sum + (neighbors[i] === own ? bit : 0), 0))
+      const [left, top] = mapCellPosition(settings, x, y)
+      const hasHidden = hidden.has(set.upper) || hidden.has(set.lower)
+      if (hasHidden) clear(left, top)
+      compositeRoomImage(image, hasHidden ? stripHidden(set, bitmask) : set.tiles[bitmask], left, top)
+    }
+  }
+  const cornerSets = sets.filter((set) => set.layout === 16)
+  if (cornerSets.length) {
+    const layer = roomImage(width, height)
+    for (let y = 0; y <= rows; y++) {
+      for (let x = 0; x <= cols; x++) {
+        const cells = cornerCells(x, y)
+        if (cells.some((i) => blocked.has(i))) continue
+        const ids = cells.map(terrainAt), unique = new Set(ids)
+        const set = unique.size === 1
+          ? cornerSets.find((candidate) => candidate.upper === ids[0] || candidate.lower === ids[0])
+          : pairs.get(pairKey(unique))
+        if (set?.layout !== 16) continue
+        const left = Math.round(settings.view === 'quarter' ? (x - y + rows - 1) * w / 2 : (x - 0.5) * w)
+        const top = Math.round(settings.view === 'quarter' ? (x + y - 1) * h / 2 : (y - 0.5) * h)
+        const bitmask = corners.reduce((sum, { bit }, i) => sum + (ids[i] === set.upper ? bit : 0), 0)
+        const hasHidden = hidden.has(set.upper) || hidden.has(set.lower)
+        if (hasHidden) {
+          clear(left, top)
+          if (ids.every((id) => hidden.has(id))) continue
+        }
+        compositeRoomImage(layer, hasHidden && unique.size > 1 ? stripHidden(set, bitmask) : set.tiles[bitmask], left, top)
+      }
+    }
+    for (let i = 0; i < field.length; i++) layer.data[i * 4 + 3] = Math.min(layer.data[i * 4 + 3], field[i])
+    compositeRoomImage(image, layer, 0, 0)
+  }
+  const missingTilesets = [...missing.values()].sort((l, r) => terrainOrder(l.a, r.a) || terrainOrder(l.b, r.b))
+  return { image, missingTilesets, junctions }
+}

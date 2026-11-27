@@ -7,6 +7,7 @@ import { Button, ScreenHeader, Spinner, type MoreItem } from '../../ui'
 import { useAutoContinue } from '../../ui/useAutoContinue'
 import { useMakerActions } from '../maker/MakerActions'
 import { Progress, type AssetFrame } from '../maker/Progress'
+import { RoomEditor } from '../maker/RoomEditor'
 import { screenOf } from '../maker/kindScreens'
 import { makerStages } from '../../../shared/maker/stages'
 import { DetailSettings } from './DetailSettings'
@@ -51,6 +52,9 @@ export function AssetPage({ gameId, char, notice, onBack, onEdit, onRegistered, 
   if (error) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p role="alert" className="ap-message">{error}</p></div>
   if (view === undefined) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message" role="status"><Spinner />불러오는 중…</p></div>
   if (view === null) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message">이 에셋의 설정 파일(spec.json)을 읽을 수 없습니다. 에셋 폴더에서 이 파일을 고치거나, 에셋을 지우고 다시 만드세요.</p></div>
+  if (view.job.kind === 'map' && view.job.steps.length === 1 && view.job.steps[0].id === '05-map') {
+    return <RoomEditor key={char} gameId={gameId} name={char} title={view.displayName ?? char} onBack={onBack} onRegistered={onRegistered} />
+  }
   return <MadeAsset gameId={gameId} view={view} reload={reload} notice={notice} onBack={onBack} onEdit={onEdit} onRegistered={onRegistered} onDeleted={onDeleted} onOpenSettings={onOpenSettings} />
 }
 

@@ -1,0 +1,23 @@
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { RoomPlacement } from '../../src/shared/maker/room'
+
+export const legacyRoom = 'draft_cave_arena'
+export const roomTiles = 'draft_cave_tiles'
+export const floor = 'asset:draft_cave_stone'
+export const lava = 'words:Dark cooled lava crust with sparse warm orange fissures.'
+export const registeredRoomPath = (game: string, room: string) => join(game, 'assets/characters', room)
+export const placementPath = (game: string, room: string) => join(game, 'art/make', room, '05-map/placement.json')
+export const readPlacement = (game: string, room: string): RoomPlacement =>
+  JSON.parse(readFileSync(placementPath(game, room), 'utf8'))
+
+export function copyRoomExample(appDir: string, game: string) {
+  const names = ['draft_cave_stone', roomTiles, legacyRoom, 'draft_cave_rock']
+  mkdirSync(join(game, 'assets/characters'), { recursive: true })
+  for (const name of names) {
+    cpSync(join(appDir, '../examples/sprite-lab/assets/characters', name), registeredRoomPath(game, name), { recursive: true })
+  }
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room editor"\n')
+  mkdirSync(join(game, '.workbench'))
+  writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
+}

@@ -9,6 +9,7 @@ import { AsepriteButton } from './AsepriteButton'
 import { AnimationJobView, AnimationRequestForm, REQUEST_HELP, RequestRecord, useAnimationJobs, useAnimationRequest } from './AnimationPanel'
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
+import { NewRoomForm, RoomEditor } from './maker/RoomEditor'
 import { useSheetBitmap } from './sprite'
 import { AutoChecks } from './player/AutoChecks'
 import { NONE, highlightPixels, type Highlight } from './player/highlight'
@@ -208,8 +209,9 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const [highlight, setHighlight] = useState<Highlight>(null)
   const [fpsDraft, setFpsDraft] = useState('')
   const staticState = useStaticState()
-  /** 그림 / 효과 (design-notes 1). */
-  const [viewTab, setViewTab] = useState<'picture' | 'effects'>('picture')
+  const [viewTab, setViewTab] = useState<'picture' | 'effects' | 'room'>('picture')
+  const [creatingRoom, setCreatingRoom] = useState(false)
+  const [newRoom, setNewRoom] = useState<string | null>(null)
   /** 비교 원본 on the effects tab; null = the kind's default (on for characters and props, off for maps). */
   const [effectCompare, setEffectCompare] = useState<boolean | null>(null)
   const [effectActual, setEffectActual] = useState(false)
@@ -412,7 +414,22 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
     ...(isCharacter ? [{ label: '동작 요청 다시 읽기', onSelect: () => void animations.reload() }] : [])
   ]
   const back = { label: '에셋', onClick: onLibrary }
-  const tabs = effectKinds.length > 0 ? <ViewTabs tab={viewTab} onTab={setViewTab} /> : null
+  const isMap = kind === 'map'
+  const tabs = effectKinds.length > 0 || isMap
+    ? <ViewTabs tab={viewTab} onTab={setViewTab} effects={effectKinds.length > 0} room={isMap} /> : null
+  const createRoomButton = isMap && <Button onClick={() => {
+    setCreatingRoom((open) => !open)
+    setViewTab('room')
+  }}>이 방으로 새 방</Button>
+  if (isMap && newRoom) return <RoomEditor key={newRoom} gameId={gameId} name={newRoom} onBack={() => setNewRoom(null)}
+    onRegistered={() => { setNewRoom(null); onReload() }} />
+  if (isMap && viewTab === 'room') return <RoomEditor key={character.name} gameId={gameId} name={character.name} title={title}
+    tabs={tabs} actions={createRoomButton} onBack={onLibrary} form={creatingRoom && <NewRoomForm gameId={gameId}
+      source={character.name} onCancel={() => setCreatingRoom(false)} onCreated={(name) => {
+        setCreatingRoom(false)
+        if (onMake) onMake(name)
+        else setNewRoom(name)
+      }} />} />
 
   const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
     <h2 className="as-list-head"><span>{isCharacter ? '동작' : '이미지 파일'}</span><span>{motions.length}</span></h2>
@@ -467,6 +484,7 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     status={override?.status ?? status} more={more}
     actions={<>
+      {createRoomButton}
       {isCharacter && motion && <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>검사 장면에서 시험</Button>}
       <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
       {isCharacter && toReview.length > 0 && !requesting && <Button ref={makeButton} disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>}
