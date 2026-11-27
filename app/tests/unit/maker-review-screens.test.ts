@@ -287,6 +287,26 @@ describe('a failed 디자인 (G-069)', () => {
     press('3', 'Digit3')
     expect(h.pick).not.toHaveBeenCalled()
   })
+  it('gives a try failed only in checks.json its reason and tiles, once, with or without a preview (U2 last check)', () => {
+    const status = load('status.01-pick.json', parseStatus)
+    const fail = (file: string) => [{ id: 'alpha', ok: false, detail: '견본 면에 빈 칸이 있습니다', candidate: file, issues: [{ tile: 4 }] }]
+    const v3 = '01-design/design-v3.png', v4 = '01-design/design-v4.png', v5 = '01-design/design-v5.png'
+    // v3: no preview; v4: its preview passed; v5: its preview already holds the same failed check.
+    view = viewOf(status, 0, { rejected: [v3, v4, v5], rejectedChecks: { [v3]: fail(v3), [v4]: fail(v4), [v5]: fail(v5) },
+      previews: { '01-design/design-v1.png': SHOW, '01-design/design-v2.png': SHOW, [v4]: SHOW, [v5]: { ...EDGE, problems: ['견본 면에 빈 칸이 있습니다'], checks: fail(v5) } } })
+    render('decision')
+    const cards = elements(tree).filter((e) => e.props.className === 'mk-candidate').slice(2)
+    expect(cards).toHaveLength(3)
+    const [three, four, five] = cards.map((c) => textOf(c))
+    for (const text of [three, four]) {
+      expect(text).toContain('견본 면에 빈 칸이 있습니다')
+      expect(text).toContain('반투명에 걸린 곳: 타일 5')
+      expect(text).not.toContain('검사 기록을 읽을 수 없습니다')
+    }
+    // v5's reason is its preview note's (CandidateNote, checked under notes), not printed a second time.
+    expect(five).not.toContain('견본 면에 빈 칸이 있습니다')
+    expect(buttons().filter((b) => b.startsWith('후보'))).toEqual(['후보 1로 진행 (1)', '후보 2로 진행 (2)'])
+  })
   it('keeps 아직 결과가 없습니다 when nothing was drawn', () => {
     view = viewOf(failedDesign(), 0)
     render('decision')

@@ -17,6 +17,7 @@ import {
   previewFile,
   toSkeletonFile,
   type CandidatePreview,
+  type StepCheck,
   type CriteriaPatch,
   type Decision,
   type DecisionsFile,
@@ -592,8 +593,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     command: Job.makeCommand(char),
     job,
     fileProblem,
-    previews: candidatePreviews(store, char, job),
-    rejected: rejectedDesigns(store, char, job),
+    ...designTries(store, char, job),
     workingStage: workingStage(store, char, job, now),
     diagnoses: stepDiagnoses(store, char, job),
     touchReview: touchReview(store, char, spec, job)
@@ -649,10 +649,20 @@ function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, 
 /** Characters of a diagnosis the view carries; the file has the rest. */
 export const DIAGNOSIS_MAX = 4000
 
-/** 디자인 후보's dry runs, by candidate, also of the pictures a failed design kept off the candidates. */
-function candidatePreviews(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'>, char: string, job: Job.MakeJob): Record<string, CandidatePreview | null> {
+/**
+ * 디자인 후보's dry runs, by candidate, also of the tries a check kept off the candidates (`rejected`), and the failed
+ * checks 01-design/checks.json holds for those, so a try failed only there still shows why (U2 last check).
+ */
+function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'>, char: string, job: Job.MakeJob): Pick<MakerView, 'previews' | 'rejected' | 'rejectedChecks'> {
   const design = job.steps.find((s) => s.id === '01-design')
-  return Object.fromEntries([...(design?.candidates ?? []), ...rejectedDesigns(store, char, job)].map((c) => [c, parseCandidatePreview(readJson(store, char, previewFile(c)))]))
+  const checks = parseChecks(readJson(store, char, '01-design/checks.json'))
+  const rejected = rejectedDesigns(store, char, job, checks)
+  const previews = Object.fromEntries([...(design?.candidates ?? []), ...rejected].map((c) => [c, parseCandidatePreview(readJson(store, char, previewFile(c)))]))
+  const rejectedChecks = Object.fromEntries(rejected.flatMap((file) => {
+    const failed = checks.filter((c) => c.candidate === file && !c.ok)
+    return failed.length > 0 ? [[file, failed]] : []
+  }))
+  return { previews, rejected, rejectedChecks }
 }
 
 /**
@@ -661,10 +671,9 @@ function candidatePreviews(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'>,
  * or a failed check for it in 01-design/checks.json (U-format `candidate`). A picture that passed is not one, even when
  * the step failed for another reason (U2 review P2-1). A redo archives them into _attempt-<n>/, so only the last try's show.
  */
-function rejectedDesigns(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char: string, job: Job.MakeJob): string[] {
+function rejectedDesigns(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char: string, job: Job.MakeJob, checks: readonly StepCheck[]): string[] {
   const design = job.steps.find((s) => s.id === '01-design')
   if (design === undefined || !['failed', 'needs_review'].includes(design.state)) return []
-  const checks = parseChecks(readJson(store, char, '01-design/checks.json'))
   const failed = (file: string): boolean => parseCandidatePreview(readJson(store, char, previewFile(file)))?.ok === false
     || checks.some((c) => c.candidate === file && !c.ok)
   return store.listFiles(char, '01-design').filter((f) => /\.png$/i.test(f) && !design.candidates.includes(f) && failed(f))

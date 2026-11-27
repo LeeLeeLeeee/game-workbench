@@ -593,6 +593,11 @@ describe('getMake / makeThumb', () => {
     status.steps['01-design'] = { ...status.steps['01-design'], state: 'needs_review', candidates: ['01-design/design-v1.png'], message: null }
     // v2: its dry run failed; v3 passed both (not marked failed even if the step fails for another reason); v4, v5: checks.json.
     expect(getMake(mem.store, CHAR, AT)?.rejected).toEqual(['01-design/design-v2.png', '01-design/design-v4.png', '01-design/design-v5.png'])
+    // The reasons checks.json holds go with them (U2 last check): only the failed checks of a try kept off the list.
+    expect(getMake(mem.store, CHAR, AT)?.rejectedChecks).toEqual({
+      '01-design/design-v4.png': [{ id: 'alpha', ok: false, detail: '투명 칸', candidate: '01-design/design-v4.png', issues: [{ tile: 2 }] }],
+      '01-design/design-v5.png': [{ id: 'alpha', ok: false, detail: '투명 칸', candidate: '01-design/design-v5.png' }]
+    })
     status.steps['01-design'] = { ...status.steps['01-design'], state: 'failed', candidates: [] }
     expect(getMake(mem.store, CHAR, AT)?.rejected).toEqual(['01-design/design-v2.png', '01-design/design-v4.png', '01-design/design-v5.png'])
   })

@@ -2,7 +2,7 @@
 import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button } from '../../../ui'
-import { CandidateNote } from '../ReviewNotes'
+import { CandidateNote, checkIssues } from '../ReviewNotes'
 import type { ImageFn } from './MakerImage'
 
 interface CandidateProps {
@@ -56,12 +56,21 @@ export function RejectedDesigns({ view, files, image }: { view: MakerView; files
   )
 }
 
-/** One try a check kept off the candidates: its picture, 검사에 떨어짐 and why; nothing to pick. */
+/**
+ * One try a check kept off the candidates: its picture, 검사에 떨어짐 and why; nothing to pick. Why is its dry run's note,
+ * and the failed checks 01-design/checks.json holds for it that the note does not already say (U2 last check).
+ */
 function rejectedTry(view: MakerView, file: string, i: number, image: ImageFn) {
+  const preview = view.previews[file] ?? null
+  const said = (id: string, detail: string): boolean => (preview?.checks ?? []).some((c) => !c.ok && c.id === id) || (preview?.problems ?? []).includes(detail)
+  const more = (view.rejectedChecks?.[file] ?? []).filter((c) => !said(c.id, c.detail))
   return <div key={file} className="mk-candidate">
     {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
     {image(file, `떨어진 후보 ${i + 1}`, 640, false, undefined, false)}
     <p className="mk-rejected-word">검사에 떨어짐</p>
-    {view.previews[file] ? <CandidateNote preview={view.previews[file]} oneLine kind={view.job.kind} /> : <p className="caption">검사 기록을 읽을 수 없습니다.</p>}
+    {preview && <CandidateNote preview={preview} oneLine kind={view.job.kind} />}
+    {more.map((c) => <p key={c.id} className="mk-preview-problem">{c.detail}</p>)}
+    {checkIssues(more, view.job.kind)}
+    {preview === null && more.length === 0 && <p className="caption">검사 기록을 읽을 수 없습니다.</p>}
   </div>
 }

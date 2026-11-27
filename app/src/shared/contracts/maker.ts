@@ -1,6 +1,6 @@
 import type { AutoRun } from '../agents'
 import type { ArtStyleId } from '../maker/artStyles'
-import type { CandidatePreview, CharacterSpecFile, Outline, SpecByKind, SpecFile } from '../maker/files'
+import type { CandidatePreview, CharacterSpecFile, Outline, SpecByKind, SpecFile, StepCheck } from '../maker/files'
 import type { MakeJob } from '../maker/job'
 import type { CameraView, ReadyAssetKind } from '../maker/kinds'
 import type { SideSkeleton } from '../maker/projection'
@@ -61,6 +61,8 @@ export interface MakerView {
    * in 01-design/), shown with the reason instead of an empty stage (G-069); their dry runs are in `previews`.
    */
   rejected?: string[]
+  /** The failed checks 01-design/checks.json holds for a `rejected` try (U-format `candidate`), by try; a try failed only there shows these. */
+  rejectedChecks?: Record<string, StepCheck[]>
   /**
    * The diagnosis text of each step whose status names one (status.json `diagnosis`, normally a failed 02), by step id.
    * The step's `cause` is on job.steps; stages.ts failureRoute gives the redo target and the words for it.
