@@ -40,3 +40,5 @@
 - 14:40 astra T7 확인: 4건 고쳐짐, P1-2(크기 재는 사이 설정 변경)·P2-1(링크 두 번) 덜 고쳐짐, 새 P2(옮길 때마다 게임 전체 다시 읽음, 150개에 22,650회)와 P3 3. claude-a-2 마지막 반영, 그 뒤 남는 것은 후속.
 - 14:55 T7 닫음 7f3d2b8(후속 목록은 notes/T7.md). T7 다섯 커밋 main cherry-pick, 충돌 없음.
 - 15:05 astra T2 마지막 확인: P1 3, P2 1. 모두 "앱이 게임 폴더의 어떤 파일을 자기 것으로 보나"가 정해지지 않아 생기는 경우. 리드 결정: T2의 등록 복사는 이번 묶음에서 빼고 '등록 소유권 설계'로 넘김(followups.md). main에는 감시 .import 무시와 소리 가져오기 표시만(809061d). 밤샘 앱 닫음(앱 안 에이전트 없음, 잠금 해제).
+- 15:30 main 전체 테스트(gym 제외): 단위 1,747개 중 실패 1(agent-launch, 작업 전 f98c355에서도 실패), Python 662 통과, E2E 140 통과. 도중에 의도한 변경을 따라가지 못한 테스트 3곳 고침(codex-assets-create의 onChanged 가짜, maker-projection의 쿼터뷰 색, assets.spec의 보이는 이름). app/out은 main으로 빌드됨.
+- 15:32 실제 확인: claude-a-4에게 brief-verify.md.
