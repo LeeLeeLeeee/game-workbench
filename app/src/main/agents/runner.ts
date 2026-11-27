@@ -337,17 +337,27 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
     return null
   }
 
+  /** 멈추기 of a run from an earlier session in progress: a second one waits for it, so the end is told once (T7 last P3). */
+  const stoppingOrphans = new Map<string, Promise<ActionResult>>()
+
   const stop = async (key: string, reason = '사용자가 멈췄습니다.'): Promise<ActionResult> => {
     const l = live.get(key)
     if (l === undefined) {
+      const already = stoppingOrphans.get(key)
+      if (already) return already
       const orphan = fromDisk(key)
       if (orphan === null || orphan.state !== 'running' || typeof orphan.pid !== 'number') return { ok: false, message: '실행 중인 에이전트가 없습니다.' }
+      const pid = orphan.pid
       const stopping = { ...orphan, stopping: true }
       orphans.set(key, stopping)
       onUpdate(view(stopping))
-      await endGroup(orphan.pid, stopGraceMs)
-      onUpdate(view(close(orphan, 'stopped', reason)))
-      return { ok: true }
+      const ending = (async (): Promise<ActionResult> => {
+        await endGroup(pid, stopGraceMs)
+        onUpdate(view(close(orphan, 'stopped', reason)))
+        return { ok: true }
+      })().finally(() => stoppingOrphans.delete(key))
+      stoppingOrphans.set(key, ending)
+      return ending
     }
     if (l.record.state !== 'running') return { ok: false, message: '실행 중인 에이전트가 없습니다.' }
     l.stopReason ??= reason

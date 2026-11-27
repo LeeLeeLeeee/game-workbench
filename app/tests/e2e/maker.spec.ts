@@ -3427,7 +3427,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   // white 32×64 map_tree goes back on (2,048 pixels), as the game draws props over its terrain (T7 review P2-5).
   const backdrop = page.locator('.view-bar').getByRole('group', { name: '맵 바탕', exact: true })
   await backdrop.getByRole('button', { name: '바탕 재질 빼기', exact: true }).click()
-  await expect(result.getByRole('status')).toContainText('바탕 재질과 같은 픽셀 63,488개를 빼고 회색 위에 보임')
+  await expect(result.getByRole('status').first()).toContainText('바탕 재질과 같은 픽셀 63,488개를 빼고 회색 위에 보임')
   await expect(result.locator('.mk-map-stage')).toHaveAttribute('data-clear', 'true')
   await expectNoPageScroll()
   await backdrop.getByRole('button', { name: '그림 그대로', exact: true }).click()
@@ -3441,11 +3441,14 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await finish.click()
   await expect(backdrop.getByRole('button', { name: '바탕 재질 빼기', exact: true })).toBeDisabled()
   await expect(result).toContainText('바탕 재질 빼기 꺼짐: 맵을 만든 뒤 프롭 그림(map_tree)이 바뀌어')
+  // Read out as a status, and as the button's description (T7 last P3).
+  await expect(result.getByRole('status').filter({ hasText: '바탕 재질 빼기 꺼짐' })).toHaveCount(1)
+  await expect(backdrop.getByRole('button', { name: '바탕 재질 빼기', exact: true })).toHaveAccessibleDescription(/맵을 만든 뒤 프롭 그림\(map_tree\)이 바뀌어/)
   // Moving over the cells says where the cursor is; why the view is off stays (T7 final P3-3).
   const offCell = result.getByRole('button', { name: '지형 칸', exact: true })
   await offCell.focus()
   await offCell.press('ArrowRight')
-  await expect(result.getByRole('status')).toContainText('지형 칸 현재 1, 0')
+  await expect(result.getByRole('status').first()).toContainText('지형 칸 현재 1, 0')
   await expect(result).toContainText('바탕 재질 빼기 꺼짐: 맵을 만든 뒤 프롭 그림(map_tree)이 바뀌어')
   await offCell.press('ArrowLeft')
   writeFileSync(treeFile, treeBytes)
@@ -3482,7 +3485,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await page.mouse.move(target.x, target.y, { steps: 3 })
   await page.mouse.up()
   await expect(prop).toHaveAttribute('aria-description', /현재 4, 3/)
-  await expect(result.getByRole('status')).toContainText('map_tree 현재 4, 3')
+  await expect(result.getByRole('status').first()).toContainText('map_tree 현재 4, 3')
   await expect(confirm).toBeDisabled()
   const redo = page.getByRole('region', { name: '다시 요청', exact: true })
   await expect(redo).toContainText('칠한 칸과 옮긴 프롭을 보존합니다. 에이전트가 적은 이유에 맞춰 프롭이나 칸을 바꿉니다.')

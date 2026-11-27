@@ -238,3 +238,60 @@ it('leaves out only the Aseprite job that holds the character folder', async () 
   await trashCleanup(game, [{ id: before.id, group: 'bridge' }], idle, async (path) => { moved.push(path); rmSync(path, { recursive: true }) }, now)
   expect(moved).toEqual([free])
 })
+
+// T7 last P2: the check right before each folder goes reads that folder, not the whole game again.
+it('checks only the folder about to go, not every asset again', async () => {
+  for (let n = 0; n < 30; n++) {
+    mkdirSync(make(`a${n}`), { recursive: true })
+    writeFileSync(make(`a${n}`, 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' } } }))
+    attempt(`a${n}`, '05-joints', 1)
+  }
+  let asked = 0
+  const counting: CleanupBusy = { animation: () => false, make: () => { asked += 1; return false } }
+  const picks = scanCleanup(game, counting, now).items.map((item) => ({ id: item.id, group: item.group }))
+  asked = 0
+  const r = await trashCleanup(game, picks, counting, async (path) => { rmSync(path, { recursive: true }) }, now)
+  expect(r).toMatchObject({ ok: true, trashed: 30 })
+  // The fresh listing at the start (30) and one check per folder (30).
+  expect(asked).toBeLessThanOrEqual(60)
+})
+
+// T7 last P1-2: the folder becomes the character folder while its size is measured; the check comes after that.
+it('checks the folder after measuring it, right before it goes', async () => {
+  const { b } = hero()
+  const picks = scanCleanup(game, idle, now).items.filter((item) => item.id.endsWith('_attempt-2')).map((item) => ({ id: item.id, group: item.group }))
+  const moved: string[] = []
+  const r = await trashCleanup(game, picks, idle, async (path) => { moved.push(path) }, now, (path) => {
+    mkdirSync(join(path, 'characters/knight'), { recursive: true })
+    character('art/make/hero/05-joints/_attempt-2/characters')
+    return 0
+  })
+  expect(moved).toEqual([])
+  expect(r).toMatchObject({ trashed: 0, skipped: 1 })
+  expect(existsSync(join(b, 'characters/knight'))).toBe(true)
+})
+
+// T7 last P2-1: the setting is a link to a link inside an attempt, which links to the real character folder.
+it('protects an attempt that a link the game goes through passes', () => {
+  const { a } = hero()
+  mkdirSync(join(game, 'assets/characters/knight'), { recursive: true })
+  symlinkSync(join(game, 'assets/characters'), join(a, 'characters'))
+  symlinkSync(join(a, 'characters'), join(game, 'chars'))
+  character('chars')
+  expect(titles()).not.toContain('hero · 05 관절 맞추기 · 1번째 시도')
+})
+
+// T7 last P3: a job of the Aseprite item that became protected while another went is counted as skipped.
+it('counts a folder of an item that was skipped', async () => {
+  const first = job('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true, 5 * 60_000)
+  const second = job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true, 5 * 60_000)
+  const bridge = scanCleanup(game, idle, now).items.find((item) => item.group === 'bridge')!
+  const r = await trashCleanup(game, [{ id: bridge.id, group: 'bridge' }], idle, async (path) => {
+    mkdirSync(join(second, 'characters'), { recursive: true })
+    character('art/make/.aseprite-bridge/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/characters')
+    rmSync(path, { recursive: true })
+  }, now)
+  expect(r).toMatchObject({ trashed: 1, skipped: 1 })
+  expect(existsSync(first)).toBe(false)
+  expect(existsSync(second)).toBe(true)
+})
