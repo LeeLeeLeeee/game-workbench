@@ -2132,3 +2132,7 @@
 .mk-check-issues summary { cursor: pointer; color: var(--pearl); }
 .mk-issue-swatch { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 6px; vertical-align: -0.05em; border-radius: 2px; }
 .mk-tileset-issues { display: flex; flex-direction: column; gap: var(--space-2); }
+/* U2 review P3-3: the tile line and hidden copies of every tile's line share one cell; it is as tall as the longest. */
+.mk-tile-line { display: grid; }
+.mk-tile-line > * { grid-area: 1 / 1; }
+.mk-tile-sizer { visibility: hidden; pointer-events: none; }

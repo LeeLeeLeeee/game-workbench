@@ -509,6 +509,19 @@ test('a failed tileset finish shows the colours its material check misread, per 
   await finish.getByRole('button', { name: '타일 모음', exact: true }).click()
   await finish.getByLabel('타일 모음과 수정 표시', { exact: true }).getByRole('button', { name: '타일 5, 가로 0 세로 1', exact: true }).hover()
   await expect(finish.getByLabel('타일 연결 값', { exact: true })).toContainText('검사에 걸린 색: #35302f 아래 재질로 읽힘, #2a1e17 아래 재질로 읽힘')
+  // At the smallest window the line under the sheet may wrap; what is below it stays put between tiles (U2 review P3-3).
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1100, 720))
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1100)
+  const sheet = finish.getByLabel('타일 모음과 수정 표시', { exact: true })
+  const below = finish.getByText('수정 표시 없음', { exact: true })
+  const tops: number[] = []
+  for (const name of ['타일 1, 가로 0 세로 0', '타일 10, 가로 1 세로 2', '타일 5, 가로 0 세로 1', '타일 1, 가로 0 세로 0']) {
+    await sheet.getByRole('button', { name, exact: true }).hover()
+    await expect(finish.getByLabel('타일 연결 값', { exact: true })).toContainText(name.split(',')[0])
+    tops.push(Math.round((await below.boundingBox())!.y))
+  }
+  await expect(finish.getByLabel('타일 연결 값', { exact: true })).not.toContainText('검사에 걸린')
+  expect(new Set(tops).size, tops.join(', ')).toBe(1)
   // An old check without issues adds nothing: its detail is the reason, as before.
   writeFileSync(join(dir(char), 'status.json'), status(char, '05-tileset', 'failed', '2026-11-14T06:01:00.000Z', {
     message: '모서리·변 재질 검사에 떨어졌습니다.',

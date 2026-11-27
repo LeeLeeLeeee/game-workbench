@@ -51,6 +51,8 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   const shown = hovered ?? focused
   const picture = showChanges ? harmonized : island
   const label = (index: number): string => index === -1 ? '아래 재질' : `타일 ${index + 1}`
+  const tileLine = (index: number): string => `${label(index)} · 가로 ${cell(index) % columns} 세로 ${Math.floor(cell(index) / columns)}${index === -1 ? '' : ` · 연결 값 ${masks[index]} (${masks[index].toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`}${tileIssues(index)}`
+  const tileIndices = [...masks.keys(), ...(settings.layout === 47 ? [-1] : [])]
   const [cols, islandRows] = islandSize(settings.layout)
   const indexAt = (x: number, y: number): number => {
     const mask = maskAt(settings.layout, x, y)
@@ -99,7 +101,12 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
     <p role="status" className="caption">{output === null ? '검사 결과를 읽을 수 없습니다. 자세히를 확인하세요.' : output.mismatches.length ? `맞지 않는 경계 ${output.mismatches.length}쌍 · 붉은 표시를 확인하세요.` : '모든 이웃 타일의 경계가 이어집니다.'}</p>
     {failed.some((check) => check.issues?.length) && <section aria-label="검사에 걸린 곳" className="mk-tileset-issues">{checkIssues(failed, 'tileset')}</section>}
     {mode === 'island' && output?.harmonized && <p className="caption">에이전트가 경계를 {output.harmonized.changedPixels}칸 고쳤습니다{showChanges ? ' · 분홍색이 고친 위치입니다.' : ''}</p>}
-    {mode === 'sheet' && <output className="caption" aria-label="타일 연결 값" aria-live="polite">{label(shown)} · 가로 {cell(shown) % columns} 세로 {Math.floor(cell(shown) / columns)}{shown === -1 ? '' : ` · 연결 값 ${masks[shown]} (${masks[shown].toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`}{tileIssues(shown)}</output>}
+    {/* Every tile's line sits hidden in the same grid cell, so the cell keeps the longest one's height and what is below
+        does not move between tiles, however the line wraps (U2 review P3-3). */}
+    {mode === 'sheet' && <div className="mk-tile-line">
+      <output className="caption" aria-label="타일 연결 값" aria-live="polite">{tileLine(shown)}</output>
+      {[...new Set(tileIndices.map(tileLine))].map((line) => <span key={line} className="caption mk-tile-sizer" aria-hidden="true">{line}</span>)}
+    </div>}
     {marking && <p className="caption">타일 모음에서 누르거나 방향키와 Enter로 고칠 타일을 표시하세요.</p>}
     <div className="mk-material-selection"><p className="caption" aria-live="polite">{selected.length ? `수정 표시 ${selected.map(label).join(', ')}` : '수정 표시 없음'}</p>{selected.length > 0 && <Button onClick={() => onEdits(null)}>표시 지우기</Button>}</div>
     <details><summary>자세히</summary><p className="caption">{output ? `이웃 ${output.pairs}쌍 검사 · ${settings.layout}장 · 연결 값 오름차순, 한 줄 8장` : '타일 연결 정보를 읽을 수 없습니다.'}</p>
