@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parseDecisions, parseManifest, parseStatus, type CandidatePreview, type StatusFile } from '../../src/shared/maker/files'
+import { parseCandidatePreview, parseDecisions, parseManifest, parseStatus, type CandidatePreview, type StatusFile } from '../../src/shared/maker/files'
 import { mergeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
 import { newSpec } from '../../src/shared/maker/spec'
@@ -36,7 +36,7 @@ vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => null })
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
-import { CAUSE_WORDS, comparisonLabel, diagnosisLines, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
+import { CAUSE_WORDS, checkLabel, checkSummary, comparisonLabel, diagnosisLines, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
 import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
@@ -134,6 +134,14 @@ describe('helpers', () => {
       { color: '#35302f', material: 'upper', tiles: ['아래 재질'], text: '#35302f · 위 재질로 읽힘 · 아래 재질' }
     ])
     expect(issueGroups([])).toEqual([])
+  })
+  it('names only its own checks: a name like __proto__ is shown as written, from the file to the note (U2 review P2-3)', () => {
+    for (const id of ['__proto__', 'constructor', 'toString']) {
+      expect(checkLabel(id)).toBe(id)
+      expect(checkSummary([{ id, ok: false, detail: '' }])).toBe('자동 검사 1개 중 1개 안 맞음: 기타 검사')
+    }
+    const preview = parseCandidatePreview({ ...SHRUNK, checks: [{ id: '__proto__', ok: false, detail: '이상한 검사', issues: [{ tile: 0 }] }] })
+    expect(textOf(CandidateNote({ preview, oneLine: true }))).toContain('__proto__에 걸린 곳: 타일 1')
   })
   it('labels 04 review sheets', () => {
     expect(comparisonLabel('04-touch/review/base-4x-dark.png')).toBe('4배 · 어두운 바탕')

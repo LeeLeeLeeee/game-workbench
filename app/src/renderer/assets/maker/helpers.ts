@@ -247,13 +247,14 @@ const CHECK_NOTES: Readonly<Record<string, string>> = {
 }
 
 /** The hover text of a 자동 검사 name; undefined for a check without one. */
-export const checkNote = (id: string): string | undefined => CHECK_NOTES[id]
+export const checkNote = (id: string): string | undefined => Object.hasOwn(CHECK_NOTES, id) ? CHECK_NOTES[id] : undefined
 
 export const checkLabel = (id: string, kind?: ReadyAssetKind): string => {
   if (kind === 'material' && id === 'alpha') return '빈 칸 없음'
   if (kind === 'tileset' && id === 'alpha') return '투명 칸'
   if ((kind === 'tileset' || kind === 'map') && id === 'fits') return '크기'
-  return CHECK_LABELS[id] ?? id
+  // Own names only: a check id is the agent's text, and `__proto__` must not reach the inherited object (U2 review P2-3).
+  return Object.hasOwn(CHECK_LABELS, id) ? CHECK_LABELS[id] : id
 }
 
 /** A tile as the tileset screen names it: counted from 1, -1 is the 47-tile set's separate lower tile. */
@@ -298,7 +299,7 @@ export function checkSummary(checks: readonly StepCheck[], kind?: ReadyAssetKind
   if (automatic.length === 0) return null
   const failed = automatic.filter((c) => !c.ok || c.severity === 'warning')
   if (failed.length === 0) return `자동 검사 ${automatic.length}개 모두 통과`
-  const labels = [...new Set(failed.map((c) => CHECK_LABELS[c.id] ? checkLabel(c.id, kind) : '기타 검사'))]
+  const labels = [...new Set(failed.map((c) => Object.hasOwn(CHECK_LABELS, c.id) ? checkLabel(c.id, kind) : '기타 검사'))]
   if (failed.every((c) => c.ok)) return `자동 검사 ${automatic.length}개 중 주의: ${labels.join(', ')}`
   return `자동 검사 ${automatic.length}개 중 ${failed.length}개 안 맞음: ${labels.join(', ')}`
 }
