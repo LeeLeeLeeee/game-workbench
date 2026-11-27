@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { ASSET_NAME } from '../../shared/validators'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { execFile } from 'node:child_process'
@@ -112,9 +113,50 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   // A saved request or decision is the agent's turn: 확정하면 자동으로 이어서 실행 (agents/orchestrator continueAfterDecision).
   const thenAgent = async (gameId: string, char: string, result: MakerActionResult): Promise<MakerActionResult> =>
     result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : result
-  handle('makerSend', (gameId, char) => thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
-  handle('makerConfirm', async (gameId, char, step, reason) => {
-    const last = getMake(store(gameId), char, now())?.job.steps.at(-1)?.id === step
+  const terrainCommand = async (gameId: string, char: string, action: 'review' | 'confirm', draft?: unknown): Promise<unknown> => {
+    if (!ASSET_NAME.test(char) || getMake(store(gameId), char, now())?.spec.kind !== 'map') throw new Error('맵을 찾을 수 없습니다.')
+    const repo = dirname(app.getAppPath())
+    const env = await toolEnv()
+    return new Promise((resolve, reject) => {
+      const child = execFile('python3', [join(repo, 'tools/make/map_terrain.py'), action, join(makeDir(getGame(gameId).path), char)],
+        { cwd: repo, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
+          if (error) { reject(new Error(stderr.trim() || error.message)); return }
+          try { resolve(JSON.parse(stdout) as unknown) } catch { reject(new Error('칸 색상표를 읽을 수 없습니다.')) }
+        })
+      child.stdin?.on('error', () => { /* The command reports errors on stderr. */ })
+      child.stdin?.end(draft === undefined ? undefined : JSON.stringify(draft))
+    })
+  }
+  const terrainSaves = new Set<string>()
+  const terrainBusy = (gameId: string, char: string): MakerActionResult | null =>
+    terrainSaves.has(join(makeDir(getGame(gameId).path), char))
+      ? { ok: false, problems: [{ field: '02-pixel', message: '칸 색상표를 저장하고 있습니다. 저장이 끝난 뒤 다시 시도하세요.' }] }
+      : null
+  handle('makerSend', (gameId, char) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
+  handle('makerMapTerrain', (gameId, char) => terrainCommand(gameId, char, 'review'))
+  handle('makerConfirm', async (gameId, char, step, reason, terrainReview) => {
+    const saving = terrainBusy(gameId, char)
+    if (saving !== null) return saving
+    const view = getMake(store(gameId), char, now())
+    if (view?.spec.kind === 'map' && step === '02-pixel') {
+      const target = { kind: 'make' as const, gameId, char }
+      const path = join(makeDir(getGame(gameId).path), char)
+      if (view.stale || !view.job.steps.find((s) => s.id === step)?.canConfirm || !terrainReview
+          || agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
+        return { ok: false, problems: [{ field: step, message: '작업이 끝난 뒤 칸 색상표를 다시 열어 확인하세요.' }] }
+      }
+      terrainSaves.add(path)
+      try {
+        await terrainCommand(gameId, char, 'confirm', terrainReview)
+        ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+      } catch (error) {
+        return { ok: false, problems: [{ field: step, message: error instanceof Error ? error.message : String(error) }] }
+      } finally {
+        terrainSaves.delete(path)
+      }
+      return thenAgent(gameId, char, { ok: true })
+    }
+    const last = view?.job.steps.at(-1)?.id === step
     const result = confirmGate(store(gameId), char, step, now(), reason)
     if (!result.ok || !last) return thenAgent(gameId, char, result)
     // 확정하고 게임에 넣기: the last confirm also registers; if it could not even be recorded, the agent records it.
@@ -122,9 +164,9 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const waiting = getMake(store(gameId), char, now())?.job.steps.some((s) => s.waiting !== null) ?? false
     return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
   })
-  handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => ({ ok: true, register: await finishMake(gameId, char) }))
-  handle('makerRedo', (gameId, char, step, reason) => thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now())))
-  handle('makerFix', (gameId, char, step, edits, reason) => thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
+  handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => terrainBusy(gameId, char) ?? { ok: true, register: await finishMake(gameId, char) })
+  handle('makerRedo', (gameId, char, step, reason) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now())))
+  handle('makerFix', (gameId, char, step, edits, reason) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
   // 부위 고치기: the moves are saved like any fix, then applied at once with the repository's tools (partEdits.ts).
   // Refused while an agent works on the asset; a failed apply leaves the decision to the agent (자동 이어서 실행).
   handle('makerApplyPartMoves', async (gameId, char, moves): Promise<MakerActionResult> => {
@@ -143,7 +185,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (!applied.ok) await agents.continueAfterDecision(target)
     return applied
   })
-  handle('makerPick', (gameId, char, step, choice) => thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now())))
+  handle('makerPick', (gameId, char, step, choice) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now())))
   handle('makerPresets', (gameId) => listPresets(store(gameId)))
   handle('makerSavePreset', (gameId, preset) => savePreset(store(gameId), preset))
   handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))

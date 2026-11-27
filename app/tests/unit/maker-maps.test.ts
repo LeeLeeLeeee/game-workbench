@@ -109,6 +109,27 @@ describe('map settings, geometry and edits', () => {
 })
 
 describe('map requests and stages', () => {
+  it('gates the colour map and allows an older confirmed colour map to be edited again', () => {
+    const manifest = buildManifest(buildRequests(spec(), null), NOW, 'a'.repeat(64), 'side')
+    const colour = manifest.steps.find((step) => step.id === '02-pixel')!
+    expect(colour.gate).toBe(true)
+    const status = reviewed()
+    const job = () => mergeJob(manifest, status, emptyDecisions(CHAR), NOW, 'map')
+    status.steps['05-map'].state = 'pending'
+    status.steps['02-pixel'].state = 'needs_review'
+    expect(job().steps[1].canConfirm).toBe(true)
+    expect(currentStage(makerStages(job(), NOW)).label).toBe('칸 색상표')
+    status.steps['02-pixel'].checks = [{ id: 'palette', ok: false, detail: '팔레트 오류' }]
+    expect(job().steps[1].canConfirm).toBe(false)
+    status.steps['02-pixel'].checks = []
+    status.steps['02-pixel'].state = 'done'
+    status.steps['05-map'].state = 'done'
+    colour.gate = false
+    expect(job().steps[1].canConfirm).toBe(true)
+    status.steps['05-map'].state = 'running'
+    expect(job().steps[1].canConfirm).toBe(false)
+  })
+
   it('keeps map names in failure messages and request labels', () => {
     expect(stageLabel('02-pixel', 'map')).toBe('칸 색상표')
     expect(requestStepLabel('02-pixel', 'map')).toBe('칸 색상표')

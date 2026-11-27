@@ -19,7 +19,8 @@
     },
     "02-pixel": {
       "label": "픽셀 그림",
-      "failureTarget": "디자인"
+      "failureTarget": "디자인",
+      "kindGates": { "map": ["fits", "palette", "alpha"] }
     },
     "03-clean": {
       "label": "픽셀 그림"

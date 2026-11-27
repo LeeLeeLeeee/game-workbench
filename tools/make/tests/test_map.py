@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 import clean
 import map as map_tool
+import map_terrain
 import pixel
 import status
 import touch
@@ -193,15 +194,20 @@ def test_pixel_skips_sprite_detection_and_cleanup_and_map_waits_for_confirmation
     assert pixel.run(map_dir) == 0
     assert Image.open(map_dir / "02-pixel/pixel.png").size == (8, 8)
     assert not (map_dir / "03-clean").exists() and not (map_dir / "04-touch").exists()
+    assert status.read_status(map_dir)["steps"]["02-pixel"]["state"] == "needs_review"
+    assert status.prepare(map_dir)["next"] is None
+    draft = map_terrain.review(map_dir)
+    assert draft["terrain"][0] == ["color:#205020"] * 8
+    map_terrain.confirm(map_dir, draft["revision"], [{"x": 0, "y": 0, "terrain": "color:#805030"}])
     assert status.prepare(map_dir)["next"] == "05-map"
     before = (map_dir / "02-pixel/pixel.png").read_bytes()
     assert map_tool.run(map_dir, no_props=True) == 0
     result = read(map_dir / "map.json")
-    assert result["size"] == [8, 8] and result["terrain"][0] == ["color:#205020"] * 8 and result["props"] == []
+    assert result["size"] == [8, 8] and result["terrain"][0] == ["color:#805030"] + ["color:#205020"] * 7 and result["props"] == []
     assert Image.open(map_dir / "map-preview.png").size == (128, 128)
     assert "확인" in status.prepare(map_dir)["stop"]
     decide(map_dir, "confirm")
-    assert status.prepare(map_dir)["handled"] == ["d1"]
+    assert status.prepare(map_dir)["handled"] == ["d2"]
     assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "done"
     assert (map_dir / "02-pixel/pixel.png").read_bytes() == before
 
@@ -232,6 +238,71 @@ def test_reason_only_redo_keeps_painted_cells_and_moved_props(map_dir):
     assert (map_dir / "02-pixel/pixel.png").read_bytes() == before
     st = status.read_status(map_dir)["steps"]["05-map"]
     assert "../tree/tree.png" in st["inputs"]
+
+
+@pytest.mark.parametrize("legacy", [None, "same-inputs", "changed-input"])
+def test_reconfirming_colour_map_merges_edits_and_keeps_the_placement(map_dir, legacy, monkeypatch):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    grass, dirt = "color:#205020", "color:#805030"
+    cli_cell = {"x": 1, "y": 0, "terrain": dirt}
+    app_cell = {"x": 2, "y": 0, "terrain": dirt}
+    assert map_tool.run(map_dir, [{"name": "tree", "x": 1, "y": 2}], cells=[(1, 0, dirt)]) == 0
+    decide(map_dir, "fix", {"terrain": [app_cell], "props": [{"index": 0, "x": 3, "y": 4}]})
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir) == 0
+    decide(map_dir, "confirm")
+    status.prepare(map_dir)
+    working = map_dir / "05-map/placement.json"
+    old = read(working)
+    old["exits"] = [{"id": "hall", "cell": [0, 7]}]
+    assert old["terrainEdits"] == [cli_cell, app_cell]
+    if legacy:
+        old.pop("terrainEdits")
+    status.write_json_atomic(working, old)
+    if legacy == "changed-input":
+        changed = Image.open(map_dir / map_terrain.PIXEL).copy()
+        changed.putpixel((3, 0), (128, 80, 48, 255))
+        changed.save(map_dir / map_terrain.PIXEL)
+    draft = map_terrain.review(map_dir)
+    assert not (map_dir / map_terrain.TERRAIN).exists()
+    assert read(working) == old
+    new_cell = {"x": 0, "y": 0, "terrain": dirt}
+    if legacy is None:
+        # Lose the status update after both decisions wrote their files, as if the app closed.
+        with monkeypatch.context() as interrupted:
+            def lose_status(*args):
+                raise OSError("interrupted before writing status")
+            interrupted.setattr(status, "save", lose_status)
+            with pytest.raises(OSError, match="interrupted"):
+                map_terrain.confirm(map_dir, draft["revision"], [new_cell])
+        reopened = map_terrain.review(map_dir)
+        with pytest.raises(status.Stop, match="앞서 저장한 확정"):
+            map_terrain.confirm(map_dir, reopened["revision"], [{"x": 3, "y": 0, "terrain": dirt}])
+        assert map_terrain.confirm(map_dir, reopened["revision"], [])["handled"] == ["d3", "d4"]
+        assert read(map_dir / "05-map/_attempt-2/placement.json") == old
+    else:
+        map_terrain.confirm(map_dir, draft["revision"], [new_cell])
+    prep = status.prepare(map_dir)
+    assert prep["stop"] is None and prep["next"] == "05-map"
+    assert prep["reasons"] == ["칸 색상표에서 1칸 고침"]
+    assert map_terrain.review(map_dir)["terrain"][0][0] == dirt
+    with pytest.raises(status.Stop, match="칸 색상표가 바뀌었습니다"):
+        map_terrain.confirm(map_dir, draft["revision"], [new_cell])
+    assert map_tool.run(map_dir) == 0
+    final = read(working)
+    for key in ("props", "walls", "exits"):
+        assert final[key] == old[key]
+    if legacy == "changed-input":
+        assert prep["notes"] == ["옛 배치에서 지킨 지형 4칸"]
+        assert final["terrain"] == old["terrain"]
+        assert "옛 배치에서 지킨 지형 4칸" in status.read_status(map_dir)["steps"]["05-map"]["message"]
+    else:
+        assert "notes" not in prep
+        assert final["terrain"][0] == [dirt] * 3 + [grass] * 5
+        assert final["terrainEdits"] == [cli_cell, app_cell]
+    assert map_terrain.TERRAIN in status.read_status(map_dir)["steps"]["05-map"]["inputs"]
 
 
 @pytest.mark.parametrize("edits", [{"terrain": [], "props": []}, {"terrain": [{"x": 8, "y": 0, "terrain": "color:#205020"}], "props": []}, {"terrain": [{"x": 0, "y": 0, "terrain": "missing"}], "props": []}, {"terrain": [], "props": [{"index": 0, "x": 0, "y": 0}]}])
@@ -537,7 +608,7 @@ def test_v1_working_layout_upgrades_with_pass_check_only_in_working_file(map_dir
     assert map_tool.run(map_dir) == 0
     data = read(map_dir / "map.json")
     assert data["version"] == 2 and data["pass"] == ["........"] * 8
-    assert read(working) == {**data, "passCheck": "needed"}
+    assert read(working) == {**data, "passCheck": "needed", "terrainEdits": []}
     decide(map_dir, "redo")
     assert map_tool.run(map_dir) == 0
     assert read(working)["passCheck"] == "needed"

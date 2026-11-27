@@ -67,10 +67,12 @@ export const makeCommand = (char: string): string => `/make ${char}`
 function refusal(job: Pick<MakeJob, 'kind' | 'char' | 'broken'> & { steps: readonly BaseStep[] }, s: BaseStep, kind: DecisionKind): string | null {
   const def = stepById(s.id, job.kind)
   if (job.broken !== null) return job.broken
-  if (job.steps.some((x) => x.waiting !== null)) return '저장한 결정이 아직 처리되지 않았습니다. 에이전트가 이어서 하면 처리됩니다.'
+  const mapReview = job.kind === 'map' && s.id === '02-pixel' && kind === 'confirm'
+  if (mapReview && job.steps.some((x) => x.state === 'running')) return '맵 제작이 끝난 뒤 칸 색상표를 확정하세요.'
+  if (job.steps.some((x) => x.waiting !== null) && !(mapReview && s.waiting?.kind === 'confirm')) return '저장한 결정이 아직 처리되지 않았습니다. 에이전트가 이어서 하면 처리됩니다.'
   if (def.localRedo && kind !== 'redo' && job.steps.slice(0, job.steps.indexOf(s)).some((x) => x.state !== 'done')) return '앞 단계가 끝난 뒤 확인할 수 있습니다.'
   if (kind === 'confirm' && s.gate === null) return '이 단계는 확정하는 단계가 아닙니다.'
-  if (kind === 'confirm' && s.state !== 'needs_review') return '내 차례일 때만 확정할 수 있습니다.'
+  if (kind === 'confirm' && s.state !== 'needs_review' && !(mapReview && s.state === 'done')) return '내 차례일 때만 확정할 수 있습니다.'
   const checks = kind === 'confirm' ? confirmCheckRefusal(job.kind, s) : null
   if (checks !== null) return checks
   if (kind === 'pick' && (!s.pick || !(s.state === 'needs_review' || failedAfter(job.steps, s)) || s.candidates.length === 0)) return '고를 후보가 없습니다.'
@@ -123,7 +125,7 @@ export function mergeJob(manifest: ManifestFile | null, status: StatusFile | nul
   // Without a spec, an old manifest names its kind by the finishing step only that kind has.
   const listed = (kind: ReadyAssetKind): boolean => manifest?.steps.some((s) => s.id === KIND_POLICY[kind].finishStepId) ?? false
   const kind = typeof asset === 'object' ? kindOf(asset) : asset ?? READY_ASSET_KINDS.find((k) => KIND_POLICY[k].finishStepId !== null && listed(k)) ?? 'character'
-  const definitions = manifest?.steps.map((s) => ({ ...stepById(s.id, kind), gate: s.gate ? stepById(s.id, kind).gate : null })) ?? (typeof asset === 'object' ? requestSteps(asset) : KIND_STEPS[kind])
+  const definitions = manifest?.steps.map((s) => ({ ...stepById(s.id, kind), gate: s.gate || (kind === 'map' && s.id === '02-pixel') ? stepById(s.id, kind).gate : null })) ?? (typeof asset === 'object' ? requestSteps(asset) : KIND_STEPS[kind])
   const handled = new Set(status === null ? [] : definitions.flatMap((s) => status.steps[s.id]?.handled ?? []))
   const base: BaseStep[] = definitions.map((def) => {
     const r = status?.steps[def.id]

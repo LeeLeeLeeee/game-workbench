@@ -155,7 +155,10 @@ export interface MakerApi {
    */
   makerSend(gameId: string, char: string): Promise<MakerActionResult>
   /** confirmGate → decisions.json. */
-  makerConfirm(gameId: string, char: string, step: StepId, reason?: string): Promise<MakerActionResult>
+  makerConfirm(gameId: string, char: string, step: StepId, reason?: string, terrainReview?: {
+    revision: string; cells: import('../maker/map').MapFix['terrain']
+  }): Promise<MakerActionResult>
+  makerMapTerrain(gameId: string, char: string): Promise<unknown>
   /** requestRedo → decisions.json. */
   makerRedo(gameId: string, char: string, step: StepId, reason: string): Promise<MakerActionResult>
   /** Joint moves or painted cells → append-only decisions.json. */

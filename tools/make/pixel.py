@@ -963,16 +963,28 @@ def run(d, offset=None, box=None):
     source, source_hash = load_design(d / path, spec.get("kind"))
     if spec.get("kind") == "map":
         from map_geometry import colour_map
+        from map_terrain import TERRAIN, cells_valid, classified, painted
         try:
             image = colour_map(source, spec["map"], colors, box)
-        except ValueError as e:
+            data = classified(d, spec, image=image)
+        except (ValueError, OSError) as e:
             status.finish(d, STEP, "failed", checks=[{"id": "grid", "ok": False, "detail": str(e)}], message=str(e), cause="design")
             return 1
         out = d / STEP
         out.mkdir(exist_ok=True)
         image.save(out / "pixel.png")
         image.resize((image.width * 4, image.height * 4), Image.Resampling.NEAREST).save(out / "pixel-4x.png")
-        status.finish(d, STEP, "done", outputs=[{"file": "02-pixel/pixel.png", "label": "칸 색상표"}, {"file": "02-pixel/pixel-4x.png", "label": "칸 색상표 4배"}],
+        attempt = st["steps"][STEP]["attempt"]
+        earlier = (out / f"_attempt-{n}" / "terrain.json" for n in range(attempt - 1, 0, -1))
+        previous = next((path for path in earlier if path.is_file()), None)
+        if previous is not None:
+            edits = status.read_json(previous).get("edits", [])
+            if cells_valid(spec["map"], edits, {t["id"] for t in data["terrains"]}):
+                data = {**painted(data, edits), "edits": edits}
+        status.write_json_atomic(d / TERRAIN, data)
+        status.finish(d, STEP, "needs_review", outputs=[{"file": "02-pixel/pixel.png", "label": "칸 색상표"},
+                      {"file": "02-pixel/pixel-4x.png", "label": "칸 색상표 4배"}, {"file": TERRAIN, "label": "지형 칸"}],
+                      message="고른 디자인과 지형 칸을 비교하고 칸 색상표를 확정하세요.",
                       checks=[{"id": "fits", "ok": True, "detail": f"{image.width}×{image.height} · 타일 한 칸당 색 하나"},
                               {"id": "palette", "ok": True, "detail": "팔레트 색으로 변환 · 빈 칸 없음"}])
         return 0

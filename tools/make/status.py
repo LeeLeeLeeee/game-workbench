@@ -62,7 +62,7 @@ def step_label(sid, kind="character"):
 
 END_STATES = ("done", "needs_review", "failed")
 PICK_LABEL = "고른 디자인"
-STEP_INPUTS = {"05-map": ("02-pixel/pixel.png",), "03-clean": ("02-pixel/pixel.png",), "04-touch": ("03-clean/clean.png",),
+STEP_INPUTS = {"05-map": ("02-pixel/pixel.png", "02-pixel/terrain.json"), "03-clean": ("02-pixel/pixel.png",), "04-touch": ("03-clean/clean.png",),
                "05-joints": ("04-touch/base.png", "skeleton.json"),
                "06-parts": ("04-touch/base.png", "skeleton.json", "05-joints/fit.json"),
                "05-item": ("04-touch/base.png",), "05-prop": ("04-touch/base.png",), "05-material": ("04-touch/base.png",), "05-tileset": ("04-touch/base.png",)}
@@ -183,6 +183,8 @@ def archive(d, step, rec):
         # Preserve the hand-edited atlas and the last exported copy when they share a name.
         if step == "05-tileset" and p.parent != out and target.exists():
             target = dest / "outputs" / p.name
+        if step == "05-map" and p.name == "placement.json" and target.exists():
+            continue
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(p), str(target))
 
@@ -198,14 +200,18 @@ def decision_number(dec):
     return int(dec["id"][1:])
 
 
-def fix_edits(d, dec):
+def fix_edits(d, dec, rec):
     """Validate before archiving anything. App edits are logical, whole-pixel coordinates."""
     edits = dec.get("edits", {})
     fix = STEP_RULES[dec["step"]].get("fix")
     if fix == "map":
         spec = read_json(Path(d) / "spec.json")
+        root = Path(d)
+        draft = root / "map.json"
+        if not draft.exists():
+            draft = root / "05-map" / f"_attempt-{rec['attempt']}" / "map.json"
         try:
-            layout = json.loads((Path(d) / "map.json").read_text()) if (Path(d) / "map.json").exists() else None
+            layout = json.loads(draft.read_text()) if draft.exists() else None
         except (OSError, ValueError):
             raise Stop("배치 초안을 읽을 수 없습니다. 앱에서 이유를 적어 다시 요청하세요.") from None
         if spec.get("kind") == "map" and valid_map_settings(spec.get("map")) and valid_map_fix(spec["map"], edits, layout):
@@ -353,7 +359,7 @@ def apply_decisions(d, status, decisions, notes=None):
         if dec["step"] not in steps or dec["kind"] not in ("confirm", "pick", "redo", "fix"):
             raise Stop("저장한 결정의 단계를 읽을 수 없습니다.")
         if dec["kind"] == "fix":
-            fix_edits(d, dec)
+            fix_edits(d, dec, steps[dec["step"]])
     applied = []
     for dec in pending:
         rec = steps[dec["step"]]
@@ -372,6 +378,12 @@ def apply_decisions(d, status, decisions, notes=None):
                     or any(steps[s]["state"] != "done" for s in list(steps)[:list(steps).index(dec["step"])])
                     or changed_inputs(d, rec) or aseprite_edited(d)):
                 raise Stop("이전 결과는 확정할 수 없습니다. 앱에서 다시 요청하세요.")
+            if kind == "map" and dec["step"] == "02-pixel":
+                from map_terrain import apply_confirmation
+                try:
+                    apply_confirmation(Path(d), read_json(Path(d) / "spec.json"), status, dec)
+                except (ValueError, OSError, KeyError, TypeError) as e:
+                    raise Stop(f"칸 색상표를 확정할 수 없습니다: {e}") from e
             rec["state"] = "done"
         elif dec["kind"] == "pick":
             # A pick after later steps ran (another candidate after a failed 02) starts them again from the new
@@ -388,18 +400,30 @@ def apply_decisions(d, status, decisions, notes=None):
             step_ids = list(steps)
             local = dec["kind"] == "fix" or rule.get("local", False)
             later = rule.get("reset", ()) if local else step_ids[step_ids.index(dec["step"]) + 1:]
-            for sid in (dec["step"], *later):
+            reset = (dec["step"], *later)
+            if dec["step"] == "02-pixel" and "05-map" in later:
+                reset = ("05-map", dec["step"])
+            for sid in reset:
                 old = steps[sid]
                 step_rule = STEP_RULES[sid]
                 # A local tileset retry or an interrupted run may leave work for the old sample.
                 if sid != dec["step"] and old["state"] == "pending" and not has_pending_tileset_work(d, sid):
                     continue
                 fix = step_rule.get("fix")
-                carry_name = step_rule.get("carry") if local else None
+                carry_map = fix == "map" and (local or dec["step"] == "02-pixel")
+                carry_name = step_rule.get("carry") if local or carry_map else None
                 carry_path = Path(d) / sid / carry_name if carry_name else None
-                if fix == "map" and local:
-                    source = carry_path if carry_path.exists() else Path(d) / "map.json"
+                if carry_map:
+                    from map_terrain import migrate
+                    archived = carry_path.parent / f"_attempt-{old['attempt']}"
+                    source = next((p for p in (carry_path, archived / "placement.json", Path(d) / "map.json", archived / "map.json")
+                                   if p.exists()), carry_path)
                     carry = map_carry(d, source) if source.exists() else None
+                    if carry is not None and "terrainEdits" not in carry:
+                        try:
+                            carry = migrate(Path(d), read_json(Path(d) / "spec.json"), carry, old.get("inputs", {}))
+                        except (ValueError, OSError, KeyError, TypeError) as e:
+                            raise Stop(f"옛 배치의 지형을 보존할 수 없습니다: {e}") from e
                     if source.exists() and carry is None and notes is not None:
                         note = "이전 배치 파일을 읽을 수 없어 칸 색상표에서 다시 만듭니다."
                         if note not in notes:
@@ -429,7 +453,9 @@ def apply_decisions(d, status, decisions, notes=None):
                     elif fix in ("grip", "material", "tileset"):
                         carry = {**dec["edits"], "source": "app"}
                     elif fix == "map" and carry is not None:
+                        from map_terrain import merge_cells
                         carry = apply_map_fix(carry, dec["edits"])
+                        carry["terrainEdits"] = merge_cells(carry["terrainEdits"], dec["edits"]["terrain"])
                     elif fix == "map":
                         carry = None
                     elif fix == "prop":
@@ -458,6 +484,8 @@ def next_step(status, kind="character"):
         if rec["state"] == "pending":
             return sid, None
         if rec["state"] == "needs_review":
+            if kind == "map" and sid == "02-pixel":
+                return None, "칸 색상표 단계가 확인을 기다립니다. 앱에서 지형을 확인하고 칸 색상표를 확정하세요."
             if sid == "05-tileset" and {c["id"] for c in rec["checks"] if not c["ok"]} == {"aseprite"}:
                 return None, "편집 파일을 저장하지 못했습니다. 편집 도구를 확인하고 앱에서 마무리를 다시 요청하세요."
             if STEP_RULES[sid].get("reviewMessage") and any(not c["ok"] or c.get("severity") == "warning" for c in rec["checks"]):
@@ -552,6 +580,17 @@ def prepare(d, now=None):
     fixes = [] if nxt is None else [by_id[i] for i in applied if by_id[i]["step"] == nxt and by_id[i]["kind"] == "fix"]
     if fixes:
         result["fixes"] = fixes
+    if nxt == "05-map":
+        from map_terrain import migration_note
+        path = Path(d) / nxt / "placement.json"
+        if path.is_file():
+            try:
+                layout = json.loads(path.read_text(encoding="utf-8"))
+                note = migration_note(layout) if isinstance(layout, dict) else None
+                if note:
+                    notes.append(note)
+            except (OSError, ValueError):
+                pass
     if notes:
         result["notes"] = notes
     return result

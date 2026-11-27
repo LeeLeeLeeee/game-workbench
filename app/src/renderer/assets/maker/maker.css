@@ -2046,7 +2046,9 @@
 .mk-map-guide { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 0; min-width: 0; }
 .mk-map-guide svg { width: 100%; height: 100%; min-height: 0; max-height: 400px; }
 .mk-map-output { display: flex; flex: 1; flex-direction: column; gap: 8px; width: 100%; min-height: 0; min-width: 0; }
-.mk-map-output > :not(.mk-map-picture) { flex-shrink: 0; }
+.mk-map-output > :not(.mk-map-picture, .mk-map-single, .mk-map-compare) { flex-shrink: 0; }
+.mk-map-single { display: contents; }
+.mk-map-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .mk-map-tools { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .mk-map-tools .input { width: auto; min-width: 120px; max-width: 240px; }
 .mk-map-picture { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 180px; flex: 1; margin: 0; }

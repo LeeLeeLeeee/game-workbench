@@ -131,7 +131,10 @@ const STEP_DEFS: Readonly<Record<StepId, StepDef>> = {
   }
 }
 const MAP_PIXEL = {
-  ...step('02-pixel', '칸 색상표'),
+  ...step('02-pixel', '칸 색상표', '칸 색상표'),
+  confirmChecks: rules.stepRules['02-pixel'].kindGates.map,
+  confirmMessage: '크기·색·빈 칸 검사를 통과한 뒤 확정하세요.',
+  reviewTask: '고른 디자인과 지형 칸을 비교하고 칸 색상표를 확정하세요',
   failureRedo: { step: '01-design' as const, task: '칸 색상표를 만들 수 없는 디자인입니다. 디자인을 다시 요청하세요', causes: CONVERSION_CAUSES('칸 색상표') }
 }
 

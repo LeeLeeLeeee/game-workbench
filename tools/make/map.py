@@ -14,7 +14,8 @@ from pathlib import Path
 from PIL import Image
 
 import status
-from map_geometry import classify, pass_rows, representative, render_ground, render_preview, valid_layout
+from map_geometry import pass_rows, representative, render_ground, render_preview, valid_layout
+from map_terrain import cells_valid, merge_cells, migrate, migration_note, painted, table
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings
 
@@ -187,26 +188,27 @@ def run(d, placements=None, no_props=False, cells=None):
     try:
         if resource_error:
             raise ValueError(resource_error)
-        image = Image.open(d / "02-pixel/pixel.png").convert("RGBA")
-        if image.size != tuple(s["size"]) or image.getextrema()[3] != (255, 255):
-            raise ValueError("색상표는 타일 한 칸당 픽셀 하나이며 빈 칸 없이 채워야 합니다.")
+        base = table(d, spec, terrains)
         source = working if working.exists() else d / "map.json"
-        layout = read_layout(source) if source.exists() else {"terrain": classify(image, terrains), "props": []}
+        layout = read_layout(source) if source.exists() else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
         problem = layout_problem(s, layout, terrains)
         if problem:
             raise ValueError(problem)
+        if "terrainEdits" not in layout:
+            layout = migrate(d, spec, layout, {}, base)
+        saved = layout["terrainEdits"]
+        if not cells_valid(s, saved, {t["id"] for t in terrains}):
+            raise ValueError("저장한 지형 수정 칸을 읽을 수 없습니다.")
+        layout["terrain"] = painted(base, saved)["terrain"]
         old = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
         legacy = source.exists() and layout.get("version") != 2
         if placements is not None or no_props:
             layout["props"] = placements or []
         if legacy:
             layout["props"] = [{**p, "pass": "walk"} for p in layout["props"]]
-        changed_cells = set()
-        original = [row[:] for row in layout["terrain"]]
-        for x, y, terrain in changes:
-            layout["terrain"][y][x] = terrain
-            changed_cells.add((x, y))
-        count = sum(original[y][x] != layout["terrain"][y][x] for x, y in changed_cells)
+        edits = merge_cells([], [{"x": x, "y": y, "terrain": terrain} for x, y, terrain in changes])
+        count = sum(layout["terrain"][c["y"]][c["x"]] != c["terrain"] for c in edits)
+        layout = painted(layout, edits)
         new = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
         summary = f"프롭 추가 {sum((new - old).values())}개 · 제거 {sum((old - new).values())}개 · 유지 {sum((new & old).values())}개 · 바꾼 칸 {count}개"
         old_terrains = {t["id"]: t for t in layout.get("terrains", [])} if layout.get("version") == 2 else {}
@@ -228,7 +230,9 @@ def run(d, placements=None, no_props=False, cells=None):
                   "ground": {"file": "map-ground.png", "size": list(ground.size)}}
         output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in props.items()})
         working.parent.mkdir(exist_ok=True)
-        work_output = {**output, "passCheck": "needed"} if legacy or layout.get("passCheck") == "needed" else output
+        work_output = {**output, "terrainEdits": merge_cells(saved, edits)}
+        if legacy or layout.get("passCheck") == "needed":
+            work_output["passCheck"] = "needed"
         status.write_json_atomic(working, work_output)
         status.write_json_atomic(d / "map.json", output)
         ground.save(d / "map-ground.png")
@@ -239,11 +243,11 @@ def run(d, placements=None, no_props=False, cells=None):
             ("resources", "고른 완성 에셋의 크기·시점·그림 확인"), ("preview", f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록" if sets else "타일셋 없이 색 블록으로 그립니다."))]
         status.finish(d, STEP, "needs_review", outputs=[{"file": "map.json", "label": "Godot용 배치 초안"},
                       {"file": "map-ground.png", "label": "바닥 그림"}, {"file": "map-preview.png", "label": "배치 미리보기"}],
-                      checks=checks, message=summary + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
+                      checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
         print(summary)
         return 0
-    except (ValueError, OSError, KeyError, TypeError) as e:
-        message = str(e) if isinstance(e, ValueError) and not isinstance(e, json.JSONDecodeError) else "배치에 필요한 자료를 읽을 수 없습니다. 고른 에셋을 다시 완성한 뒤 다시 요청하세요."
+    except (ValueError, OSError, KeyError, TypeError, status.Stop) as e:
+        message = str(e) if isinstance(e, (ValueError, status.Stop)) and not isinstance(e, json.JSONDecodeError) else "배치에 필요한 자료를 읽을 수 없습니다. 고른 에셋을 다시 완성한 뒤 다시 요청하세요."
         status.finish(d, STEP, "failed", checks=[{"id": "layout", "ok": False, "detail": message}], message=message)
         return 1
 

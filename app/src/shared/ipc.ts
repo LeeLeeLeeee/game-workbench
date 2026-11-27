@@ -94,6 +94,7 @@ export const IPC = {
   makerPreviewRequests: 'wb:maker-preview-requests',
   makerSend: 'wb:maker-send',
   makerConfirm: 'wb:maker-confirm',
+  makerMapTerrain: 'wb:maker-map-terrain',
   makerRedo: 'wb:maker-redo',
   makerFix: 'wb:maker-fix',
   makerApplyPartMoves: 'wb:maker-apply-part-moves',

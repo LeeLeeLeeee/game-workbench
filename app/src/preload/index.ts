@@ -91,6 +91,7 @@ const maker: MakerApi = {
   makerPreviewRequests: invoke('makerPreviewRequests'),
   makerSend: invoke('makerSend'),
   makerConfirm: invoke('makerConfirm'),
+  makerMapTerrain: invoke('makerMapTerrain'),
   makerRedo: invoke('makerRedo'),
   makerFix: invoke('makerFix'),
   makerApplyPartMoves: invoke('makerApplyPartMoves'),

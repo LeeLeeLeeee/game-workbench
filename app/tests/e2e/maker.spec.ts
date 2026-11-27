@@ -410,6 +410,14 @@ const savedTailX = (): number | undefined => savedSpec().skeleton.bones.find((b)
 const savedPose = (): Record<string, number[]> => savedSpec().skeleton.pose
 const savedBones = (): string[] => savedSpec().skeleton.bones.map((b) => b.name)
 
+async function launchMaker(): Promise<void> {
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: join(root, 'userData') } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+}
+
 test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-maker-'))
   game = join(root, 'sprite-lab')
@@ -425,11 +433,7 @@ test.beforeAll(async () => {
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
 
-  const env: Record<string, string> = {}
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
-  page = await app.firstWindow()
-  await page.waitForLoadState('domcontentloaded')
+  await launchMaker()
 })
 
 test.afterAll(async () => {
@@ -3376,8 +3380,30 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   status.steps['01-design'].handled.push(pick.id)
   status.steps['01-design'].state = 'done'
   status.steps['01-design'].outputs = [{ file: '01-design/a.png', label: '고른 디자인' }]
-  status.steps['02-pixel'].state = 'done'
+  status.steps['02-pixel'].state = 'needs_review'
   status.steps['02-pixel'].outputs = [{ file: '02-pixel/pixel.png', label: '칸 색상표' }]
+  const terrains = [{ id: 'grass', name: '풀', color: '#205020' }, { id: 'dirt', name: '흙', color: '#805030' }]
+  const initialTerrain = Array.from({ length: 8 }, () => Array.from({ length: 8 }, () => 'grass'))
+  const terrainPath = join(dir, '02-pixel/terrain.json')
+  writeFileSync(terrainPath, JSON.stringify({ version: 1, terrains, terrain: initialTerrain }))
+  status.updatedAt = new Date().toISOString()
+  writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
+  await stage('칸 색상표').click()
+  const terrainReview = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
+  const terrainDrawing = terrainReview.getByLabel('맵 편집 그림', { exact: true })
+  await expect(nextTask()).toContainText('확인 대기')
+  await expect(terrainReview.getByRole('img', { name: '고른 맵 디자인', exact: true })).toBeVisible()
+  await expect(terrainDrawing).toBeVisible()
+  await terrainReview.getByLabel('칠할 지형', { exact: true }).selectOption('dirt')
+  const box = await terrainDrawing.boundingBox()
+  await terrainReview.getByRole('button', { name: '지형 칸', exact: true }).press('Enter')
+  await expect(terrainDrawing.locator('path[fill="#805030"]')).toHaveCount(1)
+  expect(await terrainDrawing.boundingBox()).toEqual(box)
+  expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0][0]).toBe('grass')
+  await page.getByRole('button', { name: '칸 색상표 확정', exact: true }).click()
+  await expect.poll(() => JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')).steps['02-pixel'].state).toBe('done')
+  expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0][0]).toBe('dirt')
+  Object.assign(status, JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')))
   const finishStep = status.steps['05-map']
   finishStep.state = 'needs_review'
   finishStep.outputs = [{ file: 'map-preview.png', label: '배치 미리보기' }, { file: 'map.json', label: 'Godot용 배치 초안' }]
@@ -3386,18 +3412,17 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   const treeFile = join(game, 'art/make/map_tree/map_tree.png')
   finishStep.inputs = { '../map_tree/map_tree.png': createHash('sha256').update(readFileSync(treeFile)).digest('hex') }
   const output: MapOutput = { version: 1, size: [8, 8], tileSize: 32, view: 'side',
-    terrains: [{ id: 'grass', name: '풀', color: '#205020' }, { id: 'dirt', name: '흙', color: '#805030' }],
-    terrain: Array.from({ length: 8 }, () => Array.from({ length: 8 }, () => 'grass')), props: [{ name: 'map_tree', x: 2, y: 2 }],
+    terrains, terrain: initialTerrain, props: [{ name: 'map_tree', x: 2, y: 2 }],
     missingTilesets: [{ a: 'grass', b: 'dirt' }], junctions: 0, preview: { size: mapCanvas(spec.map), origin: [0, 0] } }
+  output.terrain[0][0] = 'dirt'
   writeFileSync(join(dir, 'map.json'), JSON.stringify(output))
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   const finish = stage('배치 초안')
   await expect(finish).toContainText('내 차례')
   await stage('칸 색상표').click()
-  const tiny = page.getByRole('img', { name: '칸 색상표', exact: true })
-  await expect(tiny).toBeVisible()
-  expect((await tiny.boundingBox())!.width).toBeGreaterThan(8)
+  await expect(nextTask()).toContainText('확정됨')
+  await expect(terrainDrawing.locator('path[fill="#805030"]')).toHaveCount(1)
   await expectNoPageScroll()
   await finish.click()
   const result = page.getByRole('region', { name: '맵 배치 초안', exact: true })
@@ -3545,6 +3570,14 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expect(result.getByRole('button', { name: /^프롭 / })).toHaveCount(0)
   await expectNoPageScroll()
   expect(readFileSync(join(dir, '02-pixel/pixel.png'))).toEqual(colourBytes)
+  await app.close()
+  await launchMaker()
+  await openMade('forest_village')
+  await stage('칸 색상표').click()
+  await expect(terrainDrawing.locator('path[fill="#805030"]')).toHaveCount(1)
+  await stage('게임에 들어감').click()
+  await page.getByRole('group', { name: '맵 보기' }).getByRole('button', { name: '칸 색상표', exact: true }).click()
+  await expect(svg.locator('path[fill="#805030"]')).toHaveCount(10)
 })
 
 test('맵: quarter view uses a diamond grid, refuses odd tiles and allows no finished assets', async () => {

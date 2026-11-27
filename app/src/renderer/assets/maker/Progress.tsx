@@ -18,6 +18,9 @@ import { useAgentRun } from '../../ui/useAgentRun'
 import { useStartRun } from '../../ui/AgentHandoff'
 import { decisionKeyIgnored } from '../../ui/decisionKeys'
 import { FinalOutput, OUTPUT_BACKDROPS } from './FinalOutput'
+import { MapOutput } from './MapOutput'
+import { isMapFix } from '../../../shared/maker/map'
+import type { MakerViewOf } from '../../../shared/types'
 import { PART_CONTROLS_HELP, PartReviewControls, usePartReview } from './PartReview'
 import { TouchCompare, type TouchView } from './TouchReview'
 import { CandidateReview, RejectedDesigns } from './progress/CandidateReview'
@@ -103,6 +106,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [jointView, setJointView] = useState<'joints' | 'base'>('joints')
   const [pictureView, setPictureView] = useState<string | null>(null)
   const [jointCheck, setJointCheck] = useState<JointCheck | null>(null)
+  const [terrainRevision, setTerrainRevision] = useState<string | null>(null)
   const [fix, setFix] = useState<FixEdits | null>(null)
   const [problems, setProblems] = useState<Problem[]>([])
   /** A new object each time 다시 요청 asks for the cursor (the effect below moves it once). */
@@ -153,7 +157,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const showRun = page ? !view.stale && (needsRun || run !== null) : needsRun || (!view.stale && run !== null && run.state === 'running')
   // 실행 is the next thing to do: the screen's 주 버튼 in its 화면 머리; the side panel keeps the agent to run with (2026-11-25).
   const runInHead = showRun && needsRun && !finishing && !waiting && run?.state !== 'running'
-  const gateStep = active.step?.canConfirm ? active.step : null
+  const terrainView = view.spec.kind === 'map' && step.id === '02-pixel' && ['needs_review', 'done'].includes(step.state)
+    ? view as MakerViewOf<'map'> : null
+  const gateStep = terrainView ? (step.canConfirm ? step : null) : active.step?.canConfirm ? active.step : null
   const requiredReason = confirmationReason(gateStep, job.kind)
   const design = job.steps.find((s) => s.id === '01-design')
   // A failed 02 lets the candidates be picked again (job.ts failedAfter): on 디자인, and on the failed 픽셀 그림 beside its
@@ -196,9 +202,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const unsentMessage = stepById(step.id, job.kind).unsentMessage
   /** The last gate also puts the asset in the game (확정하고 게임에 넣기). */
   const lastGate = gateStep !== null && job.steps[job.steps.length - 1]?.id === gateStep.id
-  const showDecisionDestination = stage.id === active.id && !view.stale && !lastGate && (gateStep !== null || (picking && pickStep.canPick))
-  const canConfirmNow = gateStep !== null && stage.id === active.id && !view.stale && !frozen && !unsentJoints && (requiredReason === null || confirmReason.trim() !== '')
-  const confirm = (): void => { if (gateStep && canConfirmNow) void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason)) }
+  const showDecisionDestination = stage.id === active.id && !terrainView && !view.stale && !lastGate && (gateStep !== null || (picking && pickStep.canPick))
+  const canConfirmNow = gateStep !== null && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !unsentJoints && (requiredReason === null || confirmReason.trim() !== '')
+  const confirm = (): void => {
+    if (!gateStep || !canConfirmNow) return
+    const draft = terrainView && terrainRevision ? { revision: terrainRevision, cells: isMapFix(fix) ? fix.terrain : [] } : undefined
+    void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, draft), terrainView ? () => setSelected(null) : undefined)
+  }
   // The stages move on as soon as a pick or confirm is saved; this screen's notice and edits stay until the agent records it.
   const held = job.steps.find((s) => s.waiting !== null) ?? active.step
 
@@ -311,7 +321,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const finish = (): void => { void act(() => window.wb.makerFinish(gameId, view.char)) }
   const canQuickRegister = !registered && !registration?.approval && !registrationBlocked
   const enterAction = recovery ? null : canConfirmNow ? confirm : !view.stale && finishing ? finish
-    : !view.stale && active.id === 'complete' && canQuickRegister ? register : null
+    : !terrainView && !view.stale && active.id === 'complete' && canQuickRegister ? register : null
 
   // 할 일 keys: 1–9 pick that candidate, Enter confirms, R opens 다시 요청 (or sends it once a reason is written).
   // Registered once per mount; the handler reads this render's state through the ref.
@@ -382,37 +392,37 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // Picking for the first time says so; picking again after a failed 픽셀 그림 keeps 멈춤 and its reason first (U1 review).
   const offered = picking && pickStep.canPick && pickStep.waiting === null
   const choosing = offered && stage.id === active.id && !repick
-  const word = choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? '게임에 들어감' : '내 차례')
+  const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? '게임에 들어감' : '내 차례')
     : active.state === 'running' ? '에이전트 작업 중' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete')}` : null
   const currentTask = active.state === 'running' && !view.stale && working?.redo ? `${working.redo.label} 다시 요청함` : task
-  const confirmLabel = lastGate ? '확정하고 게임에 넣기' : `${active.label} 확정`
+  const confirmLabel = lastGate ? '확정하고 게임에 넣기' : `${terrainView ? step.label : active.label} 확정`
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary(step.checks, job.kind)
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
-    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={blocked ?? { word, rest: choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }}
+    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }}
       actions={<>{frame?.actions}{onOpenAsset && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
-        {active.state === 'review' && stage.id !== active.id && !view.stale && (
+        {!terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
           <Button variant="primary" disabled={frozen} onClick={() => select(active.id)}>결과 확인</Button>
         )}
-        {gateStep && stage.id === active.id && !view.stale && (
-          <Button variant="primary" keycapAfter="Enter" disabled={frozen || unsentJoints || (requiredReason !== null && confirmReason.trim() === '')}
+        {gateStep && (terrainView || stage.id === active.id) && !view.stale && (
+          <Button variant="primary" keycapAfter="Enter" disabled={!canConfirmNow}
             aria-describedby={unsentJoints ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined} onClick={confirm}>{confirmLabel}</Button>
         )}
-        {finishing && !view.stale && !frozen && (
+        {!terrainView && finishing && !view.stale && !frozen && (
           <Button variant="primary" keycapAfter="Enter" onClick={finish}>게임에 넣기</Button>
         )}
-        {active.state === 'failed' && !view.stale && !frozen && (
+        {!terrainView && active.state === 'failed' && !view.stale && !frozen && (
           <Button variant="primary" onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
-        {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
+        {!terrainView && runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
         {recovery ? <Button variant="primary" disabled={busy} onClick={() => void recoverRegistration()}>중단된 등록 복원</Button>
-          : active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && (
+          : !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && (
             <Button variant="primary" keycapAfter={canQuickRegister ? 'Enter' : undefined} onClick={registered ? openRegistered : register}>{registrationLabel}</Button>
         )}
       </>} />}
@@ -439,7 +449,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           onEdits={setFix}>
           {partsView && <>{partsView.editBar}{partsView.picture}</>}</FinalOutput>}
         {!picking && touchReview && <TouchCompare review={touchReview} image={image} view={touchView} />}
-        {!picking && !touchReview && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
+        {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
+          editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} />}
+        {!terrainView && !picking && !touchReview && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
           mainImage ? image(mainImage.file, stage.label, 640) : rejected.length > 0 ? <RejectedDesigns view={view} files={rejected} image={image} />
             : <div className="mk-empty">아직 결과가 없습니다</div>
         )}
