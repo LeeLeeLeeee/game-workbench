@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
-import type { ActionResult, AssetManifest, MakerView, MaterialPngChoices, MaterialRegistrationPreview } from '../../shared/types'
+import type { ActionResult, AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { makeDisplayName } from '../maker/management'
 import { createMakeStore, makeDir } from '../maker/store'
@@ -13,8 +13,8 @@ import { realInside, within } from '../infra/pathGuard'
 
 import { compareRegistration, outputContract, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration } from './registrationState'
-import { planMaterialRegistration } from './materialRegistration'
-import { executeRegistration, recoverRegistration, registrationWorkInProgress, type RegistrationCheckpoint } from './registrationTransaction'
+import { planMaterialRegistration, unexpectedMaterialPng } from './materialRegistration'
+import { executeRegistration, recoverRegistration, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
 
 /** Resolve only existing, ordinary files inside this game's folder. */
 export function assetFile(gamePath: string, file: string): string | null {
@@ -193,7 +193,7 @@ export function registeredFromMake(gamePath: string, char: string, outputs: read
   })
 }
 
-export function materialRegistrationPreview(gamePath: string, char: string, loaded?: Omit<MakerView, 'runCommands'>, pngChoices?: MaterialPngChoices): MaterialRegistrationPreview | undefined {
+export function materialRegistrationPreview(gamePath: string, char: string, loaded?: Omit<MakerView, 'runCommands'>): MaterialRegistrationPreview | undefined {
   const view = loaded ?? getMake(createMakeStore(gamePath), char, new Date().toISOString())
   if (!view || view.job.kind !== 'material') return undefined
   try {
@@ -209,10 +209,12 @@ export function materialRegistrationPreview(gamePath: string, char: string, load
       }
     }
     const dir = relative(gamePath, registeredDirectory(gamePath, char))
+    const extra = unexpectedMaterialPng(view)
+    if (extra) return { state: 'blocked', dir, files: [], reason: extra }
     if (registrationWorkInProgress(gamePath, maker, dir)) {
       return { state: 'blocked', dir, files: [], reason: '다른 앱에서 등록 작업을 진행 중입니다.' }
     }
-    return planMaterialRegistration(gamePath, view, dir, pngChoices).preview
+    return planMaterialRegistration(gamePath, view, dir).preview
   } catch (error) {
     return { state: 'blocked', dir: '', files: [], reason: error instanceof Error ? error.message : String(error) }
   }
@@ -223,46 +225,57 @@ function applyDefaultRegistrationSettings(gamePath: string) {
   if (settings.characterDir === null) writeSettings(gamePath, { ...settings, characterDir: 'assets/characters' })
 }
 
-export function restoreMaterialRegistration(gamePath: string, char: string): ActionResult {
+export function restoreMaterialRegistration(gamePath: string, char: string): ActionResult & { message?: string } {
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
     const maker = relative(gamePath, join(makeDir(gamePath), char))
     const journal = pendingRegistration(gamePath, maker)
     if (!journal) throw new Error('복원할 재질 등록 일지를 찾을 수 없습니다.')
-    if (recoverRegistration(gamePath, maker, char, journal)) {
-      applyDefaultRegistrationSettings(gamePath)
-    }
-    return { ok: true }
+    const result = recoverRegistration(gamePath, maker, char, journal, () => applyDefaultRegistrationSettings(gamePath))
+    return result.editorSaves.length
+      ? { ok: true, message: `복원 중 발견한 외부 저장본의 보관 위치: ${result.editorSaves.join(', ')}` }
+      : { ok: true }
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }
 }
 
 /** Copy a finished result, leaving the maker's request, layers and history intact. */
-export function registerMake(gamePath: string, char: string, options?: { approval?: string; pngChoices?: MaterialPngChoices; checkpoint?: (point: RegistrationCheckpoint) => void }): ActionResult {
-  let staging: string | null = null
-  let created: string | null = null
+export function registerMake(gamePath: string, char: string, options?: { approval?: string; checkpoint?: (point: RegistrationCheckpoint) => void }): ActionResult {
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
     const view = getMake(createMakeStore(gamePath), char, new Date().toISOString())
-    if (view?.job.kind === 'material') {
-      const dir = relative(gamePath, registeredDirectory(gamePath, char))
-      const { preview, transaction } = planMaterialRegistration(gamePath, view, dir, options?.pngChoices)
-      if (preview.state === 'current') {
-        applyDefaultRegistrationSettings(gamePath)
-        return { ok: true }
-      }
-      if (!transaction || (preview.approval && preview.approval !== options?.approval)) {
-        throw new Error(preview.approval ? '등록 미리보기에서 경로와 근거를 확인한 뒤 승인하세요.' : preview.reason ?? '재질 등록을 확인하세요.')
-      }
-      executeRegistration(gamePath, transaction, options?.checkpoint)
-      applyDefaultRegistrationSettings(gamePath)
-      return { ok: true }
-    }
     if (!view || view.fileProblem || view.stale || view.job.broken || !view.job.started || view.job.steps.some((s) => s.state !== 'done' || s.waiting !== null)) {
       throw new Error('모든 제작 단계와 확인을 마친 뒤 등록할 수 있습니다.')
     }
     const destination = registeredDirectory(gamePath, char)
+    const dir = relative(gamePath, destination)
+    if (view.job.kind === 'material') {
+      const { preview, transaction } = planMaterialRegistration(gamePath, view, dir)
+      if (preview.state !== 'current' && (!transaction || (preview.approval && preview.approval !== options?.approval))) {
+        throw new Error(preview.approval ? '등록 미리보기에서 경로와 근거를 확인한 뒤 승인하세요.' : preview.reason ?? '재질 등록을 확인하세요.')
+      }
+      if (preview.state === 'current' && readSettings(gamePath).characterDir !== null) return { ok: true }
+      return withRegistrationLock(gamePath, view.dir, dir, () => {
+        if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
+        if (transaction) executeRegistration(gamePath, transaction, options?.checkpoint)
+        applyDefaultRegistrationSettings(gamePath)
+        return { ok: true }
+      })
+    }
+    return withRegistrationLock(gamePath, view.dir, dir, () => {
+      if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
+      return registerLegacy(gamePath, char, view, destination)
+    })
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+function registerLegacy(gamePath: string, char: string, view: Omit<MakerView, 'runCommands'>, destination: string): ActionResult {
+  let staging: string | null = null
+  let created: string | null = null
+  try {
     const maker = join(gamePath, view.dir)
     const final = view.job.steps.at(-1)!
     const state = readRegistration(gamePath, view.dir, char, relative(gamePath, destination))
@@ -309,8 +322,7 @@ export function registerMake(gamePath: string, char: string, options?: { approva
     created = destination
     writeJsonAtomic(join(maker, REGISTERED), { version: 1, asset: char, dir: relative(gamePath, destination), at: new Date().toISOString(),
       files: Object.fromEntries(treeHashes(gamePath, join(destination, final.id)) ?? []) })
-    const settings = readSettings(gamePath)
-    if (settings.characterDir === null) writeSettings(gamePath, { ...settings, characterDir: 'assets/characters' })
+    applyDefaultRegistrationSettings(gamePath)
     return { ok: true }
   } catch (error) {
     if (created) rmSync(created, { recursive: true, force: true })

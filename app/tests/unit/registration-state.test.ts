@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { previewLegacyRegistration, readRegistration, registrationRecordPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
+import { parseV2, previewLegacyRegistration, readRegistration, registrationRecordPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
 import { registerMake, registeredCurrent } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
 
@@ -11,13 +11,21 @@ const char = 'hero'
 const maker = 'art/make/hero'
 const dest = 'assets/characters/hero'
 const hash = sha256('tiles')
-const legacy = { version: 1, asset: char, dir: dest, at: '2026-11-27T00:00:00Z', files: { 'tiles.png': hash } }
+const legacy = { version: 1, asset: char, dir: dest, at: '2026-11-27T00:00:00.000Z', files: { 'tiles.png': hash } }
 const marker = { version: 1, sourceId: 'source1', registrationId: 'registration1' }
 const captured: RegistrationV2 = {
   ...legacy, ...marker, version: 2, outputContractVersion: 1, kind: 'material',
   updatedAt: legacy.at, revision: 1, transactionId: 'test1', assetJsonFields: [],
   files: { 'tiles.png': { sha256: hash, role: 'output', writer: 'make', source: 'tiles.png', origin: 'adopted', state: 'active' } }
 }
+
+it('only accepts canonical app timestamps in v2 records', () => {
+  expect(parseV2(captured, maker, char).at).toBe('2026-11-27T00:00:00.000Z')
+  for (const date of ['2026-11-27', '2026-11-27T00:00:00Z', '2026-11-27T00:00:00.000+00:00',
+    '2026-W48-5T00:00:00.000Z', '2026-11-27T00:00:00.000Z\n', '2026-02-30T00:00:00.000Z']) {
+    expect(() => parseV2({ ...captured, updatedAt: date }, maker, char), date).toThrow('등록 기록의 형식')
+  }
+})
 
 function put(path: string, value: unknown, root = game) {
   const absolute = join(root, path)

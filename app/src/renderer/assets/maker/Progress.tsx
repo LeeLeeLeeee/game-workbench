@@ -9,7 +9,6 @@ import { currentStage, failureRedoStep, finishing as finishingStage, makerStages
 import { ASSET_KINDS } from '../../../shared/maker/kinds'
 import { stepById, type StepId } from '../../../shared/maker/steps'
 import type { MakerActionResult, MakerView } from '../../../shared/types'
-import type { MaterialPngChoices, MaterialRegistrationPreview } from '../../../shared/contracts/maker'
 import { errorText } from '../../input'
 import { Button, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
 import { checkSummary, isImage, reviewEditKey } from './helpers'
@@ -80,11 +79,7 @@ const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 
 
 export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, layout, onDecided, onRequested, onOpenAsset, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
-  const { job, registration: baseRegistration } = view
-  const [pngChoices, setPngChoices] = useState<MaterialPngChoices>({})
-  const [checkedPreview, setCheckedPreview] = useState<{ base: MaterialRegistrationPreview; choices: MaterialPngChoices; registration: MaterialRegistrationPreview } | null>(null)
-  const registration = checkedPreview && checkedPreview.base === baseRegistration && checkedPreview.choices === pngChoices
-    ? checkedPreview.registration : baseRegistration
+  const { job, registration } = view
   const registered = registration ? registration.state === 'current' : alreadyRegistered
   const recovery = registration?.state === 'recovery-needed' ? registration : null
   const registrationBlocked = registration?.state === 'blocked'
@@ -113,16 +108,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** A new object each time 다시 요청 asks for the cursor (the effect below moves it once). */
   const [focusTarget, setFocusTarget] = useState<{ field: 'reason' | null } | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (!baseRegistration?.pngChoices?.length || !Object.keys(pngChoices).length) return
-    let current = true
-    void window.wb.makerGet(gameId, view.char, pngChoices).then(fresh => {
-      if (current && fresh?.registration) setCheckedPreview({ base: baseRegistration, choices: pngChoices, registration: fresh.registration })
-    }).catch(error => {
-      if (current) setProblems([{ field: 'register', message: errorText(error) }])
-    })
-    return () => { current = false }
-  }, [baseRegistration, gameId, pngChoices, view.char])
   const reasonId = useId()
   const reasonInput = useRef<HTMLTextAreaElement>(null)
   const requestPanel = useRef<HTMLElement>(null)
@@ -296,7 +281,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const redoStage = stages.find((s) => s.steps.includes(redoStep.id))?.id ?? null
   const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => setSelected(redoStage), true) }
   const register = (): void => { void act(async () => {
-    const result = await window.wb.makerRegister(gameId, view.char, registration?.approval, pngChoices)
+    const result = await window.wb.makerRegister(gameId, view.char, registration?.approval)
     if (!result.ok) {
       onChanged()
       return { ok: false, problems: [{ field: 'register', message: result.message }] }
@@ -315,7 +300,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       setProblems(result.ok ? [] : [{ field: 'register', message: result.message }])
       if (result.ok) {
         onChanged()
-        setNotice('중단된 작업을 확인했습니다. 등록 미리보기에서 다음 작업을 확인하세요.')
+        setNotice(result.message ?? '중단된 작업을 확인했습니다. 등록 미리보기에서 다음 작업을 확인하세요.')
       }
     } catch (error) {
       setProblems([{ field: 'ipc', message: errorText(error) }])
@@ -324,7 +309,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     }
   }
   const finish = (): void => { void act(() => window.wb.makerFinish(gameId, view.char)) }
-  const canQuickRegister = !registered && !registration?.approval && !registration?.pngChoices?.length && !registrationBlocked
+  const canQuickRegister = !registered && !registration?.approval && !registrationBlocked
   const enterAction = recovery ? null : canConfirmNow ? confirm : !view.stale && finishing ? finish
     : !view.stale && active.id === 'complete' && canQuickRegister ? register : null
 
@@ -483,17 +468,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {registration.dir && <p className="caption">{registration.dir}</p>}
         {registration.reason && <p className="caption">{registration.reason}</p>}
         {recovery?.journal && <Button onClick={() => void window.wb.revealInFinder(gameId, recovery.journal!.replace(/\/journal$/, '/originals'))}>원본 보관 폴더 열기</Button>}
-        {registration.pngChoices?.map(({ path, token }) => <div className="mk-field" key={token}>
-          <label htmlFor={`${reasonId}-${token}`}><code>{path}</code></label>
-          <select id={`${reasonId}-${token}`} className="input" value={pngChoices[token] ?? ''} disabled={frozen} onChange={event => {
-            const purpose = event.target.value
-            if (purpose === 'deploy' || purpose === 'review') setPngChoices(current => ({ ...current, [token]: purpose }))
-          }}>
-            <option value="" disabled>용도 선택</option>
-            <option value="deploy">배포용</option>
-            <option value="review">검토용</option>
-          </select>
-        </div>)}
         {registration.files.length > 0 && <ul>{registration.files.map(file =>
           <li key={file.path}><code>{file.path}</code> · {file.detail}</li>)}</ul>}
       </section>}

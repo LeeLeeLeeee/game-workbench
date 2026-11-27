@@ -11,8 +11,8 @@ import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
 import { openEditor } from './gym/runner'
-import { normalizeSettings, readSettings, writeJsonAtomic, writeSettings } from './workbench'
-import { pendingRegistration } from './assets/registrationState'
+import { normalizeSettings, readSettings, writeJsonAtomic } from './workbench'
+import { saveRegistrationSettings } from './assets/registrationTransaction'
 
 // App config in app.getPath('userData')/config.json (spec §2) and the app-shell IPC methods.
 
@@ -282,13 +282,7 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
 
   handle('saveSettings', (gameId, settings) => {
     const path = getGame(gameId).path
-    const previous = readSettings(path)
-    const next = normalizeSettings(settings)
-    if (previous.characterDir !== next.characterDir && pendingRegistration(path)) {
-      throw new Error('중단된 에셋 등록을 복원한 뒤 등록 폴더를 바꿀 수 있습니다.')
-    }
-    const paletteChanged = previous.palette !== next.palette
-    writeSettings(path, settings)
+    const paletteChanged = saveRegistrationSettings(path, settings)
     // A new game's .workbench folder may not have been picked up by the watcher yet.
     if (paletteChanged) ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })

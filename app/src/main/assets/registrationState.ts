@@ -12,7 +12,13 @@ export const REGISTRATION_JOURNALS = '.workbench/registration'
 export const registrationRecordPath = (maker: string) => maker + '/registered-v2.json'
 export const registrationId = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(value)
 export const validHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
-const timestamp = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value))
+// The same UTC millisecond format is checked by tools/animate/clip_pkg/request.py.
+const isoTimestamp = /(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z/
+function timestamp(value: unknown) {
+  if (typeof value !== 'string' || isoTimestamp.exec(value)?.[0] !== value) return false
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) && date.toISOString() === value
+}
 const kinds = new Set(Object.keys(KIND_POLICY))
 const roles = new Set(['output', 'editor', 'rig', 'part', 'layer', 'reference'])
 
@@ -196,7 +202,7 @@ export function previewLegacyRegistration(game: string, maker: string, asset: st
   try {
     const raw = registrationJson(game, maker + '/registered.json')
     if (!isRecord(raw) || raw.version !== 1 || raw.asset !== asset || raw.dir !== dest ||
-        !safeRegistrationPath(raw.dir) || !timestamp(raw.at) || !isRecord(raw.files) || !Object.keys(raw.files).length) {
+        !safeRegistrationPath(raw.dir) || typeof raw.at !== 'string' || !Number.isFinite(Date.parse(raw.at)) || !isRecord(raw.files) || !Object.keys(raw.files).length) {
       throw new Error('v1 등록 기록의 버전, 에셋, 대상 경로 또는 파일 목록을 확인하세요.')
     }
     const hashes: Record<string, string> = Object.create(null)

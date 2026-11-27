@@ -102,11 +102,15 @@ def _registration_id(value):
     return isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9-]{1,100}", value) is not None
 
 
+# The same UTC millisecond format is checked by app/src/main/assets/registrationState.ts.
+_REGISTRATION_TIMESTAMP = re.compile(r"(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z")
+
+
 def _registration_date(value):
-    if not isinstance(value, str):
+    if not isinstance(value, str) or not _REGISTRATION_TIMESTAMP.fullmatch(value):
         return False
     try:
-        datetime.fromisoformat(value)
+        datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ")
     except ValueError:
         return False
     return True

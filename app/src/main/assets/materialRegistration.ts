@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto'
+import { readdirSync } from 'node:fs'
 import { PNG } from 'pngjs'
 import { readMaterialOutput } from '../../shared/maker/material'
-import type { AssetManifest, MakerView, MaterialPngChoices, MaterialRegistrationPreview } from '../../shared/types'
+import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
 import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
   compareRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths, registrationBytes, registrationHash, registrationJson,
-  registrationPath, safeRegistrationPath, type FileState
+  registrationPath, type FileState
 } from './registrationOutput'
 import {
   AUTO_FRAME_FIELDS, previewLegacyRegistration, readRegistration, REGISTRATION_MARKER, registrationRecordPath,
@@ -45,7 +46,15 @@ const readTileImage = (bytes: Buffer | null) => {
   return PNG.sync.read(bytes)
 }
 
-export function planMaterialRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string, pngChoices?: MaterialPngChoices): PlannedRegistration {
+const materialPngOutputs = new Set(['tiles.png', '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
+
+export function unexpectedMaterialPng(view: Omit<MakerView, 'runCommands'>) {
+  const outputs = view.job.steps.at(-1)?.outputs ?? []
+  const extra = [...new Set(outputs.map(output => output.file))].filter(path => /\.png$/i.test(path) && !materialPngOutputs.has(path))
+  if (extra.length) return `계약에 없는 추가 PNG가 있습니다: ${extra.join(', ')}. 완료 목록에서 빼면 등록할 수 있습니다.`
+}
+
+export function planMaterialRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string): PlannedRegistration {
   const { char, dir: maker, spec, job } = view
   const preview: MaterialRegistrationPreview = { state: 'blocked', dir, files: [] }
   try {
@@ -60,32 +69,13 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     }
     const final = job.steps.at(-1)
     if (!final) throw new Error('확정한 재질 제작 단계가 없습니다.')
+    const extra = unexpectedMaterialPng(view)
+    if (extra) throw new Error(extra)
     const contract = outputContract(game, maker, char, 'material', final)
     if (contract.issues.length) throw new Error(contract.issues.join('\n'))
     const sources = new Map<string, { bytes: Buffer; file: OwnedRegistrationFile }>()
     const checked = new Map<string, string | null>()
     const previous = state.state === 'v2' ? state.record : undefined
-    const standard = new Set([...contract.files.map(file => file.source), '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
-    const extra = [...new Set(final.outputs.map(output => output.file))].filter(path => /\.png$/i.test(path) && !standard.has(path))
-    const choices: NonNullable<MaterialRegistrationPreview['pngChoices']> = []
-    const undecided: string[] = []
-    if (state.state !== 'v1') {
-      for (const path of extra) {
-        if (!safeRegistrationPath(path)) throw new Error(`제작 파일 경로가 올바르지 않습니다: ${path}`)
-        const source = `${maker}/${path}`
-        const hash = registrationHash(game, source)
-        if (hash === null) throw new Error(`확정한 제작 파일을 다시 확인하세요: ${source}`)
-        const token = sha256(registrationJsonBytes([game, maker, dir, path, hash]))
-        const owned = previous?.files[path]
-        const purpose = owned?.role === 'reference' && owned.source === path ? 'deploy' : pngChoices?.[token]
-        if (!owned || owned.role !== 'reference' || owned.source !== path) choices.push({ path, token })
-        if (purpose === 'deploy') contract.files.push({ path, source: path, role: 'reference', sha256: hash })
-        else if (purpose === 'review') checked.set(source, hash)
-        else undecided.push(path)
-      }
-      if (choices.length) preview.pngChoices = choices
-      if (undecided.length) throw new Error(`추가 PNG의 용도를 선택하세요: ${undecided.join(', ')}`)
-    }
     const names = new Set<string>()
     for (const source of contract.files) {
       const key = source.path.normalize('NFC').toLowerCase()
@@ -103,7 +93,9 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     const layoutPath = dir + '/asset.json'
     const marker = dir + '/' + REGISTRATION_MARKER
     const recordPath = registrationRecordPath(maker)
-    for (const path of ['.workbench/settings.json', maker + '/spec.json', maker + '/status.json', maker + '/decisions.json', makerLayout, layoutPath, marker]) {
+    const settingsHash = registrationHash(game, '.workbench/settings.json')
+    checked.set('.workbench/settings.json', settingsHash)
+    for (const path of [maker + '/spec.json', maker + '/status.json', maker + '/decisions.json', makerLayout, layoutPath, marker]) {
       checked.set(path, registrationHash(game, path))
     }
     const settings = spec.material
@@ -140,13 +132,14 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     }))
     const targetLayout = registrationJson(game, layoutPath)
     const protectedSheets = otherMotionSheets(targetLayout, 'tiles')
-    for (const path of sources.keys()) {
+    const checkSharedPath = (path: string) => {
       if (protectedSheets.has(path.normalize('NFC').toLowerCase())) {
         throw new Error(`다른 동작의 PNG와 경로가 겹칩니다: ${dir}/${path}`)
       }
     }
     if (state.state === 'none') {
-      if (registrationPath(game, dir).stat) throw new Error(`같은 ID의 에셋이 이미 있습니다. 제작 기록과 게임 경로를 확인하세요: ${dir}`)
+      const destination = registrationPath(game, dir)
+      if (destination.stat && (!destination.stat.isDirectory() || readdirSync(destination.path).length)) throw new Error(`같은 ID의 에셋이 이미 있습니다. 제작 기록과 게임 경로를 확인하세요: ${dir}`)
       const original = readAssetLayout(registrationPath(game, maker).path)
       if (original.issue) throw new Error(original.issue)
       const raw = registrationJson(game, makerLayout)
@@ -166,14 +159,14 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       preview.files = writes.map(file => ({ path: file.path, detail: '추가' }))
     } else if (state.state === 'v1') {
       const v1 = maker + '/registered.json'
+      for (const path of sources.keys()) checkSharedPath(path)
       const legacy = previewLegacyRegistration(game, maker, char, dir)
       preview.files = legacy.files.map(file => ({ path: file.path, detail: file.state === 'adopt' ? file.evidence :
         `인수 근거 없음${file.candidates.length ? ' · 후보 ' + file.candidates.join(', ') : ''}` }))
-      preview.files.push(...extra.map(path => ({ path, detail: '등록 기록 이전 후 용도 확인' })))
       if (legacy.issues.length || legacy.kind !== 'material') throw new Error(legacy.issues.join('\n') || '재질 등록 기록을 확인하세요.')
       const original = registrationJson(game, v1)
       if (isRecord(original) && typeof original.at === 'string') {
-        record.at = original.at
+        record.at = new Date(original.at).toISOString()
         const proof = Object.entries(isRecord(original.files) ? original.files : {})
           .find(([file, hash]) => !file.endsWith('.import') && registrationHash(game, `${dir}/${legacy.step}/${file}`) === hash)
         if (!proof || typeof proof[1] !== 'string') throw new Error('v1 등록 단계를 대조할 파일이 바뀌었습니다.')
@@ -199,6 +192,9 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       preview.files = comparison.files.map(file => ({ path: file.path,
         detail: file.state === 'referenced' && file.current === null ? '기존 선택 자세 누락' : detail[file.state] }))
       if (comparison.issues.length) throw new Error(comparison.issues.join('\n'))
+      for (const file of comparison.files) {
+        if (file.state === 'reference-conflict') checkSharedPath(file.path)
+      }
       const gameChanges = comparison.files.filter(file => file.state === 'game-changed')
       const conflicts = comparison.files.filter(file => ['unmanaged', 'source-missing', 'reference-conflict'].includes(file.state) ||
         ((file.state === 'missing' || file.state === 'game-changed') && file.next !== file.installed))
@@ -206,12 +202,17 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       for (const file of comparison.files) checked.set(dir + '/' + file.path, file.current)
       const missing = comparison.files.filter(file => file.state === 'missing')
       if (missing.length) {
-        for (const file of missing) add(file.path, null)
+        for (const file of missing) {
+          checkSharedPath(file.path)
+          add(file.path, null)
+        }
         preview.state = 'repair'
         preview.reason = '마지막으로 설치한 제작 원본으로 비어 있는 경로를 복원합니다.'
       } else {
         for (const file of comparison.files) {
-          if (file.state === 'add' || file.state === 'replace') add(file.path, file.current)
+          if (file.state !== 'add' && file.state !== 'replace') continue
+          checkSharedPath(file.path)
+          add(file.path, file.current)
         }
       }
       if (!isRecord(targetLayout) || targetLayout.version !== 1 || !isRecord(targetLayout.motions) || !isRecord(targetLayout.motions.tiles)) {
@@ -259,7 +260,7 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       preview.approval = sha256(registrationJsonBytes({ dir, files: preview.files, checks,
         writes: writes.filter(file => file.path !== REGISTRATION_MARKER).map(file => [file.path, file.before, sha256(file.bytes)]) }))
     }
-    return { preview, transaction: { maker, record, previousHash, writes, checks, fresh: state.state === 'none' } }
+    return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, fresh: state.state === 'none' } }
   } catch (error) {
     return { preview: { ...preview, state: 'blocked', reason: errorMessage(error) } }
   }
