@@ -95,11 +95,11 @@ export function parseMotionLayout(name: string, value: unknown) {
 }
 
 /** Missing metadata keeps the whole PNG visible; malformed metadata is reported, never guessed. */
-export function readAssetLayout(dir: string): LayoutFile {
+export function readAssetLayout(dir: string, bytes?: Buffer | null): LayoutFile {
   const file = join(dir, 'asset.json')
-  if (!existsSync(file)) return { motions: {}, issue: null }
+  if (bytes === null || (bytes === undefined && !existsSync(file))) return { motions: {}, issue: null }
   try {
-    const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    const raw: unknown = JSON.parse(bytes?.toString('utf8') ?? readFileSync(file, 'utf8'))
     if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions)) throw new Error('invalid manifest')
     const motions: AssetManifest['motions'] = Object.create(null)
     for (const [name, value] of Object.entries(raw.motions)) motions[name] = parseMotionLayout(name, value)

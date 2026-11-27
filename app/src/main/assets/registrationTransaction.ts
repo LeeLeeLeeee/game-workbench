@@ -48,6 +48,7 @@ export type RegistrationTransaction = {
   checks: ExpectedFile[]
   settingsHash: string | null
   statusHash: string | null
+  makerLayoutHash: string | null
   fresh: boolean
 }
 export const registrationJsonBytes = (value: unknown) => Buffer.from(JSON.stringify(value, null, 2) + '\n')
@@ -254,7 +255,7 @@ function capturePath(game: string, backup: string, capture: Capture | undefined)
 }
 
 function captureGameFile(game: string, journalPath: string, journal: Journal, file: JournalFile,
-  move: 'originalMove' | 'rollbackMove', target: string, backup: string) {
+  move: 'originalMove' | 'rollbackMove', target: string, backup: string, parents = journal.parents) {
   const saved = registrationPath(game, backup)
   if (saved.stat) throw new Error(`보관 위치가 이미 사용 중입니다: ${backup}`)
   const folder = mkdtempSync(join(dirname(saved.path), 'capture-' + basename(backup) + '-'))
@@ -264,7 +265,7 @@ function captureGameFile(game: string, journalPath: string, journal: Journal, fi
   file[move] = { folder: basename(folder), ...identity(prepared.stat) }
   syncFile(dirname(folder))
   writeJournal(game, journalPath, journal)
-  checkParents(game, journal.parents)
+  checkParents(game, parents)
   if (capturePath(game, backup, file[move])) throw new Error(`보관 폴더가 비어 있지 않습니다: ${path}`)
 
   // Take the directory entry itself in a fresh private directory. Linking the game file and then
@@ -334,6 +335,7 @@ function publishRecord(game: string, work: string, tx: RegistrationTransaction, 
   linkSync(registrationPath(game, work + '/staged/record').path, temporary)
   checkHash(game, path, tx.previousHash)
   checkHash(game, '.workbench/settings.json', tx.settingsHash)
+  checkHash(game, tx.maker + '/asset.json', tx.makerLayoutHash)
   checkHash(game, tx.maker + '/status.json', tx.statusHash)
   if (tx.previousHash === null) {
     linkSync(temporary, record.path)
@@ -358,6 +360,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   if (tx.fresh) checkEmptyDestination()
   checkHash(game, registrationRecordPath(maker), tx.previousHash)
   checkHash(game, maker + '/status.json', tx.statusHash)
+  checkHash(game, maker + '/asset.json', tx.makerLayoutHash)
   ensureDirectory(game, dirname(work))
   const privateFolder = registrationPath(game, work).path
   mkdirSync(privateFolder)
@@ -525,13 +528,20 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   if (![maker, work, work + '/staged', work + '/originals'].every(parent => Object.hasOwn(journal.parents, parent))) {
     throw new Error(`등록 일지의 폴더를 확인하세요: ${path}`)
   }
-  const destination = registrationPath(game, dir)
-  const detached = !committed && journal.previousRevision === 0 && journal.previousHash === null &&
-    Object.hasOwn(journal.parents, dir) && !sameFile(destination.stat, journal.parents[dir]) &&
-    emptyRegistrationDirectory(destination)
+  const firstRegistration = !committed && journal.previousRevision === 0 && journal.previousHash === null
+  const wasDetached = (path: string) => {
+    const folder = registrationPath(game, path)
+    return !sameFile(folder.stat, journal.parents[path]) && emptyRegistrationDirectory(folder)
+  }
+  const detached = firstRegistration && Object.hasOwn(journal.parents, dir) && wasDetached(dir)
+  const detachedChildren = firstRegistration && !detached
+    ? Object.keys(journal.parents).filter(parent => parent.startsWith(dir + '/') && wasDetached(parent))
+    : []
+  const inDetachedChild = (path: string) => detachedChildren.some(folder => path === folder || path.startsWith(folder + '/'))
   const required = [maker, work + '/staged', work + '/originals']
-  const parents = detached ? Object.fromEntries(Object.entries(journal.parents).filter(([parent]) =>
-    required.some(folder => folder === parent || folder.startsWith(parent + '/')))) : journal.parents
+  const parents = Object.fromEntries(Object.entries(journal.parents).filter(([parent]) => detached
+    ? required.some(folder => folder === parent || folder.startsWith(parent + '/'))
+    : !inDetachedChild(parent)))
   checkParents(game, parents)
   const seen = new Set<string>()
   const locations = journal.files.map((file, index) => {
@@ -576,7 +586,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     }
     const current = registrationPath(game, target)
     const previous = registrationPath(game, backup)
-    if (detached) {
+    if (detached || inDetachedChild(target)) {
       const stagedNow = registrationPath(game, staged).stat
       // A published inode can survive an entire destination rename. Count private links only.
       const privateLinks = [retained, editorSave].filter(location =>
@@ -608,7 +618,8 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   })
   if (!committed && !detached) {
     for (const { target, backup, staged, retained, previous, original, ours, file, originalSave } of locations) {
-      checkParents(game, journal.parents)
+      if (inDetachedChild(target)) continue
+      checkParents(game, parents)
       const current = registrationPath(game, target)
       if (originalSave) {
         if (!current.stat) returnEditorSave(game, target, originalSave)
@@ -621,7 +632,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
         const stagedFile = registrationPath(game, staged).stat
         if (!stagedFile || !sameFile(current.stat, stagedFile)) throw new Error(`복원 중 파일이 바뀌었습니다: ${target}`)
         checkHash(game, target, file.after)
-        const captured = captureGameFile(game, path, journal, file, 'rollbackMove', target, retained)
+        const captured = captureGameFile(game, path, journal, file, 'rollbackMove', target, retained, parents)
         if (!movedFileMatches(game, captured, stagedFile, file.after)) {
           const saved = registrationPath(game, captured)
           if (!saved.stat?.isFile()) throw new Error(`복원 중 보관한 파일을 확인하세요: ${captured}`)
@@ -646,7 +657,14 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
       for (let parent = dirname(target); parent.startsWith(dir + '/'); parent = dirname(parent)) directories.add(parent)
     }
     for (const expected of [...directories].sort((a, b) => b.length - a.length)) {
-      const entry = registrationJson(game, directoryEntry(work, expected))
+      if (inDetachedChild(expected)) continue
+      let entry: unknown
+      try {
+        entry = registrationJson(game, directoryEntry(work, expected))
+      } catch {
+        // An interrupted write can leave no readable proof that we created this folder.
+        continue
+      }
       if (entry === undefined) continue
       if (!isRecord(entry) || entry.path !== expected || !isIdentity(entry)) throw new Error(`등록 일지의 폴더를 확인하세요: ${expected}`)
       if (Object.hasOwn(journal.parents, expected)) throw new Error(`기존 등록 폴더는 복원 중에 지울 수 없습니다: ${expected}`)

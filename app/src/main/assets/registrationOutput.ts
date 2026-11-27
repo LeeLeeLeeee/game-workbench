@@ -5,8 +5,17 @@ import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 
 export const OUTPUT_CONTRACT_VERSION = 1
+export const REGISTRATION_MARKER = '.workbench-registration'
 export const safeRegistrationPath = (value: unknown): value is string =>
   typeof value === 'string' && value.split('/').every(part => part !== '' && part !== '.' && part !== '..' && !/[\\:\u0000-\u001f]/.test(part))
+
+const reservedContractNames = new Set([REGISTRATION_MARKER, '.workbench'])
+
+export function contractPathProblem(path: string): string | undefined {
+  if (path.split('/').some(part => reservedContractNames.has(part.normalize('NFC').toLowerCase()))) {
+    return `앱 전용 이름이 등록 계약 경로에 있습니다: ${path}`
+  }
+}
 
 /** Inspect from the game root, rejecting symlinks and alternate spellings on case-insensitive filesystems. */
 export function registrationPath(game: string, relative: string) {
@@ -86,7 +95,8 @@ export function otherMotionSheets(manifest: unknown, makeMotion: string) {
 
 export function outputContract(
   game: string, maker: string, asset: string, kind: ReadyAssetKind,
-  final: { id: string; state: string; outputs: readonly { file: string }[] }
+  final: { id: string; state: string; outputs: readonly { file: string }[] },
+  readManifest: () => unknown = () => registrationJson(game, `${maker}/asset.json`)
 ): RegistrationContract {
   const paths = new Map<string, ContractPath>()
   const issues: string[] = []
@@ -128,12 +138,17 @@ export function outputContract(
       add('map-preview.png')
       add('map.json')
     }
-    for (const file of posePaths(registrationJson(game, `${maker}/asset.json`))) add(file, 'reference')
+    for (const file of posePaths(readManifest())) add(file, 'reference')
   } catch (error) {
     issues.push(String(error))
   }
   const files = [...paths.values()].map(file => {
     let hash: string | null = null
+    const problem = contractPathProblem(file.path) ?? contractPathProblem(file.source)
+    if (problem) {
+      issues.push(problem)
+      return { ...file, sha256: hash }
+    }
     try {
       hash = registrationHash(game, `${maker}/${file.source}`)
       if (hash === null) issues.push(`제작 파일이 없습니다: ${file.source}`)

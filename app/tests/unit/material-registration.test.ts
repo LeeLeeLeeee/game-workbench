@@ -6,6 +6,8 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { rolldown } from 'rolldown'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { StatusFile } from '../../src/shared/maker/files'
+import type { AssetManifest } from '../../src/shared/types'
 import { materialRegistrationPreview, registerMake, restoreMaterialRegistration } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { sha256 } from '../../src/main/infra/jsonStore'
@@ -17,7 +19,8 @@ const fault = vi.hoisted(() => ({
   link: undefined as undefined | ((path: string) => void),
   linked: undefined as undefined | ((from: string, to: string) => void),
   rename: undefined as undefined | ((from: string, to: string) => void),
-  directory: undefined as undefined | ((path: string) => void)
+  directory: undefined as undefined | ((path: string) => void),
+  opened: undefined as undefined | ((path: string) => void)
 }))
 const psOptions = vi.hoisted(() => vi.fn())
 vi.mock('node:child_process', async importOriginal => {
@@ -52,13 +55,23 @@ vi.mock('node:fs', async importOriginal => {
       const result = fs.mkdirSync(path, options)
       fault.directory?.(String(path))
       return result
+    },
+    openSync(...args: Parameters<typeof fs.openSync>) {
+      const fd = fs.openSync(...args)
+      try {
+        fault.opened?.(String(args[0]))
+        return fd
+      } catch (error) {
+        fs.closeSync(fd)
+        throw error
+      }
     }
   }
 })
 
 const copies: string[] = []
 afterEach(() => {
-  fault.read = fault.link = fault.linked = fault.rename = fault.directory = undefined
+  fault.read = fault.link = fault.linked = fault.rename = fault.directory = fault.opened = undefined
   psOptions.mockClear()
   vi.unstubAllEnvs()
   for (const path of copies.splice(0)) rmSync(path, { recursive: true, force: true })
@@ -89,6 +102,26 @@ function changePixel(path: string) {
   const png = PNG.sync.read(readFileSync(path))
   png.data[0] ^= 1
   writeFileSync(path, PNG.sync.write(png))
+}
+
+function prepareNewWithPose(path: string, listOutput = false) {
+  const { game, maker, dest, asset } = fixture()
+  const layout = JSON.parse(readFileSync(join(game, dest, 'asset.json'), 'utf8')) as AssetManifest
+  rmSync(join(game, dest), { recursive: true })
+  unlinkSync(join(game, maker, 'registered.json'))
+  const source = join(game, maker, path)
+  mkdirSync(dirname(source), { recursive: true })
+  cpSync(join(game, maker, 'tiles.png'), source)
+  layout.motions.tiles.keyPoses = { file: path, columns: 1, frames: [1] }
+  const layoutPath = join(game, maker, 'asset.json')
+  writeFileSync(layoutPath, JSON.stringify(layout))
+  if (listOutput) {
+    const statusPath = join(game, maker, 'status.json')
+    const status = JSON.parse(readFileSync(statusPath, 'utf8')) as StatusFile
+    status.steps['05-material'].outputs.push({ file: path, label: '선택 자세' })
+    writeFileSync(statusPath, JSON.stringify(status))
+  }
+  return { game, maker, dest, asset, source, layoutPath, layout }
 }
 
 function migrate(game: string, asset: string) {
@@ -671,28 +704,44 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(registerMake(game, asset)).toEqual({ ok: true })
   })
 
-  it('re-registers after interruption while creating a pose folder', () => {
-    const { game, asset, maker, dest } = fixture()
-    const layout = JSON.parse(readFileSync(join(game, dest, 'asset.json'), 'utf8'))
-    rmSync(join(game, dest), { recursive: true })
-    unlinkSync(join(game, maker, 'registered.json'))
-    const pose = 'references/front.png'
-    const source = join(game, maker, pose)
-    mkdirSync(dirname(source))
-    cpSync(join(game, maker, 'tiles.png'), source)
-    layout.motions.tiles.keyPoses = { file: pose, columns: 1, frames: [1] }
-    writeFileSync(join(game, maker, 'asset.json'), JSON.stringify(layout))
-    fault.directory = path => {
-      if (path.endsWith('/' + dest + '/references')) throw new Error('interrupted after pose directory')
+  it.each(['before identity creation', 'with an empty identity file', 'with an unreadable identity file'])(
+    're-registers after interruption creating a pose folder %s', interruption => {
+      const pose = 'references/front.png'
+      const { game, asset, dest, source } = prepareNewWithPose(pose)
+      const target = join(game, dest, 'references')
+      const identity = '/staged/directory-' + sha256(dest + '/references')
+      const stop = () => { throw new Error('interrupted creating pose directory') }
+      fault.directory = path => {
+        if (interruption === 'before identity creation' && path.endsWith('/' + dest + '/references')) stop()
+      }
+      fault.opened = path => {
+        if (interruption === 'with an empty identity file' && path.endsWith(identity)) stop()
+      }
+      let directories = 0
+      expect(registerMake(game, asset, { checkpoint: point => {
+        if (interruption === 'with an unreadable identity file' && point === 'after-directory' && ++directories === 2) stop()
+      } })).toMatchObject({ ok: false, message: 'interrupted creating pose directory' })
+      fault.directory = fault.opened = undefined
+      const before = statSync(target).ino
+      if (interruption === 'with an empty identity file') {
+        const journal = materialRegistrationPreview(game, asset)!.journal!
+        expect(statSync(join(game, dirname(journal), identity)).size).toBe(0)
+      }
+      if (interruption === 'with an unreadable identity file') {
+        fault.read = path => {
+          if (path.endsWith(identity)) throw Object.assign(new Error('unreadable pose directory identity'), { code: 'EACCES' })
+        }
+      }
+      expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+      fault.read = undefined
+      expect(statSync(target).ino).toBe(before)
+      expect(readdirSync(target)).toEqual([])
+      expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+      expect(restoreMaterialRegistration(game, asset).ok).toBe(false)
+      expect(registerMake(game, asset)).toEqual({ ok: true })
+      expect(readFileSync(join(game, dest, pose))).toEqual(readFileSync(source))
     }
-    expect(registerMake(game, asset)).toMatchObject({ ok: false, message: 'interrupted after pose directory' })
-    fault.directory = undefined
-    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
-    expect(readdirSync(join(game, dest, 'references'))).toEqual([])
-    expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
-    expect(registerMake(game, asset)).toEqual({ ok: true })
-    expect(readFileSync(join(game, dest, pose))).toEqual(readFileSync(source))
-  })
+  )
 
   it('reuses a tree of empty folders but blocks a hidden file or link', () => {
     const { game, asset, maker, dest } = fixture()
@@ -777,6 +826,75 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     })
     expect(snapshotWithoutStatus()).toEqual(before)
     expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining(path) })
+  })
+
+  it.each(['removed', 'replaced', 'removed after publication', 'moved with a published pose'])(
+    'recovers when a reused pose folder was %s once no published pose remains', change => {
+      const pose = 'references/front.png'
+      const { game, asset, dest, source } = prepareNewWithPose(pose)
+      const folder = join(game, dest, 'references')
+      mkdirSync(folder, { recursive: true })
+      const moved = folder + '.moved'
+      const published = change === 'removed after publication' || change === 'moved with a published pose'
+      expect(registerMake(game, asset, { checkpoint: point => {
+        if (point !== (published ? 'after-publish' : 'before-originals')) return
+        renameSync(folder, moved)
+        if (change === 'replaced' || change === 'moved with a published pose') mkdirSync(folder)
+        if (change !== 'moved with a published pose') rmSync(moved, { recursive: true })
+        throw new Error('interrupted with changed pose folder')
+      } })).toMatchObject({ ok: false, message: 'interrupted with changed pose folder' })
+      expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+      if (change === 'moved with a published pose') {
+        expect(restoreMaterialRegistration(game, asset).ok).toBe(false)
+        expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+        expect(readFileSync(join(moved, 'front.png'))).toEqual(readFileSync(source))
+        expect(existsSync(join(game, dest, 'tiles.png'))).toBe(true)
+        rmSync(moved, { recursive: true })
+      }
+      const replacement = existsSync(folder) ? statSync(folder).ino : null
+      expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+      expect(existsSync(join(game, dest, 'tiles.png'))).toBe(false)
+      expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+      if (replacement !== null) expect(statSync(folder).ino).toBe(replacement)
+      expect(registerMake(game, asset)).toEqual({ ok: true })
+      expect(readFileSync(join(game, dest, pose))).toEqual(readFileSync(source))
+    }
+  )
+
+  it.each([
+    ['.workbench-registration/guide.png', true], ['references/.WORKBENCH/guide.png', false]
+  ] as const)('rejects the reserved contract path %s before writing', (pose, listOutput) => {
+    const { game, asset, maker, dest } = prepareNewWithPose(pose, listOutput)
+    const locks = join(game, '.workbench/registration-locks')
+    mkdirSync(locks, { recursive: true })
+    const child = spawnSync(process.execPath, ['-e', ''])
+    expect(child.status).toBe(0)
+    const expired = join(locks, [sha256(maker), sha256(dest), child.pid, randomUUID(), 'unknown'].join('.'))
+    writeFileSync(expired, '')
+    const before = snapshot(game, true)
+    const reason = `앱 전용 이름이 등록 계약 경로에 있습니다: ${pose}`
+    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason })
+    expect(registerMake(game, asset)).toEqual({ ok: false, message: reason })
+    expect(snapshot(game, true)).toEqual(before)
+    expect(existsSync(join(game, dest))).toBe(false)
+  })
+
+  it('stops before writing if the maker asset.json changes immediately after its pose list is read', () => {
+    const pose = '05-material/guide.png'
+    const { game, asset, maker, dest, layoutPath, layout } = prepareNewWithPose(pose, true)
+    delete layout.motions.tiles.keyPoses
+    const withoutLayout = () => Object.fromEntries(Object.entries(snapshot(game, true))
+      .filter(([file]) => file !== maker + '/asset.json'))
+    const before = withoutLayout()
+    fault.read = file => {
+      if (!file.endsWith('/' + maker + '/asset.json')) return
+      fault.read = undefined
+      writeFileSync(layoutPath, JSON.stringify(layout))
+    }
+    expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining(maker + '/asset.json') })
+    expect(withoutLayout()).toEqual(before)
+    expect(existsSync(join(game, dest))).toBe(false)
+    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining(pose) })
   })
 
   it('recovers at the recorded location when configuration points outside the game', () => {

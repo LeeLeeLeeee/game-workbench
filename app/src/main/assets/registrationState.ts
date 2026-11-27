@@ -4,10 +4,10 @@ import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
   classifyLegacyFiles, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
-  registrationJson, registrationPath, safeRegistrationPath, type OutputRole
+  registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, type OutputRole
 } from './registrationOutput'
 
-export const REGISTRATION_MARKER = '.workbench-registration'
+export { REGISTRATION_MARKER }
 export const REGISTRATION_JOURNALS = '.workbench/registration'
 export const registrationRecordPath = (maker: string) => maker + '/registered-v2.json'
 export const registrationId = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(value)
@@ -179,11 +179,12 @@ function attemptCandidates(game: string, maker: string, step: string, source: st
 }
 
 export function automaticFrameFields(
-  game: string, maker: string, dest: string, paths: string[]
+  game: string, maker: string, dest: string, paths: string[],
+  readMakerManifest: () => unknown = () => registrationJson(game, maker + '/asset.json')
 ): RegistrationField[] {
   const layout = registrationJson(game, dest + '/asset.json')
   if (!isRecord(layout) || !isRecord(layout.motions)) return []
-  const makerLayout = registrationJson(game, maker + '/asset.json')
+  const makerLayout = readMakerManifest()
   const manual = isRecord(makerLayout) && isRecord(makerLayout.motions) ? makerLayout.motions : {}
   const motions = layout.motions
   return paths.filter(path => !path.includes('/') && path.endsWith('.png') && !path.endsWith('_n.png')).flatMap(path => {
@@ -197,7 +198,10 @@ export function automaticFrameFields(
   })
 }
 
-export function previewLegacyRegistration(game: string, maker: string, asset: string, dest: string): LegacyRegistrationPreview {
+export function previewLegacyRegistration(
+  game: string, maker: string, asset: string, dest: string,
+  readMakerManifest: () => unknown = () => registrationJson(game, maker + '/asset.json')
+): LegacyRegistrationPreview {
   const preview: LegacyRegistrationPreview = { kind: null, step: null, files: [], issues: [], assetJsonFields: [] }
   try {
     const raw = registrationJson(game, maker + '/registered.json')
@@ -237,7 +241,7 @@ export function previewLegacyRegistration(game: string, maker: string, asset: st
       throw new Error('확정된 제작 출력 목록을 읽을 수 없습니다.')
     }
     if (step !== completed.at(-1)) throw new Error(`v1 등록 단계와 마지막 제작 단계가 다릅니다: ${step}, ${completed.at(-1)}`)
-    const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs })
+    const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs }, readMakerManifest)
     preview.issues.push(...contract.issues)
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
@@ -261,7 +265,8 @@ export function previewLegacyRegistration(game: string, maker: string, asset: st
       preview.issues.push(`기존 파일을 인수할 수 없습니다 (${state}): ${dest}/${file.path}`)
       preview.files.push({ path: file.path, state, candidates: attemptCandidates(game, maker, step, file.source, current) })
     }
-    preview.assetJsonFields = automaticFrameFields(game, maker, dest, preview.files.filter(file => file.state === 'adopt').map(file => file.path))
+    preview.assetJsonFields = automaticFrameFields(game, maker, dest,
+      preview.files.filter(file => file.state === 'adopt').map(file => file.path), readMakerManifest)
   } catch (error) {
     preview.issues.push(error instanceof Error ? error.message : String(error))
   }
