@@ -61,7 +61,7 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
 
 export type RegistrationState =
   | { state: 'none' | 'v1' }
-  | { state: 'v2'; record: RegistrationV2 }
+  | { state: 'v2' | 'removed'; record: RegistrationV2 }
   | { state: 'recovery-needed' | 'link-check' | 'moved' | 'copied'; reason: string; journal?: string }
 
 export function readV2(game: string, maker: string, asset: string): RegistrationV2 | undefined {
@@ -148,8 +148,9 @@ export function readRegistration(game: string, maker: string, asset: string, con
       if (matchingMarker(recordedMarker, record)) return { state: 'copied', reason: `같은 등록 표식이 두 곳에 있습니다: ${record.dir}, ${configured}` }
       return link(`기존 경로의 표식과 옮긴 등록본을 확인하세요: ${record.dir}, ${configured}`)
     }
-    return matchingMarker(recordedMarker, record) ? { state: 'v2', record }
-      : link(`등록 표식이 없거나 제작 기록과 다릅니다: ${record.dir}`)
+    if (matchingMarker(recordedMarker, record)) return { state: 'v2', record }
+    if (!registrationPath(game, record.dir).stat) return { state: 'removed', record }
+    return link(`등록 표식이 없거나 제작 기록과 다릅니다: ${record.dir}`)
   } catch (error) {
     return recovery(error instanceof Error ? error.message : String(error))
   }

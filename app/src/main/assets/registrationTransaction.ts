@@ -49,7 +49,7 @@ export type RegistrationTransaction = {
   settingsHash: string | null
   statusHash: string | null
   makerLayoutHash: string | null
-  fresh: boolean
+  destination: 'empty' | 'absent' | 'existing'
 }
 export const registrationJsonBytes = (value: unknown) => Buffer.from(JSON.stringify(value, null, 2) + '\n')
 
@@ -352,12 +352,14 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   const makerStat = registrationPath(game, maker).stat
   if (!makerStat?.isDirectory()) throw new Error(`제작 폴더를 찾을 수 없습니다: ${maker}`)
   if (pendingRegistration(game, maker, dir)) throw new Error('중단된 작업을 먼저 복원하세요.')
-  const checkEmptyDestination = () => {
-    if (!emptyRegistrationDirectory(registrationPath(game, dir))) {
+  const checkDestination = () => {
+    if (tx.destination === 'existing') return
+    const folder = registrationPath(game, dir)
+    if (tx.destination === 'absent' ? folder.stat : !emptyRegistrationDirectory(folder)) {
       throw new Error(`같은 ID의 등록 에셋이 이미 있습니다: ${dir}`)
     }
   }
-  if (tx.fresh) checkEmptyDestination()
+  checkDestination()
   checkHash(game, registrationRecordPath(maker), tx.previousHash)
   checkHash(game, maker + '/status.json', tx.statusHash)
   checkHash(game, maker + '/asset.json', tx.makerLayoutHash)
@@ -440,7 +442,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   checkpoint?.('after-originals')
   checkpoint?.('before-publish')
   checkParents(game, parents)
-  if (tx.fresh) checkEmptyDestination()
+  checkDestination()
   const publishParents = { ...parents }
   const createTargetFolder = (path: string) => {
     if (Object.hasOwn(publishParents, path)) return
@@ -459,7 +461,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     checkpoint?.('after-directory')
     publishParents[path] = identity(stat)
   }
-  if (tx.fresh) createTargetFolder(dir)
+  if (tx.destination !== 'existing') createTargetFolder(dir)
   for (const [index, file] of journal.files.entries()) {
     const target = `${dir}/${file.path}`
     const parent = dirname(target)

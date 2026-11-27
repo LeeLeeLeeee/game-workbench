@@ -11,6 +11,7 @@ import type { AssetManifest } from '../../src/shared/types'
 import { materialRegistrationPreview, registerMake, restoreMaterialRegistration } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { sha256 } from '../../src/main/infra/jsonStore'
+import { readRegistration, readV2, REGISTRATION_MARKER } from '../../src/main/assets/registrationState'
 import { registrationWorkInProgress, saveRegistrationSettings, withRegistrationLock } from '../../src/main/assets/registrationTransaction'
 import { readSettings } from '../../src/main/workbench'
 
@@ -195,6 +196,89 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(registerMake(game, asset)).toMatchObject({ ok: false })
     expect(registerMake(game, asset, { approval: preview.approval })).toEqual({ ok: true })
     expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+  })
+
+  it('reinstalls a deleted game folder from the latest confirmed material', () => {
+    const { game, asset, maker, dest, layoutPath } = prepareNewWithPose('references/front.png')
+    expect(registerMake(game, asset)).toEqual({ ok: true })
+    const previous = readV2(game, maker, asset)!
+    expect(previous.files).toHaveProperty(['references/front.png'])
+    rmSync(join(game, dest), { recursive: true })
+    unlinkSync(layoutPath)
+    changePixel(join(game, maker, 'tiles.png'))
+
+    expect(readRegistration(game, maker, asset, dest).state).toBe('removed')
+    expect(materialRegistrationPreview(game, asset)).toMatchObject({
+      state: 'reinstall', reason: expect.stringContaining('게임에서 빠졌습니다')
+    })
+    expect(taskFor(game, asset)).toMatchObject({
+      place: 'todo', item: { group: 'review', task: expect.stringContaining('다시 넣으세요') }
+    })
+    expect(registerMake(game, asset)).toEqual({ ok: true })
+    expect(readdirSync(join(game, dest)).sort()).toEqual([REGISTRATION_MARKER, 'asset.json', 'material.json', 'tiles.png'])
+    const next = readV2(game, maker, asset)!
+    expect(next).toMatchObject({
+      sourceId: previous.sourceId, registrationId: previous.registrationId, dir: dest,
+      at: previous.at, revision: previous.revision + 1
+    })
+    expect(next.transactionId).not.toBe(previous.transactionId)
+    expect(Object.keys(next.files).sort()).toEqual(['material.json', 'tiles.png'])
+    for (const name of Object.keys(next.files)) {
+      const bytes = readFileSync(join(game, dest, name))
+      expect(bytes).toEqual(readFileSync(join(game, maker, name)))
+      expect(next.files[name].sha256).toBe(sha256(bytes))
+    }
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+  })
+
+  it('keeps a game folder with a missing marker blocked even when it is empty', () => {
+    const { game, asset, maker, dest } = fixture()
+    migrate(game, asset)
+    unlinkSync(join(game, dest, REGISTRATION_MARKER))
+    const before = snapshot(join(game, dest), true)
+    const record = readV2(game, maker, asset)
+    expect(readRegistration(game, maker, asset, dest).state).toBe('link-check')
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
+    expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('등록 표식') })
+    expect(snapshot(join(game, dest), true)).toEqual(before)
+    rmSync(join(game, dest), { recursive: true })
+    mkdirSync(join(game, dest))
+    expect(readRegistration(game, maker, asset, dest).state).toBe('link-check')
+    expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('등록 표식') })
+    expect(readdirSync(join(game, dest))).toEqual([])
+    expect(readV2(game, maker, asset)).toEqual(record)
+  })
+
+  it('rolls back interrupted publication of a reinstalled material', () => {
+    const { game, asset, maker, dest } = fixture()
+    migrate(game, asset)
+    const previous = readV2(game, maker, asset)
+    rmSync(join(game, dest), { recursive: true })
+    const result = registerMake(game, asset, { checkpoint(point) {
+      if (point === 'after-publish') throw new Error('interrupted after publish')
+    } })
+    expect(result).toEqual({ ok: false, message: 'interrupted after publish' })
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(existsSync(join(game, dest))).toBe(false)
+    expect(readV2(game, maker, asset)).toEqual(previous)
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('reinstall')
+    expect(registerMake(game, asset)).toEqual({ ok: true })
+  })
+
+  it('requires the deleted destination to stay absent until reinstallation publishes', () => {
+    const { game, asset, maker, dest } = fixture()
+    migrate(game, asset)
+    const previous = readV2(game, maker, asset)
+    rmSync(join(game, dest), { recursive: true })
+    const result = registerMake(game, asset, { checkpoint(point) {
+      if (point === 'before-publish') mkdirSync(join(game, dest))
+    } })
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining('같은 ID') })
+    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(readdirSync(join(game, dest))).toEqual([])
+    expect(readV2(game, maker, asset)).toEqual(previous)
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
   })
 
   it('marks an edited game PNG as blocked without claiming or changing it', () => {

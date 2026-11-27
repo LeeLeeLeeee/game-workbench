@@ -96,7 +96,8 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
       if (registration.state === 'blocked') return blocked(registration.reason ?? '재질 등록이 막혔습니다', '등록 미리보기에서 경로를 확인하세요')
       const task = registration.state === 'migrate' ? '등록 경로와 근거를 확인하고 이전하세요'
         : registration.state === 'repair' ? '등록 파일의 누락 경로를 확인하고 복구하세요'
-          : registration.state === 'update' ? '다시 만든 결과를 게임에 반영하세요' : '완성했습니다. 게임에 넣으세요'
+          : registration.state === 'reinstall' ? '등록본이 게임에서 빠졌습니다. 다시 넣으세요'
+            : registration.state === 'update' ? '다시 만든 결과를 게임에 반영하세요' : '완성했습니다. 게임에 넣으세요'
       return at(item(target, 'review', title, task, run, updatedAt))
     }
     const outputs = view.job.steps.at(-1)?.outputs.map((o) => o.file) ?? []

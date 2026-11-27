@@ -95,7 +95,8 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     if (contract.issues.length) throw new Error(contract.issues.join('\n'))
     const sources = new Map<string, { bytes: Buffer; file: OwnedRegistrationFile }>()
     const checked = new Map<string, string | null>()
-    const previous = state.state === 'v2' ? state.record : undefined
+    const previous = 'record' in state ? state.record : undefined
+    const destination = state.state === 'removed' ? 'absent' : state.state === 'none' ? 'empty' : 'existing'
     const names = new Set<string>()
     for (const source of contract.files) {
       const key = source.path.normalize('NFC').toLowerCase()
@@ -128,7 +129,8 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     }
     const previousBytes = registrationBytes(game, recordPath)
     const previousHash = previousBytes === null ? null : sha256(previousBytes)
-    if (previousBytes !== null && (!previous || JSON.stringify(previous) !== JSON.stringify(JSON.parse(previousBytes.toString('utf8'))))) {
+    if (previousBytes === null ? previous !== undefined
+      : !previous || JSON.stringify(previous) !== JSON.stringify(JSON.parse(previousBytes.toString('utf8')))) {
       throw new Error(`등록 미리보기를 준비하는 동안 기록이 바뀌었습니다: ${recordPath}`)
     }
     if (previous && previous.kind !== 'material') throw new Error('제작 종류가 v2 등록 기록과 다릅니다.')
@@ -137,7 +139,8 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, asset: char, kind: 'material', dir,
       sourceId: previous?.sourceId ?? randomUUID(), registrationId: previous?.registrationId ?? randomUUID(),
       transactionId: randomUUID(), at: previous?.at ?? now, updatedAt: now, revision: (previous?.revision ?? 0) + 1,
-      files: { ...previous?.files }, assetJsonFields: previous?.assetJsonFields ?? []
+      files: destination === 'absent' ? {} : { ...previous?.files },
+      assetJsonFields: destination === 'absent' ? [] : previous?.assetJsonFields ?? []
     }
     const writes: RegistrationWrite[] = []
     const write = (path: string, before: string | null, bytes: Buffer) => {
@@ -159,8 +162,11 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
         throw new Error(`다른 동작의 PNG와 경로가 겹칩니다: ${dir}/${path}`)
       }
     }
-    if (state.state === 'none') {
-      if (!emptyRegistrationDirectory(registrationPath(game, dir))) throw new Error(`같은 ID의 에셋이 이미 있습니다. 제작 기록과 게임 경로를 확인하세요: ${dir}`)
+    const folder = destination === 'existing' ? null : registrationPath(game, dir)
+    if (folder && (destination === 'absent' ? folder.stat : !emptyRegistrationDirectory(folder))) {
+      throw new Error(`같은 ID의 에셋이 이미 있습니다. 제작 기록과 게임 경로를 확인하세요: ${dir}`)
+    }
+    if (destination !== 'existing') {
       const original = readAssetLayout(registrationPath(game, maker).path, makerLayoutBytes)
       if (original.issue) throw new Error(original.issue)
       const configured = isRecord(makerManifest) && isRecord(makerManifest.motions) ? makerManifest.motions.tiles : undefined
@@ -175,7 +181,8 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       for (const path of sources.keys()) add(path, null)
       write('asset.json', null, registrationJsonBytes(manifest))
       addMarker()
-      preview.state = 'new'
+      preview.state = state.state === 'removed' ? 'reinstall' : 'new'
+      if (preview.state === 'reinstall') preview.reason = '등록본이 게임에서 빠졌습니다. 확정한 결과를 다시 넣을 수 있습니다.'
       preview.files = writes.map(file => ({ path: file.path, detail: '추가' }))
     } else if (state.state === 'v1') {
       const v1 = maker + '/registered.json'
@@ -280,7 +287,7 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       preview.approval = sha256(registrationJsonBytes({ dir, files: preview.files, checks,
         writes: writes.filter(file => file.path !== REGISTRATION_MARKER).map(file => [file.path, file.before, sha256(file.bytes)]) }))
     }
-    return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, fresh: state.state === 'none' } }
+    return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, makerLayoutHash, destination } }
   } catch (error) {
     return { preview: { ...preview, state: 'blocked', reason: errorMessage(error) } }
   }

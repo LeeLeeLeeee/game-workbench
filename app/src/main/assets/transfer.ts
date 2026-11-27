@@ -281,7 +281,7 @@ function registerLegacy(gamePath: string, char: string, view: Omit<MakerView, 'r
     const maker = join(gamePath, view.dir)
     const final = view.job.steps.at(-1)!
     const state = readRegistration(gamePath, view.dir, char, relative(gamePath, destination))
-    if (state.state === 'v2') throw new Error('이 종류의 v2 재등록을 아직 지원하지 않습니다.')
+    if (state.state === 'v2' || state.state === 'removed') throw new Error('이 종류의 v2 재등록을 아직 지원하지 않습니다.')
     if ('reason' in state) throw new Error(state.reason)
     if (existsSync(destination)) {
       if (registeredFromMake(gamePath, char, final.outputs.map((o) => o.file)) !== true) throw new Error('같은 ID의 등록 에셋이 이미 있습니다. 기존 파일을 덮어쓰지 않았습니다.')
