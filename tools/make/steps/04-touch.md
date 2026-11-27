@@ -10,6 +10,14 @@
 
 ## 순서
 
+**같은 색을 여러 칸에서 바꿀 때** 1에서 Aseprite 손질을 먼저 받아들인 뒤 아래 명령을 씁니다. 앱 실행에서도 같은 명령 앞에 `tools/agent/run`을 붙입니다. 바꿀 색과 새 색은 모두 제작 팔레트에서 고릅니다.
+
+```sh
+python3 tools/make/touch.py D --replace '#35302f' '#4f4743' --replace '#2a1e17' '#6e645c' --reason "바위 그늘을 재질 색으로 맞춤"
+```
+
+범위를 좁히려면 `--region X Y W H`를 붙입니다. 왼쪽 위 좌표는 0부터 셉니다. 여러 치환은 이번 명령을 실행하기 직전의 그림에 각각 적용합니다. 명령은 색별로 바꾼 칸 수를 출력하고 `patches.json`에 좌표·이전 색·새 색·이유를 덧붙입니다. 바로 되돌리려면 방금 추가된 칸 수만큼 파일 끝에서 뺍니다. 옵션 없이 `touch.py`를 다시 실행해 Aseprite 파일과 리뷰 그림을 갱신하고 5에서 검토합니다.
+
 **외곽선만 다듬어 달라는 요청이면(2026-11-22) 칸을 하나씩 읽지 말고 먼저 `python3 tools/make/touch.py D --outline`을 돌립니다.** 2×2 외곽선 덩어리를 1칸으로, 짧게 끊긴 바깥 외곽선을 메우기, 외곽선 색이 아닌 1칸 튐 정리를 한 번에 후보로 만들어 `04-touch/outline-patches.json`(전후 `outlineClumps`·`strayPixels`·`outlineGaps`·키)과 `04-touch/review/outline-4x.png`(지금 | 제안 | 바뀐 칸 자홍)에 씁니다. 꼭 남길 디테일 색과 드문 강조색(눈·핵)은 바꾸지도 쓰지도 않고 실루엣은 그대로입니다. 그림을 보고 받아들이면 `--outline-accept`(뺄 칸은 `--skip X,Y …`)로 `patches.json`에 덧붙이고 1부터 이어 갑니다. 남은 곳만 아래 4처럼 손으로 고칩니다.
 
 1. `start D 04-touch`, 그다음 `python3 tools/make/touch.py D` → `04-touch/base.aseprite`(03 + 패치로 만듦), `base.png`(Aseprite로 내보냄), `04-touch/hints.json`, `04-touch/review/base-{1,4}x-{light,dark}.png`(같은 게임의 비교 대상과 나란히, 바닥 맞춤), `04-touch/checks.json`(`palette`, `outline2px`, `orphans`, `outlineGaps`는 0이어야 끝냄. `patches`, `hints`, `aseprite`). 캐릭터·아이템·프롭은 아래 [주의 검사](#주의-검사-캐릭터아이템프롭)와 `04-touch/review/silhouette-4x.png`·`gray-4x.png`도 만듭니다.

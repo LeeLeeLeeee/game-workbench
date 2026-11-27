@@ -3,6 +3,8 @@
   python3 tools/make/touch.py <char_dir> [--with other.png ...]
   python3 tools/make/touch.py <char_dir> --read X,Y [X,Y ...]      read only: each cell's colour now
   python3 tools/make/touch.py <char_dir> --box X Y W H              read only: a rectangle as letters + legend
+  python3 tools/make/touch.py <char_dir> --replace OLD NEW [--replace OLD NEW ...]
+      [--region X Y W H] --reason TEXT                            append colour replacements to patches.json
   python3 tools/make/touch.py <char_dir> --outline                  outline tidy-up candidates (2026-11-22): 2x2 outline
       clumps to 1 cell, short outer-line gaps closed, non-outline strays -> 04-touch/outline-patches.json and
       review/outline-4x.png (now | proposed | changed cells, magenta); keep-list and rare accent colours untouched
@@ -232,6 +234,46 @@ def picture_now(d, source="now"):
     pf = d / STEP / "patches.json"
     patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
     return f"03-clean/clean.png + {STEP}/patches.json ({len(patches)}칸)", apply_patches(load_rgba(d / "03-clean" / "clean.png"), patches)
+
+
+def replace_colours(d, replacements, region, reason):
+    spec = json.loads((d / "spec.json").read_text(encoding="utf-8"))
+    if spec.get("kind") == "map":
+        raise ValueError("맵의 칸 색상표는 손질하지 않습니다.")
+    colors = {c.lower() for c in spec["criteria"]["palette"]["colors"]}
+    pairs = [(before.lower(), after.lower()) for before, after in replacements]
+    for before, after in pairs:
+        if before not in colors or after not in colors:
+            raise ValueError(f"바꿀 색과 새 색은 모두 제작 팔레트에 있어야 합니다: {before} → {after}")
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("같은 색을 바꾸는 요청은 한 번만 적습니다.")
+    if not reason.strip():
+        raise ValueError("고친 이유를 --reason에 적습니다.")
+
+    out = d / STEP
+    ase, rec = out / "base.aseprite", out / "touch.json"
+    if ase.exists() and (not rec.exists() or status.sha256(ase) != json.loads(rec.read_text(encoding="utf-8"))["aseprite"]):
+        raise ValueError("Aseprite 손질이 남아 있습니다. 먼저 옵션 없이 touch.py를 실행해 기록합니다.")
+    pf = out / "patches.json"
+    patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
+    now = apply_patches(load_rgba(d / "03-clean" / "clean.png"), patches)
+    h, w = now.shape[:2]
+    x, y, rw, rh = region if region is not None else (0, 0, w, h)
+    if not (0 <= x < x + rw <= w and 0 <= y < y + rh <= h):
+        raise ValueError("치환 영역은 캔버스 안에 있어야 합니다.")
+    cells = now[y:y + rh, x:x + rw]
+    counts = []
+    for before, after in pairs:
+        rgb = tuple(bytes.fromhex(before[1:]))
+        match = (cells[..., 3] > 0) & (cells[..., :3] == rgb).all(-1)
+        added = [{"x": x + int(i), "y": y + int(j), "before": before, "after": after, "reason": reason.strip()}
+                 for j, i in zip(*np.nonzero(match))] if before != after else []
+        patches.extend(added)
+        counts.append({"before": before, "after": after, "count": len(added)})
+    if any(c["count"] for c in counts):
+        out.mkdir(parents=True, exist_ok=True)
+        status.write_json_atomic(pf, {"patches": patches})
+    return counts
 
 
 def read_cells(d, cells=(), box=None, source="now"):
@@ -479,7 +521,20 @@ if __name__ == "__main__":
     ap.add_argument("--skip", nargs="+", default=[], metavar="X,Y", help="--outline-accept에서 뺄 칸")
     ap.add_argument("--from", dest="source", choices=("now", "base"), default="now",
                     help="now: 03 + patches.json(새 패치의 before가 맞아야 하는 그림), base: 마지막으로 내보낸 base.png")
+    ap.add_argument("--replace", nargs=2, action="append", metavar=("OLD", "NEW"), help="제작 팔레트의 두 색을 치환해 patches.json에 기록")
+    ap.add_argument("--region", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="--replace의 영역 (생략하면 그림 전체)")
+    ap.add_argument("--reason", help="--replace로 고친 이유")
     a = ap.parse_args()
+    if a.replace:
+        if a.read or a.box or a.outline or a.outline_accept or a.others or a.skip or a.source != "now":
+            ap.error("--replace는 --reason과 선택 사항인 --region만 함께 씁니다.")
+        try:
+            print(json.dumps(replace_colours(a.char_dir, a.replace, a.region, a.reason or ""), ensure_ascii=False))
+        except (ValueError, OSError) as e:
+            sys.exit(str(e))
+        sys.exit(0)
+    if a.region is not None or a.reason is not None:
+        ap.error("--region과 --reason은 --replace와 함께 씁니다.")
     if a.outline or a.outline_accept:
         try:
             skip = [tuple(int(v) for v in c.split(",")) for c in a.skip]

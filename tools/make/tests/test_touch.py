@@ -2,6 +2,7 @@
 the quality warnings and review images."""
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -103,6 +104,37 @@ def test_read_prints_cell_colours_of_03_plus_patches_and_changes_nothing(char_di
     run = subprocess.run([sys.executable, str(REPO / "tools/make/touch.py"), str(char_dir), "--read", "30,20"],
                          capture_output=True, text=True)
     assert run.returncode == 0 and run.stdout.splitlines()[-1] == f"30,20 {line}"
+
+
+def test_replace_records_both_colours_in_one_region_through_agent_wrapper(char_dir):
+    img = cleaned(char_dir)
+    colors = read(char_dir / "spec.json")["criteria"]["palette"]["colors"]
+    line, fill = touch.colour(img[20, 30]), touch.colour(img[21, 31])
+    other = next(c for c in colors if c not in (line, fill))
+    out = char_dir / "04-touch"
+    out.mkdir()
+    pf = out / "patches.json"
+    existing = {"x": 31, "y": 21, "before": fill, "after": line, "reason": "기존 손질"}
+    write(pf, {"patches": [existing]})
+    env = {**os.environ, "WB_AGENT_SCOPE": json.dumps({"dirs": [str(char_dir)]})}
+    command = [str(REPO / "tools/agent/run"), "python3", "tools/make/touch.py", str(char_dir)]
+    result = subprocess.run([*command, "--replace", line.upper(), fill, "--replace", fill, other,
+                             "--region", "30", "20", "3", "2", "--reason", "재질 색 맞춤"],
+                            cwd=REPO, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    patches = read(pf)["patches"]
+    assert patches[0] == existing and len(patches) == 7
+    assert {p["reason"] for p in patches[1:]} == {"재질 색 맞춤"}
+    after = touch.apply_patches(img, patches)
+    assert touch.colour(after[21, 31]) == fill  # The earlier patch is visible. No A → B → C cascade.
+    assert touch.colour(after[21, 32]) == other
+    assert (after != img).any(-1).sum() == 5
+    saved = pf.read_bytes()
+    for args in (["--replace", fill, "#abcdef"], ["--replace", "#abcdef", fill],
+                 ["--replace", fill, other, "--region", "-1", "0", "5", "5"]):
+        result = subprocess.run([*command, *args, "--reason", "재질 색 맞춤"], cwd=REPO, env=env,
+                                capture_output=True, text=True)
+        assert result.returncode != 0 and pf.read_bytes() == saved
 
 
 def test_failed_save_can_retry_without_changing_prior_pixels(char_dir, monkeypatch):
