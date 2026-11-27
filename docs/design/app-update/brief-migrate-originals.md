@@ -12,7 +12,7 @@
 4. **이전 뒤 비교**: 2번과 같은 목록을 다시 떠서 비교합니다. 통과 조건은 아래 셋입니다.
    - `assets/`에서 생긴 것은 두 재질 폴더의 `.workbench-registration` 하나씩뿐이고, 바뀌거나 사라진 파일은 0개.
    - `art/make/<재질>/`에서 생긴 것은 `registered-v2.json` 하나뿐이고, `registered.json`을 포함해 바뀐 파일은 0개.
-   - `git status --short`에서 위 두 파일 말고 새로 생긴 변화가 없음.
+   - `git status --short`에서 위 두 파일 말고 새로 생긴 변화가 없음. 앱의 등록 작업 일지 `.workbench/registration/`과 `.workbench/registration-locks/`는 설계 4절대로 생기지만, 고친 앱(main c8df8fb)은 그 안에 `.gitignore`를 두어 git status에 보이지 않아야 합니다(2026-11-27 리드가 고침).
 5. **Godot**: 원본 게임을 지난번처럼 창으로 띄워 첫 화면이 전과 같은지 캡처합니다.
 
 조건이 하나라도 어긋나면 더 누르지 말고 멈춰, 어긋난 파일 목록과 함께 보고합니다. 백업에서 되돌리지는 않습니다(되돌리기는 리드가 사용자와 정함).
