@@ -129,3 +129,5 @@
 - 01:21 첫 실행은 기준 커밋이 지시와 한 칸 다르다며 멈춤(코드 같음) → 지시 고쳐 다시. 55cc106: room-already-registered 코드, '제작본이 게임보다 새로움' 표시. 기능 시험 단위 74, E2E 16 통과. Opus 확인 요청.
 - 01:23 두 번째 수정 확인(Opus) 0건. 55cc106 main cherry-pick. 묶음 끝 전체 시험과 claude-a-4 마지막 항목 확인을 함께.
 - 01:27 claude-a-4 마지막 항목 확인 통과: 할 일 알림·등록 카드·제작 화면 머리에 '제작본이 게임보다 새로움', 두 확정 경로 모두 게임 assets 변화 0, 다른 에셋 화면 머리 그대로.
+- 01:33 묶음 끝 전체 시험(main a5177cf 뒤): typecheck 0, Python 898, E2E 149(1 건너뜀) 통과. 단위 회귀 2(maker-imports: 64e9b6e가 shared/maker/stages.ts에서 ../agents를 불러옴, codex-assets-overview: 목록 상태가 할 일과 어긋남 stopped≠idle). 기능 시험만 돌려 놓침. 구현 E1에게(app/w4-fix3).
+- 01:42 회귀 둘 고침(d12b868): makerAgentLiveness를 shared/agents로, 조합 시험의 비교식을 overview 설계(멈춘 것 = 실행 기다림 + 문제 있음)에 맞춤(리드). 관련 단위 127, typecheck 통과. main cherry-pick, app/out 다시 빌드. Wave 4 끝.
