@@ -3,14 +3,17 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mapCellPosition, mapTileHeight, type MapSettings } from '../../src/shared/maker/map'
+import { IPC } from '../../src/shared/ipc'
 import type { Point } from '../../src/shared/maker/projection'
 import type { AppConfig } from '../../src/shared/types'
-import { copyRoomExample, floor, lava, legacyRoom, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
+import { copyRoomExample, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
 const blank = 'second_cave'
+const blocked = '이미 게임에 넣은 방을 고쳐 다시 넣는 것은 아직 안 됩니다'
 const settings: MapSettings = { size: [8, 9], tileSize: 16, view: 'quarter', tilesets: [], props: [], description: '' }
+const oldSettings: MapSettings = { ...settings, size: [16, 12] }
 let root: string, game: string, userData: string, app: ElectronApplication | null, page: Page
 
 async function launch() {
@@ -47,6 +50,8 @@ async function restart() {
 
 const room = () => page.getByRole('region', { name: '방 편집', exact: true })
 const publish = () => room().getByRole('button', { name: '게임에 넣기', exact: true })
+const choose = (name: string) => room().getByRole('combobox', { name, exact: true })
+const lavaBrush = () => room().getByRole('button', { name: 'Dark cooled lava crust with sparse warm orange fissures.', exact: true })
 const card = (kind: 'registered' | 'make', name: string) =>
   page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="${kind}:${name}"]`)
 
@@ -72,11 +77,6 @@ async function cell(setting: MapSettings, point: Point): Promise<Point> {
 
 test('creates a blank room, saves a live stroke, reopens from the maker list, and registers the room', async () => {
   await openLegacy()
-  await room().getByLabel('타일셋', { exact: true }).selectOption(roomTiles)
-  await room().getByLabel('위 지형').selectOption(lava)
-  await room().getByLabel('아래 지형').selectOption(floor)
-  await room().getByRole('button', { name: '연결', exact: true }).click()
-  await expect(room().getByText('작업 파일 저장됨')).toBeVisible()
   await room().getByRole('button', { name: '이 방으로 새 방', exact: true }).click()
   const form = room().getByRole('form', { name: '이 방으로 새 방' })
   await form.getByLabel('방 이름').fill(blank)
@@ -84,9 +84,15 @@ test('creates a blank room, saves a live stroke, reopens from the maker list, an
   await form.getByLabel('세로 칸 수').fill('9')
   await form.getByRole('button', { name: '빈 방 만들기' }).click()
   await expect(room().getByText('놓은 프롭 없음')).toBeVisible()
+  await expect(publish()).toBeDisabled()
+  await expect(room().getByText('옛 형식에서 온 방 · 지형 통행 확인 필요')).toBeVisible()
+  await choose('타일셋').selectOption(roomTiles)
+  await choose('위 지형').selectOption(floor)
+  await choose('아래 지형').selectOption(lava)
+  await room().getByRole('button', { name: '연결', exact: true }).click()
+  await expect.poll(() => readPlacement(game, blank).tilesets).toEqual([{ name: roomTiles, upper: floor, lower: lava }])
   const bounds = await room().getByLabel('방 칸 편집').boundingBox()
-  const brush = room().getByRole('button', { name: 'Dark cooled lava crust with sparse warm orange fissures.', exact: true })
-  await brush.click()
+  await lavaBrush().click()
   await page.mouse.move(...await cell(settings, [2, 2]))
   await page.mouse.down()
   await expect.poll(() => readPlacement(game, blank).terrain[2][2]).toBe(lava)
@@ -100,13 +106,25 @@ test('creates a blank room, saves a live stroke, reopens from the maker list, an
   await expect.poll(() => readPlacement(game, blank).terrain[2].slice(2, 5)).toEqual([lava, lava, lava])
   await room().getByRole('button', { name: '통행', exact: true }).click()
   await page.mouse.click(...await cell(settings, [3, 3]))
-  await expect.poll(() => readPlacement(game, blank).pass[3][3]).toBe('#')
   expect(existsSync(registeredRoomPath(game, blank))).toBe(false)
 
   await restart()
   await list()
   await card('make', blank).click()
   await expect(room().getByLabel('방 칸 편집')).toBeVisible()
+  expect(readPlacement(game, blank).pass[3][3]).toBe('#')
+  await expect(choose('위 지형')).toHaveValue(floor)
+  await expect(choose('아래 지형')).toHaveValue(lava)
+  await choose('위 지형').selectOption(lava)
+  await choose('아래 지형').selectOption(floor)
+  await room().getByRole('button', { name: '연결 저장', exact: true }).click()
+  await expect.poll(() => readPlacement(game, blank).tilesets).toEqual([{ name: roomTiles, upper: lava, lower: floor }])
+  await room().getByRole('button', { name: '연결 해제', exact: true }).click()
+  await expect.poll(() => readPlacement(game, blank).tilesets).toEqual([])
+  await choose('위 지형').selectOption(lava)
+  await choose('아래 지형').selectOption(floor)
+  await room().getByRole('button', { name: '연결', exact: true }).click()
+  await room().getByRole('button', { name: '통행 확인', exact: true }).click()
   await expect(page.getByText('아직 게임에 넣지 않음')).toBeVisible()
   await publish().click()
   await expect.poll(() => existsSync(join(registeredRoomPath(game, blank), 'map-preview.png'))).toBe(true)
@@ -115,19 +133,25 @@ test('creates a blank room, saves a live stroke, reopens from the maker list, an
   expect(existsSync(join(registeredRoomPath(game, blank), 'map-ground.png'))).toBe(true)
 })
 
-test('keeps v1 publishing disabled after moving a prop and restarting until explicit confirmation', async () => {
+test('keeps the registered v1 card, preview and registration block after moving a prop and restarting', async () => {
   await openLegacy()
   await expect(publish()).toBeDisabled()
   await room().getByRole('button', { name: 'draft_cave_rock · 1, 1', exact: true }).click()
-  await page.mouse.click(...await cell({ ...settings, size: [16, 12] }, [2, 2]))
+  await expect(room().getByRole('img', { name: '등록된 방 그림' })).toBeVisible()
+  await page.mouse.click(...await cell(oldSettings, [2, 2]))
   await expect.poll(() => readPlacement(game, legacyRoom).props[0]).toMatchObject({ x: 2, y: 2 })
+  await expect(room().getByRole('img', { name: '등록된 방 그림' })).toBeVisible()
   expect(readPlacement(game, legacyRoom).passCheck).toBe('needed')
 
   await restart()
   await list()
+  await expect(card('registered', legacyRoom)).toContainText('작업 파일 있음')
+  await expect(card('registered', legacyRoom)).toContainText(blocked)
+  await expect(card('make', legacyRoom)).toHaveCount(0)
   await openLegacy()
   await expect(room().getByText('옛 형식에서 온 방 · 지형 통행 확인 필요')).toBeVisible()
   await expect(room().getByRole('button', { name: 'draft_cave_rock · 2, 2', exact: true })).toBeVisible()
+  await expect(room().getByRole('img', { name: '등록된 방 그림' })).toBeVisible()
   await expect(publish()).toBeDisabled()
   await room().getByRole('button', { name: '통행 확인', exact: true }).click()
   await expect.poll(() => readPlacement(game, legacyRoom).passCheck).toBeUndefined()
@@ -135,8 +159,53 @@ test('keeps v1 publishing disabled after moving a prop and restarting until expl
   await restart()
   await list()
   await openLegacy()
-  await expect(publish()).toBeEnabled()
+  await expect(publish()).toBeDisabled()
   await expect(room().getByText('출구 없음')).toBeVisible()
-  await publish().click()
-  await expect(room().getByRole('alert')).toContainText('이미 게임에 넣은 방을 고쳐 다시 넣는 것은 아직 안 됩니다.')
+  await expect(room().getByText(blocked, { exact: true })).toBeVisible()
+})
+
+test('recovers a refused stroke on top of a concurrent room edit and continues painting', async () => {
+  await openLegacy()
+  const external = readPlacement(game, legacyRoom)
+  external.props[0].x = 4
+  writeFileSync(placementPath(game, legacyRoom), JSON.stringify(external))
+  await lavaBrush().click()
+  await page.mouse.click(...await cell(oldSettings, [1, 0]))
+  await expect(room().getByRole('alert')).toContainText('다른 창이나 파일에서 방이 바뀌었습니다')
+  await room().getByRole('button', { name: '작업 초안 복구', exact: true }).click()
+  await expect(room().getByRole('button', { name: 'draft_cave_rock · 4, 1', exact: true })).toBeVisible()
+  expect(readPlacement(game, legacyRoom).terrain[0][1]).toBe(lava)
+  await lavaBrush().click()
+  await page.mouse.click(...await cell(oldSettings, [2, 0]))
+  await expect.poll(() => readPlacement(game, legacyRoom).terrain[0].slice(1, 3)).toEqual([lava, lava])
+})
+
+test('finishes queued strokes on window close while the first save reply is pending', async () => {
+  await openLegacy()
+  if (!app) throw new Error('The app is missing')
+  await app.evaluate(({ ipcMain, BrowserWindow }, channel) => {
+    // Gate the first real reply until the window starts closing. The save itself still writes normally.
+    type Handler = (...args: unknown[]) => unknown
+    const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+    const save = handlers.get(channel)
+    if (!save) throw new Error('The room save handler is missing')
+    ipcMain.removeHandler(channel)
+    ipcMain.handleOnce(channel, async (...args) => {
+      ipcMain.handle(channel, save)
+      const result = await save(...args)
+      const window = BrowserWindow.getAllWindows()[0]
+      await new Promise<void>((resolve) => window.once('close', () => resolve()))
+      return result
+    })
+  }, IPC.makerRoomSave)
+
+  await lavaBrush().click()
+  await page.mouse.click(...await cell(oldSettings, [1, 0]))
+  await expect.poll(() => readPlacement(game, legacyRoom).terrain[0][1]).toBe(lava)
+  await page.mouse.click(...await cell(oldSettings, [2, 0]))
+  await expect(room().getByRole('status')).toHaveText('저장 중…')
+  expect(readPlacement(game, legacyRoom).terrain[0][2]).toBe(floor)
+
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
+  await expect.poll(() => readPlacement(game, legacyRoom).terrain[0].slice(1, 3)).toEqual([lava, lava])
 })

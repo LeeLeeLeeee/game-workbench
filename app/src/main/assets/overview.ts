@@ -16,9 +16,9 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   const inGame = new Set(found.assets.map((asset) => asset.name))
   const entries = makeEntries(gameId, game, runOf, now, auto, queued)
   // Registered from a make of this game: its make page opens from the asset (제작 화면 열기).
-  const madeHere = new Set(entries.filter((entry) => entry.place === 'registered').map((entry) => entry.char))
+  const madeHere = new Map(entries.filter((entry) => entry.place === 'registered').map((entry) => [entry.char, entry]))
   const makes = entries.flatMap((entry): MakeOverviewRow[] => {
-    if (entry.place === 'registered') return []
+    if (entry.place === 'registered' && (!entry.registrationBlock || inGame.has(entry.char))) return []
     const base = { char: entry.char, title: entry.title, kind: entry.kind, stage: entry.stage, updatedAt: entry.updatedAt, inGame: inGame.has(entry.char) }
     if (entry.item === null) return [{ ...base, state: 'draft', task: '요청을 아직 저장하지 않았습니다', queued: null }]
     const state = entry.item.queued !== undefined ? 'queued' : entry.waitsForRun ? 'idle' : entry.item.group
@@ -34,7 +34,11 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   // One asset, one card: a made asset that is still listed (unfinished, damaged record, name taken) carries the
   // registered one of its name (inGame) instead of a second card.
   const made = new Set(makes.map((row) => row.char))
-  const registered = found.assets.filter((asset) => !made.has(asset.name)).map((asset): RegisteredOverviewRow => ({ ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: madeHere.has(asset.name) }))
+  const registered = found.assets.filter((asset) => !made.has(asset.name)).map((asset): RegisteredOverviewRow => {
+    const registrationBlock = madeHere.get(asset.name)?.registrationBlock
+    return { ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: madeHere.has(asset.name),
+      ...(registrationBlock ? { registrationBlock } : {}) }
+  })
   const sounds = listSounds(game)
   return { gameId, makes, registered, ...(sounds.length ? { sounds } : {}), characterDir: found.characterDir, dirExists: found.dirExists }
 }

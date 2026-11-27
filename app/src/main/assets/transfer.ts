@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
 import type { ActionResult, AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
+import { roomRegistrationBlocked } from '../../shared/maker/room'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { makeDisplayName } from '../maker/management'
 import { createMakeStore, makeDir } from '../maker/store'
@@ -58,6 +59,11 @@ function copyTree(gamePath: string, from: string, to: string): void {
 
 /** art/make/<char>/registered.json: this make was put in the game as that asset folder (game-relative). */
 const REGISTERED = 'registered.json'
+
+export function hasRoomRegistration(game: string, name: string, destination = registeredDirectory(game, name)): boolean {
+  return lstatSync(destination, { throwIfNoEntry: false }) !== undefined ||
+    lstatSync(join(makeDir(game), name, REGISTERED), { throwIfNoEntry: false }) !== undefined
+}
 
 /** What copyTree copies from a folder, as {path inside it: sha256}; null when there is no such folder. */
 function treeHashes(gamePath: string, dir: string): Map<string, string> | null {
@@ -246,7 +252,9 @@ export function registerMake(gamePath: string, char: string, options?: { approva
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
     let statusHash: string | undefined
-    const view = getMake(createMakeStore(gamePath, bytes => { statusHash = sha256(bytes) }), char, new Date().toISOString())
+    const store = createMakeStore(gamePath, bytes => { statusHash = sha256(bytes) })
+    if (store.readSpec(char)?.kind === 'map' && hasRoomRegistration(gamePath, char)) throw new Error(roomRegistrationBlocked)
+    const view = getMake(store, char, new Date().toISOString())
     if (!view || view.fileProblem || view.stale || view.job.broken || !view.job.started || view.job.steps.some((s) => s.state !== 'done' || s.waiting !== null)) {
       throw new Error('모든 제작 단계와 확인을 마친 뒤 등록할 수 있습니다.')
     }
@@ -278,6 +286,7 @@ function registerLegacy(gamePath: string, char: string, view: Omit<MakerView, 'r
   let staging: string | null = null
   let created: string | null = null
   try {
+    if (view.job.kind === 'map' && hasRoomRegistration(gamePath, char, destination)) throw new Error(roomRegistrationBlocked)
     const maker = join(gamePath, view.dir)
     const final = view.job.steps.at(-1)!
     const state = readRegistration(gamePath, view.dir, char, relative(gamePath, destination))

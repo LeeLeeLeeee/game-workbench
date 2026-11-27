@@ -1,9 +1,13 @@
 import type { ActionResult } from '../contracts/shell'
-import { mapCanvas, mapTileHeight, writeMapOutput, type MapFix, type MapSettings, type MapV2 } from './map'
+import { mapCanvas, mapCellKey, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapSettings, type MapV2 } from './map'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
 
-export type RoomPlacement = MapV2 & { passCheck?: 'needed'; terrainEdits?: MapFix['terrain'] }
+export const roomRegistrationBlocked = '이미 게임에 넣은 방을 고쳐 다시 넣는 것은 아직 안 됩니다'
+
+export type RoomPlacement = MapV2 & {
+  passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
+}
 
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point }
 export interface RoomSnapshot {
@@ -18,15 +22,19 @@ export interface RoomSnapshot {
   warnings: string[]
   drafts: string[]
   originalPreview: string | null
+  originalGround: RoomImage | null
 }
+
+export interface RoomDraft { base: RoomPlacement; placement: RoomPlacement }
+export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
 export type RoomSave = { ok: true; revision: string } | { ok: false; message: string; draft: string }
 
 export interface RoomApi {
-  makerRoomOpen(gameId: string, room: string): Promise<RoomSnapshot>
+  makerRoomOpen(gameId: string, room: string, draft?: string): Promise<RoomSnapshot>
   makerRoomCreate(gameId: string, source: string, room: string, size: Point): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>
-  makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement): Promise<string>
+  makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
   makerRoomPublish(gameId: string, room: string, revision: string): Promise<ActionResult>
 }
 
@@ -42,12 +50,24 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, passCheck, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, ...map } = source
   return writeMapOutput({
     ...map, size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
     preview: { size: mapCanvas({ ...source, size }), origin: [0, 0] }
   }, {})
+}
+
+export function paintRoomTerrain(room: RoomPlacement, cells: Point[], terrain: string): RoomPlacement {
+  const previous = room.terrainEdits ?? []
+  const recorded = new Map(previous.map((cell) => [mapCellKey(cell), cell.terrain]))
+  const touched = cells.map(([x, y]) => ({ x, y, terrain }))
+    .filter((cell) => room.terrain[cell.y][cell.x] !== terrain || recorded.get(mapCellKey(cell)) !== terrain)
+  if (!touched.length) return room
+  const rows = room.terrain.slice()
+  for (const y of new Set(touched.map((cell) => cell.y))) rows[y] = rows[y].slice()
+  for (const { x, y } of touched) rows[y][x] = terrain
+  return { ...room, terrain: rows, terrainEdits: mergeTerrainCells(previous, touched) }
 }
 
 /** Same footprint, anchor, scaling and paint order as Python's map preview. */

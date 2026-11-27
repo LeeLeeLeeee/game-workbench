@@ -6,9 +6,10 @@ import { currentStage, failureRoute, finishing, makerStages, stageTask } from '.
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import type { JobStep } from '../../shared/maker/job'
 import { CHAR_NAME } from '../../shared/maker/spec'
+import { roomRegistrationBlocked } from '../../shared/maker/room'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
-import { materialRegistrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
+import { hasRoomRegistration, materialRegistrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
 import { getGame } from '../config'
 import { activity, item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
@@ -27,6 +28,7 @@ export interface MakeEntry {
   updatedAt: string
   /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
   waitsForRun?: boolean
+  registrationBlock?: string
 }
 
 function latestStepCompletion(steps: readonly JobStep[]): string | null {
@@ -44,7 +46,12 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   try {
     // getMake reads an unreadable spec.json as "no asset"; here it is an asset that stopped. A folder that lost it but
     // keeps its request or progress is one too.
-    if (store.readSpec(char) === null) {
+    const spec = store.readSpec(char)
+    if (spec?.kind === 'map' && hasRoomRegistration(game, char)) {
+      const blocked = item(target, 'stopped', title, roomRegistrationBlocked, lastRun, spec.createdAt)
+      return { ...entry({ ...blocked, blockedReason: roomRegistrationBlocked }, 'map'), place: 'registered', registrationBlock: roomRegistrationBlocked }
+    }
+    if (spec === null) {
       const folder = join(makeDir(game), char)
       if (!['status.json', 'decisions.json', 'requests'].some((file) => existsSync(join(folder, file)))) return null
       return entry(stopped(target, title, '이 에셋의 설정 파일(spec.json)이 없습니다', `art/make/${char}/spec.json을 되살리거나 에셋을 지우세요`, lastRun, ''))

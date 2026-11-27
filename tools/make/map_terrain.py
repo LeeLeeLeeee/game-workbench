@@ -437,12 +437,16 @@ def confirm(d, expected, cells):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("review", "confirm"))
+    parser.add_argument("action", choices=("review", "confirm", "placement-edits"))
     parser.add_argument("asset", type=Path)
     args = parser.parse_args()
     try:
         if args.action == "review":
             result = review(args.asset)
+        elif args.action == "placement-edits":
+            _, spec, _, state, _ = status.load(args.asset)
+            layout, _ = placement(args.asset, spec, state["steps"].get("05-map", {}).get("inputs", {}))
+            result = {key: layout[key] for key in ("terrainEdits", "terrainMigratedFrom", "terrainMigrationCount") if layout and key in layout}
         else:
             draft = json.load(sys.stdin)
             result = confirm(args.asset, draft["revision"], draft["cells"])

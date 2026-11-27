@@ -21,16 +21,16 @@ if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA)
 let mainWindow: BrowserWindow | null = null
 const ctx = createContext(() => mainWindow)
 
-/** How long closing waits for the effect saves the screen still has (F1 re-review 2 P2-2). */
+/** How long closing waits for the saves the screen still has. */
 const FLUSH_BEFORE_CLOSE_MS = 3000
 /** The window's waiting saves were sent (or the wait ran out): closing and quitting go on. */
 let savesFlushed = false
 
-/** Asks the page to send the effect saves it still has and waits for them, then `next` (close or quit again). */
+/** Asks the page to send the saves it still has and waits for them, then `next` (close or quit again). */
 async function flushThen(win: BrowserWindow, next: () => void): Promise<void> {
   try {
     await Promise.race([
-      win.webContents.executeJavaScript('window.wbFlushEffectSaves ? window.wbFlushEffectSaves() : null'),
+      win.webContents.executeJavaScript('Promise.allSettled([window.wbFlushEffectSaves?.(), window.wbFlushRoomSaves?.()])'),
       new Promise((resolve) => setTimeout(resolve, FLUSH_BEFORE_CLOSE_MS))
     ])
   } catch { /* A page that cannot answer has nothing to wait for. */ }
@@ -38,7 +38,7 @@ async function flushThen(win: BrowserWindow, next: () => void): Promise<void> {
   next()
 }
 
-// Quitting (the menu, Cmd+Q, app.quit()) waits for the window's effect saves first; closing the window does too.
+// Quitting (the menu, Cmd+Q, app.quit()) waits for the window's saves first; closing the window does too.
 app.on('before-quit', (event) => {
   const win = mainWindow
   if (savesFlushed || win === null || win.isDestroyed()) return

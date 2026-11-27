@@ -46,6 +46,7 @@ export interface RegisteredOverviewRow {
   working: number
   /** Put in the game by a make of this game, whose make page (관절·부위 다시 요청) opens from the asset. */
   made: boolean
+  registrationBlock?: string
 }
 
 export interface AssetOverview {

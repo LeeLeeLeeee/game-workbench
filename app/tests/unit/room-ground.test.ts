@@ -1,9 +1,15 @@
 import { execFileSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { mapTileHeight, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
 import { renderRoomGround, roomImage, type RoomImage, type RoomTiles } from '../../src/shared/maker/roomGround'
 import { diamondPixel, tilesetMasks, type TilesetLayout } from '../../src/shared/maker/tileset'
+
+import { roomResources } from '../../src/main/maker/roomResources'
+import { copyRoomExample, roomTiles } from '../fixtures/rooms'
 
 const ids = ['🌋', 'stone', '\uE000']
 
@@ -74,3 +80,45 @@ it.each([[16, 'quarter'], [47, 'quarter'], [16, 'side'], [47, 'side']] as const)
     }
   }
 )
+
+it('loads the same pixel files as Python when maker and registered tilesets differ', () => {
+  const game = mkdtempSync(join(tmpdir(), 'wb-tiles-files-'))
+  try {
+    copyRoomExample(resolve('.'), game)
+    const maker = join(game, 'art/make', roomTiles)
+    cpSync(resolve('../examples/sprite-lab/art/make', roomTiles), maker, { recursive: true })
+    const settings: MapSettings = { size: [8, 9], tileSize: 16, view: 'quarter', tilesets: [roomTiles], props: [], description: '' }
+    const file = join(maker, 'tiles.png')
+    const atlas = PNG.sync.read(readFileSync(file))
+    const alpha = atlas.data.subarray(0, atlas.width * mapTileHeight(settings) * 4)
+      .findIndex((byte, index) => index % 4 === 3 && byte === 255 && Math.floor(index / 4) % atlas.width < settings.tileSize)
+    expect(alpha).toBeGreaterThanOrEqual(0)
+    const pixel = (alpha - 3) / 4
+    const x = pixel % atlas.width, y = Math.floor(pixel / atlas.width)
+    atlas.data[pixel * 4] ^= 0xff
+    writeFileSync(file, PNG.sync.write(atlas))
+    const ts = roomResources(game, settings, { terrains: [], tilesets: [], props: [] }, false).tiles[roomTiles]
+    const python = execFileSync('python3', ['-c', [
+      'import base64, json, sys',
+      'from pathlib import Path',
+      'from map import resources',
+      'from map_geometry import render_ground',
+      'settings = json.load(sys.stdin)',
+      'terrains, [tileset], _, _ = resources(Path(sys.argv[1]), settings)',
+      'terrain = [[tileset["lower"]] * settings["size"][0] for _ in range(settings["size"][1])]',
+      'ground, _, _ = render_ground(settings, terrain, terrains, [tileset])',
+      'print(json.dumps({"upper": tileset["upper"], "lower": tileset["lower"], "terrains": terrains, "terrain": terrain,',
+      '    "ground": base64.b64encode(ground.tobytes()).decode()}))'
+    ].join('\n'), join(game, 'art/make/room')], {
+      input: JSON.stringify(settings), env: { ...process.env, PYTHONPATH: resolve('../tools/make') }, encoding: 'utf8'
+    })
+    const { upper, lower, terrains, terrain, ground } = JSON.parse(python) as Pick<MapV2, 'terrains' | 'terrain'> & {
+      upper: string; lower: string; ground: string
+    }
+    const drawn = renderRoomGround(settings, { terrains, terrain }, [{ ...ts, upper, lower }])
+    expect(Buffer.from(drawn.image.data).toString('base64')).toBe(ground)
+    expect(ts.lowerImage.data[(y * settings.tileSize + x) * 4]).toBe(atlas.data[pixel * 4])
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})

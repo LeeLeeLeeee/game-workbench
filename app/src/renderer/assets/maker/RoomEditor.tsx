@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { roomFootprints, roomPreview, roomSprites, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { paintRoomTerrain, roomFootprints, roomPreview, roomRegistrationBlocked, roomSprites, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { isRecord } from '../../../shared/validators'
 import { errorText } from '../../input'
@@ -14,6 +14,10 @@ const zoomLevels = [0.5, 1, 2, 3, 4]
 type RoomTool = 'terrain' | 'pass' | 'prop'
 type EditTask = { placement: RoomPlacement; confirm: boolean }
 type SaveFailure = { message: string; draft: string }
+
+const roomSaves = new Set<Promise<void>>()
+declare global { interface Window { wbFlushRoomSaves?: () => Promise<void> } }
+window.wbFlushRoomSaves = async () => { await Promise.allSettled(roomSaves) }
 
 export function NewRoomForm({ gameId, source, onCreated, onCancel }: {
   gameId: string; source: string; onCreated: (name: string) => void; onCancel: () => void
@@ -62,7 +66,14 @@ export function RoomEditor(props: EditorProps) {
     )
     return () => { current = false }
   }, [attempt, gameId, name])
-  if (loaded?.attempt === attempt) return <RoomWork key={attempt} {...props} initial={loaded.room} onReload={reload} />
+  const [restored, setRestored] = useState<{ attempt: number; room: RoomSnapshot; draft: string } | null>(null)
+  async function recover(draft: string) {
+    const room = await window.wb.makerRoomOpen(gameId, name, draft)
+    setRestored({ attempt, room, draft })
+  }
+  const recovery = restored?.attempt === attempt ? restored : null
+  if (loaded?.attempt === attempt) return <RoomWork key={recovery?.draft ?? attempt} {...props}
+    initial={recovery?.room ?? loaded.room} onReload={reload} onRecover={recover} />
   return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} actions={actions} />
     {form}
@@ -73,8 +84,8 @@ export function RoomEditor(props: EditorProps) {
   </div>
 }
 
-function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, onReload, onRegistered }: EditorProps & {
-  initial: RoomSnapshot; onReload: () => void
+function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, onReload, onRecover, onRegistered }: EditorProps & {
+  initial: RoomSnapshot; onReload: () => void; onRecover: (draft: string) => Promise<void>
 }) {
   const [map, setMap] = useState(initial.placement)
   const [tool, setTool] = useState<RoomTool>('terrain')
@@ -91,11 +102,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const [published, setPublished] = useState(initial.inGame)
   const [registered, setRegistered] = useState(initial.registered)
   const [notice, setNotice] = useState('')
+  const [recovering, setRecovering] = useState(false)
+  const [unreadableDraft, setUnreadableDraft] = useState('')
   const [session] = useState(() => crypto.randomUUID())
   const history = useRef<{ undo: RoomPlacement[]; redo: RoomPlacement[] }>({ undo: [], redo: [] })
   const stroke = useRef<{ pointer: number; point: Point | null; remembered: boolean } | null>(null)
   const latest = useRef(initial.placement)
-  const save = useRef({ revision: initial.revision, pending: [] as EditTask[], running: false, blocked: false })
+  const save = useRef({ revision: initial.revision, base: initial.placement, pending: [] as EditTask[], running: false, blocked: false, draft: '' })
   const footprints = useMemo(() => roomFootprints(initial.props), [initial.props])
   const settings = initial.settings
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
@@ -103,12 +116,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains }, setData),
     [settings, map.terrain, map.terrains, setData])
   const sprites = useMemo(() => roomSprites({ ...initial.placement, props: map.props }, initial.props), [initial, map.props])
-  const preview = useMemo(() => roomPreview(ground.image, sprites), [ground.image, sprites])
-  const unlinked = initial.unlinked.filter((tile) => !map.tilesets.some((pair) => pair.name === tile))
-  const showOriginal = initial.originalPreview && map.tilesets.length === 0 &&
-    map.terrain === initial.placement.terrain && map.props === initial.placement.props
+  const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
+  const background = (useOriginalGround && initial.originalGround) || ground.image
+  const preview = useMemo(() => roomPreview(background, sprites), [background, sprites])
+  const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name)])]
+  const showOriginal = useOriginalGround && initial.originalPreview
   const passOptions: MapPass[] = settings.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
-  const locked = failure !== null || publishing
+  const locked = failure !== null || publishing || recovering
 
   async function flush() {
     const queue = save.current
@@ -121,13 +135,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
         const result = await window.wb.makerRoomSave(gameId, name, session, queue.revision, task.placement, task.confirm)
         if (!result.ok) throw result
         queue.revision = result.revision
+        queue.base = task.placement
       }
+      window.wb.makerRoomDraft(gameId, name, session, null, queue.base)
     } catch (error) {
       queue.blocked = true
-      let draft = isRecord(error) && typeof error.draft === 'string' ? error.draft : ''
-      try { draft = await window.wb.makerRoomDraft(gameId, name, session, latest.current) }
-      catch { /* The last draft written by the main process can still be opened after reloading. */ }
-      setFailure({ message: isRecord(error) && typeof error.message === 'string' ? error.message : errorText(error), draft })
+      setFailure({ message: isRecord(error) && typeof error.message === 'string' ? error.message : errorText(error), draft: queue.draft })
     } finally {
       queue.running = false
       setSaving(false)
@@ -135,17 +148,41 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   }
 
   function edit(placement: RoomPlacement, confirm = false) {
-    if (save.current.blocked) return
+    const queue = save.current
+    if (queue.blocked) return
     const next = writeMapOutput(placement, footprints)
+    try {
+      const staged = window.wb.makerRoomDraft(gameId, name, session, next, queue.base)
+      if (!staged.ok) throw new Error(staged.message)
+      queue.draft = staged.path
+    } catch (error) {
+      queue.blocked = true
+      setFailure({ message: errorText(error), draft: queue.running ? queue.draft : '' })
+      return
+    }
     latest.current = next
     setMap(next)
     setPublished(false)
     setNotice('')
-    const pending = save.current.pending
+    const { pending } = queue
     // The newest snapshot includes the preceding brush updates. Keep confirmation as its own write.
     if (!confirm && pending.length > 0 && !pending.at(-1)?.confirm) pending.pop()
     pending.push({ placement: next, confirm })
-    void flush()
+    if (!queue.running) {
+      const running = flush()
+      roomSaves.add(running)
+      void running.finally(() => roomSaves.delete(running))
+    }
+  }
+
+  async function recover(draft: string) {
+    setRecovering(true)
+    setNotice('')
+    try { await onRecover(draft) }
+    catch (error) {
+      setNotice(errorText(error))
+      setUnreadableDraft(draft)
+    } finally { setRecovering(false) }
   }
 
   function remember() {
@@ -164,17 +201,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     const current = latest.current
     let next: RoomPlacement
     if (tool === 'terrain') {
-      const touched = cells.filter(([x, y]) => current.terrain[y][x] !== terrain)
-      if (touched.length === 0) return
-      const rows = current.terrain.slice()
-      for (const y of new Set(touched.map((cell) => cell[1]))) rows[y] = rows[y].slice()
-      for (const [x, y] of touched) rows[y][x] = terrain
-      next = { ...current, terrain: rows }
-      if (current.terrainEdits) {
-        const edits = new Map(current.terrainEdits.map((entry) => [`${entry.x},${entry.y}`, entry]))
-        for (const [x, y] of touched) edits.set(`${x},${y}`, { x, y, terrain })
-        next.terrainEdits = [...edits.values()]
-      }
+      next = paintRoomTerrain(current, cells, terrain)
+      if (next === current) return
     } else if (tool === 'pass') {
       const edits = new Map(current.passEdits.map((entry) => [`${entry.x},${entry.y}`, entry]))
       let changed = false
@@ -254,7 +282,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
 
   return <div className="review-screen room-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} meta={`맵 · ${settings.size.join('×')}칸`}
-      status={{ word: 'Godot 장면 없음' }} actions={<>{actions}<Button disabled={locked || saving || !!map.passCheck || published}
+      status={{ word: 'Godot 장면 없음' }} actions={<>{actions}<Button disabled={locked || saving || !!map.passCheck || registered}
         onClick={() => void publish()}>게임에 넣기</Button></>} primary={<Button variant="primary" disabled>Godot 장면 만들기</Button>} />
     {form}
     <ViewBar>
@@ -289,9 +317,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
             const { passCheck, ...confirmed } = latest.current
             edit(confirmed, true)
           }}>통행 확인</Button>}
-          {unlinked.length > 0 && <TileLinks key={unlinked.join(',')} names={unlinked} room={map} disabled={locked} onLink={(link) => {
+          {tileNames.length > 0 && <TileLinks names={tileNames} room={map} disabled={locked} onLink={(name, link) => {
             remember()
-            edit({ ...map, tilesets: [...map.tilesets, link] })
+            const current = latest.current
+            const tilesets = [...current.tilesets]
+            const index = tilesets.findIndex((entry) => entry.name === name)
+            if (index === -1 && link) tilesets.push(link)
+            if (index !== -1) tilesets.splice(index, 1, ...(link ? [link] : []))
+            edit({ ...current, tilesets })
           }} />}
         </> : <>
           <h2>통행 붓</h2>
@@ -302,11 +335,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
       <div className="room-stage">
         <div className="room-stage-pad">
           <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
-            <RoomBitmap image={preview.image} zoom={zoom} origin={preview.geometry.origin} />
+            {!showOriginal && <RoomBitmap image={preview.image} zoom={zoom} origin={preview.geometry.origin} />}
             {showOriginal && <img className="room-original" alt="등록된 방 그림" src={initial.originalPreview ?? undefined}
               style={{ left: -map.preview.origin[0] * zoom, top: -map.preview.origin[1] * zoom,
                 width: map.preview.size[0] * zoom, height: map.preview.size[1] * zoom }} />}
             <RoomOverlay map={map} initial={initial} zoom={zoom} hover={hover} grid={grid} showPass={showPass}
+              propCell={showOriginal && tool === 'prop' ? map.props[propIndex] : undefined}
               onPointerDown={down} onPointerMove={move} onPointerUp={end} onLostPointerCapture={end}
               onPointerLeave={() => setHover(null)} />
           </div>
@@ -323,14 +357,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
         <div className="room-game">
           <h2>게임</h2>
           <p>{gameState}</p>
+          {registered && <p>{roomRegistrationBlocked}</p>}
           <p>{map.exits.length ? `출구 ${map.exits.length}개` : '출구 없음'}</p>
           {notice && <p role="alert">{notice}</p>}
           {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
           {failure && <p role="alert">{failure.message}</p>}
           {(failure || notice) && <Button onClick={onReload}>최신 방 다시 읽기</Button>}
-          {drafts.map((draft, i) => <Button key={draft} onClick={() => void window.wb.revealInFinder(gameId, draft)}>
-            보존한 작업 파일 열기{drafts.length > 1 ? ` ${i + 1}` : ''}
+          {drafts.map((draft, i) => <Button key={draft} disabled={recovering || publishing || saving} onClick={() => void recover(draft)}>
+            작업 초안 복구{drafts.length > 1 ? ` ${i + 1}` : ''}
           </Button>)}
+          {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
         </div>
       </aside>
     </div>
@@ -347,22 +383,41 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   </div>
 }
 
+type TileLink = RoomPlacement['tilesets'][number]
+
 function TileLinks({ names, room, disabled, onLink }: {
-  names: string[]; room: RoomPlacement; disabled: boolean; onLink: (link: RoomPlacement['tilesets'][number]) => void
+  names: string[]; room: RoomPlacement; disabled: boolean; onLink: (name: string, link: TileLink | null) => void
 }) {
-  const [name, setName] = useState(names[0])
-  const [upper, setUpper] = useState(room.terrains[0].id)
-  const [lower, setLower] = useState(room.terrains[1]?.id ?? upper)
-  const terrains = room.terrains.map((entry, i) => <option key={entry.id} value={entry.id}>{mapTerrainName(entry, i)}</option>)
+  const id = useId()
+  const [selected, setName] = useState(names[0])
+  const name = names.includes(selected) ? selected : names[0]
+  const link = room.tilesets.find((entry) => entry.name === name)
   return <div className="room-links">
     <h2>타일셋 연결</h2>
-    <label>타일셋 <select value={name} onChange={(event) => setName(event.target.value)}>
+    <label htmlFor={`${id}-tile`}>타일셋</label>
+    <select id={`${id}-tile`} value={name} disabled={disabled} onChange={(event) => setName(event.target.value)}>
       {names.map((tile) => <option key={tile}>{tile}</option>)}
-    </select></label>
-    <label>위 지형 <select value={upper} onChange={(event) => setUpper(event.target.value)}>{terrains}</select></label>
-    <label>아래 지형 <select value={lower} onChange={(event) => setLower(event.target.value)}>{terrains}</select></label>
-    <Button disabled={disabled || upper === lower} onClick={() => onLink({ name, upper, lower })}>연결</Button>
+    </select>
+    <TileLinkFields key={JSON.stringify([name, link])} id={id} name={name} link={link} room={room} disabled={disabled} onLink={onLink} />
   </div>
+}
+
+function TileLinkFields({ id, name, link, room, disabled, onLink }: {
+  id: string; name: string; link?: TileLink; room: RoomPlacement; disabled: boolean
+  onLink: (name: string, link: TileLink | null) => void
+}) {
+  const [upper, setUpper] = useState(link?.upper ?? room.terrains[0].id)
+  const [lower, setLower] = useState(link?.lower ?? room.terrains[1]?.id ?? upper)
+  const terrains = room.terrains.map((entry, i) => <option key={entry.id} value={entry.id}>{mapTerrainName(entry, i)}</option>)
+  return <>
+    <label htmlFor={`${id}-upper`}>위 지형</label>
+    <select id={`${id}-upper`} value={upper} disabled={disabled} onChange={(event) => setUpper(event.target.value)}>{terrains}</select>
+    <label htmlFor={`${id}-lower`}>아래 지형</label>
+    <select id={`${id}-lower`} value={lower} disabled={disabled} onChange={(event) => setLower(event.target.value)}>{terrains}</select>
+    <Button disabled={disabled || upper === lower || (link?.upper === upper && link.lower === lower)}
+      onClick={() => onLink(name, { name, upper, lower })}>{link ? '연결 저장' : '연결'}</Button>
+    {link && <Button disabled={disabled} onClick={() => onLink(name, null)}>연결 해제</Button>}
+  </>
 }
 
 function RoomBitmap({ image, origin, zoom }: { image: RoomImage; origin: Point; zoom: number }) {
@@ -374,8 +429,8 @@ function RoomBitmap({ image, origin, zoom }: { image: RoomImage; origin: Point; 
     style={{ width: image.width * zoom, height: image.height * zoom, left: -origin[0] * zoom, top: -origin[1] * zoom }} />
 }
 
-function RoomOverlay({ map, initial, zoom, hover, grid, showPass, ...handlers }: {
-  map: RoomPlacement; initial: RoomSnapshot; zoom: number; hover: Point | null; grid: boolean; showPass: boolean
+function RoomOverlay({ map, initial, zoom, hover, grid, showPass, propCell, ...handlers }: {
+  map: RoomPlacement; initial: RoomSnapshot; zoom: number; hover: Point | null; grid: boolean; showPass: boolean; propCell?: { x: number; y: number }
   onPointerDown: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerMove: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerUp: (event: PointerEvent<HTMLCanvasElement>) => void
@@ -417,12 +472,17 @@ function RoomOverlay({ map, initial, zoom, hover, grid, showPass, ...handlers }:
         }
       }
     }
+    if (propCell) {
+      ctx.strokeStyle = '#93c9ff'
+      ctx.lineWidth = 2 / zoom
+      outline(propCell.x, propCell.y)
+    }
     if (hover) {
       ctx.strokeStyle = '#ffe38b'
       ctx.lineWidth = 2 / zoom
       outline(...hover)
     }
-  }, [settings, width, height, zoom, hover, grid, showPass, map.pass])
+  }, [settings, width, height, zoom, hover, grid, showPass, propCell, map.pass])
   return <canvas ref={canvas} className="room-overlay" aria-label="방 칸 편집" width={width}
     height={height} style={{ width: width * zoom, height: height * zoom }}
     onPointerCancel={handlers.onLostPointerCapture} {...handlers} />

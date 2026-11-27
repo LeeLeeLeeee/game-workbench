@@ -33,10 +33,13 @@ export function roomResources(game: string, settings: MapSettings, map: Pick<Map
   const source = (name: string, metadata: string, step: string): string | null => {
     if (!ASSET_NAME.test(name)) return null
     const dir = registeredDirectory(game, name)
-    if (existsSync(join(dir, metadata))) return relative(game, dir)
+    const maker = join('art', 'make', name)
+    // Python's map builder reads approved tiles from art/make. Old rooms may only have the registered copy.
+    const useMaker = step === '05-tileset' && existsSync(join(game, maker))
+    if (!useMaker && existsSync(join(dir, metadata))) return relative(game, dir)
     const spec = store.readSpec(name)
     if (spec?.kind !== step.slice(3) || store.readStatus(name)?.steps[step]?.state !== 'done') return null
-    return join('art', 'make', name)
+    return maker
   }
   const file = (from: string, name: string): string => resolveInside(game, join(from, name), { mustBeFile: true })
   const png = (from: string, name: string): PNG => PNG.sync.read(readFileSync(file(from, name)))

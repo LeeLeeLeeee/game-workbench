@@ -1,14 +1,14 @@
 import { existsSync } from 'node:fs'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { dirname, join } from 'node:path'
-import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
-import { execFile } from 'node:child_process'
+import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron'
+import { execFile, execFileSync } from 'node:child_process'
 import type { AgentOrchestrator } from '../agents/orchestrator'
 import { finishMake } from './finish'
 import { toolEnv } from '../agents/executable'
 import { applyPartMoves } from './partEdits'
 import type { MakerActionResult } from '../../shared/types'
-import { EVENTS } from '../../shared/ipc'
+import { EVENTS, IPC, type InvokeArgs, type InvokeResult } from '../../shared/ipc'
 import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
@@ -70,7 +70,21 @@ function deleteRefusal(agents: AgentOrchestrator, gameId: string, char: string):
  */
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
   handle('makerMapAssets', (gameId) => listMapAssets(store(gameId)))
-  handle('makerRoomOpen', (gameId, room) => openRoom(getGame(gameId).path, room))
+  handle('makerRoomOpen', async (gameId, room, draft) => {
+    const repo = dirname(app.getAppPath())
+    const env = await toolEnv()
+    const result = openRoom(getGame(gameId).path, room, draft, (maker) => {
+      try {
+        return JSON.parse(execFileSync('python3', [join(repo, 'tools/make/map_terrain.py'), 'placement-edits', maker],
+          { cwd: repo, env, timeout: 5000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) as unknown
+      } catch (error) {
+        const detail = isRecord(error) && typeof error.stderr === 'string' ? error.stderr.trim() : ''
+        throw new Error(detail || '옛 방에서 칠한 지형 칸을 읽을 수 없습니다.')
+      }
+    })
+    if (draft) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
   handle('makerRoomCreate', (gameId, source, room, size) => {
     const result = createRoom(getGame(gameId).path, source, room, size)
     if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
@@ -78,8 +92,15 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   })
   handle('makerRoomSave', (gameId, room, session, revision, placement, confirm) =>
     saveRoom(getGame(gameId).path, room, session, revision, placement, confirm))
-  handle('makerRoomDraft', (gameId, room, session, placement) =>
-    keepRoomDraft(getGame(gameId).path, room, session, placement))
+  ipcMain.on(IPC.makerRoomDraft, (event, ...[gameId, room, session, placement, base]: InvokeArgs<'makerRoomDraft'>) => {
+    let result: InvokeResult<'makerRoomDraft'>
+    try {
+      result = { ok: true, path: keepRoomDraft(getGame(gameId).path, room, session, placement, base) }
+    } catch (error) {
+      result = { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+    event.returnValue = result
+  })
   handle('makerRoomPublish', (gameId, room, revision) => {
     const result = publishRoom(getGame(gameId).path, room, revision)
     if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })

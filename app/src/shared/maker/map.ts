@@ -9,6 +9,14 @@ export type MapPass = 'walk' | 'block' | 'platform'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean }
 export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean }
 export interface MapFix { terrain: { x: number; y: number; terrain: string }[]; props: { index: number; x: number; y: number }[] }
+
+export const mapCellKey = ({ x, y }: { x: number; y: number }): string => `${x},${y}`
+
+/** Last paint wins at each coordinate, matching map_terrain.merge_cells. */
+export function mergeTerrainCells(previous: readonly MapFix['terrain'][number][], cells: readonly MapFix['terrain'][number][]): MapFix['terrain'] {
+  return [...new Map([...previous, ...cells].map((cell) => [mapCellKey(cell), cell])).values()]
+}
+
 interface MapLayout {
   size: Point; tileSize: number; view: CameraView; terrain: string[][]; props: MapProp[]; terrains: MapTerrain[]
   missingTilesets: { a: string; b: string }[]; junctions: number

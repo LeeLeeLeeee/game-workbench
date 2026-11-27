@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react'
-import { isMapFix, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, type MapOutput as MapData } from '../../../shared/maker/map'
+import { isMapFix, mapCanvas, mapCellAt, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, type MapOutput as MapData } from '../../../shared/maker/map'
 import { isRecord } from '../../../shared/validators'
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui'
@@ -78,8 +78,8 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
           const fix = { terrain: recovery.cells, props: [] }
           if (recovered.current !== recovery.id && isMapFix(fix)) {
             recovered.current = recovery.id
-            const cells = new Map([...fix.terrain, ...(latest.current?.terrain ?? [])].map((cell) => [`${cell.x},${cell.y}`, cell]))
-            if (cells.size) onEdits({ terrain: [...cells.values()], props: [] })
+            const cells = mergeTerrainCells(fix.terrain, latest.current?.terrain ?? [])
+            if (cells.length) onEdits({ terrain: cells, props: [] })
           }
         } else {
           recovered.current = null

@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { roomRegistrationBlocked } from '../../shared/maker/room'
 import type { AnimationView } from '../../shared/animation'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
 import type { MakerView } from '../../shared/types'
@@ -231,13 +232,18 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   const [error, setError] = useState<string | null>(null)
   const autoContinue = useAutoContinue()
   const pinItem = useCallback(() => onRequested(item.key), [onRequested, item.key])
+  const roomBlocked = item.blockedReason === roomRegistrationBlocked
   const load = useCallback(async () => {
     try { setView(await window.wb.makerGet(gameId, char)); setError(null) } catch (e) { setError(errorText(e)) }
   }, [gameId, char])
   useEffect(() => {
+    if (roomBlocked) return
     void load()
     return window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'maker') void load() })
-  }, [gameId, load])
+  }, [gameId, load, roomBlocked])
+  if (roomBlocked) return <TodoFrame head={<Head item={item} />}>
+    <Button onClick={onOpen}>에셋 열기</Button>
+  </TodoFrame>
   if (error) return <TodoFrame head={<Head item={item} />}><p role="alert">{error}</p></TodoFrame>
   if (view === undefined) return <TodoFrame head={<Head item={item} />}><p className="caption" role="status"><Spinner />불러오는 중…</p></TodoFrame>
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
