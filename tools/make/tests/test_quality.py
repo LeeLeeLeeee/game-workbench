@@ -187,3 +187,29 @@ def test_quarter_feet_check_reaches_all_projected_contacts():
         placed[y - 3:y + 1, x, 3] = 0
         warning = quality.feet_check(placed, sk)
         assert (warning["seen"], warning["severity"]) == (len(feet) - 1, "warning")
+
+
+def test_quarter_spider_warns_for_missing_and_extra_independent_feet():
+    from PIL import Image
+    from conftest import REPO
+
+    reference = np.array(Image.open(REPO / 'docs/design/app-update/notes/T8-quarter-spider.png'))[::8, ::8]
+    red, green = reference[..., 0], reference[..., 1]
+    # Remove white and the green floor and keep the grey body and red joints.
+    placed = np.zeros_like(reference)
+    placed[..., 3] = np.where((red >= green) & (red < 255), 255, 0)
+    sk = {'quarter': {'feet': [(200, 71), (173, 56), (136, 49), (88, 37),
+                               (163, 104), (112, 100), (88, 87), (44, 71)]}}
+
+    def result(picture):
+        check = quality.feet_check(picture, sk)
+        return check['seen'], check['severity']
+
+    assert result(placed) == (8, 'pass')
+    missing = placed.copy()
+    missing[68:75, 40:49, 3] = 0
+    assert result(missing) == (7, 'warning')
+    placed[70:102, 118:121, 3] = 255
+    assert result(placed) == (9, 'warning')
+    missing[70:102, 118:121, 3] = 255
+    assert result(missing) == (8, 'warning')

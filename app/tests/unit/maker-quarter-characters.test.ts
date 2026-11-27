@@ -110,13 +110,14 @@ it('uses the projected spider body size in the PNG, 01 and 02', () => {
   expect(requests.steps[0].markdown).toContain(`about ${height} logical pixels tall`)
   expect(requests.steps[0].markdown).toContain('24 logical pixels wide')
   expect(requests.steps[1].markdown).toContain(`기준 키 ${height}px`)
+  expect(requests.steps[1].markdown).toContain('양옆 1px를 비우고 참조 몸체 중심에 가장 가까운 가로 위치에 놓습니다.')
   expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
   expect(store.readJson(CHAR, 'skeleton.json')).toMatchObject({
     quarter: { bounds: [left, top, width, height], canvas: [reference!.width, reference!.height], feet: new Array(8).fill(expect.any(Array)) }
   })
 })
 
-it('keeps the crown, near shoulder, elbow and knee visible in the relaxed human pose', () => {
+it('keeps the joints visible and shades the relaxed human’s chest as three faces', () => {
   expect(saveGameMake(store, 'quarter', 24)).toEqual({ ok: true })
   draft('human', false)
   const spec = store.readSpec(CHAR) as CharacterSpecFile
@@ -136,6 +137,10 @@ it('keeps the crown, near shoulder, elbow and knee visible in the relaxed human 
   )))).toBe(true)
   const crown = figure.pixels.filter((p) => p.tone === 'flesh_top')
   expect(Math.min(...crown.map((p) => p.y))).toBeLessThan(Math.min(...guides.map((p) => p.y)))
+  const toneAt = (x: number, y: number) => figure.pixels.find((p) => p.x === x && p.y === y)?.tone
+  expect(toneAt(10, 26)).toBe('flesh_side')
+  expect(toneAt(16, 26)).toBe('flesh_near')
+  expect(toneAt(15, 19)).toBe('flesh_top')
 })
 
 it('retains the limbless reference after adding a second torso bone', () => {

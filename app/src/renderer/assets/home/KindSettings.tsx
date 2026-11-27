@@ -55,6 +55,7 @@ export function KindSettings(props: Omit<FormProps, 'id'>) {
 function characterForm({ settings, update, presets, side, locked, reference, quarterCharacter, reshaped, onEditSkeleton, editReason }: FormProps) {
   const chosen = settings.template
   const name = chosen.kind === 'template' ? templateById(chosen.id)?.label ?? chosen.id : chosen.preset.label
+  const [width, height] = reference ? [reference.width, reference.height] : side.canvas
   // 거미 · 다리 8개 · 머리가슴과 배 before it is made; 거미에서 고침 once the draft's skeleton was edited.
   const origin = reshaped ? `${name}에서 고침` : chosen.kind === 'template' ? `${name} · ${templateById(chosen.id)?.line ?? ''}` : `${name} · 내 뼈대`
   return <div className="na-field" role="group" aria-label="몸의 뼈대">
@@ -65,7 +66,7 @@ function characterForm({ settings, update, presets, side, locked, reference, qua
           {TEMPLATES.map((t) => <button key={t.id} type="button" disabled={locked} aria-pressed={chosen.kind === 'template' && chosen.id === t.id} title={t.line} onClick={() => update('template', { kind: 'template', id: t.id })}>{t.label}</button>)}
           {presets.map((p) => <button key={p.name} type="button" disabled={locked} aria-pressed={chosen.kind === 'preset' && chosen.preset.name === p.name} onClick={() => update('template', { kind: 'preset', preset: p })}>{p.label}</button>)}
         </div>
-        <div className="na-facts"><span>{origin} · 뼈 {side.bones.length}개 · 그림 {side.canvas[0]}×{side.canvas[1]}px</span></div>
+        <div className="na-facts"><span>{origin} · 뼈 {side.bones.length}개 · 그림 {width}×{height}px</span></div>
         {onEditSkeleton && <Button className="na-skeleton-edit" disabled={editReason !== null} title={editReason ?? undefined} onClick={onEditSkeleton}>뼈대 편집</Button>}
         {locked && <span className="caption">기본 뼈대({name})는 처음 만들 때 정해져 바꿀 수 없습니다. 모양은 ‘뼈대 편집’에서 고칩니다.</span>}
       </div>

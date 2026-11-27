@@ -20,7 +20,8 @@ outline, and a map's colour table has no pixels of its own.
   count). A warning when they differ, fewer or more (2026-11-22 spider: designs drew 8 knees on 6, 9, 7 and 7 feet,
   and nobody saw it before the joints). A skeleton with FEET_SPREAD or more ends (a spider, whose template keeps every
   foot apart) must match; one with fewer may be one off (the mice show 3 to 5 of 4: a far foot hides behind a near one,
-  or a toe stands apart).
+  or a toe stands apart). In quarter view, each contact is checked at its projected depth. For spread feet, separate
+  ends along the lower contour can also count as extra feet.
 - outlineClumps, strayPixels, nearColours carry the cells to look at (cells: [[x, y], …], the first CELLS_MAX).
 
 Thresholds calibrated on examples/sprite-lab (mouse, bat_cave, slime_lava, draft_cave_rock 04 base, knight idle):
@@ -50,6 +51,7 @@ STRAYS_MAX = ISOLATED_WARN              # B7
 KEEP_MIN = 2                            # a mustKeep colour on fewer cells has nearly vanished
 FEET_BAND, FEET_TOUCH = 4, 2            # golem 2 of 2, mice 3, 5, 4 of 4; spider designs 6, 9, 7, 7, 8 of 8
 FEET_SPREAD = 5                         # ends from which no foot may be missing or extra
+QUARTER_FOOT_X, QUARTER_FOOT_Y = 3, 2  # contact tolerance in logical pixels
 CELLS_MAX = 40                          # cells listed per warning
 LUMA = np.array([0.2126, 0.7152, 0.0722])
 
@@ -230,6 +232,30 @@ def must_keep_check(img, spec):
                  ", ".join(f"{text} {c} {counts[c]}칸" for text, c in colours))
 
 
+def quarter_extra_feet(alpha, feet, missing):
+    """Count terminal pieces across projected depths, separated from the rest of the lower contour."""
+    below = np.pad(alpha[1:], ((0, 1), (1, 1)))
+    terminal = alpha & ~(below[:, :-2] | below[:, 1:-1] | below[:, 2:])
+    first = max(FEET_BAND - 1, min(y for _, y in feet) - QUARTER_FOOT_Y)
+    # A short stump near a missing contact is still the same leg.
+    contacts = [(x, y, 2 if (x, y) in missing else 1) for x, y in feet]
+    extra = 0
+    for y in np.flatnonzero(terminal.any(1)):
+        if y < first:
+            continue
+        for piece in components(alpha[y - FEET_BAND + 1:y + 1]):
+            tip = [x for row, x in piece if row == FEET_BAND - 1]
+            if not tip or not terminal[y, tip].all() or not any(row == 0 for row, _ in piece):
+                continue
+            left, right = min(tip), max(tip)
+            if any(abs(y - fy) <= QUARTER_FOOT_Y * reach and
+                   left - QUARTER_FOOT_X * reach <= fx <= right + QUARTER_FOOT_X * reach
+                   for fx, fy, reach in contacts):
+                continue
+            extra += 1
+    return extra
+
+
 def feet_check(img, skeleton):
     """The skeleton's feet on the ground against the picture's; None for a skeleton with none (a bat, a slime)."""
     if "quarter" in skeleton:
@@ -240,12 +266,17 @@ def feet_check(img, skeleton):
         height, width = alpha.shape
         # A contact is on the lower contour at its own projected depth.
         lower = alpha & ~np.pad(alpha[1:], ((0, 1), (0, 0)))
-        seen = sum(bool(lower[max(0, y - 2):min(height, y + 3), max(0, x - 3):min(width, x + 4)].any())
-                   for x, y in feet)
+        missing = [(x, y) for x, y in feet
+                   if not lower[max(0, y - QUARTER_FOOT_Y):min(height, y + QUARTER_FOOT_Y + 1),
+                                max(0, x - QUARTER_FOOT_X):min(width, x + QUARTER_FOOT_X + 1)].any()]
+        extra = quarter_extra_feet(alpha, feet, missing) if len(feet) >= FEET_SPREAD else 0
+        seen = len(feet) - len(missing) + extra
         detail = f"바닥에 닿는 끝: 참조 {len(feet)}개, 그림 {seen}개"
-        if seen < len(feet):
+        if missing:
             detail += ". 참조의 발끝 위치에서 다리가 보이는지 그림에서 봄"
-        return check("feet", seen < len(feet), detail, expected=len(feet), seen=seen)
+        if extra:
+            detail += ". 다리를 더 그렸거나 한 발이 갈라졌는지 그림에서 봄"
+        return check("feet", bool(missing or extra), detail, expected=len(feet), seen=seen)
     want = ground_ends(skeleton)
     if not want:
         return None

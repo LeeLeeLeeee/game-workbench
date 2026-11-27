@@ -8,7 +8,7 @@ import { isLimblessSkeleton } from './templates'
 import type { Vec3 } from './vec3'
 
 /** flesh_* = a bone's radius (far side darker), bone_* = its line, weapon = a weapon bone's line, joint = its pivot. */
-export type RefTone = 'flesh_far' | 'flesh_near' | 'bone_far' | 'bone_near' | 'weapon' | 'joint' | 'flesh_top' | 'flesh_limb' | 'flesh_edge' | 'ground_fill' | 'ground_edge' | 'contact'
+export type RefTone = 'flesh_far' | 'flesh_near' | 'bone_far' | 'bone_near' | 'weapon' | 'joint' | 'flesh_top' | 'flesh_side' | 'flesh_limb' | 'flesh_edge' | 'ground_fill' | 'ground_edge' | 'contact'
 
 /** Colours of skeleton-ref.png and the side canvas; the 01 prompt explains them. */
 export const REF_COLORS: Readonly<Record<RefTone, string>> = {
@@ -19,6 +19,7 @@ export const REF_COLORS: Readonly<Record<RefTone, string>> = {
   weapon: '#2a6fdb',
   joint: '#d02020',
   flesh_top: '#ececec',
+  flesh_side: '#9c9c9c',
   flesh_limb: '#dddddd',
   flesh_edge: '#767676',
   ground_fill: '#e5f4ef',
@@ -227,7 +228,7 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
     bodyVolume([cx, cy], side.height, radius, true, put)
   } else {
     for (const contact of contacts) ellipse(pixel(contact), 2.6, 1.3, put('contact'))
-    drawQuarterBody(posed, pixel, right - left + 1, put)
+    drawQuarterBody(posed, pixel, right - left + 1, skeleton.body === 'biped', put)
   }
   const reference = figure()
   const body = reference.pixels.filter(({ tone }) => tone !== 'contact' && tone !== 'ground_fill' && tone !== 'ground_edge')
@@ -248,7 +249,7 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
 }
 
 function drawQuarterBody(
-  posed: ReturnType<typeof posedBones>, pixel: (point: Vec3) => Point, width: number, put: ReturnType<typeof surface>['put']
+  posed: ReturnType<typeof posedBones>, pixel: (point: Vec3) => Point, width: number, biped: boolean, put: ReturnType<typeof surface>['put']
 ): void {
   const depth = ([x, y, z]: Vec3): number => (x + z) * Math.sqrt(3 / 8) + y / 2
   const farFirst = posed.map((bone) => ({
@@ -266,7 +267,9 @@ function drawQuarterBody(
     const head = bone.group === 'head'
     const ends: [Point, Point] = head ? inset(bone.pivot, bone.end, bone.radius) : [bone.pivot, bone.end]
     const contactLimit = bone.group === 'foot' ? Math.max(bone.pivot[1], bone.end[1]) : Infinity
-    const tone = put(bone.side === 'far' ? 'flesh_far' : foreground(bone) ? 'flesh_limb' : 'flesh_near')
+    const chest = biped && bone.group === 'torso' && bone.side === 'center'
+    const tone = chest ? chestFaces(bone.end, bone.pivot, bone.radius, put)
+      : put(bone.side === 'far' ? 'flesh_far' : foreground(bone) ? 'flesh_limb' : 'flesh_near')
     capsule(bone.radius, ends, contactLimit, (x, y) => {
       owners.set(key(x, y), bone)
       tone(x, y)
@@ -309,5 +312,23 @@ function drawQuarterBody(
   for (const bone of drawOrder) {
     if (bone.radius <= 0) continue
     if (foreground(bone) || owners.get(key(...bone.pivot)) === bone) joint(...bone.pivot)
+  }
+}
+
+function chestFaces([endX, endY]: Point, [pivotX, pivotY]: Point, radius: number, put: ReturnType<typeof surface>['put']) {
+  const front = put('flesh_near')
+  const side = put('flesh_side')
+  const top = put('flesh_top')
+  return (x: number, y: number) => {
+    // Fit the shoulder plane inside the torso outline and follow the spine as it leans.
+    const across = x - endX
+    if (Math.abs(y - endY - across / 4) <= radius / 3 - Math.abs(across) / 4) {
+      top(x, y)
+      return
+    }
+    const along = Math.max(0, Math.min(1, (y - endY) / (pivotY - endY || 1)))
+    const seam = endX + (pivotX - endX) * along + radius * 0.15
+    const face = x < seam ? side : front
+    face(x, y)
   }
 }

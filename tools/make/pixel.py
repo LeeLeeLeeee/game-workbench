@@ -314,7 +314,7 @@ def shrink(fig, want, line, keep_width=False):
 def place(fig, canvas, ground_y, root_x, centre_x=None, *, center_bounds=False):
     """Figure on a transparent canvas: lowest row on ground_y, lower half's mean x on root_x. When that does not fit
     inside the 1 px transparent ring and centre_x is given: the lower half's mean x on centre_x, then the figure's
-    middle on centre_x. None if none fits."""
+    middle on centre_x. Quarter bounds use the closest horizontal position inside the ring. None if none fits."""
     w, h = canvas
     fig = drop_specks(fig)
     ys, xs = np.nonzero(fig[..., 3])
@@ -326,7 +326,7 @@ def place(fig, canvas, ground_y, root_x, centre_x=None, *, center_bounds=False):
     if y0 < 1 or ground_y > h - 2:
         return None
     if center_bounds:
-        starts = [root_x - fw / 2]
+        starts = [max(1, min(w - fw - 1, round(root_x - fw / 2)))]
     else:
         low = np.nonzero(crop[fh // 2:, :, 3])[1]
         starts = [root_x - low.mean()] + ([centre_x - low.mean(), centre_x - fw / 2] if centre_x is not None else [])
@@ -447,10 +447,28 @@ def character_candidate(fig, spec, skeleton, line, method="area"):
     quarter = skeleton.get("quarter")
     if quarter:
         left, top, width, height = quarter["bounds"]
+        canvas = quarter["canvas"]
+        ground, center = top + height - 1, left + width / 2
         resized, used = resize_character(fig, height, line, method, exact=True)
-        placed = place(to_palette(resized, colors), quarter["canvas"], top + height - 1,
-                       left + width / 2, center_bounds=True)
-        return placed, used
+        resized = to_palette(resized, colors)
+        placed = place(resized, canvas, ground, center, center_bounds=True)
+        if placed is not None:
+            return placed, used
+        usable_width = canvas[0] - 2
+        xs = np.nonzero(drop_specks(resized)[..., 3])[1]
+        if not len(xs) or xs.max() - xs.min() + 1 <= usable_width:
+            return None, used
+        ys, xs = np.nonzero(drop_specks(fig)[..., 3])
+        h, w = int(ys.max() - ys.min() + 1), int(xs.max() - xs.min() + 1)
+        # A scaled width rounds to whole pixels. Try the largest height whose width can round down to fit.
+        fit_height = min(height - 1, h * (2 * usable_width + 1) // (2 * w))
+        while fit_height > 0:
+            resized, used = resize_character(fig, fit_height, line, method, exact=True)
+            placed = place(to_palette(resized, colors), canvas, ground, center, center_bounds=True)
+            if placed is not None:
+                return placed, used + " / canvas-fit"
+            fit_height -= 1
+        return None, used + " / canvas-fit"
     root_x, centre_x = skeleton["bones"][0]["pivot"][0], skeleton_centre(skeleton)
     resized, used = resize_character(fig, skeleton["height"], line, method)
     placed = place(to_palette(resized, colors), skeleton["canvas"], skeleton["ground_y"], root_x, centre_x)

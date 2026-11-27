@@ -112,6 +112,16 @@ beforeEach(() => {
 afterEach(async () => { unmount(); for (let n = 0; n < 30; n++) await Promise.resolve(); vi.unstubAllGlobals(); rmSync(game, { recursive: true, force: true }) })
 
 describe('final draft adversarial saves with actual persistence', () => {
+  it('shows the dimensions of the spider reference in the new asset form', async () => {
+    await mount('character', false)
+    click('거미')
+    expect(textOf(harness.tree)).toContain('그림 180×80px')
+    expect(saveGameMake(store(), 'quarter', 24)).toEqual({ ok: true })
+    onChanged?.({ gameId: 'g', scope: 'maker' })
+    await drain()
+    expect(textOf(harness.tree)).toContain('그림 249×136px')
+  })
+
   it('uses newly saved game camera settings in an open character form', async () => {
     await mount('character', false)
     expect(labeled('팔다리를 따로 움직일 캐릭터').props.disabled).toBe(false)

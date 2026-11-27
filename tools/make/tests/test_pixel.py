@@ -9,7 +9,7 @@ import material
 import pixel
 import quality
 import status
-from conftest import MAKE, REPO, read
+from conftest import MAKE, REPO, read, write
 
 PAL = ["#101010", "#a03030", "#30a030", "#3030a0", "#e0e0e0"]
 SQUAD = [c for c, _ in material.gpl(REPO / "examples" / "part-lab" / "palettes" / "squad.gpl")]
@@ -415,3 +415,39 @@ def test_quarter_conversion_uses_projected_size_and_position(char_dir):
     assert placed.shape == (140, 217, 4)
     ys, xs = np.nonzero(placed[..., 3])
     assert (xs.min(), ys.min(), xs.max(), ys.max()) == (25, 12, 185, 113)
+
+
+@pytest.mark.parametrize(('left', 'start'), [(5, 1), (12, 4)])
+def test_quarter_conversion_moves_a_wide_design_inside_the_canvas(char_dir, left, start):
+    spec, sk = read(char_dir / 'spec.json'), read(char_dir / 'skeleton.json')
+    sk['quarter'] = {'canvas': [34, 77], 'bounds': [left, 9, 17, 60], 'feet': []}
+    logical = figure(29, 60)
+    result = pixel.convert(spec, sk, logical.repeat(4, 0).repeat(4, 1))
+    assert result['failure'] is None, result['failure']
+    assert result['resample']['targetHeight'] == result['resample']['actualHeight'] == 60
+    ys, xs = np.nonzero(result['placed'][..., 3])
+    assert (xs.min(), ys.min(), xs.max(), ys.max()) == (start, 9, start + 28, 68)
+    assert pixel.fits(result['placed'])
+
+
+def test_quarter_overwidth_saves_scaled_candidates_and_reports_the_actual_height(char_dir, monkeypatch):
+    sk = read(char_dir / 'skeleton.json')
+    sk['quarter'] = {'canvas': [34, 77], 'bounds': [5, 9, 17, 60], 'feet': []}
+    write(char_dir / 'skeleton.json', sk)
+    logical = figure(48, 60)
+    design = picked_design(char_dir, logical)
+    status.finish(char_dir, '01-design', 'done', [{'file': design, 'label': '디자인'}])
+    grid = {'logicalSize': list(logical.shape[1::-1]), 'blockSize': [8, 8], 'fitScore': 1,
+            'gridContrast': 1, 'squareSearch': False}
+    monkeypatch.setattr(pixel, 'detect_grid', lambda *args: (logical, grid))
+    assert pixel.run(char_dir) == 1
+    rec = status.read_status(char_dir)['steps']['02-pixel']
+    assert rec['state'] == 'failed' and rec['cause'] == 'size'
+    assert '키 40px (기준 60px)' in next(c for c in rec['checks'] if c['id'] == 'height')['detail']
+    report = read(char_dir / '02-pixel' / 'resample.json')
+    assert (report['targetHeight'], report['actualHeight']) == (60, 40)
+    for kind in ('area', 'nearest'):
+        candidate = pixel.load_rgba(char_dir / '02-pixel' / f'candidate-{kind}.png')
+        ys, xs = np.nonzero(candidate[..., 3])
+        assert (xs.min(), ys.min(), xs.max(), ys.max()) == (1, 29, 32, 68)
+        assert pixel.fits(candidate)
