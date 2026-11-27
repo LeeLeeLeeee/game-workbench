@@ -17,7 +17,9 @@ type SaveFailure = { message: string; draft: string }
 
 const roomSaves = new Set<Promise<void>>()
 declare global { interface Window { wbFlushRoomSaves?: () => Promise<void> } }
-window.wbFlushRoomSaves = async () => { await Promise.allSettled(roomSaves) }
+async function flushRoomSaves(): Promise<void> {
+  await Promise.allSettled(roomSaves)
+}
 
 export function NewRoomForm({ gameId, source, onCreated, onCancel }: {
   gameId: string; source: string; onCreated: (name: string) => void; onCancel: () => void
@@ -169,6 +171,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     if (!confirm && pending.length > 0 && !pending.at(-1)?.confirm) pending.pop()
     pending.push({ placement: next, confirm })
     if (!queue.running) {
+      window.wbFlushRoomSaves ??= flushRoomSaves
       const running = flush()
       roomSaves.add(running)
       void running.finally(() => roomSaves.delete(running))

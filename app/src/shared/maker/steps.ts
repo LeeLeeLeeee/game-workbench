@@ -155,8 +155,10 @@ export const PROP_STEPS = stepsFor('prop')
 export const MATERIAL_STEPS = stepsFor('material')
 export const TILESET_STEPS = stepsFor('tileset')
 export const MAP_STEPS = stepsFor('map')
+/** Rooms created in the editor begin directly at placement. */
+export const ROOM_STEPS: readonly StepDef[] = (rules.roomSteps as readonly StepId[]).map((id) => STEP_DEFS[id])
 export const KIND_STEPS: Readonly<Record<ReadyAssetKind, readonly StepDef[]>> = { character: STEPS, item: ITEM_STEPS, prop: PROP_STEPS, material: MATERIAL_STEPS, tileset: TILESET_STEPS, map: MAP_STEPS }
-export const SUPPORTED_STEP_ORDERS = [...Object.values(KIND_STEPS), PICTURE_STEPS]
+export const SUPPORTED_STEP_ORDERS = [...Object.values(KIND_STEPS), PICTURE_STEPS, ROOM_STEPS]
 
 /** The old one-step joints-and-parts request (05-split): its files are refused with OLD_REQUEST, never read as steps. */
 export const OLD_SPLIT_STEP = rules.retiredSteps[0]

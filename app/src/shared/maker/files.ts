@@ -1,7 +1,6 @@
 // File contract under <game>/art/make/ (architecture §4). Each file has one writer; the agent's tools read the same
 // shapes (fixtures in tests/unit/fixtures/maker). parse* take what JSON.parse returned and give the shape or Problems.
 import { isRecord } from '../validators'
-import rules from '../rules/workflowRules.json'
 import { ART_STYLE_AXES, ART_STYLE_AXIS_IDS, ART_STYLE_IDS, type ArtStyleAxis, type ArtStyleId, type ArtStyleOverrides } from './artStyles'
 import type { IkChain, Point, SideBone, SideRest, SideSkeleton, Slot } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
@@ -628,7 +627,6 @@ export function parseManifest(v: unknown): Result<ManifestFile> {
   })
   if (!result.ok) return result
   const ids = result.value.steps.map((s) => s.id)
-  if (rules.roomSteps.length === ids.length && rules.roomSteps.every((id, i) => id === ids[i])) return result
   if (SUPPORTED_STEP_ORDERS.some((steps) => steps.length === ids.length && steps.every((s, i) => s.id === ids[i]))) return result
   return fail([{ field: 'steps', message: '저장한 요청의 단계 목록을 읽을 수 없습니다.' }])
 }

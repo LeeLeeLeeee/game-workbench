@@ -1,0 +1,48 @@
+import { execFileSync } from 'node:child_process'
+import { dirname, join } from 'node:path'
+import { app, ipcMain } from 'electron'
+import { EVENTS, IPC, type InvokeArgs, type InvokeResult } from '../../shared/ipc'
+import { isRecord } from '../../shared/validators'
+import { toolEnv } from '../agents/executable'
+import { getGame } from '../config'
+import { handle, type MainContext } from '../context'
+import { createRoom, keepRoomDraft, openRoom, publishRoom, saveRoom } from './roomEditor'
+
+export function registerRoomIpc(ctx: MainContext): void {
+  handle('makerRoomOpen', async (gameId, room, draft) => {
+    const repo = dirname(app.getAppPath())
+    const env = await toolEnv()
+    const result = openRoom(getGame(gameId).path, room, draft, (maker) => {
+      try {
+        return JSON.parse(execFileSync('python3', [join(repo, 'tools/make/map_terrain.py'), 'placement-edits', maker],
+          { cwd: repo, env, timeout: 5000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) as unknown
+      } catch (error) {
+        const detail = isRecord(error) && typeof error.stderr === 'string' ? error.stderr.trim() : ''
+        throw new Error(detail || '옛 방에서 칠한 지형 칸을 읽을 수 없습니다.')
+      }
+    })
+    if (draft) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+  handle('makerRoomCreate', (gameId, source, room, size) => {
+    const result = createRoom(getGame(gameId).path, source, room, size)
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+  handle('makerRoomSave', (gameId, room, session, revision, placement, confirm) =>
+    saveRoom(getGame(gameId).path, room, session, revision, placement, confirm))
+  ipcMain.on(IPC.makerRoomDraft, (event, ...[gameId, room, session, placement, base]: InvokeArgs<'makerRoomDraft'>) => {
+    let result: InvokeResult<'makerRoomDraft'>
+    try {
+      result = { ok: true, path: keepRoomDraft(getGame(gameId).path, room, session, placement, base) }
+    } catch (error) {
+      result = { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+    event.returnValue = result
+  })
+  handle('makerRoomPublish', (gameId, room, revision) => {
+    const result = publishRoom(getGame(gameId).path, room, revision)
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+}

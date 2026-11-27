@@ -9,7 +9,7 @@ import { buildManifest, buildRequests, designPrompt, imageCanvas, imageRequestTo
 import { projectSide, type SideSkeleton } from '../../src/shared/maker/projection'
 import { applyPosePreset, detachWeapon, rotateBone, setBoneMeta } from '../../src/shared/maker/skeleton3d'
 import { newSpec, sideOf, type CharacterSpec, type SpecStart } from '../../src/shared/maker/spec'
-import { KIND_STEPS, PICTURE_STEPS, requestSteps } from '../../src/shared/maker/steps'
+import { KIND_STEPS, PICTURE_STEPS, ROOM_STEPS, requestSteps } from '../../src/shared/maker/steps'
 import { generateSkeleton } from '../../src/shared/maker/templates'
 import stepOrders from './fixtures/maker/step-orders.json'
 
@@ -33,6 +33,7 @@ describe('buildRequests', () => {
   it('uses the same step orders as the agent contract for every kind', () => {
     const orders = Object.fromEntries(Object.entries(KIND_STEPS).map(([kind, steps]) => [kind, [steps.map((s) => s.id)]]))
     orders.character.push(PICTURE_STEPS.map((s) => s.id))
+    orders.map.push(ROOM_STEPS.map((s) => s.id))
     expect(orders).toEqual(stepOrders)
   })
 

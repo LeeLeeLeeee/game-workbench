@@ -1,4 +1,3 @@
-import type { ActionResult } from '../contracts/shell'
 import { mapCanvas, mapCellKey, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapSettings, type MapV2 } from './map'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
@@ -29,14 +28,6 @@ export interface RoomDraft { base: RoomPlacement; placement: RoomPlacement }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
 export type RoomSave = { ok: true; revision: string } | { ok: false; message: string; draft: string }
-
-export interface RoomApi {
-  makerRoomOpen(gameId: string, room: string, draft?: string): Promise<RoomSnapshot>
-  makerRoomCreate(gameId: string, source: string, room: string, size: Point): Promise<ActionResult>
-  makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>
-  makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
-  makerRoomPublish(gameId: string, room: string, revision: string): Promise<ActionResult>
-}
 
 export const roomFootprints = (props: RoomSnapshot['props']): Record<string, Point> =>
   Object.fromEntries(Object.entries(props).map(([name, prop]) => [name, prop.footprint]))

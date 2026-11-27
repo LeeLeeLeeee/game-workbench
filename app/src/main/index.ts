@@ -10,6 +10,7 @@ import { loadConfig, registerConfigIpc } from './config'
 import { createContext } from './context'
 import { registerGymIpc } from './gym/ipc'
 import { registerMakerIpc } from './maker/ipc'
+import { registerRoomIpc } from './maker/roomIpc'
 import { configureAsepriteBridge, syncAsepriteHosts } from './maker/asepriteBridge'
 import { runReview } from './agents/review'
 import { startWatchers, syncWatchers } from './watch'
@@ -88,6 +89,7 @@ app.whenReady().then(() => {
   registerAssetsIpc(agents)
   registerGymIpc(ctx, agents)
   registerMakerIpc(agents, ctx)
+  registerRoomIpc(ctx)
   registerAgentIpc(agents)
   startWatchers(ctx)
   startWorkbenchMcp(ctx)

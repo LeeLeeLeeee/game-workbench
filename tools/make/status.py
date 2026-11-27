@@ -668,8 +668,8 @@ def prepare_loaded(d, now, loaded, live_confirmation=None):
         return {"next": None, "attempt": None, "reasons": [],
                 "stop": f"{step_label(sid, kind)} 제작 뒤 입력이 바뀌었습니다. "
                         f"앱에서 {'픽셀 그림' if STEP_RULES[sid].get('local') and any(f.startswith('04-touch/base.') for f in changed) else step_label(sid, kind)}의 '다시 요청'에 이유를 적으세요.", "handled": applied}
-    if kind == "map":
-        colour = status["steps"]["02-pixel"]
+    colour = status["steps"].get("02-pixel") if kind == "map" else None
+    if colour is not None:
         if colour["state"] in ("done", "needs_review") and "terrainRecovery" in colour:
             return {"next": None, "attempt": None, "reasons": [], "stop": colour["terrainRecovery"]["message"], "handled": applied}
     nxt, stop = next_step(status, kind)

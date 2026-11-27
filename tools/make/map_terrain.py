@@ -321,8 +321,10 @@ def confirmation_matches(d, spec, rec, dec, data, allow_new_paint=False):
 
 
 def retire_confirmation(d, spec, st, decisions, live_confirmation=None):
+    rec = st["steps"].get("02-pixel")
+    if rec is None:
+        return []
     pending = pending_decisions(st, decisions)
-    rec = st["steps"]["02-pixel"]
     retired = []
     for dec in pending:
         if dec["step"] != "02-pixel" or dec["kind"] != "confirm":

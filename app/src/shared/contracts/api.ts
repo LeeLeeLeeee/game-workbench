@@ -9,7 +9,8 @@ import type { ExperimentNote, ExperimentRequest } from '../experiments'
 import type { CriteriaPatch, FixEdits, PartMove, PoseFile, PresetFile, SpecOptions } from '../maker/files'
 import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
-import type { RoomApi } from '../maker/room'
+import type { Point } from '../maker/projection'
+import type { RoomDraftResult, RoomPlacement, RoomSave, RoomSnapshot } from '../maker/room'
 import type { Skeleton } from '../maker/skeleton3d'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
@@ -111,9 +112,14 @@ export interface AssetsApi {
   deleteSkill(gameId: string, id: string): Promise<PlaySaveResult>
 }
 
-export interface MakerApi extends RoomApi {
+export interface MakerApi {
   /** The 만드는 중 group, sorted by name. */
   makerMapAssets(gameId: string): Promise<MapAssets>
+  makerRoomOpen(gameId: string, room: string, draft?: string): Promise<RoomSnapshot>
+  makerRoomCreate(gameId: string, source: string, room: string, size: Point): Promise<ActionResult>
+  makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement, confirm: boolean): Promise<RoomSave>
+  makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
+  makerRoomPublish(gameId: string, room: string, revision: string): Promise<ActionResult>
   makerMaterials(gameId: string): Promise<FinishedMaterial[]>
   /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */
   makerGet(gameId: string, char: string): Promise<MakerView | null>
