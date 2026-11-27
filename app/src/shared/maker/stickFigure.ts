@@ -464,24 +464,39 @@ function drawQuarterBody(
     if (boundary) contour(cell % width, Math.floor(cell / width))
   }
   const highlight = put('flesh_top')
+  const crownLight = put('flesh_limb')
+  const crownMid = put('flesh_near')
+  const crownShade = put('flesh_side')
   const upperSurfaces = new Set<number>()
   for (const bone of drawOrder) {
     const face = faces.get(bone.name)
     if (face === undefined) continue
     const { center, radius: capRadius, crown, shoulder } = face
     const cap = local(center)
-    ellipse(cap, capRadius, capRadius * groundDepth, (hx, hy) => {
-      const owner = owners.get(key(hx, hy))
-      if (owner === bone || ((crown || shoulder) && owner === undefined) || (shoulder && owner?.group === 'torso')) {
-        contour(hx, hy)
-        owners.set(key(hx, hy), bone)
-      }
+    const capDepth = capRadius * groundDepth
+    ellipse(cap, capRadius, capDepth, (hx, hy) => {
+      const cell = key(hx, hy)
+      const owner = owners.get(cell)
+      if (owner !== bone && !((crown || shoulder) && owner === undefined) && !(shoulder && owner?.group === 'torso')) return
+      contour(hx, hy)
+      owners.set(cell, bone)
+      if (!crown || !biped) return
+      const x = (hx - cap[0]) / capRadius
+      const y = (hy - cap[1]) / capDepth
+      if (x * x + y * y > 0.82 && y < 0.25) return
+      // Offset the light across the dome and curve a strand toward the front.
+      const lightDistance = (x + 0.28) ** 2 + (y + 0.32) ** 2
+      const strand = Math.abs(x - 0.12 - 0.65 * y * y) < 0.075 && y > -0.56 && y < 0.7
+      const shade = lightDistance > 0.98 ? crownShade
+        : lightDistance > 0.61 || strand ? crownMid
+        : lightDistance > 0.24 ? crownLight : highlight
+      shade(hx, hy)
     })
-    ellipse(cap, capRadius * 0.88, capRadius * groundDepth * 0.82, (hx, hy) => {
+    ellipse(cap, capRadius * 0.88, capDepth * 0.82, (hx, hy) => {
       const cell = key(hx, hy)
       if (owners.get(cell) !== bone) return
       upperSurfaces.add(cell)
-      highlight(hx, hy)
+      if (!crown || !biped) highlight(hx, hy)
     })
   }
   for (const bone of drawOrder) {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -129,6 +130,19 @@ function archiveQuarter(skeleton = archiveHero) {
   return quarterCharacterReference(skeleton, projectSide(skeleton), 32)
 }
 
+it('shades only the crown of the archive hero', () => {
+  const { figure, geometry } = archiveQuarter()
+  // The T8 guide's crown ellipse on this fixture's 42 × 62 logical canvas.
+  const inCrown = ({ x, y }: RefPixel): boolean => ((x - 17) / 9.072) ** 2 + ((y - 15.09904) / 6.41487) ** 2 <= 1
+  const crown = figure.pixels.filter(inCrown)
+  expect(new Set(crown.map(({ tone }) => tone))).toEqual(
+    new Set(['flesh_top', 'flesh_limb', 'flesh_near', 'flesh_side', 'flesh_edge', 'bone_near'])
+  )
+  const outside = JSON.stringify(figure.pixels.filter((pixel) => !inCrown(pixel)))
+  expect(createHash('sha256').update(outside).digest('hex')).toBe('276249b0ff1b45513a44d5d79631a0ac1d400da5c6daf57137ec8c96a5530799')
+  expect(geometry).toEqual({ canvas: [42, 62], bounds: [4, 9, 27, 45], feet: [[21, 45], [21, 53]], tileSize: 32 })
+})
+
 function upperSurfaces(pixels: RefPixel[]): RefPixel[][] {
   const key = (x: number, y: number): string => `${x},${y}`
   const remaining = new Map(pixels.filter(({ tone }) => tone === 'flesh_top').map((p) => [key(p.x, p.y), p]))
@@ -161,8 +175,12 @@ function assemblyShape(skeleton: typeof archiveHero) {
   const { figure, geometry } = archiveQuarter(skeleton)
   const chest = skeleton.bones.find(({ name }) => name === 'torso')!
   const head = skeleton.bones.find(({ name }) => name === 'head')!
-  const [crown, ...regions] = upperSurfaces(figure.pixels)
-  const center = (Math.min(...crown.map(({ x }) => x)) + Math.max(...crown.map(({ x }) => x))) / 2
+  const top = geometry.bounds[1]
+  const topRow = figure.pixels.filter(({ y }) => y === top)
+  const center = (topRow[0].x + topRow.at(-1)!.x) / 2
+  const crown = figure.pixels.filter(({ x, y, tone }) =>
+    y < top + head.radius * 1.4 && Math.abs(x - center) <= head.radius * 1.4 && tone !== 'flesh_edge')
+  const [, ...regions] = upperSurfaces(figure.pixels)
   const shoulders = [-1, 1].map((side) => regions
     .map((plane) => plane.filter(({ x }) => side * (x - center) > head.radius * 0.4))
     .sort((a, b) => b.length - a.length)[0] ?? [])
