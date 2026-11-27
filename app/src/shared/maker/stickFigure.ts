@@ -3,7 +3,7 @@
 // weapon and 05 sees the joints.
 import type { CameraView } from './kinds'
 import { groundGap, posedBones, type Point, type SideSkeleton } from './projection'
-import type { Skeleton } from './skeleton3d'
+import { applyPosePreset, samePose, type Skeleton } from './skeleton3d'
 import { isLimblessSkeleton } from './templates'
 import { add, length, normalize, scale, sub, type Vec3 } from './vec3'
 
@@ -196,8 +196,18 @@ export interface QuarterCharacterGeometry {
 
 type QuarterBone = ReturnType<typeof posedBones>[number] & { pivot: Point; end: Point }
 
+function hasAssemblyBodyPose(skeleton: Skeleton): boolean {
+  const assembly = applyPosePreset(skeleton, 'assembly')
+  if (!assembly.ok) return false
+  // Turning the weapon alone leaves the character in the assembly stance.
+  const bodyPose = (pose: Skeleton['pose']) => Object.fromEntries(skeleton.bones
+    .filter(({ name, group }) => group !== 'weapon' && pose[name] !== undefined)
+    .map(({ name }) => [name, pose[name]]))
+  return samePose(bodyPose(skeleton.pose), bodyPose(assembly.value.pose))
+}
+
 /** Shape the guide in screen space. Keep the posed skeleton and its ground contacts for the rig. */
-function poseQuarterBiped(bones: QuarterBone[], gap: number): QuarterBone[] | null {
+function poseQuarterBiped(bones: QuarterBone[], gap: number, assembly: boolean): QuarterBone[] | null {
   const byName = new Map(bones.map((bone) => [bone.name, bone]))
   const chest = bones.find((bone) => bone.group === 'torso' && bone.side === 'center' && bone.radius > 0)
   const head = bones.find((bone) => bone.group === 'head' && bone.radius > 0)
@@ -207,27 +217,29 @@ function poseQuarterBiped(bones: QuarterBone[], gap: number): QuarterBone[] | nu
 
   const chestRadius = chest.radius * 1.6
   const headRadius = head.radius * 1.4
-  const headRows = Math.max(2 * headRadius, Math.abs(head.end[1] - head.pivot[1])) + headRadius * 0.3
-  const chestRows = Math.abs(chest.pivot[1] - chest.end[1]) + chestRadius
   const toe = Math.max(...nearLeg.flatMap(({ pivot, end }) => [pivot[1], end[1]]))
+  const projectedLeg = toe - nearLeg[0].pivot[1]
   const visibleLeg = toe - chest.pivot[1] - chestRadius
-  // Lower the hips and trunk together. The reduction fades to zero at the floor.
-  const drop = Math.max(0, visibleLeg - 0.74 * Math.min(headRows, chestRows))
+  // Shorten the visible leg relative to its own projected span, keeping the floor contacts fixed.
+  const drop = Math.max(0, visibleLeg - 0.76 * projectedLeg)
   const hip = Math.max(1, nearLeg[0].head[1] - gap)
   const lower = ([x, y]: Point, height: number): Point => [x, Math.round(y + drop * Math.min(1, Math.max(0, (height - gap) / hip)))]
-  const adjusted = new Map(bones.map((bone) => [bone.name, {
+  const adjusted = bones.map((bone) => ({
     ...bone,
     pivot: lower(bone.pivot, bone.head[1]), end: lower(bone.end, bone.tail[1]),
     radius: bone === head ? headRadius : bone === chest ? chestRadius : bone.radius
-  }]))
-  const trunk = adjusted.get(chest.name)!
+  }))
+  if (!assembly) return adjusted
+
+  const adjustedByName = new Map(adjusted.map((bone) => [bone.name, bone]))
+  const trunk = adjustedByName.get(chest.name)!
   const chestX = (trunk.pivot[0] + trunk.end[0]) / 2
   const gripY = (trunk.pivot[1] + trunk.end[1]) / 2 + chestRadius * 0.55
   const gripX = chestX + chestRadius * 0.23
   const point = (x: number, y: number): Point => [Math.round(x), Math.round(y)]
   const offsets = new Map<string, Point>()
   for (const shoulder of shoulders) {
-    const arm = adjusted.get(shoulder.name)!
+    const arm = adjustedByName.get(shoulder.name)!
     const near = arm.side === 'near'
     const sign = near ? -1 : 1
     const shoulderX = chestX + sign * Math.max(Math.abs(arm.pivot[0] - chestX), chestRadius * 0.92)
@@ -238,7 +250,7 @@ function poseQuarterBiped(bones: QuarterBone[], gap: number): QuarterBone[] | nu
     arm.pivot = point(shoulderX, shoulderY)
     arm.radius = Math.max(arm.radius, chestRadius * 0.36)
     arm.end = forearm ? elbow : hand
-    const last = forearm ? adjusted.get(forearm.name)! : arm
+    const last = forearm ? adjustedByName.get(forearm.name)! : arm
     if (forearm) {
       last.pivot = elbow
       last.radius = Math.max(last.radius, chestRadius * 0.3)
@@ -247,7 +259,7 @@ function poseQuarterBiped(bones: QuarterBone[], gap: number): QuarterBone[] | nu
     const oldEnd = lower((forearm ?? shoulder).end, (forearm ?? shoulder).tail[1])
     offsets.set(last.name, [hand[0] - oldEnd[0], hand[1] - oldEnd[1]])
   }
-  for (const bone of adjusted.values()) {
+  for (const bone of adjusted) {
     const offset = offsets.get(bone.parent ?? '')
     if (!offset) continue
     const oldEnd = bone.end
@@ -261,7 +273,7 @@ function poseQuarterBiped(bones: QuarterBone[], gap: number): QuarterBone[] | nu
     }
     offsets.set(bone.name, [bone.end[0] - oldEnd[0], bone.end[1] - oldEnd[1]])
   }
-  return [...adjusted.values()]
+  return adjusted
 }
 
 interface QuarterUpperFace {
@@ -274,6 +286,8 @@ interface QuarterUpperFace {
 function quarterUpperFaces(bones: QuarterBone[], biped: boolean, shapedBiped: boolean): Map<string, QuarterUpperFace> {
   const byName = new Map(bones.map((bone) => [bone.name, bone]))
   const faces = new Map<string, QuarterUpperFace>()
+  const crownRadius = shapedBiped ? bones.find(({ group, radius }) => group === 'head' && radius > 0)?.radius : undefined
+  const shoulderLimit = (crownRadius ?? Infinity) * 0.78
   for (const { name, group, radius, pivot, end, parent: parentName } of bones) {
     if (radius <= 0) continue
     const parent = byName.get(parentName ?? '')
@@ -286,7 +300,9 @@ function quarterUpperFaces(bones: QuarterBone[], biped: boolean, shapedBiped: bo
     // A template's zero-radius shoulder connector runs from the chest to the arm.
     const chest = shoulder && parent.radius === 0 ? byName.get(parent.parent ?? '') : parent
     const shoulderRadius = (chest?.radius ?? 0) * 0.65
-    const capRadius = biped && shoulder ? Math.max(radius, shapedBiped ? Math.min(shoulderRadius, radius * 1.75) : shoulderRadius) : radius
+    const capRadius = biped && shoulder
+      ? Math.min(shoulderLimit, Math.max(radius, shapedBiped ? Math.min(shoulderRadius, radius * 1.75) : shoulderRadius))
+      : radius
     const center: Point = biped && shoulder && chest
       ? [x + Math.sign(x - chest.end[0]) * capRadius * 0.4, y]
       : [x, y - capRadius * 0.43]
@@ -332,7 +348,7 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
     return [Math.round(x), Math.round(y)]
   }
   const projected = referenceBones.map((bone) => ({ ...bone, pivot: projectedPixel(bone.head), end: projectedPixel(bone.tail) }))
-  const shapedBiped = biped ? poseQuarterBiped(projected, gap) : null
+  const shapedBiped = biped ? poseQuarterBiped(projected, gap, hasAssemblyBodyPose(skeleton)) : null
   const projectedBones = shapedBiped ?? projected
   const faces = limbless ? new Map<string, QuarterUpperFace>() : quarterUpperFaces(projectedBones, biped, shapedBiped !== null)
   const extents = shapedBiped
