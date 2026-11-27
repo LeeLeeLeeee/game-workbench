@@ -95,8 +95,7 @@ describe('refused commands', () => {
       expect(runner.start({ target, agent, executable: join(__dirname, 'fixtures/agents/fake-agent.mjs'), args: [], cwd: game,
         env: { ...process.env, FAKE_AGENT_SCRIPT: script } }).ok).toBe(true)
       await expect.poll(() => list().find((item) => item.key === key), { timeout: 2000 }).toMatchObject({
-        group: 'stopped', short: '막힘', blockedReason: expect.stringContaining('허용된 도구가 아닙니다'),
-        task: expect.stringContaining('unavailable.py')
+        group: 'running', task: expect.stringMatching(/주의: .*unavailable\.py/)
       })
       expect(Date.now() - startTime).toBeLessThan(60_000)
       writeFileSync(gate, '')
@@ -109,7 +108,7 @@ describe('refused commands', () => {
     }
   })
 
-  it('keeps a blocker after a read and a heartbeat, then shows newer stage progress and its own failure', () => {
+  it('keeps a warning after a heartbeat and shows the stage’s own design failure', () => {
     const char = 'recovering'
     const target: AgentTarget = { kind: 'make', gameId: 'g', char }
     const blockedAt = '2026-11-14T08:30:00.000Z'
@@ -124,7 +123,7 @@ describe('refused commands', () => {
       writeFileSync(file, JSON.stringify(status))
     }
     writeStatus((status) => { status.updatedAt = NOW })
-    expect(list().find((item) => item.title === char)).toMatchObject({ short: '막힘' })
+    expect(list().find((item) => item.title === char)).toMatchObject({ group: 'running' })
     writeStatus((status) => { status.steps['04-touch'].startedAt = NOW })
     expect(list().find((item) => item.title === char)).toMatchObject({ group: 'running' })
     writeStatus((status) => {
@@ -146,12 +145,19 @@ describe('refused commands', () => {
     status.steps['04-touch'].cause = 'tool'
     status.steps['04-touch'].message = 'Aseprite를 찾을 수 없습니다.'
     writeFileSync(file, JSON.stringify(status))
+    const missing: AgentTarget = { kind: 'make', gameId: 'g', char: 'missing' }
+    runs.set(agentTargetKey(missing), { ...run(missing, []), state: 'running', endedAt: null })
+    expect(list().find((item) => item.title === 'missing')).toMatchObject({
+      group: 'running', task: expect.stringContaining('주의: Aseprite를 찾을 수 없습니다.')
+    })
+    runs.delete(agentTargetKey(missing))
     expect(list().find((item) => item.title === 'missing')).toMatchObject({
       group: 'stopped', short: '막힘', blockedReason: 'Aseprite를 찾을 수 없습니다.'
     })
     maker('recovered', '04-touch', 'needs_review', NOW)
     const target: AgentTarget = { kind: 'make', gameId: 'g', char: 'recovered' }
-    runs.set(agentTargetKey(target), { ...run(target, []), blockedReason: '허용된 도구가 아닙니다' })
+    runs.set(agentTargetKey(target), { ...run(target, []), state: 'failed', endedAt: '2026-11-14T08:30:00.000Z',
+      advanced: false, blockedReason: '허용된 도구가 아닙니다' })
     expect(list().find((item) => item.title === 'recovered')).toMatchObject({ group: 'review' })
   })
 
@@ -166,7 +172,23 @@ describe('refused commands', () => {
     const event = agent === 'claude'
       ? { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'preflight', is_error: true, content: [{ type: 'text', text: output }] }] } }
       : { type: 'item.completed', item: { type: 'command_execution', command, exit_code: 1, aggregated_output: output } }
-    expect(read(JSON.stringify(event))).toContainEqual(expect.objectContaining({ blockedReason: error }))
+    expect(read(JSON.stringify(event))).toContainEqual(expect.objectContaining({ warning: error, blockCandidate: error }))
+  })
+
+  it('keeps review ready for the 42 successful log samples, including the 13 with denials', () => {
+    const results = [...Array<number>(29).fill(0), ...Array<number>(12).fill(1), 2]
+    const completedAt = '2026-11-14T08:15:00.000Z'
+    for (const [index, refusals] of results.entries()) {
+      const char = `success_${index}`
+      const target: AgentTarget = { kind: 'make', gameId: 'g', char }
+      maker(char, '04-touch', 'needs_review', completedAt)
+      const completed = run(target, Array<string>(refusals).fill('Bash: ls'))
+      runs.set(agentTargetKey(target), refusals ? { ...completed, blockedReason: '거절된 명령',
+        blockedAt: '2026-11-14T08:30:00.000Z', blockedStep: '04-touch' } : completed)
+    }
+    const items = list()
+    expect(items.filter((entry) => entry.group === 'review')).toHaveLength(42)
+    expect(items.filter((entry) => entry.task.includes('허용되지 않아 건너뛴 명령'))).toHaveLength(13)
   })
 
   it('stay a note when the job moved on after the run, and block it when nothing moved', () => {

@@ -68,13 +68,14 @@ export function createAgentOrchestrator(deps: {
   const { todoList } = createTodo(targets)
   // These updates change no game files, so tell 할 일 and 에셋 to query main again.
   const notifyQueue = (target: AgentTarget): void => ctx.emit(EVENTS.changed, { gameId: target.gameId, scope: 'maker' })
-  const reportedBlocks = new Map<string, string>()
+  const reportedWarnings = new Map<string, { text: string; denials: number }>()
   const runner = createAgentRunner({ dir: join(deps.userDataDir, 'agent-runs'), onUpdate: (run) => {
     ctx.emit(EVENTS.agentRun, run)
-    if (run.state !== 'running') reportedBlocks.delete(run.key)
-    else if (run.target.kind === 'make' && reportedBlocks.get(run.key) !== run.blockedReason) {
-      if (run.blockedReason === undefined) reportedBlocks.delete(run.key)
-      else reportedBlocks.set(run.key, run.blockedReason)
+    const previous = reportedWarnings.get(run.key)
+    if (run.state !== 'running') reportedWarnings.delete(run.key)
+    else if (run.target.kind === 'make' && run.warning !== undefined &&
+      (previous?.text !== run.warning || previous.denials !== run.denied.length)) {
+      reportedWarnings.set(run.key, { text: run.warning, denials: run.denied.length })
       notifyQueue(run.target)
     }
     runEnded(run)

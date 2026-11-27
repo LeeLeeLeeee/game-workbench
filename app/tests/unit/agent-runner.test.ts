@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { agentTargetKey, type AgentId, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
-import { createAgentRunner, type AgentRunner } from '../../src/main/agents/runner'
+import { createAgentRunner, type AgentRunner, type RunSpec } from '../../src/main/agents/runner'
 
 const FAKE = join(__dirname, 'fixtures', 'agents', 'fake-agent.mjs')
 const MAKE: AgentTarget = { kind: 'make', gameId: 'g1', char: 'goblin' }
@@ -32,8 +32,9 @@ function script(steps: unknown[]): string {
   return file
 }
 
-function start(steps: unknown[], target: AgentTarget = MAKE, agent: AgentId = 'claude', executable = FAKE) {
-  return runner.start({ target, agent, executable, args: ['-p', 'prompt'], cwd: root, env: { ...process.env, FAKE_AGENT_SCRIPT: script(steps) } })
+function start(steps: unknown[], target: AgentTarget = MAKE, agent: AgentId = 'claude', executable = FAKE, progress?: RunSpec['progress']) {
+  return runner.start({ target, agent, executable, args: ['-p', 'prompt'], cwd: root, progress,
+    env: { ...process.env, FAKE_AGENT_SCRIPT: script(steps) } })
 }
 
 async function ended(target: AgentTarget = MAKE): Promise<AgentRunView> {
@@ -116,36 +117,48 @@ describe('agent runner', () => {
     expect(activities().at(-1)).toContain('종료: 막힘')
   })
 
-  it('records a failed Codex MCP call and keeps the blocker after a successful read', async () => {
+  it('marks an unavailable Codex MCP tool as blocked at exit if the stage did not move', async () => {
     const reason = 'partrig.edit: tool unavailable'
+    const progress = { step: '04-touch', at: null }
     start([
       { out: { type: 'item.completed', item: { type: 'mcp_tool_call', server: 'partrig', tool: 'edit', status: 'failed', error: { message: 'tool unavailable' } } } },
       { out: { type: 'item.completed', item: { type: 'command_execution', command: 'python3 tools/make/tileset_edit.py D --read 3', exit_code: 0 } } },
       { out: { type: 'item.completed', item: { type: 'agent_message', text: '타일 그림을 편집할 허용 도구가 없어 여기서 멈춥니다.' } } },
       { out: { type: 'turn.completed' } }
-    ], MAKE, 'codex')
-    expect(await ended()).toMatchObject({ state: 'failed', blockedReason: reason, reason })
-    expect(updates.find((update) => update.blockedReason)).toMatchObject({ state: 'running', blockedAt: expect.any(String) })
+    ], MAKE, 'codex', FAKE, () => progress)
+    expect(await ended()).toMatchObject({ state: 'failed', advanced: false, blockedReason: reason, reason })
+    expect(updates.find((update) => update.warning)).toMatchObject({ state: 'running', warning: reason })
+    expect(updates.filter((update) => update.state === 'running').every((update) => !update.blockedReason)).toBe(true)
   })
 
-  it('persists the stage at the refusal and keeps it in the log after later progress', async () => {
+  it('keeps a refusal after the stage finished as a warning in a successful run', async () => {
     const reason = 'tools/agent/run: 도구를 실행할 수 없습니다.'
     const gate = join(root, 'proceed')
     let progress = { step: '04-touch', at: null as string | null }
     const key = agentTargetKey(MAKE)
     runner.start({ target: MAKE, agent: 'codex', executable: FAKE, args: [], cwd: root, progress: () => progress,
       env: { ...process.env, FAKE_AGENT_SCRIPT: script([
+        { wait: gate },
         { out: { type: 'item.completed', item: { type: 'command_execution', command: 'paint', exit_code: 126, aggregated_output: reason } } },
-        { wait: gate }, { out: { type: 'turn.completed' } }
+        { out: { type: 'turn.completed' } }
       ]) } })
-    await expect.poll(() => runner.get(key)?.blockedStep).toBe('04-touch')
-    const persisted = createAgentRunner({ dir: join(root, 'runs'), onUpdate: () => undefined }).get(key)
-    expect(persisted).toMatchObject({ blockedStep: '04-touch', blockedAt: expect.any(String) })
-    progress = { step: '05-tileset', at: new Date(Date.now() + 100).toISOString() }
+    progress = { step: '04-touch', at: new Date().toISOString() }
     writeFileSync(gate, '')
-    expect(await ended()).toMatchObject({ state: 'succeeded' })
+    expect(await ended()).toMatchObject({ state: 'succeeded', warning: '도구를 실행할 수 없습니다.' })
     expect(runner.get(key)?.blockedReason).toBeUndefined()
-    expect(activities()).toContain('막힘: 도구를 실행할 수 없습니다.')
+    expect(activities()).toContain('주의: 도구를 실행할 수 없습니다.')
+    expect(createAgentRunner({ dir: join(root, 'runs'), onUpdate: () => undefined }).get(key)?.warning)
+      .toBe('도구를 실행할 수 없습니다.')
+  })
+
+  it('keeps an MCP result error as a warning even when no stage advanced', async () => {
+    const message = 'base_sha256 does not match: call rig_read first'
+    start([
+      { out: { type: 'item.completed', item: { type: 'mcp_tool_call', server: 'partrig', tool: 'edit', status: 'failed', error: { message } } } },
+      { out: { type: 'turn.completed' } }
+    ], MAKE, 'codex')
+    expect(await ended()).toMatchObject({ state: 'succeeded', warning: `partrig.edit: ${message}` })
+    expect(runner.get(agentTargetKey(MAKE))?.blockedReason).toBeUndefined()
   })
 
   it('ignores lines it does not understand and fails with the last stderr line', async () => {

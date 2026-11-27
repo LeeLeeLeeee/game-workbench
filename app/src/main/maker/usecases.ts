@@ -714,9 +714,13 @@ function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char:
   const patchList = readJson(store, char, '04-touch/patches.json')
   const patches = isRecord(patchList) && Array.isArray(patchList.patches) ? patchList.patches : []
   const reasons = new Map<string, number>()
+  let patchCount = 0
   for (const patch of patches) {
     const reason = isRecord(patch) && typeof patch.reason === 'string' && patch.reason.trim() !== '' ? patch.reason.trim() : '이유 없음'
-    reasons.set(reason, (reasons.get(reason) ?? 0) + 1)
+    const count = isRecord(patch) && typeof patch.mask === 'string' && typeof patch.count === 'number'
+      && Number.isSafeInteger(patch.count) && patch.count > 0 ? patch.count : 1
+    reasons.set(reason, (reasons.get(reason) ?? 0) + count)
+    patchCount += count
   }
   const resample = readJson(store, char, '02-pixel/resample.json')
   const review = isRecord(resample) && Array.isArray(resample.mustReview) ? resample.mustReview.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
@@ -725,7 +729,7 @@ function touchReview(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char:
     pixel: has('02-pixel/pixel.png'),
     base: has('04-touch/base.png'),
     comparisons: files('04-touch/review').filter((f) => /^04-touch\/review\/base-[^/]*\.png$/i.test(f)),
-    patches: { count: patches.length, reasons: [...reasons].map(([reason, count]) => ({ reason, count })) },
+    patches: { count: patchCount, reasons: [...reasons].map(([reason, count]) => ({ reason, count })) },
     mustKeep: review.length > 0 ? review : spec.criteria.mustKeep.map(mustKeepText)
   }
 }

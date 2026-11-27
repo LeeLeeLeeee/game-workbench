@@ -38,11 +38,15 @@ export interface AgentRunView {
   reason: string | null
   /** Tool calls the agent was refused for lack of permission, e.g. `Bash: touch x`. */
   denied: string[]
-  /** A tool refusal or unavailable command recorded by the app, including before the process exits. */
+  /** Most recent tool error or refusal during the run. */
+  warning?: string
+  /** The run exited without completing or moving to another step after a refusal or unavailable tool. */
   blockedReason?: string
-  /** When the blocker was reported and which make step was current. */
+  /** Legacy runs recorded the time and step of a possible block before the run exited. */
   blockedAt?: string
   blockedStep?: string
+  /** Whether the make step completed or changed during this run, when status could be read at exit. */
+  advanced?: boolean
   /**
    * A make run's last saved decision when it started (decisions.json id and time; null: none yet), 2026-11-15: tells
    * whether a waiting decision came before the run without comparing clocks. Missing on older records and other targets.
@@ -54,10 +58,6 @@ export interface AgentRunView {
 export interface DecisionMark { id: string; at: string }
 
 export interface AgentStepProgress { step: string; at: string | null }
-
-export function progressedAfterBlock(run: AgentRunView, progressAt: string | null): boolean {
-  return run.blockedAt !== undefined && progressAt !== null && Date.parse(progressAt) > Date.parse(run.blockedAt)
-}
 
 export interface AgentActivityLine { at: string; text: string }
 
@@ -170,7 +170,7 @@ export function autoRunNotice(auto: AutoRun | undefined): string | null {
 
 /** The target's status was written after this run started: refused commands were skipped, not what stopped it. */
 export function runProgressed(run: AgentRunView, statusUpdatedAt: string | null): boolean {
-  return statusUpdatedAt !== null && Date.parse(statusUpdatedAt) > Date.parse(run.startedAt)
+  return run.advanced ?? (statusUpdatedAt !== null && Date.parse(statusUpdatedAt) > Date.parse(run.startedAt))
 }
 
 /**
