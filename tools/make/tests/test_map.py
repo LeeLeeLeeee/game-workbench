@@ -1,4 +1,5 @@
 """Synthetic maps: colour classification, P6 tile conventions, prop placement and local fixes."""
+import json
 import shutil
 
 import numpy as np
@@ -59,9 +60,9 @@ def base(d):
     status.save(d, st, NOW)
 
 
-def decide(d, kind, edits=None):
+def decide(d, kind, edits=None, step="05-map", **extra):
     decisions = read(d / "decisions.json")
-    dec = {"id": f"d{len(decisions['decisions']) + 1}", "step": "05-map", "kind": kind, "reason": "길과 나무를 수정", "choice": None, "at": NOW}
+    dec = {"id": f"d{len(decisions['decisions']) + 1}", "step": step, "kind": kind, "reason": "길과 나무를 수정", "choice": None, "at": NOW, **extra}
     if edits is not None:
         dec["edits"] = edits
     decisions["decisions"].append(dec)
@@ -432,41 +433,85 @@ def test_argument_errors_leave_status_and_outputs_unchanged(map_dir, capsys, arg
     assert not (map_dir / "05-map").exists()
 
 
-@pytest.mark.parametrize("bad", ["json", "edits", "terrain", "prop", "size", "range"])
+@pytest.mark.parametrize("bad", ["terrain", "prop", "size", "range"])
 def test_bad_carried_layout_is_archived_and_rebuilt_from_colour_map(map_dir, bad):
     base(map_dir)
     dirt = "color:#805030"
     assert map_tool.run(map_dir, no_props=True, cells=[(0, 0, dirt)]) == 0
     path = map_dir / "05-map/placement.json"
     layout = read(path)
-    if bad == "json":
-        path.write_text("{broken json", encoding="utf-8")
+    if bad == "terrain":
+        layout["terrain"][0][0] = "wrong-id"
+    elif bad == "prop":
+        layout["props"] = [{"name": "missing", "x": 1, "y": 1}]
+    elif bad == "size":
+        layout["terrain"].pop()
     else:
-        if bad == "edits":
-            layout["terrainEdits"] = [{"x": 0, "y": 8, "terrain": dirt}]
-        elif bad == "terrain":
-            layout["terrain"][0][0] = "wrong-id"
-        elif bad == "prop":
-            layout["props"] = [{"name": "missing", "x": 1, "y": 1}]
-        elif bad == "size":
-            layout["terrain"].pop()
-        else:
-            layout["props"] = [{"name": "tree", "x": 99, "y": 0}]
-        status.write_json_atomic(path, layout)
+        layout["props"] = [{"name": "tree", "x": 99, "y": 0}]
+    status.write_json_atomic(path, layout)
     bad_bytes = path.read_bytes()
     decide(map_dir, "redo")
     prep = status.prepare(map_dir)
-    if bad in ("json", "edits"):
-        assert "05-map/placement.json" in prep["stop"]
-        assert prep["handled"] == [] and path.read_bytes() == bad_bytes
-        assert not (map_dir / "05-map/_attempt-1").exists()
-        return
     assert prep["handled"] == ["d1"] and prep["next"] == "05-map"
     assert (map_dir / "05-map/_attempt-1/placement.json").read_bytes() == bad_bytes
     assert map_tool.run(map_dir, no_props=True) == 0
     assert read(map_dir / "map.json")["terrain"][0][0] == dirt
     assert read(path)["terrainEdits"] == [{"x": 0, "y": 0, "terrain": dirt}]
     assert "Traceback" not in (map_dir / "status.json").read_text()
+
+
+@pytest.mark.parametrize("bad, archived", [("json", False), ("edits", False), ("json", True)])
+@pytest.mark.parametrize("recovery", ["repair", "discard"])
+def test_unreadable_placement_retires_redo_and_leaves_a_way_forward(map_dir, bad, archived, recovery):
+    base(map_dir)
+    dirt = "color:#805030"
+    assert map_tool.run(map_dir, no_props=True, cells=[(1, 0, dirt)]) == 0
+    working = map_dir / "05-map/placement.json"
+    good = working.read_bytes()
+    corrupt = working
+    if archived:
+        corrupt = working.parent / "_attempt-1/placement.json"
+        corrupt.parent.mkdir()
+        st = status.read_status(map_dir)
+        st["steps"]["05-map"]["attempt"] = 2
+        status.save(map_dir, st)
+    if bad == "json":
+        corrupt.write_text("{broken json", encoding="utf-8")
+    else:
+        status.write_json_atomic(corrupt, {**read(working), "terrainEdits": [{"x": 0, "y": 8, "terrain": dirt}]})
+    bad_bytes = corrupt.read_bytes()
+    decide(map_dir, "redo")
+    prep = status.prepare(map_dir)
+    assert prep["handled"] == ["d1"]
+    assert "처리할 수 없습니다" in prep["stop"] and str(corrupt.relative_to(map_dir)) in prep["stop"]
+    rec = status.read_status(map_dir)["steps"]["05-map"]
+    assert rec["handled"] == ["d1"]
+    backup = map_dir / rec["placementRecovery"]["backup"]
+    assert backup != corrupt and backup.read_bytes() == bad_bytes and corrupt.read_bytes() == bad_bytes
+    assert status.prepare(map_dir)["stop"] == prep["stop"]
+    if recovery == "repair":
+        corrupt.write_bytes(good)
+        decide(map_dir, "redo")
+    else:
+        decide(map_dir, "redo", discardPlacement=True)
+    prep = status.prepare(map_dir)
+    assert prep["handled"] == ["d2"] and prep["next"] == "05-map"
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert read(working)["terrainEdits"] == ([{"x": 1, "y": 0, "terrain": dirt}] if recovery == "repair" else [])
+    assert backup.read_bytes() == bad_bytes
+
+
+def test_legacy_colour_redo_without_pixel_keeps_only_saved_placement_paint(map_dir):
+    base(map_dir)
+    dirt = "color:#805030"
+    assert map_tool.run(map_dir, no_props=True, cells=[(1, 0, dirt)]) == 0
+    (map_dir / map_terrain.PIXEL).unlink()
+    decide(map_dir, "redo", step="02-pixel")
+    prep = status.prepare(map_dir)
+    assert prep["handled"] == ["d1"] and prep["next"] == "02-pixel"
+    assert status.read_status(map_dir)["steps"]["02-pixel"]["state"] == "pending"
+    assert not (map_dir / map_terrain.TERRAIN).exists()
+    assert read(map_dir / "05-map/placement.json")["terrainEdits"] == [{"x": 1, "y": 0, "terrain": dirt}]
 
 
 def test_corrupt_working_json_has_only_a_plain_failure_message(map_dir):
@@ -793,6 +838,85 @@ def test_map_rereads_placement_before_write(map_dir, monkeypatch, archived):
     assert read(map_dir / "map.json")["terrain"][0][:2] == [dirt, dirt]
     assert read(path)["terrainEdits"] == [{**late_edits[0], "terrain": dirt}, late_edits[1]]
     assert "덮어쓴 1칸" in status.read_status(map_dir)["steps"]["05-map"]["message"]
+
+
+@pytest.mark.parametrize("existing_table", [False, True])
+def test_map_rereads_colour_table_before_write(map_dir, monkeypatch, existing_table):
+    base(map_dir)
+    dirt = "color:#805030"
+    assert map_tool.run(map_dir, no_props=True) == 0
+    status.start(map_dir, "05-map")
+    path = map_dir / map_terrain.TERRAIN
+    data = map_terrain.table(map_dir, read(map_dir / "spec.json"))
+    if existing_table:
+        status.write_json_atomic(path, data)
+    draw = map_tool.render_preview
+    cell = {"x": 2, "y": 0, "terrain": dirt}
+
+    def render_with_late_colour(*args):
+        monkeypatch.setattr(map_tool, "render_preview", draw)
+        status.write_json_atomic(path, {**data, "edits": [cell]})
+        return draw(*args)
+
+    monkeypatch.setattr(map_tool, "render_preview", render_with_late_colour)
+    assert map_tool.run(map_dir, cells=[(0, 0, dirt)]) == 0
+    assert read(map_dir / "map.json")["terrain"][0][:3] == [dirt, "color:#205020", dirt]
+    assert Image.open(map_dir / "map-ground.png").convert("RGBA").getpixel((40, 8)) == (128, 80, 48, 255)
+    assert read(map_dir / "05-map/placement.json")["terrainEdits"] == [{"x": 0, "y": 0, "terrain": dirt}]
+
+
+def test_map_preserves_an_output_edited_during_drawing(map_dir, monkeypatch):
+    base(map_dir)
+    dirt = "color:#805030"
+    assert map_tool.run(map_dir, no_props=True) == 0
+    status.start(map_dir, "05-map")
+    path = map_dir / "map.json"
+    working = map_dir / "05-map/placement.json"
+    previews = [map_dir / name for name in ("map-ground.png", "map-preview.png")]
+    before = [file.read_bytes() for file in [working, *previews]]
+    draw = map_tool.render_preview
+    external = read(path)
+    external["terrain"][0][1] = dirt
+    edited = json.dumps(external).encode()
+
+    def render_with_external_edit(*args):
+        path.write_bytes(edited)
+        return draw(*args)
+
+    monkeypatch.setattr(map_tool, "render_preview", render_with_external_edit)
+    assert map_tool.run(map_dir, cells=[(0, 0, dirt)]) == 1
+    assert path.read_bytes() == edited
+    assert [file.read_bytes() for file in [working, *previews]] == before
+    backup, = (map_dir / "05-map/_attempt-1").glob("*/map.json")
+    assert backup.read_bytes() == edited
+    message = status.read_status(map_dir)["steps"]["05-map"]["message"]
+    assert "만드는 동안 map.json이 바뀌어 덮지 않았습니다" in message and "05 화면에서 칠해 주세요" in message
+    assert str(backup.relative_to(map_dir)) in message
+
+
+def test_retry_after_first_draw_conflict_does_not_import_the_edited_result(map_dir, monkeypatch):
+    base(map_dir)
+    dirt = "color:#805030"
+    path = map_dir / "map.json"
+    draw = map_tool.render_preview
+    original = map_terrain.table(map_dir, read(map_dir / "spec.json"))["terrain"]
+    edited = {"version": 2, "terrain": [row.copy() for row in original], "props": []}
+    edited["terrain"][0][1] = dirt
+
+    def render_with_new_result(*args):
+        status.write_json_atomic(path, edited)
+        return draw(*args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(map_tool, "render_preview", render_with_new_result)
+        assert map_tool.run(map_dir, no_props=True) == 1
+    assert read(path) == edited
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert read(path)["terrain"] == original
+    backup, = (map_dir / "05-map/_attempt-1").glob("output-changed-*/map.json")
+    assert read(backup) == edited
 
 
 @pytest.mark.parametrize("step, name, key", [

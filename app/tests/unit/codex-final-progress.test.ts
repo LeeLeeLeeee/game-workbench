@@ -8,7 +8,7 @@ import type { MakerView } from '../../src/shared/types'
 // Stateful hook harness for the actual page's event handlers; no DOM/focus claims.
 const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], dirty: false,
   deps: new Map<number, readonly unknown[] | undefined>(), cleanups: new Map<number, () => void>(),
-  keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(),
+  keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(), fix: vi.fn(),
   run: null as unknown }))
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
   useState: (initial: unknown) => {
@@ -34,6 +34,7 @@ vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { MapOutput } from '../../src/renderer/assets/maker/MapOutput'
+import { FinalOutput } from '../../src/renderer/assets/maker/FinalOutput'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { inner } from './progress-pieces'
 
@@ -79,7 +80,8 @@ beforeEach(() => {
   h.cursor = 0; h.slots = []; h.effects = []; h.deps.clear(); h.cleanups.clear(); h.keys.clear(); h.run = null; queued = null
   h.confirm.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('HTMLElement', ElementStub)
-  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
+  h.fix.mockReset().mockResolvedValue({ ok: true })
+  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo, makerFix: h.fix }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
     addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
     removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
   const spec = newSpec('item', { kind: 'item', item: { size: 24, held: false } }, new Date().toISOString(), [])
@@ -167,6 +169,12 @@ function paintMap(): void {
   render()
 }
 
+function showPlacement(): Parameters<typeof FinalOutput>[0] {
+  const output = elements(tree).find((element) => element.type === FinalOutput)
+  if (!output) throw new Error('missing map placement')
+  return output.props as unknown as Parameters<typeof FinalOutput>[0]
+}
+
 describe('map colour table decisions', () => {
   it('opens the recovered colour table even when the placement is ready', () => {
     showMap()
@@ -194,5 +202,44 @@ describe('map colour table decisions', () => {
     view.job.steps[1] = { ...view.job.steps[1], attempt: 2, state: 'pending' }
     render()
     expect(isValidElement<Record<string, unknown>>(tree) && textOf(tree.props.notice)).toContain('다른 곳에서 단계가 바뀌어 보내지 않은 칸 1개를 버렸습니다')
+  })
+
+  it.each(['send', 'undo'])('rebases unsent 05 cells onto a new attempt and can %s them', (action) => {
+    showMap()
+    view.job.steps[1] = { ...view.job.steps[1], state: 'done', canConfirm: false }
+    view.job.steps[2] = { ...view.job.steps[2], state: 'needs_review', canConfirm: true, canFix: true }
+    view.job.current = '05-map'
+    render()
+    const cells = [{ x: 1, y: 0, terrain: 'dirt' }, { x: 3, y: 4, terrain: 'grass' }]
+    showPlacement().onEdits({ terrain: cells, props: [{ index: 0, x: 5, y: 5 }] })
+    render()
+    view.job.steps[2] = { ...view.job.steps[2], attempt: 2, state: 'pending', canFix: false }
+    render()
+    view.job.steps[2] = { ...view.job.steps[2], state: 'needs_review', canFix: true }
+    render()
+    expect(isValidElement<Record<string, unknown>>(tree) && textOf(tree.props.notice)).toContain('다른 곳에서 단계가 바뀌어 보내지 않은 칸 2개를 새 배치 위에 다시 올렸습니다')
+    expect(showPlacement().edits).toEqual({ terrain: cells, props: [] })
+    if (action === 'undo') {
+      showPlacement().onEdits(null)
+      render()
+      expect(showPlacement().edits).toBeNull()
+      return
+    }
+    click('이 배치로 다시 요청')
+    expect(h.fix).toHaveBeenCalledWith('g', 'village', '05-map', { terrain: cells, props: [] }, '')
+  })
+
+  it('shows the blocked redo and its archived original, and offers an explicit discard', () => {
+    showMap()
+    view.job.steps[1] = { ...view.job.steps[1], state: 'done', canConfirm: false }
+    const backup = '05-map/_attempt-1/unreadable/placement.json'
+    const message = '다시 요청을 처리할 수 없습니다. 05-map/placement.json에서 칠한 칸을 읽을 수 없습니다.'
+    view.job.steps[2] = { ...view.job.steps[2], state: 'failed', placementRecovery: { step: '05-map', message, backup } }
+    view.job.current = '05-map'
+    render()
+    expect(textOf(tree)).toContain(message)
+    expect(textOf(tree)).toContain(backup)
+    click('배치를 버리고 다시 만들기')
+    expect(h.redo).toHaveBeenCalledWith('g', 'village', '05-map', '배치를 버리고 다시 만들기', true)
   })
 })

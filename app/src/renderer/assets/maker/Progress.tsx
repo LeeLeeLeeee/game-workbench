@@ -19,7 +19,7 @@ import { useStartRun } from '../../ui/AgentHandoff'
 import { decisionKeyIgnored } from '../../ui/decisionKeys'
 import { FinalOutput, OUTPUT_BACKDROPS } from './FinalOutput'
 import { MapOutput } from './MapOutput'
-import { isMapFix } from '../../../shared/maker/map'
+import { isMapFix, type MapFix } from '../../../shared/maker/map'
 import type { MakerViewOf } from '../../../shared/types'
 import { PART_CONTROLS_HELP, PartReviewControls, usePartReview } from './PartReview'
 import { TouchCompare, type TouchView } from './TouchReview'
@@ -107,7 +107,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [pictureView, setPictureView] = useState<string | null>(null)
   const [jointCheck, setJointCheck] = useState<JointCheck | null>(null)
   const [terrainRevision, setTerrainRevision] = useState<string | null>(null)
-  const [fix, setFix] = useState<FixEdits | null>(null)
+  const [stepFix, setFix] = useState<FixEdits | null>(null)
+  const [placementDraft, setPlacementDraft] = useState<{ gameId: string; char: string; attempt: number; edits: MapFix } | null>(null)
   const [paintNotice, setPaintNotice] = useState('')
   const paintStep = useRef<{ char: string; id: string; attempt: number } | null>(null)
   const [problems, setProblems] = useState<Problem[]>([])
@@ -123,11 +124,25 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const agent = agentLiveness(run, job.updatedAt)
   const stages = makerStages(job, now, agent)
   const active = currentStage(stages)
+  const placementRecovery = job.steps.find((s) => s.id === '05-map')?.placementRecovery
+  const recoveryStage = placementRecovery ? stages.find((s) => s.step?.id === placementRecovery.step) : undefined
   // A pick or confirm moves the stages on at once; the screen keeps what was just decided (저장한 결정) until the agent records it.
   const stage = stages.find((s) => s.id === selected) ?? stages.find((s) => s.step?.waiting)
-    ?? stages.find((s) => s.step?.terrainRecovery && ['needs_review', 'done'].includes(s.step.state)) ?? active
+    ?? recoveryStage ?? stages.find((s) => s.step?.terrainRecovery && ['needs_review', 'done'].includes(s.step.state)) ?? active
   const stageSteps = job.steps.filter((s) => stage.steps.includes(s.id))
   const step = stage.step ?? job.steps[job.steps.length - 1]
+  const editingPlacement = step.id === '05-map'
+  const localPlacement = editingPlacement && placementDraft?.gameId === gameId && placementDraft.char === view.char ? placementDraft : null
+  const rebasedCells = localPlacement && localPlacement.attempt !== step.attempt ? localPlacement.edits.terrain : null
+  const placementFix = rebasedCells === null ? localPlacement?.edits ?? null
+    : rebasedCells.length > 0 ? { terrain: rebasedCells, props: [] } : null
+  const fix = editingPlacement ? placementFix : stepFix
+  const rebaseNotice = step.canFix && rebasedCells?.length
+    ? `다른 곳에서 단계가 바뀌어 보내지 않은 칸 ${rebasedCells.length}개를 새 배치 위에 다시 올렸습니다.`
+    : ''
+  const editPlacement = useMemo(() => (edits: FixEdits | null): void => {
+    setPlacementDraft(isMapFix(edits) ? { gameId, char: view.char, attempt: step.attempt, edits } : null)
+  }, [gameId, view.char, step.attempt])
   const working = stage.id === active.id && ['running', 'stale'].includes(stage.state) && view.workingStage?.step === step.id ? view.workingStage : null
   const failedTarget = failureRedoStep(active.step, job.kind)
   const complete = stage.id === 'complete' && active.id === 'complete' && stage.state === 'done'
@@ -251,13 +266,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     }
     const latestAttempt = job.steps.find((entry) => entry.id === previous.id)?.attempt
     if (latestAttempt !== previous.attempt || previous.id !== step.id) {
-      const count = isMapFix(fix) ? fix.terrain.length : 0
+      const count = isMapFix(stepFix) ? stepFix.terrain.length : 0
       if (latestAttempt !== previous.attempt && count > 0) {
         setPaintNotice(`다른 곳에서 단계가 바뀌어 보내지 않은 칸 ${count}개를 버렸습니다.`)
       }
       setFix(null)
     }
-  }, [view.char, job.kind, job.steps, step.id, step.attempt, fix, busy])
+  }, [view.char, job.kind, job.steps, step.id, step.attempt, stepFix, busy])
 
   // Stale detection also advances while the agent has stopped writing files.
   useEffect(() => {
@@ -321,7 +336,15 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
 
   // A redo that went through keeps the stage it asked for selected (1차 behavior; from 완성 the stage chosen in 어디부터 다시).
   const redoStage = stages.find((s) => s.steps.includes(redoStep.id))?.id ?? null
-  const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => setSelected(redoStage), true) }
+  const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => {
+    if (redoStep.id === '05-map') setPlacementDraft(null)
+    setSelected(redoStage)
+  }, true) }
+  const rebuildPlacement = (): void => {
+    if (!placementRecovery) return
+    void act(() => window.wb.makerRedo(gameId, view.char, placementRecovery.step, '배치를 버리고 다시 만들기', true),
+      () => { setPlacementDraft(null); setSelected(recoveryStage?.id ?? null) }, true)
+  }
   const register = (): void => { void act(async () => {
     const result = await window.wb.makerRegister(gameId, view.char, registration?.approval)
     if (!result.ok) {
@@ -478,7 +501,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           jointView={jointView} onJointView={setJointView} editable={!frozen && step.canFix} backdrop={backdrop} onChange={setFix} />}
         {stage.id === 'joints' && step.outputs.length === 0 && <div className="mk-empty">아직 결과가 없습니다</div>}
         {showFinal && <FinalOutput controls={outputControls} gameId={gameId} view={view} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen} backdrop={backdrop} edits={fix}
-          onEdits={setFix}>
+          onEdits={editingPlacement ? editPlacement : setFix}>
           {partsView && <>{partsView.editBar}{partsView.picture}</>}</FinalOutput>}
         {!picking && touchReview && <TouchCompare review={touchReview} image={image} view={touchView} />}
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
@@ -499,11 +522,18 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <span className="read-gap" />
       {narrow && backdropViews && <ResultViews candidates={null} touch={null} backdrop={backdropViews} />}
     </>}
-    notice={paintNotice || problems.length > 0 ? <div className="mk-problems">
+    notice={paintNotice || rebaseNotice || problems.length > 0 ? <div className="mk-problems">
       {paintNotice && <p role="status">{paintNotice}</p>}
+      {rebaseNotice && <p role="status">{rebaseNotice}</p>}
       {problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}
     </div> : undefined}
     side={<div className="mk-side review-side">
+      {placementRecovery && <section className="review-section" aria-label="배치 파일 복구">
+        <p>{placementRecovery.message}</p>
+        {placementRecovery.backup && <p>원본 보관 위치 <code>{placementRecovery.backup}</code></p>}
+        <p>파일을 고친 뒤 해당 단계에서 다시 요청할 수 있습니다.</p>
+        <Button disabled={frozen || !recoveryStage?.step?.canRedo} onClick={rebuildPlacement}>배치를 버리고 다시 만들기</Button>
+      </section>}
       {requiredReason && stage.id === active.id && <div className="mk-field">
         <label htmlFor={`${reasonId}-confirm`}>그대로 확정할 이유</label>
         <p className="caption">{requiredReason.caption}</p>
@@ -547,7 +577,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     foot={canRedo ? <RedoRequest id={reasonId} kind={job.kind} steps={{ redo: redoStep, shown: step }} withFix={!complete && fixInRequest} hasFix={fix !== null}
       from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
-        onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason), undefined, true) },
+        onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, reason),
+          editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
         onRedo: redo }} /> : undefined}
   />
 }

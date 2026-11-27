@@ -495,8 +495,8 @@ export function confirmGate(store: MakeDecisionWriter, char: string, step: StepI
   return decide(store, char, now, (job) => Job.confirmGate(job, step, now, reason))
 }
 
-export function requestRedo(store: MakeDecisionWriter, char: string, step: StepId, reason: string, now: string): MakerActionResult {
-  return decide(store, char, now, (job) => Job.requestRedo(job, step, reason, now))
+export function requestRedo(store: MakeDecisionWriter, char: string, step: StepId, reason: string, now: string, discardPlacement?: boolean): MakerActionResult {
+  return decide(store, char, now, (job) => Job.requestRedo(job, step, reason, now, discardPlacement))
 }
 
 export function requestFix(

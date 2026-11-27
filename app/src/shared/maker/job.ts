@@ -1,7 +1,7 @@
 // MakeJob aggregate = status.json (agent) + decisions.json (app) read together (architecture §1-4, §4-3).
 // The app only ever appends a decision; every rule about when it may is here.
 import { isFixEdits } from './files'
-import type { FixEdits, Decision, DecisionKind, DecisionsFile, ManifestFile, SpecFile, StatusFile, StepCheck, StepOutput } from './files'
+import type { FixEdits, Decision, DecisionKind, DecisionsFile, ManifestFile, SpecFile, StatusFile, StepCheck, StepOutput, StepRecord } from './files'
 import { fail, ok, type Result } from './result'
 import { KIND_POLICY, kindOf, READY_ASSET_KINDS, type ReadyAssetKind } from './kinds'
 import { KIND_STEPS, requestSteps, stepById, type FailureCause, type StepId, type StepState } from './steps'
@@ -27,6 +27,7 @@ export interface JobStep {
   /** A saved decision for this step that the agent has not handled yet. */
   waiting: Decision | null
   terrainRecovery?: boolean
+  placementRecovery?: StepRecord['placementRecovery']
   canConfirm: boolean
   canRedo: boolean
   canPick: boolean
@@ -71,6 +72,7 @@ function refusal(job: Pick<MakeJob, 'kind' | 'char' | 'broken'> & { steps: reado
   const mapReview = job.kind === 'map' && s.id === '02-pixel' && kind === 'confirm'
   if (mapReview && job.steps.some((x) => x.state === 'running')) return '맵 제작이 끝난 뒤 칸 색상표를 확정하세요.'
   if (job.steps.some((x) => x.waiting !== null) && !(mapReview && s.waiting?.kind === 'confirm')) return '저장한 결정이 아직 처리되지 않았습니다. 에이전트가 이어서 하면 처리됩니다.'
+  if (s.placementRecovery && (kind === 'confirm' || kind === 'fix')) return s.placementRecovery.message
   if (def.localRedo && kind !== 'redo' && job.steps.slice(0, job.steps.indexOf(s)).some((x) => x.state !== 'done')) return '앞 단계가 끝난 뒤 확인할 수 있습니다.'
   if (kind === 'confirm' && s.gate === null) return '이 단계는 확정하는 단계가 아닙니다.'
   if (kind === 'confirm' && s.state !== 'needs_review' && !(mapReview && s.state === 'done')) return '내 차례일 때만 확정할 수 있습니다.'
@@ -78,7 +80,8 @@ function refusal(job: Pick<MakeJob, 'kind' | 'char' | 'broken'> & { steps: reado
   if (checks !== null) return checks
   if (kind === 'pick' && (!s.pick || !(s.state === 'needs_review' || failedAfter(job.steps, s)) || s.candidates.length === 0)) return '고를 후보가 없습니다.'
   if (kind === 'fix' && (def.fix === null || !(s.state === 'needs_review' || reopened(job.kind, job.steps, s)) || !s.fixable)) return '내 차례에만 위치를 고칠 수 있습니다.'
-  if (kind === 'redo' && !REDOABLE.includes(s.state)) return '내 차례·완료·실패일 때만 다시 할 수 있습니다.'
+  const retryPlacement = s.state === 'pending' && job.steps.some((x) => x.placementRecovery?.step === s.id)
+  if (kind === 'redo' && !REDOABLE.includes(s.state) && !retryPlacement) return '내 차례·완료·실패일 때만 다시 할 수 있습니다.'
   return null
 }
 
@@ -147,6 +150,7 @@ export function mergeJob(manifest: ManifestFile | null, status: StatusFile | nul
       cause: r?.state === 'failed' ? r.cause ?? null : null,
       diagnosis: r?.diagnosis ?? null,
       ...(r?.terrainRecovery && { terrainRecovery: true }),
+      ...(r?.placementRecovery && { placementRecovery: r.placementRecovery }),
       waiting: decisions.decisions.find((d) => d.step === def.id && !handled.has(d.id)) ?? null
     }
   })
@@ -216,10 +220,13 @@ export function confirmGate(job: MakeJob, step: StepId, at: string, reason = '')
   return decide(job, step, 'confirm', { reason: required ? trimmed : null, choice: null, at })
 }
 
-export function requestRedo(job: MakeJob, step: StepId, reason: string, at: string): Result<DecisionsFile> {
+export function requestRedo(job: MakeJob, step: StepId, reason: string, at: string, discardPlacement = false): Result<DecisionsFile> {
   const trimmed = reason.trim()
   if (trimmed.length === 0) return fail([{ field: 'reason', message: '다시 할 이유를 적습니다.' }])
-  return decide(job, step, 'redo', { reason: trimmed, choice: null, at })
+  if (discardPlacement && (job.kind !== 'map' || !job.steps.some((s) => s.id === '05-map' && s.placementRecovery?.step === step))) {
+    return fail([{ field: 'step', message: '복구할 배치 다시 요청이 없습니다.' }])
+  }
+  return decide(job, step, 'redo', { reason: trimmed, choice: null, at, ...(discardPlacement && { discardPlacement }) })
 }
 
 /**

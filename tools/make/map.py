@@ -17,7 +17,7 @@ from PIL import Image
 
 import status
 from map_geometry import pass_rows, representative, render_ground, render_preview, valid_layout
-from map_terrain import merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, recent_files, table, update_painted
+from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings
 
@@ -183,7 +183,7 @@ def run(d, placements=None, no_props=False, cells=None):
         terrains, sets, props, inputs = [], [], {}, []
     terrains = terrains or palette_terrains(spec)
     try:
-        placements, changes = arguments(s, placements, no_props, cells, terrains, bool(recent_files(working) or recent_files(working.with_name("map.json")) or (d / "map.json").exists()))
+        placements, changes = arguments(s, placements, no_props, cells, terrains, bool(placement_sources(d)))
     except ValueError as e:
         print(e)
         return 1
@@ -200,9 +200,40 @@ def run(d, placements=None, no_props=False, cells=None):
     try:
         if resource_error:
             raise ValueError(resource_error)
-        base = table(d, spec, terrains)
+        result_path = d / "map.json"
+
+        def result_bytes():
+            try:
+                return result_path.read_bytes()
+            except FileNotFoundError:
+                return None
+
+        initial_result = result_bytes()
+
+        def check_result():
+            current_result = result_bytes()
+            if current_result != initial_result:
+                message = "만드는 동안 map.json이 바뀌어 덮지 않았습니다. 바꾼 칸은 05 화면에서 칠해 주세요."
+                if current_result is not None:
+                    try:
+                        backup = backup_placement_file(d, record["attempt"], result_path, current_result, "output-changed")
+                        message += f" 원본 보관 위치 {backup}"
+                    except OSError:
+                        message += " 원본을 보관 위치에 복사할 수 없었습니다."
+                raise status.Stop(message)
+
+        def read():
+            check_result()
+            base = table(d, spec, terrains)
+            base = painted(base, base.get("edits", []))
+            return base, placement(d, spec, record.get("inputs", {}), base)
+
+        def save_work(path, data):
+            check_result()
+            status.write_json_atomic(path, data)
+
         def build(snapshot):
-            previous, conflicts = snapshot
+            base, (previous, conflicts) = snapshot
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
             saved = layout["terrainEdits"]
             layout = {**layout, "terrain": painted(base, saved)["terrain"]}
@@ -251,8 +282,8 @@ def run(d, placements=None, no_props=False, cells=None):
 
         working.parent.mkdir(exist_ok=True)
         output, ground, preview, missing, junctions, summary, layout, overwritten = update_painted(
-            d, working, lambda: placement(d, spec, record.get("inputs", {}), base), build)
-        status.write_json_atomic(d / "map.json", output)
+            d, working, read, build, save_work)
+        status.write_json_atomic(result_path, output)
         ground.save(d / "map-ground.png")
         preview.save(d / "map-preview.png")
         checks = [{"id": id, "ok": True, "detail": detail} for id, detail in (

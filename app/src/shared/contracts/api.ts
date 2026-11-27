@@ -160,7 +160,7 @@ export interface MakerApi {
   }): Promise<MakerActionResult>
   makerMapTerrain(gameId: string, char: string): Promise<unknown>
   /** requestRedo → decisions.json. */
-  makerRedo(gameId: string, char: string, step: StepId, reason: string): Promise<MakerActionResult>
+  makerRedo(gameId: string, char: string, step: StepId, reason: string, discardPlacement?: boolean): Promise<MakerActionResult>
   /** Joint moves or painted cells → append-only decisions.json. */
   makerFix(gameId: string, char: string, step: StepId, edits: FixEdits, reason: string): Promise<MakerActionResult>
   /** 부위 고치기: saves the cells handed to other parts as a 06 fix and applies it at once with the repository's tools. */

@@ -6,6 +6,7 @@ import json
 import sys
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import mkdtemp
 
 from PIL import Image
 
@@ -14,6 +15,20 @@ from map_geometry import apply_fix, classify, valid_layout
 
 PIXEL = "02-pixel/pixel.png"
 TERRAIN = "02-pixel/terrain.json"
+
+
+class PlacementReadError(status.Stop):
+    def __init__(self, path, message):
+        super().__init__(message)
+        self.path = path
+
+
+def backup_placement_file(d, attempt, source, content, reason):
+    archive = d / "05-map" / f"_attempt-{attempt}"
+    archive.mkdir(parents=True, exist_ok=True)
+    backup = Path(mkdtemp(prefix=f"{reason}-", dir=archive)) / source.name
+    backup.write_bytes(content)
+    return str(backup.relative_to(d))
 
 
 def classified(d, spec, terrains=None, image=None, tile_hashes=None):
@@ -95,11 +110,11 @@ def update_painted(d, path, read, build, write=status.write_json_atomic):
     raise status.Stop(f"{path.name}이 계속 바뀌고 있습니다. 다른 작업이 끝난 뒤 다시 시도하세요.")
 
 
-def recent_files(path):
+def recent_files(path, after=-1):
     """Read the working copy after the newest archived copy, so newer paint takes precedence."""
     archives = ((int(p.name.removeprefix("_attempt-")), p / path.name)
                 for p in path.parent.glob("_attempt-*") if p.name.removeprefix("_attempt-").isdigit())
-    previous = max((entry for entry in archives if entry[1].exists()), default=None)
+    previous = max((entry for entry in archives if entry[0] > after and entry[1].exists()), default=None)
     return ([previous[1]] if previous else []) + ([path] if path.exists() else [])
 
 
@@ -126,43 +141,66 @@ def colour_edits(d, spec, terrains):
     return edits, conflicts
 
 
-def placement(d, spec, inputs, base=None):
+def placement_sources(d):
     path = d / "05-map/placement.json"
-    sources = recent_files(path)
-    if not sources:
-        sources = recent_files(path.with_name("map.json"))
-        if (d / "map.json").exists():
-            sources.append(d / "map.json")
+    discarded = max((int(p.name.removeprefix("_attempt-"))
+                     for p in path.parent.glob("_attempt-*")
+                     if p.name.removeprefix("_attempt-").isdigit() and (p / "placement-discarded").is_file()), default=-1)
+    sources = recent_files(path, discarded)
+    if sources or discarded >= 0:
+        return sources
+    sources = recent_files(path.with_name("map.json"))
+    # Old rooms can lack placement.json. A result that interrupted drawing is never a legacy placement.
+    if any(path.parent.glob("_attempt-*/output-changed-*/map.json")):
+        return sources
+    return sources + ([d / "map.json"] if (d / "map.json").exists() else [])
+
+
+def placement(d, spec, inputs, base=None, *, without_colour=False):
+    sources = placement_sources(d)
     if not sources:
         return None, set()
-    base = base if base is not None else table(d, spec)
-    ids = {t["id"] for t in base["terrains"]}
+    if without_colour:
+        from map import palette_terrains, resources
+        terrains = resources(d, {**spec["map"], "props": []})[0] or palette_terrains(spec)
+    else:
+        base = base if base is not None else table(d, spec)
+        terrains = base["terrains"]
+    ids = {t["id"] for t in terrains}
     saved = []
     conflicts = set()
-    layouts = [(source, read_paint(d, source, "배치 초안", (1, 2))) for source in sources]
+    layouts = []
+    for source in sources:
+        try:
+            layouts.append((source, read_paint(d, source, "배치 초안", (1, 2))))
+        except status.Stop as e:
+            raise PlacementReadError(source, str(e)) from e
     inherited = layouts[-1][1].get("terrainMigratedFrom")
     for source, layout in layouts:
         if "terrainEdits" not in layout:
-            if not valid_layout(spec["map"], {"terrain": layout.get("terrain"), "props": []}, ids):
-                raise status.Stop(f"{source.relative_to(d)}에서 옛 지형 칸을 읽을 수 없습니다.")
             if inherited and inherited == layout_fingerprint(layout):
                 continue
-            try:
-                layout = migrate(d, spec, layout, inputs, base)
-            except (ValueError, OSError) as e:
-                raise status.Stop(f"{source.relative_to(d)}에서 옛 지형 칸을 복구할 수 없습니다: {e}") from e
+            if without_colour:
+                layout = {**layout, "terrainEdits": [], "terrainMigratedFrom": layout_fingerprint(layout)}
+            else:
+                if not valid_layout(spec["map"], {"terrain": layout.get("terrain"), "props": []}, ids):
+                    raise PlacementReadError(source, f"{source.relative_to(d)}에서 옛 지형 칸을 읽을 수 없습니다.")
+                try:
+                    layout = migrate(d, spec, layout, inputs, base)
+                except (ValueError, OSError) as e:
+                    raise PlacementReadError(source, f"{source.relative_to(d)}에서 옛 지형 칸을 복구할 수 없습니다. {e}") from e
         cells = layout["terrainEdits"]
         if not cells_valid(spec["map"], cells, ids):
-            raise status.Stop(f"{source.relative_to(d)}에서 저장한 지형 수정 칸을 읽을 수 없습니다.")
+            raise PlacementReadError(source, f"{source.relative_to(d)}에서 저장한 지형 수정 칸을 읽을 수 없습니다.")
         saved, overwritten = merge_paint(saved, cells)
         conflicts.update(overwritten)
     return {**layout, "terrainEdits": saved}, conflicts
 
 
-def archive_paint(d, path, target, spec, inputs):
+def archive_paint(d, path, target, spec, inputs, *, without_colour=False):
     def read():
         if path.name == "placement.json":
-            return path.exists(), placement(d, spec, inputs)
+            return path.exists(), placement(d, spec, inputs, without_colour=without_colour)
         sources = recent_files(path)
         if not sources:
             return False, (None, set())

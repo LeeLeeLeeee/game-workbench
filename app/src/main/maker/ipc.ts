@@ -170,7 +170,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
   })
   handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => terrainBusy(gameId, char) ?? { ok: true, register: await finishMake(gameId, char) })
-  handle('makerRedo', (gameId, char, step, reason) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now())))
+  handle('makerRedo', (gameId, char, step, reason, discardPlacement) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now(), discardPlacement)))
   handle('makerFix', (gameId, char, step, edits, reason) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
   // 부위 고치기: the moves are saved like any fix, then applied at once with the repository's tools (partEdits.ts).
   // Refused while an agent works on the asset; a failed apply leaves the decision to the agent (자동 이어서 실행).

@@ -230,6 +230,7 @@ export interface Decision {
    * specSha256 is the manifest's, and the redo starts again from the design. Joint edits before it no longer apply.
    */
   skeletonChange?: { specSha256: string }
+  discardPlacement?: boolean
 }
 
 /** decisions.json — app only, append only. */
@@ -288,6 +289,7 @@ export interface StepRecord {
   /** A failed step's diagnosis, a .md relative to the character folder. */
   diagnosis?: string | null
   terrainRecovery?: { id: string; message: string }
+  placementRecovery?: { step: StepId; message: string; backup: string | null }
 }
 
 /** status.json — agent only. */
@@ -481,7 +483,8 @@ const isStepRecord = shape<StepRecord>({
   inputs: optional(recordOf(isStr)),
   cause: optional(nullable(oneOf(FAILURE_CAUSES))),
   diagnosis: optional(nullable(isStr)),
-  terrainRecovery: optional(shape<NonNullable<StepRecord['terrainRecovery']>>({ id: isStr, message: isStr }))
+  terrainRecovery: optional(shape<NonNullable<StepRecord['terrainRecovery']>>({ id: isStr, message: isStr })),
+  placementRecovery: optional(shape<NonNullable<StepRecord['placementRecovery']>>({ step: isStepId, message: isStr, backup: nullable(isStr) }))
 })
 
 const isSteps = (v: unknown): v is Record<string, StepRecord> =>
@@ -515,9 +518,10 @@ const isDecision: Guard<Decision> = (v): v is Decision => {
     id: isStr, step: isStepId, kind: oneOf(['confirm', 'redo', 'pick', 'fix'] as const),
     reason: nullable(isStr), choice: nullable(isStr), at: isStr,
     edits: optional((edits): edits is FixEdits => isRecord(v) && isStepId(v.step) && isFixEdits(v.step, edits)),
-    skeletonChange: optional(shape<NonNullable<Decision['skeletonChange']>>({ specSha256: isStr }))
+    skeletonChange: optional(shape<NonNullable<Decision['skeletonChange']>>({ specSha256: isStr })),
+    discardPlacement: optional(isBool)
   })(v)) return false
-  if (v.skeletonChange !== undefined && v.kind !== 'redo') return false
+  if ((v.skeletonChange !== undefined || v.discardPlacement !== undefined) && v.kind !== 'redo') return false
   return v.kind === 'fix' ? isFixEdits(v.step, v.edits) && v.choice === null : v.edits === undefined
 }
 

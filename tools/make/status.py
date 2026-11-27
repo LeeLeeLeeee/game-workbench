@@ -36,6 +36,7 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import mkdtemp
 from prop_geometry import valid_settings as valid_prop_settings, valid_fix as valid_prop_fix
 from material_geometry import valid_settings as valid_material_settings, valid_fix as valid_material_fix
 from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix as valid_tileset_fix
@@ -171,15 +172,26 @@ def save(d, status, now=None):
     write_json_atomic(Path(d) / "status.json", status)
 
 
-def archive(d, step, rec, spec):
+def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False):
     """Move the step folder's files (and outputs kept elsewhere, e.g. <char>.aseprite) into <step>/_attempt-<n>/."""
     d, out = Path(d), Path(d) / step
     dest = out / f"_attempt-{rec['attempt']}"
     paint = {"02-pixel": "terrain.json", "05-map": "placement.json"}.get(step) if spec.get("kind") == "map" else None
     note = None
-    if paint:
+    if discard_placement:
+        from map_terrain import locked
+        source = out / paint
+        with locked(d, paint):
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / "placement-discarded").touch()
+            if source.exists():
+                target = dest / paint
+                if target.exists():
+                    target = Path(mkdtemp(prefix="discarded-", dir=dest)) / paint
+                shutil.move(str(source), str(target))
+    elif paint:
         from map_terrain import archive_paint
-        note = archive_paint(d, out / paint, dest / paint, spec, rec.get("inputs", {}))
+        note = archive_paint(d, out / paint, dest / paint, spec, rec.get("inputs", {}), without_colour=without_colour)
     moving = [p for p in out.iterdir() if p.name != paint and not p.name.startswith("_attempt-")] if out.exists() else []
     if STEP_RULES[step].get("fix") not in ("joints", "cells"):
         moving += [d / o["file"] for o in rec["outputs"] if (d / o["file"]).exists() and out not in (d / o["file"]).parents]
@@ -339,7 +351,7 @@ def moved_fit(sk, fit, moves):
     return fit
 
 
-def carry_map_paint(d, spec, path, inputs, edits):
+def carry_map_paint(d, spec, path, inputs, edits, *, without_colour=False):
     from map_terrain import merge_paint, overwrite_note, placement, update_painted
 
     def build(snapshot):
@@ -349,7 +361,30 @@ def carry_map_paint(d, spec, path, inputs, edits):
         cells, overwritten = merge_paint(layout["terrainEdits"], edits["terrain"])
         return {**apply_map_fix(layout, edits), "terrainEdits": cells}, overwrite_note(len(conflicts | overwritten))
 
-    return update_painted(d, path, lambda: placement(d, spec, inputs), build)
+    return update_painted(d, path, lambda: placement(d, spec, inputs, without_colour=without_colour), build)
+
+
+def redo_map_placement(d, spec, path, old, dec):
+    from map_terrain import PIXEL, TERRAIN, PlacementReadError, backup_placement_file
+
+    recovery = old.get("placementRecovery")
+    discard = dec.get("discardPlacement") is True and recovery is not None and recovery["step"] == dec["step"]
+    without_colour = dec["step"] == "02-pixel" and not (d / PIXEL).exists() and not (d / TERRAIN).exists()
+    try:
+        note = archive(d, "05-map", old, spec, without_colour=without_colour, discard_placement=discard)
+        if discard:
+            return note, None
+        edits = dec["edits"] if dec["kind"] == "fix" and dec["step"] == "05-map" else None
+        carry = carry_map_paint(d, spec, path, old.get("inputs", {}), edits, without_colour=without_colour)
+        return " · ".join(dict.fromkeys(filter(None, (note, carry)))), None
+    except PlacementReadError as e:
+        message = f"다시 요청을 처리할 수 없습니다. {e}"
+        backup = None
+        try:
+            backup = backup_placement_file(d, old["attempt"], e.path, e.path.read_bytes(), "unreadable")
+        except OSError:
+            message += " 원본을 보관 위치에 복사할 수 없었습니다."
+        return None, {"step": dec["step"], "message": message, "backup": backup}
 
 
 def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
@@ -451,12 +486,15 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                     carry = {key: carry[key] for key in ("anchor", "collision") if key in carry
                              and (source == "app" or isinstance(source, dict) and source.get(key) == "app")}
                     carry = {**carry, "source": {key: "app" for key in carry}} if carry else None
-                maps_note = archive(d, sid, old, spec)
                 if fix == "map":
-                    edits = dec["edits"] if dec["kind"] == "fix" and sid == dec["step"] else None
-                    carry_note = carry_map_paint(Path(d), spec, carry_path, old.get("inputs", {}), edits)
-                    maps_note = " · ".join(dict.fromkeys(filter(None, (maps_note, carry_note))))
-                elif dec["kind"] == "fix" and sid == dec["step"]:
+                    maps_note, recovery = redo_map_placement(Path(d), spec, carry_path, old, dec)
+                    if recovery:
+                        old["placementRecovery"] = recovery
+                        rec["handled"].append(dec["id"])
+                        return [*applied, dec["id"]]
+                else:
+                    maps_note = archive(d, sid, old, spec)
+                if fix != "map" and dec["kind"] == "fix" and sid == dec["step"]:
                     if fix == "joints":
                         carry = moved_fit(read_json(Path(d) / "skeleton.json"), carry or {}, dec["edits"]["joints"])
                     elif fix in ("grip", "material", "tileset"):
@@ -572,6 +610,11 @@ def prepare_loaded(d, now, loaded, live_confirmation=None):
         return {"next": None, "attempt": None, "reasons": [], "stop": str(e), "handled": []}
     if fresh or interrupted or applied:
         save(d, status, now)
+    if kind == "map" and (recovery := status["steps"]["05-map"].get("placementRecovery")):
+        message = recovery["message"]
+        if recovery["backup"]:
+            message += f" 원본 보관 위치 {recovery['backup']}"
+        return {"next": None, "attempt": None, "reasons": [], "stop": message, "handled": applied}
     for index, sid in enumerate(status["steps"]):
         rec = status["steps"][sid]
         if any(status["steps"][prev]["state"] != "done" for prev in list(status["steps"])[:index]):
