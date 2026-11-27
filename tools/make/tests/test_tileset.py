@@ -2,6 +2,7 @@
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from pathlib import Path
 from threading import Event
 
@@ -330,6 +331,30 @@ def test_redo_touch_archives_previous_work_and_recuts_the_confirmed_sample(tiles
     assert (work / "harmonize.json").exists() and not (work / "edits.json").exists()
 
 
+def test_picking_another_design_archives_a_pending_tileset_retry(tileset_dir):
+    base(tileset_dir)
+    assert tileset.run(tileset_dir) == 0
+    decide(tileset_dir, "fix", {"tiles": [0]})
+    assert status.prepare(tileset_dir)["next"] == "05-tileset"
+    work = tileset_dir / "05-tileset"
+    files = ("tiles.png", "lower.png", "harmonize.json", "edits.json")
+    previous = {name: (work / name).read_bytes() for name in files}
+    attempt = status.read_status(tileset_dir)["steps"]["05-tileset"]["attempt"]
+    choice = "01-design/design-v2.png"
+    (tileset_dir / choice).parent.mkdir(exist_ok=True)
+    shutil.copyfile(tileset_dir / "04-touch/base.png", tileset_dir / choice)
+    decide(tileset_dir, "pick", step="01-design")
+    decisions = read(tileset_dir / "decisions.json")
+    decisions["decisions"][-1]["choice"] = choice
+    status.write_json_atomic(tileset_dir / "decisions.json", decisions)
+
+    assert status.prepare(tileset_dir)["next"] == "02-pixel"
+    archive = work / f"_attempt-{attempt}"
+    assert all((archive / name).is_file() for name in files)
+    assert {name: (archive / name).read_bytes() for name in files} == previous
+    assert all(not (work / name).exists() for name in files)
+
+
 @pytest.mark.parametrize("check", ["fits", "palette", "alpha", "masks", "aseprite"])
 def test_no_failed_final_check_can_be_overridden_by_a_reason(tileset_dir, check):
     base(tileset_dir)
@@ -621,6 +646,42 @@ def off_size_design(tileset_dir):
     return design
 
 
+@pytest.mark.parametrize("trim,one_side", [(4, False), (6, False), (6, True)])
+def test_design_preview_limits_edge_fill_to_one_cell(tileset_dir, off_size_design, trim, one_side):
+    settings = read(tileset_dir / "spec.json")["tileset"]
+    source = Image.fromarray(sample(settings)).resize((1774, 887), Image.Resampling.NEAREST)
+    original_alpha = source.getchannel("A")
+    trimmed = original_alpha.filter(ImageFilter.MinFilter(2 * trim + 1))
+    if one_side:
+        original_alpha.paste(trimmed.crop((0, 0, source.width // 2, source.height // 2)), (0, 0))
+        trimmed = original_alpha
+    source.putalpha(trimmed)
+    source.save(off_size_design)
+    before = status.sha256(off_size_design)
+
+    assert pixel.preview(tileset_dir, off_size_design.relative_to(tileset_dir)) == 0
+    report = read(off_size_design.with_suffix(".preview.json"))
+    alpha = next(c for c in report["checks"] if c["id"] == "alpha")
+    assert status.sha256(off_size_design) == before
+    status.finish(tileset_dir, "01-design", "done",
+                  [{"file": off_size_design.relative_to(tileset_dir).as_posix(), "label": "디자인"}])
+    if trim == 6:
+        assert not report["ok"], report
+        assert not alpha["ok"] and "한 칸" in alpha["detail"] and alpha["issues"]
+        assert pixel.run(tileset_dir) == 1
+        step = status.read_status(tileset_dir)["steps"]["02-pixel"]
+        assert step["cause"] == "design"
+        assert step["checks"] == [{key: value for key, value in alpha.items() if key != "candidate"}]
+        assert not off_size_design.with_suffix(".postprocess.json").exists()
+        assert not off_size_design.with_suffix(".normalized.png").exists()
+        return
+    assert report["ok"], report
+    assert pixel.run(tileset_dir) == 0
+    record = read(off_size_design.with_suffix(".postprocess.json"))
+    assert f"{record['filledCells']}칸 채움" in alpha["detail"]
+    assert f"{record['clippedCells']}칸 잘라냄" in alpha["detail"]
+
+
 @pytest.mark.parametrize("prior_record", ["edited", "missing", "invalid"])
 def test_design_preview_preserves_previous_normalized_images(tileset_dir, off_size_design, prior_record):
     candidate = off_size_design.relative_to(tileset_dir)
@@ -843,6 +904,37 @@ def test_masks_keeps_one_colour_material_distinct_when_the_other_uses_a_few_pixe
     assert tileset.masks_check(tiles, lower, settings, tileset_dir)["ok"]
 
 
+@pytest.mark.parametrize("layout", [16, 47])
+def test_masks_uses_the_relative_share_of_colours_found_in_both_materials(tileset_dir, layout):
+    settings = {**SETTINGS, "layout": layout, "tileSize": 32}
+    base(tileset_dir, settings)
+    rock, crack, tunnel, ember = (150, 138, 124, 255), (42, 30, 23, 255), (11, 10, 12, 255), (198, 106, 49, 255)
+    img = paint(settings, rock, tunnel)
+    w, h = tile_size(settings)
+    cols, rows = island_size(settings)
+    full = entries(settings)[-1]["bitmask"]
+    empty = 0 if layout == 16 else None
+    for y in range(rows):
+        for x in range(cols):
+            bitmask = mask_at(layout, x, y)
+            px, py = position(settings, x, y)
+            tile = img[py:py + h, px:px + w]
+            if bitmask == full:
+                tile[2:9, 2:30] = crack
+                tile[10, 10] = tunnel
+            if bitmask == empty:
+                tile[10, 10] = crack
+                tile[11, 11] = ember
+    Image.fromarray(img).save(tileset_dir / "04-touch/base.png")
+    tiles, lower = tileset.extract(img, settings)
+
+    assert tileset.masks_check(tiles, lower, settings, tileset_dir)["ok"]
+    tiles[-1][1:10, 23:31] = tunnel
+    result = tileset.masks_check(tiles, lower, settings, tileset_dir)
+    assert not result["ok"]
+    assert result["issues"] == [{"tile": layout - 1, "color": "#0b0a0c", "material": "lower"}]
+
+
 def test_aseprite_only_failure_has_its_own_message_and_nonzero_exit(tileset_dir, monkeypatch):
     base(tileset_dir)
     assert tileset.run(tileset_dir) == 0
@@ -866,6 +958,51 @@ def test_sixteen_lower_is_derived_from_the_current_working_tile_on_every_run(til
     Image.fromarray(img).save(working)
     assert tileset.run(tileset_dir) == 0
     assert np.array_equal(pixel.load_rgba(tileset_dir / "lower.png"), img[:16, :16])
+
+
+def test_finishing_reports_changed_lower_without_publishing_stale_results(tileset_dir, monkeypatch):
+    base(tileset_dir, {**SETTINGS, "layout": 47})
+    assert tileset.run(tileset_dir) == 0
+    working = tileset_dir / "05-tileset/lower.png"
+    output = tileset_dir / "lower.png"
+    before = output.read_bytes()
+    manual = pixel.load_rgba(working)
+    manual[7, 7] = (16, 16, 16, 255) if manual[7, 7, 0] == 160 else (160, 48, 48, 255)
+    check_neighbours = tileset.check_neighbours
+
+    def save_while_checking(*args):
+        Image.fromarray(manual).save(working)
+        return check_neighbours(*args)
+
+    monkeypatch.setattr(tileset, "check_neighbours", save_while_checking)
+    assert tileset.run(tileset_dir) == 1
+    assert np.array_equal(pixel.load_rgba(working), manual)
+    assert output.read_bytes() == before
+    step = status.read_status(tileset_dir)["steps"]["05-tileset"]
+    assert step["state"] == "failed" and step["cause"] == "tool"
+    assert "lower.png" in step["message"]
+
+
+def test_finishing_checks_for_changes_after_encoding_the_derived_lower(tileset_dir, monkeypatch):
+    base(tileset_dir)
+    assert tileset.run(tileset_dir) == 0
+    atlas = tileset_dir / "05-tileset/tiles.png"
+    lower = tileset_dir / "05-tileset/lower.png"
+    img = pixel.load_rgba(atlas)
+    img[7, 7] = (16, 16, 16, 255)
+    Image.fromarray(img).save(atlas)
+    manual = pixel.load_rgba(lower)
+    manual[8, 8] = (16, 16, 16, 255)
+    save = Image.Image.save
+
+    def save_while_encoding(image, fp, *args, **kwargs):
+        if isinstance(fp, BytesIO) and image.size == (16, 16):
+            save(Image.fromarray(manual), lower)
+        return save(image, fp, *args, **kwargs)
+
+    monkeypatch.setattr(Image.Image, "save", save_while_encoding)
+    assert tileset.run(tileset_dir) == 1
+    assert np.array_equal(pixel.load_rgba(lower), manual)
 
 
 def test_fortyseven_lower_can_be_marked_for_a_fix(tileset_dir):

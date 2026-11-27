@@ -36,6 +36,7 @@ import argparse
 import fcntl
 import hashlib
 import json
+import math
 import shlex
 import sys
 from collections.abc import Sequence
@@ -731,6 +732,10 @@ def inspect_tileset_diamond(source, settings, recovered_bounds, needs_alignment)
         frames.insert(0, full)
     mask = sample_mask(settings)
     mask_image = Image.fromarray(mask.astype(np.uint8) * 255)
+    one_cell_inner = np.asarray(mask_image.filter(ImageFilter.MinFilter(3))) > 0
+    one_cell_budget = math.ceil(math.hypot(w / 2, h / 2))
+    edges = [(ys, xs) for ys in (slice(None, h // 2), slice(h // 2, None))
+             for xs in (slice(None, w // 2), slice(w // 2, None))]
     # A displaced diagonal on a fractional grid can move by two logical pixels including stair steps.
     inner_image = mask_image.filter(ImageFilter.MinFilter(5))
     inner = np.asarray(inner_image) > 0
@@ -740,15 +745,29 @@ def inspect_tileset_diamond(source, settings, recovered_bounds, needs_alignment)
         scale = min(frame.width // w, frame.height // h)
         if needs_alignment and (not scale or frame.size == (w * scale, h * scale)):
             continue
+        if needs_alignment:
+            pixels = np.array(frame.resize((w, h), Image.Resampling.NEAREST))
+            painted = pixels[..., 3] == 255
+            if np.any(painted & ~outer):
+                continue
+            missing = mask & ~painted
+            # A raster staircase can use more cells while staying within the one-cell band.
+            # Check each diagonal separately so a cut on one side cannot use another's allowance.
+            excessive = np.zeros_like(mask)
+            for edge in edges:
+                if missing[edge].sum() > one_cell_budget and np.any(missing[edge] & one_cell_inner[edge]):
+                    excessive[edge] = missing[edge]
+            if excessive.any():
+                detail = "원본 견본의 가장자리가 한 칸 넘게 비었습니다. 참조의 면을 불투명하게 채워 디자인을 다시 요청하세요."
+                return None, tileset_alpha_failure(excessive, settings, detail)
+            if np.any(inner & ~painted):
+                continue
         defects = tileset_source_holes(frame.getchannel("A"), mask_image, inner_image)
-        if not needs_alignment:
-            return None, defects
-        pixels = np.array(frame.resize((w, h), Image.Resampling.NEAREST))
-        painted = pixels[..., 3] == 255
-        if np.any(inner & ~painted) or np.any(painted & ~outer):
-            continue
         if defects is not None:
-            return None, defects
+            detail = "원본 견본의 면 안에 빈 곳이 있습니다. 참조의 면을 불투명하게 채워 디자인을 다시 요청하세요."
+            return None, tileset_alpha_failure(defects, settings, detail)
+        if not needs_alignment:
+            return None, None
         holes = fill_tileset_edge(pixels, frame, mask, painted)
         pixels[~mask] = 0
         pixels[..., 3] = np.asarray(mask_image)
@@ -756,6 +775,10 @@ def inspect_tileset_diamond(source, settings, recovered_bounds, needs_alignment)
         return (normalized, {"bounds": list(bounds), "filledCells": int(holes.sum()),
                              "clippedCells": int((painted & ~mask).sum())}), None
     return None, None
+
+
+def tileset_alpha_failure(missing, settings, detail):
+    return {"id": "alpha", "ok": False, "detail": detail, "issues": tileset_alpha_issues(missing, settings)}
 
 
 def tileset_alpha_issues(missing, settings):
@@ -793,11 +816,11 @@ def convert(spec, skeleton, source, offset=None):
     logical, grid = (tileset_grid(source, spec["tileset"]) if tileset else
                      material_grid(source, spec["material"]) if material else
                      detect_grid(source, target) if character else detect_grid(source))
-    postprocess = source_holes = None
+    postprocess = alpha_failure = None
     if tileset and spec["tileset"]["view"] == "quarter" and grid["ok"]:
         from tileset_geometry import alpha_check
         needs_alignment = not alpha_check(logical, spec["tileset"])["ok"]
-        postprocess, source_holes = inspect_tileset_diamond(source, spec["tileset"], grid["sourceBounds"], needs_alignment)
+        postprocess, alpha_failure = inspect_tileset_diamond(source, spec["tileset"], grid["sourceBounds"], needs_alignment)
         if postprocess:
             logical, grid = tileset_grid(np.asarray(postprocess[0]), spec["tileset"])
     result = {"grid": grid, "logical": logical, "failure": None}
@@ -810,10 +833,8 @@ def convert(spec, skeleton, source, offset=None):
     if tileset and not grid["ok"]:
         detail = grid["problem"] or "견본의 칸 수가 참조와 다릅니다. 참조 섬 전체를 그려 디자인을 다시 요청하세요."
         return failed(detail, "design", [{"id": "grid", "ok": False, "detail": detail}])
-    if source_holes is not None:
-        detail = "원본 견본의 면 안에 빈 곳이 있습니다. 참조의 면을 불투명하게 채워 디자인을 다시 요청하세요."
-        return failed(detail, "design", [{"id": "alpha", "ok": False, "detail": detail,
-                                          "issues": tileset_alpha_issues(source_holes, spec["tileset"])}])
+    if alpha_failure is not None:
+        return failed(alpha_failure["detail"], "design", [alpha_failure])
     if material and not grid["ok"]:
         detail = f"정한 {spec['material']['tileSize'] * 2}×{spec['material']['tileSize'] * 2}칸 격자와 맞지 않습니다 (칸 안의 색 일치 {grid['fitScore']:.0%}). 디자인의 칸 크기를 맞춰 다시 요청하세요."
         return failed(detail, "design", [{"id": "grid", "ok": False, "detail": detail}])
@@ -857,6 +878,9 @@ def convert(spec, skeleton, source, offset=None):
         alpha_detail = alpha["detail"]
         if not alpha["ok"]:
             alpha_detail = "견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다. 참조의 면만 불투명하게 채워 주세요." if spec["tileset"]["view"] == "quarter" else "견본 면에 빈 칸이 있습니다. 참조 프레임 전체를 불투명하게 채워 주세요."
+        elif postprocess:
+            adjustments = postprocess[1]
+            alpha_detail += f" (가장자리 {adjustments['filledCells']}칸 채움, {adjustments['clippedCells']}칸 잘라냄)"
     sb = grid["blockSize"]
     # A grid found far too coarse makes a tiny figure that is then blown up: eyes and crowns vanish (2026-11-22 spider:
     # 11.1 px blocks on a 3.5 px drawing, 23 rows stretched to 74). The real grid is never this far off the asked height.

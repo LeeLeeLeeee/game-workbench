@@ -6,9 +6,12 @@ Refine 05-tileset/tiles.png (and lower.png for 47 tiles) in Aseprite, export bac
 The confirmed 04 picture is never changed. The shared rules table defines both languages' order.
 """
 import argparse
+import fcntl
 from collections import Counter, defaultdict
+from io import BytesIO
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -161,16 +164,13 @@ def material_colours(tiles, lower, settings, d, interior):
         upper, bottom = colours(tiles[-1][interior]), colours(lower[interior])
     ref_upper, ref_bottom = registered("upper"), registered("lower")
     seen = upper.keys() | bottom.keys()
-    # Prefer colours from pure sample tiles. A shade used by both is classified by nearby distinct shades.
+    # Compare shares because the sample can contain very different numbers of pixels of each material.
     upper_colours = (upper.keys() - bottom.keys()) | (ref_upper - ref_bottom - seen)
     lower_colours = (bottom.keys() - upper.keys()) | (ref_bottom - ref_upper - seen)
-    if upper_colours and lower_colours:
-        return upper_colours, lower_colours
-    # A material with no distinct shade can still have shared shades that dominate its pure tiles.
     shared = upper.keys() & bottom.keys()
     upper_total, lower_total = sum(upper.values()), sum(bottom.values())
-    return (upper_colours or {c for c in shared if upper[c] * lower_total > bottom[c] * upper_total},
-            lower_colours or {c for c in shared if bottom[c] * upper_total > upper[c] * lower_total})
+    return (upper_colours | {c for c in shared if upper[c] * lower_total > bottom[c] * upper_total},
+            lower_colours | {c for c in shared if bottom[c] * upper_total > upper[c] * lower_total})
 
 
 def masks_check(tiles, lower, settings, d):
@@ -265,6 +265,13 @@ def atlas_checks(atlas, lower, settings, colors):
             finalize.palette_check(colors, atlas, lower)]
 
 
+def working_bytes(path):
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
 def run(d):
     d = Path(d)
     spec = finalize.begin(d, "tileset", STEP, "타일셋 요청에서만 마무리할 수 있습니다.")
@@ -277,10 +284,14 @@ def run(d):
         status.finish(d, STEP, "failed", checks=[input_check, *confirmed], message="확정한 견본의 검사를 통과하지 못했습니다. 픽셀 그림을 다시 요청하세요.")
         return 1
     working, lower_file = out / "tiles.png", out / "lower.png"
+    saved_atlas, saved_lower = working_bytes(working), working_bytes(lower_file)
     extracted, lower = extract(sample, settings)
-    fresh = not working.exists()
-    atlas = load_rgba(working) if not fresh else sheet(extracted)
-    lower = split(atlas, settings)[0] if settings["layout"] == 16 else load_rgba(lower_file) if lower_file.exists() else lower
+    fresh = saved_atlas is None
+    atlas = sheet(extracted) if fresh else load_rgba(BytesIO(saved_atlas))
+    if settings["layout"] == 16:
+        lower = split(atlas, settings)[0]
+    elif saved_lower is not None:
+        lower = load_rgba(BytesIO(saved_lower))
     picture = atlas_checks(atlas, lower, settings, colors)
     if not all(c["ok"] for c in picture):
         status.finish(d, STEP, "failed", checks=[input_check, *picture], message="작업 중인 타일의 크기·색·빈 칸을 고쳐 마무리를 다시 요청하세요.")
@@ -291,8 +302,8 @@ def run(d):
     if settings["layout"] == 16:
         lower = tiles[0].copy()
     atlas = sheet(tiles)
-    status.write_json_atomic(audit_file, audit)
     mismatches, pairs = check_neighbours(tiles, lower, settings)
+    masks = masks_check(tiles, lower, settings, d)
     bits = RULES["corners" if settings["layout"] == 16 else "neighbors"]
     meta = {"version": 1, **{k: settings[k] for k in ("layout", "tileSize", "view")}, "tileWidth": tile_size(settings)[0],
             "tileHeight": tile_size(settings)[1], "columns": 8, "tiles": entries(settings), "pairs": pairs, "mismatches": mismatches, "harmonized": audit,
@@ -302,9 +313,35 @@ def run(d):
                       "shape": "ISOMETRIC" if settings["view"] == "quarter" else "SQUARE", "layout": "DIAMOND_DOWN" if settings["view"] == "quarter" else "STACKED",
                       "terrain": 0, "emptyTerrain": -1, "peeringBits": [{"bit": b["bit"], "name": b["godotQuarter" if settings["view"] == "quarter" else "godot"]} for b in bits]},
             "lower": "lower.png" if settings["layout"] == 47 else None}
-    for path, img in ((working, atlas), (lower_file, lower), (d / "tiles.png", atlas), (d / "lower.png", lower),
-                      (out / "review/island.png", assemble(tiles, lower, settings)),
-                      (out / "review/harmonized.png", harmonized_picture(tiles, lower, settings, audit))):
+    exports = ((d / "tiles.png", atlas), (d / "lower.png", lower),
+               (out / "review/island.png", assemble(tiles, lower, settings)),
+               (out / "review/harmonized.png", harmonized_picture(tiles, lower, settings, audit)))
+    derived_lower = None
+    if settings["layout"] == 16 and saved_lower is not None:
+        with BytesIO() as png:
+            Image.fromarray(lower).save(png, format="PNG")
+            derived_lower = png.getvalue()
+
+    def changed(path):
+        status.finish(d, STEP, "failed", checks=[input_check, *picture], cause="tool",
+                      message=f"검사 중 작업 파일 {path.name}이 바뀌었습니다. 편집을 마친 뒤 마무리를 다시 요청하세요.")
+        return 1
+
+    for path, original in ((working, saved_atlas), (lower_file, saved_lower)):
+        if working_bytes(path) != original:
+            return changed(path)
+    # Existing editable PNGs are inputs. Only create missing files and refresh the derived 16-tile lower image.
+    for path, original, img in ((working, saved_atlas, atlas), (lower_file, saved_lower, lower)):
+        if original is None:
+            try:
+                with path.open("xb") as png:
+                    Image.fromarray(img).save(png, format="PNG")
+            except FileExistsError:
+                return changed(path)
+    if derived_lower is not None and derived_lower != saved_lower:
+        lower_file.write_bytes(derived_lower)
+    status.write_json_atomic(audit_file, audit)
+    for path, img in exports:
         Image.fromarray(img).save(path)
     status.write_json_atomic(d / "tileset.json", meta)
     aseprite = d / "tiles.aseprite"
@@ -312,7 +349,7 @@ def run(d):
         ase_ok = np.array_equal(finalize.roundtrip_aseprite(aseprite, atlas, colors), atlas)
     except (OSError, subprocess.SubprocessError):
         ase_ok = False
-    checks = [input_check, *picture, masks_check(tiles, lower, settings, d),
+    checks = [input_check, *picture, masks,
               {"id": "neighbours", "ok": not mismatches, "detail": f"이웃 {pairs}쌍 중 경계가 다른 {len(mismatches)}쌍"},
               {"id": "aseprite", "ok": ase_ok, "detail": "편집 파일과 타일 그림이 같음" if ase_ok else "편집 파일을 저장하거나 그림과 맞추지 못했습니다. 편집 도구를 확인하고 마무리를 다시 요청하세요."}]
     outputs = [{"file": "tiles.png", "label": "타일 모음"}, {"file": "lower.png", "label": "아래 재질"},
@@ -330,4 +367,12 @@ def run(d):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("asset_dir", type=Path)
-    sys.exit(run(ap.parse_args().asset_dir))
+    asset_dir = ap.parse_args().asset_dir
+    # The patch tool takes the same directory lock before calling run().
+    directory = os.open(asset_dir, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        result = run(asset_dir)
+    finally:
+        os.close(directory)
+    sys.exit(result)

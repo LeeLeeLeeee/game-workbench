@@ -187,6 +187,13 @@ def archive(d, step, rec):
         shutil.move(str(p), str(target))
 
 
+def has_pending_tileset_work(d, step):
+    if step != "05-tileset":
+        return False
+    rule = STEP_RULES[step]
+    return any((Path(d) / step / name).exists() for name in (*rule["carryImages"], rule["carry"]))
+
+
 def decision_number(dec):
     return int(dec["id"][1:])
 
@@ -371,7 +378,7 @@ def apply_decisions(d, status, decisions, notes=None):
             # choice; their results go to _attempt-<n> as a redo leaves them.
             step_ids = list(steps)
             for sid in step_ids[step_ids.index(dec["step"]) + 1:]:
-                if steps[sid]["state"] == "pending":
+                if steps[sid]["state"] == "pending" and not has_pending_tileset_work(d, sid):
                     continue
                 archive(d, sid, steps[sid])
                 steps[sid] = blank_record(steps[sid]["attempt"] + 1, steps[sid]["handled"])
@@ -385,11 +392,7 @@ def apply_decisions(d, status, decisions, notes=None):
                 old = steps[sid]
                 step_rule = STEP_RULES[sid]
                 # A local tileset retry or an interrupted run may leave work for the old sample.
-                if sid != dec["step"] and old["state"] == "pending" and (
-                    sid != "05-tileset" or not any(
-                        (Path(d) / sid / name).exists() for name in (*step_rule["carryImages"], step_rule["carry"])
-                    )
-                ):
+                if sid != dec["step"] and old["state"] == "pending" and not has_pending_tileset_work(d, sid):
                     continue
                 fix = step_rule.get("fix")
                 carry_name = step_rule.get("carry") if local else None
