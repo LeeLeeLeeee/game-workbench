@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
 import { confirmationReason } from '../../../shared/maker/job'
 import { AUTO_RUN_LIMIT, autoRunNotice, runProgressed, runSinceDecision, startFailed } from '../../../shared/agents'
@@ -32,6 +32,15 @@ import { StepDetails } from './progress/StepDetails'
 import { usePartEdit } from './progress/usePartEdit'
 import { ResultViews, StagePills } from './progress/StagePills'
 import { StageNotes, stageHelp } from './progress/StageNotes'
+import { useSessionSlot } from '../../wb/SessionMemoryContext'
+
+interface PlacementDraft {
+  gameId: string
+  char: string
+  attempt: number
+  edits: MapFix | null
+  recoveryDecision?: string
+}
 
 interface ProgressProps {
   gameId: string
@@ -52,6 +61,7 @@ interface ProgressProps {
   onRequested?: () => void
   /** 이 에셋 전체 보기 in the review screen's 화면 머리 (할 일). */
   onOpenAsset?: () => void
+  onPlacementPaint?: () => void
   /** 에셋 한 장 (Make-*.dc.html): what its 화면 머리 and side panel add around the same review screen. */
   frame?: AssetFrame
   /** How the agent run goes: 확정하면 자동으로 이어서 실행 (the next action is the app's 실행, not a copied command); 대기 (the
@@ -80,7 +90,7 @@ export interface AssetFrame {
 
 const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.'
 
-export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, layout, onDecided, onRequested, onOpenAsset, frame, run: runOptions = {} }: ProgressProps) {
+export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, layout, onDecided, onRequested, onOpenAsset, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job, registration } = view
   const registered = registration ? registration.state === 'current' : alreadyRegistered
@@ -108,7 +118,18 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [jointCheck, setJointCheck] = useState<JointCheck | null>(null)
   const [terrainRevision, setTerrainRevision] = useState<string | null>(null)
   const [stepFix, setFix] = useState<FixEdits | null>(null)
-  const [placementDraft, setPlacementDraft] = useState<{ gameId: string; char: string; attempt: number; edits: MapFix } | null>(null)
+  const drafts = useSessionSlot('map-placement-drafts', () => new Map<string, PlacementDraft>())
+  const draftKey = JSON.stringify([gameId, view.char])
+  const [placementDraft, setLocalDraft] = useState(() => drafts.get(draftKey) ?? null)
+  const setPlacementDraft = useCallback((draft: PlacementDraft | null) => {
+    if (draft) drafts.set(draftKey, draft)
+    else drafts.delete(draftKey)
+    setLocalDraft(draft)
+  }, [drafts, draftKey])
+  const hasPaintedDraft = placementDraft?.gameId === gameId && placementDraft.char === view.char && !!placementDraft.edits?.terrain.length
+  useEffect(() => {
+    if (hasPaintedDraft) onPlacementPaint?.()
+  }, [hasPaintedDraft, onPlacementPaint])
   const [paintNotice, setPaintNotice] = useState('')
   const paintStep = useRef<{ char: string; id: string; attempt: number } | null>(null)
   const [problems, setProblems] = useState<Problem[]>([])
@@ -133,16 +154,24 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const step = stage.step ?? job.steps[job.steps.length - 1]
   const editingPlacement = step.id === '05-map'
   const localPlacement = editingPlacement && placementDraft?.gameId === gameId && placementDraft.char === view.char ? placementDraft : null
-  const rebasedCells = localPlacement && localPlacement.attempt !== step.attempt ? localPlacement.edits.terrain : null
-  const placementFix = rebasedCells === null ? localPlacement?.edits ?? null
+  const rebasedCells = localPlacement?.edits && localPlacement.attempt !== step.attempt ? localPlacement.edits.terrain : null
+  const localFix = rebasedCells === null ? localPlacement?.edits ?? null
     : rebasedCells.length > 0 ? { terrain: rebasedCells, props: [] } : null
+  const recovered = editingPlacement && step.canFix && !placementRecovery ? step.placementDraft : undefined
+  const recoveredCells = recovered?.decision !== localPlacement?.recoveryDecision ? recovered?.cells : undefined
+  const placementFix = recoveredCells ? {
+    terrain: [...new Map([...recoveredCells, ...(localFix?.terrain ?? [])].map((cell) => [`${cell.x},${cell.y}`, cell])).values()],
+    props: localFix?.props ?? []
+  } : localFix
   const fix = editingPlacement ? placementFix : stepFix
   const rebaseNotice = step.canFix && rebasedCells?.length
     ? `다른 곳에서 단계가 바뀌어 보내지 않은 칸 ${rebasedCells.length}개를 새 배치 위에 다시 올렸습니다.`
     : ''
   const editPlacement = useMemo(() => (edits: FixEdits | null): void => {
-    setPlacementDraft(isMapFix(edits) ? { gameId, char: view.char, attempt: step.attempt, edits } : null)
-  }, [gameId, view.char, step.attempt])
+    const mapFix = isMapFix(edits) ? edits : null
+    setPlacementDraft(mapFix || recovered ? { gameId, char: view.char, attempt: step.attempt, edits: mapFix, recoveryDecision: recovered?.decision } : null)
+    if (mapFix?.terrain.length) onPlacementPaint?.()
+  }, [gameId, view.char, step.attempt, recovered, setPlacementDraft, onPlacementPaint])
   const working = stage.id === active.id && ['running', 'stale'].includes(stage.state) && view.workingStage?.step === step.id ? view.workingStage : null
   const failedTarget = failureRedoStep(active.step, job.kind)
   const complete = stage.id === 'complete' && active.id === 'complete' && stage.state === 'done'
@@ -522,9 +551,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <span className="read-gap" />
       {narrow && backdropViews && <ResultViews candidates={null} touch={null} backdrop={backdropViews} />}
     </>}
-    notice={paintNotice || rebaseNotice || problems.length > 0 ? <div className="mk-problems">
+    notice={paintNotice || rebaseNotice || recoveredCells || problems.length > 0 ? <div className="mk-problems">
       {paintNotice && <p role="status">{paintNotice}</p>}
       {rebaseNotice && <p role="status">{rebaseNotice}</p>}
+      {recoveredCells && <p role="status">처리하지 못한 요청에서 칠한 칸 {recoveredCells.length}개를 초안에 다시 올렸습니다.</p>}
       {problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}
     </div> : undefined}
     side={<div className="mk-side review-side">

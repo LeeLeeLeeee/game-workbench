@@ -230,6 +230,7 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   const [view, setView] = useState<MakerView | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const autoContinue = useAutoContinue()
+  const pinItem = useCallback(() => onRequested(item.key), [onRequested, item.key])
   const load = useCallback(async () => {
     try { setView(await window.wb.makerGet(gameId, char)); setError(null) } catch (e) { setError(errorText(e)) }
   }, [gameId, char])
@@ -242,7 +243,7 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
   if (view === null) return <TodoFrame head={<Head item={item} />}><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></TodoFrame>
   return <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} onOpenAsset={onOpen} registered={false}
-    onRegistered={async () => undefined} onDecided={onDecided} onRequested={() => onRequested(item.key)} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings, blocked: item.blockedReason ? itemStatus(item) : null }} />
+    onRegistered={async () => undefined} onDecided={onDecided} onRequested={pinItem} onPlacementPaint={pinItem} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings, blocked: item.blockedReason ? itemStatus(item) : null }} />
 }
 
 /** An animation request's playback review (애니메이션 만들기's AnimationJobView), read on its own. */

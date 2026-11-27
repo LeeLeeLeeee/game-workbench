@@ -198,9 +198,8 @@ def run(d, placements=None, no_props=False, cells=None):
     prior_note = record["message"] if (record["message"] or "").startswith("먼저 저장한 지형을 덮어쓴 ") else None
     status.start(d, STEP)
     try:
-        if resource_error:
-            raise ValueError(resource_error)
         result_path = d / "map.json"
+        result_record = d / ".map-output.json"
 
         def result_bytes():
             try:
@@ -209,18 +208,33 @@ def run(d, placements=None, no_props=False, cells=None):
                 return None
 
         initial_result = result_bytes()
+        if result_record.exists():
+            last_output = status.read_json(result_record)["sha256"]
+        elif any(working.parent.glob("_attempt-*/output-changed-*/map.json")):
+            last_output = None
+        else:
+            last_output = hashlib.sha256(initial_result).hexdigest() if initial_result is not None else None
+
+        def stop_for_result(current_result, message):
+            if not result_record.exists():
+                status.write_json_atomic(result_record, {"version": 1, "sha256": last_output})
+            if current_result is not None:
+                try:
+                    backup = backup_placement_file(d, record["attempt"], result_path, current_result, "output-changed")
+                    message += f" 원본 보관 위치 {backup}"
+                except OSError:
+                    message += " 원본을 보관 위치에 복사할 수 없었습니다."
+            raise status.Stop(message)
+
+        if initial_result is not None and hashlib.sha256(initial_result).hexdigest() != last_output:
+            stop_for_result(initial_result, "마지막으로 저장한 결과와 map.json이 달라 덮지 않았습니다. 현재 파일을 옮기거나 마지막 결과를 복원한 뒤 다시 요청하세요.")
+        if resource_error:
+            raise ValueError(resource_error)
 
         def check_result():
             current_result = result_bytes()
             if current_result != initial_result:
-                message = "만드는 동안 map.json이 바뀌어 덮지 않았습니다. 바꾼 칸은 05 화면에서 칠해 주세요."
-                if current_result is not None:
-                    try:
-                        backup = backup_placement_file(d, record["attempt"], result_path, current_result, "output-changed")
-                        message += f" 원본 보관 위치 {backup}"
-                    except OSError:
-                        message += " 원본을 보관 위치에 복사할 수 없었습니다."
-                raise status.Stop(message)
+                stop_for_result(current_result, "만드는 동안 map.json이 바뀌어 덮지 않았습니다. 바꾼 칸은 05 화면에서 칠해 주세요.")
 
         def read():
             check_result()
@@ -229,8 +243,11 @@ def run(d, placements=None, no_props=False, cells=None):
             return base, placement(d, spec, record.get("inputs", {}), base)
 
         def save_work(path, data):
+            work_output, output = data
             check_result()
-            status.write_json_atomic(path, data)
+            result = status.write_json_atomic(result_path, output)
+            status.write_json_atomic(result_record, {"version": 1, "sha256": hashlib.sha256(result).hexdigest()})
+            status.write_json_atomic(path, work_output)
 
         def build(snapshot):
             base, (previous, conflicts) = snapshot
@@ -278,12 +295,11 @@ def run(d, placements=None, no_props=False, cells=None):
                 work_output["terrainMigratedFrom"] = layout["terrainMigratedFrom"]
             if legacy or layout.get("passCheck") == "needed":
                 work_output["passCheck"] = "needed"
-            return work_output, (output, ground, preview, missing, junctions, summary, layout, len(conflicts | overwritten))
+            return (work_output, output), (ground, preview, missing, junctions, summary, layout, len(conflicts | overwritten))
 
         working.parent.mkdir(exist_ok=True)
-        output, ground, preview, missing, junctions, summary, layout, overwritten = update_painted(
+        ground, preview, missing, junctions, summary, layout, overwritten = update_painted(
             d, working, read, build, save_work)
-        status.write_json_atomic(result_path, output)
         ground.save(d / "map-ground.png")
         preview.save(d / "map-preview.png")
         checks = [{"id": id, "ok": True, "detail": detail} for id, detail in (

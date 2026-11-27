@@ -28,6 +28,7 @@ export interface JobStep {
   waiting: Decision | null
   terrainRecovery?: boolean
   placementRecovery?: StepRecord['placementRecovery']
+  placementDraft?: StepRecord['placementDraft']
   canConfirm: boolean
   canRedo: boolean
   canPick: boolean
@@ -151,6 +152,7 @@ export function mergeJob(manifest: ManifestFile | null, status: StatusFile | nul
       diagnosis: r?.diagnosis ?? null,
       ...(r?.terrainRecovery && { terrainRecovery: true }),
       ...(r?.placementRecovery && { placementRecovery: r.placementRecovery }),
+      ...(r?.placementDraft && { placementDraft: r.placementDraft }),
       waiting: decisions.decisions.find((d) => d.step === def.id && !handled.has(d.id)) ?? null
     }
   })

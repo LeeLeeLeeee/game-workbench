@@ -290,6 +290,7 @@ export interface StepRecord {
   diagnosis?: string | null
   terrainRecovery?: { id: string; message: string }
   placementRecovery?: { step: StepId; message: string; backup: string | null }
+  placementDraft?: { decision: string; cells: MapFix['terrain'] }
 }
 
 /** status.json — agent only. */
@@ -484,7 +485,9 @@ const isStepRecord = shape<StepRecord>({
   cause: optional(nullable(oneOf(FAILURE_CAUSES))),
   diagnosis: optional(nullable(isStr)),
   terrainRecovery: optional(shape<NonNullable<StepRecord['terrainRecovery']>>({ id: isStr, message: isStr })),
-  placementRecovery: optional(shape<NonNullable<StepRecord['placementRecovery']>>({ step: isStepId, message: isStr, backup: nullable(isStr) }))
+  placementRecovery: optional(shape<NonNullable<StepRecord['placementRecovery']>>({ step: isStepId, message: isStr, backup: nullable(isStr) })),
+  placementDraft: optional((v: unknown): v is NonNullable<StepRecord['placementDraft']> =>
+    isRecord(v) && isStr(v.decision) && isMapFix({ terrain: v.cells, props: [] }))
 })
 
 const isSteps = (v: unknown): v is Record<string, StepRecord> =>

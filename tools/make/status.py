@@ -92,8 +92,10 @@ def write_json_atomic(path, obj):
     """Same bytes as the app's writeJsonAtomic: 2-space indent, trailing newline."""
     path = Path(path)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    content = (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    tmp.write_bytes(content)
     os.replace(tmp, path)
+    return content
 
 
 def blank_record(attempt=1, handled=()):
@@ -221,16 +223,26 @@ def fix_edits(d, dec, rec):
     edits = dec.get("edits", {})
     fix = STEP_RULES[dec["step"]].get("fix")
     if fix == "map":
+        from map_terrain import PlacementReadError
+
         spec = read_json(Path(d) / "spec.json")
+        if spec.get("kind") != "map" or not valid_map_settings(spec.get("map")):
+            raise Stop("맵의 지형·프롭 수정 위치를 읽을 수 없습니다. 앱에서 다시 요청하세요.")
         root = Path(d)
         draft = root / "map.json"
         if not draft.exists():
-            draft = root / "05-map" / f"_attempt-{rec['attempt']}" / "map.json"
+            archived = root / "05-map" / f"_attempt-{rec['attempt']}" / "map.json"
+            if archived.exists():
+                draft = archived
         try:
-            layout = json.loads(draft.read_text()) if draft.exists() else None
+            layout = json.loads(draft.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            raise Stop("배치 초안을 읽을 수 없습니다. 앱에서 이유를 적어 다시 요청하세요.") from None
-        if spec.get("kind") == "map" and valid_map_settings(spec.get("map")) and valid_map_fix(spec["map"], edits, layout):
+            layout = None
+        terrains = layout.get("terrains") if isinstance(layout, dict) else None
+        ids = {t["id"] for t in terrains if isinstance(t, dict) and isinstance(t.get("id"), str)} if isinstance(terrains, list) else set()
+        if not valid_map_layout(spec["map"], layout, ids):
+            raise PlacementReadError(draft, f"{draft.relative_to(root)}에서 배치 초안을 읽을 수 없습니다.")
+        if valid_map_fix(spec["map"], edits, layout):
             return edits
         raise Stop("맵의 지형·프롭 수정 위치를 읽을 수 없습니다. 앱에서 다시 요청하세요.")
     if fix == "tileset":
@@ -352,25 +364,29 @@ def moved_fit(sk, fit, moves):
 
 
 def carry_map_paint(d, spec, path, inputs, edits, *, without_colour=False):
-    from map_terrain import merge_paint, overwrite_note, placement, update_painted
+    from map_terrain import merge_paint, migration_note, overwrite_note, placement, update_painted
 
     def build(snapshot):
         layout, conflicts = snapshot
         if layout is None or edits is None:
-            return layout, overwrite_note(len(conflicts))
+            kept = migration_note(layout) if without_colour and layout is not None else None
+            note = " · ".join(filter(None, (kept, overwrite_note(len(conflicts)))))
+            return layout, note
         cells, overwritten = merge_paint(layout["terrainEdits"], edits["terrain"])
         return {**apply_map_fix(layout, edits), "terrainEdits": cells}, overwrite_note(len(conflicts | overwritten))
 
     return update_painted(d, path, lambda: placement(d, spec, inputs, without_colour=without_colour), build)
 
 
-def redo_map_placement(d, spec, path, old, dec):
-    from map_terrain import PIXEL, TERRAIN, PlacementReadError, backup_placement_file
+def redo_map_placement(d, spec, path, old, dec, validation_error):
+    from map_terrain import PIXEL, TERRAIN, PlacementReadError, backup_placement_file, cells_valid
 
     recovery = old.get("placementRecovery")
     discard = dec.get("discardPlacement") is True and recovery is not None and recovery["step"] == dec["step"]
     without_colour = dec["step"] == "02-pixel" and not (d / PIXEL).exists() and not (d / TERRAIN).exists()
     try:
+        if validation_error is not None:
+            raise validation_error
         note = archive(d, "05-map", old, spec, without_colour=without_colour, discard_placement=discard)
         if discard:
             return note, None
@@ -384,20 +400,31 @@ def redo_map_placement(d, spec, path, old, dec):
             backup = backup_placement_file(d, old["attempt"], e.path, e.path.read_bytes(), "unreadable")
         except OSError:
             message += " 원본을 보관 위치에 복사할 수 없었습니다."
+        if dec["kind"] == "fix" and isinstance(edits := dec.get("edits"), dict):
+            cells = edits.get("terrain")
+            ids = {c["terrain"] for c in cells if isinstance(c, dict) and isinstance(c.get("terrain"), str)} if isinstance(cells, list) else set()
+            if cells and cells_valid(spec["map"], cells, ids):
+                old["placementDraft"] = {"decision": dec["id"], "cells": cells}
         return None, {"step": dec["step"], "message": message, "backup": backup}
 
 
 def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
     """confirm/pick -> done; redo/fix -> a new pending attempt, archiving results and carrying new fit/edits.
     Joint redos also reset parts. Returns the ids applied, in id order."""
+    from map_terrain import PlacementReadError
+
     steps = status["steps"]
     handled = {i for rec in steps.values() for i in rec["handled"]}
     pending = sorted((x for x in decisions if x["id"] not in handled), key=decision_number)
+    map_errors = {}
     for dec in pending:
         if dec["step"] not in steps or dec["kind"] not in ("confirm", "pick", "redo", "fix"):
             raise Stop("저장한 결정의 단계를 읽을 수 없습니다.")
         if dec["kind"] == "fix":
-            fix_edits(d, dec, steps[dec["step"]])
+            try:
+                fix_edits(d, dec, steps[dec["step"]])
+            except PlacementReadError as e:
+                map_errors[dec["id"]] = e
     applied = []
     spec = read_json(Path(d) / "spec.json")
     if spec.get("kind") == "map":
@@ -435,6 +462,8 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                 except (ValueError, OSError, KeyError, TypeError) as e:
                     raise Stop(f"칸 색상표를 확정할 수 없습니다: {e}") from e
             rec["state"] = "done"
+            if dec["step"] == "05-map":
+                rec.pop("placementDraft", None)
         elif dec["kind"] == "pick":
             # A pick after later steps ran (another candidate after a failed 02) starts them again from the new
             # choice; their results go to _attempt-<n> as a redo leaves them.
@@ -451,6 +480,8 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                         notes.append(note)
                 if sid == "02-pixel" and "terrainRecovery" in old:
                     steps[sid]["terrainRecovery"] = old["terrainRecovery"]
+                if sid == "05-map" and "placementDraft" in old:
+                    steps[sid]["placementDraft"] = old["placementDraft"]
             rec["outputs"] = [{"file": dec["choice"], "label": PICK_LABEL}]
             rec["state"] = "done"
         else:
@@ -487,7 +518,7 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                              and (source == "app" or isinstance(source, dict) and source.get(key) == "app")}
                     carry = {**carry, "source": {key: "app" for key in carry}} if carry else None
                 if fix == "map":
-                    maps_note, recovery = redo_map_placement(Path(d), spec, carry_path, old, dec)
+                    maps_note, recovery = redo_map_placement(Path(d), spec, carry_path, old, dec, map_errors.get(dec["id"]))
                     if recovery:
                         old["placementRecovery"] = recovery
                         rec["handled"].append(dec["id"])
@@ -514,6 +545,8 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
                 steps[sid] = blank_record(old["attempt"] + 1, old["handled"])
                 if sid == "02-pixel" and "terrainRecovery" in old:
                     steps[sid]["terrainRecovery"] = old["terrainRecovery"]
+                if sid == "05-map" and "placementDraft" in old and (dec["step"], dec["kind"]) != ("05-map", "fix"):
+                    steps[sid]["placementDraft"] = old["placementDraft"]
                 if maps_note:
                     steps[sid]["message"] = maps_note
                     if notes is not None:

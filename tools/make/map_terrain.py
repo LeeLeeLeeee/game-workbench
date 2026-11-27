@@ -180,11 +180,14 @@ def placement(d, spec, inputs, base=None, *, without_colour=False):
         if "terrainEdits" not in layout:
             if inherited and inherited == layout_fingerprint(layout):
                 continue
+            if not valid_layout(spec["map"], {"terrain": layout.get("terrain"), "props": []}, ids):
+                raise PlacementReadError(source, f"{source.relative_to(d)}에서 옛 지형 칸을 읽을 수 없습니다.")
             if without_colour:
-                layout = {**layout, "terrainEdits": [], "terrainMigratedFrom": layout_fingerprint(layout)}
+                cells = [{"x": x, "y": y, "terrain": cell}
+                         for y, row in enumerate(layout["terrain"]) for x, cell in enumerate(row)]
+                layout = {**layout, "terrainEdits": cells, "terrainMigratedFrom": layout_fingerprint(layout),
+                          "terrainMigrationCount": len(cells)}
             else:
-                if not valid_layout(spec["map"], {"terrain": layout.get("terrain"), "props": []}, ids):
-                    raise PlacementReadError(source, f"{source.relative_to(d)}에서 옛 지형 칸을 읽을 수 없습니다.")
                 try:
                     layout = migrate(d, spec, layout, inputs, base)
                 except (ValueError, OSError) as e:

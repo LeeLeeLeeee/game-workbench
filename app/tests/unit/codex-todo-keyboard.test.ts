@@ -12,7 +12,7 @@ vi.mock('react', async (original) => ({
   useRef: () => ({ current: null }), useId: () => 'test-id', useMemo: (make: () => unknown) => make(),
   useEffect: (effect: () => void | (() => void)) => { h.effects.push(effect) },
   // The review screen's context (help, 할 일 list) and window width are read outside a render here.
-  useContext: () => null, useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read()
+  useContext: () => null, useCallback: (fn: unknown) => fn, useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read()
 }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => null }))
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.

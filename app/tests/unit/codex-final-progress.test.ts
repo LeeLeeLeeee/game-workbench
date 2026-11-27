@@ -3,14 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobStep } from '../../src/shared/maker/job'
 import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS, MAP_STEPS } from '../../src/shared/maker/steps'
+import type { MapFix } from '../../src/shared/maker/map'
+import type { TodoItem } from '../../src/shared/todo'
 import type { MakerView } from '../../src/shared/types'
+import { createSessionMemory, SessionMemoryContext } from '../../src/renderer/wb/SessionMemoryContext'
 
 // Stateful hook harness for the actual page's event handlers; no DOM/focus claims.
 const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], dirty: false,
   deps: new Map<number, readonly unknown[] | undefined>(), cleanups: new Map<number, () => void>(),
   keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(), fix: vi.fn(),
-  run: null as unknown }))
+  run: null as unknown, session: null as unknown }))
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
+  useContext: (context: unknown) => context === SessionMemoryContext ? h.session : null,
   useState: (initial: unknown) => {
     const at = h.cursor++
     if (!(at in h.slots)) h.slots[at] = typeof initial === 'function' ? initial() : initial
@@ -20,7 +24,7 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     }]
   },
   useRef: (value: unknown) => { const at = h.cursor++; if (!(at in h.slots)) h.slots[at] = { current: value }; return h.slots[at] },
-  useMemo: (fn: () => unknown) => fn(), useId: () => 'final-test',
+  useMemo: (fn: () => unknown) => fn(), useCallback: (fn: unknown) => fn, useId: () => 'final-test',
   useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
     const at = h.cursor++, old = h.deps.get(at)
     if (deps && old && deps.length === old.length && deps.every((v, i) => Object.is(v, old[i]))) return
@@ -28,7 +32,7 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
   }
 }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Tooltip: 'span', Spinner: 'span', Icon: 'i', ReviewLayout: 'div', ScreenHeader: 'header', useScreenHelp: () => undefined, useNarrow: () => false }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Tooltip: 'span', Spinner: 'span', Icon: 'i', Keycap: 'kbd', ReviewLayout: 'div', ScreenHeader: 'header', ReviewListContext: { Provider: 'div' }, useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
@@ -36,6 +40,7 @@ vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: ()
 import { MapOutput } from '../../src/renderer/assets/maker/MapOutput'
 import { FinalOutput } from '../../src/renderer/assets/maker/FinalOutput'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
+import { TodoTab } from '../../src/renderer/todo/TodoTab'
 import { inner } from './progress-pieces'
 
 type Element = ReactElement<Record<string, unknown>>
@@ -44,9 +49,12 @@ let view: MakerView
 let tree: unknown
 let queued: number | null = null
 function render(): void {
+  renderComponent(() => Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page', run: { queued } }))
+}
+function renderComponent(component: () => unknown): void {
   for (let n = 0; n < 10; n++) {
     h.cursor = 0; h.dirty = false
-    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page', run: { queued } })
+    tree = component()
     for (const effect of h.effects.splice(0)) effect()
     if (!h.dirty) return
   }
@@ -77,7 +85,7 @@ function reason(value: string): void {
   ;(field.props.onChange as (e: { target: { value: string } }) => void)({ target: { value } }); render()
 }
 beforeEach(() => {
-  h.cursor = 0; h.slots = []; h.effects = []; h.deps.clear(); h.cleanups.clear(); h.keys.clear(); h.run = null; queued = null
+  h.cursor = 0; h.slots = []; h.effects = []; h.deps.clear(); h.cleanups.clear(); h.keys.clear(); h.run = null; h.session = createSessionMemory(); queued = null
   h.confirm.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('HTMLElement', ElementStub)
   h.fix.mockReset().mockResolvedValue({ ok: true })
@@ -176,6 +184,59 @@ function showPlacement(): Parameters<typeof FinalOutput>[0] {
 }
 
 describe('map colour table decisions', () => {
+  it('keeps the painted map selected in Todo for as long as its row is present', () => {
+    for (const cleanup of h.cleanups.values()) cleanup()
+    h.slots = []; h.deps.clear(); h.cleanups.clear()
+    const item = (char: string): TodoItem => ({ key: `make:${char}`, target: { kind: 'make', gameId: 'g', char }, group: 'review', title: char, task: '', updatedAt: '', run: null })
+    const village = item('village'), forest = item('forest')
+    const noop = () => undefined
+    const renderTodo = (items: TodoItem[]) => renderComponent(() => TodoTab({ gameId: 'g', todo: { gameId: 'g', items }, onOpenMake: noop, onLogic: noop, onPlayAsset: noop, onOpenSettings: noop, go: { assets: noop, skills: noop, newAsset: noop } }))
+    const decision = () => elements(tree).find((el) => typeof el.props.char === 'string')?.props as {
+      char: string; onRequested: (key: string) => void
+    }
+    renderTodo([village, forest])
+    expect(decision().char).toBe('village')
+    decision().onRequested(village.key)
+    renderTodo([{ ...village, group: 'running' }, forest])
+    expect(decision().char).toBe('village')
+    renderTodo([forest])
+    expect(decision().char).toBe('forest')
+    renderTodo([village, forest])
+    expect(decision().char).toBe('village')
+  })
+
+  it('opens the recovered 05 cells as an editable draft on the rebuilt layout', () => {
+    showMap()
+    const cells = [{ x: 2, y: 0, terrain: 'dirt' }]
+    view.job.steps[1] = { ...view.job.steps[1], state: 'done', canConfirm: false }
+    const rebuilt = { ...view.job.steps[2], attempt: 2, state: 'needs_review' as const, canConfirm: true, canFix: true,
+      placementDraft: { decision: 'd1', cells } }
+    view.job.steps[2] = rebuilt
+    view.job.current = '05-map'
+    render()
+    expect(showPlacement().edits).toEqual({ terrain: cells, props: [] })
+    showPlacement().onEdits(null)
+    render()
+    expect(showPlacement().edits).toBeNull()
+  })
+
+  it('keeps unsent 05 cells when leaving Todo and opening the map on its asset page', () => {
+    showMap()
+    view.job.steps[1] = { ...view.job.steps[1], state: 'done', canConfirm: false }
+    view.job.steps[2] = { ...view.job.steps[2], state: 'needs_review', canConfirm: true, canFix: true }
+    view.job.current = '05-map'
+    const onPlacementPaint = vi.fn()
+    renderComponent(() => Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false,
+      onRegistered: async () => undefined, layout: 'decision', onPlacementPaint }))
+    const edits: MapFix = { terrain: [{ x: 2, y: 0, terrain: 'dirt' }], props: [] }
+    showPlacement().onEdits(edits)
+    expect(onPlacementPaint).toHaveBeenCalledOnce()
+    for (const cleanup of h.cleanups.values()) cleanup()
+    h.slots = []; h.deps.clear(); h.cleanups.clear()
+    render()
+    expect(showPlacement().edits).toEqual(edits)
+  })
+
   it('opens the recovered colour table even when the placement is ready', () => {
     showMap()
     view.job.steps[1] = { ...view.job.steps[1], state: 'done', terrainRecovery: true }

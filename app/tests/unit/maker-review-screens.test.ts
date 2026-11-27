@@ -23,7 +23,7 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     }]
   },
   useRef: (value: unknown) => { const at = h.cursor++; if (!(at in h.slots)) h.slots[at] = { current: value }; return h.slots[at] },
-  useMemo: (fn: () => unknown) => fn(), useId: () => 'review-test',
+  useMemo: (fn: () => unknown) => fn(), useId: () => 'review-test', useContext: () => null, useCallback: (fn: unknown) => fn,
   useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
     const at = h.cursor++, old = h.deps.get(at)
     if (deps && old && deps.length === old.length && deps.every((v, i) => Object.is(v, old[i]))) return
