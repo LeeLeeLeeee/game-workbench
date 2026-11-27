@@ -36,7 +36,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('animationRetry', (gameId, asset, id, reason) => thenAgent(gameId, asset, retryAnimation(getGame(gameId).path, asset, id, reason)))
   handle('animationPublish', async (gameId, asset, id): Promise<AnimationResult> => {
     const game = getGame(gameId).path
-    const result = publishAnimation(game, asset, id, repo)
+    const result = publishAnimation(game, asset, id, repo, agents.runOf({ kind: 'animation', gameId, asset, id }))
     if (!result.ok) return result
     // The registered request is the final one: the asset's other requests for the motion can never be registered, so
     // they go to the trash (2026-11-24 user). One an agent works on stays, for 정리 to list once it stops.

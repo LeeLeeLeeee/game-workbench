@@ -11,12 +11,15 @@ export interface Rgba { data: Uint8ClampedArray<ArrayBuffer>; width: number; hei
 
 /** A background tile and the top-left of every place the preview drew a tile of its set. */
 export interface BackgroundLayer { tile: Rgba; places: readonly Point[] }
+/** A prop's picture and its top-left in the preview, in the order map.py drew them (back to front). */
+export interface PropSprite { image: Rgba; at: Point }
 
 /**
- * Clears every preview pixel that equals the background tile's pixel at the same place in a drawn tile. Returns how
- * many were cleared; what stays is what the game shows over its own backdrop.
+ * Clears every preview pixel that equals the background tile's pixel at the same place in a drawn tile, then lays the
+ * props on again: map.py drew them last, and a prop pixel of the background's colour is not background (T7 review
+ * P2-5). Returns how many pixels stay clear; what stays is what the game shows over its own backdrop.
  */
-export function clearBackground(preview: Rgba, layers: readonly BackgroundLayer[]): number {
+export function clearBackground(preview: Rgba, layers: readonly BackgroundLayer[], sprites: readonly PropSprite[] = []): number {
   const { data, width, height } = preview
   let cleared = 0
   for (const { tile, places } of layers) {
@@ -37,7 +40,39 @@ export function clearBackground(preview: Rgba, layers: readonly BackgroundLayer[
       }
     }
   }
+  for (const { image, at: [sx, sy] } of sprites) {
+    for (let y = 0; y < image.height; y++) {
+      const py = sy + y
+      if (py < 0 || py >= height) continue
+      for (let x = 0; x < image.width; x++) {
+        const px = sx + x
+        if (px < 0 || px >= width) continue
+        const s = (y * image.width + x) * 4
+        const p = (py * width + px) * 4
+        const a = image.data[s + 3]
+        if (a === 0) continue
+        if (data[p + 3] === 0) cleared -= 1
+        // "Over" with straight alpha, as PIL's alpha_composite.
+        const below = data[p + 3] * (255 - a) / 255
+        const out = a + below
+        for (let c = 0; c < 3; c++) data[p + c] = Math.round((image.data[s + c] * a + data[p + c] * below) / out)
+        data[p + 3] = Math.round(out)
+      }
+    }
+  }
   return cleared
+}
+
+/** Where map.py's prop_position puts a prop's picture: its anchor on the bottom centre of its footprint's box. */
+export function propPlace(settings: MapSettings, at: { x: number; y: number }, prop: { footprint: Point; anchor: Point }): Point {
+  const w = settings.tileSize, h = mapTileHeight(settings)
+  const [cols, rows] = prop.footprint
+  const round = (n: number): number => Math.floor(n + 0.5)
+  if (settings.view !== 'quarter') return [round(at.x * w + Math.floor(cols * w / 2) - prop.anchor[0]), round((at.y + rows) * h - prop.anchor[1])]
+  const left = (at.x - at.y + settings.size[1] - rows) * w / 2
+  const width = Math.ceil((cols + rows) * w / 2)
+  const bottom = (at.x + at.y + cols + rows) * h / 2
+  return [round(left + Math.floor(width / 2) - prop.anchor[0]), round(bottom - prop.anchor[1])]
 }
 
 /**
@@ -87,8 +122,11 @@ async function pixelsOf(url: string, rect?: [number, number, number, number]): P
   return { data: ctx.getImageData(0, 0, width, height).data, width, height }
 }
 
+const isPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number')
+
 /** The map preview without its tilesets' lower tiles, as a PNG data URL, and how many pixels went. */
-export async function previewWithoutBackground(gameId: string, settings: MapSettings, preview: string, origin: Point): Promise<{ url: string; cleared: number }> {
+export async function previewWithoutBackground(gameId: string, settings: MapSettings, preview: string, origin: Point,
+  placements: readonly { name: string; x: number; y: number }[]): Promise<{ url: string; cleared: number }> {
   const layers: BackgroundLayer[] = []
   for (const name of settings.tilesets) {
     const source = lowerTileSource(await window.wb.makerJson(gameId, name, 'tileset.json'))
@@ -96,8 +134,21 @@ export async function previewWithoutBackground(gameId: string, settings: MapSett
     if (!source || !image) throw new Error(`${name}의 바탕 타일을 읽을 수 없습니다.`)
     layers.push({ tile: await pixelsOf(image, source.rect), places: tilePlaces(settings, source.layout).map(([x, y]) => [x + origin[0], y + origin[1]]) })
   }
+  // The props as map.py laid them over the terrain, back to front.
+  const sprites: { depth: number; sprite: PropSprite }[] = []
+  for (const placement of placements) {
+    const meta = await window.wb.makerJson(gameId, placement.name, 'prop.json')
+    const image = await window.wb.makerImage(gameId, placement.name, `${placement.name}.png`)
+    if (!isRecord(meta) || !isPoint(meta.footprint) || !isPoint(meta.anchor) || !image) throw new Error(`${placement.name}의 프롭 그림을 읽을 수 없습니다.`)
+    const prop = { footprint: meta.footprint, anchor: meta.anchor }
+    const [x, y] = propPlace(settings, placement, prop)
+    const [cols, rows] = prop.footprint
+    sprites.push({ depth: settings.view === 'quarter' ? placement.x + placement.y + cols + rows : placement.y + rows,
+      sprite: { image: await pixelsOf(image), at: [x + origin[0], y + origin[1]] } })
+  }
+  sprites.sort((a, b) => a.depth - b.depth)
   const picture = await pixelsOf(preview)
-  const cleared = clearBackground(picture, layers)
+  const cleared = clearBackground(picture, layers, sprites.map((s) => s.sprite))
   const canvas = document.createElement('canvas')
   canvas.width = picture.width
   canvas.height = picture.height

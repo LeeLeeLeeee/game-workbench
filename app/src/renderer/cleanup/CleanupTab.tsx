@@ -31,8 +31,9 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   const [notice, setNotice] = useState('')
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
-  // Items seen before keep the user's choice across reloads; new ones start as suggested.
-  const seen = useRef<Set<string>>(new Set())
+  // Items seen before keep the user's choice across reloads; new ones start as suggested. Each one's suggestion when last
+  // read: one that stops being suggested (its step is asked again, T7 review P2-1) is unticked.
+  const seen = useRef<Map<string, boolean>>(new Map())
   // Aseprite jobs the user unticked (V4b re-review P2): the jobs shown together get a new id when one more finishes, and
   // stay unticked while they hold one of these, so a newly finished job never takes them to the trash.
   const declined = useRef<Set<string>>(new Set())
@@ -43,8 +44,13 @@ export function CleanupTab({ gameId }: { gameId: string }) {
       const next = await window.wb.cleanupList(gameId)
       // What was seen before this read (the updater may run after seen.current below is replaced).
       const before = seen.current
-      setPicked((current) => new Set(next.items.filter((item) => before.has(item.id) ? current.has(item.id) : suggested(item)).map((item) => item.id)))
-      seen.current = new Set(next.items.map((item) => item.id))
+      const keep = (item: CleanupItem, current: ReadonlySet<string>): boolean => {
+        const was = before.get(item.id)
+        if (was === undefined) return suggested(item)
+        return current.has(item.id) && !(was && !item.suggested)
+      }
+      setPicked((current) => new Set(next.items.filter((item) => keep(item, current)).map((item) => item.id)))
+      seen.current = new Map(next.items.map((item) => [item.id, item.suggested]))
       setView(next)
       setError(null)
     } catch (e) { setError(errorText(e)) }
@@ -104,9 +110,10 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   const shown = groups.filter((group) => (kind === null || group.id === kind) && group.rows.length > 0)
   const shownRows = shown.flatMap((group) => group.rows)
   const single = kind !== null ? groups.find((group) => group.id === kind) ?? null : shown.length === 1 ? shown[0] : null
-  // 전체's box takes only what nothing reads again (G-082): a step still checked and a whole asset are ticked in their own kind.
-  const bulk = single?.rows ?? shownRows.filter((item) => item.suggested)
-  const bulkLabel = single?.label ?? '다시 쓰이지 않는 것'
+  // 전체's box takes only what nothing reads again (G-082), also when one kind is left (T7 review P2-1): a step still
+  // checked is ticked in its own kind.
+  const bulk = kind === null ? shownRows.filter((item) => item.suggested) : single?.rows ?? []
+  const bulkLabel = kind === null ? '다시 쓰이지 않는 것' : single?.label ?? ''
   const list = <nav aria-label="종류" className="workspace-list cleanup-kinds">
     <button type="button" className="todo-row" aria-current={kind === null ? 'true' : undefined} onClick={() => setKind(null)}>
       <span className="todo-row-title">전체</span><span className="todo-row-task">{items.length}</span></button>

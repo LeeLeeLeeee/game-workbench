@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { clearBackground, lowerTileSource, tilePlaces, type Rgba } from '../../src/renderer/assets/maker/mapBackdrop'
+import { clearBackground, lowerTileSource, propPlace, tilePlaces, type Rgba } from '../../src/renderer/assets/maker/mapBackdrop'
 import { tilesetMasks } from '../../src/shared/maker/tileset'
 
 const BLACK = [11, 10, 12, 255], EMBER = [240, 113, 42, 255], ROCK = [110, 100, 92, 255]
@@ -35,4 +35,22 @@ it('compares where map.py drew the tiles: 47 on the cells, 16 on the layer shift
   const side = { size: [2, 1] as [number, number], tileSize: 32, view: 'side' as const, tilesets: [], props: [], description: '' }
   expect(tilePlaces(side, 47)).toEqual([[0, 0], [32, 0]])
   expect(tilePlaces(side, 16)).toEqual([[-16, -16], [16, -16], [48, -16], [-16, 16], [16, 16], [48, 16]])
+})
+
+it('keeps a prop pixel that has the background colour: props go back on after the terrain is cleared (T7 review P2-5)', () => {
+  const lower = image(2, 1, () => BLACK)
+  // The cart's black wheel sits where the background tile is black too.
+  const preview = image(2, 1, () => BLACK)
+  const cart = image(1, 1, () => BLACK)
+  const cleared = clearBackground(preview, [{ tile: lower, places: [[0, 0]] }], [{ image: cart, at: [1, 0] }])
+  expect([preview.data[3], preview.data[7]]).toEqual([0, 255])
+  expect(cleared).toBe(1)
+})
+
+it('places a prop as map.py does: its anchor on the bottom centre of its footprint', () => {
+  const side = { size: [30, 8] as [number, number], tileSize: 32, view: 'side' as const, tilesets: [], props: [], description: '' }
+  expect(propPlace(side, { x: 24, y: 6 }, { footprint: [2, 1], anchor: [32, 64] })).toEqual([768, 160])
+  const quarter = { ...side, size: [4, 4] as [number, number], view: 'quarter' as const }
+  // left (1 − 2 + 4 − 1) × 32 / 2 = 32, width 32, bottom (1 + 2 + 1 + 1) × 16 / 2 = 40 → (48 − 16, 40 − 30)
+  expect(propPlace(quarter, { x: 1, y: 2 }, { footprint: [1, 1], anchor: [16, 30] })).toEqual([32, 10])
 })

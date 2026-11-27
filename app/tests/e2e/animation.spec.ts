@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import type { AppConfig } from '../../src/shared/types'
 import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
+import { IPC } from '../../src/shared/ipc'
 
 const APP = join(__dirname, '../..')
 const REPO = join(APP, '..')
@@ -237,13 +238,47 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect.poll(motions).toContain('walk')
 
   // hit: while the agent still finishes its run after the review is up (G-071), 게임에 넣기 waits and the 상태 한 줄
-  // says why; when the run ends it turns on.
-  await open('hit')
-  const run = (state: AgentRunView['state']): Promise<void> => app.evaluate(({ BrowserWindow }, view) => {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send('wb:agent-run', view)
-  }, { id: 'run-hit', key: agentTargetKey({ kind: 'animation', gameId: 'animation', asset: 'hero', id: ids.get('hit')! }),
-    target: { kind: 'animation', gameId: 'animation', asset: 'hero', id: ids.get('hit')! }, agent: 'claude', state, stopping: false,
-    startedAt: new Date().toISOString(), endedAt: null, exitCode: null, activity: '결과 정리 중', reason: null, denied: [] } satisfies AgentRunView)
+  // says why; when the run ends it turns on. The app's own record of hit's run is replaced here (no run is launched in
+  // this test, so every other target has none, as the real handler says).
+  const hitTarget = { kind: 'animation' as const, gameId: 'animation', asset: 'hero', id: ids.get('hit')! }
+  const view = (state: AgentRunView['state']): AgentRunView => ({ id: 'run-hit', key: agentTargetKey(hitTarget), target: hitTarget, agent: 'claude', state,
+    stopping: false, startedAt: new Date().toISOString(), endedAt: null, exitCode: null, activity: '결과 정리 중', reason: null, denied: [] })
+  type Store = { t7Run?: AgentRunView | null; t7Hold?: Promise<void>; t7Release?: () => void }
+  await app.evaluate(({ ipcMain }, { channel, id }) => {
+    const store = globalThis as unknown as Store
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (_event, target: { id?: string }) => { await store.t7Hold; return target.id === id ? store.t7Run ?? null : null })
+  }, { channel: IPC.agentRunGet, id: hitTarget.id })
+  const recorded = (next: AgentRunView | null): Promise<void> => app.evaluate((_electron, value) => { (globalThis as unknown as Store).t7Run = value }, next)
+  // hit's screen opens again (it was already open after walk went in), so its first read of the run comes now.
+  const menu = page.getByRole('navigation', { name: '주 메뉴' })
+  const reopen = async (): Promise<void> => {
+    await menu.getByRole('button', { name: '에셋', exact: true }).click()
+    await menu.getByRole('button', { name: /^할 일/ }).click()
+    await open('hit')
+  }
+  // Until the first read of the run answers, 게임에 넣기 waits (T7 review P2-2).
+  await app.evaluate(() => { const store = globalThis as unknown as Store; store.t7Hold = new Promise((resolve) => { store.t7Release = resolve }) })
+  await reopen()
+  await checked.check()
+  await expect(publish).toBeDisabled()
+  await app.evaluate(() => { (globalThis as unknown as Store).t7Release?.() })
+  await expect(publish).toBeEnabled()
+  await checked.uncheck()
+  // A run from before an app restart ends without an event: the screen reads it again while it says 마무리 중 (P2-3).
+  await recorded(view('running'))
+  await reopen()
+  await checked.check()
+  await expect(head.locator('.screen-head-status')).toContainText('에이전트 마무리 중')
+  await expect(publish).toBeDisabled()
+  await recorded({ ...view('succeeded'), endedAt: new Date().toISOString() })
+  await expect(publish).toBeEnabled({ timeout: 10_000 })
+  await checked.uncheck()
+  await recorded(null)
+  // The end of a run started in this session comes as an event.
+  const run = (state: AgentRunView['state']): Promise<void> => app.evaluate(({ BrowserWindow }, next) => {
+    for (const window of BrowserWindow.getAllWindows()) window.webContents.send('wb:agent-run', next)
+  }, view(state))
   await run('running')
   await checked.check()
   await expect(head.locator('.screen-head-status')).toHaveText(/^에이전트 마무리 중 · 1분 미만 · 결과 정리 중 · 끝나면 게임에 넣을 수 있음$/)

@@ -5,7 +5,7 @@ import type { CharacterView, SpriteSheet } from '../../shared/types'
 import { errorText } from '../input'
 import { Button, Icon, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
 import { AgentHandoff, useStartRun } from '../ui/AgentHandoff'
-import { useAgentRun, useMinutesSince } from '../ui/useAgentRun'
+import { useAgentRunKnown, useMinutesSince } from '../ui/useAgentRun'
 import type { AgentId } from '../../shared/agents'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
 import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
@@ -282,6 +282,9 @@ export function RequestRecord({ gameId, asset, job, onDeleted }: { gameId: strin
   </details>
 }
 
+/** While a review's run reads as running, how often it is read again (a run from before a restart sends no end). */
+const RECHECK_MS = 5_000
+
 /**
  * One animation request's review (Todo-Anim.dc.html): 할 일's decision screen, and on a registered asset the 새 동작 확인
  * screen (Asset-MotionReview), whose 목록 칸 is the asset's motions. Enter (게임에 넣기) and R (다시 요청) decide.
@@ -332,11 +335,11 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const target = useMemo(() => ({ kind: 'animation' as const, gameId, asset, id: job.spec.id }), [gameId, asset, job.spec.id])
   const startRun = useStartRun(target, agentPick)
   // The result is up for review while the agent still writes its last notes (G-071): 게임에 넣기 waits for it to end,
-  // and the 상태 한 줄 says so with how long and what it is doing.
-  const run = useAgentRun(target)
+  // and the 상태 한 줄 says so with how long and what it is doing. It also waits for the first read of the run.
+  const { run, known } = useAgentRunKnown(target, RECHECK_MS)
   const finishing = job.state === 'review' && run?.state === 'running'
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
-  const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy && !finishing
+  const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy && !finishing && known
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (decisionKeyIgnored(e)) return
@@ -379,7 +382,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         {job.state === 'review' && <label className="animation-check review-confirm"><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />재생·정지하며 확인함</label>}
       </>}
       primary={job.state === 'published' ? <Button variant="primary" onClick={() => onPublished(job.spec.motion)}>게임에 넣은 동작 보기</Button>
-        : job.state === 'review' ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} title={finishing ? '에이전트가 마무리하는 중입니다. 끝나면 넣을 수 있습니다.' : undefined} onClick={publish}>게임에 넣기</Button>
+        : job.state === 'review' ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} title={finishing ? '에이전트가 마무리하는 중입니다. 끝나면 넣을 수 있습니다.' : !known ? '에이전트 실행 상태를 확인하는 중입니다.' : undefined} onClick={publish}>게임에 넣기</Button>
         : runInHead ? <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void perform(async () => { const why = await startRun.start(); if (why !== null) throw new Error(why) })}>실행</Button> : null} />}
     notice={problem || deleting ? <>
       {problem && <p className="animation-error">{problem}</p>}

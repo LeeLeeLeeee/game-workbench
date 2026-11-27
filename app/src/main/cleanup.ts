@@ -1,9 +1,8 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { basename, join, relative, sep } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import { bridgeFolders, bridgeId, type CleanupItem, type CleanupResult, type CleanupView } from '../shared/cleanup'
 import { ALL_STEPS } from '../shared/maker/steps'
 import { motionTaken } from './assets/animation'
-import { makeDisplayName } from './maker/management'
 import { makeDir } from './maker/store'
 import { isRecord } from './workbench'
 
@@ -93,29 +92,6 @@ function attempts(game: string, make: string, busy: CleanupBusy): Found[] {
   })
 }
 
-const STEP_WORDS: Record<string, string> = { failed: '실패', needs_review: '확인 대기', running: '작업 중', pending: '시작 전' }
-
-/**
- * Made assets not in the game (no registered.json) that no agent works on or waits to (G-083): a 접은 tileset and the
- * like go as one folder. Never ticked when the page opens: the user says which ones are given up.
- */
-function unfinished(game: string, make: string, busy: CleanupBusy): Found[] {
-  return folders(make, /^[^._]/).flatMap((char): Found[] => {
-    const dir = join(make, char)
-    if (busy.make(char) || !existsSync(join(dir, 'spec.json')) || existsSync(join(dir, 'registered.json'))) return []
-    const status = readJson(join(dir, 'status.json'))
-    const steps = isRecord(status) && isRecord(status.steps) ? status.steps : {}
-    const open = Object.entries(steps).find(([, record]) => !isRecord(record) || record.state !== 'done')
-    const state = open && isRecord(open[1]) && typeof open[1].state === 'string' ? open[1].state : null
-    const where = open ? `${ALL_STEPS.find((s) => s.id === open[0])?.label ?? open[0]} ${STEP_WORDS[state ?? ''] ?? '멈춤'}` : Object.keys(steps).length > 0 ? '모든 단계 확정' : '요청만 저장'
-    const display = makeDisplayName(game, char)
-    const rel = relative(game, dir)
-    return [{ item: { id: rel, group: 'unfinished', title: display === char ? char : `${display} (${char})`,
-      reason: `${where}. 아직 게임에 넣지 않았습니다. 그만 만들 에셋이면 통째로 치웁니다.`, ...size(dir), suggested: false,
-      at: isRecord(status) && typeof status.updatedAt === 'string' ? status.updatedAt : statSync(dir).mtime.toISOString(), reveal: rel }, paths: [dir] }]
-  })
-}
-
 function bridgeJobs(game: string, make: string, now: number): Found[] {
   const top = join(make, '.aseprite-bridge')
   const finished = folders(top, UUID).map((id) => join(top, id)).filter((dir) => {
@@ -134,7 +110,7 @@ function bridgeJobs(game: string, make: string, now: number): Found[] {
 function findAll(game: string, busy: CleanupBusy, now: number): Found[] {
   const make = makeDir(game)
   return [...animationRequests(game, make, busy).sort((a, b) => (b.item.at ?? '').localeCompare(a.item.at ?? '')),
-    ...attempts(game, make, busy), ...unfinished(game, make, busy), ...bridgeJobs(game, make, now)]
+    ...attempts(game, make, busy), ...bridgeJobs(game, make, now)]
 }
 
 export function scanCleanup(game: string, busy: CleanupBusy, now = Date.now()): CleanupView {
@@ -155,18 +131,13 @@ export async function trashCleanup(game: string, ids: readonly string[], busy: C
     const shown = new Set(bridgeFolders(id))
     return bridge ? bridge.paths.filter((path) => shown.has(basename(path))) : []
   }
-  // A whole made asset goes before its own attempts, which then went with it (counted with the asset, not again).
-  const chosen = [...new Set(ids)].map((id) => ({ id, paths: bridgeFolders(id).length > 0 ? stillBridge(id) : found.get(id)?.paths ?? [] }))
-    .sort((a, b) => (a.paths[0] ?? '').length - (b.paths[0] ?? '').length)
-  const gone: string[] = []
-  const inside = (path: string): boolean => gone.some((root) => path.startsWith(root + sep))
   let trashed = 0
   let bytes = 0
   let skipped = 0
-  for (const { paths: all } of chosen) {
+  for (const id of new Set(ids)) {
     // Folders, each counted as one moved (a bridge item is as many folders as it showed and are still there).
-    if (all.length === 0) { skipped += 1; continue }
-    const paths = all.filter((path) => !inside(path))
+    const paths = bridgeFolders(id).length > 0 ? stillBridge(id) : found.get(id)?.paths ?? []
+    if (paths.length === 0) { skipped += 1; continue }
     for (const path of paths) {
       const moved = size(path).bytes
       try {
@@ -175,7 +146,6 @@ export async function trashCleanup(game: string, ids: readonly string[], busy: C
         const why = error instanceof Error ? error.message : String(error)
         return { ok: false, message: trashed > 0 ? `${trashed}개를 휴지통으로 옮긴 뒤 멈췄습니다: ${why}` : why }
       }
-      gone.push(path)
       trashed += 1
       bytes += moved
     }

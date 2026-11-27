@@ -60,7 +60,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     setCleared(null)
     if (!clear || !data || !preview) return
     let alive = true
-    previewWithoutBackground(gameId, settings, preview, data.preview.origin).then(
+    previewWithoutBackground(gameId, settings, preview, data.preview.origin, data.props).then(
       ({ url, cleared: count }) => { if (alive) setCleared({ url, count }) },
       (e: unknown) => { if (alive) setCleared({ problem: e instanceof Error ? e.message : String(e) }) })
     return () => { alive = false }

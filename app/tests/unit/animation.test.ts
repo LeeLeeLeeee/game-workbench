@@ -262,3 +262,13 @@ it('names a 할 일 line by the asset\'s shown name, the folder name when it has
   writeFileSync(join(registered(), 'asset.json'), JSON.stringify({ version: 1, motions: { base: { frameWidth: 4, frameHeight: 4, frameCount: 1 } } }))
   expect(titles()).toEqual(['hero · attack'])
 })
+
+it('does not register a review while the agent that made it still runs (T7 review P2-2)', () => {
+  const j = result()
+  const run = (state: AgentRunView['state']): AgentRunView => ({ id: 'r', key: 'k', target: { kind: 'animation', gameId: 'g', asset, id: j.spec.id }, agent: 'claude', state,
+    stopping: false, startedAt: new Date().toISOString(), endedAt: null, exitCode: null, activity: '', reason: null, denied: [] })
+  const refused = publishAnimation(game, asset, j.spec.id, '/repo', run('running'))
+  expect(refused).toEqual({ ok: false, message: expect.stringContaining('에이전트가 아직 마무리하는 중') })
+  expect(existsSync(join(registered(), 'attack.png'))).toBe(false)
+  expect(publishAnimation(game, asset, j.spec.id, '/repo', run('succeeded'))).toEqual({ ok: true, id: j.spec.id })
+})

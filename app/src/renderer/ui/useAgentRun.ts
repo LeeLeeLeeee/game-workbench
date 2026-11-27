@@ -3,25 +3,43 @@ import { agentTargetKey, type AgentRunView, type AgentTarget } from '../../share
 
 /** The running or last app-launched run of a target, kept current by onAgentRun; survives leaving the screen (main keeps it). */
 export function useAgentRun(target: AgentTarget): AgentRunView | null {
+  return useAgentRunKnown(target).run
+}
+
+/**
+ * useAgentRun, and whether the first read (or an event) has answered: until then a run may be going (T7 review P2-2).
+ * `recheckMs`: while the run reads as running, read it again this often; a run from before an app restart ends without
+ * an event, and only a new read says so (T7 review P2-3).
+ */
+export function useAgentRunKnown(target: AgentTarget, recheckMs: number | null = null): { run: AgentRunView | null; known: boolean } {
   const key = agentTargetKey(target)
-  const [run, setRun] = useState<AgentRunView | null>(null)
+  const [state, setState] = useState<{ key: string; run: AgentRunView | null } | null>(null)
   useEffect(() => {
     let alive = true
     let heard = false
-    setRun(null)
+    setState(null)
     const off = window.wb.onAgentRun((next) => {
       if (next.key !== key) return
       heard = true
-      setRun(next)
+      setState({ key, run: next })
     })
-    window.wb.agentRunGet(target).then((first) => { if (alive && !heard) setRun(first) }, () => undefined)
+    window.wb.agentRunGet(target).then((first) => { if (alive && !heard) setState({ key, run: first }) }, () => { if (alive && !heard) setState({ key, run: null }) })
     return () => {
       alive = false
       off()
     }
     // The key identifies the target: a new object for the same target must not reload.
   }, [key])
-  return run
+  const running = state?.key === key && state.run?.state === 'running'
+  useEffect(() => {
+    if (!running || recheckMs === null) return
+    let alive = true
+    const timer = window.setInterval(() => {
+      window.wb.agentRunGet(target).then((next) => { if (alive && next?.key === key) setState({ key, run: next }) }, () => undefined)
+    }, recheckMs)
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [running, recheckMs, key])
+  return state?.key === key ? { run: state.run, known: true } : { run: null, known: false }
 }
 
 /** Whole minutes since `from`, refreshed every 15 s while `ticking`. */

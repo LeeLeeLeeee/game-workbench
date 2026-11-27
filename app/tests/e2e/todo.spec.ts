@@ -403,3 +403,37 @@ test('one asset\'s animation requests fold into one row that opens to decide the
   await expect(page.locator('.review-screen .agent-handoff.compact')).toBeVisible()
   await expect(page.locator('.review-screen .agent-handoff:not(.compact)')).toHaveCount(0)
 })
+
+// T7 review P2-6, P3-2: the item picked before leaves the list; 다시 요청 on the item shown stays on that item.
+test('다시 요청 stays on the item it was sent from, also when the one picked before has left the list', async () => {
+  for (const [n, char] of ['zeta_item', 'eta_item', 'theta_item'].entries()) {
+    await makeItem(char)
+    mkdirSync(join(dir(char), '04-touch'), { recursive: true })
+    writeFileSync(join(dir(char), '04-touch/base.png'), picture())
+    writeFileSync(join(dir(char), 'status.json'), status(char, '04-touch', 'needs_review', `2026-11-13T0${n}:00:00.000Z`, {
+      outputs: [{ file: '04-touch/base.png', label: '픽셀 그림' }], checks: [{ id: 'fits', ok: true, detail: '24×24' }]
+    }))
+  }
+  await group('내가 확인할 것').getByRole('button', { name: /theta_item/ }).click()
+  await expect(title()).toHaveText('theta_item')
+  // theta leaves the list (its folder goes); the screen shows another item to review.
+  rmSync(dir('theta_item'), { recursive: true, force: true })
+  await expect(list()).not.toContainText('theta_item')
+  await expect(title()).not.toHaveText('theta_item')
+  await opened()
+  const shown = (await title().textContent()) ?? ''
+  // The list's help says where 다시 요청 stays.
+  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
+  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toContainText('에셋 제작 항목에서 다시 요청하면 그 항목에 머뭅니다')
+  await page.keyboard.press('Escape')
+  await blur()
+  await page.keyboard.press('r')
+  const reason = page.getByLabel('고칠 점', { exact: true })
+  await reason.fill('조금 더 밝게')
+  await blur()
+  await page.keyboard.press('r')
+  await expect.poll(() => decisions(shown).at(-1)).toMatchObject({ kind: 'redo', reason: '조금 더 밝게' })
+  // The list has read the request (the item left 내가 확인할 것) and the screen is still on it.
+  await expect(group('내가 확인할 것')).not.toContainText(shown)
+  await expect(title()).toHaveText(shown)
+})
