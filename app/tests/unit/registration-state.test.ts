@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -7,6 +7,7 @@ import { registrationWorkInProgress, syncRegistrationGitignores } from '../../sr
 import { registerMake, registeredCurrent } from '../../src/main/assets/transfer'
 import { scanCleanup } from '../../src/main/cleanup'
 import { sha256 } from '../../src/main/infra/jsonStore'
+import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
 
 let game: string
 const char = 'hero'
@@ -136,11 +137,10 @@ it.skipIf(!process.env.WB_REGISTRATION_GAMES)('previews the original 16 without 
   let count = 0
   let rootCount = 0
   let staticMotions = 0
-  for (const name of ['ink-archive', 'ember-miner']) {
+  for (const [name, asset] of registrationGameMaterials) {
     const source = join(homedir(), 'agent-lab/games', name)
     const root = join(game, name)
-    for (const folder of ['art/make', 'assets/characters']) cpSync(join(source, folder), join(root, folder), { recursive: true })
-    expect(root.startsWith(game + '/')).toBe(true)
+    copyV1RegistrationGame(source, root, asset)
     const before = snapshot(root)
     for (const char of readdirSync(join(root, 'art/make'))) {
       if (!before.some(([path]) => path === `art/make/${char}/registered.json`)) continue
@@ -168,7 +168,7 @@ it.skipIf(!process.env.WB_D1_OLD_TRANSFER)('runs the pinned old writer for each 
     const folder = 'art/make/' + id
     const path = 'assets/characters/' + id
     const copy = join(game, id)
-    for (const rel of ['.workbench', 'palettes', folder, path]) cpSync(join(root, rel), join(copy, rel), { recursive: true })
+    copyV1RegistrationGame(root, copy, id, ['.workbench', 'palettes', folder, path])
     const preview = previewLegacyRegistration(copy, folder, id, path)
     expect(preview.issues).toEqual([])
     const files = Object.fromEntries(preview.files.flatMap(file => file.state === 'adopt' ? [[file.path, file.record]] : []))

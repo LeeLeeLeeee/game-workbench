@@ -1,10 +1,11 @@
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { classifyLegacyFiles, compareRegistration, outputContract } from '../../src/main/assets/registrationOutput'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import type { ReadyAssetKind } from '../../src/shared/maker/kinds'
+import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
 
 let game: string
 const maker = 'art/make/hero'
@@ -123,11 +124,10 @@ it.skipIf(!process.env.WB_REGISTRATION_GAMES)('classifies the 16 original v1 reg
   let base = 0
   let matchingRoot = 0
   let matchingAnyStagePng = 0
-  for (const name of ['ink-archive', 'ember-miner']) {
+  for (const [name, asset] of registrationGameMaterials) {
     const source = join(homedir(), 'agent-lab/games', name)
     const original = join(game, name)
-    for (const folder of ['art/make', 'assets/characters']) cpSync(join(source, folder), join(original, folder), { recursive: true })
-    expect(original.startsWith(game + '/')).toBe(true)
+    copyV1RegistrationGame(source, original, asset)
     for (const char of readdirSync(join(original, 'art/make'))) {
       const make = 'art/make/' + char
       let record: { dir: string; files: Record<string, string> }

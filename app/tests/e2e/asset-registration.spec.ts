@@ -1,12 +1,13 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { newSpec } from '../../src/shared/maker/spec'
 import type { AppConfig } from '../../src/shared/types'
+import { copyV1RegistrationGame } from '../fixtures/registration-game'
 import { newManifest, newStatus } from '../unit/fixtures/maker/v3'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -48,9 +49,7 @@ test.beforeAll(async () => {
 
   if (process.env.WB_REGISTRATION_GAMES === '1') {
     const source = join(homedir(), 'agent-lab/games/ink-archive')
-    for (const path of ['art/make/archive_floor', 'assets/characters/archive_floor', 'palettes']) {
-      cpSync(join(source, path), join(game, path), { recursive: true })
-    }
+    copyV1RegistrationGame(source, game, 'archive_floor', ['art/make/archive_floor', 'assets/characters/archive_floor', 'palettes'])
   }
 
   // Use a disposable launcher to exercise the real IPC without opening the user's editor.

@@ -14,6 +14,7 @@ import { sha256 } from '../../src/main/infra/jsonStore'
 import { readRegistration, readV2, REGISTRATION_MARKER } from '../../src/main/assets/registrationState'
 import { registrationWorkInProgress, saveRegistrationSettings, withRegistrationLock } from '../../src/main/assets/registrationTransaction'
 import { readSettings } from '../../src/main/workbench'
+import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
 
 const fault = vi.hoisted(() => ({
   read: undefined as undefined | ((path: string) => void),
@@ -84,10 +85,9 @@ function fixture(name = 'ink-archive', asset = 'archive_floor', full = false) {
   copies.push(game)
   const maker = 'art/make/' + asset
   const dest = 'assets/characters/' + asset
-  if (full) cpSync(source, game, { recursive: true })
-  else for (const path of ['.workbench/settings.json', maker, dest, 'palettes']) {
-    if (existsSync(join(source, path))) cpSync(join(source, path), join(game, path), { recursive: true })
-  }
+  const paths = full ? ['.'] : [maker, dest,
+    ...['.workbench/settings.json', 'palettes'].filter(path => existsSync(join(source, path)))]
+  copyV1RegistrationGame(source, game, asset, paths)
   return { game, asset, maker, dest }
 }
 
@@ -151,7 +151,25 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
   })
   afterAll(() => { if (runnerDir) rmSync(runnerDir, { recursive: true, force: true }) })
 
-  it.each([['ink-archive', 'archive_floor'], ['ember-miner', 'mine_rock']])(
+  it.each(registrationGameMaterials)(
+    'copies a migrated %s/%s back to the v1 fixture state', (name, asset) => {
+      const { game, maker, dest } = fixture(name, asset)
+      const v1 = snapshot(game)
+      migrate(game, asset)
+      expect(readRegistration(game, maker, asset, dest).state).toBe('v2')
+      const migrated = snapshot(game, true)
+
+      const copy = mkdtempSync(join(tmpdir(), 'wb-material-'))
+      copies.push(copy)
+      copyV1RegistrationGame(game, copy, asset, ['.'])
+      const restored = snapshot(copy)
+      expect(Object.keys(restored).sort()).toEqual(Object.keys(v1).sort())
+      expect(restored).toEqual(v1)
+      expect(materialRegistrationPreview(copy, asset)?.state).toBe('migrate')
+      expect(snapshot(game, true)).toEqual(migrated)
+    })
+
+  it.each(registrationGameMaterials)(
     'migrates %s/%s without copying and publishes the changed root PNG only', (name, asset) => {
       const { game, maker, dest } = fixture(name, asset, true)
       const root = join(game, dest)
