@@ -1,14 +1,14 @@
 // WP-3.2d split Progress into hook-free pieces (progress/*). The harnesses call Progress() and walk the elements it
 // returns; these pieces are expanded in place so the walk still sees their buttons and text.
 import type { ReactElement } from 'react'
-import { CandidateReview } from '../../src/renderer/assets/maker/progress/CandidateReview'
+import { CandidateReview, RejectedDesigns } from '../../src/renderer/assets/maker/progress/CandidateReview'
 import { JointsReview } from '../../src/renderer/assets/maker/progress/JointsReview'
 import { RedoRequest } from '../../src/renderer/assets/maker/progress/RedoRequest'
 import { StageNotes } from '../../src/renderer/assets/maker/progress/StageNotes'
 import { ResultViews, StagePills } from '../../src/renderer/assets/maker/progress/StagePills'
 import { StepDetails } from '../../src/renderer/assets/maker/progress/StepDetails'
 
-const PIECES: ReadonlySet<unknown> = new Set([CandidateReview, JointsReview, RedoRequest, StageNotes, ResultViews, StagePills, StepDetails])
+const PIECES: ReadonlySet<unknown> = new Set([CandidateReview, RejectedDesigns, JointsReview, RedoRequest, StageNotes, ResultViews, StagePills, StepDetails])
 /** The review screen's slots (ReviewLayout, ScreenHeader; 2026-11-25): mocked as plain elements, their parts are props. */
 const SLOTS = ['head', 'view', 'stage', 'read', 'side', 'foot', 'actions', 'primary'] as const
 

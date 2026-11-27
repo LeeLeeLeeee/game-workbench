@@ -140,6 +140,13 @@ test.beforeAll(async () => {
   writeFileSync(join(dir('beta_item'), 'status.json'), status('beta_item', '04-touch', 'needs_review', '2026-11-14T02:00:00.000Z', {
     outputs: [{ file: '04-touch/base.png', label: '픽셀 그림' }], checks: [{ id: 'fits', ok: true, detail: '24×24' }]
   }))
+  // C's two tries failed their dry run, so the agent listed no candidate (G-069: the night's quarter-view tileset).
+  mkdirSync(join(dir('gamma_item'), '01-design'), { recursive: true })
+  for (const n of [1, 2]) {
+    writeFileSync(join(dir('gamma_item'), `01-design/design-v${n}.png`), png)
+    writeFileSync(join(dir('gamma_item'), `01-design/design-v${n}.preview.json`), JSON.stringify({ version: 1, ok: false, height: null, targetHeight: null, block: [4.24, 4.26], fits: true,
+      problems: ['견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다.'] }))
+  }
   writeFileSync(join(dir('gamma_item'), 'status.json'), status('gamma_item', '01-design', 'failed', '2026-11-14T03:00:00.000Z', { message: '후보를 만들지 못했습니다.' }))
 })
 
@@ -319,6 +326,24 @@ test('a decision starts the agent and moves to the next item; keys 1/2, Enter an
   await expect(group('내가 확인할 것')).toContainText('alpha_item')
   await expect(group('내가 확인할 것')).toContainText('허용되지 않아 건너뛴 명령 1개')
   await expect(group('멈춘 것')).not.toContainText('alpha_item')
+})
+
+test('a failed design shows the tries its check kept off the candidates, each with 검사에 떨어짐 and why (G-069)', async ({}, testInfo) => {
+  await group('멈춘 것').getByRole('button', { name: /gamma_item/ }).click()
+  await expect(title()).toContainText('gamma_item')
+  await opened()
+  const tries = page.locator('.mk-candidate')
+  await expect(tries).toHaveCount(2)
+  for (const [i, one] of (await tries.all()).entries()) {
+    await expect(one.getByRole('img', { name: `떨어진 후보 ${i + 1}`, exact: true })).toBeVisible()
+    await expect(one.getByText('검사에 떨어짐', { exact: true })).toBeVisible()
+    await expect(one.getByText('견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다.', { exact: true })).toBeVisible()
+  }
+  await expect(page.getByText('아직 결과가 없습니다', { exact: true })).toHaveCount(0)
+  // Nothing to pick: no candidate buttons, and 1 picks nothing; 디자인 다시 요청 is the way on.
+  await expect(page.getByRole('button', { name: /^후보 \d+로/ })).toHaveCount(0)
+  await expect(head().getByRole('button', { name: '디자인 다시 요청', exact: true })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('failed-design-tries.png') })
 })
 
 test('with 자동 이어서 실행 off, a decision waits for 실행', async () => {

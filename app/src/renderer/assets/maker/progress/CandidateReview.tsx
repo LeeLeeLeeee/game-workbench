@@ -38,3 +38,21 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
     </div>
   )
 }
+
+/**
+ * A failed 디자인's pictures the agent kept off the candidates (G-069): each with 검사에 떨어짐 and its dry run's reason in
+ * words, so the stage shows what was drawn instead of 아직 결과가 없습니다. Nothing to pick; 디자인 다시 요청 is the way on.
+ */
+export function RejectedDesigns({ view, files, image }: { view: MakerView; files: readonly string[]; image: ImageFn }) {
+  return (
+    <div className="mk-candidates" data-layout="decision" data-count={files.length} style={{ gridTemplateColumns: `repeat(${files.length}, minmax(0, 1fr))` }}>
+      {files.map((file, i) => <div key={file} className="mk-candidate">
+        {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
+        {image(file, `떨어진 후보 ${i + 1}`, 640, false, undefined, false)}
+        <p className="mk-rejected-word">검사에 떨어짐</p>
+        {view.previews[file] ? <CandidateNote preview={view.previews[file]} oneLine /> : <p className="caption">검사 기록을 읽을 수 없습니다.</p>}
+      </div>)}
+      <p className="caption">검사에 떨어져 후보로 올라오지 않은 그림입니다. 이유를 보고 디자인을 다시 요청하세요.</p>
+    </div>
+  )
+}

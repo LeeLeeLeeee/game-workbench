@@ -208,6 +208,39 @@ describe('a failed conversion on 픽셀 그림', () => {
   })
 })
 
+describe('a failed 디자인 (G-069)', () => {
+  /** status.01-pick with 01 failed: both tries failed their dry run, so the agent listed no candidate. */
+  function failedDesign(): StatusFile {
+    const status = load('status.01-pick.json', parseStatus)
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'failed', candidates: [], message: '견본 두 장 모두 검사에 걸렸습니다.' }
+    return status
+  }
+  const EDGE: CandidatePreview = { version: 1, ok: false, height: null, targetHeight: null, block: [4.24, 4.26], fits: true, problems: ['견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다.'] }
+
+  it('shows the pictures kept off the candidates with 검사에 떨어짐 and the reason, not an empty stage', () => {
+    view = viewOf(failedDesign(), 0, { rejected: ['01-design/design-v1.png', '01-design/design-v2.png'], previews: { '01-design/design-v1.png': EDGE, '01-design/design-v2.png': null } })
+    render('decision')
+    const text = textOf(tree)
+    expect(text).not.toContain('아직 결과가 없습니다')
+    expect(text.match(/검사에 떨어짐/g)).toHaveLength(2)
+    expect(text).toContain('검사 기록을 읽을 수 없습니다')
+    // The reason is CandidateNote's (its words are checked under notes); a missing dry run says so.
+    expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([EDGE])
+    expect(textOf(CandidateNote({ preview: EDGE, oneLine: true }))).toContain('견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다.')
+    expect(buttons().filter((b) => b.startsWith('후보'))).toEqual([])
+    expect(buttons()).toContain('디자인 다시 요청')
+    // The pictures themselves, not covered by alpha marks (the night's 1774×887 tries had 82만 semi-transparent pixels).
+    expect(elements(tree).filter((e) => e.props.caption?.toString().startsWith('떨어진 후보')).map((e) => e.props.diagnose)).toEqual([undefined, undefined])
+    press('1', 'Digit1')
+    expect(h.pick).not.toHaveBeenCalled()
+  })
+  it('keeps 아직 결과가 없습니다 when nothing was drawn', () => {
+    view = viewOf(failedDesign(), 0)
+    render('decision')
+    expect(textOf(tree)).toContain('아직 결과가 없습니다')
+  })
+})
+
 describe('픽셀 그림 확정', () => {
   it('compares design, conversion and touch while 04 waits for me; a failed 04 keeps its own picture', () => {
     view = viewOf(load('status.gate1.json', parseStatus), 1, { touchReview: REVIEW })

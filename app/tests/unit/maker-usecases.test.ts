@@ -539,6 +539,24 @@ describe('getMake / makeThumb', () => {
     expect(getMake(mem.store, CHAR, AT)?.touchReview).toBeNull()
   })
 
+  it('a failed design shows the pictures the agent kept off the candidates, with their dry runs (G-069)', () => {
+    sent('01-pick', 0)
+    const status = mem.statuses.get(CHAR)!
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'failed', candidates: [], message: '견본 두 장 모두 검사에 걸렸습니다.' }
+    const preview = { version: 1, ok: false, height: null, targetHeight: null, block: [4.26, 4.26], fits: true, problems: ['견본 면에 빈 칸이 있습니다.'] }
+    for (const file of ['design-v1.png', 'design-v2.png', 'design-v3.png', 'design-v1.prompt.txt']) mem.files.set(`${CHAR}/01-design/${file}`, '')
+    mem.files.set(`${CHAR}/01-design/design-v1.preview.json`, JSON.stringify(preview))
+    mem.files.set(`${CHAR}/01-design/design-v2.preview.json`, JSON.stringify(preview))
+    mem.files.set(`${CHAR}/01-design/_attempt-1/design-v4.png`, '')
+    mem.files.set(`${CHAR}/01-design/_attempt-1/design-v4.preview.json`, JSON.stringify(preview))
+    const view = getMake(mem.store, CHAR, AT)
+    expect(view?.rejected).toEqual(['01-design/design-v1.png', '01-design/design-v2.png'])
+    expect(view?.previews['01-design/design-v1.png']).toEqual(preview)
+
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'needs_review', candidates: ['01-design/design-v3.png'], message: null }
+    expect(getMake(mem.store, CHAR, AT)?.rejected).toEqual([])
+  })
+
 
   it('keeps the last requested attempt and its reason until a new result arrives', () => {
     sent('redo-handled', 2)

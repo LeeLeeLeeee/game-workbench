@@ -20,7 +20,7 @@ import { decisionKeyIgnored } from '../../ui/decisionKeys'
 import { FinalOutput, OUTPUT_BACKDROPS } from './FinalOutput'
 import { PART_CONTROLS_HELP, PartReviewControls, usePartReview } from './PartReview'
 import { TouchCompare, type TouchView } from './TouchReview'
-import { CandidateReview } from './progress/CandidateReview'
+import { CandidateReview, RejectedDesigns } from './progress/CandidateReview'
 import { JointsReview } from './progress/JointsReview'
 import { MakerImage, type Backdrop } from './progress/MakerImage'
 import { partsReviewParts } from './progress/PartsReview'
@@ -155,6 +155,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const pickStep = step.id === '01-design' && (['needs_review', 'failed'].includes(step.state) || repick) ? step
     : stage.id === 'pixel' && stage.state === 'failed' && repick ? design : null
   const picking = pickStep !== null && pickStep.candidates.length > 0
+  /** A failed 디자인 with no candidate to show: the tries its dry run kept off the list, with why (G-069). */
+  const rejected = !picking && step.id === '01-design' && step.state === 'failed' ? view.rejected ?? [] : []
   /** The last pick (the design 02 failed on), marked among the candidates offered again. */
   const lastChoice = job.decisions.filter((d) => d.step === '01-design' && d.kind === 'pick').at(-1)?.choice ?? null
   // The screen follows the pick to 디자인 (it holds the saved pick), also when it was made from the failed 픽셀 그림.
@@ -408,7 +410,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
           {partsView && <>{partsView.editBar}{partsView.picture}</>}</FinalOutput>}
         {!picking && touchReview && <TouchCompare review={touchReview} image={image} view={touchView} />}
         {!picking && !touchReview && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'complete' && (
-          mainImage ? image(mainImage.file, stage.label, 640) : <div className="mk-empty">아직 결과가 없습니다</div>
+          mainImage ? image(mainImage.file, stage.label, 640) : rejected.length > 0 ? <RejectedDesigns view={view} files={rejected} image={image} />
+            : <div className="mk-empty">아직 결과가 없습니다</div>
         )}
         </>}
       </div>

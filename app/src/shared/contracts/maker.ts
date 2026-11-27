@@ -57,6 +57,11 @@ export interface MakerView {
    */
   previews: Record<string, CandidatePreview | null>
   /**
+   * A failed 디자인's pictures the agent kept off the candidates because their dry run failed (a preview.json beside them
+   * in 01-design/), shown with the reason instead of an empty stage (G-069); their dry runs are in `previews`.
+   */
+  rejected?: string[]
+  /**
    * The diagnosis text of each step whose status names one (status.json `diagnosis`, normally a failed 02), by step id.
    * The step's `cause` is on job.steps; stages.ts failureRoute gives the redo target and the words for it.
    */

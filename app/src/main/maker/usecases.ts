@@ -592,6 +592,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     job,
     fileProblem,
     previews: candidatePreviews(store, char, job),
+    rejected: rejectedDesigns(store, char, job),
     workingStage: workingStage(store, char, job, now),
     diagnoses: stepDiagnoses(store, char, job),
     touchReview: touchReview(store, char, spec, job)
@@ -647,10 +648,21 @@ function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, 
 /** Characters of a diagnosis the view carries; the file has the rest. */
 export const DIAGNOSIS_MAX = 4000
 
-/** 디자인 후보's dry runs, by candidate. */
-function candidatePreviews(store: Pick<MakeAssetRepo, 'readJson'>, char: string, job: Job.MakeJob): Record<string, CandidatePreview | null> {
+/** 디자인 후보's dry runs, by candidate, also of the pictures a failed design kept off the candidates. */
+function candidatePreviews(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'>, char: string, job: Job.MakeJob): Record<string, CandidatePreview | null> {
   const design = job.steps.find((s) => s.id === '01-design')
-  return Object.fromEntries((design?.candidates ?? []).map((c) => [c, parseCandidatePreview(readJson(store, char, previewFile(c)))]))
+  return Object.fromEntries([...(design?.candidates ?? []), ...rejectedDesigns(store, char, job)].map((c) => [c, parseCandidatePreview(readJson(store, char, previewFile(c)))]))
+}
+
+/**
+ * A failed 디자인's tries the agent did not list as candidates because their dry run failed (G-069): the pictures in
+ * 01-design/ with a preview.json beside them. A redo archives them into _attempt-<n>/, so only the last try's show.
+ */
+function rejectedDesigns(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job: Job.MakeJob): string[] {
+  const design = job.steps.find((s) => s.id === '01-design')
+  if (design === undefined || design.state !== 'failed') return []
+  const files = store.listFiles(char, '01-design')
+  return files.filter((f) => /\.png$/i.test(f) && !design.candidates.includes(f) && files.includes(previewFile(f)))
 }
 
 function stepDiagnoses(store: Pick<MakeAssetRepo, 'readText'>, char: string, job: Job.MakeJob): Partial<Record<StepId, MakerDiagnosis>> {
