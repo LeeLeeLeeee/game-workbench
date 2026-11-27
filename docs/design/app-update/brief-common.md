@@ -1,6 +1,8 @@
-# 앱 업데이트 Wave 1·2a 공통 지시 (리드 claude-a-5)
+# 앱 업데이트 공통 지시 (리드 claude-a-5)
 
-계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan.md`
+지금 묶음: Wave 2b 타일셋(`plan-wave2.md`). 지난 묶음(Wave 1·2a)의 계획은 `plan.md`입니다.
+
+계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave2.md`
 기능 목록과 배경: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/game-cycles/features.md`
 빈 곳 원문(G-번호): `/Users/iyeonghyeon/agent-lab/game-workbench/docs/game-cycles/gaps.md`
 
@@ -30,7 +32,7 @@
 
 ## 다른 자리의 범위 (겹치지 않게)
 
-- 구현 1a: T1 `app/src/shared/effectShader.ts`와 효과 머티리얼 생성, T4 `app/src/main/gym/`, T5 `tools/`의 애니메이션 정리
-- 구현 1b: T3 `app/src/main/maker/asepriteBridge.ts`, T2 `app/src/main/maker/`의 등록, `app/src/main/assets/scan.ts`, `app/src/main/watch.ts`
-- 구현 2: T6 게임 설정(`_game.json` 형식, `app/src/shared/maker/spec.ts`, 게임 설정 화면), T8 캐릭터 요청(`app/src/main/maker/usecases.ts`, `app/src/shared/maker/requests.ts`, 뼈대 참조 그림)
-- 구현 3: T7 `app/src/renderer/`의 정리 화면, 할 일 화면, 소리 도움말, 맵 미리보기 바탕
+- 구현 A(worktree `game-workbench-w1-bugs`, 브랜치 `app/w2-a`): U1 타일셋 디자인 검사와 후처리, U5 타일셋 마무리 검사(masks), U6 `tools/make/status.py`의 작업본 보관
+- 구현 B(worktree `game-workbench-w1-files`, 브랜치 `app/w2-b`): U3 손질 도구의 색 바꾸기, U4 마무리의 표시한 타일 다시 그리기 도구, 에이전트 허용 명령(`app/src/main/agents/`), 막힘 상태
+- 구현 C(worktree `game-workbench-w1-ux`, 브랜치 `app/w2-c`): U2 할 일 화면(`app/src/renderer/`)
+- 같은 파일을 고쳐야 하면 고치지 말고 리드에게 알립니다.
