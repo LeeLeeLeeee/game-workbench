@@ -54,6 +54,10 @@ def island_size(s):
     return len(ISLAND[0]) - subtract, len(ISLAND) - subtract
 
 
+def material_id(choice):
+    return f"asset:{choice['name']}" if choice["source"] == "asset" else f"words:{choice['description'].strip()}"
+
+
 def tile_size(s):
     return s["tileSize"], math.ceil(s["tileSize"] / 2) if s["view"] == "quarter" else s["tileSize"]
 

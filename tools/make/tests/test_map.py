@@ -511,3 +511,51 @@ def test_map_failure_uses_the_colour_map_stage_label(map_dir):
     status.finish(map_dir, "02-pixel", "failed", message="빈 칸을 채우세요.")
     stop = status.prepare(map_dir)["stop"]
     assert "칸 색상표" in stop and "픽셀 그림" not in stop
+
+
+def test_v2_exports_ground_without_props_and_keeps_preview_pixels(map_dir):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    assert map_tool.run(map_dir, [{"name": "tree", "x": 2, "y": 2}]) == 0
+    data = read(map_dir / "map.json")
+    assert data["version"] == 2
+    assert data["ground"] == {"file": "map-ground.png", "size": [128, 128]}
+    assert data["pass"] == ["........"] * 8
+    ground = Image.open(map_dir / "map-ground.png").convert("RGBA")
+    tree = Image.open(map_dir.parent / "tree/tree.png").convert("RGBA")
+    ground.alpha_composite(tree, (32, 16))
+    assert ground.tobytes() == Image.open(map_dir / "map-preview.png").tobytes()
+    assert "passCheck" not in data
+
+
+def test_v1_working_layout_upgrades_with_pass_check_only_in_working_file(map_dir):
+    base(map_dir)
+    working = map_dir / "05-map/placement.json"
+    working.parent.mkdir()
+    status.write_json_atomic(working, {"version": 1, "props": [], "terrain": [["color:#205020"] * 8 for _ in range(8)]})
+    assert map_tool.run(map_dir) == 0
+    data = read(map_dir / "map.json")
+    assert data["version"] == 2 and data["pass"] == ["........"] * 8
+    assert read(working) == {**data, "passCheck": "needed"}
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir) == 0
+    assert read(working)["passCheck"] == "needed"
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+def test_undrawn_terrain_clears_base_but_keeps_overhanging_boundary(layout):
+    from map_geometry import render_ground
+    terrain = [["grass"] * 4 + ["dirt"] * 4 for _ in range(8)]
+    ts = synthetic_set(layout)
+    boundary = ts["tiles"][9 if layout == 16 else 241]
+    boundary.paste(ts["lowerImage"].crop((0, 0, 8, 16)), (0, 0))
+    drawn = [{**t, "draw": t["id"] != "dirt"} for t in TERRAINS]
+    ground, _, _ = render_ground(SETTINGS, terrain, drawn, [ts])
+    assert ground.getpixel((112, 48)) == (0, 0, 0, 0)
+    if layout == 16:
+        assert ground.getpixel((57, 48)) == (0, 0, 0, 0)
+        assert ground.getpixel((68, 48))[3] == 255
+    else:
+        assert ground.getpixel((49, 48)) == (0, 0, 0, 0)
+        assert ground.getpixel((60, 48))[3] == 255

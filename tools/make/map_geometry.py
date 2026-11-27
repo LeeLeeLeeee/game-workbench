@@ -19,10 +19,75 @@ def valid_settings(s):
 def valid_layout(s, layout, ids):
     def point(x, y):
         return type(x) is int and type(y) is int and 0 <= x < s["size"][0] and 0 <= y < s["size"][1]
-    return (isinstance(layout, dict) and isinstance(layout.get("terrain"), list) and len(layout["terrain"]) == s["size"][1]
+    if not (isinstance(layout, dict) and layout.get("version", 1) in (1, 2)
+            and isinstance(layout.get("terrain"), list) and len(layout["terrain"]) == s["size"][1]
             and all(isinstance(row, list) and len(row) == s["size"][0] and all(isinstance(t, str) and t in ids for t in row) for row in layout["terrain"])
             and isinstance(layout.get("props"), list) and len(layout["props"]) <= 1024
-            and all(isinstance(p, dict) and p.get("name") in s["props"] and point(p.get("x"), p.get("y")) for p in layout["props"]))
+            and all(isinstance(p, dict) and p.get("name") in s["props"] and point(p.get("x"), p.get("y")) for p in layout["props"])):
+        return False
+    if layout.get("version") != 2:
+        return True
+    return valid_v2(s, layout, ids, point)
+
+
+def valid_v2(s, layout, ids, in_map):
+    allowed = ("walk", "block", "platform") if s["view"] == "side" else ("walk", "block")
+    cols, rows = s["size"]
+
+    def entries(key, check):
+        values = layout.get(key)
+        return isinstance(values, list) and all(isinstance(v, dict) and check(v) for v in values)
+
+    def grid(key, check):
+        values = layout.get(key)
+        return (isinstance(values, list) and len(values) == rows
+                and all(isinstance(row, list) and len(row) == cols and all(check(v) for v in row) for row in values))
+
+    def pair(value):
+        return isinstance(value, list) and len(value) == 2 and all(type(n) is int for n in value)
+
+    def positive(value):
+        return type(value) in (int, float) and value > 0 and value < math.inf
+
+    def order(value):
+        return type(value) is int and value >= 0
+
+    if any(layout.get(k) != s[k] for k in ("size", "view", "tileSize")):
+        return False
+    if not entries("terrains", lambda t: isinstance(t.get("id"), str) and t["id"] in ids
+                   and t.get("pass") in allowed and type(t.get("draw", True)) is bool):
+        return False
+    if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
+                   and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool):
+        return False
+    if not entries("wallSets", lambda w: isinstance(w.get("name"), str) and type(w.get("height")) is int
+                   and type(w.get("lowHeight")) is int and w["height"] >= w["lowHeight"] > 0):
+        return False
+    wall_names = {name for wall in layout["wallSets"] for name in (wall["name"], wall["name"] + ":low")}
+    if not grid("walls", lambda w: w is None or (s["view"] == "quarter" and isinstance(w, str) and w in wall_names)):
+        return False
+    if not grid("wallPieces", lambda p: type(p) is int and p >= -1):
+        return False
+    if not entries("exits", lambda e: isinstance(e.get("id"), str) and bool(e["id"]) and pair(e.get("cell")) and in_map(*e["cell"])):
+        return False
+    if len({e["id"] for e in layout["exits"]}) != len(layout["exits"]):
+        return False
+    if not entries("passEdits", lambda e: in_map(e.get("x"), e.get("y")) and e.get("pass") in allowed):
+        return False
+    if not entries("actors", lambda a: isinstance(a.get("asset"), str) and pair(a.get("at")) and positive(a.get("scale"))
+                   and isinstance(a.get("tag"), str) and order(a.get("order"))):
+        return False
+    if not entries("tilesets", lambda t: isinstance(t.get("name"), str) and all(isinstance(t.get(k), str) and t[k] in ids
+                   for k in ("upper", "lower")) and t["upper"] != t["lower"]):
+        return False
+    feet = layout.get("feet")
+    if not isinstance(feet, dict) or not all(pair(at) for at in feet.values()) or type(layout.get("seed")) is not int:
+        return False
+    marks = ".#=" if s["view"] == "side" else ".#"
+    rendered = layout.get("pass")
+    return (isinstance(rendered, list) and len(rendered) == rows
+            and all(isinstance(row, str) and len(row) == cols and all(c in marks for c in row) for row in rendered)
+            and layout.get("ground") == {"file": "map-ground.png", "size": list(canvas(s))})
 
 
 def valid_fix(s, edits, layout):
@@ -184,7 +249,33 @@ def corner_mask(terrain, x, y, upper):
     return sum(bit for dx, dy, bit in ((-1, -1, 1), (0, -1, 2), (0, 0, 4), (-1, 0, 8)) if cell(terrain, x + dx, y + dy) == upper)
 
 
-def render(s, terrain, terrains, sets, placements, props):
+def pass_rows(layout, footprints):
+    cols, rows = layout["size"]
+    marks = {"walk": ".", "block": "#", "platform": "="}
+    defaults = {t["id"]: t.get("pass", "walk") for t in layout["terrains"]}
+    grid = [[marks[defaults[id]] for id in row] for row in layout["terrain"]]
+    for prop in layout["props"]:
+        default = None if layout["view"] == "side" or layout.get("version") == 1 else "block"
+        value = prop.get("pass", default)
+        if value is None:
+            continue
+        width, height = footprints.get(prop["name"], (1, 1))
+        for y in range(prop["y"], min(rows, prop["y"] + height)):
+            for x in range(prop["x"], min(cols, prop["x"] + width)):
+                grid[y][x] = marks[value]
+    for edit in layout.get("passEdits", []):
+        grid[edit["y"]][edit["x"]] = marks[edit["pass"]]
+    for y, row in enumerate(layout.get("walls", [])):
+        for x, wall in enumerate(row):
+            if wall is not None:
+                grid[y][x] = "#"
+    for exit in layout.get("exits", []):
+        x, y = exit["cell"]
+        grid[y][x] = "."
+    return ["".join(row) for row in grid]
+
+
+def render_ground(s, terrain, terrains, sets):
     """Actual tiles when their pair covers the boundary, otherwise honest colour blocks."""
     import numpy as np
     from PIL import Image, ImageChops
@@ -194,12 +285,29 @@ def render(s, terrain, terrains, sets, placements, props):
     base = Image.new("RGBA", size)
     mask = tile_mask(s)
     colors = {t["id"]: t["color"] for t in terrains}
+    hidden = {t["id"] for t in terrains if t.get("draw") is False}
+    field = Image.new("L", size)
+    footprint = Image.fromarray((mask * 255).astype("uint8"))
     pairs = {}
     pure = {}
+    cleaned = {}
     for tileset in sets:
         pairs.setdefault(frozenset((tileset["upper"], tileset["lower"])), tileset)
         pure.setdefault(tileset["upper"], tileset["tiles"][255 if tileset["layout"] == 47 else 15])
         pure.setdefault(tileset["lower"], tileset["lowerImage"])
+
+    def strip_hidden(ts, bitmask):
+        key = (id(ts), bitmask)
+        if key not in cleaned:
+            pixels = np.array(ts["tiles"][bitmask])
+            matches = np.zeros(pixels.shape[:2], dtype=bool)
+            if ts["upper"] in hidden:
+                matches |= np.all(pixels == np.asarray(ts["tiles"][255 if ts["layout"] == 47 else 15]), axis=-1)
+            if ts["lower"] in hidden:
+                matches |= np.all(pixels == np.asarray(ts["lowerImage"]), axis=-1)
+            pixels[matches] = 0
+            cleaned[key] = Image.fromarray(pixels)
+        return cleaned[key]
     missing, blocked, junctions = set(), set(), set()
     for y in range(rows + 1):
         for x in range(cols + 1):
@@ -228,10 +336,14 @@ def render(s, terrain, terrains, sets, placements, props):
     blocks = {id: block(id) for id in colors}
     for y in range(rows):
         for x in range(cols):
-            id = terrain[y][x]
-            base.alpha_composite(blocks[id] if (x, y) in blocked else pure.get(id, blocks[id]), position(s, x, y))
-    # Capture the diamond field alpha before adding the shifted dual-grid layer.
-    field = base.getchannel("A")
+            terrain_id = terrain[y][x]
+            at = position(s, x, y)
+            if hidden:
+                field.paste(255, (at[0], at[1], at[0] + w, at[1] + h), footprint)
+            if terrain_id not in hidden:
+                base.alpha_composite(blocks[terrain_id] if (x, y) in blocked else pure.get(terrain_id, blocks[terrain_id]), at)
+    if not hidden:
+        field = base.getchannel("A")
     for y in range(rows):
         for x in range(cols):
             if (x, y) in blocked:
@@ -240,7 +352,13 @@ def render(s, terrain, terrains, sets, placements, props):
             nearby = {cell(terrain, x + b["dx"], y + b["dy"]) for b in RULES["neighbors"]} | {own}
             ts = pairs.get(frozenset(nearby))
             if ts and ts["layout"] == 47 and own == ts["upper"]:
-                base.alpha_composite(ts["tiles"][blob_mask(terrain, x, y)], position(s, x, y))
+                bitmask = blob_mask(terrain, x, y)
+                at = position(s, x, y)
+                if hidden & nearby:
+                    base.paste((0, 0, 0, 0), (at[0], at[1], at[0] + w, at[1] + h), footprint)
+                    base.alpha_composite(strip_hidden(ts, bitmask), at)
+                else:
+                    base.alpha_composite(ts["tiles"][bitmask], at)
     if any(t["layout"] == 16 for t in sets):
         layer = Image.new("RGBA", size)
         for y in range(rows + 1):
@@ -253,25 +371,52 @@ def render(s, terrain, terrains, sets, placements, props):
                 if len(ids) == 1:
                     ts = next((t for t in sets if t["layout"] == 16 and next(iter(ids)) in (t["upper"], t["lower"])), None)
                 if ts and ts["layout"] == 16:
-                    layer.alpha_composite(ts["tiles"][corner_mask(terrain, x, y, ts["upper"])], corner_position(s, x, y))
+                    at = corner_position(s, x, y)
+                    bitmask = corner_mask(terrain, x, y, ts["upper"])
+                    if hidden & {ts["upper"], ts["lower"]}:
+                        # The shifted tile owns this footprint, including its transparent pixels.
+                        base.paste((0, 0, 0, 0), (at[0], at[1], at[0] + w, at[1] + h), footprint)
+                        if ids <= hidden:
+                            continue
+                        tile = strip_hidden(ts, bitmask) if len(ids) > 1 else ts["tiles"][bitmask]
+                    else:
+                        tile = ts["tiles"][bitmask]
+                    layer.alpha_composite(tile, at)
         layer.putalpha(ImageChops.darker(layer.getchannel("A"), field))
         base.alpha_composite(layer)
-        del layer
-    del field
+    return base, [{"a": a, "b": b} for a, b in sorted(missing)], len(junctions)
+
+
+def render_preview(s, ground, placements, props):
+    from PIL import Image
+    size = ground.size
     sprites = []
-    for p in placements:
+    for index, p in enumerate(placements):
         prop = props[p["name"]]
         px, py = prop_position(s, p, prop)
-        cols, rows = prop.get("footprint", [1, 1])
-        sprites.append((p["x"] + p["y"] + cols + rows if s["view"] == "quarter" else p["y"] + rows, px, py, prop["image"]))
+        ax, ay = prop["anchor"]
+        dx, dy = p.get("offset", (0, 0))
+        scale = p.get("scale", 1)
+        image = prop["image"]
+        if scale != 1:
+            image = image.resize(tuple(max(1, math.floor(v * scale + .5)) for v in image.size), Image.Resampling.NEAREST)
+        sort_y = py + ay + dy
+        layer = int(p.get("front", False)) if s["view"] == "side" else 0
+        order = (layer, sort_y, p.get("order", index))
+        sprites.append((order, math.floor(px + dx + ax * (1 - scale) + .5),
+                        math.floor(py + dy + ay * (1 - scale) + .5), image))
     left = min([0, *(x for _, x, _, _ in sprites)])
     top = min([0, *(y for _, _, y, _ in sprites)])
     right = max([size[0], *(x + img.width for _, x, _, img in sprites)])
     bottom = max([size[1], *(y + img.height for _, _, y, img in sprites)])
-    preview = base
-    if (left, top, right, bottom) != (0, 0, *size):
-        preview = Image.new("RGBA", (right - left, bottom - top))
-        preview.alpha_composite(base, (-left, -top))
+    preview = Image.new("RGBA", (right - left, bottom - top))
+    preview.paste(ground, (-left, -top))
     for _, x, y, image in sorted(sprites, key=lambda v: v[0]):
         preview.alpha_composite(image, (x - left, y - top))
-    return preview, {"size": list(preview.size), "origin": [-left, -top]}, [{"a": a, "b": b} for a, b in sorted(missing)], len(junctions)
+    return preview, {"size": list(preview.size), "origin": [-left, -top]}
+
+
+def render(s, terrain, terrains, sets, placements, props):
+    ground, missing, junctions = render_ground(s, terrain, terrains, sets)
+    preview, geometry = render_preview(s, ground, placements, props)
+    return preview, geometry, missing, junctions

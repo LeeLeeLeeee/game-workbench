@@ -22,7 +22,7 @@ from PIL import Image
 import status
 from kinds import finalize
 from pixel import load_rgba
-from tileset_geometry import RULES, alpha_check, canvas, entries, fits_check, island_size, mask_at, neighbour_pairs, position, tile_mask, tile_size
+from tileset_geometry import RULES, alpha_check, canvas, entries, fits_check, island_size, mask_at, material_id, neighbour_pairs, position, tile_mask, tile_size
 
 STEP = "05-tileset"
 
@@ -306,6 +306,7 @@ def run(d):
     masks = masks_check(tiles, lower, settings, d)
     bits = RULES["corners" if settings["layout"] == 16 else "neighbors"]
     meta = {"version": 1, **{k: settings[k] for k in ("layout", "tileSize", "view")}, "tileWidth": tile_size(settings)[0],
+            "materials": {part: material_id(settings[part]) for part in ("upper", "lower")},
             "tileHeight": tile_size(settings)[1], "columns": 8, "tiles": entries(settings), "pairs": pairs, "mismatches": mismatches, "harmonized": audit,
             "godot": {"mode": "MATCH_CORNERS" if settings["layout"] == 16 else "MATCH_CORNERS_AND_SIDES",
                       "usage": "dual-grid" if settings["layout"] == 16 else "per-cell-terrain",

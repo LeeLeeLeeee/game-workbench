@@ -242,6 +242,7 @@ def test_finish_exports_lookup_review_and_editable_file_then_waits_for_confirmat
     assert all(c["ok"] for c in checks(tileset_dir).values())
     meta = read(tileset_dir / "tileset.json")
     assert meta["tiles"] == entries(s) and meta["mismatches"] == []
+    assert meta["materials"] == {"upper": "words:grass", "lower": "words:dirt"}
     assert meta["godot"]["mode"] == ("MATCH_CORNERS" if layout == 16 else "MATCH_CORNERS_AND_SIDES")
     assert meta["godot"]["shape"] == ("ISOMETRIC" if view == "quarter" else "SQUARE")
     assert meta["godot"]["usage"] == ("dual-grid" if layout == 16 else "per-cell-terrain")

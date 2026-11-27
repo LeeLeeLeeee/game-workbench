@@ -14,9 +14,9 @@ from pathlib import Path
 from PIL import Image
 
 import status
-from map_geometry import classify, representative, render, valid_layout
+from map_geometry import classify, pass_rows, representative, render_ground, render_preview, valid_layout
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
-from tileset_geometry import RULES, entries as tile_entries, tile_size, valid_settings as valid_tileset_settings
+from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings
 
 STEP = "05-map"
 
@@ -70,7 +70,7 @@ def resources(d, s):
         ids = {}
         for part, image in (("upper", tiles[masks[-1]]), ("lower", lower)):
             choice = ts[part]
-            id = f"asset:{choice['name']}" if choice["source"] == "asset" else f"words:{choice['description'].strip()}"
+            id = material_id(choice)
             label = choice["name"] if choice["source"] == "asset" else choice["description"].strip()
             if not label:
                 raise ValueError(f"{name}: 재질 설명이 비어 있습니다.")
@@ -79,7 +79,9 @@ def resources(d, s):
             ids[part] = id
         if ids["upper"] == ids["lower"]:
             raise ValueError(f"{name}: 서로 다른 두 재질이 필요합니다.")
-        sets.append({**ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower})
+        if "materials" in meta and meta["materials"] != ids:
+            raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
+        sets.append({"name": name, **ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower})
     for name in s["props"]:
         spec = approved(name, "prop")
         prop = spec.get("prop")
@@ -188,16 +190,17 @@ def run(d, placements=None, no_props=False, cells=None):
         image = Image.open(d / "02-pixel/pixel.png").convert("RGBA")
         if image.size != tuple(s["size"]) or image.getextrema()[3] != (255, 255):
             raise ValueError("색상표는 타일 한 칸당 픽셀 하나이며 빈 칸 없이 채워야 합니다.")
-        if working.exists():
-            layout = read_layout(working)
-        else:
-            layout = {"terrain": classify(image, terrains), "props": []}
+        source = working if working.exists() else d / "map.json"
+        layout = read_layout(source) if source.exists() else {"terrain": classify(image, terrains), "props": []}
         problem = layout_problem(s, layout, terrains)
         if problem:
             raise ValueError(problem)
         old = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
+        legacy = source.exists() and layout.get("version") != 2
         if placements is not None or no_props:
             layout["props"] = placements or []
+        if legacy:
+            layout["props"] = [{**p, "pass": "walk"} for p in layout["props"]]
         changed_cells = set()
         original = [row[:] for row in layout["terrain"]]
         for x, y, terrain in changes:
@@ -206,18 +209,36 @@ def run(d, placements=None, no_props=False, cells=None):
         count = sum(original[y][x] != layout["terrain"][y][x] for x, y in changed_cells)
         new = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
         summary = f"프롭 추가 {sum((new - old).values())}개 · 제거 {sum((old - new).values())}개 · 유지 {sum((new & old).values())}개 · 바꾼 칸 {count}개"
-        preview, geometry, missing, junctions = render(s, layout["terrain"], terrains, sets, layout["props"], props)
-        output = {"version": 1, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"], **layout,
-                  "terrains": terrains, "missingTilesets": missing, "junctions": junctions, "preview": geometry}
+        old_terrains = {t["id"]: t for t in layout.get("terrains", [])} if layout.get("version") == 2 else {}
+        for terrain in terrains:
+            previous = old_terrains.get(terrain["id"], {})
+            terrain["pass"] = previous.get("pass", "walk")
+            if "draw" in previous:
+                terrain["draw"] = previous["draw"]
+        ground, missing, junctions = render_ground(s, layout["terrain"], terrains, sets)
+        preview, geometry = render_preview(s, ground, layout["props"], props)
+        output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
+                  "terrain": layout["terrain"], "props": layout["props"], "terrains": terrains,
+                  "missingTilesets": missing, "junctions": junctions, "preview": geometry,
+                  "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in sets],
+                  "wallSets": layout.get("wallSets", []), "exits": layout.get("exits", []), "actors": layout.get("actors", []),
+                  "feet": layout.get("feet", {}), "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
+                  "walls": layout.get("walls", [[None for _ in row] for row in layout["terrain"]]),
+                  "wallPieces": layout.get("wallPieces", [[-1 for _ in row] for row in layout["terrain"]]),
+                  "ground": {"file": "map-ground.png", "size": list(ground.size)}}
+        output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in props.items()})
         working.parent.mkdir(exist_ok=True)
-        status.write_json_atomic(working, output)
+        work_output = {**output, "passCheck": "needed"} if legacy or layout.get("passCheck") == "needed" else output
+        status.write_json_atomic(working, work_output)
         status.write_json_atomic(d / "map.json", output)
+        ground.save(d / "map-ground.png")
         preview.save(d / "map-preview.png")
         checks = [{"id": id, "ok": True, "detail": detail} for id, detail in (
             ("fits", f"{s['size'][0]}×{s['size'][1]}칸 · 한 칸 {s['tileSize']}px"),
             ("terrain", f"재질 {len(terrains)}종 · 모든 지형 칸 확인"), ("props", f"프롭 {len(layout['props'])}개 · 위치 확인"),
             ("resources", "고른 완성 에셋의 크기·시점·그림 확인"), ("preview", f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록" if sets else "타일셋 없이 색 블록으로 그립니다."))]
-        status.finish(d, STEP, "needs_review", outputs=[{"file": "map.json", "label": "Godot용 배치 초안"}, {"file": "map-preview.png", "label": "배치 미리보기"}],
+        status.finish(d, STEP, "needs_review", outputs=[{"file": "map.json", "label": "Godot용 배치 초안"},
+                      {"file": "map-ground.png", "label": "바닥 그림"}, {"file": "map-preview.png", "label": "배치 미리보기"}],
                       checks=checks, message=summary + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
         print(summary)
         return 0

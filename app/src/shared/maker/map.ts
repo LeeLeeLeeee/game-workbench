@@ -5,14 +5,30 @@ import type { TilesetSettings } from './tileset'
 
 export interface MapSettings { size: Point; tileSize: number; view: CameraView; tilesets: string[]; props: string[]; description: string }
 export interface MapAssets { tilesets: { name: string; settings: TilesetSettings; description: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] }[]; props: { name: string; description: string; tileSize: number; view: CameraView }[] }
-export interface MapTerrain { id: string; name: string; color: string }
-export interface MapProp { name: string; x: number; y: number }
+export type MapPass = 'walk' | 'block' | 'platform'
+export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean }
+export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean }
 export interface MapFix { terrain: { x: number; y: number; terrain: string }[]; props: { index: number; x: number; y: number }[] }
-export interface MapOutput {
-  version: 1; size: Point; tileSize: number; view: CameraView; terrain: string[][]; props: MapProp[]; terrains: MapTerrain[]
+interface MapLayout {
+  size: Point; tileSize: number; view: CameraView; terrain: string[][]; props: MapProp[]; terrains: MapTerrain[]
   missingTilesets: { a: string; b: string }[]; junctions: number
   preview: { size: Point; origin: Point }
 }
+export interface MapV2 extends MapLayout {
+  version: 2
+  tilesets: { name: string; upper: string; lower: string }[]
+  wallSets: { name: string; height: number; lowHeight: number }[]
+  walls: (string | null)[][]
+  wallPieces: number[][]
+  exits: { id: string; cell: Point; frame?: string; openFrame?: string }[]
+  actors: { asset: string; at: Point; scale: number; tag: string; order: number }[]
+  feet: Record<string, Point>
+  passEdits: { x: number; y: number; pass: MapPass }[]
+  pass: string[]
+  seed: number
+  ground: { file: 'map-ground.png'; size: Point }
+}
+export type MapOutput = (MapLayout & { version: 1 }) | MapV2
 
 /** Bresenham in map coordinates, including both ends of a pointer stroke. */
 export function mapLine(from: Point, to: Point): Point[] {
@@ -46,7 +62,7 @@ export function isMapFix(v: unknown): v is MapFix {
 }
 
 export const mapTileHeight = (s: Pick<MapSettings, 'view' | 'tileSize'>): number => s.view === 'quarter' ? s.tileSize / 2 : s.tileSize
-export function mapCanvas(s: MapSettings): Point {
+export function mapCanvas(s: Pick<MapSettings, 'size' | 'view' | 'tileSize'>): Point {
   const [cols, rows] = s.size
   const h = mapTileHeight(s)
   return s.view === 'quarter' ? [Math.ceil((cols + rows) * s.tileSize / 2), Math.ceil((cols + rows) * h / 2)] : [cols * s.tileSize, rows * h]
@@ -62,14 +78,70 @@ export function mapCellAt(s: MapSettings, px: number, py: number): Point | null 
 }
 
 export function readMapOutput(v: unknown, s: MapSettings): MapOutput | null {
-  if (!isRecord(v) || v.version !== 1 || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
+  if (!isRecord(v) || (v.version !== 1 && v.version !== 2) || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
   if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color))) return null
   const ids = new Set(v.terrains.map((t) => t.id as string))
   if (ids.size !== v.terrains.length || !Array.isArray(v.terrain) || v.terrain.length !== s.size[1] || !v.terrain.every((row: unknown) => Array.isArray(row) && row.length === s.size[0] && row.every((id) => typeof id === 'string' && ids.has(id)))) return null
   if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && s.props.includes(p.name) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
   if (!Array.isArray(v.missingTilesets) || !v.missingTilesets.every((p: unknown) => isRecord(p) && typeof p.a === 'string' && ids.has(p.a) && typeof p.b === 'string' && ids.has(p.b)) || !integer(v.junctions) || v.junctions < 0) return null
   if (!isRecord(v.preview) || !point(v.preview.size) || !v.preview.size.every((n) => n > 0) || !point(v.preview.origin) || !v.preview.origin.every((n) => n >= 0)) return null
+  if (v.version === 2 && !validMapV2(v, s, ids)) return null
   return v as unknown as MapOutput // Every field used by the editor is checked above.
+}
+
+function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>): boolean {
+  const [w, h] = s.size
+  const onMap = (x: unknown, y: unknown) => integer(x) && integer(y) && x >= 0 && y >= 0 && x < w && y < h
+  const pass = (value: unknown) => value === 'walk' || value === 'block' || (s.view === 'side' && value === 'platform')
+  const scale = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0
+  const order = (value: unknown) => integer(value) && value >= 0
+  const grid = (value: unknown, cell: (value: unknown) => boolean) =>
+    Array.isArray(value) && value.length === h && value.every((row: unknown) => Array.isArray(row) && row.length === w && row.every(cell))
+  if (!Array.isArray(v.terrains) || !v.terrains.every((t) => pass(t.pass) && (t.draw === undefined || typeof t.draw === 'boolean'))) return false
+  if (!Array.isArray(v.props) || !v.props.every((p) => (p.pass === undefined || pass(p.pass)) && (p.offset === undefined || point(p.offset)) &&
+    (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean'))) return false
+  if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
+    ids.has(t.upper) && typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)) return false
+  if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
+  const wallNames = new Set(v.wallSets.flatMap((t) => [t.name, `${t.name}:low`]))
+  if (!grid(v.walls, (wall) => wall === null || (s.view === 'quarter' && typeof wall === 'string' && wallNames.has(wall))) ||
+    !grid(v.wallPieces, (piece) => integer(piece) && piece >= -1)) return false
+  if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
+    point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame))) ||
+    new Set(v.exits.map((e) => e.id)).size !== v.exits.length) return false
+  if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order)) ||
+    !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
+  if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false
+  const passPattern = s.view === 'side' ? /^[.#=]+$/ : /^[.#]+$/
+  if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false
+  return integer(v.seed) && isRecord(v.ground) && v.ground.file === 'map-ground.png' && point(v.ground.size) && v.ground.size.join() === mapCanvas(s).join()
+}
+
+export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<string, Point>>, tilesets: MapV2['tilesets'] = []): MapV2 {
+  const ground = { file: 'map-ground.png' as const, size: mapCanvas(map) }
+  const output: MapV2 = map.version === 2 ? { ...map, ground } : {
+    ...map, version: 2, ground, tilesets, wallSets: [], exits: [], actors: [], feet: {}, passEdits: [], pass: [], seed: 1,
+    walls: map.terrain.map((row) => row.map(() => null)),
+    wallPieces: map.terrain.map((row) => row.map(() => -1)),
+    terrains: map.terrains.map((terrain) => ({ ...terrain, pass: 'walk' })),
+    props: map.props.map((prop) => ({ ...prop, pass: 'walk' }))
+  }
+  const [w, h] = map.size
+  const marks = { walk: '.', block: '#', platform: '=' }
+  const terrainPass = new Map(output.terrains.map((t) => [t.id, t.pass ?? 'walk']))
+  const rows = map.terrain.map((row) => row.map((id) => marks[terrainPass.get(id) ?? 'walk']))
+  for (const prop of output.props) {
+    const pass = prop.pass ?? (map.view === 'side' ? undefined : 'block')
+    if (!pass) continue
+    const [cols, rowsHigh] = footprints[prop.name] ?? [1, 1]
+    for (let y = prop.y; y < Math.min(h, prop.y + rowsHigh); y++) {
+      for (let x = prop.x; x < Math.min(w, prop.x + cols); x++) rows[y][x] = marks[pass]
+    }
+  }
+  for (const edit of output.passEdits) rows[edit.y][edit.x] = marks[edit.pass]
+  output.walls.forEach((row, y) => row.forEach((wall, x) => { if (wall !== null) rows[y][x] = '#' }))
+  for (const { cell: [x, y] } of output.exits) rows[y][x] = '.'
+  return { ...output, pass: rows.map((row) => row.join('')) }
 }
 
 export function mapFixProblem(s: MapSettings, output: MapOutput | null, fix: MapFix): string | null {

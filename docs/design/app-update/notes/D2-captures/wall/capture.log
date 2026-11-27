@@ -1,0 +1,11 @@
+Godot Engine v4.7.stable.mono.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M1 Pro
+
+ERROR: feet visible in front of low wall
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] check (/Users/iyeonghyeon/agent-lab/game-workbench-w1-files/tools/make/tests/map_wall/wall_check.gd:88)
+       [1] capture_checks (/Users/iyeonghyeon/agent-lab/game-workbench-w1-files/tools/make/tests/map_wall/wall_check.gd:195)
+       [2] image (/Users/iyeonghyeon/agent-lab/game-workbench-w1-files/tools/make/tests/map_wall/wall_check.gd:97)
+equal Y, high wall in front: false
+wall room: 1 failures

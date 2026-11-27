@@ -52,3 +52,11 @@ func workbench_combat_case(case: Dictionary, skill_path: String,
 `case.scene`에는 공격자와 피격자의 위치, 조준점, 벽·프롭, 시작 HP와 방어 설정이 들어옵니다. `case.view`, `case.rules.floorY`, `case.rules.hurtbox`, `case.attackerFps`를 `configure`에 넘기고, `case.targetFps`는 피격자의 `motionFps`에, `case.reactions`는 `reactions`에 넘깁니다. 검사 중 앱이 입력과 시계를 담당하므로 장면의 일반 조작과 AI는 잠시 끕니다.
 
 로직 검사에서 두 애드온을 넣고 코드 연결을 확인한 뒤, 04에서 이 장면을 고릅니다. 스킬 화면에서 **Godot에서 맞는지 검사 → 실행할 곳 → 내 게임의 전투 장면**을 선택해 실행합니다.
+
+## 맵 로더
+
+`map.gd`의 `open(방 폴더, 옵션)`에 `map.json`이 있는 폴더를 넘깁니다. 모든 위치는 바닥 PNG의 왼쪽 위가 원점인 방 좌표입니다. 옵션 `collision_layer`는 Godot 레이어 번호(기본 1), `side_boundaries`는 옆모습 방의 좌우 벽을 켜는 값(기본 false)입니다. 1판에는 바닥과 통행 정보가 없으므로 경고를 남기고 `cell_at`과 `cell_center`를 제공합니다.
+
+`add_actor(노드, order)`로 발밑이 원점인 인물을 방에 넣습니다. `spot(tag)`는 첫 자리, `spots(tag)`는 모든 자리를 배치 순서로 읽습니다. `pass_at(cell)`은 방 밖에서 `block`을 돌려줍니다. 옆모습의 `ledges()`와 `ledge_at(발밑)`은 구간의 윗면 왼쪽 끝과 너비가 담긴 `Rect2`를 돌려줍니다.
+
+`exit_at(발밑)`은 그 칸의 출구 ID를 돌려줍니다. 게임에서 문까지 거리를 재면 `exit_spot(id)`의 위치를 씁니다. 문이 열릴 때 `set_exit_open(id, true)`로 문틀을 바꿉니다. 출구 ID가 없으면 `exit_at`은 빈 문자열, `exit_spot`은 `Vector2.ZERO`입니다. 꼬리표가 없을 때 `spot`도 `Vector2.ZERO`입니다.
