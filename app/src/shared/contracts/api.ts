@@ -9,6 +9,7 @@ import type { ExperimentNote, ExperimentRequest } from '../experiments'
 import type { CriteriaPatch, FixEdits, PartMove, PoseFile, PresetFile, SpecOptions } from '../maker/files'
 import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
+import type { RoomApi } from '../maker/room'
 import type { Skeleton } from '../maker/skeleton3d'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
@@ -110,7 +111,7 @@ export interface AssetsApi {
   deleteSkill(gameId: string, id: string): Promise<PlaySaveResult>
 }
 
-export interface MakerApi {
+export interface MakerApi extends RoomApi {
   /** The 만드는 중 group, sorted by name. */
   makerMapAssets(gameId: string): Promise<MapAssets>
   makerMaterials(gameId: string): Promise<FinishedMaterial[]>

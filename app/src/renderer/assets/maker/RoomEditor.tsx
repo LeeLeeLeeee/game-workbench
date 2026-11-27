@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { roomFootprints, roomPreview, roomSprites, type RoomApi, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { roomFootprints, roomPreview, roomSprites, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { isRecord } from '../../../shared/validators'
 import { errorText } from '../../input'
@@ -15,14 +15,6 @@ type RoomTool = 'terrain' | 'pass' | 'prop'
 type EditTask = { placement: RoomPlacement; confirm: boolean }
 type SaveFailure = { message: string; draft: string }
 
-function roomApi(): RoomApi {
-  const bridge = window.wb as typeof window.wb & Partial<RoomApi>
-  if (!bridge.makerRoomOpen || !bridge.makerRoomCreate || !bridge.makerRoomSave || !bridge.makerRoomDraft || !bridge.makerRoomPublish) {
-    throw new Error('앱에 방 편집 연결이 필요합니다.')
-  }
-  return bridge as RoomApi
-}
-
 export function NewRoomForm({ gameId, source, onCreated, onCancel }: {
   gameId: string; source: string; onCreated: (name: string) => void; onCancel: () => void
 }) {
@@ -35,7 +27,7 @@ export function NewRoomForm({ gameId, source, onCreated, onCancel }: {
     setBusy(true)
     setProblem('')
     try {
-      const result = await roomApi().makerRoomCreate(gameId, source, name, [Number(size[0]), Number(size[1])])
+      const result = await window.wb.makerRoomCreate(gameId, source, name, [Number(size[0]), Number(size[1])])
       if (result.ok) onCreated(name)
       else setProblem(result.message ?? '방을 만들 수 없습니다.')
     } catch (error) { setProblem(errorText(error)) }
@@ -64,7 +56,7 @@ export function RoomEditor(props: EditorProps) {
   const reload = () => setAttempt((n) => n + 1)
   useEffect(() => {
     let current = true
-    void Promise.resolve().then(() => roomApi().makerRoomOpen(gameId, name)).then(
+    void window.wb.makerRoomOpen(gameId, name).then(
       (room) => { if (current) setLoaded({ attempt, room }) },
       (error: unknown) => { if (current) setProblem({ attempt, message: errorText(error) }) }
     )
@@ -126,14 +118,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     try {
       while (queue.pending.length > 0) {
         const task = queue.pending.shift()!
-        const result = await roomApi().makerRoomSave(gameId, name, session, queue.revision, task.placement, task.confirm)
+        const result = await window.wb.makerRoomSave(gameId, name, session, queue.revision, task.placement, task.confirm)
         if (!result.ok) throw result
         queue.revision = result.revision
       }
     } catch (error) {
       queue.blocked = true
       let draft = isRecord(error) && typeof error.draft === 'string' ? error.draft : ''
-      try { draft = await roomApi().makerRoomDraft(gameId, name, session, latest.current) }
+      try { draft = await window.wb.makerRoomDraft(gameId, name, session, latest.current) }
       catch { /* The last draft written by the main process can still be opened after reloading. */ }
       setFailure({ message: isRecord(error) && typeof error.message === 'string' ? error.message : errorText(error), draft })
     } finally {
@@ -240,7 +232,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     setPublishing(true)
     setNotice('')
     try {
-      const result = await roomApi().makerRoomPublish(gameId, name, save.current.revision)
+      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision)
       if (!result.ok) {
         setNotice(result.message ?? '방을 게임에 넣을 수 없습니다.')
         return

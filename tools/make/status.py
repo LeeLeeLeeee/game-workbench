@@ -46,6 +46,7 @@ RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/rules/
 KIND_STEPS = {kind: (tuple(order),) for kind, order in RULES["kindSteps"].items()}
 STEP_IDS = KIND_STEPS["character"][0]
 KIND_STEPS["character"] += (tuple(RULES["pictureSteps"]),)
+KIND_STEPS["map"] += (tuple(RULES["roomSteps"]),)
 CAMERA_KINDS = frozenset(RULES["cameraKinds"])
 RETIRED_STEPS = tuple(RULES["retiredSteps"])
 RETIRED_MESSAGE = ("옛 요청은 더 이상 지원하지 않습니다. 관절과 부위를 한 단계로 만들던 요청입니다. "
@@ -594,6 +595,8 @@ def next_step(status, kind="character"):
 
 
 def input_files(status, step, d=None):
+    if step == "05-map" and tuple(status["steps"]) == tuple(RULES["roomSteps"]):
+        return []
     selected = [o["file"] for o in status["steps"]["01-design"]["outputs"][:1]]
     guides = []
     if d is not None and selected and step in ("02-pixel", "04-touch"):

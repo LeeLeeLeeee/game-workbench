@@ -9,6 +9,7 @@
     "map": ["01-design", "02-pixel", "05-map"]
   },
   "pictureSteps": ["01-design", "02-pixel", "03-clean", "04-touch"],
+  "roomSteps": ["05-map"],
   "cameraKinds": ["character", "item", "prop", "material", "tileset", "map"],
   "retiredSteps": ["05-split"],
   "pictureChecks": ["fits", "palette", "alpha", "outlineGaps"],

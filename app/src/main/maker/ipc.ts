@@ -15,6 +15,7 @@ import { handle, type MainContext } from '../context'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
 import { listMapAssets } from './mapAssetSources'
+import { createRoom, keepRoomDraft, openRoom, publishRoom, saveRoom } from './roomEditor'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { materialRegistrationPreview, registerMake, restoreMaterialRegistration } from '../assets/transfer'
@@ -69,6 +70,21 @@ function deleteRefusal(agents: AgentOrchestrator, gameId: string, char: string):
  */
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
   handle('makerMapAssets', (gameId) => listMapAssets(store(gameId)))
+  handle('makerRoomOpen', (gameId, room) => openRoom(getGame(gameId).path, room))
+  handle('makerRoomCreate', (gameId, source, room, size) => {
+    const result = createRoom(getGame(gameId).path, source, room, size)
+    if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+  handle('makerRoomSave', (gameId, room, session, revision, placement, confirm) =>
+    saveRoom(getGame(gameId).path, room, session, revision, placement, confirm))
+  handle('makerRoomDraft', (gameId, room, session, placement) =>
+    keepRoomDraft(getGame(gameId).path, room, session, placement))
+  handle('makerRoomPublish', (gameId, room, revision) => {
+    const result = publishRoom(getGame(gameId).path, room, revision)
+    if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
   handle('makerMaterials', (gameId) => listFinishedMaterials(store(gameId)))
   handle('makerGet', (gameId, char) => {
     const view = getMake(store(gameId), char, now())

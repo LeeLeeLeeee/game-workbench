@@ -233,7 +233,7 @@ export function publishRoom(game: string, name: string, revision: string): Actio
       const room = openRoomLocked(game, name, files)
       const { passCheck, terrainEdits, ...data } = room.placement
       if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
-      if (room.registered) throw new Error('등록된 방의 맵 파일을 교체하는 기능이 필요합니다. 작업 파일은 저장되어 있습니다.')
+      if (room.registered) throw new Error('이미 게임에 넣은 방을 고쳐 다시 넣는 것은 아직 안 됩니다. 작업 파일은 저장되어 있습니다. 새 방을 만들어 넣거나 다음 업데이트를 기다려 주세요.')
       if (room.warnings.length) throw new Error(room.warnings.join(' '))
       if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')
       const map = writeMapOutput(data, roomFootprints(room.props))

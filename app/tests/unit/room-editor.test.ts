@@ -70,7 +70,10 @@ it('preserves v1 pass confirmation while moving a prop and reading the room agai
   expect(saveRoom(game, legacyRoom, session, again.revision, confirmed, true)).toMatchObject({ ok: true })
   const checked = openRoom(game, legacyRoom)
   expect(checked.placement).not.toHaveProperty('passCheck')
-  expect(publishRoom(game, legacyRoom, checked.revision)).toMatchObject({ ok: false, message: expect.stringContaining('작업 파일은 저장') })
+  expect(publishRoom(game, legacyRoom, checked.revision)).toMatchObject({
+    ok: false, message: expect.stringContaining('이미 게임에 넣은 방을 고쳐 다시 넣는 것은 아직 안 됩니다.')
+  })
+  expect(openRoom(game, legacyRoom).revision).toBe(checked.revision)
   expect(readFileSync(join(registeredRoomPath(game, legacyRoom), 'map.json'))).toEqual(before)
 })
 

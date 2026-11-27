@@ -25,6 +25,27 @@ def test_first_prepare_writes_every_step_pending(char_dir):
     assert all(r == status.blank_record() for r in st["steps"].values())
 
 
+def test_one_step_room_prepares_and_finishes_without_a_design(tmp_path, capsys):
+    d = tmp_path / "new_room"
+    (d / "requests").mkdir(parents=True)
+    status.write_json_atomic(d / "spec.json", {"version": 1, "kind": "map", "map": {
+        "size": [8, 9], "tileSize": 16, "view": "quarter", "tilesets": [], "props": [], "description": ""
+    }})
+    status.write_json_atomic(d / "requests/manifest.json", {
+        "version": 1, "char": "new_room", "specSha256": status.sha256(d / "spec.json"), "view": "quarter",
+        "steps": [{"id": "05-map", "file": "requests/05-map.md", "outDir": "05-map", "gate": False}]
+    })
+    assert status.main(["prepare", str(d)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert (out["next"], out["stop"]) == ("05-map", None)
+
+    status.start(d, "05-map", now=NOW)
+    status.finish(d, "05-map", "done", now=NOW)
+    rec = status.read_status(d)["steps"]["05-map"]
+    assert rec["state"] == "done"
+    assert "inputs" not in rec
+
+
 def test_round_trip_keeps_app_files_and_writes_like_the_app(char_dir):
     before = snapshot(char_dir)
     status.prepare(char_dir, now=NOW)

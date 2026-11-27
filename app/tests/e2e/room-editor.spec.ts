@@ -137,4 +137,6 @@ test('keeps v1 publishing disabled after moving a prop and restarting until expl
   await openLegacy()
   await expect(publish()).toBeEnabled()
   await expect(room().getByText('출구 없음')).toBeVisible()
+  await publish().click()
+  await expect(room().getByRole('alert')).toContainText('이미 게임에 넣은 방을 고쳐 다시 넣는 것은 아직 안 됩니다.')
 })

@@ -74,6 +74,11 @@ const assets: AssetsApi = {
 
 const maker: MakerApi = {
   makerMapAssets: invoke('makerMapAssets'),
+  makerRoomOpen: invoke('makerRoomOpen'),
+  makerRoomCreate: invoke('makerRoomCreate'),
+  makerRoomSave: invoke('makerRoomSave'),
+  makerRoomDraft: invoke('makerRoomDraft'),
+  makerRoomPublish: invoke('makerRoomPublish'),
   makerMaterials: invoke('makerMaterials'),
   makerGet: invoke('makerGet'),
   makerCreate: invoke('makerCreate'),
