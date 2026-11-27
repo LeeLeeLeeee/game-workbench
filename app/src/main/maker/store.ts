@@ -31,16 +31,19 @@ export function makeDir(gamePath: string): string {
 }
 
 /** Parsed file, null when missing. Unreadable JSON or a wrong shape throws with `<name>: <reason>`. */
-function readFile<T>(file: string, name: string, parse: (v: unknown) => Result<T>): T | null {
+function readFile<T>(file: string, name: string, parse: (v: unknown) => Result<T>, onRead?: (bytes: Buffer) => void): T | null {
   if (!existsSync(file)) return null
   let raw: unknown
+  let bytes: Buffer
   try {
-    raw = JSON.parse(readFileSync(file, 'utf8'))
+    bytes = readFileSync(file)
+    raw = JSON.parse(bytes.toString('utf8'))
   } catch {
     throw new Error(`${name}: JSON으로 읽을 수 없습니다.`)
   }
   const r = parse(raw)
   if (!r.ok) throw new Error(`${name}: ${r.problems.map((p) => p.message).join(' ')}`)
+  onRead?.(bytes)
   return r.value
 }
 
@@ -52,7 +55,7 @@ function subfolders(dir: string): string[] {
     .sort()
 }
 
-export function createMakeStore(gamePath: string): MakeStore {
+export function createMakeStore(gamePath: string, onStatusRead?: (bytes: Buffer) => void): MakeStore {
   const root = makeDir(gamePath)
   const presets = join(root, '_presets')
   /** Only a valid name becomes a path, so nothing can leave art/make. */
@@ -116,7 +119,7 @@ export function createMakeStore(gamePath: string): MakeStore {
         writeFileSync(join(dir(char), file), PNG.sync.write(result))
       }
     },
-    readStatus: (char) => readFile(join(dir(char), 'status.json'), 'status.json', parseStatus),
+    readStatus: (char) => readFile(join(dir(char), 'status.json'), 'status.json', parseStatus, onStatusRead),
     readDecisions: (char) => readFile(join(dir(char), 'decisions.json'), 'decisions.json', parseDecisions) ?? emptyDecisions(char),
     writeDecisions: (char, file) => writeJsonAtomic(join(dir(char), 'decisions.json'), file),
     listPresets(): PresetFile[] {

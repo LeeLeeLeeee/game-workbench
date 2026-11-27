@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { readdirSync } from 'node:fs'
 import { PNG } from 'pngjs'
 import { readMaterialOutput } from '../../shared/maker/material'
 import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
@@ -8,7 +7,7 @@ import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
-  compareRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths, registrationBytes, registrationHash, registrationJson,
+  compareRegistration, emptyRegistrationDirectory, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths, registrationBytes, registrationHash, registrationJson,
   registrationPath, type FileState
 } from './registrationOutput'
 import {
@@ -48,13 +47,16 @@ const readTileImage = (bytes: Buffer | null) => {
 
 const materialPngOutputs = new Set(['tiles.png', '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
 
-export function unexpectedMaterialPng(view: Omit<MakerView, 'runCommands'>) {
+export function unexpectedMaterialPng(game: string, view: Omit<MakerView, 'runCommands'>, references?: string[]) {
   const outputs = view.job.steps.at(-1)?.outputs ?? []
   const extra = [...new Set(outputs.map(output => output.file))].filter(path => /\.png$/i.test(path) && !materialPngOutputs.has(path))
-  if (extra.length) return `계약에 없는 추가 PNG가 있습니다: ${extra.join(', ')}. 완료 목록에서 빼면 등록할 수 있습니다.`
+  if (!extra.length) return
+  const poses = new Set(references ?? posePaths(registrationJson(game, view.dir + '/asset.json')))
+  const unexpected = extra.filter(path => !poses.has(path))
+  if (unexpected.length) return `계약에 없는 추가 PNG가 있습니다: ${unexpected.join(', ')}. 완료 목록에서 빼면 등록할 수 있습니다.`
 }
 
-export function planMaterialRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string): PlannedRegistration {
+export function planMaterialRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string, readStatusHash?: string): PlannedRegistration {
   const { char, dir: maker, spec, job } = view
   const preview: MaterialRegistrationPreview = { state: 'blocked', dir, files: [] }
   try {
@@ -69,9 +71,15 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     }
     const final = job.steps.at(-1)
     if (!final) throw new Error('확정한 재질 제작 단계가 없습니다.')
-    const extra = unexpectedMaterialPng(view)
-    if (extra) throw new Error(extra)
+    const statusPath = maker + '/status.json'
+    const currentStatusHash = registrationHash(game, statusPath)
+    if (readStatusHash !== undefined && currentStatusHash !== readStatusHash) {
+      throw new Error(`등록을 준비한 뒤 파일이 바뀌었습니다: ${statusPath}`)
+    }
+    const statusHash = readStatusHash ?? currentStatusHash
     const contract = outputContract(game, maker, char, 'material', final)
+    const extra = unexpectedMaterialPng(game, view, contract.files.filter(file => file.role === 'reference').map(file => file.path))
+    if (extra) throw new Error(extra)
     if (contract.issues.length) throw new Error(contract.issues.join('\n'))
     const sources = new Map<string, { bytes: Buffer; file: OwnedRegistrationFile }>()
     const checked = new Map<string, string | null>()
@@ -96,7 +104,7 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     const settingsHash = registrationHash(game, '.workbench/settings.json')
     checked.set('.workbench/settings.json', settingsHash)
     for (const path of [maker + '/spec.json', maker + '/status.json', maker + '/decisions.json', makerLayout, layoutPath, marker]) {
-      checked.set(path, registrationHash(game, path))
+      checked.set(path, path === statusPath ? statusHash : registrationHash(game, path))
     }
     const settings = spec.material
     const image = readTileImage(sources.get('tiles.png')!.bytes)
@@ -138,8 +146,7 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       }
     }
     if (state.state === 'none') {
-      const destination = registrationPath(game, dir)
-      if (destination.stat && (!destination.stat.isDirectory() || readdirSync(destination.path).length)) throw new Error(`같은 ID의 에셋이 이미 있습니다. 제작 기록과 게임 경로를 확인하세요: ${dir}`)
+      if (!emptyRegistrationDirectory(registrationPath(game, dir))) throw new Error(`같은 ID의 에셋이 이미 있습니다. 제작 기록과 게임 경로를 확인하세요: ${dir}`)
       const original = readAssetLayout(registrationPath(game, maker).path)
       if (original.issue) throw new Error(original.issue)
       const raw = registrationJson(game, makerLayout)
@@ -260,7 +267,7 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       preview.approval = sha256(registrationJsonBytes({ dir, files: preview.files, checks,
         writes: writes.filter(file => file.path !== REGISTRATION_MARKER).map(file => [file.path, file.before, sha256(file.bytes)]) }))
     }
-    return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, fresh: state.state === 'none' } }
+    return { preview, transaction: { maker, record, previousHash, writes, checks, settingsHash, statusHash, fresh: state.state === 'none' } }
   } catch (error) {
     return { preview: { ...preview, state: 'blocked', reason: errorMessage(error) } }
   }

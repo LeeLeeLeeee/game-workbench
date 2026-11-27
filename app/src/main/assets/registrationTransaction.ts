@@ -7,7 +7,7 @@ import { basename, dirname, join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import type { GameSettings } from '../../shared/types'
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
-import { registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
+import { emptyRegistrationDirectory, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
 import {
   matchingMarker, parseV2, pendingRegistration, REGISTRATION_JOURNALS, REGISTRATION_MARKER, registrationId, registrationRecordPath, validHash,
   type RegistrationV2
@@ -25,6 +25,7 @@ type JournalFile = {
   after: string
   original: FileIdentity | null
   originalMove?: Capture
+  externalOriginal?: FileIdentity
   rollbackMove?: Capture
   externalRollback?: FileIdentity
 }
@@ -46,6 +47,7 @@ export type RegistrationTransaction = {
   writes: RegistrationWrite[]
   checks: ExpectedFile[]
   settingsHash: string | null
+  statusHash: string | null
   fresh: boolean
 }
 export const registrationJsonBytes = (value: unknown) => Buffer.from(JSON.stringify(value, null, 2) + '\n')
@@ -87,13 +89,15 @@ function ensureDirectory(game: string, rel: string) {
 const locks = '.workbench/registration-locks'
 const busy = '다른 앱에서 등록 작업을 진행 중입니다.'
 const lockKey = (path: string) => sha256(path.normalize('NFC').toLowerCase())
+const unknownStart = 'unknown'
 
 function processStart(pid: number) {
   const result = spawnSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], {
-    encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }
+    encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' }
   })
   const started = result.status === 0 ? result.stdout?.trim() : ''
-  return started ? Buffer.from(started).toString('base64url') : undefined
+  const token = started ? Buffer.from(started).toString('base64url') : ''
+  return validStart(token) ? token : undefined
 }
 
 function ownerExists(pid: number) {
@@ -107,26 +111,35 @@ function ownerExists(pid: number) {
 
 const settingsClaim = 'settings'
 
+function validStart(token: string) {
+  if (token === unknownStart) return true
+  const bytes = Buffer.from(token, 'base64url')
+  return token === bytes.toString('base64url') &&
+    /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2} [0-9]{4}$/.test(bytes.toString())
+}
+
 export function registrationWorkInProgress(game: string, maker?: string, dir?: string, own?: string) {
   const folder = registrationPath(game, locks)
   if (!folder.stat) return false
   const makerKey = maker && lockKey(maker)
   const dirKey = dir && lockKey(dir)
   let busy = false
-  for (const name of readdirSync(folder.path)) {
-    if (name === own) continue
-    const [source, destination, pid, , started] = name.split('.')
+  for (const entry of readdirSync(folder.path, { withFileTypes: true })) {
+    const { name } = entry
+    if (name === own || !entry.isFile()) continue
+    const [source, destination, pid, nonce, started, ...extra] = name.split('.')
+    if (extra.length || !started || !validStart(started) ||
+        !((source === settingsClaim && destination === settingsClaim) || (validHash(source) && validHash(destination))) ||
+        !/^[1-9][0-9]*$/.test(pid) || Number(pid) > 0x7fffffff ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(nonce)) continue
     if (makerKey && source !== settingsClaim && source !== makerKey && (!dirKey || destination !== dirKey)) continue
     const owner = Number(pid)
-    if (!Number.isSafeInteger(owner) || owner < 1) {
-      busy = true
-      continue
-    }
-    const current = started && ownerExists(owner) ? processStart(owner) : undefined
-    if (current ? current === started : ownerExists(owner)) {
-      // Older claims and unreadable process start times must be treated as live.
-      busy = true
-      continue
+    if (ownerExists(owner)) {
+      const current = started === unknownStart ? undefined : processStart(owner)
+      if (!current || current === started) {
+        busy = true
+        continue
+      }
     }
     try { unlinkSync(join(folder.path, name)) } catch (error) {
       if (!isRecord(error) || error.code !== 'ENOENT') throw error
@@ -136,8 +149,7 @@ export function registrationWorkInProgress(game: string, maker?: string, dir?: s
 }
 
 export function withRegistrationLock<T>(game: string, maker: string | undefined, dir: string | undefined, action: () => T): T {
-  const started = processStart(process.pid)
-  if (!started) throw new Error('등록 잠금의 프로세스 시작 시각을 확인할 수 없습니다.')
+  const started = processStart(process.pid) ?? unknownStart
   const folder = ensureDirectory(game, locks)
   const name = [maker ? lockKey(maker) : settingsClaim, dir ? lockKey(dir) : settingsClaim, process.pid, randomUUID(), started].join('.')
   const path = join(folder.path, name)
@@ -152,9 +164,14 @@ export function withRegistrationLock<T>(game: string, maker: string | undefined,
 }
 
 export function saveRegistrationSettings(game: string, settings: GameSettings) {
+  const next = normalizeSettings(settings)
+  const previous = readSettings(game)
+  if (previous.characterDir === next.characterDir) {
+    writeSettings(game, settings)
+    return previous.palette !== next.palette
+  }
   return withRegistrationLock(game, undefined, undefined, () => {
     const previous = readSettings(game)
-    const next = normalizeSettings(settings)
     if (previous.characterDir !== next.characterDir && pendingRegistration(game)) {
       throw new Error('중단된 에셋 등록을 복원한 뒤 등록 폴더를 바꿀 수 있습니다.')
     }
@@ -273,12 +290,40 @@ function saveCapture(game: string, captured: string, backup: string, expected: F
     }
   }
   syncFile(dirname(saved.path))
+  if (!sameFile(registrationPath(game, backup).stat, moved.stat) ||
+      !sameFile(registrationPath(game, captured).stat, moved.stat)) {
+    throw new Error(`보관 파일과 옮긴 파일의 식별자가 다릅니다: ${backup}, ${captured}`)
+  }
   unlinkSync(moved.path)
   syncFile(dirname(moved.path))
 }
 
 function movedFileMatches(game: string, captured: string, expected: FileIdentity | null | undefined, hash: string | null) {
   return sameFile(registrationPath(game, captured).stat, expected) && registrationHash(game, captured) === hash
+}
+
+function recoverOriginalCapture(game: string, path: string, journal: Journal, file: JournalFile, backup: string) {
+  const captured = capturePath(game, backup, file.originalMove)
+  const archived = registrationPath(game, backup).stat
+  if (file.externalOriginal === undefined) {
+    if (!captured) return
+    if (archived || movedFileMatches(game, captured, file.original, file.before)) {
+      saveCapture(game, captured, backup, file.original, file.before)
+      return
+    }
+  }
+  const saved = captured && registrationPath(game, captured).stat
+  if (!captured || !saved || !saved.isFile() || archived ||
+      (file.externalOriginal !== undefined &&
+        (!isIdentity(file.externalOriginal) || !sameFile(saved, file.externalOriginal)))) {
+    throw new Error(`등록 중 보관한 외부 저장본의 위치를 확인하세요: ${captured ?? backup}`)
+  }
+  // A crash can leave the editor's save in the capture folder before this marker was written.
+  if (file.externalOriginal === undefined) {
+    file.externalOriginal = identity(saved)
+    writeJournal(game, path, journal)
+  }
+  return captured
 }
 
 function publishRecord(game: string, work: string, tx: RegistrationTransaction, nextHash: string) {
@@ -289,6 +334,7 @@ function publishRecord(game: string, work: string, tx: RegistrationTransaction, 
   linkSync(registrationPath(game, work + '/staged/record').path, temporary)
   checkHash(game, path, tx.previousHash)
   checkHash(game, '.workbench/settings.json', tx.settingsHash)
+  checkHash(game, tx.maker + '/status.json', tx.statusHash)
   if (tx.previousHash === null) {
     linkSync(temporary, record.path)
     unlinkSync(temporary)
@@ -305,13 +351,13 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   if (!makerStat?.isDirectory()) throw new Error(`제작 폴더를 찾을 수 없습니다: ${maker}`)
   if (pendingRegistration(game, maker, dir)) throw new Error('중단된 작업을 먼저 복원하세요.')
   const checkEmptyDestination = () => {
-    const destination = registrationPath(game, dir)
-    if (destination.stat && (!destination.stat.isDirectory() || readdirSync(destination.path).length)) {
+    if (!emptyRegistrationDirectory(registrationPath(game, dir))) {
       throw new Error(`같은 ID의 등록 에셋이 이미 있습니다: ${dir}`)
     }
   }
   if (tx.fresh) checkEmptyDestination()
   checkHash(game, registrationRecordPath(maker), tx.previousHash)
+  checkHash(game, maker + '/status.json', tx.statusHash)
   ensureDirectory(game, dirname(work))
   const privateFolder = registrationPath(game, work).path
   mkdirSync(privateFolder)
@@ -379,6 +425,10 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     const backup = slot(work, 'originals', index)
     const captured = captureGameFile(game, journalPath, journal, file, 'originalMove', target, backup)
     if (!movedFileMatches(game, captured, file.original, file.before)) {
+      const saved = registrationPath(game, captured)
+      if (!saved.stat?.isFile()) throw new Error(`등록 중 보관한 파일을 확인하세요: ${captured}`)
+      file.externalOriginal = identity(saved.stat)
+      writeJournal(game, journalPath, journal)
       returnEditorSave(game, target, captured)
       throw new Error(`등록 중 다른 저장본을 발견했습니다: ${target}, ${captured}`)
     }
@@ -475,7 +525,14 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   if (![maker, work, work + '/staged', work + '/originals'].every(parent => Object.hasOwn(journal.parents, parent))) {
     throw new Error(`등록 일지의 폴더를 확인하세요: ${path}`)
   }
-  checkParents(game, journal.parents)
+  const destination = registrationPath(game, dir)
+  const detached = !committed && journal.previousRevision === 0 && journal.previousHash === null &&
+    Object.hasOwn(journal.parents, dir) && !sameFile(destination.stat, journal.parents[dir]) &&
+    emptyRegistrationDirectory(destination)
+  const required = [maker, work + '/staged', work + '/originals']
+  const parents = detached ? Object.fromEntries(Object.entries(journal.parents).filter(([parent]) =>
+    required.some(folder => folder === parent || folder.startsWith(parent + '/')))) : journal.parents
+  checkParents(game, parents)
   const seen = new Set<string>()
   const locations = journal.files.map((file, index) => {
     if (!isRecord(file) || !safeRegistrationPath(file.path) || !isHashOrNull(file.before) || !validHash(file.after) ||
@@ -492,10 +549,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     const staged = slot(work, 'staged', index)
     const retained = `${work}/originals/rollback-${index}`
     const stagedFile = registrationPath(game, staged).stat
-    if (!committed) {
-      const captured = capturePath(game, backup, file.originalMove)
-      if (captured) saveCapture(game, captured, backup, file.original, file.before)
-    }
+    const originalSave = committed ? undefined : recoverOriginalCapture(game, path, journal, file, backup)
     const savedRollback = committed ? undefined : capturePath(game, retained, file.rollbackMove)
     let editorSave: string | undefined
     if (file.externalRollback !== undefined) {
@@ -522,6 +576,15 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     }
     const current = registrationPath(game, target)
     const previous = registrationPath(game, backup)
+    if (detached) {
+      const stagedNow = registrationPath(game, staged).stat
+      // A published inode can survive an entire destination rename. Count private links only.
+      const privateLinks = [retained, editorSave].filter(location =>
+        location && sameFile(registrationPath(game, location).stat, stagedNow)).length
+      if (file.before !== null || !stagedNow?.isFile() || stagedNow.nlink !== 1 + privateLinks || current.stat) {
+        throw new Error(`등록 폴더가 바뀌었습니다: ${dir}. 게시 파일을 확인하세요: ${target}, ${staged}`)
+      }
+    }
     const ours = sameFile(current.stat, stagedFile)
     const original = sameFile(current.stat, file.original)
     if (ours && (rollbackStored || editorSave)) {
@@ -531,20 +594,29 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
       checkHash(game, backup, file.before)
       if (!sameFile(previous.stat, file.original)) throw new Error(`원본 보관 파일의 위치를 확인하세요: ${backup}`)
     }
-    if (committed ? !ours || (file.original && !previous.stat)
-      : (current.stat && !ours && !original) || (file.original && !previous.stat && !original)) {
-      throw new Error(`현재 파일과 보관 위치를 확인하세요: ${target}, ${backup}${editorSave ? ', ' + editorSave : ''}`)
+    const unexpectedCurrent = originalSave ? current.stat && !sameFile(current.stat, file.externalOriginal)
+      : (current.stat && !ours && !original) || (file.original && !previous.stat && !original)
+    if (committed ? !ours || (file.original && !previous.stat) : unexpectedCurrent) {
+      const external = originalSave ?? editorSave
+      throw new Error(`현재 파일과 보관 위치를 확인하세요: ${target}, ${backup}${external ? ', ' + external : ''}`)
     }
     if (ours && registrationHash(game, target) !== file.after) {
       throw new Error(`게시한 파일이 바뀌었습니다: ${target}, ${backup}`)
     }
-    if (original) checkHash(game, target, file.before)
-    return { target, backup, staged, retained, previous, original, ours, file, editorSave }
+    if (original && !originalSave) checkHash(game, target, file.before)
+    return { target, backup, staged, retained, previous, original, ours, file, editorSave, originalSave }
   })
-  if (!committed) {
-    for (const { target, backup, staged, retained, previous, original, ours, file } of locations) {
+  if (!committed && !detached) {
+    for (const { target, backup, staged, retained, previous, original, ours, file, originalSave } of locations) {
       checkParents(game, journal.parents)
       const current = registrationPath(game, target)
+      if (originalSave) {
+        if (!current.stat) returnEditorSave(game, target, originalSave)
+        if (!sameFile(registrationPath(game, target).stat, file.externalOriginal)) {
+          throw new Error(`외부 저장본을 게임 경로에 돌려놓을 수 없습니다: ${target}, ${originalSave}`)
+        }
+        continue
+      }
       if (ours) {
         const stagedFile = registrationPath(game, staged).stat
         if (!stagedFile || !sameFile(current.stat, stagedFile)) throw new Error(`복원 중 파일이 바뀌었습니다: ${target}`)
@@ -595,5 +667,6 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     syncFile(dirname(temporary.path))
   }
   writeJournal(game, path, { ...journal, state: committed ? 'complete' : 'restored' })
-  return { committed, editorSaves: locations.flatMap(location => location.editorSave ? [location.editorSave] : []) }
+  return { committed, editorSaves: locations.flatMap(({ originalSave, editorSave }) =>
+    [originalSave, editorSave].filter((save): save is string => save !== undefined)) }
 }

@@ -10,6 +10,7 @@ import { getMake } from '../maker/usecases'
 import { isRecord, readSettings, writeJsonAtomic, writeSettings } from '../workbench'
 import { readAssetLayout } from './layout'
 import { realInside, within } from '../infra/pathGuard'
+import { sha256 } from '../infra/jsonStore'
 
 import { compareRegistration, outputContract, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration } from './registrationState'
@@ -209,7 +210,7 @@ export function materialRegistrationPreview(gamePath: string, char: string, load
       }
     }
     const dir = relative(gamePath, registeredDirectory(gamePath, char))
-    const extra = unexpectedMaterialPng(view)
+    const extra = unexpectedMaterialPng(gamePath, view)
     if (extra) return { state: 'blocked', dir, files: [], reason: extra }
     if (registrationWorkInProgress(gamePath, maker, dir)) {
       return { state: 'blocked', dir, files: [], reason: '다른 앱에서 등록 작업을 진행 중입니다.' }
@@ -244,14 +245,15 @@ export function restoreMaterialRegistration(gamePath: string, char: string): Act
 export function registerMake(gamePath: string, char: string, options?: { approval?: string; checkpoint?: (point: RegistrationCheckpoint) => void }): ActionResult {
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
-    const view = getMake(createMakeStore(gamePath), char, new Date().toISOString())
+    let statusHash: string | undefined
+    const view = getMake(createMakeStore(gamePath, bytes => { statusHash = sha256(bytes) }), char, new Date().toISOString())
     if (!view || view.fileProblem || view.stale || view.job.broken || !view.job.started || view.job.steps.some((s) => s.state !== 'done' || s.waiting !== null)) {
       throw new Error('모든 제작 단계와 확인을 마친 뒤 등록할 수 있습니다.')
     }
     const destination = registeredDirectory(gamePath, char)
     const dir = relative(gamePath, destination)
     if (view.job.kind === 'material') {
-      const { preview, transaction } = planMaterialRegistration(gamePath, view, dir)
+      const { preview, transaction } = planMaterialRegistration(gamePath, view, dir, statusHash)
       if (preview.state !== 'current' && (!transaction || (preview.approval && preview.approval !== options?.approval))) {
         throw new Error(preview.approval ? '등록 미리보기에서 경로와 근거를 확인한 뒤 승인하세요.' : preview.reason ?? '재질 등록을 확인하세요.')
       }

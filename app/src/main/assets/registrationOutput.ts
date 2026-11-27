@@ -35,6 +35,12 @@ export function registrationPath(game: string, relative: string) {
   return { path, stat }
 }
 
+export function emptyRegistrationDirectory({ path, stat }: ReturnType<typeof registrationPath>) {
+  const empty = (folder: string): boolean => readdirSync(folder, { withFileTypes: true })
+    .every(entry => entry.isDirectory() && empty(join(folder, entry.name)))
+  return !stat || (stat.isDirectory() && empty(path))
+}
+
 export function registrationBytes(game: string, relative: string): Buffer | null {
   const { path, stat } = registrationPath(game, relative)
   if (!stat) return null

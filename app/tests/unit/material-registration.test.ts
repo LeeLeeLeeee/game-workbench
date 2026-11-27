@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -8,14 +9,27 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { materialRegistrationPreview, registerMake, restoreMaterialRegistration } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { sha256 } from '../../src/main/infra/jsonStore'
-import { registrationWorkInProgress, saveRegistrationSettings } from '../../src/main/assets/registrationTransaction'
+import { registrationWorkInProgress, saveRegistrationSettings, withRegistrationLock } from '../../src/main/assets/registrationTransaction'
+import { readSettings } from '../../src/main/workbench'
 
 const fault = vi.hoisted(() => ({
   read: undefined as undefined | ((path: string) => void),
   link: undefined as undefined | ((path: string) => void),
+  linked: undefined as undefined | ((from: string, to: string) => void),
   rename: undefined as undefined | ((from: string, to: string) => void),
   directory: undefined as undefined | ((path: string) => void)
 }))
+const psOptions = vi.hoisted(() => vi.fn())
+vi.mock('node:child_process', async importOriginal => {
+  const child = await importOriginal<typeof import('node:child_process')>()
+  return {
+    ...child,
+    spawnSync(...args: Parameters<typeof child.spawnSync>) {
+      if (args[0] === '/bin/ps') psOptions({ TZ: args[2]?.env?.TZ, LC_ALL: args[2]?.env?.LC_ALL })
+      return child.spawnSync(...args)
+    }
+  }
+})
 vi.mock('node:fs', async importOriginal => {
   const fs = await importOriginal<typeof import('node:fs')>()
   return {
@@ -27,7 +41,8 @@ vi.mock('node:fs', async importOriginal => {
     },
     linkSync(from: string, to: string) {
       fault.link?.(String(to))
-      return fs.linkSync(from, to)
+      fs.linkSync(from, to)
+      fault.linked?.(from, to)
     },
     renameSync(from: string, to: string) {
       fault.rename?.(from, to)
@@ -43,7 +58,9 @@ vi.mock('node:fs', async importOriginal => {
 
 const copies: string[] = []
 afterEach(() => {
-  fault.read = fault.link = fault.rename = fault.directory = undefined
+  fault.read = fault.link = fault.linked = fault.rename = fault.directory = undefined
+  psOptions.mockClear()
+  vi.unstubAllEnvs()
   for (const path of copies.splice(0)) rmSync(path, { recursive: true, force: true })
 })
 
@@ -330,6 +347,26 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
   })
 
+  it.each(['backup', 'capture'])('keeps both files if the %s name is replaced after linking', replaced => {
+    const { game, asset, maker, dest } = fixture()
+    migrate(game, asset)
+    const original = readFileSync(join(game, dest, 'tiles.png'))
+    changePixel(join(game, maker, 'tiles.png'))
+    let paths: [string, string] | undefined
+    fault.linked = (from, to) => {
+      if (!to.endsWith('/originals/0')) return
+      paths = [from, to]
+      const path = replaced === 'backup' ? to : from
+      unlinkSync(path)
+      writeFileSync(path, 'replacement')
+    }
+    expect(registerMake(game, asset).ok).toBe(false)
+    expect(paths).toBeDefined()
+    const [capture, backup] = paths!
+    expect(readFileSync(capture)).toEqual(replaced === 'capture' ? Buffer.from('replacement') : original)
+    expect(readFileSync(backup)).toEqual(replaced === 'backup' ? Buffer.from('replacement') : original)
+  })
+
   it('preserves an editor save made between the last hash check and rollback', () => {
     const { game, asset, dest, target } = interruptedUpdate()
     const destPath = dest + '/tiles.png'
@@ -367,7 +404,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(readFileSync(retained, 'utf8')).toBe('editor save')
   })
 
-  it('preserves an editor save made between the last hash check and moving the original', () => {
+  it.each([false, true])('preserves an editor save made while moving the original (interrupted: %s)', interrupted => {
     const { game, asset, maker, dest } = fixture()
     migrate(game, asset)
     changePixel(join(game, maker, 'tiles.png'))
@@ -378,9 +415,21 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
       if (from.endsWith('/' + dest + '/tiles.png') && to.includes('/originals/capture-')) {
         fault.rename = undefined
         renameSync(editor, target)
+        if (interrupted) {
+          fault.rename = (_from, to) => {
+            if (to.endsWith('/journal')) throw new Error('interrupted before marking editor save')
+          }
+        }
       }
     }
-    expect(registerMake(game, asset)).toMatchObject({ ok: false })
+    expect(registerMake(game, asset)).toMatchObject({ ok: false, message: interrupted
+      ? 'interrupted before marking editor save' : expect.stringContaining('등록 중 다른 저장본을 발견했습니다') })
+    fault.rename = undefined
+    if (interrupted) expect(existsSync(target)).toBe(false)
+    else expect(readFileSync(target, 'utf8')).toBe('new game edit')
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+    expect(restoreMaterialRegistration(game, asset)).toMatchObject({ ok: true })
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
     expect(readFileSync(target, 'utf8')).toBe('new game edit')
   })
 
@@ -420,6 +469,10 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     writeFileSync(join(game, maker, 'asset.json'), JSON.stringify({
       version: 1, motions: { tiles: { ...raw.motions.tiles, keyPoses: { file: path } } }
     }))
+    const statusPath = join(game, maker, 'status.json')
+    const status = JSON.parse(readFileSync(statusPath, 'utf8'))
+    status.steps['05-material'].outputs.push({ file: path, label: '공유 자세' })
+    writeFileSync(statusPath, JSON.stringify(status))
     migrate(game, asset)
     raw.motions.walk = { ...raw.motions.tiles, keyPoses: { file: path } }
     writeFileSync(layout, JSON.stringify(raw))
@@ -437,17 +490,81 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(readFileSync(target)).toEqual(before)
   })
 
-  it('reaps a claim whose PID was reused and a claim whose owner exited', () => {
+  it('checks the start time of a live PID when available and reaps an exited owner', () => {
     const { game, maker, dest } = fixture()
     const child = spawnSync(process.execPath, ['-e', ''])
     expect(child.status).toBe(0)
     const folder = join(game, '.workbench/registration-locks')
     mkdirSync(folder)
     const prefix = [sha256(maker), sha256(dest)].join('.')
-    const start = Buffer.from('Fri Nov 27 00:00:01 2026').toString('base64url')
-    for (const pid of [process.pid, child.pid]) writeFileSync(join(folder, `${prefix}.${pid}.claim.${start}`), '')
+    const ps = spawnSync('/bin/ps', ['-o', 'lstart=', '-p', String(process.pid)], { encoding: 'utf8' })
+    const readable = ps.status === 0 && Boolean(ps.stdout?.trim())
+    const start = Buffer.from('Thu Jan  1 00:00:00 1970').toString('base64url')
+    const running = `${prefix}.${process.pid}.${randomUUID()}.${start}`
+    writeFileSync(join(folder, running), '')
+    writeFileSync(join(folder, `${prefix}.${child.pid}.${randomUUID()}.${start}`), '')
+    expect(registrationWorkInProgress(game, maker, dest)).toBe(!readable)
+    expect(readdirSync(folder)).toEqual(readable ? [] : [running])
+  })
+
+  it('ignores names that are not registration claims', () => {
+    const { game, maker, dest } = fixture()
+    const folder = join(game, '.workbench/registration-locks')
+    mkdirSync(folder)
+    const prefix = [sha256(maker), sha256(dest), process.pid, randomUUID()].join('.')
+    const unrelated = ['tiles.backup.999999.png', '.DS_Store', `${prefix}.unknown.tmp`, `${sha256(maker)}.${sha256(dest)}.${process.pid}.not-a-uuid.unknown`]
+    for (const name of unrelated) writeFileSync(join(folder, name), 'keep')
+    const before = snapshot(folder, true)
+    expect(registrationWorkInProgress(game)).toBe(false)
     expect(registrationWorkInProgress(game, maker, dest)).toBe(false)
+    expect(snapshot(folder, true)).toEqual(before)
+  })
+
+  it('reads process start time in UTC and acquires a claim even when ps is unavailable', () => {
+    const { game, maker, dest } = fixture()
+    const folder = join(game, '.workbench/registration-locks')
+    const ps = spawnSync('/bin/ps', ['-o', 'lstart=', '-p', String(process.pid)], {
+      encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' }
+    })
+    vi.stubEnv('TZ', 'Asia/Seoul')
+    vi.stubEnv('LC_ALL', 'en_US.UTF-8')
+    psOptions.mockClear()
+    withRegistrationLock(game, maker, dest, () => {
+      expect(psOptions).toHaveBeenCalledWith({ TZ: 'UTC', LC_ALL: 'C' })
+      const started = ps.status === 0 && ps.stdout?.trim()
+      const [claim] = readdirSync(folder)
+      expect(claim.split('.').at(-1)).toBe(started ? Buffer.from(started).toString('base64url') : 'unknown')
+      expect(registrationWorkInProgress(game, maker, dest)).toBe(true)
+    })
     expect(readdirSync(folder)).toEqual([])
+  })
+
+  it('blocks on a live claim with unknown start time', () => {
+    const { game, maker, dest } = fixture()
+    const folder = join(game, '.workbench/registration-locks')
+    mkdirSync(folder)
+    const claim = [sha256(maker), sha256(dest), process.pid, randomUUID(), 'unknown'].join('.')
+    writeFileSync(join(folder, claim), '')
+    psOptions.mockClear()
+    expect(registrationWorkInProgress(game, maker, dest)).toBe(true)
+    expect(psOptions).not.toHaveBeenCalled()
+    expect(readdirSync(folder)).toEqual([claim])
+  })
+
+  it('saves non-directory settings without touching registration claims or consulting ps', () => {
+    const { game, maker, dest } = fixture()
+    const settings = { ...readSettings(game), palette: 'custom.gpl' }
+    const folder = join(game, '.workbench/registration-locks')
+    expect(saveRegistrationSettings(game, settings)).toBe(true)
+    expect(readSettings(game).palette).toBe(settings.palette)
+    expect(existsSync(folder)).toBe(false)
+    expect(psOptions).not.toHaveBeenCalled()
+    withRegistrationLock(game, maker, dest, () => {
+      psOptions.mockClear()
+      expect(saveRegistrationSettings(game, { ...settings, view: 'top' })).toBe(false)
+      expect(readSettings(game).view).toBe('top')
+      expect(psOptions).not.toHaveBeenCalled()
+    })
   })
 
   it('rejects settings saved by a second process before the registration journal exists', () => {
@@ -459,7 +576,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
       if (!path.includes('/' + dest + '/.registration-probe-')) return
       fault.link = undefined
       competing = spawnSync(process.execPath, [runner, game, asset, 'settings'], {
-        env: { ...process.env, NODE_PATH: resolve('node_modules') }, encoding: 'utf8', timeout: 10000
+        env: { ...process.env, TZ: 'Asia/Seoul', NODE_PATH: resolve('node_modules') }, encoding: 'utf8', timeout: 10000
       }).stdout
     }
     const result = registerMake(game, asset)
@@ -479,7 +596,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
       if (!path.endsWith('/.workbench/settings.json')) return
       fault.rename = undefined
       competing = spawnSync(process.execPath, [runner, game, asset, 'register'], {
-        env: { ...process.env, NODE_PATH: resolve('node_modules') }, encoding: 'utf8', timeout: 10000
+        env: { ...process.env, TZ: 'Asia/Seoul', NODE_PATH: resolve('node_modules') }, encoding: 'utf8', timeout: 10000
       }).stderr
     }
     saveRegistrationSettings(game, { characterDir: 'other', palette: null })
@@ -488,18 +605,21 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
   })
 
-  it('checks settings again after verifying the published game files', () => {
-    const { game, asset, dest, target, original } = interruptedUpdate('after-originals')
+  it.each(['settings', 'status'])('checks %s again after verifying the published game files', changed => {
+    const { game, asset, maker, dest, target, original } = interruptedUpdate('after-originals')
+    const changedPath = changed === 'settings' ? '.workbench/settings.json' : maker + '/status.json'
     expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
     const result = registerMake(game, asset, { checkpoint: point => {
       if (point !== 'before-commit') return
       fault.read = path => {
         if (!path.endsWith('/' + dest + '/tiles.png')) return
         fault.read = undefined
-        writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'other' }))
+        const file = join(game, changedPath)
+        const bytes = changed === 'settings' ? JSON.stringify({ characterDir: 'other' }) : readFileSync(file, 'utf8') + '\n'
+        writeFileSync(file, bytes)
       }
     } })
-    expect(result).toMatchObject({ ok: false, message: expect.stringContaining('.workbench/settings.json') })
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining(changedPath) })
     expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
     expect(readFileSync(target)).toEqual(original)
   })
@@ -551,19 +671,112 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(registerMake(game, asset)).toEqual({ ok: true })
   })
 
-  it('reuses an empty destination but blocks a hidden file', () => {
+  it('re-registers after interruption while creating a pose folder', () => {
+    const { game, asset, maker, dest } = fixture()
+    const layout = JSON.parse(readFileSync(join(game, dest, 'asset.json'), 'utf8'))
+    rmSync(join(game, dest), { recursive: true })
+    unlinkSync(join(game, maker, 'registered.json'))
+    const pose = 'references/front.png'
+    const source = join(game, maker, pose)
+    mkdirSync(dirname(source))
+    cpSync(join(game, maker, 'tiles.png'), source)
+    layout.motions.tiles.keyPoses = { file: pose, columns: 1, frames: [1] }
+    writeFileSync(join(game, maker, 'asset.json'), JSON.stringify(layout))
+    fault.directory = path => {
+      if (path.endsWith('/' + dest + '/references')) throw new Error('interrupted after pose directory')
+    }
+    expect(registerMake(game, asset)).toMatchObject({ ok: false, message: 'interrupted after pose directory' })
+    fault.directory = undefined
+    expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(readdirSync(join(game, dest, 'references'))).toEqual([])
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+    expect(registerMake(game, asset)).toEqual({ ok: true })
+    expect(readFileSync(join(game, dest, pose))).toEqual(readFileSync(source))
+  })
+
+  it('reuses a tree of empty folders but blocks a hidden file or link', () => {
     const { game, asset, maker, dest } = fixture()
     rmSync(join(game, dest), { recursive: true })
     unlinkSync(join(game, maker, 'registered.json'))
-    mkdirSync(join(game, dest))
-    const hidden = join(game, dest, '.external')
+    const nested = join(game, dest, 'references', 'empty')
+    mkdirSync(nested, { recursive: true })
+    const hidden = join(nested, '.external')
     writeFileSync(hidden, 'external')
     expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
     expect(registerMake(game, asset).ok).toBe(false)
     expect(readFileSync(hidden, 'utf8')).toBe('external')
     unlinkSync(hidden)
+    const link = join(nested, 'link')
+    symlinkSync(join(game, maker), link)
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('blocked')
+    expect(registerMake(game, asset).ok).toBe(false)
+    unlinkSync(link)
     expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
     expect(registerMake(game, asset)).toEqual({ ok: true })
+    expect(readdirSync(nested)).toEqual([])
+  })
+
+  it.each(['removed', 'replaced', 'removed with its parent', 'removed after publication', 'moved with published files'])(
+    'recovers a reused destination that was %s once no published files remain', change => {
+      const { game, asset, maker, dest } = fixture()
+      const target = join(game, dest)
+      rmSync(target, { recursive: true })
+      unlinkSync(join(game, maker, 'registered.json'))
+      mkdirSync(target)
+      const published = change === 'removed after publication' || change === 'moved with published files'
+      const changedFolder = change === 'removed with its parent' ? dirname(target) : target
+      const moved = changedFolder + '.moved'
+      expect(registerMake(game, asset, { checkpoint: point => {
+        if (point !== (published ? 'after-publish' : 'before-originals')) return
+        renameSync(changedFolder, moved)
+        if (change === 'replaced' || change === 'moved with published files') mkdirSync(target)
+        if (change !== 'moved with published files') rmSync(moved, { recursive: true })
+        throw new Error('interrupted with changed destination')
+      } })).toMatchObject({ ok: false, message: 'interrupted with changed destination' })
+      expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+      if (change === 'moved with published files') {
+        expect(restoreMaterialRegistration(game, asset).ok).toBe(false)
+        expect(materialRegistrationPreview(game, asset)?.state).toBe('recovery-needed')
+        expect(readFileSync(join(moved, 'tiles.png'))).toEqual(readFileSync(join(game, maker, 'tiles.png')))
+        rmSync(moved, { recursive: true })
+      }
+      const replacement = existsSync(target) ? statSync(target).ino : null
+      expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+      expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+      if (replacement !== null) expect(statSync(target).ino).toBe(replacement)
+      expect(registerMake(game, asset)).toEqual({ ok: true })
+    }
+  )
+
+  it.each(['new', 'v1', 'v2'])('stops before writing if status changes immediately after it is read in %s', state => {
+    const { game, asset, maker, dest } = fixture()
+    if (state === 'v2') {
+      migrate(game, asset)
+      changePixel(join(game, maker, 'tiles.png'))
+    }
+    if (state === 'new') {
+      rmSync(join(game, dest), { recursive: true })
+      unlinkSync(join(game, maker, 'registered.json'))
+    }
+    const approval = materialRegistrationPreview(game, asset)?.approval
+    const path = '05-material/guide.png'
+    cpSync(join(game, maker, 'tiles.png'), join(game, maker, path))
+    const statusPath = join(game, maker, 'status.json')
+    const status = JSON.parse(readFileSync(statusPath, 'utf8'))
+    status.steps['05-material'].outputs.push({ file: path, label: '추가 그림' })
+    const snapshotWithoutStatus = () => Object.fromEntries(Object.entries(snapshot(game, true))
+      .filter(([file]) => file !== maker + '/status.json'))
+    const before = snapshotWithoutStatus()
+    fault.read = file => {
+      if (!file.endsWith('/' + maker + '/status.json')) return
+      fault.read = undefined
+      writeFileSync(statusPath, JSON.stringify(status))
+    }
+    expect(registerMake(game, asset, { approval })).toMatchObject({
+      ok: false, message: expect.stringContaining(maker + '/status.json')
+    })
+    expect(snapshotWithoutStatus()).toEqual(before)
+    expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining(path) })
   })
 
   it('recovers at the recorded location when configuration points outside the game', () => {
@@ -607,7 +820,10 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     writeFileSync(statusPath, JSON.stringify(status))
     const locks = join(game, '.workbench/registration-locks')
     mkdirSync(locks, { recursive: true })
-    writeFileSync(join(locks, [sha256(maker), sha256(dest), process.pid, 'claim', 'old-start'].join('.')), '')
+    const child = spawnSync(process.execPath, ['-e', ''])
+    expect(child.status).toBe(0)
+    const expired = join(locks, [sha256(maker), sha256(dest), child.pid, randomUUID(), 'unknown'].join('.'))
+    writeFileSync(expired, '')
     const before = snapshot(game, true)
     const reason = `계약에 없는 추가 PNG가 있습니다: ${path}. 완료 목록에서 빼면 등록할 수 있습니다.`
     expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason })
@@ -616,6 +832,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(snapshot(game, true)).toEqual(before)
     writeFileSync(statusPath, clean)
     expect(materialRegistrationPreview(game, asset)?.state).toBe(state === 'v1' ? 'migrate' : state === 'v2' ? 'current' : 'new')
+    expect(existsSync(expired)).toBe(false)
   })
 
   it('cleans private preparation files after repeated preflight failures', () => {
