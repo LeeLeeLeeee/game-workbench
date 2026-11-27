@@ -1,3 +1,4 @@
+import type { MakeJob } from './maker/job'
 import type { AgentLiveness } from './maker/stages'
 
 // Agent runner (2026-11-14): the app can start the user's installed `claude` or `codex` CLI for one target and show
@@ -202,6 +203,12 @@ export function agentLiveness(run: AgentRunView | null, workAt: string | null): 
   if (run.state === 'running') return 'alive'
   if (run.endedAt === null) return null
   return workAt === null || Date.parse(workAt) <= Date.parse(run.endedAt) ? 'gone' : null
+}
+
+export function makerAgentLiveness(run: AgentRunView | null, job: MakeJob): AgentLiveness {
+  // A human decision can update status.json. Only a step explicitly started after the app run can belong to a later manual run.
+  const startedAt = job.steps.find((step) => step.state === 'running')?.startedAt ?? null
+  return agentLiveness(run, startedAt)
 }
 
 /** Why the last app run did not finish its step: null while it runs or when there was none (할 일 and the experiment screen). */

@@ -105,3 +105,48 @@ npx playwright test tests/e2e/map-registration-notice.spec.ts --workers=1
 - `app/tests/unit/map-registration-notice.test.ts`
 - `app/tests/unit/room-editor.test.ts`
 - `docs/design/app-update/notes/W4-fix.md`
+
+## 세 번째
+
+### 가져오기 규칙
+
+`shared/maker`는 같은 폴더의 모듈, 공용 검증기, 제작 규칙만 가져올 수 있습니다(`app/tests/unit/maker-imports.test.ts:18–19`). `64e9b6e`는 `app/src/shared/maker/stages.ts:2`에 `../agents` 가져오기를 추가했습니다. `makerAgentLiveness`를 `app/src/shared/agents.ts:208`로 옮겼습니다. 할 일과 제작 화면은 옮긴 함수를 호출하고, 단계 판정에 그 반환값을 넘깁니다.
+
+### 에셋 목록과 할 일
+
+5,800개 조합 모두에서 에셋 목록과 할 일의 안내 문구가 일치했습니다. 상태값이 달랐던 8개 조합은 `02-pixel=done`을 설정한 맵과 `05-map=pending`을 설정한 맵, 두 시험 데이터에서 나왔습니다. 둘 다 05가 첫 미완료 단계입니다. 실행 기록과 대기열 항목이 없는 경우에 두 데이터 각각에서 거절 플래그와 자동 이어서 실행 설정의 네 조합이 모두 실패했습니다. 이 시험은 실행 기록이 없으면 거절 플래그를 사용하지 않습니다(`app/tests/unit/codex-assets-overview.test.ts:79`).
+
+`64e9b6e`부터 05를 준비한 맵에 실행 중인 에이전트가 없으면 `status.json`을 갱신한 직후에도 에이전트 차례(`agent_turn`)로 판정합니다(`app/src/shared/maker/stages.ts:84–86,162–163`). 두 화면은 `makeEntries`가 만든 할 일 항목을 읽습니다. 할 일은 항목의 `stopped` 그룹을 ‘멈춘 것’으로 표시합니다. 에셋 목록은 같은 항목에 `waitsForRun`이 표시되어 있으면 ‘실행 기다림’(`idle`)으로 보여 줍니다(`app/src/main/maker/agentTarget.ts:155–159,207`, `app/src/main/assets/overview.ts:17,27–28`). 화면별 상태 정의가 이 구분을 명시합니다(`app/src/shared/todo.ts:4–10`, `app/src/shared/overview.ts:5–16`). 조합 시험의 비교식은 `queued`만 `running`으로 대응합니다(`app/tests/unit/codex-assets-overview.test.ts:87`). 화면 설계에 맞추려면 비교식에서 `idle`을 할 일의 `stopped`에도 대응시켜야 하므로, 요청에 따라 이 실패를 남겼습니다.
+
+### 시험
+
+| 실행 | 통과 | 실패 | 건너뜀 |
+| --- | ---: | ---: | ---: |
+| 수정 전 `maker-imports`, `codex-assets-overview` | 12 | 2 | 0 |
+| `64e9b6e` 직전 사본의 상태 조합 시험 | 1 | 0 | 10 |
+| 임시 시험에서 5,800개 안내 문구 검사 및 상태 차이 집계 | 1 | 0 | 10 |
+| 수정 후 관련 단위 시험 11개 파일 | 126 | 1 | 0 |
+| 앱 TypeScript 검사 | 1 | 0 | 0 |
+
+조합 시험만 실행한 두 행은 필터로 다른 10개 시험을 제외했습니다. 임시 시험은 상태가 다른 조합을 모아 출력했습니다. 첫 수정 후 실행에서는 기본 `python3`에 Pillow가 없어 맵 등록 시험 4건이 추가로 실패했습니다. 아래 단위 시험은 Pillow와 NumPy가 설치된 Python 3.13.5를 `PATH` 앞에 두고 실행했습니다.
+
+```sh
+cd app
+PATH="$HOME/.pyenv/versions/3.13.5/bin:$PATH" npx --no-install vitest run \
+  tests/unit/maker-imports.test.ts tests/unit/codex-assets-overview.test.ts \
+  tests/unit/maker-stages.test.ts tests/unit/todo-review.test.ts \
+  tests/unit/map-registration-notice.test.ts tests/unit/assets-overview-list.test.ts \
+  tests/unit/maker-maps.test.ts tests/unit/codex-agent-recovery.test.ts \
+  tests/unit/maker-review-screens.test.ts tests/unit/real-run-followups.test.ts \
+  tests/unit/architecture-cycles.test.ts
+npm run typecheck
+```
+
+### 손댄 파일
+
+- `app/src/main/maker/agentTarget.ts`
+- `app/src/renderer/assets/maker/Progress.tsx`
+- `app/src/shared/agents.ts`
+- `app/src/shared/maker/stages.ts`
+- `app/tests/unit/maker-stages.test.ts`
+- `docs/design/app-update/notes/W4-fix.md`

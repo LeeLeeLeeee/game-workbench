@@ -1,5 +1,4 @@
 // User stages follow the steps saved in the manifest (a character without parts has no 관절·부위 stages).
-import { agentLiveness, type AgentRunView } from '../agents'
 import type { Decision } from './files'
 import { confirmCheckRefusal, STALL_MS, type JobStep, type MakeJob } from './job'
 import { stepById, type FailureRoute, type StepId } from './steps'
@@ -80,12 +79,6 @@ export const STAGE_TIERS = {
  * `gone` once it ended, null when there is no app run for the current work.
  */
 export type AgentLiveness = 'alive' | 'gone' | null
-
-export function makerAgentLiveness(run: AgentRunView | null, job: MakeJob): AgentLiveness {
-  // A human decision can update status.json. Only a step explicitly started after the app run can belong to a later manual run.
-  const startedAt = job.steps.find((step) => step.state === 'running')?.startedAt ?? null
-  return agentLiveness(run, startedAt)
-}
 
 /** Confirming the colour map in the app prepares 05 without starting an agent. */
 export function mapPlacementPending(job: MakeJob): boolean {

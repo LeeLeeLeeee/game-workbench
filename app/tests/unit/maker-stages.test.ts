@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { emptyDecisions, parseDecisions, parseManifest, parseStatus, type ManifestFile, type StatusFile } from '../../src/shared/maker/files'
 import { confirmGate, mergeJob, pickCandidate, requestRedo, type MakeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
-import { currentStage, failureRedoStep, failureRoute, makerAgentLiveness, makerStages, PENDING_GRACE_MS, requestStepLabel, STAGE_NOTES, STAGE_STATES, STAGE_TIERS, stageTask, USER_STAGES } from '../../src/shared/maker/stages'
+import { currentStage, failureRedoStep, failureRoute, makerStages, PENDING_GRACE_MS, requestStepLabel, STAGE_NOTES, STAGE_STATES, STAGE_TIERS, stageTask, USER_STAGES } from '../../src/shared/maker/stages'
 import { STEPS } from '../../src/shared/maker/steps'
-import { agentLiveness, type AgentRunView } from '../../src/shared/agents'
+import { agentLiveness, makerAgentLiveness, type AgentRunView } from '../../src/shared/agents'
 
 const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
 const NOW = '2026-11-05T09:00:00.000Z'

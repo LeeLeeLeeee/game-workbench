@@ -1,9 +1,9 @@
 // 만들기 as an agent target: how a run of it starts and what 할 일 and 에셋 목록 say about each made asset.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { deniedText, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
+import { deniedText, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
 import { ROOM_UPDATE_NOTICE } from '../../shared/contracts/maker'
-import { currentStage, failureRoute, finishing, makerAgentLiveness, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
+import { currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import type { JobStep } from '../../shared/maker/job'
 import { CHAR_NAME } from '../../shared/maker/spec'
