@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AppConfig } from '../../src/shared/types'
@@ -27,7 +27,7 @@ test('게임 설정 saves production settings and supplies a palette for the fir
   try {
     const page = await app.firstWindow()
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
-    await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: '새 에셋', exact: true }).click()
+    await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: '새 에셋', exact: true }).first().click()
     const form = page.getByRole('main', { name: '새 에셋' })
     await expect(form.getByRole('button', { name: '팔레트 없음 · 바꾸기' })).toBeVisible()
     const open = page.getByRole('button', { name: '게임 설정', exact: true })
@@ -35,7 +35,10 @@ test('게임 설정 saves production settings and supplies a palette for the fir
     const dialog = page.getByRole('dialog')
     const camera = dialog.getByLabel('제작 시점')
     const tile = dialog.getByLabel('한 칸 크기 (px)')
-    const gameMake = () => JSON.parse(readFileSync(join(game, 'art/make/_game.json'), 'utf8'))
+    const gameMake = (): Record<string, unknown> => {
+      const file = join(game, 'art/make/_game.json')
+      return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+    }
     await expect(camera).toHaveValue('side')
     await expect(camera).toHaveAccessibleDescription('탑다운을 선택하면 캐릭터 제작에는 옆모습을 씁니다.')
     await expect(tile).toHaveValue('16')
