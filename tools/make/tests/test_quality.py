@@ -171,3 +171,19 @@ def test_touch_checks_are_warnings_never_failures():
     assert by["valueRange"]["severity"] == "warning"    # two mid tones only
     plain = {c["id"]: c for c in quality.touch_checks(img, None, SPEC)}
     assert plain["outlineMix"]["detail"] == "외곽선 색 규칙 없음" and plain["outlineMix"]["severity"] == "pass"
+
+
+def test_quarter_feet_check_reaches_all_projected_contacts():
+    for feet in ([(10, 12), (21, 16), (40, 25), (12, 35)],
+                 [(8, 12), (20, 15), (32, 19), (43, 24), (52, 33), (39, 37), (27, 42), (11, 39)]):
+        sk = skeleton([[x, 65] for x, _ in feet], ground=65, height=54)
+        sk["quarter"] = {"canvas": [64, 52], "bounds": [4, 4, 55, 39], "feet": feet}
+        placed = np.zeros((52, 64, 4), np.uint8)
+        for x, y in feet:
+            placed[y - 3:y + 1, x, 3] = 255
+        assert quality.feet_check(placed, sk)["seen"] == len(feet)
+        assert quality.feet_check(placed, sk)["severity"] == "pass"
+        x, y = feet[-1]
+        placed[y - 3:y + 1, x, 3] = 0
+        warning = quality.feet_check(placed, sk)
+        assert (warning["seen"], warning["severity"]) == (len(feet) - 1, "warning")

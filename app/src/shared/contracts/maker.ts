@@ -125,6 +125,7 @@ export interface PresetView {
 export interface MakerRequestsView {
   requests: RequestSet
   reference?: ReferenceFigure
+  referenceImage?: string
   /** Same as MakerView.sendProblems. */
   problems: Problem[]
 }

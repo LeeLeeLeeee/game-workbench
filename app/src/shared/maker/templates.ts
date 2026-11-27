@@ -33,8 +33,8 @@ export function templateById(id: string): TemplateCard | null {
   return TEMPLATE_CARDS.find((t) => t.id === id) ?? null
 }
 
-export function isLimblessSkeleton(skeleton: Skeleton): boolean {
-  return skeleton.from.template === 'limbless' && skeleton.bones.length === 1 && skeleton.bones[0].group === 'torso'
+export function isLimblessSkeleton(skeleton: Skeleton, quarter = false): boolean {
+  return skeleton.from.template === 'limbless' && skeleton.bones.length > 0 && (quarter || skeleton.bones.length === 1) && skeleton.bones.every((bone) => bone.group === 'torso')
 }
 
 /** Radius left out = the default flesh for its group (withBoneDefaults). */

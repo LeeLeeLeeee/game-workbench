@@ -4,7 +4,7 @@
 // short Korean task texts.
 import { artStylePrompt, resolveArtStyle } from './artStyles'
 import type { ManifestFile, MustKeep, SpecByKind, SpecFile } from './files'
-import { kindOf, type CameraView, type ReadyAssetKind } from './kinds'
+import { DEFAULT_TILE_SIZE, kindOf, type CameraView, type ReadyAssetKind } from './kinds'
 import { partNames, type SideSkeleton } from './projection'
 import { exactPosePreset, matchingPosePreset, POSE_PRESETS, type BodyKind, type PosePreset } from './skeleton3d'
 import { characterView, type CharacterSpec, type ItemSpec, type MaterialSpec, type PropSpec, type TilesetSpec, type MapSpec } from './spec'
@@ -12,6 +12,7 @@ import { propCanvas } from './prop'
 import type { MapAssets } from './map'
 import { tilesetCanvas } from './tileset'
 import { requestSteps, STEPS, type StepDef, type StepId } from './steps'
+import { quarterCharacterReference, type QuarterCharacterGeometry } from './stickFigure'
 import { isLimblessSkeleton } from './templates'
 
 const PRODUCTION_RULES = '규칙: `docs/asset-production-guide.md`와 `tools/make/RUNBOOK.md`를 먼저 읽고, 그림 판단은 `docs/asset-rules.md`를 따릅니다.'
@@ -189,8 +190,7 @@ export function frameLine(spec: SpecFile, what: string): string {
 }
 
 /** The first lines of a three-variant concept sheet (characters and items). */
-export function variantsLines(spec: SpecFile, what: string): string[] {
-  const { grid } = spec.criteria
+export function variantsLines(spec: SpecFile, what: string, grid = spec.criteria.grid): string[] {
   const canvas = variantCanvas(grid)
   const n = Math.max(1, canvas.magnification)
   return [
@@ -217,17 +217,24 @@ export function paletteLine(spec: SpecFile): string {
   return `PALETTE: use ONLY these colours and keep their full ramps (do not merge shades; every material keeps a shadow, mid and highlight): ${palette.colors.join(', ')}. ${outlineText(spec)}, ${LIGHT_TEXT[light]}.`
 }
 
-/** The 01 image_gen prompt, English, one paragraph per concern like examples/part-lab/squad/raw/*.prompt.txt. */
-export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera: CameraView = 'side'): string {
-  const style = artStylePrompt(spec.criteria.artStyle)
+function characterGrid(spec: CharacterSpec, quarter?: QuarterCharacterGeometry) {
   const { grid } = spec.criteria
+  if (quarter === undefined) return grid
+  return { ...grid, cols: Math.max(grid.cols, quarter.bounds[2] + 2), rows: Math.max(grid.rows, quarter.bounds[3] + 2) }
+}
+
+/** The 01 image_gen prompt, English, one paragraph per concern like examples/part-lab/squad/raw/*.prompt.txt. */
+export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera: CameraView = 'side', quarter?: QuarterCharacterGeometry): string {
+  if (camera === 'quarter') quarter ??= quarterCharacterReference(spec.skeleton, skeleton, DEFAULT_TILE_SIZE).geometry
+  const style = artStylePrompt(spec.criteria.artStyle)
+  const grid = characterGrid(spec, quarter)
   const [w, h] = skeleton.canvas
   const sameGrid = w === grid.cols && h === grid.rows
   const hand = weaponHand(skeleton)
   const weapon = hand === null ? '' : ` The blue line is the weapon in the ${hand} hand: draw it held out clear of the body along that line.`
   const { pose, follow } = poseWords(spec, skeleton)
   const feet = frameFeet(spec, skeleton)
-  const limbless = isLimblessSkeleton(spec.skeleton)
+  const limbless = isLimblessSkeleton(spec.skeleton, camera === 'quarter')
   const view = characterView(spec) === 'side'
     ? `Follow its pose, limb positions and body thickness: true side view facing right, full body, ${follow}.`
     : `Follow its pose, limb positions and proportions, turned to a three-quarter view facing right (the body turned about 45 degrees toward the viewer, the near side of the face and chest visible), full body, ${follow}.`
@@ -237,7 +244,7 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
   const poseLines = camera === 'quarter' ? [
     limbless ? 'BODY DIRECTION: if the body has a front, face it diagonally down-right on screen, 45 degrees in plan. Keep its base centered.'
       : 'BODY DIRECTION: turn the body 45 degrees in plan toward the viewer, facing diagonally down-right on screen.',
-    `CAMERA: look 30 degrees downward from horizontal in an orthographic game view. Show ${upper}${limbless ? ' and the curved sides' : ' as well as the front and side'}. Place ${contact} on the 2:1 ground diamond shown in Image 1. Contact points at different depths sit on different screen rows. Keep the same camera for all variants.`,
+    `CAMERA: look 30 degrees downward from horizontal in an orthographic game view. Show ${upper}${limbless ? ' and the curved sides' : ' as well as the front and side'}. Place ${contact} on the 2:1 ground diamond shown in Image 1. Each diamond is ${quarter?.tileSize} logical pixels wide. Contact points at different depths sit on different screen rows. Keep the same camera for all variants.`,
     limbless
       ? 'BODY REFERENCE: Image 1 shows one rounded volume in grey and its floor contact in teal. Keep the body continuous and grounded, without arms, legs, hands or feet. The floor diamond and contact fill are alignment guides to omit from the sprite.'
       : `POSE: Image 1 shows the full body in ${pose}. Follow the projected pose and body thickness. Keep the near and far limbs in the positions shown, including overlaps. Grey volumes show thickness, dark lines are bones and red dots are joints.${quarterWeapon} The teal diamond and contact marks show where the figure meets the floor. Omit the guides and ground from the sprite.`
@@ -250,13 +257,13 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
     : camera === 'quarter' ? 'readable as a solid figure, with its forms separated by contour or shading where they overlap in depth.'
       : 'filled solid, the figure still reads: the head, every limb and any ears, horns or tail stay distinct shapes separated by background, not one blob.'
   return [
-    ...variantsLines(spec, 'sprite'),
+    ...variantsLines(spec, 'sprite', grid),
     'BODY ONLY: each column holds one complete character and nothing else. No detail studies, close-ups, colour swatches, turnarounds, extra poses or text anywhere on the canvas.',
     subjectLine(spec),
     ...(style === null ? [] : [style]),
     ...styleRefLine(spec),
     ...poseLines,
-    `SIZE: each variant is about ${feet.tall} logical pixels tall, including its contour, all at the same scale.`,
+    `SIZE: each variant is about ${quarter?.bounds[3] ?? feet.tall} logical pixels tall, including its contour, all at the same scale.`,
     'PIXEL CRAFT: broad connected light and shadow clusters first; a few intentional contour steps; no scattered fur streaks, noisy tiny highlights or pillow shading. Keep the face and required accents readable at native size.',
     `SILHOUETTE: ${silhouette} Attachments such as moss, slime, drips and dirt stay inside the body contour, or take a darker tone of their own colour as their edge; never outline 1-2 pixel drips or specks hanging off the contour in the dark outline colour.`,
     keepLine(spec),
@@ -269,13 +276,15 @@ const CLEAN_COMMAND = '명령: 02의 `python3 tools/make/pixel.py <에셋 폴더
 
 const bullets = (xs: string[]): string => (xs.length > 0 ? xs.map((x) => `- ${x}`).join('\n') : '- (없음)')
 
-function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsStep: string | null, camera: CameraView): string[] {
+function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsStep: string | null, camera: CameraView, quarter?: QuarterCharacterGeometry): string[] {
   const { char, criteria } = spec
-  const { cols, rows } = criteria.grid
-  const [w, h] = skeleton.canvas
+  const { cols, rows } = characterGrid(spec, quarter)
+  const [w, h] = quarter?.canvas ?? skeleton.canvas
+  const height = quarter?.bounds[3] ?? skeleton.height
+  const ground = quarter === undefined ? skeleton.groundY : quarter.bounds[1] + height - 1
   const paletteName = criteria.palette.file === null ? '' : ` · \`${criteria.palette.file}\``
   const parts = partNames(skeleton)
-  const limbless = isLimblessSkeleton(spec.skeleton)
+  const limbless = isLimblessSkeleton(spec.skeleton, camera === 'quarter')
   const view = camera === 'quarter' ? '쿼터뷰' : characterView(spec) === 'side' ? '옆모습' : '3/4 모습'
   const character = limbless ? '참조 그림(`skeleton-ref.png`)의 바닥에 닿는 몸통을 따라'
     : camera === 'quarter' ? '참조 그림(`skeleton-ref.png`)에 보이는 자세 그대로' : `뼈대의 ${poseLabel(spec, partsStep)} 그대로`
@@ -295,7 +304,7 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '## 프롬프트',
         '',
         '```text',
-        DESIGN_PROMPTS.character(spec, skeleton, camera),
+        DESIGN_PROMPTS.character(spec, skeleton, camera, quarter),
         '```'
       ]
     case '02-pixel':
@@ -306,8 +315,8 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '',
         `1. 격자를 찾아 논리 픽셀로 되돌립니다 (요청한 격자 ${cols}×${rows}).`,
         '2. 모든 색을 팔레트에서 가장 가까운 색으로 바꿉니다. 색을 합치지 않습니다. 회색에 가까운 칸(쇠)은 색이 짙은 팔레트 색으로 가지 않습니다(회색 지킴).',
-        `3. 기준 키 ${skeleton.height}px에 맞춥니다. 작은 축소는 줄 고르기(DP), 큰 축소는 영역의 대표색, 확대는 최근접 픽셀을 씁니다. 크기·밀도 차이만으로 다시 생성하지 않습니다.`,
-        `4. 뼈대 캔버스 ${w}×${h}에 ${limbless || camera === 'quarter' ? '그림의 가장 아래 픽셀을' : '발을'} ${skeleton.groundY}행에 맞춰 놓습니다.`,
+        `3. 기준 키 ${height}px에 맞춥니다. 작은 축소는 줄 고르기(DP), 큰 축소는 영역의 대표색, 확대는 최근접 픽셀을 씁니다. 크기·밀도 차이만으로 다시 생성하지 않습니다.`,
+        `4. 뼈대 캔버스 ${w}×${h}에 ${limbless || camera === 'quarter' ? '그림의 가장 아래 픽셀을' : '발을'} ${ground}행에 맞춰 놓습니다.${quarter === undefined ? '' : ' 가로 중심은 참조 그림 몸체의 중심에 맞춥니다.'}`,
         `5. \`02-pixel/candidate-area.png\`·\`candidate-nearest.png\`의 영역·최근접 후보와 원본을 1배·4배로 비교합니다. ${limbless ? '몸의 윤곽·꼭 남길 특징' : '눈·발톱·꼭 남길 특징'}의 손실은 04 손질 항목으로 남깁니다. 수치 검사 통과만으로 그림을 승인하지 않습니다.`,
         '6. 원래 비율로는 캔버스와 키 기준을 함께 맞출 수 없으면 후보와 실제 크기를 남기고 멈춥니다. 가로만 눌러 맞추거나 spec·뼈대를 임의로 바꾸지 않습니다.',
         '',
@@ -317,7 +326,7 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
         '',
         '## 검사',
         '',
-        bullets([`크기 ${w}×${h}`, `팔레트 밖 색 0개 (팔레트 ${criteria.palette.colors.length}색${paletteName})`, '알파는 0 또는 255', `키 ${skeleton.height}px`]),
+        bullets([`크기 ${w}×${h}`, `팔레트 밖 색 0개 (팔레트 ${criteria.palette.colors.length}색${paletteName})`, '알파는 0 또는 255', `키 ${height}px`]),
         '',
         '결과: `02-pixel/pixel.png` (1배), `grid.json`, `resample.json`, `candidate-{area,nearest}{,-4x}.png` (이하 같은 폴더)'
       ]
@@ -410,7 +419,8 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
   }
 }
 
-export function renderRequestMarkdown(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, steps: readonly StepDef[] = STEPS, camera: CameraView = 'side'): string {
+export function renderRequestMarkdown(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, steps: readonly StepDef[] = STEPS, camera: CameraView = 'side', quarter?: QuarterCharacterGeometry): string {
+  if (camera === 'quarter') quarter ??= quarterCharacterReference(spec.skeleton, skeleton, DEFAULT_TILE_SIZE).geometry
   const check =
     step.gate !== null ? `확정 · ${step.gate} (사용자가 앱에서 확정할 때까지 멈춤)` : step.pick ? '2장 이상이면 사용자가 고름' : '없음 (검사를 통과하면 다음 단계로)'
   return [
@@ -423,12 +433,13 @@ export function renderRequestMarkdown(spec: CharacterSpec, skeleton: SideSkeleto
       PRODUCTION_RULES
     ]),
     '',
-    ...body(spec, skeleton, step, steps.some((s) => s.id === '06-parts') ? '06' : null, camera),
+    ...body(spec, skeleton, step, steps.some((s) => s.id === '06-parts') ? '06' : null, camera, quarter),
     ''
   ].join('\n')
 }
 
-function characterRequests(spec: CharacterSpec, skeleton: SideSkeleton, steps: readonly StepDef[], camera: CameraView): RequestSet {
+function characterRequests(spec: CharacterSpec, skeleton: SideSkeleton, steps: readonly StepDef[], camera: CameraView, quarter?: QuarterCharacterGeometry): RequestSet {
+  if (camera === 'quarter') quarter ??= quarterCharacterReference(spec.skeleton, skeleton, DEFAULT_TILE_SIZE).geometry
   return {
     char: spec.char,
     steps: steps.map((s) => ({
@@ -437,7 +448,7 @@ function characterRequests(spec: CharacterSpec, skeleton: SideSkeleton, steps: r
       file: s.file,
       outDir: s.outDir,
       gate: s.gate !== null,
-      markdown: renderRequestMarkdown(spec, skeleton, s, steps, camera)
+      markdown: renderRequestMarkdown(spec, skeleton, s, steps, camera, quarter)
     }))
   }
 }
@@ -660,10 +671,10 @@ function mapRequests(spec: MapSpec, steps: readonly StepDef[], camera: CameraVie
     markdown: [`# ${step.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${step.outDir}/\`.`, `확인: ${step.gate ?? (step.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(tasks[step.id] ?? []), ''].join('\n') })) }
 }
 
-export const REQUEST_BUILDERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], skeleton: SideSkeleton | null, steps: readonly StepDef[], camera: CameraView, assets?: MapAssets) => RequestSet } = {
-  character: (spec, skeleton, steps, camera) => {
+export const REQUEST_BUILDERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], skeleton: SideSkeleton | null, steps: readonly StepDef[], camera: CameraView, assets?: MapAssets, quarter?: QuarterCharacterGeometry) => RequestSet } = {
+  character: (spec, skeleton, steps, camera, _assets, quarter) => {
     if (skeleton === null) throw new Error('캐릭터 뼈대가 없습니다.')
-    return characterRequests(spec, skeleton, steps, camera)
+    return characterRequests(spec, skeleton, steps, camera, quarter)
   },
   item: (spec, _skeleton, steps, camera) => itemRequests(spec, steps, camera),
   prop: (spec, _skeleton, steps, camera) => propRequests(spec, steps, camera),
@@ -673,20 +684,21 @@ export const REQUEST_BUILDERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], sk
 }
 
 /** `steps`: the spec's own (requestSteps: a character without parts stops after 04) unless given. */
-export function buildRequests(spec: SpecFile, skeleton: SideSkeleton | null, steps?: readonly StepDef[], camera: CameraView = 'side', assets?: MapAssets): RequestSet {
+export function buildRequests(spec: SpecFile, skeleton: SideSkeleton | null, steps?: readonly StepDef[], camera: CameraView = 'side', assets?: MapAssets, quarter?: QuarterCharacterGeometry): RequestSet {
   const kind = kindOf(spec)
   // The discriminator selects the builder for this spec, including legacy characters.
-  const build = REQUEST_BUILDERS[kind] as (spec: SpecFile, skeleton: SideSkeleton | null, steps: readonly StepDef[], camera: CameraView, assets?: MapAssets) => RequestSet
-  return build(spec, skeleton, steps ?? requestSteps(spec), camera, assets)
+  const build = REQUEST_BUILDERS[kind] as (spec: SpecFile, skeleton: SideSkeleton | null, steps: readonly StepDef[], camera: CameraView, assets?: MapAssets, quarter?: QuarterCharacterGeometry) => RequestSet
+  return build(spec, skeleton, steps ?? requestSteps(spec), camera, assets, quarter)
 }
 
-export function buildManifest(set: RequestSet, createdAt: string, specSha256: string, view?: CameraView): ManifestFile {
+export function buildManifest(set: RequestSet, createdAt: string, specSha256: string, view?: CameraView, tileSize?: number): ManifestFile {
   return {
     version: 1,
     char: set.char,
     createdAt,
     specSha256,
     ...(view === undefined ? {} : { view }),
+    ...(tileSize === undefined ? {} : { tileSize }),
     steps: set.steps.map((s) => ({ id: s.step, file: s.file, gate: s.gate, outDir: s.outDir }))
   }
 }

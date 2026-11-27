@@ -401,3 +401,17 @@ def test_irregular_design_keeps_candidates_and_review_list(char_dir, monkeypatch
     assert (char_dir / "02-pixel" / "candidate-area-4x.png").exists()
     assert (char_dir / "02-pixel" / "candidate-nearest-4x.png").exists()
     assert status.read_status(char_dir)["steps"]["04-touch"]["state"] == "pending"
+
+
+def test_quarter_conversion_uses_projected_size_and_position(char_dir):
+    spec, sk = read(char_dir / "spec.json"), read(char_dir / "skeleton.json")
+    sk["height"] = 60
+    sk["quarter"] = {"canvas": [217, 140], "bounds": [25, 12, 161, 102], "feet": []}
+    logical = figure(161, 102)
+    result = pixel.convert(spec, sk, logical.repeat(4, 0).repeat(4, 1))
+    assert result["resample"]["targetHeight"] == result["resample"]["actualHeight"] == 102
+    assert result["quality"]["density"]["target"] == 102
+    placed = result["placed"]
+    assert placed.shape == (140, 217, 4)
+    ys, xs = np.nonzero(placed[..., 3])
+    assert (xs.min(), ys.min(), xs.max(), ys.max()) == (25, 12, 185, 113)

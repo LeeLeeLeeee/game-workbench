@@ -8,7 +8,7 @@ import { isLimblessSkeleton } from './templates'
 import type { Vec3 } from './vec3'
 
 /** flesh_* = a bone's radius (far side darker), bone_* = its line, weapon = a weapon bone's line, joint = its pivot. */
-export type RefTone = 'flesh_far' | 'flesh_near' | 'bone_far' | 'bone_near' | 'weapon' | 'joint' | 'flesh_top' | 'ground_fill' | 'ground_edge' | 'contact'
+export type RefTone = 'flesh_far' | 'flesh_near' | 'bone_far' | 'bone_near' | 'weapon' | 'joint' | 'flesh_top' | 'flesh_limb' | 'flesh_edge' | 'ground_fill' | 'ground_edge' | 'contact'
 
 /** Colours of skeleton-ref.png and the side canvas; the 01 prompt explains them. */
 export const REF_COLORS: Readonly<Record<RefTone, string>> = {
@@ -19,6 +19,8 @@ export const REF_COLORS: Readonly<Record<RefTone, string>> = {
   weapon: '#2a6fdb',
   joint: '#d02020',
   flesh_top: '#ececec',
+  flesh_limb: '#dddddd',
+  flesh_edge: '#767676',
   ground_fill: '#e5f4ef',
   ground_edge: '#5c9f8c',
   contact: '#327362'
@@ -162,26 +164,43 @@ export function characterReference(skeleton: Skeleton, side: SideSkeleton, camer
     bodyVolume([body.pivot[0], side.groundY], side.height, Math.max(1, body.radius), false, put)
     return figure()
   }
+  return quarterCharacterReference(skeleton, side, tileSize).figure
+}
+
+export interface QuarterCharacterGeometry {
+  canvas: Point
+  bounds: [left: number, top: number, width: number, height: number]
+  feet: Point[]
+  tileSize: number
+}
+
+/** The reference, scale and contact coordinates share the same logical pixel canvas. */
+export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton, tileSize: number) {
+  const limbless = isLimblessSkeleton(skeleton, true)
   const posed = posedBones(skeleton)
   const gap = groundGap(posed)
   const project = ([x, y, z]: Vec3): Point => [(x - z) / Math.SQRT2, (x + z) / (2 * Math.SQRT2) - (y - gap) * Math.sqrt(3) / 2]
-  const feet = posed.filter((bone) => bone.group === 'foot')
-  const contacts = (feet.length ? feet : posed).flatMap((bone) => [bone.head, bone.tail]).filter((point) => point[1] <= gap + 0.5)
+  const parents = new Set(posed.filter((bone) => bone.group === 'leg' || bone.group === 'foot').map((bone) => bone.parent))
+  const feet = posed.filter((bone) => bone.group === 'foot' || (bone.group === 'leg' && !parents.has(bone.name)))
+  const groundedFeet = feet.map((bone) => bone.tail[1] <= bone.head[1] ? bone.tail : bone.head).filter((point) => point[1] <= gap + 0.5)
+  const contacts = (groundedFeet.length ? feet : posed).flatMap((bone) => [bone.head, bone.tail])
+    .filter((point) => point[1] <= gap + 0.5)
   const xs = contacts.map(([x]) => x)
   const zs = contacts.map(([, , z]) => z)
   const spanX = Math.max(...xs) - Math.min(...xs)
   const spanZ = Math.max(...zs) - Math.min(...zs)
   const center = project([(Math.min(...xs) + Math.max(...xs)) / 2, gap, (Math.min(...zs) + Math.max(...zs)) / 2])
-  const radius = Math.max(1, posed[0].radius)
-  const tile = 2 * Math.ceil(tileSize / 2)
+  const radius = limbless ? posed.reduce((largest, bone) => Math.max(largest, bone.radius), 1) : 1
   const required = (limbless ? radius * 2 + 4 : Math.max(spanX, spanZ) + 6) * Math.SQRT2
-  const half = Math.ceil(required / tile) * tile / 2
+  const count = Math.ceil(required / tileSize)
+  const half = count * tileSize / 2
   const rise = half / 2
   const groundCenter: Point = [Math.round(center[0]), Math.round(center[1])]
   const extents = posed.flatMap((bone) => [bone.head, bone.tail].map((point) => ({ point: project(point), radius: bone.radius })))
   const left = Math.floor(Math.min(groundCenter[0] - half, ...extents.map(({ point, radius }) => point[0] - radius))) - 4
   const right = Math.ceil(Math.max(groundCenter[0] + half, ...extents.map(({ point, radius }) => point[0] + radius))) + 4
-  const top = Math.floor(Math.min(groundCenter[1] - rise, ...extents.map(({ point, radius }) => point[1] - radius))) - 4
+  const volumeTop = limbless ? groundCenter[1] - side.height * Math.sqrt(3) / 2 - radius / 2 : Infinity
+  const top = Math.floor(Math.min(volumeTop, groundCenter[1] - rise, ...extents.map(({ point, radius }) => point[1] - radius))) - 4
   const bottom = Math.ceil(Math.max(groundCenter[1] + rise, ...extents.map(({ point, radius }) => point[1] + radius))) + 4
   const { put, figure } = surface(right - left + 1, bottom - top + 1)
   const pixel = (point: Vec3): Point => {
@@ -189,46 +208,106 @@ export function characterReference(skeleton: Skeleton, side: SideSkeleton, camer
     return [Math.round(x) - left, Math.round(y) - top]
   }
   const [cx, cy] = [groundCenter[0] - left, groundCenter[1] - top]
-  // Round the tile count to a whole diamond, then draw integer rows with a common 2:1 slope.
-  const groundRise = Math.ceil(rise)
-  const groundHalf = groundRise * 2
+  const vertex = (i: number, j: number): Point => [
+    Math.round(cx + (i - j) * tileSize / 2),
+    Math.round(cy + (i + j - count) * tileSize / 4)
+  ]
   const fill = put('ground_fill')
   const edge = put('ground_edge')
-  for (let dy = -groundRise; dy <= groundRise; dy++) {
-    const dx = groundHalf - 2 * Math.abs(dy)
-    for (let x = cx - dx; x <= cx + dx; x++) {
-      const putGround = dx - Math.abs(x - cx) < 2 ? edge : fill
-      putGround(x, cy + dy)
-    }
+  for (let y = vertex(0, 0)[1]; y <= vertex(count, count)[1]; y++) {
+    const limit = y <= cy ? cy - vertex(0, 0)[1] : vertex(count, count)[1] - cy
+    const dx = limit === 0 ? half : Math.round(half * (1 - Math.abs(y - cy) / limit))
+    for (let x = Math.ceil(cx - dx); x <= cx + dx; x++) fill(x, y)
+  }
+  for (let i = 0; i <= count; i++) {
+    line(vertex(i, 0), vertex(i, count), edge)
+    line(vertex(0, i), vertex(count, i), edge)
   }
   if (limbless) {
     bodyVolume([cx, cy], side.height, radius, true, put)
-    return figure()
+  } else {
+    for (const contact of contacts) ellipse(pixel(contact), 2.6, 1.3, put('contact'))
+    drawQuarterBody(posed, pixel, right - left + 1, put)
   }
-  for (const contact of contacts) ellipse(pixel(contact), 2.6, 1.3, put('contact'))
+  const reference = figure()
+  const body = reference.pixels.filter(({ tone }) => tone !== 'contact' && tone !== 'ground_fill' && tone !== 'ground_edge')
+  let bodyLeft = reference.width
+  let bodyRight = 0
+  for (const { x } of body) {
+    bodyLeft = Math.min(bodyLeft, x)
+    bodyRight = Math.max(bodyRight, x)
+  }
+  const bodyTop = body[0].y
+  const geometry: QuarterCharacterGeometry = {
+    canvas: [reference.width, reference.height],
+    bounds: [bodyLeft, bodyTop, bodyRight - bodyLeft + 1, body[body.length - 1].y - bodyTop + 1],
+    feet: limbless ? [] : groundedFeet.map(pixel),
+    tileSize
+  }
+  return { figure: reference, geometry }
+}
 
+function drawQuarterBody(
+  posed: ReturnType<typeof posedBones>, pixel: (point: Vec3) => Point, width: number, put: ReturnType<typeof surface>['put']
+): void {
   const depth = ([x, y, z]: Vec3): number => (x + z) * Math.sqrt(3 / 8) + y / 2
   const farFirst = posed.map((bone) => ({
     ...bone, pivot: pixel(bone.head), end: pixel(bone.tail), depth: (depth(bone.head) + depth(bone.tail)) / 2
   })).sort((a, b) => a.depth - b.depth)
   const byName = new Map(farFirst.map((bone) => [bone.name, bone]))
-  for (const bone of farFirst) {
-    const parent = bone.parent === null ? undefined : byName.get(bone.parent)
+  const owners = new Map<number, (typeof farFirst)[number]>()
+  const key = (x: number, y: number) => y * width + x
+  const foreground = (bone: (typeof farFirst)[number]): boolean =>
+    bone.side === 'near' && (bone.group === 'arm' || bone.group === 'leg' || bone.group === 'foot')
+  // Keep the near limbs on the front of the trunk, even when the end of a lowered limb is farther back.
+  const drawOrder = [...farFirst.filter((bone) => !foreground(bone)), ...farFirst.filter(foreground)]
+  for (const bone of drawOrder) {
+    if (bone.radius <= 0) continue
     const head = bone.group === 'head'
-    const shoulder = bone.group === 'arm' && parent?.group === 'torso'
     const ends: [Point, Point] = head ? inset(bone.pivot, bone.end, bone.radius) : [bone.pivot, bone.end]
-    if (bone.radius > 0) {
-      const contactLimit = bone.group === 'foot' ? Math.max(bone.pivot[1], bone.end[1]) : Infinity
-      capsule(bone.radius, ends, contactLimit, put(bone.side === 'far' ? 'flesh_far' : 'flesh_near'))
-      if (head || shoulder) {
-        const [x, y] = ends[head ? 1 : 0]
-        ellipse([x, y - bone.radius / 2], bone.radius * 0.8, bone.radius * 0.4, put('flesh_top'))
-      }
-    }
-    const tone = put(bone.group === 'weapon' ? 'weapon' : 'bone_near')
-    if (parent !== undefined && !bone.connected) line(parent.end, bone.pivot, put('bone_near'))
-    line(bone.pivot, bone.end, tone)
-    put('joint')(...bone.pivot)
+    const contactLimit = bone.group === 'foot' ? Math.max(bone.pivot[1], bone.end[1]) : Infinity
+    const tone = put(bone.side === 'far' ? 'flesh_far' : foreground(bone) ? 'flesh_limb' : 'flesh_near')
+    capsule(bone.radius, ends, contactLimit, (x, y) => {
+      owners.set(key(x, y), bone)
+      tone(x, y)
+    })
   }
-  return figure()
+  const contour = put('flesh_edge')
+  for (const [cell, bone] of owners) {
+    if (!foreground(bone) && bone.group !== 'head') continue
+    const boundary = [-1, 1, -width, width].some((offset) => {
+      const neighbor = owners.get(cell + offset)
+      return neighbor !== undefined && (neighbor.group !== bone.group || neighbor.side !== bone.side)
+    })
+    if (boundary) contour(cell % width, Math.floor(cell / width))
+  }
+  for (const bone of drawOrder) {
+    const head = bone.group === 'head'
+    const shoulder = bone.group === 'arm' && foreground(bone) && byName.get(bone.parent ?? '')?.group === 'torso'
+    if (bone.radius <= 0 || (!head && !shoulder)) continue
+    const [x, y] = head ? inset(bone.pivot, bone.end, bone.radius)[1] : bone.pivot
+    const highlight = put('flesh_top')
+    ellipse([x, y - bone.radius / 2], bone.radius * 0.8, bone.radius * 0.4, (hx, hy) => {
+      if (owners.get(key(hx, hy)) === bone) highlight(hx, hy)
+    })
+  }
+  for (const bone of drawOrder) {
+    if (bone.group === 'weapon') {
+      line(bone.pivot, bone.end, put('weapon'))
+      continue
+    }
+    const mark = put('bone_near')
+    const end = bone.group === 'head' && bone.radius > 0
+      ? inset(bone.pivot, bone.end, bone.radius)[1].map(Math.round) as Point
+      : bone.end
+    line(bone.pivot, end, (x, y) => {
+      const visible = owners.get(key(x, y))
+      if ((visible === undefined && bone.radius === 0) || (visible?.group === bone.group && visible.side === bone.side)) mark(x, y)
+    })
+  }
+  const joint = put('joint')
+  for (const bone of drawOrder) {
+    if (bone.radius <= 0) continue
+    if (foreground(bone) || owners.get(key(...bone.pivot)) === bone) joint(...bone.pivot)
+  }
 }

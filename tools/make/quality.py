@@ -232,6 +232,20 @@ def must_keep_check(img, spec):
 
 def feet_check(img, skeleton):
     """The skeleton's feet on the ground against the picture's; None for a skeleton with none (a bat, a slime)."""
+    if "quarter" in skeleton:
+        feet = skeleton["quarter"]["feet"]
+        if not feet:
+            return None
+        alpha = img[..., 3] > 0
+        height, width = alpha.shape
+        # A contact is on the lower contour at its own projected depth.
+        lower = alpha & ~np.pad(alpha[1:], ((0, 1), (0, 0)))
+        seen = sum(bool(lower[max(0, y - 2):min(height, y + 3), max(0, x - 3):min(width, x + 4)].any())
+                   for x, y in feet)
+        detail = f"바닥에 닿는 끝: 참조 {len(feet)}개, 그림 {seen}개"
+        if seen < len(feet):
+            detail += ". 참조의 발끝 위치에서 다리가 보이는지 그림에서 봄"
+        return check("feet", seen < len(feet), detail, expected=len(feet), seen=seen)
     want = ground_ends(skeleton)
     if not want:
         return None

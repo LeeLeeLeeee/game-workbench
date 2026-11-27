@@ -25,6 +25,7 @@ import { isMaterialFix, isMaterialSettings, type MaterialFix, type MaterialSetti
 import { isTilesetFix, isTilesetSettings, type TilesetFix, type TilesetSettings } from './tileset'
 import { isMapFix, isMapSettings, type MapFix, type MapSettings } from './map'
 import { ALL_STEP_IDS, FAILURE_CAUSES, OLD_REQUEST, OLD_SPLIT_STEP, SUPPORTED_STEP_ORDERS, STEP_STATES, stepById, type FailureCause, type FixType, type StepId, type StepState } from './steps'
+import type { QuarterCharacterGeometry } from './stickFigure'
 import { TEMPLATE_IDS } from './templates'
 import { roundHalfUp, type Quat, type Vec3 } from './vec3'
 
@@ -176,6 +177,7 @@ export interface SkeletonFile {
   /** One per part, back to front; the 05 step names the parts after these and cuts each from its `bones`. */
   slots: Slot[]
   rest: SideRest
+  quarter?: QuarterCharacterGeometry
 }
 
 export interface ManifestStep {
@@ -194,6 +196,7 @@ export interface ManifestFile {
   specSha256: string
   /** The camera used for this request; absent on old requests. */
   view?: CameraView
+  tileSize?: number
   steps: ManifestStep[]
 }
 
@@ -551,7 +554,13 @@ export const parseSkeleton = (v: unknown): Result<SkeletonFile> =>
     ),
     ik: recordOf(shape<IkChain>({ bones: pair(isStr, isStr), end: isPoint, bend: oneOf([1, -1] as const) })),
     slots: arrayOf(shape<Slot>({ name: isStr, bone: isStr, part: nullable(isStr), bones: arrayOf(isStr) })),
-    rest: shape<SideRest>({ pivots: recordOf(isPoint), ends: recordOf(isPoint) })
+    rest: shape<SideRest>({ pivots: recordOf(isPoint), ends: recordOf(isPoint) }),
+    quarter: optional(shape<QuarterCharacterGeometry>({
+      canvas: isPoint,
+      bounds: (v): v is QuarterCharacterGeometry['bounds'] => Array.isArray(v) && v.length === 4 && v.every(isInt),
+      feet: arrayOf(isPoint),
+      tileSize: validTileSize
+    }))
   })
 
 /** A file of the old 05-split request names that step: refused as a whole, before its shape is read. */
@@ -567,6 +576,7 @@ export function parseManifest(v: unknown): Result<ManifestFile> {
     createdAt: isStr,
     specSha256: isStr,
     view: optional(oneOf(CAMERA_VIEW_IDS)),
+    tileSize: optional(validTileSize),
     steps: arrayOf(shape<ManifestStep>({ id: isStepId, file: isStr, gate: isBool, outDir: isStr }))
   })
   if (!result.ok) return result
@@ -615,7 +625,7 @@ export const parseGameMake = (v: unknown): Result<GameMakeFile> => parseFile<Gam
 export const parsePose = (v: unknown): Result<PoseFile> =>
   parseFile<PoseFile>(v, { version: VERSION, name: isStr, label: isStr, body: oneOf(BODY_KINDS), pose: recordOf(isQuat) })
 
-export function toSkeletonFile(char: string, side: SideSkeleton): SkeletonFile {
+export function toSkeletonFile(char: string, side: SideSkeleton, quarter?: QuarterCharacterGeometry): SkeletonFile {
   return {
     version: 1,
     char,
@@ -626,7 +636,8 @@ export function toSkeletonFile(char: string, side: SideSkeleton): SkeletonFile {
     bones: side.bones.map((b) => ({ name: b.name, parent: b.parent, pivot: b.pivot, radius: roundHalfUp(b.radius), part: b.part, side: b.side, group: b.group })),
     ik: side.ik,
     slots: side.slots,
-    rest: side.rest
+    rest: side.rest,
+    ...(quarter === undefined ? {} : { quarter })
   }
 }
 

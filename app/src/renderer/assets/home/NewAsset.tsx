@@ -16,7 +16,7 @@ import { QUARTER_PARTS_MESSAGE, wantsParts } from '../../../shared/maker/steps'
 import { characterReference } from '../../../shared/maker/stickFigure'
 import { generateSkeleton, isLimblessSkeleton } from '../../../shared/maker/templates'
 import { tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type FinishedMaterial } from '../../../shared/maker/tileset'
-import type { MakerActionResult, MakerView, PresetView, StyleRefOption } from '../../../shared/types'
+import type { MakerActionResult, MakerView, NewAssetDefaults, PresetView, StyleRefOption } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, FloatingPanel, Icon, ScreenHeader, SidePanel, SideSlotHost, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { Dropdown } from '../../ui/Dropdown'
@@ -126,6 +126,11 @@ const notice = (auto: AutoRun | undefined): string => {
 const problemsOf = (result: MakerActionResult): string[] => result.ok ? [] : result.problems.map((p) => p.message)
 
 
+function defaultsHint(from: NewAssetDefaults['from']): string {
+  if (from?.kind === 'make') return `같은 게임에서 지난번(${from.title})에 쓴 값을 그대로 가져왔습니다.`
+  return from?.kind === 'game' ? '게임 설정의 팔레트를 가져왔습니다.' : '팔레트를 고르세요.'
+}
+
 /**
  * 새 에셋 (NewAsset.dc.html): kind, name, what it is, its body or size, 그림체와 색 on one screen; 만들기 시작 saves the
  * request and starts the agent (확정하면 자동으로 이어서 실행). Also 여러 개 한꺼번에 (name and description per line) and a
@@ -186,6 +191,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
    * changed on this form, since 자세히 정하기 edits the same 기준 and setup (its saves come back through adopt).
    */
   const [edited] = useState(() => ({ all: true, fields: new Set<FormField>() }))
+  const [paletteUpdate] = useState(() => ({ current: 0 }))
   /**
    * Waits for 자세히 정하기's pending saves (its editors, the game's view and tile size), so a start, a draft or a
    * preview uses what was just typed there; false when one did not go through.
@@ -201,6 +207,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   // The starting 그림체와 색 (the latest asset's, else the game palette), the game's view and tile size, and the lists.
   useEffect(() => {
     let alive = true
+    const paletteRead = paletteUpdate.current
     setAssetsLoaded(false)
     void (async () => {
       try {
@@ -213,14 +220,34 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
         setGame({ view: defaults.view, tileSize: defaults.tileSize })
         if (draft !== null) return
         setSettings((s) => withGame(s, defaults.view, defaults.tileSize))
-        setStyle({ artStyle: defaults.artStyle, palette: defaults.palette ?? { file: null, colors: [] }, outline: defaults.outline })
-        setStyleFrom(defaults.from?.kind === 'make' ? `같은 게임에서 지난번(${defaults.from.title})에 쓴 값을 그대로 가져왔습니다.` : defaults.from?.kind === 'game' ? '게임 설정의 팔레트를 가져왔습니다.' : '팔레트를 고르세요.')
+        const useDefaultPalette = paletteRead === paletteUpdate.current && !edited.fields.has('palette')
+        setStyle((current) => ({
+          artStyle: defaults.artStyle,
+          palette: useDefaultPalette ? defaults.palette ?? { file: null, colors: [] } : current.palette,
+          outline: defaults.outline
+        }))
+        if (useDefaultPalette) setStyleFrom(defaultsHint(defaults.from))
       } catch (e) {
         if (alive) setProblems([errorText(e)])
       }
     })()
     return () => { alive = false }
-  }, [gameId, draft])
+  }, [gameId, draft, edited, paletteUpdate])
+
+  useEffect(() => {
+    if (draft !== null || made !== null) return
+    let alive = true
+    const off = window.wb.onChanged((event) => {
+      if (event.gameId !== gameId || event.scope !== 'settings' || edited.fields.has('palette')) return
+      const read = ++paletteUpdate.current
+      void window.wb.makerDefaults(gameId).then((defaults) => {
+        if (!alive || read !== paletteUpdate.current || edited.fields.has('palette')) return
+        setStyle((current) => ({ ...current, palette: defaults.palette ?? { file: null, colors: [] } }))
+        setStyleFrom(defaultsHint(defaults.from))
+      }, (e: unknown) => { if (alive && read === paletteUpdate.current) setProblems([errorText(e)]) })
+    })
+    return () => { alive = false; off() }
+  }, [gameId, draft, made, edited, paletteUpdate])
 
   useEffect(() => {
     if (kind !== 'character') return

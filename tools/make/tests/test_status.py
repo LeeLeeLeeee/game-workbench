@@ -383,3 +383,19 @@ def test_a_skeleton_changed_after_the_start_starts_again_from_the_design(char_di
     assert all(rec["state"] == "pending" for rec in after["steps"].values())
     assert (char_dir / "02-pixel" / "_attempt-1" / "pixel.png").read_bytes() == b"old"
     assert status.prepare(char_dir, now=NOW)["next"] == "01-design", "handled: the next prepare reads the saved status"
+
+
+def test_quarter_tile_size_requires_new_requests_only_before_starting(char_dir):
+    game = char_dir.parent / "_game.json"
+    manifest_path = char_dir / "requests" / "manifest.json"
+    manifest = dict(read(manifest_path), view="quarter")
+    status.write_json_atomic(game, {"version": 1, "view": "quarter", "tileSize": 64})
+    status.write_json_atomic(manifest_path, manifest)
+    assert "한 칸 크기" in status.prepare(char_dir)["stop"]
+    status.write_json_atomic(manifest_path, dict(manifest, tileSize=24))
+    assert "한 칸 크기" in status.prepare(char_dir)["stop"]
+    assert not (char_dir / "status.json").exists()
+    status.write_json_atomic(manifest_path, dict(manifest, tileSize=64))
+    assert status.prepare(char_dir)["next"] == "01-design"
+    status.write_json_atomic(game, {"version": 1, "view": "quarter", "tileSize": 24})
+    assert status.prepare(char_dir)["next"] == "01-design"

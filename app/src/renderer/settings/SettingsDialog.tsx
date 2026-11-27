@@ -267,12 +267,13 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
           {make && <>
             <div className="field">
               <label htmlFor={`${id}-make-view`} className="field-label">제작 시점</label>
-              <select id={`${id}-make-view`} className="input" value={make.view} onChange={(e) => {
+              <select id={`${id}-make-view`} aria-describedby={`${id}-make-view-help`} className="input" value={make.view} onChange={(e) => {
                 const camera = CAMERA_VIEWS.find((v) => v.id === e.target.value)
                 if (camera) updateMake({ ...make, view: camera.id })
               }}>
                 {CAMERA_VIEWS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
               </select>
+              <p id={`${id}-make-view-help`} className="field-help">탑다운을 선택하면 캐릭터 제작에는 옆모습을 씁니다.</p>
             </div>
             <div className="field">
               <label htmlFor={`${id}-tile-size`} className="field-label">한 칸 크기 (px)</label>
@@ -280,7 +281,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
                 aria-invalid={makeProblem !== null} aria-describedby={`${id}-tile-help`} value={make.tileSize}
                 onChange={(e) => updateMake({ ...make, tileSize: e.target.value })} />
               <p id={`${id}-tile-help`} className="field-help" aria-live="polite">
-                {makeProblem ?? (makeSave.state.kind === 'error' ? makeSave.state.message : '새 프롭, 재질, 타일셋, 맵에 적용합니다.')}
+                {makeProblem ?? (makeSave.state.kind === 'error' ? makeSave.state.message : '새 프롭, 재질, 타일셋, 맵과 쿼터뷰 캐릭터 참조 그림에 적용합니다.')}
               </p>
             </div>
           </>}

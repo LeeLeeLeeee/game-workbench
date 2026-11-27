@@ -25,6 +25,7 @@ against the canvas or the asked height) or tool.
    legs centred under the root joint. It must keep a 1 px transparent ring. When that leaves the canvas (a
    four-legged skeleton's root is its rear hip), the legs are centred under the middle of the skeleton's joints
    instead (then the whole figure), before any shrinking. Bipeds, whose root is their middle, fit the first way.
+   Quarter-view characters use the saved projection's bounding box to place the body on the reference canvas.
 5. Items have no skeleton or height test. Drop specks first, remove least-cost lines on the longer axis until
    the figure fits (transpose wide figures), then centre it with a 1 px ring. Small figures are never enlarged.
 6. Quality warnings (quality.py, characters, items and props): density (recovered against asked height, characters)
@@ -310,7 +311,7 @@ def shrink(fig, want, line, keep_width=False):
     return np.delete(crop, choose_lines(line_costs(crop, line), fw - width), 0).transpose(1, 0, 2)
 
 
-def place(fig, canvas, ground_y, root_x, centre_x=None):
+def place(fig, canvas, ground_y, root_x, centre_x=None, *, center_bounds=False):
     """Figure on a transparent canvas: lowest row on ground_y, lower half's mean x on root_x. When that does not fit
     inside the 1 px transparent ring and centre_x is given: the lower half's mean x on centre_x, then the figure's
     middle on centre_x. None if none fits."""
@@ -321,11 +322,14 @@ def place(fig, canvas, ground_y, root_x, centre_x=None):
         return None
     crop = fig[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     fh, fw = crop.shape[:2]
-    low = np.nonzero(crop[fh // 2:, :, 3])[1]
     y0 = ground_y - fh + 1
     if y0 < 1 or ground_y > h - 2:
         return None
-    starts = [root_x - low.mean()] + ([centre_x - low.mean(), centre_x - fw / 2] if centre_x is not None else [])
+    if center_bounds:
+        starts = [root_x - fw / 2]
+    else:
+        low = np.nonzero(crop[fh // 2:, :, 3])[1]
+        starts = [root_x - low.mean()] + ([centre_x - low.mean(), centre_x - fw / 2] if centre_x is not None else [])
     starts = [int(round(x)) for x in starts]
     x0 = next((x for x in starts if 1 <= x and x + fw <= w - 1), None)
     if x0 is None:
@@ -393,7 +397,7 @@ def place_item(fig, size, line=None):
     return out
 
 
-def resize_character(fig, want, line, method="area"):
+def resize_character(fig, want, line, method="area", *, exact=False):
     """Small corrections remove repeated lines; large ones resample without a DP deletion limit."""
     fig = drop_specks(fig)
     ys, xs = np.nonzero(fig[..., 3])
@@ -401,10 +405,10 @@ def resize_character(fig, want, line, method="area"):
         return fig, "empty"
     crop = fig[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     h, w = crop.shape[:2]
-    if want * (1 - SHORT_MAX) <= h <= want + HEIGHT_TOL:
+    if h == want or (not exact and want * (1 - SHORT_MAX) <= h <= want + HEIGHT_TOL):
         return fig, "unchanged"
     if want < h <= want * (1 + FIT_MAX):
-        return shrink(fig, want, line), "line-removal"
+        return shrink(fig, want, line, keep_width=exact), "line-removal"
     width = max(1, round(w * want / h))
     if h < want or method == "nearest":
         return np.array(Image.fromarray(crop).resize((width, want), Image.Resampling.NEAREST)), "nearest"
@@ -420,9 +424,14 @@ class PlacementContext:
     offset: Sequence[int] | None = None
 
 
+def character_height(skeleton):
+    quarter = skeleton.get("quarter")
+    return quarter["bounds"][3] if quarter else skeleton["height"]
+
+
 def character_pixels(ctx: PlacementContext):
-    drawn, want = figure_height(ctx.figure), ctx.skeleton["height"]
-    canvas = ctx.skeleton["canvas"]
+    drawn, want = figure_height(ctx.figure), character_height(ctx.skeleton)
+    canvas = (ctx.skeleton.get("quarter") or ctx.skeleton)["canvas"]
     if drawn == 0:
         return None, canvas, None, "변환한 그림이 비었습니다. 투명도와 격자 진단을 확인하세요."
     placed, method = character_candidate(ctx.figure, ctx.spec, ctx.skeleton, ctx.line)
@@ -435,6 +444,13 @@ def character_pixels(ctx: PlacementContext):
 def character_candidate(fig, spec, skeleton, line, method="area"):
     """Preserve proportions. A canvas-limited candidate still has to pass the original height check."""
     colors = spec["criteria"]["palette"]["colors"]
+    quarter = skeleton.get("quarter")
+    if quarter:
+        left, top, width, height = quarter["bounds"]
+        resized, used = resize_character(fig, height, line, method, exact=True)
+        placed = place(to_palette(resized, colors), quarter["canvas"], top + height - 1,
+                       left + width / 2, center_bounds=True)
+        return placed, used
     root_x, centre_x = skeleton["bones"][0]["pivot"][0], skeleton_centre(skeleton)
     resized, used = resize_character(fig, skeleton["height"], line, method)
     placed = place(to_palette(resized, colors), skeleton["canvas"], skeleton["ground_y"], root_x, centre_x)
@@ -623,6 +639,7 @@ def convert(spec, skeleton, source, offset=None):
     kind = spec.get("kind", "character")
     colors = spec["criteria"]["palette"]["colors"]
     material, tileset, character = kind == "material", kind == "tileset", kind == "character"
+    target = character_height(skeleton) if character else None
     line = darkest(colors) if not (material or tileset) and spec["criteria"]["outline"] == "darkest" else None
     if material or tileset:
         # image_gen leaves 252-253 on opaque pixels: the same threshold as the grid, so only real holes stay empty.
@@ -630,7 +647,7 @@ def convert(spec, skeleton, source, offset=None):
         source[..., 3] = np.where(source[..., 3] >= ALPHA, 255, 0)
     logical, grid = (tileset_grid(source, spec["tileset"]) if tileset else
                      material_grid(source, spec["material"]) if material else
-                     detect_grid(source, skeleton["height"]) if character else detect_grid(source))
+                     detect_grid(source, target) if character else detect_grid(source))
     result = {"grid": grid, "logical": logical, "failure": None}
 
     def failed(message, cause, checks=()):
@@ -647,15 +664,15 @@ def convert(spec, skeleton, source, offset=None):
         return failed("디자인 배경이 투명하지 않습니다. 디자인을 다시 요청하세요.", "design")
     fig = to_palette(logical, colors)
     if kind in quality.QUALITY_KINDS:
-        result["quality"] = {"density": quality.density(skeleton["height"], figure_height(fig)) if character else None,
+        result["quality"] = {"density": quality.density(target, figure_height(fig)) if character else None,
                              "clusters": quality.clusters(drop_specks(fig))}
     if character:
         candidate, method = character_candidate(fig, spec, skeleton, line)
         actual = figure_height(candidate) if candidate is not None else 0
         result["resample"] = {
-            "sourceHeight": figure_height(fig), "targetHeight": skeleton["height"],
+            "sourceHeight": figure_height(fig), "targetHeight": target,
             "actualHeight": actual,
-            "heightOk": skeleton["height"] * (1 - SHORT_MAX) <= actual <= skeleton["height"] + HEIGHT_TOL,
+            "heightOk": target * (1 - SHORT_MAX) <= actual <= target + HEIGHT_TOL,
             "method": method,
             "mustReview": quality.keep_texts(spec["criteria"]["mustKeep"]),
             "note": "수치 검사는 디자인 보존을 보증하지 않습니다. 원본과 후보의 눈·얼굴·팔다리·윤곽을 1배/4배에서 비교하세요."}
@@ -685,11 +702,11 @@ def convert(spec, skeleton, source, offset=None):
     sb = grid["blockSize"]
     # A grid found far too coarse makes a tiny figure that is then blown up: eyes and crowns vanish (2026-11-22 spider:
     # 11.1 px blocks on a 3.5 px drawing, 23 rows stretched to 74). The real grid is never this far off the asked height.
-    coarse = character and figure_height(fig) < COARSE_SHARE * skeleton["height"]
+    coarse = character and figure_height(fig) < COARSE_SHARE * target
     grid_detail = f"격자 {sb[0]}×{sb[1]}px, 맞음 {grid['fitScore']}" + (" (정사각 격자로 다시 찾음)" if grid["squareSearch"] else "")
     if coarse:
-        grid_detail = (f"격자를 너무 크게 잡은 것 같습니다: {sb[0]}px 칸으로 키 {figure_height(fig)}칸이 되어 기준 {skeleton['height']}칸까지 "
-                       f"{skeleton['height'] / max(1, figure_height(fig)):.1f}배 키워야 합니다(대비 {grid['gridContrast']}). 디자인의 실제 칸 크기를 확인하세요.")
+        grid_detail = (f"격자를 너무 크게 잡은 것 같습니다: {sb[0]}px 칸으로 키 {figure_height(fig)}칸이 되어 기준 {target}칸까지 "
+                       f"{target / max(1, figure_height(fig)):.1f}배 키워야 합니다(대비 {grid['gridContrast']}). 디자인의 실제 칸 크기를 확인하세요.")
     checks = [
         {"id": "size", "ok": placed.shape[:2] == (h, w), "detail": f"{placed.shape[1]}×{placed.shape[0]}"},
         {"id": "palette", "ok": bad == 0, "detail": f"팔레트 밖 색 {bad}개"},
@@ -783,7 +800,7 @@ def preview(d, candidate, box=None):
         print(e)
         return 1
     source = load_rgba(d / path)
-    target = skeleton["height"] if skeleton else None
+    target = character_height(skeleton) if skeleton else None
     report = {"version": 1, "ok": False, "height": None, "targetHeight": target, "block": None, "fits": False, "problems": [],
               "density": None, "clusters": None}
     if spec.get("kind") == "map":

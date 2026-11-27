@@ -99,7 +99,9 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
                     })}
                   </>}
                   {view.skeleton && <figure>
-                    <StickCanvas skeleton={view.skeleton} box={120} label="뼈대 그림" reference={requests?.reference} />
+                    {requests?.referenceImage
+                      ? <img className="mk-stick" src={requests.referenceImage} alt="뼈대 그림" style={{ maxWidth: 120, maxHeight: 120 }} />
+                      : <StickCanvas skeleton={view.skeleton} box={120} label="뼈대 그림" reference={requests?.reference} />}
                     <figcaption className="caption">
                       뼈대 그림
                     </figcaption>

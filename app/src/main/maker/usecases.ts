@@ -10,6 +10,7 @@ import {
   parseGameMake,
   parsePose,
   parsePreset,
+  parseSkeleton,
   parseSpec,
   patchCriteria,
   previewFile,
@@ -40,7 +41,7 @@ import { isTilesetFix, tilesetReference, tilesetScale, type FinishedMaterial, ty
 import { isMapFix, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { currentStage, makerStages } from '../../shared/maker/stages'
 import { QUARTER_PARTS_MESSAGE, wantsParts, type StepId } from '../../shared/maker/steps'
-import { characterReference, referencePixels } from '../../shared/maker/stickFigure'
+import { characterReference, quarterCharacterReference, referencePixels } from '../../shared/maker/stickFigure'
 import { isLimblessSkeleton } from '../../shared/maker/templates'
 import type { SideSkeleton } from '../../shared/maker/projection'
 import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
@@ -314,19 +315,36 @@ function sendBlockers(store: RequestChecks, spec: SpecFile, camera: CameraView):
   return [...problems, { field: 'criteria.palette.file', message: `팔레트 파일(${file}): ${read.message} 경로를 고치거나 비웁니다.` }]
 }
 
-/** The request markdown from the saved spec; nothing is written. */
-export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo, 'readStatus' | 'readManifest'>, char: string): MakerRequestsView | null {
+/** The request preview uses the saved files once a quarter-view character has started. */
+export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo, 'readStatus' | 'readManifest' | 'readText'> & Pick<MakeMediaPort, 'readImage'>, char: string): MakerRequestsView | null {
   const spec = specOrNull(store, char)
   if (spec === null) return null
-  const camera = 'skeleton' in spec && store.readStatus(char) !== null ? store.readManifest(char)?.view ?? 'side' : requestCamera(store, spec)
+  const started = 'skeleton' in spec && store.readStatus(char) !== null
+  const manifest = started ? store.readManifest(char) : null
+  const camera = started ? manifest?.view ?? 'side' : requestCamera(store, spec)
   const { side } = specFacts(spec)
-  const reference = side !== null && 'skeleton' in spec && (camera === 'quarter' || isLimblessSkeleton(spec.skeleton))
-    ? characterRequestReference(store, spec, side, camera)
+  const referenceImage = started && camera === 'quarter' ? store.readImage(char, 'skeleton-ref.png') : null
+  const tile = manifest?.tileSize ?? requestTileSize(store)
+  const savedSkeleton = referenceImage === null ? null : parseSkeleton(store.readJson(char, 'skeleton.json'))
+  const savedGeometry = savedSkeleton?.ok ? savedSkeleton.value.quarter : undefined
+  const quarter = side !== null && 'skeleton' in spec && camera === 'quarter' && savedGeometry === undefined
+    ? quarterCharacterReference(spec.skeleton, side, tile)
     : undefined
+  const reference = (referenceImage === null ? quarter?.figure : undefined) ?? (side !== null && 'skeleton' in spec && camera !== 'quarter' && isLimblessSkeleton(spec.skeleton)
+    ? characterReference(spec.skeleton, side, camera, tile)
+    : undefined)
+  const requests = buildRequests(spec, side, undefined, camera, spec.kind === 'map' ? listMapAssets(store) : undefined, savedGeometry ?? quarter?.geometry)
+  if (started && camera === 'quarter') {
+    for (const step of requests.steps) {
+      const saved = store.readText(char, step.file, 64_000)
+      if (saved !== null) step.markdown = saved.text
+    }
+  }
   return {
-    requests: buildRequests(spec, side, undefined, camera, spec.kind === 'map' ? listMapAssets(store) : undefined),
+    requests,
     problems: sendBlockers(store, spec, camera),
-    ...(reference === undefined ? {} : { reference })
+    ...(reference === undefined ? {} : { reference }),
+    ...(referenceImage === null ? {} : { referenceImage })
   }
 }
 
@@ -339,18 +357,10 @@ const requestCamera = (store: Pick<MakeLibraryRepo, 'readGame'>, spec: SpecFile)
   return 'skeleton' in spec && view === 'top-down' ? 'side' : view
 }
 
-function characterRequestReference(store: Pick<MakeLibraryRepo, 'readGame'>, spec: CharacterSpecFile, side: SideSkeleton, camera: CameraView) {
-  return characterReference(spec.skeleton, side, camera, getGameMake(store).tileSize ?? DEFAULT_TILE_SIZE)
-}
+const requestTileSize = (store: Pick<MakeLibraryRepo, 'readGame'>): number => getGameMake(store).tileSize ?? DEFAULT_TILE_SIZE
 
-const REQUEST_REFERENCES: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: RequestReferenceWriter, camera: CameraView) => () => void } = {
-  character: (spec) => (store, camera) => {
-    const side = sideOf(spec)
-    const reference = characterRequestReference(store, spec, side, camera)
-    // Image 1 at the frame's scale on its output canvas.
-    store.writeSkeleton(spec.char, toSkeletonFile(spec.char, side), reference, magnification(spec.criteria.grid))
-    return () => {}
-  },
+const REQUEST_REFERENCES: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: RequestReferenceWriter) => () => void } = {
+  character: () => () => () => {},
   item: () => () => () => {},
   prop: (spec) => (store) => () => store.writeDirectionRefs(spec.char, [{ file: 'prop-ref.png', ref: propReference(spec.prop, getGameMake(store).view) }], magnification(spec.criteria.grid)),
   material: () => () => () => {},
@@ -399,13 +409,21 @@ export function sendToAgent(store: RequestWriter, char: string, now: string): Ma
 }
 
 /** decisions.json, the reference pictures, style-ref.png and requests/ for `spec`; spec.json is written already. */
-function writeRequestFiles(store: RequestWriter, char: string, spec: SpecFile, now: string, camera = requestCamera(store, spec)): MakerActionResult {
+function writeRequestFiles(store: RequestWriter, char: string, spec: SpecFile, now: string, camera = requestCamera(store, spec), tile = requestTileSize(store)): MakerActionResult {
   const problems = sendBlockers(store, spec, camera)
   if (problems.length > 0) return refuse(problems)
-  const set = buildRequests(spec, specFacts(spec).side, undefined, camera, spec.kind === 'map' ? listMapAssets(store) : undefined)
+  const { side } = specFacts(spec)
+  const quarter = side !== null && 'skeleton' in spec && camera === 'quarter'
+    ? quarterCharacterReference(spec.skeleton, side, tile)
+    : undefined
+  const set = buildRequests(spec, side, undefined, camera, spec.kind === 'map' ? listMapAssets(store) : undefined, quarter?.geometry)
   const styleImage = spec.styleRef ? store.readStyleRef(spec.styleRef) : null
   if (spec.styleRef && styleImage === null) return refuse([{ field: 'styleRef', message: `그림체 참고로 고른 에셋(${spec.styleRef})의 확정 그림을 읽을 수 없습니다. 다시 고르거나 비우세요.` }])
-  const writeReferences = forSpec(spec, REQUEST_REFERENCES)(store, camera)
+  if (side !== null && 'skeleton' in spec) {
+    const reference = quarter?.figure ?? characterReference(spec.skeleton, side, camera, tile)
+    store.writeSkeleton(char, toSkeletonFile(char, side, quarter?.geometry), reference, magnification(spec.criteria.grid))
+  }
+  const writeReferences = forSpec(spec, REQUEST_REFERENCES)(store)
   // The manifest is written last (writeRequests): the agent never sees requests without their pictures.
   // The agent reads decisions.json too; write it so it exists from the first /make.
   if (spec.kind === 'map') store.writeSpec(char, spec)
@@ -414,7 +432,7 @@ function writeRequestFiles(store: RequestWriter, char: string, spec: SpecFile, n
   store.writeStyleRef(char, styleImage)
   const markdown = Object.fromEntries(set.steps.map((s) => [s.file, s.markdown]))
   const view = 'skeleton' in spec && camera === 'side' ? undefined : camera
-  store.writeRequests(char, buildManifest(set, now, store.specSha256(char), view), markdown)
+  store.writeRequests(char, buildManifest(set, now, store.specSha256(char), view, quarter?.geometry.tileSize), markdown)
   return OK
 }
 
@@ -437,11 +455,12 @@ export function changeSkeleton(store: RequestWriter & MakeProgressReader, char: 
     if (!next.ok) return next
     const file = parseSpec(next.value)
     if (!file.ok) return file
-    const camera = store.readManifest(char)?.view ?? 'side'
+    const manifest = store.readManifest(char)
+    const camera = manifest?.view ?? 'side'
     const blockers = sendBlockers(store, file.value, camera)
     if (blockers.length > 0) return refuse(blockers)
     store.writeSpec(char, file.value)
-    const written = writeRequestFiles(store, char, file.value, now, camera)
+    const written = writeRequestFiles(store, char, file.value, now, camera, manifest?.tileSize)
     if (!written.ok) return written
     const decisions = Job.requestSkeletonChange(readProgress(store, char, now), reason, now, store.specSha256(char))
     if (!decisions.ok) return decisions
@@ -548,8 +567,11 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     const manifest = store.readManifest(char)
     camera = job.started && 'skeleton' in spec ? manifest?.view ?? 'side' : requestCamera(store, spec)
     const cameraChanged = (manifest?.view ?? 'side') !== camera
-    stale = job.sent && !job.started && job.broken === null && (manifest?.specSha256 !== store.specSha256(char) || cameraChanged)
-    if (stale) job = { ...job, hint: cameraChanged ? '시점이 바뀌었습니다. 요청을 다시 저장하세요.' : specFacts(spec).staleHint }
+    const tileChanged = 'skeleton' in spec && camera === 'quarter' && manifest?.tileSize !== requestTileSize(store)
+    stale = job.sent && !job.started && job.broken === null && (manifest?.specSha256 !== store.specSha256(char) || cameraChanged || tileChanged)
+    const hint = cameraChanged ? '시점이 바뀌었습니다. 요청을 다시 저장하세요.'
+      : tileChanged ? '한 칸 크기가 바뀌었습니다. 요청을 다시 저장하세요.' : specFacts(spec).staleHint
+    if (stale) job = { ...job, hint }
   } catch (e) {
     fileProblem = messageOf(e)
     job = Job.mergeJob(null, null, emptyDecisions(char), now, spec)

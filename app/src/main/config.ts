@@ -11,7 +11,7 @@ import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
 import { openEditor } from './gym/runner'
-import { readSettings, writeJsonAtomic, writeSettings } from './workbench'
+import { normalizeSettings, readSettings, writeJsonAtomic, writeSettings } from './workbench'
 
 // App config in app.getPath('userData')/config.json (spec §2) and the app-shell IPC methods.
 
@@ -279,8 +279,13 @@ export function registerConfigIpc(ctx: MainContext, reviews: (gameId: string) =>
     }
   })
 
-  // The settings.json watcher emits the 'settings' change and re-arms the character folder watch.
-  handle('saveSettings', (gameId, settings) => writeSettings(getGame(gameId).path, settings))
+  handle('saveSettings', (gameId, settings) => {
+    const path = getGame(gameId).path
+    const paletteChanged = readSettings(path).palette !== normalizeSettings(settings).palette
+    writeSettings(path, settings)
+    // A new game's .workbench folder may not have been picked up by the watcher yet.
+    if (paletteChanged) ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+  })
 
   handle('openGodotEditor', (gameId, resPath) => openGodotEditor(getGame(gameId), resPath))
 

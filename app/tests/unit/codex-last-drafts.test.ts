@@ -14,7 +14,8 @@ import { screenOf } from '../../src/renderer/assets/maker/kindScreens'
 import type { AssetSetup, SpecStart } from '../../src/shared/maker/spec'
 import type { CriteriaPatch } from '../../src/shared/maker/files'
 import type { CameraView, ReadyAssetKind } from '../../src/shared/maker/kinds'
-import type { MakerActionResult, MakerView } from '../../src/shared/types'
+import type { MakerActionResult, MakerView, NewAssetDefaults } from '../../src/shared/types'
+import type { ChangedEvent } from '../../src/shared/contracts/shell'
 import { createDraftHarness, elements, textOf, type Element, type Instance, type Slot } from './draft-form-harness'
 
 // Deterministic component lifecycle, including keyed remounts and effect cleanups.
@@ -66,9 +67,14 @@ const opened = vi.fn(), back = vi.fn()
 const NOW = '2026-11-15T00:00:00Z'
 const store = () => createMakeStore(game)
 const view = (): MakerView => ({ ...getMake(store(), 'asset_test', NOW)!, runCommands: { claude: '', codex: '' } })
+const changeListeners = new Set<(event: ChangedEvent) => void>()
 const api = {
-  onChanged: () => () => undefined,
-  makerDefaults: async () => ({ view: getGameMake(store()).view, tileSize: getGameMake(store()).tileSize ?? 16, artStyle: null, palette: { file: null, colors: ['#000000', '#ffffff', '#ff0000', '#00ff00'] }, outline: 'darkest', from: { kind: 'game' } }),
+  onChanged: (listener: (event: ChangedEvent) => void) => {
+    changeListeners.add(listener)
+    return () => { changeListeners.delete(listener) }
+  },
+  makerDefaults: vi.fn(async (): Promise<NewAssetDefaults> => ({ view: getGameMake(store()).view, tileSize: getGameMake(store()).tileSize ?? 16, artStyle: null, palette: { file: null, colors: ['#000000', '#ffffff', '#ff0000', '#00ff00'] }, outline: 'darkest', from: { kind: 'game' } })),
+  makerPickPalette: async () => ({ ok: true, file: 'mine.gpl', colors: ['#010101', '#f1f1f1'], copied: false }),
   makerPresets: async () => [], makerMaterials: async () => [], makerMapAssets: async () => ({ tilesets: [], props: [] }),
   makerStyleRefs: async () => [],
   makerGameSettings: async () => getGameMake(store()),
@@ -232,4 +238,28 @@ describe('last: kept game settings and late replies', () => {
     expect(api.makerSend).toHaveBeenCalledTimes(1)
     vi.useRealTimers()
   })
+})
+
+
+it('refreshes the game palette on a fresh open form and preserves a manually picked palette', async () => {
+  const defaults = await api.makerDefaults()
+  api.makerDefaults.mockResolvedValueOnce({ ...defaults, palette: null, from: null })
+  render()
+  await drain()
+  click('캐릭터')
+  change(labeled('이름'), 'asset_test')
+  change(labeled('설명'), '첫 캐릭터')
+  expect(button('만들기 시작').props.disabled).toBe(true)
+  const settingsChanged = () => changeListeners.forEach((fn) => fn({ gameId: 'g', scope: 'settings' }))
+  settingsChanged()
+  await drain()
+  expect(button('팔레트 4색 · 바꾸기')).toBeDefined()
+  expect(button('만들기 시작').props.disabled).toBe(false)
+
+  click('팔레트 4색 · 바꾸기')
+  click('팔레트 파일 고르기')
+  await drain()
+  settingsChanged()
+  await drain()
+  expect(button('mine.gpl 2색 · 바꾸기')).toBeDefined()
 })

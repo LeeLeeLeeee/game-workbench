@@ -127,13 +127,16 @@ def load(d):
         raise Stop("저장한 요청의 단계 목록을 읽을 수 없습니다.")
     if kind in CAMERA_KINDS and not (d / "status.json").exists():
         game_file = d.parent / "_game.json"
-        view = read_json(game_file)["view"] if game_file.exists() else "side"
+        game = read_json(game_file) if game_file.exists() else {"view": "side"}
+        view = game["view"]
         if kind in ("prop", "material", "tileset", "map"):
             view = spec[kind].get("view", view)
         if kind == "character" and view != "quarter":
             view = "side"
         if manifest.get("view", "side") != view:
             raise Stop("시점이 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
+        if kind == "character" and view == "quarter" and manifest.get("tileSize") != game.get("tileSize", 16):
+            raise Stop("한 칸 크기가 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
     skeleton = read_json(d / "skeleton.json") if kind == "character" else None
     manifest_sha = sha256(d / "requests" / "manifest.json")
     decisions = read_json(d / "decisions.json")["decisions"] if (d / "decisions.json").exists() else []
