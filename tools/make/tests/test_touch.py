@@ -123,7 +123,7 @@ def test_replace_records_both_colours_in_one_region_through_agent_wrapper(char_d
                             cwd=REPO, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     patches = read(pf)["patches"]
-    assert patches[0] == existing and len(patches) == 7
+    assert patches[0] == existing and [p["count"] for p in patches[1:]] == [5, 1]
     assert {p["reason"] for p in patches[1:]} == {"재질 색 맞춤"}
     after = touch.apply_patches(img, patches)
     assert touch.colour(after[21, 31]) == fill  # The earlier patch is visible. No A → B → C cascade.
@@ -135,6 +135,55 @@ def test_replace_records_both_colours_in_one_region_through_agent_wrapper(char_d
         result = subprocess.run([*command, *args, "--reason", "재질 색 맞춤"], cwd=REPO, env=env,
                                 capture_output=True, text=True)
         assert result.returncode != 0 and pf.read_bytes() == saved
+    result = subprocess.run([*command, "--undo-replace"], cwd=REPO, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    undone = touch.apply_patches(img, read(pf)["patches"])
+    assert touch.colour(undone[21, 32]) == fill
+    assert touch.colour(undone[21, 31]) == fill
+    result = subprocess.run([*command, "--undo-replace"], cwd=REPO, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert read(pf)["patches"] == [existing]
+
+
+def test_replace_undo_is_compact_and_keeps_original_target_and_later_edit(char_dir, monkeypatch):
+    monkeypatch.setattr(touch.aseprite_io, "available", lambda _: False)
+    small = cleaned(char_dir)
+    before, after = touch.colour(small[21, 31]), touch.colour(small[20, 30])
+    img = np.tile(small[20:40, 30:50], (8, 8, 1))
+    Image.fromarray(img).save(char_dir / "03-clean" / "clean.png")
+    pf = char_dir / "04-touch" / "patches.json"
+    assert touch.replace_colours(char_dir, [(before, after)], None, "치환")[0]["count"] == 20736
+    assert pf.stat().st_size < 5000
+    assert touch.run(char_dir) == 0
+    out = pf.parent
+    replaced = np.array(Image.open(out / "base.png"))
+    assert (replaced != img).any(-1).sum() == 20736
+    assert checks(char_dir)["patches"]["detail"] == "고친 칸 20736개"
+    patches = read(pf)["patches"]
+    patches += [{"x": 1, "y": 1, "before": after, "after": ".", "reason": "나중에 손질"}]
+    write(pf, {"patches": patches})
+    touch.undo_replace(char_dir)
+    assert touch.run(char_dir) == 0
+    img[1, 1] = (0, 0, 0, 0)
+    np.testing.assert_array_equal(np.array(Image.open(out / "base.png")), img)
+    assert checks(char_dir)["patches"]["detail"] == "고친 칸 1개"
+
+
+@pytest.mark.parametrize("state", ["needs_review", "done"])
+def test_replace_and_undo_require_an_open_touch_stage(char_dir, state):
+    img = cleaned(char_dir)
+    pair = (touch.colour(img[21, 31]), touch.colour(img[20, 30]))
+    touch.replace_colours(char_dir, [pair], None, "열려 있을 때")
+    pf = char_dir / "04-touch" / "patches.json"
+    saved = pf.read_bytes()
+    _, _, _, job, _ = touch.status.load(char_dir)
+    job["steps"]["04-touch"]["state"] = state
+    touch.status.save(char_dir, job)
+    with pytest.raises(ValueError, match="다시 요청"):
+        touch.replace_colours(char_dir, [pair[::-1]], None, "닫힌 뒤")
+    with pytest.raises(ValueError, match="다시 요청"):
+        touch.undo_replace(char_dir)
+    assert pf.read_bytes() == saved
 
 
 def test_failed_save_can_retry_without_changing_prior_pixels(char_dir, monkeypatch):

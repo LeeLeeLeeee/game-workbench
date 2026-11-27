@@ -5,6 +5,7 @@
   python3 tools/make/touch.py <char_dir> --box X Y W H              read only: a rectangle as letters + legend
   python3 tools/make/touch.py <char_dir> --replace OLD NEW [--replace OLD NEW ...]
       [--region X Y W H] --reason TEXT                            append colour replacements to patches.json
+  python3 tools/make/touch.py <char_dir> --undo-replace              undo the last colour replacement
   python3 tools/make/touch.py <char_dir> --outline                  outline tidy-up candidates (2026-11-22): 2x2 outline
       clumps to 1 cell, short outer-line gaps closed, non-outline strays -> 04-touch/outline-patches.json and
       review/outline-4x.png (now | proposed | changed cells, magenta); keep-list and rare accent colours untouched
@@ -14,7 +15,8 @@
       with (2026-11-22 spider: the agent read colours one cell at a time from before-mismatch errors).
 
 patches.json: {"patches": [{"x", "y", "before", "after", "reason"}]}, colours "#rrggbb" or "." (transparent), applied
-in order. A before that does not match the image stops the run (docs/asset-rules.md §2-4).
+in order. A colour replacement stores a region [x, y, w, h], its count and a base64-encoded row-major bit mask
+instead of individual coordinates. A before that does not match the image stops the run (docs/asset-rules.md §2-4).
 base.aseprite (RGB, one layer "base") is the touch-up surface: each run builds it from 03 + patches and exports
 base.png from it with the Aseprite CLI. Its sha256 at the export goes to 04-touch/touch.json; a file that changed since
 then was edited in Aseprite: the cells where it differs from 03 + patches are appended to patches.json (reason
@@ -29,6 +31,7 @@ outer line (darkest outline rule), and for characters, items and props quality.p
 The status is the agent's: 04 is a gate.
 """
 import argparse
+import base64
 import json
 import re
 import subprocess
@@ -67,9 +70,29 @@ def colour(px):
     return f"#{px[0]:02x}{px[1]:02x}{px[2]:02x}" if px[3] else "."
 
 
+def replacement_mask(p):
+    _, _, w, h = p["region"]
+    bits = np.frombuffer(base64.b64decode(p["mask"], validate=True), dtype=np.uint8)
+    return np.unpackbits(bits)[:w * h].reshape(h, w).astype(bool)
+
+
+def patch_count(patches):
+    return sum(p["count"] if "mask" in p else 1 for p in patches)
+
+
 def apply_patches(img, patches):
     img = img.copy()
     for i, p in enumerate(patches):
+        if "mask" in p:
+            x, y, w, h = p["region"]
+            cells = img[y:y + h, x:x + w]
+            mask = replacement_mask(p)
+            before = tuple(bytes.fromhex(p["before"][1:]))
+            selected = cells[mask]
+            if (selected[:, 3] == 0).any() or (selected[:, :3] != before).any():
+                sys.exit(f"patches.json #{i}: expects {p['before']} at the replacement cells. Re-check the patch.")
+            cells[mask] = (*bytes.fromhex(p["after"][1:]), 255)
+            continue
         now = colour(img[p["y"], p["x"]])
         if now != p["before"]:
             sys.exit(f"patches.json #{i} ({p['x']}, {p['y']}): expects {p['before']}, the image has {now}. Re-check the patch.")
@@ -233,13 +256,26 @@ def picture_now(d, source="now"):
         return f"{STEP}/base.png", load_rgba(d / STEP / "base.png")
     pf = d / STEP / "patches.json"
     patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
-    return f"03-clean/clean.png + {STEP}/patches.json ({len(patches)}칸)", apply_patches(load_rgba(d / "03-clean" / "clean.png"), patches)
+    return f"03-clean/clean.png + {STEP}/patches.json ({patch_count(patches)}칸)", apply_patches(load_rgba(d / "03-clean" / "clean.png"), patches)
+
+
+def replacement_inputs(d):
+    _, spec, _, job, _ = status.load(d)
+    if spec.get("kind") == "map":
+        raise ValueError("맵의 칸 색상표는 손질하지 않습니다.")
+    if job["steps"][STEP]["state"] not in ("pending", "running"):
+        raise ValueError("색을 고치려면 앱에서 픽셀 그림 손질을 다시 요청하세요.")
+    out = d / STEP
+    ase, rec = out / "base.aseprite", out / "touch.json"
+    if ase.exists() and (not rec.exists() or status.sha256(ase) != json.loads(rec.read_text(encoding="utf-8"))["aseprite"]):
+        raise ValueError("Aseprite 손질이 남아 있습니다. 먼저 옵션 없이 touch.py를 실행해 기록합니다.")
+    pf = out / "patches.json"
+    patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
+    return spec, pf, patches
 
 
 def replace_colours(d, replacements, region, reason):
-    spec = json.loads((d / "spec.json").read_text(encoding="utf-8"))
-    if spec.get("kind") == "map":
-        raise ValueError("맵의 칸 색상표는 손질하지 않습니다.")
+    spec, pf, patches = replacement_inputs(d)
     colors = {c.lower() for c in spec["criteria"]["palette"]["colors"]}
     pairs = [(before.lower(), after.lower()) for before, after in replacements]
     for before, after in pairs:
@@ -250,12 +286,6 @@ def replace_colours(d, replacements, region, reason):
     if not reason.strip():
         raise ValueError("고친 이유를 --reason에 적습니다.")
 
-    out = d / STEP
-    ase, rec = out / "base.aseprite", out / "touch.json"
-    if ase.exists() and (not rec.exists() or status.sha256(ase) != json.loads(rec.read_text(encoding="utf-8"))["aseprite"]):
-        raise ValueError("Aseprite 손질이 남아 있습니다. 먼저 옵션 없이 touch.py를 실행해 기록합니다.")
-    pf = out / "patches.json"
-    patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
     now = apply_patches(load_rgba(d / "03-clean" / "clean.png"), patches)
     h, w = now.shape[:2]
     x, y, rw, rh = region if region is not None else (0, 0, w, h)
@@ -266,14 +296,35 @@ def replace_colours(d, replacements, region, reason):
     for before, after in pairs:
         rgb = tuple(bytes.fromhex(before[1:]))
         match = (cells[..., 3] > 0) & (cells[..., :3] == rgb).all(-1)
-        added = [{"x": x + int(i), "y": y + int(j), "before": before, "after": after, "reason": reason.strip()}
-                 for j, i in zip(*np.nonzero(match))] if before != after else []
-        patches.extend(added)
-        counts.append({"before": before, "after": after, "count": len(added)})
+        count = int(match.sum()) if before != after else 0
+        change = {"before": before, "after": after, "count": count}
+        if count:
+            mask = base64.b64encode(np.packbits(match).tobytes()).decode("ascii")
+            patches.append({**change, "region": [x, y, rw, rh], "mask": mask, "reason": reason.strip()})
+        counts.append(change)
     if any(c["count"] for c in counts):
-        out.mkdir(parents=True, exist_ok=True)
+        pf.parent.mkdir(parents=True, exist_ok=True)
         status.write_json_atomic(pf, {"patches": patches})
     return counts
+
+
+def undo_replace(d):
+    _, pf, patches = replacement_inputs(d)
+    index = next((i for i in range(len(patches) - 1, -1, -1) if "mask" in patches[i]), None)
+    if index is None:
+        raise ValueError("되돌릴 색 치환 기록이 없습니다.")
+    apply_patches(load_rgba(d / "03-clean" / "clean.png"), patches)
+    removed = patches.pop(index)
+    x, y, w, h = removed["region"]
+    mask = replacement_mask(removed)
+    # Keep later hand edits. Only the first later patch at each changed cell needs a new before colour.
+    for patch in patches[index:]:
+        dx, dy = patch["x"] - x, patch["y"] - y
+        if 0 <= dx < w and 0 <= dy < h and mask[dy, dx]:
+            patch["before"] = removed["before"]
+            mask[dy, dx] = False
+    status.write_json_atomic(pf, {"patches": patches})
+    return {k: removed[k] for k in ("before", "after", "count", "reason")}
 
 
 def read_cells(d, cells=(), box=None, source="now"):
@@ -431,7 +482,7 @@ def outline_accept(d, skip=()):
     patches = json.loads(pf.read_text(encoding="utf-8"))["patches"] if pf.exists() else []
     status.write_json_atomic(pf, {"patches": patches + take})
     cand.unlink()
-    return {"added": len(take), "skipped": len(every) - len(take), "patches": len(patches) + len(take), "next": "touch.py를 다시 돌립니다"}
+    return {"added": len(take), "skipped": len(every) - len(take), "patches": patch_count(patches) + len(take), "next": "touch.py를 다시 돌립니다"}
 
 
 def run(d, others=()):
@@ -493,7 +544,7 @@ def run(d, others=()):
         {"id": "orphans", "ok": dots == 0, "detail": f"외톨이 점 {dots}개"},
         {"id": "outlineGaps", "ok": gaps == 0, "detail": f"외곽선 빠진 곳 {gaps}칸"},
         {"id": "patches", "ok": True,
-         "detail": f"고친 칸 {len(patches)}개" + (f" (이번에 Aseprite에서 {len(edited)}개)" if edited else "")},
+         "detail": f"고친 칸 {patch_count(patches)}개" + (f" (이번에 Aseprite에서 {len(edited)}개)" if edited else "")},
         {"id": "hints", "ok": True, "detail": f"살펴볼 곳 {len(found)}곳 (04-touch/hints.json)"},
         {"id": "aseprite", "ok": err is None and off == 0,
          "detail": f"Aseprite 실패, base.png만 만듦: {err}" if err
@@ -521,20 +572,23 @@ if __name__ == "__main__":
     ap.add_argument("--skip", nargs="+", default=[], metavar="X,Y", help="--outline-accept에서 뺄 칸")
     ap.add_argument("--from", dest="source", choices=("now", "base"), default="now",
                     help="now: 03 + patches.json(새 패치의 before가 맞아야 하는 그림), base: 마지막으로 내보낸 base.png")
-    ap.add_argument("--replace", nargs=2, action="append", metavar=("OLD", "NEW"), help="제작 팔레트의 두 색을 치환해 patches.json에 기록")
+    replace = ap.add_mutually_exclusive_group()
+    replace.add_argument("--replace", nargs=2, action="append", metavar=("OLD", "NEW"), help="제작 팔레트의 두 색을 치환해 patches.json에 기록")
+    replace.add_argument("--undo-replace", action="store_true", help="마지막 색 치환 한 건을 되돌림")
     ap.add_argument("--region", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="--replace의 영역 (생략하면 그림 전체)")
     ap.add_argument("--reason", help="--replace로 고친 이유")
     a = ap.parse_args()
-    if a.replace:
+    if not a.replace and (a.region is not None or a.reason is not None):
+        ap.error("--region과 --reason은 --replace와 함께 씁니다.")
+    if a.replace or a.undo_replace:
         if a.read or a.box or a.outline or a.outline_accept or a.others or a.skip or a.source != "now":
-            ap.error("--replace는 --reason과 선택 사항인 --region만 함께 씁니다.")
+            ap.error("색 치환·되돌리기와 다른 작업은 한 번에 실행할 수 없습니다.")
         try:
-            print(json.dumps(replace_colours(a.char_dir, a.replace, a.region, a.reason or ""), ensure_ascii=False))
-        except (ValueError, OSError) as e:
+            result = undo_replace(a.char_dir) if a.undo_replace else replace_colours(a.char_dir, a.replace, a.region, a.reason or "")
+            print(json.dumps(result, ensure_ascii=False))
+        except (ValueError, OSError, status.Stop) as e:
             sys.exit(str(e))
         sys.exit(0)
-    if a.region is not None or a.reason is not None:
-        ap.error("--region과 --reason은 --replace와 함께 씁니다.")
     if a.outline or a.outline_accept:
         try:
             skip = [tuple(int(v) for v in c.split(",")) for c in a.skip]
