@@ -123,3 +123,5 @@
 - 23:57 E2 마지막 수정 bc8a254: 밖에서 단위 1,847(기존 1), E2E 64, Python 705 통과. Opus 마지막 확인 요청. 실제 확인 지침 brief-verify-w4.md 준비.
 - 00:10 E2 마지막 확인(Opus) 0건. E2 다섯 커밋 main cherry-pick(1963def..9267487), 충돌 없음. Wave 4 끝 전체 시험(main): typecheck 0, 단위 1,848(기존 agent-launch 1 실패), Python 898, E2E 148 통과(1 건너뜀). app/out 다시 빌드. 사용자: Codex fast는 요청할 때만(~/.codex/config.toml의 service_tier 주석 처리), 시험은 묶음 끝에만 전체·그 밖에는 기능만. claude-a-4 실제 확인 시작.
 - 00:33 claude-a-4 Wave 4 실제 확인: E2·E4 통과(새 방 만들기, 칠하기, 바로 저장, 재시작, 게임에 넣기, 옆모습 새 방, Godot 로더로 열기, 둥근 정수리). E1 확인 지점 자체는 통과, 결함 셋: (1) 이미 넣은 맵은 02 다시 만들기도 막힘(E2 막음이 너무 넓음), (2) 02 확정 뒤 05가 '에이전트 작업 중'으로 멈춰 보이고 실행 버튼 없음(agents.ts:204 판정 추정), (3) 02 다시 요청 직후 02 탭이 '확정됨'이고 실행 버튼 숨김. gaps 5건. 먹물 서고 원본의 art/make .import 91개 삭제는 게임 쪽 커밋 e52e53c의 .gdignore 뒤 Godot이 정리한 것(이번 업데이트와 무관, 그대로 둠). 결함 셋과 gaps 둘을 구현 E1에게(app/w4-fix, 기능 시험만).
+- 00:48 결함 수정 637c5b2(app/w4-fix): 관련 단위 108, 맵·방 편집 E2E 24 통과(기능 시험만). Opus 확인 요청.
+- 00:52 결함 수정 확인(Opus) P 0(P3 1: 고친 넣은 맵이 게임보다 새로운 것이 목록에 안 보임 → followups). 637c5b2 main cherry-pick, app/out 다시 빌드. claude-a-4에게 결함 다섯 건만 다시 확인.
