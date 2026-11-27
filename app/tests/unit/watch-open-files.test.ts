@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Stats } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Stats } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
@@ -36,6 +36,45 @@ it.each(['new', 'existing'])('adds a .gitignore when syncing a %s Aseprite bridg
   syncAsepriteHosts([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
 
   expect(readFileSync(join(bridge, '.gitignore'), 'utf8')).toBe('*\n!.gitignore\n')
+})
+
+it('warns and continues syncing when the Aseprite bridge folder is read-only', () => {
+  game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-bridge-ignore-')))
+  const bridge = join(game, 'art/make/.aseprite-bridge')
+  mkdirSync(bridge, { recursive: true })
+  configureAsepriteBridge(game)
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  chmodSync(bridge, 0o555)
+  try {
+    expect(() => syncAsepriteHosts([{ id: 'g1', path: game, name: 'Game', godotPath: null }])).not.toThrow()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('.gitignore'), expect.objectContaining({
+      code: 'EACCES',
+      path: join(bridge, '.gitignore')
+    }))
+  } finally {
+    warn.mockRestore()
+    chmodSync(bridge, 0o755)
+  }
+})
+
+it('preserves an existing Aseprite bridge .gitignore without a warning', () => {
+  game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-bridge-ignore-')))
+  const bridge = join(game, 'art/make/.aseprite-bridge')
+  mkdirSync(bridge, { recursive: true })
+  const ignore = join(bridge, '.gitignore')
+  writeFileSync(ignore, 'custom\n')
+  configureAsepriteBridge(game)
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  try {
+    syncAsepriteHosts([{ id: 'g1', path: game, name: 'Game', godotPath: null }])
+
+    expect(readFileSync(ignore, 'utf8')).toBe('custom\n')
+    expect(warn).not.toHaveBeenCalled()
+  } finally {
+    warn.mockRestore()
+  }
 })
 
 it('watches only the files whose change is used: .json in art/make, request.json in the Aseprite bridge', () => {

@@ -234,7 +234,9 @@ export function syncAsepriteHosts(games: GameEntry[]): void {
     const root = resolve(makeDir(game.path), '.aseprite-bridge')
     mkdirSync(root, { recursive: true })
     try { writeFileSync(join(root, '.gitignore'), '*\n!.gitignore\n', { flag: 'wx' }) }
-    catch (error) { if (!record(error) || error.code !== 'EEXIST') throw error }
+    catch (error) {
+      if (!record(error) || error.code !== 'EEXIST') console.warn('Aseprite 브리지의 .gitignore를 만들지 못했습니다.', error)
+    }
     return realpathSync(root)
   }))
   for (const [root, host] of hosts) {
