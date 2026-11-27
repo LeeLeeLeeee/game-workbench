@@ -174,6 +174,8 @@ describe('notes', () => {
       const text = textOf(CandidateNote({ preview: alpha, oneLine }))
       expect(text).toContain('반투명에 걸린 곳: 타일 1, 4')
       expect(text).not.toContain('타일 10')
+      // A tileset names the check as 자세히 does (U2 review P3-2): an empty cell fails it too, so not 반투명.
+      expect(textOf(CandidateNote({ preview: alpha, oneLine, kind: 'tileset' }))).toContain('투명 칸에 걸린 곳: 타일 1, 4')
     }
     expect(textOf(CandidateNote({ preview: SHRUNK }))).not.toContain('걸린 곳')
   })
@@ -281,6 +283,7 @@ describe('a failed 디자인 (G-069)', () => {
     expect(textOf(tree).match(/검사에 떨어짐/g)).toHaveLength(1)
     expect(elements(tree).filter((e) => typeof e.props.caption === 'string').map((e) => e.props.caption)).toEqual(['후보 1', '후보 2', '떨어진 후보 1'])
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([SHOW, SHOW, EDGE])
+    expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.kind)).toEqual(['character', 'character', 'character'])
     press('3', 'Digit3')
     expect(h.pick).not.toHaveBeenCalled()
   })

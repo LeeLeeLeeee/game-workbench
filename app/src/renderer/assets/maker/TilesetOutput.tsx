@@ -97,7 +97,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
       </svg>}
     </div>
     <p role="status" className="caption">{output === null ? '검사 결과를 읽을 수 없습니다. 자세히를 확인하세요.' : output.mismatches.length ? `맞지 않는 경계 ${output.mismatches.length}쌍 · 붉은 표시를 확인하세요.` : '모든 이웃 타일의 경계가 이어집니다.'}</p>
-    {failed.some((check) => check.issues?.length) && <section aria-label="검사에 걸린 곳" className="mk-tileset-issues">{checkIssues(failed)}</section>}
+    {failed.some((check) => check.issues?.length) && <section aria-label="검사에 걸린 곳" className="mk-tileset-issues">{checkIssues(failed, 'tileset')}</section>}
     {mode === 'island' && output?.harmonized && <p className="caption">에이전트가 경계를 {output.harmonized.changedPixels}칸 고쳤습니다{showChanges ? ' · 분홍색이 고친 위치입니다.' : ''}</p>}
     {mode === 'sheet' && <output className="caption" aria-label="타일 연결 값" aria-live="polite">{label(shown)} · 가로 {cell(shown) % columns} 세로 {Math.floor(cell(shown) / columns)}{shown === -1 ? '' : ` · 연결 값 ${masks[shown]} (${masks[shown].toString(2).padStart(settings.layout === 16 ? 4 : 8, '0')})`}{tileIssues(shown)}</output>}
     {marking && <p className="caption">타일 모음에서 누르거나 방향키와 Enter로 고칠 타일을 표시하세요.</p>}

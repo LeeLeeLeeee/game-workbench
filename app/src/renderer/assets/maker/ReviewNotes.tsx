@@ -1,4 +1,5 @@
 import type { CandidatePreview, StepCheck } from '../../../shared/maker/files'
+import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { JobStep } from '../../../shared/maker/job'
 import type { MakerDiagnosis } from '../../../shared/types'
 import { Button, Icon } from '../../ui'
@@ -11,7 +12,9 @@ const SHORT_DIAGNOSIS = 240
  * Under a 디자인 후보: the agent's dry run of 02 (칸 크기 · 키 · 맞음) and how densely it was drawn, problems and dense or
  * speckled drawing as warnings. Nothing without one.
  */
-export function CandidateNote({ preview, oneLine = false }: { preview: CandidatePreview | null
+export function CandidateNote({ preview, oneLine = false, kind }: { preview: CandidatePreview | null
+  /** Names the checks as 자세히 does for this kind (a tileset's alpha is 투명 칸; U2 review P3-2). */
+  kind?: ReadyAssetKind
   /** Under a candidate on the review screen: the summary on one line (the rest of it in its title), so three fit side by
    *  side; the warnings below it in full (U1 review: a cut warning cannot be read). */
   oneLine?: boolean }) {
@@ -19,7 +22,7 @@ export function CandidateNote({ preview, oneLine = false }: { preview: Candidate
   if (summary === null) return null
   const quality = previewQuality(preview)
   const warn = !preview?.ok || !preview.fits || summary.problems.length > 0 || quality.some((q) => q.warn)
-  const issues = checkIssues(preview?.checks ?? [])
+  const issues = checkIssues(preview?.checks ?? [], kind)
   if (oneLine) {
     const info = [`미리보기: ${summary.line}`, ...quality.filter((q) => !q.warn).map((q) => q.text)]
     const warnings = [...quality.filter((q) => q.warn).map((q) => q.text), ...summary.problems]
@@ -49,13 +52,13 @@ const issueLine = (group: IssueGroup) => <li key={group.text}>
  * as, with its tiles; the colours past the first few fold. Checks without issues (old files) add nothing: their detail
  * is already the reason shown. A plain function, not a component, so the review harness reads its words.
  */
-export function checkIssues(checks: readonly StepCheck[]) {
+export function checkIssues(checks: readonly StepCheck[], kind?: ReadyAssetKind) {
   const failed = checks.filter((c) => !c.ok && c.issues !== undefined && c.issues.length > 0)
   if (failed.length === 0) return null
   return failed.map((check) => {
     const groups = issueGroups(check.issues ?? [])
     return <div key={`${check.id}/${check.candidate ?? ''}`} className="mk-check-issues">
-      <p className="mk-preview-problem">{checkLabel(check.id)}에 걸린 곳: </p>
+      <p className="mk-preview-problem">{checkLabel(check.id, kind)}에 걸린 곳: </p>
       <ul>{groups.slice(0, SHOWN_ISSUES).map(issueLine)}</ul>
       {groups.length > SHOWN_ISSUES && <details><summary>나머지 {groups.length - SHOWN_ISSUES}가지</summary><ul>{groups.slice(SHOWN_ISSUES).map(issueLine)}</ul></details>}
     </div>

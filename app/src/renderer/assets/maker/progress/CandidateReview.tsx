@@ -28,7 +28,7 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
       {/* Picked (the agent has not taken it up yet): no pick buttons, only 고름 on the chosen one. */}
       {pickStep.candidates.map((file, i) => <div key={file} className="mk-candidate">
         {image(file, `후보 ${i + 1}`, 640, false, undefined, pickStep.state === 'failed')}
-        <CandidateNote preview={view.previews[file] ?? null} oneLine />
+        <CandidateNote preview={view.previews[file] ?? null} oneLine kind={view.job.kind} />
         {pickStep.state !== 'failed' && (pickStep.waiting?.kind === 'pick'
           ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
           // A candidate is picked with one click or its number; the white button is the screen's own (Rules.dc.html).
@@ -62,6 +62,6 @@ function rejectedTry(view: MakerView, file: string, i: number, image: ImageFn) {
     {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
     {image(file, `떨어진 후보 ${i + 1}`, 640, false, undefined, false)}
     <p className="mk-rejected-word">검사에 떨어짐</p>
-    {view.previews[file] ? <CandidateNote preview={view.previews[file]} oneLine /> : <p className="caption">검사 기록을 읽을 수 없습니다.</p>}
+    {view.previews[file] ? <CandidateNote preview={view.previews[file]} oneLine kind={view.job.kind} /> : <p className="caption">검사 기록을 읽을 수 없습니다.</p>}
   </div>
 }
