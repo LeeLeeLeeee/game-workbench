@@ -421,7 +421,7 @@ class ClipTests(unittest.TestCase):
             self.hold(spec, [{}, {"recolor": {"#a03030": "#ffffff"}}, {}], restart=True)
         self.assertEqual((self.folder / "draft.aseprite").read_bytes(), b"hand-edited")
 
-    def test_hold_protects_recorded_touchups_at_their_moved_positions(self):
+    def test_hold_protects_all_registered_pixels_at_their_moved_positions(self):
         spec, original = self.hold_setup()
         red = (160, 48, 48, 255)
         original[1, 0] = original[9, 0] = red
@@ -447,11 +447,50 @@ class ClipTests(unittest.TestCase):
         })
         rows = ["2" + row[1:] if i in (1, 9) else row for i, row in enumerate(self.FIGURE)]
         clip.write_json(rig / "parts" / "body.json", {"at": [0, 0], "rows": rows})
-        _, frames = self.hold(spec, [{}, {"rows": [[1, 4, -1]]}, {"move": {"root": [1, 0]}}])
+        _, frames = self.hold(spec, [{}, {"rows": [[1, 4, -1], [9, 9, -1]]}, {"move": {"root": [1, 0]}}])
+        np.testing.assert_array_equal(frames[0], original)
         self.assertEqual([tuple(frames[i][y, x]) for i, (y, x) in enumerate([(1, 0), (0, 0), (1, 1)])], [red] * 3)
-        self.assertEqual([frames[0][9, 0, 3], frames[1][9, 0, 3], frames[2][9, 1, 3]], [0, 0, 0])
-        record = json.loads((self.folder / "import.json").read_text())
-        self.assertEqual([f["dots"] for f in record["clean"]["frames"]], [1, 1, 1])
+        self.assertEqual([tuple(frames[i][y, x]) for i, (y, x) in enumerate([(9, 0), (8, 0), (9, 1)])], [red] * 3)
+
+    def test_hold_rig_translation_keeps_alpha_254(self):
+        spec, original = self.hold_setup()
+        original[2, 4, 3] = 254
+        home = Path(self.tmp.name) / "assets" / "characters" / "hero"
+        Image.fromarray(original).save(home / "기준그림.png")
+        rig_dir = self.folder / "rig"
+        rig_dir.mkdir()
+        rig = {
+            "canvas": [8, 10],
+            "bones": [{"name": "root", "parent": None, "pivot": [4, 8]}],
+            "slots": [{"name": "body", "bone": "root", "part": "body"}],
+        }
+        clip.write_json(rig_dir / "rig.json", rig)
+        parts = {"body": {"at": [0, 0], "img": original.copy()}}
+        with patch("rig2d.load", return_value=(rig, parts)):
+            _, frames = self.hold(spec, [{}, {"move": {"root": [1, 0]}}, {}])
+        self.assertEqual(tuple(frames[1][2, 5]), (160, 48, 48, 254))
+
+    def test_hold_cleans_new_seam_cells_even_with_a_stale_touch_record(self):
+        spec, original = self.hold_setup()
+        speck = (164, 48, 48, 255)
+        original[4, 4] = speck
+        spec["source"]["palette"].append("#a43030")
+        home = Path(self.tmp.name) / "assets" / "characters" / "hero"
+        Image.fromarray(original).save(home / "기준그림.png")
+        made = self.make / "hero_make"
+        touch = made / "04-touch"
+        touch.mkdir(parents=True)
+        clip.write_json(made / "registered.json", {"asset": "hero"})
+        clip.write_json(made / "spec.json", {"criteria": {
+            "outline": "darkest", "palette": {"file": "", "colors": spec["source"]["palette"]},
+        }})
+        clip.write_json(touch / "patches.json", {"patches": [
+            {"x": 4, "y": 4, "before": "#a43030", "after": "#e8c45a", "reason": "미등록 수정"},
+        ]})
+
+        _, frames = self.hold(spec, [{}, {"rows": [[1, 4, -1]]}, {}])
+        self.assertEqual(tuple(frames[1][4, 4]), (160, 48, 48, 255))
+        self.assertEqual(tuple(frames[1][3, 4]), speck)
 
     def test_hold_moves_rig_parts_like_the_rows_and_reviews_without_the_nudged_warning(self):
         spec, original = self.hold_setup()
