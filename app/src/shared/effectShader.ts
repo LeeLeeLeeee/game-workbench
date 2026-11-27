@@ -47,8 +47,7 @@ export function brightPixelCount(rgba: ArrayLike<number>, w: number, h: number, 
   return count
 }
 
-// The sampler and frame travel through each stage explicitly. Godot exposes its default
-// texture only inside fragment(), while WebGL binds it as a global uniform.
+// WebGL binds the sheet as a uniform and passes it through the effect chain.
 const args = 'sampler2D sheet, ivec4 frame, float t, vec2 p'
 const pass = 'sheet, frame, t, '
 const scalar = (n: number): string => Number.isInteger(n) ? n.toFixed(1) : String(n)
@@ -71,51 +70,63 @@ float fx_noise(vec2 p, int period) {
              mix(fx_hash(c + ivec2(0, 1), period), fx_hash(c + ivec2(1, 1), period), f.x), f.y);
 }`
 
-function stage(effect: AssetEffect, prev: string): string {
-  const input = `${prev}(${pass}p)`
+function stage(
+  effect: AssetEffect,
+  p: string,
+  read: (point: string, local?: string) => string,
+  write: (color: string) => string,
+  suffix = ''
+): string {
+  const c = 'c' + suffix
+  const s = 's' + suffix
   if (effect.kind === 'shake') {
     const { amount, rate, axis } = effect.values
     const direction = axis === 'x' ? 'vec2(1.0, 0.0)' : 'vec2(0.0, 1.0)'
-    return `float shift = floor(${scalar(amount)} * sin(6.28318530718 * ${scalar(rate)} * t) + 0.5);
-  return ${prev}(${pass}p - ${direction} * shift);`
+    const shift = 'shift' + suffix
+    return `float ${shift} = floor(${scalar(amount)} * sin(6.28318530718 * ${scalar(rate)} * t) + 0.5);
+  ${read(`${p} - ${direction} * ${shift}`)}`
   }
   if (effect.kind === 'fog') {
     const { direction, speed, color, density } = effect.values
     const rgb = [1, 3, 5].map(i => scalar(parseInt(color.slice(i, i + 2), 16) / 255)).join(', ')
-    return `vec4 c = ${input};
-  vec2 q = p - vec2(${direction === 'left' ? '-' : ''}mod(floor(${scalar(speed)} * t), ${scalar(fogPeriod)}), 0.0);
+    return `${read(p, c)}
+  vec2 q = ${p} - vec2(${direction === 'left' ? '-' : ''}mod(floor(${scalar(speed)} * t), ${scalar(fogPeriod)}), 0.0);
   float n = 0.65 * fx_noise(q / 24.0, ${fogPeriod / 24}) + 0.35 * fx_noise(q / 9.0 + vec2(17.0, 5.0), ${fogPeriod / 9});
-  return vec4(mix(c.rgb, vec3(${rgb}), ${scalar(density / 100)} * (0.35 + 0.65 * n)), c.a);`
+  ${write(`vec4(mix(${c}.rgb, vec3(${rgb}), ${scalar(density / 100)} * (0.35 + 0.65 * n)), ${c}.a)`)}`
   }
   const { radius, strength, threshold } = effect.values
-  if (strength === 0) return `return ${input};`
-  return `vec4 c = ${input};
+  if (strength === 0) return read(p)
+  return `${read(p, c)}
   vec4 halo = vec4(0.0);
   for (int y = -${radius}; y <= ${radius}; y++) {
     for (int x = -${radius}; x <= ${radius}; x++) {
       vec2 delta = vec2(float(x), float(y));
       float d = length(delta);
       if (d > ${scalar(radius)}) { continue; }
-      vec4 s = ${prev}(${pass}p + delta);
-      if (!fx_bright(s, ${scalar(threshold / 100)})) { continue; }
-      float weight = s.a * (1.0 - d / ${scalar(radius + 1)}) * ${scalar(strength / 100)};
-      halo = max(halo, vec4(s.rgb * weight, weight));
+      ${read(`${p} + delta`, s)}
+      if (!fx_bright(${s}, ${scalar(threshold / 100)})) { continue; }
+      float weight = ${s}.a * (1.0 - d / ${scalar(radius + 1)}) * ${scalar(strength / 100)};
+      halo = max(halo, vec4(${s}.rgb * weight, weight));
     }
   }
-  float alpha = c.a + (1.0 - c.a) * halo.a;
-  if (alpha == 0.0) { return vec4(0.0); }
-  return vec4(min((c.rgb * c.a + halo.rgb) / alpha, vec3(1.0)), alpha);`
+  float alpha = ${c}.a + (1.0 - ${c}.a) * halo.a;
+  if (alpha == 0.0) { ${write('vec4(0.0)')} } else {
+    ${write(`vec4(min((${c}.rgb * ${c}.a + halo.rgb) / alpha, vec3(1.0)), alpha)`)}
+  }`
 }
+
+const bright = `
+bool fx_bright(vec4 c, float threshold) {
+  return c.a > 0.0 && dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) > threshold;
+}`
+const outsideFrame = 'any(lessThan(xy, ivec2(0))) || any(greaterThanEqual(xy, frame.zw))'
 
 /** A probe renders the threshold mask of the image entering the selected glow. */
 export const effectChainGlsl: EffectChain = (effects, probeId) => {
-  const parts = [`
-bool fx_bright(vec4 c, float threshold) {
-  return c.a > 0.0 && dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) > threshold;
-}
+  const parts = [`${bright}
 vec4 fx_source(${args}) {
   ivec2 xy = ivec2(floor(p));
-  if (any(lessThan(xy, ivec2(0))) || any(greaterThanEqual(xy, frame.zw))) { return vec4(0.0); }
+  if (${outsideFrame}) { return vec4(0.0); }
   return texelFetch(sheet, frame.xy + xy, 0);
 }`]
   const { active } = selectShaderEffects(effects)
@@ -129,8 +140,13 @@ vec4 fx_source(${args}) {
       return parts.join('\n')
     }
     const name = `fx_stage_${i}`
+    const write = (color: string) => `return ${color};`
+    const read = (point: string, local?: string) => {
+      const color = `${prev}(${pass}${point})`
+      return local ? `vec4 ${local} = ${color};` : write(color)
+    }
     parts.push(`vec4 ${name}(${args}) {
-  ${stage(effect, prev)}
+  ${stage(effect, 'p', read, write)}
 }`)
     prev = name
   }
@@ -153,7 +169,33 @@ void main() {
   fx_color = vec4(c.rgb * c.a, c.a);
 }`
 
-export const godotEffectShader: GodotEffectShader = (effects, frameWidth, frameHeight) => `// 지원하는 연결
+// Godot 4.7's dummy renderer cannot resolve the built-in sampler through a
+// function parameter. Inline the shared stages so all TEXTURE reads stay in fragment().
+function godotEffectBody(effects: readonly AssetEffect[]): string {
+  const emitSource = (point: string, dest: string) => `ivec2 xy = ivec2(floor(${point}));
+  ${dest} = (${outsideFrame}) ? vec4(0.0) : texelFetch(TEXTURE, frame.xy + xy, 0);`
+  let emit = emitSource
+  for (const [i, effect] of effects.entries()) {
+    const previous = emit
+    const p = `p_${i}`
+    emit = (point, dest) => {
+      const read = (at: string, local?: string) => {
+        if (!local) return previous(at, dest)
+        return `vec4 ${local};
+  {
+    ${previous(at, local).replaceAll('\n', '\n  ')}
+  }`
+      }
+      return `vec2 ${p} = ${point};
+  ${stage(effect, p, read, color => `${dest} = ${color};`, `_${i}`)}`
+    }
+  }
+  return emit('floor(pos) + origin - start', 'result')
+}
+
+export const godotEffectShader: GodotEffectShader = (effects, frameWidth, frameHeight) => {
+  const { active } = selectShaderEffects(effects)
+  return `// 지원하는 연결
 // Sprite2D는 그림 한 장 전체 또는 region_rect, hframes/vframes로 고른 한 프레임을 그립니다.
 // 반전, 배율, centered, offset을 사용할 수 있습니다.
 // AnimatedSprite2D는 SpriteFrames의 한 프레임을 그립니다. 트림한 AtlasTexture와 margin도 지원합니다.
@@ -186,7 +228,8 @@ void vertex() {
     VERTEX -= (2.0 * corner - 1.0) * fx_guard();
   }
 }
-${effectChainGlsl(effects)}
+${bright}
+${active.some(e => e.kind === 'fog') ? noise : ''}
 void fragment() {
   float t = fx_clock < 0.0 ? TIME : fx_clock;
   // The sprite's visible region may be smaller than its exported cell after atlas trimming.
@@ -210,6 +253,10 @@ void fragment() {
     start = mix(start, max(start, cell), multi);
     end = mix(end, min(end, cell + fx_size), multi);
   }
-  COLOR = fx_result(TEXTURE, ivec4(ivec2(start), ivec2(end - start)), t, floor(pos) + origin - start) * fx_modulate;
+  ivec4 frame = ivec4(ivec2(start), ivec2(end - start));
+  vec4 result;
+  ${godotEffectBody(active)}
+  COLOR = result * fx_modulate;
 }
 `
+}

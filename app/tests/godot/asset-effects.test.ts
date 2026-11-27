@@ -21,6 +21,14 @@ const width = 48
 const height = 24
 const middleRow = height / 2
 
+function prepareProject(game: string) {
+  writeSettings(game, { characterDir: 'assets', defaultFps: null, palette: null })
+  // macOS keychain access can fail in test runners. Use the system PEM bundle when available.
+  const tls = process.platform === 'darwin' && existsSync('/etc/ssl/cert.pem')
+    ? '[network]\ntls/certificate_bundle_override="/etc/ssl/cert.pem"\n' : ''
+  writeFileSync(join(game, 'project.godot'), '[rendering]\nrenderer/rendering_method="gl_compatibility"\n' + tls)
+}
+
 function sourceImage(character: boolean): Buffer {
   // Render the middle of a three-frame strip. Both neighbours are solid red; the current
   // frame has one white pixel at its right edge. A bad UV lookup makes a red fringe.
@@ -82,6 +90,31 @@ function fogTravel(first: PNG, later: PNG): number {
 }
 
 // cd app && npm run test:godot -- tests/godot/asset-effects.test.ts
+it.skipIf(!existsSync(godot))('compiles the exported effect material in headless Godot', () => {
+  const game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-effect-headless-')))
+  try {
+    prepareProject(game)
+    const { material } = prepare(game, 'character', [
+      { id: 'mist', kind: 'fog', on: true, values: { color: '#BDD3DF', density: 100, direction: 'right', speed: 2 } },
+      { id: 'edge', kind: 'glow', on: true, values: { threshold: 70, strength: 100, radius: 3 } },
+      { id: 'move-x', kind: 'shake', on: true, values: { axis: 'x', amount: 3, rate: 1 } },
+      { id: 'move-y', kind: 'shake', on: true, values: { axis: 'y', amount: 1, rate: 2 } }
+    ])
+    writeFileSync(join(game, 'check.gd'), `extends SceneTree
+
+func _initialize():
+	var material: ShaderMaterial = load("${material}")
+	quit(0 if material and material.shader else 1)
+`)
+    const result = spawnSync(godot, ['--headless', '--path', game, '--script', 'check.gd'], { encoding: 'utf8', timeout: 10000 })
+    const log = result.stdout + result.stderr
+    expect(result.status, log).toBe(0)
+    expect(log).not.toMatch(/(?:SCRIPT |SHADER )?ERROR:/)
+  } finally {
+    rmSync(game, { recursive: true, force: true })
+  }
+})
+
 // Requires a display for Godot's compatibility renderer; --headless uses the dummy renderer.
 it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 at fixed times', async () => {
   const game = realpathSync(mkdtempSync(join(tmpdir(), 'wb-effect-compare-')))
@@ -90,8 +123,7 @@ it.skipIf(!existsSync(godot))('compares exported Sprite2D materials with WebGL2 
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
   })
   try {
-    writeSettings(game, { characterDir: 'assets', defaultFps: null, palette: null })
-    writeFileSync(join(game, 'project.godot'), '[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
+    prepareProject(game)
     const char = prepare(game, 'character', [
       { id: 'move', kind: 'shake', on: true, values: { axis: 'x', amount: 3, rate: 1 } },
       { id: 'edge', kind: 'glow', on: true, values: { threshold: 70, strength: 100, radius: 3 } }
