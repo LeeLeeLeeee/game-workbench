@@ -1,6 +1,7 @@
 // Gym view models (Gym / Attempts / Result artboards = states of one item page) built from disk + live state.
 import { assetJudgmentBadge } from '../../shared/assetsStatus'
 import {
+  didRunPass,
   formatSeconds,
   formatTime,
   gymListStatus,
@@ -124,11 +125,11 @@ export function latestPair(metas: RunMeta[]): RunMeta[] {
 }
 
 /** Same judge outcome and same judgeFrame → reproduced. Fewer than two runs → unknown. */
-export function pairRepro(pair: { outcome: string; judgeFrame: number | null }[]): ReproState {
+export function pairRepro(pair: Pick<RunMeta, 'outcome' | 'judgeFrame'>[]): ReproState {
   if (pair.length < 2) return 'unknown'
   const [a, b] = pair
-  const judgeOutcome = (outcome: string) => outcome === 'pass_with_warnings' ? 'pass' : outcome
-  return judgeOutcome(a.outcome) === judgeOutcome(b.outcome) && a.judgeFrame === b.judgeFrame ? 'reproduced' : 'not_reproduced'
+  const sameOutcome = a.outcome === b.outcome || (didRunPass(a.outcome) && didRunPass(b.outcome))
+  return sameOutcome && a.judgeFrame === b.judgeFrame ? 'reproduced' : 'not_reproduced'
 }
 
 /** The saved input an attempt became, if any. */
@@ -321,7 +322,7 @@ export function pickShownRun(data: ItemData, bundle: ItemFactsBundle, runId: str
   if (requested) return requested
   if (!data.def.usesInput) return data.metas.find((m) => m.input === null) ?? data.metas[0] ?? null
   const latest = bundle.inputs.flatMap((i) => (i.facts.latest ? [i.facts.latest.runId] : []))
-  const failing = bundle.inputs.find((i) => i.facts.latest && i.facts.latest.outcome !== 'pass')?.facts.latest?.runId
+  const failing = bundle.inputs.find((i) => i.facts.latest && !didRunPass(i.facts.latest.outcome))?.facts.latest?.runId
   const shown = failing ? data.metas.find((m) => m.runId === failing) : data.metas.find((m) => latest.includes(m.runId))
   return shown ?? data.metas[0] ?? null
 }
@@ -333,7 +334,7 @@ async function resultView(data: ItemData, meta: RunMeta, load: ResultLoader): Pr
   const stoppedAt = meta.error?.frame ?? null
   const runLabel = `${formatTime(meta.at)} ${kindLabel(meta.kind)}`
   // reasonSentence cites reason.values for pass / fail only.
-  const hasJudgeReason = meta.outcome === 'pass' || meta.outcome === 'pass_with_warnings' || meta.outcome === 'fail'
+  const hasJudgeReason = didRunPass(meta.outcome) || meta.outcome === 'fail'
   const cited = hasJudgeReason ? Object.keys(result?.reason?.values ?? {}) : []
   return {
     runId: meta.runId,

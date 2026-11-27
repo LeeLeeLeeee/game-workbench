@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { LogicAgentReport } from '../../../shared/gymAgent'
+import { runBadge, runLogSummary } from '../../../shared/gymStatus'
+import type { RunOutcome } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, Card } from '../../ui'
+
+const REPORT_LABELS: Partial<Record<RunOutcome, string>> = { error: '실행 오류', no_judge: '판정 없음', not_triggered: '조건을 타지 못함' }
 
 /**
  * 에이전트에게 고쳐 달라고 하기: a logic experiment on this scene (it was made in 실험's 새 실험 before, 2026-11-15). The
@@ -49,12 +53,13 @@ export function LogicAgentCard({ gameId, item, gymRevision, canOpen, onOpen }: {
     {runs.length === 0 && <p className="gym-muted">이 장면의 실행 기록 없음</p>}
     {exceptions.map((row) => <div key={row.runId} className="gym-block">
       <div className="gym-line">
-        <strong>{row.verdict === 'error' ? '실행 오류' : row.verdict === 'fail' ? '실패' : row.verdict === 'no_judge' ? '판정 없음' : '조건을 타지 못함'}</strong>
+        <strong>{REPORT_LABELS[row.verdict] ?? runBadge(row.verdict).text}</strong>
         <span>{[
           row.error?.line,
           ...Object.entries(row.reason?.values ?? {}).map(([name, value]) => `${name} = ${value}`),
           row.input,
-          row.judgeFrame === null ? null : `게임 프레임 ${row.judgeFrame}`
+          row.judgeFrame === null ? null : `게임 프레임 ${row.judgeFrame}`,
+          runLogSummary(row.logCounts)
         ].filter(Boolean).join(' · ')}</span>
       </div>
       <div className="gym-actions">

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import type { GymInputResult } from '../../shared/gymInput'
-import { runBadge } from '../../shared/gymStatus'
-import type { ActionResult, InputPress, RunResult } from '../../shared/types'
+import type { GymInputResult, GymInputRunResult } from '../../shared/gymInput'
+import { runBadge, runLogSummary } from '../../shared/gymStatus'
+import type { ActionResult, InputPress } from '../../shared/types'
 import { errorText } from '../input'
 import { Badge, Button } from '../ui'
 import './inputTable.css'
@@ -59,12 +59,15 @@ function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { s
   const { input, sourceHash, sceneChanged, maxFrames } = source
   const [frame, setFrame] = useState(input.baseInput?.frame ?? 0)
   const [draft, setDraft] = useState<InputPress[] | null>(null)
-  const [result, setResult] = useState<RunResult | null>(null)
+  const [run, setRun] = useState<Extract<GymInputRunResult, { ok: true }> | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const drag = useRef<{ action: string; frame: number } | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const presses = draft ?? input.presses
+  const judgeFrame = run?.result.judgeFrame ?? null
+  const resultBadge = run ? runBadge(run.outcome) : null
+  const logSummary = runLogSummary(run?.logCounts)
   const start = Math.floor(frame / PAGE) * PAGE
   const frames = Array.from({ length: Math.min(PAGE, input.frames - start) }, (_, i) => start + i)
   useEffect(() => {
@@ -78,7 +81,7 @@ function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { s
       for (let f = Math.min(from, to); f <= Math.max(from, to); f++) next = setCell(next, action, f, on)
       return next
     })
-    setResult(null)
+    setRun(null)
     setProblem(null)
   }
 
@@ -144,13 +147,13 @@ function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { s
             </td>
           })}</tr>
         })}
-        <tr><th scope="row">판정</th>{frames.map((f) => <td key={f} data-cursor={f === frame} data-judged={result?.judgeFrame === f}
-          aria-label={result?.judgeFrame === f ? `게임 프레임 ${f} · ${runBadge(result.verdict).text}` : undefined} />)}</tr>
+        <tr><th scope="row">판정</th>{frames.map((f) => <td key={f} data-cursor={f === frame} data-judged={judgeFrame === f}
+          aria-label={judgeFrame === f && resultBadge ? `게임 프레임 ${f} · ${resultBadge.text}` : undefined} />)}</tr>
         </tbody>
       </table>
     </div>
     <p role="status" className="gym-input-tools caption">
-      {result ? <><Badge {...runBadge(result.verdict)} />{result.judgeFrame !== null && `게임 프레임 ${result.judgeFrame}`}</>
+      {resultBadge ? <><Badge {...resultBadge} />{judgeFrame !== null && `게임 프레임 ${judgeFrame}`}{logSummary && <span>{logSummary}</span>}</>
         : draft ? '고친 뒤 아직 안 돌림' : '이 표에서 아직 안 돌림'}
     </p>
     <div className="gym-input-tools">
@@ -160,9 +163,9 @@ function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { s
         return saved
       })}>여기서 갈라 새 기록</Button>
       <Button disabled={busy} onClick={() => void act(async () => {
-        setResult(null)
+        setRun(null)
         const run = await window.wb.gymRunInput(gameId, item, name, presses, sourceHash)
-        if (run.ok) setResult(run.result)
+        if (run.ok) setRun(run)
         return run
       })}>앱에서 돌리기</Button>
       <Button disabled={busy || frame >= maxFrames} onClick={() => void act(() => window.wb.gymReplayInput(gameId, item, name, frame, presses, sourceHash))}>Godot로 돌리기</Button>

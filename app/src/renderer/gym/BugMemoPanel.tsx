@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BugMemoDraft, BugMemoEntry } from '../../shared/bugMemos'
+import { didRunPass, runBadge } from '../../shared/gymStatus'
 import type { GymItemView } from '../../shared/types'
 import { errorText } from '../input'
 import { Badge, Button, Card, FloatingPanel } from '../ui'
@@ -75,10 +76,11 @@ export function BugMemoPanel({ gameId, view, start, onSelect, onReplay }: {
     {entries.map((row) => {
       if (!row.memo) return <p key={row.id} role="status" className="caption">{row.id} · 메모를 읽을 수 없습니다</p>
       const verified = row.memo.state === 'verified'
-      const failed = verified && row.latestOutcome !== null && row.latestOutcome !== 'pass'
+      const failed = verified && row.latestOutcome !== null && !didRunPass(row.latestOutcome)
       return <button key={row.id} type="button" className="gym-history-row gym-bug-row" aria-current={row.id === selected ? 'true' : undefined} onClick={() => choose(row)}>
         <span className="gym-history-detail">{row.memo.expected}</span>
         <Badge text={failed ? '다시 실패' : verified ? '고침 확인' : '안 고침'} tier={failed ? 'attention' : verified ? 'done' : 'review'} />
+        {row.latestOutcome === 'pass_with_warnings' && <Badge {...runBadge(row.latestOutcome)} />}
         {row.problem && <span className="caption">{row.problem}</span>}
       </button>
     })}

@@ -12,6 +12,7 @@ import type {
   ReproState,
   RunError,
   RunKind,
+  RunLogCounts,
   RunOutcome,
   RunVerdict
 } from './contracts/gym'
@@ -178,6 +179,15 @@ export function runBadge(outcome: RunOutcome): BadgeView {
   return { ...RUN_BADGES[outcome] }
 }
 
+export function didRunPass(outcome: RunOutcome): boolean {
+  return outcome === 'pass' || outcome === 'pass_with_warnings'
+}
+
+export function runLogSummary(counts?: RunLogCounts): string | null {
+  if (!counts || (counts.errors === 0 && counts.warnings === 0)) return null
+  return `로그 오류 ${counts.errors} · 경고 ${counts.warnings}`
+}
+
 /** `{k} = {v}` parts (mono) joined by `, ` in reason.values order. */
 function valueParts(run: RunFacts, reason: Reason): RichText {
   return Object.entries(reason.values).flatMap(([name, value], i) => [
@@ -204,7 +214,7 @@ export function reasonSentence(run: RunFacts): RichText {
   const reason = run.reason
   if (run.outcome === 'no_judge' || !reason) return []
   const head =
-    run.outcome === 'pass' || run.outcome === 'pass_with_warnings'
+    didRunPass(run.outcome)
       ? `프레임 ${reason.whenFrame}부터 ${reason.judgeFrame - reason.whenFrame}프레임 만에 기대 결과가 나왔습니다.`
       : `프레임 ${reason.whenFrame}부터 ${reason.within}프레임 안에 기대 결과가 나오지 않았습니다.`
   const values = valueParts(run, reason)
@@ -308,8 +318,9 @@ function newestRun(runs: RunFacts[]): RunFacts {
 }
 
 function verdictStatus(judgment: GymJudgment, verdict: Verdict, auto: RunFacts | null): GymListStatus {
-  const differs = auto !== null && auto.outcome !== 'no_judge' && (verdict === 'good') !== (auto.outcome === 'pass')
-  const note = differs ? `(자동: ${runBadge(auto.outcome).text})` : undefined
+  const showAuto = auto !== null && auto.outcome !== 'no_judge' &&
+    (auto.outcome === 'pass_with_warnings' || (verdict === 'good') !== didRunPass(auto.outcome))
+  const note = showAuto ? `(자동: ${runBadge(auto.outcome).text})` : undefined
   const shown = verdict === 'good' ? badge('좋음', 'done', note) : badge('수정 필요', 'attention', note)
   return { kind: verdict, badge: shown, sub: [{ text: `${formatTime(judgment.at)} 직접 해 보기` }] }
 }

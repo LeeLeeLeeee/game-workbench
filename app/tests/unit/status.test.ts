@@ -322,6 +322,15 @@ describe('gym list status', () => {
     })
     expect(gymListStatus(item({ hasJudge: false })).kind).toBe('unchecked')
   })
+
+  it.each(['good', 'fix'] as const)('keeps the automatic pass warning beside a newer %s judgment', (verdict) => {
+    const judged = gymListStatus(item({
+      savedInputs: [input({ latest: passRun({ outcome: 'pass_with_warnings' }) })],
+      latestJudgment: { at: at(14, 30), session: 's2', verdict, memo: '' }
+    }))
+    expect(judged.kind).toBe(verdict)
+    expect(judged.badge.note).toBe('(자동: 경고와 함께 통과)')
+  })
 })
 
 describe('worstOutcome', () => {

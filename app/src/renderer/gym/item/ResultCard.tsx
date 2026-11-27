@@ -1,5 +1,6 @@
 // 결과 카드: the checked run's verdict, values and graph.
 import { useState } from 'react'
+import { runLogSummary } from '../../../shared/gymStatus'
 import type { GymItemView } from '../../../shared/types'
 import { Badge, Button, Card, Chip, RichText } from '../../ui'
 import { ValueGraph } from '../ValueGraph'
@@ -9,6 +10,7 @@ export function ResultCard({ gameId, view, selectRun }: { gameId: string; view: 
   const [log, setLog] = useState<{ runId: string; lines: string[] } | null>(null)
   const checking = running && running.activity !== 'play' && running.activity !== 'replay' ? running : null
   const logOpen = log !== null && log.runId === result?.runId
+  const logSummary = runLogSummary(result?.logCounts)
 
   const toggleLog = async (runId: string): Promise<void> => {
     if (logOpen) {
@@ -55,6 +57,7 @@ export function ResultCard({ gameId, view, selectRun }: { gameId: string; view: 
             </p>
           )}
           {result.stoppedNote && <p className="gym-reason">{result.stoppedNote}</p>}
+          {logSummary && <p className="caption">{logSummary}</p>}
           {result.hasLog && (
             <div>
               <Button aria-expanded={logOpen} onClick={() => void toggleLog(result.runId)}>

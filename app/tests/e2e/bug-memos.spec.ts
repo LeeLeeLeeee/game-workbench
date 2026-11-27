@@ -99,16 +99,25 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   expect(original).toMatch(/COYOTE_FRAMES\s*:?=\s*3\b/)
   execFileSync('python3', [tool, 'start', attemptDir])
   writeFileSync(hero, original.replace(/(COYOTE_FRAMES\s*:?=\s*)3\b/, '$16'))
+  const judge = join(game, 'gym/coyote_time.gd')
+  writeFileSync(judge, readFileSync(judge, 'utf8').replace('func judge(g: GymJudge) -> void:', [
+    'var warned := false',
+    '',
+    'func judge(g: GymJudge) -> void:',
+    '\tif not warned:',
+    '\t\twarned = true',
+    '\t\tprinterr("WARNING: test diagnostic")'
+  ].join('\n')))
   execFileSync('python3', [tool, 'result', attemptDir, '--summary', '발판을 벗어난 뒤 점프할 시간을 늘렸습니다.', '--file', 'actors/hero.gd'])
   // Focus leaves the memo panel (clicking the item's own title; the top bar's corner is the 게임 설정 button).
   await item.getByRole('heading', { name: 'coyote_time', exact: true }).click()
   await page.keyboard.press('KeyR')
-  await expect(item.locator('.screen-head-status')).toContainText('저장한 입력 1개가 모두 통과합니다', { timeout: 60_000 })
+  await expect(item.locator('.screen-head-status')).toContainText('판정은 통과했고', { timeout: 60_000 })
   await expect(panel.getByRole('button', { name: '고침 확인', exact: true })).toBeEnabled()
   await panel.getByRole('button', { name: '고침 확인', exact: true }).click()
   await expect.poll(() => memo().state).toBe('verified')
   const verifiedRun = memo().verifiedRun
-  expect(runs().find((run) => run.runId === verifiedRun)).toMatchObject({ input: 'coyote_time-1', outcome: 'pass', inputSha256: expect.any(String) })
+  expect(runs().find((run) => run.runId === verifiedRun)).toMatchObject({ input: 'coyote_time-1', outcome: 'pass_with_warnings', logCounts: { errors: 0, warnings: 1 }, inputSha256: expect.any(String) })
   expect(readFileSync(inputFile)).toEqual(bytes)
 
   const fixed = page.getByRole('button', { name: '고친 버그 다시 확인', exact: true })
@@ -117,6 +126,7 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   await expect.poll(() => runs().length, { timeout: 60_000 }).toBe(count + 1)
   await expect(fixed).toBeEnabled()
   expect(memo().verifiedRun).toBe(verifiedRun)
+  await expect(panel.getByRole('button', { name: /고침 확인.*경고와 함께 통과/ })).toBeVisible()
   expect(readdirSync(join(game, 'gym/inputs')).filter((name) => name.endsWith('.json'))).toEqual(['coyote_time-1.json'])
   expect(readFileSync(inputFile)).toEqual(bytes)
   // A regression changes the display, while preserving the user's original verification evidence.

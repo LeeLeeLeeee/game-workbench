@@ -64,6 +64,13 @@ it('requires a recent pass with the same input hash and scene fingerprint', asyn
   expect((await listBugMemos(game, repo))[0].memo).toMatchObject({ state: 'open' })
   expect((await listBugMemos(game, repo))[0].memo).not.toHaveProperty('verifiedRun')
 })
+it('accepts a passing judge with log warnings as verification evidence', async () => {
+  const id = await create()
+  await run({ outcome: 'pass_with_warnings', logCounts: { errors: 0, warnings: 1 } })
+  expect((await listBugMemos(game, repo))[0]).toMatchObject({ verifyBlock: null, latestOutcome: 'pass_with_warnings' })
+  expect(await saveBugMemo(game, repo, { ...draft, id, state: 'verified' })).toEqual({ ok: true, id })
+  expect((await listBugMemos(game, repo))[0].memo).toMatchObject({ state: 'verified', verifiedRun: 'r1' })
+})
 it('keeps verification readable for a maximum-length saved input name', async () => {
   const item = 'a'.repeat(118), input = `${item}-1`
   writeFileSync(paths.scene(game, item), readFileSync(paths.scene(game, draft.item)))

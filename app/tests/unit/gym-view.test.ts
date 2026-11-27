@@ -244,6 +244,20 @@ describe('item page', () => {
     expect(v.result?.graph).toBeNull()
   })
 
+  it('shows a failing input ahead of an earlier input that passed with warnings', async () => {
+    const fingerprint = await fingerprintNow()
+    await saveInput(fingerprint)
+    const saved = JSON.parse(readFileSync(paths.input(game, 'coyote_time-1'), 'utf8')) as SavedInput
+    const second = 'coyote_time-2'
+    await writeJsonAtomic(paths.input(game, second), { ...saved, name: second, savedAt: local(14, 3) })
+    await writeRun(meta('r1', local(14, 11), 'pass_with_warnings', 99, { fingerprint }), null)
+    await writeRun(meta('r2', local(14, 10), 'fail', 101, { input: second, fingerprint }), failResult)
+    const v = await view()
+    expect(v.savedInputs.map((input) => input.name)).toEqual(['coyote_time-1', second])
+    expect(v.savedInputs[0].result?.text).toBe('경고와 함께 통과')
+    expect(v.result?.runId).toBe('r2')
+  })
+
   it('another open window disables play here', async () => {
     const v = await view(null, { running: null, lastPlayEmpty: false, otherWindowOpen: true })
     expect(v.statusLine.playDisabledReason).toBe('Godot 창이 열려 있습니다. 창을 닫으면 켜집니다')

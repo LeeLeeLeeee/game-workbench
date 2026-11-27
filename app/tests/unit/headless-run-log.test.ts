@@ -12,7 +12,7 @@ vi.mock('../../src/main/gym/store', async (original) => ({
 }))
 
 function recordedLog(name: string): string {
-  return readFileSync(new URL(`../../../docs/game-cycles/caps/b6-checks/${name}.log`, import.meta.url), 'utf8')
+  return readFileSync(new URL(`./fixtures/gym/headless-${name}.log`, import.meta.url), 'utf8')
 }
 
 function run(stderr: string, verdict: RunResult['verdict'] = 'pass') {
@@ -25,7 +25,7 @@ function run(stderr: string, verdict: RunResult['verdict'] = 'pass') {
 }
 
 it('counts all logged engine errors before truncating the preview', async () => {
-  const stderr = recordedLog('move').split('\n').filter((line) => line.startsWith('ERROR:')).join('\n')
+  const stderr = recordedLog('move').repeat(880)
   const runResult = await run(stderr)
   expect(runResult).toMatchObject({ outcome: 'pass_with_warnings', error: null, logCounts: { errors: 880, warnings: 0 } })
   expect(runResult.log).toHaveLength(20)

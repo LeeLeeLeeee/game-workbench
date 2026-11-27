@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GYM_NAME, GYM_RUN_ID, parseBugMemo, type BugMemo, type BugMemoDraft, type BugMemoEntry } from '../../shared/bugMemos'
+import { didRunPass } from '../../shared/gymStatus'
 import { PLAY_ID } from '../../shared/playAssets'
 import type { ExperimentRequest } from '../../shared/experiments'
 import type { PlaySaveResult, RunMeta } from '../../shared/types'
@@ -65,7 +66,7 @@ async function evidence(game: string, repo: string, memo: BugMemo): Promise<{ bl
     if (!attempt?.result || logic?.bug?.id !== memo.id || logic.bug.input !== memo.input || (memo.input && ref?.sha256 !== inputHash)) return { block: '다시 검사한 뒤 확인하세요', run }
     after = Math.max(after, Date.parse(attempt.result.savedAt), Date.parse(attempt.record.createdAt))
   }
-  if (!run || !GYM_RUN_ID.test(run.runId) || run.item !== memo.item || run.outcome !== 'pass' || !Number.isFinite(after) || !Number.isFinite(Date.parse(run.at)) || Date.parse(run.at) <= after || run.fingerprint !== def.fingerprint || (memo.input && run.inputSha256 !== inputHash)) return { block: '다시 검사한 뒤 확인하세요', run }
+  if (!run || !GYM_RUN_ID.test(run.runId) || run.item !== memo.item || !didRunPass(run.outcome) || !Number.isFinite(after) || !Number.isFinite(Date.parse(run.at)) || Date.parse(run.at) <= after || run.fingerprint !== def.fingerprint || (memo.input && run.inputSha256 !== inputHash)) return { block: '다시 검사한 뒤 확인하세요', run }
   const result = await readRunResult(game, memo.item, run.runId)
   if (!result || result.verdict !== 'pass' || result.item !== memo.item || result.input !== memo.input) return { block: '다시 검사한 뒤 확인하세요', run }
   return { block: null, run }

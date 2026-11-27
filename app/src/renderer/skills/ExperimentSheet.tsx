@@ -20,7 +20,7 @@ function when(at: string): string {
   if (Number.isNaN(d.getTime())) return at
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-const OUTCOMES: readonly string[] = ['pass', 'fail', 'not_triggered', 'no_judge', 'error']
+const OUTCOMES: readonly string[] = ['pass', 'pass_with_warnings', 'fail', 'not_triggered', 'no_judge', 'error']
 const verdict = (outcome: string): string => (OUTCOMES.includes(outcome) ? runBadge(outcome as RunOutcome).text : outcome)
 
 function usePlayData(gameId: string): { plays: PlayAssetList | null; characters: CharacterRow[] } {
