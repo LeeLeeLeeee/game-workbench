@@ -1,0 +1,12 @@
+{
+  "asset": "wall",
+  "version": 7,
+  "tool": "codex built-in image_gen",
+  "prompt": "Create a game asset sheet for an original ink archive, with modular warm charcoal stone walls and muted blue-green shadows, matte purple-gray mortar and very restrained copper. Crisp stepped pixel art and deliberately large pixel clusters. Every piece follows one orthographic 2:1 isometric camera: projecting from the center in the horizontal plane gives (±16, +8) pixels for one tile. Vertical edges are exactly vertical. The base is a 32×16 diamond and its top is exactly 64 pixels above it; each sprite fits 32×80 pixels. These are solid, full-footprint walls with a shallow visible top diamond and two visible faces. Preserve proportions rather than adding large projections or trim. Use the same material and scale for every piece. Plain solid #FA00FA chroma-key background, without shadows on the background. No labels, grids, ground, or props around the pieces.\nOn a square canvas place exactly six isolated pieces, centered on a 3-column × 2-row grid: centers at x=18.75%, 50%, 81.25% and y=26.56%, 73.44%. At 1024×1024 each piece occupies 128×320, with generous empty margins. Top row from left to right: straight X (continuous SW face), straight Y (continuous SE face), inside back corner. Bottom row: outside front corner, X end cap, Y end cap. The six blocks keep the same full diamond silhouette. Texture flows along X and Y on straights, ties together on corners, and wraps the exposed end on caps.\nInput image 1 is the exact gray geometry and position template. Paint only within its six silhouettes and keep top diamonds and base tips at their positions. Treat background as a mask.\n",
+  "references": [
+    "/Users/iyeonghyeon/agent-lab/game-workbench-w4-art/docs/design/app-update/notes/E3-exp/refs/slots.png"
+  ],
+  "seconds": 24,
+  "codexSource": "/Users/iyeonghyeon/.codex-b/generated_images/01a21cdd-2607-7bd3-8e3e-7b34dedb9134/exec-f5854fd5-1823-413e-9aed-5c32feb5fc0e.png",
+  "raw": "wall-v7.png"
+}

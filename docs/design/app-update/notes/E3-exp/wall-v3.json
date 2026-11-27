@@ -1,0 +1,12 @@
+{
+  "asset": "wall",
+  "version": 3,
+  "tool": "codex built-in image_gen",
+  "prompt": "Draw a single assembled quarter-view archive room on the same 2:1 orthographic grid. Input image 1 supplies the exact composition and geometry. Keep the image framing, wall heights, endpoints, floor boundary, and all block positions from that image. Replace gray rear walls with warm charcoal stone and muted blue-green shadows, matte purple-gray mortar and very restrained copper. Crisp stepped pixel art with deliberately large pixel clusters. The rear walls meet at the far vertex, with equal runs and visible ends. Keep the single detached full-height square wall block in the interior. Keep the floor as low-contrast charcoal tiles. Each base diamond is 32×16 in the source game and each wall rises vertically by 64 pixels. No characters, furniture, writing, or cast shadows. The wall runs must read as a continuous stable texture between the vertices of each projected tile.\n",
+  "references": [
+    "/Users/iyeonghyeon/agent-lab/game-workbench-w4-art/docs/design/app-update/notes/E3-exp/refs/room.png"
+  ],
+  "seconds": 23,
+  "codexSource": "/Users/iyeonghyeon/.codex-b/generated_images/01a21cdd-2607-7bd3-8e3e-7b34dedb9134/exec-4e4f350f-8a20-434c-ac6a-e5a513745311.png",
+  "raw": "wall-v3.png"
+}
