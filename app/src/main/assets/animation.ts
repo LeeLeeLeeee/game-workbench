@@ -494,11 +494,16 @@ export function retryAnimation(game: string, asset: string, id: string, reason: 
   } catch (error) { return failure(error) }
 }
 
-/** `run`: the request's agent run; one still running may change the files after this copy (T7 review P2-2). */
-export function publishAnimation(game: string, asset: string, id: string, repo: string, run: AgentRunView | null = null): AnimationResult {
+/**
+ * `run`: the request's agent run; one still running may change the files after this copy (T7 review P2-2). `waiting`:
+ * its agent is being started or waits in line, and would work on a request already in the game (T7 re-review P2-2).
+ */
+export function publishAnimation(game: string, asset: string, id: string, repo: string, run: AgentRunView | null = null,
+  waiting: 'starting' | 'queued' | null = null): AnimationResult {
   const created: string[] = []
   try {
     if (run?.state === 'running') throw new Error('에이전트가 아직 마무리하는 중입니다. 끝난 뒤 게임에 넣으세요.')
+    if (waiting !== null) throw new Error('에이전트가 이 요청을 시작하려는 중입니다. 멈추거나 끝난 뒤 게임에 넣으세요.')
     const view = getAnimation(game, asset, id, repo, null)
     if (!view?.canPublish || !view.sheet) throw new Error('기준과 결과가 유효한 재생 검토 단계에서만 등록할 수 있습니다.')
     targetFree(game, asset, view.spec.motion)

@@ -1,4 +1,5 @@
 // The runner with a fake agent script (tests/unit/fixtures/agents/fake-agent.mjs): never the real claude / codex.
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -184,6 +185,28 @@ describe('agent runner', () => {
     writeFileSync(runFile, JSON.stringify({ ...JSON.parse(readFileSync(runFile, 'utf8')), state: 'running', endedAt: null }))
     const third = createAgentRunner({ dir: join(root, 'runs'), onUpdate: () => undefined })
     expect(third.get(agentTargetKey(MAKE))).toMatchObject({ state: 'failed', reason: '앱이 종료되어 실행 결과를 확인하지 못했습니다.' })
+  })
+
+  // T7 re-review P3-1 (also at f98c355): a run from an earlier app session, seen alive, ends; its end is told once.
+  it('tells the screens when a run from an earlier session is found ended', async () => {
+    start(claudeOk)
+    await ended()
+    const sleeper = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' })
+    const pid = sleeper.pid!
+    const pidStart = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim()
+    const folder = join(root, 'runs', readdirSync(join(root, 'runs'))[0])
+    const runFile = join(folder, readdirSync(folder)[0], 'run.json')
+    writeFileSync(runFile, JSON.stringify({ ...JSON.parse(readFileSync(runFile, 'utf8')), state: 'running', endedAt: null, pid, pidStart }))
+    const told: AgentRunView[] = []
+    const next = createAgentRunner({ dir: join(root, 'runs'), onUpdate: (run) => told.push(run) })
+    expect(next.get(agentTargetKey(MAKE))).toMatchObject({ state: 'running' })
+    expect(told).toEqual([])
+    process.kill(-pid, 'SIGKILL')
+    for (let i = 0; i < 40 && alive(pid); i++) await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(next.get(agentTargetKey(MAKE))).toMatchObject({ state: 'failed' })
+    expect(told).toEqual([expect.objectContaining({ key: agentTargetKey(MAKE), state: 'failed' })])
+    next.get(agentTargetKey(MAKE))
+    expect(told).toHaveLength(1)
   })
 
   it('caps a very long output line', async () => {

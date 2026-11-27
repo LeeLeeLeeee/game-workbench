@@ -82,7 +82,7 @@ export function CleanupTab({ gameId }: { gameId: string }) {
     setBusy(true)
     setNotice('')
     try {
-      const r = await window.wb.cleanupTrash(gameId, chosen.map((item) => item.id))
+      const r = await window.wb.cleanupTrash(gameId, chosen.map((item) => ({ id: item.id, group: item.group })))
       if (!r.ok) throw new Error(r.message)
       setNotice(`${r.trashed}개(${formatBytes(r.bytes)})를 휴지통으로 옮겼습니다.${r.skipped > 0 ? ` ${r.skipped}개는 그사이 목록에서 빠져 건너뛰었습니다.` : ''}`)
       setError(null)

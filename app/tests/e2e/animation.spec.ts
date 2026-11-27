@@ -243,11 +243,15 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const hitTarget = { kind: 'animation' as const, gameId: 'animation', asset: 'hero', id: ids.get('hit')! }
   const view = (state: AgentRunView['state']): AgentRunView => ({ id: 'run-hit', key: agentTargetKey(hitTarget), target: hitTarget, agent: 'claude', state,
     stopping: false, startedAt: new Date().toISOString(), endedAt: null, exitCode: null, activity: '결과 정리 중', reason: null, denied: [] })
-  type Store = { t7Run?: AgentRunView | null; t7Hold?: Promise<void>; t7Release?: () => void }
+  type Store = { t7Run?: AgentRunView | null; t7Hold?: Promise<void>; t7Release?: () => void; t7Fail?: boolean }
   await app.evaluate(({ ipcMain }, { channel, id }) => {
     const store = globalThis as unknown as Store
     ipcMain.removeHandler(channel)
-    ipcMain.handle(channel, async (_event, target: { id?: string }) => { await store.t7Hold; return target.id === id ? store.t7Run ?? null : null })
+    ipcMain.handle(channel, async (_event, target: { id?: string }) => {
+      await store.t7Hold
+      if (store.t7Fail) throw new Error('읽기 실패')
+      return target.id === id ? store.t7Run ?? null : null
+    })
   }, { channel: IPC.agentRunGet, id: hitTarget.id })
   const recorded = (next: AgentRunView | null): Promise<void> => app.evaluate((_electron, value) => { (globalThis as unknown as Store).t7Run = value }, next)
   // hit's screen opens again (it was already open after walk went in), so its first read of the run comes now.
@@ -264,6 +268,15 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(publish).toBeDisabled()
   await app.evaluate(() => { (globalThis as unknown as Store).t7Release?.() })
   await expect(publish).toBeEnabled()
+  await checked.uncheck()
+  // A first read that fails leaves the run unknown and is tried again, so 게임에 넣기 waits (T7 re-review P3-2).
+  await app.evaluate(() => { (globalThis as unknown as Store).t7Fail = true })
+  await reopen()
+  await checked.check()
+  await page.waitForTimeout(500)
+  await expect(publish).toBeDisabled()
+  await app.evaluate(() => { (globalThis as unknown as Store).t7Fail = false })
+  await expect(publish).toBeEnabled({ timeout: 10_000 })
   await checked.uncheck()
   // A run from before an app restart ends without an event: the screen reads it again while it says 마무리 중 (P2-3).
   await recorded(view('running'))

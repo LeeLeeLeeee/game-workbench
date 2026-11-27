@@ -272,3 +272,12 @@ it('does not register a review while the agent that made it still runs (T7 revie
   expect(existsSync(join(registered(), 'attack.png'))).toBe(false)
   expect(publishAnimation(game, asset, j.spec.id, '/repo', run('succeeded'))).toEqual({ ok: true, id: j.spec.id })
 })
+
+it('does not register while the request\'s agent is being started or waits in line (T7 re-review P2-2)', () => {
+  const j = result()
+  for (const waiting of ['starting', 'queued'] as const) {
+    expect(publishAnimation(game, asset, j.spec.id, '/repo', null, waiting)).toEqual({ ok: false, message: expect.stringContaining('에이전트') })
+  }
+  expect(existsSync(join(registered(), 'attack.png'))).toBe(false)
+  expect(publishAnimation(game, asset, j.spec.id, '/repo', null, null)).toEqual({ ok: true, id: j.spec.id })
+})

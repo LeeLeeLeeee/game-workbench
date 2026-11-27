@@ -2,7 +2,7 @@ import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings
 import type { AnimationRequest, AnimationResult, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
-import type { CleanupResult, CleanupView } from '../cleanup'
+import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
 import type { EffectBakeInput, EffectBakeResult, EffectBakeStatus } from '../effectBake'
 import type { ExperimentNote, ExperimentRequest } from '../experiments'
@@ -85,7 +85,7 @@ export interface AssetsApi {
   /** 정리 (2026-11-24): folders the agents' work left that nothing reads again. */
   cleanupList(gameId: string): Promise<CleanupView>
   /** The chosen 정리 items to the trash; only ones a fresh scan still lists. */
-  cleanupTrash(gameId: string, ids: string[]): Promise<CleanupResult>
+  cleanupTrash(gameId: string, picks: CleanupPick[]): Promise<CleanupResult>
   /** S2: replaces motions.<motion>.hurtboxes in a registered character's asset.json (main/assets/hurtboxes.ts). */
   saveHurtboxes(gameId: string, character: string, motion: string, hurtboxes: FrameBox[]): Promise<ActionResult>
 

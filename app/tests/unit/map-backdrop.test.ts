@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { clearBackground, lowerTileSource, propPlace, tilePlaces, type Rgba } from '../../src/renderer/assets/maker/mapBackdrop'
+import { backdropProblem, changedProps, clearBackground, lowerTileSource, propPlace, tilePlaces, type Rgba } from '../../src/renderer/assets/maker/mapBackdrop'
 import { tilesetMasks } from '../../src/shared/maker/tileset'
 
 const BLACK = [11, 10, 12, 255], EMBER = [240, 113, 42, 255], ROCK = [110, 100, 92, 255]
@@ -53,4 +53,20 @@ it('places a prop as map.py does: its anchor on the bottom centre of its footpri
   const quarter = { ...side, size: [4, 4] as [number, number], view: 'quarter' as const }
   // left (1 − 2 + 4 − 1) × 32 / 2 = 32, width 32, bottom (1 + 2 + 1 + 1) × 16 / 2 = 40 → (48 − 16, 40 − 30)
   expect(propPlace(quarter, { x: 1, y: 2 }, { footprint: [1, 1], anchor: [16, 30] })).toEqual([32, 10])
+})
+
+// T7 re-review P2-4, P2-5: where 바탕 재질 빼기 cannot show the game's picture, it is off and says why.
+it('turns 바탕 재질 빼기 off for a map with two tilesets, or whose prop pictures changed after it was made', () => {
+  const one = { size: [4, 4] as [number, number], tileSize: 32, view: 'side' as const, tilesets: ['ground'], props: ['cart'], description: '' }
+  expect(backdropProblem(one, [])).toBeNull()
+  expect(backdropProblem({ ...one, tilesets: ['ground', 'water'] }, [])).toContain('타일셋을 둘 이상')
+  expect(backdropProblem(one, ['cart'])).toContain('프롭 그림(cart)')
+})
+
+it('finds the props whose picture is not the one the map was made from', () => {
+  const status = { steps: { '05-map': { inputs: { '../cart/cart.png': 'aaa', '../tree/tree.png': 'bbb' } } } }
+  expect(changedProps(status, new Map([['cart', 'aaa'], ['tree', 'ccc']]))).toEqual(['tree'])
+  // No record of the pictures: they cannot be shown to be the same.
+  expect(changedProps({ steps: {} }, new Map([['cart', 'aaa']]))).toEqual(['cart'])
+  expect(changedProps(null, new Map())).toEqual([])
 })

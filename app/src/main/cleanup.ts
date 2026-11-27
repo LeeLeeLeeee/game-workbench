@@ -1,10 +1,10 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { basename, join, relative } from 'node:path'
-import { bridgeFolders, bridgeId, type CleanupItem, type CleanupResult, type CleanupView } from '../shared/cleanup'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { basename, join, relative, resolve, sep } from 'node:path'
+import { bridgeFolders, bridgeId, type CleanupItem, type CleanupPick, type CleanupResult, type CleanupView } from '../shared/cleanup'
 import { ALL_STEPS } from '../shared/maker/steps'
 import { motionTaken } from './assets/animation'
 import { makeDir } from './maker/store'
-import { isRecord } from './workbench'
+import { isRecord, readSettings } from './workbench'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** A finished bridge job's output is copied the moment result.json appears; a minute leaves that well behind. */
@@ -107,8 +107,34 @@ function bridgeJobs(game: string, make: string, now: number): Found[] {
 }
 
 
+const real = (path: string): string | null => {
+  try { return realpathSync(path) } catch { return null }
+}
+
+/**
+ * The game's character folder and each registered asset in it, as real paths (T7 re-review P1-1, also at f98c355): a
+ * folder that is one of them or holds one is never listed, so the game's own files never go with a leftover.
+ */
+function gameFolders(game: string): string[] {
+  const root = real(resolve(game, readSettings(game).characterDir ?? 'assets/characters'))
+  if (root === null) return []
+  let names: string[] = []
+  try { names = readdirSync(root) } catch { /* the root alone */ }
+  return [root, ...names.map((name) => real(join(root, name))).filter((path): path is string => path !== null)]
+}
+
+const holdsGame = (paths: readonly string[], kept: readonly string[]): boolean => paths.some((path) => {
+  const at = real(path)
+  return at !== null && kept.some((folder) => folder === at || folder.startsWith(at + sep))
+})
+
 function findAll(game: string, busy: CleanupBusy, now: number): Found[] {
   const make = makeDir(game)
+  const kept = gameFolders(game)
+  return listAll(game, make, busy, now).filter((found) => !holdsGame(found.paths, kept))
+}
+
+function listAll(game: string, make: string, busy: CleanupBusy, now: number): Found[] {
   return [...animationRequests(game, make, busy).sort((a, b) => (b.item.at ?? '').localeCompare(a.item.at ?? '')),
     ...attempts(game, make, busy), ...bridgeJobs(game, make, now)]
 }
@@ -121,7 +147,7 @@ export function scanCleanup(game: string, busy: CleanupBusy, now = Date.now()): 
  * Sends the chosen items to the trash. The folders come from a fresh scan, never from the caller, so only what the page
  * listed (and is still not worked on) can go; an id no longer listed is skipped.
  */
-export async function trashCleanup(game: string, ids: readonly string[], busy: CleanupBusy, trash: (path: string) => Promise<void>,
+export async function trashCleanup(game: string, picks: readonly CleanupPick[], busy: CleanupBusy, trash: (path: string) => Promise<void>,
   now = Date.now()): Promise<CleanupResult> {
   const all = findAll(game, busy, now)
   const found = new Map(all.map((f) => [f.item.id, f]))
@@ -134,9 +160,14 @@ export async function trashCleanup(game: string, ids: readonly string[], busy: C
   let trashed = 0
   let bytes = 0
   let skipped = 0
-  for (const id of new Set(ids)) {
-    // Folders, each counted as one moved (a bridge item is as many folders as it showed and are still there).
-    const paths = bridgeFolders(id).length > 0 ? stillBridge(id) : found.get(id)?.paths ?? []
+  const seen = new Set<string>()
+  for (const { id, group } of picks) {
+    if (seen.has(id)) continue
+    seen.add(id)
+    // Folders, each counted as one moved (a bridge item is as many folders as it showed and are still there). One whose
+    // kind changed since the page listed it (a step asked again: no longer suggested) is skipped (T7 re-review P2-1).
+    const listed = found.get(id)
+    const paths = bridgeFolders(id).length > 0 ? stillBridge(id) : listed?.item.group === group ? listed.paths : []
     if (paths.length === 0) { skipped += 1; continue }
     for (const path of paths) {
       const moved = size(path).bytes

@@ -104,7 +104,7 @@ it('trashes only what a fresh scan still lists, every finished bridge job with i
   const scanned = scanCleanup(game, idle, now).items
   const id = scanned.find((item) => item.id.endsWith(ids.leftover))!.id
   const bridge = scanned.find((item) => item.group === 'bridge')!.id
-  const r = await trashCleanup(game, [id, bridge, 'art/make/.animations/a1b2c3d4e5f60718/' + ids.live, '../outside'], idle, trash, now)
+  const r = await trashCleanup(game, [{ id, group: 'animation' }, { id: bridge, group: 'bridge' }, { id: 'art/make/.animations/a1b2c3d4e5f60718/' + ids.live, group: 'animation' }, { id: '../outside', group: 'attempt' }], idle, trash, now)
 
   expect(r).toEqual({ ok: true, trashed: 2, bytes: expect.any(Number), skipped: 2 })
   expect(trashed.sort()).toEqual([done, leftover].sort())
@@ -119,7 +119,7 @@ it('takes only the bridge jobs the page showed, not one that finished after it l
   // Another job's result appears and is a minute old by the time 휴지통으로 is pressed.
   const later = job('cccccccc-cccc-4ccc-8ccc-cccccccccccc', true, 2 * 60_000)
   const trashed: string[] = []
-  const r = await trashCleanup(game, [bridge.id], idle, async (path) => { trashed.push(path); rmSync(path, { recursive: true }) }, now)
+  const r = await trashCleanup(game, [{ id: bridge.id, group: 'bridge' }], idle, async (path) => { trashed.push(path); rmSync(path, { recursive: true }) }, now)
   expect(r).toEqual({ ok: true, trashed: 1, bytes: expect.any(Number), skipped: 0 })
   expect(trashed).toEqual([shown])
   expect(existsSync(later)).toBe(true)
@@ -130,7 +130,7 @@ it('stops at a trash failure and says how many went before it', async () => {
   request(ids.orphan, 'ghost', 'walk')
   const items = scanCleanup(game, idle, now).items
   let calls = 0
-  const r = await trashCleanup(game, items.map((item) => item.id), idle, async () => { calls += 1; if (calls === 2) throw new Error('휴지통 이동 실패') }, now)
+  const r = await trashCleanup(game, items.map((item) => ({ id: item.id, group: item.group })), idle, async () => { calls += 1; if (calls === 2) throw new Error('휴지통 이동 실패') }, now)
   expect(r).toEqual({ ok: false, message: '1개를 휴지통으로 옮긴 뒤 멈췄습니다: 휴지통 이동 실패' })
 })
 
@@ -146,4 +146,36 @@ it('shows the day in the user\'s time zone, not UTC (G-081)', () => {
     if (zone === undefined) delete process.env.TZ
     else process.env.TZ = zone
   }
+})
+
+// T7 re-review P2-1: the page ticked an attempt of a confirmed step; the step is asked again before the list reloads.
+it('skips a pick whose kind changed since the page listed it, and moves the one that did not', async () => {
+  mkdirSync(make('spider'), { recursive: true })
+  writeFileSync(make('spider', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'done' } } }))
+  const joints = attempt('spider', '05-joints', 1)
+  const parts = attempt('spider', '06-parts', 1)
+  const picks = scanCleanup(game, idle, now).items.map((item) => ({ id: item.id, group: item.group }))
+  writeFileSync(make('spider', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'needs_review' } } }))
+  const r = await trashCleanup(game, picks, idle, async (path) => { rmSync(path, { recursive: true }) }, now)
+  expect(r).toEqual({ ok: true, trashed: 1, bytes: expect.any(Number), skipped: 1 })
+  expect(existsSync(joints)).toBe(false)
+  expect(existsSync(parts)).toBe(true)
+})
+
+// T7 re-review P1-1 (also at f98c355): the game's character folder set inside an attempt folder.
+it('never lists or moves a folder that holds the game\'s character folder', async () => {
+  mkdirSync(make('hero'), { recursive: true })
+  writeFileSync(make('hero', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' } } }))
+  const held = attempt('hero', '05-joints', 1)
+  const free = attempt('hero', '05-joints', 2)
+  writeSettings(game, { characterDir: 'art/make/hero/05-joints/_attempt-1/characters', palette: null, defaultFps: null })
+  mkdirSync(join(held, 'characters/knight'), { recursive: true })
+  writeFileSync(join(held, 'characters/knight/asset.json'), '{}')
+  const items = scanCleanup(game, idle, now).items
+  expect(items.map((item) => item.title)).toEqual(['hero · 05 관절 맞추기 · 2번째 시도'])
+  const r = await trashCleanup(game, [{ id: 'art/make/hero/05-joints/_attempt-1', group: 'attempt' }, { id: items[0].id, group: 'attempt' }], idle,
+    async (path) => { rmSync(path, { recursive: true }) }, now)
+  expect(r).toEqual({ ok: true, trashed: 1, bytes: expect.any(Number), skipped: 1 })
+  expect(existsSync(join(held, 'characters/knight/asset.json'))).toBe(true)
+  expect(existsSync(free)).toBe(false)
 })

@@ -314,7 +314,14 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
   /** The newest valid record; a `running` one from an earlier session is an orphan while its group lives. */
   const fromDisk = (key: string): RunRecord | null => {
     const known = orphans.get(key)
-    if (known !== undefined) return orphanAlive(known) ? known : close(known, 'failed', LOST)
+    if (known !== undefined) {
+      if (orphanAlive(known)) return known
+      // Seen running in this session and now gone: no process of ours ends it, so the screens hear it here, once
+      // (T7 re-review P3-1). A record found ended on its first read is not told: nothing showed it running.
+      const ended = close(known, 'failed', LOST)
+      onUpdate(view(ended))
+      return ended
+    }
     const targetDir = join(dir, hashKey(key))
     if (!existsSync(targetDir)) return null
     for (const name of readdirSync(targetDir).sort().reverse()) {

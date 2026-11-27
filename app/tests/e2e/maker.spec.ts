@@ -3382,6 +3382,9 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   finishStep.state = 'needs_review'
   finishStep.outputs = [{ file: 'map-preview.png', label: '배치 미리보기' }, { file: 'map.json', label: 'Godot용 배치 초안' }]
   finishStep.checks = [{ id: 'terrain', ok: false, detail: '지형을 다시 확인하세요.' }]
+  // The prop picture the draft was made from, as map.py records its inputs.
+  const treeFile = join(game, 'art/make/map_tree/map_tree.png')
+  finishStep.inputs = { '../map_tree/map_tree.png': createHash('sha256').update(readFileSync(treeFile)).digest('hex') }
   const output: MapOutput = { version: 1, size: [8, 8], tileSize: 32, view: 'side',
     terrains: [{ id: 'grass', name: '풀', color: '#205020' }, { id: 'dirt', name: '흙', color: '#805030' }],
     terrain: Array.from({ length: 8 }, () => Array.from({ length: 8 }, () => 'grass')), props: [{ name: 'map_tree', x: 2, y: 2 }],
@@ -3429,6 +3432,16 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expectNoPageScroll()
   await backdrop.getByRole('button', { name: '그림 그대로', exact: true }).click()
   await expect(result.locator('.mk-map-stage')).not.toHaveAttribute('data-clear', 'true')
+  // The prop's picture changes after the draft was made: the view is off and says why (T7 re-review P2-5).
+  const treeBytes = readFileSync(treeFile)
+  const redrawn = new PNG({ width: 32, height: 64 })
+  redrawn.data.fill(128)
+  writeFileSync(treeFile, PNG.sync.write(redrawn))
+  await stage('칸 색상표').click()
+  await finish.click()
+  await expect(backdrop.getByRole('button', { name: '바탕 재질 빼기', exact: true })).toBeDisabled()
+  await expect(result.getByRole('status')).toContainText('바탕 재질 빼기 꺼짐: 맵을 만든 뒤 프롭 그림(map_tree)이 바뀌어')
+  writeFileSync(treeFile, treeBytes)
   await result.locator('summary').click()
   await expect(result).toContainText('이어 줄 타일셋 없음: 풀 / 흙')
   await result.getByLabel('칠할 지형', { exact: true }).selectOption('dirt')

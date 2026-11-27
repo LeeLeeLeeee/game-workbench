@@ -6,6 +6,9 @@ export function useAgentRun(target: AgentTarget): AgentRunView | null {
   return useAgentRunKnown(target).run
 }
 
+/** How soon a failed first read of a run is tried again. */
+const READ_RETRY_MS = 2_000
+
 /**
  * useAgentRun, and whether the first read (or an event) has answered: until then a run may be going (T7 review P2-2).
  * `recheckMs`: while the run reads as running, read it again this often; a run from before an app restart ends without
@@ -23,9 +26,16 @@ export function useAgentRunKnown(target: AgentTarget, recheckMs: number | null =
       heard = true
       setState({ key, run: next })
     })
-    window.wb.agentRunGet(target).then((first) => { if (alive && !heard) setState({ key, run: first }) }, () => { if (alive && !heard) setState({ key, run: null }) })
+    // A read that fails leaves the run unknown and is tried again (T7 re-review P3-2): "none" would let a review in.
+    let retry: number | undefined
+    const read = (): void => {
+      window.wb.agentRunGet(target).then((first) => { if (alive && !heard) setState({ key, run: first }) },
+        () => { if (alive && !heard) retry = window.setTimeout(read, READ_RETRY_MS) })
+    }
+    read()
     return () => {
       alive = false
+      window.clearTimeout(retry)
       off()
     }
     // The key identifies the target: a new object for the same target must not reload.

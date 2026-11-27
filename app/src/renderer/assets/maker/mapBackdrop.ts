@@ -124,9 +124,48 @@ async function pixelsOf(url: string, rect?: [number, number, number, number]): P
 
 const isPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number')
 
+/** A prop's placement facts and its picture as a data URL. */
+export interface PropFiles { footprint: Point; anchor: Point; url: string }
+
+/** Each prop the map places, read once however often it is placed (T7 re-review P3-3). */
+export async function readProps(gameId: string, names: readonly string[]): Promise<Map<string, PropFiles>> {
+  const props = new Map<string, PropFiles>()
+  for (const name of new Set(names)) {
+    const meta = await window.wb.makerJson(gameId, name, 'prop.json')
+    const url = await window.wb.makerImage(gameId, name, `${name}.png`)
+    if (!isRecord(meta) || !isPoint(meta.footprint) || !isPoint(meta.anchor) || !url) throw new Error(`${name}의 프롭 그림을 읽을 수 없습니다.`)
+    props.set(name, { footprint: meta.footprint, anchor: meta.anchor, url })
+  }
+  return props
+}
+
+/** sha256 of a data URL's bytes, as status.json records a step's input files. */
+export async function dataUrlSha256(url: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await dataUrlToBlob(url).arrayBuffer())
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * The props whose picture is not the one the map step finished from (its `inputs` in status.json): the preview has the
+ * old picture in it, and laying the new one on would show both (T7 re-review P2-5). No record counts as changed.
+ */
+export function changedProps(status: unknown, current: ReadonlyMap<string, string>): string[] {
+  const step = isRecord(status) && isRecord(status.steps) ? status.steps['05-map'] : null
+  const inputs = isRecord(step) && isRecord(step.inputs) ? step.inputs : {}
+  return [...current].filter(([name, sha]) => inputs[`../${name}/${name}.png`] !== sha).map(([name]) => name)
+}
+
+/** Why 바탕 재질 빼기 is off for this map, or null when it can show what the game shows. */
+export function backdropProblem(settings: MapSettings, changed: readonly string[]): string | null {
+  // One tileset's lower tile is compared with the whole picture, so it can clear another tileset's ground (P2-4).
+  if (settings.tilesets.length > 1) return '타일셋을 둘 이상 쓰는 맵이라 바탕 재질 빼기를 끕니다. 한 타일셋의 바탕을 빼면 다른 타일셋의 지형도 지워질 수 있습니다'
+  if (changed.length > 0) return `맵을 만든 뒤 프롭 그림(${changed.join(', ')})이 바뀌어 바탕 재질 빼기를 끕니다. 배치 초안을 다시 요청하면 켜집니다`
+  return null
+}
+
 /** The map preview without its tilesets' lower tiles, as a PNG data URL, and how many pixels went. */
 export async function previewWithoutBackground(gameId: string, settings: MapSettings, preview: string, origin: Point,
-  placements: readonly { name: string; x: number; y: number }[]): Promise<{ url: string; cleared: number }> {
+  placements: readonly { name: string; x: number; y: number }[], read?: Map<string, PropFiles>): Promise<{ url: string; cleared: number }> {
   const layers: BackgroundLayer[] = []
   for (const name of settings.tilesets) {
     const source = lowerTileSource(await window.wb.makerJson(gameId, name, 'tileset.json'))
@@ -134,17 +173,19 @@ export async function previewWithoutBackground(gameId: string, settings: MapSett
     if (!source || !image) throw new Error(`${name}의 바탕 타일을 읽을 수 없습니다.`)
     layers.push({ tile: await pixelsOf(image, source.rect), places: tilePlaces(settings, source.layout).map(([x, y]) => [x + origin[0], y + origin[1]]) })
   }
-  // The props as map.py laid them over the terrain, back to front.
+  // The props as map.py laid them over the terrain, back to front; each read and decoded once.
+  const props = read ?? await readProps(gameId, placements.map((p) => p.name))
+  const pictures = new Map<string, Rgba>()
   const sprites: { depth: number; sprite: PropSprite }[] = []
   for (const placement of placements) {
-    const meta = await window.wb.makerJson(gameId, placement.name, 'prop.json')
-    const image = await window.wb.makerImage(gameId, placement.name, `${placement.name}.png`)
-    if (!isRecord(meta) || !isPoint(meta.footprint) || !isPoint(meta.anchor) || !image) throw new Error(`${placement.name}의 프롭 그림을 읽을 수 없습니다.`)
-    const prop = { footprint: meta.footprint, anchor: meta.anchor }
+    const prop = props.get(placement.name)
+    if (!prop) throw new Error(`${placement.name}의 프롭 그림을 읽을 수 없습니다.`)
+    const image = pictures.get(placement.name) ?? await pixelsOf(prop.url)
+    pictures.set(placement.name, image)
     const [x, y] = propPlace(settings, placement, prop)
     const [cols, rows] = prop.footprint
     sprites.push({ depth: settings.view === 'quarter' ? placement.x + placement.y + cols + rows : placement.y + rows,
-      sprite: { image: await pixelsOf(image), at: [x + origin[0], y + origin[1]] } })
+      sprite: { image, at: [x + origin[0], y + origin[1]] } })
   }
   sprites.sort((a, b) => a.depth - b.depth)
   const picture = await pixelsOf(preview)
