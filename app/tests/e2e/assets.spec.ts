@@ -255,7 +255,7 @@ test('동작 확인: 고칠 점 sits under its label, as wide as the side panel'
   })
   expect(made.ok).toBe(true)
   await toMenu('할 일')
-  await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /hero · wave/ }).click()
+  await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /영웅 · wave/ }).click()
   // 2026-11-25 (ux-redesign U1): 다시 요청 is the side panel's foot, under 고칠 점, across the panel.
   const foot = page.locator('.review-screen .side-panel-foot')
   const label = foot.locator('label')
