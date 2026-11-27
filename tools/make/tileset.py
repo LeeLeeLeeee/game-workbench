@@ -131,18 +131,50 @@ def harmonize(tiles, lower, settings):
     return {"version": 1, "changedPixels": len(changed), "pixels": changed}
 
 
-def masks_check(tiles, lower, settings, d):
-    """Classify by the two materials' colours, then inspect confident corner/side regions."""
-    confirmed = d / "04-touch/base.png"
-    reference, reference_lower = extract(load_rgba(confirmed), settings) if confirmed.exists() else (tiles, lower)
-    def colours(part, fallback):
+def material_colours(tiles, lower, settings, d, interior):
+    def colours(pixels):
+        return Counter(map(tuple, pixels[pixels[..., 3] == 255, :3].tolist()))
+
+    def registered(part):
         choice = settings[part]
         path = d.parent / choice.get("name", "") / "tiles.png"
-        img = load_rgba(path)[:settings["tileSize"], :settings["tileSize"]] if choice["source"] == "asset" and path.exists() else fallback
-        return np.unique(img[img[..., 3] == 255, :3], axis=0).astype(float)
-    upper_rgb, lower_rgb = colours("upper", reference[-1]), colours("lower", reference_lower)
-    if not len(upper_rgb) or not len(lower_rgb) or np.array_equal(upper_rgb, lower_rgb):
-        return {"id": "masks", "ok": False, "detail": "두 재질의 색을 구별할 수 없습니다. 위·아래 재질을 다른 색으로 그리세요."}
+        size = settings["tileSize"]
+        return set(colours(load_rgba(path)[:size, :size])) if choice["source"] == "asset" and path.exists() else set()
+
+    confirmed = d / "04-touch/base.png"
+    if confirmed.exists():
+        image = load_rgba(confirmed)
+        w, h = tile_size(settings)
+        cols, rows = island_size(settings)
+        layout = settings["layout"]
+        full, empty = RULES["layouts"][str(layout)][-1], 0 if layout == 16 else None
+        pure = {full: Counter(), empty: Counter()}
+        for y in range(rows):
+            for x in range(cols):
+                mask = mask_at(layout, x, y)
+                if mask not in pure:
+                    continue
+                px, py = position(settings, x, y)
+                pure[mask].update(colours(image[py:py + h, px:px + w][interior]))
+        upper, bottom = pure[full], pure[empty]
+    else:
+        upper, bottom = colours(tiles[-1][interior]), colours(lower[interior])
+    ref_upper, ref_bottom = registered("upper"), registered("lower")
+    seen = upper.keys() | bottom.keys()
+    # Prefer colours from pure sample tiles. A shade used by both is classified by nearby distinct shades.
+    upper_colours = (upper.keys() - bottom.keys()) | (ref_upper - ref_bottom - seen)
+    lower_colours = (bottom.keys() - upper.keys()) | (ref_bottom - ref_upper - seen)
+    if upper_colours and lower_colours:
+        return upper_colours, lower_colours
+    # A material with no distinct shade can still have shared shades that dominate its pure tiles.
+    shared = upper.keys() & bottom.keys()
+    upper_total, lower_total = sum(upper.values()), sum(bottom.values())
+    return (upper_colours or {c for c in shared if upper[c] * lower_total > bottom[c] * upper_total},
+            lower_colours or {c for c in shared if bottom[c] * upper_total > upper[c] * lower_total})
+
+
+def masks_check(tiles, lower, settings, d):
+    """Classify by the two materials' colours, then inspect confident corner/side regions."""
     w, h = tile_size(settings)
     yy, xx = np.mgrid[:h, :w]
     u = (xx + .5) / w + (yy + .5) / h - .5 if settings["view"] == "quarter" else (xx + .5) / w
@@ -152,7 +184,11 @@ def masks_check(tiles, lower, settings, d):
         ay, ax, by, bx = edge_pairs(settings, direction)
         interior[ay, ax] = False
         interior[by, bx] = False
-    bad = []
+    upper, bottom = material_colours(tiles, lower, settings, d, interior)
+    if not upper or not bottom:
+        return {"id": "masks", "ok": False, "detail": "두 재질의 색을 구별할 수 없습니다. 위·아래 재질을 다른 색으로 그리세요."}
+    upper_rgb, lower_rgb = np.array(sorted(upper), float), np.array(sorted(bottom), float)
+    bad, issues = [], []
     samples = [(entry["index"], entry["bitmask"], tile) for entry, tile in zip(entries(settings), tiles)]
     if settings["layout"] == 47:
         samples.append((-1, None, lower))
@@ -173,16 +209,24 @@ def masks_check(tiles, lower, settings, d):
         rgb = tile[..., :3].astype(float)
         up = ((rgb[..., None, :] - upper_rgb) ** 2).sum(axis=-1).min(axis=-1)
         down = ((rgb[..., None, :] - lower_rgb) ** 2).sum(axis=-1).min(axis=-1)
+        classified_upper = up < down
+        wrong = classified_upper != expected
+        wrong_pixels = np.zeros((h, w), bool)
         # Test each corner/side separately so a small wrong region cannot hide in the tile's majority.
-        wrong = False
         for cy in range(3):
             for cx in range(3):
                 region = interior & confident & (np.clip((u * 3).astype(int), 0, 2) == cx) & (np.clip((v * 3).astype(int), 0, 2) == cy)
-                if region.any() and float(((up < down) != expected)[region].mean()) > .4:
-                    wrong = True
-        if wrong:
-            bad.append("아래 바탕" if index == -1 else str(index + 1))
-    return {"id": "masks", "ok": not bad, "detail": f"모서리·변의 재질이 연결값과 다른 타일 {', '.join(bad)}" if bad else "타일의 모서리·변 재질이 연결값과 맞음"}
+                if region.any() and wrong[region].mean() > .4:
+                    wrong_pixels |= region & wrong
+        if not wrong_pixels.any():
+            continue
+        bad.append("아래 바탕" if index == -1 else str(index + 1))
+        for material, pixels in (("upper", wrong_pixels & classified_upper), ("lower", wrong_pixels & ~classified_upper)):
+            for red, green, blue in np.unique(tile[pixels, :3], axis=0):
+                issues.append({"tile": index, "color": f"#{red:02x}{green:02x}{blue:02x}", "material": material})
+    if bad:
+        return {"id": "masks", "ok": False, "detail": f"모서리·변의 재질이 연결값과 다른 타일 {', '.join(bad)}", "issues": issues}
+    return {"id": "masks", "ok": True, "detail": "타일의 모서리·변 재질이 연결값과 맞음"}
 
 
 def harmonized_picture(tiles, lower, settings, audit):

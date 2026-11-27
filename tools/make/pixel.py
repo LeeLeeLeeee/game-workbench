@@ -3,8 +3,8 @@
   python3 tools/make/pixel.py <char_dir>      writes 02-pixel/pixel.png (+ pixel-4x.png) and the 02 status; after a
                                               successful 02 it runs the 03 clean (clean.py) and records 03 too
   python3 tools/make/pixel.py <char_dir> --preview 01-design/<candidate>.png
-      dry run on one design candidate: writes only <candidate>.preview.json next to it ({version, ok, height,
-      targetHeight, block, fits, problems, density, clusters, feet}); nothing in 02-pixel/, no status change
+      dry run on one design candidate: writes <candidate>.preview.json next to it, plus checks and any
+      postprocess record for tilesets; nothing in 02-pixel/, no status change
 A failed 02 records its cause: design (blank picture, opaque background, no grid, bad ratio), size (the figure
 against the canvas or the asked height) or tool.
 
@@ -34,13 +34,14 @@ against the canvas or the asked height) or tool.
 """
 import argparse
 import json
+import shlex
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 import status
 from pixel_components import N4, N8, colour_keys, colour_pieces, components
@@ -647,6 +648,66 @@ def tileset_grid(source, settings):
                      "logicalSize": [logical.shape[1], logical.shape[0]], "sourceBounds": bounds, "ok": ok, "problem": problem}
 
 
+def align_tileset_diamond(source, settings, recovered_bounds):
+    """Resample a nonstandard quarter-view sheet when its alpha differs only at the outer edge."""
+    from tileset_geometry import canvas, sample_mask
+
+    w, h = canvas(settings)
+    height, width = source.shape[:2]
+    if width % w == height % h == 0 and width // w == height // h:
+        return None
+    foreground, flat = sample_foreground(source)
+    if not flat:
+        return None
+    rgba = source.copy()
+    rgba[..., 3] = foreground.astype(np.uint8) * 255
+    picture = Image.fromarray(rgba)
+    bounds = tuple(recovered_bounds)
+    full = (0, 0, width, height)
+    # A matching canvas aspect already describes the original frame. Square outputs need the recovered crop.
+    frames = [bounds]
+    if bounds != full and abs(width / w - height / h) <= min(width / w, height / h) * SQUARE_TOL:
+        frames.insert(0, full)
+    mask = sample_mask(settings)
+    mask_image = Image.fromarray(mask.astype(np.uint8) * 255)
+    # A displaced diagonal on a fractional grid can move by two logical pixels including stair steps.
+    inner = np.asarray(mask_image.filter(ImageFilter.MinFilter(5))) > 0
+    outer = np.asarray(mask_image.filter(ImageFilter.MaxFilter(5))) > 0
+    for bounds in frames:
+        frame = picture.crop(bounds)
+        scale = min(frame.width // w, frame.height // h)
+        if not scale or frame.size == (w * scale, h * scale):
+            continue
+        pixels = np.array(frame.resize((w, h), Image.Resampling.NEAREST))
+        painted = pixels[..., 3] == 255
+        if np.any(inner & ~painted) or np.any(painted & ~outer):
+            continue
+        holes = mask & ~painted
+        pixels[holes, :3] = np.asarray(frame.convert("RGB").resize((w, h), Image.Resampling.BOX))[holes]
+        pixels[~mask] = 0
+        pixels[..., 3] = np.asarray(mask_image)
+        normalized = Image.fromarray(pixels).resize((w * scale, h * scale), Image.Resampling.NEAREST)
+        return normalized, {"bounds": list(bounds), "filledCells": int(holes.sum()),
+                            "clippedCells": int((painted & ~mask).sum())}
+    return None
+
+
+def tileset_alpha_issues(logical, settings):
+    from tileset_geometry import RULES, island_size, mask_at, position, tile_mask, tile_size
+
+    w, h = tile_size(settings)
+    cols, rows = island_size(settings)
+    tile = tile_mask(settings)
+    indexes = {mask: i for i, mask in enumerate(RULES["layouts"][str(settings["layout"])])}
+    affected = set()
+    for y in range(rows):
+        for x in range(cols):
+            px, py = position(settings, x, y)
+            if np.any(tile & (logical[py:py + h, px:px + w, 3] < ALPHA)):
+                affected.add(indexes.get(mask_at(settings["layout"], x, y), -1))
+    return [{"tile": index} for index in sorted(affected)]
+
+
 def convert(spec, skeleton, source, offset=None):
     """02 on one design picture without writing anything; run and --preview share it. Always "grid", "logical" (the
     diagnostics) and "failure" ({"message", "cause", "checks"} when 02 stops before its checks, else None); characters
@@ -666,7 +727,16 @@ def convert(spec, skeleton, source, offset=None):
     logical, grid = (tileset_grid(source, spec["tileset"]) if tileset else
                      material_grid(source, spec["material"]) if material else
                      detect_grid(source, target) if character else detect_grid(source))
+    postprocess = None
+    if tileset and spec["tileset"]["view"] == "quarter" and grid["ok"]:
+        from tileset_geometry import alpha_check
+        if not alpha_check(logical, spec["tileset"])["ok"]:
+            postprocess = align_tileset_diamond(source, spec["tileset"], grid["sourceBounds"])
+            if postprocess:
+                logical, grid = tileset_grid(np.asarray(postprocess[0]), spec["tileset"])
     result = {"grid": grid, "logical": logical, "failure": None}
+    if postprocess:
+        result["postprocess"] = postprocess
 
     def failed(message, cause, checks=()):
         return {**result, "failure": {"message": message, "cause": cause, "checks": list(checks)}}
@@ -806,7 +876,7 @@ def run(d, offset=None, box=None):
 
 
 def preview(d, candidate, box=None):
-    """Dry run of 02 on one design candidate: <candidate>.preview.json next to it, nothing else written."""
+    """Dry run of 02 on one design candidate, without advancing status."""
     d = Path(d)
     path = Path(candidate)
     if path.is_absolute() or ".." in path.parts or path.suffix != ".png" or not (d / path).is_file():
@@ -844,6 +914,30 @@ def preview(d, candidate, box=None):
                           problems=[c["detail"] for c in r["checks"] if not c["ok"] or c.get("severity") == "warning" and c["id"] == "feet"])
             if feet:
                 report["feet"] = {"expected": feet["expected"], "seen": feet["seen"], "warning": feet["severity"] == "warning"}
+        if spec.get("kind") == "tileset":
+            checks = r["failure"]["checks"] if r["failure"] else r["checks"]
+            report["checks"] = [{**check, "candidate": path.as_posix()} for check in checks]
+            for check in report["checks"]:
+                if check["id"] == "alpha" and not check["ok"]:
+                    issues = tileset_alpha_issues(r["logical"], spec["tileset"])
+                    if issues:
+                        check["issues"] = issues
+            if "postprocess" in r:
+                normalized, adjustments = r["postprocess"]
+                output = path.with_suffix(".normalized.png")
+                record = path.with_suffix(".postprocess.json")
+                normalized.save(d / output)
+                status.write_json_atomic(d / record, {
+                    "source": {"file": path.as_posix(), "sha256": status.sha256(d / path), "size": list(source.shape[1::-1])},
+                    "output": {"file": output.as_posix(), "sha256": status.sha256(d / output), "size": list(normalized.size)},
+                    "command": shlex.join(["python3", "tools/make/pixel.py", str(d.resolve()), "--preview", path.as_posix()]),
+                    **adjustments,
+                })
+                report["postprocess"] = record.as_posix()
+            if path.parent == Path("01-design"):
+                checks_file = d / path.parent / "checks.json"
+                old = json.loads(checks_file.read_text(encoding="utf-8")) if checks_file.exists() else []
+                status.write_json_atomic(checks_file, [c for c in old if c.get("candidate") != path.as_posix()] + report["checks"])
     status.write_json_atomic(d / path.with_suffix(".preview.json"), report)
     print(json.dumps(report, ensure_ascii=False))
     return 0
@@ -854,7 +948,7 @@ if __name__ == "__main__":
     ap.add_argument("char_dir", type=Path)
     ap.add_argument("--offset", nargs=2, type=int, metavar=("X", "Y"), help="재질의 논리 격자에서 잘라낼 타일의 왼쪽 위 위치")
     ap.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="맵 컨셉에서 마름모를 감싸는 상자 (원본 픽셀)")
-    ap.add_argument("--preview", metavar="CANDIDATE", help="디자인 후보 하나로 02를 미리 해 보고 <후보>.preview.json만 씁니다 (상태·02-pixel 그대로)")
+    ap.add_argument("--preview", metavar="CANDIDATE", help="디자인 후보 하나로 02를 미리 해 보고 <후보>.preview.json을 씁니다 (상태·02-pixel 그대로)")
     args = ap.parse_args()
     if args.preview:
         sys.exit(preview(args.char_dir, args.preview, args.box))

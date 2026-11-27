@@ -179,8 +179,12 @@ def archive(d, step, rec):
     if STEP_RULES[step].get("fix") not in ("joints", "cells"):
         moving += [d / o["file"] for o in rec["outputs"] if (d / o["file"]).exists() and out not in (d / o["file"]).parents]
     for p in moving:
-        dest.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(p), str(dest / p.name))
+        target = dest / p.name
+        # Preserve the hand-edited atlas and the last exported copy when they share a name.
+        if step == "05-tileset" and p.parent != out and target.exists():
+            target = dest / "outputs" / p.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(p), str(target))
 
 
 def decision_number(dec):
@@ -379,10 +383,16 @@ def apply_decisions(d, status, decisions, notes=None):
             later = rule.get("reset", ()) if local else step_ids[step_ids.index(dec["step"]) + 1:]
             for sid in (dec["step"], *later):
                 old = steps[sid]
-                if sid != dec["step"] and old["state"] == "pending":
+                step_rule = STEP_RULES[sid]
+                # A local tileset retry or an interrupted run may leave work for the old sample.
+                if sid != dec["step"] and old["state"] == "pending" and (
+                    sid != "05-tileset" or not any(
+                        (Path(d) / sid / name).exists() for name in (*step_rule["carryImages"], step_rule["carry"])
+                    )
+                ):
                     continue
-                fix = STEP_RULES[sid].get("fix")
-                carry_name = STEP_RULES[sid].get("carry") if local else None
+                fix = step_rule.get("fix")
+                carry_name = step_rule.get("carry") if local else None
                 carry_path = Path(d) / sid / carry_name if carry_name else None
                 if fix == "map" and local:
                     source = carry_path if carry_path.exists() else Path(d) / "map.json"
@@ -393,7 +403,7 @@ def apply_decisions(d, status, decisions, notes=None):
                             notes.append(note)
                 else:
                     carry = json.loads(carry_path.read_text(encoding="utf-8")) if carry_path and carry_path.exists() else None
-                rule_images = STEP_RULES[sid].get("carryImages", (STEP_RULES[sid].get("carryImage"),)) if local else ()
+                rule_images = step_rule.get("carryImages", (step_rule.get("carryImage"),)) if local else ()
                 images = {name: (Path(d) / sid / name).read_bytes() for name in rule_images if name and (Path(d) / sid / name).exists()}
                 if sid == "06-parts" and dec["step"] == "05-joints" and isinstance(carry, list):
                     # A part whose joint was removed on the 관절 stage is gone; its claimed cells cannot be carried.
