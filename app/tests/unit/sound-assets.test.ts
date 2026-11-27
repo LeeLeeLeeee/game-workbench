@@ -21,7 +21,8 @@ it('copies WAV and OGG unchanged and only edits name/loop metadata', () => {
     const file = source(ext)
     const original = readFileSync(file)
     const imported = importSound(game, file)
-    expect(imported.ok).toBe(true); if (!imported.ok) return
+    expect(imported).toMatchObject({ ok: true, godotImportRequired: true })
+    if (!imported.ok) throw new Error(imported.message)
     const detail = getSound(game, imported.id)
     expect(detail.sound?.loop).toBe(false)
     expect(readFileSync(join(game, detail.dir, `source.${ext}`))).toEqual(original)
@@ -36,9 +37,11 @@ it('copies WAV and OGG unchanged and only edits name/loop metadata', () => {
 it('does not create folders on reads, cancel or invalid headers', () => {
   expect(listSounds(game)).toEqual([])
   expect(existsSync(join(game, 'assets'))).toBe(false)
-  expect(importSound(game, null)).toMatchObject({ canceled: true })
+  expect(importSound(game, null)).toEqual({ ok: false, canceled: true, message: '' })
   const bad = join(dir, 'bad.wav'); writeFileSync(bad, 'bad')
-  expect(importSound(game, bad).ok).toBe(false)
+  const invalid = importSound(game, bad)
+  expect(invalid.ok).toBe(false)
+  expect(invalid).not.toHaveProperty('godotImportRequired')
   expect(existsSync(join(game, 'assets'))).toBe(false)
 })
 it('isolates damaged entries and rejects ID/file traversal and directory symlinks', () => {

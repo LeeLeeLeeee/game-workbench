@@ -88,7 +88,7 @@ export function importSound(game: string, source: string | null): SoundImport {
       claimed = dir
       copyFileSync(source, join(dir, file))
       writeJsonAtomic(join(dir, 'sound.json'), { version: 1, id, name: basename(source, extname(source)).slice(0, 40) || '소리', file, loop: false } satisfies SoundFile)
-      return { ok: true, id }
+      return { ok: true, id, godotImportRequired: true }
     }
     throw new Error('새 소리 ID를 만들 수 없습니다.')
   } catch (error) {

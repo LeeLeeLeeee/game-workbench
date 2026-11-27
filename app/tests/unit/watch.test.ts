@@ -60,6 +60,33 @@ describe('watchers', () => {
     await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
   })
 
+  it('ignores Godot sidecar file events after the watcher is ready', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    const sidecar = join(game, 'assets/characters/knight/walk.png.import')
+    writeFileSync(sidecar, 'added by Godot')
+    await settle()
+    expect(events).toEqual([])
+    writeFileSync(sidecar, 'changed by Godot')
+    await settle()
+    expect(events).toEqual([])
+    rmSync(sidecar)
+    await settle()
+    expect(events).toEqual([])
+    writeFileSync(join(game, 'assets/characters/knight/walk.png'), 'new picture')
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
+  })
+
+  it('watches PNG changes inside a characterDir whose name ends in .import', async () => {
+    await settle()
+    mkdirSync(join(game, 'assets/portraits.import/knight'), { recursive: true })
+    writeSettings(game, settings('assets/portraits.import'))
+    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'settings' }), { timeout: 3000 })
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    events = []
+    writeFileSync(join(game, 'assets/portraits.import/knight/walk.png'), 'new picture')
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
+  })
+
   it('emits an assets change when only the asset frame metadata changes', async () => {
     await settle()
     writeFileSync(join(game, 'assets/characters/knight/asset.json'), JSON.stringify({

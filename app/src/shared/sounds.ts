@@ -16,7 +16,7 @@ export interface SoundEntry {
 }
 
 export interface SoundDetail extends SoundEntry { audio: string | null }
-export type SoundImport = { ok: true; id: string } | { ok: false; message: string; canceled?: boolean }
+export type SoundImport = { ok: true; id: string; godotImportRequired: true } | { ok: false; message: string; canceled?: boolean }
 
 export function parseSound(value: unknown): Parsed<SoundFile> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return { ok: false, problems: ['소리 정보가 아닙니다'] }

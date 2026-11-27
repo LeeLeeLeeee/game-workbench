@@ -133,6 +133,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   // signal, filled the app's file table and Aseprite could no longer start (spawn EBADF, 2026-11-24).
   const ignored = (path: string, stats?: Stats): boolean =>
     path === bridge || isInside(path, bridge) ||
+    (stats?.isFile() === true && path.endsWith('.import')) ||
     (stats?.isFile() === true && isInside(path, make) && !path.endsWith('.json')) ||
     (path !== root && !list.some((t) => path === t.path || isInside(t.path, path) || isInside(path, t.path)))
   const outside = list.filter((t) => !isInside(t.path, root)).map((t) => t.path)
