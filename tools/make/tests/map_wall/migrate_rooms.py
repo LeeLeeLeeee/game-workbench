@@ -23,7 +23,9 @@ def migrate(game, reference):
     legacy.mkdir(exist_ok=True)
     shutil.copyfile(folder / "map.json", legacy / "map.json")
     room = read(legacy / "map.json")
-    room.update(version=2, wallSets=[], walls=[], wallPieces=[], passEdits=[], feet={}, seed=1)
+    cols, rows = room["size"]
+    room.update(version=2, wallSets=[], walls=[[None] * cols for _ in range(rows)],
+                wallPieces=[[-1] * cols for _ in range(rows)], passEdits=[], feet={}, seed=1)
     room["tilesets"] = [{"name": name, **pair} for name, pair in read(game / "data/tilesets.json").items()]
     for terrain in room["terrains"]:
         solid = terrain["id"] in data["solid"]
@@ -50,13 +52,11 @@ def migrate(game, reference):
     room["exits"] = [exit_data]
 
     tile = room["tileSize"]
-    height = room["size"][1]
-
     def at(cell):
         x, y = cell
         if mine:
-            return [(x + .5) * tile, (y + 1) * tile]
-        return [(x - y + height) * tile / 2, (x + y + 1) * tile / 4]
+            return [(2 * x + 1) * tile // 2, (y + 1) * tile]
+        return [(x - y + rows) * tile // 2, (x + y + 1) * tile // 4]
 
     hero = "wick_hero" if mine else "archive_hero"
     enemy = data["waves"][0]["enemies"][0]["kind"]
@@ -77,8 +77,7 @@ def migrate(game, reference):
     image = ground(game, room)
     room["ground"] = {"file": "map-ground.png", "size": list(image.size)}
     image.save(folder / "map-ground.png")
-    preview, offset = render_preview(room, image, room["props"], props)
-    room["preview"] = {"size": list(preview.size), "origin": list(offset)}
+    preview, room["preview"] = render_preview(room, image, room["props"], props)
     preview.save(folder / "map-preview.png")
     write(folder / "map.json", room)
 

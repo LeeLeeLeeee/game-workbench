@@ -53,4 +53,36 @@ describe('map.json v2', () => {
     expect(readMapOutput({ ...v2, terrains: [{ ...v2.terrains[0], pass: 'platform' }] }, s)).toBeNull()
     expect(readMapOutput({ ...v2, pass: ['.'] }, s)).toBeNull()
   })
+
+  it.each([
+    ['tileset name', { tilesets: [{ name: '../tiles', upper: 'floor', lower: 'stone' }] }],
+    ['wall set name', { wallSets: [{ name: 'Bad Wall', height: 32, lowHeight: 4 }], walls: walls.map((row) => row.map(() => null)) }],
+    ['closed exit frame', { exits: [{ id: 'door', cell: [3, 0], frame: '../door' }] }],
+    ['open exit frame', { exits: [{ id: 'door', cell: [3, 0], openFrame: null }] }],
+    ['actor name', { actors: [{ asset: 'Hero!', at: [12, 34], scale: 1, tag: 'player', order: 0 }] }],
+    ['feet name', { feet: { 'Bad Name': [12, 34] } }],
+    ['fractional actor coordinate', { actors: [{ asset: 'hero', at: [12.5, 34], scale: 1, tag: 'player', order: 0 }] }]
+  ] as const)('rejects an invalid %s in both readers', (_field, change) => {
+    const map = { ...v2, terrains: [...v2.terrains, { id: 'stone', name: 'stone', color: '#808080', pass: 'walk' }], ...change }
+    expect(readMapOutput(map, s)).toBeNull()
+    expect(pythonAccepts(JSON.stringify(map))).toBe(false)
+  })
+
+  it('reads integral actor coordinates written with a decimal point in both readers', () => {
+    const input = JSON.stringify({ ...v2, actors: [{ asset: 'hero', at: [12, 34], scale: 1, tag: 'player', order: 0 }] })
+      .replace('[12,34]', '[12.0,34.0]')
+    expect(readMapOutput(JSON.parse(input), s)).not.toBeNull()
+    expect(pythonAccepts(input)).toBe(true)
+  })
 })
+
+function pythonAccepts(input: string): boolean {
+  return execFileSync('python3', ['-c', [
+    'import json, sys',
+    'from map_geometry import valid_layout',
+    'm = json.load(sys.stdin)',
+    'print(valid_layout({**m, "props": ["rock"]}, m, {"floor", "stone"}))',
+  ].join('\n')], {
+    input, env: { ...process.env, PYTHONPATH: resolve('../tools/make') }, encoding: 'utf8'
+  }).trim() === 'True'
+}

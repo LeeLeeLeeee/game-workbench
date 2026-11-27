@@ -6,9 +6,13 @@ import re
 from tileset_geometry import RULES, normalize_blob, tile_mask, tile_size
 
 
+def asset_name(value):
+    return isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", value) is not None
+
+
 def valid_settings(s):
     def names(v):
-        return isinstance(v, list) and all(isinstance(n, str) and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", n) for n in v) and len(set(v)) == len(v)
+        return isinstance(v, list) and all(asset_name(n) for n in v) and len(set(v)) == len(v)
     return (isinstance(s, dict) and isinstance(s.get("size"), list) and len(s["size"]) == 2
             and all(type(n) is int and 8 <= n <= 128 for n in s["size"])
             and type(s.get("tileSize")) is int and 8 <= s["tileSize"] <= 64
@@ -43,8 +47,9 @@ def valid_v2(s, layout, ids, in_map):
         return (isinstance(values, list) and len(values) == rows
                 and all(isinstance(row, list) and len(row) == cols and all(check(v) for v in row) for row in values))
 
-    def pair(value):
-        return isinstance(value, list) and len(value) == 2 and all(type(n) is int for n in value)
+    def pair(value, *, allow_integral_floats=False):
+        return (isinstance(value, list) and len(value) == 2
+                and all(type(n) is int or (allow_integral_floats and type(n) is float and n.is_integer()) for n in value))
 
     def positive(value):
         return type(value) in (int, float) and value > 0 and value < math.inf
@@ -60,7 +65,7 @@ def valid_v2(s, layout, ids, in_map):
     if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
                    and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool):
         return False
-    if not entries("wallSets", lambda w: isinstance(w.get("name"), str) and type(w.get("height")) is int
+    if not entries("wallSets", lambda w: asset_name(w.get("name")) and type(w.get("height")) is int
                    and type(w.get("lowHeight")) is int and w["height"] >= w["lowHeight"] > 0):
         return False
     wall_names = {name for wall in layout["wallSets"] for name in (wall["name"], wall["name"] + ":low")}
@@ -68,20 +73,21 @@ def valid_v2(s, layout, ids, in_map):
         return False
     if not grid("wallPieces", lambda p: type(p) is int and p >= -1):
         return False
-    if not entries("exits", lambda e: isinstance(e.get("id"), str) and bool(e["id"]) and pair(e.get("cell")) and in_map(*e["cell"])):
+    if not entries("exits", lambda e: isinstance(e.get("id"), str) and bool(e["id"]) and pair(e.get("cell")) and in_map(*e["cell"])
+                   and all(k not in e or asset_name(e[k]) for k in ("frame", "openFrame"))):
         return False
     if len({e["id"] for e in layout["exits"]}) != len(layout["exits"]):
         return False
     if not entries("passEdits", lambda e: in_map(e.get("x"), e.get("y")) and e.get("pass") in allowed):
         return False
-    if not entries("actors", lambda a: isinstance(a.get("asset"), str) and pair(a.get("at")) and positive(a.get("scale"))
+    if not entries("actors", lambda a: asset_name(a.get("asset")) and pair(a.get("at"), allow_integral_floats=True) and positive(a.get("scale"))
                    and isinstance(a.get("tag"), str) and order(a.get("order"))):
         return False
-    if not entries("tilesets", lambda t: isinstance(t.get("name"), str) and all(isinstance(t.get(k), str) and t[k] in ids
+    if not entries("tilesets", lambda t: asset_name(t.get("name")) and all(isinstance(t.get(k), str) and t[k] in ids
                    for k in ("upper", "lower")) and t["upper"] != t["lower"]):
         return False
     feet = layout.get("feet")
-    if not isinstance(feet, dict) or not all(pair(at) for at in feet.values()) or type(layout.get("seed")) is not int:
+    if not isinstance(feet, dict) or not all(asset_name(name) and pair(at) for name, at in feet.items()) or type(layout.get("seed")) is not int:
         return False
     marks = ".#=" if s["view"] == "side" else ".#"
     rendered = layout.get("pass")

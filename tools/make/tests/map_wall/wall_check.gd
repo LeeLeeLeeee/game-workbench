@@ -88,6 +88,9 @@ func check(ok: bool, reason: String) -> void:
 		push_error(reason)
 
 func image(label: String = "") -> Image:
+	# The wall/actor tie deliberately puts the actor on the wall's sort point.
+	if hero.visible and label != "wall-equal-y":
+		check(room.pass_at(room.cell_at(hero.position)) == "walk", "walkable capture spot " + label)
 	await RenderingServer.frame_post_draw
 	var snapshot := root.get_texture().get_image()
 	if snapshot.get_size() != Vector2i(480, 270):
@@ -100,7 +103,17 @@ func pixel(snapshot: Image, at: Vector2) -> Color:
 	var p := Vector2i(ORIGIN + at)
 	return snapshot.get_pixelv(p)
 
+func low_wall_behind() -> Vector2:
+	return room.cell_center(Vector2i(5, 4)) + Vector2(7, 1)
+
+func low_wall_front() -> Vector2:
+	return room.cell_center(Vector2i(7, 4)) + Vector2(-10, -1)
+
 func layout_checks() -> void:
+	var behind_cell: Vector2i = room.cell_at(low_wall_behind())
+	var front_cell: Vector2i = room.cell_at(low_wall_front())
+	check(behind_cell == Vector2i(5, 4) and room.pass_at(behind_cell) == "walk", "low wall behind spot is in walkable cell (5, 4)")
+	check(front_cell == Vector2i(7, 4) and room.pass_at(front_cell) == "walk", "low wall front spot is in walkable cell (7, 4)")
 	var walls := room.get_node("Walls") as TileMapLayer
 	check(room.y_sort_enabled and walls.y_sort_enabled and walls.visible, "visible walls sort with the room")
 	check(walls.get_used_cells().size() == 20, "painted wall cells")
@@ -113,8 +126,8 @@ func layout_checks() -> void:
 	check(walls.get_cell_atlas_coords(high) == walls.get_cell_atlas_coords(low), "same piece number at both heights")
 	var high_atlas := walls.tile_set.get_source(walls.get_cell_source_id(high)) as TileSetAtlasSource
 	var low_atlas := walls.tile_set.get_source(walls.get_cell_source_id(low)) as TileSetAtlasSource
-	var high_bottom := high_atlas.texture_region_size.y / 2 - walls.get_cell_tile_data(high).texture_origin.y
-	var low_bottom := low_atlas.texture_region_size.y / 2 - walls.get_cell_tile_data(low).texture_origin.y
+	var high_bottom := high_atlas.texture_region_size.y / 2.0 - walls.get_cell_tile_data(high).texture_origin.y
+	var low_bottom := low_atlas.texture_region_size.y / 2.0 - walls.get_cell_tile_data(low).texture_origin.y
 	check(high_bottom == 8 and low_bottom == 8, "both wall textures end at the cell bottom")
 	var doorway := room.get_node("door") as Sprite2D
 	check(doorway.position == room.cell_center(Vector2i(4, 6)), "door feet at exit cell center")
@@ -183,16 +196,18 @@ func capture_checks() -> void:
 		var visible_colors := [ACTOR] if n.x + n.y > 0 else WALL_SIDES
 		check(pixel(snapshot, hero.position + offset) in visible_colors, "wall neighbour %s" % n)
 
-	var low: Vector2 = room.cell_center(Vector2i(6, 4))
-	hero.position = low + Vector2(-9, -7)
+	hero.position = low_wall_behind()
 	status.text = "Low wall hides the feet"
 	snapshot = await image("wall-low")
 	check(pixel(snapshot, hero.position + Vector2(0, -34)) == ACTOR, "head over low wall")
-	check(pixel(snapshot, hero.position + Vector2(5, -2)) == LOW_TOP, "low wall hides feet")
-	hero.position = low + Vector2(-8, 7)
+	check(pixel(snapshot, hero.position + Vector2(0, -18)) == ACTOR, "torso over low wall")
+	for x in [-5, 5]:
+		check(pixel(snapshot, hero.position + Vector2(x, -2)) == LOW_TOP, "low wall hides foot at x=%d" % x)
+	hero.position = low_wall_front()
 	status.text = "In front of the low wall"
 	snapshot = await image("wall-low-front")
-	check(pixel(snapshot, hero.position + Vector2(5, -2)) == ACTOR, "feet visible in front of low wall")
+	for x in [-5, 5]:
+		check(pixel(snapshot, hero.position + Vector2(x, -2)) == ACTOR, "foot visible in front of low wall at x=%d" % x)
 
 	hero.position = center
 	status.text = "High wall and actor with equal feet height"
@@ -205,8 +220,10 @@ func capture_checks() -> void:
 	var earlier := actor(OTHER)
 	room.add_actor(earlier, 1)
 	earlier.position = prop_position - Vector2(5, 0)
+	check(room.pass_at(room.cell_at(earlier.position)) == "walk", "walkable prop order capture spot")
 	var later := actor(ACTOR)
 	room.add_actor(later, 3)
+	# This staged overlap puts actor 3 in a wall cell to test the equal-Y order.
 	later.position = prop_position + Vector2(8, 0)
 	hero.hide()
 	status.text = "Equal feet height   Actor 1, prop 2, actor 3"

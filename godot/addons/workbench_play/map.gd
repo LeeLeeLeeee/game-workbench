@@ -26,6 +26,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	var rows: Array = data.get("pass", [])
 	var ground: Texture2D
 	var layer_number := int(options.get("collision_layer", 1))
+	var platform_thickness := clampi(int(options.get("platform_thickness", width)), 1, width)
 	if version == 2:
 		var file: String = data.get("ground", {}).get("file", "")
 		ground = _texture(folder.path_join(file)) if not file.is_empty() else null
@@ -56,9 +57,9 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_add_room_node(floor_sprite)
 	if view == "quarter":
 		_build_walls(data)
-	_build_collision(layer_number)
+	_build_collision(layer_number, platform_thickness)
 	if view == "side":
-		_build_ledges()
+		_build_ledges(platform_thickness)
 		if options.get("side_boundaries", false):
 			_build_side_boundaries(layer_number)
 	var props: Array[Dictionary] = []
@@ -160,7 +161,7 @@ func ledge_at(at: Vector2) -> Rect2:
 			return ledge
 	return Rect2()
 
-func _build_ledges() -> void:
+func _build_ledges(platform_thickness: int) -> void:
 	for y in size.y:
 		var start := -1
 		for x in range(size.x + 1):
@@ -168,7 +169,8 @@ func _build_ledges() -> void:
 			if exposed and start < 0:
 				start = x
 			elif not exposed and start >= 0:
-				_ledges.append(Rect2(start * tile_size, y * tile_size, (x - start) * tile_size, mini(tile_size, 9) if pass_at(Vector2i(start, y)) == "platform" else tile_size))
+				var thickness := platform_thickness if pass_at(Vector2i(start, y)) == "platform" else tile_size
+				_ledges.append(Rect2(start * tile_size, y * tile_size, (x - start) * tile_size, thickness))
 				start = -1
 
 func _build_walls(data: Dictionary) -> void:
@@ -191,9 +193,18 @@ func _build_walls(data: Dictionary) -> void:
 				push_warning("Missing wall texture: %s %s" % [wall_set.name, level])
 				continue
 			var height := int(variant.height)
+			var region_height := tile_size / 2 + height
+			# Tile origins have integer offsets. Top padding keeps the bottom fixed.
+			if height % 2 != 0:
+				texture = _pad_wall_atlas(texture, region_height)
+				if texture == null:
+					push_warning("Cannot pad wall texture: %s %s" % [wall_set.name, level])
+					continue
+				region_height += 1
+				height += 1
 			var atlas := TileSetAtlasSource.new()
 			atlas.texture = texture
-			atlas.texture_region_size = Vector2i(tile_size, tile_size / 2 + height)
+			atlas.texture_region_size = Vector2i(tile_size, region_height)
 			var pieces := {}
 			for piece: Dictionary in meta.pieces:
 				var cell := Vector2i(_point(piece.atlas))
@@ -214,7 +225,21 @@ func _build_walls(data: Dictionary) -> void:
 			if source.pieces.has(piece):
 				layer.set_cell(Vector2i(x, y), source.id, source.pieces[piece])
 
-func _build_collision(layer_number: int) -> void:
+func _pad_wall_atlas(texture: Texture2D, region_height: int) -> Texture2D:
+	var image := texture.get_image()
+	if image == null or image.is_empty():
+		return null
+	if image.is_compressed() and image.decompress() != OK:
+		return null
+	image.convert(Image.FORMAT_RGBA8)
+	var rows := image.get_height() / region_height
+	var padded := Image.create_empty(image.get_width(), rows * (region_height + 1), false, Image.FORMAT_RGBA8)
+	for row in rows:
+		var source := Rect2i(0, row * region_height, image.get_width(), region_height)
+		padded.blit_rect(image, source, Vector2i(0, row * (region_height + 1) + 1))
+	return ImageTexture.create_from_image(padded)
+
+func _build_collision(layer_number: int, platform_thickness: int) -> void:
 	var layer := _tile_layer("Collision")
 	layer.hide()
 	layer.tile_set.add_physics_layer(0)
@@ -230,7 +255,7 @@ func _build_collision(layer_number: int) -> void:
 		var tile := Vector2i(i, 0)
 		atlas.create_tile(tile)
 		var data := atlas.get_tile_data(tile, 0)
-		var bottom := -half.y + mini(tile_size, 9) if i == 1 else half.y
+		var bottom := -half.y + platform_thickness if i == 1 else half.y
 		var corners := PackedVector2Array([-half, Vector2(half.x, -half.y), Vector2(half.x, bottom), Vector2(-half.x, bottom)])
 		if view == "quarter":
 			corners = PackedVector2Array([Vector2(0, -half.y), Vector2(half.x, 0), Vector2(0, half.y), Vector2(-half.x, 0)])

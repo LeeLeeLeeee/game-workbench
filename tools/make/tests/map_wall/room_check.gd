@@ -20,7 +20,10 @@ func run() -> void:
 	var room = loader.new()
 	root.add_child(room)
 	var folder := "res://assets/characters/" + ("mine_room" if mine else "archive_room")
-	check(room.open(folder, {"side_boundaries": mine}), "open room")
+	var options := {"side_boundaries": mine}
+	if mine:
+		options["platform_thickness"] = 9
+	check(room.open(folder, options), "open room")
 	var legacy := Node2D.new()
 	legacy.set_script(load("res://scripts/mine_room.gd" if mine else "res://scripts/room.gd"))
 	if mine:
@@ -144,6 +147,14 @@ func check_physics(room: Node2D, legacy: Node2D) -> void:
 	check(ledge.has_area(), "ledge found")
 	if not ledge.has_area():
 		return
+	var default_room: Node2D = room.get_script().new()
+	root.add_child(default_room)
+	check(default_room.open("res://assets/characters/mine_room"), "open with default platform thickness")
+	check(default_room.ledge_at(ledge.position).size.y == room.tile_size, "default ledge is one tile thick")
+	check_platform_polygon(default_room, room.tile_size)
+	default_room.free()
+	check(ledge.size.y == 9, "mine ledge is 9px thick")
+	check_platform_polygon(room, 9)
 	var x := ledge.get_center().x
 	var y := ledge.position.y
 	var body := probe(room, Vector2(x, y + 20))
@@ -184,3 +195,12 @@ func check_physics(room: Node2D, legacy: Node2D) -> void:
 		body.position = Vector2(edge - direction * 12, -42)
 		body.move_and_collide(Vector2(direction * 48, 0))
 		check((edge - body.position.x) * direction >= 3.9, "side boundary at %s" % edge)
+
+func check_platform_polygon(room: Node2D, thickness: int) -> void:
+	var collision := room.get_node("Collision") as TileMapLayer
+	var atlas := collision.tile_set.get_source(0) as TileSetAtlasSource
+	var platform := atlas.get_tile_data(Vector2i(1, 0), 0)
+	var polygon := platform.get_collision_polygon_points(0, 0)
+	var top: float = -room.tile_size / 2.0
+	check(polygon[0].y == top and polygon[2].y == top + thickness, "platform polygon is %dpx thick from the tile top" % thickness)
+	check(platform.is_collision_polygon_one_way(0, 0), "platform polygon is one-way")
