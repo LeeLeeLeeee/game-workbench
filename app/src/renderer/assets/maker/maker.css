@@ -2124,3 +2124,11 @@
 .mk-redo-from .btn { padding-inline: 7px; }
 
 .mk-picture[data-working] .mk-figure figcaption { order: 1; text-align: center; }
+
+/* U2-2: where a failed check points, in words; the colour's own square beside its hex code is data, not a state mark. */
+.mk-check-issues { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); }
+.mk-check-issues p { margin: 0; }
+.mk-check-issues ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; color: var(--pearl); }
+.mk-check-issues summary { cursor: pointer; color: var(--pearl); }
+.mk-issue-swatch { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 6px; vertical-align: -0.05em; border-radius: 2px; }
+.mk-tileset-issues { display: flex; flex-direction: column; gap: var(--space-2); }

@@ -80,6 +80,18 @@ describe('parse*', () => {
     })
   })
 
+  it('keeps the tiles and colours a check failed on (U-format: candidate, issues), and refuses malformed ones', () => {
+    const status = fixture('status.gate2.json')
+    const steps = status.steps as Record<string, object>
+    const withCheck = (check: object): unknown => ({ ...status, steps: { ...steps, '06-parts': { ...steps['06-parts'], checks: [{ id: 'masks', ok: false, detail: '모서리·변의 재질이 연결값과 다른 타일 5', ...check }] } } })
+    const issues = [{ tile: 4, color: '#35302f', material: 'lower' }, { tile: -1, color: '#2A1E17', material: 'upper' }, { tile: 7 }]
+    const read = parseStatus(withCheck({ candidate: '01-design/design-v1.png', issues }))
+    expect(read.ok && read.value.steps['06-parts'].checks[0]).toMatchObject({ candidate: '01-design/design-v1.png', issues })
+    for (const bad of [{ issues: [{ tile: 1.5 }] }, { issues: [{ tile: 1, color: 'brown' }] }, { issues: [{ tile: 1, material: 'middle' }] }, { issues: {} }, { candidate: 3 }]) {
+      expect(parseStatus(withCheck(bad)).ok).toBe(false)
+    }
+  })
+
   it('refuses what is not an object', () => {
     expect(parseDecisions([]).ok).toBe(false)
     expect(parsePreset(null).ok).toBe(false)
@@ -201,7 +213,9 @@ describe('parse*', () => {
     const preview = { version: 1, ok: false, height: 30, targetHeight: 44, block: [6.9, 7.2], fits: true, problems: ['키 30px (기준 44px)'] }
     expect(parseCandidatePreview(preview)).toEqual(preview)
     expect(parseCandidatePreview({ ...preview, height: null, targetHeight: null, block: null })).toEqual({ ...preview, height: null, targetHeight: null, block: null })
-    for (const bad of [null, {}, { ...preview, version: 2 }, { ...preview, block: [6] }, { ...preview, problems: [1] }, { ...preview, fits: 'yes' }, { ...preview, height: 3.5 }]) {
+    const checks = [{ id: 'alpha', ok: false, detail: '면은 불투명, 마름모 밖은 투명이 아님', candidate: '01-design/design-v2.png', issues: [{ tile: 0 }, { tile: 3 }] }]
+    expect(parseCandidatePreview({ ...preview, checks })).toEqual({ ...preview, checks })
+    for (const bad of [null, {}, { ...preview, version: 2 }, { ...preview, block: [6] }, { ...preview, problems: [1] }, { ...preview, fits: 'yes' }, { ...preview, height: 3.5 }, { ...preview, checks: [{ id: 'alpha' }] }]) {
       expect(parseCandidatePreview(bad)).toBeNull()
     }
   })

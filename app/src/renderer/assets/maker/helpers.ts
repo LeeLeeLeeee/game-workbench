@@ -1,5 +1,5 @@
 // Pure helpers for the maker screens (tests/unit/maker-screens.test.ts). No DOM here: the unit tests run under node.
-import type { CandidatePreview, StepCheck, StepOutput } from '../../../shared/maker/files'
+import type { CandidatePreview, CheckIssue, StepCheck, StepOutput } from '../../../shared/maker/files'
 import type { JobStep } from '../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { JointCheck } from './progress/partReview'
@@ -254,6 +254,42 @@ export const checkLabel = (id: string, kind?: ReadyAssetKind): string => {
   if (kind === 'tileset' && id === 'alpha') return '투명 칸'
   if ((kind === 'tileset' || kind === 'map') && id === 'fits') return '크기'
   return CHECK_LABELS[id] ?? id
+}
+
+/** A tile as the tileset screen names it: counted from 1, -1 is the 47-tile set's separate lower tile. */
+export const tileName = (tile: number): string => tile === -1 ? '아래 재질' : `타일 ${tile + 1}`
+
+const MATERIAL_WORDS = { upper: '위 재질', lower: '아래 재질' } as const
+
+export interface IssueGroup {
+  color: string | null
+  material: CheckIssue['material'] | null
+  tiles: string[]
+  /** `#35302f · 아래 재질로 읽힘 · 타일 5, 8`; only the tiles when the check named no colour. */
+  text: string
+}
+
+/**
+ * Where a failed check points (U-format issues), one line per colour and the material it was read as, with the tiles it
+ * was in: the colour is usually the cause (G-073: rock shadows read as the lower material), so it leads. Most tiles first.
+ */
+export function issueGroups(issues: readonly CheckIssue[]): IssueGroup[] {
+  const groups = new Map<string, { color: string | null; material: CheckIssue['material'] | null; tiles: number[] }>()
+  for (const issue of issues) {
+    const color = issue.color?.toLowerCase() ?? null
+    const material = issue.material ?? null
+    const key = `${color}/${material}`
+    const group = groups.get(key) ?? { color, material, tiles: [] }
+    groups.set(key, group)
+    if (!group.tiles.includes(issue.tile)) group.tiles.push(issue.tile)
+  }
+  return [...groups.values()].sort((a, b) => b.tiles.length - a.tiles.length).map((g) => {
+    const sorted = [...g.tiles].sort((a, b) => (a === -1 ? Infinity : a) - (b === -1 ? Infinity : b))
+    const tiles = sorted.map(tileName)
+    const named = tiles.every((t) => t.startsWith('타일 ')) ? `타일 ${sorted.map((t) => t + 1).join(', ')}` : tiles.join(', ')
+    const words = [g.color, g.material ? `${MATERIAL_WORDS[g.material]}로 읽힘` : null, named].filter((w) => w !== null)
+    return { color: g.color, material: g.material, tiles, text: words.join(' · ') }
+  })
 }
 
 /** A short summary stays beside the result; raw check details live behind 자세히. */

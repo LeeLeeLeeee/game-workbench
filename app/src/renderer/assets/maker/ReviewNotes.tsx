@@ -1,8 +1,8 @@
-import type { CandidatePreview } from '../../../shared/maker/files'
+import type { CandidatePreview, StepCheck } from '../../../shared/maker/files'
 import type { JobStep } from '../../../shared/maker/job'
 import type { MakerDiagnosis } from '../../../shared/types'
 import { Button, Icon } from '../../ui'
-import { CAUSE_WORDS, diagnosisLines, previewQuality, previewSummary } from './helpers'
+import { CAUSE_WORDS, checkLabel, diagnosisLines, issueGroups, previewQuality, previewSummary, type IssueGroup } from './helpers'
 
 /** A diagnosis this short opens unfolded. */
 const SHORT_DIAGNOSIS = 240
@@ -19,19 +19,47 @@ export function CandidateNote({ preview, oneLine = false }: { preview: Candidate
   if (summary === null) return null
   const quality = previewQuality(preview)
   const warn = !preview?.ok || !preview.fits || summary.problems.length > 0 || quality.some((q) => q.warn)
+  const issues = checkIssues(preview?.checks ?? [])
   if (oneLine) {
     const info = [`미리보기: ${summary.line}`, ...quality.filter((q) => !q.warn).map((q) => q.text)]
     const warnings = [...quality.filter((q) => q.warn).map((q) => q.text), ...summary.problems]
     return <div className="mk-preview-note mk-preview-compact" data-warn={warn}>
       <p className="caption mk-preview-line" title={info.join('\n')}>{info.join(' · ')}</p>
       {warnings.map((text) => <p key={text} className="mk-preview-problem">{text}</p>)}
+      {issues}
     </div>
   }
   return <div className="mk-preview-note" data-warn={warn}>
     <p className="caption">미리보기: {summary.line}</p>
     {quality.map((q) => <p key={q.text} className={q.warn ? 'mk-preview-problem' : 'caption'}>{q.text}</p>)}
     {summary.problems.map((p) => <p key={p} className="mk-preview-problem">{p}</p>)}
+    {issues}
   </div>
+}
+
+/** Lines shown before the rest fold under 나머지. */
+const SHOWN_ISSUES = 5
+
+const issueLine = (group: IssueGroup) => <li key={group.text}>
+  {group.color && <span className="mk-issue-swatch" style={{ background: group.color }} aria-hidden="true" />}{group.text}
+</li>
+
+/**
+ * Where each failed check points (U-format issues): `<검사>에 걸린 곳:` and a line per colour and the material it was read
+ * as, with its tiles; the colours past the first few fold. Checks without issues (old files) add nothing: their detail
+ * is already the reason shown. A plain function, not a component, so the review harness reads its words.
+ */
+export function checkIssues(checks: readonly StepCheck[]) {
+  const failed = checks.filter((c) => !c.ok && c.issues !== undefined && c.issues.length > 0)
+  if (failed.length === 0) return null
+  return failed.map((check) => {
+    const groups = issueGroups(check.issues ?? [])
+    return <div key={`${check.id}/${check.candidate ?? ''}`} className="mk-check-issues">
+      <p className="mk-preview-problem">{checkLabel(check.id)}에 걸린 곳: </p>
+      <ul>{groups.slice(0, SHOWN_ISSUES).map(issueLine)}</ul>
+      {groups.length > SHOWN_ISSUES && <details><summary>나머지 {groups.length - SHOWN_ISSUES}가지</summary><ul>{groups.slice(SHOWN_ISSUES).map(issueLine)}</ul></details>}
+    </div>
+  })
 }
 
 /** A failed step's recorded cause in words and the agent's diagnosis (folded when long), with its file. */

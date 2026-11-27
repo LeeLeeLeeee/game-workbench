@@ -36,7 +36,7 @@ vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => null })
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
-import { CAUSE_WORDS, comparisonLabel, diagnosisLines, previewSummary } from '../../src/renderer/assets/maker/helpers'
+import { CAUSE_WORDS, comparisonLabel, diagnosisLines, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
 import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
@@ -123,6 +123,18 @@ describe('helpers', () => {
       { kind: 'heading', text: '진단' }, { kind: 'item', text: '키 검사만 실패' }, { kind: 'text', text: 'pixel.py 종료' }
     ])
   })
+  it('groups a check\'s issues by colour and the material it was read as, most tiles first, tiles counted from 1 (U2-2)', () => {
+    expect(issueGroups([
+      { tile: 4, color: '#35302f', material: 'lower' }, { tile: 1, color: '#2a1e17', material: 'lower' }, { tile: 7, color: '#35302f', material: 'lower' },
+      { tile: -1, color: '#35302f', material: 'upper' }, { tile: 4, color: '#35302F', material: 'lower' }, { tile: 9 }, { tile: 2 }
+    ])).toEqual([
+      { color: '#35302f', material: 'lower', tiles: ['타일 5', '타일 8'], text: '#35302f · 아래 재질로 읽힘 · 타일 5, 8' },
+      { color: null, material: null, tiles: ['타일 3', '타일 10'], text: '타일 3, 10' },
+      { color: '#2a1e17', material: 'lower', tiles: ['타일 2'], text: '#2a1e17 · 아래 재질로 읽힘 · 타일 2' },
+      { color: '#35302f', material: 'upper', tiles: ['아래 재질'], text: '#35302f · 위 재질로 읽힘 · 아래 재질' }
+    ])
+    expect(issueGroups([])).toEqual([])
+  })
   it('labels 04 review sheets', () => {
     expect(comparisonLabel('04-touch/review/base-4x-dark.png')).toBe('4배 · 어두운 바탕')
     expect(comparisonLabel('04-touch/review/base-1x-light.png')).toBe('1배 · 밝은 바탕')
@@ -137,6 +149,15 @@ describe('notes', () => {
     expect(warn.props['data-warn']).toBe(true)
     expect(textOf(warn)).toContain('키가 30px로 줄었습니다.')
     expect(CandidateNote({ preview: null })).toBeNull()
+  })
+  it('says under a candidate which tiles its failed checks point at (U2-2), and nothing more for old previews', () => {
+    const alpha = { ...SHRUNK, checks: [{ id: 'alpha', ok: false, detail: '투명도', issues: [{ tile: 0 }, { tile: 3 }] }, { id: 'size', ok: true, detail: '416×208', issues: [{ tile: 9 }] }] }
+    for (const oneLine of [false, true]) {
+      const text = textOf(CandidateNote({ preview: alpha, oneLine }))
+      expect(text).toContain('반투명에 걸린 곳: 타일 1, 4')
+      expect(text).not.toContain('타일 10')
+    }
+    expect(textOf(CandidateNote({ preview: SHRUNK }))).not.toContain('걸린 곳')
   })
   it('says the cause and folds a long diagnosis, which opens its file', () => {
     const step = viewOf(failedConversion('size'), 1).job.steps[1]

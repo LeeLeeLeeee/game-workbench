@@ -251,6 +251,20 @@ export interface StepCheck {
   detail: string
   /** New quality checks only. Old false checks remain review notes. */
   severity?: 'pass' | 'warning' | 'fail'
+  /** 01's checks: the candidate it checked, relative to the asset folder (U-format). */
+  candidate?: string
+  /** Where a failure is, when the check can point at it (U-format): a tileset's tiles and colours. Old checks have none. */
+  issues?: CheckIssue[]
+}
+
+/** One place a check failed on (docs/design/app-update/notes/U-format.md). */
+export interface CheckIssue {
+  /** From 0; -1 is a 47-tile set's separate lower tile. */
+  tile: number
+  /** `#rrggbb` of the pixels it judged; missing when only the tile is known. */
+  color?: string
+  /** The material the check read that colour as; missing for unclassified colours and alpha checks. */
+  material?: 'upper' | 'lower'
 }
 
 export interface StepRecord {
@@ -302,6 +316,8 @@ export interface CandidatePreview {
   density?: { target: number; recovered: number; ratio: number; warning: boolean } | null
   /** Share of lone cells and mean cells per colour cluster in the recovered picture; missing in old previews. */
   clusters?: { isolated: number; mean: number; warning: boolean } | null
+  /** The dry run's checks with where they failed (U-format); missing in old previews. */
+  checks?: StepCheck[]
 }
 
 /** 그림체 참고 copied in by 요청 저장 (spec.styleRef), relative to the asset folder; gen.sh attaches it after the kind's reference. */
@@ -377,6 +393,10 @@ const shape =
     isRecord(v) && badFields(v, fields).length === 0
 
 const VERSION = oneOf([1] as const)
+const isCheckIssue = shape<CheckIssue>({ tile: (v): v is number => isInt(v) && v >= -1, color: optional((v): v is string => isStr(v) && /^#[0-9a-f]{6}$/i.test(v)),
+  material: optional(oneOf(['upper', 'lower'] as const)) })
+const isStepCheck = shape<StepCheck>({ id: isStr, ok: isBool, detail: isStr, severity: optional(oneOf(['pass', 'warning', 'fail'] as const)),
+  candidate: optional(isStr), issues: optional(arrayOf(isCheckIssue)) })
 const isArtStyleOverrides = (v: unknown): v is ArtStyleOverrides =>
   isRecord(v) && Object.entries(v).every(([key, value]) =>
     ART_STYLE_AXIS_IDS.includes(key as ArtStyleAxis) && ART_STYLE_AXES[key as ArtStyleAxis].options.some((o) => o.id === value)
@@ -438,7 +458,7 @@ const isStepRecord = shape<StepRecord>({
   handled: arrayOf(isStr),
   outputs: arrayOf(shape<StepOutput>({ file: isStr, label: isStr })),
   candidates: arrayOf(isStr),
-  checks: arrayOf(shape<StepCheck>({ id: isStr, ok: isBool, detail: isStr, severity: optional(oneOf(['pass', 'warning', 'fail'] as const)) })),
+  checks: arrayOf(isStepCheck),
   message: nullable(isStr),
   inputs: optional(recordOf(isStr)),
   cause: optional(nullable(oneOf(FAILURE_CAUSES))),
@@ -608,7 +628,8 @@ const isCandidatePreview = shape<CandidatePreview>({
   fits: isBool,
   problems: arrayOf(isStr),
   density: optional(nullable(shape<NonNullable<CandidatePreview['density']>>({ target: isNum, recovered: isNum, ratio: isNum, warning: isBool }))),
-  clusters: optional(nullable(shape<NonNullable<CandidatePreview['clusters']>>({ isolated: isNum, mean: isNum, warning: isBool })))
+  clusters: optional(nullable(shape<NonNullable<CandidatePreview['clusters']>>({ isolated: isNum, mean: isNum, warning: isBool }))),
+  checks: optional(arrayOf(isStepCheck))
 })
 
 /** A candidate's preview.json as JSON.parse returned it; null when it is missing, newer or of another shape. */

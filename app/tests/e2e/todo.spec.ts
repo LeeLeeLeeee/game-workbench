@@ -6,7 +6,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import type { DecisionsFile, ManifestFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
+import type { CheckIssue, DecisionsFile, ManifestFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
+import { tileDimensions, tileEntries, tilesetCanvas, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
 import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -461,4 +462,59 @@ test('다시 요청 stays on the item it was sent from, also when the one picked
   // The list has read the request (the item left 내가 확인할 것) and the screen is still on it.
   await expect(group('내가 확인할 것')).not.toContainText(shown)
   await expect(title()).toHaveText(shown)
+})
+
+// U2-2 (G-073): a failed 재질 경계 check says which colours it read as which material, in which tiles (U-format issues).
+test('a failed tileset finish shows the colours its material check misread, per tile and on the tile under the pointer', async ({}, testInfo) => {
+  const settings: TilesetSettings = { tileSize: 32, view: 'side', layout: 16, upper: { source: 'words', description: '회색 바위' }, lower: { source: 'words', description: '어두운 갱도' } }
+  const result = await page.evaluate(async (tileset) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    const created = await wb.makerCreate('todo-game', 'iota_tiles', { kind: 'tileset', tileset })
+    if (!created.ok) return created
+    const view = await wb.makerGet('todo-game', 'iota_tiles')
+    if (view === null) throw new Error('타일셋을 읽을 수 없습니다')
+    const saved = await wb.makerSaveCriteria('todo-game', 'iota_tiles', { ...view.spec.criteria, description: 'Rock over a mine floor.', palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null })
+    if (!saved.ok) return saved
+    return wb.makerSend('todo-game', 'iota_tiles')
+  }, settings)
+  expect(result.ok).toBe(true)
+  const char = 'iota_tiles'
+  // The settings as saved (the game's view and tile size can differ from what was asked).
+  const saved = (JSON.parse(readFileSync(join(dir(char), 'spec.json'), 'utf8')) as { tileset: TilesetSettings }).tileset
+  const [w, h] = tileDimensions(saved)
+  const [iw, ih] = tilesetCanvas(saved)
+  mkdirSync(join(dir(char), '05-tileset/review'), { recursive: true })
+  writeFileSync(join(dir(char), 'tiles.png'), PNG.sync.write(new PNG({ width: w * 8, height: h * 2 })))
+  writeFileSync(join(dir(char), '05-tileset/review/island.png'), PNG.sync.write(new PNG({ width: iw, height: ih })))
+  const output: TilesetOutput = { version: 1, layout: saved.layout, view: saved.view, tileSize: saved.tileSize, tileWidth: w, tileHeight: h, columns: 8, tiles: tileEntries(saved), pairs: 24, mismatches: [] }
+  writeFileSync(join(dir(char), 'tileset.json'), JSON.stringify(output))
+  // The night's mine_tiles: rock shadows (#2a1e17, #35302f) read as the lower material; five more colours fold.
+  const issues: CheckIssue[] = [{ tile: 4, color: '#35302f', material: 'lower' }, { tile: 7, color: '#35302f', material: 'lower' }, { tile: 4, color: '#2a1e17', material: 'lower' },
+    ...['#111111', '#222222', '#333333', '#444444', '#555555'].map((color): CheckIssue => ({ tile: 9, color, material: 'lower' }))]
+  writeFileSync(join(dir(char), 'status.json'), status(char, '05-tileset', 'failed', '2026-11-14T06:00:00.000Z', {
+    message: '모서리·변 재질 검사에 떨어졌습니다.',
+    outputs: [{ file: 'tiles.png', label: '타일 모음' }, { file: 'tileset.json', label: '연결 검사' }, { file: '05-tileset/review/island.png', label: '검토 섬' }],
+    checks: [{ id: 'masks', ok: false, detail: '모서리·변의 재질이 연결값과 다른 타일 5, 8, 10', issues }, { id: 'neighbours', ok: true, detail: '이웃 24쌍 중 경계가 다른 0쌍' }]
+  }))
+  await group('멈춘 것').getByRole('button', { name: /iota_tiles/ }).click()
+  await expect(title()).toHaveText('iota_tiles')
+  const finish = page.getByRole('region', { name: '타일셋 마무리', exact: true })
+  const where = finish.getByRole('region', { name: '검사에 걸린 곳', exact: true })
+  await expect(finish).toContainText('모든 이웃 타일의 경계가 이어집니다.')
+  await expect(where).toContainText('타일 모서리·변 재질에 걸린 곳:')
+  await expect(where.getByRole('listitem').first()).toHaveText('#35302f · 아래 재질로 읽힘 · 타일 5, 8')
+  await expect(where.getByText('#2a1e17 · 아래 재질로 읽힘 · 타일 5', { exact: true })).toBeVisible()
+  await expect(where.getByText('나머지 2가지', { exact: true })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('tileset-masks-colours.png') })
+  await finish.getByRole('button', { name: '타일 모음', exact: true }).click()
+  await finish.getByLabel('타일 모음과 수정 표시', { exact: true }).getByRole('button', { name: '타일 5, 가로 0 세로 1', exact: true }).hover()
+  await expect(finish.getByLabel('타일 연결 값', { exact: true })).toContainText('검사에 걸린 색: #35302f 아래 재질로 읽힘, #2a1e17 아래 재질로 읽힘')
+  // An old check without issues adds nothing: its detail is the reason, as before.
+  writeFileSync(join(dir(char), 'status.json'), status(char, '05-tileset', 'failed', '2026-11-14T06:01:00.000Z', {
+    message: '모서리·변 재질 검사에 떨어졌습니다.',
+    outputs: [{ file: 'tiles.png', label: '타일 모음' }, { file: 'tileset.json', label: '연결 검사' }, { file: '05-tileset/review/island.png', label: '검토 섬' }],
+    checks: [{ id: 'masks', ok: false, detail: '모서리·변의 재질이 연결값과 다른 타일 5, 8, 10' }]
+  }))
+  await expect(where).toHaveCount(0)
+  await expect(finish.getByLabel('타일 연결 값', { exact: true })).not.toContainText('검사에 걸린')
 })
