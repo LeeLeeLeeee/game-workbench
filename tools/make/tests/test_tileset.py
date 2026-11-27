@@ -1,10 +1,13 @@
 """Mask lookup, synthetic atlas assembly and exhaustive neighbour checks, without image generation."""
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Event
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageFilter
 
 import clean
 import material_tile
@@ -603,6 +606,147 @@ def test_design_preview_keeps_standard_diamonds_and_reports_a_real_hole(tileset_
     assert alpha["candidate"] == "01-design/broken.png" and not alpha["ok"] and "빈 칸" in alpha["detail"]
     assert alpha["issues"] and all(type(issue["tile"]) is int for issue in alpha["issues"])
     assert read(out / "checks.json") == good_report["checks"] + report["checks"]
+
+
+@pytest.fixture
+def off_size_design(tileset_dir):
+    settings = {**SETTINGS, "tileSize": 32, "view": "quarter"}
+    save_spec(tileset_dir, settings)
+    status.prepare(tileset_dir)
+    design = tileset_dir / "01-design/design-v1.png"
+    design.parent.mkdir()
+    source = Image.fromarray(sample(settings))
+    source.putalpha(source.getchannel("A").filter(ImageFilter.MinFilter(3)))
+    source.resize((1774, 887), Image.Resampling.NEAREST).save(design)
+    return design
+
+
+@pytest.mark.parametrize("prior_record", ["edited", "missing", "invalid"])
+def test_design_preview_preserves_previous_normalized_images(tileset_dir, off_size_design, prior_record):
+    candidate = off_size_design.relative_to(tileset_dir)
+    sidecar = off_size_design.with_suffix(".postprocess.json")
+    assert pixel.preview(tileset_dir, candidate) == 0
+    first = read(sidecar)["output"]
+    saved = tileset_dir / first["file"]
+    assert pixel.preview(tileset_dir, candidate) == 0
+    assert read(sidecar)["output"] == first
+
+    if prior_record == "edited":
+        with Image.open(saved) as image:
+            edited = image.copy()
+        edited.putpixel((832, 416), (255, 0, 255, 255))
+        edited.save(saved)
+    elif prior_record == "missing":
+        sidecar.unlink()
+    else:
+        sidecar.write_text("{", encoding="utf-8")
+    preserved = status.sha256(saved)
+    assert pixel.preview(tileset_dir, candidate) == 0
+    assert status.sha256(saved) == preserved
+    latest = read(sidecar)["output"]
+    assert latest["file"] != first["file"]
+    assert latest["sha256"] == status.sha256(tileset_dir / latest["file"])
+    assert pixel.preview(tileset_dir, candidate) == 0
+    assert read(sidecar)["output"] == latest
+
+
+@pytest.mark.parametrize("defect", ["thin-hole", "open-slit", "edge-hole"])
+def test_design_preview_rejects_full_resolution_alpha_defects(tileset_dir, off_size_design, defect):
+    settings = read(tileset_dir / "spec.json")["tileset"]
+    source = Image.fromarray(sample(settings))
+    if defect == "edge-hole":
+        source.putpixel((114, 48), (0, 0, 0, 0))
+    img = np.array(source.resize((1774, 887), Image.Resampling.NEAREST))
+    if defect == "thin-hole":
+        img[365:520, 873:876, 3] = 0
+    if defect == "open-slit":
+        img[:330, 873:876, 3] = 0
+    Image.fromarray(img).save(off_size_design)
+
+    assert pixel.preview(tileset_dir, off_size_design.relative_to(tileset_dir)) == 0
+    report = read(off_size_design.with_suffix(".preview.json"))
+    assert not report["ok"], report
+    assert not off_size_design.with_suffix(".postprocess.json").exists()
+    alpha = next(c for c in report["checks"] if c["id"] == "alpha")
+    assert not alpha["ok"] and alpha["issues"]
+
+
+def test_design_normalization_ignores_rgb_in_fully_transparent_pixels(tileset_dir, off_size_design):
+    candidate = off_size_design.relative_to(tileset_dir)
+    other = candidate.with_name("design-v2.png")
+    img = pixel.load_rgba(off_size_design)
+    img[img[..., 3] == 0, :3] = (0, 0, 0)
+    Image.fromarray(img).save(off_size_design)
+    img[img[..., 3] == 0, :3] = (255, 0, 255)
+    Image.fromarray(img).save(tileset_dir / other)
+
+    for name in (candidate, other):
+        assert pixel.preview(tileset_dir, name) == 0
+        assert read(tileset_dir / name.with_suffix(".preview.json"))["ok"]
+    first, second = [read(tileset_dir / name.with_suffix(".postprocess.json")) for name in (candidate, other)]
+    assert first["filledCells"] and first["filledCells"] == second["filledCells"]
+    assert first["output"]["sha256"] == second["output"]["sha256"]
+    expected_alpha = sample_mask(read(tileset_dir / "spec.json")["tileset"])
+    normalized = pixel.load_rgba(tileset_dir / first["output"]["file"])[::4, ::4]
+    assert np.array_equal(normalized[..., 3] == 255, expected_alpha)
+    assert np.isin(normalized[expected_alpha, 0], [16, 160]).all()
+
+
+def test_pixel_run_records_postprocess_without_a_preview(tileset_dir, off_size_design):
+    candidate = off_size_design.relative_to(tileset_dir)
+    source_hash = status.sha256(off_size_design)
+    status.finish(tileset_dir, "01-design", "done", [{"file": candidate.as_posix(), "label": "디자인"}])
+    assert pixel.run(tileset_dir) == 0
+    sidecar = off_size_design.with_suffix(".postprocess.json")
+    assert sidecar.is_file()
+    record = read(sidecar)
+    assert record["source"] == {"file": candidate.as_posix(), "sha256": source_hash, "size": [1774, 887]}
+    assert status.sha256(off_size_design) == source_hash
+    assert record["output"]["sha256"] == status.sha256(tileset_dir / record["output"]["file"])
+    assert record["command"].endswith(str(tileset_dir.resolve()))
+    grid = read(tileset_dir / "02-pixel/grid.json")
+    assert grid["postprocess"] == record
+
+
+def test_overlapping_design_previews_keep_both_candidates_in_checks(tileset_dir, monkeypatch):
+    status.prepare(tileset_dir)
+    directory = tileset_dir / "01-design"
+    directory.mkdir()
+    a, b = "01-design/design-v1.png", "01-design/design-v2.png"
+    for name in (a, b):
+        Image.fromarray(sample(SETTINGS)).save(tileset_dir / name)
+    checks_file = directory / "checks.json"
+    status.write_json_atomic(checks_file, [])
+    a_ready = Event()
+    b_ready = Event()
+    b_saved = Event()
+    write_json = status.write_json_atomic
+    convert = pixel.convert
+
+    def convert_then_signal(*args):
+        result = convert(*args)
+        if a_ready.is_set():
+            b_ready.set()
+        return result
+
+    def delay_first_write(path, data):
+        if Path(path) == checks_file and data[-1]["candidate"] == a:
+            a_ready.set()
+            assert b_ready.wait(5)
+            b_saved.wait(0.5)
+        write_json(path, data)
+        if Path(path) == checks_file and data[-1]["candidate"] == b:
+            b_saved.set()
+
+    monkeypatch.setattr(status, "write_json_atomic", delay_first_write)
+    monkeypatch.setattr(pixel, "convert", convert_then_signal)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(pixel.preview, tileset_dir, a)
+        assert a_ready.wait(5)
+        second = pool.submit(pixel.preview, tileset_dir, b)
+        assert first.result(timeout=5) == second.result(timeout=5) == 0
+    expected = [read((tileset_dir / name).with_suffix(".preview.json"))["checks"] for name in (a, b)]
+    assert sorted(read(checks_file), key=lambda c: c["candidate"]) == expected[0] + expected[1]
 
 
 @pytest.mark.parametrize("view", ["side", "quarter"])
