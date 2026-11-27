@@ -198,6 +198,33 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
   })
 
+  it('keeps first-registration journals and claims out of Git status', () => {
+    const { game, asset, maker, dest } = fixture()
+    rmSync(join(game, dest), { recursive: true })
+    unlinkSync(join(game, maker, 'registered.json'))
+    const git = (...args: string[]) => {
+      const result = spawnSync('git', ['-c', 'core.excludesFile=/dev/null', ...args], { cwd: game, encoding: 'utf8' })
+      expect(result.status, result.stderr).toBe(0)
+      return result.stdout
+    }
+    git('init', '--quiet', '--template=')
+    const workbenchIgnore = join(game, '.workbench/.gitignore')
+    const rules = 'runs/\nattempts/\n# game rules\n'
+    writeFileSync(workbenchIgnore, rules)
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+    expect(registerMake(game, asset)).toEqual({ ok: true })
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+    expect(readFileSync(workbenchIgnore, 'utf8')).toBe(rules)
+    const paths = ['.workbench/registration', '.workbench/registration-locks']
+    expect(git('status', '--porcelain', '--', ...paths)).toBe('')
+    withRegistrationLock(game, maker, dest, () => {
+      expect(registrationWorkInProgress(game, maker, dest)).toBe(true)
+      expect(git('status', '--porcelain', '--untracked-files=all', '--', ...paths)).toBe('')
+    })
+    expect(registrationWorkInProgress(game, maker, dest)).toBe(false)
+    for (const path of paths) expect(existsSync(join(game, path, '.gitignore'))).toBe(true)
+  })
+
   it('reinstalls a deleted game folder from the latest confirmed material', () => {
     const { game, asset, maker, dest, layoutPath } = prepareNewWithPose('references/front.png')
     expect(registerMake(game, asset)).toEqual({ ok: true })
@@ -649,11 +676,11 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     withRegistrationLock(game, maker, dest, () => {
       expect(psOptions).toHaveBeenCalledWith({ TZ: 'UTC', LC_ALL: 'C' })
       const started = ps.status === 0 && ps.stdout?.trim()
-      const [claim] = readdirSync(folder)
+      const [claim] = readdirSync(folder).filter(name => name !== '.gitignore')
       expect(claim.split('.').at(-1)).toBe(started ? Buffer.from(started).toString('base64url') : 'unknown')
       expect(registrationWorkInProgress(game, maker, dest)).toBe(true)
     })
-    expect(readdirSync(folder)).toEqual([])
+    expect(readdirSync(folder)).toEqual(['.gitignore'])
   })
 
   it('blocks on a live claim with unknown start time', () => {
@@ -983,12 +1010,15 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
 
   it('recovers at the recorded location when configuration points outside the game', () => {
     const { game, asset, target, original } = interruptedUpdate('after-originals')
+    const ignore = join(game, '.workbench/registration/.gitignore')
+    unlinkSync(ignore)
     const outside = mkdtempSync(join(tmpdir(), 'wb-material-outside-'))
     copies.push(outside)
     symlinkSync(outside, join(game, 'remote'))
     writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'remote' }))
     expect(materialRegistrationPreview(game, asset)).toMatchObject({ state: 'recovery-needed', dir: 'assets/characters/' + asset })
     expect(restoreMaterialRegistration(game, asset)).toEqual({ ok: true })
+    expect(existsSync(ignore)).toBe(true)
     expect(readFileSync(target)).toEqual(original)
     expect(readdirSync(outside)).toEqual([])
   })

@@ -45,6 +45,7 @@ class RegistrationTests(unittest.TestCase):
         (maker / "registered-v2.json").write_text(json.dumps(v2))
         journal = self.tmp / ".workbench/registration/registration1/transaction1/journal"
         journal.parent.mkdir(parents=True)
+        (journal.parents[2] / ".gitignore").write_text("*\n")
         for folder in (v2["dir"], "other/hero"):
             with self.subTest(pending_for=folder):
                 journal.write_text(json.dumps({"state": "prepared", "maker": "art/make/hero", "dir": folder}))

@@ -2,8 +2,10 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { parseV2, previewLegacyRegistration, readRegistration, registrationRecordPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
+import { parseV2, pendingRegistration, previewLegacyRegistration, readRegistration, registrationRecordPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
+import { registrationWorkInProgress, syncRegistrationGitignores } from '../../src/main/assets/registrationTransaction'
 import { registerMake, registeredCurrent } from '../../src/main/assets/transfer'
+import { scanCleanup } from '../../src/main/cleanup'
 import { sha256 } from '../../src/main/infra/jsonStore'
 
 let game: string
@@ -48,6 +50,33 @@ function snapshot(root: string, folder = ''): [string, string][] {
 
 beforeEach(() => { game = mkdtempSync(join(tmpdir(), 'wb-registration-state-')) })
 afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+it('adds ignore files at startup only to existing registration work folders', () => {
+  const missing = join(game, 'no-registration')
+  const partial = join(game, 'locks-only')
+  const journals = '.workbench/registration'
+  const locks = '.workbench/registration-locks'
+  const journal = `${journals}/registration1/test2/journal`
+  const custom = '# Existing game rules\n'
+  const busy = { animation: () => false, make: () => false }
+  mkdirSync(missing)
+  put(journal, { maker, dir: dest, state: 'prepared' })
+  mkdirSync(join(game, locks))
+  put(`${locks}/.gitignore`, custom, partial)
+  const before = scanCleanup(game, busy)
+
+  syncRegistrationGitignores([game, missing, partial].map(path => ({ path, id: path, name: path, godotPath: null })))
+
+  for (const folder of [journals, locks]) expect(readFileSync(join(game, folder, '.gitignore'), 'utf8')).toBe('*\n')
+  expect(readdirSync(missing)).toEqual([])
+  expect(readdirSync(join(partial, '.workbench'))).toEqual(['registration-locks'])
+  expect(readFileSync(join(partial, locks, '.gitignore'), 'utf8')).toBe(custom)
+  expect(pendingRegistration(game, maker, dest)).toBe(journal)
+  put(journal, { maker, dir: dest, state: 'restored' })
+  expect(pendingRegistration(game, maker, dest)).toBeUndefined()
+  expect(registrationWorkInProgress(game)).toBe(false)
+  expect(scanCleanup(game, busy)).toEqual(before)
+})
 
 it('reads v1, v2 and mixed games, then gives any pending journal or inconsistent link priority', () => {
   expect(status().state).toBe('none')

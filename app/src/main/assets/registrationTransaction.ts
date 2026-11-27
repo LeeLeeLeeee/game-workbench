@@ -5,7 +5,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
-import type { GameSettings } from '../../shared/types'
+import type { GameEntry, GameSettings } from '../../shared/types'
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
 import { emptyRegistrationDirectory, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
 import {
@@ -92,6 +92,27 @@ const busy = '다른 앱에서 등록 작업을 진행 중입니다.'
 const lockKey = (path: string) => sha256(path.normalize('NFC').toLowerCase())
 const unknownStart = 'unknown'
 
+function ensureRegistrationGitignore(folder: string) {
+  // Keep the ignore file itself out of Git status.
+  try { writeFileSync(join(folder, '.gitignore'), '*\n', { flag: 'wx' }) }
+  catch (error) {
+    if (!isRecord(error) || error.code !== 'EEXIST') console.warn('등록 작업 폴더의 .gitignore를 만들지 못했습니다.', error)
+  }
+}
+
+export function syncRegistrationGitignores(games: readonly GameEntry[]): void {
+  for (const game of games) {
+    for (const relative of [REGISTRATION_JOURNALS, locks]) {
+      try {
+        const folder = registrationPath(game.path, relative)
+        if (folder.stat?.isDirectory()) ensureRegistrationGitignore(folder.path)
+      } catch (error) {
+        if (!isRecord(error) || error.code !== 'ENOENT') console.warn('등록 작업 폴더를 확인하지 못했습니다.', error)
+      }
+    }
+  }
+}
+
 function processStart(pid: number) {
   const result = spawnSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], {
     encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' }
@@ -152,6 +173,7 @@ export function registrationWorkInProgress(game: string, maker?: string, dir?: s
 export function withRegistrationLock<T>(game: string, maker: string | undefined, dir: string | undefined, action: () => T): T {
   const started = processStart(process.pid) ?? unknownStart
   const folder = ensureDirectory(game, locks)
+  ensureRegistrationGitignore(folder.path)
   const name = [maker ? lockKey(maker) : settingsClaim, dir ? lockKey(dir) : settingsClaim, process.pid, randomUUID(), started].join('.')
   const path = join(folder.path, name)
   // Publish our claim before looking for competing claims. At most one live writer can see no other claim.
@@ -363,6 +385,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   checkHash(game, registrationRecordPath(maker), tx.previousHash)
   checkHash(game, maker + '/status.json', tx.statusHash)
   checkHash(game, maker + '/asset.json', tx.makerLayoutHash)
+  ensureRegistrationGitignore(ensureDirectory(game, REGISTRATION_JOURNALS).path)
   ensureDirectory(game, dirname(work))
   const privateFolder = registrationPath(game, work).path
   mkdirSync(privateFolder)
@@ -505,6 +528,7 @@ export function recoverRegistration(game: string, maker: string, asset: string, 
   return withRegistrationLock(game, maker, journal.dir, () => {
     const current = registrationJson(game, path)
     if (JSON.stringify(current) !== JSON.stringify(raw)) throw new Error(`복원할 등록 일지가 바뀌었습니다: ${path}`)
+    ensureRegistrationGitignore(registrationPath(game, REGISTRATION_JOURNALS).path)
     const result = recoverLocked(game, maker, asset, path, journal)
     if (result.committed) afterCommit()
     return result
