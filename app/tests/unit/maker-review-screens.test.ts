@@ -40,6 +40,7 @@ import { CAUSE_WORDS, checkLabel, checkSummary, comparisonLabel, diagnosisLines,
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
 import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
+import { CheckList } from '../../src/renderer/assets/maker/progress/StepDetails'
 import { inner } from './progress-pieces'
 
 type Element = ReactElement<Record<string, unknown>>
@@ -142,6 +143,15 @@ describe('helpers', () => {
     }
     const preview = parseCandidatePreview({ ...SHRUNK, checks: [{ id: '__proto__', ok: false, detail: '이상한 검사', issues: [{ tile: 0 }] }] })
     expect(textOf(CandidateNote({ preview, oneLine: true }))).toContain('__proto__에 걸린 곳: 타일 1')
+  })
+  it('names the candidate of each 01 check in 자세히, one row each; old checks without one read as before (U2 review P3-1)', () => {
+    const step = { ...viewOf(load('status.01-pick.json', parseStatus), 0).job.steps[0], checks: [
+      { id: 'alpha', ok: true, detail: '통과', candidate: '01-design/design-v1.png' },
+      { id: 'alpha', ok: false, detail: '투명 칸 3개', candidate: '01-design/design-v2.png' },
+      { id: 'size', ok: true, detail: '416×208' }] }
+    const rows = elements(CheckList({ step, kind: 'tileset' })).filter((e) => e.type === 'li')
+    expect(rows.map((r) => r.key)).toEqual(['01-design/design-v1.png/alpha', '01-design/design-v2.png/alpha', '/size'])
+    expect(rows.map((r) => textOf(r))).toEqual(['투명 칸 · design-v1통과', '투명 칸 · design-v2투명 칸 3개', '크기416×208'])
   })
   it('labels 04 review sheets', () => {
     expect(comparisonLabel('04-touch/review/base-4x-dark.png')).toBe('4배 · 어두운 바탕')

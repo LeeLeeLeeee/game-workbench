@@ -14,10 +14,11 @@ export function CheckList({ step, kind }: { step: JobStep; kind: ReadyAssetKind 
   if (step.checks.length === 0) return <p className="caption">이 단계는 자동 검사가 없습니다.</p>
   return (
     <ul className="mk-checks">
+      {/* 01 checks each candidate (U-format `candidate`): its name tells the rows apart (U2 review P3-1). */}
       {step.checks.map((c) => (
-        <li key={c.id}>
+        <li key={`${c.candidate ?? ''}/${c.id}`}>
           <Badge text={c.severity === 'warning' ? '주의' : c.ok ? '통과' : '안 맞음'} tier={c.ok && c.severity !== 'warning' ? 'done' : 'attention'} />
-          <span className="check-label" title={checkNote(c.id)}>{checkLabel(c.id, kind)}</span>
+          <span className="check-label" title={checkNote(c.id)}>{checkLabel(c.id, kind)}{c.candidate && ` · ${c.candidate.split('/').at(-1)?.replace(/\.png$/i, '')}`}</span>
           <span className="check-detail">{c.detail}</span>
         </li>
       ))}
