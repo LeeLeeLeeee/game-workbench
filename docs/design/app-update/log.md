@@ -108,3 +108,6 @@
 - 18:40 무시 파일 수정 ee6c0df(등록·잠금 폴더 안에 '*' .gitignore, 앱 시작 때 이미 있는 폴더에도). 샌드박스 밖 시험에서 단위 57 실패 → 원인은 시험 전제: 원본 먹물 서고 archive_floor를 이전한 뒤 원본 복사 시험의 v1 전제가 깨짐(수정 전 main도 56 실패). 구현자 샌드박스에서는 게임 복사 시험이 건너뛰어져 통과로 보였음. 시험이 복사본을 v1 기준 상태로 되돌리게 구현 D1에게. 불씨 광부 이전은 이 뒤로.
 - 19:00 시험 기준 상태 수정 3da8a1c(복사본을 v1 기준으로 되돌리는 공용 도우미). 리드가 밖에서 단위 205, E2E 54(asset-registration, maker, todo) 통과 확인. ee6c0df, 3da8a1c main cherry-pick, app/out 다시 빌드. claude-a-4에게 불씨 광부 이전(셋째 조건을 '등록 폴더가 git status에 안 보임'으로 바꿈).
 - 19:30 원본 이전 끝: 앱을 켜자 먹물 서고의 등록 폴더가 git status에서 사라짐(생긴 것은 두 폴더의 .gitignore뿐), 불씨 광부 mine_rock 이전(표식과 registered-v2.json만), 두 재질 모두 '게임에 넣은 에셋 보기', Godot 첫 화면 이전 전과 같음. 백업 .wb-overnight/backup-originals-20261127/ 남김.
+- 20:56 Wave 4 시작(사용자 승인 'rr'=ㄱㄱ). 지침 brief-w4-E1/E2/art, 공통 지시에 대비 범위와 건너뜀 수 적기 추가. worktree: w1-files(app/w4-e1), w1-bugs(app/w4-e2), 새 w4-art(app/w4-art). app/w3-d1, app/w3-d2 브랜치 삭제(내용 main에 있음). 구현 E1, E2, 그림 실험 codex-b sol high 시작.
+- 21:11 그림 실험 끝(app/w4-art: 10fe115 E3, 94e33e0 E4). E4 블라인드 판정: 새 참조 시트 A는 세 후보 모두 모자 없음, 40–45°, 도장이 바로 읽힘. 지난 T8 시트 B는 세 후보 모두 원반 모자, 25–30°. 리드도 그림으로 확인. 약점: A1·A2 도장 꼭지가 얼굴 옆에 붙음. E4 코드는 claude-a-2 리뷰 중, E3 판정 중.
+- 21:15 E4 리뷰(claude-a-2) P 0(P3 1: 고정 해시 시험 없음 → followups). E3, E4 main cherry-pick. 리드가 maker 단위 297, typecheck, maker.spec·asset-intents E2E 46 통과 확인.
