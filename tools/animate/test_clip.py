@@ -421,6 +421,38 @@ class ClipTests(unittest.TestCase):
             self.hold(spec, [{}, {"recolor": {"#a03030": "#ffffff"}}, {}], restart=True)
         self.assertEqual((self.folder / "draft.aseprite").read_bytes(), b"hand-edited")
 
+    def test_hold_protects_recorded_touchups_at_their_moved_positions(self):
+        spec, original = self.hold_setup()
+        red = (160, 48, 48, 255)
+        original[1, 0] = original[9, 0] = red
+        home = Path(self.tmp.name) / "assets" / "characters" / "hero"
+        Image.fromarray(original).save(home / "기준그림.png")
+        made = self.make / "hero_make"
+        touch = made / "04-touch"
+        touch.mkdir(parents=True)
+        clip.write_json(made / "registered.json", {"asset": "hero"})
+        clip.write_json(made / "spec.json", {"criteria": {
+            "outline": "darkest", "palette": {"file": "", "colors": spec["source"]["palette"]},
+        }})
+        clip.write_json(touch / "patches.json", {"patches": [
+            {"x": 0, "y": 1, "before": ".", "after": "#a03030", "reason": "의도한 점"},
+        ]})
+
+        rig = self.folder / "rig"
+        (rig / "parts").mkdir(parents=True)
+        clip.write_json(rig / "rig.json", {
+            "canvas": [8, 10], "symbols": {".": None, "1": "#101010", "2": "#a03030"},
+            "bones": [{"name": "root", "parent": None, "pivot": [4, 8]}],
+            "slots": [{"name": "body", "bone": "root", "part": "body"}],
+        })
+        rows = ["2" + row[1:] if i in (1, 9) else row for i, row in enumerate(self.FIGURE)]
+        clip.write_json(rig / "parts" / "body.json", {"at": [0, 0], "rows": rows})
+        _, frames = self.hold(spec, [{}, {"rows": [[1, 4, -1]]}, {"move": {"root": [1, 0]}}])
+        self.assertEqual([tuple(frames[i][y, x]) for i, (y, x) in enumerate([(1, 0), (0, 0), (1, 1)])], [red] * 3)
+        self.assertEqual([frames[0][9, 0, 3], frames[1][9, 0, 3], frames[2][9, 1, 3]], [0, 0, 0])
+        record = json.loads((self.folder / "import.json").read_text())
+        self.assertEqual([f["dots"] for f in record["clean"]["frames"]], [1, 1, 1])
+
     def test_hold_moves_rig_parts_like_the_rows_and_reviews_without_the_nudged_warning(self):
         spec, original = self.hold_setup()
         rig = self.folder / "rig"

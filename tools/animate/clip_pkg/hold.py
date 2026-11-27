@@ -5,10 +5,26 @@ from .dependencies import Image, np
 from pathlib import Path
 
 from .frame_import import clean_frames, summary
-from .request import digest, fresh_draft, registered_original, status, write_json
+from .request import digest, fresh_draft, made_spec, registered_original, status, write_json
 
 
-def seam_fill(frame, base):
+def touched_cells(folder, asset, base):
+    touched = np.zeros(base.shape[:2], dtype=bool)
+    make, _ = made_spec(folder, asset)
+    if make is None:
+        return touched
+    path = make / "04-touch" / "patches.json"
+    if not path.is_file():
+        return touched
+    h, w = touched.shape
+    for patch in json.loads(path.read_text(encoding="utf-8"))["patches"]:
+        x, y = patch["x"], patch["y"]
+        if 0 <= x < w and 0 <= y < h:
+            touched[y, x] = True
+    return touched
+
+
+def seam_fill(frame, base, protected, touched):
     """Cells a move opened inside the figure (opaque above and below, or left and right) take the original's colour.
     Outside the figure nothing comes back, so lowering a part leaves no copy of its old edge behind."""
     on = frame[..., 3] > 0
@@ -17,17 +33,37 @@ def seam_fill(frame, base):
     left, right = acc(on, axis=1), acc(on[:, ::-1], axis=1)[:, ::-1]
     gap = ~on & (base[..., 3] > 0) & ((above & below) | (left & right))
     frame[gap] = base[gap]
+    protected[gap] = touched[gap]
     return int(gap.sum())
 
 
-def move_rows(frame, top, bottom, dy):
+def move_rows(frame, protected, top, bottom, dy):
     """Rows top..bottom moved by dy; their opaque cells land over what is there."""
     band = frame[top:bottom + 1].copy()
+    marks = protected[top:bottom + 1].copy()
     frame[top:bottom + 1] = 0
+    protected[top:bottom + 1] = False
     h = frame.shape[0]
-    for y, row in enumerate(band, top + dy):
-        if 0 <= y < h:
-            frame[y][row[..., 3] > 0] = row[row[..., 3] > 0]
+    for y, (row, mask) in enumerate(zip(band, marks), top + dy):
+        if not 0 <= y < h:
+            continue
+        opaque = row[..., 3] > 0
+        frame[y][opaque] = row[opaque]
+        protected[y, opaque] = mask[opaque]
+        protected[y] |= mask & (frame[y, :, 3] == 0)
+
+
+def mark_rig_parts(parts, base, touched):
+    """Hold only translates rig cells. Mark touched opaque cells with alpha 254 until composition is done."""
+    for part in parts.values():
+        img, (ax, ay) = part["img"], part["at"]
+        ys, xs = np.nonzero(img[..., 3])
+        y, x = ys + ay, xs + ax
+        h, w = touched.shape
+        inside = (0 <= y) & (y < h) & (0 <= x) & (x < w)
+        ys, xs, y, x = ys[inside], xs[inside], y[inside], x[inside]
+        marked = touched[y, x] & (img[ys, xs] == base[y, x]).all(axis=-1)
+        img[ys[marked], xs[marked], 3] = 254
 
 
 def hold(folder, spec, file, restart):
@@ -58,10 +94,12 @@ def hold(folder, spec, file, restart):
             raise ValueError(f"{i}번 recolor는 {{\"#원래 색\": \"#바꿀 색\"}}이고 두 색 모두 요청 팔레트에 있어야 합니다.")
         if not (isinstance(p.get("ms", 20), int) and 20 <= p.get("ms", 20) <= 60000):
             raise ValueError(f"{i}번 ms는 20~60000 정수입니다.")
-    original = registered_original(folder, spec["asset"]) or folder / "reference.png"
+    registered = registered_original(folder, spec["asset"])
+    original = registered or folder / "reference.png"
     base = np.array(Image.open(original).convert("RGBA"))
     if base.shape[:2] != (h, w):
         raise ValueError(f"{original.name} 크기가 요청 캔버스 {w}×{h}와 다릅니다.")
+    touched = touched_cells(folder, spec["asset"], base) if registered else np.zeros((h, w), dtype=bool)
     if any("move" in p for p in plan):
         import rig2d
         if not (folder / "rig" / "rig.json").is_file():
@@ -74,19 +112,25 @@ def hold(folder, spec, file, restart):
         differ = int((rig2d.compose(rig, parts, rig2d.SETUP)[0] != base).any(-1).sum())
         if differ:
             raise ValueError(f"부위를 합친 그림이 {original.name}와 {differ}칸 다릅니다. move 대신 rows로 줄을 옮기세요.")
-    frames, filled = [], []
+        mark_rig_parts(parts, base, touched)
+    frames, filled, masks = [], [], []
     for i, p in enumerate(plan, 1):
         if "move" in p:
             frame, _, clipped = rig2d.compose(rig, parts, rig2d.sample({"keys": [{"t": 0, "move": p["move"]}]}, 0))
             if clipped:
                 raise ValueError(f"{i}번: 캔버스 밖으로 {clipped}칸 나갑니다.")
+            marked = frame[..., 3] == 254
+            frame[marked, 3] = 255
+            protected = marked | (touched & (base[..., 3] == 0) & (frame[..., 3] == 0))
         else:
             frame = base.copy()
+            protected = touched.copy()
             for band in p.get("rows", []):
-                move_rows(frame, *band)
-        filled.append(seam_fill(frame, base))
+                move_rows(frame, protected, *band)
+        filled.append(seam_fill(frame, base, protected, touched))
         frames.append(Image.fromarray(frame))
-    frames, cleaned = clean_frames(folder, spec, frames)
+        masks.append(protected)
+    frames, cleaned = clean_frames(folder, spec, frames, protected_cells=masks)
     for i, p in enumerate(plan):
         a = np.array(frames[i])
         out = a.copy()

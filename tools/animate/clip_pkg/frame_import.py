@@ -204,7 +204,7 @@ def guide(folder, spec, columns, cell, use_poses):
     return {"guide": "guide.png", "size": list(sheet.size), "cell": cell, "scale": k, "posed": posed}
 
 
-def clean_frames(folder, spec, frames):
+def clean_frames(folder, spec, frames, protected_cells=None):
     """03's automatic clean-up (tools/make/clean.py) on every imported frame (2026-11-21): dots, 2 px outline, specks,
     fragments, outer line gaps, with the make's outline rule and 꼭 남길 colours. Measured on the golem walk it took the
     2x2 outline clumps from 34 to 10 a frame, where the agent's touch-up had changed 9-11 cells. Never after touch-up."""
@@ -214,9 +214,10 @@ def clean_frames(folder, spec, frames):
     keep = [tuple(bytes.fromhex(c[1:])) for _, c in quality.keep_colours(made["criteria"].get("mustKeep", []))] if made else []
     mats = material.load(make, made) if made else None
     out, counts = [], []
-    for frame in frames:
+    for i, frame in enumerate(frames):
         a = np.array(frame.convert("RGBA"))
-        b, n = clean.clean(a, colors, outline, mats, False, keep)
+        mask = protected_cells[i] if protected_cells is not None else None
+        b, n = clean.clean(a, colors, outline, mats, False, keep, protected_cells=mask)
         out.append(Image.fromarray(b))
         counts.append({"changedPx": int((a != b).any(-1).sum()), **n})
     return out, {"outline": outline, "frames": counts}
