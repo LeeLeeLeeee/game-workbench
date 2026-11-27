@@ -175,3 +175,6 @@
 | P3-3. v1에 마지막 단계 이름이 없음 | 반영. 실제 16개 기록에 단계 필드가 없다. `status.json`에서 얻은 단계 후보를 게임 단계 폴더의 키·해시로 확인하고, 하나로 정할 수 없으면 자동 이전을 멈춘다. | 3.2, 6 |
 | P3-4. 준비·보관 위치와 PNG 옆 `.import` 처리 누락 | 반영. 게임 루트 `.workbench/registration/` 아래에 작업별 폴더를 두고 대상과 같은 파일시스템인지 확인한다. PNG를 회수해도 Godot의 `.import`는 제자리에 둔다. | 2.2, 4, 7 |
 | P3-5. 부위 전체 복사·읽기의 인용 줄 | 취지를 반영하고 줄 번호는 실제 코드로 바로잡았다. `animation.ts`의 주석은 166행, 경로 계산은 167행, 재귀 복사는 **172행**이다. `rig2d.py`의 51행은 딕셔너리 초기화이고 전체 JSON 순회는 **52행**, 읽기는 53행이다. [재귀 복사](/Users/iyeonghyeon/agent-lab/game-workbench/app/src/main/assets/animation.ts:172) · [전체 JSON 순회](/Users/iyeonghyeon/agent-lab/game-workbench/tools/make/rig2d.py:52) | 2.1, 2.2, 5 |
+## 사용자 승인 (2026-11-27)
+
+사용자가 "권하는대로"로 승인했습니다. 8절의 질문은 모두 문서에 적힌 권하는 답으로 정합니다.
