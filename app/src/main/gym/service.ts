@@ -121,10 +121,11 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       input: input?.name ?? null,
       kind,
       at: at.toISOString(),
-      outcome: out.error || !out.result ? 'error' : out.result.verdict,
+      outcome: out.outcome,
       judgeFrame: out.error || !out.result ? null : out.result.judgeFrame,
       error: out.error,
       log: out.log,
+      logCounts: out.logCounts,
       pairId,
       fingerprint: fp,
       ...(inputSha256 ? { inputSha256 } : {})
@@ -319,7 +320,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
         const meta = await runOnce(game, godot, item, def.fingerprint, source?.input ?? null, 'auto', null,
           draft && source ? { file: draft.file, hash: source.sourceHash } : undefined)
         const result = await readRunResult(game.path, item, meta.runId)
-        const report: LogicAgentRun = { runId: meta.runId, input: meta.input, verdict: meta.outcome, judgeFrame: meta.judgeFrame, reason: result?.reason ?? null,
+        const report: LogicAgentRun = { runId: meta.runId, input: meta.input, verdict: meta.outcome, judgeFrame: meta.judgeFrame, reason: result?.reason ?? null, logCounts: meta.logCounts,
           ...(meta.error ? { error: meta.error } : {}) }
         writeLogicAgentRun(game.path, item, report)
         if (meta.error || !result) return { ok: true as const, value: { ...report, item, message: meta.error?.line ?? 'Godot 실행 결과가 없습니다.' } }
@@ -359,7 +360,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
         running: true,
         done: 0,
         total: names.length,
-        counts: { pass: 0, fail: 0, error: 0, not_triggered: 0, no_judge: 0 },
+        counts: { pass: 0, pass_with_warnings: 0, fail: 0, error: 0, not_triggered: 0, no_judge: 0 },
         skipped: 0,
         cancelled: false,
         finishedAt: null
@@ -420,7 +421,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
         try {
           const out = await runHeadless({ godot, gamePath: game.path, item, inputPath: draft.file, outPath: draft.out })
           if (out.error) return fail(out.error.line)
-          return out.result ? { ok: true, result: out.result } : fail('Godot 실행 결과가 없습니다.')
+          return out.result ? { ok: true, result: out.result, outcome: out.outcome, logCounts: out.logCounts } : fail('Godot 실행 결과가 없습니다.')
         } finally {
           await draft.cleanup()
         }

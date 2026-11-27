@@ -104,7 +104,7 @@ describe('helpers', () => {
 
   it('labels Shift+R progress and summary', () => {
     const s: RunAllFacts = {
-      running: true, done: 2, total: 4, counts: { pass: 2, fail: 1, error: 0, not_triggered: 0, no_judge: 0 },
+      running: true, done: 2, total: 4, counts: { pass: 2, pass_with_warnings: 0, fail: 1, error: 0, not_triggered: 0, no_judge: 0 },
       skipped: 1, cancelled: false, finishedAt: null
     }
     expect(runAllLabel(s)).toBe('모두 자동 확인 중 · 2 / 4')

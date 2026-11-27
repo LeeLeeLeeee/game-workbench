@@ -80,8 +80,13 @@ export interface RunResult {
 /** Why the app started a headless run. UI: auto → 자동 확인, save_check → 저장할 때 확인. */
 export type RunKind = 'auto' | 'save_check'
 
-/** Final outcome of a headless run as the app sees it: the add-on verdict, or `error` (spec §4 Errors). */
-export type RunOutcome = RunVerdict | 'error'
+/** App outcome, including execution failures and passes with Godot diagnostics. */
+export type RunOutcome = RunVerdict | 'error' | 'pass_with_warnings'
+
+export interface RunLogCounts {
+  errors: number
+  warnings: number
+}
 
 export interface RunError {
   /** First offending stderr line, trimmed, e.g. `res://actors/hero.gd:42 · Invalid get index`. */
@@ -107,6 +112,8 @@ export interface RunMeta {
   error: RunError | null
   /** Last 20 stderr lines, for 로그 보기. */
   log: string[]
+  /** Absent from runs recorded before diagnostic counting. */
+  logCounts?: RunLogCounts
   /** Runs made as a reproduction pair (save check, or R on a 재현 안 됨 input) share this id; otherwise null. */
   pairId: string | null
   /** Item fingerprint at run time. */
@@ -127,6 +134,7 @@ export type GymStatusKind =
   | 'fail'
   | 'not_triggered'
   | 'pass'
+  | 'pass_with_warnings'
   | 'good'
   | 'fix'
   | 'unchecked'
@@ -254,8 +262,9 @@ export interface GymResultView {
   runLabel: string
   /** Value names the reason sentence cites (graph lanes drawn tall). */
   cited: string[]
-  /** 로그 보기 available (error runs). */
+  /** 로그 보기 available for execution errors or logged diagnostics. */
   hasLog: boolean
+  logCounts?: RunLogCounts
   graph: GraphView | null
 }
 

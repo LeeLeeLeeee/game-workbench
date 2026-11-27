@@ -123,11 +123,12 @@ export function latestPair(metas: RunMeta[]): RunMeta[] {
   return metas.filter((m) => m.pairId === newest.pairId).reverse()
 }
 
-/** Same outcome and same judgeFrame → reproduced. Fewer than two runs → unknown. */
+/** Same judge outcome and same judgeFrame → reproduced. Fewer than two runs → unknown. */
 export function pairRepro(pair: { outcome: string; judgeFrame: number | null }[]): ReproState {
   if (pair.length < 2) return 'unknown'
   const [a, b] = pair
-  return a.outcome === b.outcome && a.judgeFrame === b.judgeFrame ? 'reproduced' : 'not_reproduced'
+  const judgeOutcome = (outcome: string) => outcome === 'pass_with_warnings' ? 'pass' : outcome
+  return judgeOutcome(a.outcome) === judgeOutcome(b.outcome) && a.judgeFrame === b.judgeFrame ? 'reproduced' : 'not_reproduced'
 }
 
 /** The saved input an attempt became, if any. */
@@ -332,7 +333,8 @@ async function resultView(data: ItemData, meta: RunMeta, load: ResultLoader): Pr
   const stoppedAt = meta.error?.frame ?? null
   const runLabel = `${formatTime(meta.at)} ${kindLabel(meta.kind)}`
   // reasonSentence cites reason.values for pass / fail only.
-  const cited = meta.outcome === 'pass' || meta.outcome === 'fail' ? Object.keys(result?.reason?.values ?? {}) : []
+  const hasJudgeReason = meta.outcome === 'pass' || meta.outcome === 'pass_with_warnings' || meta.outcome === 'fail'
+  const cited = hasJudgeReason ? Object.keys(result?.reason?.values ?? {}) : []
   return {
     runId: meta.runId,
     badge: runBadge(meta.outcome),
@@ -343,7 +345,8 @@ async function resultView(data: ItemData, meta: RunMeta, load: ResultLoader): Pr
     source: [meta.input ? mono(meta.input) : { text: '입력 없음' }, { text: ` · ${runLabel}` }],
     runLabel,
     cited,
-    hasLog: meta.outcome === 'error',
+    hasLog: meta.outcome === 'error' || (meta.logCounts?.errors ?? 0) > 0 || (meta.logCounts?.warnings ?? 0) > 0,
+    logCounts: meta.logCounts,
     graph: result
       ? {
           frames: result.frames,

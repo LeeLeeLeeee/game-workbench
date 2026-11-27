@@ -1,5 +1,5 @@
 import type { CombatCheck, SkillChecksFile, UnavailableCase } from './combat'
-import type { RunError, RunResult } from './types'
+import type { RunError, RunLogCounts, RunOutcome, RunResult } from './types'
 
 export interface SkillCheckMutation {
   kind: 'projectile' | 'double-damage'
@@ -28,7 +28,8 @@ export interface GymFrameCapture {
 export interface LogicAgentRun {
   runId: string
   input: string | null
-  verdict: RunResult['verdict'] | 'error'
+  verdict: RunOutcome
+  logCounts?: RunLogCounts
   judgeFrame: number | null
   reason: RunResult['reason']
   error?: RunError

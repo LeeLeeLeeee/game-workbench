@@ -1,7 +1,8 @@
 // Pure Godot stderr parsing (spec §4 Errors). No I/O.
-import type { RunError } from '../../shared/types'
+import type { RunError, RunLogCounts } from '../../shared/types'
 
 const ERROR_HEAD = /^\s*(?:SCRIPT ERROR|ERROR):\s*(.*)$/
+const DIAGNOSTIC_HEAD = /^\s*(?:(?:SCRIPT|SHADER|USER) )?(ERROR|WARNING):/
 const RES_LINE = /res:\/\/[^\s)'"]+?:\d+/
 const RES_PATH = /res:\/\/[^\s)'"]+/
 
@@ -32,6 +33,7 @@ export function findRunError(lines: string[], before: number = lines.length): { 
 export interface RunStderr {
   /** stderr without the add-on's marker lines (로그 보기). */
   lines: string[]
+  logCounts: RunLogCounts
   /** First res:// error written before `gym: result`, with the frame it happened in. */
   error: RunError | null
   /** Frame the run reached last; null before frame 0. */
@@ -45,6 +47,7 @@ export interface RunStderr {
 export function readRunStderr(all: string[]): RunStderr {
   const lines: string[] = []
   const frames: (number | null)[] = []
+  const logCounts = { errors: 0, warnings: 0 }
   let frame: number | null = null
   let resultAt: number | null = null
   for (const line of all) {
@@ -59,9 +62,12 @@ export function readRunStderr(all: string[]): RunStderr {
     }
     lines.push(line)
     frames.push(frame)
+    const diagnostic = DIAGNOSTIC_HEAD.exec(line)?.[1]
+    if (diagnostic === 'ERROR') logCounts.errors++
+    if (diagnostic === 'WARNING') logCounts.warnings++
   }
   const found = findRunError(lines, resultAt ?? lines.length)
-  return { lines, error: found ? { line: found.line, frame: frames[found.index] } : null, lastFrame: frame }
+  return { lines, logCounts, error: found ? { line: found.line, frame: frames[found.index] } : null, lastFrame: frame }
 }
 
 /** Splits stderr text into lines (no trailing empty line) and keeps the last `count`. */

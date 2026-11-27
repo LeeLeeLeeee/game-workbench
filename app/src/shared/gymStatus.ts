@@ -163,6 +163,7 @@ export function formatValue(value: GymValue, series: (GymValue | null)[]): strin
 
 const RUN_BADGES: Record<RunOutcome, BadgeView> = {
   pass: { text: '통과', tier: 'done' },
+  pass_with_warnings: { text: '경고와 함께 통과', tier: 'review' },
   fail: { text: '실패', tier: 'attention' },
   not_triggered: { text: '조건 미발생', tier: 'review' },
   error: { text: '오류', tier: 'attention' },
@@ -203,7 +204,7 @@ export function reasonSentence(run: RunFacts): RichText {
   const reason = run.reason
   if (run.outcome === 'no_judge' || !reason) return []
   const head =
-    run.outcome === 'pass'
+    run.outcome === 'pass' || run.outcome === 'pass_with_warnings'
       ? `프레임 ${reason.whenFrame}부터 ${reason.judgeFrame - reason.whenFrame}프레임 만에 기대 결과가 나왔습니다.`
       : `프레임 ${reason.whenFrame}부터 ${reason.within}프레임 안에 기대 결과가 나오지 않았습니다.`
   const values = valueParts(run, reason)
@@ -232,7 +233,7 @@ export function reasonShort(run: RunFacts): RichText {
 
 // ───────────────────────── Gym statuses (spec §6, redesign) ─────────────────────────
 
-const OUTCOME_RANK: Record<RunOutcome, number> = { error: 4, fail: 3, not_triggered: 2, pass: 1, no_judge: 0 }
+const OUTCOME_RANK: Record<RunOutcome, number> = { error: 5, fail: 4, not_triggered: 3, pass_with_warnings: 2, pass: 1, no_judge: 0 }
 
 const KIND_LABEL: Record<RunKind, string> = { auto: '자동 확인', save_check: '저장할 때 확인' }
 
@@ -241,7 +242,7 @@ export function kindLabel(kind: RunKind): string {
   return KIND_LABEL[kind]
 }
 
-/** error > fail > not_triggered > pass > no_judge; pass when there is none. */
+/** error > fail > not_triggered > pass_with_warnings > pass > no_judge; pass when there is none. */
 export function worstOutcome(outcomes: RunOutcome[]): RunOutcome {
   return outcomes.reduce((worst, o) => (OUTCOME_RANK[o] > OUTCOME_RANK[worst] ? o : worst), outcomes[0] ?? 'pass')
 }
@@ -266,7 +267,7 @@ export interface RunAllFacts {
 export function runAllLabel(s: RunAllFacts): string {
   if (s.running || s.finishedAt === null) return `모두 자동 확인 중 · ${s.done} / ${s.total}`
   const parts = [`통과 ${s.counts.pass}`, `실패 ${s.counts.fail}`]
-  for (const o of ['error', 'not_triggered', 'no_judge'] as const) {
+  for (const o of ['error', 'not_triggered', 'pass_with_warnings', 'no_judge'] as const) {
     if (s.counts[o]) parts.push(`${runBadge(o).text} ${s.counts[o]}`)
   }
   parts.push(`건너뜀 ${s.skipped}`)
@@ -446,6 +447,9 @@ function noInputResultState(worst: RunFacts, listBadge: BadgeView): LineState {
 function resultState(item: GymItemFacts, runs: RunFacts[], worst: RunFacts, listBadge: BadgeView): LineState {
   if (worst.outcome === 'error') {
     return { badge: listBadge, sentence: '판정 전에 멈췄습니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.', primary: 'run' }
+  }
+  if (worst.outcome === 'pass_with_warnings') {
+    return { badge: runBadge(worst.outcome), sentence: '판정은 통과했고 Godot 실행 로그에 오류나 경고가 남았습니다.', sub: RECHECK_SUB, primary: null }
   }
   if (!item.usesInput) return noInputResultState(worst, listBadge)
   if (worst.outcome === 'not_triggered') {

@@ -1,6 +1,6 @@
 // Godot processes for gym (spec §4 Launch): import, headless run, windowed play/replay, editor.
 import { spawn, type ChildProcess } from 'node:child_process'
-import type { RunError, RunResult } from '../../shared/types'
+import type { RunError, RunLogCounts, RunOutcome, RunResult } from '../../shared/types'
 import { readRunStderr, tailLines } from './stderr'
 import { readJson, isRunResult } from './store'
 import { ensureGodotImported, runGodotHeadless } from '../infra/godotRunner'
@@ -56,6 +56,8 @@ export const ensureImported = ensureGodotImported
 export interface HeadlessOutcome {
   result: RunResult | null
   error: RunError | null
+  outcome: RunOutcome
+  logCounts: RunLogCounts
   /** Last 20 stderr lines (로그 보기). */
   log: string[]
 }
@@ -82,18 +84,20 @@ export async function runHeadless(o: {
   const lines = exit.stderr.split('\n')
   if (lines.at(-1) === '') lines.pop()
   const stderr = readRunStderr(lines)
-  const log = tailLines(stderr.lines)
+  const logs = { log: tailLines(stderr.lines), logCounts: stderr.logCounts }
 
-  if (exit.spawnError) return { result: null, error: { line: `Godot을 실행하지 못했습니다: ${exit.spawnError.message}`, frame: null }, log }
+  if (exit.spawnError) return { ...logs, result: null, outcome: 'error', error: { line: `Godot을 실행하지 못했습니다: ${exit.spawnError.message}`, frame: null } }
   const raw = await readJson(o.outPath)
   const result = isRunResult(raw) ? raw : null
   if (exit.timedOut) {
     const timeout = { line: `${(o.timeoutMs ?? RUN_TIMEOUT_MS) / 1000}초 안에 끝나지 않아 멈췄습니다.`, frame: stderr.lastFrame }
-    return { result, error: stderr.error ?? timeout, log }
+    return { ...logs, result, outcome: 'error', error: stderr.error ?? timeout }
   }
-  if (stderr.error) return { result, error: stderr.error, log }
-  if (!result) return { result: null, error: { line: `결과 파일이 없습니다 (종료 코드 ${exit.code ?? '없음'}).`, frame: stderr.lastFrame }, log }
-  return { result, error: null, log }
+  if (stderr.error) return { ...logs, result, outcome: 'error', error: stderr.error }
+  if (!result) return { ...logs, result: null, outcome: 'error', error: { line: `결과 파일이 없습니다 (종료 코드 ${exit.code ?? '없음'}).`, frame: stderr.lastFrame } }
+  const hasDiagnostics = logs.logCounts.errors > 0 || logs.logCounts.warnings > 0
+  const outcome = result.verdict === 'pass' && hasDiagnostics ? 'pass_with_warnings' : result.verdict
+  return { ...logs, result, outcome, error: null }
 }
 
 export interface WindowHandle {
