@@ -393,10 +393,27 @@ const shape =
     isRecord(v) && badFields(v, fields).length === 0
 
 const VERSION = oneOf([1] as const)
-const isCheckIssue = shape<CheckIssue>({ tile: (v): v is number => isInt(v) && v >= -1, color: optional((v): v is string => isStr(v) && /^#[0-9a-f]{6}$/i.test(v)),
-  material: optional(oneOf(['upper', 'lower'] as const)) })
+/**
+ * A check's required fields stay strict; its optional `candidate` and `issues` (U-format) only point at where it failed,
+ * so a malformed one is left out by cleanCheck instead of making the whole record unreadable (U2 review P2-2).
+ */
 const isStepCheck = shape<StepCheck>({ id: isStr, ok: isBool, detail: isStr, severity: optional(oneOf(['pass', 'warning', 'fail'] as const)),
-  candidate: optional(isStr), issues: optional(arrayOf(isCheckIssue)) })
+  candidate: (_v): _v is string | undefined => true, issues: (_v): _v is CheckIssue[] | undefined => true })
+
+/** One issue's valid parts: no tile (from 0, or -1) leaves nothing; a wrong colour or material leaves the tile. */
+function cleanIssue(v: unknown): CheckIssue | null {
+  if (!isRecord(v) || !isInt(v.tile) || v.tile < -1) return null
+  return { tile: v.tile, ...(isStr(v.color) && /^#[0-9a-f]{6}$/i.test(v.color) ? { color: v.color } : {}),
+    ...(v.material === 'upper' || v.material === 'lower' ? { material: v.material } : {}) }
+}
+
+/** A parsed check with only the valid parts of its optional fields. */
+function cleanCheck(check: StepCheck): StepCheck {
+  // isStepCheck let these through unchecked: read them as the unknown JSON they are.
+  const { candidate, issues, ...rest } = check as Omit<StepCheck, 'candidate' | 'issues'> & { candidate?: unknown; issues?: unknown }
+  const kept = Array.isArray(issues) ? issues.map(cleanIssue).filter((i): i is CheckIssue => i !== null) : []
+  return { ...rest, ...(isStr(candidate) ? { candidate } : {}), ...(kept.length > 0 ? { issues: kept } : {}) }
+}
 const isArtStyleOverrides = (v: unknown): v is ArtStyleOverrides =>
   isRecord(v) && Object.entries(v).every(([key, value]) =>
     ART_STYLE_AXIS_IDS.includes(key as ArtStyleAxis) && ART_STYLE_AXES[key as ArtStyleAxis].options.some((o) => o.id === value)
@@ -616,7 +633,10 @@ export function parseDecisions(v: unknown): Result<DecisionsFile> {
 
 export function parseStatus(v: unknown): Result<StatusFile> {
   if (isRecord(v) && isRecord(v.steps) && Object.hasOwn(v.steps, OLD_SPLIT_STEP)) return fail([OLD_SPLIT])
-  return parseFile<StatusFile>(v, { version: VERSION, char: isStr, manifestSha256: isStr, updatedAt: isStr, steps: isSteps })
+  const r = parseFile<StatusFile>(v, { version: VERSION, char: isStr, manifestSha256: isStr, updatedAt: isStr, steps: isSteps })
+  if (!r.ok) return r
+  const steps = Object.fromEntries(Object.entries(r.value.steps).map(([id, step]) => [id, { ...step, checks: step.checks.map(cleanCheck) }]))
+  return { ok: true, value: { ...r.value, steps } }
 }
 
 const isCandidatePreview = shape<CandidatePreview>({
@@ -633,7 +653,10 @@ const isCandidatePreview = shape<CandidatePreview>({
 })
 
 /** A candidate's preview.json as JSON.parse returned it; null when it is missing, newer or of another shape. */
-export const parseCandidatePreview = (v: unknown): CandidatePreview | null => (isCandidatePreview(v) ? v : null)
+export const parseCandidatePreview = (v: unknown): CandidatePreview | null => {
+  if (!isCandidatePreview(v)) return null
+  return v.checks === undefined ? v : { ...v, checks: v.checks.map(cleanCheck) }
+}
 
 /** Shape only: a listed preset can be broken, and its card shows why (§3-10). */
 export const parsePresetShape = (v: unknown): Result<PresetFile> =>

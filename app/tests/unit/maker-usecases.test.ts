@@ -30,7 +30,9 @@ import {
 } from '../../src/main/maker/usecases'
 import {
   emptyDecisions,
+  parseStatus,
   type CharacterSpecFile,
+  type CheckIssue,
   type Criteria,
   type DecisionsFile,
   type ManifestFile,
@@ -537,6 +539,21 @@ describe('getMake / makeThumb', () => {
     mem.files.set(`${CHAR}/01-design/design-v2.preview.json`, JSON.stringify({ ...preview, version: 2 }))
     expect(getMake(mem.store, CHAR, AT)?.previews).toEqual({ '01-design/design-v1.png': preview, '01-design/design-v2.png': null })
     expect(getMake(mem.store, CHAR, AT)?.touchReview).toBeNull()
+  })
+
+  it('a malformed colour in a check leaves the record readable: the failure reason stays and 다시 요청 is offered (U2 review P2-2)', () => {
+    sent('01-pick', 0)
+    const status = mem.statuses.get(CHAR)!
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'failed', candidates: [], message: '견본이 검사에 떨어졌습니다.',
+      checks: [{ id: 'alpha', ok: false, detail: '면은 불투명이 아님', issues: [{ tile: 4, color: 'brown' } as unknown as CheckIssue] }] }
+    // As the file store reads it: through parseStatus, an unreadable file being a file problem.
+    const parsed = parseStatus(JSON.parse(JSON.stringify(status)))
+    if (parsed.ok) mem.statuses.set(CHAR, parsed.value)
+    else mem.broken.add('status.json')
+    const view = getMake(mem.store, CHAR, AT)
+    expect(view?.fileProblem).toBeNull()
+    const design = view?.job.steps.find((s) => s.id === '01-design')
+    expect(design).toMatchObject({ state: 'failed', message: '견본이 검사에 떨어졌습니다.', canRedo: true, checks: [{ id: 'alpha', ok: false, detail: '면은 불투명이 아님', issues: [{ tile: 4 }] }] })
   })
 
   it('a failed design shows the pictures the agent kept off the candidates, with their dry runs (G-069)', () => {
