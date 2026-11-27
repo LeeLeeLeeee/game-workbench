@@ -120,3 +120,5 @@
 - 23:28 E2 회귀 수정 e95210f(방 IPC 등록을 앱 진입점으로, window는 저장 때 읽기, 한 단계 방 계약, 리드가 status.py 한 줄 가드). 밖에서 단위 1,836(기존 1), E2E 62, Python 696 통과. E2 재확인(Opus, astra high) 시작. E1 마지막 수정 진행 중.
 - 23:41 E1 마지막 수정 c042192: 밖에서 단위 1,820(기존 1), E2E 53, Python 702 통과. Opus 마지막 확인 요청. E2 재확인: Opus 0건, astra P1 2(초안 복구가 같은 칸 다른 창 저장을 덮음, 02 없는 옛 방에서 이전 칸 빠짐), P2 5. E2를 c042192 위로 옮김(app/w4-e2d, TodoTab 한 곳 충돌을 리드가 둘 다 살려 해결, typecheck 통과). E2 마지막 수정 시작(이후 Opus 확인으로 닫음).
 - 23:45 E1 마지막 확인(Opus) P 0(P3 1 → followups). E1 네 커밋 main cherry-pick(3247589..c77b989), 충돌 없음. E2 마지막 수정 진행 중.
+- 23:57 E2 마지막 수정 bc8a254: 밖에서 단위 1,847(기존 1), E2E 64, Python 705 통과. Opus 마지막 확인 요청. 실제 확인 지침 brief-verify-w4.md 준비.
+- 00:10 E2 마지막 확인(Opus) 0건. E2 다섯 커밋 main cherry-pick(1963def..9267487), 충돌 없음. Wave 4 끝 전체 시험(main): typecheck 0, 단위 1,848(기존 agent-launch 1 실패), Python 898, E2E 148 통과(1 건너뜀). app/out 다시 빌드. 사용자: Codex fast는 요청할 때만(~/.codex/config.toml의 service_tier 주석 처리), 시험은 묶음 끝에만 전체·그 밖에는 기능만. claude-a-4 실제 확인 시작.
