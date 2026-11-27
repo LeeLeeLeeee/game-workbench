@@ -408,28 +408,28 @@ P는 1차 확인의 `archive_hero_q`, K는 이번 `archive_hero_q2`, M은 밤 `a
 
 ### 이어서: 고친 앱으로 불씨 광부 이전
 
-리드가 지시서의 셋째 조건을 고치고(일지 폴더는 생기는 게 맞고, git status에만 보이지 않으면 됨) 앱을 고쳤습니다. 고친 앱(main `c8df8fb`)은 두 일지 폴더 안에 `*` 한 줄짜리 `.gitignore`를 두고, 앱이 켜질 때 이미 있는 폴더에도 만듭니다. 먹물 서고는 되돌리지 않았습니다. 이 고친 앱과 다시 빌드한 `app/out`으로 이어서 했고, 세 가지 모두 통과했습니다.
+리드가 지시서의 셋째 조건을 고치고(일지 폴더는 생기는 게 맞고, git status에만 보이지 않으면 됨) 앱을 고쳤습니다. 고친 앱(main `c8df8fb`)은 두 일지 폴더 `.workbench/registration/`과 `.workbench/registration-locks/` 안에 `*` 한 줄짜리 `.gitignore`를 두고, 앱이 켜질 때 이미 있는 폴더에도 만듭니다. 먼저 이전한 먹물 서고 `archive_floor`는 백업에서 되돌리지 않고 그대로 뒀습니다. 이 고친 앱과 다시 빌드한 `app/out`으로 이어서 했고, 세 가지 모두 통과했습니다.
 
 | 할 일 | 결과 |
 |---|---|
-| 1. 앱을 켠 뒤 먹물 서고 git status | 통과. `?? .workbench/registration/`이 사라졌습니다. 게임 폴더 전체(`.git`, `.godot`, `.aseprite-bridge`, `.animations` 제외)에서 바뀐 것은 새 `.workbench/registration/.gitignore`와 `.workbench/registration-locks/.gitignore` 두 개뿐이고, 둘 다 내용은 `*` 한 줄입니다. 불씨 광부는 변화가 없었습니다 |
+| 1. 앱을 켠 뒤 먹물 서고 git status | 통과. `?? .workbench/registration/`이 사라졌습니다. 게임 폴더 전체(`.git`, `.godot`, `.aseprite-bridge`, `.animations` 제외)에서 바뀐 것은 새 `.workbench/registration/.gitignore`와 `.workbench/registration-locks/.gitignore` 두 개뿐이고, 둘 다 내용은 `*` 한 줄입니다. 같은 시점에 불씨 광부는 일지 폴더가 아직 없어 변화가 없었습니다 |
 | 2. 불씨 광부 `mine_rock` '등록 기록 이전' | 통과. 아래 |
 | 3. 두 게임 Godot 첫 화면 | 통과. 아래 |
 
 **2. 불씨 광부 이전**
 
-원본 "불씨 광부"의 할 일에서 "광산 바위"를 고르고, 미리보기를 캡처한 뒤(`caps/verify4-orig-2-mine-preview.png`) '등록 기록 이전'을 한 번 눌렀습니다. 미리보기 문구는 먹물 서고 때와 같았습니다. 이전 뒤 목록(`w3/orig-after-ember-miner.txt`)을 이전 전과 비교했습니다.
+원본 "불씨 광부"의 할 일에서 "광산 바위"를 고르고, 미리보기를 캡처한 뒤(`caps/verify4-orig-2-mine-preview.png`) '등록 기록 이전'을 한 번 눌렀습니다. 미리보기 문구는 먹물 서고 때와 같았습니다. 이전 뒤 목록(`w3/orig-after-ember-miner.txt`)을 이전 전 목록(`w3/orig-before-ember-miner.txt`)과 비교했습니다.
 
 - `assets/`: 생긴 것은 `mine_rock/.workbench-registration` 하나, 바뀌거나 사라진 파일 0개.
 - `art/make/mine_rock/`: 생긴 것은 `registered-v2.json` 하나, `registered.json` 포함 바뀐 파일 0개.
 - `git status --short`: 새로 생긴 줄은 위 두 파일뿐입니다.
-- 게임 폴더 전체로 보면 일지(`journal`, `staged/0`, `staged/record`)와 두 `.gitignore`가 더 생겼고, git status에는 나오지 않습니다.
+- 게임 폴더 전체로 보면 이 이전에서 불씨 광부에도 일지(`.workbench/registration/<등록 ID>/<작업 ID>/` 아래 `journal`, `staged/0`, `staged/record`)와 두 일지 폴더의 `.gitignore`가 생겼고, git status에는 나오지 않습니다.
 
-그 뒤 에셋 → 등록 에셋 → '더 보기' → '제작 화면 열기'로 두 재질의 제작 화면을 열었습니다. 둘 다 버튼이 '게임에 넣은 에셋 보기'로 바뀌었고, 미리보기는 "`tiles.png` · 그대로", "`material.json` · 그대로"입니다(`caps/verify4-orig-3-mine-registered.png`, `caps/verify4-orig-3-ink-registered.png`). 앱을 닫은 뒤 다시 떠 본 두 게임 폴더는 위 상태에서 더 바뀌지 않았습니다.
+그 뒤 에셋 → 등록 에셋 → '더 보기' → '제작 화면 열기'로 `mine_rock`과 `archive_floor`의 제작 화면을 열었습니다. 둘 다 버튼이 '게임에 넣은 에셋 보기'로 바뀌었고, 미리보기는 "`tiles.png` · 그대로", "`material.json` · 그대로"입니다(`caps/verify4-orig-3-mine-registered.png`, `caps/verify4-orig-3-ink-registered.png`). 앱을 닫은 뒤 두 게임 폴더의 파일 목록을 다시 만들어 보니, 위 상태에서 더 바뀐 것이 없었습니다.
 
 **3. Godot 첫 화면**
 
-앱을 닫은 뒤 원본 두 게임의 메인 씬을 창으로 띄워 90프레임 뒤 화면을 저장했습니다. 비교 대상은 D1 때 이전 전 원본 복사본에서 같은 방법으로 찍은 화면입니다(`caps/verify4-orig-4-godot-ink-archive.png`, `caps/verify4-orig-4-godot-ember-miner.png`, 왼쪽이 이전 전, 오른쪽이 이전 뒤). 두 게임 모두 오류 줄이 없었습니다.
+앱을 닫은 뒤 원본 두 게임의 메인 씬을 창으로 띄워 90프레임 뒤 화면을 저장했습니다. 비교 대상은 D1 때 이전 전 원본 복사본에서 같은 방법으로 찍은 화면입니다(`caps/verify4-orig-4-godot-ink-archive.png`, `caps/verify4-orig-4-godot-ember-miner.png`, 각 그림의 왼쪽이 이전 전, 오른쪽이 이전 뒤). 적과 효과는 시작 뒤 90프레임 동안 움직이므로 위치가 달라도 이전과 상관없다고 봤습니다. 두 게임 모두 오류 줄이 없었습니다.
 
 - 먹물 서고: 바닥, 벽 테두리, 책 더미, 주인공 자리가 같습니다. 다른 곳은 먹물 방울 위치와 주인공 공격 효과입니다.
 - 불씨 광부: 갱도 배경, 바위 발판, 바닥, 광부가 같습니다. 다른 곳은 돌게 위치입니다.
@@ -440,4 +440,4 @@ Godot을 돌린 뒤에도 두 게임의 git status와 파일 해시는 그대로
 
 - 두 원본 게임의 `archive_floor`, `mine_rock`은 v2 기록으로 이전됐습니다. git status에는 각 게임에 새 파일 두 개(`registered-v2.json`, `.workbench-registration`)만 보입니다.
 - 백업은 `~/agent-lab/games/.wb-overnight/backup-originals-20261127/`에 그대로 있습니다.
-- 앱은 닫았고 잠금도 풀었습니다. 커밋은 어느 저장소에도 하지 않았습니다.
+- 앱은 닫았고 잠금도 풀었습니다. 커밋은 game-workbench와 두 게임 저장소 모두 하지 않았습니다.
