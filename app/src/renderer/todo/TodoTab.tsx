@@ -58,7 +58,10 @@ const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘�
 
 /** The state word of a list group, for the 상태 한 줄. */
 const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', stopped: '멈춤' }
-const itemStatus = (item: TodoItem): ScreenStatus => ({ word: GROUP_WORDS[item.group], rest: item.task })
+/** 상태 한 줄: an agent stopped for a missing tool or a refused command says 막힘 (U2-3, G-077); its task has the reason and what to do. */
+export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: item.task })
+/** The list row's words: 막힘 with its reason (in the row, not only on the screen), else the short words or the task. */
+export const rowTask = (item: TodoItem): string => item.blockedReason ? `${item.short ?? '막힘'} · ${item.blockedReason}` : item.short ?? item.task
 
 /** Items shown as one row: one asset's animation requests in the same group ("slime_lava · 새 동작 15개"). */
 interface Bundle { id: string; items: TodoItem[] }
@@ -89,7 +92,7 @@ const bundleOf = (items: readonly TodoItem[], item: TodoItem | null): string | n
 function RowMeta({ item }: { item: TodoItem }) {
   const running = item.run?.state === 'running'
   const minutes = useMinutesSince(running ? item.run!.startedAt : null, running)
-  return <span className="todo-row-task">{running && <Spinner />}{item.short ?? item.task}{running ? ` · ${minutes < 1 ? '1분 미만' : `${minutes}분째`}` : ''}</span>
+  return <span className="todo-row-task">{running && <Spinner />}{rowTask(item)}{running ? ` · ${minutes < 1 ? '1분 미만' : `${minutes}분째`}` : ''}</span>
 }
 
 function Row({ item, label, current, onSelect, child = false }: { item: TodoItem; label: string; current: boolean; onSelect: () => void; child?: boolean }) {
@@ -239,7 +242,7 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
   if (view === null) return <TodoFrame head={<Head item={item} />}><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></TodoFrame>
   return <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} onOpenAsset={onOpen} registered={false}
-    onRegistered={async () => undefined} onDecided={onDecided} onRequested={() => onRequested(item.key)} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings }} />
+    onRegistered={async () => undefined} onDecided={onDecided} onRequested={() => onRequested(item.key)} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings, blocked: item.blockedReason ? itemStatus(item) : null }} />
 }
 
 /** An animation request's playback review (애니메이션 만들기's AnimationJobView), read on its own. */

@@ -10,7 +10,7 @@ import { ASSET_KINDS } from '../../../shared/maker/kinds'
 import { stepById, type StepId } from '../../../shared/maker/steps'
 import type { MakerActionResult, MakerView } from '../../../shared/types'
 import { errorText } from '../../input'
-import { Button, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp } from '../../ui'
+import { Button, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
 import { checkSummary, isImage, reviewEditKey } from './helpers'
 import { DecisionDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
@@ -54,7 +54,9 @@ interface ProgressProps {
   /** How the agent run goes: 확정하면 자동으로 이어서 실행 (the next action is the app's 실행, not a copied command); 대기 (the
    *  automatic run waits for a free agent at this place, 0 = next; 실행 is replaced by 대기 취소); 설정, offered beside a
    *  failed start's reason. */
-  run?: { autoContinue?: boolean; queued?: number | null; onOpenSettings?: () => void }
+  run?: { autoContinue?: boolean; queued?: number | null; onOpenSettings?: () => void
+    /** 할 일's 막힘 (U2-3): the agent stopped for a missing tool or a refused command; its words replace the stage's own. */
+    blocked?: ScreenStatus | null }
 }
 
 /** 제작: user stages, one next action, large results first and the file protocol behind 자세히. */
@@ -76,7 +78,7 @@ export interface AssetFrame {
 const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.'
 
 export function Progress({ gameId, view, onChanged, onRequests, registered, onRegistered, layout, onDecided, onRequested, onOpenAsset, frame, run: runOptions = {} }: ProgressProps) {
-  const { autoContinue = false, queued = null, onOpenSettings } = runOptions
+  const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job } = view
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
@@ -364,7 +366,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const summary = checkSummary(step.checks, job.kind)
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
-    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={{ word, rest: choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }}
+    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={blocked ?? { word, rest: choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }}
       actions={<>{frame?.actions}{onOpenAsset && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}

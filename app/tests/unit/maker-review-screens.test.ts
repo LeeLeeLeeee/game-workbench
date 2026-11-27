@@ -69,10 +69,10 @@ function viewOf(status: StatusFile, decisions: number, extra: Partial<MakerView>
   return { char: 'goblin_sword', dir: 'art/make/goblin_sword', spec: spec.value, skeleton: null, locked: true, stale: false, sendProblems: [], command: '',
     runCommands: { claude: '', codex: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null, job, ...extra }
 }
-function render(layout: 'page' | 'decision' = 'page'): void {
+function render(layout: 'page' | 'decision' = 'page', run?: Parameters<typeof Progress>[0]['run']): void {
   for (let n = 0; n < 10; n++) {
     h.cursor = 0; h.dirty = false
-    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout })
+    tree = Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout, run })
     for (const effect of h.effects.splice(0)) effect()
     if (!h.dirty) return
   }
@@ -259,6 +259,18 @@ describe('a failed 디자인 (G-069)', () => {
     view = viewOf(failedDesign(), 0)
     render('decision')
     expect(textOf(tree)).toContain('아직 결과가 없습니다')
+  })
+})
+
+describe('막힘 (U2-3, G-077)', () => {
+  it('says 막힘 and the reason 할 일 gives in the 화면 머리, in place of the stage\'s own words', () => {
+    view = viewOf(failedConversion('size'), 1)
+    const blocked = { word: '막힘', rest: 'Aseprite를 찾을 수 없습니다. · 편집 도구를 확인하고 마무리를 다시 요청하세요' }
+    render('decision', { blocked })
+    const head = (): unknown => elements(tree).find((e) => e.type === 'header' && e.props.status !== undefined)?.props.status
+    expect(head()).toEqual(blocked)
+    render('decision')
+    expect(head()).toMatchObject({ word: '멈춤' })
   })
 })
 

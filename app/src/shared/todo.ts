@@ -25,8 +25,10 @@ export interface TodoItem {
   updatedAt: string
   /** 대기: its automatic run waits for a free agent (AUTO_RUN_LIMIT), at this place in line (0 = next). */
   queued?: number
-  /** The list row's short state words in place of `task` (an experiment: `결과 1`, `실패`, `실행 전`). */
+  /** The list row's short state words in place of `task`, e.g. `결과 1`, `실패`, `막힘`. */
   short?: string
+  /** Why a required tool could not run. Present on blocked make items. */
+  blockedReason?: string
 }
 
 export interface TodoView {
