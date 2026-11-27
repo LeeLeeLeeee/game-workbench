@@ -18,16 +18,18 @@
 
 ## 팀
 
-지난 묶음과 같습니다. 새 팀 자리는 만들지 않고, Codex 구현은 codex-b CLI로 돌립니다.
+사용자 결정(2026-11-27): Claude 쪽은 claude-a로 돌리고 한도에 막히면 그때 claude-b로 옮깁니다. Fable은 쓰지 않고 Opus 기준으로 합니다. claude-a가 하던 일 일부를 codex-b로 넘깁니다.
 
 | 자리 | 어디서 · 계정 · 모델 · effort | 맡는 일 |
 |---|---|---|
 | 리드 | 팀 claude-a-5 · opus · xhigh | 나누기, 병합, 보고 |
-| 구현 D1 | 팀 밖 CLI · codex-b · gpt-6.2-sol · high | D1 1, 2, 3a (`app/src/main/assets/`의 등록, 동작 제작과 효과 재료의 판독) |
-| 구현 D2 | 팀 밖 CLI · codex-b · gpt-6.2-sol · high | D2 1, 2 (`tools/make/map*.py`, 앱의 맵 형식, `addons/workbench_play/map.gd`) |
-| 구현 D2-3 | 팀 claude-a-2 · opus · high | D2 3 벽 가림 시험 방(Godot). D2 2의 로더가 나온 뒤 |
-| 리뷰 | 팀 claude-a · fable · high / 팀 밖 CLI · codex-b · astra · high | 구현한 모델과 다른 계열. D1 3a는 데이터를 다루니 두 리뷰 모두, effort max |
-| 실제 확인 | 팀 claude-a-4 · opus · high | 두 게임 복사본으로 D1 이전과 재등록, D2 2판 방을 실제로 돌려 봄 |
+| 구현 D1 | 팀 밖 CLI · codex-b · gpt-6.2-sol · high | D1 1, 2, 3a. worktree `game-workbench-w1-bugs`, 브랜치 `app/w3-d1` |
+| 구현 D2 | 팀 밖 CLI · codex-b · gpt-6.2-sol · high | D2 1, 2, 3(벽 가림 시험 방까지, 차례로). worktree `game-workbench-w1-files`, 브랜치 `app/w3-d2` |
+| 리뷰 1 | 팀 claude-a-2 · opus · high | Codex가 구현한 모든 단계의 첫 리뷰(다른 계열) |
+| 리뷰 2 | 팀 밖 CLI · codex-b · gpt-6.2-astra · high(D1 3a는 max) | D1 3a의 두 번째 리뷰, 리드가 고르는 위험한 단계 |
+| 실제 확인 | 팀 claude-a-4 · opus · high | 두 게임 복사본으로 D1 이전과 재등록, D2 2판 방과 벽 가림 시험 방을 실제로 돌려 봄 |
+
+Fable 자리(claude-a)는 쓰지 않습니다. codex-a 두 자리도 쓰지 않습니다.
 
 ## 진행 방식
 
@@ -41,6 +43,4 @@
 
 ## 시간과 한도
 
-지난 두 묶음은 각각 6시간쯤 걸렸습니다. 이번에는 D1 3a의 데이터 안전 검증이 무거워 7–8시간을 봅니다.
-
-claude-a는 주간 79%(Fable 52%)라 이번 묶음을 다 치르기 어렵습니다. 그래서 Claude 쪽 일(구현 D2-3, Fable 리뷰, 실제 확인)은 이번에는 claude-b(주간 20%)로 돌립니다. 팀 자리의 계정을 바꾸는 일(`agent-team switch`)은 사용자만 할 수 있으니, 팀 자리는 그대로 두고 claude-b CLI로 띄웁니다. 그러면 팀 자리처럼 메시지를 주고받지 못해 리드가 작업 단위로 지시를 나눠 보냅니다. 팀 패널에서 claude-a 세 자리를 claude-b로 바꿔 주시면 지금처럼 팀 자리로 진행합니다.
+지난 두 묶음은 각각 6시간쯤 걸렸습니다. 이번에는 D1 3a의 데이터 안전 검증이 무거워 7–8시간을 봅니다. claude-a는 주간 79%, codex-b는 41%입니다. claude-a가 한도에 막히면 그때 Claude 쪽 일을 claude-b로 옮깁니다.

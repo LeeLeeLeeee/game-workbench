@@ -1,8 +1,8 @@
 # 앱 업데이트 공통 지시 (리드 claude-a-5)
 
-지금 묶음: Wave 2b 타일셋(`plan-wave2.md`). 지난 묶음(Wave 1·2a)의 계획은 `plan.md`입니다.
+지금 묶음: Wave 3(`plan-wave3.md`). 지난 묶음(Wave 1·2a)의 계획은 `plan.md`입니다.
 
-계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave2.md`
+계획: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/design/app-update/plan-wave3.md`
 기능 목록과 배경: `/Users/iyeonghyeon/agent-lab/game-workbench/docs/game-cycles/features.md`
 빈 곳 원문(G-번호): `/Users/iyeonghyeon/agent-lab/game-workbench/docs/game-cycles/gaps.md`
 
@@ -32,7 +32,6 @@
 
 ## 다른 자리의 범위 (겹치지 않게)
 
-- 구현 A(worktree `game-workbench-w1-bugs`, 브랜치 `app/w2-a`): U1 타일셋 디자인 검사와 후처리, U5 타일셋 마무리 검사(masks), U6 `tools/make/status.py`의 작업본 보관
-- 구현 B(worktree `game-workbench-w1-files`, 브랜치 `app/w2-b`): U3 손질 도구의 색 바꾸기, U4 마무리의 표시한 타일 다시 그리기 도구, 에이전트 허용 명령(`app/src/main/agents/`), 막힘 상태
-- 구현 C(worktree `game-workbench-w1-ux`, 브랜치 `app/w2-c`): U2 할 일 화면(`app/src/renderer/`)
+- 구현 D1(worktree `game-workbench-w1-bugs`, 브랜치 `app/w3-d1`): 등록(`app/src/main/assets/` transfer와 등록 판독, 동작 제작과 효과 재료의 판독), 설계 `docs/design/registration/ownership.md`
+- 구현 D2(worktree `game-workbench-w1-files`, 브랜치 `app/w3-d2`): 맵 형식(`tools/make/map*.py`, `tools/make/tileset.py`의 materials, 앱의 맵 형식 코드), `godot/addons/workbench_play/`의 맵 로더(앱이 게임에 넣는 애드온 원본), 설계 `docs/design/map-wall/design.md`
 - 같은 파일을 고쳐야 하면 고치지 말고 리드에게 알립니다.
