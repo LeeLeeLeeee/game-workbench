@@ -196,6 +196,74 @@ export interface QuarterCharacterGeometry {
 
 type QuarterBone = ReturnType<typeof posedBones>[number] & { pivot: Point; end: Point }
 
+/** Shape the guide in screen space. Keep the posed skeleton and its ground contacts for the rig. */
+function poseQuarterBiped(bones: QuarterBone[], gap: number): QuarterBone[] | null {
+  const byName = new Map(bones.map((bone) => [bone.name, bone]))
+  const chest = bones.find((bone) => bone.group === 'torso' && bone.side === 'center' && bone.radius > 0)
+  const head = bones.find((bone) => bone.group === 'head' && bone.radius > 0)
+  const nearLeg = bones.filter((bone) => bone.side === 'near' && (bone.group === 'leg' || bone.group === 'foot'))
+  const shoulders = bones.filter((bone) => bone.group === 'arm' && byName.get(bone.parent ?? '')?.group === 'torso')
+  if (!chest || !head || !nearLeg.length || !shoulders.length) return null
+
+  const chestRadius = chest.radius * 1.6
+  const headRadius = head.radius * 1.4
+  const headRows = Math.max(2 * headRadius, Math.abs(head.end[1] - head.pivot[1])) + headRadius * 0.3
+  const chestRows = Math.abs(chest.pivot[1] - chest.end[1]) + chestRadius
+  const toe = Math.max(...nearLeg.flatMap(({ pivot, end }) => [pivot[1], end[1]]))
+  const visibleLeg = toe - chest.pivot[1] - chestRadius
+  // Lower the hips and trunk together. The reduction fades to zero at the floor.
+  const drop = Math.max(0, visibleLeg - 0.74 * Math.min(headRows, chestRows))
+  const hip = Math.max(1, nearLeg[0].head[1] - gap)
+  const lower = ([x, y]: Point, height: number): Point => [x, Math.round(y + drop * Math.min(1, Math.max(0, (height - gap) / hip)))]
+  const adjusted = new Map(bones.map((bone) => [bone.name, {
+    ...bone,
+    pivot: lower(bone.pivot, bone.head[1]), end: lower(bone.end, bone.tail[1]),
+    radius: bone === head ? headRadius : bone === chest ? chestRadius : bone.radius
+  }]))
+  const trunk = adjusted.get(chest.name)!
+  const chestX = (trunk.pivot[0] + trunk.end[0]) / 2
+  const gripY = (trunk.pivot[1] + trunk.end[1]) / 2 + chestRadius * 0.55
+  const gripX = chestX + chestRadius * 0.23
+  const point = (x: number, y: number): Point => [Math.round(x), Math.round(y)]
+  const offsets = new Map<string, Point>()
+  for (const shoulder of shoulders) {
+    const arm = adjusted.get(shoulder.name)!
+    const near = arm.side === 'near'
+    const sign = near ? -1 : 1
+    const shoulderX = chestX + sign * Math.max(Math.abs(arm.pivot[0] - chestX), chestRadius * 0.92)
+    const shoulderY = trunk.end[1] + chestRadius * (near ? 0.52 : 0.08)
+    const elbow = point(shoulderX - sign * chestRadius * 0.25, gripY + chestRadius * (near ? 0.23 : -0.23))
+    const hand = point(gripX + chestRadius * (near ? 0.05 : 0.45), gripY + chestRadius * (near ? 0 : 0.2))
+    const forearm = bones.find((bone) => bone.group === 'arm' && bone.connected && bone.parent === arm.name)
+    arm.pivot = point(shoulderX, shoulderY)
+    arm.radius = Math.max(arm.radius, chestRadius * 0.36)
+    arm.end = forearm ? elbow : hand
+    const last = forearm ? adjusted.get(forearm.name)! : arm
+    if (forearm) {
+      last.pivot = elbow
+      last.radius = Math.max(last.radius, chestRadius * 0.3)
+      last.end = hand
+    }
+    const oldEnd = lower((forearm ?? shoulder).end, (forearm ?? shoulder).tail[1])
+    offsets.set(last.name, [hand[0] - oldEnd[0], hand[1] - oldEnd[1]])
+  }
+  for (const bone of adjusted.values()) {
+    const offset = offsets.get(bone.parent ?? '')
+    if (!offset) continue
+    const oldEnd = bone.end
+    const length = Math.hypot(oldEnd[0] - bone.pivot[0], oldEnd[1] - bone.pivot[1])
+    bone.pivot = [bone.pivot[0] + offset[0], bone.pivot[1] + offset[1]]
+    if (bone.group === 'weapon') {
+      const reach = Math.max(length, chestRadius * 2.6)
+      bone.end = point(bone.pivot[0] + reach, bone.pivot[1] + reach * 0.5)
+    } else {
+      bone.end = [oldEnd[0] + offset[0], oldEnd[1] + offset[1]]
+    }
+    offsets.set(bone.name, [bone.end[0] - oldEnd[0], bone.end[1] - oldEnd[1]])
+  }
+  return [...adjusted.values()]
+}
+
 interface QuarterUpperFace {
   center: Point
   radius: number
@@ -203,7 +271,7 @@ interface QuarterUpperFace {
   shoulder: boolean
 }
 
-function quarterUpperFaces(bones: QuarterBone[], biped: boolean): Map<string, QuarterUpperFace> {
+function quarterUpperFaces(bones: QuarterBone[], biped: boolean, shapedBiped: boolean): Map<string, QuarterUpperFace> {
   const byName = new Map(bones.map((bone) => [bone.name, bone]))
   const faces = new Map<string, QuarterUpperFace>()
   for (const { name, group, radius, pivot, end, parent: parentName } of bones) {
@@ -217,7 +285,8 @@ function quarterUpperFaces(bones: QuarterBone[], biped: boolean): Map<string, Qu
       : back ? [(pivot[0] + end[0]) / 2, (pivot[1] + end[1]) / 2] : pivot
     // A template's zero-radius shoulder connector runs from the chest to the arm.
     const chest = shoulder && parent.radius === 0 ? byName.get(parent.parent ?? '') : parent
-    const capRadius = biped && shoulder ? Math.max(radius, (chest?.radius ?? 0) * 0.65) : radius
+    const shoulderRadius = (chest?.radius ?? 0) * 0.65
+    const capRadius = biped && shoulder ? Math.max(radius, shapedBiped ? Math.min(shoulderRadius, radius * 1.75) : shoulderRadius) : radius
     const center: Point = biped && shoulder && chest
       ? [x + Math.sign(x - chest.end[0]) * capRadius * 0.4, y]
       : [x, y - capRadius * 0.43]
@@ -262,9 +331,13 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
     const [x, y] = project(point)
     return [Math.round(x), Math.round(y)]
   }
-  const projectedBones = referenceBones.map((bone) => ({ ...bone, pivot: projectedPixel(bone.head), end: projectedPixel(bone.tail) }))
-  const faces = limbless ? new Map<string, QuarterUpperFace>() : quarterUpperFaces(projectedBones, biped)
-  const extents = referenceBones.flatMap((bone) => [bone.head, bone.tail].map((point) => ({ point: project(point), radius: bone.radius })))
+  const projected = referenceBones.map((bone) => ({ ...bone, pivot: projectedPixel(bone.head), end: projectedPixel(bone.tail) }))
+  const shapedBiped = biped ? poseQuarterBiped(projected, gap) : null
+  const projectedBones = shapedBiped ?? projected
+  const faces = limbless ? new Map<string, QuarterUpperFace>() : quarterUpperFaces(projectedBones, biped, shapedBiped !== null)
+  const extents = shapedBiped
+    ? shapedBiped.flatMap(({ pivot, end, radius }) => [{ point: pivot, radius }, { point: end, radius }])
+    : referenceBones.flatMap((bone) => [bone.head, bone.tail].map((point) => ({ point: project(point), radius: bone.radius })))
   for (const { center: [x, y], radius, crown, shoulder } of faces.values()) {
     if (!crown && !shoulder) continue
     extents.push({ point: [Math.ceil(x - radius), Math.ceil(y - radius * groundDepth)], radius: 0 },
@@ -311,7 +384,7 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
     bodyVolume([cx, cy], side.height, radius, true, put)
   } else {
     for (const contact of contacts) ellipse(pixel(contact), 2.6, 2.6 * groundDepth, put('contact'))
-    drawQuarterBody(projectedBones, faces, local, right - left + 1, biped, put)
+    drawQuarterBody(projectedBones, faces, local, right - left + 1, biped, shapedBiped !== null, put)
   }
   const reference = figure()
   const body = reference.pixels.filter(({ tone }) => tone !== 'contact' && tone !== 'ground_fill' && tone !== 'ground_edge')
@@ -333,7 +406,7 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
 
 function drawQuarterBody(
   bones: QuarterBone[], faces: Map<string, QuarterUpperFace>, local: (point: Point) => Point,
-  width: number, biped: boolean, put: ReturnType<typeof surface>['put']
+  width: number, biped: boolean, shapedBiped: boolean, put: ReturnType<typeof surface>['put']
 ): void {
   const depth = ([x, y, z]: Vec3): number => (x + z) / Math.SQRT2 * verticalScale + y * groundDepth
   const farFirst = bones.map((bone) => ({
@@ -345,6 +418,11 @@ function drawQuarterBody(
     bone.side === 'near' && (bone.group === 'arm' || bone.group === 'leg' || bone.group === 'foot')
   // Keep the near limbs on the front of the trunk, even when the end of a lowered limb is farther back.
   const drawOrder = [...farFirst.filter((bone) => !foreground(bone)), ...farFirst.filter(foreground)]
+  if (shapedBiped) {
+    // Chest occludes the top of the thighs. Both arms sit in front of the chest and below the head.
+    const layer = { leg: 0, foot: 0, torso: 1, neck: 1, arm: 2, head: 3, tail: 0, weapon: 2, other: 1 }
+    drawOrder.sort((a, b) => layer[a.group] - layer[b.group])
+  }
   for (const bone of drawOrder) {
     if (bone.radius <= 0) continue
     const head = bone.group === 'head'
@@ -354,6 +432,8 @@ function drawQuarterBody(
     const tone = chest || head ? chestFaces(bone.end, bone.pivot, bone.radius, put)
       : put(bone.side === 'far' ? 'flesh_far' : foreground(bone) ? 'flesh_limb' : 'flesh_near')
     capsule(bone.radius, ends, contactLimit, (x, y) => {
+      // A broad chest starts at the sloped shoulder plane. A round cap would bulge behind the head.
+      if (shapedBiped && chest && y < bone.end[1] + (x - bone.end[0]) / 4 - bone.radius / 3) return
       owners.set(key(x, y), bone)
       tone(x, y)
     })
@@ -390,6 +470,8 @@ function drawQuarterBody(
   }
   for (const bone of drawOrder) {
     if (bone.group === 'weapon') continue
+    const shoulderConnector = shapedBiped && bone.radius === 0 && bone.group === 'torso' &&
+      drawOrder.some((child) => child.group === 'arm' && child.parent === bone.name)
     const mark = put('bone_near')
     const end = bone.group === 'head' && bone.radius > 0
       ? inset(bone.pivot, bone.end, bone.radius)[1].map(Math.round) as Point
@@ -398,18 +480,25 @@ function drawQuarterBody(
       const cell = key(x, y)
       if (upperSurfaces.has(cell)) return
       const visible = owners.get(cell)
-      if ((visible === undefined && bone.radius === 0) || (visible?.group === bone.group && visible.side === bone.side)) mark(x, y)
+      if ((visible === undefined && bone.radius === 0 && !shoulderConnector) ||
+          (visible?.group === bone.group && visible.side === bone.side)) mark(x, y)
     })
   }
   const weapon = put('weapon')
-  for (const bone of drawOrder) {
-    if (bone.group === 'weapon') line(bone.pivot, bone.end, weapon)
+  const drawWeapons = (): void => {
+    for (const bone of drawOrder) {
+      if (bone.group === 'weapon') line(bone.pivot, bone.end, weapon)
+    }
   }
+  if (!shapedBiped) drawWeapons()
   const joint = put('joint')
+  const armParents = new Set(bones.filter((bone) => bone.group === 'arm' && bone.connected).map((bone) => bone.parent))
   for (const bone of drawOrder) {
     if (bone.radius <= 0) continue
     if (foreground(bone) || owners.get(key(...bone.pivot)) === bone) joint(...bone.pivot)
+    if (shapedBiped && bone.group === 'arm' && !armParents.has(bone.name)) joint(...bone.end)
   }
+  if (shapedBiped) drawWeapons()
 }
 
 function chestFaces([endX, endY]: Point, [pivotX, pivotY]: Point, radius: number, put: ReturnType<typeof surface>['put']) {

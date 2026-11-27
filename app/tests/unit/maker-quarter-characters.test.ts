@@ -9,10 +9,11 @@ import { magnification } from '../../src/shared/maker/requests'
 import type { CharacterSpecFile } from '../../src/shared/maker/files'
 import { addBone, applyPosePreset, attachWeapon, MAX_RADIUS, setBoneMeta } from '../../src/shared/maker/skeleton3d'
 import type { TemplateId } from '../../src/shared/maker/templates'
-import { groundGap, posedBones } from '../../src/shared/maker/projection'
+import { projectSide } from '../../src/shared/maker/projection'
 import { characterView, sideOf } from '../../src/shared/maker/spec'
 import { QUARTER_PARTS_MESSAGE, wantsParts } from '../../src/shared/maker/steps'
-import { quarterCharacterReference, referencePixels } from '../../src/shared/maker/stickFigure'
+import { quarterCharacterReference, referencePixels, type RefPixel } from '../../src/shared/maker/stickFigure'
+import archiveHero from './fixtures/maker/archive-hero-q-skeleton'
 import { newStatus } from './fixtures/maker/v3'
 
 const NOW = '2026-11-27T01:00:00.000Z'
@@ -42,9 +43,11 @@ it('previews and writes the quarter ground and both feet from the game camera', 
   const preview = previewRequests(store, CHAR)!
   const reference = preview.reference!
   const edge = reference.pixels.filter((p) => p.tone === 'ground_edge')
-  const width = Math.max(...edge.map((p) => p.x)) - Math.min(...edge.map((p) => p.x))
-  const height = Math.max(...edge.map((p) => p.y)) - Math.min(...edge.map((p) => p.y))
-  expect(width).toBe(2 * height)
+  const left = edge.reduce((a, b) => a.x < b.x ? a : b)
+  const right = edge.reduce((a, b) => a.x > b.x ? a : b)
+  const width = right.x - left.x
+  // The torso can cover the back vertex. The two side vertices and the front vertex are visible.
+  expect(width).toBe(4 * (Math.max(...edge.map((p) => p.y)) - left.y))
   expect(width % 24).toBe(0)
   expect(new Set(reference.pixels.filter((p) => p.tone === 'contact').map((p) => p.y)).size).toBeGreaterThan(3)
   expect(reference.pixels.some((p) => p.tone === 'flesh_top')).toBe(true)
@@ -122,33 +125,101 @@ it.each([['human', 2], ['quadruped', 4], ['spider', 8], ['limbless', 0]] as cons
   }
 )
 
-it('keeps joints at their 45-degree projection and shows a broad crown and both shoulders', () => {
-  expect(saveGameMake(store, 'quarter', 24)).toEqual({ ok: true })
-  draft('human', false)
-  const spec = store.readSpec(CHAR) as CharacterSpecFile
-  const rest = applyPosePreset(spec.skeleton, 'rest')
-  if (!rest.ok) throw new Error('rest pose failed')
-  expect(saveSkeleton(store, CHAR, rest.value)).toEqual({ ok: true })
-  const figure = previewRequests(store, CHAR)!.reference!
-  const bones = posedBones(rest.value)
-  const gap = groundGap(bones)
-  const points = ['arm_near_up', 'arm_near_lo', 'leg_near_lo', 'foot_near', 'arm_far_up'].map((name) => {
-    const [x, y, z] = bones.find((bone) => bone.name === name)!.head
-    return [Math.round((x-z) / Math.SQRT2), Math.round((x+z) / 2 - (y-gap) / Math.SQRT2)]
-  })
-  const joints = points.slice(0, 4)
-  const guides = figure.pixels.filter((p) => p.tone === 'joint')
-  const near = guides.find((p) => joints.every(([x, y]) => guides.some((g) =>
-    g.x === p.x + x - joints[0][0] && g.y === p.y + y - joints[0][1]
-  )))
-  expect(near).toBeDefined()
-  const top = figure.pixels.filter((p) => p.tone === 'flesh_top')
-  const crown = top.filter((p) => p.y < Math.min(...guides.map((g) => g.y)))
-  expect(new Set(crown.map((p) => p.x)).size).toBeGreaterThanOrEqual(8)
-  const shoulderTops = [points[0], points[4]].map(([x, y]) =>
-    top.filter((p) => Math.abs(p.x - (near!.x + x - joints[0][0])) <= 2 && Math.abs(p.y - (near!.y + y - joints[0][1] - 1)) <= 1))
-  expect(shoulderTops.every((plane) => plane.length >= 2)).toBe(true)
-  expect(shoulderTops[0].some((p) => shoulderTops[1].includes(p))).toBe(false)
+function archiveQuarter(skeleton = archiveHero) {
+  return quarterCharacterReference(skeleton, projectSide(skeleton), 32)
+}
+
+function upperSurfaces(pixels: RefPixel[]): RefPixel[][] {
+  const key = (x: number, y: number): string => `${x},${y}`
+  const remaining = new Map(pixels.filter(({ tone }) => tone === 'flesh_top').map((p) => [key(p.x, p.y), p]))
+  const regions: RefPixel[][] = []
+  for (const first of remaining.values()) {
+    const region = [first]
+    remaining.delete(key(first.x, first.y))
+    for (const { x, y } of region) {
+      for (const neighbor of [key(x - 1, y), key(x + 1, y), key(x, y - 1), key(x, y + 1)]) {
+        const p = remaining.get(neighbor)
+        if (!p) continue
+        region.push(p)
+        remaining.delete(neighbor)
+      }
+    }
+    regions.push(region)
+  }
+  return regions
+}
+
+function shoulderPlanes(crown: RefPixel[], regions: RefPixel[][]) {
+  const center = (Math.min(...crown.map(({ x }) => x)) + Math.max(...crown.map(({ x }) => x))) / 2
+  const left = regions.map((plane) => plane.filter(({ x }) => x < center - 2)).sort((a, b) => b.length - a.length)[0]
+  const right = regions.map((plane) => plane.filter(({ x }) => x > center + 2)).sort((a, b) => b.length - a.length)[0]
+  return { center, left, right }
+}
+
+it('gives the archive hero at least 90% of the experimental crown and shows both shoulder planes', () => {
+  const { figure } = archiveQuarter()
+  const [crown, ...shoulders] = upperSurfaces(figure.pixels)
+  const { left, right } = shoulderPlanes(crown, shoulders)
+  expect.soft(crown.length).toBeGreaterThanOrEqual(Math.ceil(116 * 0.9))
+  expect.soft(left.length).toBeGreaterThanOrEqual(6)
+  expect(right.length).toBeGreaterThanOrEqual(6)
+})
+
+it('gives the archive hero at least 90% of the experimental torso width', () => {
+  const { figure, geometry } = archiveQuarter()
+  const [, top, , height] = geometry.bounds
+  // Sample across the trunk below the elbows and above the thighs.
+  const chest = figure.pixels.filter(({ y, tone }) => y === top + Math.round(height * 0.63) &&
+    !['contact', 'flesh_limb', 'flesh_far'].includes(tone) && !tone.startsWith('ground_'))
+  expect(Math.max(...chest.map(({ x }) => x)) - Math.min(...chest.map(({ x }) => x)) + 1)
+    .toBeGreaterThanOrEqual(Math.ceil(14 * 0.9))
+})
+
+it.each(['small', 'human', 'giant'] as const)(
+  'shows both %s shoulder planes and a shorter near leg than the head or torso', (template) => {
+    draft(template, false)
+    const skeleton = template === 'small' ? archiveHero : (store.readSpec(CHAR) as CharacterSpecFile).skeleton
+    const { figure, geometry } = quarterCharacterReference(skeleton, projectSide(skeleton), 32)
+    const [crown, ...shoulders] = upperSurfaces(figure.pixels)
+    const { left, right } = shoulderPlanes(crown, shoulders)
+    expect.soft(left.length).toBeGreaterThanOrEqual(6)
+    expect.soft(right.length).toBeGreaterThanOrEqual(6)
+    const shoulderY = Math.min(...left.map(({ y }) => y))
+    const torsoBottom = Math.max(...figure.pixels.filter(({ tone }) => tone === 'flesh_side').map(({ y }) => y))
+    const nearLeg = figure.pixels.filter(({ y, tone }) => tone === 'flesh_limb' && y >= torsoBottom)
+    const legY = Math.min(...nearLeg.map(({ y }) => y))
+    const legRows = Math.max(...nearLeg.map(({ y }) => y)) - legY + 1
+    expect.soft(legRows).toBeLessThan(shoulderY - geometry.bounds[1])
+    expect(legRows).toBeLessThan(legY - shoulderY)
+  }
+)
+
+it('draws the archive hero weapon as a continuous line toward the front and floor', () => {
+  const armed = attachWeapon(archiveHero)
+  if (!armed.ok) throw new Error('attachment failed')
+  const blue = archiveQuarter(armed.value).figure.pixels.filter(({ tone }) => tone === 'weapon')
+  const dx = blue.at(-1)!.x - blue[0].x
+  const dy = blue.at(-1)!.y - blue[0].y
+  expect.soft(dx).toBeGreaterThanOrEqual(16)
+  expect.soft(dy).toBeGreaterThanOrEqual(7)
+  expect(blue).toHaveLength(dx + 1)
+})
+
+it('shows both archive hero wrists near the middle of the chest, with or without a weapon', () => {
+  const unarmed = archiveQuarter()
+  const [, top, , height] = unarmed.geometry.bounds
+  const [crown, ...shoulders] = upperSurfaces(unarmed.figure.pixels)
+  const { center } = shoulderPlanes(crown, shoulders)
+  const wrists = unarmed.figure.pixels.filter(({ x, y, tone }) => tone === 'joint' &&
+    x > center && x <= center + 6 && y >= top + height * 0.4 && y <= top + height * 0.57)
+  expect(wrists).toHaveLength(2)
+  expect(new Set(wrists.map(({ x }) => x)).size).toBe(2)
+  expect(Math.abs(wrists[0].y - wrists[1].y)).toBeLessThanOrEqual(3)
+
+  const armed = attachWeapon(archiveHero)
+  if (!armed.ok) throw new Error('attachment failed')
+  const blue = archiveQuarter(armed.value).figure.pixels.filter(({ tone }) => tone === 'weapon')
+  expect(blue[0]).toMatchObject({ x: wrists[0].x, y: wrists[0].y })
 })
 
 it('points the quarter weapon forward and down from its pivot while keeping the side skeleton', () => {
