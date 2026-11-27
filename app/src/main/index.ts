@@ -85,7 +85,7 @@ app.whenReady().then(() => {
   registerConfigIpc(ctx, agents.reviewCount, (games) => { syncAsepriteHosts(games); syncWatchers(games) })
   registerAssetsIpc(agents)
   registerGymIpc(ctx, agents)
-  registerMakerIpc(agents)
+  registerMakerIpc(agents, ctx)
   registerAgentIpc(agents)
   startWatchers(ctx)
   startWorkbenchMcp(ctx)

@@ -8,7 +8,7 @@ import type { JobStep } from '../../shared/maker/job'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
-import { registeredCurrent, registeredFromMake } from '../assets/transfer'
+import { materialRegistrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
 import { getGame } from '../config'
 import { activity, item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
@@ -63,6 +63,10 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const run = runSinceDecision(lastRun, view.job.steps.find((s) => s.waiting !== null)?.waiting ?? null)
   const kind = kindOf(view.spec)
   const updatedAt = view.job.updatedAt ?? ''
+  const registration = kind === 'material' ? materialRegistrationPreview(game, char, view) : undefined
+  if (registration?.state === 'recovery-needed') {
+    return entry(stopped(target, title, registration.reason ?? '중단된 등록 작업이 있습니다', '등록 일지를 확인하고 복원하세요', run, updatedAt), kind)
+  }
   if (!view.job.sent && view.fileProblem === null) return { char, title, kind, stage: null, place: 'draft', item: null, updatedAt: view.spec.createdAt }
   if (view.fileProblem || view.job.broken) return entry(stopped(target, title, '만든 기록 파일을 읽을 수 없습니다', '에셋 화면에서 ‘자세히’를 눌러 이유를 보세요', run, updatedAt), kind)
   if (view.stale) return entry(item(target, 'stopped', title, view.job.hint, run, updatedAt), kind)
@@ -87,6 +91,14 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     return at(item(target, 'running', title, `${stage.label} · ${current}${note}`, run, updatedAt), warning)
   }
   if (stage.state === 'done') {
+    if (registration) {
+      if (registration.state === 'current') return { char, title, kind, stage: null, place: 'registered', item: null, updatedAt }
+      if (registration.state === 'blocked') return blocked(registration.reason ?? '재질 등록이 막혔습니다', '등록 미리보기에서 경로를 확인하세요')
+      const task = registration.state === 'migrate' ? '등록 경로와 근거를 확인하고 이전하세요'
+        : registration.state === 'repair' ? '등록 파일의 누락 경로를 확인하고 복구하세요'
+          : registration.state === 'update' ? '다시 만든 결과를 게임에 반영하세요' : '완성했습니다. 게임에 넣으세요'
+      return at(item(target, 'review', title, task, run, updatedAt))
+    }
     const outputs = view.job.steps.at(-1)?.outputs.map((o) => o.file) ?? []
     const registered = registeredFromMake(game, char, outputs)
     // Parts made again after the asset went in the game (2026-11-21): 게임에 넣기 puts the new ones in.

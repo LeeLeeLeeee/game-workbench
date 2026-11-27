@@ -77,6 +77,23 @@ function hurtboxes(value: unknown, count: number, path: string): Pick<SheetLayou
   return { hurtboxes: result }
 }
 
+export function parseMotionLayout(name: string, value: unknown) {
+  if (!isRecord(value) || !positiveInt(value.frameWidth) || !positiveInt(value.frameHeight) || !positiveInt(value.frameCount)) {
+    throw new Error('invalid frame layout')
+  }
+  if (value.durations !== undefined && (!Array.isArray(value.durations) || value.durations.length !== value.frameCount ||
+      !value.durations.every((ms: unknown) => positiveInt(ms) && ms >= 20 && ms <= 60000))) throw new Error('invalid frame timing')
+  if (value.loop !== undefined && typeof value.loop !== 'boolean') throw new Error('invalid loop')
+  const notes = frameIntents(value.frameIntents, value.frameCount)
+  const poses = keyPoses(value.keyPoses, value.frameCount)
+  return { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
+    ...hurtboxes(value.hurtboxes, value.frameCount, `motions.${name}.hurtboxes`),
+    ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),
+    ...(value.loop === undefined ? {} : { loop: value.loop }),
+    ...(notes === undefined ? {} : { frameIntents: notes }),
+    ...(poses === undefined ? {} : { keyPoses: poses }) }
+}
+
 /** Missing metadata keeps the whole PNG visible; malformed metadata is reported, never guessed. */
 export function readAssetLayout(dir: string): LayoutFile {
   const file = join(dir, 'asset.json')
@@ -85,22 +102,7 @@ export function readAssetLayout(dir: string): LayoutFile {
     const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
     if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions)) throw new Error('invalid manifest')
     const motions: AssetManifest['motions'] = Object.create(null)
-    for (const [name, value] of Object.entries(raw.motions)) {
-      if (!isRecord(value) || !positiveInt(value.frameWidth) || !positiveInt(value.frameHeight) || !positiveInt(value.frameCount)) {
-        throw new Error('invalid frame layout')
-      }
-      if (value.durations !== undefined && (!Array.isArray(value.durations) || value.durations.length !== value.frameCount ||
-          !value.durations.every((ms: unknown) => positiveInt(ms) && ms >= 20 && ms <= 60000))) throw new Error('invalid frame timing')
-      if (value.loop !== undefined && typeof value.loop !== 'boolean') throw new Error('invalid loop')
-      const notes = frameIntents(value.frameIntents, value.frameCount)
-      const poses = keyPoses(value.keyPoses, value.frameCount)
-      motions[name] = { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
-        ...hurtboxes(value.hurtboxes, value.frameCount, `motions.${name}.hurtboxes`),
-        ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),
-        ...(value.loop === undefined ? {} : { loop: value.loop }),
-        ...(notes === undefined ? {} : { frameIntents: notes }),
-        ...(poses === undefined ? {} : { keyPoses: poses }) }
-    }
+    for (const [name, value] of Object.entries(raw.motions)) motions[name] = parseMotionLayout(name, value)
     return { motions, issue: null }
   } catch {
     return { motions: {}, issue: '프레임 정보를 읽을 수 없어 PNG 전체를 한 장으로 표시합니다. asset.json의 크기·프레임 수·시간·반복 여부를 확인해 주세요.' }

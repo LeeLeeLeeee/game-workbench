@@ -1,10 +1,11 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { MakerActionResult } from '../../shared/types'
 import { isRecord, writeJsonAtomic } from '../workbench'
 import { makeDir } from './store'
 import { realInside } from '../infra/pathGuard'
+import { pendingRegistration } from '../assets/registrationState'
 
 function assetDirectory(gamePath: string, char: string): string {
   if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
@@ -49,7 +50,10 @@ export function renameMake(gamePath: string, char: string, name: string): MakerA
 
 export async function deleteMake(gamePath: string, char: string, trash: (path: string) => Promise<void>): Promise<MakerActionResult> {
   try {
-    await trash(assetDirectory(gamePath, char))
+    const dir = assetDirectory(gamePath, char)
+    const pending = pendingRegistration(gamePath, relative(gamePath, dir))
+    if (pending) throw new Error(`중단된 등록을 먼저 복원하세요: ${pending}`)
+    await trash(dir)
     return { ok: true }
   } catch (e) {
     return failure(e)

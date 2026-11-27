@@ -13,6 +13,7 @@ import { readAssetLayout } from './layout'
 import { getCharacter } from './scan'
 import { assetFile, registeredDirectory } from './transfer'
 import { within } from '../infra/pathGuard'
+import { pendingRegistration } from './registrationState'
 
 const hash = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 const quote = (value: string): string => `'${value.replaceAll("'", "'\"'\"'")}'`
@@ -509,6 +510,8 @@ export function publishAnimation(game: string, asset: string, id: string, repo: 
     targetFree(game, asset, view.spec.motion)
     const dir = directory(game, asset, id)
     const destination = safe(game, registeredDirectory(game, asset))
+    const pending = pendingRegistration(game, relative(game, join(makeDir(game), asset)), relative(game, destination))
+    if (pending) throw new Error(`중단된 에셋 등록을 먼저 복원하세요: ${pending}`)
     const info = getCharacter(game, asset)!
     const file = join(destination, 'asset.json')
     const raw = existsSync(file) ? json(file) : { version: 1, motions: {} }

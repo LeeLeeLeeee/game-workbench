@@ -1,0 +1,151 @@
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { previewLegacyRegistration, readRegistration, registrationRecordPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
+import { registerMake, registeredCurrent } from '../../src/main/assets/transfer'
+import { sha256 } from '../../src/main/infra/jsonStore'
+
+let game: string
+const char = 'hero'
+const maker = 'art/make/hero'
+const dest = 'assets/characters/hero'
+const hash = sha256('tiles')
+const legacy = { version: 1, asset: char, dir: dest, at: '2026-11-27T00:00:00Z', files: { 'tiles.png': hash } }
+const marker = { version: 1, sourceId: 'source1', registrationId: 'registration1' }
+const captured: RegistrationV2 = {
+  ...legacy, ...marker, version: 2, outputContractVersion: 1, kind: 'material',
+  updatedAt: legacy.at, revision: 1, transactionId: 'test1', assetJsonFields: [],
+  files: { 'tiles.png': { sha256: hash, role: 'output', writer: 'make', source: 'tiles.png', origin: 'adopted', state: 'active' } }
+}
+
+function put(path: string, value: unknown, root = game) {
+  const absolute = join(root, path)
+  mkdirSync(dirname(absolute), { recursive: true })
+  writeFileSync(absolute, typeof value === 'string' ? value : JSON.stringify(value))
+}
+
+function status(root = game) {
+  return readRegistration(root, maker, char, dest)
+}
+
+function snapshot(root: string, folder = ''): [string, string][] {
+  return readdirSync(join(root, folder), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(entry => {
+    const path = join(folder, entry.name)
+    if (entry.isDirectory()) return [[path, 'directory'] as [string, string], ...snapshot(root, path)]
+    return entry.isFile() ? [[path, sha256(readFileSync(join(root, path)))]] : [[path, 'special']]
+  })
+}
+
+beforeEach(() => { game = mkdtempSync(join(tmpdir(), 'wb-registration-state-')) })
+afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+it('reads v1, v2 and mixed games, then gives any pending journal or inconsistent link priority', () => {
+  expect(status().state).toBe('none')
+  put(maker + '/registered.json', legacy)
+  expect(status().state).toBe('v1')
+  put(dest + '/.workbench-registration', marker)
+  expect(status().state).toBe('link-check')
+  const record = registrationRecordPath(maker)
+  put(record, captured)
+  expect(status().state).toBe('v2')
+  rmSync(join(game, maker, 'registered.json'))
+  expect(status().state).toBe('v2')
+  put(record, { ...captured, version: 99 })
+  expect(status().state).toBe('recovery-needed')
+  put(record, captured)
+  put(dest + '/.workbench-registration', { ...marker, registrationId: 'other' })
+  expect(status().state).toBe('link-check')
+  put('.workbench/registration/registration1/test2/journal', { maker, dir: dest, state: 'prepared' })
+  expect(status()).toMatchObject({ state: 'recovery-needed', journal: '.workbench/registration/registration1/test2/journal' })
+})
+
+it('keeps the recorded registration fixed when a copy or move appears at a configured path', () => {
+  put(registrationRecordPath(maker), captured)
+  put(dest + '/.workbench-registration', marker)
+  put('other/hero/.workbench-registration', marker)
+  expect(readRegistration(game, maker, char, 'other/hero').state).toBe('copied')
+  rmSync(join(game, dest), { recursive: true })
+  expect(readRegistration(game, maker, char, 'other/hero').state).toBe('moved')
+  put('other/hero/.workbench-registration', { ...marker, sourceId: 'other' })
+  expect(readRegistration(game, maker, char, 'other/hero').state).toBe('link-check')
+})
+
+it('cannot adopt changed roots even when the exact old bytes remain in a flattened attempt', () => {
+  put(maker + '/registered.json', legacy)
+  put(maker + '/spec.json', { kind: 'material' })
+  put(maker + '/status.json', { steps: { '05-material': { state: 'done', outputs: [{ file: 'tiles.png' }] } } })
+  put(dest + '/05-material/tiles.png', 'tiles')
+  put(dest + '/tiles.png', 'tiles')
+  put(maker + '/05-material/_attempt-1/tiles.png', 'tiles')
+  put(maker + '/tiles.png', 'new tiles')
+  put(maker + '/material.json', '{}')
+  put(dest + '/material.json', '{}')
+  const preview = previewLegacyRegistration(game, maker, char, dest)
+  expect(preview).toMatchObject({ step: '05-material', files: expect.arrayContaining([
+    { path: 'tiles.png', state: 'unproven', candidates: ['05-material/_attempt-1/tiles.png'] },
+    expect.objectContaining({ path: 'material.json', state: 'adopt' })
+  ]) })
+  expect(preview.issues).toHaveLength(1)
+})
+
+it.skipIf(!process.env.WB_REGISTRATION_GAMES)('previews the original 16 without creating or changing a file', () => {
+  let count = 0
+  let rootCount = 0
+  let staticMotions = 0
+  for (const name of ['ink-archive', 'ember-miner']) {
+    const root = join(homedir(), 'agent-lab/games', name)
+    const before = snapshot(root)
+    for (const char of readdirSync(join(root, 'art/make'))) {
+      if (!before.some(([path]) => path === `art/make/${char}/registered.json`)) continue
+      const folder = 'art/make/' + char
+      const path = 'assets/characters/' + char
+      expect(readRegistration(root, folder, char, path).state).toBe('v1')
+      const preview = previewLegacyRegistration(root, folder, char, path)
+      expect(preview.issues, char).toEqual([])
+      rootCount += preview.files.filter(file => file.state === 'adopt' && !file.path.includes('/')).length
+      if (preview.kind !== 'character') staticMotions += preview.assetJsonFields.length / 3
+      count++
+    }
+    expect(snapshot(root)).toEqual(before)
+  }
+  expect({ count, rootCount, staticMotions }).toEqual({ count: 16, rootCount: 34, staticMotions: 12 })
+})
+
+it.skipIf(!process.env.WB_D1_OLD_TRANSFER)('runs the pinned old writer for each D1 asset and rechecks v2 paths', async () => {
+  // The notes give the command that places the exact old transfer module beside its imports.
+  const old = await import('../../src/main/assets/' + process.env.WB_D1_OLD_TRANSFER) as typeof import('../../src/main/assets/transfer')
+  const root = join(homedir(), 'agent-lab/games/ember-miner')
+  for (const [id, finalStep, expectedAdditions] of [
+    ['ore_cart', '05-prop', 0], ['mine_tiles16', '05-tileset', 2], ['rock_crab', '04-touch', 1]
+  ] as const) {
+    const folder = 'art/make/' + id
+    const path = 'assets/characters/' + id
+    const copy = join(game, id)
+    for (const rel of ['.workbench', 'palettes', folder, path]) cpSync(join(root, rel), join(copy, rel), { recursive: true })
+    const preview = previewLegacyRegistration(copy, folder, id, path)
+    expect(preview.issues).toEqual([])
+    const files = Object.fromEntries(preview.files.flatMap(file => file.state === 'adopt' ? [[file.path, file.record]] : []))
+    const v2 = { ...captured, asset: id, dir: path, kind: preview.kind, files, assetJsonFields: preview.assetJsonFields }
+    const record = registrationRecordPath(folder)
+    put(record, v2, copy)
+    put(path + '/.workbench-registration', marker, copy)
+    const before = readFileSync(join(copy, record))
+    const v1 = JSON.parse(readFileSync(join(copy, folder, 'registered.json'), 'utf8')) as typeof legacy
+    const extras = snapshot(join(copy, path, finalStep)).filter(([name, type]) => type !== 'directory' && name.endsWith('.import') && !(name in v1.files))
+    expect(extras).toHaveLength(expectedAdditions)
+    const oldResult = old.registerMake(copy, id)
+    expect(oldResult.ok, oldResult.ok ? undefined : oldResult.message).toBe(true)
+    expect(readFileSync(join(copy, record))).toEqual(before)
+    expect(readRegistration(copy, folder, id, path).state).toBe('v2')
+    expect(registeredCurrent(copy, id, finalStep)).toBe(true)
+    if (id !== 'rock_crab') continue
+    const edit = '04-touch/base.aseprite'
+    put(folder + '/' + edit, 'new maker edit', copy)
+    expect(old.registerMake(copy, id)).toEqual({ ok: true })
+    expect(readFileSync(join(copy, path, edit), 'utf8')).toBe('new maker edit')
+    expect(readFileSync(join(copy, record))).toEqual(before)
+    expect(registeredCurrent(copy, id, finalStep)).toBe(false)
+    expect(registerMake(copy, id).ok).toBe(false)
+  }
+})

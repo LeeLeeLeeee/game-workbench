@@ -77,9 +77,14 @@ export interface AssetFrame {
 
 const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.'
 
-export function Progress({ gameId, view, onChanged, onRequests, registered, onRegistered, layout, onDecided, onRequested, onOpenAsset, frame, run: runOptions = {} }: ProgressProps) {
+export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, layout, onDecided, onRequested, onOpenAsset, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
-  const { job } = view
+  const { job, registration } = view
+  const registered = registration ? registration.state === 'current' : alreadyRegistered
+  const recovery = registration?.state === 'recovery-needed' ? registration : null
+  const registrationBlocked = registration?.state === 'blocked'
+  const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
+    : registration?.state === 'repair' ? '누락 파일 복구' : '게임에 넣기'
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
   const manualAgent = useState<AgentId | null>(null)
@@ -125,7 +130,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   // A past stage picked from the pills is the one asked again (R and 다시 요청); the failed stage's target is only its own.
   const redoStep = job.steps.find((s) => s.id === redoTarget) ?? defaultRedo ?? (stage.id === active.id ? job.steps.find((s) => s.id === failedTarget) : undefined) ?? step
   const canRedo = redoStep.canRedo && (stage.id !== 'complete' || complete)
-  const frozen = view.fileProblem !== null || job.broken !== null || busy
+  const frozen = view.fileProblem !== null || job.broken !== null || busy || recovery !== null
   /**
    * The last confirm was recorded but the asset is not in the game yet (the app stopped, or prepare could not record it):
    * 게임에 넣기 again; the run stays offered for a confirm only an agent can record.
@@ -276,15 +281,35 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const redoStage = stages.find((s) => s.steps.includes(redoStep.id))?.id ?? null
   const redo = (): void => { void act(() => window.wb.makerRedo(gameId, view.char, redoStep.id, reason), () => setSelected(redoStage), true) }
   const register = (): void => { void act(async () => {
-    if (!registered) {
-      const result = await window.wb.makerRegister(gameId, view.char)
-      if (!result.ok) return { ok: false, problems: [{ field: 'register', message: result.message }] }
+    if (!registered || registration) {
+      const result = await window.wb.makerRegister(gameId, view.char, registration?.approval)
+      if (!result.ok) {
+        onChanged()
+        return { ok: false, problems: [{ field: 'register', message: result.message }] }
+      }
     }
     await onRegistered(view.char)
     return { ok: true }
   }) }
+  const recoverRegistration = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      const result = await window.wb.makerRestoreRegistration(gameId, view.char)
+      setProblems(result.ok ? [] : [{ field: 'register', message: result.message }])
+      if (result.ok) {
+        onChanged()
+        setNotice('중단된 작업을 확인했습니다. 등록 미리보기에서 다음 작업을 확인하세요.')
+      }
+    } catch (error) {
+      setProblems([{ field: 'ipc', message: errorText(error) }])
+    } finally {
+      setBusy(false)
+    }
+  }
   const finish = (): void => { void act(() => window.wb.makerFinish(gameId, view.char)) }
-  const enterAction = canConfirmNow ? confirm : !view.stale && finishing ? finish : !view.stale && active.id === 'complete' && !registered ? register : null
+  const canQuickRegister = !registered && !registration?.approval && !registrationBlocked
+  const enterAction = recovery ? null : canConfirmNow ? confirm : !view.stale && finishing ? finish
+    : !view.stale && active.id === 'complete' && canQuickRegister ? register : null
 
   // 할 일 keys: 1–9 pick that candidate, Enter confirms, R opens 다시 요청 (or sends it once a reason is written).
   // Registered once per mount; the handler reads this render's state through the ref.
@@ -384,8 +409,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
           <Button variant="primary" onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
         {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
-        {active.id === 'complete' && !view.stale && !frozen && (
-          <Button variant="primary" keycapAfter={registered ? undefined : 'Enter'} onClick={register}>{registered ? '게임에 넣은 에셋 보기' : '게임에 넣기'}</Button>
+        {recovery ? <Button variant="primary" disabled={busy} onClick={() => void recoverRegistration()}>중단된 등록 복원</Button>
+          : active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && (
+            <Button variant="primary" keycapAfter={canQuickRegister ? 'Enter' : undefined} onClick={register}>{registrationLabel}</Button>
         )}
       </>} />}
     view={<>
@@ -435,6 +461,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
         <input id={`${reasonId}-confirm`} className="input" value={confirmReason} onChange={(e) => setConfirmReason(e.target.value)} />
       </div>}
       {frame?.sideTop}
+      {registration && (active.id === 'complete' || recovery) && <section className="review-section" aria-label="등록 미리보기">
+        <h3>등록 미리보기</h3>
+        {registration.dir && <p className="caption">{registration.dir}</p>}
+        {registration.reason && <p className="caption">{registration.reason}</p>}
+        {recovery?.journal && <Button onClick={() => void window.wb.revealInFinder(gameId, recovery.journal!.replace(/\/journal$/, '/originals'))}>원본 보관 폴더 열기</Button>}
+        {registration.files.length > 0 && <ul>{registration.files.map(file =>
+          <li key={file.path}><code>{file.path}</code> · {file.detail}</li>)}</ul>}
+      </section>}
       {working?.redo && <section className="review-section" aria-label="보낸 고칠 점">
         <h3>보낸 고칠 점</h3><span className="secondary">{working.redo.label}부터</span>
         {working.redo.reason && <p>{working.redo.reason}</p>}

@@ -7,15 +7,16 @@ import { finishMake } from './finish'
 import { toolEnv } from '../agents/executable'
 import { applyPartMoves } from './partEdits'
 import type { MakerActionResult } from '../../shared/types'
+import { EVENTS } from '../../shared/ipc'
 import { getGame } from '../config'
 import { readSettings } from '../workbench'
-import { handle } from '../context'
+import { handle, type MainContext } from '../context'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile, readPaletteFile } from './palette'
 import { listMapAssets } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
-import { registerMake } from '../assets/transfer'
+import { materialRegistrationPreview, registerMake, restoreMaterialRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, renameMake } from './management'
 import {
   confirmGate,
@@ -65,15 +66,17 @@ function deleteRefusal(agents: AgentOrchestrator, gameId: string, char: string):
  * makerSend, makerConfirm, makerRedo, makerPick, makerPresets, makerSavePreset, makerPoses, makerSavePose, makerImage,
  * makerReadPalette, makerPickPalette, makerGameSettings, makerSaveGameSettings.
  */
-export function registerMakerIpc(agents: AgentOrchestrator): void {
+export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
   handle('makerMapAssets', (gameId) => listMapAssets(store(gameId)))
   handle('makerMaterials', (gameId) => listFinishedMaterials(store(gameId)))
   handle('makerGet', (gameId, char) => {
     const view = getMake(store(gameId), char, now())
     if (view === null) return null
+    const game = getGame(gameId).path
     let canOpenAseprite = false
-    try { canOpenAseprite = makerAsepriteFile(getGame(gameId).path, view) !== null } catch { /* Unreadable work files cannot be opened. */ }
-    return { ...view, canOpenAseprite, displayName: makeDisplayName(getGame(gameId).path, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(getGame(gameId).path, view.dir), char) }
+    try { canOpenAseprite = makerAsepriteFile(game, view) !== null } catch { /* Unreadable work files cannot be opened. */ }
+    return { ...view, canOpenAseprite, registration: materialRegistrationPreview(game, char, view),
+      displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })
   handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
   handle('makerRename', (gameId, char, name) => renameMake(getGame(gameId).path, char, name))
@@ -82,7 +85,16 @@ export function registerMakerIpc(agents: AgentOrchestrator): void {
     if (refusal !== null) return { ok: false, problems: [{ field: 'agent', message: refusal }] }
     return deleteMake(getGame(gameId).path, char, (path) => shell.trashItem(path))
   })
-  handle('makerRegister', (gameId, char) => registerMake(getGame(gameId).path, char))
+  handle('makerRegister', (gameId, char, approval) => {
+    const result = registerMake(getGame(gameId).path, char, { approval })
+    ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+  handle('makerRestoreRegistration', (gameId, char) => {
+    const result = restoreMaterialRegistration(getGame(gameId).path, char)
+    ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
   handle('makerSaveSetup', (gameId, char, setup) => saveSetup(store(gameId), char, setup))
   handle('makerSaveSkeleton', (gameId, char, skeleton) => saveSkeleton(store(gameId), char, skeleton))
   // 뼈대 고치기: refused while an agent works on the asset or waits to; the saved redo is the agent's turn like any other.

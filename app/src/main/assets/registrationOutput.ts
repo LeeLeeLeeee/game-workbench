@@ -1,0 +1,190 @@
+import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
+import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { sha256 } from '../infra/jsonStore'
+import { isRecord } from '../workbench'
+
+export const OUTPUT_CONTRACT_VERSION = 1
+export const safeRegistrationPath = (value: unknown): value is string =>
+  typeof value === 'string' && value.split('/').every(part => part !== '' && part !== '.' && part !== '..' && !/[\\:\u0000-\u001f]/.test(part))
+
+/** Inspect from the game root, rejecting symlinks and alternate spellings on case-insensitive filesystems. */
+export function registrationPath(game: string, relative: string) {
+  if (!safeRegistrationPath(relative)) throw new Error(`등록 경로가 올바르지 않습니다: ${relative}`)
+  let path = realpathSync(game)
+  let stat: ReturnType<typeof lstatSync> | undefined = lstatSync(path)
+  for (const part of relative.split('/')) {
+    const parent = path
+    path = join(path, part)
+    if (!stat) continue
+    if (!stat.isDirectory()) throw new Error(`등록 경로의 부모가 폴더가 아닙니다: ${parent}`)
+    const names = readdirSync(parent)
+    const spelling = part.normalize('NFC').toLowerCase()
+    if (names.some(name => name !== part && name.normalize('NFC').toLowerCase() === spelling)) {
+      // macOS may decompose a name while storing it. NFC-equivalent names on that volume
+      // are usable when there is exactly one and the requested path resolves to it.
+      const matches = names.filter(name => name.normalize('NFC').toLowerCase() === spelling)
+      if (matches.length !== 1 || matches[0].normalize('NFC') !== part.normalize('NFC') ||
+          !lstatSync(path, { throwIfNoEntry: false })) {
+        throw new Error(`등록 경로와 이름이 겹칩니다: ${path}`)
+      }
+    }
+    stat = lstatSync(path, { throwIfNoEntry: false })
+    if (stat?.isSymbolicLink()) throw new Error(`등록 경로에 바로가기가 있습니다: ${path}`)
+  }
+  return { path, stat }
+}
+
+export function registrationBytes(game: string, relative: string): Buffer | null {
+  const { path, stat } = registrationPath(game, relative)
+  if (!stat) return null
+  if (!stat.isFile()) throw new Error(`일반 파일이 아닙니다: ${path}`)
+  return readFileSync(path)
+}
+
+export function registrationHash(game: string, relative: string): string | null {
+  const bytes = registrationBytes(game, relative)
+  return bytes === null ? null : sha256(bytes)
+}
+
+export function registrationJson(game: string, relative: string): unknown {
+  const bytes = registrationBytes(game, relative)
+  return bytes === null ? undefined : JSON.parse(bytes.toString('utf8'))
+}
+
+export type OutputRole = 'output' | 'editor' | 'rig' | 'part' | 'layer' | 'reference'
+type ContractPath = { path: string; source: string; role: OutputRole }
+export type RegistrationOutput = ContractPath & { sha256: string | null }
+export type RegistrationContract = { files: RegistrationOutput[]; issues: string[] }
+
+export function posePaths(manifest: unknown): string[] {
+  if (!isRecord(manifest) || !isRecord(manifest.motions)) return []
+  return Object.values(manifest.motions).flatMap(motion => {
+    if (!isRecord(motion) || motion.keyPoses === undefined) return []
+    const pose = motion.keyPoses
+    if (!isRecord(pose) || !safeRegistrationPath(pose.file) || !/\.png$/i.test(pose.file)) {
+      throw new Error('asset.json의 keyPoses.file에 일반 PNG 경로가 필요합니다.')
+    }
+    return [pose.file]
+  })
+}
+
+export function outputContract(
+  game: string, maker: string, asset: string, kind: ReadyAssetKind,
+  final: { id: string; state: string; outputs: readonly { file: string }[] }
+): RegistrationContract {
+  const paths = new Map<string, ContractPath>()
+  const issues: string[] = []
+  const add = (path: string, role: OutputRole = 'output', source = path) => {
+    if (!paths.has(path)) paths.set(path, { path, source, role })
+  }
+  const { id } = final
+  if (final.state !== 'done' || !final.outputs.length) issues.push(`확정한 출력 목록이 없습니다: ${id}`)
+  try {
+    if (kind === 'character' && id === '04-touch') {
+      add('기준그림.png', 'output', '04-touch/base.png')
+      add('04-touch/base.aseprite', 'editor')
+    } else if (kind === 'character' && id === '06-parts') {
+      add('기준그림.png', 'output', '06-parts/recompose.png')
+      add('06-parts/rig.json', 'rig')
+      add(`06-parts/${asset}.aseprite`, 'editor')
+      const rig = registrationJson(game, `${maker}/06-parts/rig.json`)
+      if (!isRecord(rig) || !Array.isArray(rig.slots) || !rig.slots.length) throw new Error('06-parts/rig.json에서 슬롯을 읽을 수 없습니다.')
+      for (const slot of rig.slots) {
+        if (isRecord(slot) && slot.part === null) continue
+        if (!isRecord(slot) || !safeRegistrationPath(slot.part) || slot.part.includes('/')) {
+          throw new Error('06-parts/rig.json의 slots[].part를 확인하세요.')
+        }
+        add(`06-parts/parts/${slot.part}.json`, 'part')
+        add(`06-parts/layers/${slot.part}.png`, 'layer')
+      }
+    } else if (kind === 'character' || id !== KIND_POLICY[kind].finishStepId) {
+      throw new Error(`종류와 마지막 제작 단계가 일치하지 않습니다: ${kind}, ${id}`)
+    } else if (kind === 'item' || kind === 'prop') {
+      add(`${asset}.png`)
+      add(`${kind}.json`)
+      add(`${asset}.aseprite`, 'editor')
+    } else if (kind === 'material' || kind === 'tileset') {
+      add('tiles.png')
+      if (kind === 'tileset') add('lower.png')
+      add(`${kind}.json`)
+      if (kind === 'tileset') add('tiles.aseprite', 'editor')
+    } else {
+      add('map-preview.png')
+      add('map.json')
+    }
+    for (const file of posePaths(registrationJson(game, `${maker}/asset.json`))) add(file, 'reference')
+  } catch (error) {
+    issues.push(String(error))
+  }
+  const files = [...paths.values()].map(file => {
+    let hash: string | null = null
+    try {
+      hash = registrationHash(game, `${maker}/${file.source}`)
+      if (hash === null) issues.push(`제작 파일이 없습니다: ${file.source}`)
+    } catch (error) {
+      issues.push(String(error))
+    }
+    return { ...file, sha256: hash }
+  })
+  return { files, issues }
+}
+
+export type LegacyFileRole = 'stage' | 'duplicate' | 'work' | 'import'
+
+export function classifyLegacyFiles(game: string, dest: string, step: string, files: Readonly<Record<string, string>>, contract: RegistrationContract) {
+  const paths = new Set(contract.files.map(file => file.path))
+  const rootPictures = new Map(contract.files.filter(file => !file.path.includes('/') && file.path.endsWith('.png'))
+    .map(file => [file.source.startsWith(step + '/') ? file.source : `${step}/${file.source}`, file]))
+  return Object.entries(files).map(([file, sha256]) => {
+    const path = `${step}/${file}`
+    const rootPicture = rootPictures.get(path)
+    // The contract classifies the old static step exports as work files. Only
+    // the character step picture was the source copied to a different name.
+    const role: LegacyFileRole = paths.has(path) ? 'stage' : rootPicture?.source === path ? 'duplicate'
+      : file.endsWith('.import') && registrationPath(game, `${dest}/${path}`).stat?.isFile() ? 'import' : 'work'
+    const matchingRoot = rootPicture && registrationHash(game, `${dest}/${rootPicture.path}`) === sha256
+      ? rootPicture.path : null
+    return { path, sha256, role, matchingRoot }
+  })
+}
+
+export type FileState = 'same' | 'add' | 'replace' | 'missing' | 'game-changed' | 'unmanaged' |
+  'source-missing' | 'preserve' | 'referenced' | 'reference-conflict'
+export type FileComparison = { path: string; installed: string | null; current: string | null; next: string | null; state: FileState }
+
+function compareFile(installed: string | null, current: string | null, file: RegistrationOutput | undefined, referenced: boolean): FileState {
+  if (!file) return referenced ? 'referenced' : 'preserve'
+  if (file.sha256 === null) return 'source-missing'
+  if (installed === null) return current === null ? 'add' : 'unmanaged'
+  if (current === null) return 'missing'
+  if (current !== installed) return 'game-changed'
+  if (file.sha256 === current) return 'same'
+  return referenced ? 'reference-conflict' : 'replace'
+}
+
+export function compareRegistration(game: string, dest: string, contract: RegistrationContract, installedHashes: Readonly<Record<string, string>>) {
+  const issues = [...contract.issues]
+  let referenced = new Set<string>()
+  try {
+    referenced = new Set(posePaths(registrationJson(game, `${dest}/asset.json`)))
+  } catch (error) {
+    issues.push(String(error))
+  }
+  const nextFiles = new Map(contract.files.map(file => [file.path, file]))
+  const paths = new Set([...nextFiles.keys(), ...Object.keys(installedHashes), ...referenced])
+  const files: FileComparison[] = []
+  for (const path of paths) {
+    try {
+      const installed = Object.hasOwn(installedHashes, path) ? installedHashes[path] : null
+      const current = registrationHash(game, `${dest}/${path}`)
+      const file = nextFiles.get(path)
+      files.push({ path, installed, current, next: file?.sha256 ?? null, state: compareFile(installed, current, file, referenced.has(path)) })
+    } catch (error) {
+      issues.push(String(error))
+    }
+  }
+  const todo = issues.length || files.some(file => ['missing', 'game-changed', 'unmanaged', 'source-missing', 'reference-conflict'].includes(file.state))
+    ? 'blocked' : files.some(file => file.state === 'add' || file.state === 'replace') ? 'update' : 'current'
+  return { files, issues, todo }
+}

@@ -80,6 +80,7 @@ const maker: MakerApi = {
   makerRename: invoke('makerRename'),
   makerDelete: invoke('makerDelete'),
   makerRegister: invoke('makerRegister'),
+  makerRestoreRegistration: invoke('makerRestoreRegistration'),
   makerFinish: invoke('makerFinish'),
   makerSaveSetup: invoke('makerSaveSetup'),
   makerSaveSkeleton: invoke('makerSaveSkeleton'),

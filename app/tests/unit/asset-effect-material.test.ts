@@ -159,6 +159,17 @@ describe('registered asset effect materials', () => {
     expect(() => makeEffectMaterial(game, asset, 'walk')).toThrow('등록 폴더와 겹칩니다')
   })
 
+  it('protects a v2-only asset whose maker ID differs from the game folder', () => {
+    renameSync(dir, join(game, asset))
+    writeSettings(game, { characterDir: '.', palette: null })
+    mkdirSync(join(game, 'generated'))
+    const maker = join(game, 'art/make/other-id')
+    mkdirSync(maker, { recursive: true })
+    writeFileSync(join(maker, 'registered-v2.json'), JSON.stringify({ version: 2, dir: 'generated' }))
+    expect(() => makeEffectMaterial(game, asset, 'walk')).toThrow('등록 폴더와 겹칩니다')
+    expect(readdirSync(join(game, 'generated'))).toEqual([])
+  })
+
   it('preserves files when artwork appears in generated during a rebuild', () => {
     renameSync(dir, join(game, asset))
     dir = join(game, asset)

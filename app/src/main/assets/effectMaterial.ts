@@ -9,6 +9,9 @@ import { sha256 } from '../infra/jsonStore'
 import { readAssetEffects } from './assetEffects'
 import { readAssetLayout } from './layout'
 import { registeredAsset } from './scan'
+import { registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
+import { REGISTRATION_MARKER, registrationRecordPath } from './registrationState'
+import { isRecord } from '../workbench'
 
 export interface EffectMaterialStatus {
   state: 'missing' | 'same' | 'different'
@@ -79,6 +82,19 @@ export function getEffectMaterial(game: string, asset: string, key: string): Eff
 }
 
 function protectRegisteredAssets(game: string, sourceDir: string, folder: string) {
+  const makers = registrationPath(game, 'art/make')
+  if (makers.stat?.isDirectory()) {
+    for (const entry of readdirSync(makers.path, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const recordPath = registrationRecordPath('art/make/' + entry.name)
+      if (!registrationPath(game, recordPath).stat) continue
+      let raw: unknown
+      try { raw = registrationJson(game, recordPath) } catch { /* A damaged record may still have a game marker. */ }
+      if (!isRecord(raw) || !safeRegistrationPath(raw.dir)) continue
+      const dir = join(realpathSync(game), raw.dir)
+      if (within(dir, folder) || within(folder, dir)) throw new Error(`머티리얼 출력 위치가 등록 폴더와 겹칩니다: ${dir}`)
+    }
+  }
   const roots = [
     { path: dirname(sourceDir), art: true },
     ...['effects', 'skills', 'sounds'].map(kind => ({ path: join(game, 'assets', kind), art: false }))
@@ -95,6 +111,7 @@ function protectRegisteredAssets(game: string, sourceDir: string, folder: string
         // Discovery hides output folders. Still protect existing art at that location.
         // A registered picture folder has a manifest, maker registration or a legacy PNG.
         const hasArt = dir === realpathSync.native(sourceDir) || existsSync(join(dir, 'asset.json'))
+          || !!lstatSync(join(dir, REGISTRATION_MARKER), { throwIfNoEntry: false })
           || existsSync(join(dir, 'asset-effects.json')) || existsSync(join(game, 'art/make', entry.name, 'registered.json'))
           || readdirSync(dir, { withFileTypes: true }).some(child => child.isFile() && /\.png$/i.test(child.name))
         if (!hasArt && within(folder, dir, false)) continue

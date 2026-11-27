@@ -1,8 +1,8 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { newSpec } from '../../src/shared/maker/spec'
@@ -45,6 +45,13 @@ test.beforeAll(async () => {
   writeFileSync(join(maker, '06-parts/recompose.png'), PNG.sync.write(png))
   writeFileSync(join(maker, '06-parts/layers/body.png'), PNG.sync.write(png))
   writeFileSync(join(maker, `06-parts/${CHAR}.aseprite`), 'layered source')
+
+  if (process.env.WB_REGISTRATION_GAMES === '1') {
+    const source = join(homedir(), 'agent-lab/games/ink-archive')
+    for (const path of ['art/make/archive_floor', 'assets/characters/archive_floor', 'palettes']) {
+      cpSync(join(source, path), join(game, path), { recursive: true })
+    }
+  }
 
   // Use a disposable launcher to exercise the real IPC without opening the user's editor.
   mkdirSync(join(root, 'bin'))
@@ -102,4 +109,23 @@ test('opens both sources in Aseprite and registers the completed result without 
   await list.locator(`[data-card="registered:${CHAR}"]`).click()
   await expect(page.getByRole('heading', { name: '숲의 기사', exact: true })).toBeVisible()
   expect(readFileSync(join(destination, `06-parts/${CHAR}.aseprite`), 'utf8')).toBe('edited after registration')
+})
+
+test('shows the material migration evidence, then registers on explicit approval', async () => {
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'Requires the archived material fixture')
+  const registeredView = page.getByRole('region', { name: '게임에 넣은 에셋' })
+  if (await registeredView.isVisible()) await registeredView.getByRole('button', { name: '에셋', exact: true }).click()
+  const list = page.getByRole('main', { name: '에셋 목록' })
+  await list.locator('[data-card="make:archive_floor"]').click()
+  const preview = page.getByRole('region', { name: '등록 미리보기' })
+  const target = join(game, 'assets/characters/archive_floor/tiles.png')
+  const png = readFileSync(target)
+  await expect(preview.getByText('assets/characters/archive_floor', { exact: true })).toBeVisible()
+  await expect(preview.getByText('표준 루트와 확정 원본 일치', { exact: false })).toHaveCount(2)
+  expect(existsSync(join(game, 'art/make/archive_floor/registered-v2.json'))).toBe(false)
+  await page.getByRole('button', { name: '등록 기록 이전', exact: true }).click()
+  await expect(registeredView).toBeVisible()
+  expect(existsSync(join(game, 'assets/characters/archive_floor/.workbench-registration'))).toBe(true)
+  expect(existsSync(join(game, 'art/make/archive_floor/registered-v2.json'))).toBe(true)
+  expect(readFileSync(target)).toEqual(png)
 })

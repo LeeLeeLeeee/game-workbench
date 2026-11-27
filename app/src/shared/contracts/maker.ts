@@ -26,9 +26,19 @@ export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready
 
 export type MakerViewOf<K extends ReadyAssetKind> = Omit<MakerView, 'spec'> & { spec: SpecByKind[K] }
 
+export interface MaterialRegistrationPreview {
+  state: 'new' | 'migrate' | 'update' | 'repair' | 'current' | 'blocked' | 'recovery-needed'
+  dir: string
+  files: { path: string; detail: string }[]
+  reason?: string
+  approval?: string
+  journal?: string
+}
+
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
 export interface MakerView {
   canOpenAseprite?: boolean
+  registration?: MaterialRegistrationPreview
   char: string
   displayName?: string
   /** Relative to the game folder, e.g. `art/make/goblin_sword` (for 파일 위치 열기). */

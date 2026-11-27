@@ -24,6 +24,27 @@ class ClipTests(unittest.TestCase):
         self.spec = {"asset": "hero", "frameCount": 2, "frameWidth": 4, "frameHeight": 4, "durationMs": 100,
                      "source": {"palette": ["#304050"]}}
 
+    def test_made_spec_uses_v2_marker_and_keeps_v1_fallback_for_other_makes(self):
+        from clip_pkg.request import made_spec
+
+        maker = self.make / "hero"
+        maker.mkdir()
+        (maker / "spec.json").write_text('{"name":"hero"}')
+        dest = Path(self.tmp.name) / "assets" / "characters" / "hero"
+        dest.mkdir(parents=True)
+        marker = {"version": 1, "sourceId": "source1", "registrationId": "registration1"}
+        v2 = {**marker, "version": 2, "outputContractVersion": 1, "asset": "hero",
+              "dir": "assets/characters/hero", "revision": 1}
+        (maker / "registered-v2.json").write_text(json.dumps(v2))
+        (dest / ".workbench-registration").write_text(json.dumps(marker))
+        self.assertEqual(made_spec(self.folder, "hero"), (maker, {"name": "hero"}))
+        (maker / "registered.json").write_text('{"asset":"hero"}')
+        (dest / ".workbench-registration").write_text("{}")
+        self.assertEqual(made_spec(self.folder, "hero"), (None, None))
+        (maker / "registered-v2.json").unlink()
+        (dest / ".workbench-registration").unlink()
+        self.assertEqual(made_spec(self.folder, "hero"), (maker, {"name": "hero"}))
+
     def frame(self, x):
         image = Image.new("RGBA", (4, 4))
         image.putpixel((x, 2), (48, 64, 80, 255))

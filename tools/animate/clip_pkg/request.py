@@ -67,12 +67,66 @@ def branch(spec, has_rig=False):
     return {"branch": "draw", "why": "새 자세를 그립니다(자세 → 생성 → 가져오기)."}
 
 
+def _registration_json(path):
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def _registration_dir(game, relative):
+    if not isinstance(relative, str):
+        return None
+    parts = relative.split("/")
+    if any(part in ("", ".", "..") or any(c in part for c in ("\\", ":", "\0")) for part in parts):
+        return None
+    path = game
+    for part in parts:
+        path = path / part
+        if path.is_symlink():
+            return None
+    return path
+
+
 def made_spec(folder, asset):
-    """(make folder, spec.json) of the make that became this asset (<make dir>/<char>/registered.json), (None, None)
-    for other assets."""
-    for rec in folder.parents[2].glob("*/registered.json"):
-        if json.loads(rec.read_text(encoding="utf-8")).get("asset") == asset:
-            return rec.parent, json.loads((rec.parent / "spec.json").read_text(encoding="utf-8"))
+    """Find the make paired with a registered asset. Inconsistent v2 links cannot fall back to v1."""
+    game = folder.parents[4]
+    makers = folder.parents[2]
+    settings = _registration_json(game / ".workbench" / "settings.json") or {}
+    root = settings.get("characterDir") or "assets/characters"
+    configured = asset if root == "." else f"{root}/{asset}"
+    destination = _registration_dir(game, configured)
+    if destination is None:
+        return None, None
+    marker_path = destination / ".workbench-registration"
+    marker = _registration_json(marker_path)
+    matched = []
+    for rec in makers.glob("*/registered-v2.json"):
+        if rec.parent.is_symlink():
+            continue
+        record = _registration_json(rec)
+        if not record or record.get("asset") != asset or record.get("dir") != configured:
+            continue
+        ids = [record.get(key) for key in ("sourceId", "registrationId")]
+        if (record.get("version") == 2 and record.get("outputContractVersion") == 1
+                and marker and marker.get("version") == 1
+                and all(isinstance(value, str) and value for value in ids)
+                and ids == [marker.get("sourceId"), marker.get("registrationId")]):
+            matched.append(rec.parent)
+    if len(matched) == 1:
+        return matched[0], _registration_json(matched[0] / "spec.json")
+    if marker_path.exists() or marker_path.is_symlink():
+        return None, None
+    for rec in makers.glob("*/registered.json"):
+        v2 = rec.with_name("registered-v2.json")
+        if rec.parent.is_symlink() or v2.exists() or v2.is_symlink():
+            continue
+        record = _registration_json(rec)
+        if record and record.get("asset") == asset:
+            return rec.parent, _registration_json(rec.parent / "spec.json")
     return None, None
 
 
