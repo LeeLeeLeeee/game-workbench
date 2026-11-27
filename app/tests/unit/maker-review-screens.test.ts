@@ -263,6 +263,17 @@ describe('a failed 디자인 (G-069)', () => {
     press('1', 'Digit1')
     expect(h.pick).not.toHaveBeenCalled()
   })
+  it('shows failed tries after the candidates when only some failed; keys and buttons pick only the candidates (U2 review P2-1)', () => {
+    const status = load('status.01-pick.json', parseStatus)
+    view = viewOf(status, 0, { rejected: ['01-design/design-v3.png'], previews: { '01-design/design-v1.png': SHOW, '01-design/design-v2.png': SHOW, '01-design/design-v3.png': EDGE } })
+    render('decision')
+    expect(buttons().filter((b) => b.startsWith('후보'))).toEqual(['후보 1로 진행 (1)', '후보 2로 진행 (2)'])
+    expect(textOf(tree).match(/검사에 떨어짐/g)).toHaveLength(1)
+    expect(elements(tree).filter((e) => typeof e.props.caption === 'string').map((e) => e.props.caption)).toEqual(['후보 1', '후보 2', '떨어진 후보 1'])
+    expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([SHOW, SHOW, EDGE])
+    press('3', 'Digit3')
+    expect(h.pick).not.toHaveBeenCalled()
+  })
   it('keeps 아직 결과가 없습니다 when nothing was drawn', () => {
     view = viewOf(failedDesign(), 0)
     render('decision')

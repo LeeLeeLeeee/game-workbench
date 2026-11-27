@@ -570,8 +570,31 @@ describe('getMake / makeThumb', () => {
     expect(view?.rejected).toEqual(['01-design/design-v1.png', '01-design/design-v2.png'])
     expect(view?.previews['01-design/design-v1.png']).toEqual(preview)
 
+    // Some failed, some listed (U2 review P2-1): the failed ones still show beside the candidates.
     status.steps['01-design'] = { ...status.steps['01-design'], state: 'needs_review', candidates: ['01-design/design-v3.png'], message: null }
+    expect(getMake(mem.store, CHAR, AT)?.rejected).toEqual(['01-design/design-v1.png', '01-design/design-v2.png'])
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'done' }
     expect(getMake(mem.store, CHAR, AT)?.rejected).toEqual([])
+  })
+
+  it('counts a picture as failed only when its own record says so: a failed dry run or a failed check for it (U2 review P2-1)', () => {
+    sent('01-pick', 0)
+    const status = mem.statuses.get(CHAR)!
+    const fail = { version: 1, ok: false, height: null, targetHeight: null, block: null, fits: true, problems: ['빈 칸'] }
+    for (const n of [1, 2, 3, 4, 5]) mem.files.set(`${CHAR}/01-design/design-v${n}.png`, '')
+    mem.files.set(`${CHAR}/01-design/design-v2.preview.json`, JSON.stringify(fail))
+    mem.files.set(`${CHAR}/01-design/design-v3.preview.json`, JSON.stringify({ ...fail, ok: true, problems: [] }))
+    mem.files.set(`${CHAR}/01-design/design-v4.preview.json`, JSON.stringify({ ...fail, ok: true, problems: [] }))
+    mem.files.set(`${CHAR}/01-design/checks.json`, JSON.stringify([
+      { id: 'alpha', ok: true, detail: '통과', candidate: '01-design/design-v3.png' },
+      { id: 'alpha', ok: false, detail: '투명 칸', candidate: '01-design/design-v4.png', issues: [{ tile: 2 }] },
+      { id: 'alpha', ok: false, detail: '투명 칸', candidate: '01-design/design-v5.png' }
+    ]))
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'needs_review', candidates: ['01-design/design-v1.png'], message: null }
+    // v2: its dry run failed; v3 passed both (not marked failed even if the step fails for another reason); v4, v5: checks.json.
+    expect(getMake(mem.store, CHAR, AT)?.rejected).toEqual(['01-design/design-v2.png', '01-design/design-v4.png', '01-design/design-v5.png'])
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'failed', candidates: [] }
+    expect(getMake(mem.store, CHAR, AT)?.rejected).toEqual(['01-design/design-v2.png', '01-design/design-v4.png', '01-design/design-v5.png'])
   })
 
 

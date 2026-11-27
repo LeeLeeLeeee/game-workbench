@@ -15,13 +15,16 @@ interface CandidateProps {
   frozen: boolean
   image: ImageFn
   onPick: (file: string) => void
+  /** Tries a check kept off the list (U2 review P2-1): after the candidates, with 검사에 떨어짐 and no pick. */
+  rejected?: readonly string[]
 }
 
-export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, onPick }: CandidateProps) {
+export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, onPick, rejected = [] }: CandidateProps) {
+  const count = pickStep.candidates.length + rejected.length
   return (
     // Side by side however narrow the window (Todo-Review-1100): stacked, three candidates left no room for their pictures.
-    <div className="mk-candidates" data-layout="decision" data-count={pickStep.candidates.length} data-view={candidateView}
-      style={{ gridTemplateColumns: `repeat(${pickStep.candidates.length}, minmax(0, 1fr))` }}>
+    <div className="mk-candidates" data-layout="decision" data-count={count} data-view={candidateView}
+      style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
       {/* Picked (the agent has not taken it up yet): no pick buttons, only 고름 on the chosen one. */}
       {pickStep.candidates.map((file, i) => <div key={file} className="mk-candidate">
         {image(file, `후보 ${i + 1}`, 640, false, undefined, pickStep.state === 'failed')}
@@ -33,6 +36,7 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
             후보 {i + 1}로 {repick.on ? '다시 ' : ''}진행</Button>)}
         {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
       </div>)}
+      {rejected.map((file, i) => rejectedTry(view, file, i, image))}
       {pickStep.state === 'failed' && <p className="caption">실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.</p>}
       {repick.on && pickStep.waiting === null && <p className="caption">이 디자인을 픽셀 그림으로 옮기지 못했습니다. 다른 후보(또는 같은 후보)를 고르면 그 디자인으로 픽셀 그림부터 다시 만듭니다. 지난 시도는 보관됩니다.</p>}
     </div>
@@ -46,13 +50,18 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
 export function RejectedDesigns({ view, files, image }: { view: MakerView; files: readonly string[]; image: ImageFn }) {
   return (
     <div className="mk-candidates" data-layout="decision" data-count={files.length} style={{ gridTemplateColumns: `repeat(${files.length}, minmax(0, 1fr))` }}>
-      {files.map((file, i) => <div key={file} className="mk-candidate">
-        {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
-        {image(file, `떨어진 후보 ${i + 1}`, 640, false, undefined, false)}
-        <p className="mk-rejected-word">검사에 떨어짐</p>
-        {view.previews[file] ? <CandidateNote preview={view.previews[file]} oneLine /> : <p className="caption">검사 기록을 읽을 수 없습니다.</p>}
-      </div>)}
+      {files.map((file, i) => rejectedTry(view, file, i, image))}
       <p className="caption">검사에 떨어져 후보로 올라오지 않은 그림입니다. 이유를 보고 디자인을 다시 요청하세요.</p>
     </div>
   )
+}
+
+/** One try a check kept off the candidates: its picture, 검사에 떨어짐 and why; nothing to pick. */
+function rejectedTry(view: MakerView, file: string, i: number, image: ImageFn) {
+  return <div key={file} className="mk-candidate">
+    {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
+    {image(file, `떨어진 후보 ${i + 1}`, 640, false, undefined, false)}
+    <p className="mk-rejected-word">검사에 떨어짐</p>
+    {view.previews[file] ? <CandidateNote preview={view.previews[file]} oneLine /> : <p className="caption">검사 기록을 읽을 수 없습니다.</p>}
+  </div>
 }

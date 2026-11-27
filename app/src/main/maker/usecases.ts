@@ -7,6 +7,7 @@ import {
   forSpec,
   isFixEdits,
   parseCandidatePreview,
+  parseChecks,
   parseGameMake,
   parsePose,
   parsePreset,
@@ -655,14 +656,18 @@ function candidatePreviews(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'>,
 }
 
 /**
- * A failed 디자인's tries the agent did not list as candidates because their dry run failed (G-069): the pictures in
- * 01-design/ with a preview.json beside them. A redo archives them into _attempt-<n>/, so only the last try's show.
+ * 디자인's tries the agent kept off the candidates because a check failed (G-069), while the design waits for a pick or
+ * has failed: the pictures in 01-design/ whose own record says so, a failed dry run (`<candidate>.preview.json` ok false)
+ * or a failed check for it in 01-design/checks.json (U-format `candidate`). A picture that passed is not one, even when
+ * the step failed for another reason (U2 review P2-1). A redo archives them into _attempt-<n>/, so only the last try's show.
  */
-function rejectedDesigns(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, job: Job.MakeJob): string[] {
+function rejectedDesigns(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char: string, job: Job.MakeJob): string[] {
   const design = job.steps.find((s) => s.id === '01-design')
-  if (design === undefined || design.state !== 'failed') return []
-  const files = store.listFiles(char, '01-design')
-  return files.filter((f) => /\.png$/i.test(f) && !design.candidates.includes(f) && files.includes(previewFile(f)))
+  if (design === undefined || !['failed', 'needs_review'].includes(design.state)) return []
+  const checks = parseChecks(readJson(store, char, '01-design/checks.json'))
+  const failed = (file: string): boolean => parseCandidatePreview(readJson(store, char, previewFile(file)))?.ok === false
+    || checks.some((c) => c.candidate === file && !c.ok)
+  return store.listFiles(char, '01-design').filter((f) => /\.png$/i.test(f) && !design.candidates.includes(f) && failed(f))
 }
 
 function stepDiagnoses(store: Pick<MakeAssetRepo, 'readText'>, char: string, job: Job.MakeJob): Partial<Record<StepId, MakerDiagnosis>> {

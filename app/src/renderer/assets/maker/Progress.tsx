@@ -157,8 +157,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
   const pickStep = step.id === '01-design' && (['needs_review', 'failed'].includes(step.state) || repick) ? step
     : stage.id === 'pixel' && stage.state === 'failed' && repick ? design : null
   const picking = pickStep !== null && pickStep.candidates.length > 0
-  /** A failed 디자인 with no candidate to show: the tries its dry run kept off the list, with why (G-069). */
-  const rejected = !picking && step.id === '01-design' && step.state === 'failed' ? view.rejected ?? [] : []
+  /** 디자인's tries a check kept off the list, with why (G-069): beside the candidates, or alone when none was listed (P2-1). */
+  const rejected = step.id === '01-design' && ['failed', 'needs_review'].includes(step.state) ? view.rejected ?? [] : []
   /** The last pick (the design 02 failed on), marked among the candidates offered again. */
   const lastChoice = job.decisions.filter((d) => d.step === '01-design' && d.kind === 'pick').at(-1)?.choice ?? null
   // The screen follows the pick to 디자인 (it holds the saved pick), also when it was made from the failed 픽셀 그림.
@@ -401,7 +401,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered, onRe
       <div className="mk-picture" data-working={working ? true : undefined}>
         {working ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
         {picking && (
-          <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} onPick={pick} />
+          <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen} image={image} onPick={pick} rejected={rejected} />
         )}
         {stage.id === 'complete' && stage.state === 'waiting' && <div className="mk-empty">앞 단계를 마치면 완성한 그림이 나타납니다</div>}
         {stage.id === 'joints' && step.outputs.length > 0 && <JointsReview gameId={gameId} view={view} version={reviewVersion} waitingId={step.waiting?.id ?? ''}
