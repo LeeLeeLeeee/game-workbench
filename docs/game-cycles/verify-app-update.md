@@ -369,3 +369,39 @@ P는 1차 확인의 `archive_hero_q`, K는 이번 `archive_hero_q2`, M은 밤 `a
 
 - 원본 두 게임의 `assets/`는 복사 직후 목록과 해시가 같고, 원본에 `registered-v2.json`이나 표식은 생기지 않았습니다. 다만 앱이 켜져 있는 동안 원본 두 게임의 `art/make/.aseprite-bridge/host.json`이 16:58:57에 다시 쓰였습니다(앱 프로세스의 `pid`가 적힘). 설정에 원본 게임도 들어 있어 앱이 모든 게임에 Aseprite 연결 파일을 쓰는 것으로 봅니다. 원본 게임을 고른 적은 없습니다.
 - 앱은 닫았고 잠금도 풀었습니다. 앱이 띄운 에이전트는 없었습니다. 복사본 두 게임은 설정에서 뺐고 폴더 `w3/`는 남겼습니다. 복사본의 두 재질은 4번에서 넣고 5-1에서 다시 넣은, 자홍색 한 칸이 든 그림으로 게임에 들어가 있습니다.
+
+## Wave 3 원본 이전
+
+2026-11-27 · claude-a-4. 지시는 [brief-migrate-originals.md](../design/app-update/brief-migrate-originals.md)입니다. **먹물 서고 `archive_floor` 하나만 이전하고 멈췄습니다.** 지시서의 통과 조건은 이전 뒤 `git status`에 새 등록 기록과 표식 두 파일 말고는 변화가 없어야 한다는 것인데, 지시서가 예상하지 않은 `.workbench/registration/`이 새로 생겼기 때문입니다. 불씨 광부 `mine_rock`은 누르지 않았고, 지시서 5번 단계인 Godot 확인도 하지 않았습니다. 백업에서 되돌리지도 않았습니다.
+
+**한 일**
+
+1. 앱이 꺼진 상태에서 두 게임 폴더 전체를 `~/agent-lab/games/.wb-overnight/backup-originals-20261127/`에 `cp -R`로 복사했습니다(`.git`, `.godot` 포함). `diff -rq`로 원본과 차이 없음을 확인했습니다.
+2. 두 게임의 `git status --short`와, `assets/`와 재질 제작 폴더 아래 파일의 SHA-256 목록을 `.wb-overnight/w3/orig-before-<게임>.txt`로 남겼습니다(`.aseprite-bridge/`, `.animations/` 제외).
+3. 분리 환경의 앱(18시 무렵, 빌드하지 않음)에서 원본 "먹물 서고"를 고른 상태, 할 일의 "서고 바닥"에서 등록 미리보기를 캡처하고(`caps/verify4-orig-1-ink-preview.png`) '등록 기록 이전'을 한 번 눌렀습니다. 이 버튼은 게임 파일을 그대로 두고 옛 기록을 v2 기록(`registered-v2.json`)과 표식(`.workbench-registration`)으로 옮깁니다. 미리보기 문구는 복사본 때와 같았고, 누른 뒤 할 일은 다음 항목으로 넘어갔습니다. 지시서는 이어서 '게임에 넣은 에셋 보기' 화면을 캡처하라고 하지만, 4번 비교에서 어긋난 것을 보고 앱을 더 조작하지 않았습니다.
+4. 같은 목록을 다시 떠서 `w3/orig-after-ink-archive.txt`로 남기고 비교했습니다.
+
+**먹물 서고 이전 뒤 비교**
+
+| 조건 | 결과 |
+|---|---|
+| `assets/`에서 생긴 것은 `.workbench-registration` 하나, 바뀌거나 사라진 파일 0개 | 통과 |
+| `art/make/archive_floor/`에서 생긴 것은 `registered-v2.json` 하나, `registered.json` 포함 바뀐 파일 0개 | 통과 |
+| `git status --short`에서 위 두 파일 말고 새 변화 없음 | **어긋남**: `?? .workbench/registration/`이 새로 생김 |
+
+새로 생긴 것은 앱의 등록 작업 일지입니다. 설계(`ownership.md` 2.2, 4절)가 게임 루트 `.workbench/registration/`에 두기로 한 폴더입니다.
+
+- `.workbench/registration/939ed744-…/3860b250-…/journal`: `"state": "complete"`인 작업 일지(1,716바이트)
+- 같은 폴더의 `staged/record`, `staged/0`: 새 `registered-v2.json`, `.workbench-registration`과 하드 링크로 이어진 같은 파일
+- 같은 폴더의 빈 `originals/`
+- 빈 폴더 `.workbench/registration-locks/`(빈 폴더라 `git status`에는 나오지 않음)
+
+게임 저장소의 `.workbench/.gitignore`는 `runs/`만 빼므로, 이 일지 폴더는 추적되지 않은 파일로 보입니다. 복사본 확인(D1) 때도 같은 폴더가 생겼습니다. 지금 복사본 `w3/ember-miner/.workbench/`에 `registration/`과 `registration-locks/`가 남아 있어 확인했습니다. 그때는 `assets/`와 제작 폴더만 비교해서 보지 못했습니다.
+
+**지금 상태**
+
+- 먹물 서고 원본: `archive_floor`는 v2 기록으로 이전된 상태입니다. 그 밖의 `assets/`와 제작 폴더 파일은 이전 전과 해시가 같습니다.
+- 불씨 광부 원본: 손대지 않았습니다. `git status`와 해시 목록이 이전 전과 같습니다.
+- 앱은 닫았고 잠금도 풀었습니다. 커밋은 어느 저장소에도 하지 않았습니다.
+
+일지 폴더를 그대로 두고 불씨 광부도 이전할지, 일지를 무시 목록에 넣을지, 먹물 서고를 백업에서 되돌릴지는 리드와 사용자가 정할 일입니다.
