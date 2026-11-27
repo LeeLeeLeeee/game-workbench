@@ -1,11 +1,13 @@
 // 2026-11-14 review of 할 일: refused commands after progress, registration by this make, plain agent text, 실행 wording.
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createLineReader, plainText } from '../../src/main/agents/activity'
+import { createAgentRunner } from '../../src/main/agents/runner'
 import { registerMake } from '../../src/main/assets/transfer'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate, getMake } from '../../src/main/maker/usecases'
@@ -70,6 +72,73 @@ beforeEach(() => {
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
 describe('refused commands', () => {
+  it.each(['claude', 'codex'] as const)('shows an actual wrapper refusal in the next todo update from %s', async (agent) => {
+    const char = 'blocked'
+    maker(char, '04-touch', 'running', new Date().toISOString())
+    const target: AgentTarget = { kind: 'make', gameId: 'g', char }
+    const key = agentTargetKey(target)
+    const repo = join(__dirname, '../../..')
+    const command = 'tools/agent/run python3 tools/make/unavailable.py'
+    const refused = spawnSync(join(repo, 'tools/agent/run'), ['python3', 'tools/make/unavailable.py', makerDir(char)], {
+      cwd: repo, encoding: 'utf8', env: { ...process.env, WB_AGENT_SCOPE: JSON.stringify({ dirs: [makerDir(char)] }) }
+    })
+    expect(refused.status).toBe(126)
+    const event = agent === 'claude'
+      ? { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'x', is_error: true, content: refused.stderr }] } }
+      : { type: 'item.completed', item: { type: 'command_execution', command, exit_code: refused.status, aggregated_output: refused.stderr } }
+    const gate = join(game, 'agent-exit')
+    const script = join(game, 'agent-script.json')
+    writeFileSync(script, JSON.stringify([{ out: event }, { wait: gate }]))
+    const runner = createAgentRunner({ dir: join(game, 'runs'), stopGraceMs: 50, onUpdate: (update) => runs.set(key, update) })
+    const startTime = Date.now()
+    try {
+      expect(runner.start({ target, agent, executable: join(__dirname, 'fixtures/agents/fake-agent.mjs'), args: [], cwd: game,
+        env: { ...process.env, FAKE_AGENT_SCRIPT: script } }).ok).toBe(true)
+      await expect.poll(() => list().find((item) => item.key === key), { timeout: 2000 }).toMatchObject({
+        group: 'stopped', short: '막힘', blockedReason: expect.stringContaining('허용된 도구가 아닙니다'),
+        task: expect.stringContaining('unavailable.py')
+      })
+      expect(Date.now() - startTime).toBeLessThan(60_000)
+      writeFileSync(gate, '')
+      await expect.poll(() => runner.get(key)?.state).toBe('succeeded')
+      expect(list().find((item) => item.key === key)).toMatchObject({ short: '막힘' })
+      const restarted = createAgentRunner({ dir: join(game, 'runs'), onUpdate: () => undefined })
+      expect(restarted.get(key)?.blockedReason).toContain('unavailable.py')
+    } finally {
+      await runner.stopAll('test end')
+    }
+  })
+
+  it('shows a reported tool failure and drops an earlier blocker when review is ready', () => {
+    maker('missing', '04-touch', 'failed')
+    const file = join(makerDir('missing'), 'status.json')
+    const status = JSON.parse(readFileSync(file, 'utf8')) as StatusFile
+    status.steps['04-touch'].cause = 'tool'
+    status.steps['04-touch'].message = 'Aseprite를 찾을 수 없습니다.'
+    writeFileSync(file, JSON.stringify(status))
+    expect(list().find((item) => item.title === 'missing')).toMatchObject({
+      group: 'stopped', short: '막힘', blockedReason: 'Aseprite를 찾을 수 없습니다.'
+    })
+    maker('recovered', '04-touch', 'needs_review', NOW)
+    const target: AgentTarget = { kind: 'make', gameId: 'g', char: 'recovered' }
+    runs.set(agentTargetKey(target), { ...run(target, []), blockedReason: '허용된 도구가 아닙니다' })
+    expect(list().find((item) => item.title === 'recovered')).toMatchObject({ group: 'review' })
+  })
+
+  it.each(['claude', 'codex'] as const)('reports a failed Aseprite preflight from %s', (agent) => {
+    const read = createLineReader(agent)
+    const command = 'tools/agent/run python3 tools/make/aseprite_io.py check /asset'
+    const error = 'Aseprite가 종료 코드 -6으로 끝났습니다.'
+    const output = JSON.stringify({ ok: false, error })
+    if (agent === 'claude') {
+      read(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'preflight', name: 'Bash', input: { command } }] } }))
+    }
+    const event = agent === 'claude'
+      ? { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'preflight', is_error: true, content: [{ type: 'text', text: output }] }] } }
+      : { type: 'item.completed', item: { type: 'command_execution', command, exit_code: 1, aggregated_output: output } }
+    expect(read(JSON.stringify(event))).toContainEqual(expect.objectContaining({ blockedReason: error }))
+  })
+
   it('stay a note when the job moved on after the run, and block it when nothing moved', () => {
     maker('moved', '04-touch', 'needs_review', NOW)
     maker('blocked', '04-touch', 'needs_review', OLD)

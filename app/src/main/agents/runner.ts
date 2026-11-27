@@ -114,6 +114,7 @@ const clip = (text: string): string => (text.length > TEXT_MAX ? `${text.slice(0
 const view = (r: RunRecord): AgentRunView => ({
   id: r.id, key: r.key, target: r.target, agent: r.agent, state: r.state, stopping: r.stopping, startedAt: r.startedAt,
   endedAt: r.endedAt, exitCode: r.exitCode, activity: r.activity, reason: r.reason, denied: [...r.denied],
+  ...(r.blockedReason !== undefined ? { blockedReason: r.blockedReason } : {}),
   ...(r.decision !== undefined ? { decision: r.decision } : {})
 })
 
@@ -132,6 +133,7 @@ function readRecord(folder: string, key: string): RunRecord | null {
   if (!AGENT_IDS.includes(v.agent as AgentId) || !STATES.includes(v.state as AgentRunState) || typeof v.stopping !== 'boolean') return null
   if (!str(v.startedAt) || !strOrNull(v.endedAt) || !(v.exitCode === null || typeof v.exitCode === 'number') || !str(v.activity) || !strOrNull(v.reason)) return null
   if (!Array.isArray(v.denied) || !v.denied.every(str)) return null
+  if (v.blockedReason !== undefined && !str(v.blockedReason)) return null
   if (v.decision !== undefined && v.decision !== null && !(isRecord(v.decision) && str(v.decision.id) && str(v.decision.at))) return null
   return v as unknown as RunRecord
 }
@@ -402,12 +404,15 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
         writeOutput(l, line, cut)
         if (cut) return
         const events = read(line)
+        const previousBlock = l.record.blockedReason
         for (const e of events) {
           if (e.activity) note(l, e.activity)
           if (e.denied) l.record.denied.push(e.denied)
+          if (e.blockedReason) l.record.blockedReason = e.blockedReason
           if (e.error) l.lastError = e.error
           if (e.end) l.end = e.end
         }
+        if (l.record.blockedReason !== previousBlock) save(l)
         if (events.length > 0 && l.record.state === 'running') emit(l)
       })
       lines(child.stderr!, (line, cut) => {

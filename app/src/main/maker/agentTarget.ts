@@ -62,6 +62,9 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const agent = agentLiveness(lastRun, view.job.updatedAt)
   const stage = currentStage(makerStages(view.job, now, agent))
   const at = (made: TodoItem): MakeEntry => entry(made, kind, stage.id === 'complete' ? null : stage.label)
+  const blocked = (reason: string, next: string): MakeEntry => at({
+    ...stopped(target, title, reason, next, run, updatedAt), short: '막힘', blockedReason: reason
+  })
   const progressed = run === null || (runProgressed(run, view.job.updatedAt) && STAGE_TIERS[stage.state] !== 'stopped')
   if (stage.state === 'done') {
     const outputs = view.job.steps.at(-1)?.outputs.map((o) => o.file) ?? []
@@ -74,20 +77,29 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     if (registered === false) return at(stopped(target, title, '같은 이름의 에셋이 이미 게임에 들어 있습니다', '기존 에셋의 이름을 바꾸거나 옮긴 뒤 게임에 넣기를 다시 누르세요', run, updatedAt))
     return at(item(target, 'review', title, '완성했습니다. 게임에 넣으세요', run, updatedAt))
   }
+  if (stage.state === 'waiting') return null
+  if (stage.state === 'failed') {
+    const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
+    const reason = stage.reason ?? '이유가 기록되지 않았습니다'
+    if (stage.step?.cause === 'tool') return blocked(reason, action)
+    if (run?.blockedReason) return blocked(run.blockedReason, '실행 기록에서 명령과 이유를 확인하세요')
+    return at(stopped(target, title, `${stage.label} 실패: ${reason}`, action, run, updatedAt))
+  }
+  if (stage.state === 'review') {
+    const saveCheck = stage.step?.checks.find((check) => check.id === 'aseprite' && !check.ok)
+    if (saveCheck && stage.step?.id === '05-tileset') return blocked(saveCheck.detail, '편집 도구를 확인하고 마무리를 다시 요청하세요')
+  }
+  if (run?.blockedReason && (stage.state !== 'review' || !progressed)) {
+    return blocked(run.blockedReason, '실행 기록에서 명령과 이유를 확인하세요')
+  }
   if (stage.state === 'running') return at(item(target, 'running', title, `${stage.label} · ${activity(run, '에이전트가 작업 중입니다')}`, run, updatedAt))
   if (stage.state === 'review') return at(item(target, 'review', title, stageTask(stage, agent, auto), run, updatedAt, progressed))
-  if (stage.state === 'waiting') return null
   // 대기: the automatic run waits for a free agent (AUTO_RUN_LIMIT); nothing for the user to do.
   const waiting = queued(target)
   if (waiting !== null && (stage.state === 'before_run' || stage.state === 'agent_turn')) {
     return at({ ...item(target, 'running', title, `${stage.label} · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, updatedAt), queued: waiting })
   }
   const next = stageTask(stage, agent, auto, false, startFailed(run))
-  if (stage.state === 'failed') {
-    // The redo follows the recorded cause (size/tool → 픽셀 그림 again, design → 디자인).
-    const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
-    return at(stopped(target, title, `${stage.label} 실패: ${stage.reason ?? '이유가 기록되지 않았습니다'}`, action, run, updatedAt))
-  }
   // A recorded last confirm says itself why it waits (확정했지만 게임에 넣지 못했습니다).
   const reason = finishing(stage) ? null : runReason(run) ?? (stage.state === 'before_run' ? '실행 전입니다' : null)
   const last = at(reason ? stopped(target, title, reason, next, run, updatedAt) : item(target, 'stopped', title, next, run, updatedAt))

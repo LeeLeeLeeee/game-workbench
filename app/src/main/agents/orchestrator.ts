@@ -66,9 +66,18 @@ export function createAgentOrchestrator(deps: {
 }): AgentOrchestrator {
   const { ctx, repoDir, targets } = deps
   const { todoList } = createTodo(targets)
-  const runner = createAgentRunner({ dir: join(deps.userDataDir, 'agent-runs'), onUpdate: (run) => { ctx.emit(EVENTS.agentRun, run); runEnded(run) } })
-  // Joining or leaving the 대기 line changes no file: 할 일 and 에셋 read it again.
+  // These updates change no game files, so tell 할 일 and 에셋 to query main again.
   const notifyQueue = (target: AgentTarget): void => ctx.emit(EVENTS.changed, { gameId: target.gameId, scope: 'maker' })
+  const reportedBlocks = new Map<string, string>()
+  const runner = createAgentRunner({ dir: join(deps.userDataDir, 'agent-runs'), onUpdate: (run) => {
+    ctx.emit(EVENTS.agentRun, run)
+    if (run.state !== 'running') reportedBlocks.delete(run.key)
+    else if (run.target.kind === 'make' && run.blockedReason && reportedBlocks.get(run.key) !== run.blockedReason) {
+      reportedBlocks.set(run.key, run.blockedReason)
+      notifyQueue(run.target)
+    }
+    runEnded(run)
+  } })
 
   const runOf = (target: AgentTarget): AgentRunView | null => runner.get(agentTargetKey(target)) ?? null
 

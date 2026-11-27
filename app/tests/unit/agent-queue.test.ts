@@ -70,6 +70,19 @@ beforeEach(async () => {
 })
 afterEach(() => { for (const listener of process.listeners('exit')) if (!exitListeners.includes(listener)) process.removeListener('exit', listener) })
 
+it('refreshes maker todo as soon as a running agent reports a new blocker', async () => {
+  const make = target(0)
+  expect(await continueAgent(make)).toEqual({ state: 'started' })
+  const active = h.runs.get(agentTargetKey(make))!
+  h.emitted = []
+  const blocked = { ...active, blockedReason: '허용된 도구가 아닙니다' }
+  h.update(blocked)
+  h.update({ ...blocked, activity: '실행 기록 읽는 중' })
+  expect(h.emitted).toContainEqual(blocked)
+  expect(h.emitted.filter((event) => (event as { scope?: string }).scope === 'maker'))
+    .toEqual([{ gameId: 'g', scope: 'maker' }])
+})
+
 describe('automatic runs over the limit wait in line', () => {
   it('starts the first AUTO_RUN_LIMIT, queues the rest in order and starts them as runs end', async () => {
     const results = []

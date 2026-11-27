@@ -22,7 +22,7 @@ describe('agent launch arguments', () => {
       '--permission-mode', 'dontAsk',
       '--append-system-prompt', expect.stringContaining('tools/agent/run python3 tools/make/status.py prepare'),
       '--allowedTools', 'Read', 'Glob', 'Grep', `Edit(/${CHAR}/**)`,
-      ...['status', 'pixel', 'clean', 'touch', 'split', 'item', 'prop', 'material_tile', 'tileset', 'map', 'design_sheet', 'aseprite_io']
+      ...['status', 'pixel', 'clean', 'touch', 'split', 'item', 'prop', 'material_tile', 'tileset', 'tileset_edit', 'map', 'design_sheet', 'aseprite_io']
         .map((t) => `Bash(tools/agent/run python3 tools/make/${t}.py *)`),
       'Bash(tools/agent/run tools/make/gen.sh *)',
       '--add-dir', CHAR, '--add-dir', '/games/my game/art/make/.aseprite-bridge'

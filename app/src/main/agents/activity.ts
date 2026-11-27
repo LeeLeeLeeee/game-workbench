@@ -7,6 +7,8 @@ export interface LineEvent {
   activity?: string
   /** A tool call refused for lack of permission, described once. */
   denied?: string
+  /** A permissions or tool availability error that can block the task. */
+  blockedReason?: string
   /** An error the agent reported; used as the failure reason when nothing better ends the run. */
   error?: string
   /** The agent's own end of the session. */
@@ -73,6 +75,23 @@ function unwrapShell(command: string): string {
   return match ? match[1].replaceAll("'\\''", "'") : command
 }
 
+function toolBlock(output: string, command: string): string | undefined {
+  const wrapper = /^tools\/agent\/run:[ \t]*(.+)$/m.exec(output)
+  if (wrapper) return oneLine(wrapper[1])
+  const lines = output.split('\n')
+  const missing = lines.find((line) => /\bcommand not found\b|can't open file .+\[Errno 2\]/i.test(line))
+  if (/\btools\/make\/aseprite_io\.py check\b/.test(command)) {
+    const report = lines.find((line) => line.trimStart().startsWith('{'))
+    if (report) {
+      try {
+        const failure: unknown = JSON.parse(report)
+        if (isObject(failure) && failure.ok === false && text(failure.error)) return oneLine(text(failure.error))
+      } catch { /* no preflight result */ }
+    }
+  }
+  return missing ? oneLine(missing) : undefined
+}
+
 /** The two stream formats; a provider picks its own (agents/providers). */
 export type StreamFormat = 'claude' | 'codex'
 
@@ -85,7 +104,7 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
   const deny = (id: string, description: string): LineEvent[] => {
     if (denied.has(id)) return []
     denied.add(id)
-    return [{ activity: `권한 없음: ${description}`, denied: description }]
+    return [{ activity: `권한 없음: ${description}`, denied: description, blockedReason: `허용되지 않은 도구입니다. ${description}` }]
   }
 
   const claude = (e: Json): LineEvent[] => {
@@ -108,8 +127,11 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
         const id = text(block.tool_use_id)
         const description = tools.get(id) ?? '도구'
         tools.delete(id)
-        const refused = block.is_error === true && /^Permission to use \S+ has been denied|haven't granted/.test(text(block.content))
-        return refused ? deny(id, description) : []
+        if (block.is_error !== true) return []
+        const output = Array.isArray(block.content) ? block.content.filter(isObject).map((part) => text(part.text)).join('\n') : text(block.content)
+        if (/^Permission to use \S+ has been denied|haven't granted/.test(output)) return deny(id, description)
+        const blockedReason = toolBlock(output, description)
+        return blockedReason ? [{ activity: `막힘: ${blockedReason}`, blockedReason }] : []
       })
     }
     if (e.type !== 'result') return []
@@ -142,7 +164,10 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
       return [{ activity: `에이전트: ${oneLine(lastMessage)}` }]
     }
     if (item.type === 'command_execution' && typeof item.exit_code === 'number' && item.exit_code !== 0) {
-      return [{ activity: `명령 실패(${item.exit_code}): ${oneLine(unwrapShell(text(item.command)))}` }]
+      const command = oneLine(unwrapShell(text(item.command)))
+      const blockedReason = toolBlock(text(item.aggregated_output), command) ??
+        (item.exit_code === 126 || item.exit_code === 127 ? `명령을 실행할 수 없습니다(${item.exit_code}). ${command}` : undefined)
+      return [{ activity: `명령 실패(${item.exit_code}): ${command}`, ...(blockedReason ? { blockedReason } : {}) }]
     }
     if (item.type === 'web_search') return [{ activity: `웹 검색: ${oneLine(text(item.query))}` }]
     return []

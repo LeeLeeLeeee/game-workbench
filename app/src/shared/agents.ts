@@ -38,6 +38,8 @@ export interface AgentRunView {
   reason: string | null
   /** Tool calls the agent was refused for lack of permission, e.g. `Bash: touch x`. */
   denied: string[]
+  /** A tool refusal or unavailable command recorded by the app, including before the process exits. */
+  blockedReason?: string
   /**
    * A make run's last saved decision when it started (decisions.json id and time; null: none yet), 2026-11-15: tells
    * whether a waiting decision came before the run without comparing clocks. Missing on older records and other targets.
