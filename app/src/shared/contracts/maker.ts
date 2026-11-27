@@ -9,7 +9,6 @@ import type { Problem } from '../maker/result'
 import type { BodyKind, Skeleton } from '../maker/skeleton3d'
 import type { StepId } from '../maker/steps'
 import type { ReferenceFigure } from '../maker/stickFigure'
-import type { ActionResult } from './shell'
 
 // ───────────────────────── View models: asset maker (새 에셋, art/make/<char>/) ─────────────────────────
 // Domain types (spec, skeleton, job, requests) come from shared/maker; the renderer also calls the skeleton3d edits,
@@ -20,7 +19,10 @@ import type { ActionResult } from './shell'
  * `autoRun`: what happened after the decision (자동 이어서 실행); `register`: the last confirm also put the asset in the
  * game (확정하고 게임에 넣기), or why it could not.
  */
-export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: ActionResult; notice?: string } | { ok: false; problems: Problem[] }
+export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerRegistrationResult; notice?: string } | { ok: false; problems: Problem[] }
+
+export type MakerRegistrationResult = { ok: true } | { ok: false; message: string; code?: 'room-already-registered' }
+export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 다시 넣기는 아직 지원하지 않음'
 
 export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready'
 
@@ -39,6 +41,7 @@ export interface MaterialRegistrationPreview {
 export interface MakerView {
   canOpenAseprite?: boolean
   registration?: MaterialRegistrationPreview
+  roomUpdatePending?: boolean
   char: string
   displayName?: string
   /** Relative to the game folder, e.g. `art/make/goblin_sword` (for 파일 위치 열기). */

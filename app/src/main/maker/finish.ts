@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
-import type { ActionResult } from '../../shared/types'
+import type { MakerRegistrationResult } from '../../shared/types'
 import { toolEnv } from '../agents/executable'
 import { registerMake } from '../assets/transfer'
 import { getGame } from '../config'
@@ -11,7 +11,7 @@ import { makeDir } from './store'
  * 확정하고 게임에 넣기: the last confirm needs no agent session. The repository's own `status.py prepare` records it
  * (as an agent would), then the asset is registered like 게임에 넣기.
  */
-export async function finishMake(gameId: string, char: string): Promise<ActionResult> {
+export async function finishMake(gameId: string, char: string): Promise<MakerRegistrationResult> {
   const game = getGame(gameId).path
   const repo = dirname(app.getAppPath())
   const env = await toolEnv()
@@ -28,5 +28,5 @@ export async function finishMake(gameId: string, char: string): Promise<ActionRe
   if (registered.ok) return registered
   let stop = ''
   try { stop = String((JSON.parse(prepared.stdout) as { stop?: unknown }).stop ?? '') } catch { stop = prepared.stderr.trim().split('\n').at(-1) ?? '' }
-  return { ok: false, message: stop && !stop.includes('모두') ? `${registered.message} (${stop})` : registered.message }
+  return { ...registered, message: stop && !stop.includes('모두') ? `${registered.message} (${stop})` : registered.message }
 }

@@ -343,7 +343,7 @@ describe('map resources and saved decisions', () => {
     status.steps['05-map'].state = 'done'
     saveStatus()
     expect(entry()).toMatchObject({ place: 'registered', item: null })
-    expect(registerMake(game, CHAR)).toEqual({ ok: false, message: roomRegistrationBlocked })
+    expect(registerMake(game, CHAR)).toEqual({ ok: false, code: 'room-already-registered', message: roomRegistrationBlocked })
     expect(readFileSync(join(registered, 'map.json'), 'utf8')).toBe(map)
   })
 })

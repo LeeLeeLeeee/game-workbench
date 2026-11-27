@@ -17,7 +17,7 @@ import { createDefaultPalette, importPaletteFile, readPaletteFile } from './pale
 import { listMapAssets } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
-import { materialRegistrationPreview, registerMake, restoreMaterialRegistration } from '../assets/transfer'
+import { materialRegistrationPreview, registerMake, restoreMaterialRegistration, roomUpdatePending } from '../assets/transfer'
 import { deleteMake, makeDisplayName, renameMake } from './management'
 import {
   confirmGate,
@@ -76,7 +76,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const game = getGame(gameId).path
     let canOpenAseprite = false
     try { canOpenAseprite = makerAsepriteFile(game, view) !== null } catch { /* Unreadable work files cannot be opened. */ }
-    return { ...view, canOpenAseprite, registration: materialRegistrationPreview(game, char, view),
+    return { ...view, canOpenAseprite, registration: materialRegistrationPreview(game, char, view), roomUpdatePending: roomUpdatePending(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })
   handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
@@ -138,6 +138,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (isRecord(result) && result.retired === true) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
+  const finish = async (gameId: string, char: string) => {
+    const result = await finishMake(gameId, char)
+    ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  }
   handle('makerConfirm', async (gameId, char, step, reason, terrainReview) => {
     const saving = terrainBusy(gameId, char)
     if (saving !== null) return saving
@@ -165,11 +170,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const result = confirmGate(store(gameId), char, step, now(), reason)
     if (!result.ok || !last) return thenAgent(gameId, char, result)
     // 확정하고 게임에 넣기: the last confirm also registers; if it could not even be recorded, the agent records it.
-    const register = await finishMake(gameId, char)
+    const register = await finish(gameId, char)
     const waiting = getMake(store(gameId), char, now())?.job.steps.some((s) => s.waiting !== null) ?? false
     return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
   })
-  handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => terrainBusy(gameId, char) ?? { ok: true, register: await finishMake(gameId, char) })
+  handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => terrainBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char) })
   handle('makerRedo', (gameId, char, step, reason, discardPlacement) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, requestRedo(store(gameId), char, step, reason, now(), discardPlacement)))
   handle('makerFix', (gameId, char, step, edits, reason) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
   // 부위 고치기: the moves are saved like any fix, then applied at once with the repository's tools (partEdits.ts).

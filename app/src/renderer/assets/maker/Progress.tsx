@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import type { FixEdits } from '../../../shared/maker/files'
 import { confirmationReason } from '../../../shared/maker/job'
 import { AUTO_RUN_LIMIT, autoRunNotice, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
+import { ROOM_UPDATE_NOTICE } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerAgentLiveness, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
@@ -93,7 +94,7 @@ const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 
 export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, layout, onDecided, onRequested, onOpenAsset, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job, registration } = view
-  const registered = registration ? registration.state === 'current' : alreadyRegistered
+  const registered = registration ? registration.state === 'current' : alreadyRegistered || view.roomUpdatePending === true
   const recovery = registration?.state === 'recovery-needed' ? registration : null
   const registrationBlocked = registration?.state === 'blocked'
   const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
@@ -134,7 +135,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const paintStep = useRef<{ char: string; id: string; attempt: number } | null>(null)
   const [problems, setProblems] = useState<Problem[]>([])
   const [registrationRefusal, setRegistrationRefusal] = useState<{ gameId: string; char: string } | null>(null)
-  const roomRegistrationRefused = registrationRefusal?.gameId === gameId && registrationRefusal.char === view.char
+  const roomRegistrationRefused = !view.roomUpdatePending && registrationRefusal?.gameId === gameId && registrationRefusal.char === view.char
   /** A new object each time 다시 요청 asks for the cursor (the effect below moves it once). */
   const [focusTarget, setFocusTarget] = useState<{ field: 'reason' | null } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -357,7 +358,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       if (result.notice) setPaintNotice(result.notice)
       setNotice(autoRunNotice(result.autoRun) ?? '')
       if (result.register && !result.register.ok) {
-        if (result.register.message === roomRegistrationBlocked) setRegistrationRefusal({ gameId, char: view.char })
+        if (result.register.code === 'room-already-registered') setRegistrationRefusal({ gameId, char: view.char })
         else setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
       }
       onChanged()
@@ -386,6 +387,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const register = (): void => { void act(async () => {
     const result = await window.wb.makerRegister(gameId, view.char, registration?.approval)
     if (!result.ok) {
+      if (result.code === 'room-already-registered') return { ok: true, register: result }
       onChanged()
       return { ok: false, problems: [{ field: 'register', message: result.message }] }
     }
@@ -494,9 +496,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const confirmLabel = lastGate ? '확정하고 게임에 넣기' : `${terrainView ? step.label : active.label} 확정`
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary(step.checks, job.kind)
+  const status = view.roomUpdatePending ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
+    : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
-    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }}
+    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
       actions={<>{frame?.actions}{onOpenAsset && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}

@@ -10,7 +10,8 @@ export interface MoreItem { label: string; onSelect: () => void; disabled?: bool
 /** 상태 한 줄: the bold state word, then what comes next (`다음: …` says when a grey 주 버튼 turns on). */
 export interface ScreenStatus { word: string; rest?: ReactNode
   /** Read out when it changes (스킬 화면: 에이전트 작업 중 → 내 차례). */
-  live?: boolean }
+  live?: boolean
+  wrap?: boolean }
 
 /**
  * 화면 머리 (Main.dc.html, 72px): 돌아가기 (the tab's name), 제목 with 종류·크기, 상태 한 줄; on the right 보조 버튼,
@@ -34,7 +35,7 @@ export function ScreenHeader({ back, title, meta, status, actions, more, moreLab
     </>}
     <div className="screen-head-main">
       <div className="screen-head-title"><h1>{title}</h1>{meta && <span className="screen-head-meta">{meta}</span>}</div>
-      {status && <p className="screen-head-status" role={status.live ? 'status' : undefined}><b>{status.word}</b>{status.rest && <span> · {status.rest}</span>}</p>}
+      {status && <p className="screen-head-status" role={status.live ? 'status' : undefined} data-wrap={status.wrap || undefined}><b>{status.word}</b>{status.rest && <span> · {status.rest}</span>}</p>}
     </div>
     <div className="screen-head-actions">
       {actions}

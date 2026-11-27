@@ -17,6 +17,9 @@
 .todo-row.child { padding-left: calc(var(--space-2) + 18px); }
 .todo-row.child .todo-row-title { font-weight: 500; }
 .todo-row[data-group='running'] .todo-row-title { font-weight: 400; }
+.todo-row[data-group='notice'] { display: grid; gap: 2px; }
+.todo-row[data-group='notice'] .todo-row-title { max-width: 100%; }
+.todo-row[data-group='notice'] .todo-row-task { white-space: normal; }
 .todo-keys { margin-top: auto; padding: var(--space-3) var(--space-2) 0; display: flex; align-items: center; gap: var(--space-2); }
 .todo-decision { flex: 1; min-width: 0; overflow-y: auto; padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
 .todo-empty { margin: auto; text-align: center; display: grid; gap: var(--space-2); }

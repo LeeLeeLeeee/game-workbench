@@ -2,13 +2,14 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { deniedText, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
+import { ROOM_UPDATE_NOTICE } from '../../shared/contracts/maker'
 import { currentStage, failureRoute, finishing, makerAgentLiveness, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import type { JobStep } from '../../shared/maker/job'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
-import { hasRoomRegistration, materialRegistrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
+import { hasRoomRegistration, materialRegistrationPreview, registeredCurrent, registeredFromMake, roomUpdatePending } from '../assets/transfer'
 import { getGame } from '../config'
 import { activity, item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
@@ -16,7 +17,7 @@ import { makeDisplayName } from './management'
 import { createMakeStore, makeDir } from './store'
 import { getMake, type MakeStore } from './usecases'
 
-/** Where one made asset is: on 할 일 (its item), a draft whose request is not saved yet, or already in the game. */
+/** Where one made asset is: on 할 일, a draft whose request is not saved yet, or already in the game. */
 export interface MakeEntry {
   char: string
   title: string
@@ -25,6 +26,7 @@ export interface MakeEntry {
   place: 'todo' | 'draft' | 'registered'
   item: TodoItem | null
   updatedAt: string
+  roomUpdatePending?: boolean
   /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
   waitsForRun?: boolean
 }
@@ -99,7 +101,10 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     return at(item(target, 'running', title, `${stage.label} · ${current}${note}`, run, updatedAt), warning)
   }
   if (stage.state === 'done') {
-    if (registeredRoom) return registeredEntry
+    if (registeredRoom) {
+      if (!roomUpdatePending(game, view)) return registeredEntry
+      return { ...registeredEntry, roomUpdatePending: true, item: item(target, 'notice', title, ROOM_UPDATE_NOTICE, null, updatedAt) }
+    }
     if (registration) {
       if (registration.state === 'current') return registeredEntry
       if (registration.state === 'blocked') return blocked(registration.reason ?? '재질 등록이 막혔습니다', '등록 미리보기에서 경로를 확인하세요')

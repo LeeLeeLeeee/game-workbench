@@ -2,12 +2,13 @@
 import type { AgentRunView, AgentTarget } from './agents'
 
 /** review = 내가 확인할 것, running = 에이전트가 작업 중, stopped = 멈춘 것 (failed, cut off, refused, never started). */
-export type TodoGroup = 'review' | 'running' | 'stopped'
+export type TodoGroup = 'review' | 'running' | 'stopped' | 'notice'
 
 export const TODO_GROUPS: readonly { id: TodoGroup; label: string }[] = [
   { id: 'review', label: '내가 확인할 것' },
   { id: 'running', label: '에이전트가 작업 중' },
-  { id: 'stopped', label: '멈춘 것' }
+  { id: 'stopped', label: '멈춘 것' },
+  { id: 'notice', label: '알림' }
 ]
 
 export interface TodoItem {

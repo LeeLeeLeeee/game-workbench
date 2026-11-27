@@ -1,5 +1,4 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { roomRegistrationBlocked } from '../../shared/maker/room'
 import type { AnimationView } from '../../shared/animation'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
 import type { MakerView } from '../../shared/types'
@@ -58,7 +57,7 @@ export function useTodo(gameId: string | null): TodoView | null {
 const HELP: ScreenHelp = { items: ['결정하면 바로 다음 항목으로 넘어갑니다. 에셋 제작 항목에서 다시 요청하면 그 항목에 머뭅니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
 
 /** The state word of a list group, for the 상태 한 줄. */
-const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', stopped: '멈춤' }
+const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', stopped: '멈춤', notice: '알림' }
 /** 상태 한 줄: an agent stopped for a missing tool or a refused command says 막힘 (U2-3, G-077); its task has the reason and what to do. */
 export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: item.task })
 /** The list row's words: 막힘 with its reason (in the row, not only on the screen), else the short words or the task. */
@@ -171,6 +170,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
   const listColumn = <aside ref={list} aria-label="할 일 목록" className="todo-list workspace-list">
       {TODO_GROUPS.map((group) => {
         const rows = items.filter((item) => item.group === group.id)
+        if (group.id === 'notice' && rows.length === 0) return null
         return <section key={group.id} aria-label={group.label} className="todo-group">
           <h2 className="todo-group-head">{group.label} <span>{rows.length}</span></h2>
           {bundles(rows).map((bundle) => {
@@ -200,7 +200,10 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
         actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
         primary={<Button variant="primary" onClick={go.newAsset}>새 에셋</Button>} />}>
         <div className="todo-empty"><p className="caption">확인할 것 없음</p></div></TodoFrame>
-      : current.target.kind === 'make' ? <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onRequested={setSelected} onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenSettings={onOpenSettings} />
+      : current.target.kind === 'make' ? current.group === 'notice'
+        ? <TodoFrame head={<ScreenHeader title={current.title} status={{ ...itemStatus(current), wrap: true }}
+          actions={<Button onClick={() => current.target.kind === 'make' && onOpenMake(current.target.char)}>제작 화면 열기</Button>} />} />
+        : <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onRequested={setSelected} onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenSettings={onOpenSettings} />
       : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id} onDecided={decided} />
       : <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
         onLogic={onLogic} onOpenSkill={(id) => onPlayAsset({ kind: 'skill', id })} onOpenSettings={onOpenSettings} />}
@@ -211,7 +214,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
  * A 할 일 screen that is not a review screen (nothing to decide, loading, an unreadable record, an experiment): the same
  * 화면 머리 and 목록 칸, with what it shows in one scrolling column.
  */
-function TodoFrame({ head, children }: { head: ReactNode; children: ReactNode }) {
+function TodoFrame({ head, children }: { head: ReactNode; children?: ReactNode }) {
   const list = useContext(ReviewListContext)
   return <div className="review-screen">
     {head}
@@ -232,18 +235,13 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   const [error, setError] = useState<string | null>(null)
   const autoContinue = useAutoContinue()
   const pinItem = useCallback(() => onRequested(item.key), [onRequested, item.key])
-  const roomBlocked = item.blockedReason === roomRegistrationBlocked
   const load = useCallback(async () => {
     try { setView(await window.wb.makerGet(gameId, char)); setError(null) } catch (e) { setError(errorText(e)) }
   }, [gameId, char])
   useEffect(() => {
-    if (roomBlocked) return
     void load()
     return window.wb.onChanged((event) => { if (event.gameId === gameId && event.scope === 'maker') void load() })
-  }, [gameId, load, roomBlocked])
-  if (roomBlocked) return <TodoFrame head={<Head item={item} />}>
-    <Button onClick={onOpen}>에셋 열기</Button>
-  </TodoFrame>
+  }, [gameId, load])
   if (error) return <TodoFrame head={<Head item={item} />}><p role="alert">{error}</p></TodoFrame>
   if (view === undefined) return <TodoFrame head={<Head item={item} />}><p className="caption" role="status"><Spinner />불러오는 중…</p></TodoFrame>
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.

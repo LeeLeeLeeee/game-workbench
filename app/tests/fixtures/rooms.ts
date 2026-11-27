@@ -1,5 +1,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { StatusFile } from '../../src/shared/maker/files'
+import type { MapOutput } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 
 export const legacyRoom = 'draft_cave_arena'
@@ -20,4 +22,22 @@ export function copyRoomExample(appDir: string, game: string) {
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room editor"\n')
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
+}
+
+export function prepareRevisedRoom(appDir: string, game: string, changed = true) {
+  const maker = join(game, 'art/make', legacyRoom)
+  cpSync(join(appDir, '../examples/sprite-lab/art/make', legacyRoom), maker, { recursive: true })
+  const statusFile = join(maker, 'status.json')
+  const status = JSON.parse(readFileSync(statusFile, 'utf8')) as StatusFile
+  const final = status.steps['05-map']
+  final.state = 'needs_review'
+  // This fixture copies the exported result without the original dependency folders.
+  delete final.inputs
+  writeFileSync(statusFile, JSON.stringify(status))
+  if (changed) {
+    const mapFile = join(maker, 'map.json')
+    const map = JSON.parse(readFileSync(mapFile, 'utf8')) as MapOutput
+    map.props[0].x += 1
+    writeFileSync(mapFile, JSON.stringify(map))
+  }
 }

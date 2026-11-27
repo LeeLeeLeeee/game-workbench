@@ -11,6 +11,7 @@
 .screen-head-title h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 20px; font-weight: 600; line-height: 26px; }
 .screen-head-meta { color: var(--fog); font-size: 13px; }
 .screen-head-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.screen-head-status[data-wrap] { white-space: normal; }
 .screen-head-status b { font-weight: 600; }
 .screen-head-status span { color: var(--fog); }
 .screen-head-actions { flex: none; display: flex; align-items: center; gap: 8px; }

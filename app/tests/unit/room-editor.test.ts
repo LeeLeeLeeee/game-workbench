@@ -186,7 +186,7 @@ it('keeps a published room out of stopped todos and blocks registration without 
   const before = filesUnder(game)
   const result = registerMake(game, 'new_room')
   expect(filesUnder(game)).toEqual(before)
-  expect(result).toEqual({ ok: false, message: blocked })
+  expect(result).toEqual({ ok: false, code: 'room-already-registered', message: blocked })
   const entries = makeEntries('g', game, () => null, new Date().toISOString(), false, () => null)
   expect(entries.find((entry) => entry.char === 'new_room')).toMatchObject({ place: 'registered', item: null })
 })
@@ -202,7 +202,7 @@ it.each(['map moved within its folder', 'only registered.json remains'])('never 
   expect(filesUnder(game)).toEqual(before)
   expect(room.registered).toBe(true)
   expect(result).toEqual({ ok: false, message: blocked })
-  expect(direct).toEqual(result)
+  expect(direct).toEqual({ ...result, code: 'room-already-registered' })
 })
 
 it('stages the visible stroke before another save replies and recovers it over the latest placement', () => {

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
-import type { ActionResult, AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
+import type { ActionResult, AssetManifest, MakerRegistrationResult, MakerView, MaterialRegistrationPreview } from '../../shared/types'
 import { roomRegistrationBlocked } from '../../shared/maker/room'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { makeDisplayName } from '../maker/management'
@@ -63,6 +63,29 @@ const REGISTERED = 'registered.json'
 export function hasRoomRegistration(game: string, name: string, destination = registeredDirectory(game, name)): boolean {
   return lstatSync(destination, { throwIfNoEntry: false }) !== undefined ||
     lstatSync(join(makeDir(game), name, REGISTERED), { throwIfNoEntry: false }) !== undefined
+}
+
+const ROOM_EXPORTS = ['map.json', 'map-ground.png', 'map-preview.png']
+const ROOM_REGISTRATION_REFUSAL = { ok: false, code: 'room-already-registered', message: roomRegistrationBlocked } as const
+
+/** A confirmed map export differs from the existing room's files. */
+export function roomUpdatePending(game: string, view: Omit<MakerView, 'runCommands'>): boolean {
+  if (view.job.kind !== 'map' || view.fileProblem || view.job.broken || view.stale) return false
+  const final = view.job.steps.at(-1)
+  if (final?.id !== '05-map' || view.job.steps.some((step) => step.state !== 'done' || step.waiting !== null)) return false
+  try {
+    const destination = registeredDirectory(game, view.char)
+    if (!assetFile(game, join(destination, 'map.json'))) return false
+    return final.outputs.some(({ file }) => {
+      if (!ROOM_EXPORTS.includes(file)) return false
+      const made = assetFile(game, join(view.dir, file))
+      if (!made) return false
+      const registered = assetFile(game, join(destination, file))
+      return registered === null || !readFileSync(made).equals(readFileSync(registered))
+    })
+  } catch {
+    return false
+  }
 }
 
 /** What copyTree copies from a folder, as {path inside it: sha256}; null when there is no such folder. */
@@ -248,12 +271,12 @@ export function restoreMaterialRegistration(gamePath: string, char: string): Act
 }
 
 /** Copy a finished result, leaving the maker's request, layers and history intact. */
-export function registerMake(gamePath: string, char: string, options?: { approval?: string; checkpoint?: (point: RegistrationCheckpoint) => void }): ActionResult {
+export function registerMake(gamePath: string, char: string, options?: { approval?: string; checkpoint?: (point: RegistrationCheckpoint) => void }): MakerRegistrationResult {
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
     let statusHash: string | undefined
     const store = createMakeStore(gamePath, bytes => { statusHash = sha256(bytes) })
-    if (store.readSpec(char)?.kind === 'map' && hasRoomRegistration(gamePath, char)) throw new Error(roomRegistrationBlocked)
+    if (store.readSpec(char)?.kind === 'map' && hasRoomRegistration(gamePath, char)) return ROOM_REGISTRATION_REFUSAL
     const view = getMake(store, char, new Date().toISOString())
     if (!view || view.fileProblem || view.stale || view.job.broken || !view.job.started || view.job.steps.some((s) => s.state !== 'done' || s.waiting !== null)) {
       throw new Error('모든 제작 단계와 확인을 마친 뒤 등록할 수 있습니다.')
@@ -282,11 +305,11 @@ export function registerMake(gamePath: string, char: string, options?: { approva
   }
 }
 
-function registerLegacy(gamePath: string, char: string, view: Omit<MakerView, 'runCommands'>, destination: string): ActionResult {
+function registerLegacy(gamePath: string, char: string, view: Omit<MakerView, 'runCommands'>, destination: string): MakerRegistrationResult {
   let staging: string | null = null
   let created: string | null = null
   try {
-    if (view.job.kind === 'map' && hasRoomRegistration(gamePath, char, destination)) throw new Error(roomRegistrationBlocked)
+    if (view.job.kind === 'map' && hasRoomRegistration(gamePath, char, destination)) return ROOM_REGISTRATION_REFUSAL
     const maker = join(gamePath, view.dir)
     const final = view.job.steps.at(-1)!
     const state = readRegistration(gamePath, view.dir, char, relative(gamePath, destination))
