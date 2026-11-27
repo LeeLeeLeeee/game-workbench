@@ -44,6 +44,7 @@ const view = (char: string): MakerView | null => {
   return made === null ? null : { ...made, runCommands: { claude: '', codex: '' } }
 }
 const api = {
+  onChanged: vi.fn(() => () => undefined),
   makerDefaults: vi.fn(async () => ({ view: 'side', tileSize: 16, artStyle: null, palette: { file: null, colors: ['#000000', '#ffffff'] }, outline: 'darkest', from: { kind: 'game' } })),
   makerPresets: async () => [], makerMaterials: async () => [], makerMapAssets: async () => ({ tilesets: [], props: [] }),
   makerStyleRefs: vi.fn(async (): Promise<StyleRefOption[]> => []),

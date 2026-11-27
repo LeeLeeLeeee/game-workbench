@@ -147,7 +147,7 @@ describe('referencePixels', () => {
     const farHand = human.bones.find((b) => b.name === 'arm_far_lo')!.end
     expect(fig2.pixels.find((p) => p.x === farHand[0] && p.y === farHand[1])?.tone).toBe('bone_far')
     expect(fig2.pixels.find((p) => p.x === farHand[0] - 1 && p.y === farHand[1])?.tone).toBe('flesh_far')
-    expect(REF_COLORS).toEqual({ flesh_far: '#8c8c8c', flesh_near: '#c8c8c8', bone_far: '#202020', bone_near: '#202020', weapon: '#2a6fdb', joint: '#d02020' })
+    expect(REF_COLORS).toEqual({ flesh_far: '#8c8c8c', flesh_near: '#c8c8c8', bone_far: '#202020', bone_near: '#202020', joint: '#d02020', weapon: '#2a6fdb', flesh_top: '#ececec', flesh_side: '#9c9c9c', flesh_edge: '#767676', flesh_limb: '#dddddd', ground_fill: '#e5f4ef', ground_edge: '#5c9f8c', contact: '#327362' })
   })
 
   it('draws a weapon line blue and nothing else, on top of any bone line, and the gap from the hand to a loose weapon in the bone colour', () => {
