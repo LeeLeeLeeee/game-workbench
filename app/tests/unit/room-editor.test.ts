@@ -133,7 +133,7 @@ it('keeps the registered card when opening an old room creates its work folder',
   const overview = assetOverview('g', game, () => null)
   expect(overview.makes.find((row) => row.char === legacyRoom)).toBeUndefined()
   expect(overview.registered).toContainEqual(expect.objectContaining({
-    name: legacyRoom, made: true, registrationBlock: blocked
+    name: legacyRoom, made: true
   }))
 })
 
@@ -177,7 +177,7 @@ function filesUnder(dir: string): Record<string, string> {
     }))
 }
 
-it('blocks the todo registration path without writing over any game files', () => {
+it('keeps a published room out of stopped todos and blocks registration without writing over any game files', () => {
   const registered = registerNewRoom()
   writeJsonAtomic(join(registered, '05-map/memo.json'), { user: 'keep' })
   const room = openRoom(game, 'new_room')
@@ -188,7 +188,7 @@ it('blocks the todo registration path without writing over any game files', () =
   expect(filesUnder(game)).toEqual(before)
   expect(result).toEqual({ ok: false, message: blocked })
   const entries = makeEntries('g', game, () => null, new Date().toISOString(), false, () => null)
-  expect(entries.find((entry) => entry.char === 'new_room')?.item).toMatchObject({ group: 'stopped', blockedReason: blocked })
+  expect(entries.find((entry) => entry.char === 'new_room')).toMatchObject({ place: 'registered', item: null })
 })
 
 it.each(['map moved within its folder', 'only registered.json remains'])('never registers again when %s', (scenario) => {

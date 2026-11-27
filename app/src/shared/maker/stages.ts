@@ -1,4 +1,5 @@
 // User stages follow the steps saved in the manifest (a character without parts has no 관절·부위 stages).
+import { agentLiveness, type AgentRunView } from '../agents'
 import type { Decision } from './files'
 import { confirmCheckRefusal, STALL_MS, type JobStep, type MakeJob } from './job'
 import { stepById, type FailureRoute, type StepId } from './steps'
@@ -76,9 +77,21 @@ export const STAGE_TIERS = {
 
 /**
  * What the app-launched agent says about this job (shared/agents.ts agentLiveness): `alive` while its process runs,
- * `gone` when it ended without writing status.json afterwards, null when there is nothing to compare.
+ * `gone` once it ended, null when there is no app run for the current work.
  */
 export type AgentLiveness = 'alive' | 'gone' | null
+
+export function makerAgentLiveness(run: AgentRunView | null, job: MakeJob): AgentLiveness {
+  // A human decision can update status.json. Only a step explicitly started after the app run can belong to a later manual run.
+  const startedAt = job.steps.find((step) => step.state === 'running')?.startedAt ?? null
+  return agentLiveness(run, startedAt)
+}
+
+/** Confirming the colour map in the app prepares 05 without starting an agent. */
+export function mapPlacementPending(job: MakeJob): boolean {
+  return job.kind === 'map' && job.started && job.current === '05-map'
+    && job.steps.some((step) => step.id === '05-map' && step.state === 'pending')
+}
 
 /** A short pause after prepare or between steps is still agent work. */
 export const PENDING_GRACE_MS = 3 * 60 * 1000
@@ -127,7 +140,7 @@ function decidedStep(job: MakeJob): JobStep | undefined {
  * An unhandled decision takes precedence over old results, including a redo of an already completed step; a pick or
  * confirm moves on to the next stage (decidedStep).
  * `agent` is the app-launched process: while it runs, the agent's turn is work in progress and never 멈춘 것 같음;
- * once it ended without writing status.json again, a step still `running` was cut off.
+ * once the process for a step still marked `running` ended, that step was cut off.
  */
 export function makerStages(job: MakeJob, now: string, agent: AgentLiveness = null): MakerStage[] {
   const registered = KIND_USER_STAGES[job.kind]
@@ -153,7 +166,7 @@ export function makerStages(job: MakeJob, now: string, agent: AgentLiveness = nu
     if (step?.state === 'needs_review') return { ...stage, state: 'review' }
     if (step?.state === 'failed') return { ...stage, state: 'failed' }
     // The grace guesses at a manual run between steps; an app-launched process that ended is known to be gone.
-    if (alive || (agent !== 'gone' && job.updatedAt !== null && Date.parse(now) - Date.parse(job.updatedAt) <= PENDING_GRACE_MS)) return { ...stage, state: 'running' }
+    if (alive || (agent !== 'gone' && !mapPlacementPending(job) && job.updatedAt !== null && Date.parse(now) - Date.parse(job.updatedAt) <= PENDING_GRACE_MS)) return { ...stage, state: 'running' }
     return { ...stage, state: 'agent_turn' }
   })
 }

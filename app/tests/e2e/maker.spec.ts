@@ -3414,6 +3414,8 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await page.getByRole('button', { name: '02 칸 색상표 확정', exact: true }).click()
   await expect.poll(() => JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')).steps['02-pixel'].state).toBe('done')
   expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0][0]).toBe(dirt)
+  await expect(stage('배치 초안')).toContainText('에이전트 차례')
+  await expect(sheetPage().locator('.screen-head').getByRole('button', { name: '실행', exact: true })).toBeVisible()
   const mapTool = join(APP_DIR, '..', 'tools/make/map.py')
   execFileSync('python3', [mapTool, dir, '--prop', 'map_tree', '2', '2'])
   Object.assign(status, JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')))

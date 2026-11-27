@@ -192,6 +192,6 @@ function RegisteredCard({ gameId, row, onOpen }: { gameId: string; row: Register
     <span className="ah-name">{row.title}</span>
     <span className="ah-meta"><span className="caption">{kind} · {row.detail}</span>{row.reviews > 0 && <b className="ah-state">새 동작 확인 {row.reviews}</b>}
       {row.working > 0 && <b className="ah-state"><Spinner />새 동작 만드는 중{row.working > 1 ? ` ${row.working}` : ''}</b>}</span>
-    {row.registrationBlock && <><span className="ah-task caption">작업 파일 있음</span><span className="ah-task caption">{row.registrationBlock}</span></>}
+    {row.kind === 'map' && row.made && <span className="ah-task caption">작업 파일 있음</span>}
   </button>
 }

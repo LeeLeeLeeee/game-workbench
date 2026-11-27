@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { createAsset, getMake, listMapAssets, requestFix, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { createAsset, getMake, listMapAssets, requestFix, requestRedo, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
+import { makeEntries, makeTarget } from '../../src/main/maker/agentTarget'
+import { registeredDirectory, registerMake } from '../../src/main/assets/transfer'
+import { roomRegistrationBlocked } from '../../src/shared/maker/room'
 import { checkLabel, gateName, reviewEditKey, userMessage } from '../../src/renderer/assets/maker/helpers'
 import { emptyDecisions, parseDecisions, parseSpec, type MapSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { appendDecision, confirmGate, mergeJob, STALL_MS } from '../../src/shared/maker/job'
@@ -310,5 +313,37 @@ describe('map resources and saved decisions', () => {
     expect(parseDecisions(decisions).ok).toBe(true)
     expect(decisions.decisions.at(-1)).toMatchObject({ step: '05-map', kind: 'fix', edits })
     expect(stageTask(currentStage(makerStages(mergeJob(store.readManifest(CHAR), status, decisions, NOW, 'map'), NOW)))).toContain('수정 요청을 저장했습니다')
+  })
+
+  it('offers the registered room’s 02 redo, 02 confirmation and 05 run before guarding registration', () => {
+    store.writeSpec(CHAR, spec())
+    expect(sendToAgent(store, CHAR, NOW).ok).toBe(true)
+    const registered = registeredDirectory(game, CHAR)
+    mkdirSync(registered, { recursive: true })
+    const map = JSON.stringify(output())
+    writeFileSync(join(registered, 'map.json'), map)
+    const status = { ...reviewed(), manifestSha256: createHash('sha256').update(readFileSync(join(dir(), 'requests/manifest.json'))).digest('hex') }
+    status.steps['05-map'].state = 'done'
+    const saveStatus = () => writeFileSync(join(dir(), 'status.json'), JSON.stringify(status))
+    saveStatus()
+    const entry = () => makeEntries('g', game, () => null, '2026-11-05T12:05:00.000Z', false, () => null).find((row) => row.char === CHAR)
+    expect(requestRedo(store, CHAR, '02-pixel', '칸 색상 다시 만들기', NOW).ok).toBe(true)
+    expect(entry()).toMatchObject({ place: 'todo', stage: '칸 색상표', waitsForRun: true })
+    expect(entry()?.item?.blockedReason).toBeUndefined()
+    const redo = store.readDecisions(CHAR).decisions.at(-1)!
+    status.steps['02-pixel'] = { ...status.steps['02-pixel'], state: 'needs_review', handled: [redo.id] }
+    status.steps['05-map'].state = 'pending'
+    saveStatus()
+    expect(getMake(store, CHAR, NOW)?.job.steps.find((step) => step.id === '02-pixel')?.canConfirm).toBe(true)
+    expect(entry()).toMatchObject({ place: 'todo', stage: '칸 색상표', item: { group: 'review' } })
+    status.steps['02-pixel'].state = 'done'
+    saveStatus()
+    expect(entry()).toMatchObject({ place: 'todo', stage: '배치 초안', waitsForRun: true })
+    expect(makeTarget.buildLaunch({ kind: 'make', gameId: 'g', char: CHAR }, game, process.cwd())).toBeDefined()
+    status.steps['05-map'].state = 'done'
+    saveStatus()
+    expect(entry()).toMatchObject({ place: 'registered', item: null })
+    expect(registerMake(game, CHAR)).toEqual({ ok: false, message: roomRegistrationBlocked })
+    expect(readFileSync(join(registered, 'map.json'), 'utf8')).toBe(map)
   })
 })

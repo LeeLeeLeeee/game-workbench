@@ -1,12 +1,11 @@
 // 만들기 as an agent target: how a run of it starts and what 할 일 and 에셋 목록 say about each made asset.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { agentLiveness, deniedText, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
-import { currentStage, failureRoute, finishing, makerStages, stageTask } from '../../shared/maker/stages'
+import { deniedText, runProgressed, runSinceDecision, startFailed, type AgentTarget } from '../../shared/agents'
+import { currentStage, failureRoute, finishing, makerAgentLiveness, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import type { JobStep } from '../../shared/maker/job'
 import { CHAR_NAME } from '../../shared/maker/spec'
-import { roomRegistrationBlocked } from '../../shared/maker/room'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
 import { hasRoomRegistration, materialRegistrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
@@ -28,7 +27,6 @@ export interface MakeEntry {
   updatedAt: string
   /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
   waitsForRun?: boolean
-  registrationBlock?: string
 }
 
 function latestStepCompletion(steps: readonly JobStep[]): string | null {
@@ -41,21 +39,19 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const target: AgentTarget = { kind: 'make', gameId, char }
   const lastRun = runOf(target)
   let title = char
+  let registeredRoom = false
   try { title = makeDisplayName(game, char) } catch { /* the folder name */ }
   const entry = (item: TodoItem, kind: ReadyAssetKind | null = null, stage: string | null = null): MakeEntry => ({ char, title, kind, stage, place: 'todo', item, updatedAt: item.updatedAt })
   try {
     // getMake reads an unreadable spec.json as "no asset"; here it is an asset that stopped. A folder that lost it but
     // keeps its request or progress is one too.
     const spec = store.readSpec(char)
-    if (spec?.kind === 'map' && hasRoomRegistration(game, char)) {
-      const blocked = item(target, 'stopped', title, roomRegistrationBlocked, lastRun, spec.createdAt)
-      return { ...entry({ ...blocked, blockedReason: roomRegistrationBlocked }, 'map'), place: 'registered', registrationBlock: roomRegistrationBlocked }
-    }
     if (spec === null) {
       const folder = join(makeDir(game), char)
       if (!['status.json', 'decisions.json', 'requests'].some((file) => existsSync(join(folder, file)))) return null
       return entry(stopped(target, title, '이 에셋의 설정 파일(spec.json)이 없습니다', `art/make/${char}/spec.json을 되살리거나 에셋을 지우세요`, lastRun, ''))
     }
+    registeredRoom = spec.kind === 'map' && hasRoomRegistration(game, char)
   } catch (error) {
     return entry(stopped(target, title, `설정 파일(spec.json)을 읽을 수 없습니다: ${messageOf(error)}`, `art/make/${char}/spec.json을 고치세요`, lastRun, ''))
   }
@@ -67,17 +63,22 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   if (view === null) return null
   // A run that ended before the decision now waiting neither blocks (its refused commands) nor explains the wait.
-  const run = runSinceDecision(lastRun, view.job.steps.find((s) => s.waiting !== null)?.waiting ?? null)
+  const decision = view.job.steps.find((s) => s.waiting !== null)?.waiting
+    ?? (mapPlacementPending(view.job) ? view.job.decisions.at(-1) : undefined) ?? null
+  const run = runSinceDecision(lastRun, decision)
   const kind = kindOf(view.spec)
   const updatedAt = view.job.updatedAt ?? ''
+  const registeredEntry: MakeEntry = { char, title, kind, stage: null, place: 'registered', item: null, updatedAt }
   const registration = kind === 'material' ? materialRegistrationPreview(game, char, view) : undefined
   if (registration?.state === 'recovery-needed') {
     return entry(stopped(target, title, registration.reason ?? '중단된 등록 작업이 있습니다', '등록 일지를 확인하고 복원하세요', run, updatedAt), kind)
   }
-  if (!view.job.sent && view.fileProblem === null) return { char, title, kind, stage: null, place: 'draft', item: null, updatedAt: view.spec.createdAt }
+  if (!view.job.sent && view.fileProblem === null) {
+    return registeredRoom ? registeredEntry : { char, title, kind, stage: null, place: 'draft', item: null, updatedAt: view.spec.createdAt }
+  }
   if (view.fileProblem || view.job.broken) return entry(stopped(target, title, '만든 기록 파일을 읽을 수 없습니다', '에셋 화면에서 ‘자세히’를 눌러 이유를 보세요', run, updatedAt), kind)
   if (view.stale) return entry(item(target, 'stopped', title, view.job.hint, run, updatedAt), kind)
-  const agent = agentLiveness(lastRun, view.job.updatedAt)
+  const agent = makerAgentLiveness(lastRun, view.job)
   const stage = currentStage(makerStages(view.job, now, agent))
   const completedAt = latestStepCompletion(view.job.steps)
   const completedLater = completedAt !== null && run?.endedAt != null && Date.parse(completedAt) > Date.parse(run.endedAt)
@@ -98,8 +99,9 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     return at(item(target, 'running', title, `${stage.label} · ${current}${note}`, run, updatedAt), warning)
   }
   if (stage.state === 'done') {
+    if (registeredRoom) return registeredEntry
     if (registration) {
-      if (registration.state === 'current') return { char, title, kind, stage: null, place: 'registered', item: null, updatedAt }
+      if (registration.state === 'current') return registeredEntry
       if (registration.state === 'blocked') return blocked(registration.reason ?? '재질 등록이 막혔습니다', '등록 미리보기에서 경로를 확인하세요')
       const task = registration.state === 'migrate' ? '등록 경로와 근거를 확인하고 이전하세요'
         : registration.state === 'repair' ? '등록 파일의 누락 경로를 확인하고 복구하세요'
@@ -113,7 +115,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     if (registered === true && !registeredCurrent(game, char, view.job.steps.at(-1)?.id ?? '')) {
       return at(item(target, 'review', title, '다시 만든 결과를 게임에 반영하세요(게임에 넣기)', run, updatedAt))
     }
-    if (registered === true) return { char, title, kind, stage: null, place: 'registered', item: null, updatedAt }
+    if (registered === true) return registeredEntry
     if (registered === false) return at(stopped(target, title, '같은 이름의 에셋이 이미 게임에 들어 있습니다', '기존 에셋의 이름을 바꾸거나 옮긴 뒤 게임에 넣기를 다시 누르세요', run, updatedAt))
     return at(item(target, 'review', title, '완성했습니다. 게임에 넣으세요', run, updatedAt))
   }
@@ -188,10 +190,10 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
     const stage = currentStage(makerStages(view.job, new Date().toISOString(), 'alive'))
     return { step: stage.step?.id ?? stage.id, at: latestStepCompletion(view.job.steps) }
   },
-  // A saved request not started yet, or a decision not handled; a make that cannot be read wants nothing.
+  // The app handles a map's terrain confirmation itself, so its queued continuation has no unhandled decision.
   wantsAgent: (target) => {
     const view = viewOf(target)
-    return view !== null && view.job.sent && !view.stale && (!view.job.started || view.job.steps.some((s) => s.waiting !== null))
+    return view !== null && view.job.sent && !view.stale && (!view.job.started || view.job.steps.some((s) => s.waiting !== null) || mapPlacementPending(view.job))
   },
   isStillAgentTurn: (target) => {
     const view = viewOf(target)

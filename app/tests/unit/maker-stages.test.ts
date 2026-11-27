@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyDecisions, parseDecisions, parseManifest, parseStatus, type ManifestFile, type StatusFile } from '../../src/shared/maker/files'
 import { confirmGate, mergeJob, pickCandidate, requestRedo, type MakeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
-import { currentStage, failureRedoStep, failureRoute, makerStages, PENDING_GRACE_MS, requestStepLabel, STAGE_NOTES, STAGE_STATES, STAGE_TIERS, stageTask, USER_STAGES } from '../../src/shared/maker/stages'
+import { currentStage, failureRedoStep, failureRoute, makerAgentLiveness, makerStages, PENDING_GRACE_MS, requestStepLabel, STAGE_NOTES, STAGE_STATES, STAGE_TIERS, stageTask, USER_STAGES } from '../../src/shared/maker/stages'
 import { STEPS } from '../../src/shared/maker/steps'
 import { agentLiveness, type AgentRunView } from '../../src/shared/agents'
 
@@ -240,6 +240,8 @@ describe('stages with the app-launched agent process', () => {
     s.updatedAt = NOW
     const confirmed = mergeJob(manifest, s, value(confirmGate(job(s, 1), '04-touch', NOW)), NOW)
     expect(makerStages(confirmed, NOW).map((x) => [x.label, x.state])).toEqual([['디자인', 'done'], ['픽셀 그림', 'done'], ['관절', 'agent_turn'], ['부위', 'waiting'], ['완성', 'waiting']])
+    const previousRun = run('succeeded', '2026-11-05T08:59:59.000Z')
+    expect(makerAgentLiveness(previousRun, confirmed)).toBe('gone')
     const working = currentStage(makerStages(confirmed, NOW, 'alive'))
     expect(working).toMatchObject({ id: 'joints', state: 'running' })
     expect(stageTask(working, 'alive', true)).toBe('확정했습니다. 에이전트가 이어서 하고 있습니다')
@@ -247,9 +249,14 @@ describe('stages with the app-launched agent process', () => {
     // Once the agent records it, status.json alone decides again.
     const handled = status('gate1')
     handled.steps['04-touch'] = { ...handled.steps['04-touch'], state: 'done', handled: [...handled.steps['04-touch'].handled, 'd2'] }
-    handled.steps['05-joints'].state = 'running'
     handled.updatedAt = NOW
+    handled.steps['05-joints'].state = 'pending'
+    const waiting = mergeJob(manifest, handled, value(confirmGate(job(s, 1), '04-touch', NOW)), NOW)
+    expect(currentStage(makerStages(waiting, NOW, makerAgentLiveness(previousRun, waiting)))).toMatchObject({ id: 'joints', state: 'agent_turn' })
+    handled.steps['05-joints'].state = 'running'
+    handled.steps['05-joints'].startedAt = NOW
     const taken = mergeJob(manifest, handled, value(confirmGate(job(s, 1), '04-touch', NOW)), NOW)
+    expect(makerAgentLiveness(previousRun, taken)).toBeNull()
     expect(currentStage(makerStages(taken, NOW, 'alive'))).toMatchObject({ id: 'joints', state: 'running' })
     expect(currentStage(makerStages(taken, NOW, 'alive')).decided).toBeUndefined()
     expect(stageTask(currentStage(makerStages(taken, NOW, 'alive')), 'alive')).toBe('에이전트가 관절을 만들고 있습니다')

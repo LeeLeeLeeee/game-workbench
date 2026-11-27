@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
 import { confirmationReason } from '../../../shared/maker/job'
-import { AUTO_RUN_LIMIT, autoRunNotice, runProgressed, runSinceDecision, startFailed } from '../../../shared/agents'
+import { AUTO_RUN_LIMIT, autoRunNotice, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { agentLiveness, type AgentId } from '../../../shared/agents'
-import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failureRedoStep, finishing as finishingStage, makerAgentLiveness, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { roomRegistrationBlocked } from '../../../shared/maker/room'
 import { ASSET_KINDS } from '../../../shared/maker/kinds'
 import { stepById, type StepId } from '../../../shared/maker/steps'
 import type { MakerActionResult, MakerView } from '../../../shared/types'
@@ -133,6 +133,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [paintNotice, setPaintNotice] = useState('')
   const paintStep = useRef<{ char: string; id: string; attempt: number } | null>(null)
   const [problems, setProblems] = useState<Problem[]>([])
+  const [registrationRefusal, setRegistrationRefusal] = useState<{ gameId: string; char: string } | null>(null)
+  const roomRegistrationRefused = registrationRefusal?.gameId === gameId && registrationRefusal.char === view.char
   /** A new object each time 다시 요청 asks for the cursor (the effect below moves it once). */
   const [focusTarget, setFocusTarget] = useState<{ field: 'reason' | null } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -142,7 +144,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const target = useMemo(() => ({ kind: 'make' as const, gameId, char: view.char }), [gameId, view.char])
   const run = useAgentRun(target)
   const startRun = useStartRun(target, manualAgent)
-  const agent = agentLiveness(run, job.updatedAt)
+  const agent = makerAgentLiveness(run, job)
   const stages = makerStages(job, now, agent)
   const active = currentStage(stages)
   const placementRecovery = job.steps.find((s) => s.id === '05-map')?.placementRecovery
@@ -189,7 +191,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const finishing = finishingStage(active)
   const needsRun = !view.stale && !frozen && ['before_run', 'agent_turn', 'stale'].includes(active.state)
   // Refused commands blocked the work unless the job moved on after the run, or a decision was saved since (as 할 일 counts them).
-  const blocking = runSinceDecision(run, job.steps.find((s) => s.waiting !== null)?.waiting ?? null)
+  const decision = job.steps.find((s) => s.waiting !== null)?.waiting
+    ?? (mapPlacementPending(job) ? job.decisions.at(-1) : undefined) ?? null
+  const blocking = runSinceDecision(run, decision)
   const progressed = blocking === null || (runProgressed(blocking, job.updatedAt) && STAGE_TIERS[active.state] !== 'stopped')
   // After a pick or a confirm the agent moves on: my next turn is the stage after this one.
   const upcoming = active.step?.waiting && ['pick', 'confirm'].includes(active.step.waiting.kind) ? stages[stages.indexOf(active) + 1] ?? active : active
@@ -203,10 +207,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // 할 일 shows only the work in progress or the run to start, not a finished run's box; 에셋 한 장 keeps the last run.
   const showRun = page ? !view.stale && (needsRun || run !== null) : needsRun || (!view.stale && run !== null && run.state === 'running')
   // 실행 is the next thing to do: the screen's 주 버튼 in its 화면 머리; the side panel keeps the agent to run with (2026-11-25).
-  const runInHead = showRun && needsRun && !finishing && !waiting && run?.state !== 'running'
   const terrainView = view.spec.kind === 'map' && step.id === '02-pixel' && ['needs_review', 'done'].includes(step.state)
+    && (stage.id !== active.id || stage.state === 'review')
     ? view as MakerViewOf<'map'> : null
   const gateStep = terrainView ? (step.canConfirm ? step : null) : active.step?.canConfirm ? active.step : null
+  const runInHead = showRun && needsRun && !finishing && !waiting && run?.state !== 'running' && (!terrainView || !gateStep)
   const requiredReason = confirmationReason(gateStep, job.kind)
   const design = job.steps.find((s) => s.id === '01-design')
   // A failed 02 lets the candidates be picked again (job.ts failedAfter): on 디자인, and on the failed 픽셀 그림 beside its
@@ -340,6 +345,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
 
   const act = async (call: () => Promise<MakerActionResult>, onSaved?: () => void, request = false): Promise<void> => {
     setBusy(true)
+    setRegistrationRefusal(null)
     try {
       const result = await call()
       setProblems(result.ok ? [] : result.problems)
@@ -350,7 +356,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       onSaved?.()
       if (result.notice) setPaintNotice(result.notice)
       setNotice(autoRunNotice(result.autoRun) ?? '')
-      if (result.register && !result.register.ok) setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
+      if (result.register && !result.register.ok) {
+        if (result.register.message === roomRegistrationBlocked) setRegistrationRefusal({ gameId, char: view.char })
+        else setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
+      }
       onChanged()
       if (result.register?.ok) await onRegistered(view.char)
       // A failed 게임에 넣기 stays on screen with its reason (and the manual button once the job is complete).
@@ -504,7 +513,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {!terrainView && active.state === 'failed' && !view.stale && !frozen && (
           <Button variant="primary" onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
-        {!terrainView && runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
+        {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
         {recovery ? <Button variant="primary" disabled={busy} onClick={() => void recoverRegistration()}>중단된 등록 복원</Button>
           : !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && (
             <Button variant="primary" keycapAfter={canQuickRegister ? 'Enter' : undefined} onClick={registered ? openRegistered : register}>{registrationLabel}</Button>
@@ -551,10 +560,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <span className="read-gap" />
       {narrow && backdropViews && <ResultViews candidates={null} touch={null} backdrop={backdropViews} />}
     </>}
-    notice={paintNotice || rebaseNotice || recoveredCells || problems.length > 0 ? <div className="mk-problems">
+    notice={paintNotice || rebaseNotice || recoveredCells || roomRegistrationRefused || problems.length > 0 ? <div className="mk-problems">
       {paintNotice && <p role="status">{paintNotice}</p>}
       {rebaseNotice && <p role="status">{rebaseNotice}</p>}
       {recoveredCells && <p role="status">처리하지 못한 요청에서 칠한 칸 {recoveredCells.length}개를 초안에 다시 올렸습니다.</p>}
+      {roomRegistrationRefused && <p role="alert">{roomRegistrationBlocked}</p>}
       {problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}
     </div> : undefined}
     side={<div className="mk-side review-side">

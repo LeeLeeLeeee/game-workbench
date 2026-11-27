@@ -424,12 +424,12 @@ function AssetSheet({ gameId, character, normalMaps: gameNormalMaps, initialLoca
   if (isMap && newRoom) return <RoomEditor key={newRoom} gameId={gameId} name={newRoom} onBack={() => setNewRoom(null)}
     onRegistered={() => { setNewRoom(null); onReload() }} />
   if (isMap && viewTab === 'room') return <RoomEditor key={character.name} gameId={gameId} name={character.name} title={title}
-    tabs={tabs} actions={createRoomButton} onBack={onLibrary} form={creatingRoom && <NewRoomForm gameId={gameId}
-      source={character.name} onCancel={() => setCreatingRoom(false)} onCreated={(name) => {
+    tabs={tabs} actions={createRoomButton} onBack={onLibrary} form={creatingRoom ? (sourceSize) => <NewRoomForm gameId={gameId}
+      source={character.name} sourceSize={sourceSize} onCancel={() => setCreatingRoom(false)} onCreated={(name) => {
         setCreatingRoom(false)
         if (onMake) onMake(name)
         else setNewRoom(name)
-      }} />} />
+      }} /> : undefined} />
 
   const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
     <h2 className="as-list-head"><span>{isCharacter ? '동작' : '이미지 파일'}</span><span>{motions.length}</span></h2>

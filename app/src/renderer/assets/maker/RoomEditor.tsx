@@ -21,11 +21,11 @@ async function flushRoomSaves(): Promise<void> {
   await Promise.allSettled(roomSaves)
 }
 
-export function NewRoomForm({ gameId, source, onCreated, onCancel }: {
-  gameId: string; source: string; onCreated: (name: string) => void; onCancel: () => void
+export function NewRoomForm({ gameId, source, sourceSize, onCreated, onCancel }: {
+  gameId: string; source: string; sourceSize: RoomPlacement['size']; onCreated: (name: string) => void; onCancel: () => void
 }) {
   const [name, setName] = useState('')
-  const [size, setSize] = useState<[string, string]>(['16', '16'])
+  const [size, setSize] = useState<[string, string]>(() => [String(sourceSize[0]), String(sourceSize[1])])
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   async function submit(event: FormEvent) {
@@ -50,12 +50,13 @@ export function NewRoomForm({ gameId, source, onCreated, onCancel }: {
 }
 
 interface EditorProps {
-  gameId: string; name: string; title?: string; tabs?: ReactNode; actions?: ReactNode; form?: ReactNode
+  gameId: string; name: string; title?: string; tabs?: ReactNode; actions?: ReactNode
+  form?: (sourceSize: RoomPlacement['size']) => ReactNode
   onBack: () => void; onRegistered?: (name: string) => void
 }
 
 export function RoomEditor(props: EditorProps) {
-  const { gameId, name, title, onBack, tabs, actions, form } = props
+  const { gameId, name, title, onBack, tabs, actions } = props
   const [attempt, setAttempt] = useState(0)
   const [loaded, setLoaded] = useState<{ attempt: number; room: RoomSnapshot } | null>(null)
   const [problem, setProblem] = useState<{ attempt: number; message: string } | null>(null)
@@ -78,7 +79,6 @@ export function RoomEditor(props: EditorProps) {
     initial={recovery?.room ?? loaded.room} onReload={reload} onRecover={recover} />
   return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} actions={actions} />
-    {form}
     {tabs && <ViewBar>{tabs}</ViewBar>}
     {problem?.attempt === attempt
       ? <p className="room-message" role="alert">{problem.message} <Button onClick={reload}>다시 읽기</Button></p>
@@ -288,7 +288,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} meta={`맵 · ${settings.size.join('×')}칸`}
       status={{ word: 'Godot 장면 없음' }} actions={<>{actions}<Button disabled={locked || saving || !!map.passCheck || registered}
         onClick={() => void publish()}>게임에 넣기</Button></>} primary={<Button variant="primary" disabled>Godot 장면 만들기</Button>} />
-    {form}
+    {form?.(map.size)}
     <ViewBar>
       {tabs}
       <div role="group" aria-label="방 편집 도구" className="room-controls">

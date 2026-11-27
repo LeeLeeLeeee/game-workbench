@@ -196,12 +196,12 @@ export function deniedText(count: number, progressed: boolean): string {
   return progressed ? `허용되지 않아 건너뛴 명령 ${count}개` : `에이전트가 허락되지 않은 명령을 쓰려다 못 한 작업 ${count}개`
 }
 
-/** A step left `running` by a process that ended without writing status.json afterwards was cut off. */
-export function agentLiveness(run: AgentRunView | null, statusUpdatedAt: string | null): AgentLiveness {
+/** A newer record of work can belong to a separate, manually started run. */
+export function agentLiveness(run: AgentRunView | null, workAt: string | null): AgentLiveness {
   if (run === null) return null
   if (run.state === 'running') return 'alive'
   if (run.endedAt === null) return null
-  return statusUpdatedAt === null || Date.parse(statusUpdatedAt) <= Date.parse(run.endedAt) ? 'gone' : null
+  return workAt === null || Date.parse(workAt) <= Date.parse(run.endedAt) ? 'gone' : null
 }
 
 /** Why the last app run did not finish its step: null while it runs or when there was none (할 일 and the experiment screen). */

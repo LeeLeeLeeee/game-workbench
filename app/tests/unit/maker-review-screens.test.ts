@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentRunView } from '../../src/shared/agents'
 import { parseCandidatePreview, parseDecisions, parseManifest, parseStatus, type CandidatePreview, type StatusFile } from '../../src/shared/maker/files'
 import { mergeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
@@ -12,6 +13,7 @@ import type { MakerView, TouchReview } from '../../src/shared/types'
 
 const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], dirty: false,
   deps: new Map<number, readonly unknown[] | undefined>(), cleanups: new Map<number, () => void>(),
+  run: null as AgentRunView | null,
   keys: new Set<(event: KeyboardEvent) => void>(), pick: vi.fn(), redo: vi.fn(), reveal: vi.fn() }))
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
   useState: (initial: unknown) => {
@@ -31,8 +33,8 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
   }
 }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', FloatingPanel: 'floating-panel', ReviewLayout: 'div', ScreenHeader: 'header', useScreenHelp: () => undefined, useNarrow: () => false }))
-vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => null }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', Spinner: 'span', FloatingPanel: 'floating-panel', ReviewLayout: 'div', ScreenHeader: 'header', useScreenHelp: () => undefined, useNarrow: () => false }))
+vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
@@ -103,6 +105,7 @@ function failedConversion(cause: 'size' | 'design' | null): StatusFile {
 }
 beforeEach(() => {
   h.cursor = 0; h.slots = []; h.effects = []; h.deps.clear(); h.cleanups.clear(); h.keys.clear()
+  h.run = null
   h.pick.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true }); h.reveal.mockReset()
   vi.stubGlobal('HTMLElement', ElementStub)
   vi.stubGlobal('window', { wb: { makerPick: h.pick, makerRedo: h.redo, revealInFinder: h.reveal }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
@@ -323,6 +326,41 @@ describe('막힘 (U2-3, G-077)', () => {
     expect(head()).toEqual(blocked)
     render('decision')
     expect(head()).toMatchObject({ word: '멈춤' })
+  })
+})
+
+describe('map review handoff', () => {
+  const mapView = (redo: boolean): MakerView => {
+    const result = newSpec('forest_map', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲' } }, NOW, [])
+    if (!result.ok) throw new Error('invalid map fixture')
+    const base = viewOf(load('status.gate1.json', parseStatus), 1)
+    const [design, terrain, placement] = base.job.steps
+    return {
+      ...base, char: 'forest_map', spec: result.value,
+      job: { ...base.job, kind: 'map', current: redo ? null : '05-map', steps: [
+        { ...design, state: 'done', waiting: null },
+        { ...terrain, state: 'done', canConfirm: false, waiting: redo ? { id: 'd2', kind: 'redo', step: '02-pixel', reason: '칸 색상 다시 만들기', choice: null, at: NOW } : null },
+        { ...placement, id: '05-map', label: '배치 초안', state: redo ? 'done' : 'pending', waiting: null, canConfirm: false }
+      ] }
+    }
+  }
+  const head = () => elements(tree).find((e) => e.type === 'header' && e.props.status !== undefined)?.props.status
+
+  it('shows the agent turn and Run on the 02 tab immediately after saving a redo', () => {
+    view = mapView(true)
+    render('decision')
+    expect(head()).toMatchObject({ word: '멈춤', rest: expect.stringContaining('다시 요청을 저장했습니다') })
+    expect(buttons()).toContain('실행')
+  })
+
+  it('offers Run on 05 after 02 confirmation rewrites status following a completed run', () => {
+    view = mapView(false)
+    h.run = { id: 'r1', key: 'k', target: { kind: 'make', gameId: 'g', char: view.char }, agent: 'claude',
+      state: 'succeeded', stopping: false, startedAt: new Date(Date.parse(NOW) - 2000).toISOString(),
+      endedAt: new Date(Date.parse(NOW) - 1000).toISOString(), exitCode: 0, activity: '', reason: null, denied: [] }
+    render('decision')
+    expect(head()).toMatchObject({ word: '멈춤', rest: expect.stringContaining('다음에 내가 할 일: 배치 초안') })
+    expect(buttons()).toContain('실행')
   })
 })
 
