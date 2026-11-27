@@ -5,7 +5,13 @@ import type { CameraView } from './kinds'
 import { groundGap, posedBones, type Point, type SideSkeleton } from './projection'
 import type { Skeleton } from './skeleton3d'
 import { isLimblessSkeleton } from './templates'
-import type { Vec3 } from './vec3'
+import { add, length, normalize, scale, sub, type Vec3 } from './vec3'
+
+export const QUARTER_CHARACTER_ELEVATION = 45
+const elevation = QUARTER_CHARACTER_ELEVATION * Math.PI / 180
+const groundDepth = Math.sin(elevation)
+const verticalScale = Math.cos(elevation)
+const quarterWeaponDirection = normalize([1, -0.2, 0])
 
 /** flesh_* = a bone's radius (far side darker), bone_* = its line, weapon = a weapon bone's line, joint = its pivot. */
 export type RefTone = 'flesh_far' | 'flesh_near' | 'bone_far' | 'bone_near' | 'weapon' | 'joint' | 'flesh_top' | 'flesh_side' | 'flesh_limb' | 'flesh_edge' | 'ground_fill' | 'ground_edge' | 'contact'
@@ -144,18 +150,17 @@ function ellipse([cx, cy]: Point, rx: number, ry: number, put: (x: number, y: nu
 
 /** Stacked horizontal cross sections with a flat base. */
 function bodyVolume(base: Point, height: number, radius: number, quarter: boolean, put: ReturnType<typeof surface>['put']): void {
-  const depth = quarter ? 0.5 : 0
+  const depth = quarter ? groundDepth : 0
   if (quarter) ellipse(base, radius, radius * depth, put('contact'))
   for (let y = 0; y <= height; y++) {
     const t = y / height
     const r = Math.max(0.6, radius * Math.sqrt(1 - ((t - 0.25) / 0.75) ** 2))
-    const center: Point = [base[0], base[1] - y * (quarter ? Math.sqrt(3) / 2 : 1)]
+    const center: Point = [base[0], base[1] - y * (quarter ? verticalScale : 1)]
     const tone = t < 0.23 ? 'flesh_far' : t > 0.65 ? 'flesh_top' : 'flesh_near'
     ellipse(center, r, Math.max(0.6, r * depth), put(tone))
   }
 }
 
-/** Use actual posed depth at 45° azimuth and 30° elevation. The floor plane projects a square to a 2:1 diamond. */
 export function characterReference(skeleton: Skeleton, side: SideSkeleton, camera: CameraView, tileSize: number): ReferenceFigure {
   const limbless = isLimblessSkeleton(skeleton)
   if (camera !== 'quarter') {
@@ -168,6 +173,20 @@ export function characterReference(skeleton: Skeleton, side: SideSkeleton, camer
   return quarterCharacterReference(skeleton, side, tileSize).figure
 }
 
+/** Aim each weapon toward the camera and floor for this reference, keeping its grip and length. */
+function aimQuarterWeapons(posed: ReturnType<typeof posedBones>): ReturnType<typeof posedBones> {
+  const offsets = new Map<string, Vec3>()
+  return posed.map((bone) => {
+    const offset = offsets.get(bone.parent ?? '')
+    if (bone.group !== 'weapon' && offset === undefined) return bone
+    const head = offset === undefined ? bone.head : add(bone.head, offset)
+    const tail = bone.group === 'weapon' ? add(head, scale(quarterWeaponDirection, length(sub(bone.tail, bone.head))))
+      : add(bone.tail, sub(head, bone.head))
+    offsets.set(bone.name, sub(tail, bone.tail))
+    return { ...bone, head, tail }
+  })
+}
+
 export interface QuarterCharacterGeometry {
   canvas: Point
   bounds: [left: number, top: number, width: number, height: number]
@@ -175,39 +194,90 @@ export interface QuarterCharacterGeometry {
   tileSize: number
 }
 
+type QuarterBone = ReturnType<typeof posedBones>[number] & { pivot: Point; end: Point }
+
+interface QuarterUpperFace {
+  center: Point
+  radius: number
+  crown: boolean
+  shoulder: boolean
+}
+
+function quarterUpperFaces(bones: QuarterBone[], biped: boolean): Map<string, QuarterUpperFace> {
+  const byName = new Map(bones.map((bone) => [bone.name, bone]))
+  const faces = new Map<string, QuarterUpperFace>()
+  for (const { name, group, radius, pivot, end, parent: parentName } of bones) {
+    if (radius <= 0) continue
+    const parent = byName.get(parentName ?? '')
+    const shoulder = (group === 'arm' || (!biped && group === 'leg')) && parent?.group === 'torso'
+    const crown = group === 'head'
+    const back = !biped && group === 'torso'
+    if (!crown && !shoulder && !back) continue
+    const [x, y] = crown ? inset(pivot, end, radius)[1]
+      : back ? [(pivot[0] + end[0]) / 2, (pivot[1] + end[1]) / 2] : pivot
+    // A template's zero-radius shoulder connector runs from the chest to the arm.
+    const chest = shoulder && parent.radius === 0 ? byName.get(parent.parent ?? '') : parent
+    const capRadius = biped && shoulder ? Math.max(radius, (chest?.radius ?? 0) * 0.65) : radius
+    const center: Point = biped && shoulder && chest
+      ? [x + Math.sign(x - chest.end[0]) * capRadius * 0.4, y]
+      : [x, y - capRadius * 0.43]
+    faces.set(name, { center, radius: capRadius, crown, shoulder })
+  }
+  return faces
+}
+
 /** The reference, scale and contact coordinates share the same logical pixel canvas. */
 export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton, tileSize: number) {
   const limbless = isLimblessSkeleton(skeleton, true)
+  const biped = skeleton.body === 'biped'
   const posed = posedBones(skeleton)
-  const gap = groundGap(posed)
-  const project = ([x, y, z]: Vec3): Point => [(x - z) / Math.SQRT2, (x + z) / (2 * Math.SQRT2) - (y - gap) * Math.sqrt(3) / 2]
-  const parents = new Set(posed.filter((bone) => bone.group === 'leg' || bone.group === 'foot').map((bone) => bone.parent))
-  const feet = posed.filter((bone) => bone.group === 'foot' || (bone.group === 'leg' && !parents.has(bone.name)))
+  const bodyBones = posed.filter((bone) => bone.group !== 'weapon')
+  const grounding = bodyBones.length > 0 ? bodyBones : posed
+  const gap = groundGap(grounding)
+  const project = ([x, y, z]: Vec3): Point => [(x - z) / Math.SQRT2, (x + z) / Math.SQRT2 * groundDepth - (y - gap) * verticalScale]
+  const parents = new Set(grounding.filter((bone) => bone.group === 'leg' || bone.group === 'foot').map((bone) => bone.parent))
+  const feet = grounding.filter((bone) => bone.group === 'foot' || (bone.group === 'leg' && !parents.has(bone.name)))
   const groundedFeet = feet.map((bone) => bone.tail[1] <= bone.head[1] ? bone.tail : bone.head).filter((point) => point[1] <= gap + 0.5)
-  const contacts = (groundedFeet.length ? feet : posed).flatMap((bone) => [bone.head, bone.tail])
+  const contacts = (groundedFeet.length ? feet : grounding).flatMap((bone) => [bone.head, bone.tail])
     .filter((point) => point[1] <= gap + 0.5)
   const xs = contacts.map(([x]) => x)
   const zs = contacts.map(([, , z]) => z)
   const spanX = Math.max(...xs) - Math.min(...xs)
   const spanZ = Math.max(...zs) - Math.min(...zs)
   const center = project([(Math.min(...xs) + Math.max(...xs)) / 2, gap, (Math.min(...zs) + Math.max(...zs)) / 2])
+  const groundCenter: Point = [Math.round(center[0]), Math.round(center[1])]
+  const contactReach = Math.max(...contacts.map((contact) => {
+    const [x, y] = project(contact)
+    return Math.abs(x - groundCenter[0]) + 2 * Math.abs(y - groundCenter[1])
+  }))
   const radius = limbless ? posed.reduce((largest, bone) => Math.max(largest, bone.radius), 1) : 1
-  const required = (limbless ? radius * 2 + 4 : Math.max(spanX, spanZ) + 6) * Math.SQRT2
+  // The floor guide keeps the game's 2:1 tiles. Size it to contain the steeper projection of the contacts.
+  const required = limbless ? 2 * radius * Math.hypot(1, 2 * groundDepth) + 4
+    : Math.max((Math.max(spanX, spanZ) + 6) * Math.SQRT2, 2 * (contactReach + 3))
   const count = Math.ceil(required / tileSize)
   const half = count * tileSize / 2
   const rise = half / 2
-  const groundCenter: Point = [Math.round(center[0]), Math.round(center[1])]
-  const extents = posed.flatMap((bone) => [bone.head, bone.tail].map((point) => ({ point: project(point), radius: bone.radius })))
+  const referenceBones = aimQuarterWeapons(posed)
+  const projectedPixel = (point: Vec3): Point => {
+    const [x, y] = project(point)
+    return [Math.round(x), Math.round(y)]
+  }
+  const projectedBones = referenceBones.map((bone) => ({ ...bone, pivot: projectedPixel(bone.head), end: projectedPixel(bone.tail) }))
+  const faces = limbless ? new Map<string, QuarterUpperFace>() : quarterUpperFaces(projectedBones, biped)
+  const extents = referenceBones.flatMap((bone) => [bone.head, bone.tail].map((point) => ({ point: project(point), radius: bone.radius })))
+  for (const { center: [x, y], radius, crown, shoulder } of faces.values()) {
+    if (!crown && !shoulder) continue
+    extents.push({ point: [Math.ceil(x - radius), Math.ceil(y - radius * groundDepth)], radius: 0 },
+      { point: [Math.floor(x + radius), Math.floor(y + radius * groundDepth)], radius: 0 })
+  }
   const left = Math.floor(Math.min(groundCenter[0] - half, ...extents.map(({ point, radius }) => point[0] - radius))) - 4
   const right = Math.ceil(Math.max(groundCenter[0] + half, ...extents.map(({ point, radius }) => point[0] + radius))) + 4
-  const volumeTop = limbless ? groundCenter[1] - side.height * Math.sqrt(3) / 2 - radius / 2 : Infinity
+  const volumeTop = limbless ? groundCenter[1] - side.height * verticalScale - radius * groundDepth : Infinity
   const top = Math.floor(Math.min(volumeTop, groundCenter[1] - rise, ...extents.map(({ point, radius }) => point[1] - radius))) - 4
   const bottom = Math.ceil(Math.max(groundCenter[1] + rise, ...extents.map(({ point, radius }) => point[1] + radius))) + 4
   const { put, figure } = surface(right - left + 1, bottom - top + 1)
-  const pixel = (point: Vec3): Point => {
-    const [x, y] = project(point)
-    return [Math.round(x) - left, Math.round(y) - top]
-  }
+  const local = ([x, y]: Point): Point => [x - left, y - top]
+  const pixel = (point: Vec3): Point => local(projectedPixel(point))
   const [cx, cy] = [groundCenter[0] - left, groundCenter[1] - top]
   const vertex = (i: number, j: number): Point => [
     Math.round(cx + (i - j) * tileSize / 2),
@@ -215,10 +285,23 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
   ]
   const fill = put('ground_fill')
   const edge = put('ground_edge')
+  const floorWidths = new Map<number, number>()
   for (let y = vertex(0, 0)[1]; y <= vertex(count, count)[1]; y++) {
     const limit = y <= cy ? cy - vertex(0, 0)[1] : vertex(count, count)[1] - cy
     const dx = limit === 0 ? half : Math.round(half * (1 - Math.abs(y - cy) / limit))
+    floorWidths.set(y, dx)
     for (let x = Math.ceil(cx - dx); x <= cx + dx; x++) fill(x, y)
+  }
+  if (!limbless) {
+    const feetPixels = contacts.map(pixel)
+    const rx = Math.max(...feetPixels.map(([x]) => Math.abs(x - cx))) + 4
+    const ry = Math.max(...feetPixels.map(([, y]) => Math.abs(y - cy))) + 3
+    ellipse([cx, cy], rx, ry, (x, y) => {
+      if (Math.abs(x - cx) <= (floorWidths.get(y) ?? -1)) edge(x, y)
+    })
+    ellipse([cx, cy], rx - 1, ry - 1, (x, y) => {
+      if (Math.abs(x - cx) <= (floorWidths.get(y) ?? -1)) fill(x, y)
+    })
   }
   for (let i = 0; i <= count; i++) {
     line(vertex(i, 0), vertex(i, count), edge)
@@ -227,8 +310,8 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
   if (limbless) {
     bodyVolume([cx, cy], side.height, radius, true, put)
   } else {
-    for (const contact of contacts) ellipse(pixel(contact), 2.6, 1.3, put('contact'))
-    drawQuarterBody(posed, pixel, right - left + 1, skeleton.body === 'biped', put)
+    for (const contact of contacts) ellipse(pixel(contact), 2.6, 2.6 * groundDepth, put('contact'))
+    drawQuarterBody(projectedBones, faces, local, right - left + 1, biped, put)
   }
   const reference = figure()
   const body = reference.pixels.filter(({ tone }) => tone !== 'contact' && tone !== 'ground_fill' && tone !== 'ground_edge')
@@ -249,13 +332,13 @@ export function quarterCharacterReference(skeleton: Skeleton, side: SideSkeleton
 }
 
 function drawQuarterBody(
-  posed: ReturnType<typeof posedBones>, pixel: (point: Vec3) => Point, width: number, biped: boolean, put: ReturnType<typeof surface>['put']
+  bones: QuarterBone[], faces: Map<string, QuarterUpperFace>, local: (point: Point) => Point,
+  width: number, biped: boolean, put: ReturnType<typeof surface>['put']
 ): void {
-  const depth = ([x, y, z]: Vec3): number => (x + z) * Math.sqrt(3 / 8) + y / 2
-  const farFirst = posed.map((bone) => ({
-    ...bone, pivot: pixel(bone.head), end: pixel(bone.tail), depth: (depth(bone.head) + depth(bone.tail)) / 2
+  const depth = ([x, y, z]: Vec3): number => (x + z) / Math.SQRT2 * verticalScale + y * groundDepth
+  const farFirst = bones.map((bone) => ({
+    ...bone, pivot: local(bone.pivot), end: local(bone.end), depth: (depth(bone.head) + depth(bone.tail)) / 2
   })).sort((a, b) => a.depth - b.depth)
-  const byName = new Map(farFirst.map((bone) => [bone.name, bone]))
   const owners = new Map<number, (typeof farFirst)[number]>()
   const key = (x: number, y: number) => y * width + x
   const foreground = (bone: (typeof farFirst)[number]): boolean =>
@@ -268,7 +351,7 @@ function drawQuarterBody(
     const ends: [Point, Point] = head ? inset(bone.pivot, bone.end, bone.radius) : [bone.pivot, bone.end]
     const contactLimit = bone.group === 'foot' ? Math.max(bone.pivot[1], bone.end[1]) : Infinity
     const chest = biped && bone.group === 'torso' && bone.side === 'center'
-    const tone = chest ? chestFaces(bone.end, bone.pivot, bone.radius, put)
+    const tone = chest || head ? chestFaces(bone.end, bone.pivot, bone.radius, put)
       : put(bone.side === 'far' ? 'flesh_far' : foreground(bone) ? 'flesh_limb' : 'flesh_near')
     capsule(bone.radius, ends, contactLimit, (x, y) => {
       owners.set(key(x, y), bone)
@@ -280,33 +363,47 @@ function drawQuarterBody(
     if (!foreground(bone) && bone.group !== 'head') continue
     const boundary = [-1, 1, -width, width].some((offset) => {
       const neighbor = owners.get(cell + offset)
-      return neighbor !== undefined && (neighbor.group !== bone.group || neighbor.side !== bone.side)
+      return neighbor === undefined ? bone.group === 'head' : neighbor.group !== bone.group || neighbor.side !== bone.side
     })
     if (boundary) contour(cell % width, Math.floor(cell / width))
   }
+  const highlight = put('flesh_top')
+  const upperSurfaces = new Set<number>()
   for (const bone of drawOrder) {
-    const head = bone.group === 'head'
-    const shoulder = bone.group === 'arm' && foreground(bone) && byName.get(bone.parent ?? '')?.group === 'torso'
-    if (bone.radius <= 0 || (!head && !shoulder)) continue
-    const [x, y] = head ? inset(bone.pivot, bone.end, bone.radius)[1] : bone.pivot
-    const highlight = put('flesh_top')
-    ellipse([x, y - bone.radius / 2], bone.radius * 0.8, bone.radius * 0.4, (hx, hy) => {
-      if (owners.get(key(hx, hy)) === bone) highlight(hx, hy)
+    const face = faces.get(bone.name)
+    if (face === undefined) continue
+    const { center, radius: capRadius, crown, shoulder } = face
+    const cap = local(center)
+    ellipse(cap, capRadius, capRadius * groundDepth, (hx, hy) => {
+      const owner = owners.get(key(hx, hy))
+      if (owner === bone || ((crown || shoulder) && owner === undefined) || (shoulder && owner?.group === 'torso')) {
+        contour(hx, hy)
+        owners.set(key(hx, hy), bone)
+      }
+    })
+    ellipse(cap, capRadius * 0.88, capRadius * groundDepth * 0.82, (hx, hy) => {
+      const cell = key(hx, hy)
+      if (owners.get(cell) !== bone) return
+      upperSurfaces.add(cell)
+      highlight(hx, hy)
     })
   }
   for (const bone of drawOrder) {
-    if (bone.group === 'weapon') {
-      line(bone.pivot, bone.end, put('weapon'))
-      continue
-    }
+    if (bone.group === 'weapon') continue
     const mark = put('bone_near')
     const end = bone.group === 'head' && bone.radius > 0
       ? inset(bone.pivot, bone.end, bone.radius)[1].map(Math.round) as Point
       : bone.end
     line(bone.pivot, end, (x, y) => {
-      const visible = owners.get(key(x, y))
+      const cell = key(x, y)
+      if (upperSurfaces.has(cell)) return
+      const visible = owners.get(cell)
       if ((visible === undefined && bone.radius === 0) || (visible?.group === bone.group && visible.side === bone.side)) mark(x, y)
     })
+  }
+  const weapon = put('weapon')
+  for (const bone of drawOrder) {
+    if (bone.group === 'weapon') line(bone.pivot, bone.end, weapon)
   }
   const joint = put('joint')
   for (const bone of drawOrder) {

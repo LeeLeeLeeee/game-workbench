@@ -12,7 +12,7 @@ import { propCanvas } from './prop'
 import type { MapAssets } from './map'
 import { tilesetCanvas } from './tileset'
 import { requestSteps, STEPS, type StepDef, type StepId } from './steps'
-import { quarterCharacterReference, type QuarterCharacterGeometry } from './stickFigure'
+import { QUARTER_CHARACTER_ELEVATION, quarterCharacterReference, type QuarterCharacterGeometry } from './stickFigure'
 import { isLimblessSkeleton } from './templates'
 
 const PRODUCTION_RULES = '규칙: `docs/asset-production-guide.md`와 `tools/make/RUNBOOK.md`를 먼저 읽고, 그림 판단은 `docs/asset-rules.md`를 따릅니다.'
@@ -239,12 +239,18 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
     ? `Follow its pose, limb positions and body thickness: true side view facing right, full body, ${follow}.`
     : `Follow its pose, limb positions and proportions, turned to a three-quarter view facing right (the body turned about 45 degrees toward the viewer, the near side of the face and chest visible), full body, ${follow}.`
   const contact = limbless ? 'the flat underside' : skeleton.bones.some((bone) => bone.group === 'foot') ? 'its feet' : 'its grounded leg tips'
-  const upper = skeleton.body === 'biped' ? 'the crown and the tops of the shoulders' : 'the upper surfaces of the body'
-  const quarterWeapon = hand === null ? '' : ` The blue line is the weapon in the ${hand} hand. Keep it along that line.`
+  const visibleSurfaces = limbless ? 'Show the broad upper surface and the curved sides of the continuous body.'
+    : skeleton.body === 'biped' ? 'Show the crown as a broad oval seen from above, with the face below its front edge. Show the upper surfaces of both shoulders as separate visible planes, along with the front and side of the body.'
+    : skeleton.body === 'quadruped' ? 'Show the crown as a broad oval seen from above, with the face below its front edge. Show the tops of both shoulders and the back, along with the front and side of the body.'
+    : 'Show the broad upper surfaces of the body and the near and far leg joints in the positions shown.'
+  const legs = limbless ? '' : ' Make the legs appear short because of foreshortening.'
+  const quarterWeapon = skeleton.bones.some((bone) => bone.group === 'weapon')
+    ? ` The blue line is the weapon${hand === null ? '' : ` in the ${hand} hand`}. Keep it held out in front of the body and angled down toward the floor along that line.`
+    : ''
   const poseLines = camera === 'quarter' ? [
     limbless ? 'BODY DIRECTION: if the body has a front, face it diagonally down-right on screen, 45 degrees in plan. Keep its base centered.'
       : 'BODY DIRECTION: turn the body 45 degrees in plan toward the viewer, facing diagonally down-right on screen.',
-    `CAMERA: look 30 degrees downward from horizontal in an orthographic game view. Show ${upper}${limbless ? ' and the curved sides' : ' as well as the front and side'}. Place ${contact} on the 2:1 ground diamond shown in Image 1. Each diamond is ${quarter?.tileSize} logical pixels wide. Contact points at different depths sit on different screen rows. Keep the same camera for all variants.`,
+    `CAMERA: look ${QUARTER_CHARACTER_ELEVATION} degrees downward from horizontal in an orthographic game view. The camera is above and in front of the character. ${visibleSurfaces}${legs} Place ${contact} on the 2:1 ground diamond shown in Image 1. Each diamond is ${quarter?.tileSize} logical pixels wide. Contact points at different depths sit on different screen rows. Keep the same camera for all variants.`,
     limbless
       ? 'BODY REFERENCE: Image 1 shows one rounded volume in grey and its floor contact in teal. Keep the body continuous and grounded, without arms, legs, hands or feet. The floor diamond and contact fill are alignment guides to omit from the sprite.'
       : `POSE: Image 1 shows the full body in ${pose}. Follow the projected pose and body thickness. Keep the near and far limbs in the positions shown, including overlaps. Grey volumes show thickness, dark lines are bones and red dots are joints.${quarterWeapon} The teal diamond and contact marks show where the figure meets the floor. Omit the guides and ground from the sprite.`

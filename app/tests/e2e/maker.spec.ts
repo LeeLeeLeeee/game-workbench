@@ -3672,6 +3672,8 @@ test('quarter-view characters preview a limbless body and save a request without
   await startMaking()
   const dir = join(game, 'art', 'make', 'ink_drop')
   expect(existsSync(join(dir, 'skeleton-ref.png'))).toBe(true)
+  const spec = JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')) as CharacterSpecFile
+  expect(spec).toMatchObject({ parts: false, view: 'three-quarter' })
   const manifest = JSON.parse(readFileSync(join(dir, 'requests', 'manifest.json'), 'utf8')) as ManifestFile
   expect(manifest.view).toBe('quarter')
   expect(manifest.steps.map((step) => step.id)).toEqual(['01-design', '02-pixel', '03-clean', '04-touch'])

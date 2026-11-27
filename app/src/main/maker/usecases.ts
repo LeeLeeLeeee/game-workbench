@@ -117,7 +117,10 @@ export function createAsset(
       : 'kind' in start && start.kind === 'prop' ? { ...start, prop: { ...start.prop, view: game.view } } : start
     const spec = newSpec(char, snapshot, now, store.listPresets())
     if (!spec.ok) return spec
-    const optioned = setOptions(spec.value, options)
+    const creationOptions: SpecOptions = game.view === 'quarter' && 'skeleton' in spec.value && options.parts !== true
+      ? { ...options, parts: options.parts === undefined ? false : options.parts, view: options.view === undefined ? 'three-quarter' : options.view }
+      : options
+    const optioned = setOptions(spec.value, creationOptions)
     if (!optioned.ok) return optioned
     const ready = tilesetPalette(store, optioned.value)
     if (!ready.ok) return ready

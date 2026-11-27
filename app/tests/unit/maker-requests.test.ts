@@ -54,8 +54,11 @@ describe('buildRequests', () => {
   it('separates the quarter-view body direction and camera elevation', () => {
     const design = buildRequests({ ...assembled, parts: false }, assembledSide, undefined, 'quarter').steps[0].markdown
     expect(design).toContain('BODY DIRECTION: turn the body 45 degrees in plan')
-    expect(design).toContain('CAMERA: look 30 degrees downward from horizontal')
-    expect(design).toContain('crown and the tops of the shoulders')
+    expect(design).toContain('CAMERA: look 45 degrees downward from horizontal')
+    expect(design).toContain('Show the crown as a broad oval seen from above, with the face below its front edge.')
+    expect(design).toContain('upper surfaces of both shoulders as separate visible planes')
+    expect(design).toContain('Make the legs appear short because of foreshortening.')
+    expect(design).toContain('held out in front of the body and angled down toward the floor')
     expect(design).toContain('feet on the 2:1 ground diamond')
     expect(design).toContain('including overlaps')
     expect(design).not.toContain('separated from the torso by background')

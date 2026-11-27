@@ -247,6 +247,10 @@ def quarter_extra_feet(alpha, feet, missing):
             tip = [x for row, x in piece if row == FEET_BAND - 1]
             if not tip or not terminal[y, tip].all() or not any(row == 0 for row, _ in piece):
                 continue
+            # A wide contour rounding off in one row is part of the body, not a separate leg.
+            above = sum(row == FEET_BAND - 2 for row, _ in piece)
+            if above > len(tip) + 2 * QUARTER_FOOT_X:
+                continue
             left, right = min(tip), max(tip)
             if any(abs(y - fy) <= QUARTER_FOOT_Y * reach and
                    left - QUARTER_FOOT_X * reach <= fx <= right + QUARTER_FOOT_X * reach
@@ -266,12 +270,22 @@ def feet_check(img, skeleton):
         height, width = alpha.shape
         # A contact is on the lower contour at its own projected depth.
         lower = alpha & ~np.pad(alpha[1:], ((0, 1), (0, 0)))
-        missing = [(x, y) for x, y in feet
-                   if not lower[max(0, y - QUARTER_FOOT_Y):min(height, y + QUARTER_FOOT_Y + 1),
-                                max(0, x - QUARTER_FOOT_X):min(width, x + QUARTER_FOOT_X + 1)].any()]
+        missing, covered = [], []
+        for x, y in feet:
+            near = (slice(max(0, y - QUARTER_FOOT_Y), min(height, y + QUARTER_FOOT_Y + 1)),
+                    slice(max(0, x - QUARTER_FOOT_X), min(width, x + QUARTER_FOOT_X + 1)))
+            if lower[near].any():
+                continue
+            # At a steep angle a far foot can sit entirely behind another part of the sprite.
+            if alpha[near].size and alpha[near].all():
+                covered.append((x, y))
+            else:
+                missing.append((x, y))
         extra = quarter_extra_feet(alpha, feet, missing) if len(feet) >= FEET_SPREAD else 0
         seen = len(feet) - len(missing) + extra
         detail = f"바닥에 닿는 끝: 참조 {len(feet)}개, 그림 {seen}개"
+        if covered:
+            detail += f". 실루엣에 가려진 위치 {len(covered)}개 포함"
         if missing:
             detail += ". 참조의 발끝 위치에서 다리가 보이는지 그림에서 봄"
         if extra:

@@ -170,7 +170,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   /** 부위로 움직일 캐릭터 (characters; off for a new one) and 그림체 참고 (a registered asset of this game, or none). */
   const [parts, setParts] = useState(false)
   /** 보는 방향 (characters); a character with parts is drawn from the side whatever this says. */
-  const [charView, setCharView] = useState<CharacterCameraView>('side')
+  const [charView, setCharView] = useState<CharacterCameraView | null>(null)
   const [styleRef, setStyleRef] = useState<string | null>(null)
   const [styleRefs, setStyleRefs] = useState<StyleRefOption[]>([])
   const [editing, setEditing] = useState<'style' | 'palette' | 'outline' | null>(null)
@@ -297,7 +297,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
     setStyleFrom('')
     if (!keepOptions) {
       setParts('skeleton' in spec && wantsParts(spec))
-      setCharView('skeleton' in spec ? spec.view ?? 'side' : 'side')
+      setCharView('skeleton' in spec ? spec.view ?? 'side' : null)
       setStyleRef(spec.styleRef ?? null)
     }
     setSettings((s) => ({ ...s, ...('item' in spec ? { item: spec.item } : {}), ...('prop' in spec ? { prop: spec.prop } : {}),
@@ -326,8 +326,9 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   }, [madeSkeleton, template])
   // A character without parts ends at its pixel picture (requestSteps): 2 stages to decide instead of 4.
   const stages = KIND_USER_STAGES[kind].filter((s) => s.id !== 'complete' && (kind !== 'character' || parts || (s.id !== 'joints' && s.id !== 'parts')))
-  const shownView: CharacterCameraView = parts ? 'side' : charView
-  const options = (): SpecOptions => kind === 'character' ? { parts, view: shownView, styleRef } : { styleRef }
+  const direction = (camera: CameraView): CharacterCameraView => parts ? 'side' : charView ?? (camera === 'quarter' ? 'three-quarter' : 'side')
+  const shownView = direction(game.view)
+  const options = (camera = game.view): SpecOptions => kind === 'character' ? { parts, view: direction(camera), styleRef } : { styleRef }
   /** The batch lines that hold an entry, with their line number; a later line with an earlier line's name is marked. */
   const entries = useMemo(() => {
     const seen = new Set<string>()
@@ -424,7 +425,8 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
       if (view === null) return { problems: ['만들던 에셋을 읽을 수 없습니다. 에셋 목록에서 확인하세요.'], view: null }
     }
     if (view === null) {
-      const created = await window.wb.makerCreate(gameId, entry.char, startOf(kind, gameNow.current ? withGame(settings, gameNow.current.view, gameNow.current.tileSize) : settings, entry.description), options())
+      const setup = gameNow.current
+      const created = await window.wb.makerCreate(gameId, entry.char, startOf(kind, setup ? withGame(settings, setup.view, setup.tileSize) : settings, entry.description), options(setup?.view))
       if (!created.ok) return { problems: problemsOf(created), view: null }
       memory.created.add(entry.char)
     } else {

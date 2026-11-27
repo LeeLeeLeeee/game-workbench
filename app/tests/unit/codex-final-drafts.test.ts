@@ -119,7 +119,7 @@ describe('final draft adversarial saves with actual persistence', () => {
     expect(saveGameMake(store(), 'quarter', 24)).toEqual({ ok: true })
     onChanged?.({ gameId: 'g', scope: 'maker' })
     await drain()
-    expect(textOf(harness.tree)).toContain('그림 249×136px')
+    expect(textOf(harness.tree)).toContain('그림 297×153px')
   })
 
   it('uses newly saved game camera settings in an open character form', async () => {
@@ -132,7 +132,7 @@ describe('final draft adversarial saves with actual persistence', () => {
     click('팔다리 없음')
     click('만들기 시작'); await drain()
     expect(opened).toHaveBeenCalledWith('asset_test')
-    expect(view().spec).toMatchObject({ skeleton: { from: { template: 'limbless' } }, parts: false })
+    expect(view().spec).toMatchObject({ skeleton: { from: { template: 'limbless' } }, parts: false, view: 'three-quarter' })
     expect(store().readManifest('asset_test')?.view).toBe('quarter')
   })
 

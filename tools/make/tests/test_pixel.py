@@ -406,27 +406,27 @@ def test_irregular_design_keeps_candidates_and_review_list(char_dir, monkeypatch
 def test_quarter_conversion_uses_projected_size_and_position(char_dir):
     spec, sk = read(char_dir / "spec.json"), read(char_dir / "skeleton.json")
     sk["height"] = 60
-    sk["quarter"] = {"canvas": [217, 140], "bounds": [25, 12, 161, 102], "feet": []}
-    logical = figure(161, 102)
+    sk["quarter"] = {"canvas": [297, 153], "bounds": [66, 14, 161, 112], "feet": []}
+    logical = figure(161, 112)
     result = pixel.convert(spec, sk, logical.repeat(4, 0).repeat(4, 1))
-    assert result["resample"]["targetHeight"] == result["resample"]["actualHeight"] == 102
-    assert result["quality"]["density"]["target"] == 102
+    assert result["resample"]["targetHeight"] == result["resample"]["actualHeight"] == 112
+    assert result["quality"]["density"]["target"] == 112
     placed = result["placed"]
-    assert placed.shape == (140, 217, 4)
+    assert placed.shape == (153, 297, 4)
     ys, xs = np.nonzero(placed[..., 3])
-    assert (xs.min(), ys.min(), xs.max(), ys.max()) == (25, 12, 185, 113)
+    assert (xs.min(), ys.min(), xs.max(), ys.max()) == (66, 14, 226, 125)
 
 
-@pytest.mark.parametrize(('left', 'start'), [(5, 1), (12, 4)])
+@pytest.mark.parametrize(('left', 'start'), [(66, 1), (70, 4)])
 def test_quarter_conversion_moves_a_wide_design_inside_the_canvas(char_dir, left, start):
     spec, sk = read(char_dir / 'spec.json'), read(char_dir / 'skeleton.json')
-    sk['quarter'] = {'canvas': [34, 77], 'bounds': [left, 9, 17, 60], 'feet': []}
-    logical = figure(29, 60)
+    sk['quarter'] = {'canvas': [297, 153], 'bounds': [left, 14, 161, 112], 'feet': []}
+    logical = figure(292, 112)
     result = pixel.convert(spec, sk, logical.repeat(4, 0).repeat(4, 1))
     assert result['failure'] is None, result['failure']
-    assert result['resample']['targetHeight'] == result['resample']['actualHeight'] == 60
+    assert result['resample']['targetHeight'] == result['resample']['actualHeight'] == 112
     ys, xs = np.nonzero(result['placed'][..., 3])
-    assert (xs.min(), ys.min(), xs.max(), ys.max()) == (start, 9, start + 28, 68)
+    assert (xs.min(), ys.min(), xs.max(), ys.max()) == (start, 14, start + 291, 125)
     assert pixel.fits(result['placed'])
 
 

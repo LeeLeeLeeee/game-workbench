@@ -7,12 +7,12 @@ import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, getMake, previewRequests, saveCriteria, saveGameMake, saveOptions, saveSkeleton, sendToAgent } from '../../src/main/maker/usecases'
 import { magnification } from '../../src/shared/maker/requests'
 import type { CharacterSpecFile } from '../../src/shared/maker/files'
-import { addBone, applyPosePreset } from '../../src/shared/maker/skeleton3d'
+import { addBone, applyPosePreset, attachWeapon, MAX_RADIUS, setBoneMeta } from '../../src/shared/maker/skeleton3d'
 import type { TemplateId } from '../../src/shared/maker/templates'
 import { groundGap, posedBones } from '../../src/shared/maker/projection'
-import { sideOf } from '../../src/shared/maker/spec'
-import { QUARTER_PARTS_MESSAGE } from '../../src/shared/maker/steps'
-import { referencePixels } from '../../src/shared/maker/stickFigure'
+import { characterView, sideOf } from '../../src/shared/maker/spec'
+import { QUARTER_PARTS_MESSAGE, wantsParts } from '../../src/shared/maker/steps'
+import { quarterCharacterReference, referencePixels } from '../../src/shared/maker/stickFigure'
 import { newStatus } from './fixtures/maker/v3'
 
 const NOW = '2026-11-27T01:00:00.000Z'
@@ -97,27 +97,32 @@ it('keeps the saved side camera and the original reference for a started charact
   expect(previewRequests(store, CHAR)?.requests.steps[0].markdown).toContain('true side view facing right')
 })
 
-it('uses the projected spider body size in the PNG, 01 and 02', () => {
-  expect(saveGameMake(store, 'quarter', 24)).toEqual({ ok: true })
-  draft('spider', false)
-  const { requests, reference } = previewRequests(store, CHAR)!
-  const body = reference!.pixels.filter((p) => !p.tone.startsWith('ground_') && p.tone !== 'contact')
-  const left = Math.min(...body.map((p) => p.x))
-  const top = Math.min(...body.map((p) => p.y))
-  const width = Math.max(...body.map((p) => p.x)) - left + 1
-  const height = Math.max(...body.map((p) => p.y)) - top + 1
-  expect(height).toBeGreaterThan(90)
-  expect(requests.steps[0].markdown).toContain(`about ${height} logical pixels tall`)
-  expect(requests.steps[0].markdown).toContain('24 logical pixels wide')
-  expect(requests.steps[1].markdown).toContain(`기준 키 ${height}px`)
-  expect(requests.steps[1].markdown).toContain('양옆 1px를 비우고 참조 몸체 중심에 가장 가까운 가로 위치에 놓습니다.')
-  expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
-  expect(store.readJson(CHAR, 'skeleton.json')).toMatchObject({
-    quarter: { bounds: [left, top, width, height], canvas: [reference!.width, reference!.height], feet: new Array(8).fill(expect.any(Array)) }
-  })
-})
+it.each([['human', 2], ['quadruped', 4], ['spider', 8], ['limbless', 0]] as const)(
+  'uses the projected %s size and floor contacts in the PNG, 01 and 02', (template, feet) => {
+    expect(saveGameMake(store, 'quarter', 24)).toEqual({ ok: true })
+    draft(template)
+    const spec = store.readSpec(CHAR) as CharacterSpecFile
+    expect(characterView(spec)).toBe('three-quarter')
+    expect(wantsParts(spec)).toBe(false)
+    const { requests, reference } = previewRequests(store, CHAR)!
+    const body = reference!.pixels.filter((p) => !p.tone.startsWith('ground_') && p.tone !== 'contact')
+    const left = Math.min(...body.map((p) => p.x))
+    const top = Math.min(...body.map((p) => p.y))
+    const width = Math.max(...body.map((p) => p.x)) - left + 1
+    const height = Math.max(...body.map((p) => p.y)) - top + 1
+    expect(body.some((p) => p.tone === 'weapon')).toBe(false)
+    expect(requests.steps[0].markdown).toContain(`about ${height} logical pixels tall`)
+    expect(requests.steps[0].markdown).toContain('24 logical pixels wide')
+    expect(requests.steps[1].markdown).toContain(`기준 키 ${height}px`)
+    expect(requests.steps[1].markdown).toContain('양옆 1px를 비우고 참조 몸체 중심에 가장 가까운 가로 위치에 놓습니다.')
+    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
+    expect(store.readJson(CHAR, 'skeleton.json')).toMatchObject({
+      quarter: { bounds: [left, top, width, height], canvas: [reference!.width, reference!.height], feet: new Array(feet).fill(expect.any(Array)) }
+    })
+  }
+)
 
-it('keeps the joints visible and shades the relaxed human’s chest as three faces', () => {
+it('keeps joints at their 45-degree projection and shows a broad crown and both shoulders', () => {
   expect(saveGameMake(store, 'quarter', 24)).toEqual({ ok: true })
   draft('human', false)
   const spec = store.readSpec(CHAR) as CharacterSpecFile
@@ -127,20 +132,53 @@ it('keeps the joints visible and shades the relaxed human’s chest as three fac
   const figure = previewRequests(store, CHAR)!.reference!
   const bones = posedBones(rest.value)
   const gap = groundGap(bones)
-  const joints = ['arm_near_up', 'arm_near_lo', 'leg_near_lo', 'foot_near'].map((name) => {
+  const points = ['arm_near_up', 'arm_near_lo', 'leg_near_lo', 'foot_near', 'arm_far_up'].map((name) => {
     const [x, y, z] = bones.find((bone) => bone.name === name)!.head
-    return [Math.round((x-z) / Math.SQRT2), Math.round((x+z) / (2*Math.SQRT2) - (y-gap)*Math.sqrt(3)/2)]
+    return [Math.round((x-z) / Math.SQRT2), Math.round((x+z) / 2 - (y-gap) / Math.SQRT2)]
   })
+  const joints = points.slice(0, 4)
   const guides = figure.pixels.filter((p) => p.tone === 'joint')
-  expect(guides.some((p) => joints.every(([x, y]) => guides.some((g) =>
+  const near = guides.find((p) => joints.every(([x, y]) => guides.some((g) =>
     g.x === p.x + x - joints[0][0] && g.y === p.y + y - joints[0][1]
-  )))).toBe(true)
-  const crown = figure.pixels.filter((p) => p.tone === 'flesh_top')
-  expect(Math.min(...crown.map((p) => p.y))).toBeLessThan(Math.min(...guides.map((p) => p.y)))
-  const toneAt = (x: number, y: number) => figure.pixels.find((p) => p.x === x && p.y === y)?.tone
-  expect(toneAt(10, 26)).toBe('flesh_side')
-  expect(toneAt(16, 26)).toBe('flesh_near')
-  expect(toneAt(15, 19)).toBe('flesh_top')
+  )))
+  expect(near).toBeDefined()
+  const top = figure.pixels.filter((p) => p.tone === 'flesh_top')
+  const crown = top.filter((p) => p.y < Math.min(...guides.map((g) => g.y)))
+  expect(new Set(crown.map((p) => p.x)).size).toBeGreaterThanOrEqual(8)
+  const shoulderTops = [points[0], points[4]].map(([x, y]) =>
+    top.filter((p) => Math.abs(p.x - (near!.x + x - joints[0][0])) <= 2 && Math.abs(p.y - (near!.y + y - joints[0][1] - 1)) <= 1))
+  expect(shoulderTops.every((plane) => plane.length >= 2)).toBe(true)
+  expect(shoulderTops[0].some((p) => shoulderTops[1].includes(p))).toBe(false)
+})
+
+it('points the quarter weapon forward and down from its pivot while keeping the side skeleton', () => {
+  draft('human', false)
+  const spec = store.readSpec(CHAR) as CharacterSpecFile
+  expect(characterView(spec)).toBe('side')
+  const armed = attachWeapon(spec.skeleton)
+  if (!armed.ok) throw new Error('attachment failed')
+  const side = sideOf({ ...spec, skeleton: armed.value })
+  const before = structuredClone(armed.value)
+  const { figure } = quarterCharacterReference(armed.value, side, 24)
+  const blue = figure.pixels.filter((p) => p.tone === 'weapon')
+  expect(blue.length).toBeGreaterThan(2)
+  expect(blue.at(-1)!.x).toBeGreaterThan(blue[0].x)
+  expect(blue.at(-1)!.y).toBeGreaterThan(blue[0].y)
+  const turned: typeof armed.value = { ...armed.value, pose: { ...armed.value.pose, weapon: [0, 0, 1, 0] } }
+  const turnedSide = sideOf({ ...spec, skeleton: turned })
+  expect(referencePixels(turnedSide)).not.toEqual(referencePixels(side))
+  expect(quarterCharacterReference(turned, turnedSide, 24).figure.pixels.filter((p) => p.tone === 'weapon')).toEqual(blue)
+  expect(armed.value).toEqual(before)
+})
+
+it('leaves canvas space above the crown of a character with a large head radius', () => {
+  draft('human', false)
+  const spec = store.readSpec(CHAR) as CharacterSpecFile
+  const enlarged = setBoneMeta(spec.skeleton, 'head', { radius: MAX_RADIUS })
+  if (!enlarged.ok) throw new Error('head radius update failed')
+  const side = sideOf({ ...spec, skeleton: enlarged.value })
+  const { geometry } = quarterCharacterReference(enlarged.value, side, 24)
+  expect(geometry.bounds[1]).toBeGreaterThanOrEqual(4)
 })
 
 it('retains the limbless reference after adding a second torso bone', () => {
@@ -182,8 +220,13 @@ it.each([24, 26])('draws an exact %ipx tile and shows seams when the ground span
   const rest = applyPosePreset(spec.skeleton, 'rest')
   if (!rest.ok) throw new Error('rest pose failed')
   expect(saveSkeleton(store, CHAR, rest.value)).toEqual({ ok: true })
-  const single = previewRequests(store, CHAR)!.reference!.pixels.filter((p) => p.tone === 'ground_edge')
-  expect(Math.max(...single.map((p) => p.x)) - Math.min(...single.map((p) => p.x))).toBe(tile)
+  const ground = previewRequests(store, CHAR)!.reference!.pixels.filter((p) => p.tone === 'ground_edge')
+  const left = ground.reduce((a, b) => a.x < b.x ? a : b)
+  const right = ground.reduce((a, b) => a.x > b.x ? a : b)
+  const columns = (right.x - left.x) / tile
+  expect(Number.isInteger(columns)).toBe(true)
+  expect(columns).toBeGreaterThan(0)
+  expect(ground.some((p) => p.x === left.x + tile / 2 && p.y === left.y + Math.round(tile / 4))).toBe(true)
   rmSync(join(game, 'art', 'make', CHAR), { recursive: true })
   draft('spider', false)
   const multi = previewRequests(store, CHAR)!.reference!.pixels

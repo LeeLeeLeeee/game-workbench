@@ -198,18 +198,19 @@ def test_quarter_spider_warns_for_missing_and_extra_independent_feet():
     # Remove white and the green floor and keep the grey body and red joints.
     placed = np.zeros_like(reference)
     placed[..., 3] = np.where((red >= green) & (red < 255), 255, 0)
-    sk = {'quarter': {'feet': [(200, 71), (173, 56), (136, 49), (88, 37),
-                               (163, 104), (112, 100), (88, 87), (44, 71)]}}
+    sk = {'quarter': {'feet': [(224, 76), (197, 55), (160, 45), (112, 28),
+                               (187, 123), (136, 117), (112, 98), (68, 75)]}}
 
     def result(picture):
         check = quality.feet_check(picture, sk)
         return check['seen'], check['severity']
 
+    # The furthest contact falls within the body's silhouette at 45 degrees.
     assert result(placed) == (8, 'pass')
     missing = placed.copy()
-    missing[68:75, 40:49, 3] = 0
+    missing[72:79, 64:73, 3] = 0
     assert result(missing) == (7, 'warning')
-    placed[70:102, 118:121, 3] = 255
+    placed[55:101, 161:164, 3] = 255
     assert result(placed) == (9, 'warning')
-    missing[70:102, 118:121, 3] = 255
+    missing[55:101, 161:164, 3] = 255
     assert result(missing) == (8, 'warning')
