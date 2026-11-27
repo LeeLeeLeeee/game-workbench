@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { ASSET_NAME } from '../../shared/validators'
+import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import { execFile } from 'node:child_process'
@@ -133,7 +133,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       ? { ok: false, problems: [{ field: '02-pixel', message: '칸 색상표를 저장하고 있습니다. 저장이 끝난 뒤 다시 시도하세요.' }] }
       : null
   handle('makerSend', (gameId, char) => terrainBusy(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
-  handle('makerMapTerrain', (gameId, char) => terrainCommand(gameId, char, 'review'))
+  handle('makerMapTerrain', async (gameId, char) => {
+    const result = await terrainCommand(gameId, char, 'review')
+    if (isRecord(result) && result.retired === true) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
   handle('makerConfirm', async (gameId, char, step, reason, terrainReview) => {
     const saving = terrainBusy(gameId, char)
     if (saving !== null) return saving
@@ -147,14 +151,15 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       }
       terrainSaves.add(path)
       try {
-        await terrainCommand(gameId, char, 'confirm', terrainReview)
-        ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+        const result = await terrainCommand(gameId, char, 'confirm', terrainReview)
+        const notice = isRecord(result) && typeof result.notice === 'string' ? result.notice : undefined
+        return thenAgent(gameId, char, { ok: true, notice })
       } catch (error) {
         return { ok: false, problems: [{ field: step, message: error instanceof Error ? error.message : String(error) }] }
       } finally {
         terrainSaves.delete(path)
+        ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
       }
-      return thenAgent(gameId, char, { ok: true })
     }
     const last = view?.job.steps.at(-1)?.id === step
     const result = confirmGate(store(gameId), char, step, now(), reason)

@@ -2,7 +2,7 @@ import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobStep } from '../../src/shared/maker/job'
 import { newSpec } from '../../src/shared/maker/spec'
-import { ITEM_STEPS } from '../../src/shared/maker/steps'
+import { ITEM_STEPS, MAP_STEPS } from '../../src/shared/maker/steps'
 import type { MakerView } from '../../src/shared/types'
 
 // Stateful hook harness for the actual page's event handlers; no DOM/focus claims.
@@ -28,11 +28,12 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     h.effects.push(() => { h.cleanups.get(at)?.(); const cleanup = fn(); if (cleanup) h.cleanups.set(at, cleanup); else h.cleanups.delete(at) })
   }
 }))
-vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', ReviewLayout: 'div', ScreenHeader: 'header', useScreenHelp: () => undefined, useNarrow: () => false }))
+vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Tooltip: 'span', Spinner: 'span', Icon: 'i', ReviewLayout: 'div', ScreenHeader: 'header', useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
+import { MapOutput } from '../../src/renderer/assets/maker/MapOutput'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { inner } from './progress-pieces'
 
@@ -143,5 +144,55 @@ describe('final asset page historical-stage decisions', () => {
     click('결과 확인'); press('Enter', 'Enter')
     expect(h.confirm).toHaveBeenCalledWith('g', 'item', '04-touch', '')
     expect(h.keys.size).toBe(1)
+  })
+})
+
+function showMap(): void {
+  const spec = newSpec('village', { kind: 'map', map: { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '마을' } }, new Date().toISOString(), [])
+  if (!spec.ok) throw new Error('invalid map fixture')
+  const steps = MAP_STEPS.map((step, index): JobStep => ({
+    ...view.job.steps[0], ...step, state: index === 0 ? 'done' : index === 1 ? 'needs_review' : 'pending',
+    canConfirm: index === 1, canRedo: true
+  }))
+  view = { ...view, char: 'village', spec: spec.value, job: { ...view.job, kind: 'map', char: 'village', steps, current: '02-pixel' } }
+  render()
+}
+
+function paintMap(): void {
+  const output = elements(tree).find((element) => element.type === MapOutput)
+  if (!output) throw new Error('missing map review')
+  const props = output.props as unknown as Parameters<typeof MapOutput>[0]
+  props.onTerrainRevision?.('revision-1')
+  props.onEdits?.({ terrain: [{ x: 1, y: 2, terrain: 'dirt' }], props: [] })
+  render()
+}
+
+describe('map colour table decisions', () => {
+  it('opens the recovered colour table even when the placement is ready', () => {
+    showMap()
+    view.job.steps[1] = { ...view.job.steps[1], state: 'done', terrainRecovery: true }
+    view.job.steps[2] = { ...view.job.steps[2], state: 'needs_review', canConfirm: true }
+    view.job.current = '05-map'
+    render()
+    expect(typeof elements(tree).find((element) => element.type === MapOutput)?.props.onTerrainRevision).toBe('function')
+  })
+
+  it('keeps confirmation enabled after painting and sends the painted cells', () => {
+    showMap()
+    paintMap()
+    const button = elements(tree).find((element) => element.type === 'button' && textOf(element) === '02 칸 색상표 확정')
+    expect(button?.props.disabled).toBe(false)
+    click('02 칸 색상표 확정')
+    expect(h.confirm).toHaveBeenCalledWith('g', 'village', '02-pixel', '', {
+      revision: 'revision-1', cells: [{ x: 1, y: 2, terrain: 'dirt' }]
+    })
+  })
+
+  it('shows how many unsent cells were discarded when another window changes the attempt', () => {
+    showMap()
+    paintMap()
+    view.job.steps[1] = { ...view.job.steps[1], attempt: 2, state: 'pending' }
+    render()
+    expect(isValidElement<Record<string, unknown>>(tree) && textOf(tree.props.notice)).toContain('다른 곳에서 단계가 바뀌어 보내지 않은 칸 1개를 버렸습니다')
   })
 })

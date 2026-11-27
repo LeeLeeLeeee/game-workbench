@@ -287,6 +287,7 @@ export interface StepRecord {
   cause?: FailureCause | null
   /** A failed step's diagnosis, a .md relative to the character folder. */
   diagnosis?: string | null
+  terrainRecovery?: { id: string; message: string }
 }
 
 /** status.json — agent only. */
@@ -479,7 +480,8 @@ const isStepRecord = shape<StepRecord>({
   message: nullable(isStr),
   inputs: optional(recordOf(isStr)),
   cause: optional(nullable(oneOf(FAILURE_CAUSES))),
-  diagnosis: optional(nullable(isStr))
+  diagnosis: optional(nullable(isStr)),
+  terrainRecovery: optional(shape<NonNullable<StepRecord['terrainRecovery']>>({ id: isStr, message: isStr }))
 })
 
 const isSteps = (v: unknown): v is Record<string, StepRecord> =>

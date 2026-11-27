@@ -20,7 +20,7 @@ import type { ActionResult } from './shell'
  * `autoRun`: what happened after the decision (자동 이어서 실행); `register`: the last confirm also put the asset in the
  * game (확정하고 게임에 넣기), or why it could not.
  */
-export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: ActionResult } | { ok: false; problems: Problem[] }
+export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: ActionResult; notice?: string } | { ok: false; problems: Problem[] }
 
 export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready'
 

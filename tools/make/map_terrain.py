@@ -1,8 +1,10 @@
 """Map colour-table review and the sparse edits layered over it by the layout step."""
 import argparse
+import fcntl
 import hashlib
 import json
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 from PIL import Image
@@ -14,10 +16,10 @@ PIXEL = "02-pixel/pixel.png"
 TERRAIN = "02-pixel/terrain.json"
 
 
-def classified(d, spec, terrains=None, image=None):
+def classified(d, spec, terrains=None, image=None, tile_hashes=None):
     if terrains is None:
         from map import palette_terrains, resources
-        terrains = resources(d, {**spec["map"], "props": []})[0] or palette_terrains(spec)
+        terrains = resources(d, {**spec["map"], "props": []}, tile_hashes=tile_hashes)[0] or palette_terrains(spec)
     if image is None:
         image = Image.open(d / PIXEL).convert("RGBA")
     if image.size != tuple(spec["map"]["size"]) or image.getextrema()[3] != (255, 255):
@@ -39,7 +41,7 @@ def table(d, spec, terrains=None):
     path = d / TERRAIN
     if not path.exists():
         return classified(d, spec, terrains)
-    data = status.read_json(path)
+    data = read_paint(d, path, "칸 색상표", (1,))
     palette = data.get("terrains")
     if not isinstance(palette, list) or not palette or any(
             not isinstance(t, dict) or not all(isinstance(t.get(k), str) for k in ("id", "name", "color")) for t in palette):
@@ -47,6 +49,8 @@ def table(d, spec, terrains=None):
     ids = {t["id"] for t in (terrains if terrains is not None else palette)}
     if not valid_layout(spec["map"], {"terrain": data.get("terrain"), "props": []}, ids):
         raise ValueError("칸 색상표의 지형 칸을 읽을 수 없습니다.")
+    if not cells_valid(spec["map"], data.get("edits", []), ids):
+        raise status.Stop(f"{TERRAIN}에서 저장한 지형 수정 칸을 읽을 수 없습니다.")
     return data
 
 
@@ -56,6 +60,139 @@ def painted(data, cells):
 
 def merge_cells(previous, cells):
     return list({(c["x"], c["y"]): c for c in [*previous, *cells]}.values())
+
+
+def merge_paint(previous, cells):
+    newer = {(c["x"], c["y"]): c["terrain"] for c in cells}
+    older = {(c["x"], c["y"]): c["terrain"] for c in previous}
+    overwritten = {coord for coord in older.keys() & newer.keys() if older[coord] != newer[coord]}
+    return merge_cells(previous, cells), overwritten
+
+
+def overwrite_note(count):
+    return f"먼저 저장한 지형을 덮어쓴 {count}칸" if count else None
+
+
+@contextmanager
+def locked(d, name):
+    with (Path(d) / f".{name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def update_painted(d, path, read, build, write=status.write_json_atomic):
+    """Build from the latest paint. If drawing took time and the inputs changed, build again."""
+    previous = read()
+    for _ in range(8):
+        data, result = build(previous)
+        with locked(d, path.name):
+            current = read()
+            if current == previous:
+                if data is not None:
+                    write(path, data)
+                return result
+        previous = current
+    raise status.Stop(f"{path.name}이 계속 바뀌고 있습니다. 다른 작업이 끝난 뒤 다시 시도하세요.")
+
+
+def recent_files(path):
+    """Read the working copy after the newest archived copy, so newer paint takes precedence."""
+    archives = ((int(p.name.removeprefix("_attempt-")), p / path.name)
+                for p in path.parent.glob("_attempt-*") if p.name.removeprefix("_attempt-").isdigit())
+    previous = max((entry for entry in archives if entry[1].exists()), default=None)
+    return ([previous[1]] if previous else []) + ([path] if path.exists() else [])
+
+
+def read_paint(d, path, step, version):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("version") in version:
+            return data
+    except (ValueError, OSError):
+        pass
+    raise status.Stop(f"{path.relative_to(d)}에서 칠한 칸을 읽을 수 없습니다. 파일을 복구한 뒤 {step}을 다시 요청하세요.")
+
+
+def colour_edits(d, spec, terrains):
+    edits = []
+    conflicts = set()
+    ids = {t["id"] for t in terrains}
+    for path in recent_files(d / TERRAIN):
+        cells = read_paint(d, path, "칸 색상표", (1,)).get("edits", [])
+        if not cells_valid(spec["map"], cells, ids):
+            raise status.Stop(f"{path.relative_to(d)}에서 저장한 지형 수정 칸을 읽을 수 없습니다.")
+        edits, overwritten = merge_paint(edits, cells)
+        conflicts.update(overwritten)
+    return edits, conflicts
+
+
+def placement(d, spec, inputs, base=None):
+    path = d / "05-map/placement.json"
+    sources = recent_files(path)
+    if not sources:
+        sources = recent_files(path.with_name("map.json"))
+        if (d / "map.json").exists():
+            sources.append(d / "map.json")
+    if not sources:
+        return None, set()
+    base = base if base is not None else table(d, spec)
+    ids = {t["id"] for t in base["terrains"]}
+    saved = []
+    conflicts = set()
+    layouts = [(source, read_paint(d, source, "배치 초안", (1, 2))) for source in sources]
+    inherited = layouts[-1][1].get("terrainMigratedFrom")
+    for source, layout in layouts:
+        if "terrainEdits" not in layout:
+            if not valid_layout(spec["map"], {"terrain": layout.get("terrain"), "props": []}, ids):
+                raise status.Stop(f"{source.relative_to(d)}에서 옛 지형 칸을 읽을 수 없습니다.")
+            if inherited and inherited == layout_fingerprint(layout):
+                continue
+            try:
+                layout = migrate(d, spec, layout, inputs, base)
+            except (ValueError, OSError) as e:
+                raise status.Stop(f"{source.relative_to(d)}에서 옛 지형 칸을 복구할 수 없습니다: {e}") from e
+        cells = layout["terrainEdits"]
+        if not cells_valid(spec["map"], cells, ids):
+            raise status.Stop(f"{source.relative_to(d)}에서 저장한 지형 수정 칸을 읽을 수 없습니다.")
+        saved, overwritten = merge_paint(saved, cells)
+        conflicts.update(overwritten)
+    return {**layout, "terrainEdits": saved}, conflicts
+
+
+def archive_paint(d, path, target, spec, inputs):
+    def read():
+        if path.name == "placement.json":
+            return path.exists(), placement(d, spec, inputs)
+        sources = recent_files(path)
+        if not sources:
+            return False, (None, set())
+        data = read_paint(d, sources[-1], "칸 색상표", (1,))
+        terrains = data.get("terrains")
+        if not isinstance(terrains, list) or not terrains or any(
+                not isinstance(t, dict) or not isinstance(t.get("id"), str) for t in terrains):
+            raise status.Stop(f"{sources[-1].relative_to(d)}에서 지형 목록을 읽을 수 없습니다.")
+        if not valid_layout(spec["map"], {"terrain": data.get("terrain"), "props": []}, {t["id"] for t in terrains}):
+            raise status.Stop(f"{sources[-1].relative_to(d)}에서 지형 칸을 읽을 수 없습니다.")
+        edits, overwritten = colour_edits(d, spec, terrains)
+        return path.exists(), ({**painted(data, edits), "edits": edits}, overwritten)
+
+    def build(snapshot):
+        has_current, (data, conflicts) = snapshot
+        return data if has_current else None, overwrite_note(len(conflicts))
+
+    def move(source, data):
+        # An interrupted retry can leave both copies. Let the next writer merge both.
+        if target.exists():
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        status.write_json_atomic(target, data)
+        source.unlink()
+
+    return update_painted(d, path, read, build, move)
+
+
+def layout_fingerprint(layout):
+    return hashlib.sha256(json.dumps(layout, sort_keys=True).encode()).hexdigest()
 
 
 def differences(terrain, base):
@@ -74,7 +211,7 @@ def migrate(d, spec, layout, inputs, base=None):
     same = all(f in inputs and (d / f).is_file() and status.sha256(d / f) == inputs[f] for f in required)
     old = classified(d, spec, terrains or base["terrains"])["terrain"] if same else base["terrain"]
     edits = differences(layout["terrain"], old)
-    result = {**layout, "terrainEdits": edits}
+    result = {**layout, "terrainEdits": edits, "terrainMigratedFrom": layout_fingerprint(layout)}
     if not same:
         result["terrainMigrationCount"] = len(edits)
     return result
@@ -86,15 +223,26 @@ def migration_note(layout):
 
 
 def revision(d, rec, data):
-    content = json.dumps([rec["attempt"], status.sha256(d / PIXEL), data], sort_keys=True)
-    return hashlib.sha256(content.encode()).hexdigest()
+    pixel = status.sha256(d / PIXEL)
+    basis = json.dumps([rec["attempt"], pixel, data["terrains"]], sort_keys=True)
+    content = json.dumps([rec["attempt"], pixel, data], sort_keys=True)
+    return f"{hashlib.sha256(basis.encode()).hexdigest()}.{hashlib.sha256(content.encode()).hexdigest()}"
 
 
 def review(d):
-    _, spec, _, st, _ = status.load(d)
-    rec = review_step(spec, st)
-    data = table(d, spec)
-    return {"terrain": data["terrain"], "terrains": data["terrains"], "revision": revision(d, rec, data)}
+    with locked(d, "map-decisions"):
+        _, spec, _, st, decisions = status.load(d)
+        rec = review_step(spec, st)
+        retired = retire_confirmation(d, spec, st, decisions)
+        if retired:
+            status.save(d, st)
+        data = table(d, spec)
+        result = {"terrain": data["terrain"], "terrains": data["terrains"], "revision": revision(d, rec, data)}
+        if "terrainRecovery" in rec:
+            result["recovery"] = rec["terrainRecovery"]
+        if retired:
+            result["retired"] = True
+        return result
 
 
 def review_step(spec, st):
@@ -106,59 +254,145 @@ def review_step(spec, st):
     return rec
 
 
+def pending_decisions(st, decisions):
+    handled = {i for step in st["steps"].values() for i in step["handled"]}
+    return sorted((dec for dec in decisions if dec["id"] not in handled), key=status.decision_number)
+
+
+def linked_redo(confirm, redo):
+    return redo["step"] == "05-map" and redo["kind"] == "redo" and (
+        redo.get("afterTerrainConfirm") == confirm["id"] or (
+            status.decision_number(redo) == status.decision_number(confirm) + 1
+            and redo["at"] == confirm["at"] and (redo.get("reason") or "").startswith("칸 색상표에서 ")))
+
+
+def confirmation_matches(d, spec, rec, dec, data, allow_new_paint=False):
+    change = dec.get("terrainReview", {})
+    expected = change.get("revision", "")
+    if status.changed_inputs(d, rec) or not cells_valid(spec["map"], change.get("cells"), {t["id"] for t in data["terrains"]}):
+        return False
+    current = revision(d, rec, data)
+    if data.get("decision") == dec["id"]:
+        return "." not in expected or expected.split(".")[0] == current.split(".")[0]
+    if allow_new_paint and "." in expected:
+        return expected.split(".")[0] == current.split(".")[0]
+    return expected == (current if "." in expected else current.split(".")[1])
+
+
+def retire_confirmation(d, spec, st, decisions, live_confirmation=None):
+    pending = pending_decisions(st, decisions)
+    rec = st["steps"]["02-pixel"]
+    retired = []
+    for dec in pending:
+        if dec["step"] != "02-pixel" or dec["kind"] != "confirm":
+            continue
+        changed = status.changed_inputs(d, rec)
+        if (not changed and rec["state"] in ("needs_review", "done") and (d / PIXEL).is_file()
+                and confirmation_matches(d, spec, rec, dec, table(d, spec), dec["id"] == live_confirmation)):
+            continue
+        message = "칸 색상표나 입력이 바뀌어 저장한 확정을 처리할 수 없습니다. 복구한 칸을 확인하세요."
+        rec.update(message=message, terrainRecovery={"id": dec["id"], "cells": dec.get("terrainReview", {}).get("cells", []), "message": message})
+        if changed:
+            rec["checks"] = [c for c in rec["checks"] if c["id"] != "inputs"] + [
+                {"id": "inputs", "ok": False, "detail": f"끝난 뒤 바뀐 입력: {', '.join(changed)}"}]
+        rec["handled"].append(dec["id"])
+        retired.append(dec["id"])
+        for redo in pending:
+            if linked_redo(dec, redo):
+                st["steps"]["05-map"]["handled"].append(redo["id"])
+                retired.append(redo["id"])
+    return retired
+
+
 def apply_confirmation(d, spec, st, dec):
     rec = review_step(spec, st)
-    if status.changed_inputs(d, rec):
-        raise status.Stop("디자인이 바뀌었습니다. 칸 색상표를 다시 요청하세요.")
-    data = table(d, spec)
-    if data.get("decision") != dec["id"]:
-        change = dec.get("terrainReview", {})
-        cells = change.get("cells")
-        if revision(d, rec, data) != change.get("revision") or not cells_valid(spec["map"], cells, {t["id"] for t in data["terrains"]}):
-            raise status.Stop("칸 색상표가 바뀌었습니다. 다시 열어 확인하세요.")
-        data = painted(data, cells)
-        data.update(decision=dec["id"], edits=merge_cells(data.get("edits", []), cells))
-        status.write_json_atomic(d / TERRAIN, data)
+    path = d / TERRAIN
+    cells = dec["terrainReview"]["cells"]
+    initial = table(d, spec)
+    if not confirmation_matches(d, spec, rec, dec, initial, allow_new_paint=True):
+        raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
+    basis = revision(d, rec, initial).split(".")[0]
+
+    def build(snapshot):
+        data, (saved, conflicts) = snapshot
+        if status.changed_inputs(d, rec) or revision(d, rec, data).split(".")[0] != basis:
+            raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
+        if data.get("decision") == dec["id"]:
+            return None, data.get("overwritten", 0)
+        edits, overwritten = merge_paint(saved, cells)
+        if path.exists() and edits == data.get("edits", []) and not any(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells):
+            return None, 0
+        count = len(conflicts | overwritten)
+        return {**painted(data, edits), "decision": dec["id"], "edits": edits, "overwritten": count}, count
+
+    def read():
+        data = table(d, spec)
+        return data, colour_edits(d, spec, data["terrains"])
+
+    overwritten = update_painted(d, path, read, build)
     if not any(o["file"] == TERRAIN for o in rec["outputs"]):
         rec["outputs"].append({"file": TERRAIN, "label": "지형 칸"})
     rec["endedAt"] = dec["at"]
-    rec["message"] = "칸 색상표 확정됨"
+    rec["terrainConfirmedAttempt"] = rec["attempt"]
+    rec.pop("terrainRecovery", None)
+    rec["message"] = " · ".join(filter(None, ("칸 색상표 확정됨", overwrite_note(overwritten))))
 
 
 def confirm(d, expected, cells):
     """Called by the app. Journal both decisions before applying either of them."""
-    _, spec, _, st, decisions = status.load(d)
-    rec = review_step(spec, st)
-    if st["steps"]["05-map"]["state"] == "running":
-        raise status.Stop("배치 작업이 끝난 뒤 칸 색상표를 다시 열어 확인하세요.")
-    if status.changed_inputs(d, rec) or any(not c["ok"] and c["id"] in ("fits", "palette", "alpha") for c in rec["checks"]):
-        raise status.Stop("칸 색상표의 입력과 검사를 확인하고 다시 요청하세요.")
-    handled = {i for step in st["steps"].values() for i in step["handled"]}
-    pending = [dec for dec in decisions if dec["id"] not in handled]
-    if pending:
-        saved = pending[0].get("terrainReview")
-        if saved is None:
-            raise status.Stop("먼저 저장한 결정을 처리하세요.")
-        if cells and cells != saved["cells"]:
-            raise status.Stop("앞서 저장한 확정이 남아 있습니다. 수정 되돌리기를 누른 뒤 확정해 복구하세요.")
-    else:
-        data = table(d, spec)
-        if revision(d, rec, data) != expected or not cells_valid(spec["map"], cells, {t["id"] for t in data["terrains"]}):
-            raise status.Stop("칸 색상표가 바뀌었습니다. 다시 열어 확인하세요.")
-        first = max(map(status.decision_number, decisions), default=0) + 1
-        at = status.now_iso()
-        decisions.append({"id": f"d{first}", "step": "02-pixel", "kind": "confirm", "reason": None, "choice": None,
-                          "at": at, "terrainReview": {"revision": expected, "cells": cells}})
-        if st["steps"]["05-map"]["state"] in ("needs_review", "done", "failed"):
-            count = sum(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells)
-            decisions.append({"id": f"d{first + 1}", "step": "05-map", "kind": "redo", "choice": None,
-                              "reason": f"칸 색상표에서 {count}칸 고침", "at": at})
-        status.write_json_atomic(d / "decisions.json", {"version": 1, "char": spec["char"], "decisions": decisions})
-    result = status.prepare(d)
-    if not result["handled"]:
-        raise status.Stop(result["stop"] or "칸 색상표 확정을 저장하지 못했습니다.")
-    return result
+    path = d / "decisions.json"
+    with locked(d, "map-decisions"):
+        _, spec, _, st, _ = status.load(d)
+        rec = review_step(spec, st)
+        if st["steps"]["05-map"]["state"] == "running":
+            raise status.Stop("배치 작업이 끝난 뒤 칸 색상표를 다시 열어 확인하세요.")
 
+        def read():
+            return status.read_json(path) if path.exists() else {"version": 1, "char": spec["char"], "decisions": []}
+
+        def journal(file):
+            decisions = file["decisions"]
+            retired = retire_confirmation(d, spec, st, decisions)
+            if retired:
+                status.save(d, st)
+                raise status.Stop(rec["message"])
+            if status.changed_inputs(d, rec) or any(not c["ok"] and c["id"] in ("fits", "palette", "alpha") for c in rec["checks"]):
+                raise status.Stop("칸 색상표의 입력과 검사를 확인하고 다시 요청하세요.")
+            pending = pending_decisions(st, decisions)
+            if pending:
+                saved = pending[0].get("terrainReview")
+                if saved is None:
+                    raise status.Stop("먼저 저장한 결정을 처리하세요.")
+                if cells and cells != saved["cells"]:
+                    raise status.Stop("앞서 저장한 확정이 남아 있습니다. 수정 되돌리기를 누른 뒤 확정해 복구하세요.")
+                return None, pending[0]["id"]
+            data = table(d, spec)
+            current = revision(d, rec, data)
+            if not isinstance(expected, str) or expected.split(".")[0] != current.split(".")[0] or not cells_valid(spec["map"], cells, {t["id"] for t in data["terrains"]}):
+                raise status.Stop("칸 색상표가 바뀌었습니다. 다시 열어 확인하세요.")
+            first = max(map(status.decision_number, decisions), default=0) + 1
+            id = f"d{first}"
+            at = status.now_iso()
+            new = [{"id": id, "step": "02-pixel", "kind": "confirm", "reason": None, "choice": None,
+                    "at": at, "terrainReview": {"revision": current, "cells": cells}}]
+            count = sum(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells)
+            if count and st["steps"]["05-map"]["state"] in ("needs_review", "done", "failed"):
+                new.append({"id": f"d{first + 1}", "step": "05-map", "kind": "redo", "choice": None,
+                            "reason": f"칸 색상표에서 {count}칸 고침", "at": at, "afterTerrainConfirm": id})
+            return {**file, "decisions": [*decisions, *new]}, id
+
+        decision = update_painted(d, path, read, journal)
+    result = status.prepare(d, None, decision)
+    saved = status.read_status(d)["steps"]["02-pixel"]
+    if saved.get("terrainRecovery", {}).get("id") == decision:
+        raise status.Stop(saved["terrainRecovery"]["message"])
+    if decision not in saved["handled"]:
+        raise status.Stop(result["stop"] or "칸 색상표 확정을 저장하지 못했습니다.")
+    notices = [saved["message"]] if saved["message"] and "덮어쓴 " in saved["message"] else []
+    notices.extend(note for note in result.get("notes", []) if "덮어쓴 " in note)
+    if notices:
+        result["notice"] = " · ".join(notices)
+    return result
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

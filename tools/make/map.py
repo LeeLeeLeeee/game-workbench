@@ -6,6 +6,8 @@ The agent reads the concept and supplies prop positions. No semantic image recog
 Without flags the working layout is kept. Prop flags replace its prop list; terrain flags change cells.
 """
 import argparse
+import hashlib
+import io
 import json
 import sys
 from collections import Counter
@@ -15,7 +17,7 @@ from PIL import Image
 
 import status
 from map_geometry import pass_rows, representative, render_ground, render_preview, valid_layout
-from map_terrain import cells_valid, merge_cells, migrate, migration_note, painted, table
+from map_terrain import merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, recent_files, table, update_painted
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings
 
@@ -29,7 +31,7 @@ def read_layout(path, label="배치 파일"):
         raise ValueError(f"{label}을 읽을 수 없습니다. 앱에서 배치 초안을 다시 요청하세요.") from None
 
 
-def resources(d, s):
+def resources(d, s, *, tile_hashes=None):
     terrains, sets, props, inputs = {}, [], {}, []
     def read(name, file):
         path = d.parent / name / file
@@ -37,6 +39,14 @@ def resources(d, s):
         if not path.is_file():
             raise ValueError(f"{name}이 없어 이 맵을 이어 만들 수 없습니다. 같은 이름으로 다시 만들어 완성하거나 새 맵을 만드세요.")
         return path
+    def tile_image(name, file):
+        path = read(name, file)
+        if tile_hashes is None:
+            return Image.open(path).convert("RGBA")
+        data = path.read_bytes()
+        tile_hashes[inputs[-1]] = hashlib.sha256(data).hexdigest()
+        return Image.open(io.BytesIO(data)).convert("RGBA")
+
     def approved(name, kind):
         spec = read_layout(read(name, "spec.json"), name)
         state = read_layout(read(name, "status.json"), name)
@@ -61,11 +71,11 @@ def resources(d, s):
                 or not isinstance(entries, list) or len(entries) != len(masks)
                 or any(not isinstance(e, dict) or any(e.get(k) != expected[k] for k in ("index", "bitmask", "atlas", "source")) for e, expected in zip(entries, tile_entries(ts)))):
             raise ValueError(f"{name}: 타일 구성을 읽을 수 없습니다.")
-        atlas = Image.open(read(name, "tiles.png")).convert("RGBA")
+        atlas = tile_image(name, "tiles.png")
         if atlas.size != (w * 8, ((ts["layout"] + 7) // 8) * h):
             raise ValueError(f"{name}: 타일 그림 크기가 다릅니다.")
         tiles = {mask: atlas.crop((i % 8 * w, i // 8 * h, (i % 8 + 1) * w, (i // 8 + 1) * h)) for i, mask in enumerate(masks)}
-        lower = Image.open(read(name, "lower.png")).convert("RGBA") if ts["layout"] == 47 else tiles[0]
+        lower = tile_image(name, "lower.png") if ts["layout"] == 47 else tiles[0]
         if lower.size != (w, h):
             raise ValueError(f"{name}: 바탕 타일 크기가 다릅니다.")
         ids = {}
@@ -173,7 +183,7 @@ def run(d, placements=None, no_props=False, cells=None):
         terrains, sets, props, inputs = [], [], {}, []
     terrains = terrains or palette_terrains(spec)
     try:
-        placements, changes = arguments(s, placements, no_props, cells, terrains, working.exists() or (d / "map.json").exists())
+        placements, changes = arguments(s, placements, no_props, cells, terrains, bool(recent_files(working) or recent_files(working.with_name("map.json")) or (d / "map.json").exists()))
     except ValueError as e:
         print(e)
         return 1
@@ -184,56 +194,64 @@ def run(d, placements=None, no_props=False, cells=None):
     if prep["next"] != STEP:
         print("배치 초안 차례가 아닙니다.")
         return 1
+    record = status.read_status(d)["steps"][STEP]
+    prior_note = record["message"] if (record["message"] or "").startswith("먼저 저장한 지형을 덮어쓴 ") else None
     status.start(d, STEP)
     try:
         if resource_error:
             raise ValueError(resource_error)
         base = table(d, spec, terrains)
-        source = working if working.exists() else d / "map.json"
-        layout = read_layout(source) if source.exists() else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
-        problem = layout_problem(s, layout, terrains)
-        if problem:
-            raise ValueError(problem)
-        if "terrainEdits" not in layout:
-            layout = migrate(d, spec, layout, {}, base)
-        saved = layout["terrainEdits"]
-        if not cells_valid(s, saved, {t["id"] for t in terrains}):
-            raise ValueError("저장한 지형 수정 칸을 읽을 수 없습니다.")
-        layout["terrain"] = painted(base, saved)["terrain"]
-        old = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
-        legacy = source.exists() and layout.get("version") != 2
-        if placements is not None or no_props:
-            layout["props"] = placements or []
-        if legacy:
-            layout["props"] = [{**p, "pass": "walk"} for p in layout["props"]]
-        edits = merge_cells([], [{"x": x, "y": y, "terrain": terrain} for x, y, terrain in changes])
-        count = sum(layout["terrain"][c["y"]][c["x"]] != c["terrain"] for c in edits)
-        layout = painted(layout, edits)
-        new = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
-        summary = f"프롭 추가 {sum((new - old).values())}개 · 제거 {sum((old - new).values())}개 · 유지 {sum((new & old).values())}개 · 바꾼 칸 {count}개"
-        old_terrains = {t["id"]: t for t in layout.get("terrains", [])} if layout.get("version") == 2 else {}
-        for terrain in terrains:
-            previous = old_terrains.get(terrain["id"], {})
-            terrain["pass"] = previous.get("pass", "walk")
-            if "draw" in previous:
-                terrain["draw"] = previous["draw"]
-        ground, missing, junctions = render_ground(s, layout["terrain"], terrains, sets)
-        preview, geometry = render_preview(s, ground, layout["props"], props)
-        output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
-                  "terrain": layout["terrain"], "props": layout["props"], "terrains": terrains,
-                  "missingTilesets": missing, "junctions": junctions, "preview": geometry,
-                  "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in sets],
-                  "wallSets": layout.get("wallSets", []), "exits": layout.get("exits", []), "actors": layout.get("actors", []),
-                  "feet": layout.get("feet", {}), "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
-                  "walls": layout.get("walls", [[None for _ in row] for row in layout["terrain"]]),
-                  "wallPieces": layout.get("wallPieces", [[-1 for _ in row] for row in layout["terrain"]]),
-                  "ground": {"file": "map-ground.png", "size": list(ground.size)}}
-        output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in props.items()})
+        def build(snapshot):
+            previous, conflicts = snapshot
+            layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
+            saved = layout["terrainEdits"]
+            layout = {**layout, "terrain": painted(base, saved)["terrain"]}
+            problem = layout_problem(s, layout, terrains)
+            if problem and placements is None and not no_props:
+                raise ValueError(problem)
+            if problem:
+                layout["props"] = []
+            old = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
+            legacy = layout.get("version") == 1
+            if placements is not None or no_props:
+                layout["props"] = placements or []
+            if legacy:
+                layout["props"] = [{**p, "pass": "walk"} for p in layout["props"]]
+            edits = merge_cells([], [{"x": x, "y": y, "terrain": terrain} for x, y, terrain in changes])
+            merged, overwritten = merge_paint(saved, edits)
+            count = sum(layout["terrain"][c["y"]][c["x"]] != c["terrain"] for c in edits)
+            layout = painted(layout, edits)
+            new = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
+            summary = f"프롭 추가 {sum((new - old).values())}개 · 제거 {sum((old - new).values())}개 · 유지 {sum((new & old).values())}개 · 바꾼 칸 {count}개"
+            old_terrains = {t["id"]: t for t in layout.get("terrains", [])} if layout.get("version") == 2 else {}
+            layers = [t.copy() for t in terrains]
+            for terrain in layers:
+                previous = old_terrains.get(terrain["id"], {})
+                terrain["pass"] = previous.get("pass", "walk")
+                if "draw" in previous:
+                    terrain["draw"] = previous["draw"]
+            ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets)
+            preview, geometry = render_preview(s, ground, layout["props"], props)
+            output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
+                      "terrain": layout["terrain"], "props": layout["props"], "terrains": layers,
+                      "missingTilesets": missing, "junctions": junctions, "preview": geometry,
+                      "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in sets],
+                      "wallSets": layout.get("wallSets", []), "exits": layout.get("exits", []), "actors": layout.get("actors", []),
+                      "feet": layout.get("feet", {}), "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
+                      "walls": layout.get("walls", [[None for _ in row] for row in layout["terrain"]]),
+                      "wallPieces": layout.get("wallPieces", [[-1 for _ in row] for row in layout["terrain"]]),
+                      "ground": {"file": "map-ground.png", "size": list(ground.size)}}
+            output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in props.items()})
+            work_output = {**output, "terrainEdits": merged}
+            if "terrainMigratedFrom" in layout:
+                work_output["terrainMigratedFrom"] = layout["terrainMigratedFrom"]
+            if legacy or layout.get("passCheck") == "needed":
+                work_output["passCheck"] = "needed"
+            return work_output, (output, ground, preview, missing, junctions, summary, layout, len(conflicts | overwritten))
+
         working.parent.mkdir(exist_ok=True)
-        work_output = {**output, "terrainEdits": merge_cells(saved, edits)}
-        if legacy or layout.get("passCheck") == "needed":
-            work_output["passCheck"] = "needed"
-        status.write_json_atomic(working, work_output)
+        output, ground, preview, missing, junctions, summary, layout, overwritten = update_painted(
+            d, working, lambda: placement(d, spec, record.get("inputs", {}), base), build)
         status.write_json_atomic(d / "map.json", output)
         ground.save(d / "map-ground.png")
         preview.save(d / "map-preview.png")
@@ -243,8 +261,8 @@ def run(d, placements=None, no_props=False, cells=None):
             ("resources", "고른 완성 에셋의 크기·시점·그림 확인"), ("preview", f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록" if sets else "타일셋 없이 색 블록으로 그립니다."))]
         status.finish(d, STEP, "needs_review", outputs=[{"file": "map.json", "label": "Godot용 배치 초안"},
                       {"file": "map-ground.png", "label": "바닥 그림"}, {"file": "map-preview.png", "label": "배치 미리보기"}],
-                      checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
-        print(summary)
+                      checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout), prior_note, overwrite_note(overwritten)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
+        print(" · ".join(filter(None, (summary, prior_note, overwrite_note(overwritten)))))
         return 0
     except (ValueError, OSError, KeyError, TypeError, status.Stop) as e:
         message = str(e) if isinstance(e, (ValueError, status.Stop)) and not isinstance(e, json.JSONDecodeError) else "배치에 필요한 자료를 읽을 수 없습니다. 고른 에셋을 다시 완성한 뒤 다시 요청하세요."

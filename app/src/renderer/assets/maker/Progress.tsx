@@ -108,6 +108,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [jointCheck, setJointCheck] = useState<JointCheck | null>(null)
   const [terrainRevision, setTerrainRevision] = useState<string | null>(null)
   const [fix, setFix] = useState<FixEdits | null>(null)
+  const [paintNotice, setPaintNotice] = useState('')
+  const paintStep = useRef<{ char: string; id: string; attempt: number } | null>(null)
   const [problems, setProblems] = useState<Problem[]>([])
   /** A new object each time 다시 요청 asks for the cursor (the effect below moves it once). */
   const [focusTarget, setFocusTarget] = useState<{ field: 'reason' | null } | null>(null)
@@ -122,7 +124,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const stages = makerStages(job, now, agent)
   const active = currentStage(stages)
   // A pick or confirm moves the stages on at once; the screen keeps what was just decided (저장한 결정) until the agent records it.
-  const stage = stages.find((s) => s.id === selected) ?? stages.find((s) => s.step?.waiting) ?? active
+  const stage = stages.find((s) => s.id === selected) ?? stages.find((s) => s.step?.waiting)
+    ?? stages.find((s) => s.step?.terrainRecovery && ['needs_review', 'done'].includes(s.step.state)) ?? active
   const stageSteps = job.steps.filter((s) => stage.steps.includes(s.id))
   const step = stage.step ?? job.steps[job.steps.length - 1]
   const working = stage.id === active.id && ['running', 'stale'].includes(stage.state) && view.workingStage?.step === step.id ? view.workingStage : null
@@ -198,16 +201,21 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const resultSteps = stageSteps.slice(0, stageSteps.indexOf(step) + 1)
   const mainImage = resultSteps.flatMap((s) => s.outputs.filter((o) => isImage(o.file)).slice(0, 1)).at(-1)
   const advancing = job.started && job.steps.some((s) => s.state === 'running' || s.state === 'pending')
-  const unsentJoints = fix !== null && !('cells' in fix)
+  const unsentJoints = fix !== null && 'joints' in fix
+  const hasUnsentEdits = unsentJoints || (fix !== null && !('cells' in fix) && terrainView === null)
   const unsentMessage = stepById(step.id, job.kind).unsentMessage
   /** The last gate also puts the asset in the game (확정하고 게임에 넣기). */
   const lastGate = gateStep !== null && job.steps[job.steps.length - 1]?.id === gateStep.id
   const showDecisionDestination = stage.id === active.id && !terrainView && !view.stale && !lastGate && (gateStep !== null || (picking && pickStep.canPick))
-  const canConfirmNow = gateStep !== null && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !unsentJoints && (requiredReason === null || confirmReason.trim() !== '')
+  const canConfirmNow = gateStep !== null && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !hasUnsentEdits && (requiredReason === null || confirmReason.trim() !== '')
   const confirm = (): void => {
     if (!gateStep || !canConfirmNow) return
-    const draft = terrainView && terrainRevision ? { revision: terrainRevision, cells: isMapFix(fix) ? fix.terrain : [] } : undefined
-    void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, draft), terrainView ? () => setSelected(null) : undefined)
+    if (terrainView && terrainRevision) {
+      const draft = { revision: terrainRevision, cells: isMapFix(fix) ? fix.terrain : [] }
+      void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, draft), () => setSelected(null))
+      return
+    }
+    void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason))
   }
   // The stages move on as soon as a pick or confirm is saved; this screen's notice and edits stay until the agent records it.
   const held = job.steps.find((s) => s.waiting !== null) ?? active.step
@@ -224,10 +232,32 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     parts.reset()
     setCandidateView('silhouette')
     setJointCheck(null)
-    setFix(null)
+    if (job.kind !== 'map') setFix(null)
   }, [view.char, held?.id, held?.attempt])
 
-  useEffect(() => { setFix(null) }, [reviewVersion])
+  useEffect(() => {
+    if (job.kind !== 'map') setFix(null)
+  }, [reviewVersion, job.kind])
+
+  useEffect(() => {
+    if (job.kind !== 'map' || busy) return
+    const previous = paintStep.current
+    paintStep.current = { char: view.char, id: step.id, attempt: step.attempt }
+    if (!previous) return
+    if (previous.char !== view.char) {
+      setFix(null)
+      setPaintNotice('')
+      return
+    }
+    const latestAttempt = job.steps.find((entry) => entry.id === previous.id)?.attempt
+    if (latestAttempt !== previous.attempt || previous.id !== step.id) {
+      const count = isMapFix(fix) ? fix.terrain.length : 0
+      if (latestAttempt !== previous.attempt && count > 0) {
+        setPaintNotice(`다른 곳에서 단계가 바뀌어 보내지 않은 칸 ${count}개를 버렸습니다.`)
+      }
+      setFix(null)
+    }
+  }, [view.char, job.kind, job.steps, step.id, step.attempt, fix, busy])
 
   // Stale detection also advances while the agent has stopped writing files.
   useEffect(() => {
@@ -246,6 +276,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setPictureView(null)
     parts.stop()
     setFix(null)
+    setPaintNotice('')
   }
 
   /** 부위 (06) moves cells with 부위 고치기 on its picture; its 다시 요청 is a reason only. */
@@ -273,6 +304,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       setRedoTarget(null)
       setFix(null)
       onSaved?.()
+      if (result.notice) setPaintNotice(result.notice)
       setNotice(autoRunNotice(result.autoRun) ?? '')
       if (result.register && !result.register.ok) setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
       onChanged()
@@ -364,7 +396,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     />
   )
 
-  const stageNotes = { jointsReopened: stage.id === 'joints' && jointsReopened, unsent: unsentJoints ? { id: `${reasonId}-unsent`, message: unsentMessage } : null,
+  const stageNotes = { jointsReopened: stage.id === 'joints' && jointsReopened, unsent: hasUnsentEdits ? { id: `${reasonId}-unsent`, message: unsentMessage } : null,
     picking: picking ? candidateView : null, touch: touchReview }
   const showFinal = !working && !picking && (stage.id === 'parts' || stage.id === 'finish' || (stage.id === 'complete' && stage.state === 'done'))
   const partsProps = { view, step, image, data: partReview, picture: { selected: pictureView, onSelect: setPictureView }, backdrop,
@@ -412,7 +444,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         )}
         {gateStep && (terrainView || stage.id === active.id) && !view.stale && (
           <Button variant="primary" keycapAfter="Enter" disabled={!canConfirmNow}
-            aria-describedby={unsentJoints ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined} onClick={confirm}>{confirmLabel}</Button>
+            aria-describedby={hasUnsentEdits ? `${reasonId}-unsent` : requiredReason ? `${reasonId}-confirm` : undefined} onClick={confirm}>{confirmLabel}</Button>
         )}
         {!terrainView && finishing && !view.stale && !frozen && (
           <Button variant="primary" keycapAfter="Enter" onClick={finish}>게임에 넣기</Button>
@@ -467,7 +499,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <span className="read-gap" />
       {narrow && backdropViews && <ResultViews candidates={null} touch={null} backdrop={backdropViews} />}
     </>}
-    notice={problems.length > 0 ? <div className="mk-problems">{problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}</div> : undefined}
+    notice={paintNotice || problems.length > 0 ? <div className="mk-problems">
+      {paintNotice && <p role="status">{paintNotice}</p>}
+      {problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}
+    </div> : undefined}
     side={<div className="mk-side review-side">
       {requiredReason && stage.id === active.id && <div className="mk-field">
         <label htmlFor={`${reasonId}-confirm`}>그대로 확정할 이유</label>

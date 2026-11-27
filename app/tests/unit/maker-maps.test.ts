@@ -8,7 +8,7 @@ import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, getMake, listMapAssets, requestFix, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import { checkLabel, gateName, reviewEditKey, userMessage } from '../../src/renderer/assets/maker/helpers'
 import { emptyDecisions, parseDecisions, parseSpec, type MapSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
-import { confirmGate, mergeJob, STALL_MS } from '../../src/shared/maker/job'
+import { appendDecision, confirmGate, mergeJob, STALL_MS } from '../../src/shared/maker/job'
 import { isMapFix, isMapSettings, mapCanvas, mapCellAt, mapCellPosition, mapFixProblem, mapLine, mapSizeProblem, mapTerrainName, readMapOutput, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { buildManifest, buildRequests, mapDesignPrompt } from '../../src/shared/maker/requests'
 import { newSpec, replaceMap, setCriteria } from '../../src/shared/maker/spec'
@@ -209,6 +209,19 @@ describe('map resources and saved decisions', () => {
   const dir = (name = CHAR) => join(game, 'art/make', name)
   beforeEach(() => { game = mkdtempSync(join(tmpdir(), 'wb-maps-')); store = createMakeStore(game) })
   afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+  it('keeps terrain cells written to a map decision after the app read the file', () => {
+    store.writeSpec(CHAR, spec())
+    const confirm = appendDecision(emptyDecisions(CHAR), { step: '02-pixel', kind: 'confirm', reason: null, choice: null, at: NOW })
+    store.writeDecisions(CHAR, confirm)
+    const next = appendDecision(confirm, { step: '05-map', kind: 'redo', reason: '다시 배치', choice: null, at: NOW })
+    const terrainReview = { revision: 'review', cells: [{ x: 0, y: 0, terrain: 'dirt' }] }
+    writeFileSync(join(dir(), 'decisions.json'), JSON.stringify({ ...confirm, decisions: [{ ...confirm.decisions[0], terrainReview }] }))
+    store.writeDecisions(CHAR, next)
+    expect(store.readDecisions(CHAR).decisions).toEqual([{ ...confirm.decisions[0], terrainReview }, next.decisions[1]])
+    expect(() => store.writeDecisions(CHAR, confirm)).toThrow('다른 곳에서 결정이 저장되었습니다')
+  })
+
   function finished(name: string, kind: 'tileset' | 'prop'): void {
     const s = kind === 'tileset' ? newSpec(name, { kind, tileset: TILESET }, NOW, []) : newSpec(name, { kind, prop: { tileSize: 16, view: 'side', footprint: [1, 1], heightAllowance: 1, shadow: false } }, NOW, [])
     if (!s.ok) throw new Error('resource fixture')

@@ -26,6 +26,7 @@ export interface JobStep {
   diagnosis: string | null
   /** A saved decision for this step that the agent has not handled yet. */
   waiting: Decision | null
+  terrainRecovery?: boolean
   canConfirm: boolean
   canRedo: boolean
   canPick: boolean
@@ -145,6 +146,7 @@ export function mergeJob(manifest: ManifestFile | null, status: StatusFile | nul
       message: r?.message ?? null,
       cause: r?.state === 'failed' ? r.cause ?? null : null,
       diagnosis: r?.diagnosis ?? null,
+      ...(r?.terrainRecovery && { terrainRecovery: true }),
       waiting: decisions.decisions.find((d) => d.step === def.id && !handled.has(d.id)) ?? null
     }
   })

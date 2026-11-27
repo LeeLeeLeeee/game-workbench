@@ -121,7 +121,28 @@ export function createMakeStore(gamePath: string, onStatusRead?: (bytes: Buffer)
     },
     readStatus: (char) => readFile(join(dir(char), 'status.json'), 'status.json', parseStatus, onStatusRead),
     readDecisions: (char) => readFile(join(dir(char), 'decisions.json'), 'decisions.json', parseDecisions) ?? emptyDecisions(char),
-    writeDecisions: (char, file) => writeJsonAtomic(join(dir(char), 'decisions.json'), file),
+    writeDecisions(char, file) {
+      const path = join(dir(char), 'decisions.json')
+      if (store.readSpec(char)?.kind !== 'map') {
+        writeJsonAtomic(path, file)
+        return
+      }
+      const latest = readFile(path, 'decisions.json', parseDecisions)
+      if (latest === null) {
+        writeJsonAtomic(path, file)
+        return
+      }
+      if (!latest.decisions.every((decision, i) => decision.id === file.decisions[i]?.id)
+          || file.decisions.length > latest.decisions.length + 1) {
+        throw new Error('다른 곳에서 결정이 저장되었습니다. 작업을 다시 열고 시도하세요.')
+      }
+      if (file.decisions.length === latest.decisions.length) {
+        if (JSON.stringify(file.decisions) === JSON.stringify(latest.decisions)) return
+        throw new Error('다른 곳에서 결정이 저장되었습니다. 작업을 다시 열고 시도하세요.')
+      }
+      const added = file.decisions[latest.decisions.length]
+      writeJsonAtomic(path, { ...latest, decisions: [...latest.decisions, added] })
+    },
     listPresets(): PresetFile[] {
       if (!existsSync(presets)) return []
       return readdirSync(presets)

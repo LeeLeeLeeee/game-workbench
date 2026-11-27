@@ -76,7 +76,7 @@ def load_rgba(path):
 
 
 def load_design(path, kind):
-    if kind != "tileset":
+    if kind not in ("tileset", "map"):
         return load_rgba(path), None
     data = path.read_bytes()
     return load_rgba(BytesIO(data)), hashlib.sha256(data).hexdigest()
@@ -963,28 +963,34 @@ def run(d, offset=None, box=None):
     source, source_hash = load_design(d / path, spec.get("kind"))
     if spec.get("kind") == "map":
         from map_geometry import colour_map
-        from map_terrain import TERRAIN, cells_valid, classified, painted
+        from map_terrain import TERRAIN, classified, colour_edits, overwrite_note, painted, update_painted
+        tile_hashes = {}
+        previous_message = st["steps"][STEP]["message"] or ""
+        previous_notice = previous_message if previous_message.startswith("먼저 저장한 지형을 덮어쓴 ") else None
         try:
             image = colour_map(source, spec["map"], colors, box)
-            data = classified(d, spec, image=image)
+            data = classified(d, spec, image=image, tile_hashes=tile_hashes)
         except (ValueError, OSError) as e:
             status.finish(d, STEP, "failed", checks=[{"id": "grid", "ok": False, "detail": str(e)}], message=str(e), cause="design")
             return 1
         out = d / STEP
         out.mkdir(exist_ok=True)
+
+        def build(snapshot):
+            edits, overwritten = snapshot
+            return {**painted(data, edits), "edits": edits}, overwrite_note(len(overwritten))
+
+        try:
+            notice = update_painted(d, d / TERRAIN, lambda: colour_edits(d, spec, data["terrains"]), build)
+        except (OSError, status.Stop) as e:
+            status.finish(d, STEP, "failed", message=str(e), cause="tool")
+            return 1
         image.save(out / "pixel.png")
         image.resize((image.width * 4, image.height * 4), Image.Resampling.NEAREST).save(out / "pixel-4x.png")
-        attempt = st["steps"][STEP]["attempt"]
-        earlier = (out / f"_attempt-{n}" / "terrain.json" for n in range(attempt - 1, 0, -1))
-        previous = next((path for path in earlier if path.is_file()), None)
-        if previous is not None:
-            edits = status.read_json(previous).get("edits", [])
-            if cells_valid(spec["map"], edits, {t["id"] for t in data["terrains"]}):
-                data = {**painted(data, edits), "edits": edits}
-        status.write_json_atomic(d / TERRAIN, data)
         status.finish(d, STEP, "needs_review", outputs=[{"file": "02-pixel/pixel.png", "label": "칸 색상표"},
                       {"file": "02-pixel/pixel-4x.png", "label": "칸 색상표 4배"}, {"file": TERRAIN, "label": "지형 칸"}],
-                      message="고른 디자인과 지형 칸을 비교하고 칸 색상표를 확정하세요.",
+                      message=" · ".join(dict.fromkeys(filter(None, ("고른 디자인과 지형 칸을 비교하고 칸 색상표를 확정하세요.", previous_notice, notice)))),
+                      input_hashes={str(path): source_hash, **tile_hashes},
                       checks=[{"id": "fits", "ok": True, "detail": f"{image.width}×{image.height} · 타일 한 칸당 색 하나"},
                               {"id": "palette", "ok": True, "detail": "팔레트 색으로 변환 · 빈 칸 없음"}])
         return 0

@@ -29,7 +29,7 @@ python3 tools/make/status.py prepare D
 - `stop`이 있으면 아무것도 하지 않고 그 문장을 사용자에게 그대로 전하고 끝냅니다(지문이 다르면 "앱에서 요청 다시 저장", 확인 대기, 실패, 모두 끝남, 더 이상 지원하지 않는 옛 `05-split` 요청).
 - `handled`: 이번에 처리한 결정. `confirm` → 그 단계 `done`. `pick` → 고른 후보가 결과가 되고 `done`. 픽셀 그림(02)이 실패한 뒤의 `pick`은 다른 후보(또는 같은 후보)로 다시 고른 것이며, 02부터 뒤 단계를 `_attempt-<n>/`에 보관하고 대기로 돌립니다. `redo`·`fix` → 그 단계 `pending`, `attempt + 1`, 이전 결과는 `<단계>/_attempt-<n>/`으로 옮김. 01–04의 `redo`는 뒤 단계도 초기화합니다. 05-joints의 `redo`·`fix`도 뒤의 06-parts를 함께 초기화하며, 06-parts를 다시 하면 06만 초기화합니다. 이미 대기 중인 뒤 단계의 시도 번호는 올리지 않습니다. `running`으로 남은 단계는 끊긴 것으로 보고 `pending`으로 되돌림. 단계별로 이어받는 파일은 각 단계 지침에 있습니다.
 - `next`: 할 단계. `guide`(오류 출력에도 `지침: …` 한 줄로 나옴)가 그 단계 지침 파일 `tools/make/steps/<단계>.md`입니다. `reasons`: 이 단계에 온 "다시 요청" 이유(이번 시도에 반영합니다). `fixes`는 이번 `prepare` 호출에서 새로 적용한 것 중 다음 단계의 좌표·칸 수정 요청만 담습니다. `prepare`가 이미 이어받은 파일에 적용했으므로 중복 추가하지 않습니다.
-- 입력 확인: `finish`는 그 단계 입력 파일의 sha256을 `inputs`에 적습니다(02: 고른 디자인, 03: `02-pixel/pixel.png`, 04: `03-clean/clean.png`, 05-joints: `04-touch/base.png`·`skeleton.json`, 06: 두 파일과 `05-joints/fit.json`, 아이템·프롭·재질·타일셋 05: `04-touch/base.png`, 맵 05: `02-pixel/pixel.png`와 선택한 타일셋·프롭의 설정·완성 상태·PNG·메타데이터). 확정 뒤 `04-touch/base.aseprite`가 바뀌어도 05·06의 입력이 바뀐 것으로 봅니다. 끝났거나 확인 대기인 단계의 입력이 그 뒤에 바뀌면 `prepare`가 멈추고 그 단계에 `inputs` 검사(안 맞음)를 남깁니다. 그 문장을 그대로 전합니다. 확정 결정을 처리할 때도 입력을 다시 검사합니다.
+- 입력 확인: `finish`는 그 단계 입력 파일의 sha256을 `inputs`에 적습니다(02: 고른 디자인, 맵 02: 고른 디자인과 지형 분류에 쓴 타일셋 PNG, 03: `02-pixel/pixel.png`, 04: `03-clean/clean.png`, 05-joints: `04-touch/base.png`·`skeleton.json`, 06: 두 파일과 `05-joints/fit.json`, 아이템·프롭·재질·타일셋 05: `04-touch/base.png`, 맵 05: `02-pixel/pixel.png`와 선택한 타일셋·프롭의 설정·완성 상태·PNG·메타데이터). 확정 뒤 `04-touch/base.aseprite`가 바뀌어도 05·06의 입력이 바뀐 것으로 봅니다. 끝났거나 확인 대기인 단계의 입력이 그 뒤에 바뀌면 `prepare`가 멈추고 그 단계에 `inputs` 검사(안 맞음)를 남깁니다. 그 문장을 그대로 전합니다. 확정 결정을 처리할 때도 입력을 다시 검사합니다.
 
 `next` 단계를 그 단계 지침대로 하고, 다시 `prepare`를 부릅니다. `stop`이 나올 때까지 반복합니다.
 
@@ -90,7 +90,7 @@ python3 tools/make/aseprite_io.py check D
 ## 5. 하지 않는 것
 
 - `spec.json`, `skeleton.json`, `skeleton-ref.png`, `prop-ref.png`, `tileset-ref.png`, `upper-ref.png`, `lower-ref.png`, `terrain-ref.png`, `style-ref.png`, `_game.json`, `requests/`, `decisions.json`, `_presets/`를 쓰거나 고치지 않습니다(앱의 파일). `status.json`은 `status.py`와 단계 도구로만 씁니다.
-- 확인 지점(후보를 고르는 01, 04, 아이템·프롭·재질·타일셋·맵의 05, 05-joints, 06-parts)을 스스로 `done`으로 만들지 않습니다. 사용자의 확정·선택은 `decisions.json`으로 옵니다.
+- 확인 지점(후보를 고르는 01, 맵 02, 04, 아이템·프롭·재질·타일셋·맵의 05, 05-joints, 06-parts)을 스스로 `done`으로 만들지 않습니다. 사용자의 확정·선택은 `decisions.json`으로 옵니다.
 - 뼈 이름·부모·IK 사슬·슬롯은 고치지 않습니다. 관절 위치는 `05-joints/fit.json`으로만 그림에 맞춥니다(`skeleton.json`은 그대로).
 - 끝났거나 확인 대기·실패인 단계를 스스로 다시 돌리지 않습니다. 사용자가 앱에서 "다시 요청"이나 다시 고르기를 한 뒤에 합니다(2절). 같은 실행 안에서 방금 돌린 도구를 단계 지침이 허락한 옵션으로 다시 돌리는 것은 예외입니다(예: 맵 `--box`, 재질 `--offset`).
 - 크기나 디테일을 맞추려고 image_gen을 다시 부르지 않습니다. 02와 04(Aseprite)에서 맞춥니다. 02가 캔버스·키 기준 때문에 실패하면 `--cause size`로 남기고 디자인 다시 요청을 권하지 않습니다.

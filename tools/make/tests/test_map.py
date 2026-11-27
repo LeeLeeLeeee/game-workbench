@@ -52,8 +52,11 @@ def base(d):
     status.prepare(d, now=NOW)
     (d / "02-pixel").mkdir(exist_ok=True)
     Image.new("RGBA", (8, 8), "#205020").save(d / "02-pixel/pixel.png")
-    for step in ("01-design", "02-pixel"):
-        status.finish(d, step, "done", now=NOW)
+    status.finish(d, "01-design", "done", now=NOW)
+    # A legacy room completed before the app stored terrain.json.
+    st = status.read_status(d)
+    st["steps"]["02-pixel"].update(state="done", endedAt=NOW)
+    status.save(d, st, NOW)
 
 
 def decide(d, kind, edits=None):
@@ -288,8 +291,8 @@ def test_reconfirming_colour_map_merges_edits_and_keeps_the_placement(map_dir, l
     assert prep["stop"] is None and prep["next"] == "05-map"
     assert prep["reasons"] == ["칸 색상표에서 1칸 고침"]
     assert map_terrain.review(map_dir)["terrain"][0][0] == dirt
-    with pytest.raises(status.Stop, match="칸 색상표가 바뀌었습니다"):
-        map_terrain.confirm(map_dir, draft["revision"], [new_cell])
+    assert map_terrain.confirm(map_dir, draft["revision"], [new_cell])["next"] == "05-map"
+    assert status.read_status(map_dir)["steps"]["05-map"]["attempt"] == 3
     assert map_tool.run(map_dir) == 0
     final = read(working)
     for key in ("props", "walls", "exits"):
@@ -429,16 +432,19 @@ def test_argument_errors_leave_status_and_outputs_unchanged(map_dir, capsys, arg
     assert not (map_dir / "05-map").exists()
 
 
-@pytest.mark.parametrize("bad", ["json", "terrain", "prop", "size", "range"])
+@pytest.mark.parametrize("bad", ["json", "edits", "terrain", "prop", "size", "range"])
 def test_bad_carried_layout_is_archived_and_rebuilt_from_colour_map(map_dir, bad):
     base(map_dir)
-    assert map_tool.run(map_dir, no_props=True) == 0
+    dirt = "color:#805030"
+    assert map_tool.run(map_dir, no_props=True, cells=[(0, 0, dirt)]) == 0
     path = map_dir / "05-map/placement.json"
     layout = read(path)
     if bad == "json":
         path.write_text("{broken json", encoding="utf-8")
     else:
-        if bad == "terrain":
+        if bad == "edits":
+            layout["terrainEdits"] = [{"x": 0, "y": 8, "terrain": dirt}]
+        elif bad == "terrain":
             layout["terrain"][0][0] = "wrong-id"
         elif bad == "prop":
             layout["props"] = [{"name": "missing", "x": 1, "y": 1}]
@@ -450,12 +456,16 @@ def test_bad_carried_layout_is_archived_and_rebuilt_from_colour_map(map_dir, bad
     bad_bytes = path.read_bytes()
     decide(map_dir, "redo")
     prep = status.prepare(map_dir)
+    if bad in ("json", "edits"):
+        assert "05-map/placement.json" in prep["stop"]
+        assert prep["handled"] == [] and path.read_bytes() == bad_bytes
+        assert not (map_dir / "05-map/_attempt-1").exists()
+        return
     assert prep["handled"] == ["d1"] and prep["next"] == "05-map"
-    assert prep["notes"] == ["이전 배치 파일을 읽을 수 없어 칸 색상표에서 다시 만듭니다."]
-    assert not path.exists()
     assert (map_dir / "05-map/_attempt-1/placement.json").read_bytes() == bad_bytes
     assert map_tool.run(map_dir, no_props=True) == 0
-    assert read(map_dir / "map.json")["terrain"] == [["color:#205020"] * 8 for _ in range(8)]
+    assert read(map_dir / "map.json")["terrain"][0][0] == dirt
+    assert read(path)["terrainEdits"] == [{"x": 0, "y": 0, "terrain": dirt}]
     assert "Traceback" not in (map_dir / "status.json").read_text()
 
 
@@ -465,7 +475,7 @@ def test_corrupt_working_json_has_only_a_plain_failure_message(map_dir):
     (map_dir / "05-map/placement.json").write_text("{not JSON", encoding="utf-8")
     assert map_tool.run(map_dir) == 1
     step = status.read_status(map_dir)["steps"]["05-map"]
-    assert step["state"] == "failed" and "배치 파일을 읽을 수 없습니다" in step["message"]
+    assert step["state"] == "failed" and "05-map/placement.json에서 칠한 칸을 읽을 수 없습니다" in step["message"]
     assert "Expecting" not in step["message"] and "Traceback" not in step["message"]
 
 
@@ -608,7 +618,8 @@ def test_v1_working_layout_upgrades_with_pass_check_only_in_working_file(map_dir
     assert map_tool.run(map_dir) == 0
     data = read(map_dir / "map.json")
     assert data["version"] == 2 and data["pass"] == ["........"] * 8
-    assert read(working) == {**data, "passCheck": "needed", "terrainEdits": []}
+    assert read(working) == {**data, "passCheck": "needed", "terrainEdits": [],
+                             "terrainMigratedFrom": map_terrain.layout_fingerprint({"version": 1, "props": [], "terrain": data["terrain"]})}
     decide(map_dir, "redo")
     assert map_tool.run(map_dir) == 0
     assert read(working)["passCheck"] == "needed"
@@ -630,3 +641,204 @@ def test_undrawn_terrain_clears_base_but_keeps_overhanging_boundary(layout):
     else:
         assert ground.getpixel((49, 48)) == (0, 0, 0, 0)
         assert ground.getpixel((60, 48))[3] == 255
+
+
+def test_empty_colour_reconfirmation_keeps_finished_layout(map_dir):
+    base(map_dir)
+    draft = map_terrain.review(map_dir)
+    map_terrain.confirm(map_dir, draft["revision"], [])
+    assert map_tool.run(map_dir, no_props=True) == 0
+    decide(map_dir, "confirm")
+    status.prepare(map_dir)
+    before = (map_dir / map_terrain.TERRAIN).read_bytes()
+    map_terrain.confirm(map_dir, map_terrain.review(map_dir)["revision"], [])
+    assert (map_dir / map_terrain.TERRAIN).read_bytes() == before
+    assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "done"
+
+
+def test_map_finish_cannot_bypass_app_confirmation(map_dir):
+    base(map_dir)
+    status.finish(map_dir, "02-pixel", "needs_review")
+    with pytest.raises(status.Stop, match="앱"):
+        status.finish(map_dir, "02-pixel", "done")
+
+
+def test_live_colour_confirmation_merges_paint_saved_after_journaling(map_dir, monkeypatch):
+    base(map_dir)
+    draft = map_terrain.review(map_dir)
+    path = map_dir / map_terrain.TERRAIN
+    prepare = status.prepare
+    grass, dirt = "color:#205020", "color:#805030"
+    late_edits = [{"x": 0, "y": 0, "terrain": grass}, {"x": 1, "y": 0, "terrain": dirt}]
+
+    def save_before_prepare(*args):
+        assert read(map_dir / "decisions.json")["decisions"][0]["kind"] == "confirm"
+        data = {"version": 1, "terrains": draft["terrains"], "terrain": draft["terrain"]}
+        status.write_json_atomic(path, {**map_terrain.painted(data, late_edits), "edits": late_edits})
+        return prepare(*args)
+
+    monkeypatch.setattr(status, "prepare", save_before_prepare)
+    cell = {"x": 0, "y": 0, "terrain": dirt}
+    assert "덮어쓴 1칸" in map_terrain.confirm(map_dir, draft["revision"], [cell])["notice"]
+    assert read(path)["edits"] == [cell, late_edits[1]]
+
+
+@pytest.mark.parametrize("change", ["pixel", "design", "missing-pixel"])
+def test_interrupted_confirmation_recovers_draft_when_review_changed(map_dir, monkeypatch, change):
+    base(map_dir)
+    design = map_dir / "01-design/design.png"
+    design.parent.mkdir(exist_ok=True)
+    Image.new("RGBA", (128, 128), "#205020").save(design)
+    status.finish(map_dir, "01-design", "done", [{"file": "01-design/design.png", "label": "디자인"}])
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    cell = {"x": 1, "y": 0, "terrain": "color:#805030"}
+    with monkeypatch.context() as patch:
+        patch.setattr(status, "prepare", lambda *args: {"handled": [], "stop": "interrupted"})
+        with pytest.raises(status.Stop, match="interrupted"):
+            map_terrain.confirm(map_dir, draft["revision"], [cell])
+    if change == "design":
+        Image.new("RGBA", (128, 128), "#805030").save(design)
+    elif change == "pixel":
+        Image.new("RGBA", (8, 8), "#805030").save(map_dir / map_terrain.PIXEL)
+    else:
+        (map_dir / map_terrain.PIXEL).unlink()
+    status.prepare(map_dir)
+    recovery = status.read_status(map_dir)["steps"]["02-pixel"]["terrainRecovery"]
+    assert recovery["cells"] == [cell]
+    assert "처리할 수 없" in recovery["message"]
+    assert status.read_status(map_dir)["steps"]["02-pixel"]["handled"] == ["d1"]
+    if change == "pixel":
+        reopened = map_terrain.review(map_dir)
+        map_terrain.confirm(map_dir, reopened["revision"], reopened["recovery"]["cells"])
+        assert "recovery" not in map_terrain.review(map_dir)
+    else:
+        decision = read(map_dir / "decisions.json")
+        decision["decisions"].append({"id": "d2", "kind": "redo", "step": "02-pixel", "reason": "디자인 변경", "choice": None, "at": NOW})
+        status.write_json_atomic(map_dir / "decisions.json", decision)
+        assert status.prepare(map_dir)["next"] == "02-pixel"
+        assert pixel.run(map_dir) == 0
+        assert map_terrain.review(map_dir)["recovery"]["cells"] == [cell]
+
+
+def test_colour_confirmation_rejects_changed_tile_images(map_dir):
+    finished_tileset(map_dir, "path_tiles", 47)
+    settings(map_dir, {**SETTINGS, "tilesets": ["path_tiles"]})
+    base(map_dir)
+    design = map_dir / "01-design/design.png"
+    design.parent.mkdir(exist_ok=True)
+    Image.new("RGBA", (128, 128), "#205020").save(design)
+    status.finish(map_dir, "01-design", "done", [{"file": "01-design/design.png", "label": "디자인"}])
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    rec = status.read_status(map_dir)["steps"]["02-pixel"]
+    for name in ("tiles.png", "lower.png"):
+        rel = f"../path_tiles/{name}"
+        assert rec["inputs"][rel] == status.sha256(map_dir / rel)
+    path = map_dir.parent / "path_tiles/lower.png"
+    Image.new("RGBA", (16, 16), "#FFFFFF").save(path)
+    with pytest.raises(status.Stop, match="입력"):
+        map_terrain.confirm(map_dir, draft["revision"], [])
+
+
+def test_pixel_rerun_keeps_current_and_recent_attempt_paint(map_dir):
+    finished_tileset(map_dir, "path_tiles", 47)
+    settings(map_dir, {**SETTINGS, "tilesets": ["path_tiles"]})
+    base(map_dir)
+    design = map_dir / "01-design/design.png"
+    design.parent.mkdir(exist_ok=True)
+    Image.new("RGBA", (128, 128), "#205020").save(design)
+    status.finish(map_dir, "01-design", "done", [{"file": "01-design/design.png", "label": "디자인"}])
+    assert pixel.run(map_dir) == 0
+    path = map_dir / map_terrain.TERRAIN
+    data = read(path)
+    current = {"x": 1, "y": 0, "terrain": "asset:dirt"}
+    earlier = {"x": 2, "y": 0, "terrain": "asset:dirt"}
+    archive = path.parent / "_attempt-1"
+    archive.mkdir()
+    status.write_json_atomic(archive / path.name, {**map_terrain.painted(data, [earlier]), "edits": [earlier]})
+    status.write_json_atomic(path, {**map_terrain.painted(data, [current]), "edits": [current]})
+    assert pixel.run(map_dir) == 0
+    assert read(path)["edits"] == [earlier, current]
+    (archive / path.name).write_text("{", encoding="utf-8")
+    before = path.read_bytes()
+    assert pixel.run(map_dir) == 1
+    assert path.read_bytes() == before
+    assert "_attempt-1/terrain.json" in status.read_status(map_dir)["steps"]["02-pixel"]["message"]
+
+
+@pytest.mark.parametrize("archived", [False, True])
+def test_map_rereads_placement_before_write(map_dir, monkeypatch, archived):
+    base(map_dir)
+    grass, dirt = "color:#205020", "color:#805030"
+    assert map_tool.run(map_dir, no_props=True) == 0
+    status.start(map_dir, "05-map")
+    path = map_dir / "05-map/placement.json"
+    if archived:
+        target = path.parent / "_attempt-1" / path.name
+        target.parent.mkdir()
+        old_edits = [{"x": 0, "y": 0, "terrain": dirt}]
+        status.write_json_atomic(target, {**map_terrain.painted(read(path), old_edits), "terrainEdits": old_edits})
+    draw = map_tool.render_preview
+    late_edits = [{"x": 0, "y": 0, "terrain": grass}, {"x": 1, "y": 0, "terrain": dirt}]
+
+    def render_with_late_paint(*args):
+        monkeypatch.setattr(map_tool, "render_preview", draw)
+        data = read(path)
+        status.write_json_atomic(path, {**map_terrain.painted(data, late_edits), "terrainEdits": late_edits})
+        return draw(*args)
+
+    monkeypatch.setattr(map_tool, "render_preview", render_with_late_paint)
+    assert map_tool.run(map_dir, cells=[(0, 0, dirt)]) == 0
+    assert read(map_dir / "map.json")["terrain"][0][:2] == [dirt, dirt]
+    assert read(path)["terrainEdits"] == [{**late_edits[0], "terrain": dirt}, late_edits[1]]
+    assert "덮어쓴 1칸" in status.read_status(map_dir)["steps"]["05-map"]["message"]
+
+
+@pytest.mark.parametrize("step, name, key", [
+    ("02-pixel", "terrain.json", "edits"), ("05-map", "placement.json", "terrainEdits")])
+def test_redo_keeps_paint_from_current_and_previous_attempt(map_dir, step, name, key):
+    base(map_dir)
+    path = map_dir / step / name
+    dirt = "color:#805030"
+    if step == "02-pixel":
+        design = map_dir / "01-design/design.png"
+        design.parent.mkdir(exist_ok=True)
+        Image.new("RGBA", (128, 128), "#205020").save(design)
+        status.finish(map_dir, "01-design", "done", [{"file": "01-design/design.png", "label": "디자인"}])
+        assert pixel.run(map_dir) == 0
+    else:
+        assert map_tool.run(map_dir, no_props=True) == 0
+    data = read(path)
+    st = status.read_status(map_dir)
+    st["steps"][step]["attempt"] = 2
+    status.save(map_dir, st)
+    cells = [{"x": n, "y": 0, "terrain": dirt} for n in range(2)]
+    archive = path.parent / "_attempt-1"
+    archive.mkdir()
+    for target, cell in zip((archive / name, path), cells):
+        status.write_json_atomic(target, {**map_terrain.painted(data, [cell]), key: [cell]})
+    path_decisions = map_dir / "decisions.json"
+    decision = {"id": "d1", "step": step, "kind": "redo", "reason": "다시 만들기", "choice": None, "at": NOW}
+    status.write_json_atomic(path_decisions, {**read(path_decisions), "decisions": [decision]})
+    assert status.prepare(map_dir)["next"] == step
+    assert (pixel.run(map_dir) if step == "02-pixel" else map_tool.run(map_dir)) == 0
+    assert read(path)[key] == cells
+
+
+def test_colour_reconfirmation_keeps_map_paint_when_prop_is_unfinished(map_dir):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    dirt = "color:#805030"
+    assert map_tool.run(map_dir, [{"name": "tree", "x": 2, "y": 2}], cells=[(1, 0, dirt)]) == 0
+    path = map_dir.parent / "tree/status.json"
+    ready = read(path)
+    status.write_json_atomic(path, {"version": 1, "steps": {"05-prop": {"state": "pending"}}})
+    draft = map_terrain.review(map_dir)
+    map_terrain.confirm(map_dir, draft["revision"], [{"x": 0, "y": 0, "terrain": dirt}])
+    working = map_dir / "05-map/placement.json"
+    assert read(working)["terrainEdits"] == [{"x": 1, "y": 0, "terrain": dirt}]
+    status.write_json_atomic(path, ready)
+    assert map_tool.run(map_dir) == 0
+    assert read(map_dir / "map.json")["terrain"][0][:2] == [dirt, dirt]

@@ -171,11 +171,16 @@ def save(d, status, now=None):
     write_json_atomic(Path(d) / "status.json", status)
 
 
-def archive(d, step, rec):
+def archive(d, step, rec, spec):
     """Move the step folder's files (and outputs kept elsewhere, e.g. <char>.aseprite) into <step>/_attempt-<n>/."""
     d, out = Path(d), Path(d) / step
     dest = out / f"_attempt-{rec['attempt']}"
-    moving = [p for p in out.iterdir() if not p.name.startswith("_attempt-")] if out.exists() else []
+    paint = {"02-pixel": "terrain.json", "05-map": "placement.json"}.get(step) if spec.get("kind") == "map" else None
+    note = None
+    if paint:
+        from map_terrain import archive_paint
+        note = archive_paint(d, out / paint, dest / paint, spec, rec.get("inputs", {}))
+    moving = [p for p in out.iterdir() if p.name != paint and not p.name.startswith("_attempt-")] if out.exists() else []
     if STEP_RULES[step].get("fix") not in ("joints", "cells"):
         moving += [d / o["file"] for o in rec["outputs"] if (d / o["file"]).exists() and out not in (d / o["file"]).parents]
     for p in moving:
@@ -183,10 +188,9 @@ def archive(d, step, rec):
         # Preserve the hand-edited atlas and the last exported copy when they share a name.
         if step == "05-tileset" and p.parent != out and target.exists():
             target = dest / "outputs" / p.name
-        if step == "05-map" and p.name == "placement.json" and target.exists():
-            continue
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(p), str(target))
+    return note
 
 
 def has_pending_tileset_work(d, step):
@@ -335,21 +339,20 @@ def moved_fit(sk, fit, moves):
     return fit
 
 
-def map_carry(d, path):
-    """A damaged working copy stays in the archive; it must not poison the next attempt."""
-    from map import resources, palette_terrains
-    try:
-        spec = read_json(Path(d) / "spec.json")
-        terrains, _, _, _ = resources(Path(d), spec["map"])
-        layout = json.loads(path.read_text(encoding="utf-8"))
-        if valid_map_layout(spec["map"], layout, {t["id"] for t in terrains or palette_terrains(spec)}):
-            return layout
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return None
+def carry_map_paint(d, spec, path, inputs, edits):
+    from map_terrain import merge_paint, overwrite_note, placement, update_painted
+
+    def build(snapshot):
+        layout, conflicts = snapshot
+        if layout is None or edits is None:
+            return layout, overwrite_note(len(conflicts))
+        cells, overwritten = merge_paint(layout["terrainEdits"], edits["terrain"])
+        return {**apply_map_fix(layout, edits), "terrainEdits": cells}, overwrite_note(len(conflicts | overwritten))
+
+    return update_painted(d, path, lambda: placement(d, spec, inputs), build)
 
 
-def apply_decisions(d, status, decisions, notes=None):
+def apply_decisions(d, status, decisions, notes=None, live_confirmation=None):
     """confirm/pick -> done; redo/fix -> a new pending attempt, archiving results and carrying new fit/edits.
     Joint redos also reset parts. Returns the ids applied, in id order."""
     steps = status["steps"]
@@ -361,11 +364,23 @@ def apply_decisions(d, status, decisions, notes=None):
         if dec["kind"] == "fix":
             fix_edits(d, dec, steps[dec["step"]])
     applied = []
+    spec = read_json(Path(d) / "spec.json")
+    if spec.get("kind") == "map":
+        from map_terrain import linked_redo, retire_confirmation
+        applied = retire_confirmation(Path(d), spec, status, pending, live_confirmation)
+        if applied:
+            save(d, status)
+        pending = [dec for dec in pending if dec["id"] not in applied]
     for dec in pending:
         rec = steps[dec["step"]]
         rule = STEP_RULES[dec["step"]]
+        if (spec.get("kind") == "map" and dec.get("reason") == "칸 색상표에서 0칸 고침"
+                and any(prev["step"] == "02-pixel" and prev["kind"] == "confirm" and linked_redo(prev, dec) for prev in decisions)):
+            rec["handled"].append(dec["id"])
+            applied.append(dec["id"])
+            continue
         if dec["kind"] == "confirm":
-            kind = read_json(Path(d) / "spec.json").get("kind", "character")
+            kind = spec.get("kind", "character")
             gates = rule.get("kindGates", {}).get(kind, rule.get("gateChecks", ("fits",)))
             if any(not c.get("ok") and c.get("id") != rule.get("reasonCheck")
                    and (gates == "all" or c.get("id") in gates) for c in rec["checks"]):
@@ -381,7 +396,7 @@ def apply_decisions(d, status, decisions, notes=None):
             if kind == "map" and dec["step"] == "02-pixel":
                 from map_terrain import apply_confirmation
                 try:
-                    apply_confirmation(Path(d), read_json(Path(d) / "spec.json"), status, dec)
+                    apply_confirmation(Path(d), spec, status, dec)
                 except (ValueError, OSError, KeyError, TypeError) as e:
                     raise Stop(f"칸 색상표를 확정할 수 없습니다: {e}") from e
             rec["state"] = "done"
@@ -392,8 +407,15 @@ def apply_decisions(d, status, decisions, notes=None):
             for sid in step_ids[step_ids.index(dec["step"]) + 1:]:
                 if steps[sid]["state"] == "pending" and not has_pending_tileset_work(d, sid):
                     continue
-                archive(d, sid, steps[sid])
-                steps[sid] = blank_record(steps[sid]["attempt"] + 1, steps[sid]["handled"])
+                old = steps[sid]
+                note = archive(d, sid, old, spec)
+                steps[sid] = blank_record(old["attempt"] + 1, old["handled"])
+                if note:
+                    steps[sid]["message"] = note
+                    if notes is not None:
+                        notes.append(note)
+                if sid == "02-pixel" and "terrainRecovery" in old:
+                    steps[sid]["terrainRecovery"] = old["terrainRecovery"]
             rec["outputs"] = [{"file": dec["choice"], "label": PICK_LABEL}]
             rec["state"] = "done"
         else:
@@ -401,8 +423,8 @@ def apply_decisions(d, status, decisions, notes=None):
             local = dec["kind"] == "fix" or rule.get("local", False)
             later = rule.get("reset", ()) if local else step_ids[step_ids.index(dec["step"]) + 1:]
             reset = (dec["step"], *later)
-            if dec["step"] == "02-pixel" and "05-map" in later:
-                reset = ("05-map", dec["step"])
+            if "05-map" in later:
+                reset = ("05-map", *(sid for sid in reset if sid != "05-map"))
             for sid in reset:
                 old = steps[sid]
                 step_rule = STEP_RULES[sid]
@@ -410,26 +432,9 @@ def apply_decisions(d, status, decisions, notes=None):
                 if sid != dec["step"] and old["state"] == "pending" and not has_pending_tileset_work(d, sid):
                     continue
                 fix = step_rule.get("fix")
-                carry_map = fix == "map" and (local or dec["step"] == "02-pixel")
-                carry_name = step_rule.get("carry") if local or carry_map else None
+                carry_name = step_rule.get("carry") if local or fix == "map" else None
                 carry_path = Path(d) / sid / carry_name if carry_name else None
-                if carry_map:
-                    from map_terrain import migrate
-                    archived = carry_path.parent / f"_attempt-{old['attempt']}"
-                    source = next((p for p in (carry_path, archived / "placement.json", Path(d) / "map.json", archived / "map.json")
-                                   if p.exists()), carry_path)
-                    carry = map_carry(d, source) if source.exists() else None
-                    if carry is not None and "terrainEdits" not in carry:
-                        try:
-                            carry = migrate(Path(d), read_json(Path(d) / "spec.json"), carry, old.get("inputs", {}))
-                        except (ValueError, OSError, KeyError, TypeError) as e:
-                            raise Stop(f"옛 배치의 지형을 보존할 수 없습니다: {e}") from e
-                    if source.exists() and carry is None and notes is not None:
-                        note = "이전 배치 파일을 읽을 수 없어 칸 색상표에서 다시 만듭니다."
-                        if note not in notes:
-                            notes.append(note)
-                else:
-                    carry = json.loads(carry_path.read_text(encoding="utf-8")) if carry_path and carry_path.exists() else None
+                carry = json.loads(carry_path.read_text(encoding="utf-8")) if fix != "map" and carry_path and carry_path.exists() else None
                 rule_images = step_rule.get("carryImages", (step_rule.get("carryImage"),)) if local else ()
                 images = {name: (Path(d) / sid / name).read_bytes() for name in rule_images if name and (Path(d) / sid / name).exists()}
                 if sid == "06-parts" and dec["step"] == "05-joints" and isinstance(carry, list):
@@ -446,18 +451,16 @@ def apply_decisions(d, status, decisions, notes=None):
                     carry = {key: carry[key] for key in ("anchor", "collision") if key in carry
                              and (source == "app" or isinstance(source, dict) and source.get(key) == "app")}
                     carry = {**carry, "source": {key: "app" for key in carry}} if carry else None
-                archive(d, sid, old)
-                if dec["kind"] == "fix" and sid == dec["step"]:
+                maps_note = archive(d, sid, old, spec)
+                if fix == "map":
+                    edits = dec["edits"] if dec["kind"] == "fix" and sid == dec["step"] else None
+                    carry_note = carry_map_paint(Path(d), spec, carry_path, old.get("inputs", {}), edits)
+                    maps_note = " · ".join(dict.fromkeys(filter(None, (maps_note, carry_note))))
+                elif dec["kind"] == "fix" and sid == dec["step"]:
                     if fix == "joints":
                         carry = moved_fit(read_json(Path(d) / "skeleton.json"), carry or {}, dec["edits"]["joints"])
                     elif fix in ("grip", "material", "tileset"):
                         carry = {**dec["edits"], "source": "app"}
-                    elif fix == "map" and carry is not None:
-                        from map_terrain import merge_cells
-                        carry = apply_map_fix(carry, dec["edits"])
-                        carry["terrainEdits"] = merge_cells(carry["terrainEdits"], dec["edits"]["terrain"])
-                    elif fix == "map":
-                        carry = None
                     elif fix == "prop":
                         source = {**(carry or {}).get("source", {}), **{key: "app" for key in dec["edits"]}}
                         carry = {**(carry or {}), **dec["edits"], "source": source}
@@ -471,6 +474,12 @@ def apply_decisions(d, status, decisions, notes=None):
                     image_path.parent.mkdir(parents=True, exist_ok=True)
                     image_path.write_bytes(image)
                 steps[sid] = blank_record(old["attempt"] + 1, old["handled"])
+                if sid == "02-pixel" and "terrainRecovery" in old:
+                    steps[sid]["terrainRecovery"] = old["terrainRecovery"]
+                if maps_note:
+                    steps[sid]["message"] = maps_note
+                    if notes is not None:
+                        notes.append(maps_note)
             rec = steps[dec["step"]]
         rec["handled"].append(dec["id"])
         applied.append(dec["id"])
@@ -537,11 +546,20 @@ def aseprite_edited(d):
     return sha256(ase) != json.loads(rec.read_text(encoding="utf-8")).get("aseprite")
 
 
-def prepare(d, now=None):
+def prepare(d, now=None, live_confirmation=None):
     try:
-        _, spec, _, status, decisions = load(d)
+        loaded = load(d)
+        if loaded[1].get("kind") == "map":
+            from map_terrain import locked
+            with locked(d, "map-decisions"):
+                return prepare_loaded(d, now, load(d), live_confirmation)
+        return prepare_loaded(d, now, loaded)
     except Stop as e:
         return {"next": None, "attempt": None, "reasons": [], "stop": str(e), "handled": []}
+
+
+def prepare_loaded(d, now, loaded, live_confirmation=None):
+    _, spec, _, status, decisions = loaded
     fresh = not (Path(d) / "status.json").exists()
     interrupted = [s for s, rec in status["steps"].items() if rec["state"] == "running"]
     for sid in interrupted:
@@ -549,7 +567,7 @@ def prepare(d, now=None):
     notes = []
     kind = spec.get("kind", "character")
     try:
-        applied = apply_decisions(d, status, decisions, notes)
+        applied = apply_decisions(d, status, decisions, notes, live_confirmation)
     except Stop as e:
         return {"next": None, "attempt": None, "reasons": [], "stop": str(e), "handled": []}
     if fresh or interrupted or applied:
@@ -571,6 +589,10 @@ def prepare(d, now=None):
         return {"next": None, "attempt": None, "reasons": [],
                 "stop": f"{step_label(sid, kind)} 제작 뒤 입력이 바뀌었습니다. "
                         f"앱에서 {'픽셀 그림' if STEP_RULES[sid].get('local') and any(f.startswith('04-touch/base.') for f in changed) else step_label(sid, kind)}의 '다시 요청'에 이유를 적으세요.", "handled": applied}
+    if kind == "map":
+        colour = status["steps"]["02-pixel"]
+        if colour["state"] in ("done", "needs_review") and "terrainRecovery" in colour:
+            return {"next": None, "attempt": None, "reasons": [], "stop": colour["terrainRecovery"]["message"], "handled": applied}
     nxt, stop = next_step(status, kind)
     by_id = {x["id"]: x for x in decisions}
     reasons = [] if nxt is None else [by_id[i]["reason"] for i in status["steps"][nxt]["handled"]
@@ -615,13 +637,13 @@ def start(d, step, now=None):
     rec = status["steps"][step]
     now = now or now_iso()
     rec.update(state="running", startedAt=now, endedAt=None, outputs=[], candidates=[], checks=[], message=None)
-    for key in ("inputs", "cause", "diagnosis"):
+    for key in ("inputs", "cause", "diagnosis", "terrainConfirmedAttempt"):
         rec.pop(key, None)
     save(d, status, now)
 
 
 def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, now=None, extra_inputs=(),
-           cause=None, diagnosis=None):
+           cause=None, diagnosis=None, input_hashes=None):
     """Last write of a step: its files must already exist. cause and diagnosis (a .md in the folder) are for failed."""
     if state not in END_STATES:
         raise ValueError(f"state must be one of {END_STATES}")
@@ -639,6 +661,11 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
     status = read_status(d)
     now = now or now_iso()
     rec = status["steps"][step]
+    if step == "02-pixel" and state == "done" and "05-map" in status["steps"]:
+        if rec.get("terrainConfirmedAttempt") == rec["attempt"] or (
+                rec["state"] == "done" and not (Path(d) / "02-pixel/terrain.json").exists()):
+            return
+        raise Stop("맵의 칸 색상표는 앱에서 확정하세요.")
     if state == "failed" and rec["state"] == "failed":
         # The agent annotating a failure a tool recorded (e.g. pixel.py's 02): what it does not give again stays.
         outputs, candidates, checks = outputs or rec["outputs"], candidates or rec["candidates"], checks or rec["checks"]
@@ -650,6 +677,7 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
         if value is not None:
             rec[key] = value
     inputs = {f: sha256(Path(d) / f) for f in [*input_files(status, step, d), *extra_inputs] if (Path(d) / f).exists()}
+    inputs.update(input_hashes or {})
     if inputs:
         rec["inputs"] = inputs
     save(d, status, now)
@@ -692,8 +720,12 @@ def main(argv=None):
         return 0
     checks = json.loads(a.checks.read_text(encoding="utf-8")) if a.checks else []
     checks += [{"id": i, "ok": ok == "ok", "detail": detail} for i, ok, detail in a.check]
-    finish(a.char_dir, a.step, a.state, [{"file": p, "label": label} for p, label in a.output], a.candidate, checks,
-           a.message, cause=a.cause, diagnosis=a.diagnosis)
+    try:
+        finish(a.char_dir, a.step, a.state, [{"file": p, "label": label} for p, label in a.output], a.candidate, checks,
+               a.message, cause=a.cause, diagnosis=a.diagnosis)
+    except Stop as e:
+        print(str(e), file=sys.stderr)
+        return 1
     return 0
 
 

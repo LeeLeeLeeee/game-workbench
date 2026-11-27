@@ -3252,7 +3252,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
     await wb.makerSaveGameSettings('sprite-lab', 'side', 32)
   })
   const now = new Date().toISOString()
-  const tileset = { tileSize: 32, view: 'side' as const, layout: 16 as const, upper: { source: 'words' as const, description: '초록 풀' }, lower: { source: 'words' as const, description: '갈색 흙' } }
+  const tileset = { tileSize: 32, view: 'side' as const, layout: 16 as const, upper: { source: 'words' as const, description: '갈색 흙' }, lower: { source: 'words' as const, description: '초록 풀' } }
   const resources = [
     newSpec('map_ground', { kind: 'tileset', tileset }, now, []),
     newSpec('map_tree', { kind: 'prop', prop: { tileSize: 32, view: 'side', footprint: [1, 1], heightAllowance: 1, shadow: false } }, now, [])
@@ -3271,6 +3271,15 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
     writeFileSync(join(dir, `${spec.kind}.json`), JSON.stringify(meta))
     const image = new PNG({ width: spec.kind === 'tileset' ? 256 : 32, height: 64 })
     image.data.fill(255)
+    if (spec.kind === 'tileset') {
+      const [x, y] = tileEntries(tileset).at(-1)!.atlas
+      for (let row = y * 32; row < (y + 1) * 32; row++) {
+        for (let col = x * 32; col < (x + 1) * 32; col++) {
+          const offset = (row * image.width + col) * 4
+          image.data.set([128, 80, 48, 255], offset)
+        }
+      }
+    }
     writeFileSync(join(dir, spec.kind === 'tileset' ? 'tiles.png' : `${spec.char}.png`), PNG.sync.write(image))
   }
   const form = await newAsset()
@@ -3342,7 +3351,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   const concept = new PNG({ width: 256, height: 256 })
   concept.data.fill(255)
   const conceptBytes = PNG.sync.write(concept)
-  for (const file of ['01-design/a.png', '01-design/b.png', 'map-preview.png']) writeFileSync(join(dir, file), conceptBytes)
+  for (const file of ['01-design/a.png', '01-design/b.png']) writeFileSync(join(dir, file), conceptBytes)
   const colour = new PNG({ width: 8, height: 8 })
   colour.data.fill(255)
   const colourBytes = PNG.sync.write(colour)
@@ -3382,8 +3391,10 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   status.steps['01-design'].outputs = [{ file: '01-design/a.png', label: '고른 디자인' }]
   status.steps['02-pixel'].state = 'needs_review'
   status.steps['02-pixel'].outputs = [{ file: '02-pixel/pixel.png', label: '칸 색상표' }]
-  const terrains = [{ id: 'grass', name: '풀', color: '#205020' }, { id: 'dirt', name: '흙', color: '#805030' }]
-  const initialTerrain = Array.from({ length: 8 }, () => Array.from({ length: 8 }, () => 'grass'))
+  const grass = 'words:초록 풀'
+  const dirt = 'words:갈색 흙'
+  const terrains = [{ id: grass, name: '초록 풀', color: '#205020' }, { id: dirt, name: '갈색 흙', color: '#805030' }]
+  const initialTerrain = Array.from({ length: 8 }, () => Array.from({ length: 8 }, () => grass))
   const terrainPath = join(dir, '02-pixel/terrain.json')
   writeFileSync(terrainPath, JSON.stringify({ version: 1, terrains, terrain: initialTerrain }))
   status.updatedAt = new Date().toISOString()
@@ -3394,28 +3405,22 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expect(nextTask()).toContainText('확인 대기')
   await expect(terrainReview.getByRole('img', { name: '고른 맵 디자인', exact: true })).toBeVisible()
   await expect(terrainDrawing).toBeVisible()
-  await terrainReview.getByLabel('칠할 지형', { exact: true }).selectOption('dirt')
+  await terrainReview.getByLabel('칠할 지형', { exact: true }).selectOption(dirt)
   const box = await terrainDrawing.boundingBox()
   await terrainReview.getByRole('button', { name: '지형 칸', exact: true }).press('Enter')
   await expect(terrainDrawing.locator('path[fill="#805030"]')).toHaveCount(1)
   expect(await terrainDrawing.boundingBox()).toEqual(box)
-  expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0][0]).toBe('grass')
-  await page.getByRole('button', { name: '칸 색상표 확정', exact: true }).click()
+  expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0][0]).toBe(grass)
+  await page.getByRole('button', { name: '02 칸 색상표 확정', exact: true }).click()
   await expect.poll(() => JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')).steps['02-pixel'].state).toBe('done')
-  expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0][0]).toBe('dirt')
+  expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0][0]).toBe(dirt)
+  const mapTool = join(APP_DIR, '..', 'tools/make/map.py')
+  execFileSync('python3', [mapTool, dir, '--prop', 'map_tree', '2', '2'])
   Object.assign(status, JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')))
-  const finishStep = status.steps['05-map']
-  finishStep.state = 'needs_review'
-  finishStep.outputs = [{ file: 'map-preview.png', label: '배치 미리보기' }, { file: 'map.json', label: 'Godot용 배치 초안' }]
+  let finishStep = status.steps['05-map']
+  const originalChecks = finishStep.checks
   finishStep.checks = [{ id: 'terrain', ok: false, detail: '지형을 다시 확인하세요.' }]
-  // The prop picture the draft was made from, as map.py records its inputs.
   const treeFile = join(game, 'art/make/map_tree/map_tree.png')
-  finishStep.inputs = { '../map_tree/map_tree.png': createHash('sha256').update(readFileSync(treeFile)).digest('hex') }
-  const output: MapOutput = { version: 1, size: [8, 8], tileSize: 32, view: 'side',
-    terrains, terrain: initialTerrain, props: [{ name: 'map_tree', x: 2, y: 2 }],
-    missingTilesets: [{ a: 'grass', b: 'dirt' }], junctions: 0, preview: { size: mapCanvas(spec.map), origin: [0, 0] } }
-  output.terrain[0][0] = 'dirt'
-  writeFileSync(join(dir, 'map.json'), JSON.stringify(output))
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   const finish = stage('배치 초안')
@@ -3433,7 +3438,7 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await page.getByRole('group', { name: '맵 보기' }).getByRole('button', { name: '배치 보기', exact: true }).click()
   await expect(page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })).toHaveCount(0)
   await expectNoPageScroll()
-  finishStep.checks[0].ok = true
+  finishStep.checks = originalChecks
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
@@ -3448,11 +3453,10 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
     await expectNoPageScroll()
   }
   await zoom.getByRole('button', { name: '맞춤', exact: true }).click()
-  // 바탕 재질 빼기 (G-112): the pixels equal to map_ground's lower tile (all white here) go, over a grey stage; the
-  // white 32×64 map_tree goes back on (2,048 pixels), as the game draws props over its terrain (T7 review P2-5).
+  // 바탕 재질 빼기 (G-112): the white base goes away, with a 16×16 brown corner and the 32×64 white prop still visible.
   const backdrop = page.locator('.view-bar').getByRole('group', { name: '맵 바탕', exact: true })
   await backdrop.getByRole('button', { name: '바탕 재질 빼기', exact: true }).click()
-  await expect(result.getByRole('status').first()).toContainText('바탕 재질과 같은 픽셀 63,488개를 빼고 회색 위에 보임')
+  await expect(result.getByRole('status').first()).toContainText('바탕 재질과 같은 픽셀 63,232개를 빼고 회색 위에 보임')
   await expect(result.locator('.mk-map-stage')).toHaveAttribute('data-clear', 'true')
   await expectNoPageScroll()
   await backdrop.getByRole('button', { name: '그림 그대로', exact: true }).click()
@@ -3477,9 +3481,8 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expect(result).toContainText('바탕 재질 빼기 꺼짐: 맵을 만든 뒤 프롭 그림(map_tree)이 바뀌어')
   await offCell.press('ArrowLeft')
   writeFileSync(treeFile, treeBytes)
-  await result.locator('summary').click()
-  await expect(result).toContainText('이어 줄 타일셋 없음: 풀 / 흙')
-  await result.getByLabel('칠할 지형', { exact: true }).selectOption('dirt')
+  await expect(result).toContainText('초록 풀')
+  await result.getByLabel('칠할 지형', { exact: true }).selectOption(dirt)
   const cell = result.getByRole('button', { name: '지형 칸', exact: true })
   await cell.focus()
   await cell.press('ArrowRight')
@@ -3524,11 +3527,15 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   const fix = (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
   expect(fix).toMatchObject({ step: '05-map', kind: 'fix', edits: { props: [{ index: 0, x: 4, y: 3 }] } })
   expect(fix.edits && 'terrain' in fix.edits ? fix.edits.terrain : []).toEqual(expect.arrayContaining([
-    { x: 1, y: 0, terrain: 'dirt' }, ...Array.from({ length: 8 }, (_, x) => ({ x, y: 1, terrain: 'dirt' }))
+    { x: 1, y: 0, terrain: dirt }, ...Array.from({ length: 8 }, (_, x) => ({ x, y: 1, terrain: dirt }))
   ]))
   await expect(finish).toContainText('에이전트 차례')
   expect(readFileSync(join(dir, '02-pixel/pixel.png'))).toEqual(colourBytes)
-  finishStep.handled.push(fix.id)
+  const statusTool = join(APP_DIR, '..', 'tools/make/status.py')
+  execFileSync('python3', [statusTool, 'prepare', dir])
+  Object.assign(status, JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')))
+  finishStep = status.steps['05-map']
+  const preparedStatus = JSON.stringify(status)
   finishStep.state = 'running'
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
@@ -3538,21 +3545,20 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await expect(finish).toContainText('응답 없음')
   await expectNoPageScroll()
   finishStep.state = 'failed'
-  finishStep.checks[0].ok = false
+  finishStep.checks = [{ id: 'terrain', ok: false, detail: '지형을 다시 확인하세요.' }]
   status.updatedAt = new Date().toISOString()
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   await expect(nextTask()).toContainText('에이전트가 ‘배치 초안’ 단계를 마치지 못했습니다')
   await expect(confirm).toHaveCount(0)
   await expectNoPageScroll()
-  finishStep.state = 'needs_review'
-  finishStep.attempt++
-  finishStep.checks[0].ok = true
-  output.terrain[0][1] = 'dirt'
-  output.terrain[1].fill('dirt')
-  output.props[0] = { name: 'map_tree', x: 4, y: 3 }
-  writeFileSync(join(dir, 'map.json'), JSON.stringify(output))
-  status.updatedAt = new Date().toISOString()
-  writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
+  writeFileSync(join(dir, 'status.json'), preparedStatus)
+  execFileSync('python3', [mapTool, dir])
+  const readLayout = (): MapOutput => JSON.parse(readFileSync(join(dir, 'map.json'), 'utf8')) as MapOutput
+  expect(readLayout().terrain[0].slice(0, 2)).toEqual([dirt, dirt])
+  expect(readLayout().terrain[1]).toEqual(Array(8).fill(dirt))
+  expect(readLayout().props[0]).toMatchObject({ name: 'map_tree', x: 4, y: 3 })
+  Object.assign(status, JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')))
+  finishStep = status.steps['05-map']
   await expect(confirm).toBeEnabled()
   await expectCompactReview(svg, '확정하고 게임에 넣기')
   await confirm.click()
@@ -3574,10 +3580,13 @@ test('맵: choose finished assets, review a tiny colour map, paint and move prop
   await launchMaker()
   await openMade('forest_village')
   await stage('칸 색상표').click()
-  await expect(terrainDrawing.locator('path[fill="#805030"]')).toHaveCount(1)
+  const reopenedTerrain = page.getByRole('region', { name: '칸 색상표 확인', exact: true }).getByLabel('맵 편집 그림', { exact: true })
+  await expect(reopenedTerrain.locator('path[fill="#805030"]')).toHaveCount(1)
   await stage('게임에 들어감').click()
   await page.getByRole('group', { name: '맵 보기' }).getByRole('button', { name: '칸 색상표', exact: true }).click()
-  await expect(svg.locator('path[fill="#805030"]')).toHaveCount(10)
+  const reopenedMap = page.getByRole('region', { name: '맵 배치 초안', exact: true }).getByLabel('맵 편집 그림', { exact: true })
+  await expect(reopenedMap.locator('path[fill="#805030"]')).toHaveCount(10)
+  expect(readLayout().terrain.flat().filter((cell) => cell === dirt)).toHaveLength(10)
 })
 
 test('맵: quarter view uses a diamond grid, refuses odd tiles and allows no finished assets', async () => {

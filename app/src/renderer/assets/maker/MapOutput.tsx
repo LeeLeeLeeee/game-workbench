@@ -21,6 +21,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const [selectedMode, setMode] = useState<'preview' | 'concept' | 'terrain'>('preview')
   const mode = reviewingTerrain ? 'terrain' : selectedMode
   const [loadProblem, setLoadProblem] = useState<string | null>(null)
+  const [recoveryMessage, setRecoveryMessage] = useState('')
   const [zoom, setZoom] = useState<number | 'fit' | null>(null)
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const [area, setArea] = useState<Point>([320, 240])
@@ -36,6 +37,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const settings = view.spec.map
   const draft = isMapFix(edits) ? edits : null
   const latest = useRef<MapFix | null>(draft)
+  const recovered = useRef<string | null>(null)
   const lastCell = useRef<Point | null>(null)
   latest.current = draft
   const [width, height] = data?.preview.size ?? [1, 1]
@@ -70,6 +72,19 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         if (!grid) throw new Error('칸 색상표를 읽을 수 없습니다.')
         setData(grid)
         onTerrainRevision?.(json.revision)
+        const recovery = json.recovery
+        if (isRecord(recovery) && typeof recovery.id === 'string' && typeof recovery.message === 'string') {
+          setRecoveryMessage(recovery.message)
+          const fix = { terrain: recovery.cells, props: [] }
+          if (recovered.current !== recovery.id && isMapFix(fix)) {
+            recovered.current = recovery.id
+            const cells = new Map([...fix.terrain, ...(latest.current?.terrain ?? [])].map((cell) => [`${cell.x},${cell.y}`, cell]))
+            if (cells.size) onEdits({ terrain: [...cells.values()], props: [] })
+          }
+        } else {
+          recovered.current = null
+          setRecoveryMessage('')
+        }
       } else {
         setData(readMapOutput(json, settings))
       }
@@ -81,7 +96,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       if (reviewingTerrain) setLoadProblem(error instanceof Error ? error.message : String(error))
     })
     return () => { alive = false; onTerrainRevision?.(null) }
-  }, [gameId, view.char, settings, version, design, reviewingTerrain, onTerrainRevision])
+  }, [gameId, view.char, settings, version, design, reviewingTerrain, onTerrainRevision, onEdits])
   useEffect(() => {
     setBackdropCheck(undefined)
     if (reviewingTerrain || !data || settings.tilesets.length === 0) return
@@ -160,6 +175,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     return mapCellAt(settings, local.x - data.preview.origin[0], local.y - data.preview.origin[1])
   }
   return <section aria-label={reviewingTerrain ? "칸 색상표 확인" : "맵 배치 초안"} className="mk-map-output">
+    {reviewingTerrain && recoveryMessage && <p role="status" className="caption mk-notice">{recoveryMessage}</p>}
     {controls && createPortal(<>
       {!reviewingTerrain && <div className="light-views" role="group" aria-label="맵 보기"><Button variant="segment" pressed={mode === 'preview'} onClick={() => setMode('preview')}>배치 보기</Button><Button variant="segment" pressed={mode === 'concept'} onClick={() => setMode('concept')}>디자인</Button><Button variant="segment" pressed={mode === 'terrain'} onClick={() => setMode('terrain')}>칸 색상표</Button></div>}
       {mode === 'preview' && settings.tilesets.length > 0 && <div className="light-views" role="group" aria-label="맵 바탕"><Button variant="segment" pressed={!showClear} onClick={() => setClear(false)}>그림 그대로</Button><Button variant="segment" pressed={showClear} disabled={usable === null} aria-describedby={offNote ? `${id}-off` : undefined} onClick={() => setClear(true)}>바탕 재질 빼기</Button></div>}
