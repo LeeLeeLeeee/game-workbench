@@ -1,4 +1,4 @@
-import { mapCanvas, mapCellKey, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapSettings, type MapV2 } from './map'
+import { mapCanvas, mapCellKey, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2 } from './map'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
 
@@ -6,6 +6,7 @@ export const roomRegistrationBlocked = '이미 게임에 넣은 방을 고쳐 �
 
 export type RoomPlacement = MapV2 & {
   passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
+  unusedTilesets?: string[]
 }
 
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point }
@@ -17,14 +18,22 @@ export interface RoomSnapshot {
   inGame: boolean
   tiles: Record<string, RoomTiles>
   unlinked: string[]
+  tilesetReviews: string[]
   props: Record<string, RoomPropImage>
   warnings: string[]
   drafts: string[]
+  recovery?: { draft: string; conflicts: RoomConflict[] }
   originalPreview: string | null
   originalGround: RoomImage | null
 }
 
 export interface RoomDraft { base: RoomPlacement; placement: RoomPlacement }
+export type RoomConflict = { id: string } & (
+  | { kind: 'terrain'; x: number; y: number; saved: string; mine: string }
+  | { kind: 'pass'; x: number; y: number; saved: MapPass | null; mine: MapPass | null }
+  | { kind: 'prop'; name: string; base: Point; saved: Point | null; mine: Point }
+)
+export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
 export type RoomSave = { ok: true; revision: string } | { ok: false; message: string; draft: string }

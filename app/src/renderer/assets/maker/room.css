@@ -20,6 +20,9 @@
 .room-props, .room-game, .room-links { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .room-props { flex: 1; min-height: 0; overflow: auto; }
 .room-game { flex: 0 0 155px; padding-top: 10px; border-top: 1px solid var(--graphite); overflow: auto; }
+.room-conflicts { flex: 0 1 50%; min-height: 0; overflow: auto; }
+.room-conflicts ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.room-conflicts li { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--graphite); }
 .room-terrain { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
 .room-terrain button { overflow: hidden; text-overflow: ellipsis; }
 .room-terrain button, .room-props button { justify-content: flex-start; }

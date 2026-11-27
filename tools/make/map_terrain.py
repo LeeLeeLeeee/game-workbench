@@ -118,11 +118,11 @@ def recent_files(path, after=-1):
     return ([previous[1]] if previous else []) + ([path] if path.exists() else [])
 
 
-def read_paint(d, path, step, version):
+def read_paint(d, path, step, version, *, default_version=None):
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and data.get("version") in version:
-            return data
+        if isinstance(data, dict) and data.get("version", default_version) in version:
+            return {"version": default_version, **data}
     except (ValueError, OSError):
         pass
     raise status.Stop(f"{path.relative_to(d)}에서 칠한 칸을 읽을 수 없습니다. 파일을 복구한 뒤 {step}을 다시 요청하세요.")
@@ -172,7 +172,7 @@ def placement(d, spec, inputs, base=None, *, without_colour=False):
     layouts = []
     for source in sources:
         try:
-            layouts.append((source, read_paint(d, source, "배치 초안", (1, 2))))
+            layouts.append((source, read_paint(d, source, "배치 초안", (1, 2), default_version=1)))
         except status.Stop as e:
             raise PlacementReadError(source, str(e)) from e
     inherited = layouts[-1][1].get("terrainMigratedFrom")
@@ -447,7 +447,9 @@ def main():
             result = review(args.asset)
         elif args.action == "placement-edits":
             _, spec, _, state, _ = status.load(args.asset)
-            layout, _ = placement(args.asset, spec, state["steps"].get("05-map", {}).get("inputs", {}))
+            without_colour = not any((args.asset / file).exists() for file in (PIXEL, TERRAIN))
+            layout, _ = placement(args.asset, spec, state["steps"].get("05-map", {}).get("inputs", {}),
+                                  without_colour=without_colour)
             result = {key: layout[key] for key in ("terrainEdits", "terrainMigratedFrom", "terrainMigrationCount") if layout and key in layout}
         else:
             draft = json.load(sys.stdin)

@@ -9,7 +9,7 @@ import { handle, type MainContext } from '../context'
 import { createRoom, keepRoomDraft, openRoom, publishRoom, saveRoom } from './roomEditor'
 
 export function registerRoomIpc(ctx: MainContext): void {
-  handle('makerRoomOpen', async (gameId, room, draft) => {
+  handle('makerRoomOpen', async (gameId, room, draft, choice) => {
     const repo = dirname(app.getAppPath())
     const env = await toolEnv()
     const result = openRoom(getGame(gameId).path, room, draft, (maker) => {
@@ -20,7 +20,7 @@ export function registerRoomIpc(ctx: MainContext): void {
         const detail = isRecord(error) && typeof error.stderr === 'string' ? error.stderr.trim() : ''
         throw new Error(detail || '옛 방에서 칠한 지형 칸을 읽을 수 없습니다.')
       }
-    })
+    }, choice)
     if (draft) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

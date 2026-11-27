@@ -1,10 +1,12 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { mapCellPosition, mapTileHeight, type MapSettings } from '../../src/shared/maker/map'
+import { mapCellPosition, mapTerrainName, mapTileHeight, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { IPC } from '../../src/shared/ipc'
 import type { Point } from '../../src/shared/maker/projection'
+import { paintRoomTerrain } from '../../src/shared/maker/room'
 import type { AppConfig } from '../../src/shared/types'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
@@ -178,6 +180,67 @@ test('recovers a refused stroke on top of a concurrent room edit and continues p
   await lavaBrush().click()
   await page.mouse.click(...await cell(oldSettings, [2, 0]))
   await expect.poll(() => readPlacement(game, legacyRoom).terrain[0].slice(1, 3)).toEqual([lava, lava])
+})
+
+test('shows both values for each draft conflict and keeps the draft until both choices are saved', async () => {
+  await openLegacy()
+  const base = readPlacement(game, legacyRoom)
+  const draft = await page.evaluate(({ base, name, session, color }) => {
+    const mine = structuredClone(base)
+    mine.terrainEdits = [1, 2, 3].map((x) => ({ x, y: 0, terrain: color }))
+    return window.wb.makerRoomDraft('room', name, session, mine, base)
+  }, { base, name: legacyRoom, session: randomUUID(), color: floor })
+  if (!draft.ok) throw new Error(draft.message)
+  writeFileSync(placementPath(game, legacyRoom), JSON.stringify(paintRoomTerrain(base, [[1, 0], [2, 0]], lava)))
+  await list()
+  await openLegacy()
+  await room().getByRole('button', { name: '작업 초안 복구', exact: true }).click()
+  const panel = room().getByRole('region', { name: '작업 초안 충돌' })
+  const first = panel.getByRole('listitem').filter({ hasText: '지형 · 1, 0' })
+  const second = panel.getByRole('listitem').filter({ hasText: '지형 · 2, 0' })
+  const terrainName = (id: string) => {
+    const index = base.terrains.findIndex((terrain) => terrain.id === id)
+    return mapTerrainName(base.terrains[index], index)
+  }
+  await expect(first).toContainText(`저장된 값 · ${terrainName(lava)}`)
+  await expect(first).toContainText(`내 값 · ${terrainName(floor)}`)
+  expect(readPlacement(game, legacyRoom).terrainEdits).toContainEqual({ x: 3, y: 0, terrain: floor })
+  expect(readPlacement(game, legacyRoom).terrain[0].slice(1, 3)).toEqual([lava, lava])
+  await first.getByRole('button', { name: '저장된 값 유지' }).click()
+  await expect(panel.getByRole('listitem')).toHaveCount(1)
+  expect(existsSync(join(game, draft.path))).toBe(true)
+  await second.getByRole('button', { name: '내 값 적용' }).click()
+  await expect(panel).toHaveCount(0)
+  expect(readPlacement(game, legacyRoom).terrain[0].slice(1, 3)).toEqual([lava, floor])
+  expect(existsSync(join(game, draft.path))).toBe(false)
+})
+
+test('shows the registered tileset under review and lets a one-terrain room skip it', async () => {
+  const file = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const old = JSON.parse(readFileSync(file, 'utf8')) as MapOutput
+  writeFileSync(file, JSON.stringify({ ...old, terrains: old.terrains.filter((terrain) => terrain.id === floor),
+    terrain: old.terrain.map((row) => row.map(() => floor)), missingTilesets: [] }))
+  const maker = join(game, 'art/make', roomTiles)
+  cpSync(join(appDir, '../examples/sprite-lab/art/make', roomTiles), maker, { recursive: true })
+  const statusFile = join(maker, 'status.json')
+  const state = JSON.parse(readFileSync(statusFile, 'utf8')) as { steps: { '05-tileset': { state: string } } }
+  state.steps['05-tileset'].state = 'needs_review'
+  writeFileSync(statusFile, JSON.stringify(state))
+
+  await openLegacy()
+  await expect(choose('타일셋')).toHaveValue(roomTiles)
+  await expect(room().getByText(`${roomTiles} · 제작 쪽은 재검수 중`)).toBeVisible()
+  await room().getByRole('button', { name: '이 방으로 새 방', exact: true }).click()
+  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  await form.getByLabel('방 이름').fill(blank)
+  await form.getByRole('button', { name: '빈 방 만들기' }).click()
+  await expect(room().getByText('놓은 프롭 없음')).toBeVisible()
+  await expect(room().getByRole('button', { name: '연결', exact: true })).toBeDisabled()
+  await room().getByRole('button', { name: '쓰지 않음', exact: true }).click()
+  await expect(room().getByText('쓰지 않음', { exact: true })).toBeVisible()
+  await room().getByRole('button', { name: '통행 확인', exact: true }).click()
+  await publish().click()
+  await expect.poll(() => existsSync(join(registeredRoomPath(game, blank), 'map.json'))).toBe(true)
 })
 
 test('finishes queued strokes on window close while the first save reply is pending', async () => {

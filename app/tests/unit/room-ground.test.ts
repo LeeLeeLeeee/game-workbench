@@ -97,7 +97,7 @@ it('loads the same pixel files as Python when maker and registered tilesets diff
     const x = pixel % atlas.width, y = Math.floor(pixel / atlas.width)
     atlas.data[pixel * 4] ^= 0xff
     writeFileSync(file, PNG.sync.write(atlas))
-    const ts = roomResources(game, settings, { terrains: [], tilesets: [], props: [] }, false).tiles[roomTiles]
+    const ts = roomResources(game, settings, { terrains: [], tilesets: [], props: [] }, []).tiles[roomTiles]
     const python = execFileSync('python3', ['-c', [
       'import base64, json, sys',
       'from pathlib import Path',

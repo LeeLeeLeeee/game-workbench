@@ -14,10 +14,11 @@ import { createMakeStore } from './store'
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
 const unknownMaterial = { source: 'words', description: '' } as const
 
-export function roomResources(game: string, settings: MapSettings, map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'>, orphan: boolean) {
+export function roomResources(game: string, settings: MapSettings,
+  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'>, unusedTilesets: readonly string[]) {
   const store = createMakeStore(game)
   const registeredRoot = dirname(registeredDirectory(game, 'room'))
-  const candidates = orphan && existsSync(registeredRoot)
+  const candidates = existsSync(registeredRoot)
     ? readdirSync(resolveInside(game, relative(game, registeredRoot), { allowSymlink: true }), { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && ASSET_NAME.test(entry.name)).map((entry) => entry.name)
     : []
@@ -26,27 +27,27 @@ export function roomResources(game: string, settings: MapSettings, map: Pick<Map
   const terrainIds = new Set(map.terrains.map((t) => t.id))
   const tiles: RoomSnapshot['tiles'] = {}
   const inferred: MapV2['tilesets'] = []
+  const tilesetReviews: string[] = []
   const warnings: string[] = []
   const props: RoomSnapshot['props'] = {}
   const [w, h] = [settings.tileSize, mapTileHeight(settings)]
 
-  const source = (name: string, metadata: string, step: string): string | null => {
-    if (!ASSET_NAME.test(name)) return null
+  const registeredSource = (name: string, metadata: string): string | null => {
     const dir = registeredDirectory(game, name)
-    const maker = join('art', 'make', name)
-    // Python's map builder reads approved tiles from art/make. Old rooms may only have the registered copy.
-    const useMaker = step === '05-tileset' && existsSync(join(game, maker))
-    if (!useMaker && existsSync(join(dir, metadata))) return relative(game, dir)
-    const spec = store.readSpec(name)
-    if (spec?.kind !== step.slice(3) || store.readStatus(name)?.steps[step]?.state !== 'done') return null
-    return maker
+    return existsSync(join(dir, metadata)) ? relative(game, dir) : null
   }
   const file = (from: string, name: string): string => resolveInside(game, join(from, name), { mustBeFile: true })
   const png = (from: string, name: string): PNG => PNG.sync.read(readFileSync(file(from, name)))
 
   for (const name of names) {
     try {
-      const from = source(name, 'tileset.json', '05-tileset')
+      const registered = registeredSource(name, 'tileset.json')
+      if (!registered && !declared.has(name)) continue
+      const spec = store.readSpec(name)
+      const state = spec?.kind === 'tileset' && store.readStatus(name)?.steps['05-tileset']?.state
+      // Keep Python's approved maker source when available.
+      const useMaker = state === 'done'
+      const from = useMaker ? join('art', 'make', name) : registered
       if (!from) throw new Error()
       const raw = readJsonOptional(file(from, 'tileset.json'))
       if (!isRecord(raw) || (raw.layout !== 16 && raw.layout !== 47)) throw new Error()
@@ -68,9 +69,9 @@ export function roomResources(game: string, settings: MapSettings, map: Pick<Map
         layout: meta.layout, upper: '', lower: '', lowerImage: pixels(lowerImage),
         tiles: Object.fromEntries(Object.entries(images).map(([mask, image]) => [mask, pixels(image)]))
       }
-      if (!declared.has(name)) continue
-      const spec = store.readSpec(name)
-      const materials = spec?.kind === 'tileset'
+      if (!useMaker && state === 'needs_review') tilesetReviews.push(name)
+      if (!declared.has(name) || unusedTilesets.includes(name)) continue
+      const materials = useMaker && spec?.kind === 'tileset'
         ? { upper: materialId(spec.tileset.upper), lower: materialId(spec.tileset.lower) }
         : raw.materials
       if (isRecord(materials) && typeof materials.upper === 'string' && typeof materials.lower === 'string' &&
@@ -78,13 +79,15 @@ export function roomResources(game: string, settings: MapSettings, map: Pick<Map
         inferred.push({ name, upper: materials.upper, lower: materials.lower })
       }
     } catch {
-      if (declared.has(name)) warnings.push(`${name} 타일셋 그림을 읽을 수 없습니다.`)
+      if (declared.has(name) && !unusedTilesets.includes(name)) warnings.push(`${name} 타일셋 그림을 읽을 수 없습니다.`)
     }
   }
 
   for (const name of new Set(map.props.map((p) => p.name))) {
     try {
-      const from = source(name, 'prop.json', '05-prop')
+      const registered = registeredSource(name, 'prop.json')
+      const from = registered ?? (store.readSpec(name)?.kind === 'prop' && store.readStatus(name)?.steps['05-prop']?.state === 'done'
+        ? join('art', 'make', name) : null)
       if (!from) throw new Error()
       const meta = readJsonOptional(file(from, 'prop.json'))
       if (!isRecord(meta) || meta.tileSize !== w || !propPoint(meta.anchor) ||
@@ -95,5 +98,5 @@ export function roomResources(game: string, settings: MapSettings, map: Pick<Map
       warnings.push(`${name} 프롭 그림을 읽을 수 없습니다.`)
     }
   }
-  return { tiles, props, inferred, warnings }
+  return { tiles, props, inferred, tilesetReviews, warnings }
 }

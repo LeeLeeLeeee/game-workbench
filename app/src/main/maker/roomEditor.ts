@@ -4,9 +4,9 @@ import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
-import { isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapSettings } from '../../shared/maker/map'
+import { isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { emptyRoom, roomFootprints, roomPreview, roomRegistrationBlocked, roomSprites, type RoomDraft, type RoomPlacement, type RoomSave, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, roomFootprints, roomPreview, roomRegistrationBlocked, roomSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomSnapshot } from '../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
@@ -33,7 +33,7 @@ function roomFiles(game: string, name: string) {
   const revision = (): string => sha256(JSON.stringify([
     registered,
     ...[placement, inMaker('spec.json'), inMaker('requests/manifest.json'), inMaker('status.json'),
-      inMaker('decisions.json'), inMaker('02-pixel/terrain.json'),
+      inMaker('decisions.json'), inMaker('02-pixel/terrain.json'), inMaker('02-pixel/pixel.png'),
       ...outputFiles.map(inMaker), ...outputFiles.map(inGame)].map((file) => {
       if (!existsSync(file)) return null
       const info = statSync(file, { bigint: true })
@@ -128,17 +128,19 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     : source
   const map = readMapOutput(oldWork, settings)
   if (!map) throw new Error('방의 배치 파일을 읽을 수 없습니다.')
-  const resources = roomResources(game, settings, { ...map, tilesets: map.version === 2 ? map.tilesets : [] }, unlinkedLegacy)
+  const unusedTilesets = readUnusedTilesets(oldWork, map.version === 2 ? map.tilesets : [])
+  const resources = roomResources(game, settings, { ...map, tilesets: map.version === 2 ? map.tilesets : [] }, unusedTilesets)
   let placement: RoomPlacement = writeMapOutput(map, roomFootprints(resources.props), resources.inferred)
   if (readLegacyPaint && hasSpec && placement.terrainEdits === undefined &&
-      (existsSync(files.inMaker('02-pixel/terrain.json')) || existsSync(files.inMaker('02-pixel/pixel.png')))) {
+      (existsSync(files.inMaker('02-pixel/terrain.json')) || existsSync(files.inMaker('02-pixel/pixel.png')) ||
+       createMakeStore(game).readManifest(name)?.steps.some(({ id }) => id === '02-pixel'))) {
     const fields = readLegacyPaint(resolveInside(game, files.maker))
     if (!isRecord(fields)) throw new Error('옛 방에서 칠한 지형 칸을 읽을 수 없습니다.')
     placement = checkPlacement({ ...placement, ...fields }, settings)
   }
   if (map.version === 1 || (isRecord(source) && source.passCheck === 'needed')) placement.passCheck = 'needed'
   const unlinked = (unlinkedLegacy ? Object.keys(resources.tiles) : settings.tilesets)
-    .filter((tile) => resources.tiles[tile] && !placement.tilesets.some((pair) => pair.name === tile))
+    .filter((tile) => resources.tiles[tile] && !unusedTilesets.includes(tile) && !placement.tilesets.some((pair) => pair.name === tile))
   if (revision !== files.revision()) throw new Error(conflict)
   if (!hasSpec) {
     createRoomWork(game, files, name, settings, placement)
@@ -156,7 +158,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   return {
     revision: files.revision(), settings, placement, registered: hasRoomRegistration(game, name),
     inGame: isRecord(inGame) && sameRoom(inGame, placement),
-    tiles: resources.tiles, props: resources.props, unlinked, warnings: resources.warnings, originalGround, originalPreview,
+    tiles: resources.tiles, props: resources.props, unlinked, tilesetReviews: resources.tilesetReviews,
+    warnings: resources.warnings, originalGround, originalPreview,
     drafts: openDrafts(game, name)
   }
 }
@@ -168,11 +171,12 @@ function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   return a.version === 2 && !b.passCheck && editable.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]))
 }
 
-export function openRoom(game: string, name: string, draft?: string, readLegacyPaint?: ReadLegacyPaint): RoomSnapshot {
+export function openRoom(game: string, name: string, draft?: string, readLegacyPaint?: ReadLegacyPaint,
+  choice?: RoomRecoveryChoice): RoomSnapshot {
   const files = roomFiles(game, name)
   return inRoom(game, files, () => {
     const room = openRoomLocked(game, name, files, readLegacyPaint)
-    return draft ? recoverRoomDraft(game, files, room, draft) : room
+    return draft ? recoverRoomDraft(game, files, room, draft, choice) : room
   })
 }
 
@@ -191,6 +195,16 @@ export function createRoom(game: string, source: string, name: string, size: Poi
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
 
+function readUnusedTilesets(value: unknown, links: RoomPlacement['tilesets']): string[] {
+  if (!isRecord(value) || value.unusedTilesets === undefined) return []
+  const names: unknown = value.unusedTilesets
+  if (!Array.isArray(names) || !names.every((name: unknown): name is string => typeof name === 'string' && ASSET_NAME.test(name)) ||
+      new Set(names).size !== names.length || links.some((link) => names.includes(link.name))) {
+    throw new Error('쓰지 않는 타일셋 목록을 읽을 수 없습니다.')
+  }
+  return names
+}
+
 function checkPlacement(value: unknown, settings: MapSettings): RoomPlacement {
   const output: MapOutput | null = readMapOutput(value, settings)
   if (output?.version !== 2 || !isRecord(value) || (value.passCheck !== undefined && value.passCheck !== 'needed')) {
@@ -200,6 +214,7 @@ function checkPlacement(value: unknown, settings: MapSettings): RoomPlacement {
     const fix = { terrain: value.terrainEdits, props: [] }
     if (!isMapFix(fix) || mapFixProblem(settings, output, fix)) throw new Error('칠한 지형 칸을 읽을 수 없습니다.')
   }
+  readUnusedTilesets(value, output.tilesets)
   return output
 }
 
@@ -211,7 +226,7 @@ function roomDraftPath(name: string, session: string): string {
 
 const equal = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-function stagedDraft(value: unknown): value is { base: unknown; placement: unknown } {
+function stagedDraft(value: unknown): value is { base: unknown; placement: unknown; recovered?: unknown } {
   return isRecord(value) && 'base' in value && 'placement' in value
 }
 
@@ -238,7 +253,29 @@ function reapply<T>(base: T[], draft: T[], current: T[], key: (value: T) => stri
   return [...result.values()]
 }
 
-function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, draft: string): RoomSnapshot {
+/** Match unchanged instances first, then use an asset name only when one unmatched pair remains. */
+function matchRoomProps(base: MapProp[], current: MapProp[]): Map<number, number> {
+  const remaining = new Set(current.keys())
+  const matches = new Map<number, number>()
+  for (const [index, prop] of base.entries()) {
+    const match = [...remaining].find((i) => equal(prop, current[i]))
+    if (match === undefined) continue
+    matches.set(index, match)
+    remaining.delete(match)
+  }
+  for (const [index, prop] of base.entries()) {
+    if (matches.has(index) || base.some((other, i) => other.name === prop.name && i !== index && !matches.has(i))) continue
+    const candidates = [...remaining].filter((i) => current[i].name === prop.name)
+    if (candidates.length !== 1) continue
+    matches.set(index, candidates[0])
+    remaining.delete(candidates[0])
+  }
+  return matches
+}
+
+function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, draft: string,
+  choice?: RoomRecoveryChoice): RoomSnapshot {
+  if (choice && (choice.revision !== room.revision || (choice.use !== 'mine' && choice.use !== 'saved'))) throw new Error(conflict)
   if (!room.drafts.includes(draft)) throw new Error('이 방의 작업 초안을 찾을 수 없습니다.')
   const path = resolveInside(game, draft, { mustBeFile: true })
   const data = readJsonOptional(path)
@@ -246,34 +283,100 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const { settings, placement: current } = room
   const base = checkPlacement(data.base, settings)
   const placement = checkPlacement(data.placement, settings)
-  const moved = placement.props.map(({ x, y }, i) => x !== base.props[i]?.x || y !== base.props[i]?.y)
-  if (moved.some(Boolean) && !equal(base.props.map((p) => p.name), current.props.map((p) => p.name))) {
-    throw new Error('놓은 프롭 목록이 바뀌었습니다. 초안 파일을 열어 확인하세요.')
+  const recovered = new Set(Array.isArray(data.recovered) ? data.recovered.filter((id): id is string => typeof id === 'string') : [])
+  const recoveredCount = recovered.size
+  const conflicts: RoomConflict[] = []
+  let chosen = false
+  function apply(entry: RoomConflict, changedOnDisk: boolean): boolean {
+    if (recovered.has(entry.id)) return false
+    if (choice?.id === entry.id && changedOnDisk) {
+      chosen = true
+      recovered.add(entry.id)
+      return choice.use === 'mine'
+    }
+    if (changedOnDisk) {
+      conflicts.push(entry)
+      return false
+    }
+    recovered.add(entry.id)
+    return true
   }
-  const pass = new Map(base.terrains.map((entry) => [entry.id, entry.pass]))
-  const passChanges = new Map(placement.terrains.filter((entry) => pass.get(entry.id) !== entry.pass).map((entry) => [entry.id, entry.pass]))
-  const terrainEdits = reapply(base.terrainEdits ?? [], placement.terrainEdits ?? [], current.terrainEdits ?? [], mapCellKey)
+
+  const cellMap = <T extends { x: number; y: number }>(cells: T[]) => new Map(cells.map((cell) => [mapCellKey(cell), cell]))
+  const oldPaint = cellMap(base.terrainEdits ?? [])
+  const draftPaint = cellMap(placement.terrainEdits ?? [])
+  const paint = cellMap(current.terrainEdits ?? [])
+  const terrain = current.terrain.map((row, y) => row.map((saved, x) => {
+    const key = mapCellKey({ x, y })
+    const before = base.terrain[y][x]
+    const edited = placement.terrain[y][x]
+    const explicit = draftPaint.get(key)
+    const paintChanged = oldPaint.get(key)?.terrain !== explicit?.terrain
+    if (before === edited && !paintChanged) return saved
+    const mine = (paintChanged && explicit?.terrain) || edited
+    if (!apply({ kind: 'terrain', id: `terrain:${key}`, x, y, saved, mine }, before !== saved)) return saved
+    if (paintChanged && !explicit) paint.delete(key)
+    else if (explicit || paint.has(key)) paint.set(key, { x, y, terrain: mine })
+    return mine
+  }))
+
+  const oldPass = cellMap(base.passEdits)
+  const draftPass = cellMap(placement.passEdits)
+  const passEdits = cellMap(current.passEdits)
+  for (const [key, { x, y }] of new Map([...oldPass, ...draftPass])) {
+    const before = oldPass.get(key)?.pass ?? null
+    const saved = passEdits.get(key)?.pass ?? null
+    const mine = draftPass.get(key)?.pass ?? null
+    if (before === mine || !apply({ kind: 'pass', id: `pass:${key}`, x, y, saved, mine }, before !== saved)) continue
+    if (mine === null) passEdits.delete(key)
+    else passEdits.set(key, { x, y, pass: mine })
+  }
+
+  const props = [...current.props]
+  const matches = matchRoomProps(base.props, props)
+  const position = ({ x, y }: MapProp): Point => [x, y]
+  for (const [index, prop] of placement.props.entries()) {
+    const original = base.props[index]
+    if (!original || equal(position(original), position(prop))) continue
+    const match = matches.get(index)
+    const saved = match === undefined ? null : position(props[match])
+    if (!apply({ kind: 'prop', id: `prop:${index}`, name: prop.name, base: position(original), saved, mine: position(prop) },
+      !equal(position(original), saved))) continue
+    if (match === undefined) props.push(prop)
+    else props[match] = { ...props[match], x: prop.x, y: prop.y }
+  }
+
+  if (choice && !chosen) throw new Error(conflict)
   const next: RoomPlacement = {
-    ...current,
-    terrain: current.terrain.map((row, y) => row.map((id, x) => base.terrain[y][x] === placement.terrain[y][x] ? id : placement.terrain[y][x])),
-    terrains: current.terrains.map((entry) => ({ ...entry, pass: passChanges.get(entry.id) ?? entry.pass })),
-    passEdits: reapply(base.passEdits, placement.passEdits, current.passEdits, mapCellKey),
-    tilesets: reapply(base.tilesets, placement.tilesets, current.tilesets, (link) => link.name),
-    props: current.props.map((entry, i) => moved[i] ? { ...entry, x: placement.props[i].x, y: placement.props[i].y } : entry),
-    ...(current.terrainEdits || placement.terrainEdits ? { terrainEdits } : {})
+    ...current, terrain, props, passEdits: [...passEdits.values()],
+    ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
   }
-  if (base.passCheck && !placement.passCheck) delete next.passCheck
-  // A deliberate repaint of the original colour can change terrainEdits without changing the draft's grid.
-  const before = new Map((base.terrainEdits ?? []).map((cell) => [mapCellKey(cell), cell.terrain]))
-  for (const cell of placement.terrainEdits ?? []) {
-    if (before.get(mapCellKey(cell)) !== cell.terrain) next.terrain[cell.y][cell.x] = cell.terrain
+  if (!recovered.has('settings')) {
+    const pass = new Map(base.terrains.map(({ id, pass }) => [id, pass]))
+    const changed = new Map(placement.terrains.filter((entry) => pass.get(entry.id) !== entry.pass).map(({ id, pass }) => [id, pass]))
+    next.terrains = current.terrains.map((entry) => changed.has(entry.id) ? { ...entry, pass: changed.get(entry.id) } : entry)
+    const tileUses = (room: RoomPlacement) => [
+      ...room.tilesets.map((link) => ({ name: link.name, link })),
+      ...(room.unusedTilesets ?? []).map((name) => ({ name, link: null }))
+    ]
+    const tileChoices = reapply(tileUses(base), tileUses(placement), tileUses(current), ({ name }) => name)
+    next.tilesets = tileChoices.flatMap(({ link }) => link ? [link] : [])
+    if (current.unusedTilesets || placement.unusedTilesets) next.unusedTilesets = tileChoices.filter(({ link }) => !link).map(({ name }) => name)
+    if (base.passCheck && !placement.passCheck) delete next.passCheck
+    recovered.add('settings')
   }
-  const validated = checkPlacement(writeMapOutput(next, roomFootprints(room.props)), settings)
+  const resources = props.some(({ name }) => !current.props.some((prop) => prop.name === name))
+    ? roomResources(game, settings, next, next.unusedTilesets ?? []) : null
+  const images = resources?.props ?? room.props
+  const validated = checkPlacement(writeMapOutput(next, roomFootprints(images)), settings)
   if (room.revision !== files.revision()) throw new Error(conflict)
-  writeJsonAtomic(files.placement, validated)
-  rmSync(path)
-  return { ...room, placement: validated, revision: files.revision(), inGame: false,
-    drafts: room.drafts.filter((file) => file !== draft),
+  const changed = !equal(current, validated)
+  if (changed) writeJsonAtomic(files.placement, validated)
+  if (conflicts.length === 0) rmSync(path)
+  else if (recovered.size !== recoveredCount) writeJsonAtomic(path, { ...data, recovered: [...recovered] })
+  return { ...room, placement: validated, props: images, revision: files.revision(), inGame: room.inGame && !changed,
+    warnings: resources?.warnings ?? room.warnings,
+    ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
     ...(!equal(current.terrain, validated.terrain) ? { originalPreview: null, originalGround: null } : {}) }
 }
 
@@ -323,7 +426,7 @@ export function publishRoom(game: string, name: string, revision: string): Actio
       if (hasRoomRegistration(game, name)) throw new Error(roomRegistrationBlocked)
       if (revision !== files.revision()) throw new Error(conflict)
       const room = openRoomLocked(game, name, files)
-      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, ...data } = room.placement
+      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, ...data } = room.placement
       if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
       if (room.warnings.length) throw new Error(room.warnings.join(' '))
       if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')

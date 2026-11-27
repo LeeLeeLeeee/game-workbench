@@ -8,13 +8,16 @@ import { assetOverview } from '../../src/main/assets/overview'
 import { createRoom, keepRoomDraft, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { registerMake } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
-import { paintRoomTerrain } from '../../src/shared/maker/room'
+import { paintRoomTerrain, type RoomPlacement } from '../../src/shared/maker/room'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
 let root: string, game: string
+const readLegacyPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
+  resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
+], { encoding: 'utf8' }))
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'wb-room-'))
@@ -268,9 +271,6 @@ it('preserves earlier representative-room edits when recording the first explici
   writeJsonAtomic(join(maker, legacyRoom, '02-pixel/terrain.json'), original)
   old.terrain[0][1] = lava
   writeJsonAtomic(placementPath(game, legacyRoom), old)
-  const readLegacyPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
-    resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
-  ], { encoding: 'utf8' }))
   const room = openRoom(game, legacyRoom, undefined, readLegacyPaint)
   const painted = paintRoomTerrain(room.placement, [[2, 0]], floor)
   expect(saveRoom(game, legacyRoom, randomUUID(), room.revision, painted, false)).toMatchObject({ ok: true })
@@ -282,4 +282,147 @@ it('preserves earlier representative-room edits when recording the first explici
   expect(readLegacyPaint(join(maker, legacyRoom))).toMatchObject({ terrainEdits: expect.arrayContaining([
     { x: 1, y: 0, terrain: lava }, { x: 2, y: 0, terrain: floor }
   ]) })
+})
+
+it('keeps conflicting cells until the user chooses and immediately recovers the other cells', () => {
+  const room = openRoom(game, legacyRoom)
+  const mine = paintRoomTerrain(room.placement, [[1, 0], [2, 0], [3, 0]], floor)
+  const session = randomUUID()
+  const draft = keepRoomDraft(game, legacyRoom, session, mine, room.placement)
+  const other = paintRoomTerrain(room.placement, [[1, 0], [2, 0]], lava)
+  expect(saveRoom(game, legacyRoom, randomUUID(), room.revision, other, false)).toMatchObject({ ok: true })
+  expect(saveRoom(game, legacyRoom, session, room.revision, mine, false)).toMatchObject({ ok: false, draft })
+
+  const recovered = openRoom(game, legacyRoom, draft)
+  expect(readPlacement(game, legacyRoom).terrain[0].slice(1, 4)).toEqual([lava, lava, floor])
+  expect(recovered.placement.terrainEdits).toContainEqual({ x: 3, y: 0, terrain: floor })
+  expect(existsSync(join(game, draft))).toBe(true)
+  expect(recovered.recovery?.conflicts).toMatchObject([
+    { kind: 'terrain', x: 1, y: 0, saved: lava, mine: floor },
+    { kind: 'terrain', x: 2, y: 0, saved: lava, mine: floor }
+  ])
+  const [first, second] = recovered.recovery!.conflicts
+  const partial = openRoom(game, legacyRoom, draft, undefined, { revision: recovered.revision, id: first.id, use: 'saved' })
+  expect(partial.recovery?.conflicts).toEqual([second])
+  expect(existsSync(join(game, draft))).toBe(true)
+  const newer = paintRoomTerrain(partial.placement, [[2, 0], [3, 0]], lava)
+  expect(saveRoom(game, legacyRoom, randomUUID(), partial.revision, newer, false)).toMatchObject({ ok: true })
+  expect(() => openRoom(game, legacyRoom, draft, undefined, { revision: partial.revision, id: second.id, use: 'mine' })).toThrow('다른 창이나 파일')
+  const reopened = openRoom(game, legacyRoom, draft)
+  expect(reopened.recovery?.conflicts).toEqual([second])
+  const resolved = openRoom(game, legacyRoom, draft, undefined, { revision: reopened.revision, id: second.id, use: 'mine' })
+  expect(readPlacement(game, legacyRoom).terrain[0].slice(1, 4)).toEqual([lava, floor, lava])
+  expect(resolved.recovery).toBeUndefined()
+  expect(existsSync(join(game, draft))).toBe(false)
+})
+
+it('reports a conflicting pass brush value without overwriting it', () => {
+  const { placement, revision } = openRoom(game, legacyRoom)
+  const draft = keepRoomDraft(game, legacyRoom, randomUUID(), { ...placement, passEdits: [{ x: 2, y: 1, pass: 'walk' }] }, placement)
+  const other = { ...placement, passEdits: [{ x: 2, y: 1, pass: 'block' as const }] }
+  expect(saveRoom(game, legacyRoom, randomUUID(), revision, other, false)).toMatchObject({ ok: true })
+  const recovered = openRoom(game, legacyRoom, draft)
+  expect(recovered.placement.pass[1][2]).toBe('#')
+  expect(recovered.recovery?.conflicts).toMatchObject([{ kind: 'pass', x: 2, y: 1, saved: 'block', mine: 'walk' }])
+})
+
+it.each([false, true])('recovers terrain and matches a moved prop after another prop is inserted (conflict: %s)', (conflicting) => {
+  const { placement, revision } = openRoom(game, legacyRoom)
+  const mine = paintRoomTerrain(placement, [[1, 0]], lava)
+  const [rock, ...rest] = placement.props
+  mine.props = [{ ...rock, x: 4 }, ...rest]
+  const draft = keepRoomDraft(game, legacyRoom, randomUUID(), mine, placement)
+  const added = { ...rock, x: 7, y: 7 }
+  // The other prop can have the same asset name, so the unchanged rock must be matched by its placement.
+  const inserted = conflicting ? { ...added, name: 'another_rock' } : added
+  if (conflicting) {
+    const spec = createMakeStore(game).readSpec(legacyRoom)
+    if (spec?.kind !== 'map') throw new Error('Missing map spec')
+    spec.map.props.push(inserted.name)
+    writeJsonAtomic(join(game, 'art/make', legacyRoom, 'spec.json'), spec)
+  }
+  const latest = conflicting ? openRoom(game, legacyRoom).revision : revision
+  const other = { ...placement, props: [inserted, conflicting ? { ...rock, x: 5 } : rock, ...rest] }
+  expect(saveRoom(game, legacyRoom, randomUUID(), latest, other, false)).toMatchObject({ ok: true })
+
+  const recovered = openRoom(game, legacyRoom, draft)
+  expect(recovered.placement.terrain[0][1]).toBe(lava)
+  expect(recovered.placement.props).toEqual([inserted, { ...rock, x: conflicting ? 5 : 4 }, ...rest])
+  expect(existsSync(join(game, draft))).toBe(conflicting)
+  if (!conflicting) return
+  const [entry] = recovered.recovery!.conflicts
+  expect(entry).toMatchObject({ kind: 'prop', name: rock.name, saved: [5, rock.y], mine: [4, rock.y] })
+  const resolved = openRoom(game, legacyRoom, draft, undefined, { revision: recovered.revision, id: entry.id, use: 'mine' })
+  expect(resolved.placement.props).toEqual([inserted, { ...rock, x: 4 }, ...rest])
+})
+
+it('uses Python to preserve all old terrain when 02 has no input', () => {
+  const maker = join(game, 'art/make')
+  for (const name of [legacyRoom, roomTiles]) {
+    cpSync(resolve('../examples/sprite-lab/art/make', name), join(maker, name), { recursive: true })
+  }
+  rmSync(join(maker, legacyRoom, '02-pixel'), { recursive: true, force: true })
+  const old = readPlacement(game, legacyRoom)
+  const original = { version: 1, terrain: structuredClone(old.terrain), terrains: old.terrains }
+  old.terrain[0][1] = lava
+  writeJsonAtomic(placementPath(game, legacyRoom), old)
+  const room = openRoom(game, legacyRoom, undefined, readLegacyPaint)
+  const painted = paintRoomTerrain(room.placement, [[2, 0]], lava)
+  expect(saveRoom(game, legacyRoom, randomUUID(), room.revision, painted, false)).toMatchObject({ ok: true })
+  expect(readPlacement(game, legacyRoom).terrainEdits).toHaveLength(old.size[0] * old.size[1])
+  writeJsonAtomic(join(maker, legacyRoom, '02-pixel/terrain.json'), original)
+  expect(readLegacyPaint(join(maker, legacyRoom))).toMatchObject({ terrainEdits: expect.arrayContaining([
+    { x: 1, y: 0, terrain: lava }, { x: 2, y: 0, terrain: lava }
+  ]) })
+})
+
+it('opens a versionless 05 placement from a registered v1 room with 02 input', () => {
+  const maker = join(game, 'art/make')
+  for (const name of [legacyRoom, roomTiles]) {
+    cpSync(resolve('../examples/sprite-lab/art/make', name), join(maker, name), { recursive: true })
+  }
+  const { version, ...old } = readPlacement(game, legacyRoom)
+  writeJsonAtomic(join(maker, legacyRoom, '02-pixel/terrain.json'), { version: 1, terrain: old.terrain, terrains: old.terrains })
+  writeJsonAtomic(placementPath(game, legacyRoom), old)
+  const room = openRoom(game, legacyRoom, undefined, readLegacyPaint)
+  expect(room.placement).toMatchObject({ version: 2, terrain: old.terrain, passCheck: 'needed' })
+})
+
+it('registers a one-terrain room after persisting that it will not use the candidate tileset', () => {
+  const file = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const old = JSON.parse(readFileSync(file, 'utf8')) as RoomPlacement
+  writeJsonAtomic(file, { ...old, terrains: old.terrains.filter((t) => t.id === floor), terrain: old.terrain.map((row) => row.map(() => floor)), missingTilesets: [] })
+  expect(createRoom(game, legacyRoom, 'new_room', [8, 8])).toEqual({ ok: true })
+  const room = openRoom(game, 'new_room')
+  expect(room.unlinked).toEqual([roomTiles])
+  const { passCheck, ...confirmed } = room.placement
+  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...confirmed, unusedTilesets: [roomTiles] }, true)
+  expect(saved).toMatchObject({ ok: true })
+  const reopened = openRoom(game, 'new_room')
+  expect(reopened.unlinked).toEqual([])
+  expect(publishRoom(game, 'new_room', reopened.revision)).toEqual({ ok: true })
+  expect(JSON.parse(readFileSync(join(registeredRoomPath(game, 'new_room'), 'map.json'), 'utf8'))).not.toHaveProperty('unusedTilesets')
+})
+
+it('rediscovers a registered tileset on reopening and uses its files during maker review', () => {
+  const tileDir = join(game, 'art/make', roomTiles)
+  cpSync(resolve('../examples/sprite-lab/art/make', roomTiles), tileDir, { recursive: true })
+  const state = createMakeStore(game).readStatus(roomTiles)!
+  state.steps['05-tileset'].state = 'needs_review'
+  writeJsonAtomic(join(tileDir, 'status.json'), state)
+  const registered = registeredRoomPath(game, roomTiles)
+  const elsewhere = join(root, 'tiles')
+  renameSync(registered, elsewhere)
+  expect(createRoom(game, legacyRoom, 'new_room', [8, 8])).toEqual({ ok: true })
+  expect(openRoom(game, 'new_room').tiles[roomTiles]).toBeUndefined()
+  renameSync(elsewhere, registered)
+
+  expect(openRoom(game, legacyRoom).unlinked).toContain(roomTiles)
+  const room = openRoom(game, 'new_room')
+  expect(room.tiles[roomTiles]).toBeDefined()
+  expect(room.tilesetReviews).toContain(roomTiles)
+  const { passCheck, ...confirmed } = room.placement
+  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...confirmed, tilesets: [{ name: roomTiles, upper: lava, lower: floor }] }, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, 'new_room', saved.revision)).toEqual({ ok: true })
 })

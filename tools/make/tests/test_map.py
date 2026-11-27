@@ -501,6 +501,26 @@ def test_unreadable_placement_retires_redo_and_leaves_a_way_forward(map_dir, bad
     assert backup.read_bytes() == bad_bytes
 
 
+@pytest.mark.parametrize("archive", [False, True])
+def test_room_placement_edits_read_unversioned_legacy_layout(map_dir, archive, monkeypatch, capsys):
+    base(map_dir)
+    assert map_tool.run(map_dir, []) == 0
+    working = map_dir / "05-map/placement.json"
+    old = read(working)
+    for key in ("version", "terrainEdits"):
+        old.pop(key)
+    old["terrain"][0][1] = "color:#805030"
+    path = working.parent / "_attempt-1/placement.json" if archive else working
+    path.parent.mkdir(parents=True, exist_ok=True)
+    status.write_json_atomic(path, old)
+    if archive:
+        working.unlink()
+    capsys.readouterr()
+    monkeypatch.setattr("sys.argv", ["map_terrain.py", "placement-edits", str(map_dir)])
+    assert map_terrain.main() == 0
+    assert json.loads(capsys.readouterr().out)["terrainEdits"] == [{"x": 1, "y": 0, "terrain": "color:#805030"}]
+
+
 def test_legacy_colour_redo_without_pixel_keeps_only_saved_placement_paint(map_dir):
     base(map_dir)
     dirt = "color:#805030"
