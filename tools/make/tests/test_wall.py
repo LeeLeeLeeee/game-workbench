@@ -105,6 +105,28 @@ def test_seams_find_edge_and_corner_cap_defects():
     assert [error["pieces"] for error in problems if error["type"] == "dark-cap-rectangle"] == [[2]]
 
 
+@pytest.mark.parametrize("shift", [(48, 48, 48), (48, -24, 0)])
+def test_seams_distinguish_color_shifts_from_stone_texture(shift):
+    high = wall.extract(np.array(sample(SETTINGS)), SETTINGS)
+    y, x = np.indices(high[0].shape[:2])
+    texture = np.where((x // 3 + y // 3) % 2 == 0, -12, 12)
+    for piece in high:
+        opaque = piece[..., 3] == 255
+        piece[opaque, :3] = piece[opaque, :3] + texture[opaque, None]
+
+    room = wall.room_layout(6)
+    low = [low_piece(piece, 32, 16) for piece in high]
+    assert wall.seam_issues(high, low, room, 32) == ([], 19)
+
+    opaque = high[2][..., 3] == 255
+    high[2][opaque, :3] = high[2][opaque, :3] + shift
+    problems, pairs = wall.seam_issues(high, low, room, 32)
+    assert pairs == 19
+    assert {(issue["type"], tuple(issue["pieces"])) for issue in problems} == {
+        ("cap", (2, 0)), ("face", (2, 0)), ("cap", (2, 1)), ("face", (2, 1)),
+    }
+
+
 @pytest.mark.parametrize("defect", [False, True])
 def test_final_artifacts_and_review_state(tmp_path, monkeypatch, defect):
     d = tmp_path / "art/make/stone_wall"

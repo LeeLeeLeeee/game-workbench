@@ -179,17 +179,40 @@ def room_layout(count):
     return walls
 
 
+def rgb_difference(a, b):
+    return np.abs(a[..., :3].astype(np.int16) - b[..., :3]).max(axis=-1)
+
+
+def surface_variation(tile, top, last):
+    """Measure adjacent opaque pixels within the cap and each exposed face."""
+    half = len(last) // 2
+    opaque = tile[..., 3] >= ALPHA
+    face = opaque & (np.arange(len(tile))[:, None] > last)
+    variations = []
+    for region, valid in (
+        (tile[:half], opaque[:half] & top),
+        (tile[:, :half], face[:, :half]),
+        (tile[:, half:], face[:, half:]),
+    ):
+        vertical = rgb_difference(region[1:], region[:-1])[valid[1:] & valid[:-1]]
+        horizontal = rgb_difference(region[:, 1:], region[:, :-1])[valid[:, 1:] & valid[:, :-1]]
+        differences = np.concatenate((vertical, horizontal))
+        variations.append(np.percentile(differences, 90) if differences.size else 0)
+    return variations
+
+
 def seam_issues(high, lows, walls, size):
     """Compare like-height contacts along the cap and the face exposed in the room."""
     top, _ = faces(size, 0)
     first = top.argmax(axis=0)
     last = len(top) - 1 - top[::-1].argmax(axis=0)
     half, issues, pairs = size // 2, [], 0
+    variations = [[surface_variation(tile, top, last) for tile in tiles] for tiles in (high, lows)]
     for (x, y), (index, low) in walls.items():
         tiles = lows if low else high
-        for direction, neighbour, xa, xb, fa, fb in (
-            ("x", (x + 1, y), np.arange(half, size), np.arange(half), half - 1, 0),
-            ("y", (x, y + 1), np.arange(half), np.arange(half, size), half, size - 1),
+        for direction, neighbour, xa, xb, fa, fb, face in (
+            ("x", (x + 1, y), np.arange(half, size), np.arange(half), half - 1, 0, 1),
+            ("y", (x, y + 1), np.arange(half), np.arange(half, size), half, size - 1, 2),
         ):
             other = walls.get(neighbour)
             if other is None or other[1] != low:
@@ -198,16 +221,19 @@ def seam_issues(high, lows, walls, size):
             a, b = tiles[index], tiles[other[0]]
             a_y, b_y = last[xa], first[xb]
             rise = len(a) - half
-            for surface, ay, ax, by, bx in (
-                ("cap", a_y, xa, b_y, xb),
-                ("face", last[fa] + np.arange(1, rise + 1), np.full(rise, fa),
+            for surface, region, ay, ax, by, bx in (
+                ("cap", 0, a_y, xa, b_y, xb),
+                ("face", face, last[fa] + np.arange(1, rise + 1), np.full(rise, fa),
                  last[fb] + np.arange(1, rise + 1), np.full(rise, fb)),
             ):
-                mismatch = np.any(a[ay, ax] != b[by, bx], axis=1)
-                if mismatch.any():
+                a_edge, b_edge = a[ay, ax], b[by, bx]
+                opaque = (a_edge[:, 3] >= ALPHA) & (b_edge[:, 3] >= ALPHA)
+                limit = max(16, variations[low][index][region], variations[low][other[0]][region])
+                jumps = opaque & (rgb_difference(a_edge, b_edge) > limit)
+                if jumps.any() and jumps.sum() >= .6 * opaque.sum():
                     issues.append({"type": surface, "height": "low" if low else "high", "direction": direction,
                                    "cells": [[x, y], list(neighbour)], "pieces": [index, other[0]],
-                                   "pixels": np.column_stack((ax[mismatch], ay[mismatch], bx[mismatch], by[mismatch])).tolist()})
+                                   "pixels": np.column_stack((ax[jumps], ay[jumps], bx[jumps], by[jumps])).tolist()})
     # A dark rectangle entirely within a corner cap is visible even if the edge colours match.
     for i in (2, 3, 6, 7):
         if i >= len(high):
