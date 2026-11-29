@@ -331,6 +331,105 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
   await expect(roomButton('Godot에서 열기')).toBeEnabled()
 })
 
+test('opens a working room with legacy exits in the same cell and lets the user keep either one', async () => {
+  await openLegacy()
+  const before = readPlacement(game, legacyRoom)
+  const exits = [{ id: 'north', cell: [2, 2] }, { id: 'east', cell: [2, 2] }, { id: 'west', cell: [3, 3] }]
+  const path = placementPath(game, legacyRoom)
+  writeFileSync(path, JSON.stringify({ ...before, exits }))
+  const bytes = readFileSync(path)
+  await restart()
+  await list()
+  await openLegacy()
+  const repairs = room().getByRole('region', { name: '같은 칸에 있는 출구' })
+  const apply = repairs.getByRole('button', { name: '선택한 출구 남기기' })
+  await expect(apply).toBeDisabled()
+  await expect(room().locator('.room-cell.exit-conflict')).toHaveCount(1)
+  expect(readFileSync(path)).toEqual(bytes)
+  await repairs.getByLabel('칸 2, 2에서 남길 출구').selectOption('east')
+  await apply.click()
+  await expect(repairs).toHaveCount(0)
+  await expect.poll(() => readPlacement(game, legacyRoom).exits).toEqual(exits.slice(1))
+  expect(readPlacement(game, legacyRoom).props).toEqual(before.props)
+})
+
+test('cancels a prop drag before deleting or undoing', async () => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await openLegacy()
+  const undo = process.platform === 'darwin' ? 'Meta+z' : 'Control+z'
+  const before = readPlacement(game, legacyRoom).props
+  const drag = async (from: Point) => {
+    const [x, y] = await cell(oldSettings, from)
+    const [toX, toY] = await cell(oldSettings, [10, 8])
+    await page.mouse.move(x, y - 4)
+    await page.mouse.down()
+    await page.mouse.move(toX, toY - 4, { steps: 6 })
+  }
+  await drag([14, 10])
+  await page.keyboard.press('Delete')
+  await expect(placed()).toHaveCount(before.length - 1)
+  await page.mouse.up()
+  await expect.poll(() => readPlacement(game, legacyRoom).props.map(({ x, y }) => [x, y]))
+    .toEqual(before.slice(0, -1).map(({ x, y }) => [x, y]))
+
+  await roomButton('extra_rock').click()
+  await page.mouse.click(...await cell(oldSettings, [7, 5]))
+  await roomButton('extra_rock · 칸 7, 5').click()
+  await drag([7, 5])
+  await page.keyboard.press(undo)
+  await page.mouse.up()
+  await expect(placed()).toHaveCount(before.length - 1)
+  expect(errors).toEqual([])
+
+})
+
+test('ignores editing keys while focus is in the new room form', async () => {
+  await openLegacy()
+  const undo = process.platform === 'darwin' ? 'Meta+z' : 'Control+z'
+  const before = readPlacement(game, legacyRoom).props
+  const removed = roomButton('draft_cave_rock · 칸 14, 10')
+  await removed.click()
+  await removed.press('Delete')
+  await expect(placed()).toHaveCount(before.length - 1)
+  const keep = roomButton('draft_cave_rock · 칸 1, 1')
+  await keep.click()
+  await roomButton('이 방으로 새 방').click()
+  const form = room().getByRole('form', { name: '이 방으로 새 방' })
+  await form.getByLabel('방 ID').focus()
+  const cancel = form.getByRole('button', { name: '취소' })
+  for (let step = 0; step < 5 && !await cancel.evaluate((button) => button === document.activeElement); step++) {
+    await page.keyboard.press('Tab')
+  }
+  await expect(cancel).toBeFocused()
+  for (const key of ['Delete', 'Backspace', undo]) await page.keyboard.press(key)
+  await expect(keep).toBeVisible()
+  await expect(placed()).toHaveCount(before.length - 1)
+  await roomCanvas().press(undo)
+  await expect(placed()).toHaveCount(before.length - 1)
+  await cancel.click()
+  await roomCanvas().press(undo)
+  await expect(placed()).toHaveCount(before.length)
+})
+
+test('does not show a removed legacy prop in terrain or pass tools after reopening', async () => {
+  await openLegacy()
+  await roomButton('지형').click()
+  await expect(appBoard().locator('.room-original')).toBeVisible()
+  const prop = roomButton('draft_cave_rock · 칸 1, 1')
+  await prop.click()
+  await prop.press('Delete')
+  await expect.poll(() => readPlacement(game, legacyRoom).props.some(({ x, y }) => x === 1 && y === 1)).toBe(false)
+  await restart()
+  await list()
+  await openLegacy()
+  for (const tool of ['지형', '통행']) {
+    await roomButton(tool).click()
+    await expect(appBoard().locator('.room-original')).toHaveCount(0)
+    await expect(room().locator('.room-reference')).toBeVisible()
+  }
+})
+
 test('recovers a refused stroke on top of a concurrent room edit and continues painting', async () => {
   await openLegacy()
   const external = readPlacement(game, legacyRoom)

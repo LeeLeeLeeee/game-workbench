@@ -85,7 +85,18 @@ export function mapCellAt(s: MapSettings, px: number, py: number): Point | null 
   return x >= 0 && y >= 0 && x < s.size[0] && y < s.size[1] ? [x, y] : null
 }
 
-export function readMapOutput(v: unknown, s: MapSettings): MapOutput | null {
+export function duplicateExitCells(exits: MapV2['exits']): MapV2['exits'][] {
+  const byCell = new Map<string, MapV2['exits']>()
+  for (const exit of exits) {
+    const key = exit.cell.join()
+    const group = byCell.get(key)
+    if (group) group.push(exit)
+    else byCell.set(key, [exit])
+  }
+  return [...byCell.values()].filter((group) => group.length > 1)
+}
+
+export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDuplicateExitCells: boolean }): MapOutput | null {
   if (!isRecord(v) || (v.version !== 1 && v.version !== 2) || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
   if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color))) return null
   const ids = new Set(v.terrains.map((t) => t.id as string))
@@ -93,11 +104,11 @@ export function readMapOutput(v: unknown, s: MapSettings): MapOutput | null {
   if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && (v.version === 2 ? name(p.name) : s.props.includes(p.name)) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
   if (!Array.isArray(v.missingTilesets) || !v.missingTilesets.every((p: unknown) => isRecord(p) && typeof p.a === 'string' && ids.has(p.a) && typeof p.b === 'string' && ids.has(p.b)) || !integer(v.junctions) || v.junctions < 0) return null
   if (!isRecord(v.preview) || !point(v.preview.size) || !v.preview.size.every((n) => n > 0) || !point(v.preview.origin) || !v.preview.origin.every((n) => n >= 0)) return null
-  if (v.version === 2 && !validMapV2(v, s, ids)) return null
+  if (v.version === 2 && !validMapV2(v, s, ids, options?.allowDuplicateExitCells ?? false)) return null
   return v as unknown as MapOutput // Every field used by the editor is checked above.
 }
 
-function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>): boolean {
+function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>, allowDuplicateExitCells: boolean): boolean {
   const [w, h] = s.size
   const onMap = (x: unknown, y: unknown) => integer(x) && integer(y) && x >= 0 && y >= 0 && x < w && y < h
   const pass = (value: unknown) => value === 'walk' || value === 'block' || (s.view === 'side' && value === 'platform')
@@ -117,7 +128,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
-    new Set(v.exits.map((e) => e.cell.join())).size !== v.exits.length) return false
+    (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order)) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false

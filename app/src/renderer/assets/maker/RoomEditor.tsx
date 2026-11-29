@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { duplicateExitCells, mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomRegistrationBlocked, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
@@ -90,14 +90,18 @@ export function RoomEditor(props: EditorProps) {
     )
     return () => { current = false }
   }, [attempt, gameId, name])
-  const [restored, setRestored] = useState<{ attempt: number; room: RoomSnapshot; generation: number } | null>(null)
+  const [restored, setRestored] = useState<{ attempt: number; room: RoomSnapshot; generation: number; justPublished?: boolean } | null>(null)
+  function showRoom(room: RoomSnapshot, justPublished = false) {
+    setRestored((previous) => ({ attempt, room, generation: (previous?.generation ?? 0) + 1, justPublished }))
+  }
   async function recover(draft: string, choice?: RoomRecoveryChoice) {
     const room = await window.wb.makerRoomOpen(gameId, name, draft, choice)
-    setRestored((previous) => ({ attempt, room, generation: (previous?.generation ?? 0) + 1 }))
+    showRoom(room)
   }
   const recovery = restored?.attempt === attempt ? restored : null
   if (loaded?.attempt === attempt) return <RoomWork key={`${attempt}:${recovery?.generation ?? 0}`} {...props}
-    initial={recovery?.room ?? loaded.room} onReload={reload} onRecover={recover} />
+    initial={recovery?.room ?? loaded.room} publishedNow={recovery?.justPublished ?? false}
+    onReload={reload} onRecover={recover} onPublished={(room) => showRoom(room, true)} />
   return <div className="review-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} actions={actions} />
     {tabs && <ViewBar>{tabs}</ViewBar>}
@@ -107,8 +111,9 @@ export function RoomEditor(props: EditorProps) {
   </div>
 }
 
-function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, onReload, onRecover }: EditorProps & {
-  initial: RoomSnapshot; onReload: () => void; onRecover: (draft: string, choice?: RoomRecoveryChoice) => Promise<void>
+function RoomWork({ gameId, name, title, tabs, actions, form, initial, publishedNow, onBack, onReload, onRecover, onPublished }: EditorProps & {
+  initial: RoomSnapshot; publishedNow: boolean; onPublished: (room: RoomSnapshot) => void
+  onReload: () => void; onRecover: (draft: string, choice?: RoomRecoveryChoice) => Promise<void>
 }) {
   const [map, setMap] = useState(initial.placement)
   const [tool, setTool] = useState<RoomTool>('place')
@@ -148,7 +153,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const [publishing, setPublishing] = useState(false)
   const publishDialog = useRef<HTMLDialogElement>(null)
   const [published, setPublished] = useState(initial.inGame)
-  const [justPublished, setJustPublished] = useState(false)
+  const [justPublished, setJustPublished] = useState(publishedNow)
   const [registered, setRegistered] = useState(initial.registered)
   const [notice, setNotice] = useState('')
   const [recovering, setRecovering] = useState(false)
@@ -169,7 +174,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit'
   const showOriginal = !editablePlacements && tool !== 'wall' && useOriginalGround && initial.originalPreview &&
-    initial.originalPreviewMatchesWalls && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
+    initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
     map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0
   const wallSprites = useMemo(() => roomWallSprites({ ...initial.placement, walls: map.walls, wallPieces: map.wallPieces },
     initial.wallSets), [initial.placement, initial.wallSets, map.walls, map.wallPieces])
@@ -181,7 +186,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const sprites = useMemo(() => roomSprites({ ...initial.placement, props: map.props, actors: map.actors, feet: map.feet, exits: map.exits },
     initial.props, initial.actors, openExits, wallSprites), [initial, map.props, map.actors, map.feet, map.exits, openExits, wallSprites])
   const passOptions: MapPass[] = settings.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
-  const locked = failure !== null || publishing || makingScene || recovering || !!initial.recovery
+  const duplicateExits = useMemo(() => duplicateExitCells(map.exits), [map.exits])
+  const [exitsToKeep, setExitsToKeep] = useState<Record<string, string>>({})
+  const hasDuplicateExits = duplicateExits.length > 0
+  const operationLocked = failure !== null || publishing || makingScene || recovering || !!initial.recovery
+  const locked = operationLocked || hasDuplicateExits
+
+  function resolveDuplicateExits() {
+    if (operationLocked || !hasDuplicateExits) return
+    if (!duplicateExits.every((group) => group.some(({ id, cell }) => exitsToKeep[cell.join()] === id))) return
+    const remove = new Set(duplicateExits.flatMap((group) =>
+      group.filter(({ id, cell }) => exitsToKeep[cell.join()] !== id).map(({ id }) => id)))
+    const current = latest.current
+    const next = { ...current, exits: current.exits.filter(({ id }) => !remove.has(id)) }
+    // A repaired room cannot undo back to a placement that the normal save would reject.
+    edit(resolveRoomWalls(next, initial.wallSets, current))
+  }
 
   async function flush() {
     const queue = save.current
@@ -208,7 +228,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
 
   function edit(placement: RoomPlacement, confirm = false) {
     const queue = save.current
-    if (queue.blocked) return
+    if (queue.blocked || duplicateExitCells(placement.exits).length) return
     const next = keepRoomOrder(latest.current, writeMapOutput(placement, footprints))
     try {
       const staged = window.wb.makerRoomDraft(gameId, name, session, next, queue.base)
@@ -239,6 +259,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   }
 
   async function recover(draft: string, choice?: RoomRecoveryChoice) {
+    if (hasDuplicateExits) return
     setRecovering(true)
     setNotice('')
     try { await onRecover(draft, choice) }
@@ -296,6 +317,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   }
 
   function updatePlacement(next: RoomPlacement) {
+    cancelPointerEdit()
     const current = latest.current
     if (next === current) return
     remember()
@@ -393,7 +415,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   }
 
   function down(event: PointerEvent<HTMLCanvasElement>) {
-    if (event.button !== 0 || locked || stroke.current) return
+    if (event.button !== 0 || locked || stroke.current || draggingItem.current) return
+    event.currentTarget.focus({ preventScroll: true })
     setKeyboardCell(null)
     const at = mapPoint(event)
     const cell = cellAt(at)
@@ -439,6 +462,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   function dragCell(current: RoomPlacement, drag: NonNullable<typeof draggingItem.current>, foot: Point) {
     if (drag.item.kind === 'actor') return cellAt([foot[0], foot[1] - (current.view === 'side' ? 0.5 : 0)])
     const prop = current.props[drag.item.index]
+    if (!prop) return null
     const footprint: Point = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
     const [fx, fy] = roomPropFoot(current, [0, 0], footprint)
     const [cx, cy] = roomCellFoot(current, [0, 0])
@@ -457,7 +481,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     const foot = dragFoot(at, drag)
     if (cellAt(at)) updatePlacement(moved(latest.current, drag.item, foot, dragCell(latest.current, drag, foot), snap))
   }
+  function cancelPointerEdit() {
+    stroke.current = null
+    draggingItem.current = null
+    setTarget(null)
+  }
   function chooseTool(next: RoomTool) {
+    cancelPointerEdit()
     setTool(next)
     if (next === 'exit' && next !== tool) setExitMode(exitIndex === null ? 'new' : 'select')
     setAsset(null)
@@ -492,43 +522,42 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     setExitMode('select')
   }
 
-  const screen = useRef<HTMLDivElement>(null)
-  const shortcuts = useEffectEvent((event: KeyboardEvent) => {
-    if (locked || event.defaultPrevented || event.altKey || event.isComposing || isEditableTarget(event.target)) return
-    const target = event.target
-    if (!(target instanceof HTMLElement) || (!screen.current?.contains(target) && target !== document.body)) return
-    if (target.closest('[role="dialog"]') || document.querySelector('section.help, dialog[open]')) return
+  function shortcutsDisabled(event: ReactKeyboardEvent<HTMLElement>) {
+    return locked || !!form || event.defaultPrevented || event.altKey || event.nativeEvent.isComposing ||
+      isEditableTarget(event.target) || !!document.querySelector('section.help, dialog[open]')
+  }
+
+  function shortcuts(event: ReactKeyboardEvent<HTMLElement>) {
+    if (shortcutsDisabled(event)) return
     if (event.metaKey || event.ctrlKey) {
       if (event.key.toLowerCase() !== 'z') return
       event.preventDefault()
+      event.currentTarget.focus({ preventScroll: true })
+      cancelPointerEdit()
       undoOrRedo(event.shiftKey ? 'redo' : 'undo')
     } else if (event.key === 'Escape') {
+      cancelPointerEdit()
       if (tool === 'exit') {
         if (exitMode !== 'move') setExitIndex(null)
         setExitMode('select')
         setExitDraft({ id: '', frame: '', openFrame: '' })
       }
       if (tool === 'place') {
-        draggingItem.current = null
         setAsset(null)
         setItem(null)
-        setTarget(null)
       }
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       if (tool === 'place' && item) remove()
       else if (tool === 'exit' && exitIndex !== null) removeExit()
       else return
       event.preventDefault()
+      event.currentTarget.focus({ preventScroll: true })
     }
-  })
-  useEffect(() => {
-    const handle = (event: KeyboardEvent) => shortcuts(event)
-    document.addEventListener('keydown', handle)
-    return () => document.removeEventListener('keydown', handle)
-  }, [])
+  }
 
   function stageKeys(event: ReactKeyboardEvent<HTMLCanvasElement>) {
-    if (locked || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
+    shortcuts(event)
+    if (shortcutsDisabled(event) || event.metaKey || event.ctrlKey || stroke.current || draggingItem.current) return
     const [x, y] = keyboardCell ?? hover ?? [0, 0]
     const maxX = map.size[0] - 1
     const maxY = map.size[1] - 1
@@ -600,10 +629,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
         setNotice(result.message ?? '방을 게임에 넣을 수 없습니다.')
         return
       }
-      save.current.revision = result.revision
-      setRegistered(true)
-      setPublished(true)
-      setJustPublished(true)
+      if ('room' in result) {
+        onPublished(result.room)
+      } else {
+        save.current.blocked = true
+        setRegistered(true)
+        setFailure({ message: result.reopenProblem, draft: '' })
+      }
     } catch (error) { setNotice(errorText(error)) }
     finally { setPublishing(false) }
   }
@@ -688,9 +720,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const shortcutsId = useId()
   const terrainName = hoverTerrain !== null && hoverTerrain >= 0 ? mapTerrainName(map.terrains[hoverTerrain], hoverTerrain) : ''
   const hasAnyPlacement = allItems.length > 0 || map.exits.length > 0
-  return <div className="review-screen room-screen" role="region" aria-label="방 편집" ref={screen}>
+  return <div className="review-screen room-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: '에셋', onClick: onBack }} title={title ?? name} meta={`맵 · ${settings.size.join('×')}칸`}
-      status={justPublished ? { word: '게임에 넣었습니다', live: true }
+      status={justPublished ? { word: published ? '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', live: true, wrap: true }
         : registered ? { word: roomRegistrationBlocked, wrap: true } : { word: gameState }}
       actions={<>{actions}<div className="room-publish">
         {needsPassCheck && <><span id={passHintId}>걸을 수 있는 칸을 확인하세요.</span>
@@ -730,6 +762,24 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
       </>}
     </div>
     {form?.(map.size)}
+    {hasDuplicateExits && <section className="room-exit-repair" aria-label="같은 칸에 있는 출구">
+      <p>같은 칸에 있는 출구 중 남길 출구를 먼저 고르세요.</p>
+      {duplicateExits.map((group) => {
+        const cell = group[0].cell
+        const key = cell.join()
+        return <label key={key}>칸 {cell.join(', ')}에서 남길 출구
+          <select value={exitsToKeep[key] ?? ''} disabled={operationLocked}
+            onChange={(event) => setExitsToKeep({ ...exitsToKeep, [key]: event.target.value })}>
+            <option value="">출구 선택</option>
+            {group.map(({ id, frame, openFrame }) => <option key={id} value={id}>
+              {[id, frame && `닫힌 문틀 ${frame}`, openFrame && `열린 문틀 ${openFrame}`].filter(Boolean).join(' · ')}
+            </option>)}
+          </select>
+        </label>
+      })}
+      <Button disabled={operationLocked || duplicateExits.some((group) => !exitsToKeep[group[0].cell.join()])}
+        onClick={resolveDuplicateExits}>선택한 출구 남기기</Button>
+    </section>}
     <ViewBar>
       {tabs}
       <div role="group" aria-label="방 편집 도구" className="room-controls">
@@ -839,6 +889,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
               }} />}
               {tool === 'exit' && map.exits.map(({ cell, id }, index) => <CellOutline key={id} map={map} cell={cell} zoom={zoom}
                 className={exitIndex === index ? 'room-cell selected' : 'room-cell exit'} />)}
+              {duplicateExits.map(([first]) => <CellOutline key={first.cell.join()} map={map} cell={first.cell}
+                zoom={zoom} className="room-cell exit-conflict" />)}
               {cells.map((cell) => <CellOutline key={cell.join(',')} map={map} cell={cell} zoom={zoom} className="room-cell" />)}
               {showOriginal && <img className="room-original" alt="등록된 방 그림" src={initial.originalPreview ?? undefined}
                 style={{ left: -map.preview.origin[0] * zoom, top: -map.preview.origin[1] * zoom,
@@ -871,12 +923,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
             onClick={() => setShowShortcuts(!showShortcuts)}>단축키</Button>
         </p>
         <p id={shortcutsId} className="room-shortcuts" hidden={!showShortcuts}>
-          Delete/Backspace 빼기 · ⌘/Ctrl+Z 되돌리기 · Shift 함께 누르면 다시 하기
+          무대나 놓은 목록에서 Delete/Backspace 빼기 · ⌘/Ctrl+Z 되돌리기 · Shift 함께 누르면 다시 하기
         </p>
       </div>
       <aside className="room-side" aria-label="방 정보">
         <h2>놓은 것</h2>
-        <div className="room-props">
+        <div className="room-props" tabIndex={-1} onKeyDown={shortcuts}>
           {!hasAnyPlacement && <p>놓은 것 없음</p>}
           {allItems.map((entry) => {
             const prop = entry.kind === 'prop' && map.props[entry.index]
@@ -928,7 +980,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
           {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
           {failure && <p role="alert">{failure.message}</p>}
           {(failure || notice) && <Button onClick={onReload}>최신 방 다시 읽기</Button>}
-          {!recovery && drafts.map((draft, i) => <Button key={draft} disabled={recovering || publishing || saving} onClick={() => void recover(draft)}>
+          {!recovery && drafts.map((draft, i) => <Button key={draft} disabled={recovering || publishing || saving || hasDuplicateExits} onClick={() => void recover(draft)}>
             작업 초안 복구{drafts.length > 1 ? ` ${i + 1}` : ''}
           </Button>)}
           {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}

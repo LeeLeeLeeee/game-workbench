@@ -35,7 +35,7 @@ export interface RoomSnapshot {
   recovery?: { draft: string; conflicts: RoomConflict[] }
   originalPreview: string | null
   wallSetProblems: string[]
-  originalPreviewMatchesWalls: boolean
+  originalPreviewMatchesPlacement: boolean
   originalGround: RoomImage | null
 }
 
@@ -50,7 +50,7 @@ export type RoomConflict = { id: string } & (
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
-export type RoomPublishResult = { ok: true; revision: string } | { ok: false; message: string }
+export type RoomPublishResult = { ok: true; room: RoomSnapshot } | { ok: true; reopenProblem: string } | { ok: false; message: string }
 export type RoomSave = { ok: true; revision: string } | { ok: false; message: string; draft: string }
 
 export const roomFootprints = (props: RoomSnapshot['props']): Record<string, Point> =>

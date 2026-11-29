@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -344,8 +345,30 @@ def layout_problem(s, layout, terrains):
     return f"프롭 위치는 X 0–{w - 1}, Y 0–{h - 1}의 정수 칸이어야 합니다."
 
 
+class UnsafeMapWork(status.Stop):
+    pass
+
+
+def check_work_paths(d):
+    step = d / STEP
+    paths = [d, step, step / "placement.json",
+             *(d / name for name in ("map.json", ".map-output.json", "map-ground.png", "map-preview.png"))]
+    if d.parent.name == "make" and d.parent.parent.name == "art":
+        paths.extend((d.parent.parent, d.parent))
+    link = next((path for path in paths if path.is_symlink()), None)
+    if link is None:
+        link = next((path for path in step.glob("_attempt-*") if path.is_symlink()), None)
+    if link is not None:
+        raise UnsafeMapWork(f"방 작업 경로에 심볼릭 링크가 있습니다. 링크를 제거하고 다시 실행하세요. {link}")
+
+
 def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
-    d = Path(d)
+    d = Path(os.path.abspath(d))
+    try:
+        check_work_paths(d)
+    except UnsafeMapWork as e:
+        print(e)
+        return 1
     _, spec, _, _, _ = status.load(d)
     s = spec["map"]
     working = d / STEP / "placement.json"
@@ -362,6 +385,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     except ValueError as e:
         print(e)
         return 1
+    try:
+        check_work_paths(d)
+    except UnsafeMapWork as e:
+        print(e)
+        return 1
     prep = status.prepare(d)
     if prep["stop"]:
         print(prep["stop"])
@@ -371,8 +399,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
         return 1
     record = status.read_status(d)["steps"][STEP]
     prior_note = record["message"] if (record["message"] or "").startswith("먼저 저장한 지형을 덮어쓴 ") else None
-    status.start(d, STEP)
     try:
+        check_work_paths(d)
+        status.start(d, STEP)
         result_path = d / "map.json"
         result_record = d / ".map-output.json"
 
@@ -391,6 +420,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             last_output = hashlib.sha256(initial_result).hexdigest() if initial_result is not None else None
 
         def stop_for_result(current_result, message):
+            check_work_paths(d)
             if not result_record.exists():
                 status.write_json_atomic(result_record, {"version": 1, "sha256": last_output})
             if current_result is not None:
@@ -412,12 +442,14 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 stop_for_result(current_result, "만드는 동안 map.json이 바뀌어 덮지 않았습니다. 바꾼 칸은 05 화면에서 칠해 주세요.")
 
         def read():
+            check_work_paths(d)
             check_result()
             base = table(d, spec, terrains)
             base = painted(base, base.get("edits", []))
             return base, placement(d, spec, record.get("inputs", {}), base)
 
         def save_work(path, data):
+            check_work_paths(d)
             work_output, output = data
             check_result()
             result = status.write_json_atomic(result_path, output)
@@ -497,9 +529,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 work_output["passCheck"] = "needed"
             return (work_output, output), (ground, preview, missing, junctions, summary, layout, len(conflicts | overwritten))
 
+        check_work_paths(d)
         working.parent.mkdir(exist_ok=True)
         ground, preview, missing, junctions, summary, layout, overwritten = update_painted(
             d, working, read, build, save_work)
+        check_work_paths(d)
         ground.save(d / "map-ground.png")
         preview.save(d / "map-preview.png")
         checks = [{"id": id, "ok": True, "detail": detail} for id, detail in (
@@ -511,8 +545,16 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout), prior_note, overwrite_note(overwritten)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
         print(" · ".join(filter(None, (summary, prior_note, overwrite_note(overwritten)))))
         return 0
+    except UnsafeMapWork as e:
+        print(e)
+        return 1
     except (ValueError, OSError, KeyError, TypeError, status.Stop) as e:
         message = str(e) if isinstance(e, (ValueError, status.Stop)) and not isinstance(e, json.JSONDecodeError) else "배치에 필요한 자료를 읽을 수 없습니다. 고른 에셋을 다시 완성한 뒤 다시 요청하세요."
+        try:
+            check_work_paths(d)
+        except UnsafeMapWork as unsafe:
+            print(unsafe)
+            return 1
         status.finish(d, STEP, "failed", checks=[{"id": "layout", "ok": False, "detail": message}], message=message)
         return 1
 

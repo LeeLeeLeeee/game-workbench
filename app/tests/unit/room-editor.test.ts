@@ -4,10 +4,10 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync,
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
 import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
-import { registerMake } from '../../src/main/assets/transfer'
+import * as transfer from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { readMapOutput, writeMapOutput } from '../../src/shared/maker/map'
 import { paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
@@ -17,6 +17,7 @@ import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
 import { copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
 
+const { registerMake } = transfer
 let root: string, game: string
 const readLegacyPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
   resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
@@ -113,7 +114,7 @@ it('opens a one-step blank room in the maker list and registers the generated fi
   const { passCheck, ...confirmed } = room.placement
   const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, confirmed, true)
   if (!saved.ok) throw new Error(saved.message)
-  expect(publishRoom(game, 'new_room', saved.revision)).toEqual({ ok: true, revision: openRoom(game, 'new_room').revision })
+  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true, room: { revision: openRoom(game, 'new_room').revision } })
   const registered = registeredRoomPath(game, 'new_room')
   const map = JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8'))
   expect(map).toMatchObject({ version: 2, pass: room.placement.pass })
@@ -121,6 +122,60 @@ it('opens a one-step blank room in the maker list and registers the generated fi
   expect(existsSync(join(registered, 'map-ground.png'))).toBe(true)
   expect(existsSync(join(registered, 'map-preview.png'))).toBe(true)
   expect(openRoom(game, 'new_room').inGame).toBe(true)
+})
+
+it('returns the current placement and its matching revision after a concurrent edit during registration', () => {
+  openRoom(game, legacyRoom)
+  expect(createRoom(game, legacyRoom, 'new_room', [8, 9]).ok).toBe(true)
+  const initial = openRoom(game, 'new_room')
+  const { passCheck, ...confirmed } = initial.placement
+  confirmed.tilesets = [{ name: roomTiles, upper: lava, lower: floor }]
+  confirmed.props.push({ name: 'extra_rock', x: 2, y: 2 })
+  const session = randomUUID()
+  const saved = saveRoom(game, 'new_room', session, initial.revision, confirmed, true)
+  if (!saved.ok) throw new Error(saved.message)
+  const replace = vi.spyOn(transfer, 'registerMake').mockImplementationOnce((game, name) => {
+    const result = registerMake(game, name)
+    if (result.ok) {
+      const external = readPlacement(game, name)
+      external.props[0].x = 5
+      writeJsonAtomic(placementPath(game, name), external)
+    }
+    return result
+  })
+  try {
+    const result = publishRoom(game, 'new_room', saved.revision)
+    expect(result).toMatchObject({ ok: true, room: { registered: true, inGame: false,
+      placement: { props: [{ x: 5, y: 2 }] } } })
+    if (!result.ok || !('room' in result)) throw new Error('등록 뒤 작업 파일을 다시 읽어야 합니다.')
+    const after = result.room
+    expect(after.revision).toBe(openRoom(game, 'new_room').revision)
+    const next = { ...after.placement, props: [...after.placement.props, { name: 'extra_rock', x: 6, y: 2 }] }
+    expect(saveRoom(game, 'new_room', session, after.revision, next, false).ok).toBe(true)
+    expect(readPlacement(game, 'new_room').props.map(({ x }) => x)).toEqual([5, 6])
+    const published = JSON.parse(readFileSync(join(registeredRoomPath(game, 'new_room'), 'map.json'), 'utf8'))
+    expect(published.props[0].x).toBe(2)
+  } finally { replace.mockRestore() }
+})
+
+it('allows reading overlapping legacy exits but validates scene creation, saving, and repair recovery', () => {
+  const initial = openRoom(game, legacyRoom)
+  const exits: RoomPlacement['exits'] = [{ id: 'north', cell: [2, 2] }, { id: 'east', cell: [2, 2] }]
+  const path = placementPath(game, legacyRoom)
+  writeJsonAtomic(path, { ...initial.placement, exits })
+  const original = readFileSync(path)
+  const room = openRoom(game, legacyRoom)
+  expect(room.placement.exits).toEqual(exits)
+  expect(readFileSync(path)).toEqual(original)
+  const session = randomUUID()
+  expect(saveRoom(game, legacyRoom, session, room.revision, room.placement, false).ok).toBe(false)
+  expect(makeRoomScene(game, legacyRoom, room.revision, resolve('../godot/addons/workbench_play')).ok).toBe(false)
+  const repaired = { ...room.placement, exits: exits.slice(1) }
+  const draft = keepRoomDraft(game, legacyRoom, session, repaired, room.placement)
+  const reopened = openRoom(game, legacyRoom, draft)
+  expect(reopened.placement.exits).toEqual(exits.slice(1))
+  expect(readPlacement(game, legacyRoom).exits).toEqual(exits.slice(1))
+  expect(existsSync(join(game, draft))).toBe(false)
 })
 
 it('preserves v1 pass confirmation while moving a prop and reading the room again', () => {

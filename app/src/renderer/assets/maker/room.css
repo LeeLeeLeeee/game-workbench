@@ -66,6 +66,10 @@
 .room-viewport { border: 1px dashed #c5deff; }
 .room-cell { color: #ffe38b; border: 1px solid currentColor; }
 .room-cell.exit { color: #84e695; }
+.room-cell.exit-conflict { color: #ffaf62; background: #ffaf6260; }
+.room-exit-repair { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
+.room-exit-repair p { margin: 0; }
+.room-exit-repair select { margin-left: 6px; }
 .room-cell.selected { color: #93c9ff; }
 .room-cell.fallback { color: #ffaf62; }
 .room-cell.diamond {

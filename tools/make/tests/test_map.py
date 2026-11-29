@@ -1178,6 +1178,32 @@ def wall_map(map_dir, tmp_path):
     return map_dir, map_dir / "05-map/placement.json"
 
 
+@pytest.mark.parametrize("linked", ["room", "05-map", "05-map/placement.json"])
+def test_cli_refuses_link_to_another_rooms_work_before_preparing(wall_map, linked):
+    d, path = wall_map
+    decide(d, "redo")
+    other = d.with_name("other_room")
+    other.mkdir()
+    status_file = d / "status.json"
+    before_status = status_file.read_bytes()
+    before = path.read_bytes()
+    if linked == "room":
+        d.rename(other / "room")
+        d.symlink_to(other / "room", target_is_directory=True)
+    else:
+        target = d / linked
+        moved = other / target.name
+        target.rename(moved)
+        target.symlink_to(moved, target_is_directory=linked == "05-map")
+
+    result = subprocess.run([sys.executable, str(Path(map_tool.__file__)), str(d),
+                             "--wall", "gray_wall", "2", "2", "2", "2"], capture_output=True, text=True)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "심볼릭 링크" in result.stdout
+    assert path.read_bytes() == before
+    assert status_file.read_bytes() == before_status
+
+
 @pytest.mark.parametrize(("kind", "cli"), [("wall", "wall"), ("exit", "exit"), ("exit-id", "exit"),
                                             ("wall", "exit"), ("exit", "wall")])
 def test_cli_keeps_wall_or_exit_saved_while_drawing(wall_map, monkeypatch, capsys, kind, cli):

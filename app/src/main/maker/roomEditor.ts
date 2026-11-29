@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
-import { isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSprites, roomWallSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomPublishResult, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { resolveRoomWalls, usedWallNames } from '../../shared/maker/roomWalls'
@@ -126,6 +126,15 @@ function roomSettings(game: string, name: string, raw: unknown): MapSettings {
   return fallback
 }
 
+const legacyExitCells = { allowDuplicateExitCells: true }
+const duplicateExitMessage = '같은 칸에 있는 출구 중 남길 출구를 먼저 고르세요.'
+
+function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
+  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false }, index) =>
+    [name, x, y, offset, scale, order ?? index, front])
+  return equal(drawn(a), drawn(b))
+}
+
 function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint): RoomSnapshot {
   const revision = files.revision()
   const inGame = readJsonOptional(files.inGame('map.json'))
@@ -140,7 +149,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const oldWork = isRecord(work) && work.version === undefined && fallback?.version === 1
     ? { ...fallback, ...work, version: 1 }
     : source
-  const map = readMapOutput(oldWork, settings)
+  const map = readMapOutput(oldWork, settings, legacyExitCells)
   if (!map) throw new Error('방의 배치 파일을 읽을 수 없습니다.')
   const unusedTilesets = readUnusedTilesets(oldWork, map.version === 2 ? map.tilesets : [])
   const resources = roomResources(game, settings, { ...map, tilesets: map.version === 2 ? map.tilesets : [] }, unusedTilesets)
@@ -150,17 +159,17 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
        createMakeStore(game).readManifest(name)?.steps.some(({ id }) => id === '02-pixel'))) {
     const fields = readLegacyPaint(resolveInside(game, files.maker))
     if (!isRecord(fields)) throw new Error('옛 방에서 칠한 지형 칸을 읽을 수 없습니다.')
-    placement = checkPlacement({ ...placement, ...fields }, settings)
+    placement = checkPlacement({ ...placement, ...fields }, settings, legacyExitCells)
   }
   if (map.version === 1 || (isRecord(source) && source.passCheck === 'needed')) placement.passCheck = 'needed'
   const unlinked = (unlinkedLegacy ? Object.keys(resources.tiles) : settings.tilesets)
     .filter((tile) => resources.tiles[tile] && !unusedTilesets.includes(tile) && !placement.tilesets.some((pair) => pair.name === tile))
-  if (revision !== files.revision()) throw new Error(conflict)
-  if (!hasSpec) {
-    createRoomWork(game, files, name, settings, placement)
-  } else if (work === undefined || map.version === 1) {
-    writeJsonAtomic(files.placement, placement)
-  }
+  const writesWork = !hasSpec || work === undefined || map.version === 1
+  if (writesWork && revision !== files.revision()) throw new Error(conflict)
+  if (!hasSpec) createRoomWork(game, files, name, settings, placement)
+  else if (writesWork) writeJsonAtomic(files.placement, placement)
+  const openedRevision = writesWork ? files.revision() : revision
+  if (writesWork && !equal(readJsonOptional(files.placement), placement)) throw new Error(conflict)
   const previewFile = files.inGame('map-preview.png')
   const groundFile = files.inGame('map-ground.png')
   const waitingForLinks = placement.tilesets.length === 0 && unlinked.length > 0
@@ -169,18 +178,21 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const originalGround = ground && { width: ground.width, height: ground.height, data: new Uint8Array(ground.data) }
   const originalPreview = originalTerrain && !originalGround && existsSync(previewFile)
     ? `data:image/png;base64,${readFileSync(previewFile).toString('base64')}` : null
-  const originalPreviewMatchesWalls = !!originalPreview && !!fallback && (fallback.version === 1
+  const originalPreviewMatchesPlacement = !!originalPreview && !!fallback && samePreviewProps(fallback.props, placement.props) &&
+    (fallback.version === 1
     ? usedWallNames(placement.walls).size === 0
     : equal(fallback.walls, placement.walls) && equal(fallback.wallPieces, placement.wallPieces))
-  return {
-    revision: files.revision(), settings, placement, registered: hasRoomRegistration(game, name),
+  const snapshot: RoomSnapshot = {
+    revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
     inGame: isRecord(inGame) && sameRoom(inGame, placement),
     tiles: resources.tiles, props: resources.props, actors: resources.actors, wallSets: resources.wallSets,
     scene: latestRoomScene(game, name), viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
-    originalPreviewMatchesWalls,
+    originalPreviewMatchesPlacement,
     drafts: openDrafts(game, name)
   }
+  if (openedRevision !== files.revision()) throw new Error(conflict)
+  return snapshot
 }
 
 /** Compare editable fields. Derived preview metadata can differ until export. */
@@ -243,8 +255,8 @@ function readUnusedTilesets(value: unknown, links: RoomPlacement['tilesets']): s
   return names
 }
 
-function checkPlacement(value: unknown, settings: MapSettings): RoomPlacement {
-  const output: MapOutput | null = readMapOutput(value, settings)
+function checkPlacement(value: unknown, settings: MapSettings, options?: { allowDuplicateExitCells: boolean }): RoomPlacement {
+  const output: MapOutput | null = readMapOutput(value, settings, options)
   if (output?.version !== 2 || !isRecord(value) || (value.passCheck !== undefined && value.passCheck !== 'needed')) {
     throw new Error('고친 방의 배치 파일을 읽을 수 없습니다.')
   }
@@ -329,7 +341,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const data = readJsonOptional(path)
   if (!stagedDraft(data)) throw new Error('이전 버전에서 저장한 초안입니다. 초안 파일을 열어 확인하세요.')
   const { settings, placement: current } = room
-  const base = checkPlacement(data.base, settings)
+  const base = checkPlacement(data.base, settings, legacyExitCells)
   const placement = checkPlacement(data.placement, settings)
   const recovered = new Set(Array.isArray(data.recovered) ? data.recovered.filter((id): id is string => typeof id === 'string') : [])
   const recoveredCount = recovered.size
@@ -578,8 +590,8 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   else if (recovered.size !== recoveredCount) writeJsonAtomic(path, { ...data, recovered: [...recovered] })
   return { ...room, placement: validated, props: images, revision: files.revision(), inGame: room.inGame && !changed,
     actors: resources.actors, wallSets: resources.wallSets, warnings: resources.warnings, wallSetProblems: resources.wallSetProblems,
-    originalPreviewMatchesWalls: room.originalPreviewMatchesWalls && equal(current.walls, validated.walls) &&
-      equal(current.wallPieces, validated.wallPieces),
+    originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
+      equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
     ...(!equal(current.terrain, validated.terrain) ? { originalPreview: null, originalGround: null } : {}) }
 }
@@ -595,7 +607,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
     return inRoom(game, files, () => {
       if (revision !== files.revision()) throw new Error(conflict)
       const settings = roomSettings(game, name, placement)
-      const previous = checkPlacement(readJsonOptional(files.placement), settings)
+      const previous = checkPlacement(readJsonOptional(files.placement), settings, legacyExitCells)
       const next = keepRoomOrder(previous, checkPlacement(placement, settings))
       if ((previous.passCheck === 'needed' && !confirm) !== (next.passCheck === 'needed')) {
         throw new Error('지형 도구의 통행 확인으로 확인 여부를 바꾸세요.')
@@ -630,6 +642,7 @@ export function publishRoom(game: string, name: string, revision: string): RoomP
       if (hasRoomRegistration(game, name)) throw new Error(roomRegistrationBlocked)
       if (revision !== files.revision()) throw new Error(conflict)
       const room = openRoomLocked(game, name, files)
+      if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
       const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...data } = room.placement
       if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
       if (room.warnings.length) throw new Error(room.warnings.join(' '))
@@ -646,7 +659,9 @@ export function publishRoom(game: string, name: string, revision: string): RoomP
       writeJsonAtomic(files.inMaker('status.json'), statusRecord(resolveInside(game, files.maker), name, now, true))
     })
     const result = registerMake(game, name)
-    return result.ok ? { ok: true, revision: roomFiles(game, name).revision() } : result
+    if (!result.ok) return result
+    try { return { ok: true, room: openRoom(game, name) } }
+    catch (error) { return { ok: true, reopenProblem: `게임에 넣었지만 최신 작업 파일을 열 수 없습니다. ${errorMessage(error)}` } }
   } catch (error) { return { ok: false, message: errorMessage(error) } }
 }
 
@@ -689,6 +704,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
     return inRoom(game, files, () => {
       if (revision !== files.revision()) throw new Error(conflict)
       const room = openRoomLocked(game, name, files)
+      if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
       const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...map } = room.placement
       const missingWalls = [...usedWallNames(map.walls)].filter((name) => !Object.hasOwn(room.wallSets, name))
       if (missingWalls.length) throw new Error(`벽 세트 ${missingWalls.join(', ')}의 그림을 읽을 수 없습니다.`)
