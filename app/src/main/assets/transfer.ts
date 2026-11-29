@@ -12,7 +12,7 @@ import { readAssetLayout } from './layout'
 import { realInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 
-import { compareRegistration, hasStaticRegistration, isStaticRegistrationStep, outputContract, registrationJson, safeRegistrationPath } from './registrationOutput'
+import { compareRegistration, hasStaticRegistration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
 import { planStaticRegistration, unexpectedMaterialPng } from './staticRegistration'
 import { applyDefaultRegistrationSettings, executeRegistration, recoverRegistration, RegistrationConflict, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
@@ -265,6 +265,19 @@ export function registrationPreview(gamePath: string, char: string, loaded?: Omi
   }
 }
 
+export function registrationChoiceImages(game: string, char: string, path: string, approval: string) {
+  if (!CHAR_NAME.test(char) || !path.endsWith('.png')) return null
+  const view = getMake(createMakeStore(game), char, new Date().toISOString())
+  if (!view) return null
+  const preview = registrationPreview(game, char, view)
+  if (!preview || !(preview.approval === approval || preview.keepApproval === approval) ||
+      !preview.choicePaths?.includes(path)) return null
+  const current = registrationBytes(game, preview.dir + '/' + path)
+  const next = registrationBytes(game, view.dir + '/' + path)
+  if (!current || !next) return null
+  return { game: 'data:image/png;base64,' + current.toString('base64'), maker: 'data:image/png;base64,' + next.toString('base64') }
+}
+
 export function restoreAssetRegistration(gamePath: string, char: string, choice?: MaterialRecoveryChoice): ActionResult & { message?: string } {
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
@@ -299,7 +312,7 @@ export function registerMake(gamePath: string, char: string, options?: { approva
     const destination = registeredDirectory(gamePath, char)
     const dir = relative(gamePath, destination)
     if (hasStaticRegistration(view.job.kind)) {
-      const { preview, transaction } = planStaticRegistration(gamePath, view, dir, statusHash)
+      const { preview, transaction } = planStaticRegistration(gamePath, view, dir, statusHash, options?.approval)
       if (preview.state !== 'current' && (!transaction || (preview.approval && preview.approval !== options?.approval))) {
         if (preview.approval) {
           const reason = preview.replacesPreserved ? ` ${preview.reason ?? ''}` : ''

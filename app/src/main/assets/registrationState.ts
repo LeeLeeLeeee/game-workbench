@@ -26,6 +26,9 @@ function timestamp(value: unknown) {
 const kinds = new Set(Object.keys(KIND_POLICY))
 const roles = new Set(['output', 'editor', 'rig', 'part', 'layer', 'reference'])
 const mapRootOutputs = ['map.json', 'map-preview.png', 'map-ground.png']
+const staticKindOutputs = (kind: unknown, asset: string) => kind === 'tileset'
+  ? ['tiles.png', 'lower.png', 'tileset.json', 'tiles.aseprite']
+  : kind === 'item' || kind === 'prop' ? [asset + '.png', kind + '.json', asset + '.aseprite'] : []
 
 export interface RegistrationMarker {
   version: 1
@@ -63,6 +66,7 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   files: Record<string, OwnedRegistrationFile>
   assetJsonFields: RegistrationField[]
   preservedLegacyPaths?: string[]
+  retainedMakerHashes?: Record<string, string>
   preservedBackups?: { path: string; transactionId: string; index: number }[]
 }
 
@@ -102,9 +106,10 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
     paths.add(key)
   }
   if (raw.preservedLegacyPaths !== undefined) {
-    if (raw.kind !== 'map' || !Array.isArray(raw.preservedLegacyPaths)) throw new Error('보존한 등록 경로를 읽을 수 없습니다.')
+    if (!Array.isArray(raw.preservedLegacyPaths)) throw new Error('보존한 등록 경로를 읽을 수 없습니다.')
+    const outputs = raw.kind === 'map' ? mapRootOutputs : staticKindOutputs(raw.kind, asset)
     for (const path of raw.preservedLegacyPaths) {
-      if (typeof path !== 'string' || !mapRootOutputs.includes(path) || paths.has(path)) {
+      if (typeof path !== 'string' || !outputs.includes(path) || paths.has(path)) {
         throw new Error(`보존한 등록 경로를 읽을 수 없습니다: ${path}`)
       }
       paths.add(path)
@@ -115,6 +120,13 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
       !isRecord(file) || typeof file.path !== 'string' || !mapRootOutputs.includes(file.path) ||
       !registrationId(file.transactionId) || typeof file.index !== 'number' || !Number.isSafeInteger(file.index) || file.index < 0)) {
       throw new Error('게임 원본 보관 위치를 읽을 수 없습니다.')
+    }
+  }
+  if (raw.retainedMakerHashes !== undefined) {
+    const outputs = staticKindOutputs(raw.kind, asset)
+    if (!isRecord(raw.retainedMakerHashes) ||
+        Object.entries(raw.retainedMakerHashes).some(([path, hash]) => !outputs.includes(path) || !paths.has(path) || !validHash(hash))) {
+      throw new Error('게임 파일 유지 기록을 읽을 수 없습니다.')
     }
   }
   const fields = new Set<string>()
@@ -361,32 +373,30 @@ export function previewLegacyRegistration(
     const archivedMap = laterMapAttempt && placementHash
       ? archivedMapOutputs(game, maker, step, attempt, placementPath, placementHash, registrationAt, preview.checks) : undefined
     const mapGround = kind === 'map' && outputNames.has('map-ground.png')
-    const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs }, readMakerManifest, mapGround)
+    const sprite = kind === 'item' || kind === 'prop'
+    const checkedExport = kind === 'tileset' || sprite
+    const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs },
+      checkedExport ? () => undefined : readMakerManifest, mapGround)
     preview.issues.push(...contract.issues.filter(issue => kind !== 'map' || !issue.startsWith('제작 파일이 없습니다: ') ||
       !(registeredAttempt && !outputNames.has(issue.slice('제작 파일이 없습니다: '.length)))))
     if (kind === 'map' && !mapGround && registrationHash(game, dest + '/map-ground.png') !== null) {
       preview.files.push({ path: 'map-ground.png', state: 'preserve' })
     }
     let archivedExport: string | undefined
+    let ambiguousExport = false
     const stageChecks = `${dest}/${step}/checks.json`
-    const sprite = kind === 'item' || kind === 'prop'
-    const checkedExport = kind === 'tileset' || sprite
     if (checkedExport && laterAttempt && typeof attempt === 'number' && Number.isSafeInteger(attempt) &&
         hashes['checks.json'] && registrationHash(game, stageChecks) === hashes['checks.json']) {
-      const roots = contract.files.filter(file => file.role !== 'reference')
+      // The v1 stage hash identifies candidates independently of later edits to game files.
       const candidates = attemptCandidates(game, maker, step, 'checks.json', hashes['checks.json']).filter(path => {
         const number = path.match(/\/_attempt-([1-9]\d*)\//)?.[1]
-        if (number === undefined || Number(number) >= attempt) return false
-        const folder = path.slice(0, -'checks.json'.length)
-        return roots.every(({ source, path }) => {
-          const current = registrationHash(game, `${dest}/${path}`)
-          return current !== null && registrationHash(game, `${maker}/${folder}${archiveExport(kind, source)}`) === current
-        })
+        return number !== undefined && Number(number) < attempt
       })
+      ambiguousExport = candidates.length > 1
+      if (candidates.length) preview.checks.push({ path: stageChecks, hash: hashes['checks.json'] },
+        ...candidates.map(path => ({ path: `${maker}/${path}`, hash: hashes['checks.json'] })))
       if (candidates.length === 1) {
         archivedExport = candidates[0].slice(0, -'checks.json'.length)
-        preview.checks.push({ path: stageChecks, hash: hashes['checks.json'] },
-          { path: `${maker}/${candidates[0]}`, hash: hashes['checks.json'] })
       }
     }
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
@@ -421,6 +431,10 @@ export function previewLegacyRegistration(
         if (fromArchive) preview.checks.push({ path: `${maker}/${archivedPath}`, hash: current })
         preview.files.push({ path: file.path, state: 'adopt', evidence,
           record: { sha256: current, role: file.role, writer: 'make', source: file.source, origin: 'adopted', state: 'active' } })
+        continue
+      }
+      if (ambiguousExport && !motionConflict && staticKindOutputs(kind, asset).includes(file.path)) {
+        if (current !== null) preview.files.push({ path: file.path, state: 'preserve', evidence: '같은 검사 기록이 여럿이라 등록 시도 확인 불가' })
         continue
       }
       if (kind === 'map' && mapRootOutputs.includes(file.path)) {

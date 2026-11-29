@@ -51,6 +51,9 @@ export interface MaterialRegistrationPreview {
   approval?: string
   replacesPreserved?: true
   backups?: MakerRegistrationBackup[]
+  choicePaths?: string[]
+  keepApproval?: string
+  keepProblem?: string
   nextAction?: 'review-room-passage'
   journal?: string
   conflict?: MaterialRecoveryConflict

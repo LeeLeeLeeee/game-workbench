@@ -1,13 +1,14 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { materialRegistrationPreview, registerMake, restoreMaterialRegistration } from '../../src/main/assets/transfer'
 import { newSpec } from '../../src/shared/maker/spec'
 import type { AppConfig } from '../../src/shared/types'
+import type { StatusFile } from '../../src/shared/maker/files'
 import { copyV1RegistrationGame } from '../fixtures/registration-game'
 import { newManifest, newStatus } from '../unit/fixtures/maker/v3'
 
@@ -331,4 +332,65 @@ test('explains that the game path is empty before restoring a late edit', async 
   await expect(preview.getByRole('button', { name: '편집본을 게임에 놓기' })).toHaveCount(0)
   expect(readFileSync(target)).toEqual(bytes)
   expect(readFileSync(join(game, saved))).toEqual(bytes)
+})
+
+test('compares an ambiguous v1 item with the game and keeps the game picture from Todo', async () => {
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived item fixture')
+  const asset = 'stamp_icon'
+  const step = '05-item'
+  const source = join(homedir(), 'agent-lab/games/ink-archive')
+  const itemGame = join(root, 'item-game')
+  const maker = join(itemGame, 'art/make', asset)
+  const target = join(itemGame, 'assets/characters', asset)
+  copyV1RegistrationGame(source, itemGame, asset, [`art/make/${asset}`, `assets/characters/${asset}`, 'palettes'])
+  writeFileSync(join(itemGame, 'project.godot'), '[application]\nconfig/name="Item Registration"\n')
+  const statusFile = join(maker, 'status.json')
+  const status: StatusFile = JSON.parse(readFileSync(statusFile, 'utf8'))
+  const final = status.steps[step]
+  const picture = asset + '.png'
+  const edit = (path: string, pixel: number) => {
+    const png = PNG.sync.read(readFileSync(path))
+    png.data.set(pixel === 0 ? [255, 0, 255, 255] : [0, 255, 255, 255], pixel * 4)
+    writeFileSync(path, PNG.sync.write(png))
+  }
+  for (let revision = 0; revision < 2; revision++) {
+    const archive = join(maker, step, '_attempt-' + final.attempt++)
+    mkdirSync(archive, { recursive: true })
+    cpSync(join(target, step, 'checks.json'), join(archive, 'checks.json'))
+    for (const path of [picture, asset + '.aseprite', 'item.json']) cpSync(join(maker, path), join(archive, path))
+    edit(join(maker, picture), revision)
+    if (revision === 0) cpSync(join(maker, picture), join(target, picture))
+  }
+  final.startedAt = final.endedAt = '2099-01-01T01:00:00.000Z'
+  writeFileSync(statusFile, JSON.stringify(status))
+  const gamePng = readFileSync(join(target, picture))
+  const makerPng = readFileSync(join(maker, picture))
+
+  await app.close()
+  const configFile = join(root, 'userData', 'config.json')
+  const config: AppConfig = JSON.parse(readFileSync(configFile, 'utf8'))
+  const games = [{ id: 'registration', path: itemGame, name: 'Item Registration', godotPath: null }]
+  const last = { gameId: 'registration', tab: 'assets', item: null }
+  writeFileSync(configFile, JSON.stringify({ ...config, games, last }))
+  await launchApp()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '할 일', exact: true }).click()
+  const todo = page.getByRole('complementary', { name: '할 일 목록' })
+  const review = todo.getByRole('region', { name: '내가 확인할 것', exact: true })
+  const row = review.getByRole('button', { name: /도장 보상/ })
+  await row.click()
+  const preview = page.getByRole('region', { name: '등록 미리보기' })
+  await expect(preview).toContainText('같은 검사 기록이 여럿이라 등록 시도 확인 불가')
+  await page.getByRole('button', { name: '등록 기록 이전', exact: true }).click()
+  await expect(row).toContainText('반영')
+  await row.click()
+  const gameImage = preview.getByRole('img', { name: '현재 게임 그림' })
+  const makerImage = preview.getByRole('img', { name: '새 제작 그림' })
+  await expect(gameImage).toHaveAttribute('src', 'data:image/png;base64,' + gamePng.toString('base64'))
+  await expect(makerImage).toHaveAttribute('src', 'data:image/png;base64,' + makerPng.toString('base64'))
+  await expect(gameImage).toHaveJSProperty('naturalWidth', 32)
+  await expect(makerImage).toHaveJSProperty('naturalWidth', 32)
+  await expect(page.getByRole('button', { name: '게임 파일을 보관하고 다시 넣기', exact: true })).toBeVisible()
+  await preview.getByRole('button', { name: '게임 파일 유지하고 다시 넣기', exact: true }).click()
+  await expect(row).toHaveCount(0)
+  expect(readFileSync(join(target, picture))).toEqual(gamePng)
 })

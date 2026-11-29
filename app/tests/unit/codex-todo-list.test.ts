@@ -20,6 +20,7 @@ import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS, type StepId } from '../../src/shared/maker/steps'
 import { newManifest } from './fixtures/maker/v3'
+import { emptyAseprite } from '../fixtures/aseprite'
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
 const { todoList } = createTodo(defaultTargets())
@@ -60,7 +61,7 @@ function maker(name: string, at: StepId = '04-touch', state: StepRecord['state']
   png.data.set([48, 64, 80, 255], 5 * 4)
   writeFileSync(join(dir, `${name}.png`), PNG.sync.write(png))
   writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 24, grip: null }))
-  writeFileSync(join(dir, `${name}.aseprite`), 'single icon layer')
+  writeFileSync(join(dir, `${name}.aseprite`), emptyAseprite())
   return status
 }
 

@@ -99,10 +99,7 @@ withGame.each(fixtures)('tileset registration in %s', (source, asset) => {
 })
 
 withGame('tileset conflicts', () => {
-  it('publishes a taller atlas with its automatic frame height in the same generation', () => {
-    const f = fixture(...fixtures[0])
-    f.migrate()
-    const before = f.snapshot()
+  function tallerAtlas(f: ReturnType<typeof fixture>) {
     const specPath = join(f.production, 'spec.json')
     const spec = JSON.parse(readFileSync(specPath, 'utf8')) as TilesetSpecFile
     spec.tileset.layout = 47
@@ -117,6 +114,14 @@ withGame('tileset conflicts', () => {
     writeFileSync(metaPath, JSON.stringify(metadata))
     const atlas = PNG.sync.write(new PNG({ width: 256, height: 192 }))
     writeFileSync(join(f.production, 'tiles.png'), atlas)
+    return { atlas, metaPath }
+  }
+
+  it('publishes a taller atlas with its automatic frame height in the same generation', () => {
+    const f = fixture(...fixtures[0])
+    f.migrate()
+    const before = f.snapshot()
+    const { atlas, metaPath } = tallerAtlas(f)
 
     expect(f.preview()?.state).toBe('update')
     expect(f.register()).toEqual({ ok: true })
@@ -129,6 +134,32 @@ withGame('tileset conflicts', () => {
     expect(rest).toEqual({ ...otherFiles, 'tiles.png': atlas, 'tileset.json': readFileSync(metaPath) })
     expect(f.record()?.assetJsonFields).toContainEqual(expect.objectContaining({ motion: 'tiles', field: 'frameHeight', value: 192 }))
     expect(f.todo()).toMatchObject({ place: 'registered', item: null })
+  })
+
+  it('repairs only the old edit file and defers atlas adoption and layout to the next publication', () => {
+    const f = fixture(...fixtures[0])
+    f.migrate()
+    const previous = f.record()!
+    const editorPath = join(f.dest, 'tiles.aseprite')
+    const oldEditor = readFileSync(editorPath)
+    const { atlas, metaPath } = tallerAtlas(f)
+    writeFileSync(join(f.dest, 'tiles.png'), atlas)
+    rmSync(editorPath)
+    const beforeRepair = f.snapshot()
+
+    const repair = f.preview()
+    expect(repair?.state).toBe('repair')
+    expect(f.register(repair?.approval)).toEqual({ ok: true })
+    expect(f.snapshot()).toEqual({ ...beforeRepair, 'tiles.aseprite': oldEditor })
+    expect(f.record()).toMatchObject({ files: previous.files, assetJsonFields: previous.assetJsonFields })
+
+    const update = f.preview()
+    expect(update).toMatchObject({ state: 'update', approval: expect.any(String) })
+    expect(f.register(update?.approval)).toEqual({ ok: true })
+    const after = f.snapshot()
+    expect(after['tiles.png']).toEqual(atlas)
+    expect(after['tileset.json']).toEqual(readFileSync(metaPath))
+    expect(JSON.parse(after['asset.json'].toString()).motions.tiles.frameHeight).toBe(192)
   })
 
   it('refuses a lower PNG of the wrong size before publishing any change', () => {
@@ -324,7 +355,122 @@ withGame.each(items)('item registration in %s', (source, asset) => {
   })
 })
 
+withGame.each([
+  ['ember-miner', 'mine_tiles16', 'tiles.aseprite', 'lower.png'],
+  ['ink-archive', 'stamp_icon', 'stamp_icon.aseprite', 'stamp_icon.png'],
+  ['ember-miner', 'ore_cart', 'ore_cart.aseprite', 'ore_cart.png']
+])('%s %s editor conflicts', (source, asset, editor, png) => {
+  it.each(['keep', 'replace'])('lets the user choose to %s the game editor file and publish the PNG', decision => {
+    const f = fixture(source, asset)
+    f.migrate()
+    const installed = f.record()!.files[editor]
+    const workEditor = join(f.production, editor)
+    const gameEditor = join(f.dest, editor)
+    const makerBytes = readFileSync(workEditor)
+    makerBytes.writeUInt32LE(makerBytes.readUInt32LE(14) + 1, 14)
+    writeFileSync(workEditor, makerBytes)
+    const gameBytes = readFileSync(gameEditor)
+    gameBytes.writeUInt32LE(gameBytes.readUInt32LE(14) + 2, 14)
+    writeFileSync(gameEditor, gameBytes)
+    revisePng(join(f.production, png))
+    const before = f.snapshot()
+
+    const preview = f.preview()
+    expect(preview).toMatchObject({ state: 'update', approval: expect.any(String), keepApproval: expect.any(String) })
+    const keepApproval = preview?.keepApproval
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+    expect(f.register(decision === 'keep' ? keepApproval : preview?.approval)).toEqual({ ok: true })
+
+    const final = f.record()!
+    expect(f.snapshot()).toEqual({ ...before, [editor]: decision === 'keep' ? gameBytes : makerBytes,
+      [png]: readFileSync(join(f.production, png)) })
+    if (decision === 'keep') expect(final.files[editor]).toEqual(installed)
+    else {
+      const backup = join(f.game, '.workbench/registration', final.registrationId, final.transactionId, 'originals')
+      expect(readdirSync(backup, { withFileTypes: true }).filter(file => file.isFile()).map(file => readFileSync(join(backup, file.name)))).toContainEqual(gameBytes)
+    }
+    expect(f.preview()?.state).toBe('current')
+    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
+  })
+})
+
 withGame('item conflicts', () => {
+  it.each(['keep', 'replace'])('preserves ambiguous v1 output until the user chooses to %s it', decision => {
+    const f = fixture(...items[0])
+    const step = '05-item'
+    const roots = ['ember_icon.png', 'item.json', 'ember_icon.aseprite']
+    archiveExports(f, step, roots)
+    const picture = 'ember_icon.png'
+    revisePng(join(f.production, picture))
+    writeFileSync(join(f.dest, picture), readFileSync(join(f.production, picture)))
+    archiveExports(f, step, roots)
+    const newest = PNG.sync.read(readFileSync(join(f.production, picture)))
+    newest.data[4] ^= 2
+    writeFileSync(join(f.production, picture), PNG.sync.write(newest))
+    const before = f.snapshot()
+    const preview = f.preview()
+    expect(preview?.files).toContainEqual({ path: picture, detail: expect.stringContaining('등록 시도') })
+    expect(preview?.files.find(file => file.path === picture)?.detail).not.toContain('지난 시도 보관본과 일치')
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+    expect(f.record()).toBeUndefined()
+
+    expect(f.register(preview?.approval)).toEqual({ ok: true })
+    expect(f.record()?.files).toEqual({})
+    expect(f.record()?.preservedLegacyPaths).toEqual(expect.arrayContaining(roots))
+    expect(f.snapshot()[picture]).toEqual(before[picture])
+    const choice = f.preview()
+    expect(choice).toMatchObject({ state: 'update', approval: expect.any(String), keepApproval: expect.any(String) })
+    expect(f.register(decision === 'keep' ? choice?.keepApproval : choice?.approval)).toEqual({ ok: true })
+    const after = f.record()!
+    expect(f.snapshot()[picture]).toEqual(decision === 'keep' ? before[picture] : readFileSync(join(f.production, picture)))
+    if (decision === 'keep') expect(after.files).toEqual({})
+    else {
+      const backup = join(f.game, '.workbench/registration', after.registrationId, after.transactionId, 'originals')
+      const originals = readdirSync(backup, { withFileTypes: true }).filter(file => file.isFile())
+      expect(originals.map(file => readFileSync(join(backup, file.name)))).toContainEqual(before[picture])
+    }
+    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
+  })
+
+  it.each(['new', 'update'])('installs only pose PNGs referenced by the published layout on %s', state => {
+    const f = fixture(...items[0])
+    const picture = 'ember_icon.png'
+    if (state === 'new') {
+      rmSync(f.dest, { recursive: true })
+      rmSync(join(f.production, 'registered.json'))
+    } else {
+      f.migrate()
+      revisePng(join(f.production, picture))
+    }
+    const pose = { file: 'unused.png', frames: {} }
+    const motions = { discarded: { frameWidth: 16, frameHeight: 16, frameCount: 1, keyPoses: pose } }
+    writeFileSync(join(f.production, 'asset.json'), JSON.stringify({ version: 1, motions }))
+    writeFileSync(join(f.production, pose.file), readFileSync(join(f.production, picture)))
+    expect(f.preview()?.state).toBe(state)
+    expect(f.preview()?.files.some(file => file.path === pose.file)).toBe(false)
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()[pose.file]).toBeUndefined()
+    expect(f.record()?.files[pose.file]).toBeUndefined()
+  })
+
+  it.each(['empty', 'wrong magic', 'broken frame'])('blocks a %s edit file before replacing the game copy', damage => {
+    const f = fixture(...items[0])
+    f.migrate()
+    const path = join(f.production, 'ember_icon.aseprite')
+    const bytes = readFileSync(path)
+    if (damage === 'wrong magic') bytes.writeUInt16LE(0, 4)
+    if (damage === 'broken frame') bytes.writeUInt32LE(bytes.length, 128)
+    writeFileSync(path, damage === 'empty' ? Buffer.alloc(0) : bytes)
+    const before = f.snapshot()
+    const previous = f.record()
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('ember_icon.aseprite') })
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+    expect(f.record()).toEqual(previous)
+  })
+
   it('blocks an invalid grip and allows a valid held-item grip in the same update', () => {
     const [source, asset] = items[0]
     const f = fixture(source, asset)
@@ -363,6 +509,11 @@ withGame('item conflicts', () => {
     writeFileSync(meta, JSON.stringify({ size: 16, grip: null, userNote: 'keep' }))
     expect(f.register()).toEqual({ ok: true })
     expect(f.snapshot()).toEqual({ ...before, 'item.json': readFileSync(meta), [`${asset}.png`]: readFileSync(join(f.production, `${asset}.png`)) })
+    expect(f.record()?.files['item.json']).toEqual(previous?.files['item.json'])
+    expect(f.preview()).toMatchObject({ state: 'current', files: expect.arrayContaining([
+      { path: 'item.json', detail: expect.stringContaining('보존') }
+    ]) })
+    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 })
 

@@ -9,6 +9,7 @@ import { PNG } from 'pngjs'
 import type { CheckIssue, DecisionsFile, ManifestFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { tileDimensions, tileEntries, tilesetCanvas, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
 import type { AppConfig, WorkbenchApi } from '../../src/shared/types'
+import { emptyAseprite } from '../fixtures/aseprite'
 
 const APP_DIR = join(__dirname, '..', '..')
 const FAKE = join(APP_DIR, 'tests', 'unit', 'fixtures', 'agents', 'fake-agent.mjs')
@@ -96,7 +97,7 @@ function finished(char: string, updatedAt: string, manifestSha256?: string): voi
   writeFileSync(join(dir(char), '04-touch/base.png'), picture())
   writeFileSync(join(dir(char), `${char}.png`), picture())
   writeFileSync(join(dir(char), 'item.json'), JSON.stringify({ size: 24, grip: null }))
-  writeFileSync(join(dir(char), `${char}.aseprite`), 'single icon layer')
+  writeFileSync(join(dir(char), `${char}.aseprite`), emptyAseprite())
   writeFileSync(join(dir(char), 'status.json'), status(char, '05-item', 'needs_review', updatedAt, {
     outputs: [{ file: `${char}.png`, label: '아이콘' }, { file: 'item.json', label: '아이템 정보' }],
     checks: [{ id: 'fits', ok: true, detail: '24×24, 1px 여백' }]

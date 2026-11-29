@@ -14,6 +14,7 @@ import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS, PICTURE_STEPS } from '../../src/shared/maker/steps'
 import { newManifest, newStatus } from './fixtures/maker/v3'
 import { readSettings } from '../../src/main/workbench'
+import { emptyAseprite } from '../fixtures/aseprite'
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
 const { todoList } = createTodo(defaultTargets())
@@ -188,7 +189,7 @@ describe('finished maker asset registration', () => {
     writeFileSync(join(make(), 'status.json'), JSON.stringify(status))
     writeFileSync(join(make(), `${char}.png`), PNG.sync.write(new PNG({ width: 32, height: 32 })))
     writeFileSync(join(make(), 'item.json'), JSON.stringify({ size: 32, grip: null }))
-    writeFileSync(join(make(), `${char}.aseprite`), 'single icon layer')
+    writeFileSync(join(make(), `${char}.aseprite`), emptyAseprite())
     expect(registerMake(game, char)).toEqual({ ok: true })
     expect(existsSync(join(destination(), 'item.json'))).toBe(true)
     rmSync(make(), { recursive: true })
