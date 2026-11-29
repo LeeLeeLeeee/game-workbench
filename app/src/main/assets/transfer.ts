@@ -301,7 +301,11 @@ export function registerMake(gamePath: string, char: string, options?: { approva
     if (hasStaticRegistration(view.job.kind)) {
       const { preview, transaction } = planStaticRegistration(gamePath, view, dir, statusHash)
       if (preview.state !== 'current' && (!transaction || (preview.approval && preview.approval !== options?.approval))) {
-        throw new Error(preview.approval ? '등록 미리보기에서 경로와 근거를 확인한 뒤 승인하세요.' : preview.reason ?? '등록 미리보기를 확인하세요.')
+        if (preview.approval) {
+          const reason = preview.replacesPreserved ? ` ${preview.reason ?? ''}` : ''
+          throw new Error(`등록 미리보기에서 경로와 근거를 확인한 뒤 승인하세요.${reason}`)
+        }
+        throw new Error(preview.reason ?? '등록 미리보기를 확인하세요.')
       }
       if (preview.state === 'current' && readSettings(gamePath).characterDir !== null) return { ok: true }
       return withRegistrationLock(gamePath, view.dir, dir, () => {

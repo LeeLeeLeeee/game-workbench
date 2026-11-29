@@ -184,6 +184,12 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
     dest = out / f"_attempt-{rec['attempt']}"
     paint = {"02-pixel": "terrain.json", "05-map": "placement.json"}.get(step) if spec.get("kind") == "map" else None
     note = None
+    placement = out / "placement.json"
+    map_attempt = step == "05-map" and spec.get("kind") == "map" and rec.get("state") == "done"
+    placement_hash = sha256(placement) if map_attempt and placement.is_file() else None
+    confirmed_roots = {d / output["file"] for output in rec["outputs"]
+                       if output["file"] in ("map.json", "map-preview.png", "map-ground.png")} if map_attempt else set()
+    outputs = []
     if discard_placement:
         from map_terrain import locked
         source = out / paint
@@ -202,12 +208,22 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
     if STEP_RULES[step].get("fix") not in ("joints", "cells"):
         moving += [d / o["file"] for o in rec["outputs"] if (d / o["file"]).exists() and out not in (d / o["file"]).parents]
     for p in moving:
-        target = dest / p.name
+        root_output = p in confirmed_roots
+        target = dest / "outputs" / p.name if root_output else dest / p.name
+        if root_output:
+            if target.exists():
+                raise Stop(f"이전 맵 출력 보관 파일이 이미 있습니다: {target}")
+            outputs.append({"source": p.name, "archive": f"outputs/{p.name}", "sha256": sha256(p)})
         # Preserve the hand-edited atlas and the last exported copy when they share a name.
         if step == "05-tileset" and p.parent != out and target.exists():
             target = dest / "outputs" / p.name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(p), str(target))
+    if outputs and placement_hash:
+        write_json_atomic(dest / "map-archive.json", {
+            "version": 1, "attempt": rec["attempt"], "startedAt": rec.get("startedAt"), "endedAt": rec.get("endedAt"),
+            "placementSha256": placement_hash, "outputs": outputs,
+        })
     return note
 
 
@@ -235,9 +251,8 @@ def fix_edits(d, dec, rec):
         root = Path(d)
         draft = root / "map.json"
         if not draft.exists():
-            archived = root / "05-map" / f"_attempt-{rec['attempt']}" / "map.json"
-            if archived.exists():
-                draft = archived
+            archive = root / "05-map" / f"_attempt-{rec['attempt']}"
+            draft = next((p for p in (archive / "outputs/map.json", archive / "map.json") if p.exists()), draft)
         try:
             layout = json.loads(draft.read_text(encoding="utf-8"))
         except (OSError, ValueError):

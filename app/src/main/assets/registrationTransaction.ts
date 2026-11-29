@@ -847,7 +847,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
       throw new Error(`원본 보관 파일의 위치를 확인하세요: ${backup}`)
     }
     let decision = file.decision
-    const cancelRegistration = firstRegistration && file.before === null && file.path !== REGISTRATION_MARKER
+    const cancelRegistration = !committed && file.before === null && file.path !== REGISTRATION_MARKER
     if (decision && (!isIdentity(decision.current) || !validHash(decision.current.hash) ||
         (decision.original ? !isIdentity(decision.original) || !validHash(decision.original.hash) || decision.use === 'archive'
           : !(cancelRegistration && decision.use === 'archive') && !(committed && file.before === null && decision.use === 'current')) ||

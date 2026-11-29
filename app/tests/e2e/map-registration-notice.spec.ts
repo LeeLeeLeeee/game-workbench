@@ -2,6 +2,8 @@ import { _electron as electron, expect, test, type ElectronApplication } from '@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { sha256File } from '../../src/main/infra/jsonStore'
 import type { AppConfig } from '../../src/shared/types'
 import type { StatusFile } from '../../src/shared/maker/files'
 import type { RoomPlacement } from '../../src/shared/maker/room'
@@ -38,6 +40,12 @@ const roomTest = test.extend<{ room: { game: string; start: () => ReturnType<Ele
   }
 })
 
+function prepareReviewedRevision(game: string) {
+  prepareRevisedRoom(game)
+  const map = JSON.parse(readFileSync(join(game, 'art/make', legacyRoom, 'map.json'), 'utf8'))
+  writeFileSync(placementPath(game, legacyRoom), JSON.stringify({ ...map, terrainEdits: [] }))
+}
+
 roomTest('approves an archived v1 generation and publishes the confirmed revision from Todo', async ({ room: { game, start } }) => {
   const maker = join(game, 'art/make', legacyRoom)
   const statusFile = join(maker, 'status.json')
@@ -45,13 +53,21 @@ roomTest('approves an archived v1 generation and publishes the confirmed revisio
   const final = status.steps['05-map']
   const archiveName = '_attempt-' + final.attempt
   const archive = join(maker, '05-map', archiveName)
-  mkdirSync(archive, { recursive: true })
-  for (const file of ['map.json', 'map-preview.png']) cpSync(join(maker, file), join(archive, file))
+  mkdirSync(join(archive, 'outputs'), { recursive: true })
+  const outputs = ['map.json', 'map-preview.png'].map(source => {
+    const path = 'outputs/' + source
+    cpSync(join(maker, source), join(archive, path))
+    return { source, archive: path, sha256: sha256File(join(archive, path)) }
+  })
+  writeFileSync(join(archive, 'map-archive.json'), JSON.stringify({
+    version: 1, attempt: final.attempt, startedAt: final.startedAt, endedAt: final.endedAt,
+    placementSha256: sha256File(join(registeredRoomPath(game, legacyRoom), '05-map/placement.json')), outputs
+  }))
   final.attempt += 1
   final.startedAt = '2099-01-01T01:00:00.000Z'
   final.endedAt = '2099-01-01T01:01:00.000Z'
   writeFileSync(statusFile, JSON.stringify(status))
-  prepareRevisedRoom(game)
+  prepareReviewedRevision(game)
   const registeredMap = join(registeredRoomPath(game, legacyRoom), 'map.json')
   const before = readFileSync(registeredMap)
   const page = await start()
@@ -62,7 +78,7 @@ roomTest('approves an archived v1 generation and publishes the confirmed revisio
   await expect(reviewRow).toContainText('등록 경로와 근거를 확인하고 이전하세요')
   await reviewRow.click()
   const preview = page.getByRole('region', { name: '등록 미리보기' })
-  await expect(preview).toContainText(`지난 시도 보관본과 일치 · 05-map/${archiveName}/map.json`)
+  await expect(preview).toContainText(`지난 시도 보관본과 일치 · 05-map/${archiveName}/outputs/map.json`)
   await page.getByRole('button', { name: '등록 기록 이전', exact: true }).click()
   await expect(reviewRow).toContainText(notice)
   expect(readFileSync(registeredMap)).toEqual(before)
@@ -104,4 +120,93 @@ roomTest('opens the passage review from Todo before publishing', async ({ room: 
   await todo.getByRole('region', { name: '내가 확인할 것' }).getByRole('button', { name: /draft_cave_arena/ }).click()
   await page.getByRole('button', { name: '게임에 다시 넣기', exact: true }).click()
   await expect.poll(() => readFileSync(registeredMap, 'utf8')).toBe(readFileSync(mapFile, 'utf8'))
+})
+
+roomTest('finishes migration and publication from a v1 registration of a v2 room with older archives', async ({ room: { game, start } }) => {
+  const maker = join(game, 'art/make', legacyRoom)
+  const dest = registeredRoomPath(game, legacyRoom)
+  const placement = placementPath(game, legacyRoom)
+  const statusFile = join(maker, 'status.json')
+  const v1File = join(maker, 'registered.json')
+  prepareRevisedRoom(game)
+  const map = JSON.parse(readFileSync(join(maker, 'map.json'), 'utf8')) as RoomPlacement
+  const working = JSON.stringify({ ...map, terrainEdits: [] })
+  writeFileSync(placement, working)
+  writeFileSync(join(dest, '05-map/placement.json'), working)
+  const v1 = JSON.parse(readFileSync(v1File, 'utf8'))
+  v1.files['placement.json'] = sha256File(join(dest, '05-map/placement.json'))
+  writeFileSync(v1File, JSON.stringify(v1))
+  const status = JSON.parse(readFileSync(statusFile, 'utf8')) as StatusFile
+  const final = status.steps['05-map']
+  const archive = join(maker, '05-map', '_attempt-' + final.attempt)
+  mkdirSync(archive, { recursive: true })
+  for (const file of ['map.json', 'map-preview.png', 'map-ground.png']) {
+    cpSync(join(maker, file), join(dest, file))
+    cpSync(join(maker, file), join(archive, file))
+  }
+  final.attempt += 1
+  final.startedAt = '2099-01-01T01:00:00.000Z'
+  final.endedAt = '2099-01-01T01:01:00.000Z'
+  writeFileSync(statusFile, JSON.stringify(status))
+  const gameGround = join(dest, 'map-ground.png')
+  const ground = PNG.sync.read(readFileSync(gameGround))
+  ground.data[0] ^= 255
+  const edited = PNG.sync.write(ground)
+  writeFileSync(gameGround, edited)
+  const gameMap = join(dest, 'map.json')
+  const before = readFileSync(gameMap)
+  const page = await start()
+  const todo = page.getByRole('complementary', { name: '할 일 목록' })
+  const review = todo.getByRole('region', { name: '내가 확인할 것', exact: true })
+  const room = review.getByRole('button', { name: /draft_cave_arena/ })
+  await room.click()
+  const preview = page.getByRole('region', { name: '등록 미리보기' })
+  await expect(preview).toContainText(/map-ground\.png · .*보존/)
+  await page.getByRole('button', { name: '등록 기록 이전', exact: true }).click()
+  await expect.poll(() => existsSync(join(maker, 'registered-v2.json'))).toBe(true)
+  expect(readFileSync(gameMap)).toEqual(before)
+  expect(readFileSync(gameGround)).toEqual(edited)
+  const exported = join(maker, 'map.json')
+  writeFileSync(exported, JSON.stringify({ ...map, seed: map.seed + 1 }))
+  await expect(room).toContainText(notice)
+  await room.click()
+  await expect(preview).toContainText('map-ground.png · 게임 파일 보관 후 교체')
+  await page.getByRole('button', { name: '게임 파일을 보관하고 다시 넣기', exact: true }).click()
+  await expect(room).toHaveCount(0)
+  expect(readFileSync(gameMap)).toEqual(readFileSync(exported))
+  const record = JSON.parse(readFileSync(join(maker, 'registered-v2.json'), 'utf8'))
+  const backups = join(game, '.workbench/registration', record.registrationId, record.transactionId, 'originals')
+  const archivedGround = Array.from({ length: 3 }, (_, i) => join(backups, String(i)))
+    .find(path => existsSync(path) && readFileSync(path).equals(edited))
+  expect(archivedGround).toBeDefined()
+})
+
+roomTest('publishes only JSON from Todo when the game has a compatible ground edit', async ({ room: { game, start } }) => {
+  const migration = registrationPreview(game, legacyRoom)
+  expect(migration?.state).toBe('migrate')
+  expect(registerMake(game, legacyRoom, { approval: migration?.approval })).toEqual({ ok: true })
+  prepareReviewedRevision(game)
+  expect(registerMake(game, legacyRoom)).toEqual({ ok: true })
+  const dest = registeredRoomPath(game, legacyRoom)
+  const groundFile = join(dest, 'map-ground.png')
+  const png = PNG.sync.read(readFileSync(groundFile))
+  png.data[0] ^= 255
+  const edited = PNG.sync.write(png)
+  writeFileSync(groundFile, edited)
+  const oldPreview = readFileSync(join(dest, 'map-preview.png'))
+  const maker = join(game, 'art/make', legacyRoom)
+  const mapFile = join(maker, 'map.json')
+  const map = JSON.parse(readFileSync(mapFile, 'utf8')) as RoomPlacement
+  writeFileSync(mapFile, JSON.stringify({ ...map, seed: map.seed + 1 }))
+  const page = await start()
+  const row = page.getByRole('complementary', { name: '할 일 목록' })
+    .getByRole('region', { name: '내가 확인할 것' }).getByRole('button', { name: /draft_cave_arena/ })
+  await expect(row).toContainText(notice)
+  await row.click()
+  await expect(page.getByRole('region', { name: '등록 미리보기' })).toContainText('map-ground.png · 게임에서 수정한 바닥 PNG 보존')
+  await page.getByRole('button', { name: '게임에 다시 넣기', exact: true }).click()
+  await expect(row).toHaveCount(0)
+  expect(readFileSync(groundFile)).toEqual(edited)
+  expect(readFileSync(join(dest, 'map-preview.png'))).toEqual(oldPreview)
+  expect(readFileSync(join(dest, 'map.json'))).toEqual(readFileSync(mapFile))
 })

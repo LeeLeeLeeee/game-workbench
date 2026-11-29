@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -56,13 +56,20 @@ it('asks for migration approval and leaves the legacy map exports intact', () =>
   expect(todos()).toEqual([])
 })
 
+function prepareReviewedRevision(state: 'done' | 'needs_review' = 'done') {
+  prepareRevisedRoom(mock.game, state)
+  const maker = join(mock.game, 'art/make', legacyRoom)
+  const map = JSON.parse(readFileSync(join(maker, 'map.json'), 'utf8'))
+  writeFileSync(join(maker, '05-map/placement.json'), JSON.stringify({ ...map, terrainEdits: [] }))
+}
+
 it.each([false, true])('publishes an approved revision through the finish flow (finish handler: %s)', async (finish) => {
   migrate()
-  prepareRevisedRoom(mock.game, 'needs_review')
+  prepareReviewedRevision('needs_review')
   const before = registeredFiles()
   if (finish) expect(confirmGate(createMakeStore(mock.game), legacyRoom, '05-map', new Date().toISOString())).toMatchObject({ ok: true })
   const result = finish ? await call(IPC.makerFinish) : await call(IPC.makerConfirm, '05-map')
-  expect(result).toMatchObject({ ok: true, register: { ok: true } })
+  expect(result, JSON.stringify(result)).toMatchObject({ ok: true, register: { ok: true } })
   expect(registeredFiles()).not.toEqual(before)
   expect(registration()?.state).toBe('current')
   expect(todos()).toEqual([])
@@ -70,7 +77,7 @@ it.each([false, true])('publishes an approved revision through the finish flow (
 
 it('puts an unapplied revision in the maker, asset list and Todo until it is registered', () => {
   migrate()
-  prepareRevisedRoom(mock.game)
+  prepareReviewedRevision()
   expect(registration()?.state).toBe('update')
   expect(overview()).toMatchObject({ makes: expect.arrayContaining([
     expect.objectContaining({ char: legacyRoom, inGame: true })

@@ -4,8 +4,9 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, expect, it } from 'vitest'
 import { readV2 } from '../../src/main/assets/registrationState'
-import { recoverAssetRegistrations, registerMake, registrationPreview } from '../../src/main/assets/transfer'
+import { recoverAssetRegistrations, registerMake, registrationPreview, restoreAssetRegistration } from '../../src/main/assets/transfer'
 import type { RegistrationCheckpoint } from '../../src/main/assets/registrationTransaction'
+import { sha256File } from '../../src/main/infra/jsonStore'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
@@ -50,6 +51,9 @@ function revise(game: string, previewWidth = 448, makerDir = maker) {
   map.props[0].x = (map.props[0].x + 1) % map.size[0]
   map.preview.size[0] = previewWidth
   writeFileSync(path, JSON.stringify(map))
+  const placement = join(game, makerDir, '05-map/placement.json')
+  const previous = JSON.parse(readFileSync(placement, 'utf8'))
+  writeFileSync(placement, JSON.stringify({ ...map, terrainEdits: [], passCheck: previous.passCheck }))
   for (const [file, [width, height]] of [
     ['map-preview.png', map.preview.size], ['map-ground.png', map.ground.size]
   ] as const) {
@@ -184,12 +188,20 @@ function archiveV1Attempt(game: string, withProof: boolean, name = asset) {
   editStatus(game, final => {
     const archive = join(game, makerDir, '05-map', '_attempt-' + final.attempt)
     mkdirSync(archive, { recursive: true })
-    for (const file of ['map.json', 'map-preview.png']) cpSync(join(game, makerDir, file), join(archive, file))
-    if (!withProof) {
-      for (const path of [join(archive, 'map.json'), join(game, dest, 'map.json')]) {
-        writeFileSync(path, readFileSync(path, 'utf8') + '\n')
-      }
+    if (withProof) {
+      const outputs = final.outputs.filter(({ file }) => ['map.json', 'map-preview.png'].includes(file)).map(({ file }) => {
+        const path = 'outputs/' + file
+        mkdirSync(join(archive, 'outputs'), { recursive: true })
+        cpSync(join(game, makerDir, file), join(archive, path))
+        return { source: file, archive: path, sha256: sha256File(join(archive, path)) }
+      })
+      const placement = join(game, 'assets/characters', name, '05-map/placement.json')
+      writeFileSync(join(archive, 'map-archive.json'), JSON.stringify({
+        version: 1, attempt: final.attempt, startedAt: final.startedAt, endedAt: final.endedAt,
+        placementSha256: sha256File(placement), outputs
+      }))
     }
+    for (const file of ['map.json', 'map-preview.png']) cpSync(join(game, makerDir, file), join(archive, file))
     final.attempt += 1
     final.startedAt = '2099-01-01T01:00:00.000Z'
     final.endedAt = '2099-01-01T01:01:00.000Z'
@@ -310,10 +322,99 @@ room.each([['ink-archive', asset], ['ember-miner', 'mine_room']])('migrates a v1
 room('keeps archived files that match in name and bytes without evidence of the v1 attempt unowned', () => {
   const game = fixture()
   archiveV1Attempt(game, false)
-  expect(registration(game)).toMatchObject({ state: 'blocked', files: expect.arrayContaining([
-    { path: 'map.json', detail: expect.stringMatching(/인수 근거 없음.*_attempt-/) }
+  const preview = registration(game)
+  expect(preview).toMatchObject({ state: 'migrate', files: expect.arrayContaining([
+    { path: 'map.json', detail: expect.stringContaining('보존') }
   ]) })
-  expect(record(game)).toBeUndefined()
+  expect(registerMake(game, asset, { approval: preview?.approval })).toEqual({ ok: true })
+  expect(record(game)?.files).toEqual({})
+  expect(record(game)?.preservedLegacyPaths).toEqual(['map.json', 'map-preview.png'])
+})
+
+room('preserves a stage file archived under the name of a root output that v1 did not publish', () => {
+  const game = fixture()
+  editStatus(game, final => { final.outputs = final.outputs.filter(file => file.file !== 'map.json') })
+  archiveV1Attempt(game, true)
+  const before = snapshot(game)
+  const preview = registration(game)
+  expect(preview).toMatchObject({ state: 'migrate', files: expect.arrayContaining([
+    { path: 'map.json', detail: expect.stringContaining('보존') }
+  ]) })
+  expect(registerMake(game, asset, { approval: preview?.approval })).toEqual({ ok: true })
+  expect(record(game)?.files['map.json']).toBeUndefined()
+  const update = registration(game)
+  expect(update).toMatchObject({ state: 'update', approval: expect.any(String) })
+  expect(registerMake(game, asset).ok).toBe(false)
+  expect(snapshot(game)[dest + '/map.json']).toBe(before[dest + '/map.json'])
+  expect(registerMake(game, asset, { approval: update?.approval })).toEqual({ ok: true })
+})
+
+room.each(['v1', 'invalid', 'missing'])('rejects publication when the working placement is %s', state => {
+  const game = fixture()
+  const path = join(game, maker, '05-map/placement.json')
+  const oldPlacement = readFileSync(path)
+  migrate(game)
+  revise(game)
+  if (state === 'missing') rmSync(path)
+  else writeFileSync(path, state === 'invalid' ? '{' : oldPlacement)
+  const before = snapshot(game)
+  expect(registration(game)).toMatchObject({ state: 'blocked', nextAction: 'review-room-passage' })
+  expect(registerMake(game, asset).ok).toBe(false)
+  expect(snapshot(game)).toEqual(before)
+})
+
+room('archives an edited first ground publication and rolls back the rest of an existing room update', () => {
+  const game = fixture()
+  migrate(game)
+  const before = snapshot(game)
+  const previous = record(game)
+  revise(game)
+  const ground = join(game, dest, 'map-ground.png')
+  expect(registerMake(game, asset, { checkpoint: at => { if (at === 'after-publish') throw new Error('interrupted') } }).ok).toBe(false)
+  const edited = PNG.sync.read(readFileSync(ground))
+  edited.data[0] ^= 255
+  writeFileSync(ground, PNG.sync.write(edited))
+  const editedBytes = readFileSync(ground)
+  recoverAssetRegistrations([{ path: game }])
+  const pending = registration(game)
+  expect(pending).toMatchObject({ state: 'recovery-needed', conflict: {
+    target: dest + '/map-ground.png', cancelRegistration: true
+  } })
+  const result = restoreAssetRegistration(game, asset, { token: pending!.conflict!.token, use: 'archive' })
+  expect(result.ok).toBe(true)
+  expect(snapshot(game)).toEqual(before)
+  expect(record(game)).toEqual(previous)
+  const archived = result.message?.split('보관 위치: ').at(-1)
+  expect(readFileSync(join(game, archived!))).toEqual(editedBytes)
+  expect(registration(game)?.state).toBe('update')
+})
+
+room('allows a JSON-only revision over a compatible game-edited ground without changing its installed hash', () => {
+  const game = fixture()
+  migrate(game)
+  revise(game)
+  expect(registerMake(game, asset).ok).toBe(true)
+  const previous = record(game)!
+  const ground = join(game, dest, 'map-ground.png')
+  const edited = PNG.sync.read(readFileSync(ground))
+  edited.data[0] ^= 255
+  writeFileSync(ground, PNG.sync.write(edited))
+  const revision = join(game, maker, 'map.json')
+  const map: MapV2 = JSON.parse(readFileSync(revision, 'utf8'))
+  writeFileSync(revision, JSON.stringify({ ...map, seed: map.seed + 1 }))
+  const before = snapshot(game)
+  expect(registration(game)).toMatchObject({ state: 'update', files: expect.arrayContaining([
+    { path: 'map-ground.png', detail: expect.stringContaining('보존') }
+  ]) })
+  expect(registerMake(game, asset)).toEqual({ ok: true })
+  expect(snapshot(game)).toEqual({ ...before, [dest + '/map.json']: readFileSync(revision).toString('base64') })
+  expect(record(game)?.files['map-ground.png']).toEqual(previous.files['map-ground.png'])
+  expect(registration(game)?.state).toBe('current')
+  expect(task(game)).toMatchObject({ place: 'registered', item: null })
+
+  writeFileSync(ground, PNG.sync.write(new PNG({ width: 8, height: 8 })))
+  writeFileSync(revision, JSON.stringify({ ...map, seed: map.seed + 2 }))
+  expect(registration(game)).toMatchObject({ state: 'blocked', reason: expect.stringContaining('map-ground.png') })
 })
 
 room('requires approval to adopt an already applied map output and publishes the others without rewriting it', () => {
