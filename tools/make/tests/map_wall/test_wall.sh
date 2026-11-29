@@ -6,7 +6,11 @@ repo="$(cd "$tools_dir/../../../.." && pwd)"
 godot="${GODOT:-/Applications/Godot_mono.app/Contents/MacOS/Godot}"
 project="$(mktemp -d /tmp/workbench-d2-wall.XXXXXX)"
 echo "Wall room project and captures: $project"
-python3 "$tools_dir/wall_fixture.py" "$project"
+if [[ "${1:-}" == "--b8" ]]; then
+  PYTHONPATH="$repo/tools/make${PYTHONPATH:+:$PYTHONPATH}" python3 "$tools_dir/wall_fixture.py" "$project" --b8
+else
+  python3 "$tools_dir/wall_fixture.py" "$project"
+fi
 mkdir -p "$project/addons/workbench_play"
 cp "$repo/godot/addons/workbench_play/map.gd" "$project/addons/workbench_play/"
 cp /etc/ssl/cert.pem "$project/d2-ca.pem"
@@ -18,7 +22,7 @@ fi
 
 godot_flags=(--audio-driver Dummy --quit-after 900)
 mode="$project"
-if [[ "${1:-}" == "--layout" ]]; then
+if [[ "${1:-}" == "--layout" || "${1:-}" == "--b8" ]]; then
   godot_flags+=(--headless)
   mode="--layout"
 fi

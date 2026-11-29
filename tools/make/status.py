@@ -575,7 +575,7 @@ def next_step(status, kind="character"):
             if STEP_RULES[sid].get("reviewMessage") and any(not c["ok"] or c.get("severity") == "warning" for c in rec["checks"]):
                 return None, STEP_RULES[sid]["reviewMessage"]
             if sid == "05-wall":
-                return None, "벽 세트 저장 단계가 확인을 기다립니다. 앱에서 견본 방과 이음을 확인하세요."
+                return None, "벽 세트 저장 단계가 확인을 기다립니다. 앱에서 견본 방과 이음을 확인하세요. 마지막 확인 지점이라 확정하면 앱이 게임에 넣습니다."
             if sid == list(status["steps"])[-1]:
                 return None, (f"{step_label(sid, kind)} 단계가 확인을 기다립니다. 앱에서 확정하거나 다시 요청하세요. "
                               "마지막 확인 지점이라 확정하면 앱이 게임에 넣습니다.")

@@ -643,6 +643,7 @@ function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, 
   if (attempt < 1) return undefined
   const dir = `${step}/_attempt-${attempt}`
   if (step === '05-joints') return store.listFiles(char, `${dir}/review`).find((f) => /\/joints[^/]*\.png$/i.test(f))
+  if (step === '05-wall') return store.listFiles(char, `${dir}/review`).find((f) => f === `${dir}/review/room.png`)
   const files = store.listFiles(char, dir)
   if (step === '01-design') {
     const picked = job.decisions.findLast((d) => d.step === step && d.kind === 'pick')?.choice?.split('/').at(-1)
@@ -651,7 +652,7 @@ function archivedPicture(store: Pick<MakeAssetRepo, 'listFiles'>, char: string, 
   }
   const names = {
     '02-pixel': 'pixel.png', '03-clean': 'clean.png', '04-touch': 'base.png', '06-parts': 'recompose.png',
-    '05-item': `${char}.png`, '05-prop': `${char}.png`, '05-map': 'map-preview.png', '05-material': 'tiles.png', '05-wall': '05-wall/review/room.png', '05-tileset': 'tiles.png'
+    '05-item': `${char}.png`, '05-prop': `${char}.png`, '05-map': 'map-preview.png', '05-material': 'tiles.png', '05-tileset': 'tiles.png'
   }
   return files.find((f) => f === `${dir}/${names[step]}`)
 }

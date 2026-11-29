@@ -612,7 +612,10 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
   // A tileset or map in a quarter view needs an even tile size: said before anything is made (a draft made since keeps its own).
   const sizeProblem = kind === 'tileset' ? tilesetSizeProblem(settings.tileset) : kind === 'map' ? mapSizeProblem(settings.map) : null
   const shapeProblem = kind === 'prop' && !isPropSettings(settings.prop) ? '차지하는 칸은 1–8칸, 위로 솟는 높이는 0–8칸으로 정하세요.'
-    : kind === 'map' && !isMapSettings(settings.map) ? '가로·세로 8–128칸으로 정하세요.' : kind === 'wall' && (!isWallSettings(settings.wall) || (!made && game.view !== 'quarter')) ? WALL_SETTINGS_MESSAGE : null
+    : kind === 'map' && !isMapSettings(settings.map) ? '가로·세로 8–128칸으로 정하세요.'
+    : kind === 'wall' && !made && (game.view !== 'quarter' || game.tileSize % 2 !== 0)
+      ? '자세히 정하기에서 게임 시점을 쿼터뷰로, 한 칸 크기를 8–64px 사이의 짝수로 정하세요.'
+      : kind === 'wall' && !isWallSettings(settings.wall) ? WALL_SETTINGS_MESSAGE : null
   const requestSetupProblem = (): string | null => {
     if (kind !== 'map' && kind !== 'tileset') return null
     if (!assetsLoaded) return '완성한 에셋 목록을 불러와야 합니다.'
@@ -723,6 +726,7 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
       <div className="na-column">
         <div className="na-field" role="group" aria-label="에셋 종류"><span className="na-label">종류</span>
           <div className="na-kinds">{KINDS.filter((k) => k.id !== 'wall' || game.view === 'quarter' || kind === 'wall').map((k) => <button key={k.id} type="button" aria-pressed={kind === k.id} disabled={locked || busy} onClick={() => setKind(k.id)}>{k.label}</button>)}</div>
+          {!made && game.view !== 'quarter' && <span className="caption">게임 설정에서 시점을 쿼터뷰로 바꾸면 벽 세트를 만들 수 있습니다.</span>}
         </div>
         {!batch && <div className="na-row">
           <label className="na-field"><span className="na-label">이름</span>

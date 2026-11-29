@@ -14,7 +14,8 @@ export function wallReferences(settings: WallSettings) {
     : [[0, 0], [0, 1], [0, 2], [0, 3], [1, 0], [2, 0], [3, 0], [1, 3], [2, 3], [3, 3], [3, 1], [3, 2], [5, 3], [5, 4], [2, 5], [3, 5]]
   const paint = (image: PNG, left: number, top: number) => {
     for (let x = 0; x < size; x++) {
-      const first = Math.max(0, Math.floor((size / 2 - 1 - Math.min(x, size - 1 - x)) / 2))
+      // Invert wall_geometry.faces: each cap row on the way to a tip loses two pixels per side.
+      const first = Math.max(0, Math.floor((tileRows - 1) / 2) - Math.floor(Math.min(x, size - 1 - x) / 2))
       const last = tileRows - first - 1
       for (let y = first; y <= last + rise; y++) {
         const shade = y <= last ? 160 : x < size / 2 ? 128 : 96

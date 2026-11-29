@@ -92,6 +92,26 @@ def test_low_piece_reuses_cap_and_foot_and_matches_wall_contract():
     }
 
 
+def test_low_piece_rejects_height_that_would_cut_into_the_foot():
+    with pytest.raises(ValueError, match="밑단"):
+        low_piece(np.array(block(32, 64)), 32, 8)
+
+
+def test_equal_depth_actor_draws_over_the_wall_in_the_next_cell():
+    size = 32
+    tiles = [np.array(block(size, 64))]
+    actor = Image.new("RGBA", (64, 48), "#ff0000")
+    # The actor at (2, 3) and wall at (1, 4) have the same feet Y.
+    walls = {(1, 4): (0, False)}
+    actor_only = np.array(wall.render_room(tiles, [], {}, size, actor))
+    wall_only = np.array(wall.render_room(tiles, [], walls, size, Image.new("RGBA", (1, 1))))
+    floor_only = np.array(wall.render_room(tiles, [], {}, size, Image.new("RGBA", (1, 1))))
+    overlap = np.all(actor_only[..., :3] == (255, 0, 0), axis=-1) & np.any(wall_only != floor_only, axis=-1)
+    assert overlap.any()
+    combined = np.array(wall.render_room(tiles, [], walls, size, actor))
+    assert np.array_equal(combined[overlap], actor_only[overlap])
+
+
 def test_seams_find_edge_and_corner_cap_defects():
     high = wall.extract(np.array(sample(SETTINGS)), SETTINGS)
     low = [low_piece(piece, 32, 16) for piece in high]

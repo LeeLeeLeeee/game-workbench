@@ -292,7 +292,8 @@ def render_room(high, lows, walls, size, actor=None, floor=None):
             room.alpha_composite(floor, pos(x, y))
     draws = [(x, y, Image.fromarray((lows if low else high)[i]), 1) for (x, y), (i, low) in walls.items()]
     draws += [(2, 0, actor, 0), (2, 3, actor, 0), (5, 5, actor, 0)]
-    for x, y, art, wall in sorted(draws, key=lambda entry: (entry[0] + entry[1], entry[3], entry[0])):
+    # The Godot room draws walls before actors when their feet share the same depth.
+    for x, y, art, wall in sorted(draws, key=lambda entry: (entry[0] + entry[1], -entry[3], entry[0])):
         px, py = pos(x, y)
         room.alpha_composite(art, (px + (size - art.width) // 2, py + (half if wall else half // 2) - art.height))
     return room

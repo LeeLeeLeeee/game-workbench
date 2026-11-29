@@ -58,7 +58,7 @@ export function stageUserAction(id: StageId, kind?: ReadyAssetKind, last = false
   if (id === 'pixel') return kind === 'map' ? '칸 색상표를 보고 확정합니다' : '픽셀 그림의 얼굴, 외곽선, 색을 보고 확정합니다'
   if (id === 'joints') return '관절 위치를 보고 확정합니다'
   if (id === 'parts') return '나눈 부위를 보고 확정하면 게임에 들어갑니다'
-  if (id === 'finish' && kind === 'wall') return '견본 방에서 벽 이음과 인물 가림을 확인합니다'
+  if (id === 'finish' && kind === 'wall') return '견본 방에서 벽 이음과 인물 가림을 확인합니다. 확정하면 게임에 들어갑니다'
   if (id === 'finish') return kind === 'map' ? '배치 초안을 보고 확정하면 게임에 들어갑니다' : '마무리한 그림을 보고 확정하면 게임에 들어갑니다'
   return '게임에 넣습니다'
 }
@@ -214,5 +214,6 @@ export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto =
   if (stage.step?.id === '05-tileset' && stage.step.checks.some((check) => !check.ok) && stage.step.checks.filter((check) => !check.ok).every((check) => check.id === 'aseprite')) return 'Aseprite 파일을 만들지 못했습니다. Aseprite가 설치돼 있는지 확인하고 마무리를 다시 요청하세요'
   const definition = stage.step && stepById(stage.step.id, stage.kind)
   if (definition?.reviewTask && stage.step?.checks.some((check) => (!definition.reviewTaskChecks || definition.reviewTaskChecks.includes(check.id)) && (!check.ok || check.severity === 'warning'))) return definition.reviewTask
+  if (stage.step?.id === '05-wall') return stageUserAction('finish', 'wall')
   return `${stage.label}${stage.objectParticle} 확인하고 확정하거나 다시 요청하세요`
 }

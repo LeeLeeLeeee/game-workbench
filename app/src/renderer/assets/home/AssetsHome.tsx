@@ -16,6 +16,7 @@ const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetK
   { id: 'item', label: '아이템', kinds: ['item'] },
   { id: 'prop', label: '프롭', kinds: ['prop'] },
   { id: 'surface', label: '재질·타일셋', kinds: ['material', 'tileset'] },
+  { id: 'wall', label: '벽 세트', kinds: ['wall'] },
   { id: 'map', label: '맵', kinds: ['map'] }
 ]
 const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.'], topic: 'make' }

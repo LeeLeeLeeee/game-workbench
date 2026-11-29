@@ -118,7 +118,7 @@ export const KIND_SCREENS: { [K in ReadyAssetKind]: KindScreen<K> } = {
   wall: {
     label: '벽 세트', setup: WallSetup, facts: WallFacts,
     summary: ({ spec }) => `${spec.wall.layout}장 · 높이 ${spec.wall.height}칸`,
-    criteria: { description: '벽 세트 설명', placeholder: '예: 밝은 사암으로 쌓은 벽. 짙은 돌로 밑단을 두릅니다.', mustKeep: '예: 짙은 돌 밑단', equipment: false, skeletonStyles: false }
+    criteria: { description: '벽 세트 설명', placeholder: '예: 따뜻한 숯빛 돌로 쌓은 벽. 윗면은 얕고 장식은 적게.', mustKeep: '예: 모서리에서도 이어지는 돌 줄눈', equipment: false, skeletonStyles: false }
   },
   map: {
     label: '맵', setup: MapSetup, facts: MapFacts,

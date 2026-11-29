@@ -53,5 +53,7 @@ def block(size, height):
 def low_piece(piece, size, low):
     """Keep the cap and the foot, removing an even band from the wall face."""
     foot = low // 2
+    if foot < size // 4:
+        raise ValueError("낮은 벽의 밑단은 칸 너비의 1/4 이상이어야 합니다.")
     cap_rows = size // 2 + low - foot
-    return np.concatenate((piece[:cap_rows], piece[-foot:])) if foot else piece[:cap_rows]
+    return np.concatenate((piece[:cap_rows], piece[-foot:]))
