@@ -6,7 +6,7 @@ import { isRecord } from '../../shared/validators'
 import { toolEnv } from '../agents/executable'
 import { getGame } from '../config'
 import { handle, type MainContext } from '../context'
-import { createRoom, keepRoomDraft, openRoom, publishRoom, saveRoom } from './roomEditor'
+import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom } from './roomEditor'
 
 export function registerRoomIpc(ctx: MainContext): void {
   handle('makerRoomOpen', async (gameId, room, draft, choice) => {
@@ -40,6 +40,8 @@ export function registerRoomIpc(ctx: MainContext): void {
     }
     event.returnValue = result
   })
+  handle('makerRoomScene', (gameId, room, revision) =>
+    makeRoomScene(getGame(gameId).path, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play')))
   handle('makerRoomPublish', (gameId, room, revision) => {
     const result = publishRoom(getGame(gameId).path, room, revision)
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })

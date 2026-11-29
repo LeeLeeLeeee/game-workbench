@@ -78,6 +78,7 @@ const maker: MakerApi = {
   makerRoomCreate: invoke('makerRoomCreate'),
   makerRoomSave: invoke('makerRoomSave'),
   makerRoomDraft: (...args) => ipcRenderer.sendSync(IPC.makerRoomDraft, ...args) as InvokeResult<'makerRoomDraft'>,
+  makerRoomScene: invoke('makerRoomScene'),
   makerRoomPublish: invoke('makerRoomPublish'),
   makerMaterials: invoke('makerMaterials'),
   makerGet: invoke('makerGet'),

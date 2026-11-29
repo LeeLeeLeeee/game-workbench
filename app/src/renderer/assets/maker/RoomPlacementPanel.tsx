@@ -1,0 +1,118 @@
+import type { MapPass } from '../../../shared/maker/map'
+import type { Point } from '../../../shared/maker/projection'
+import { roomActorFoot, type RoomItem, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { Button } from '../../ui'
+
+export type RoomAsset = { kind: RoomItem['kind']; name: string }
+export const roomAssetDrag = 'application/x-workbench-room-asset'
+
+const passes: Record<MapPass, string> = { walk: '걸음', block: '막힘', platform: '발판' }
+
+export function RoomAssetList({ room, selected, disabled, onSelect, onDragEnd }: {
+  room: RoomSnapshot; selected: RoomAsset | null; disabled: boolean
+  onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
+}) {
+  return <>
+    {(['actor', 'prop'] as const).map((kind) => {
+      const names = kind === 'actor' ? Object.keys(room.actors) : Object.keys(room.props).filter((name) => room.props[name].folder)
+      return <section className="room-assets" key={kind}>
+        <h2>{kind === 'actor' ? '등록 캐릭터' : '등록 프롭'}</h2>
+        {names.length === 0 && <span>없음</span>}
+        {names.map((name) => <Button key={name} disabled={disabled} draggable={!disabled}
+          aria-pressed={selected?.kind === kind && selected.name === name}
+          onClick={() => onSelect({ kind, name })}
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'copy'
+            event.dataTransfer.setData(roomAssetDrag, name)
+            onSelect({ kind, name })
+          }} onDragEnd={onDragEnd}>{name}</Button>)}
+      </section>
+    })}
+  </>
+}
+
+export function RoomItemFields({ map, room, item, at, move, change, duplicate, remove, disabled }: {
+  map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
+  move: (at: Point) => void; change: (next: RoomPlacement) => void; duplicate: () => void; remove: () => void
+}) {
+  const prop = item.kind === 'prop' ? map.props[item.index] : undefined
+  const actor = item.kind === 'actor' ? map.actors[item.index] : undefined
+  const asset = actor && Object.hasOwn(room.actors, actor.asset) && room.actors[actor.asset]
+  const foot = actor && asset && roomActorFoot(map, actor.asset, asset.anchor)
+  const image = asset && asset.image
+  const scale = prop?.scale ?? actor?.scale ?? 1
+  const setProp = (patch: Partial<RoomPlacement['props'][number]>) => change({
+    ...map, props: map.props.map((value, index) => index === item.index ? { ...value, ...patch } : value)
+  })
+  const setActor = (patch: Partial<RoomPlacement['actors'][number]>) => change({
+    ...map, actors: map.actors.map((value, index) => index === item.index ? { ...value, ...patch } : value)
+  })
+  if (!prop && !actor) return null
+  return <div className="room-fields">
+    {at && (['X', 'Y'] as const).map((axis, index) => <label key={axis}>{axis} (px)
+      <input aria-label={`발밑 ${axis}`} type="number" step={1} key={at[index]} defaultValue={at[index]} disabled={disabled}
+        onBlur={(event) => {
+          const value = event.currentTarget.valueAsNumber
+          if (!Number.isInteger(value) || value === at[index]) return
+          move(index === 0 ? [value, at[1]] : [at[0], value])
+        }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+    </label>)}
+    <label>배치 배율 <input type="number" min={0.1} max={8} step={0.1} key={scale} defaultValue={scale} disabled={disabled}
+      onBlur={(event) => {
+        const next = event.currentTarget.valueAsNumber
+        if (!Number.isFinite(next) || next < 0.1 || next > 8 || next === scale) {
+          event.currentTarget.value = String(scale)
+          return
+        }
+        if (prop) setProp({ scale: next })
+        else setActor({ scale: next })
+      }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
+    {actor && <label>꼬리표 <input key={actor.tag} defaultValue={actor.tag} disabled={disabled}
+      onBlur={(event) => { if (event.target.value !== actor.tag) setActor({ tag: event.target.value.trim() }) }}
+      onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>}
+    {actor && image && foot && <details>
+      <summary>발밑 다시 찍기</summary>
+      <div className="room-foot-editor">
+        <canvas ref={(canvas) => {
+          canvas?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
+        }} aria-label="발밑을 찍을 캐릭터 그림" width={image.width} height={image.height}
+          onClick={(event) => {
+            if (disabled) return
+            const bounds = event.currentTarget.getBoundingClientRect()
+            const x = Math.round((event.clientX - bounds.left) * image.width / bounds.width)
+            const y = Math.round((event.clientY - bounds.top) * image.height / bounds.height)
+            change({ ...map, feet: { ...map.feet, [actor.asset]: [x, y] } })
+          }} />
+        <span className="room-foot" style={{ left: `${foot[0] / image.width * 100}%`, top: `${foot[1] / image.height * 100}%` }} />
+      </div>
+      <p>{foot.join(', ')} px</p>
+    </details>}
+    {prop && <label>통행 <select value={prop.pass ?? (map.view === 'side' ? 'walk' : 'block')} disabled={disabled}
+      onChange={(event) => setProp({ pass: event.target.value as MapPass })}>
+      {(Object.keys(passes) as MapPass[]).filter((pass) => map.view === 'side' || pass !== 'platform')
+        .map((pass) => <option key={pass} value={pass}>{passes[pass]}</option>)}
+    </select></label>}
+    {prop && map.view === 'side' && <label><input type="checkbox" checked={!!prop.front} disabled={disabled}
+      onChange={(event) => setProp({ front: event.target.checked })} />캐릭터 앞에 그리기</label>}
+    <div><Button disabled={disabled} onClick={duplicate}>복제</Button> <Button disabled={disabled} onClick={remove}>빼기</Button></div>
+  </div>
+}
+
+export function RoomExitFields({ id, frame, openFrame, names, open, disabled, onId, onFrame, onOpen, remove }: {
+  id: string; frame: string; openFrame: string; names: string[]; open: boolean; disabled: boolean
+  onId: (id: string) => void; onFrame: (key: 'frame' | 'openFrame', name: string) => void; onOpen: (open: boolean) => void; remove?: () => void
+}) {
+  return <div className="room-fields">
+    <label>출구 이름 <input aria-label="출구 이름" key={id} defaultValue={id} disabled={disabled}
+      onBlur={(event) => { if (event.target.value !== id) onId(event.target.value.trim()) }}
+      onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
+    {(['frame', 'openFrame'] as const).map((key) => <label key={key}>{key === 'frame' ? '닫힌 문틀' : '열린 문틀'}
+      <select value={(key === 'frame' ? frame : openFrame) || ''} disabled={disabled}
+        onChange={(event) => onFrame(key, event.target.value)}>
+        <option value="">문틀 없음</option>
+        {names.map((name) => <option key={name}>{name}</option>)}
+      </select></label>)}
+    <label><input type="checkbox" checked={open} onChange={(event) => onOpen(event.target.checked)} />열린 모습</label>
+    {remove && <Button disabled={disabled} onClick={remove}>출구 빼기</Button>}
+  </div>
+}

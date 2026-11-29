@@ -1,0 +1,80 @@
+extends Node2D
+## Runs the numbered room snapshot in the current project without changing its main scene.
+
+const MapLoader = preload("map.gd")
+@export var walk_speed := 80.0
+
+var room: MapLoader
+var player: Node2D
+var exit_label: Label
+
+func _ready() -> void:
+	var folder := scene_file_path.get_base_dir()
+	var data = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("map.json")))
+	if not data is Dictionary:
+		push_error("Cannot read the room snapshot: " + folder)
+		return
+	room = MapLoader.new()
+	room.name = "Room"
+	add_child(room)
+	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters")}):
+		return
+	var player_order := 9223372036854775807
+	for mark: Dictionary in data.get("actors", []):
+		var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
+		if asset.is_empty():
+			continue
+		var texture_path: String = asset.file
+		var texture: Texture2D
+		if ResourceLoader.exists(texture_path, "Texture2D"):
+			texture = load(texture_path) as Texture2D
+		else:
+			var image := Image.load_from_file(texture_path)
+			if not image.is_empty():
+				texture = ImageTexture.create_from_image(image)
+		if texture == null:
+			push_warning("Cannot read character: " + mark.asset)
+			continue
+		var anchor: Array = data.get("feet", {}).get(mark.asset, asset.anchor)
+		var sprite := Sprite2D.new()
+		sprite.name = mark.asset
+		sprite.centered = false
+		sprite.texture = texture
+		sprite.region_enabled = true
+		sprite.region_rect = Rect2(0, 0, asset.size[0], asset.size[1])
+		sprite.position = Vector2(mark.at[0], mark.at[1])
+		sprite.offset = -Vector2(anchor[0], anchor[1])
+		sprite.scale = Vector2.ONE * float(mark.scale)
+		var order := int(mark.order)
+		room.add_actor(sprite, order)
+		if room.view != "side" and mark.tag == "player" and (player == null or order < player_order):
+			player = sprite
+			player_order = order
+	var camera := Camera2D.new()
+	camera.position = Vector2(data.ground.size[0], data.ground.size[1]) / 2.0
+	add_child(camera)
+	camera.make_current()
+	var hud := CanvasLayer.new()
+	add_child(hud)
+	exit_label = Label.new()
+	exit_label.position = Vector2(8, 6)
+	hud.add_child(exit_label)
+	_process(0.0)
+
+func _process(delta: float) -> void:
+	if player == null or exit_label == null:
+		return
+	var direction := Vector2(
+		int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)),
+		int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP))
+	)
+	var remaining := direction.normalized() * walk_speed * delta
+	# A long frame must still stop at the first blocked cell.
+	while remaining.length_squared() > 0.0001:
+		var step := remaining.limit_length(1.0)
+		var next := player.position + step
+		if room.pass_at(room.cell_at(next)) != "walk":
+			break
+		player.position = next
+		remaining -= step
+	exit_label.text = room.exit_at(player.position)
