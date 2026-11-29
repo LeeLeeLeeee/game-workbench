@@ -280,6 +280,9 @@ function archivedMapOutputs(game: string, maker: string, step: string, attempt: 
   return outputs
 }
 
+// A tileset redo archives the working PNGs first and the separately published PNGs under outputs/.
+const tilesetArchiveExport = (source: string) => source.endsWith('.png') ? 'outputs/' + source : source
+
 export function automaticFrameFields(
   game: string, maker: string, dest: string, paths: string[],
   readMakerManifest: () => unknown = () => registrationJson(game, maker + '/asset.json')
@@ -347,8 +350,9 @@ export function previewLegacyRegistration(
     const finishedAt = typeof last.endedAt === 'string' ? Date.parse(last.endedAt) : NaN
     const startedAt = typeof last.startedAt === 'string' ? Date.parse(last.startedAt) : NaN
     const registrationAt = Date.parse(raw.at)
-    const registeredMapAttempt = finishedAt <= registrationAt && !(startedAt > registrationAt)
-    const laterMapAttempt = kind === 'map' && startedAt > registrationAt
+    const registeredAttempt = finishedAt <= registrationAt && !(startedAt > registrationAt)
+    const laterAttempt = startedAt > registrationAt
+    const laterMapAttempt = kind === 'map' && laterAttempt
     const layoutPath = dest + '/asset.json'
     const layout = registrationJson(game, layoutPath)
     const placementPath = `${dest}/${step}/placement.json`
@@ -359,31 +363,56 @@ export function previewLegacyRegistration(
     const mapGround = kind === 'map' && outputNames.has('map-ground.png')
     const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs }, readMakerManifest, mapGround)
     preview.issues.push(...contract.issues.filter(issue => kind !== 'map' || !issue.startsWith('제작 파일이 없습니다: ') ||
-      !(registeredMapAttempt && !outputNames.has(issue.slice('제작 파일이 없습니다: '.length)))))
+      !(registeredAttempt && !outputNames.has(issue.slice('제작 파일이 없습니다: '.length)))))
     if (kind === 'map' && !mapGround && registrationHash(game, dest + '/map-ground.png') !== null) {
       preview.files.push({ path: 'map-ground.png', state: 'preserve' })
     }
+    let archivedTileset: string | undefined
+    const stageChecks = `${dest}/${step}/checks.json`
+    if (kind === 'tileset' && laterAttempt && typeof attempt === 'number' && Number.isSafeInteger(attempt) &&
+        hashes['checks.json'] && registrationHash(game, stageChecks) === hashes['checks.json']) {
+      const roots = contract.files.filter(file => file.role !== 'reference')
+      const candidates = attemptCandidates(game, maker, step, 'checks.json', hashes['checks.json']).filter(path => {
+        const number = path.match(/\/_attempt-([1-9]\d*)\//)?.[1]
+        if (number === undefined || Number(number) >= attempt) return false
+        const folder = path.slice(0, -'checks.json'.length)
+        return roots.every(({ source, path }) => {
+          const current = registrationHash(game, `${dest}/${path}`)
+          return current !== null && registrationHash(game, `${maker}/${folder}${tilesetArchiveExport(source)}`) === current
+        })
+      })
+      if (candidates.length === 1) {
+        archivedTileset = candidates[0].slice(0, -'checks.json'.length)
+        preview.checks.push({ path: stageChecks, hash: hashes['checks.json'] },
+          { path: `${maker}/${candidates[0]}`, hash: hashes['checks.json'] })
+      }
+    }
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
-    const motions = kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground'] : undefined
+    const motions = kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground']
+      : kind === 'tileset' ? ['tiles', 'lower'] : undefined
     const motionSheets = motions ? otherMotionSheets(layout, motions) : new Set<string>()
+    const layoutMotions = isRecord(layout) && isRecord(layout.motions) ? layout.motions : {}
     for (const file of contract.files) {
       const current = registrationHash(game, `${dest}/${file.path}`)
-      if (kind === 'map' && registeredMapAttempt && !outputNames.has(file.source)) {
+      if (kind === 'map' && registeredAttempt && !outputNames.has(file.source)) {
         if (current !== null) preview.files.push({ path: file.path, state: 'preserve' })
         continue
       }
       const mapProof = archivedMap?.get(file.path)
-      const archivedPath = mapProof?.path
+      const archivedPath = mapProof ? mapProof.path
+        : archivedTileset && file.role !== 'reference' ? archivedTileset + tilesetArchiveExport(file.source) : undefined
       const archivedHash = archivedPath ? registrationHash(game, `${maker}/${archivedPath}`) : null
-      const archivedRole = mapProof && archivedHash === mapProof.hash
+      const archivedRole = mapProof ? archivedHash === mapProof.hash
+        : !file.path.endsWith('.png') || Object.hasOwn(layoutMotions, file.path.slice(0, -4))
       const stageHash = ownedStage.get(file.path)
       const isStage = file.path.startsWith(step + '/')
       const motionConflict = motionSheets.has(file.path.normalize('NFC').toLowerCase())
       // A reference needs a matching v1 hash at its actual path. Identical bytes at a custom root are insufficient.
       const legacyHash = file.role === 'reference' ? hashes[file.path.slice(step.length + 1)] : stageHash
       const fromArchive = archivedPath && archivedRole && current !== null && current === archivedHash
-      const fromCurrent = (kind !== 'map' || registeredMapAttempt) && current !== null && current === file.sha256
+      const currentProof = kind === 'map' || kind === 'tileset' ? registeredAttempt && outputNames.has(file.source) : true
+      const fromCurrent = currentProof && current !== null && current === file.sha256
       const proven = !motionConflict && (isStage ? legacyHash === current : file.role !== 'reference' && (fromCurrent || fromArchive))
       if (proven && current !== null) {
         const evidence = fromArchive ? `지난 시도 보관본과 일치 · ${archivedPath}` : isStage ? 'v1 단계 해시 일치' : '표준 루트와 확정 원본 일치'

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { PNG } from 'pngjs'
 import { readMapOutput } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
+import { readTilesetOutput } from '../../shared/maker/tileset'
 import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
 import { makeDisplayName } from '../maker/management'
@@ -143,6 +144,21 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
         throw new Error('재질 PNG 크기와 material.json을 제작 설정에 맞춰 주세요.')
       }
       images.set('tiles', image)
+    }
+    if (spec.kind === 'tileset') {
+      const output = readTilesetOutput(jsonAt('tileset.json'), spec.tileset)
+      if (!output) throw new Error('tileset.json을 타일셋 제작 설정에 맞춰 주세요.')
+      const { tileWidth, tileHeight, columns, tiles } = output
+      const atlas = imageAt('tiles.png')
+      const lower = imageAt('lower.png')
+      if (atlas.width !== columns * tileWidth || atlas.height !== Math.ceil(tiles.length / columns) * tileHeight) {
+        throw new Error('tiles.png의 크기가 tileset.json과 다릅니다.')
+      }
+      if (lower.width !== tileWidth || lower.height !== tileHeight) {
+        throw new Error('lower.png의 크기가 tileset.json과 다릅니다.')
+      }
+      images.set('tiles', atlas)
+      images.set('lower', lower)
     }
     let legacyMap = false
     let exportedPass: string[] | undefined
@@ -298,8 +314,9 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       }
       const adoptions = new Set(comparison.files.filter(file => {
         const owned = previous.files[file.path]
-        return kind === 'map' && file.state === 'game-changed' && file.current !== null && file.current === file.next &&
-          owned?.role === 'output' && owned.writer === 'make' && owned.state === 'active'
+        return kind !== 'material' && file.state === 'game-changed' && file.current !== null && file.current === file.next &&
+          !protectedSheets.has(file.path.normalize('NFC').toLowerCase()) &&
+          (owned?.role === 'output' || owned?.role === 'editor') && owned.writer === 'make' && owned.state === 'active'
       }).map(file => file.path))
       adopting = adoptions.size > 0
       preview.files = comparison.files.map(file => ({ path: file.path, detail: adoptions.has(file.path) ? '게임 파일과 새 제작본 일치 · 기록에 인수'
@@ -354,7 +371,22 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       if (!targetMotions || !isRecord(targetLayout)) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath}`)
       const changedMotions: Record<string, unknown> = {}
       const frameChanges: string[] = []
-      const publishingMap = kind === 'map' && (writes.length > 0 || adopting)
+      const publishing = writes.length > 0 || adopting
+      if (spec.kind === 'tileset' && publishing) {
+        for (const file of gameChanges) {
+          if (file.path === 'tileset.json' && !readTilesetOutput(registrationJson(game, dir + '/tileset.json'), spec.tileset)) {
+            throw new Error(`새 PNG와 게임에서 수정한 타일셋 설정이 맞지 않습니다: ${dir}/tileset.json`)
+          }
+          if (file.path !== 'tiles.png' && file.path !== 'lower.png') continue
+          const motion = file.path.slice(0, -4)
+          const path = dir + '/' + file.path
+          const published = readImage(registrationBytes(game, path), path)
+          const image = images.get(motion)!
+          if (published.width !== image.width || published.height !== image.height) {
+            throw new Error(`게임 PNG와 새 타일셋 설정의 크기가 다릅니다: ${path}`)
+          }
+        }
+      }
       for (const [motion, image] of images) {
         const frames = targetMotions[motion]
         if (!isRecord(frames)) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath} · motions.${motion}`)
@@ -369,7 +401,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
             changedMotions[motion] = { ...frames, ...values }
             frameChanges.push(`${motion} ${frames.frameWidth}×${frames.frameHeight} → ${values.frameWidth}×${values.frameHeight}`)
           }
-        } else if (publishingMap) {
+        } else if (publishing && kind !== 'material') {
           const installed = readImage(registrationBytes(game, dir + '/' + path), dir + '/' + path)
           validateFrames(motion, frames, installed, layoutPath)
         }

@@ -12,7 +12,7 @@ import { readAssetLayout } from './layout'
 import { realInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 
-import { compareRegistration, hasStaticRegistration, outputContract, registrationJson, safeRegistrationPath } from './registrationOutput'
+import { compareRegistration, hasStaticRegistration, isStaticRegistrationStep, outputContract, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
 import { planStaticRegistration, unexpectedMaterialPng } from './staticRegistration'
 import { applyDefaultRegistrationSettings, executeRegistration, recoverRegistration, RegistrationConflict, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
@@ -105,7 +105,7 @@ export function registeredCurrent(gamePath: string, char: string, finalStep: str
     const maker = join(makeDir(gamePath), char)
     const makerRel = relative(gamePath, maker)
     const configured = relative(gamePath, registeredDirectory(gamePath, char))
-    if (finalStep === '05-material' || finalStep === '05-map') return registrationPreview(gamePath, char)?.state === 'current'
+    if (isStaticRegistrationStep(finalStep)) return registrationPreview(gamePath, char)?.state === 'current'
     const state = readRegistration(gamePath, makerRel, char, configured)
     if (state.state === 'v2') {
       const view = getMake(createMakeStore(gamePath), char, new Date().toISOString())

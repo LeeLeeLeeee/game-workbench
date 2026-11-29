@@ -5,7 +5,10 @@ import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 
 export const OUTPUT_CONTRACT_VERSION = 1
-export const hasStaticRegistration = (kind: ReadyAssetKind | undefined) => kind === 'material' || kind === 'map'
+const staticRegistrationKinds = ['material', 'map', 'tileset'] as const satisfies readonly ReadyAssetKind[]
+export const hasStaticRegistration = (kind: ReadyAssetKind | undefined): kind is typeof staticRegistrationKinds[number] =>
+  staticRegistrationKinds.some(registered => registered === kind)
+export const isStaticRegistrationStep = (step: string) => staticRegistrationKinds.some(kind => KIND_POLICY[kind].finishStepId === step)
 export const MAP_EXPORTS = ['map.json', 'map-ground.png', 'map-preview.png'] as const
 export const REGISTRATION_MARKER = '.workbench-registration'
 export const safeRegistrationPath = (value: unknown): value is string =>

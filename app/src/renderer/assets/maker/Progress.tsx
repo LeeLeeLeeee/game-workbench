@@ -103,7 +103,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const registrationBlocked = registration?.state === 'blocked'
   const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
     : registration?.state === 'repair' ? '누락 파일 복구'
-      : registration?.state === 'update' && job.kind === 'map'
+      : registration?.state === 'update'
         ? registration.replacesPreserved ? '게임 파일을 보관하고 다시 넣기'
           : registration.approval ? '인수하고 게임에 다시 넣기' : '게임에 다시 넣기'
         : '게임에 넣기'
