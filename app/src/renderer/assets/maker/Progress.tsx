@@ -9,7 +9,7 @@ import { currentStage, failureRedoStep, finishing as finishingStage, makerStages
 import { roomRegistrationBlocked } from '../../../shared/maker/room'
 import { ASSET_KINDS } from '../../../shared/maker/kinds'
 import { stepById, type StepId } from '../../../shared/maker/steps'
-import type { MakerActionResult, MakerView } from '../../../shared/types'
+import type { MakerActionResult, MakerView, MaterialRecoveryChoice } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
 import { checkSummary, isImage, reviewEditKey } from './helpers'
@@ -97,6 +97,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const { job, registration } = view
   const registered = registration ? registration.state === 'current' : alreadyRegistered || view.roomUpdatePending === true
   const recovery = registration?.state === 'recovery-needed' ? registration : null
+  const conflict = recovery?.conflict
+  const journal = recovery?.journal
   const registrationBlocked = registration?.state === 'blocked'
   const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
     : registration?.state === 'repair' ? '누락 파일 복구' : '게임에 넣기'
@@ -399,13 +401,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     await onRegistered(view.char)
     return { ok: true }
   }) }
-  const recoverRegistration = async (): Promise<void> => {
+  const recoverRegistration = async (choice?: MaterialRecoveryChoice): Promise<void> => {
     setBusy(true)
     try {
-      const result = await window.wb.makerRestoreRegistration(gameId, view.char)
+      const result = await window.wb.makerRestoreRegistration(gameId, view.char, choice)
       setProblems(result.ok ? [] : [{ field: 'register', message: result.message }])
+      onChanged()
       if (result.ok) {
-        onChanged()
         setNotice(result.message ?? '중단된 작업을 확인했습니다. 등록 미리보기에서 다음 작업을 확인하세요.')
       }
     } catch (error) {
@@ -523,7 +525,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <Button variant={canTouchOutline ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
         {runInHead && <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>}
-        {recovery ? <Button variant="primary" disabled={busy} onClick={() => void recoverRegistration()}>중단된 등록 복원</Button>
+        {recovery ? <Button variant={conflict ? undefined : 'primary'} disabled={busy} onClick={() => void recoverRegistration()}>{conflict ? '복구 다시 확인' : '중단된 등록 복원'}</Button>
           : !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && (
             <Button variant="primary" onClick={registered ? openRegistered : register}>{registrationLabel}</Button>
         )}
@@ -599,7 +601,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         <h3>등록 미리보기</h3>
         {registration.dir && <p className="caption">{registration.dir}</p>}
         {registration.reason && <p className="caption">{registration.reason}</p>}
-        {recovery?.journal && <Button onClick={() => void window.wb.revealInFinder(gameId, recovery.journal!.replace(/\/journal$/, '/originals'))}>원본 보관 폴더 열기</Button>}
+        {conflict && <div>
+          <p>게임에서 쓸 파일을 고르세요. 두 파일은 모두 보관됩니다.</p>
+          <p>현재 파일 <code>{conflict.current}</code></p>
+          <p>원본 보관 파일 <code>{conflict.original}</code></p>
+          <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'current' })}>현재 파일 유지</Button>
+          <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'original' })}>보관한 원본 복원</Button>
+        </div>}
+        {journal && <Button onClick={() => void window.wb.revealInFinder(gameId, journal.replace(/\/journal$/, '/originals'))}>원본 보관 폴더 열기</Button>}
         {registration.files.length > 0 && <ul>{registration.files.map(file =>
           <li key={file.path}><code>{file.path}</code> · {file.detail}</li>)}</ul>}
       </section>}

@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { registerMake } from '../../src/main/assets/transfer'
 import { newSpec } from '../../src/shared/maker/spec'
 import type { AppConfig } from '../../src/shared/types'
 import { copyV1RegistrationGame } from '../fixtures/registration-game'
@@ -16,6 +17,14 @@ let root = ''
 let game = ''
 let app: ElectronApplication
 let page: Page
+
+async function launchApp() {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
+  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: join(root, 'userData'), PATH: `${join(root, 'bin')}:${env.PATH ?? ''}`, WB_ASEPRITE_LOG: join(root, 'opened.txt') } })
+  page = await app.firstWindow()
+  await page.waitForLoadState('domcontentloaded')
+}
 
 test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-registration-'))
@@ -59,11 +68,7 @@ test.beforeAll(async () => {
   mkdirSync(userData)
   const config: AppConfig = { games: [{ id: 'registration', path: game, name: 'Asset Registration', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'registration', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
-  app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData, PATH: `${join(root, 'bin')}:${env.PATH ?? ''}`, WB_ASEPRITE_LOG: join(root, 'opened.txt') } })
-  page = await app.firstWindow()
-  await page.waitForLoadState('domcontentloaded')
+  await launchApp()
 })
 
 test.afterAll(async () => {
@@ -110,7 +115,7 @@ test('opens both sources in Aseprite and registers the completed result without 
   expect(readFileSync(join(destination, `06-parts/${CHAR}.aseprite`), 'utf8')).toBe('edited after registration')
 })
 
-test('shows the material migration evidence, then registers on explicit approval', async () => {
+test('shows migration evidence, rolls back on restart, and lets the user resolve a conflicting save', async () => {
   test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived material fixture')
   const registeredView = page.getByRole('region', { name: '게임에 넣은 에셋' })
   if (await registeredView.isVisible()) await registeredView.getByRole('button', { name: '에셋', exact: true }).click()
@@ -127,4 +132,43 @@ test('shows the material migration evidence, then registers on explicit approval
   expect(existsSync(join(game, 'assets/characters/archive_floor/.workbench-registration'))).toBe(true)
   expect(existsSync(join(game, 'art/make/archive_floor/registered-v2.json'))).toBe(true)
   expect(readFileSync(target)).toEqual(png)
+
+  const interrupt = (stop: 'after-publish' | 'after-commit') => {
+    const result = registerMake(game, 'archive_floor', { checkpoint: point => {
+      if (point === stop) throw new Error(stop)
+    } })
+    expect(result).toEqual({ ok: false, message: stop })
+  }
+  const readPreview = () => page.evaluate(async () => (await window.wb.makerGet('registration', 'archive_floor'))?.registration)
+  await app.close()
+  const output = PNG.sync.read(png)
+  output.data[0] ^= 1
+  writeFileSync(join(game, 'art/make/archive_floor/tiles.png'), PNG.sync.write(output))
+  interrupt('after-publish')
+  expect(readFileSync(target)).not.toEqual(png)
+  await launchApp()
+  expect(readFileSync(target)).toEqual(png)
+  expect(await readPreview()).toMatchObject({ state: 'update' })
+
+  await app.close()
+  interrupt('after-commit')
+  output.data[1] ^= 1
+  const external = PNG.sync.write(output)
+  writeFileSync(target, external)
+  await launchApp()
+  const recovery = await readPreview()
+  expect(recovery).toMatchObject({ state: 'recovery-needed', conflict: { current: 'assets/characters/archive_floor/tiles.png' } })
+  if (!recovery?.conflict) throw new Error('Missing material recovery paths')
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:archive_floor"]').click()
+  const recoveredPreview = page.getByRole('region', { name: '등록 미리보기' })
+  await expect(recoveredPreview.getByText(recovery.conflict.current, { exact: true })).toBeVisible()
+  await expect(recoveredPreview.getByText(recovery.conflict.original, { exact: true })).toBeVisible()
+  await expect(recoveredPreview.getByRole('button', { name: '현재 파일 유지' })).toBeVisible()
+  await recoveredPreview.getByRole('button', { name: '보관한 원본 복원' }).click()
+  await expect(recoveredPreview.getByRole('button', { name: '보관한 원본 복원' })).toHaveCount(0)
+  expect(await readPreview()).toMatchObject({ state: 'blocked' })
+  expect(readFileSync(target)).toEqual(png)
+  expect(readFileSync(join(game, recovery.conflict.original))).toEqual(png)
+  const archive = await page.getByRole('status').filter({ hasText: '외부 저장본의 보관 위치' }).innerText()
+  expect(readFileSync(join(game, archive.split(': ').at(-1)!))).toEqual(external)
 })

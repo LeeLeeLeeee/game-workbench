@@ -26,12 +26,12 @@ function toForm(settings: GameSettings): Form {
   }
 }
 
-function toSettings(form: Form): GameSettings {
-  return {
-    characterDir: form.characterDir.trim() || null,
-    palette: form.palette.trim() || null,
-    view: form.view,
-  }
+function toSettings(patch: Partial<Form>): Partial<GameSettings> {
+  const settings: Partial<GameSettings> = {}
+  if (patch.characterDir !== undefined) settings.characterDir = patch.characterDir.trim() || null
+  if (patch.palette !== undefined) settings.palette = patch.palette.trim() || null
+  if (patch.view !== undefined) settings.view = patch.view
+  return settings
 }
 
 type SettingsTab = 'game' | 'agent' | 'palette'
@@ -82,6 +82,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
   const [paletteProblem, setPaletteProblem] = useState<string | null>(null)
   const [godotPath, setGodotPath] = useState('')
   const savedGodotPath = useRef<string | null>(null)
+  const unsaved = useRef<Partial<Form>>({})
   const save = useSaveQueue()
   const makeSave = useSaveQueue()
   const makeProblem = make === null ? null : tileSizeProblem(make)
@@ -118,10 +119,13 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, globalGodotP
 
   const update = (patch: Partial<Form>): void => {
     if (!form) return
-    const next = { ...form, ...patch }
-    setForm(next)
+    setForm(current => current && { ...current, ...patch })
+    unsaved.current = { ...unsaved.current, ...patch }
     save.schedule(async () => {
-      await window.wb.saveSettings(gameId, toSettings(next))
+      const fields = unsaved.current
+      unsaved.current = {}
+      if (!Object.keys(fields).length) return
+      await window.wb.saveSettings(gameId, toSettings(fields))
       setView(await window.wb.getSettings(gameId))
     })
   }

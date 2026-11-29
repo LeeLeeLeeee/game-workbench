@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { PNG } from 'pngjs'
-import type { ActionResult, AssetManifest, MakerRegistrationResult, MakerView, MaterialRegistrationPreview } from '../../shared/types'
+import type { ActionResult, AssetManifest, MakerRegistrationResult, MakerView, MaterialRegistrationPreview, MaterialRecoveryChoice, GameEntry } from '../../shared/types'
 import { roomRegistrationBlocked } from '../../shared/maker/room'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { makeDisplayName } from '../maker/management'
@@ -14,9 +14,9 @@ import { realInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 
 import { compareRegistration, outputContract, registrationJson, safeRegistrationPath } from './registrationOutput'
-import { pendingRegistration, readRegistration } from './registrationState'
+import { pendingRegistration, readRegistration, registrationJournalPaths } from './registrationState'
 import { planMaterialRegistration, unexpectedMaterialPng } from './materialRegistration'
-import { executeRegistration, recoverRegistration, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
+import { applyDefaultRegistrationSettings, executeRegistration, recoverRegistration, RegistrationConflict, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
 
 /** Resolve only existing, ordinary files inside this game's folder. */
 export function assetFile(gamePath: string, file: string): string | null {
@@ -223,6 +223,43 @@ export function registeredFromMake(gamePath: string, char: string, outputs: read
   })
 }
 
+const recoveryProblems = new Map<string, { reason: string; conflict?: MaterialRegistrationPreview['conflict'] }>()
+
+function runMaterialRecovery(gamePath: string, maker: string, char: string, journal: string, choice?: MaterialRecoveryChoice) {
+  const key = join(gamePath, journal)
+  try {
+    const result = recoverRegistration(gamePath, maker, char, journal, choice)
+    recoveryProblems.delete(key)
+    return result
+  } catch (error) {
+    recoveryProblems.set(key, {
+      reason: error instanceof Error ? error.message : String(error),
+      conflict: error instanceof RegistrationConflict ? error.conflict : undefined
+    })
+    throw error
+  }
+}
+
+export function recoverMaterialRegistrations(games: readonly Pick<GameEntry, 'path'>[]) {
+  for (const { path: game } of games) {
+    try {
+      for (const path of registrationJournalPaths(game)) {
+        try {
+          const raw = registrationJson(game, path)
+          if (!isRecord(raw) || raw.state !== 'prepared' || !safeRegistrationPath(raw.maker)) continue
+          const char = raw.maker.split('/').at(-1)!
+          if (!CHAR_NAME.test(char) || relative(game, join(makeDir(game), char)) !== raw.maker) continue
+          runMaterialRecovery(game, raw.maker, char, path)
+        } catch (error) {
+          console.warn('중단된 재질 등록을 자동으로 복구하지 못했습니다.', join(game, path), error instanceof Error ? error.message : error)
+        }
+      }
+    } catch (error) {
+      console.warn('등록 일지 폴더를 읽지 못했습니다.', game, error)
+    }
+  }
+}
+
 export function materialRegistrationPreview(gamePath: string, char: string, loaded?: Omit<MakerView, 'runCommands'>): MaterialRegistrationPreview | undefined {
   const view = loaded ?? getMake(createMakeStore(gamePath), char, new Date().toISOString())
   if (!view || view.job.kind !== 'material') return undefined
@@ -235,7 +272,9 @@ export function materialRegistrationPreview(gamePath: string, char: string, load
         if (registrationWorkInProgress(gamePath, maker, journal.dir)) {
           return { state: 'blocked', dir: journal.dir, files: [], reason: '다른 앱에서 등록 작업을 진행 중입니다.' }
         }
-        return { state: 'recovery-needed', dir: journal.dir, files: [], journal: waiting, reason: `중단된 등록 작업이 있습니다: ${waiting}` }
+        const problem = recoveryProblems.get(join(gamePath, waiting))
+        return { state: 'recovery-needed', dir: journal.dir, files: [], journal: waiting,
+          reason: problem?.reason ?? `중단된 등록 작업이 있습니다: ${waiting}`, conflict: problem?.conflict }
       }
     }
     const dir = relative(gamePath, registeredDirectory(gamePath, char))
@@ -250,18 +289,13 @@ export function materialRegistrationPreview(gamePath: string, char: string, load
   }
 }
 
-function applyDefaultRegistrationSettings(gamePath: string) {
-  const settings = readSettings(gamePath)
-  if (settings.characterDir === null) writeSettings(gamePath, { ...settings, characterDir: 'assets/characters' })
-}
-
-export function restoreMaterialRegistration(gamePath: string, char: string): ActionResult & { message?: string } {
+export function restoreMaterialRegistration(gamePath: string, char: string, choice?: MaterialRecoveryChoice): ActionResult & { message?: string } {
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
     const maker = relative(gamePath, join(makeDir(gamePath), char))
     const journal = pendingRegistration(gamePath, maker)
     if (!journal) throw new Error('복원할 재질 등록 일지를 찾을 수 없습니다.')
-    const result = recoverRegistration(gamePath, maker, char, journal, () => applyDefaultRegistrationSettings(gamePath))
+    const result = runMaterialRecovery(gamePath, maker, char, journal, choice)
     return result.editorSaves.length
       ? { ok: true, message: `복원 중 발견한 외부 저장본의 보관 위치: ${result.editorSaves.join(', ')}` }
       : { ok: true }
@@ -292,7 +326,7 @@ export function registerMake(gamePath: string, char: string, options?: { approva
       return withRegistrationLock(gamePath, view.dir, dir, () => {
         if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
         if (transaction) executeRegistration(gamePath, transaction, options?.checkpoint)
-        applyDefaultRegistrationSettings(gamePath)
+        else applyDefaultRegistrationSettings(gamePath, dir)
         return { ok: true }
       })
     }

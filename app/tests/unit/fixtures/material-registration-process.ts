@@ -1,11 +1,22 @@
 import { saveRegistrationSettings } from '../../../src/main/assets/registrationTransaction'
-import { readSettings } from '../../../src/main/workbench'
-import { registerMake, restoreMaterialRegistration } from '../../../src/main/assets/transfer'
+import fs from 'node:fs'
+import { recoverMaterialRegistrations, registerMake, restoreMaterialRegistration } from '../../../src/main/assets/transfer'
 
 const [game, asset, stop] = process.argv.slice(2)
+if (stop.startsWith('restart')) {
+  if (stop === 'restart-after-capture') {
+    const rename = fs.renameSync
+    fs.renameSync = (from, to) => {
+      rename(from, to)
+      if (String(to).includes('/originals/capture-rollback-')) process.kill(process.pid, 'SIGKILL')
+    }
+  }
+  recoverMaterialRegistrations([{ path: game }])
+  process.exit()
+}
 if (stop === 'settings') {
   try {
-    saveRegistrationSettings(game, { ...readSettings(game), characterDir: 'other' })
+    saveRegistrationSettings(game, { characterDir: 'other' })
     process.stdout.write(JSON.stringify({ ok: true }))
   } catch (error) {
     process.stdout.write(JSON.stringify({ ok: false, message: String(error) }))

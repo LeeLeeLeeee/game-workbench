@@ -92,8 +92,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
-  handle('makerRestoreRegistration', (gameId, char) => {
-    const result = restoreMaterialRegistration(getGame(gameId).path, char)
+  handle('makerRestoreRegistration', (gameId, char, choice) => {
+    const result = restoreMaterialRegistration(getGame(gameId).path, char, choice)
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

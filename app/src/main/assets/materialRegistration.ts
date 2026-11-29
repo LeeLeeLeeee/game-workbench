@@ -96,7 +96,8 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     const sources = new Map<string, { bytes: Buffer; file: OwnedRegistrationFile }>()
     const checked = new Map<string, string | null>()
     const previous = 'record' in state ? state.record : undefined
-    const destination = state.state === 'removed' ? 'absent' : state.state === 'none' ? 'empty' : 'existing'
+    const destination = state.state === 'removed' && !registrationPath(game, dir).stat ? 'absent'
+      : state.state === 'removed' || state.state === 'none' ? 'empty' : 'existing'
     const names = new Set<string>()
     for (const source of contract.files) {
       const key = source.path.normalize('NFC').toLowerCase()
@@ -139,8 +140,8 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, asset: char, kind: 'material', dir,
       sourceId: previous?.sourceId ?? randomUUID(), registrationId: previous?.registrationId ?? randomUUID(),
       transactionId: randomUUID(), at: previous?.at ?? now, updatedAt: now, revision: (previous?.revision ?? 0) + 1,
-      files: destination === 'absent' ? {} : { ...previous?.files },
-      assetJsonFields: destination === 'absent' ? [] : previous?.assetJsonFields ?? []
+      files: state.state === 'removed' ? {} : { ...previous?.files },
+      assetJsonFields: state.state === 'removed' ? [] : previous?.assetJsonFields ?? []
     }
     const writes: RegistrationWrite[] = []
     const write = (path: string, before: string | null, bytes: Buffer) => {

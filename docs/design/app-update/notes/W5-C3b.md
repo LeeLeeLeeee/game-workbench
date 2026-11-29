@@ -1,0 +1,61 @@
+# Wave 5 C3b · 재질 등록 자동 복구
+
+## 문제와 원인
+
+G-110·G-113에서 시작한 등록 소유권 작업 중 E3·R6을 처리했다. 재질 등록 도중 앱이 꺼지면 다음 실행에서 원본을 되돌리거나 확정된 등록의 후처리를 마쳐야 한다. 편집기가 두 파일 중 하나를 바꿨다면 사용자가 게임에서 쓸 파일을 고를 수 있어야 한다.
+
+| 문제 | 3a의 원인 (`acc994b`) |
+|---|---|
+| 앱을 다시 켜도 `복구 필요`가 남음 | 시작할 때 등록 작업 폴더의 `.gitignore`만 확인했다. 복원 함수는 수동으로 호출해야 했다. `app/src/main/index.ts:84`, `app/src/main/assets/registrationTransaction.ts:516` |
+| 외부 저장본과 보관한 원본이 둘 다 있어도 일지를 닫을 수 없음 | 복원 함수가 해시 불일치나 외부 저장을 발견하면 오류로 멈췄다. 등록 화면에는 수동 복원 버튼만 있었다. `app/src/main/assets/registrationTransaction.ts:629`, `app/src/renderer/assets/maker/Progress.tsx:521` |
+| 완료 목록을 바꾼 뒤 첫 게임 파일이 게시됨 | 첫 게시 직전에는 폴더 식별자와 대상만 다시 확인했다. `app/src/main/assets/registrationTransaction.ts:466` |
+| 시작 시각을 모르는 잠금이 PID 재사용 후에도 남음 | `unknown` 잠금은 같은 PID의 프로세스가 살아 있으면 사용 중으로 판정했다. `app/src/main/assets/registrationTransaction.ts:158` |
+| 팔레트 저장이 다른 창에서 방금 바꾼 등록 폴더를 되돌림 | 화면이 폼 전체를 보냈고, 등록 폴더가 같다고 판단하면 저장 함수가 잠금 없이 전체 내용을 썼다. `app/src/renderer/settings/SettingsDialog.tsx:107`, `app/src/main/assets/registrationTransaction.ts:189` |
+| 이름만 바꾼 재질을 다시 넣으면 같은 등록 ID가 생기고, 내용만 지운 재질은 다시 넣을 수 없음 | 기존 경로의 존재 여부만으로 제거를 판정했다. `app/src/main/assets/registrationState.ts:152` |
+
+## 변경
+
+- 앱 시작 시 설정에 등록된 게임의 미완료 재질 일지를 읽는다. v2 기록에 이전 세대가 남아 있으면 이번 작업이 게시한 파일을 회수하고 원본을 빈 경로에 되돌린다. 다음 세대가 확정됐으면 게임 파일을 확인한 뒤 기본 폴더 설정 등 후처리를 마치고 일지를 닫는다.
+- 현재 파일과 보관한 원본을 자동으로 고를 수 없으면 등록 미리보기에 두 경로를 표시한다. 사용자가 고른 파일을 게임 경로에 두고 두 파일을 보관한다. 선택은 파일을 옮기기 전에 일지에 기록한다. 적용 전에 다시 저장된 파일은 새로 확인해야 한다. 게임 파일이 v2 해시와 달라지면 기존 등록 판정은 그 차이를 계속 표시한다.
+- 첫 게시 직전에 완료 목록을 다시 읽는다. macOS에서는 프로세스가 종료되면 해제되는 파일 잠금으로 PID 재사용을 구별한다. 설정 화면은 편집한 항목만 보내고, 저장 함수는 잠금 안에서 최신 설정과 합친다.
+- 기존 루트에서 같은 표식을 가진 형제 폴더를 찾으면 연결 확인을 표시한다. 기존 등록 폴더와 하위 폴더가 모두 비어 있으면 다시 넣을 수 있다.
+
+## 검증
+
+두 게임을 임시 폴더에 복사해 시험했다. 수정 전에는 첫 게시 직전 완료 목록 변경이 게시를 막지 못했다. 복원 중에 한 번 더 중단되거나 이미 옮긴 파일에 편집기가 늦게 저장하면 일지가 닫히지 않는 경우도 회귀 시험에서 재현했다.
+
+| 명령 (`app/`에서 실행) | 통과 | 실패 | 건너뜀·미실행 |
+|---|---:|---:|---:|
+| `HOME="$w5_fixture" WB_REGISTRATION_GAMES=1 WB_D1_OLD_TRANSFER=d1-old-transfer.ts npx vitest run tests/unit/{material-registration,registration-state,registration-output,asset-transfer,game-palette-settings,todo-blocked,map-registration-notice}.test.ts` | 119 | 0 | 0 |
+| `npm run typecheck` | 1 | 0 | 0 |
+| `npx electron-vite build` | 1 | 0 | 0 |
+| `HOME="$w5_fixture" WB_REGISTRATION_GAMES=1 npx playwright test tests/e2e/asset-registration.spec.ts --grep-invert 'gym:' --output "$w5_fixture/playwright-results"` | 0 | 1 | 1 |
+
+단위 시험은 여섯 지점의 `SIGKILL`, 복구 중 두 번째 `SIGKILL`, 이전 백업과 다른 파일의 보존, 외부 저장 충돌에서 두 선택, 열린 핸들의 늦은 저장, 복구 후 할 일 상태를 확인했다. 단위 시험의 구버전 작성기 검사는 `git show 755ecff:app/src/main/assets/transfer.ts`를 일시적으로 `src/main/assets/d1-old-transfer.ts`에 두고 실행했다.
+
+## 남은 검증
+
+Electron이 창을 열기 전에 `SIGABRT`로 종료됐다. Playwright가 정리 중 보낸 종료 신호는 `EPERM`이었다. 앱 재시작과 충돌 선택을 확인하는 두 번째 화면 시험은 실행되지 않았다. 샌드박스 밖에서 아래 명령으로 두 화면 시험을 확인할 수 있다. 스펙이 게임에서 필요한 파일을 임시 폴더로 복사한다.
+
+```sh
+cd app && npx electron-vite build && WB_REGISTRATION_GAMES=1 npx playwright test tests/e2e/asset-registration.spec.ts --grep-invert 'gym:'
+```
+
+3a의 빈 `unknown` 잠금은 소유 프로세스가 살아 있는 한 계속 사용 중으로 판단한다. PID 재사용 판별은 파일 잠금 표식을 기록하는 macOS의 새 잠금에 적용했다. 공통 지시에 따라 리드가 아래 파일을 커밋한다.
+
+## 손댄 파일
+
+- `app/src/main/assets/materialRegistration.ts`
+- `app/src/main/assets/registrationState.ts`
+- `app/src/main/assets/registrationTransaction.ts`
+- `app/src/main/assets/transfer.ts`
+- `app/src/main/index.ts`
+- `app/src/main/maker/ipc.ts`
+- `app/src/renderer/assets/maker/Progress.tsx`
+- `app/src/renderer/settings/SettingsDialog.tsx`
+- `app/src/shared/contracts/api.ts`
+- `app/src/shared/contracts/maker.ts`
+- `app/tests/e2e/asset-registration.spec.ts`
+- `app/tests/unit/fixtures/material-registration-process.ts`
+- `app/tests/unit/material-registration.test.ts`
+- `docs/design/app-update/notes/W5-C3b.md`

@@ -21,7 +21,7 @@ import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
 import type { CharacterListView, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, NewExperiment, NewItemResult } from './gym'
-import type { MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PaletteReadResult, PresetView, StyleRefOption } from './maker'
+import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PaletteReadResult, PresetView, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
 
@@ -41,7 +41,7 @@ export interface ConfigApi {
 
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
-  saveSettings(gameId: string, settings: GameSettings): Promise<void>
+  saveSettings(gameId: string, settings: Partial<GameSettings>): Promise<void>
 
   // Leaving the app
   /** `godot --path <game> -e [resPath]`. */
@@ -134,7 +134,7 @@ export interface MakerApi {
   /** Moves art/make/<char>, including its requests and generated images, to the OS trash. */
   makerDelete(gameId: string, char: string): Promise<MakerActionResult>
   makerRegister(gameId: string, char: string, approval?: string): Promise<MakerRegistrationResult>
-  makerRestoreRegistration(gameId: string, char: string): Promise<ActionResult & { message?: string }>
+  makerRestoreRegistration(gameId: string, char: string, choice?: MaterialRecoveryChoice): Promise<ActionResult & { message?: string }>
   /** 게임에 넣기 again after a last confirm that was recorded but not put in the game (status.py prepare, then register). */
   makerFinish(gameId: string, char: string): Promise<MakerActionResult>
   /** Kind-specific setup through one channel. Refused once the agent started. */

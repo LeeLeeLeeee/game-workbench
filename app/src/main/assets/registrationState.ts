@@ -1,9 +1,10 @@
 import { readdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { PNG } from 'pngjs'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
-  classifyLegacyFiles, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
+  classifyLegacyFiles, emptyRegistrationDirectory, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
   registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, type OutputRole
 } from './registrationOutput'
 
@@ -107,24 +108,47 @@ export function matchingMarker(raw: unknown, ids: Pick<RegistrationV2, 'sourceId
   return isRecord(raw) && raw.version === 1 && raw.sourceId === ids.sourceId && raw.registrationId === ids.registrationId
 }
 
-export function pendingRegistration(game: string, maker?: string, configured?: string, recorded?: string, except?: string): string | undefined {
+export function* registrationJournalPaths(game: string) {
   const root = registrationPath(game, REGISTRATION_JOURNALS)
-  if (!root.stat) return undefined
-  for (const id of readdirSync(root.path)) {
-    if (!registrationId(id)) continue
-    const parent = registrationPath(game, REGISTRATION_JOURNALS + '/' + id)
-    for (const tx of readdirSync(parent.path)) {
-      if (!registrationId(tx)) continue
-      const path = `${REGISTRATION_JOURNALS}/${id}/${tx}/journal`
-      if (path === except) continue
-      const raw = registrationJson(game, path)
-      if (raw === undefined) continue // Preparation cannot touch game files before its journal is durable.
-      if (!isRecord(raw) || !safeRegistrationPath(raw.maker) || !safeRegistrationPath(raw.dir)) return path
-      if (raw.state === 'complete' || raw.state === 'restored') continue
-      if ((!maker && !configured) || raw.maker === maker || raw.dir === configured || raw.dir === recorded) return path
+  if (!root.stat) return
+  if (!root.stat.isDirectory()) throw new Error(`등록 일지 폴더를 확인하세요: ${REGISTRATION_JOURNALS}`)
+  for (const id of readdirSync(root.path, { withFileTypes: true })) {
+    if (!id.isDirectory() || !registrationId(id.name)) continue
+    const parent = registrationPath(game, REGISTRATION_JOURNALS + '/' + id.name)
+    for (const tx of readdirSync(parent.path, { withFileTypes: true })) {
+      if (!tx.isDirectory() || !registrationId(tx.name)) continue
+      yield `${REGISTRATION_JOURNALS}/${id.name}/${tx.name}/journal`
     }
   }
+}
+
+export function pendingRegistration(game: string, maker?: string, configured?: string, recorded?: string, except?: string): string | undefined {
+  for (const path of registrationJournalPaths(game)) {
+    if (path === except) continue
+    const raw = registrationJson(game, path)
+    if (raw === undefined) continue // Preparation cannot touch game files before its journal is durable.
+    if (!isRecord(raw) || !safeRegistrationPath(raw.maker) || !safeRegistrationPath(raw.dir)) return path
+    if (raw.state === 'complete' || raw.state === 'restored') continue
+    if ((!maker && !configured) || raw.maker === maker || raw.dir === configured || raw.dir === recorded) return path
+  }
   return undefined
+}
+
+export function materialRegistrationSiblings(game: string, record: RegistrationV2) {
+  const root = dirname(record.dir)
+  if (root === '.') return []
+  const folder = registrationPath(game, root)
+  if (!folder.stat?.isDirectory()) return []
+  return readdirSync(folder.path, { withFileTypes: true }).flatMap(entry => {
+    if (!entry.isDirectory()) return []
+    const dir = root + '/' + entry.name
+    if (!safeRegistrationPath(dir) || dir.normalize('NFC').toLowerCase() === record.dir.normalize('NFC').toLowerCase()) return []
+    try {
+      return matchingMarker(registrationJson(game, dir + '/' + REGISTRATION_MARKER), record) ? [dir] : []
+    } catch {
+      return [] // Other assets can have unreadable or unrelated markers.
+    }
+  })
 }
 
 export function readRegistration(game: string, maker: string, asset: string, configured: string): RegistrationState {
@@ -149,7 +173,13 @@ export function readRegistration(game: string, maker: string, asset: string, con
       return link(`기존 경로의 표식과 옮긴 등록본을 확인하세요: ${record.dir}, ${configured}`)
     }
     if (matchingMarker(recordedMarker, record)) return { state: 'v2', record }
-    if (!registrationPath(game, record.dir).stat) return { state: 'removed', record }
+    const folder = registrationPath(game, record.dir)
+    if (record.kind === 'material' && emptyRegistrationDirectory(folder)) {
+      const siblings = materialRegistrationSiblings(game, record)
+      if (siblings.length) return link(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`)
+      if (recordedMarker === undefined) return { state: 'removed', record }
+    }
+    if (!folder.stat) return { state: 'removed', record }
     return link(`등록 표식이 없거나 제작 기록과 다릅니다: ${record.dir}`)
   } catch (error) {
     return recovery(error instanceof Error ? error.message : String(error))

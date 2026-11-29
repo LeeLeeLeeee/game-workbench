@@ -28,6 +28,17 @@ export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready
 
 export type MakerViewOf<K extends ReadyAssetKind> = Omit<MakerView, 'spec'> & { spec: SpecByKind[K] }
 
+export interface MaterialRecoveryConflict {
+  token: string
+  current: string
+  original: string
+}
+
+export interface MaterialRecoveryChoice {
+  token: string
+  use: 'current' | 'original'
+}
+
 export interface MaterialRegistrationPreview {
   state: 'new' | 'reinstall' | 'migrate' | 'update' | 'repair' | 'current' | 'blocked' | 'recovery-needed'
   dir: string
@@ -35,6 +46,7 @@ export interface MaterialRegistrationPreview {
   reason?: string
   approval?: string
   journal?: string
+  conflict?: MaterialRecoveryConflict
 }
 
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
