@@ -159,6 +159,7 @@ test('shows migration evidence, rolls back on restart, and lets the user resolve
   const recovery = await readPreview()
   expect(recovery).toMatchObject({ state: 'recovery-needed', conflict: { current: 'assets/characters/archive_floor/tiles.png' } })
   if (!recovery?.conflict) throw new Error('Missing material recovery paths')
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:archive_floor"]').click()
   const recoveredPreview = page.getByRole('region', { name: '등록 미리보기' })
   await expect(recoveredPreview.getByText(recovery.conflict.current, { exact: true })).toBeVisible()

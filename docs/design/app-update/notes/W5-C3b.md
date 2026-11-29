@@ -33,15 +33,26 @@ G-110·G-113에서 시작한 등록 소유권 작업 중 E3·R6을 처리했다.
 
 단위 시험은 여섯 지점의 `SIGKILL`, 복구 중 두 번째 `SIGKILL`, 이전 백업과 다른 파일의 보존, 외부 저장 충돌에서 두 선택, 열린 핸들의 늦은 저장, 복구 후 할 일 상태를 확인했다. 단위 시험의 구버전 작성기 검사는 `git show 755ecff:app/src/main/assets/transfer.ts`를 일시적으로 `src/main/assets/d1-old-transfer.ts`에 두고 실행했다.
 
-## 남은 검증
+## 화면 시험 재검증
 
-Electron이 창을 열기 전에 `SIGABRT`로 종료됐다. Playwright가 정리 중 보낸 종료 신호는 `EPERM`이었다. 앱 재시작과 충돌 선택을 확인하는 두 번째 화면 시험은 실행되지 않았다. 샌드박스 밖에서 아래 명령으로 두 화면 시험을 확인할 수 있다. 스펙이 게임에서 필요한 파일을 임시 폴더로 복사한다.
+샌드박스에서는 Electron이 창을 열기 전에 `SIGABRT`로 종료됐고, Playwright의 정리는 `EPERM`으로 실패했다. 샌드박스 밖에서는 두 번째 시험이 앱 재시작 후 복구 화면을 열기 전에 멈췄다. 앱이 마지막으로 열었던 등록 상세 화면을 복원했으므로, 시험에 주 메뉴의 **에셋** 버튼으로 목록을 여는 동작을 추가했다.
+
+아래 명령으로 캐릭터 등록과 재질 등록 복구를 확인했다. 재질 시험은 앱을 다시 켰을 때 미완료 등록을 되돌리고, 외부 저장과 충돌한 경우 보관한 원본을 복원한 뒤 외부 저장본도 보존하는지 검사한다. 스펙은 게임에서 필요한 파일을 임시 폴더로 복사한다.
 
 ```sh
 cd app && npx electron-vite build && WB_REGISTRATION_GAMES=1 npx playwright test tests/e2e/asset-registration.spec.ts --grep-invert 'gym:'
 ```
 
-3a의 빈 `unknown` 잠금은 소유 프로세스가 살아 있는 한 계속 사용 중으로 판단한다. PID 재사용 판별은 파일 잠금 표식을 기록하는 macOS의 새 잠금에 적용했다. 공통 지시에 따라 리드가 아래 파일을 커밋한다.
+| 샌드박스 밖에서 다시 실행 | 통과 | 실패 | 건너뜀 |
+|---|---:|---:|---:|
+| Electron 빌드 | 1 | 0 | 0 |
+| `asset-registration.spec.ts` 전체 | 2 | 0 | 0 |
+| 위 등록 관련 단위 시험 7개 파일 | 119 | 0 | 0 |
+| `npm run typecheck` | 1 | 0 | 0 |
+
+단위 시험은 Pillow와 NumPy가 설치된 Python 3.13.5를 `PATH` 앞에 두고 실행했다. 기본 `python3`에서는 Pillow를 불러오지 못해 `map-registration-notice.test.ts` 4건이 실패했다.
+
+3a의 빈 `unknown` 잠금은 소유 프로세스가 살아 있는 한 계속 사용 중으로 판단한다. PID 재사용 판별은 파일 잠금 표식을 기록하는 macOS의 새 잠금에 적용했다.
 
 ## 손댄 파일
 
