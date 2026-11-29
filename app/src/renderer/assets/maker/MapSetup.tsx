@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
-import { isMapSettings, mapCanvas, mapCellPosition, mapSizeProblem, mapTileHeight, type MapAssets, type MapSettings } from '../../../shared/maker/map'
+import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapCanvas, mapCellPosition, mapSizeProblem, mapTileHeight, type MapAssets, type MapSettings } from '../../../shared/maker/map'
 import { errorText } from '../../input'
 import { Button } from '../../ui'
 import { changedFields, settleKept, type KeptSetup, type SetupProps } from './ItemSetup'
@@ -27,9 +27,9 @@ export function MapSetup({ gameId, view, onSaved, onNext, saving, kept }: SetupP
   const id = useId()
   useEffect(() => {
     let alive = true
-    void Promise.all([window.wb.makerGameSettings(gameId), window.wb.makerMapAssets(gameId)]).then(([game, finished]) => {
+    void window.wb.makerMapAssets(gameId).then((choices) => {
       if (!alive) return
-      setAssets(finished)
+      setAssets(choices)
       setLoaded(true)
     }).catch((e: unknown) => { if (alive) setProblems([errorText(e)]) })
     return () => { alive = false }
@@ -48,11 +48,9 @@ export function MapSetup({ gameId, view, onSaved, onNext, saving, kept }: SetupP
       return result.ok
     }).catch((e: unknown) => { setProblems([errorText(e)]); settleKept(kept, edit, [errorText(e)]); return false })
   }
-  const available = {
-    tilesets: assets.tilesets.filter((a) => a.settings.tileSize === settings.tileSize && a.settings.view === settings.view),
-    props: assets.props.filter((a) => a.tileSize === settings.tileSize && a.view === settings.view)
-  }
-  const missing = (['tilesets', 'props'] as const).flatMap((key) => settings[key].filter((n) => !available[key].some((a) => a.name === n)))
+  const available = mapAssetChoices(assets, settings)
+  const missing = MAP_ASSET_FIELDS.flatMap(({ key }) =>
+    (settings[key] ?? []).filter((name) => !available[key].some((asset) => asset.name === name)))
   const message = mapSizeProblem(settings) ?? view.sendProblems.find((p) => p.field === 'map')?.message ?? (!isMapSettings(settings) ? '가로·세로 8–128칸으로 정하세요.' : loaded && missing.length ? `${missing.join(', ')}을 다시 완성한 뒤 다시 요청하세요.` : null)
   return <>
     <div className="mk-bar"><p role="status">맵 크기와 쓸 에셋을 정하세요.</p><Button variant="primary" disabled={!loaded || message !== null} onClick={() => {
@@ -63,10 +61,23 @@ export function MapSetup({ gameId, view, onSaved, onNext, saving, kept }: SetupP
       <fieldset disabled={!loaded || view.locked} className="mk-fieldset">
         {(['가로', '세로'] as const).map((label, i) => <div className="mk-field" key={label}><label htmlFor={`${id}-size-${i}`}>{label} (칸)</label><input id={`${id}-size-${i}`} className="input" type="number" min={8} max={128} value={settings.size[i]} onChange={(e) => update({ ...settings, size: i === 0 ? [Number(e.target.value), settings.size[1]] : [settings.size[0], Number(e.target.value)] })} /></div>)}
         <p className="caption mk-map-wide">한 칸 {settings.tileSize}px · {CAMERA_VIEWS.find((v) => v.id === settings.view)?.label}{settings.view === 'quarter' ? ' · 마름모' : ''}</p>
-        {(['tilesets', 'props'] as const).map((key) => <div className="mk-field" key={key} role="group" aria-label={key === 'tilesets' ? '쓸 타일셋' : '쓸 프롭'}><span>{key === 'tilesets' ? '쓸 타일셋' : '쓸 프롭'}</span>
-          <div className="mk-map-assets">{[...available[key].map((a) => a.name), ...settings[key].filter((n) => !available[key].some((a) => a.name === n))].map((asset) => <label className="mk-option" key={asset}><input type="checkbox" checked={settings[key].includes(asset)} onChange={(e) => update({ ...settings, [key]: e.target.checked ? [...settings[key], asset] : settings[key].filter((n) => n !== asset) })} />{asset}{!available[key].some((a) => a.name === asset) && ' · 찾을 수 없음'}</label>)}</div>
-          <span className="caption">{available[key].length ? '같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.' : '고를 에셋이 없습니다. 그대로 시작해도 됩니다.'}</span>
-        </div>)}
+        {MAP_ASSET_FIELDS.map(({ key, label }) => {
+          const selected = settings[key] ?? []
+          const choices = available[key]
+          if (key === 'wallSets' && settings.view !== 'quarter' && !selected.length) return null
+          return <div className="mk-field" key={key} role="group" aria-label={`쓸 ${label}`}><span>쓸 {label}</span>
+            <div className="mk-map-assets">{[...new Set([...choices.map((asset) => asset.name), ...selected])].map((name) => {
+              const asset = choices.find((entry) => entry.name === name)
+              return <label className="mk-option" key={name}><input type="checkbox" checked={selected.includes(name)}
+                onChange={(event) => update({ ...settings, [key]: event.target.checked ? [...selected, name] : selected.filter((entry) => entry !== name) })} />
+                {name}{!asset ? ' · 찾을 수 없음' : 'pending' in asset && asset.pending ? ' · 확정 전' : ''}
+              </label>
+            })}</div>
+            <span className="caption">{choices.length ? '같은 크기와 시점의 에셋입니다. 안 골라도 됩니다.' : '고를 에셋이 없습니다. 그대로 시작해도 됩니다.'}</span>
+          </div>
+        })}
+        {(available.tilesets.some((asset) => asset.pending) || available.wallSets.some((asset) => asset.pending)) &&
+          <p className="caption mk-map-wide">확정 전 재료로 맵을 시작할 수 있습니다. 배치 초안을 확정하려면 먼저 재료를 확정하세요.</p>}
       </fieldset>
       <div className="mk-map-guide"><MapGuide settings={settings} /><p className="caption">받는 것: 그림과 Godot용 배치 초안.<br />Godot에서 직접 배치하세요.</p></div>
     </section>

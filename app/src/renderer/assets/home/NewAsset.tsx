@@ -6,7 +6,7 @@ import { materialStylePrompt } from '../../../shared/maker/requests'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
 import { CHARACTER_VIEWS, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
-import { fitsMap, isMapSettings, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
+import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
 import { isPropSettings } from '../../../shared/maker/prop'
 import { projectSide } from '../../../shared/maker/projection'
 import { groundJoints, validateSkeleton, type CheckProblem, type Skeleton } from '../../../shared/maker/skeleton3d'
@@ -612,11 +612,12 @@ export function NewAsset({ gameId, draft, onBack, onOpen, detail = false }: {
     : kind === 'map' && !isMapSettings(settings.map) ? '가로·세로 8–128칸으로 정하세요.' : null
   const requestSetupProblem = (): string | null => {
     if (kind !== 'map' && kind !== 'tileset') return null
-    if (!assetsLoaded) return '완성한 에셋 목록을 불러와야 합니다.'
+    if (!assetsLoaded) return '재료 목록을 불러와야 합니다.'
     if (kind === 'map') {
       const map = settings.map
-      const missing = [...map.tilesets.filter((name) => !mapAssets.tilesets.some((asset) => asset.name === name && fitsMap(asset.settings, map))),
-        ...map.props.filter((name) => !mapAssets.props.some((asset) => asset.name === name && fitsMap(asset, map)))]
+      const available = mapAssetChoices(mapAssets, map)
+      const missing = MAP_ASSET_FIELDS.flatMap(({ key }) =>
+        (map[key] ?? []).filter((name) => !available[key].some((asset) => asset.name === name)))
       return missing.length ? `${missing.join(', ')}을 다시 완성하거나 선택을 해제하세요.` : null
     }
     const tileset = settings.tileset

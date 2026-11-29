@@ -3,8 +3,23 @@ import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView 
 import type { Point } from './projection'
 import type { TilesetSettings } from './tileset'
 
-export interface MapSettings { size: Point; tileSize: number; view: CameraView; tilesets: string[]; props: string[]; description: string }
-export interface MapAssets { tilesets: { name: string; settings: TilesetSettings; description: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] }[]; props: { name: string; description: string; tileSize: number; view: CameraView }[] }
+export interface MapSettings { size: Point; tileSize: number; view: CameraView; tilesets: string[]; wallSets?: string[]; props: string[]; description: string }
+interface MapMaterialChoice { name: string; pending?: boolean }
+export interface MapAssets {
+  tilesets: (MapMaterialChoice & { settings: TilesetSettings; description: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] })[]
+  wallSets?: (MapMaterialChoice & { description: string; tileSize: number; view: CameraView })[]
+  props: { name: string; description: string; tileSize: number; view: CameraView }[]
+}
+export const MAP_ASSET_FIELDS = [
+  { key: 'tilesets', label: '타일셋' }, { key: 'wallSets', label: '벽 세트' }, { key: 'props', label: '프롭' }
+] as const
+export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
+  return {
+    tilesets: assets.tilesets.filter((asset) => fitsMap(asset.settings, map)),
+    wallSets: (assets.wallSets ?? []).filter((asset) => fitsMap(asset, map)),
+    props: assets.props.filter((asset) => fitsMap(asset, map))
+  }
+}
 export type MapPass = 'walk' | 'block' | 'platform'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean }
 export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean }
@@ -61,7 +76,7 @@ const name = (v: unknown): v is string => typeof v === 'string' && ASSET_NAME.te
 const names = (v: unknown): v is string[] => Array.isArray(v) && v.every(name) && new Set(v).size === v.length
 const point = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 && v.every(integer)
 export const mapSizeProblem = (s: Pick<MapSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(s.view, s.tileSize) ? '쿼터뷰는 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
-export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && point(v.size) && v.size.every((n) => n >= 8 && n <= 128) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
+export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && point(v.size) && v.size.every((n) => n >= 8 && n <= 128) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && (v.wallSets === undefined || (names(v.wallSets) && (v.view === 'quarter' || !v.wallSets.length))) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
 export function isMapFix(v: unknown): v is MapFix {
   if (!isRecord(v) || Object.keys(v).length !== 2 || !Array.isArray(v.terrain) || !Array.isArray(v.props) || v.terrain.length > 128 * 128 || v.props.length > 1024 || v.terrain.length + v.props.length === 0) return false
   return v.terrain.every((t: unknown) => isRecord(t) && integer(t.x) && integer(t.y) && t.x >= 0 && t.y >= 0 && typeof t.terrain === 'string' && t.terrain.length > 0)

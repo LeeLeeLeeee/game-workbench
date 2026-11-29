@@ -7,7 +7,7 @@ import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { duplicateExitCells, isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSprites, roomWallSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomPublishResult, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
-import { resolveRoomWalls, usedWallNames } from '../../shared/maker/roomWalls'
+import { copyRoomPerimeter, resolveRoomWalls, usedWallNames } from '../../shared/maker/roomWalls'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
@@ -121,7 +121,7 @@ function roomSettings(game: string, name: string, raw: unknown): MapSettings {
   if (spec || !isRecord(raw)) throw new Error('방의 맵 설정을 읽을 수 없습니다.')
   const names = (value: unknown): string[] => Array.isArray(value)
     ? [...new Set(value.flatMap((entry: unknown) => isRecord(entry) && typeof entry.name === 'string' ? [entry.name] : []))] : []
-  const fallback = { size: raw.size, tileSize: raw.tileSize, view: raw.view, tilesets: names(raw.tilesets), props: names(raw.props), description: '' }
+  const fallback = { size: raw.size, tileSize: raw.tileSize, view: raw.view, tilesets: names(raw.tilesets), wallSets: names(raw.wallSets), props: names(raw.props), description: '' }
   if (!isMapSettings(fallback)) throw new Error('방의 맵 설정을 읽을 수 없습니다.')
   return fallback
 }
@@ -229,17 +229,25 @@ function nextRoomDisplayName(game: string, source: string, files: RoomFiles): st
   }
 }
 
-export function createRoom(game: string, source: string, name: string, size: Point, displayName = ''): ActionResult {
+export function createRoom(game: string, source: string, name: string, size: Point, displayName = '', copyPerimeter = false): ActionResult {
   try {
     const original = openRoom(game, source)
-    const settings = { ...original.settings, size, tilesets: [...new Set([...original.settings.tilesets, ...original.placement.tilesets.map((t) => t.name), ...original.unlinked])] }
+    const settings = {
+      ...original.settings, size,
+      tilesets: [...new Set([...original.settings.tilesets, ...original.placement.tilesets.map((t) => t.name), ...original.unlinked])],
+      wallSets: [...new Set([...(original.settings.wallSets ?? []), ...original.placement.wallSets.map((set) => set.name)])],
+      props: [...new Set([...original.settings.props, ...original.placement.props.map((prop) => prop.name),
+        ...original.placement.exits.flatMap(({ frame, openFrame }) => [frame, openFrame].filter((name): name is string => name !== undefined))])]
+    }
     if (!original.registered) throw new Error('게임에 넣은 방을 골라 새 방을 만드세요.')
     if (!isMapSettings(settings)) throw new Error('방 크기는 가로·세로 각각 8–128칸이어야 합니다.')
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       if (hasRoomRegistration(game, name)) throw new Error('같은 이름의 방이 이미 게임에 있습니다.')
       const title = displayName.trim() ? checkedMakeDisplayName(displayName) : nextRoomDisplayName(game, source, files)
-      createRoomWork(game, files, name, settings, emptyRoom(original.placement, size), title)
+      const empty = emptyRoom(original.placement, size)
+      const placement = copyPerimeter ? writeMapOutput(copyRoomPerimeter(original.placement, empty, original.wallSets), {}) : empty
+      createRoomWork(game, files, name, settings, placement, title)
       return { ok: true }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }

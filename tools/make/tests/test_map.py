@@ -803,6 +803,18 @@ def test_empty_colour_reconfirmation_keeps_finished_layout(map_dir):
     assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "done"
 
 
+def test_review_ready_tileset_can_be_used_for_the_colour_table_and_map_draft(map_dir):
+    finished_tileset(map_dir, "ground")
+    status.write_json_atomic(map_dir.parent / "ground/status.json", {"steps": {"05-tileset": {"state": "needs_review"}}})
+    settings(map_dir, {**SETTINGS, "tilesets": ["ground"]})
+    base(map_dir)
+    draft = map_terrain.review(map_dir)
+    assert {t["id"] for t in draft["terrains"]} == {"asset:grass", "asset:dirt"}
+    map_terrain.confirm(map_dir, draft["revision"], [])
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "needs_review"
+
+
 def test_map_finish_cannot_bypass_app_confirmation(map_dir):
     base(map_dir)
     status.finish(map_dir, "02-pixel", "needs_review")

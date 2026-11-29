@@ -101,6 +101,31 @@ export function surroundRoom(room: RoomPlacement, name: string, sets: RoomWallSe
   return updateWalls(room, cells, sets)
 }
 
+export function copyRoomPerimeter(source: RoomPlacement, room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
+  if (source.view !== 'quarter') return room
+  const [width, height] = room.size
+  const [sourceWidth, sourceHeight] = source.size
+  const changes: WallCell[] = []
+  function copy(x: number, y: number) {
+    const sx = Math.round(x * (sourceWidth - 1) / (width - 1))
+    const sy = Math.round(y * (sourceHeight - 1) / (height - 1))
+    const wall = source.walls[sy][sx]
+    if (wall === null) return
+    const name = wallName(wall)
+    if (!Object.hasOwn(sets, name)) throw new Error(`벽 세트 ${name}을 읽을 수 없습니다. 이 벽을 게임에 등록하거나 둘레 벽 없이 새 방을 만드세요.`)
+    changes.push({ cell: [x, y], wall })
+  }
+  for (let x = 0; x < width; x++) {
+    copy(x, 0)
+    copy(x, height - 1)
+  }
+  for (let y = 1; y < height - 1; y++) {
+    copy(0, y)
+    copy(width - 1, y)
+  }
+  return resolveRoomWalls(updateWalls(room, changes, sets), sets, room)
+}
+
 export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previous: RoomPlacement): RoomPlacement {
   if (room.view !== 'quarter') return room
   const next = updateWalls(room, room.exits.filter(({ cell: [x, y] }) => room.walls[y][x] !== null)

@@ -51,7 +51,7 @@ export function NewRoomForm({ gameId, source, sourceTitle, sourceSize, onCreated
     finally { setBusy(false) }
   }
   return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
-    <p>지형 종류와 타일셋을 이어받습니다. 걸을 수 있는 지형으로 채우고 캐릭터, 프롭, 벽, 출구는 비워 둡니다.</p>
+    <p>지형 종류와 골라 둔 타일셋, 벽 세트, 프롭을 이어받습니다. 새 방은 걸을 수 있는 지형으로 채우고 캐릭터, 프롭, 벽, 출구 배치는 비워 둡니다.</p>
     <div className="room-create-id">
       <label>방 ID <input name="room-id" value={name} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
         onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
@@ -120,7 +120,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, published
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
   const [pass, setPass] = useState<MapPass | 'default'>('block')
   const wallNames = useMemo(() => Object.keys(initial.wallSets).sort(), [initial.wallSets])
-  const [wall, setWall] = useState(wallNames[0] ?? '')
+  const [wall, setWall] = useState(() => initial.settings.wallSets?.find((name) => Object.hasOwn(initial.wallSets, name)) ?? wallNames[0] ?? '')
   const [wallBrush, setWallBrush] = useState<'high' | 'low' | 'erase'>(wall ? 'high' : 'erase')
   const [item, setItem] = useState<RoomItem | null>(null)
   const [asset, setAsset] = useState<RoomAsset | null>(null)

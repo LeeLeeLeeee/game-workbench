@@ -17,7 +17,9 @@ def valid_settings(s):
             and all(type(n) is int and 8 <= n <= 128 for n in s["size"])
             and type(s.get("tileSize")) is int and 8 <= s["tileSize"] <= 64
             and s.get("view") in ("side", "top-down", "quarter") and not (s["view"] == "quarter" and s["tileSize"] % 2)
-            and names(s.get("tilesets")) and names(s.get("props")) and isinstance(s.get("description"), str) and len(s["description"]) <= 2000)
+            and names(s.get("tilesets")) and names(s.get("props"))
+            and names(s.get("wallSets", [])) and (s["view"] == "quarter" or not s.get("wallSets"))
+            and isinstance(s.get("description"), str) and len(s["description"]) <= 2000)
 
 
 def valid_layout(s, layout, ids):

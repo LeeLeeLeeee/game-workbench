@@ -1,10 +1,56 @@
 import { PNG } from 'pngjs'
-import type { MapAssets, MapTerrain } from '../../shared/maker/map'
+import { MAP_ASSET_FIELDS, mapAssetChoices, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
+import { isRecord } from '../../shared/validators'
 import { isPropFix, propCanvas, propFixProblem } from '../../shared/maker/prop'
 import { readTilesetOutput, tileDimensions, type TilesetSettings } from '../../shared/maker/tileset'
 import type { MakeAssetRepo, MakeMediaPort } from './ports'
 
 export type MapAssetSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readImage'>
+
+type MapMaterialBlocker = { name: string; message: string }
+export function mapMaterialBlockers(store: MapAssetSources, map: MapSettings, assets = listMapAssets(store)): MapMaterialBlocker[] {
+  const options = mapAssetChoices(assets, map)
+  return MAP_ASSET_FIELDS.flatMap(({ key, label }) => {
+    if (key === 'props') return []
+    return (map[key] ?? []).flatMap((name) => {
+      const asset = options[key].find((entry) => entry.name === name)
+      if (asset) return asset.pending ? [{ name, message: `${label} ${name}이 아직 확정 전입니다.` }] : []
+      return [{ name, message: `${label} ${name}을 다시 완성한 뒤 맵을 확정하세요.` }]
+    })
+  })
+}
+
+const ready = (state: unknown): boolean => state === 'done' || state === 'needs_review'
+
+function mapWallChoice(
+  name: string, raw: unknown, image: (file: string) => PNG | null, description = name
+): NonNullable<MapAssets['wallSets']>[number] | null {
+  if (!isRecord(raw) || raw.version !== 1 || raw.view !== 'quarter' || typeof raw.tileSize !== 'number' ||
+      !Number.isSafeInteger(raw.tileSize) || raw.tileSize < 8 || raw.tileSize > 64 || raw.tileSize % 2 ||
+      raw.tileWidth !== raw.tileSize || raw.tileHeight !== raw.tileSize / 2 || typeof raw.columns !== 'number' ||
+      !Number.isSafeInteger(raw.columns) || raw.columns < 1 || !isRecord(raw.high) || !isRecord(raw.low) ||
+      typeof raw.high.height !== 'number' || typeof raw.low.height !== 'number' ||
+      !Number.isSafeInteger(raw.high.height) || !Number.isSafeInteger(raw.low.height) ||
+      raw.high.height < raw.low.height || raw.low.height < 1 || !Array.isArray(raw.pieces)) return null
+  if (raw.high.file !== 'walls.png' || raw.low.file !== 'walls-low.png') return null
+  const high = image(raw.high.file), low = image(raw.low.file)
+  const width = raw.tileSize * raw.columns, highStep = raw.tileHeight + raw.high.height, lowStep = raw.tileHeight + raw.low.height
+  if (!high || !low || high.width !== width || low.width !== width ||
+      high.height % highStep || low.height % lowStep) return null
+  const indices = new Set<number>(), masks = new Map<number, number>()
+  for (const piece of raw.pieces) {
+    if (!isRecord(piece) || typeof piece.index !== 'number' || !Number.isSafeInteger(piece.index) || piece.index < 0 ||
+        typeof piece.mask !== 'number' || !Number.isSafeInteger(piece.mask) || piece.mask < 0 || piece.mask > 85 ||
+        !Array.isArray(piece.atlas) || piece.atlas.length !== 2) return null
+    const [x, y] = piece.atlas
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) ||
+        x < 0 || x >= raw.columns || y < 0 || (y + 1) * highStep > high.height || (y + 1) * lowStep > low.height ||
+        indices.has(piece.index) || masks.has(piece.mask)) return null
+    indices.add(piece.index)
+    masks.set(piece.mask, piece.index)
+  }
+  return masks.has(65) && masks.get(65) === raw.fallback ? { name, description, tileSize: raw.tileSize, view: raw.view } : null
+}
 
 /** The same pure tiles and opaque-pixel means used by map.py, including rounding ties to even. */
 export function mapPureTiles(store: Pick<MakeMediaPort, 'readImage'>, name: string, settings: TilesetSettings): { terrain: MapTerrain; tile: PNG }[] {
@@ -39,28 +85,44 @@ export function mapPureTiles(store: Pick<MakeMediaPort, 'readImage'>, name: stri
   })
 }
 
-/** Same-game, approved resources only; metadata and images must still be readable. */
+/** Same-game resources with readable final output. Props still need approval before selection. */
 export function listMapAssets(store: MapAssetSources): MapAssets {
+  const wallSets: NonNullable<MapAssets['wallSets']> = []
   const result: MapAssets = { tilesets: [], props: [] }
-  const imageMatches = (name: string, file: string, size: readonly number[]): boolean => {
+  const readImage = (name: string, file: string): PNG | null => {
     const image = store.readImage(name, file)
-    if (!image) return false
-    const png = PNG.sync.read(Buffer.from(image.split(',')[1], 'base64'))
-    return png.width === size[0] && png.height === size[1]
+    return image ? PNG.sync.read(Buffer.from(image.split(',')[1], 'base64')) : null
+  }
+  const imageMatches = (name: string, file: string, size: readonly number[]): boolean => {
+    const png = readImage(name, file)
+    return png?.width === size[0] && png.height === size[1]
   }
   for (const name of store.listChars()) {
     try {
+      // Wall specifications are also readable while the maker's wall workflow ships separately.
+      const raw = store.readJson(name, 'spec.json')
+      if (isRecord(raw) && raw.kind === 'wall') {
+        const status = store.readJson(name, 'status.json')
+        const step = isRecord(status) && isRecord(status.steps) ? status.steps['05-wall'] : null
+        if (isRecord(step) && ready(step.state)) {
+          const description = isRecord(raw.criteria) && typeof raw.criteria.description === 'string' ? raw.criteria.description : name
+          const asset = mapWallChoice(name, store.readJson(name, 'wall.json'), (file) => readImage(name, file), description)
+          if (asset) wallSets.push({ ...asset, ...(step.state === 'needs_review' ? { pending: true } : {}) })
+        }
+        continue
+      }
       const spec = store.readSpec(name)
       if (!spec) continue
       const steps = store.readStatus(name)?.steps
-      if (spec.kind === 'tileset' && steps?.['05-tileset']?.state === 'done' && readTilesetOutput(store.readJson(name, 'tileset.json'), spec.tileset)) {
+      const tileState = steps?.['05-tileset']?.state
+      if (spec.kind === 'tileset' && ready(tileState) && readTilesetOutput(store.readJson(name, 'tileset.json'), spec.tileset)) {
         const [w, h] = tileDimensions(spec.tileset)
         if (!imageMatches(name, 'tiles.png', [w * 8, Math.ceil(spec.tileset.layout / 8) * h]) || (spec.tileset.layout === 47 && !imageMatches(name, 'lower.png', [w, h]))) continue
         const describe = (key: 'upper' | 'lower'): string => {
           const choice = spec.tileset[key]
           return choice.source === 'words' ? choice.description : store.readSpec(choice.name)?.criteria.description || choice.name
         }
-        result.tilesets.push({ name, settings: spec.tileset, description: spec.criteria.description, upperDescription: describe('upper'), lowerDescription: describe('lower'), terrains: mapPureTiles(store, name, spec.tileset).map((t) => t.terrain) })
+        result.tilesets.push({ name, ...(tileState === 'needs_review' ? { pending: true } : {}), settings: spec.tileset, description: spec.criteria.description, upperDescription: describe('upper'), lowerDescription: describe('lower'), terrains: mapPureTiles(store, name, spec.tileset).map((t) => t.terrain) })
       }
       if (spec.kind !== 'prop' || steps?.['05-prop']?.state !== 'done' || !imageMatches(name, `${name}.png`, propCanvas(spec.prop))) continue
       const data = store.readJson(name, 'prop.json')
@@ -70,5 +132,5 @@ export function listMapAssets(store: MapAssetSources): MapAssets {
       result.props.push({ name, description: spec.criteria.description, tileSize: spec.prop.tileSize, view: spec.prop.view ?? 'side' })
     } catch { /* Broken resources cannot be selected. */ }
   }
-  return result
+  return { ...result, wallSets: wallSets.sort((a, b) => a.name.localeCompare(b.name)) }
 }

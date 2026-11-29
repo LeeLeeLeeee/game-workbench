@@ -51,15 +51,15 @@ def resources(d, s, *, tile_hashes=None):
         tile_hashes[inputs[-1]] = hashlib.sha256(data).hexdigest()
         return Image.open(io.BytesIO(data)).convert("RGBA")
 
-    def approved(name, kind):
+    def available(name, kind, states=("done",)):
         spec = read_layout(read(name, "spec.json"), name)
         state = read_layout(read(name, "status.json"), name)
         step = state.get("steps", {}).get(f"05-{kind}") if isinstance(state, dict) and isinstance(state.get("steps"), dict) else None
-        if not isinstance(spec, dict) or spec.get("kind") != kind or not isinstance(step, dict) or step.get("state") != "done":
+        if not isinstance(spec, dict) or spec.get("kind") != kind or not isinstance(step, dict) or step.get("state") not in states:
             raise ValueError(f"{name}을 다시 완성한 뒤 다시 요청하세요.")
         return spec
     for name in s["tilesets"]:
-        spec = approved(name, "tileset")
+        spec = available(name, "tileset", ("done", "needs_review"))
         ts = spec.get("tileset")
         if not valid_tileset_settings(ts) or ts["tileSize"] != s["tileSize"] or ts["view"] != s["view"]:
             raise ValueError(f"{name}: 맵과 타일 크기·시점이 다릅니다.")
@@ -98,7 +98,7 @@ def resources(d, s, *, tile_hashes=None):
             raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
         sets.append({"name": name, **ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower})
     for name in s["props"]:
-        spec = approved(name, "prop")
+        spec = available(name, "prop")
         prop = spec.get("prop")
         meta = read_layout(read(name, "prop.json"), name)
         if (not isinstance(meta, dict) or not valid_prop_settings(prop) or prop["tileSize"] != s["tileSize"] or prop.get("view", "side") != s["view"]

@@ -104,6 +104,25 @@ async function setField(name: string, value: string | number) {
   await input.press('Enter')
 }
 
+test('offers a wall set awaiting approval in a quarter-view map request', async ({}, testInfo) => {
+  copyWallRoom(appDir, game)
+  const make = join(game, 'art', 'make')
+  const wall = join(make, 'archive_wall')
+  cpSync(registeredRoomPath(game, 'gray_wall'), wall, { recursive: true })
+  writeFileSync(join(wall, 'spec.json'), JSON.stringify({ kind: 'wall', criteria: { description: '서고 벽 세트' } }))
+  writeFileSync(join(wall, 'status.json'), JSON.stringify({ steps: { '05-wall': { state: 'needs_review' } } }))
+  writeFileSync(join(make, '_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 32 }))
+  await restart()
+  await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: '새 에셋', exact: true }).first().click()
+  const form = page.getByRole('main', { name: '새 에셋' })
+  await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: '맵', exact: true }).click()
+  const choice = form.getByRole('group', { name: '쓸 벽 세트' }).getByRole('checkbox', { name: /archive_wall · 확정 전/ })
+  await choice.check()
+  await expect(choice).toBeChecked()
+  await expect(form.getByText(/배치 초안을 확정하려면 먼저 재료를 확정하세요/)).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('pending-map-material.png') })
+})
+
 test('creates a blank room, saves a live stroke, reopens from the maker list, and registers the room', async ({}, testInfo) => {
   const source = join(registeredRoomPath(game, legacyRoom), 'asset.json')
   writeFileSync(source, JSON.stringify({ ...JSON.parse(readFileSync(source, 'utf8')), displayName: '서고 첫 방' }))
@@ -113,8 +132,8 @@ test('creates a blank room, saves a live stroke, reopens from the maker list, an
   const form = room().getByRole('form', { name: '이 방으로 새 방' })
   await expect(form.getByLabel('가로 칸 수')).toHaveValue(String(oldSettings.size[0]))
   await expect(form.getByLabel('세로 칸 수')).toHaveValue(String(oldSettings.size[1]))
-  await expect(form.getByText(/지형 종류와 타일셋을 이어받습니다/)).toBeVisible()
-  await expect(form.getByText(/캐릭터, 프롭, 벽, 출구는 비워 둡니다/)).toBeVisible()
+  await expect(form.getByText(/골라 둔 타일셋, 벽 세트, 프롭을 이어받습니다/)).toBeVisible()
+  await expect(form.getByText(/캐릭터, 프롭, 벽, 출구 배치는 비워 둡니다/)).toBeVisible()
   await expect(form.getByText(/서고 첫 방 2/)).toBeVisible()
   const id = form.getByLabel('방 ID')
   await id.fill('서고 둘째 방')
