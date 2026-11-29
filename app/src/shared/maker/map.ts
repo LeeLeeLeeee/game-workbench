@@ -116,7 +116,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     !grid(v.wallPieces, (piece) => integer(piece) && piece >= -1)) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame))) ||
-    new Set(v.exits.map((e) => e.id)).size !== v.exits.length) return false
+    new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
+    new Set(v.exits.map((e) => e.cell.join())).size !== v.exits.length) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order)) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false

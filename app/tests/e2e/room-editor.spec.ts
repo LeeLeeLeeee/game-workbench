@@ -1,6 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -599,6 +600,102 @@ test('saves wall strokes immediately, undoes them, and keeps existing walls and 
   expect(wallDraft()).toEqual(saved)
   await expect(room().getByText(/대신 그린 벽 조각 \d+칸/)).toBeVisible()
   expect(readFileSync(originalMap)).toEqual(original)
+})
+
+test('shows saved walls in terrain and pass tools when a v1 room has only a registered preview', async () => {
+  copyWallRoom(appDir, game)
+  const wall = registeredRoomPath(game, 'gray_wall')
+  const metadata = join(wall, 'wall.json')
+  const original = JSON.parse(readFileSync(metadata, 'utf8'))
+  writeFileSync(metadata, JSON.stringify({
+    ...original, tileSize: 16, tileWidth: 16, tileHeight: 8,
+    high: { ...original.high, height: 32 }, low: { ...original.low, height: 4 }
+  }))
+  for (const [name, height] of [['walls.png', 40], ['walls-low.png', 12]] as const) {
+    const png = new PNG({ width: 96, height })
+    for (let i = 0; i < png.data.length; i += 4) png.data.set([137, 77, 71, 255], i)
+    writeFileSync(join(wall, name), PNG.sync.write(png))
+  }
+  await restart()
+  await openLegacy()
+  await roomButton('지형').click()
+  await expect(appBoard().locator('.room-original')).toBeVisible()
+  await roomButton('벽').click()
+  await expect(choose('벽 세트')).toHaveValue('gray_wall')
+  const wallPixel = async () => {
+    const [x, y] = await cell(oldSettings, [4, 4])
+    const clip = { x: Math.floor(x), y: Math.floor(y - 26), width: 1, height: 1 }
+    return rgba(PNG.sync.read(await page.screenshot({ clip, scale: 'css' })), 0, 0)
+  }
+  const unpainted = await wallPixel()
+  await page.mouse.click(...await cell(oldSettings, [4, 4]))
+  await expect.poll(() => readPlacement(game, legacyRoom).walls[4][4]).toBe('gray_wall')
+  const painted = await wallPixel()
+  expect(painted).not.toEqual(unpainted)
+
+  await restart()
+  await list()
+  await openLegacy()
+  for (const tool of ['지형', '통행']) {
+    await roomButton(tool).click()
+    await expect(appBoard().locator('.room-original')).toHaveCount(0)
+    await expect(room().locator('.room-reference')).toBeVisible()
+    expectColor(await wallPixel(), painted)
+  }
+})
+
+test('names registered wall sets excluded by tile size or view', async () => {
+  copyWallRoom(appDir, game)
+  const source = registeredRoomPath(game, 'gray_wall')
+  for (const [name, mismatch] of [['small_wall', { tileSize: 16 }], ['side_wall', { view: 'side' }]] as const) {
+    const folder = registeredRoomPath(game, name)
+    cpSync(source, folder, { recursive: true })
+    const metadata = join(folder, 'wall.json')
+    writeFileSync(metadata, JSON.stringify({ ...JSON.parse(readFileSync(metadata, 'utf8')), ...mismatch }))
+  }
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  await expect(choose('벽 세트')).toHaveValue('gray_wall')
+  await expect(room().getByText('small_wall · 한 칸 크기가 방과 다릅니다.', { exact: true })).toBeVisible()
+  await expect(room().getByText('side_wall · 시점이 방과 다릅니다.', { exact: true })).toBeVisible()
+})
+
+test('recovers a wall and its neighbor after the app is killed before saving', async () => {
+  copyWallRoom(appDir, game)
+  const registered = join(registeredRoomPath(game, wallRoom), 'map.json')
+  const original = readFileSync(registered)
+  await restart()
+  await openWallRoom()
+  await roomButton('test_prop').click()
+  await wallClick([2, 2])
+  await expect.poll(() => wallDraft().props[0]?.name).toBe('test_prop')
+  await roomButton('벽').click()
+  await wallClick([3, 3])
+  await expect.poll(() => wallDraft().wallPieces[3].slice(3, 5)).toEqual([3, -1])
+  await expect(room().getByText('대신 그린 벽 조각 1칸')).toBeVisible()
+  if (!app) throw new Error('Electron is not running')
+  await app.evaluate(({ ipcMain }, channel) => {
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, () => new Promise(() => {}))
+  }, IPC.makerRoomSave)
+  await wallClick([4, 3])
+  await expect(room().getByText('저장 중…', { exact: true })).toBeVisible()
+  await expect(room().getByText('대신 그린 벽 조각 1칸')).toHaveCount(0)
+  expect(wallDraft().wallPieces[3].slice(3, 5)).toEqual([3, -1])
+  const process = app.process()
+  const exited = once(process, 'exit')
+  process.kill('SIGKILL')
+  await exited
+  app = null
+
+  await launch()
+  await openWallRoom()
+  await roomButton('작업 초안 복구').click()
+  await expect.poll(() => wallDraft().wallPieces[3].slice(3, 5)).toEqual([0, 4])
+  expect(wallDraft().walls[3].slice(3, 5)).toEqual(['gray_wall', 'gray_wall'])
+  expect(wallDraft().props).toMatchObject([{ name: 'test_prop', x: 2, y: 2 }])
+  expect(readFileSync(registered)).toEqual(original)
 })
 
 test('explains disabled wall and exit tools and edits cells with the keyboard', async ({}, testInfo) => {

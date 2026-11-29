@@ -16,7 +16,7 @@ import pixel
 import status
 import touch
 from conftest import PROP_FIXTURE, read
-from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render, valid_fix, valid_settings
+from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render, valid_fix, valid_layout, valid_settings
 from map_walls import piece_for
 from tileset_geometry import RULES, entries, tile_mask, tile_size
 
@@ -1166,3 +1166,107 @@ def test_cli_wall_strokes_and_door_keep_the_layout_and_preview(map_dir, tmp_path
     assert [row[2] for row in updated["wallPieces"][1:5]] == [3, -1, 1, 0]
     assert updated["exits"] == [{"id": "gate", "cell": [2, 2]}]
     assert updated["pass"][2][2] == "."
+
+
+@pytest.fixture
+def wall_map(map_dir, tmp_path):
+    fixture = Path(__file__).with_name("map_wall") / "wall_fixture.py"
+    subprocess.run([sys.executable, str(fixture), str(tmp_path)], check=True)
+    settings(map_dir, {**SETTINGS, "view": "quarter", "tileSize": 32})
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    return map_dir, map_dir / "05-map/placement.json"
+
+
+@pytest.mark.parametrize(("kind", "cli"), [("wall", "wall"), ("exit", "exit"), ("exit-id", "exit"),
+                                            ("wall", "exit"), ("exit", "wall")])
+def test_cli_keeps_wall_or_exit_saved_while_drawing(wall_map, monkeypatch, capsys, kind, cli):
+    d, path = wall_map
+    decide(d, "redo")
+    draw = map_tool.render_preview
+
+    def render_with_late_edit(*args):
+        monkeypatch.setattr(map_tool, "render_preview", draw)
+        latest = read(path)
+        if kind == "exit-id":
+            latest["exits"] = [{"id": "mine", "cell": [5, 5]}]
+        elif kind == "exit":
+            latest["exits"] = [{"id": "saved", "cell": [2, 2]}]
+        else:
+            latest["walls"][2][2] = "gray_wall:low"
+            latest["wallPieces"][2][2] = 3
+            latest["wallSets"] = [{"name": "gray_wall", "height": 65, "lowHeight": 8}]
+        status.write_json_atomic(path, latest)
+        return draw(*args)
+
+    monkeypatch.setattr(map_tool, "render_preview", render_with_late_edit)
+    if cli == "exit":
+        assert map_tool.run(d, exits=[["mine", 2, 2], ["other", 3, 2]]) == 0
+    else:
+        assert map_tool.run(d, walls=[["gray_wall", 2, 2, 3, 2]]) == 0
+    output = read(d / "map.json")
+    if kind == "exit-id":
+        assert output["exits"] == [{"id": "mine", "cell": [5, 5]}, {"id": "other", "cell": [3, 2]}]
+    elif kind == "exit":
+        assert output["exits"][0] == {"id": "saved", "cell": [2, 2]}
+        assert len(output["exits"]) == (2 if cli == "exit" else 1)
+        assert output["walls"][2][2] is None
+    else:
+        assert output["walls"][2][2] == "gray_wall:low"
+    if cli == "exit":
+        assert output["exits"][-1] == {"id": "other", "cell": [3, 2]}
+    else:
+        assert output["walls"][2][3] == "gray_wall"
+    assert "(2, 2)" in capsys.readouterr().out
+
+
+def test_v2_rejects_duplicate_exit_cells(wall_map):
+    d, path = wall_map
+    layout = read(path)
+    layout["exits"] = [{"id": "north", "cell": [2, 2]}, {"id": "east", "cell": [2, 2]}]
+    s = read(d / "spec.json")["map"]
+    assert not valid_layout(s, layout, {t["id"] for t in layout["terrains"]})
+
+
+def test_cli_refreshes_a_neighbor_after_painting_and_erasing_the_same_cell(wall_map):
+    d, path = wall_map
+    decide(d, "redo")
+    assert map_tool.run(d, walls=[["gray_wall", 2, 2, 2, 2], ["gray_wall", 5, 5, 5, 5]]) == 0
+    current = read(path)
+    current["wallPieces"][2][2] = current["wallPieces"][5][5] = 0
+    status.write_json_atomic(path, current)
+    decide(d, "redo")
+    assert map_tool.run(d, walls=[["gray_wall", 3, 2, 3, 2], ["none", 3, 2, 3, 2]]) == 0
+    pieces = read(path)["wallPieces"]
+    assert (pieces[2][2], pieces[2][3], pieces[5][5]) == (3, -1, 0)
+
+
+def test_cli_preview_draws_actor_behind_and_in_front_of_wall(wall_map):
+    d, path = wall_map
+    assets = d.parents[2] / "assets/characters/guard"
+    assets.mkdir()
+    status.write_json_atomic(assets / "asset.json", {"version": 1, "kind": "character",
+                             "motions": {"idle": {"frameWidth": 32, "frameHeight": 32,
+                                                   "frameCount": 2, "anchor": [16, 28]}}})
+    color = (213, 76, 150, 255)
+    idle = Image.new("RGBA", (64, 32), (20, 13, 9, 255))
+    idle.paste(color, (0, 0, 32, 32))
+    idle.save(assets / "idle.png")
+    decide(d, "redo")
+    assert map_tool.run(d, walls=[["gray_wall", 2, 2, 2, 2]]) == 0
+
+    def probe():
+        x, y = read(d / "map.json")["preview"]["origin"]
+        with Image.open(d / "map-preview.png") as preview:
+            return preview.getpixel((123 + x, 33 + y))
+
+    wall = probe()
+    assert wall[3] == 255
+    for y, expected in [(39, wall), (41, color)]:
+        latest = read(path)
+        latest["actors"] = [{"asset": "guard", "at": [128, y], "scale": 0.5, "tag": "", "order": 1}]
+        latest["feet"] = {"guard": [17, 20]}
+        status.write_json_atomic(path, latest)
+        decide(d, "redo")
+        assert map_tool.run(d, walls=[["gray_wall", 2, 2, 2, 2]]) == 0
+        assert probe() == expected

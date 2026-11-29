@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import io
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -17,7 +18,7 @@ from pathlib import Path
 from PIL import Image
 
 import status
-from map_geometry import asset_name, pass_rows, representative, render_ground, render_preview, valid_layout
+from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
 from map_walls import exit_sprites, framed_cells, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
@@ -148,6 +149,43 @@ def registered_props(d, s, paths, maker_props, frames=()):
     return result
 
 
+def registered_actors(d, actors):
+    names = {entry["asset"] for entry in actors}
+    if not names:
+        return {}
+    root = registered_root(d)
+    result = {}
+    for name in sorted(names):
+        try:
+            meta = read_layout(registered_file(root, name, "asset.json"), name)
+            if not isinstance(meta, dict) or not isinstance(motions := meta.get("motions"), dict):
+                continue
+            kind = meta.get("kind")
+            if kind is None:
+                kind = "prop" if registered_file(root, name, "prop.json").is_file() else "character"
+            if kind != "character":
+                continue
+            motion = next((key for key in ("idle", "stand", *motions) if key in motions and re.fullmatch(r"[a-z0-9_-]+", key)
+                           and registered_file(root, name, f"{key}.png").is_file()), None)
+            frame = motions.get(motion)
+            if not isinstance(frame, dict):
+                continue
+            width, height = frame.get("frameWidth"), frame.get("frameHeight")
+            if type(width) is not int or type(height) is not int or width < 1 or height < 1:
+                continue
+            anchor = frame.get("anchor")
+            if isinstance(anchor, dict):
+                anchor = [anchor.get("x"), anchor.get("y")]
+            if not isinstance(anchor, list) or len(anchor) != 2 or any(type(n) is not int for n in anchor):
+                anchor = [width // 2, height]
+            with Image.open(registered_file(root, name, f"{motion}.png")) as sheet:
+                if width <= sheet.width and height <= sheet.height:
+                    result[name] = {"image": sheet.crop((0, 0, width, height)).convert("RGBA"), "anchor": anchor}
+        except (OSError, ValueError):
+            continue
+    return result
+
+
 def point(s, x, y, label):
     w, h = s["size"]
     try:
@@ -191,7 +229,8 @@ def structure_arguments(s, walls, exits):
     for key, x1, y1, x2, y2 in walls or []:
         if key != "none" and not asset_name(key.removesuffix(":low")):
             raise ValueError(f"벽 세트 이름을 확인하세요. {key}")
-        strokes.append((None if key == "none" else key, *point(s, x1, y1, key), *point(s, x2, y2, key)))
+        start, end = point(s, x1, y1, key), point(s, x2, y2, key)
+        strokes.extend((cell, None if key == "none" else key) for cell in wall_line(*start, *end))
     doors = {}
     for args in exits or []:
         if not 3 <= len(args) <= 5 or not args[0]:
@@ -207,8 +246,49 @@ def structure_arguments(s, walls, exits):
     return strokes, doors
 
 
+def wall_grid(layout):
+    return layout["walls"] if "walls" in layout else [[None] * len(row) for row in layout["terrain"]]
+
+
+def rebase_structure(original, latest, strokes, doors):
+    before, saved = wall_grid(original), wall_grid(latest)
+    old_exits = {e["id"]: e for e in original.get("exits", [])}
+    saved_exits = {e["id"]: e for e in latest.get("exits", [])}
+    old_cells = {tuple(e["cell"]): e for e in old_exits.values()}
+    saved_cells = {tuple(e["cell"]): e for e in saved_exits.values()}
+    conflicts = set()
+    accepted = {}
+    for name, door in doors.items():
+        x, y = cell = tuple(door["cell"])
+        if ((old_exits.get(name) != saved_exits.get(name) and saved_exits.get(name) != door)
+                or (old_cells.get(cell) != saved_cells.get(cell) and saved_cells.get(cell) != door)
+                or (saved[y][x] is not None and before[y][x] != saved[y][x])):
+            conflicts.add(cell)
+        else:
+            accepted[name] = door
+    # Retaining a saved exit can also block another requested move into its cell.
+    while True:
+        blocked = {name: cell for name, door in accepted.items() if (cell := tuple(door["cell"])) in saved_cells
+                   and (occupant := saved_cells[cell]["id"]) != name and occupant not in accepted}
+        if not blocked:
+            break
+        for name, cell in blocked.items():
+            del accepted[name]
+            conflicts.add(cell)
+    skipped = set(conflicts)
+    for (x, y), wall in dict(strokes).items():
+        cell = (x, y)
+        if ((before[y][x] != saved[y][x] and saved[y][x] != wall)
+                or (cell in saved_cells and old_cells.get(cell) != saved_cells[cell] and wall is not None)):
+            conflicts.add(cell)
+        if before[y][x] != saved[y][x]:
+            skipped.add(cell)
+    skipped.update(conflicts)
+    return [(cell, wall) for cell, wall in strokes if cell not in skipped], accepted, sorted(conflicts)
+
+
 def room_structure(d, s, layout, strokes, doors):
-    previous = layout.get("walls", [[None] * len(row) for row in layout["terrain"]])
+    previous = wall_grid(layout)
     walls = [row.copy() for row in previous]
     pieces = layout.get("wallPieces", [[-1] * len(row) for row in layout["terrain"]])
     declarations = {entry["name"]: entry for entry in layout.get("wallSets", [])}
@@ -216,13 +296,16 @@ def room_structure(d, s, layout, strokes, doors):
     occupied = {tuple(e["cell"]) for e in exits.values()}
     if doors and len(occupied) != len(exits):
         raise ValueError("한 칸에는 출구 하나를 놓을 수 있습니다.")
+    changed = set()
     if strokes or doors:
-        for wall, *line in strokes:
-            for x, y in wall_line(*line):
-                if (x, y) not in occupied:
-                    walls[y][x] = wall
+        for (x, y), wall in strokes:
+            if (x, y) not in occupied and walls[y][x] != wall:
+                walls[y][x] = wall
+                changed.add((x, y))
         for x, y in occupied:
-            walls[y][x] = None
+            if walls[y][x] is not None:
+                walls[y][x] = None
+                changed.add((x, y))
     names = {wall.split(":")[0] for row in walls for wall in row if wall is not None}
     sets = {}
     if names:
@@ -234,8 +317,7 @@ def room_structure(d, s, layout, strokes, doors):
         for name, wall_set in sets.items():
             declarations[name] = {key: wall_set[key] for key in ("name", "height", "lowHeight")}
         frames = framed_cells(exits)
-        changed = frames ^ framed_cells(layout.get("exits", []))
-        changed.update((x, y) for y, row in enumerate(walls) for x, wall in enumerate(row) if wall != previous[y][x])
+        changed.update(frames ^ framed_cells(layout.get("exits", [])))
         pieces, fallbacks = resolve_pieces(walls, frames, sets, pieces, changed)
     return {"walls": walls, "wallPieces": pieces, "wallSets": list(declarations.values()), "exits": exits}, sets, fallbacks
 
@@ -342,7 +424,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             status.write_json_atomic(result_record, {"version": 1, "sha256": hashlib.sha256(result).hexdigest()})
             status.write_json_atomic(path, work_output)
 
+        original_layout = None
+
         def build(snapshot):
+            nonlocal original_layout
             base, (previous, conflicts) = snapshot
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
             saved = layout["terrainEdits"]
@@ -372,24 +457,37 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 if "draw" in previous:
                     terrain["draw"] = previous["draw"]
             ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets)
-            structure, wall_sets, fallbacks = room_structure(d, s, layout, strokes, doors)
+            active_strokes, active_doors, structure_conflicts = strokes, doors, []
+            if original_layout is None:
+                original_layout = layout
+            elif strokes or doors:
+                active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors)
+            structure, wall_sets, fallbacks = room_structure(d, s, layout, active_strokes, active_doors)
             frames = {entry[key] for entry in structure["exits"] for key in ("frame", "openFrame") if entry.get(key)}
             placed_props = registered_props(d, s, layout["props"], props, frames)
-            for entry in doors.values():
+            for entry in active_doors.values():
                 for key in ("frame", "openFrame"):
                     if key in entry and placed_props[entry[key]]["footprint"] != [1, 1]:
                         raise ValueError(f"{entry[key]}: 문틀은 1×1칸 프롭이어야 합니다.")
             sprites = [*wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets),
                        *exit_sprites(s, structure["exits"], placed_props)]
-            preview, geometry = render_preview(s, ground, layout["props"], placed_props, sprites)
+            actors, feet = layout.get("actors", []), layout.get("feet", {})
+            actor_images = registered_actors(d, actors)
+            preview, geometry = render_preview(s, ground, layout["props"], placed_props, sprites,
+                                               actor_sprites(s, actors, actor_images, feet))
+            if missing_actors := sorted({actor["asset"] for actor in actors} - actor_images.keys()):
+                summary += f" · 캐릭터 그림을 읽을 수 없습니다. {', '.join(missing_actors)}"
             if fallbacks:
                 summary += f" · 대신 그린 벽 조각 {fallbacks}칸"
+            if structure_conflicts:
+                coordinates = ", ".join(f"({x}, {y})" for x, y in structure_conflicts)
+                summary += f" · 먼저 저장한 벽·출구를 보존한 칸 {coordinates}"
             output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
                       "terrain": layout["terrain"], "props": layout["props"], "terrains": layers,
                       "missingTilesets": missing, "junctions": junctions, "preview": geometry,
                       "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in sets],
-                      **structure, "actors": layout.get("actors", []),
-                      "feet": layout.get("feet", {}), "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
+                      **structure, "actors": actors,
+                      "feet": feet, "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
             output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in placed_props.items()})
             work_output = {**output, "terrainEdits": merged}

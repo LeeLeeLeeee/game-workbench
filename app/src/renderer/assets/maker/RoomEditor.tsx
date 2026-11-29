@@ -166,7 +166,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit'
   const showOriginal = !editablePlacements && tool !== 'wall' && useOriginalGround && initial.originalPreview &&
-    map.walls === initial.placement.walls &&
+    initial.originalPreviewMatchesWalls && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
     map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0
   const wallSprites = useMemo(() => roomWallSprites({ ...initial.placement, walls: map.walls, wallPieces: map.wallPieces },
     initial.wallSets), [initial.placement, initial.wallSets, map.walls, map.wallPieces])
@@ -745,6 +745,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
             <Button disabled={locked || !wall}
               onClick={() => updatePlacement(surroundRoom(latest.current, wall, initial.wallSets))}>방 둘레에 벽 두르기</Button>
             {!wall && <p className="room-tool-hint">벽을 칠하거나 두르려면 벽 세트를 먼저 등록하세요. 기존 벽은 지울 수 있습니다.</p>}
+            {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
           </> : tool === 'terrain' ? <>
           <h2>지형</h2>
           {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>

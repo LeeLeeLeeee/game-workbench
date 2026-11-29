@@ -20,6 +20,14 @@ const neighbors = [[0, -1, 1], [1, 0, 4], [0, 1, 16], [-1, 0, 64]]
 const cellKey = ([x, y]: Point) => `${x},${y}`
 const wallName = (key: string) => key.split(':')[0]
 
+export function usedWallNames(walls: MapV2['walls'] = []): Set<string> {
+  const names = new Set<string>()
+  for (const row of walls) {
+    for (const key of row) if (key !== null) names.add(wallName(key))
+  }
+  return names
+}
+
 export function roomWallPiece(mask: number, set: Pick<RoomWallSet, 'masks' | 'fallback'>) {
   const straight = mask === 4 ? 68 : mask === 16 ? 17 : mask
   const piece = set.masks[mask] ?? set.masks[straight]

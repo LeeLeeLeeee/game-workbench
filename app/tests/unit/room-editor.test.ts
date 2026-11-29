@@ -1,15 +1,15 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
 import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { registerMake } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
-import { writeMapOutput } from '../../src/shared/maker/map'
+import { readMapOutput, writeMapOutput } from '../../src/shared/maker/map'
 import { paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
 import { createMakeStore } from '../../src/main/maker/store'
@@ -599,4 +599,104 @@ it('publishes a room with wall pieces, an expanded preview, and an open route th
   const [ox, oy] = map.preview.origin
   const doorPixel = ((15 + oy) * preview.width + (148 + ox)) * 4
   expect([...preview.data.subarray(doorPixel, doorPixel + 4)]).toEqual([114, 84, 43, 255])
+})
+
+it.each([true, false])('keeps the neighboring wall after undoing the first wall (undo saved first: %s)', (undoFirst) => {
+  copyWallRoom(resolve('.'), game)
+  const initial = openRoom(game, wallRoom)
+  const base = initial.placement
+  const sets = initial.wallSets
+  const stroke = (room: RoomPlacement, x: number) =>
+    resolveRoomWalls(paintRoomWalls(room, [[x, 2]], 'gray_wall', sets), sets, room)
+  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, stroke(base, 2), false)).toMatchObject({ ok: true })
+  const shared = openRoom(game, wallRoom)
+  const undo = base
+  const neighbor = stroke(shared.placement, 3)
+  expect(saveRoom(game, wallRoom, randomUUID(), shared.revision, undoFirst ? undo : neighbor, false)).toMatchObject({ ok: true })
+  const draft = keepRoomDraft(game, wallRoom, randomUUID(), undoFirst ? neighbor : undo, shared.placement)
+  const recovered = openRoom(game, wallRoom, draft)
+  expect(recovered.recovery).toBeUndefined()
+  expect(recovered.placement.walls[2].slice(2, 4)).toEqual([null, 'gray_wall'])
+  expect(recovered.placement.wallPieces[2].slice(2, 4)).toEqual([-1, 3])
+  expect(recovered.placement.wallSets.map(({ name }) => name)).toEqual(['gray_wall'])
+})
+
+it('rejects opening, saving, and recovering a work folder that points to another room', () => {
+  copyWallRoom(resolve('.'), game)
+  for (const name of ['first_room', 'other_room']) {
+    expect(createRoom(game, wallRoom, name, [8, 8])).toEqual({ ok: true })
+  }
+  const first = placementPath(game, 'first_room')
+  const other = placementPath(game, 'other_room')
+  const firstBytes = readFileSync(first)
+  const otherBytes = readFileSync(other)
+  const archived = dirname(first) + '-archived'
+  const initial = openRoom(game, 'first_room')
+  const painted = resolveRoomWalls(paintRoomWalls(initial.placement, [[2, 2]], 'gray_wall', initial.wallSets),
+    initial.wallSets, initial.placement)
+  const draft = keepRoomDraft(game, 'first_room', randomUUID(), painted, initial.placement)
+  renameSync(dirname(first), archived)
+  symlinkSync(dirname(other), dirname(first), 'dir')
+
+  let revision = initial.revision
+  try { revision = openRoom(game, 'first_room').revision } catch { /* Unsafe work folders should never open. */ }
+  const result = saveRoom(game, 'first_room', randomUUID(), revision, painted, false)
+  expect.soft(result).toMatchObject({ ok: false, message: /방 작업 폴더.*바로가기/ })
+  expect.soft(() => openRoom(game, 'first_room')).toThrow(/방 작업 폴더.*바로가기/)
+  expect.soft(() => openRoom(game, 'first_room', draft)).toThrow(/방 작업 폴더.*바로가기/)
+  expect.soft(readFileSync(other)).toEqual(otherBytes)
+  expect(readFileSync(join(archived, 'placement.json'))).toEqual(firstBytes)
+})
+
+it.each(['mine', 'saved'] as const)('lets the user choose one exit when two exits need the same cell (%s)', (use) => {
+  copyWallRoom(resolve('.'), game)
+  const initial = openRoom(game, wallRoom)
+  const base = initial.placement
+  const north = { id: 'north', cell: [2, 2] as [number, number] }
+  const east = { id: 'east', cell: north.cell }
+  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, { ...base, exits: [north] }, false)).toMatchObject({ ok: true })
+  const draft = keepRoomDraft(game, wallRoom, randomUUID(), { ...base, exits: [east] }, base)
+  const recovered = openRoom(game, wallRoom, draft)
+  expect(recovered.recovery?.conflicts).toMatchObject([{ id: 'exit:east', saved: expect.stringContaining('north') }])
+  expect(recovered.placement.exits).toEqual([north])
+  const resolved = openRoom(game, wallRoom, draft, undefined, { revision: recovered.revision, id: 'exit:east', use })
+  expect(resolved.recovery).toBeUndefined()
+  expect(resolved.placement.exits).toEqual([use === 'mine' ? east : north])
+})
+
+it('rejects map output with two exit IDs at the same cell', () => {
+  copyWallRoom(resolve('.'), game)
+  const { placement, settings } = openRoom(game, wallRoom)
+  expect(readMapOutput({ ...placement, exits: [{ id: 'north', cell: [2, 2] }, { id: 'east', cell: [2, 2] }] }, settings)).toBeNull()
+})
+
+it('recovers an exit swap when the other window places an unrelated exit', () => {
+  copyWallRoom(resolve('.'), game)
+  const initial = openRoom(game, wallRoom)
+  const north = { id: 'north', cell: [2, 2] as [number, number] }
+  const east = { id: 'east', cell: [3, 2] as [number, number] }
+  const south = { id: 'south', cell: [4, 2] as [number, number] }
+  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision,
+    { ...initial.placement, exits: [north, east] }, false)).toMatchObject({ ok: true })
+  const saved = openRoom(game, wallRoom)
+  const swapped = [{ ...north, cell: east.cell }, { ...east, cell: north.cell }]
+  expect(saveRoom(game, wallRoom, randomUUID(), saved.revision,
+    { ...saved.placement, exits: [north, east, south] }, false)).toMatchObject({ ok: true })
+  const draft = keepRoomDraft(game, wallRoom, randomUUID(), { ...saved.placement, exits: swapped }, saved.placement)
+  const recovered = openRoom(game, wallRoom, draft)
+  expect(recovered.recovery).toBeUndefined()
+  expect(recovered.placement.exits).toEqual([...swapped, south])
+})
+
+it('refuses to generate a Godot scene without a wall set that the room uses', () => {
+  copyWallRoom(resolve('.'), game)
+  const initial = openRoom(game, wallRoom)
+  const { placement: base, wallSets } = initial
+  const painted = resolveRoomWalls(paintRoomWalls(base, [[2, 2]], 'gray_wall:low', wallSets), wallSets, base)
+  const result = saveRoom(game, wallRoom, randomUUID(), initial.revision, painted, false)
+  if (!result.ok) throw new Error(result.message)
+  rmSync(registeredRoomPath(game, 'gray_wall'), { recursive: true })
+  const scripts = resolve('../godot/addons/workbench_play')
+  expect(makeRoomScene(game, wallRoom, result.revision, scripts)).toMatchObject({ ok: false, message: /gray_wall/ })
+  expect(existsSync(join(game, 'generated/rooms', wallRoom))).toBe(false)
 })

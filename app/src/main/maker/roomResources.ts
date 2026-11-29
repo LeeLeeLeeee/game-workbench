@@ -5,7 +5,7 @@ import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { mapTileHeight, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { isCollisionBox, propPoint } from '../../shared/maker/prop'
 import type { RoomSnapshot } from '../../shared/maker/room'
-import type { RoomWallSet } from '../../shared/maker/roomWalls'
+import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readTilesetOutput, type TilesetMaterial } from '../../shared/maker/tileset'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
@@ -30,6 +30,7 @@ export function roomResources(game: string, settings: MapSettings,
   const inferred: MapV2['tilesets'] = []
   const tilesetReviews: string[] = []
   const warnings: string[] = []
+  const wallSetProblems: string[] = []
   const props: RoomSnapshot['props'] = Object.create(null)
   const actors: RoomSnapshot['actors'] = Object.create(null)
   const wallSets: RoomSnapshot['wallSets'] = Object.create(null)
@@ -137,14 +138,20 @@ export function roomResources(game: string, settings: MapSettings,
     }
   }
   if (settings.view === 'quarter') {
-    const usedWalls = new Set(map.walls?.flatMap((row) => row.flatMap((key) => key === null ? [] : [key.split(':')[0]])))
+    const usedWalls = usedWallNames(map.walls)
     for (const name of new Set([...candidates, ...usedWalls])) {
       try {
         const from = registeredSource(name, 'wall.json')
         if (!from) throw new Error()
         const meta = readJsonOptional(file(from, 'wall.json'))
-        if (!isRecord(meta) || meta.version !== 1 || meta.view !== 'quarter' || meta.tileSize !== w ||
-            meta.tileWidth !== w || meta.tileHeight !== h || !propPoint([meta.columns, meta.fallback]) ||
+        if (!isRecord(meta) || meta.version !== 1) throw new Error()
+        const mismatch = meta.view !== settings.view ? '시점이 방과 다릅니다.'
+          : meta.tileSize !== w || meta.tileWidth !== w || meta.tileHeight !== h ? '한 칸 크기가 방과 다릅니다.' : null
+        if (mismatch) {
+          wallSetProblems.push(`${name} · ${mismatch}`)
+          throw new Error(mismatch)
+        }
+        if (!propPoint([meta.columns, meta.fallback]) ||
             !isRecord(meta.high) || !isRecord(meta.low) || !propPoint([meta.high.height, meta.low.height])) throw new Error()
         const { columns, fallback } = meta as { columns: number; fallback: number }
         const height = Number(meta.high.height), lowHeight = Number(meta.low.height)
@@ -178,5 +185,5 @@ export function roomResources(game: string, settings: MapSettings,
       }
     }
   }
-  return { tiles, props, actors, wallSets, inferred, tilesetReviews, warnings }
+  return { tiles, props, actors, wallSets, inferred, tilesetReviews, warnings, wallSetProblems: wallSetProblems.sort() }
 }

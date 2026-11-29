@@ -78,7 +78,8 @@ def valid_v2(s, layout, ids, in_map):
     if not entries("exits", lambda e: isinstance(e.get("id"), str) and bool(e["id"]) and pair(e.get("cell")) and in_map(*e["cell"])
                    and all(k not in e or asset_name(e[k]) for k in ("frame", "openFrame"))):
         return False
-    if len({e["id"] for e in layout["exits"]}) != len(layout["exits"]):
+    exits = layout["exits"]
+    if len({e["id"] for e in exits}) != len(exits) or len({tuple(e["cell"]) for e in exits}) != len(exits):
         return False
     if not entries("passEdits", lambda e: in_map(e.get("x"), e.get("y")) and e.get("pass") in allowed):
         return False
@@ -395,7 +396,28 @@ def render_ground(s, terrain, terrains, sets):
     return base, [{"a": a, "b": b} for a, b in sorted(missing)], len(junctions)
 
 
-def render_preview(s, ground, placements, props, extra_sprites=()):
+def scaled_sprite(image, scale):
+    from PIL import Image
+    if scale == 1:
+        return image
+    size = tuple(max(1, math.floor(value * scale + .5)) for value in image.size)
+    return image.resize(size, Image.Resampling.NEAREST)
+
+
+def actor_sprites(s, placements, actors, feet):
+    for entry in placements:
+        asset = entry["asset"]
+        if asset not in actors:
+            continue
+        actor = actors[asset]
+        ax, ay = feet.get(asset, actor["anchor"])
+        x, y = entry["at"]
+        scale = entry["scale"]
+        order = (0, 0 if s["view"] == "side" else y, entry["order"])
+        yield order, math.floor(x - ax * scale + .5), math.floor(y - ay * scale + .5), scaled_sprite(actor["image"], scale)
+
+
+def render_preview(s, ground, placements, props, extra_sprites=(), actors=()):
     from PIL import Image
     size = ground.size
     sprites = list(extra_sprites)
@@ -405,14 +427,13 @@ def render_preview(s, ground, placements, props, extra_sprites=()):
         ax, ay = prop["anchor"]
         dx, dy = p.get("offset", (0, 0))
         scale = p.get("scale", 1)
-        image = prop["image"]
-        if scale != 1:
-            image = image.resize(tuple(max(1, math.floor(v * scale + .5)) for v in image.size), Image.Resampling.NEAREST)
+        image = scaled_sprite(prop["image"], scale)
         sort_y = py + ay + dy
-        layer = int(p.get("front", False)) if s["view"] == "side" else 0
+        layer = (1 if p.get("front", False) else -2) if s["view"] == "side" else 0
         order = (layer, 0 if s["view"] == "side" else sort_y, p.get("order", index))
         sprites.append((order, math.floor(px + dx + ax * (1 - scale) + .5),
                         math.floor(py + dy + ay * (1 - scale) + .5), image))
+    sprites.extend(actors)
     left = min([0, *(x for _, x, _, _ in sprites)])
     top = min([0, *(y for _, _, y, _ in sprites)])
     right = max([size[0], *(x + img.width for _, x, _, img in sprites)])

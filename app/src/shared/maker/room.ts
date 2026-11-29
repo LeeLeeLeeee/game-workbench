@@ -34,6 +34,8 @@ export interface RoomSnapshot {
   drafts: string[]
   recovery?: { draft: string; conflicts: RoomConflict[] }
   originalPreview: string | null
+  wallSetProblems: string[]
+  originalPreviewMatchesWalls: boolean
   originalGround: RoomImage | null
 }
 
