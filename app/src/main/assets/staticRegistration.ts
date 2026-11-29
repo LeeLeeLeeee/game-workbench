@@ -30,15 +30,17 @@ const autoFields = (motion: string, values: ReturnType<typeof autoValues>): Regi
   AUTO_FRAME_FIELDS.map(field => ({ motion, field, value: values[field], evidence: 'PNG 크기' }))
 
 function validateFrames(motion: string, settings: unknown, image: { width: number; height: number }, path: string) {
+  let field = ''
   try {
     const { frameWidth, frameHeight, frameCount, keyPoses, hurtboxProblem } = parseMotionLayout(motion, settings)
-    if (!hurtboxProblem && (!isRecord(settings) || settings.keyPoses === undefined || keyPoses) &&
-        image.width % frameWidth === 0 && image.height % frameHeight === 0 &&
-        frameCount <= (image.width / frameWidth) * (image.height / frameHeight)) return
+    if (image.width % frameWidth !== 0) field = '.frameWidth'
+    else if (image.height % frameHeight !== 0) field = '.frameHeight'
+    else if (frameCount > (image.width / frameWidth) * (image.height / frameHeight)) field = '.frameCount'
+    else if (!hurtboxProblem && (!isRecord(settings) || settings.keyPoses === undefined || keyPoses)) return
   } catch {
-    // Report the affected registered path for invalid metadata as well as geometry.
+    // Report the affected motion when its settings do not parse.
   }
-  throw new Error(`PNG와 프레임 설정이 맞지 않습니다: ${path} · motions.${motion}`)
+  throw new Error(`PNG와 프레임 설정이 맞지 않습니다: ${path} · motions.${motion}${field}`)
 }
 
 function readImage(bytes: Buffer | null | undefined, path: string) {
@@ -66,6 +68,10 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
   const { char, dir: maker, spec, job } = view
   const preview: MaterialRegistrationPreview = { state: 'blocked', dir, files: [] }
   try {
+    const normalizedDir = dir.normalize('NFC').toLowerCase()
+    if (spec.kind === 'map' && (normalizedDir === 'generated/rooms' || normalizedDir.startsWith('generated/rooms/'))) {
+      throw new Error(`맵을 확인 장면 폴더에 등록할 수 없습니다. 설정에서 등록 폴더를 바꾸세요: ${dir}`)
+    }
     const state = readRegistration(game, maker, char, dir)
     if ('reason' in state) {
       if (state.journal) return { preview: { ...preview, state: 'recovery-needed', reason: state.reason, journal: state.journal } }
@@ -138,6 +144,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       images.set('tiles', image)
     }
     let legacyMap = false
+    let exportedPass: string[] | undefined
     if (spec.kind === 'map') {
       const map = readMapOutput(jsonAt('map.json'), spec.map)
       if (!map) throw new Error('map.json을 맵 제작 설정에 맞춰 주세요.')
@@ -152,6 +159,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
           throw new Error('map-ground.png가 포함된 새 맵을 확정해 주세요.')
         }
       } else if (map.version === 2) {
+        exportedPass = map.pass
         const ground = imageAt('map-ground.png')
         if (ground.width !== map.ground.size[0] || ground.height !== map.ground.size[1]) {
           throw new Error('map-ground.png의 크기가 map.json과 다릅니다.')
@@ -174,6 +182,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       assetJsonFields: state.state === 'removed' ? [] : previous?.assetJsonFields ?? []
     }
     const writes: RegistrationWrite[] = []
+    let adopting = false
     const write = (path: string, before: string | null, bytes: Buffer) => {
       writes.push({ path, before, bytes })
       checked.delete(dir + '/' + path)
@@ -230,8 +239,9 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       const v1 = maker + '/registered.json'
       for (const path of sources.keys()) checkSharedPath(path)
       const legacy = previewLegacyRegistration(game, maker, char, dir, readMakerManifest)
-      preview.files = legacy.files.map(file => ({ path: file.path, detail: file.state === 'adopt' ? file.evidence :
-        `인수 근거 없음${file.candidates.length ? ' · 후보 ' + file.candidates.join(', ') : ''}` }))
+      preview.files = legacy.files.map(file => ({ path: file.path, detail: file.state === 'adopt' ? file.evidence
+        : file.state === 'preserve' ? '사용자 파일 보존'
+          : `인수 근거 없음${file.candidates.length ? ' · 후보 ' + file.candidates.join(', ') : ''}` }))
       if (legacy.issues.length || legacy.kind !== kind) throw new Error(legacy.issues.join('\n') || '등록 기록을 확인하세요.')
       const original = registrationJson(game, v1)
       if (isRecord(original) && typeof original.at === 'string') {
@@ -242,6 +252,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
         checked.set(`${dir}/${legacy.step}/${proof[0]}`, proof[1])
       }
       checked.set(v1, registrationHash(game, v1))
+      for (const { path, hash } of legacy.checks) checked.set(path, hash)
       for (const file of legacy.files) {
         if (file.state !== 'adopt') continue
         record.files[file.path] = file.record
@@ -261,20 +272,31 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
     } else if (previous) {
       const installed = Object.fromEntries(Object.entries(previous.files).map(([path, file]) => [path, file.sha256]))
       const comparison = compareRegistration(game, dir, contract, installed)
-      preview.files = comparison.files.map(file => ({ path: file.path,
-        detail: file.state === 'referenced' && file.current === null ? '기존 선택 자세 누락' : detail[file.state] }))
+      const adoptions = new Set(comparison.files.filter(file => {
+        const owned = previous.files[file.path]
+        return kind === 'map' && file.state === 'game-changed' && file.current !== null && file.current === file.next &&
+          owned?.role === 'output' && owned.writer === 'make' && owned.state === 'active'
+      }).map(file => file.path))
+      adopting = adoptions.size > 0
+      preview.files = comparison.files.map(file => ({ path: file.path, detail: adoptions.has(file.path) ? '게임 파일과 새 제작본 일치 · 기록에 인수'
+        : file.state === 'referenced' && file.current === null ? '기존 선택 자세 누락' : detail[file.state] }))
       if (comparison.issues.length) throw new Error(comparison.issues.join('\n'))
       for (const file of comparison.files) {
         if (file.state === 'reference-conflict') checkSharedPath(file.path)
       }
-      const gameChanges = comparison.files.filter(file => file.state === 'game-changed')
+      const gameChanges = comparison.files.filter(file => file.state === 'game-changed' && !adoptions.has(file.path))
       const conflicts = comparison.files.filter(file => ['unmanaged', 'source-missing', 'reference-conflict'].includes(file.state) ||
-        ((file.state === 'missing' || file.state === 'game-changed') && file.next !== file.installed))
+        (file.state === 'missing' && file.next !== file.installed) || (gameChanges.includes(file) && file.next !== file.installed))
       if (kind === 'map' && gameChanges.some(file => file.next !== null)) {
         throw new Error(gameChanges.map(file => `${detail[file.state]}: ${dir}/${file.path}`).join('\n'))
       }
       if (conflicts.length) throw new Error(conflicts.map(file => `${detail[file.state]}: ${dir}/${file.path}`).join('\n'))
-      for (const file of comparison.files) checked.set(dir + '/' + file.path, file.current)
+      for (const file of comparison.files) {
+        checked.set(dir + '/' + file.path, file.current)
+        if (adoptions.has(file.path) && file.current !== null) {
+          record.files[file.path] = { ...record.files[file.path], sha256: file.current }
+        }
+      }
       const missing = comparison.files.filter(file => file.state === 'missing')
       if (missing.length) {
         for (const file of missing) {
@@ -290,15 +312,17 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
           add(file.path, file.current)
         }
       }
-      if (legacyMap && preview.state !== 'repair' && writes.length) {
+      if (legacyMap && preview.state !== 'repair' && (writes.length || adopting)) {
         throw new Error('map-ground.png가 포함된 새 맵을 확정해 주세요.')
       }
       if (!targetMotions || !isRecord(targetLayout)) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath}`)
       const changedMotions: Record<string, unknown> = {}
+      const publishingMap = kind === 'map' && (writes.length > 0 || adopting)
       for (const [motion, image] of images) {
         const frames = targetMotions[motion]
         if (!isRecord(frames)) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath} · motions.${motion}`)
-        const installing = writes.some(file => file.path === motion + '.png')
+        const path = motion + '.png'
+        const installing = adoptions.has(path) || writes.some(file => file.path === path)
         const frameFields = record.assetJsonFields.filter(field => field.motion === motion)
         const stillAutomatic = frameFields.length === AUTO_FRAME_FIELDS.length && frameFields.every(field => frames[field.field] === field.value)
         const values = autoValues(image)
@@ -307,6 +331,9 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
           if (stillAutomatic && AUTO_FRAME_FIELDS.some(field => frames[field] !== values[field])) {
             changedMotions[motion] = { ...frames, ...values }
           }
+        } else if (publishingMap) {
+          const installed = readImage(registrationBytes(game, dir + '/' + path), dir + '/' + path)
+          validateFrames(motion, frames, installed, layoutPath)
         }
         if (!stillAutomatic || Object.hasOwn(changedMotions, motion)) {
           record.assetJsonFields = record.assetJsonFields.filter(field => field.motion !== motion)
@@ -338,13 +365,31 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
         if (writes.length === 0 && gameChanges.length) {
           throw new Error(gameChanges.map(file => `${detail[file.state]}: ${dir}/${file.path}`).join('\n'))
         }
-        const changes = writes.length > 0 || record.assetJsonFields.length !== previous.assetJsonFields.length
+        const changes = writes.length > 0 || adopting || record.assetJsonFields.length !== previous.assetJsonFields.length
         preview.state = changes ? 'update' : 'current'
         if (!changes) return { preview }
       }
     }
+    if (adopting) {
+      const reason = '새 제작본과 일치하는 게임 파일은 그대로 두고 등록 기록에 인수합니다.'
+      preview.reason = preview.reason ? `${preview.reason} ${reason}` : reason
+    }
+    if (kind === 'map' && preview.state !== 'migrate' && (writes.length > 0 || adopting)) {
+      const path = maker + '/05-map/placement.json'
+      const bytes = registrationBytes(game, path)
+      const placement: unknown = bytes && JSON.parse(bytes.toString('utf8'))
+      if (isRecord(placement) && placement.passCheck === 'needed') {
+        return { preview: { ...preview, state: 'blocked', reason: '방 편집에서 지형의 통행 확인을 먼저 마치세요.',
+          nextAction: 'review-room-passage' } }
+      }
+      if (exportedPass && isRecord(placement) && placement.version === 2 &&
+          JSON.stringify(placement.pass) !== JSON.stringify(exportedPass)) {
+        throw new Error('제작 화면에서 05를 다시 실행해 확인한 통행을 제작본에 반영하세요.')
+      }
+      checked.set(path, bytes === null ? null : sha256(bytes))
+    }
     const checks = [...checked].map(([path, hash]) => ({ path, hash }))
-    if (preview.state === 'migrate' || preview.state === 'repair') {
+    if (preview.state === 'migrate' || preview.state === 'repair' || adopting) {
       preview.approval = sha256(registrationJsonBytes({ dir, files: preview.files, checks,
         writes: writes.filter(file => file.path !== REGISTRATION_MARKER).map(file => [file.path, file.before, sha256(file.bytes)]) }))
     }

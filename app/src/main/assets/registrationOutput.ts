@@ -142,7 +142,7 @@ export function outputContract(
         if (file !== 'map-ground.png' || mapGround) add(file)
       }
     }
-    for (const file of posePaths(readManifest())) add(file, 'reference')
+    if (kind !== 'map') for (const file of posePaths(readManifest())) add(file, 'reference')
   } catch (error) {
     issues.push(String(error))
   }

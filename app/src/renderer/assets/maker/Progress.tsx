@@ -101,7 +101,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const registrationBlocked = registration?.state === 'blocked'
   const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
     : registration?.state === 'repair' ? '누락 파일 복구'
-      : registration?.state === 'update' && job.kind === 'map' ? '게임에 다시 넣기' : '게임에 넣기'
+      : registration?.state === 'update' && job.kind === 'map'
+        ? registration.approval ? '인수하고 게임에 다시 넣기' : '게임에 다시 넣기'
+        : '게임에 넣기'
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
   const manualAgent = useState<AgentId | null>(null)
@@ -595,6 +597,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         <h3>등록 미리보기</h3>
         {registration.dir && <p className="caption">{registration.dir}</p>}
         {registration.reason && !conflict && <p className="caption">{registration.reason}</p>}
+        {registration.nextAction === 'review-room-passage' && onOpenAsset && <Button onClick={onOpenAsset}>방 편집에서 통행 확인</Button>}
         {conflict && <div>
           <p>{conflict.cancelRegistration
             ? '편집본을 보관 폴더에 남기고 이번 등록을 취소합니다. 그 뒤 다시 등록할 수 있습니다.'

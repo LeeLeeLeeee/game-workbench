@@ -47,6 +47,7 @@ export interface MaterialRegistrationPreview {
   files: { path: string; detail: string }[]
   reason?: string
   approval?: string
+  nextAction?: 'review-room-passage'
   journal?: string
   conflict?: MaterialRecoveryConflict
 }

@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -8,7 +8,7 @@ import { recoverAssetRegistrations, registerMake, registrationPreview } from '..
 import type { RegistrationCheckpoint } from '../../src/main/assets/registrationTransaction'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
-import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
+import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
 import { copyV1RegistrationGame } from '../fixtures/registration-game'
 
 const asset = 'archive_room'
@@ -19,17 +19,18 @@ afterEach(() => {
   for (const game of copies.splice(0)) rmSync(game, { recursive: true, force: true })
 })
 
-function fixture() {
+function fixture(name = asset, gameName = 'ink-archive') {
   const game = mkdtempSync(join(tmpdir(), 'wb-map-registration-'))
   copies.push(game)
-  const source = join(homedir(), 'agent-lab/games/ink-archive')
-  copyV1RegistrationGame(source, game, asset, ['art/make', 'assets/characters', 'palettes', '.workbench/settings.json'])
-  cpSync(join(game, dest), join(game, 'assets/characters/next_room'), { recursive: true })
-  mkdirSync(join(game, 'generated/rooms', asset), { recursive: true })
-  writeFileSync(join(game, 'generated/rooms', asset, 'room.tscn'), 'Godot addon output')
-  writeFileSync(join(game, dest, 'my-scene.tscn'), 'user scene')
-  if (!existsSync(join(game, dest, 'map-preview.png.import'))) {
-    writeFileSync(join(game, dest, 'map-preview.png.import'), 'Godot import settings')
+  const source = join(homedir(), 'agent-lab/games', gameName)
+  copyV1RegistrationGame(source, game, name, ['art/make', 'assets/characters', 'palettes', '.workbench/settings.json'])
+  const roomDir = join(game, 'assets/characters', name)
+  cpSync(roomDir, join(game, 'assets/characters/next_room'), { recursive: true })
+  mkdirSync(join(game, 'generated/rooms', name), { recursive: true })
+  writeFileSync(join(game, 'generated/rooms', name, 'room.tscn'), 'Godot addon output')
+  writeFileSync(join(roomDir, 'my-scene.tscn'), 'user scene')
+  if (!existsSync(join(roomDir, 'map-preview.png.import'))) {
+    writeFileSync(join(roomDir, 'map-preview.png.import'), 'Godot import settings')
   }
   return game
 }
@@ -43,8 +44,8 @@ function snapshot(game: string) {
       })))
 }
 
-function revise(game: string, previewWidth = 448) {
-  const path = join(game, maker, 'map.json')
+function revise(game: string, previewWidth = 448, makerDir = maker) {
+  const path = join(game, makerDir, 'map.json')
   const map = writeMapOutput(JSON.parse(readFileSync(path, 'utf8')) as MapOutput, {})
   map.props[0].x = (map.props[0].x + 1) % map.size[0]
   map.preview.size[0] = previewWidth
@@ -54,9 +55,9 @@ function revise(game: string, previewWidth = 448) {
   ] as const) {
     const png = new PNG({ width, height })
     png.data.fill(80)
-    writeFileSync(join(game, maker, file), PNG.sync.write(png))
+    writeFileSync(join(game, makerDir, file), PNG.sync.write(png))
   }
-  const statusPath = join(game, maker, 'status.json')
+  const statusPath = join(game, makerDir, 'status.json')
   const status = JSON.parse(readFileSync(statusPath, 'utf8')) as StatusFile
   if (!status.steps['05-map'].outputs.some(output => output.file === 'map-ground.png')) {
     status.steps['05-map'].outputs.push({ file: 'map-ground.png', label: '바닥' })
@@ -167,6 +168,187 @@ room('preserves a user file that occupies the newly required ground PNG path', (
   cpSync(join(game, maker, 'map-ground.png'), join(game, dest, 'map-ground.png'))
   const before = snapshot(game)
   expect(registration(game)).toMatchObject({ state: 'blocked', reason: expect.stringContaining('map-ground.png') })
+  expect(registerMake(game, asset)).toMatchObject({ ok: false })
+  expect(snapshot(game)).toEqual(before)
+})
+
+function editStatus(game: string, edit: (final: StatusFile['steps'][string]) => void, makerDir = maker) {
+  const path = join(game, makerDir, 'status.json')
+  const status: StatusFile = JSON.parse(readFileSync(path, 'utf8'))
+  edit(status.steps['05-map'])
+  writeFileSync(path, JSON.stringify(status))
+}
+
+function archiveV1Attempt(game: string, withProof: boolean, name = asset) {
+  const makerDir = 'art/make/' + name
+  editStatus(game, final => {
+    const archive = join(game, makerDir, '05-map', '_attempt-' + final.attempt)
+    mkdirSync(archive, { recursive: true })
+    for (const file of ['map.json', 'map-preview.png']) cpSync(join(game, makerDir, file), join(archive, file))
+    if (!withProof) {
+      for (const path of [join(archive, 'map.json'), join(game, dest, 'map.json')]) {
+        writeFileSync(path, readFileSync(path, 'utf8') + '\n')
+      }
+    }
+    final.attempt += 1
+    final.startedAt = '2099-01-01T01:00:00.000Z'
+    final.endedAt = '2099-01-01T01:01:00.000Z'
+  }, makerDir)
+  revise(game, 448, makerDir)
+}
+
+room('does not adopt an identical user map.json absent from the v1 output list', () => {
+  const game = fixture()
+  editStatus(game, final => { final.outputs = final.outputs.filter(file => file.file !== 'map.json') })
+  const gameMap = join(game, dest, 'map.json')
+  expect(readFileSync(gameMap)).toEqual(readFileSync(join(game, maker, 'map.json')))
+  const preview = registration(game)
+  expect(preview).toMatchObject({ state: 'migrate', files: expect.arrayContaining([
+    { path: 'map.json', detail: expect.stringContaining('보존') }
+  ]) })
+  expect(registerMake(game, asset, { approval: preview?.approval })).toEqual({ ok: true })
+  expect(Object.keys(record(game)!.files)).toEqual(['map-preview.png'])
+  const before = snapshot(game)
+  revise(game)
+  expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('map.json') })
+  expect(snapshot(game)).toEqual(before)
+})
+
+room('requires passage review before first publication and does not write game files', () => {
+  const game = fixture()
+  rmSync(join(game, dest), { recursive: true })
+  rmSync(join(game, maker, 'registered.json'))
+  revise(game)
+  markPassageUnreviewed(game)
+  const before = snapshot(game)
+  expect(registration(game)).toMatchObject({ state: 'blocked', reason: expect.stringContaining('통행 확인'), nextAction: 'review-room-passage' })
+  expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('통행 확인') })
+  expect(snapshot(game)).toEqual(before)
+  expect(record(game)).toBeUndefined()
+})
+
+function markPassageUnreviewed(game: string) {
+  const path = join(game, maker, '05-map/placement.json')
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), passCheck: 'needed' }))
+}
+
+room('allows record-only migration but blocks an unreviewed update from Todo and the registration API', () => {
+  const game = fixture()
+  markPassageUnreviewed(game)
+  migrate(game)
+  revise(game)
+  const before = snapshot(game)
+  expect(task(game)?.item).toMatchObject({ group: 'stopped', task: expect.stringContaining('통행 확인') })
+  expect(registration(game)).toMatchObject({ state: 'blocked', nextAction: 'review-room-passage' })
+  expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('통행 확인') })
+  expect(snapshot(game)).toEqual(before)
+})
+
+room('requires a new export when the confirmed passage grid differs from the exported map', () => {
+  const game = fixture()
+  migrate(game)
+  revise(game)
+  const map: MapV2 = JSON.parse(readFileSync(join(game, maker, 'map.json'), 'utf8'))
+  map.pass[0] = (map.pass[0][0] === '#' ? '.' : '#') + map.pass[0].slice(1)
+  writeFileSync(join(game, maker, '05-map/placement.json'), JSON.stringify(map))
+  const before = snapshot(game)
+  expect(registration(game)).toMatchObject({ state: 'blocked', reason: expect.stringContaining('05를 다시 실행') })
+  expect(registerMake(game, asset)).toMatchObject({ ok: false })
+  expect(snapshot(game)).toEqual(before)
+})
+
+room('keeps producer-only animation references outside the map registration contract', () => {
+  const game = fixture()
+  migrate(game)
+  revise(game)
+  cpSync(join(game, maker, 'map-preview.png'), join(game, maker, 'terrain-ref.png'))
+  writeFileSync(join(game, maker, 'asset.json'), JSON.stringify({ version: 1, motions: {
+    custom: { frameWidth: 448, frameHeight: 448, frameCount: 1, keyPoses: { file: 'terrain-ref.png' } }
+  } }))
+  const preview = registration(game)
+  expect(preview?.files.map(file => file.path).sort()).toEqual(mapFiles)
+  expect(registerMake(game, asset)).toEqual({ ok: true })
+  expect(Object.keys(record(game)!.files).sort()).toEqual(mapFiles)
+  expect(existsSync(join(game, dest, 'terrain-ref.png'))).toBe(false)
+})
+
+room.each(['generated/rooms', 'generated/rooms/test'])('rejects the generated scene path %s in preview and publication', dir => {
+  const game = fixture()
+  rmSync(join(game, 'generated/rooms', asset), { recursive: true })
+  rmSync(join(game, dest), { recursive: true })
+  rmSync(join(game, maker, 'registered.json'))
+  revise(game)
+  const settings = join(game, '.workbench/settings.json')
+  writeFileSync(settings, JSON.stringify({ ...JSON.parse(readFileSync(settings, 'utf8')), characterDir: dir }))
+  const before = snapshot(game)
+  expect(registration(game)).toMatchObject({ state: 'blocked', reason: expect.stringContaining('generated/rooms') })
+  expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('generated/rooms') })
+  expect(snapshot(game)).toEqual(before)
+})
+
+room.each([['ink-archive', asset], ['ember-miner', 'mine_room']])('migrates a v1 room from a proven archived attempt in %s', (gameName, name) => {
+  const game = fixture(name, gameName)
+  archiveV1Attempt(game, true, name)
+  const before = snapshot(game)
+  const preview = registrationPreview(game, name)
+  expect(preview).toMatchObject({ state: 'migrate', approval: expect.any(String), files: [
+    { path: 'map.json', detail: expect.stringMatching(/보관본.*_attempt-/) },
+    { path: 'map-preview.png', detail: expect.stringMatching(/보관본.*_attempt-/) }
+  ] })
+  const todo = makeEntries('g', game, () => null, new Date().toISOString(), false, () => null).find(entry => entry.char === name)
+  expect(todo?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
+  expect(registerMake(game, name)).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
+  expect(registerMake(game, name, { approval: preview?.approval })).toEqual({ ok: true })
+  const { ['assets/characters/' + name + '/.workbench-registration']: marker, ...after } = snapshot(game)
+  expect(marker).toBeDefined()
+  expect(after).toEqual(before)
+  expect(registrationPreview(game, name)?.state).toBe('update')
+  expect(registerMake(game, name)).toEqual({ ok: true })
+  expect(registrationPreview(game, name)?.state).toBe('current')
+})
+
+room('keeps archived files that match in name and bytes without evidence of the v1 attempt unowned', () => {
+  const game = fixture()
+  archiveV1Attempt(game, false)
+  expect(registration(game)).toMatchObject({ state: 'blocked', files: expect.arrayContaining([
+    { path: 'map.json', detail: expect.stringMatching(/인수 근거 없음.*_attempt-/) }
+  ]) })
+  expect(record(game)).toBeUndefined()
+})
+
+room('requires approval to adopt an already applied map output and publishes the others without rewriting it', () => {
+  const game = fixture()
+  migrate(game)
+  revise(game)
+  const path = join(game, dest, 'map.json')
+  cpSync(join(game, maker, 'map.json'), path)
+  const inode = statSync(path).ino
+  const before = snapshot(game)
+  const preview = registration(game)
+  expect(preview).toMatchObject({ state: 'update', approval: expect.any(String), files: expect.arrayContaining([
+    { path: 'map.json', detail: expect.stringContaining('인수') },
+    { path: 'map-ground.png', detail: '추가' }
+  ]) })
+  expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
+  expect(snapshot(game)).toEqual(before)
+  expect(registerMake(game, asset, { approval: preview?.approval })).toEqual({ ok: true })
+  expect(statSync(path).ino).toBe(inode)
+  expect(record(game)?.files['map.json'].sha256).not.toBeUndefined()
+  expect(registration(game)?.state).toBe('current')
+  expect(task(game)).toMatchObject({ place: 'registered', item: null })
+})
+
+room('blocks publication when the unchanged preview has an incompatible manual frame', () => {
+  const game = fixture()
+  migrate(game)
+  revise(game)
+  cpSync(join(game, dest, 'map-preview.png'), join(game, maker, 'map-preview.png'))
+  const path = join(game, dest, 'asset.json')
+  const layout = JSON.parse(readFileSync(path, 'utf8'))
+  layout.motions['map-preview'].frameWidth = 447
+  writeFileSync(path, JSON.stringify(layout))
+  const before = snapshot(game)
+  expect(registration(game)).toMatchObject({ state: 'blocked', reason: expect.stringContaining('motions.map-preview.frameWidth') })
   expect(registerMake(game, asset)).toMatchObject({ ok: false })
   expect(snapshot(game)).toEqual(before)
 })

@@ -187,7 +187,8 @@ export function readRegistration(game: string, maker: string, asset: string, con
 }
 
 type LegacyPreviewFile = { path: string } & (
-  { state: 'adopt'; record: OwnedRegistrationFile; evidence: 'v1 단계 해시 일치' | '표준 루트와 확정 원본 일치' } |
+  { state: 'adopt'; record: OwnedRegistrationFile; evidence: string } |
+  { state: 'preserve' } |
   { state: 'missing' | 'changed' | 'unproven'; candidates: string[] }
 )
 
@@ -197,6 +198,7 @@ export interface LegacyRegistrationPreview {
   files: LegacyPreviewFile[]
   issues: string[]
   assetJsonFields: RegistrationField[]
+  checks: { path: string; hash: string | null }[]
 }
 
 function attemptCandidates(game: string, maker: string, step: string, source: string, hash: string | null): string[] {
@@ -233,7 +235,7 @@ export function previewLegacyRegistration(
   game: string, maker: string, asset: string, dest: string,
   readMakerManifest: () => unknown = () => registrationJson(game, maker + '/asset.json')
 ): LegacyRegistrationPreview {
-  const preview: LegacyRegistrationPreview = { kind: null, step: null, files: [], issues: [], assetJsonFields: [] }
+  const preview: LegacyRegistrationPreview = { kind: null, step: null, files: [], issues: [], assetJsonFields: [], checks: [] }
   try {
     const raw = registrationJson(game, maker + '/registered.json')
     if (!isRecord(raw) || raw.version !== 1 || raw.asset !== asset || raw.dir !== dest ||
@@ -272,25 +274,68 @@ export function previewLegacyRegistration(
       throw new Error('확정된 제작 출력 목록을 읽을 수 없습니다.')
     }
     if (step !== completed.at(-1)) throw new Error(`v1 등록 단계와 마지막 제작 단계가 다릅니다: ${step}, ${completed.at(-1)}`)
-    const gameMap = kind === 'map' ? registrationJson(game, dest + '/map.json') : undefined
-    const mapGround = isRecord(gameMap) && gameMap.version === 2
+    const outputNames = new Set(last.outputs.map(output => output.file))
+    const finishedAt = typeof last.endedAt === 'string' ? Date.parse(last.endedAt) : NaN
+    const startedAt = typeof last.startedAt === 'string' ? Date.parse(last.startedAt) : NaN
+    const registrationAt = Date.parse(raw.at)
+    const registeredMapAttempt = finishedAt <= registrationAt && !(startedAt > registrationAt)
+    const laterMapAttempt = kind === 'map' && startedAt > registrationAt
+    const layoutPath = dest + '/asset.json'
+    const layout = registrationJson(game, layoutPath)
+    const placementPath = `${dest}/${step}/placement.json`
+    const placementHash = hashes['placement.json']
+    const placedMap = laterMapAttempt && placementHash && registrationHash(game, placementPath) === placementHash
+      ? registrationJson(game, placementPath) : undefined
+    let archivedMap: string | undefined
+    const attempt = last.attempt
+    if (laterMapAttempt && isRecord(placedMap) && placedMap.version === 1 &&
+        typeof attempt === 'number' && Number.isSafeInteger(attempt)) {
+      // The v1 exporter wrote the same JSON at the root and in the installed stage folder.
+      // A redo can rewrite the working placement while archiving it, but moves root outputs byte for byte.
+      const candidates = attemptCandidates(game, maker, step, 'map.json', placementHash).filter(path => {
+        const number = path.match(/\/_attempt-([1-9]\d*)\//)?.[1]
+        return number !== undefined && Number(number) < attempt
+      })
+      if (candidates.length === 1) {
+        archivedMap = candidates[0].slice(0, -'map.json'.length)
+        preview.checks.push({ path: placementPath, hash: placementHash }, { path: `${maker}/${candidates[0]}`, hash: placementHash })
+      }
+    }
+    // A v1 archive predates ground export. During direct migration the output list supplies the contract.
+    const mapGround = kind === 'map' && !archivedMap && outputNames.has('map-ground.png')
     const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs }, readMakerManifest, mapGround)
-    preview.issues.push(...contract.issues)
+    preview.issues.push(...contract.issues.filter(issue => kind !== 'map' || !issue.startsWith('제작 파일이 없습니다: ') ||
+      !(registeredMapAttempt && !outputNames.has(issue.slice('제작 파일이 없습니다: '.length)))))
+    if ((archivedMap || (kind === 'map' && registeredMapAttempt && !mapGround)) &&
+        registrationHash(game, dest + '/map-ground.png') !== null) {
+      preview.files.push({ path: 'map-ground.png', state: 'preserve' })
+    }
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
     const motions = kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground'] : undefined
-    const motionSheets = motions ? otherMotionSheets(registrationJson(game, dest + '/asset.json'), motions) : new Set<string>()
+    const motionSheets = motions ? otherMotionSheets(layout, motions) : new Set<string>()
+    const layoutMotions = isRecord(layout) && isRecord(layout.motions) ? layout.motions : {}
     for (const file of contract.files) {
       const current = registrationHash(game, `${dest}/${file.path}`)
+      if (kind === 'map' && registeredMapAttempt && !outputNames.has(file.source)) {
+        if (current !== null) preview.files.push({ path: file.path, state: 'preserve' })
+        continue
+      }
+      const archivedPath = archivedMap && archivedMap + file.path
+      const archivedHash = archivedPath ? registrationHash(game, `${maker}/${archivedPath}`) : null
+      const archivedRole = !file.path.endsWith('.png') || Object.hasOwn(layoutMotions, file.path.slice(0, -4))
       const stageHash = ownedStage.get(file.path)
       const isStage = file.path.startsWith(step + '/')
       const motionConflict = motionSheets.has(file.path.normalize('NFC').toLowerCase())
       // A reference needs a matching v1 hash at its actual path. Identical bytes at a custom root are insufficient.
       const legacyHash = file.role === 'reference' ? hashes[file.path.slice(step.length + 1)] : stageHash
-      const proven = !motionConflict && (isStage ? legacyHash === current
-        : file.role !== 'reference' && current !== null && current === file.sha256)
+      const fromArchive = archivedPath && archivedRole && current !== null && current === archivedHash
+      const fromCurrent = (kind !== 'map' || registeredMapAttempt) && current !== null && current === file.sha256
+      const proven = !motionConflict && (isStage ? legacyHash === current : file.role !== 'reference' && (fromCurrent || fromArchive))
       if (proven && current !== null) {
-        preview.files.push({ path: file.path, state: 'adopt', evidence: isStage ? 'v1 단계 해시 일치' : '표준 루트와 확정 원본 일치',
+        const evidence = fromArchive ? `지난 시도 보관본과 일치 · ${archivedPath}` : isStage ? 'v1 단계 해시 일치' : '표준 루트와 확정 원본 일치'
+        if (fromArchive) preview.checks.push({ path: `${maker}/${archivedPath}`, hash: current })
+        preview.files.push({ path: file.path, state: 'adopt', evidence,
           record: { sha256: current, role: file.role, writer: 'make', source: file.source, origin: 'adopted', state: 'active' } })
         continue
       }
