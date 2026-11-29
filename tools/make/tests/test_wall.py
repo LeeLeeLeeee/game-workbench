@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+import pixel
 import status
 import wall as finish_wall
 from conftest import PROP_FIXTURE, read
@@ -36,6 +37,25 @@ def test_slots_preserve_every_block_in_a_large_opaque_sheet(layout, size):
     assert np.array_equal(fit["placed"], np.array(sheet))
     assert len(wall.extract(fit["placed"], settings)) == layout
     assert {piece for piece, _ in wall.room_layout(layout).values()} == set(range(layout))
+
+
+@pytest.mark.parametrize("stray_transparency", [False, True])
+def test_rejects_painted_checker_before_cropping(stray_transparency):
+    sheet = np.array(sample(SETTINGS))
+    y, x = np.indices(sheet.shape[:2])
+    shade = np.where((x // 8 + y // 8) % 2, 220, 230)
+    background = sheet[..., 3] == 0
+    sheet[background, :3] = shade[background, None]
+    sheet[background, 3] = 255
+    if stray_transparency:
+        sheet[0, 0] = 0  # A transparent pixel does not make the painted checker transparent.
+
+    spec = {"kind": "wall", "wall": SETTINGS, "criteria": {"palette": {"colors": COLORS}}}
+    result = pixel.convert(spec, None, sheet)
+    assert result["failure"]["cause"] == "design"
+    assert {"id": "background", "ok": False,
+            "detail": "배경에 그려진 회색 체커 무늬가 있습니다. 단색 자홍 배경으로 다시 그려 주세요."} in result["failure"]["checks"]
+    assert "placed" not in result
 
 
 def test_rejects_missing_piece_and_interior_holes():

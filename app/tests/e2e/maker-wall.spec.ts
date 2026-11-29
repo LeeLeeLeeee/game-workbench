@@ -39,7 +39,7 @@ test('쿼터뷰 벽 세트를 요청하고 높은 벽과 낮은 벽을 견본 �
   try {
     const page = await app.firstWindow()
     const stages = page.getByRole('list', { name: '제작 단계', exact: true })
-    await page.getByRole('button', { name: '새 에셋', exact: true }).click()
+    await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: '새 에셋', exact: true }).first().click()
     const form = page.getByRole('main', { name: '새 에셋' })
     await form.getByRole('button', { name: '벽 세트', exact: true }).click()
     await form.getByRole('textbox', { name: '이름', exact: true }).fill('stone_wall')

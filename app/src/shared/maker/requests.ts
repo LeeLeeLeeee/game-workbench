@@ -10,7 +10,7 @@ import { exactPosePreset, matchingPosePreset, POSE_PRESETS, type BodyKind, type 
 import { characterView, type CharacterSpec, type ItemSpec, type MaterialSpec, type PropSpec, type TilesetSpec, type MapSpec, type WallSpec } from './spec'
 import { propCanvas } from './prop'
 import type { MapAssets } from './map'
-import { WALL_ROLES } from './wall'
+import { WALL_ROLES, wallSlots } from './wall'
 import { tilesetCanvas } from './tileset'
 import { requestSteps, STEPS, type StepDef, type StepId } from './steps'
 import { QUARTER_CHARACTER_ELEVATION, quarterCharacterReference, type QuarterCharacterGeometry } from './stickFigure'
@@ -644,10 +644,31 @@ function tilesetRequests(spec: TilesetSpec, steps: readonly StepDef[], camera: C
 export function wallDesignPrompt(spec: WallSpec): string {
   const { tileSize, height, layout } = spec.wall
   const style = artStylePrompt(spec.criteria.artStyle)
+  const { width, height: rows, boxes } = wallSlots(spec.wall)
+  const rise = tileSize * height
+  const pieceHeight = rise + tileSize / 2
+  const cols = layout / 2
+  const percent = (center: number, span: number) => `${(100 * center / span).toFixed(2)}%`
+  const centersX = boxes.slice(0, cols).map(([x]) => percent(x + tileSize / 2, width))
+  const centersY = [boxes[0], boxes[cols]].map(([, y]) => percent(y + pieceHeight / 2, rows))
+  const roles = {
+    'straight-x': 'straight X (continuous southwest face)',
+    'straight-y': 'straight Y (continuous southeast face)',
+    'back-corner': 'inside back corner',
+    'front-corner': 'outside front corner',
+    'end-x': 'X end cap',
+    'end-y': 'Y end cap',
+    'left-corner': 'left corner',
+    'right-corner': 'right corner',
+    'start-x': 'X start cap',
+    'start-y': 'Y start cap'
+  }
   return [
-    `Draw ONE quarter-view 2:1 pixel-art sheet with exactly ${layout} separate wall blocks, ${layout / 2} columns and 2 rows. Match wall-ref.png: keep the center, size and full silhouette of every slot with the same generous gaps. Use wall-ref-room.png only to understand the joins. The sheet has no room, floor, characters, labels, outline, shadows outside pieces or background texture. Use transparency or a flat hot-magenta #FA00FA background.`,
-    `Order, left to right then top to bottom: ${WALL_ROLES.slice(0, layout).join(', ')}. Each block footprint is ${tileSize}×${tileSize / 2}px and its sides rise ${tileSize * height}px. Draw a complete solid top diamond on each block, with no dark square or inset on corners. Keep the same top edge color and matching lines on adjoining wall faces. Keep the top and base readable if the middle is removed.`,
-    subjectLine(spec), ...(style === null ? [] : [style]), keepLine(spec), paletteLine(spec)
+    `Draw one pixel-art wall sheet with crisp stepped edges and deliberate clusters. Use the same orthographic 2:1 isometric camera for every piece: the projected tile steps are (±${tileSize / 2}, +${tileSize / 4}) logical pixels, and vertical edges are exactly vertical. Every full solid block has a ${tileSize}×${tileSize / 2}px base diamond and rises ${rise}px to a shallow, complete top diamond. Each fits ${tileSize}×${pieceHeight}px. Keep the same scale and material across pieces; avoid broad trim, projections, and dark insets on the cap.`,
+    `Place exactly ${layout} isolated pieces in ${cols} columns and 2 rows. Slot centers are x=${centersX.join(', ')} and y=${centersY.join(', ')} of the canvas, with generous gaps. Order, left to right then top to bottom: ${WALL_ROLES.slice(0, layout).map((role) => roles[role as keyof typeof roles]).join(', ')}. Keep masonry courses and colors continuous along straight runs and around corners, and wrap the texture around exposed ends. The top and base should stay readable when the middle is removed.`,
+    'Reference 1, wall-ref.png, gives the exact silhouettes and grid. Paint only inside its blocks, keeping the cap and the base tip in place. Reference 2, wall-ref-room.png, shows how pieces join. Output only the isolated sheet on one opaque flat #FA00FA background. No transparent or checkerboard background, ground, room, characters, props, labels, guides or shadows on the background.',
+    subjectLine(spec), ...(style === null ? [] : [style]), keepLine(spec),
+    `PALETTE: use only ${spec.criteria.palette.colors.join(', ')} on the walls. Reserve #FA00FA for the background. ${LIGHT_TEXT[spec.criteria.light]}.`
   ].join('\n')
 }
 

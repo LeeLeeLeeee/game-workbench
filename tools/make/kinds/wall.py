@@ -27,6 +27,40 @@ def picture_checks(image, settings):
     ]
 
 
+def checker_band(edge):
+    """Return the two grays and square size when an outer edge alternates regularly."""
+    rgb = edge[:, :3]
+    gray = (np.ptp(rgb, axis=1) <= 8) & (edge[:, 3] >= ALPHA)
+    if gray.mean() < .9:
+        return None
+    shades, counts = np.unique(rgb[gray, 1], return_counts=True)
+    if len(shades) < 2:
+        return None
+    two = shades[np.argsort(counts)[-2:]]
+    line = rgb[:, 1].astype(int)
+    line[~gray] = -1000
+    distances = abs(line[:, None] - two)
+    labels = distances.argmin(axis=1)
+    if np.count_nonzero(distances.min(axis=1) <= 3) < len(line) * .9:
+        return None
+    # Ignore the first and last runs, which may be partial squares at the image edge.
+    widths = np.diff(np.flatnonzero(labels[1:] != labels[:-1]))
+    if len(widths) < 3:
+        return None
+    period = int(np.median(widths))
+    if period < 2 or np.mean(abs(widths - period) <= 1) < .9:
+        return None
+    return sorted(two.tolist()), period
+
+
+def painted_checker(source):
+    for row, col in ((source[0], source[:, 0]), (source[-1], source[:, -1])):
+        horizontal, vertical = checker_band(row), checker_band(col)
+        if horizontal and vertical and horizontal[0] == vertical[0] and abs(horizontal[1] - vertical[1]) <= 1:
+            return True
+    return False
+
+
 def normalize(source, settings, colors):
     """Apply the shared tileset foreground and block sampling to each reference slot."""
     (w, h), boxes = slots(settings)
@@ -34,6 +68,14 @@ def normalize(source, settings, colors):
     _, solid = faces(size, settings["height"] * size)
     ph = len(solid)
     sx, sy = source.shape[1] / w, source.shape[0] / h
+    if painted_checker(source):
+        message = "배경에 그려진 회색 체커 무늬가 있습니다. 단색 자홍 배경으로 다시 그려 주세요."
+        checks = [{"id": "background", "ok": False, "detail": message}]
+        return {
+            "grid": {"blockSize": [sx, sy], "logicalSize": [w, h], "pieces": [], "ok": False, "problem": message},
+            "logical": np.zeros((h, w, 4), np.uint8),
+            "failure": {"message": message, "cause": "design", "checks": checks},
+        }
     mask, flat = sample_foreground(source)
     if np.all(source[..., 3] > 127) and flat:
         # Let the shared border sampler handle arbitrary solid backgrounds.

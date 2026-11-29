@@ -7,6 +7,7 @@ export function wallReferences(settings: WallSettings) {
   const rise = height * size
   const { width, height: rows, boxes } = wallSlots(settings)
   const slots = new PNG({ width, height: rows })
+  slots.data.fill(Buffer.from([250, 0, 250, 255]))
   const room = new PNG({ width: size * 8, height: rise + size * 4 })
   const cells = layout === 6
     ? [[0, 0], [0, 1], [0, 2], [0, 3], [1, 0], [2, 0], [3, 0], [4, 2], [4, 3], [5, 3]]

@@ -33,16 +33,20 @@ it('uses the saved quarter grid and writes two gray references without including
     expect(design).toContain('wall-ref.png')
     expect(design).toContain('wall-ref-room.png')
     expect(design).toContain('#606060')
+    expect(design).toContain('(±16, +8)')
+    expect(design).toContain('x=18.75%, 50.00%, 81.25% and y=26.56%, 73.44%')
+    expect(design).toContain('opaque flat #FA00FA')
     const sheet = PNG.sync.read(readFileSync(join(dir, 'wall-ref.png')))
     const room = PNG.sync.read(readFileSync(join(dir, 'wall-ref-room.png')))
-    expect(sheet.width).toBeGreaterThan(0)
+    expect([sheet.width, sheet.height]).toEqual([1024, 1024])
+    expect([...sheet.data.subarray(0, 4)]).toEqual([250, 0, 250, 255])
     expect(room.data.some((value) => value !== 0)).toBe(true)
   } finally {
     rmSync(game, { recursive: true, force: true })
   }
 })
 
-it('draws each slot with the same cap, sides and transparent gutter', () => {
+it('draws each slot with the same cap, sides and solid chroma key gutter', () => {
   const settings = { ...DEFAULT_WALL, tileSize: 18, layout: 10 as const }
   const { width, height, boxes } = wallSlots(settings)
   const sheet = PNG.sync.read(Buffer.from(wallReferences(settings)[0].image.split(',')[1], 'base64'))
@@ -53,7 +57,7 @@ it('draws each slot with the same cap, sides and transparent gutter', () => {
     expect(rgba(x + 9, y)).toEqual([160, 160, 160, 255])
     expect(rgba(x, y + 10)).toEqual([128, 128, 128, 255])
     expect(rgba(x + 17, y + 10)).toEqual([96, 96, 96, 255])
-    expect(rgba(x - 1, y + 10)[3]).toBe(0)
+    expect(rgba(x - 1, y + 10)).toEqual([250, 0, 250, 255])
   }
   expect(isWallSettings({ ...settings, layout: 3 })).toBe(false)
 })

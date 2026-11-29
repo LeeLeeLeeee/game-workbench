@@ -19,8 +19,10 @@ STEPS = status.KIND_STEPS["item"][0]
 
 
 def test_kind_registries_cover_the_same_ready_kinds_and_steps():
-    for registry in (pixel.KIND_PIXELS, touch.KIND_REVIEWS, touch.COMPARISON_KEYS):
-        assert set(registry) == set(status.KIND_STEPS) - {"map"}  # Maps skip sprite cleanup and touch review.
+    # Wall sheets use their own grid fitter. Maps skip sprite cleanup and touch review.
+    assert set(pixel.KIND_PIXELS) == set(status.KIND_STEPS) - {"map", "wall"}
+    for registry in (touch.KIND_REVIEWS, touch.COMPARISON_KEYS):
+        assert set(registry) == set(status.KIND_STEPS) - {"map"}
     assert status.KIND_STEPS["map"] == (("01-design", "02-pixel", "05-map"), ("05-map",))
     assert set(status.STEP_RULES) == {s for orders in status.KIND_STEPS.values() for order in orders for s in order}
 
