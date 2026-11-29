@@ -55,7 +55,7 @@ function subfolders(dir: string): string[] {
     .sort()
 }
 
-export function createMakeStore(gamePath: string, onStatusRead?: (bytes: Buffer) => void): MakeStore {
+export function createMakeStore(gamePath: string, onStatusRead?: (char: string, bytes: Buffer) => void): MakeStore {
   const root = makeDir(gamePath)
   const presets = join(root, '_presets')
   /** Only a valid name becomes a path, so nothing can leave art/make. */
@@ -119,7 +119,7 @@ export function createMakeStore(gamePath: string, onStatusRead?: (bytes: Buffer)
         writeFileSync(join(dir(char), file), PNG.sync.write(result))
       }
     },
-    readStatus: (char) => readFile(join(dir(char), 'status.json'), 'status.json', parseStatus, onStatusRead),
+    readStatus: (char) => readFile(join(dir(char), 'status.json'), 'status.json', parseStatus, bytes => onStatusRead?.(char, bytes)),
     readDecisions: (char) => readFile(join(dir(char), 'decisions.json'), 'decisions.json', parseDecisions) ?? emptyDecisions(char),
     writeDecisions(char, file) {
       const path = join(dir(char), 'decisions.json')

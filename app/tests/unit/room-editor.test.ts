@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
 import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
-import { registerMake } from '../../src/main/assets/transfer'
+import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { paintRoomTerrain, roomNextOrder, roomPropFoot, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { createMakeStore } from '../../src/main/maker/store'
@@ -232,32 +232,32 @@ function filesUnder(dir: string): Record<string, string> {
     }))
 }
 
-it('keeps a published room out of stopped todos and blocks registration without writing over any game files', () => {
+it('keeps a draft out of registration and Todo until the room exports change', () => {
   const registered = registerNewRoom()
-  writeJsonAtomic(join(registered, '05-map/memo.json'), { user: 'keep' })
+  writeJsonAtomic(join(registered, 'memo.json'), { user: 'keep' })
   const room = openRoom(game, 'new_room')
   room.placement.terrain[0][1] = lava
   expect(saveRoom(game, 'new_room', randomUUID(), room.revision, room.placement, false)).toMatchObject({ ok: true })
   const before = filesUnder(game)
   const result = registerMake(game, 'new_room')
   expect(filesUnder(game)).toEqual(before)
-  expect(result).toEqual({ ok: false, code: 'room-already-registered', message: blocked })
+  expect(result).toEqual({ ok: true })
   const entries = makeEntries('g', game, () => null, new Date().toISOString(), false, () => null)
   expect(entries.find((entry) => entry.char === 'new_room')).toMatchObject({ place: 'registered', item: null })
 })
 
-it.each(['map moved within its folder', 'only registered.json remains'])('never registers again when %s', (scenario) => {
+it.each(['map moved within its folder', 'only registered-v2.json remains'])('guards room editor publication when %s', (scenario) => {
   const registered = registerNewRoom()
-  renameSync(join(registered, 'map.json'), join(registered, '05-map/saved-map.json'))
-  if (scenario === 'only registered.json remains') renameSync(registered, join(game, 'moved-room'))
+  renameSync(join(registered, 'map.json'), join(registered, 'saved-map.json'))
+  if (scenario === 'only registered-v2.json remains') renameSync(registered, join(game, 'moved-room'))
   const before = filesUnder(game)
   const room = openRoom(game, 'new_room')
   const result = publishRoom(game, 'new_room', room.revision)
-  const direct = registerMake(game, 'new_room')
+  const registration = registrationPreview(game, 'new_room')
   expect(filesUnder(game)).toEqual(before)
   expect(room.registered).toBe(true)
   expect(result).toEqual({ ok: false, message: blocked })
-  expect(direct).toEqual({ ...result, code: 'room-already-registered' })
+  expect(registration?.state).toBe(scenario === 'only registered-v2.json remains' ? 'reinstall' : 'repair')
 })
 
 it('stages the visible stroke before another save replies and recovers it over the latest placement', () => {

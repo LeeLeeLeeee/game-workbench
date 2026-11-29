@@ -18,7 +18,7 @@ import { listMapAssets } from './mapAssetSources'
 import { createMakeStore, makeDir } from './store'
 import { makerAsepriteFile } from '../assets/aseprite'
 import { registeredCharacterScales } from '../assets/scan'
-import { materialRegistrationPreview, registerMake, restoreMaterialRegistration, roomUpdatePending } from '../assets/transfer'
+import { registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, renameMake } from './management'
 import {
   confirmGate,
@@ -77,7 +77,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const game = getGame(gameId).path
     let canOpenAseprite = false
     try { canOpenAseprite = makerAsepriteFile(game, view) !== null } catch { /* Unreadable work files cannot be opened. */ }
-    return { ...view, canOpenAseprite, registration: materialRegistrationPreview(game, char, view), roomUpdatePending: roomUpdatePending(game, view),
+    return { ...view, canOpenAseprite, registration: registrationPreview(game, char, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char) }
   })
   handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
@@ -93,7 +93,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return result
   })
   handle('makerRestoreRegistration', (gameId, char, choice) => {
-    const result = restoreMaterialRegistration(getGame(gameId).path, char, choice)
+    const result = restoreAssetRegistration(getGame(gameId).path, char, choice)
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

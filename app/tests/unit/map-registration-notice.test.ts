@@ -9,8 +9,9 @@ import { makeTarget } from '../../src/main/maker/agentTarget'
 import { registerMakerIpc } from '../../src/main/maker/ipc'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate } from '../../src/main/maker/usecases'
+import type { MakerView } from '../../src/shared/contracts/maker'
 import { IPC } from '../../src/shared/ipc'
-import { copyRoomExample, legacyRoom, prepareRevisedRoom, registeredRoomPath } from '../fixtures/rooms'
+import { copyLegacyRoomMake, copyRoomExample, legacyRoom, prepareRevisedRoom, registeredRoomPath } from '../fixtures/rooms'
 
 const appDir = fileURLToPath(new URL('../../', import.meta.url))
 const mock = vi.hoisted(() => ({ game: '', handlers: new Map<string, (...args: unknown[]) => unknown>() }))
@@ -18,7 +19,7 @@ vi.mock('electron', () => ({ app: { getAppPath: () => appDir }, ipcMain: { handl
 vi.mock('../../src/main/config', () => ({ getGame: () => ({ path: mock.game }), modelChoice: () => ({}) }))
 vi.mock('../../src/main/agents/executable', () => ({ toolEnv: async () => process.env }))
 
-const notice = '제작본이 게임보다 새로움 · 다시 넣기는 아직 지원하지 않음'
+const notice = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
 const call = (channel: string, ...args: unknown[]) => mock.handlers.get(channel)!(null, 'game', legacyRoom, ...args)
 const todos = () => makeTarget.collectTodoItems!('game', mock.game, {
   repo: join(appDir, '..'), now: new Date().toISOString(), runOf: () => null, queued: () => null, auto: false
@@ -33,37 +34,51 @@ const registeredFiles = () => {
 beforeEach(() => {
   mock.game = mkdtempSync(join(tmpdir(), 'wb-map-notice-'))
   copyRoomExample(appDir, mock.game)
+  copyLegacyRoomMake(appDir, mock.game)
   registerMakerIpc({ runOf: () => null, waiting: () => null, continueAfterDecision: vi.fn() } as unknown as AgentOrchestrator)
 })
 
 afterEach(() => rmSync(mock.game, { recursive: true, force: true }))
 
-it.each([false, true])('keeps the room refusal code with the prepare message (finish handler: %s)', async (finish) => {
-  prepareRevisedRoom(appDir, mock.game)
+const registration = () => (call(IPC.makerGet) as MakerView).registration
+const migrate = () => {
+  expect(registration()).toMatchObject({ state: 'migrate', approval: expect.any(String) })
+  expect(call(IPC.makerRegister, registration()?.approval)).toEqual({ ok: true })
+}
+
+it('asks for migration approval and leaves the legacy map exports intact', () => {
+  const before = registeredFiles()
+  expect(todos()).toEqual([expect.objectContaining({ group: 'review', task: expect.stringContaining('이전') })])
+  expect(call(IPC.makerRegister)).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
+  expect(registeredFiles()).toEqual(before)
+  migrate()
+  expect(registeredFiles().filter(([path]) => !String(path).endsWith('/.workbench-registration'))).toEqual(before)
+  expect(todos()).toEqual([])
+})
+
+it.each([false, true])('publishes an approved revision through the finish flow (finish handler: %s)', async (finish) => {
+  migrate()
+  prepareRevisedRoom(mock.game, 'needs_review')
   const before = registeredFiles()
   if (finish) expect(confirmGate(createMakeStore(mock.game), legacyRoom, '05-map', new Date().toISOString())).toMatchObject({ ok: true })
   const result = finish ? await call(IPC.makerFinish) : await call(IPC.makerConfirm, '05-map')
-  expect(registeredFiles()).toEqual(before)
-  expect(result).toMatchObject({ ok: true, register: { ok: false, code: 'room-already-registered',
-    message: expect.stringContaining('모든 단계가 끝났습니다.') } })
-})
-
-it('reports a confirmed revision in the maker, registered card and Todo notice', async () => {
-  prepareRevisedRoom(appDir, mock.game)
-  expect(todos()).toEqual([expect.objectContaining({ group: 'review' })])
-  await call(IPC.makerConfirm, '05-map')
-  expect(call(IPC.makerGet)).toMatchObject({ roomUpdatePending: true })
-  expect(overview()).toMatchObject({ makes: [], registered: expect.arrayContaining([
-    expect.objectContaining({ name: legacyRoom, made: true, roomUpdatePending: true })
-  ]) })
-  expect(todos()).toEqual([expect.objectContaining({ group: 'notice', task: notice })])
-  expect(todos()[0]).not.toHaveProperty('blockedReason')
-})
-
-it('keeps an unchanged export out of the notices after confirmation', async () => {
-  prepareRevisedRoom(appDir, mock.game, false)
-  const result = await call(IPC.makerConfirm, '05-map')
-  expect(result).toMatchObject({ ok: true, register: { ok: false } })
+  expect(result).toMatchObject({ ok: true, register: { ok: true } })
+  expect(registeredFiles()).not.toEqual(before)
+  expect(registration()?.state).toBe('current')
   expect(todos()).toEqual([])
-  expect(overview().registered.find((row) => row.name === legacyRoom)?.made).toBe(true)
+})
+
+it('puts an unapplied revision in the maker, asset list and Todo until it is registered', () => {
+  migrate()
+  prepareRevisedRoom(mock.game)
+  expect(registration()?.state).toBe('update')
+  expect(overview()).toMatchObject({ makes: expect.arrayContaining([
+    expect.objectContaining({ char: legacyRoom, inGame: true })
+  ]) })
+  expect(todos()).toEqual([expect.objectContaining({ group: 'review', task: notice })])
+  expect(call(IPC.makerRegister)).toEqual({ ok: true })
+  expect(todos()).toEqual([])
+  expect(overview()).toMatchObject({ makes: [], registered: expect.arrayContaining([
+    expect.objectContaining({ name: legacyRoom, made: true })
+  ]) })
 })

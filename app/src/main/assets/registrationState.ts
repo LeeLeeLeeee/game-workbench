@@ -4,7 +4,7 @@ import { PNG } from 'pngjs'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
 import {
-  classifyLegacyFiles, emptyRegistrationDirectory, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
+  classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, registrationBytes, registrationHash,
   registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, type OutputRole
 } from './registrationOutput'
 
@@ -134,7 +134,7 @@ export function pendingRegistration(game: string, maker?: string, configured?: s
   return undefined
 }
 
-export function materialRegistrationSiblings(game: string, record: RegistrationV2) {
+export function registrationSiblings(game: string, record: RegistrationV2) {
   const root = dirname(record.dir)
   if (root === '.') return []
   const folder = registrationPath(game, root)
@@ -174,8 +174,8 @@ export function readRegistration(game: string, maker: string, asset: string, con
     }
     if (matchingMarker(recordedMarker, record)) return { state: 'v2', record }
     const folder = registrationPath(game, record.dir)
-    if (record.kind === 'material' && emptyRegistrationDirectory(folder)) {
-      const siblings = materialRegistrationSiblings(game, record)
+    if (hasStaticRegistration(record.kind) && emptyRegistrationDirectory(folder)) {
+      const siblings = registrationSiblings(game, record)
       if (siblings.length) return link(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`)
       if (recordedMarker === undefined) return { state: 'removed', record }
     }
@@ -272,12 +272,14 @@ export function previewLegacyRegistration(
       throw new Error('확정된 제작 출력 목록을 읽을 수 없습니다.')
     }
     if (step !== completed.at(-1)) throw new Error(`v1 등록 단계와 마지막 제작 단계가 다릅니다: ${step}, ${completed.at(-1)}`)
-    const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs }, readMakerManifest)
+    const gameMap = kind === 'map' ? registrationJson(game, dest + '/map.json') : undefined
+    const mapGround = isRecord(gameMap) && gameMap.version === 2
+    const contract = outputContract(game, maker, asset, preview.kind, { id: step, state: 'done', outputs: last.outputs }, readMakerManifest, mapGround)
     preview.issues.push(...contract.issues)
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
-    const motionSheets = preview.kind === 'material'
-      ? otherMotionSheets(registrationJson(game, dest + '/asset.json'), 'tiles') : new Set<string>()
+    const motions = kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground'] : undefined
+    const motionSheets = motions ? otherMotionSheets(registrationJson(game, dest + '/asset.json'), motions) : new Set<string>()
     for (const file of contract.files) {
       const current = registrationHash(game, `${dest}/${file.path}`)
       const stageHash = ownedStage.get(file.path)

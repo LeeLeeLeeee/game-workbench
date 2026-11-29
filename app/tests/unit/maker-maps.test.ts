@@ -8,7 +8,6 @@ import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, getMake, listMapAssets, requestFix, requestRedo, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import { makeEntries, makeTarget } from '../../src/main/maker/agentTarget'
 import { registeredDirectory, registerMake } from '../../src/main/assets/transfer'
-import { roomRegistrationBlocked } from '../../src/shared/maker/room'
 import { checkLabel, gateName, reviewEditKey, userMessage } from '../../src/renderer/assets/maker/helpers'
 import { emptyDecisions, parseDecisions, parseSpec, type MapSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { appendDecision, confirmGate, mergeJob, STALL_MS } from '../../src/shared/maker/job'
@@ -342,8 +341,8 @@ describe('map resources and saved decisions', () => {
     expect(makeTarget.buildLaunch({ kind: 'make', gameId: 'g', char: CHAR }, game, process.cwd())).toBeDefined()
     status.steps['05-map'].state = 'done'
     saveStatus()
-    expect(entry()).toMatchObject({ place: 'registered', item: null })
-    expect(registerMake(game, CHAR)).toEqual({ ok: false, code: 'room-already-registered', message: roomRegistrationBlocked })
+    expect(entry()).toMatchObject({ place: 'todo', item: { group: 'stopped' } })
+    expect(registerMake(game, CHAR)).toMatchObject({ ok: false })
     expect(readFileSync(join(registered, 'map.json'), 'utf8')).toBe(map)
   })
 })

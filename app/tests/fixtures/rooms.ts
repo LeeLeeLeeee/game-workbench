@@ -1,7 +1,9 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { PNG } from 'pngjs'
 import { join } from 'node:path'
 import type { StatusFile } from '../../src/shared/maker/files'
-import type { MapOutput } from '../../src/shared/maker/map'
+import { sha256File } from '../../src/main/infra/jsonStore'
+import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 
 export const legacyRoom = 'draft_cave_arena'
@@ -29,20 +31,35 @@ export function copyRoomExample(appDir: string, game: string) {
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
 }
 
-export function prepareRevisedRoom(appDir: string, game: string, changed = true) {
-  const maker = join(game, 'art/make', legacyRoom)
+const makerFolder = (game: string) => join(game, 'art/make', legacyRoom)
+
+export function copyLegacyRoomMake(appDir: string, game: string) {
+  const maker = makerFolder(game)
   cpSync(join(appDir, '../examples/sprite-lab/art/make', legacyRoom), maker, { recursive: true })
   const statusFile = join(maker, 'status.json')
   const status = JSON.parse(readFileSync(statusFile, 'utf8')) as StatusFile
-  const final = status.steps['05-map']
-  final.state = 'needs_review'
   // This fixture copies the exported result without the original dependency folders.
-  delete final.inputs
+  delete status.steps['05-map'].inputs
   writeFileSync(statusFile, JSON.stringify(status))
-  if (changed) {
-    const mapFile = join(maker, 'map.json')
-    const map = JSON.parse(readFileSync(mapFile, 'utf8')) as MapOutput
-    map.props[0].x += 1
-    writeFileSync(mapFile, JSON.stringify(map))
-  }
+  writeFileSync(join(maker, 'registered.json'), JSON.stringify({
+    version: 1, asset: legacyRoom, dir: 'assets/characters/' + legacyRoom, at: status.updatedAt,
+    files: { 'placement.json': sha256File(join(registeredRoomPath(game, legacyRoom), '05-map/placement.json')) }
+  }))
+}
+
+export function prepareRevisedRoom(game: string, state: 'done' | 'needs_review' = 'done') {
+  const maker = makerFolder(game)
+  const mapFile = join(maker, 'map.json')
+  const map = writeMapOutput(JSON.parse(readFileSync(mapFile, 'utf8')) as MapOutput, {})
+  map.props[0].x += 1
+  writeFileSync(mapFile, JSON.stringify(map))
+  const [width, height] = map.ground.size
+  const ground = new PNG({ width, height })
+  writeFileSync(join(maker, 'map-ground.png'), PNG.sync.write(ground))
+  const statusFile = join(maker, 'status.json')
+  const status = JSON.parse(readFileSync(statusFile, 'utf8')) as StatusFile
+  const final = status.steps['05-map']
+  final.state = state
+  final.outputs.push({ file: 'map-ground.png', label: '바닥' })
+  writeFileSync(statusFile, JSON.stringify(status))
 }

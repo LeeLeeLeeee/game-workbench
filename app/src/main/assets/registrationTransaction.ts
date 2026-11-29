@@ -7,9 +7,9 @@ import { basename, dirname, join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import type { GameEntry, GameSettings, MaterialRecoveryChoice, MaterialRecoveryConflict } from '../../shared/types'
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
-import { emptyRegistrationDirectory, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
+import { emptyRegistrationDirectory, hasStaticRegistration, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
 import {
-  matchingMarker, materialRegistrationSiblings, parseV2, pendingRegistration, REGISTRATION_JOURNALS, REGISTRATION_MARKER, registrationId, registrationRecordPath, validHash,
+  matchingMarker, registrationSiblings, parseV2, pendingRegistration, REGISTRATION_JOURNALS, REGISTRATION_MARKER, registrationId, registrationRecordPath, validHash,
   type RegistrationV2
 } from './registrationState'
 
@@ -450,7 +450,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   const checkDestination = () => {
     if (tx.destination === 'existing') return
     if (record.revision > 1) {
-      const siblings = materialRegistrationSiblings(game, record)
+      const siblings = registrationSiblings(game, record)
       if (siblings.length) throw new Error(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`)
     }
     const folder = registrationPath(game, dir)
@@ -720,7 +720,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   const recordPath = registrationRecordPath(maker)
   checkHash(game, work + '/staged/record', journal.nextHash)
   const next = parseV2(registrationJson(game, work + '/staged/record'), maker, asset)
-  if (next.dir !== dir || next.kind !== 'material' || next.registrationId !== parts[2] ||
+  if (next.dir !== dir || !hasStaticRegistration(next.kind) || next.registrationId !== parts[2] ||
       next.transactionId !== parts[3] || next.revision !== journal.previousRevision + 1) throw new Error(`등록 세대를 확인하세요: ${path}`)
   const currentHash = registrationHash(game, recordPath)
   const adoption = journal.adoption

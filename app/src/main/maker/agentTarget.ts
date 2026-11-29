@@ -9,7 +9,7 @@ import type { JobStep } from '../../shared/maker/job'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
-import { hasRoomRegistration, materialRegistrationPreview, registeredCurrent, registeredFromMake, roomUpdatePending } from '../assets/transfer'
+import { hasRoomRegistration, registrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
 import { getGame } from '../config'
 import { activity, item, messageOf, runReason, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
@@ -26,7 +26,6 @@ export interface MakeEntry {
   place: 'todo' | 'draft' | 'registered'
   item: TodoItem | null
   updatedAt: string
-  roomUpdatePending?: boolean
   /** A 멈춤 that only waits for a run (실행 전, or the agent's turn with nothing gone wrong): 실행 기다림, not 문제 있음. */
   waitsForRun?: boolean
 }
@@ -71,7 +70,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const kind = kindOf(view.spec)
   const updatedAt = view.job.updatedAt ?? ''
   const registeredEntry: MakeEntry = { char, title, kind, stage: null, place: 'registered', item: null, updatedAt }
-  const registration = kind === 'material' ? materialRegistrationPreview(game, char, view) : undefined
+  const registration = registrationPreview(game, char, view)
   if (registration?.state === 'recovery-needed') {
     return entry(stopped(target, title, registration.reason ?? '중단된 등록 작업이 있습니다', '등록 일지를 확인하고 복원하세요', run, updatedAt), kind)
   }
@@ -101,17 +100,15 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     return at(item(target, 'running', title, `${stage.label} · ${current}${note}`, run, updatedAt), warning)
   }
   if (stage.state === 'done') {
-    if (registeredRoom) {
-      if (!roomUpdatePending(game, view)) return registeredEntry
-      return { ...registeredEntry, roomUpdatePending: true, item: item(target, 'notice', title, ROOM_UPDATE_NOTICE, null, updatedAt) }
-    }
+    // Opening an older room creates a placement draft without a finalized export.
+    if (registeredRoom && view.job.steps.length === 1 && !view.job.steps[0].outputs.length) return registeredEntry
     if (registration) {
       if (registration.state === 'current') return registeredEntry
-      if (registration.state === 'blocked') return blocked(registration.reason ?? '재질 등록이 막혔습니다', '등록 미리보기에서 경로를 확인하세요')
+      if (registration.state === 'blocked') return blocked(registration.reason ?? '등록이 막혔습니다', '등록 미리보기에서 경로를 확인하세요')
       const task = registration.state === 'migrate' ? '등록 경로와 근거를 확인하고 이전하세요'
         : registration.state === 'repair' ? '등록 파일의 누락 경로를 확인하고 복구하세요'
           : registration.state === 'reinstall' ? '등록본이 게임에서 빠졌습니다. 다시 넣으세요'
-            : registration.state === 'update' ? '다시 만든 결과를 게임에 반영하세요' : '완성했습니다. 게임에 넣으세요'
+            : registration.state === 'update' ? (kind === 'map' ? ROOM_UPDATE_NOTICE : '다시 만든 결과를 게임에 반영하세요') : '완성했습니다. 게임에 넣으세요'
       return at(item(target, 'review', title, task, run, updatedAt))
     }
     const outputs = view.job.steps.at(-1)?.outputs.map((o) => o.file) ?? []

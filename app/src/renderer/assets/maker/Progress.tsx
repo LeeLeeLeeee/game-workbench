@@ -6,7 +6,6 @@ import { ROOM_UPDATE_NOTICE } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
-import { roomRegistrationBlocked } from '../../../shared/maker/room'
 import { ASSET_KINDS } from '../../../shared/maker/kinds'
 import { stepById, type StepId } from '../../../shared/maker/steps'
 import type { MakerActionResult, MakerView, MaterialRecoveryChoice } from '../../../shared/types'
@@ -95,13 +94,14 @@ const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 
 export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, layout, onDecided, onRequested, onOpenAsset, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job, registration } = view
-  const registered = registration ? registration.state === 'current' : alreadyRegistered || view.roomUpdatePending === true
+  const registered = registration ? registration.state === 'current' : alreadyRegistered
   const recovery = registration?.state === 'recovery-needed' ? registration : null
   const conflict = recovery?.conflict
   const journal = recovery?.journal
   const registrationBlocked = registration?.state === 'blocked'
   const registrationLabel = registered ? '게임에 넣은 에셋 보기' : registration?.state === 'migrate' ? '등록 기록 이전'
-    : registration?.state === 'repair' ? '누락 파일 복구' : '게임에 넣기'
+    : registration?.state === 'repair' ? '누락 파일 복구'
+      : registration?.state === 'update' && job.kind === 'map' ? '게임에 다시 넣기' : '게임에 넣기'
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
   const manualAgent = useState<AgentId | null>(null)
@@ -137,8 +137,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [paintNotice, setPaintNotice] = useState('')
   const paintStep = useRef<{ char: string; id: string; attempt: number } | null>(null)
   const [problems, setProblems] = useState<Problem[]>([])
-  const [registrationRefusal, setRegistrationRefusal] = useState<{ gameId: string; char: string } | null>(null)
-  const roomRegistrationRefused = !view.roomUpdatePending && registrationRefusal?.gameId === gameId && registrationRefusal.char === view.char
   /** A new object each time 다시 요청 asks for the cursor (the effect below moves it once). */
   const [focusTarget, setFocusTarget] = useState<{ field: 'reason' | null } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -349,7 +347,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
 
   const act = async (call: () => Promise<MakerActionResult>, onSaved?: () => void, request = false): Promise<void> => {
     setBusy(true)
-    setRegistrationRefusal(null)
     try {
       const result = await call()
       setProblems(result.ok ? [] : result.problems)
@@ -361,8 +358,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       if (result.notice) setPaintNotice(result.notice)
       setNotice(autoRunNotice(result.autoRun) ?? '')
       if (result.register && !result.register.ok) {
-        if (result.register.code === 'room-already-registered') setRegistrationRefusal({ gameId, char: view.char })
-        else setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
+        setProblems([{ field: 'register', message: `확정했지만 게임에 넣지 못했습니다: ${result.register.message} 이유를 해결한 뒤 다시 넣을 수 있습니다.` }])
       }
       onChanged()
       if (result.register?.ok) await onRegistered(view.char)
@@ -390,7 +386,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const register = (): void => { void act(async () => {
     const result = await window.wb.makerRegister(gameId, view.char, registration?.approval)
     if (!result.ok) {
-      if (result.code === 'room-already-registered') return { ok: true, register: result }
       onChanged()
       return { ok: false, problems: [{ field: 'register', message: result.message }] }
     }
@@ -501,7 +496,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const confirmLabel = lastGate ? '확정하고 게임에 넣기' : `${terrainView ? step.label : active.label} 확정`
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
   const summary = checkSummary(step.checks, job.kind)
-  const status = view.roomUpdatePending ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
+  const status = job.kind === 'map' && registration?.state === 'update' ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
     : blocked ?? { word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={frame?.overlay}
@@ -577,11 +572,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <span className="read-gap" />
       {narrow && backdropViews && <ResultViews candidates={null} touch={null} backdrop={backdropViews} />}
     </>}
-    notice={paintNotice || rebaseNotice || recoveredCells || roomRegistrationRefused || problems.length > 0 ? <div className="mk-problems">
+    notice={paintNotice || rebaseNotice || recoveredCells || problems.length > 0 ? <div className="mk-problems">
       {paintNotice && <p role="status">{paintNotice}</p>}
       {rebaseNotice && <p role="status">{rebaseNotice}</p>}
       {recoveredCells && <p role="status">처리하지 못한 요청에서 칠한 칸 {recoveredCells.length}개를 초안에 다시 올렸습니다.</p>}
-      {roomRegistrationRefused && <p role="alert">{roomRegistrationBlocked}</p>}
       {problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}
     </div> : undefined}
     side={<div className="mk-side review-side">

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { PNG } from 'pngjs'
+import { readMapOutput } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
 import type { AssetManifest, MakerView, MaterialRegistrationPreview } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
@@ -7,7 +8,7 @@ import { makeDisplayName } from '../maker/management'
 import { isRecord } from '../workbench'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
-  compareRegistration, contractPathProblem, emptyRegistrationDirectory, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
+  compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasStaticRegistration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
   registrationBytes, registrationHash, registrationJson, registrationPath, type FileState
 } from './registrationOutput'
 import {
@@ -25,24 +26,25 @@ const detail: Record<FileState, string> = {
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error)
 const autoValues = ({ width, height }: { width: number; height: number }) =>
   ({ frameWidth: width, frameHeight: height, frameCount: 1 })
-const autoFields = (values: ReturnType<typeof autoValues>): RegistrationField[] =>
-  AUTO_FRAME_FIELDS.map(field => ({ motion: 'tiles', field, value: values[field], evidence: 'PNG 크기' }))
+const autoFields = (motion: string, values: ReturnType<typeof autoValues>): RegistrationField[] =>
+  AUTO_FRAME_FIELDS.map(field => ({ motion, field, value: values[field], evidence: 'PNG 크기' }))
 
-function validateFrames(settings: unknown, image: { width: number; height: number }, path: string) {
+function validateFrames(motion: string, settings: unknown, image: { width: number; height: number }, path: string) {
   try {
-    const { frameWidth, frameHeight, frameCount, keyPoses, hurtboxProblem } = parseMotionLayout('tiles', settings)
+    const { frameWidth, frameHeight, frameCount, keyPoses, hurtboxProblem } = parseMotionLayout(motion, settings)
     if (!hurtboxProblem && (!isRecord(settings) || settings.keyPoses === undefined || keyPoses) &&
         image.width % frameWidth === 0 && image.height % frameHeight === 0 &&
         frameCount <= (image.width / frameWidth) * (image.height / frameHeight)) return
   } catch {
     // Report the affected registered path for invalid metadata as well as geometry.
   }
-  throw new Error(`재질 PNG와 프레임 설정이 맞지 않습니다: ${path} · motions.tiles`)
+  throw new Error(`PNG와 프레임 설정이 맞지 않습니다: ${path} · motions.${motion}`)
 }
 
-const readTileImage = (bytes: Buffer | null) => {
-  if (bytes === null) throw new Error('재질 PNG를 찾을 수 없습니다: tiles.png')
-  return PNG.sync.read(bytes)
+function readImage(bytes: Buffer | null | undefined, path: string) {
+  if (!bytes) throw new Error(`PNG를 찾을 수 없습니다: ${path}`)
+  try { return PNG.sync.read(bytes) }
+  catch { throw new Error(`PNG를 읽을 수 없습니다: ${path}`) }
 }
 
 const materialPngOutputs = new Set(['tiles.png', '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
@@ -60,7 +62,7 @@ export function unexpectedMaterialPng(game: string, view: Omit<MakerView, 'runCo
   if (unexpected.length) return `계약에 없는 추가 PNG가 있습니다: ${unexpected.join(', ')}. 완료 목록에서 빼면 등록할 수 있습니다.`
 }
 
-export function planMaterialRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string, readStatusHash?: string): PlannedRegistration {
+export function planStaticRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string, readStatusHash?: string): PlannedRegistration {
   const { char, dir: maker, spec, job } = view
   const preview: MaterialRegistrationPreview = { state: 'blocked', dir, files: [] }
   try {
@@ -69,12 +71,13 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       if (state.journal) return { preview: { ...preview, state: 'recovery-needed', reason: state.reason, journal: state.journal } }
       throw new Error(state.reason)
     }
-    if (spec.kind !== 'material' || view.fileProblem || view.stale || job.broken || !job.started ||
+    if (!hasStaticRegistration(spec.kind) || view.fileProblem || view.stale || job.broken || !job.started ||
         job.steps.some(step => step.state !== 'done' || step.waiting !== null)) {
       throw new Error('모든 제작 단계와 확인을 마친 뒤 등록할 수 있습니다.')
     }
     const final = job.steps.at(-1)
-    if (!final) throw new Error('확정한 재질 제작 단계가 없습니다.')
+    if (!final) throw new Error('확정한 마지막 제작 단계가 없습니다.')
+    const { kind } = spec
     const statusPath = maker + '/status.json'
     const currentStatusHash = registrationHash(game, statusPath)
     if (readStatusHash !== undefined && currentStatusHash !== readStatusHash) {
@@ -86,11 +89,11 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     const makerLayoutHash = makerLayoutBytes === null ? null : sha256(makerLayoutBytes)
     const makerManifest: unknown = makerLayoutBytes === null ? undefined : JSON.parse(makerLayoutBytes.toString('utf8'))
     const readMakerManifest = () => makerManifest
-    const contract = outputContract(game, maker, char, 'material', final, readMakerManifest)
+    const contract = outputContract(game, maker, char, kind, final, readMakerManifest)
     if (registrationHash(game, makerLayout) !== makerLayoutHash) {
       throw new Error(`등록을 준비한 뒤 파일이 바뀌었습니다: ${makerLayout}`)
     }
-    const extra = unexpectedMaterialPng(game, view, contract.files.filter(file => file.role === 'reference').map(file => file.path))
+    const extra = kind === 'material' && unexpectedMaterialPng(game, view, contract.files.filter(file => file.role === 'reference').map(file => file.path))
     if (extra) throw new Error(extra)
     if (contract.issues.length) throw new Error(contract.issues.join('\n'))
     const sources = new Map<string, { bytes: Buffer; file: OwnedRegistrationFile }>()
@@ -122,11 +125,38 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     checked.set(makerLayout, makerLayoutHash)
     checked.set(layoutPath, registrationHash(game, layoutPath))
     checked.set(marker, registrationHash(game, marker))
-    const settings = spec.material
-    const image = readTileImage(sources.get('tiles.png')!.bytes)
-    if (image.width !== settings.tileSize * settings.variants || image.height !== settings.tileSize ||
-        !readMaterialOutput(JSON.parse(sources.get('material.json')!.bytes.toString('utf8')), settings)) {
-      throw new Error('재질 PNG 크기와 material.json을 제작 설정에 맞춰 주세요.')
+    const imageAt = (name: string) => readImage(sources.get(name)?.bytes, maker + '/' + name)
+    const jsonAt = (name: string): unknown => JSON.parse(sources.get(name)!.bytes.toString('utf8'))
+    const images = new Map<string, { width: number; height: number }>()
+    if (spec.kind === 'material') {
+      const settings = spec.material
+      const image = imageAt('tiles.png')
+      if (image.width !== settings.tileSize * settings.variants || image.height !== settings.tileSize ||
+          !readMaterialOutput(jsonAt('material.json'), settings)) {
+        throw new Error('재질 PNG 크기와 material.json을 제작 설정에 맞춰 주세요.')
+      }
+      images.set('tiles', image)
+    }
+    let legacyMap = false
+    if (spec.kind === 'map') {
+      const map = readMapOutput(jsonAt('map.json'), spec.map)
+      if (!map) throw new Error('map.json을 맵 제작 설정에 맞춰 주세요.')
+      const previewImage = imageAt('map-preview.png')
+      if (previewImage.width !== map.preview.size[0] || previewImage.height !== map.preview.size[1]) {
+        throw new Error('map-preview.png의 크기가 map.json과 다릅니다.')
+      }
+      images.set('map-preview', previewImage)
+      legacyMap = map.version === 1
+      if (legacyMap) {
+        if (destination !== 'existing' || sources.has('map-ground.png')) {
+          throw new Error('map-ground.png가 포함된 새 맵을 확정해 주세요.')
+        }
+      } else if (map.version === 2) {
+        const ground = imageAt('map-ground.png')
+        if (ground.width !== map.ground.size[0] || ground.height !== map.ground.size[1]) {
+          throw new Error('map-ground.png의 크기가 map.json과 다릅니다.')
+        }
+      }
     }
     const previousBytes = registrationBytes(game, recordPath)
     const previousHash = previousBytes === null ? null : sha256(previousBytes)
@@ -134,10 +164,10 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       : !previous || JSON.stringify(previous) !== JSON.stringify(JSON.parse(previousBytes.toString('utf8')))) {
       throw new Error(`등록 미리보기를 준비하는 동안 기록이 바뀌었습니다: ${recordPath}`)
     }
-    if (previous && previous.kind !== 'material') throw new Error('제작 종류가 v2 등록 기록과 다릅니다.')
+    if (previous && previous.kind !== kind) throw new Error('제작 종류가 v2 등록 기록과 다릅니다.')
     const now = new Date().toISOString()
     const record: RegistrationV2 = {
-      version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, asset: char, kind: 'material', dir,
+      version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, asset: char, kind, dir,
       sourceId: previous?.sourceId ?? randomUUID(), registrationId: previous?.registrationId ?? randomUUID(),
       transactionId: randomUUID(), at: previous?.at ?? now, updatedAt: now, revision: (previous?.revision ?? 0) + 1,
       files: state.state === 'removed' ? {} : { ...previous?.files },
@@ -157,7 +187,14 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       version: 1, sourceId: record.sourceId, registrationId: record.registrationId
     }))
     const targetLayout = registrationJson(game, layoutPath)
-    const protectedSheets = otherMotionSheets(targetLayout, 'tiles')
+    const targetMotions = isRecord(targetLayout) && targetLayout.version === 1 && isRecord(targetLayout.motions)
+      ? targetLayout.motions : undefined
+    const makerMotions = isRecord(makerManifest) && isRecord(makerManifest.motions) ? makerManifest.motions : {}
+    if (kind === 'map' && sources.has('map-ground.png') &&
+        (targetMotions?.['map-ground'] !== undefined || (destination !== 'existing' && makerMotions['map-ground'] !== undefined))) {
+      images.set('map-ground', imageAt('map-ground.png'))
+    }
+    const protectedSheets = otherMotionSheets(targetLayout, [...images.keys()])
     const checkSharedPath = (path: string) => {
       if (protectedSheets.has(path.normalize('NFC').toLowerCase())) {
         throw new Error(`다른 동작의 PNG와 경로가 겹칩니다: ${dir}/${path}`)
@@ -170,12 +207,16 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
     if (destination !== 'existing') {
       const original = readAssetLayout(registrationPath(game, maker).path, makerLayoutBytes)
       if (original.issue) throw new Error(original.issue)
-      const configured = isRecord(makerManifest) && isRecord(makerManifest.motions) ? makerManifest.motions.tiles : undefined
-      const values = autoValues(image)
-      if (configured === undefined) record.assetJsonFields = autoFields(values)
-      validateFrames(configured ?? values, image, makerLayout)
-      const manifest = { version: 1, kind: 'material', displayName: makeDisplayName(game, char), palette: spec.criteria.palette,
-        motions: { tiles: configured ?? values } } satisfies Omit<AssetManifest, 'motions'> & { motions: Record<string, unknown> }
+      const motions: Record<string, unknown> = {}
+      for (const [motion, image] of images) {
+        const configured = makerMotions[motion]
+        const values = autoValues(image)
+        if (configured === undefined) record.assetJsonFields.push(...autoFields(motion, values))
+        validateFrames(motion, configured ?? values, image, makerLayout)
+        motions[motion] = configured ?? values
+      }
+      const manifest = { version: 1, kind, displayName: makeDisplayName(game, char), palette: spec.criteria.palette,
+        motions } satisfies Omit<AssetManifest, 'motions'> & { motions: Record<string, unknown> }
       for (const path of posePaths(manifest)) {
         if (!sources.has(path)) throw new Error(`선택 자세의 원본이 없습니다: ${path}`)
       }
@@ -191,7 +232,7 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       const legacy = previewLegacyRegistration(game, maker, char, dir, readMakerManifest)
       preview.files = legacy.files.map(file => ({ path: file.path, detail: file.state === 'adopt' ? file.evidence :
         `인수 근거 없음${file.candidates.length ? ' · 후보 ' + file.candidates.join(', ') : ''}` }))
-      if (legacy.issues.length || legacy.kind !== 'material') throw new Error(legacy.issues.join('\n') || '재질 등록 기록을 확인하세요.')
+      if (legacy.issues.length || legacy.kind !== kind) throw new Error(legacy.issues.join('\n') || '등록 기록을 확인하세요.')
       const original = registrationJson(game, v1)
       if (isRecord(original) && typeof original.at === 'string') {
         record.at = new Date(original.at).toISOString()
@@ -207,10 +248,13 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
         checked.set(dir + '/' + file.path, file.record.sha256)
       }
       record.assetJsonFields = legacy.assetJsonFields
-      if (!isRecord(targetLayout) || targetLayout.version !== 1 || !isRecord(targetLayout.motions)) {
-        throw new Error(`게임의 재질 프레임 설정을 확인하세요: ${layoutPath}`)
+      if (!targetMotions) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath}`)
+      for (const motion of images.keys()) {
+        const path = motion + '.png'
+        if (!Object.hasOwn(record.files, path)) continue
+        const installed = readImage(registrationBytes(game, dir + '/' + path), dir + '/' + path)
+        validateFrames(motion, targetMotions[motion], installed, layoutPath)
       }
-      validateFrames(targetLayout.motions.tiles, image, layoutPath)
       addMarker()
       preview.state = 'migrate'
       preview.reason = '게임 파일을 그대로 두고 확인한 경로를 등록 기록에 인수합니다.'
@@ -226,6 +270,9 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
       const gameChanges = comparison.files.filter(file => file.state === 'game-changed')
       const conflicts = comparison.files.filter(file => ['unmanaged', 'source-missing', 'reference-conflict'].includes(file.state) ||
         ((file.state === 'missing' || file.state === 'game-changed') && file.next !== file.installed))
+      if (kind === 'map' && gameChanges.some(file => file.next !== null)) {
+        throw new Error(gameChanges.map(file => `${detail[file.state]}: ${dir}/${file.path}`).join('\n'))
+      }
       if (conflicts.length) throw new Error(conflicts.map(file => `${detail[file.state]}: ${dir}/${file.path}`).join('\n'))
       for (const file of comparison.files) checked.set(dir + '/' + file.path, file.current)
       const missing = comparison.files.filter(file => file.state === 'missing')
@@ -243,36 +290,49 @@ export function planMaterialRegistration(game: string, view: Omit<MakerView, 'ru
           add(file.path, file.current)
         }
       }
-      if (!isRecord(targetLayout) || targetLayout.version !== 1 || !isRecord(targetLayout.motions) || !isRecord(targetLayout.motions.tiles)) {
-        throw new Error(`게임의 재질 프레임 설정을 확인하세요: ${layoutPath}`)
+      if (legacyMap && preview.state !== 'repair' && writes.length) {
+        throw new Error('map-ground.png가 포함된 새 맵을 확정해 주세요.')
       }
-      const tiles = targetLayout.motions.tiles
-      const installingTiles = writes.some(file => file.path === 'tiles.png')
-      const frameFields = record.assetJsonFields.filter(field => field.motion === 'tiles')
-      const stillAutomatic = frameFields.length === AUTO_FRAME_FIELDS.length && frameFields.every(field => tiles[field.field] === field.value)
-      const nextTiles = installingTiles && stillAutomatic ? { ...tiles, ...autoValues(image) } : tiles
-      if (!stillAutomatic || nextTiles !== tiles) {
-        record.assetJsonFields = record.assetJsonFields.filter(field => field.motion !== 'tiles')
-        if (stillAutomatic) record.assetJsonFields.push(...autoFields(autoValues(image)))
+      if (!targetMotions || !isRecord(targetLayout)) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath}`)
+      const changedMotions: Record<string, unknown> = {}
+      for (const [motion, image] of images) {
+        const frames = targetMotions[motion]
+        if (!isRecord(frames)) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath} · motions.${motion}`)
+        const installing = writes.some(file => file.path === motion + '.png')
+        const frameFields = record.assetJsonFields.filter(field => field.motion === motion)
+        const stillAutomatic = frameFields.length === AUTO_FRAME_FIELDS.length && frameFields.every(field => frames[field.field] === field.value)
+        const values = autoValues(image)
+        if (installing) {
+          validateFrames(motion, stillAutomatic ? { ...frames, ...values } : frames, image, layoutPath)
+          if (stillAutomatic && AUTO_FRAME_FIELDS.some(field => frames[field] !== values[field])) {
+            changedMotions[motion] = { ...frames, ...values }
+          }
+        }
+        if (!stillAutomatic || Object.hasOwn(changedMotions, motion)) {
+          record.assetJsonFields = record.assetJsonFields.filter(field => field.motion !== motion)
+          if (stillAutomatic) record.assetJsonFields.push(...autoFields(motion, values))
+        }
       }
-      if (installingTiles || writes.some(file => file.path === 'material.json')) {
-        const publishedImage = installingTiles ? image : readTileImage(registrationBytes(game, dir + '/tiles.png'))
-        validateFrames(nextTiles, publishedImage, layoutPath)
-        if (publishedImage.width !== image.width || publishedImage.height !== image.height) {
-          throw new Error(`게임 PNG와 새 재질 설정의 크기가 다릅니다: ${dir}/tiles.png`)
+      if (spec.kind === 'material') {
+        const image = images.get('tiles')!
+        const installingTiles = writes.some(file => file.path === 'tiles.png')
+        if (!installingTiles && writes.some(file => file.path === 'material.json')) {
+          const published = readImage(registrationBytes(game, dir + '/tiles.png'), dir + '/tiles.png')
+          validateFrames('tiles', targetMotions.tiles, published, layoutPath)
+          if (published.width !== image.width || published.height !== image.height) {
+            throw new Error(`게임 PNG와 새 재질 설정의 크기가 다릅니다: ${dir}/tiles.png`)
+          }
         }
         if (installingTiles && gameChanges.some(file => file.path === 'material.json')) {
           const metadata = registrationJson(game, dir + '/material.json')
-          if (!isRecord(metadata) || metadata.tileSize !== settings.tileSize || metadata.variants !== settings.variants) {
+          if (!isRecord(metadata) || metadata.tileSize !== spec.material.tileSize || metadata.variants !== spec.material.variants) {
             throw new Error(`새 PNG와 게임에서 수정한 재질 설정의 크기가 다릅니다: ${dir}/material.json`)
           }
         }
       }
-      if (nextTiles !== tiles && AUTO_FRAME_FIELDS.some(field => tiles[field] !== nextTiles[field])) {
-        write('asset.json', checked.get(layoutPath)!, registrationJsonBytes({ ...targetLayout, motions: { ...targetLayout.motions, tiles: nextTiles } }))
-        preview.files.push({ path: 'asset.json', detail: 'tiles의 자동 프레임 설정 갱신' })
-      } else if (stillAutomatic) {
-        record.assetJsonFields = previous.assetJsonFields
+      if (Object.keys(changedMotions).length) {
+        write('asset.json', checked.get(layoutPath)!, registrationJsonBytes({ ...targetLayout, motions: { ...targetMotions, ...changedMotions } }))
+        preview.files.push({ path: 'asset.json', detail: `${Object.keys(changedMotions).join(', ')}의 자동 프레임 설정 갱신` })
       }
       if (preview.state !== 'repair') {
         if (writes.length === 0 && gameChanges.length) {

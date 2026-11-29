@@ -21,8 +21,8 @@ import type { ReferenceFigure } from '../maker/stickFigure'
  */
 export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerRegistrationResult; notice?: string } | { ok: false; problems: Problem[] }
 
-export type MakerRegistrationResult = { ok: true } | { ok: false; message: string; code?: 'room-already-registered' }
-export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 다시 넣기는 아직 지원하지 않음'
+export type MakerRegistrationResult = { ok: true } | { ok: false; message: string }
+export const ROOM_UPDATE_NOTICE = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
 
 export type MakeListState = 'draft' | 'active' | 'review' | 'attention' | 'ready'
 
@@ -53,7 +53,6 @@ export interface MaterialRegistrationPreview {
 export interface MakerView {
   canOpenAseprite?: boolean
   registration?: MaterialRegistrationPreview
-  roomUpdatePending?: boolean
   char: string
   displayName?: string
   /** Relative to the game folder, e.g. `art/make/goblin_sword` (for 파일 위치 열기). */
