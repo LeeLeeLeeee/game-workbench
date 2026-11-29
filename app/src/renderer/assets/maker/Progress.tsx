@@ -594,12 +594,20 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {registration && (active.id === 'complete' || recovery) && <section className="review-section" aria-label="등록 미리보기">
         <h3>등록 미리보기</h3>
         {registration.dir && <p className="caption">{registration.dir}</p>}
-        {registration.reason && <p className="caption">{registration.reason}</p>}
+        {registration.reason && !conflict && <p className="caption">{registration.reason}</p>}
         {conflict && <div>
-          <p>{conflict.original ? '게임에서 쓸 파일을 고르세요. 두 파일은 모두 보관됩니다.' : '게임에서 편집한 파일을 유지하면 복구를 마칩니다.'}</p>
-          <p>현재 파일 <code>{conflict.current}</code></p>
+          <p>{conflict.cancelRegistration
+            ? '편집본을 보관 폴더에 남기고 이번 등록을 취소합니다. 그 뒤 다시 등록할 수 있습니다.'
+            : conflict.original ? '게임에서 쓸 파일을 고르세요. 두 파일은 모두 보관됩니다.'
+              : '게임에서 편집한 파일을 유지하면 복구를 마칩니다.'}</p>
+          {conflict.current !== conflict.target && <p>게임 경로가 비어 있습니다. <code>{conflict.target}</code></p>}
+          <p>{conflict.current === conflict.target ? '현재 파일' : '편집기가 늦게 저장한 파일'} <code>{conflict.current}</code></p>
           {conflict.original && <p>원본 보관 파일 <code>{conflict.original}</code></p>}
-          <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'current' })}>현재 파일 유지</Button>
+          {conflict.cancelRegistration
+            ? <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'archive' })}>편집본 보관하고 등록 취소</Button>
+            : <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'current' })}>
+              {conflict.current === conflict.target ? '현재 파일 유지' : '편집본을 게임에 놓기'}
+            </Button>}
           {conflict.original && <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'original' })}>보관한 원본 복원</Button>}
         </div>}
         {journal && <Button onClick={() => void window.wb.revealInFinder(gameId, journal.replace(/\/journal$/, '/originals'))}>원본 보관 폴더 열기</Button>}

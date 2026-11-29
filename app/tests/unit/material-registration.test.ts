@@ -473,6 +473,43 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(registerMake(game, asset)).toEqual({ ok: true })
   })
 
+  it('resumes cancellation after archiving an editor replacement of a first publication', () => {
+    const { game, asset, maker, dest } = fixture()
+    rmSync(join(game, dest), { recursive: true })
+    unlinkSync(join(game, maker, 'registered.json'))
+    expect(registerMake(game, asset, { checkpoint: point => {
+      if (point === 'after-publish') throw new Error(point)
+    } })).toEqual({ ok: false, message: 'after-publish' })
+    const target = join(game, dest, 'tiles.png')
+    const edited = PNG.sync.read(readFileSync(target))
+    edited.data[0] ^= 2
+    const bytes = PNG.sync.write(edited)
+    writeFileSync(target + '.save', bytes)
+    renameSync(target + '.save', target)
+    recoverMaterialRegistrations([{ path: game }])
+    const first = materialRegistrationPreview(game, asset)!
+    expect(first).toMatchObject({ state: 'recovery-needed', conflict: { cancelRegistration: true, current: dest + '/tiles.png' } })
+    expect(readFileSync(target)).toEqual(bytes)
+
+    const selected = join(game, dirname(first.journal!), 'originals', `selected-0-${first.conflict!.token}`)
+    fault.linked = (_from, to) => {
+      if (to.endsWith(`/originals/selected-0-${first.conflict!.token}`)) throw new Error('stop after linking the archived edit')
+    }
+    expect(restoreMaterialRegistration(game, asset, { token: first.conflict!.token, use: 'archive' }))
+      .toEqual({ ok: false, message: 'stop after linking the archived edit' })
+    expect(readFileSync(selected)).toEqual(bytes)
+    expect(existsSync(target)).toBe(false)
+    fault.linked = undefined
+
+    recoverMaterialRegistrations([{ path: game }])
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('new')
+    expect(JSON.parse(readFileSync(join(game, first.journal!), 'utf8')).state).toBe('restored')
+    expect(existsSync(join(game, dest))).toBe(false)
+    expect(registerMake(game, asset)).toEqual({ ok: true })
+    expect(readFileSync(selected)).toEqual(bytes)
+    expect(readFileSync(target)).toEqual(readFileSync(join(game, maker, 'tiles.png')))
+  })
+
   it('refuses to overwrite a file saved at the destination while the original is stored', () => {
     const { game, asset, maker, dest } = fixture()
     migrate(game, asset)
@@ -1305,6 +1342,52 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     expect(registerMake(game, asset)).toEqual({ ok: true })
   })
 
+  it.each(['before record install', 'before journal close'])('checks other published files on restart %s', point => {
+    const { game, asset, maker, dest } = fixture()
+    rmSync(join(game, dest), { recursive: true })
+    unlinkSync(join(game, maker, 'registered.json'))
+    expect(registerMake(game, asset, { checkpoint: stop => {
+      if (stop === 'after-commit') throw new Error(stop)
+    } })).toEqual({ ok: false, message: 'after-commit' })
+
+    const tiles = join(game, dest, 'tiles.png')
+    changePixel(tiles)
+    const editedTiles = readFileSync(tiles)
+    recoverMaterialRegistrations([{ path: game }])
+    const first = materialRegistrationPreview(game, asset)!
+    fault.rename = (from, to) => {
+      if (point === 'before record install' ? to.endsWith('/registered-v2.json')
+        : to.endsWith('/journal') && JSON.parse(readFileSync(from, 'utf8')).state === 'complete') {
+        throw new Error(point)
+      }
+    }
+    expect(restoreMaterialRegistration(game, asset, { token: first.conflict!.token, use: 'current' }))
+      .toEqual({ ok: false, message: point })
+    fault.rename = undefined
+
+    const material = dest + '/material.json'
+    const before = readFileSync(join(game, material), 'utf8')
+    const editedMaterial = before.trimEnd() + '\n\n'
+    writeFileSync(join(game, material), editedMaterial)
+    writeFileSync(join(game, maker, 'material.json'), before.trimEnd() + '\n\n\n')
+    recoverMaterialRegistrations([{ path: game }])
+    const second = materialRegistrationPreview(game, asset)!
+    expect(second).toMatchObject({ state: 'recovery-needed', journal: first.journal, conflict: { current: material } })
+    expect(JSON.parse(readFileSync(join(game, first.journal!), 'utf8')).state).toBe('prepared')
+    expect(readFileSync(tiles)).toEqual(editedTiles)
+    expect(readFileSync(join(game, material), 'utf8')).toBe(editedMaterial)
+    const result = restoreMaterialRegistration(game, asset, { token: second.conflict!.token, use: 'current' })
+    expect(result.ok, result.message).toBe(true)
+    const archives = result.message!.split(': ').at(-1)!.split(', ').map(path => readFileSync(join(game, path)))
+    expect(archives).toEqual(expect.arrayContaining([editedTiles, Buffer.from(editedMaterial)]))
+    expect(readV2(game, maker, asset)!.files).toMatchObject({
+      'tiles.png': { sha256: sha256(editedTiles) },
+      'material.json': { sha256: sha256(editedMaterial) }
+    })
+    expect(registerMake(game, asset)).toEqual({ ok: true })
+    expect(materialRegistrationPreview(game, asset)?.state).toBe('current')
+  })
+
   it('requires a fresh choice after a new external save', () => {
     const { game, asset, target } = interruptedUpdate()
     writeFileSync(target, 'first external edit')
@@ -1374,7 +1457,7 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
   })
 
   it.each(['current', 'original'] as const)('offers the %s choice after an editor saves into the archived published file', use => {
-    const { game, asset, target, original } = interruptedUpdate()
+    const { game, asset, dest, target, original } = interruptedUpdate()
     const journal = materialRegistrationPreview(game, asset)!.journal!
     const archive = join(game, dirname(journal), 'originals/rollback-0')
     const fd = openSync(target, 'r+')
@@ -1390,7 +1473,9 @@ describe.skipIf(process.env.WB_REGISTRATION_GAMES !== '1')('material v2 registra
     fault.linked = undefined
     recoverMaterialRegistrations([{ path: game }])
     const recovery = materialRegistrationPreview(game, asset)!
-    expect(recovery).toMatchObject({ state: 'recovery-needed', conflict: { current: join(dirname(journal), 'originals/rollback-0'), original: join(dirname(journal), 'originals/0') } })
+    expect(recovery).toMatchObject({ state: 'recovery-needed', conflict: {
+      target: dest + '/tiles.png', current: join(dirname(journal), 'originals/rollback-0'), original: join(dirname(journal), 'originals/0')
+    } })
     expect(existsSync(target)).toBe(false)
     const late = readFileSync(archive)
     expect(late.toString()).toBe('late edit to the published file')

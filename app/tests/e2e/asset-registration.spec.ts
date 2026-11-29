@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { MANUAL_AGENTS } from './agents-off'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -249,4 +249,86 @@ test('keeps an edited file when the first registration has no original to restor
   expect(readFileSync(target)).toEqual(bytes)
   expect(await page.evaluate(async () => (await window.wb.makerGet('registration', 'archive_floor'))?.registration))
     .toMatchObject({ state: 'update' })
+})
+
+test('archives an edited publication and lets the user retry the first registration', async () => {
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived material fixture')
+  const asset = 'archive_floor'
+  const maker = join(game, 'art/make', asset)
+  const settings = await page.evaluate(async () => (await window.wb.getSettings('registration')).settings)
+  const dir = settings.characterDir ?? 'assets/characters'
+  const destination = join(game, dir, asset)
+  const target = join(destination, 'tiles.png')
+  const record = join(maker, 'registered-v2.json')
+  await app.close()
+  rmSync(destination, { recursive: true, force: true })
+  rmSync(join(maker, 'registered.json'), { force: true })
+  rmSync(record, { force: true })
+  expect(registerMake(game, asset, { checkpoint: point => {
+    if (point === 'after-publish') throw new Error(point)
+  } })).toEqual({ ok: false, message: 'after-publish' })
+  const edited = PNG.sync.read(readFileSync(target))
+  edited.data[0] ^= 2
+  const bytes = PNG.sync.write(edited)
+  writeFileSync(target, bytes)
+
+  await launchApp()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:archive_floor"]').click()
+  const preview = page.getByRole('region', { name: '등록 미리보기' })
+  const archive = preview.getByRole('button', { name: '편집본 보관하고 등록 취소' })
+  await expect(archive).toBeVisible()
+  await expect(preview.getByRole('button', { name: '현재 파일 유지' })).toHaveCount(0)
+  await archive.click()
+  const status = await page.getByRole('status').filter({ hasText: '외부 저장본의 보관 위치' }).innerText()
+  expect(readFileSync(join(game, status.split(': ').at(-1)!))).toEqual(bytes)
+  expect(existsSync(destination)).toBe(false)
+  expect(existsSync(record)).toBe(false)
+  expect(await page.evaluate(async () => (await window.wb.makerGet('registration', 'archive_floor'))?.registration))
+    .toMatchObject({ state: 'new' })
+
+  await page.getByRole('button', { name: '게임에 넣기', exact: true }).click()
+  await expect(page.getByRole('region', { name: '게임에 넣은 에셋' })).toBeVisible()
+  expect(existsSync(record)).toBe(true)
+  expect(readFileSync(target)).toEqual(readFileSync(join(maker, 'tiles.png')))
+  expect(readFileSync(join(game, status.split(': ').at(-1)!))).toEqual(bytes)
+})
+
+test('explains that the game path is empty before restoring a late edit', async () => {
+  test.skip(process.env.WB_REGISTRATION_GAMES !== '1', 'WB_REGISTRATION_GAMES=1 is required to copy the archived material fixture')
+  const asset = 'archive_floor'
+  const maker = join(game, 'art/make', asset)
+  await app.close()
+  const before = materialRegistrationPreview(game, asset)!
+  if (before.state === 'migrate') expect(registerMake(game, asset, { approval: before.approval })).toEqual({ ok: true })
+  const current = materialRegistrationPreview(game, asset)!
+  const gamePath = join(current.dir, 'tiles.png')
+  const target = join(game, gamePath)
+  const edited = PNG.sync.read(readFileSync(target))
+  edited.data[2] ^= 1
+  writeFileSync(join(maker, 'tiles.png'), PNG.sync.write(edited))
+  expect(registerMake(game, asset, { checkpoint: point => {
+    if (point === 'after-publish') throw new Error(point)
+  } })).toEqual({ ok: false, message: 'after-publish' })
+  const journal = materialRegistrationPreview(game, asset)!.journal!
+  const saved = journal.replace(/\/journal$/, '/originals/rollback-0')
+  // Reproduce the on-disk state after rollback moved the published PNG and an open editor saved to it.
+  renameSync(target, join(game, saved))
+  edited.data[1] ^= 2
+  const bytes = PNG.sync.write(edited)
+  writeFileSync(join(game, saved), bytes)
+
+  await launchApp()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:archive_floor"]').click()
+  const preview = page.getByRole('region', { name: '등록 미리보기' })
+  await expect(preview.getByText(saved, { exact: true })).toBeVisible()
+  await expect(preview.getByText('게임 경로가 비어 있습니다.', { exact: false })).toBeVisible()
+  await expect(preview.getByText(gamePath, { exact: true })).toBeVisible()
+  await expect(preview.getByRole('button', { name: '현재 파일 유지' })).toHaveCount(0)
+  expect(existsSync(target)).toBe(false)
+  await preview.getByRole('button', { name: '편집본을 게임에 놓기' }).click()
+  await expect(preview.getByRole('button', { name: '편집본을 게임에 놓기' })).toHaveCount(0)
+  expect(readFileSync(target)).toEqual(bytes)
+  expect(readFileSync(join(game, saved))).toEqual(bytes)
 })
