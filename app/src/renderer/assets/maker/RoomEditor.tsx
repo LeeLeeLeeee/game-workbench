@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomRegistrationBlocked, roomSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomRegistrationBlocked, roomSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
 import { isRecord } from '../../../shared/validators'
 import { errorText } from '../../input'
@@ -168,7 +168,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   function edit(placement: RoomPlacement, confirm = false) {
     const queue = save.current
     if (queue.blocked) return
-    const next = writeMapOutput(placement, footprints)
+    const next = keepRoomOrder(latest.current, writeMapOutput(placement, footprints))
     try {
       const staged = window.wb.makerRoomDraft(gameId, name, session, next, queue.base)
       if (!staged.ok) throw new Error(staged.message)

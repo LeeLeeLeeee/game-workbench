@@ -7,7 +7,7 @@ export const roomRegistrationBlocked = '이미 게임에 넣은 방을 고쳐 �
 
 export type RoomPlacement = MapV2 & {
   passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
-  unusedTilesets?: string[]
+  unusedTilesets?: string[]; nextOrder?: number
 }
 
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string }
@@ -59,7 +59,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, ...map } = source
   return writeMapOutput({
     ...map, size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
@@ -99,7 +99,14 @@ export function roomActorFoot(map: RoomPlacement, asset: string, fallback: Point
 }
 
 export function roomNextOrder(map: RoomPlacement): number {
-  return 1 + Math.max(-1, ...map.props.map((prop, index) => prop.order ?? index), ...map.actors.map((actor) => actor.order))
+  return Math.max(map.nextOrder ?? 0,
+    1 + Math.max(-1, ...map.props.map((prop, index) => prop.order ?? index), ...map.actors.map((actor) => actor.order)))
+}
+
+/** Keep deleted placements' orders reserved across saves and undo. */
+export function keepRoomOrder(previous: RoomPlacement, next: RoomPlacement): RoomPlacement {
+  const nextOrder = roomNextOrder(previous)
+  return nextOrder > roomNextOrder(next) ? { ...next, nextOrder } : next
 }
 
 /** The loader uses the same foot coordinates, side layers and shared placement order. */

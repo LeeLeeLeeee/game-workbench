@@ -8,7 +8,7 @@ import { assetOverview } from '../../src/main/assets/overview'
 import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { registerMake } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
-import { paintRoomTerrain, roomPropFoot, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { paintRoomTerrain, roomNextOrder, roomPropFoot, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
@@ -409,6 +409,53 @@ it.each([false, true])('recovers terrain and matches a moved prop after another 
   expect(entry).toMatchObject({ kind: 'prop', name: rock.name, saved: [5, rock.y], mine: [4, rock.y] })
   const resolved = openRoom(game, legacyRoom, draft, undefined, { revision: recovered.revision, id: entry.id, use: 'mine' })
   expect(resolved.placement.props).toEqual([inserted, { ...rock, x: 4 }, ...rest])
+})
+
+it.each(['bat_cave', 'knight'])('keeps a replacement %s when recovering the removed actor', (asset) => {
+  const initial = openRoom(game, legacyRoom)
+  const knight: RoomPlacement['actors'][number] = {
+    asset: 'knight', at: [100, 48], scale: 1, tag: 'player', order: roomNextOrder(initial.placement)
+  }
+  const save = (room: typeof initial, actors: RoomPlacement['actors']) => {
+    expect(saveRoom(game, legacyRoom, randomUUID(), room.revision, { ...room.placement, actors }, false)).toMatchObject({ ok: true })
+    return openRoom(game, legacyRoom)
+  }
+  const base = save(initial, [knight])
+  const moved = { ...knight, at: [120, 60] as [number, number] }
+  const draft = keepRoomDraft(game, legacyRoom, randomUUID(), { ...base.placement, actors: [moved] }, base.placement)
+  // An older editor can reuse the removed placement's order for a different asset.
+  const order = asset === 'bat_cave' ? knight.order : roomNextOrder(save(base, []).placement)
+  const replacement: RoomPlacement['actors'][number] = { asset, at: [40, 40], scale: 1, tag: 'enemy', order }
+  save(openRoom(game, legacyRoom), [replacement])
+
+  const recovered = openRoom(game, legacyRoom, draft)
+  expect(recovered.placement.actors).toEqual([replacement])
+  const [entry] = recovered.recovery!.conflicts
+  expect(entry).toMatchObject({ kind: 'placement', name: 'knight', saved: '빠짐', mine: 'knight · 120, 60 · 배율 1 · 꼬리표 player' })
+  const resolved = openRoom(game, legacyRoom, draft, undefined, { revision: recovered.revision, id: entry.id, use: 'mine' })
+  expect(resolved.placement.actors).toEqual([replacement, { ...moved, order: order + 1 }])
+  expect(resolved.drafts).not.toContain(draft)
+})
+
+it('describes prop, foot and exit conflicts with the changed values', () => {
+  const { placement, revision } = openRoom(game, legacyRoom)
+  const [rock, ...props] = placement.props
+  const base: RoomPlacement = { ...placement, feet: { knight: [30, 60] }, exits: [{ id: 'east', cell: [2, 2] }] }
+  expect(saveRoom(game, legacyRoom, randomUUID(), revision, base, false)).toMatchObject({ ok: true })
+  const draft = keepRoomDraft(game, legacyRoom, randomUUID(), {
+    ...base, props: [{ ...rock, scale: 2 }, ...props], feet: { knight: [35, 65] },
+    exits: [{ id: 'east', cell: [2, 2], openFrame: rock.name }]
+  }, base)
+  expect(saveRoom(game, legacyRoom, randomUUID(), openRoom(game, legacyRoom).revision, {
+    ...base, props: [{ ...rock, scale: 3 }, ...props], feet: {},
+    exits: [{ id: 'east', cell: [3, 2] }]
+  }, false)).toMatchObject({ ok: true })
+
+  expect(openRoom(game, legacyRoom, draft).recovery?.conflicts).toMatchObject([
+    { name: rock.name, saved: `${rock.name} · 칸 ${rock.x}, ${rock.y} · 배율 3`, mine: `${rock.name} · 칸 ${rock.x}, ${rock.y} · 배율 2` },
+    { name: 'knight', saved: '빠짐', mine: '발밑 · 35, 65' },
+    { name: 'east', saved: 'east · 칸 3, 2 · 열린 문틀 없음', mine: `east · 칸 2, 2 · 열린 문틀 ${rock.name}` }
+  ])
 })
 
 it('uses Python to preserve all old terrain when 02 has no input', () => {
