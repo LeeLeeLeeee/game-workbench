@@ -6,7 +6,7 @@ import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { emptyRoom, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
@@ -211,6 +211,9 @@ function checkPlacement(value: unknown, settings: MapSettings): RoomPlacement {
   if (output?.version !== 2 || !isRecord(value) || (value.passCheck !== undefined && value.passCheck !== 'needed')) {
     throw new Error('고친 방의 배치 파일을 읽을 수 없습니다.')
   }
+  if (value.nextOrder !== undefined && (typeof value.nextOrder !== 'number' || !Number.isSafeInteger(value.nextOrder) || value.nextOrder < 0)) {
+    throw new Error('방의 배치 순서를 읽을 수 없습니다.')
+  }
   if (value.terrainEdits !== undefined && !(Array.isArray(value.terrainEdits) && value.terrainEdits.length === 0)) {
     const fix = { terrain: value.terrainEdits, props: [] }
     if (!isMapFix(fix) || mapFixProblem(settings, output, fix)) throw new Error('칠한 지형 칸을 읽을 수 없습니다.')
@@ -345,13 +348,23 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   let order = roomNextOrder(current)
   const added: { originalOrder: number; save: (order: number) => void }[] = []
   function mergeItem<T>(id: string, label: string, before: T | undefined, saved: T | undefined, mine: T | undefined,
-    change: (value: T | undefined) => void) {
+    describe: (value: T, other: T | undefined) => string, change: (value: T | undefined) => void) {
     if (equal(before, mine) || equal(saved, mine)) return
-    if (apply({ kind: 'placement', id, name: label, saved: JSON.stringify(saved) ?? '없음', mine: JSON.stringify(mine) ?? '없음' },
-      !equal(before, saved))) change(mine)
+    const changedOnDisk = !equal(before, saved)
+    const savedText = saved === undefined ? '빠짐' : describe(saved, mine)
+    const mineText = mine === undefined ? '빠짐' : describe(mine, saved)
+    if (apply({ kind: 'placement', id, name: label, saved: savedText, mine: mineText }, changedOnDisk)) change(mine)
   }
   const matches = matchRoomProps(base.props, props)
   const position = ({ x, y }: MapProp): Point => [x, y]
+  const passLabels = { walk: '걸음', block: '막힘', platform: '발판' }
+  const describeProp = (prop: MapProp, other: MapProp | undefined) => [
+    prop.name, `칸 ${position(prop).join(', ')}`,
+    !equal(prop.offset, other?.offset) && `칸 안 위치 ${(prop.offset ?? [0, 0]).join(', ')}`,
+    prop.scale !== other?.scale && `배율 ${prop.scale ?? 1}`,
+    prop.pass !== other?.pass && `통행 ${prop.pass ? passLabels[prop.pass] : '기본값'}`,
+    prop.front !== other?.front && (prop.front ? '캐릭터 앞' : '캐릭터 뒤')
+  ].filter(Boolean).join(' · ')
   const draftMatches = matchRoomProps(base.props, placement.props)
   const usedDraft = new Set(draftMatches.values())
   const removed = new Set<number>()
@@ -371,7 +384,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
         saved: saved ? position(saved) : null, mine: position(prop) }, !saved || !equal(position(original), position(saved)))) {
         change(saved ? { ...saved, x: prop.x, y: prop.y } : prop)
       }
-    } else mergeItem(`prop:${index}`, original.name, original, saved, prop, change)
+    } else mergeItem(`prop:${index}`, original.name, original, saved, prop, describeProp, change)
   }
   for (const [index, prop] of placement.props.entries()) {
     const id = `new-prop:${index}`
@@ -381,39 +394,51 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     }
     recovered.add(id)
   }
-  const oldActors = new Map(base.actors.map((actor) => [actor.order, actor]))
-  const draftActors = new Map(placement.actors.map((actor) => [actor.order, actor]))
-  const savedActors = new Map(current.actors.map((actor, index) => [actor.order, index]))
+  const actorKey = ({ order, asset }: RoomPlacement['actors'][number]) => `${order}:${asset}`
+  const oldActors = new Map(base.actors.map((actor) => [actorKey(actor), actor]))
+  const draftActors = new Map(placement.actors.map((actor) => [actorKey(actor), actor]))
+  const savedActors = new Map(current.actors.map((actor, index) => [actorKey(actor), index]))
+  const describeActor = (actor: RoomPlacement['actors'][number], other: typeof actor | undefined) => [
+    actor.asset, actor.at.join(', '),
+    actor.scale !== other?.scale && `배율 ${actor.scale}`,
+    actor.tag !== other?.tag && `꼬리표 ${actor.tag || '없음'}`
+  ].filter(Boolean).join(' · ')
   const removedActors = new Set<number>()
-  for (const [id, before] of oldActors) {
-    const index = savedActors.get(id)
-    const mine = draftActors.get(id)
-    mergeItem(`actor:${id}`, before.asset, before, index === undefined ? undefined : actors[index], mine, (value) => {
-      if (index === undefined && value) added.push({ originalOrder: id, save: (order) => actors.push({ ...value, order }) })
+  for (const [key, before] of oldActors) {
+    const index = savedActors.get(key)
+    const mine = draftActors.get(key)
+    mergeItem(`actor:${before.order}`, before.asset, before, index === undefined ? undefined : actors[index], mine, describeActor, (value) => {
+      if (index === undefined && value) added.push({ originalOrder: before.order, save: (order) => actors.push({ ...value, order }) })
       if (index === undefined) return
       if (value) actors[index] = value
       else removedActors.add(index)
     })
   }
-  for (const [id, actor] of draftActors) {
-    const key = `new-actor:${id}`
-    if (oldActors.has(id) || recovered.has(key)) continue
-    if (!actors.some((saved) => equal(saved, actor))) added.push({ originalOrder: id, save: (order) => actors.push({ ...actor, order }) })
-    recovered.add(key)
+  for (const [key, actor] of draftActors) {
+    const id = `new-actor:${actor.order}`
+    if (oldActors.has(key) || recovered.has(id)) continue
+    if (!actors.some((saved) => equal(saved, actor))) added.push({ originalOrder: actor.order, save: (order) => actors.push({ ...actor, order }) })
+    recovered.add(id)
   }
   for (const item of added.sort((a, b) => a.originalOrder - b.originalOrder)) item.save(order++)
   const feet = { ...current.feet }
   for (const asset of new Set([...Object.keys(base.feet), ...Object.keys(placement.feet)])) {
-    mergeItem(`feet:${asset}`, asset, base.feet[asset], current.feet[asset], placement.feet[asset], (value) => {
-      if (value) feet[asset] = value
-      else delete feet[asset]
-    })
+    mergeItem(`feet:${asset}`, asset, base.feet[asset], current.feet[asset], placement.feet[asset],
+      (at) => `발밑 · ${at.join(', ')}`, (value) => {
+        if (value) feet[asset] = value
+        else delete feet[asset]
+      })
   }
   const oldExits = new Map(base.exits.map((exit) => [exit.id, exit]))
   const draftExits = new Map(placement.exits.map((exit) => [exit.id, exit]))
   const exits = new Map(current.exits.map((exit) => [exit.id, exit]))
+  const describeExit = (exit: RoomPlacement['exits'][number], other: typeof exit | undefined) => [
+    exit.id, `칸 ${exit.cell.join(', ')}`,
+    exit.frame !== other?.frame && `닫힌 문틀 ${exit.frame ?? '없음'}`,
+    exit.openFrame !== other?.openFrame && `열린 문틀 ${exit.openFrame ?? '없음'}`
+  ].filter(Boolean).join(' · ')
   for (const id of new Set([...oldExits.keys(), ...draftExits.keys()])) {
-    mergeItem(`exit:${id}`, id, oldExits.get(id), exits.get(id), draftExits.get(id), (value) => {
+    mergeItem(`exit:${id}`, id, oldExits.get(id), exits.get(id), draftExits.get(id), describeExit, (value) => {
       if (value) exits.set(id, value)
       else exits.delete(id)
     })
@@ -441,7 +466,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   }
   const resources = roomResources(game, settings, next, next.unusedTilesets ?? [])
   const images = resources.props
-  const validated = checkPlacement(writeMapOutput(next, roomFootprints(images)), settings)
+  const validated = checkPlacement(keepRoomOrder(current, writeMapOutput(next, roomFootprints(images))), settings)
   if (room.revision !== files.revision()) throw new Error(conflict)
   const changed = !equal(current, validated)
   if (changed) writeJsonAtomic(files.placement, validated)
@@ -465,7 +490,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       if (revision !== files.revision()) throw new Error(conflict)
       const settings = roomSettings(game, name, placement)
       const previous = checkPlacement(readJsonOptional(files.placement), settings)
-      const next = checkPlacement(placement, settings)
+      const next = keepRoomOrder(previous, checkPlacement(placement, settings))
       if ((previous.passCheck === 'needed' && !confirm) !== (next.passCheck === 'needed')) {
         throw new Error('지형 도구의 통행 확인으로 확인 여부를 바꾸세요.')
       }
@@ -499,7 +524,7 @@ export function publishRoom(game: string, name: string, revision: string): Actio
       if (hasRoomRegistration(game, name)) throw new Error(roomRegistrationBlocked)
       if (revision !== files.revision()) throw new Error(conflict)
       const room = openRoomLocked(game, name, files)
-      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, ...data } = room.placement
+      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...data } = room.placement
       if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
       if (room.warnings.length) throw new Error(room.warnings.join(' '))
       if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')
@@ -557,7 +582,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
     return inRoom(game, files, () => {
       if (revision !== files.revision()) throw new Error(conflict)
       const room = openRoomLocked(game, name, files)
-      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, ...map } = room.placement
+      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, ...map } = room.placement
       const usedProps = new Set([...map.props.map((prop) => prop.name), ...map.exits.flatMap((exit) => [exit.frame, exit.openFrame])])
       usedProps.delete(undefined)
       for (const name of usedProps) {

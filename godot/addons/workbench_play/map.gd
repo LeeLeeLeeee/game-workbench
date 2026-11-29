@@ -83,7 +83,7 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		_add_room_node(sprite)
 	for exit: Dictionary in data.get("exits", []):
 		var sprite := Sprite2D.new()
-		sprite.name = "ExitFrame"
+		sprite.name = exit.id
 		sprite.set_meta("map_order", 9223372036854775807)
 		sprite.z_index = -1 if view == "side" else 0
 		_exits[exit.id] = {"data": exit, "sprite": sprite}
