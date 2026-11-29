@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import type { FixEdits } from '../../../shared/maker/files'
 import { confirmationReason } from '../../../shared/maker/job'
 import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId } from '../../../shared/agents'
-import { ROOM_UPDATE_NOTICE } from '../../../shared/contracts/maker'
+import { ROOM_UPDATE_NOTICE, type MakerRegistrationBackup } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
@@ -32,6 +32,7 @@ import { RedoRequest } from './progress/RedoRequest'
 import { StepDetails } from './progress/StepDetails'
 import { usePartEdit } from './progress/usePartEdit'
 import { ResultViews, StagePills } from './progress/StagePills'
+import { RegistrationBackups } from './progress/RegistrationBackups'
 import { StageNotes, stageHelp } from './progress/StageNotes'
 import { useSessionSlot } from '../../wb/SessionMemoryContext'
 
@@ -50,6 +51,7 @@ interface ProgressProps {
   onRequests: () => void
   registered: boolean
   onRegistered: (name: string) => Promise<void>
+  onRegistrationBackups?: (backups: MakerRegistrationBackup[]) => void
   /**
    * The decision screen (2026-11-14): one line of what to decide with the stage pills (할 일, `decision`) or 에셋 한 장's
    * numbered stages and 지금 상태 (`page`); the picture takes the room, and the keys 1–9 (후보), Enter (확정) and R
@@ -91,7 +93,7 @@ export interface AssetFrame {
 
 const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.'
 
-export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, layout, onDecided, onRequested, onOpenAsset, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
+export function Progress({ gameId, view, onChanged, onRequests, registered: alreadyRegistered, onRegistered, onRegistrationBackups, layout, onDecided, onRequested, onOpenAsset, onPlacementPaint, frame, run: runOptions = {} }: ProgressProps) {
   const { autoContinue = false, queued = null, onOpenSettings, blocked = null } = runOptions
   const { job, registration } = view
   const registered = registration ? registration.state === 'current' : alreadyRegistered
@@ -109,6 +111,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const page = layout === 'page'
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState('')
+  const [receipt, setReceipt] = useState<{ char: string; backups: MakerRegistrationBackup[] }>()
+  const recentBackups = receipt?.char === view.char ? receipt.backups : []
   const [selected, setSelected] = useState<StageId | null>(null)
   const [redoTarget, setRedoTarget] = useState<StepId | null>(null)
   const [detailsStage, setDetailsStage] = useState<StageId | null>(null)
@@ -392,7 +396,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       onChanged()
       return { ok: false, problems: [{ field: 'register', message: result.message }] }
     }
-    await onRegistered(view.char)
+    if (result.backups?.length) {
+      setReceipt({ char: view.char, backups: result.backups })
+      onRegistrationBackups?.(result.backups)
+    } else await onRegistered(view.char)
     return { ok: true }
   }) }
   const openRegistered = (): void => { void act(async () => {
@@ -615,6 +622,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           {conflict.original && <Button disabled={busy} onClick={() => void recoverRegistration({ token: conflict.token, use: 'original' })}>보관한 원본 복원</Button>}
         </div>}
         {journal && <Button onClick={() => void window.wb.revealInFinder(gameId, journal.replace(/\/journal$/, '/originals'))}>원본 보관 폴더 열기</Button>}
+        {recentBackups.length > 0 && <p role="status">게임에 다시 넣었습니다.</p>}
+        <RegistrationBackups gameId={gameId} backups={[
+          ...recentBackups, ...(registration.backups ?? []).filter(file => !recentBackups.some(recent => recent.backup === file.backup))
+        ]} />
         {registration.files.length > 0 && <ul>{registration.files.map(file =>
           <li key={file.path}><code>{file.path}</code> · {file.detail}</li>)}</ul>}
       </section>}

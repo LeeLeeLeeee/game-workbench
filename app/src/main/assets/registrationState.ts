@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { PNG } from 'pngjs'
+import type { MakerRegistrationBackup } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
@@ -11,6 +12,7 @@ import {
 
 export { REGISTRATION_MARKER }
 export const REGISTRATION_JOURNALS = '.workbench/registration'
+export const registrationWorkPath = (id: string, transaction: string) => `${REGISTRATION_JOURNALS}/${id}/${transaction}`
 export const registrationRecordPath = (maker: string) => maker + '/registered-v2.json'
 export const registrationId = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9-]{1,100}$/.test(value)
 export const validHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
@@ -61,6 +63,13 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   files: Record<string, OwnedRegistrationFile>
   assetJsonFields: RegistrationField[]
   preservedLegacyPaths?: string[]
+  preservedBackups?: { path: string; transactionId: string; index: number }[]
+}
+
+export function registrationBackups(record: RegistrationV2, transactionId?: string): MakerRegistrationBackup[] {
+  return (record.preservedBackups ?? []).filter(file => !transactionId || file.transactionId === transactionId)
+    .map(file => ({ path: file.path,
+      backup: `${registrationWorkPath(record.registrationId, file.transactionId)}/originals/${file.index}` }))
 }
 
 export type RegistrationState =
@@ -99,6 +108,13 @@ export function parseV2(raw: unknown, maker: string, asset: string): Registratio
         throw new Error(`보존한 등록 경로를 읽을 수 없습니다: ${path}`)
       }
       paths.add(path)
+    }
+  }
+  if (raw.preservedBackups !== undefined) {
+    if (raw.kind !== 'map' || !Array.isArray(raw.preservedBackups) || raw.preservedBackups.some(file =>
+      !isRecord(file) || typeof file.path !== 'string' || !mapRootOutputs.includes(file.path) ||
+      !registrationId(file.transactionId) || typeof file.index !== 'number' || !Number.isSafeInteger(file.index) || file.index < 0)) {
+      throw new Error('게임 원본 보관 위치를 읽을 수 없습니다.')
     }
   }
   const fields = new Set<string>()
@@ -232,11 +248,17 @@ function archivedMapOutputs(game: string, maker: string, step: string, attempt: 
     const number = /^_attempt-([1-9]\d*)$/.exec(entry)?.[1]
     if (!number || Number(number) >= attempt) return []
     const folder = `${step}/${entry}`
-    const document = `${maker}/${folder}/map-archive.json`
+    let document = `${maker}/${folder}/_attempt-map-archive.json`
+    let archiveFolder = '_attempt-outputs'
     let bytes: Buffer | null
     let raw: unknown
     try {
       bytes = registrationBytes(game, document)
+      if (bytes === null) {
+        document = `${maker}/${folder}/map-archive.json`
+        archiveFolder = 'outputs'
+        bytes = registrationBytes(game, document)
+      }
       if (!bytes) return []
       raw = JSON.parse(bytes.toString('utf8'))
     } catch { return [] }
@@ -247,7 +269,7 @@ function archivedMapOutputs(game: string, maker: string, step: string, attempt: 
     const outputs = new Map<string, { path: string; hash: string }>()
     for (const file of raw.outputs) {
       if (!isRecord(file) || typeof file.source !== 'string' || !mapRootOutputs.includes(file.source) ||
-          file.archive !== `outputs/${file.source}` || !validHash(file.sha256) || outputs.has(file.source)) return []
+          file.archive !== `${archiveFolder}/${file.source}` || !validHash(file.sha256) || outputs.has(file.source)) return []
       outputs.set(file.source, { path: `${folder}/${file.archive}`, hash: file.sha256 })
     }
     return [{ document, bytes, outputs }]
@@ -378,8 +400,16 @@ export function previewLegacyRegistration(
       preview.issues.push(`기존 파일을 인수할 수 없습니다 (${state}): ${dest}/${file.path}`)
       preview.files.push({ path: file.path, state, candidates: attemptCandidates(game, maker, step, file.source, current) })
     }
-    preview.assetJsonFields = automaticFrameFields(game, maker, dest,
-      preview.files.filter(file => file.state === 'adopt').map(file => file.path), readMakerManifest)
+    const adopted = preview.files.filter(file => file.state === 'adopt').map(file => file.path)
+    preview.assetJsonFields = automaticFrameFields(game, maker, dest, adopted, readMakerManifest)
+    if (kind === 'map' && preview.files.some(file => file.path === 'map-preview.png' && file.state === 'preserve')) {
+      try {
+        // Default frame geometry is independent of who owns the existing PNG.
+        preview.assetJsonFields.push(...automaticFrameFields(game, maker, dest, ['map-preview.png'], readMakerManifest))
+      } catch {
+        // An unreadable PNG can still be preserved, but cannot establish the default geometry.
+      }
+    }
   } catch (error) {
     preview.issues.push(error instanceof Error ? error.message : String(error))
   }

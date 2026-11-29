@@ -110,11 +110,18 @@ def update_painted(d, path, read, build, write=status.write_json_atomic):
     raise status.Stop(f"{path.name}이 계속 바뀌고 있습니다. 다른 작업이 끝난 뒤 다시 시도하세요.")
 
 
-def recent_files(path, after=-1):
+def recent_files(path, after=-1, *, archive_subfolder=None):
     """Read the working copy after the newest archived copy, so newer paint takes precedence."""
-    archives = ((int(p.name.removeprefix("_attempt-")), p / path.name)
-                for p in path.parent.glob("_attempt-*") if p.name.removeprefix("_attempt-").isdigit())
-    previous = max((entry for entry in archives if entry[0] > after and entry[1].exists()), default=None)
+    archives = []
+    for folder in path.parent.glob("_attempt-*"):
+        number = folder.name.removeprefix("_attempt-")
+        if not number.isdigit() or int(number) <= after:
+            continue
+        private = folder / archive_subfolder / path.name if archive_subfolder else None
+        candidate = private if private and private.exists() else folder / path.name
+        if candidate.exists():
+            archives.append((int(number), candidate))
+    previous = max(archives, default=None)
     return ([previous[1]] if previous else []) + ([path] if path.exists() else [])
 
 
@@ -145,11 +152,14 @@ def placement_sources(d):
     path = d / "05-map/placement.json"
     discarded = max((int(p.name.removeprefix("_attempt-"))
                      for p in path.parent.glob("_attempt-*")
-                     if p.name.removeprefix("_attempt-").isdigit() and (p / "placement-discarded").is_file()), default=-1)
+                     if p.name.removeprefix("_attempt-").isdigit() and (
+                         (p / "_attempt-placement-discarded").is_file() or
+                         ((p / "placement-discarded").is_file() and not (p / status.MAP_ARCHIVE_RECORD).exists())
+                     )), default=-1)
     sources = recent_files(path, discarded)
     if sources or discarded >= 0:
         return sources
-    sources = recent_files(path.with_name("map.json"))
+    sources = recent_files(path.with_name("map.json"), archive_subfolder=status.MAP_ARCHIVE_OUTPUTS)
     # Old rooms can lack placement.json. A result that interrupted drawing is never a legacy placement.
     if any(path.parent.glob("_attempt-*/output-changed-*/map.json")):
         return sources

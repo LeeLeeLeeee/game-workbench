@@ -12,7 +12,7 @@ import {
   registrationBytes, registrationHash, registrationJson, registrationPath, type FileState
 } from './registrationOutput'
 import {
-  AUTO_FRAME_FIELDS, previewLegacyRegistration, readRegistration, REGISTRATION_MARKER, registrationRecordPath,
+  AUTO_FRAME_FIELDS, previewLegacyRegistration, readRegistration, REGISTRATION_MARKER, registrationBackups, registrationRecordPath,
   type OwnedRegistrationFile, type RegistrationField, type RegistrationV2
 } from './registrationState'
 import { registrationJsonBytes, type RegistrationTransaction, type RegistrationWrite } from './registrationTransaction'
@@ -77,6 +77,8 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       if (state.journal) return { preview: { ...preview, state: 'recovery-needed', reason: state.reason, journal: state.journal } }
       throw new Error(state.reason)
     }
+    const previous = 'record' in state ? state.record : undefined
+    if (previous?.preservedBackups?.length) preview.backups = registrationBackups(previous)
     if (!hasStaticRegistration(spec.kind) || view.fileProblem || view.stale || job.broken || !job.started ||
         job.steps.some(step => step.state !== 'done' || step.waiting !== null)) {
       throw new Error('모든 제작 단계와 확인을 마친 뒤 등록할 수 있습니다.')
@@ -104,7 +106,6 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
     if (contract.issues.length) throw new Error(contract.issues.join('\n'))
     const sources = new Map<string, { bytes: Buffer; file: OwnedRegistrationFile }>()
     const checked = new Map<string, string | null>()
-    const previous = 'record' in state ? state.record : undefined
     const destination = state.state === 'removed' && !registrationPath(game, dir).stat ? 'absent'
       : state.state === 'removed' || state.state === 'none' ? 'empty' : 'existing'
     const names = new Set<string>()
@@ -183,6 +184,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       files: state.state === 'removed' ? {} : { ...previous?.files },
       assetJsonFields: state.state === 'removed' ? [] : previous?.assetJsonFields ?? []
     }
+    if (previous?.preservedBackups) record.preservedBackups = [...previous.preservedBackups]
     const writes: RegistrationWrite[] = []
     let adopting = false
     let replacingPreserved = false
@@ -337,7 +339,11 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
           if (legacyMap && file.state === 'add' && unresolved.has(file.path)) continue
           checkSharedPath(file.path)
           add(file.path, file.current)
-          if (replacements.has(file.path)) replacingPreserved = true
+          if (replacements.has(file.path) && file.current !== null) {
+            replacingPreserved = true
+            record.preservedBackups ??= []
+            record.preservedBackups.push({ path: file.path, transactionId: record.transactionId, index: writes.length - 1 })
+          }
           unresolved.delete(file.path)
         }
       }
@@ -347,6 +353,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       }
       if (!targetMotions || !isRecord(targetLayout)) throw new Error(`게임의 프레임 설정을 확인하세요: ${layoutPath}`)
       const changedMotions: Record<string, unknown> = {}
+      const frameChanges: string[] = []
       const publishingMap = kind === 'map' && (writes.length > 0 || adopting)
       for (const [motion, image] of images) {
         const frames = targetMotions[motion]
@@ -360,6 +367,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
           validateFrames(motion, stillAutomatic ? { ...frames, ...values } : frames, image, layoutPath)
           if (stillAutomatic && AUTO_FRAME_FIELDS.some(field => frames[field] !== values[field])) {
             changedMotions[motion] = { ...frames, ...values }
+            frameChanges.push(`${motion} ${frames.frameWidth}×${frames.frameHeight} → ${values.frameWidth}×${values.frameHeight}`)
           }
         } else if (publishingMap) {
           const installed = readImage(registrationBytes(game, dir + '/' + path), dir + '/' + path)
@@ -389,7 +397,7 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       }
       if (Object.keys(changedMotions).length) {
         write('asset.json', checked.get(layoutPath)!, registrationJsonBytes({ ...targetLayout, motions: { ...targetMotions, ...changedMotions } }))
-        preview.files.push({ path: 'asset.json', detail: `${Object.keys(changedMotions).join(', ')}의 자동 프레임 설정 갱신` })
+        preview.files.push({ path: 'asset.json', detail: `자동 프레임 설정 갱신 · ${frameChanges.join(', ')}` })
       }
       if (preview.state !== 'repair') {
         if (writes.length === 0 && gameChanges.length) {

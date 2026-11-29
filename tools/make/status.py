@@ -178,6 +178,23 @@ def save(d, status, now=None):
     write_json_atomic(Path(d) / "status.json", status)
 
 
+# The step folder never moves entries starting with "_attempt-".
+MAP_ARCHIVE_RECORD = "_attempt-map-archive.json"
+MAP_ARCHIVE_OUTPUTS = "_attempt-outputs"
+
+
+def check_map_archive_targets(dest, targets):
+    parents = {dest, *(target.parent for target in targets)}
+    for parent in parents:
+        if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+            raise Stop(f"맵 보관 폴더 경로가 이미 사용 중입니다: {parent}")
+    seen = set()
+    for target in targets:
+        if target in seen or target.exists() or target.is_symlink():
+            raise Stop(f"맵 보관 파일 경로가 이미 사용 중입니다: {target}")
+        seen.add(target)
+
+
 def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False):
     """Move the step folder's files (and outputs kept elsewhere, e.g. <char>.aseprite) into <step>/_attempt-<n>/."""
     d, out = Path(d), Path(d) / step
@@ -189,13 +206,31 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
     placement_hash = sha256(placement) if map_attempt and placement.is_file() else None
     confirmed_roots = {d / output["file"] for output in rec["outputs"]
                        if output["file"] in ("map.json", "map-preview.png", "map-ground.png")} if map_attempt else set()
-    outputs = []
+    moving = [p for p in out.iterdir() if p.name != paint and not p.name.startswith("_attempt-")] if out.exists() else []
+    if STEP_RULES[step].get("fix") not in ("joints", "cells"):
+        moving += [d / o["file"] for o in rec["outputs"] if (d / o["file"]).exists() and out not in (d / o["file"]).parents]
+    moves = [(p, dest / MAP_ARCHIVE_OUTPUTS / p.name if p in confirmed_roots else dest / p.name) for p in moving]
+    outputs = [{"source": p.name, "archive": f"{MAP_ARCHIVE_OUTPUTS}/{p.name}", "sha256": sha256(p)}
+               for p, _ in moves if p in confirmed_roots]
+    record = dest / MAP_ARCHIVE_RECORD
+    marker = dest / "_attempt-placement-discarded"
+    if step == "05-map" and paint:
+        targets = [target for _, target in moves]
+        if outputs:
+            targets.append(record)
+        if discard_placement:
+            targets.append(marker)
+        paint_target = dest / paint
+        # An archived placement from an interrupted retry stays available for merging.
+        if paint_target.is_symlink() or (paint_target.exists() and not paint_target.is_file()):
+            raise Stop(f"맵 배치 보관 경로가 이미 사용 중입니다: {paint_target}")
+        check_map_archive_targets(dest, targets)
     if discard_placement:
         from map_terrain import locked
         source = out / paint
         with locked(d, paint):
             dest.mkdir(parents=True, exist_ok=True)
-            (dest / "placement-discarded").touch()
+            marker.touch(exist_ok=False)
             if source.exists():
                 target = dest / paint
                 if target.exists():
@@ -204,23 +239,14 @@ def archive(d, step, rec, spec, *, without_colour=False, discard_placement=False
     elif paint:
         from map_terrain import archive_paint
         note = archive_paint(d, out / paint, dest / paint, spec, rec.get("inputs", {}), without_colour=without_colour)
-    moving = [p for p in out.iterdir() if p.name != paint and not p.name.startswith("_attempt-")] if out.exists() else []
-    if STEP_RULES[step].get("fix") not in ("joints", "cells"):
-        moving += [d / o["file"] for o in rec["outputs"] if (d / o["file"]).exists() and out not in (d / o["file"]).parents]
-    for p in moving:
-        root_output = p in confirmed_roots
-        target = dest / "outputs" / p.name if root_output else dest / p.name
-        if root_output:
-            if target.exists():
-                raise Stop(f"이전 맵 출력 보관 파일이 이미 있습니다: {target}")
-            outputs.append({"source": p.name, "archive": f"outputs/{p.name}", "sha256": sha256(p)})
+    for p, target in moves:
         # Preserve the hand-edited atlas and the last exported copy when they share a name.
         if step == "05-tileset" and p.parent != out and target.exists():
             target = dest / "outputs" / p.name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(p), str(target))
-    if outputs and placement_hash:
-        write_json_atomic(dest / "map-archive.json", {
+    if outputs:
+        write_json_atomic(record, {
             "version": 1, "attempt": rec["attempt"], "startedAt": rec.get("startedAt"), "endedAt": rec.get("endedAt"),
             "placementSha256": placement_hash, "outputs": outputs,
         })
@@ -252,7 +278,8 @@ def fix_edits(d, dec, rec):
         draft = root / "map.json"
         if not draft.exists():
             archive = root / "05-map" / f"_attempt-{rec['attempt']}"
-            draft = next((p for p in (archive / "outputs/map.json", archive / "map.json") if p.exists()), draft)
+            candidates = [archive / MAP_ARCHIVE_OUTPUTS / "map.json"] if (archive / MAP_ARCHIVE_RECORD).exists() else [archive / "outputs/map.json", archive / "map.json"]
+            draft = next((p for p in candidates if p.exists()), draft)
         try:
             layout = json.loads(draft.read_text(encoding="utf-8"))
         except (OSError, ValueError):

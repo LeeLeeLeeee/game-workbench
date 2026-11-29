@@ -13,7 +13,7 @@ import { realInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 
 import { compareRegistration, hasStaticRegistration, outputContract, registrationJson, safeRegistrationPath } from './registrationOutput'
-import { pendingRegistration, readRegistration, registrationJournalPaths } from './registrationState'
+import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
 import { planStaticRegistration, unexpectedMaterialPng } from './staticRegistration'
 import { applyDefaultRegistrationSettings, executeRegistration, recoverRegistration, RegistrationConflict, registrationWorkInProgress, withRegistrationLock, type RegistrationCheckpoint } from './registrationTransaction'
 
@@ -310,9 +310,13 @@ export function registerMake(gamePath: string, char: string, options?: { approva
       if (preview.state === 'current' && readSettings(gamePath).characterDir !== null) return { ok: true }
       return withRegistrationLock(gamePath, view.dir, dir, () => {
         if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
-        if (transaction) executeRegistration(gamePath, transaction, options?.checkpoint)
-        else applyDefaultRegistrationSettings(gamePath, dir)
-        return { ok: true }
+        if (!transaction) {
+          applyDefaultRegistrationSettings(gamePath, dir)
+          return { ok: true }
+        }
+        executeRegistration(gamePath, transaction, options?.checkpoint)
+        const backups = registrationBackups(transaction.record, transaction.record.transactionId)
+        return backups.length ? { ok: true, backups } : { ok: true }
       })
     }
     return withRegistrationLock(gamePath, view.dir, dir, () => {

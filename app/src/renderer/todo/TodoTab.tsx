@@ -1,10 +1,12 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AnimationView } from '../../shared/animation'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
+import type { MakerRegistrationBackup } from '../../shared/contracts/maker'
 import type { MakerView } from '../../shared/types'
 import { AnimationJobView } from '../assets/AnimationPanel'
 import { useWorkbenchQuery } from '../wb/useWorkbenchQuery'
 import { Progress } from '../assets/maker/Progress'
+import { RegistrationBackups } from '../assets/maker/progress/RegistrationBackups'
 import type { PlayLocation } from '../gym/EffectsLab'
 import { errorText, isEditableTarget } from '../input'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
@@ -119,9 +121,15 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
     const all = todo?.items ?? []
     return TODO_GROUPS.flatMap((group) => bundles(all.filter((item) => item.group === group.id)).flatMap((bundle) => bundle.items))
   }, [todo])
+  const [receipt, setReceipt] = useState<{ gameId: string; char: string; title: string; backups: MakerRegistrationBackup[] }>()
   const [selected, setSelected] = useState<string | null>(null)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const current = items.find((item) => item.key === selected) ?? items.find((item) => item.group === 'review') ?? items[0] ?? null
+  const completed = receipt?.gameId === gameId ? receipt : undefined
+  const select = (key: string): void => {
+    setReceipt(undefined)
+    setSelected(key)
+  }
   const list = useRef<HTMLElement>(null)
   const focusNext = useRef<string | null>(null)
   const decided = useCallback(() => setSelected((key) => nextReview(items, key ?? current?.key ?? null)?.key ?? null), [items, current?.key])
@@ -148,7 +156,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
       if (!next) return
       e.preventDefault()
       focusNext.current = next.key
-      setSelected(next.key)
+      select(next.key)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -164,7 +172,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
       else next.delete(bundle.id)
       return next
     })
-    if (opening && !bundle.items.some((item) => item.key === current?.key)) setSelected(bundle.items[0].key)
+    if (opening && !bundle.items.some((item) => item.key === current?.key)) select(bundle.items[0].key)
   }
 
   const listColumn = <aside ref={list} aria-label="할 일 목록" className="todo-list workspace-list">
@@ -175,7 +183,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
           <h2 className="todo-group-head">{group.label} <span>{rows.length}</span></h2>
           {bundles(rows).map((bundle) => {
             const [first] = bundle.items
-            if (bundle.items.length === 1) return <Row key={first.key} item={first} label={first.title} current={first.key === current?.key} onSelect={() => setSelected(first.key)} />
+            if (bundle.items.length === 1) return <Row key={first.key} item={first} label={first.title} current={first.key === current?.key} onSelect={() => select(first.key)} />
             if (first.target.kind !== 'animation') return null
             const [asset] = splitTitle(first.title)
             const expanded = open.has(bundle.id)
@@ -186,7 +194,7 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
                 <span className="todo-row-title">{asset} · 새 동작 {bundle.items.length}개</span>
                 <span className="todo-row-task">{same ? first.task : '펼쳐서 하나씩 보세요'}</span>
               </button>
-              {expanded && bundle.items.map((item) => <Row key={item.key} item={item} child current={item.key === current?.key} onSelect={() => setSelected(item.key)}
+              {expanded && bundle.items.map((item) => <Row key={item.key} item={item} child current={item.key === current?.key} onSelect={() => select(item.key)}
                 label={splitTitle(item.title)[1]} />)}
             </div>
           })}
@@ -196,14 +204,18 @@ export function TodoTab({ gameId, todo, onOpenMake, onLogic, onPlayAsset, onOpen
     </aside>
 
   return <ReviewListContext.Provider value={listColumn}>
-    {current === null ? <TodoFrame head={<ScreenHeader title="할 일" status={{ word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
+    {completed ? <TodoFrame head={<ScreenHeader title={completed.title} status={{ word: '게임에 다시 넣었습니다' }}
+        actions={<><Button onClick={() => onOpenMake(completed.char)}>제작 화면 열기</Button><Button onClick={() => setReceipt(undefined)}>닫기</Button></>} />}>
+        <RegistrationBackups gameId={gameId} backups={completed.backups} />
+      </TodoFrame> : current === null ? <TodoFrame head={<ScreenHeader title="할 일" status={{ word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
         actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
         primary={<Button variant="primary" onClick={go.newAsset}>새 에셋</Button>} />}>
         <div className="todo-empty"><p className="caption">확인할 것 없음</p></div></TodoFrame>
       : current.target.kind === 'make' ? current.group === 'notice'
         ? <TodoFrame head={<ScreenHeader title={current.title} status={{ ...itemStatus(current), wrap: true }}
           actions={<Button onClick={() => current.target.kind === 'make' && onOpenMake(current.target.char)}>제작 화면 열기</Button>} />} />
-        : <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onRequested={setSelected} onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenSettings={onOpenSettings} />
+        : <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onRequested={setSelected}
+          onRegistrationBackups={(char, backups) => setReceipt({ gameId, char, title: current.title, backups })} onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenSettings={onOpenSettings} />
       : current.target.kind === 'animation' ? <AnimationDecision key={current.key} item={current} gameId={gameId} asset={current.target.asset} id={current.target.id} onDecided={decided} />
       : <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
         onLogic={onLogic} onOpenSkill={(id) => onPlayAsset({ kind: 'skill', id })} onOpenSettings={onOpenSettings} />}
@@ -227,9 +239,10 @@ function Head({ item }: { item: TodoItem }) {
 }
 
 /** A made asset's stage review: the 제작 screen's own Progress in its decision layout. */
-function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOpenSettings }: { item: TodoItem; gameId: string; char: string; onDecided: () => void
+function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOpenSettings, onRegistrationBackups }: { item: TodoItem; gameId: string; char: string; onDecided: () => void
   /** 다시 요청 keeps this item on screen (G-103): it leaves 내 차례, so the list's first review item would take its place.
    *  Its own key, not the one picked before, which may have left the list (T7 review P2-6). */
+  onRegistrationBackups: (char: string, backups: MakerRegistrationBackup[]) => void
   onRequested: (key: string) => void; onOpen: () => void; onOpenSettings: () => void }) {
   const [view, setView] = useState<MakerView | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
@@ -247,7 +260,7 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
   if (view === null) return <TodoFrame head={<Head item={item} />}><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></TodoFrame>
   return <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} onOpenAsset={onOpen} registered={false}
-    onRegistered={async () => undefined} onDecided={onDecided} onRequested={pinItem} onPlacementPaint={pinItem} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings, blocked: item.blockedReason ? itemStatus(item) : null }} />
+    onRegistrationBackups={(backups) => onRegistrationBackups(char, backups)} onRegistered={async () => undefined} onDecided={onDecided} onRequested={pinItem} onPlacementPaint={pinItem} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings, blocked: item.blockedReason ? itemStatus(item) : null }} />
 }
 
 /** An animation request's playback review (애니메이션 만들기's AnimationJobView), read on its own. */

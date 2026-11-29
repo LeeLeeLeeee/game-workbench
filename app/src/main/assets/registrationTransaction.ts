@@ -9,7 +9,7 @@ import type { GameEntry, GameSettings, MaterialRecoveryChoice, MaterialRecoveryC
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
 import { emptyRegistrationDirectory, hasStaticRegistration, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
 import {
-  matchingMarker, registrationSiblings, parseV2, pendingRegistration, REGISTRATION_JOURNALS, REGISTRATION_MARKER, registrationId, registrationRecordPath, validHash,
+  matchingMarker, registrationSiblings, parseV2, pendingRegistration, REGISTRATION_JOURNALS, REGISTRATION_MARKER, registrationId, registrationRecordPath, registrationWorkPath, validHash,
   type RegistrationV2
 } from './registrationState'
 
@@ -442,7 +442,7 @@ export function applyDefaultRegistrationSettings(game: string, dir?: string) {
 export function executeRegistration(game: string, tx: RegistrationTransaction, checkpoint?: (point: RegistrationCheckpoint) => void) {
   const { record, maker } = tx
   const { dir, registrationId: id, transactionId: transaction } = record
-  const work = `${REGISTRATION_JOURNALS}/${id}/${transaction}`
+  const work = registrationWorkPath(id, transaction)
   const journalPath = work + '/journal'
   const makerStat = registrationPath(game, maker).stat
   if (!makerStat?.isDirectory()) throw new Error(`제작 폴더를 찾을 수 없습니다: ${maker}`)

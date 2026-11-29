@@ -331,6 +331,32 @@ room('keeps archived files that match in name and bytes without evidence of the 
   expect(record(game)?.preservedLegacyPaths).toEqual(['map.json', 'map-preview.png'])
 })
 
+room.each([449, 896])('updates the default frame after unproven archive migration to %i pixels', (width) => {
+  const game = fixture()
+  const name = asset
+  const makerDir = 'art/make/' + name
+  const gameDir = 'assets/characters/' + name
+  const layout = join(game, gameDir, 'asset.json')
+  archiveV1Attempt(game, false, name)
+  revise(game, width, makerDir)
+  const before = readFileSync(layout)
+  const original = JSON.parse(before.toString()).motions['map-preview']
+  expect(original).toEqual({ frameWidth: 448, frameHeight: 224, frameCount: 1 })
+
+  const migration = registrationPreview(game, name)
+  expect(migration?.state).toBe('migrate')
+  expect(registerMake(game, name, { approval: migration?.approval })).toEqual({ ok: true })
+  expect(readFileSync(layout)).toEqual(before)
+  expect(readV2(game, makerDir, name)?.preservedLegacyPaths).toContain('map-preview.png')
+
+  const update = registrationPreview(game, name)
+  expect(update).toMatchObject({ state: 'update', replacesPreserved: true, files: expect.arrayContaining([
+    { path: 'asset.json', detail: expect.stringContaining(`448×224 → ${width}×224`) }
+  ]) })
+  expect(registerMake(game, name, { approval: update?.approval })).toMatchObject({ ok: true })
+  expect(JSON.parse(readFileSync(layout, 'utf8')).motions['map-preview']).toEqual({ ...original, frameWidth: width })
+})
+
 room('preserves a stage file archived under the name of a root output that v1 did not publish', () => {
   const game = fixture()
   editStatus(game, final => { final.outputs = final.outputs.filter(file => file.file !== 'map.json') })
@@ -346,7 +372,9 @@ room('preserves a stage file archived under the name of a root output that v1 di
   expect(update).toMatchObject({ state: 'update', approval: expect.any(String) })
   expect(registerMake(game, asset).ok).toBe(false)
   expect(snapshot(game)[dest + '/map.json']).toBe(before[dest + '/map.json'])
-  expect(registerMake(game, asset, { approval: update?.approval })).toEqual({ ok: true })
+  const result = registerMake(game, asset, { approval: update?.approval })
+  expect(result).toMatchObject({ ok: true, backups: [{ path: 'map.json', backup: expect.any(String) }] })
+  expect(registration(game)?.backups).toEqual(result.ok ? result.backups : undefined)
 })
 
 room.each(['v1', 'invalid', 'missing'])('rejects publication when the working placement is %s', state => {
