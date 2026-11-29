@@ -36,6 +36,8 @@ it('recovers placements and exports two numbered scenes without rewriting the re
   expect(initial.viewport).toEqual([224, 112])
   expect(initial.settings.props).not.toContain('extra_rock')
   expect(initial.props.extra_rock.folder).toBeDefined()
+  expect(initial.props.draft_cave_rock.folder).toBeDefined()
+  expect(Object.keys(initial.actors)).toEqual(['knight'])
   expect(initial.actors.knight.image.width).toBe(80)
 
   const at = roomPropFoot(initial.placement, [7, 5], [1, 1])

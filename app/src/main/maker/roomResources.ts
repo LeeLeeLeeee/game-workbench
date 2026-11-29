@@ -111,6 +111,8 @@ export function roomResources(game: string, settings: MapSettings,
       if (!from) throw new Error()
       const meta = readJsonOptional(file(from, 'asset.json'))
       if (!isRecord(meta) || !isRecord(meta.motions)) throw new Error()
+      const kind = meta.kind ?? (registeredSource(name, 'prop.json') ? 'prop' : 'character')
+      if (kind !== 'character') throw new Error()
       const motion = ['idle', 'stand', ...Object.keys(meta.motions)].find((id) =>
         /^[a-z0-9_-]+$/.test(id) && existsSync(join(game, from, `${id}.png`)))
       if (!motion) throw new Error()
