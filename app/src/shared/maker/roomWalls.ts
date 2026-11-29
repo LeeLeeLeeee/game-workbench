@@ -1,0 +1,131 @@
+import type { MapV2 } from './map'
+import type { Point } from './projection'
+import type { RoomPlacement } from './room'
+import type { RoomImage } from './roomGround'
+
+export interface RoomWallSet {
+  height: number
+  lowHeight: number
+  masks: Record<number, number>
+  fallback: number
+  high: Record<number, RoomImage>
+  low: Record<number, RoomImage>
+}
+
+export type RoomWallSets = Record<string, RoomWallSet>
+type WallExit = MapV2['exits'][number]
+type WallCell = { cell: Point; wall: string | null }
+
+const neighbors = [[0, -1, 1], [1, 0, 4], [0, 1, 16], [-1, 0, 64]]
+const cellKey = ([x, y]: Point) => `${x},${y}`
+const wallName = (key: string) => key.split(':')[0]
+
+export function roomWallPiece(mask: number, set: Pick<RoomWallSet, 'masks' | 'fallback'>) {
+  const straight = mask === 4 ? 68 : mask === 16 ? 17 : mask
+  const piece = set.masks[mask] ?? set.masks[straight]
+  return { index: piece ?? set.fallback, fallback: piece === undefined }
+}
+
+const framedCells = (exits: WallExit[]) => exits.filter((exit) => exit.frame || exit.openFrame).map(({ cell }) => cell)
+
+function pieceAt(walls: MapV2['walls'], sets: RoomWallSets, frames: Set<string>, x: number, y: number) {
+  const key = walls[y][x]
+  if (key === null) return { index: -1, fallback: false }
+  const name = wallName(key)
+  if (!Object.hasOwn(sets, name)) return
+  let mask = 0
+  for (const [dx, dy, bit] of neighbors) {
+    const nx = x + dx, ny = y + dy
+    if (walls[ny]?.[nx] === key || frames.has(cellKey([nx, ny]))) mask |= bit
+  }
+  return roomWallPiece(mask, sets[name])
+}
+
+export function roomWallFallbacks(room: Pick<MapV2, 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets): number {
+  const frames = new Set(framedCells(room.exits).map(cellKey))
+  let count = 0
+  room.walls.forEach((row, y) => row.forEach((wall, x) => {
+    if (wall === null) return
+    const piece = pieceAt(room.walls, sets, frames, x, y)
+    if (piece?.fallback && piece.index === room.wallPieces[y][x]) count++
+  }))
+  return count
+}
+
+function updateWalls(room: RoomPlacement, changes: WallCell[], sets: RoomWallSets): RoomPlacement {
+  const walls = room.walls.slice()
+  const rows = new Set<number>()
+  const wallSets = new Map(room.wallSets.map((set) => [set.name, set]))
+  for (const { cell: [x, y], wall } of changes) {
+    if (!rows.has(y)) {
+      walls[y] = walls[y].slice()
+      rows.add(y)
+    }
+    walls[y][x] = wall
+    if (wall === null) continue
+    const name = wallName(wall)
+    const set = sets[name]
+    if (set) wallSets.set(name, { name, height: set.height, lowHeight: set.lowHeight })
+  }
+  if (!rows.size) return room
+  return { ...room, walls, wallSets: [...wallSets.values()] }
+}
+
+export function paintRoomWalls(room: RoomPlacement, cells: Point[], wall: string | null, sets: RoomWallSets): RoomPlacement {
+  if (room.view !== 'quarter' || (wall !== null && !Object.hasOwn(sets, wallName(wall)))) return room
+  const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
+  return updateWalls(room, cells.filter(([x, y]) => room.walls[y][x] !== wall && !exits.has(cellKey([x, y])))
+    .map((cell) => ({ cell, wall })), sets)
+}
+
+export function surroundRoom(room: RoomPlacement, name: string, sets: RoomWallSets): RoomPlacement {
+  if (room.view !== 'quarter' || !Object.hasOwn(sets, name)) return room
+  const [cols, rows] = room.size
+  const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
+  const cells: WallCell[] = []
+  function add(x: number, y: number, wall: string) {
+    if (room.walls[y][x] === null && !exits.has(cellKey([x, y]))) cells.push({ cell: [x, y], wall })
+  }
+  for (let x = 0; x < cols; x++) add(x, 0, name)
+  for (let y = 1; y < rows; y++) add(0, y, name)
+  for (let x = 1; x < cols; x++) add(x, rows - 1, `${name}:low`)
+  for (let y = 1; y < rows - 1; y++) add(cols - 1, y, `${name}:low`)
+  return updateWalls(room, cells, sets)
+}
+
+export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previous: RoomPlacement): RoomPlacement {
+  if (room.view !== 'quarter') return room
+  const next = updateWalls(room, room.exits.filter(({ cell: [x, y] }) => room.walls[y][x] !== null)
+    .map(({ cell }) => ({ cell, wall: null })), sets)
+  const affected = new Map<string, Point>()
+  const add = (x: number, y: number) => {
+    if (next.walls[y]?.[x] !== undefined) affected.set(cellKey([x, y]), [x, y])
+  }
+  const touch = (x: number, y: number) => {
+    add(x, y)
+    for (const [dx, dy] of neighbors) add(x + dx, y + dy)
+  }
+  for (const [y, row] of next.walls.entries()) {
+    if (row === previous.walls[y]) continue
+    row.forEach((wall, x) => { if (wall !== previous.walls[y][x]) touch(x, y) })
+  }
+  const framed = framedCells(next.exits)
+  const before = framedCells(previous.exits)
+  const frames = new Set(framed.map(cellKey))
+  const oldFrames = new Set(before.map(cellKey))
+  for (const cell of framed) { if (!oldFrames.has(cellKey(cell))) touch(...cell) }
+  for (const cell of before) { if (!frames.has(cellKey(cell))) touch(...cell) }
+
+  const pieces = next.wallPieces.slice()
+  const rows = new Set<number>()
+  for (const [x, y] of affected.values()) {
+    const piece = pieceAt(next.walls, sets, frames, x, y)
+    if (!piece || pieces[y][x] === piece.index) continue
+    if (!rows.has(y)) {
+      pieces[y] = pieces[y].slice()
+      rows.add(y)
+    }
+    pieces[y][x] = piece.index
+  }
+  return rows.size ? { ...next, wallPieces: pieces } : next
+}

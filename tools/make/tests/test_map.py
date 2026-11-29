@@ -1,6 +1,9 @@
 """Synthetic maps: colour classification, P6 tile conventions, prop placement and local fixes."""
 import json
 import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -14,6 +17,7 @@ import status
 import touch
 from conftest import PROP_FIXTURE, read
 from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render, valid_fix, valid_settings
+from map_walls import piece_for
 from tileset_geometry import RULES, entries, tile_mask, tile_size
 
 NOW = "2026-11-05T12:00:00.000Z"
@@ -1105,3 +1109,60 @@ def test_colour_reconfirmation_keeps_map_paint_when_prop_is_unfinished(map_dir):
     status.write_json_atomic(path, ready)
     assert map_tool.run(map_dir) == 0
     assert read(map_dir / "map.json")["terrain"][0][:2] == [dirt, dirt]
+
+
+@pytest.mark.parametrize(("layout", "indices", "fallbacks"), [
+    (6, [3, 5, 0, 3, 1, 1, 2, 3, 4, 3, 0, 3, 3, 3, 3, 3], [0, 5, 21, 69, 80, 81, 84, 85]),
+    (10, [3, 5, 8, 6, 9, 1, 2, 3, 4, 3, 0, 3, 7, 3, 3, 3], [0, 21, 69, 81, 84, 85]),
+])
+def test_wall_piece_table(layout, indices, fallbacks):
+    masks = dict(zip([68, 17, 20, 65, 64, 1, 5, 80, 4, 16][:layout], range(layout)))
+    neighbors = [0, 1, 4, 5, 16, 17, 20, 21, 64, 65, 68, 69, 80, 81, 84, 85]
+    pieces = [piece_for(mask, masks, 3) for mask in neighbors]
+    assert [index for index, _ in pieces] == indices
+    assert [mask for mask, (_, fallback) in zip(neighbors, pieces) if fallback] == fallbacks
+
+
+def test_cli_wall_strokes_and_door_keep_the_layout_and_preview(map_dir, tmp_path):
+    fixture = Path(__file__).with_name("map_wall") / "wall_fixture.py"
+    subprocess.run([sys.executable, str(fixture), str(tmp_path)], check=True)
+    s = {**SETTINGS, "view": "quarter", "tileSize": 32}
+    settings(map_dir, s)
+    base(map_dir)
+
+    def run(*args):
+        return subprocess.run([sys.executable, map_tool.__file__, str(map_dir), *args],
+                              capture_output=True, text=True, check=True).stdout
+
+    summary = run("--wall", "gray_wall", "2", "1", "2", "4",
+                  "--wall", "gray_wall:low", "1", "1", "1", "1",
+                  "--exit", "gate", "2", "2", "gray_door", "gray_door_open")
+    assert "대신 그린 벽 조각 1칸" in summary
+    output = read(map_dir / "map.json")
+    assert output["walls"][1][1:3] == ["gray_wall:low", "gray_wall"]
+    assert [row[2] for row in output["wallPieces"][1:5]] == [1, -1, 1, 5]
+    assert output["exits"] == [{"id": "gate", "cell": [2, 2], "frame": "gray_door", "openFrame": "gray_door_open"}]
+    assert output["pass"][1][1:3] == "##"
+    assert output["pass"][2][2] == "."
+    preview_file = map_dir / "map-preview.png"
+    before = preview_file.read_bytes()
+    x, y = position(s, 2, 2)
+    ox, oy = output["preview"]["origin"]
+    with Image.open(preview_file) as preview:
+        assert preview.getpixel((x + 20 + ox, y - 25 + oy)) == (114, 84, 43, 255)
+    decide(map_dir, "redo")
+    run()
+    assert read(map_dir / "map.json") == output
+    assert preview_file.read_bytes() == before
+
+    draft_file = map_dir / "05-map/placement.json"
+    draft = read(draft_file)
+    draft["wallPieces"][4][2] = 0
+    status.write_json_atomic(draft_file, draft)
+    decide(map_dir, "redo")
+    run("--exit", "gate", "2", "2", "--wall", "none", "1", "1", "1", "1")
+    updated = read(map_dir / "map.json")
+    assert updated["walls"][1][1] is None
+    assert [row[2] for row in updated["wallPieces"][1:5]] == [3, -1, 1, 0]
+    assert updated["exits"] == [{"id": "gate", "cell": [2, 2]}]
+    assert updated["pass"][2][2] == "."

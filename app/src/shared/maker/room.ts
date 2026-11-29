@@ -1,7 +1,8 @@
-import { mapCanvas, mapCellKey, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2 } from './map'
+import { mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2 } from './map'
 import type { CollisionBox } from './prop'
 import type { Point } from './projection'
 import { compositeRoomImage, roomImage, type RoomImage, type RoomTiles } from './roomGround'
+import type { RoomWallSets } from './roomWalls'
 
 export const roomRegistrationBlocked = '이미 게임에 넣은 방을 고쳐 다시 넣는 것은 아직 안 됩니다'
 
@@ -26,6 +27,7 @@ export interface RoomSnapshot {
   tilesetReviews: string[]
   props: Record<string, RoomPropImage>
   actors: Record<string, RoomActorImage>
+  wallSets: RoomWallSets
   scene: RoomScene | null
   viewport: Point
   warnings: string[]
@@ -39,6 +41,7 @@ export interface RoomDraft { base: RoomPlacement; placement: RoomPlacement }
 export type RoomConflict = { id: string } & (
   | { kind: 'terrain'; x: number; y: number; saved: string; mine: string }
   | { kind: 'pass'; x: number; y: number; saved: MapPass | null; mine: MapPass | null }
+  | { kind: 'wall'; x: number; y: number; saved: string | null; mine: string | null }
   | { kind: 'placement'; name: string; saved: string; mine: string }
   | { kind: 'prop'; name: string; base: Point; saved: Point | null; mine: Point }
 )
@@ -79,7 +82,7 @@ export function paintRoomTerrain(room: RoomPlacement, cells: Point[], terrain: s
   return { ...room, terrain: rows, terrainEdits: mergeTerrainCells(previous, touched) }
 }
 
-export function roomCellFoot(map: RoomPlacement, [x, y]: Point): Point {
+export function roomCellFoot(map: Pick<MapV2, 'view' | 'size' | 'tileSize'>, [x, y]: Point): Point {
   const w = map.tileSize
   if (map.view === 'quarter') return [Math.round((x - y + map.size[1]) * w / 2), Math.round((x + y + 1) * w / 4)]
   return [Math.round((x + 0.5) * w), Math.round((y + (map.view === 'side' ? 1 : 0.5)) * w)]
@@ -109,23 +112,43 @@ export function keepRoomOrder(previous: RoomPlacement, next: RoomPlacement): Roo
   return nextOrder > roomNextOrder(next) ? { ...next, nextOrder } : next
 }
 
-/** The loader uses the same foot coordinates, side layers and shared placement order. */
-export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {}, openExits = false) {
-  const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision'>, at: Point, anchor: Point, scale: number,
-    order: number, layer: number, kind: RoomItem['kind'] | 'exit', index: number) => ({
-    x: Math.round(at[0] - anchor[0] * scale), y: Math.round(at[1] - anchor[1] * scale),
-    sortY: at[1], at, order, layer, prop, scale, kind, index,
-    width: Math.max(1, Math.round(prop.image.width * scale)), height: Math.max(1, Math.round(prop.image.height * scale))
-  })
+const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision'>, at: Point, anchor: Point, scale: number,
+  order: number, layer: number, kind: RoomItem['kind'] | 'exit' | 'wall', index: number) => ({
+  x: Math.round(at[0] - anchor[0] * scale), y: Math.round(at[1] - anchor[1] * scale),
+  sortY: at[1], at, order, layer, prop, scale, kind, index,
+  width: Math.max(1, Math.round(prop.image.width * scale)), height: Math.max(1, Math.round(prop.image.height * scale))
+})
+
+export function roomWallSprites(map: Pick<MapV2, 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces'>, sets: RoomWallSets) {
+  const result: ReturnType<typeof sprite>[] = []
+  if (map.view !== 'quarter') return result
+  map.walls.forEach((row, y) => row.forEach((key, x) => {
+    if (key === null) return
+    const [name, level] = key.split(':')
+    if (!Object.hasOwn(sets, name)) return
+    const set = sets[name]
+    const image = (level === 'low' ? set.low : set.high)[map.wallPieces[y][x]]
+    if (!image) return
+    const at = roomCellFoot(map, [x, y])
+    const [left, top] = mapCellPosition(map, x, y)
+    const height = level === 'low' ? set.lowHeight : set.height
+    result.push(sprite({ image }, at, [at[0] - left, at[1] - top + height], 1, -1, 0, 'wall', y * map.size[0] + x))
+  }))
+  return result
+}
+
+/** The loader inserts the wall layer before placements at equal Y. */
+export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
+  openExits = false, walls: ReturnType<typeof roomWallSprites> = []) {
   const side = map.view === 'side'
-  const placed = map.props.flatMap((entry, index) => {
+  const placed = [...walls, ...map.props.flatMap((entry, index) => {
     const prop = Object.hasOwn(props, entry.name) ? props[entry.name] : undefined
     if (!prop) return []
     const [x, y] = roomPropFoot(map, [entry.x, entry.y], prop.footprint)
     const [dx, dy] = entry.offset ?? [0, 0]
     return [sprite(prop, [x + dx, y + dy], prop.anchor, entry.scale ?? 1, entry.order ?? index,
       side ? (entry.front ? 1 : -2) : 0, 'prop', index)]
-  })
+  })]
   map.actors.forEach((entry, index) => {
     const actor = Object.hasOwn(actors, entry.asset) ? actors[entry.asset] : undefined
     if (actor) placed.push(sprite(actor, entry.at, roomActorFoot(map, entry.asset, actor.anchor), entry.scale, entry.order, 0, 'actor', index))

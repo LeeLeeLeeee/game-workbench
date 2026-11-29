@@ -9,9 +9,10 @@ import { PNG } from 'pngjs'
 import { mapCellPosition, mapTerrainName, mapTileHeight, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { IPC } from '../../src/shared/ipc'
 import type { Point } from '../../src/shared/maker/projection'
-import { paintRoomTerrain } from '../../src/shared/maker/room'
+import { paintRoomTerrain, roomCellFoot } from '../../src/shared/maker/room'
 import type { AppConfig } from '../../src/shared/types'
-import { copyRoomExample, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
+import { copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles,
+  wallActorColor, wallRoom } from '../fixtures/rooms'
 import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
@@ -395,4 +396,159 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
   expect(pixel(await capture(3), 125, 54)).not.toEqual(rock)
   expect(readFileSync(scene, 'utf8')).toBe(handEdited)
   expect(readFileSync(originalMap)).toEqual(original)
+})
+
+const wallSettings: MapSettings = { ...settings, size: [8, 8], tileSize: 32 }
+const roomButton = (name: string) => room().getByRole('button', { name, exact: true })
+const appBoard = () => room().locator('.room-board')
+const wallDraft = () => readPlacement(game, wallRoom)
+const wallClick = async (point: Point) => page.mouse.click(...await cell(wallSettings, point))
+const rgba = ({ width, data }: PNG, x: number, y: number) =>
+  [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)]
+const expectColor = (got: number[], want: number[]) => {
+  expect(got.map((value, i) => Math.abs(value - want[i]) <= 3)).toEqual(want.map(() => true))
+}
+
+async function openWallRoom() {
+  await list()
+  await card('registered', wallRoom).click()
+  await page.getByRole('tab', { name: '방 편집', exact: true }).click()
+  await expect(room().getByLabel('방 칸 편집')).toBeVisible()
+}
+
+test('saves wall strokes immediately, undoes them, and keeps existing walls and exits when surrounding a room', async () => {
+  copyWallRoom(appDir, game)
+  await restart()
+  await openWallRoom()
+  const originalMap = join(registeredRoomPath(game, wallRoom), 'map.json')
+  const original = readFileSync(originalMap)
+  await roomButton('벽').click()
+  await expect(choose('벽 세트')).toHaveValue('gray_wall')
+  await page.mouse.move(...await cell(wallSettings, [3, 3]))
+  await page.mouse.down()
+  await expect.poll(() => wallDraft().wallPieces[3][3]).toBe(3)
+  await expect(room().getByText('대신 그린 벽 조각 1칸')).toBeVisible()
+  await page.mouse.move(...await cell(wallSettings, [5, 3]))
+  await expect.poll(() => wallDraft().wallPieces[3].slice(3, 6)).toEqual([0, 0, 4])
+  await page.mouse.up()
+  await roomButton('되돌리기').click()
+  await expect.poll(() => wallDraft().walls[3].slice(3, 6)).toEqual([null, null, null])
+  await roomButton('다시 하기').click()
+  await expect.poll(() => wallDraft().walls[3].slice(3, 6)).toEqual(['gray_wall', 'gray_wall', 'gray_wall'])
+  await roomButton('낮은 벽').click()
+  await wallClick([1, 0])
+  await roomButton('출구').click()
+  await wallClick([2, 0])
+  await expect.poll(() => wallDraft().exits[0]?.cell).toEqual([2, 0])
+  await roomButton('벽').click()
+  await roomButton('방 둘레에 벽 두르기').click()
+  await expect.poll(() => wallDraft().walls[7][7]).toBe('gray_wall:low')
+  expect(wallDraft().walls[0]).toEqual(['gray_wall', 'gray_wall:low', null, ...Array(5).fill('gray_wall')])
+  for (const row of wallDraft().walls.slice(1, 7)) {
+    expect([row[0], row[7]]).toEqual(['gray_wall', 'gray_wall:low'])
+  }
+  expect(wallDraft().walls[7]).toEqual(['gray_wall', ...Array(7).fill('gray_wall:low')])
+  expect(wallDraft().pass[0][2]).toBe('.')
+  await roomButton('벽 지우기').click()
+  await wallClick([4, 3])
+  await expect.poll(() => wallDraft().wallPieces[3].slice(3, 6)).toEqual([3, -1, 3])
+  const saved = wallDraft()
+
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  expect(wallDraft()).toEqual(saved)
+  await expect(room().getByText(/대신 그린 벽 조각 \d+칸/)).toBeVisible()
+  expect(readFileSync(originalMap)).toEqual(original)
+})
+
+test('matches wall occlusion in the app and Godot and walks a player through a framed exit', async ({}, testInfo) => {
+  test.setTimeout(120_000)
+  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  copyWallRoom(appDir, game)
+  cpSync(join(appDir, 'tests/fixtures/room-capture.gd'), join(game, 'room-capture.gd'))
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  await wallClick([4, 4])
+  await expect.poll(() => wallDraft().wallPieces[4][4]).toBe(3)
+
+  const appCapture = async (name: string) => {
+    await page.mouse.move(0, 0)
+    return PNG.sync.read(await appBoard().screenshot({ scale: 'css', path: testInfo.outputPath(`app-${name}.png`) }))
+  }
+  let version = 0
+  const godotCapture = async (name: string, exit?: string) => {
+    version++
+    await roomButton('Godot 장면 만들기').click()
+    await expect(room().getByRole('heading', { name: `Godot 장면 ${version}`, exact: true })).toBeVisible()
+    const image = testInfo.outputPath(`godot-${name}.png`)
+    const output = await promisify(execFile)(godot, ['--path', game, '--resolution', '256x128', '--script', 'res://room-capture.gd', '--',
+      `res://generated/rooms/${wallRoom}/${version}/room.tscn`, image, ...(exit ? [exit] : [])], { timeout: 30_000 })
+    expect(output.stderr).not.toMatch(/(?:SCRIPT )?ERROR:/)
+    return PNG.sync.read(readFileSync(image))
+  }
+  const point: Point = [128, 44]
+  const wallColor = rgba(await appCapture('wall'), ...point)
+  expect(wallColor[0]).toBeGreaterThan(100)
+  expect(wallColor[0]).toBeLessThan(190)
+  await roomButton('놓기').click()
+  await roomButton('wall_actor').click()
+  await wallClick([4, 3])
+  await expect.poll(() => wallDraft().actors[0]?.at).toEqual(roomCellFoot(wallSettings, [4, 3]))
+  const field = async (name: string, value: string | number) => {
+    const input = room().getByLabel(name, { exact: true })
+    await input.fill(String(value))
+    await input.press('Enter')
+  }
+  const moveActor = async (at: Point) => {
+    const [x, y] = roomCellFoot(wallSettings, at)
+    await field('발밑 X', x)
+    await field('발밑 Y', y)
+    await expect.poll(() => wallDraft().actors[0]?.at).toEqual([x, y])
+  }
+  const cases: { name: string; at: Point; ahead: boolean }[] = [
+    { name: 'north', at: [4, 3], ahead: false },
+    { name: 'east', at: [5, 4], ahead: true },
+    { name: 'south', at: [4, 5], ahead: true },
+    { name: 'west', at: [3, 4], ahead: false },
+    { name: 'left', at: [3, 5], ahead: true },
+    { name: 'right', at: [5, 3], ahead: true }
+  ]
+  for (const { name, at, ahead } of cases) {
+    await moveActor(at)
+    const appPixel = rgba(await appCapture(name), ...point)
+    const godotPixel = rgba(await godotCapture(name), ...point)
+    expectColor(appPixel, ahead ? wallActorColor : wallColor)
+    expectColor(godotPixel, ahead ? wallActorColor : wallColor)
+  }
+
+  await moveActor([5, 5])
+  await field('꼬리표', 'player')
+  await roomButton('벽').click()
+  await wallClick([6, 4])
+  await wallClick([6, 3])
+  await roomButton('출구').click()
+  await wallClick([6, 4])
+  await choose('닫힌 문틀').selectOption('gray_door')
+  await choose('열린 문틀').selectOption('gray_door_open')
+  await expect.poll(() => wallDraft().exits[0]).toEqual({ id: 'exit_1', cell: [6, 4], frame: 'gray_door', openFrame: 'gray_door_open' })
+  expect(wallDraft().walls[4][6]).toBeNull()
+  expect(wallDraft().wallPieces[3][6]).toBe(1)
+  expect(wallDraft().pass[4][6]).toBe('.')
+  const doorPixel: Point = [164, 55]
+  const shut = await appCapture('door-closed')
+  const [red, green, blue] = rgba(shut, ...doorPixel)
+  expect(red).toBeGreaterThan(green)
+  expect(green).toBeGreaterThan(blue)
+  const scene = await godotCapture('door-closed', 'exit_1')
+  expect(rgba(scene, ...doorPixel)).toEqual([114, 84, 43, 255])
+  await room().getByRole('checkbox', { name: '열린 모습' }).check()
+  expect(rgba(await appCapture('door-open'), ...doorPixel)).not.toEqual(rgba(shut, ...doorPixel))
+  await choose('닫힌 문틀').selectOption('')
+  await choose('열린 문틀').selectOption('')
+  await expect.poll(() => wallDraft().exits[0]).toEqual({ id: 'exit_1', cell: [6, 4] })
+  expect(wallDraft().wallPieces[3][6]).toBe(3)
+  expect(wallDraft().pass[4][6]).toBe('.')
 })

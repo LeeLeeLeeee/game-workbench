@@ -6,7 +6,8 @@ import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { isMapFix, isMapSettings, mapCellKey, mapFixProblem, readMapOutput, writeMapOutput, type MapOutput, type MapProp, type MapSettings } from '../../shared/maker/map'
 import type { Point } from '../../shared/maker/projection'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomNextOrder, roomPreview, roomRegistrationBlocked, roomSprites, roomWallSprites, type RoomConflict, type RoomDraft, type RoomPlacement, type RoomRecoveryChoice, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { resolveRoomWalls } from '../../shared/maker/roomWalls'
 import { renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
@@ -158,7 +159,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   return {
     revision: files.revision(), settings, placement, registered: hasRoomRegistration(game, name),
     inGame: isRecord(inGame) && sameRoom(inGame, placement),
-    tiles: resources.tiles, props: resources.props, actors: resources.actors,
+    tiles: resources.tiles, props: resources.props, actors: resources.actors, wallSets: resources.wallSets,
     scene: latestRoomScene(game, name), viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, originalGround, originalPreview,
     drafts: openDrafts(game, name)
@@ -438,16 +439,47 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     exit.openFrame !== other?.openFrame && `열린 문틀 ${exit.openFrame ?? '없음'}`
   ].filter(Boolean).join(' · ')
   for (const id of new Set([...oldExits.keys(), ...draftExits.keys()])) {
-    mergeItem(`exit:${id}`, id, oldExits.get(id), exits.get(id), draftExits.get(id), describeExit, (value) => {
+    const before = oldExits.get(id)
+    const mine = draftExits.get(id)
+    const saved = exits.get(id)
+    if (equal(before, mine) || equal(saved, mine)) continue
+    const wall = mine && current.walls[mine.cell[1]][mine.cell[0]]
+    if (mine && wall && wall !== base.walls[mine.cell[1]][mine.cell[0]]) {
+      const [x, y] = mine.cell
+      const entry: RoomConflict = { kind: 'placement', id: `exit:${id}`, name: `출구 · ${x}, ${y}`,
+        saved: `벽 ${wall}`, mine: describeExit(mine, saved) }
+      if (apply(entry, true)) exits.set(id, mine)
+      continue
+    }
+    mergeItem(`exit:${id}`, id, before, saved, mine, describeExit, (value) => {
       if (value) exits.set(id, value)
       else exits.delete(id)
     })
   }
 
+  const wallPieces = current.wallPieces.map((row) => row.slice())
+  const draftExitCells = new Set(placement.exits.map(({ cell: [x, y] }) => mapCellKey({ x, y })))
+  const walls = current.walls.map((row, y) => row.map((saved, x) => {
+    const before = base.walls[y][x]
+    const mine = placement.walls[y][x]
+    if (before === mine || saved === mine) return saved
+    // Removing a wall for an exit follows the exit's own recovery choice.
+    if (mine === null && draftExitCells.has(mapCellKey({ x, y }))) return saved
+    const blockingExits = mine === null ? [] : [...exits.values()].filter(({ cell }) => cell[0] === x && cell[1] === y)
+    const entry: RoomConflict = blockingExits.length
+      ? { kind: 'placement', id: `wall:${x},${y}`, name: `벽 · ${x}, ${y}`, saved: `출구 ${blockingExits.map(({ id }) => id).join(', ')}`, mine: mine ?? '벽 없음' }
+      : { kind: 'wall', id: `wall:${x},${y}`, x, y, saved, mine }
+    if (!apply(entry, before !== saved || blockingExits.length > 0)) return saved
+    for (const { id } of blockingExits) exits.delete(id)
+    wallPieces[y][x] = placement.wallPieces[y][x]
+    return mine
+  }))
+
   if (choice && !chosen) throw new Error(conflict)
   const next: RoomPlacement = {
     ...current, terrain, props: props.filter((_, i) => !removed.has(i)), passEdits: [...passEdits.values()],
     actors: actors.filter((_, i) => !removedActors.has(i)), feet, exits: [...exits.values()],
+    walls, wallPieces, wallSets: reapply(base.wallSets, placement.wallSets, current.wallSets, ({ name }) => name),
     ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
   }
   if (!recovered.has('settings')) {
@@ -466,14 +498,15 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   }
   const resources = roomResources(game, settings, next, next.unusedTilesets ?? [])
   const images = resources.props
-  const validated = checkPlacement(keepRoomOrder(current, writeMapOutput(next, roomFootprints(images))), settings)
+  const resolved = resolveRoomWalls(next, resources.wallSets, current)
+  const validated = checkPlacement(keepRoomOrder(current, writeMapOutput(resolved, roomFootprints(images))), settings)
   if (room.revision !== files.revision()) throw new Error(conflict)
   const changed = !equal(current, validated)
   if (changed) writeJsonAtomic(files.placement, validated)
   if (conflicts.length === 0) rmSync(path)
   else if (recovered.size !== recoveredCount) writeJsonAtomic(path, { ...data, recovered: [...recovered] })
   return { ...room, placement: validated, props: images, revision: files.revision(), inGame: room.inGame && !changed,
-    actors: resources.actors, warnings: resources.warnings,
+    actors: resources.actors, wallSets: resources.wallSets, warnings: resources.warnings,
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
     ...(!equal(current.terrain, validated.terrain) ? { originalPreview: null, originalGround: null } : {}) }
 }
@@ -531,7 +564,7 @@ export function publishRoom(game: string, name: string, revision: string): Actio
       const map = writeMapOutput(data, roomFootprints(room.props))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const { image, missingTilesets, junctions } = renderRoomGround(room.settings, map, sets)
-      const preview = roomPreview(image, roomSprites(map, room.props, room.actors))
+      const preview = roomPreview(image, roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets)))
       if (revision !== files.revision()) throw new Error(conflict)
       writePng(files.inMaker('map-ground.png'), image)
       writePng(files.inMaker('map-preview.png'), preview.image)

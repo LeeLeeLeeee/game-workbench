@@ -1,0 +1,51 @@
+import { expect, it } from 'vitest'
+import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
+import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, roomWallPiece, surroundRoom, type RoomWallSets } from '../../src/shared/maker/roomWalls'
+
+const six = { masks: { 68: 0, 17: 1, 20: 2, 65: 3, 64: 4, 1: 5 }, fallback: 3 }
+const ten = { ...six, masks: { ...six.masks, 5: 6, 80: 7, 4: 8, 16: 9 } }
+const masks = [0, 1, 4, 5, 16, 17, 20, 21, 64, 65, 68, 69, 80, 81, 84, 85]
+const wallSets: RoomWallSets = { gray_wall: { ...six, height: 65, lowHeight: 8, high: {}, low: {} } }
+const legacy: MapOutput = {
+  version: 1, size: [8, 8], tileSize: 32, view: 'quarter', props: [],
+  terrains: [{ id: 'floor', name: 'floor', color: '#000000' }],
+  terrain: Array.from({ length: 8 }, () => Array(8).fill('floor')), missingTilesets: [], junctions: 0,
+  preview: { size: [256, 128], origin: [0, 0] }
+}
+
+it.each([
+  [six, [3, 5, 0, 3, 1, 1, 2, 3, 4, 3, 0, 3, 3, 3, 3, 3], [0, 5, 21, 69, 80, 81, 84, 85]],
+  [ten, [3, 5, 8, 6, 9, 1, 2, 3, 4, 3, 0, 3, 7, 3, 3, 3], [0, 21, 69, 81, 84, 85]]
+] as const)('resolves all 16 cardinal wall masks with the documented fallbacks', (set, indices, fallbacks) => {
+  const pieces = masks.map((mask) => roomWallPiece(mask, set))
+  expect(pieces.map(({ index }) => index)).toEqual(indices)
+  expect(masks.filter((_, i) => pieces[i].fallback)).toEqual(fallbacks)
+})
+
+it('updates adjacent pieces for framed exits and same-height walls while keeping distant authored pieces', () => {
+  const blank = writeMapOutput(legacy, {})
+  const high = paintRoomWalls(blank, [[2, 2], [7, 7]], 'gray_wall', wallSets)
+  const low = paintRoomWalls(high, [[2, 1]], 'gray_wall:low', wallSets)
+  const first = resolveRoomWalls(low, wallSets, blank)
+  expect(first.wallPieces[2][2]).toBe(3)
+  expect(roomWallFallbacks(first, wallSets)).toBe(3)
+  first.wallPieces[7][7] = 0
+
+  const withFrame = resolveRoomWalls({ ...first, exits: [{ id: 'gate', cell: [2, 1], openFrame: 'frame' }] }, wallSets, first)
+  expect(withFrame.walls[1][2]).toBeNull()
+  expect(withFrame.wallPieces[1][2]).toBe(-1)
+  expect(withFrame.wallPieces[2][2]).toBe(5)
+  expect(withFrame.wallPieces[7][7]).toBe(0)
+  expect(roomWallFallbacks(withFrame, wallSets)).toBe(0)
+  const gap = resolveRoomWalls({ ...withFrame, exits: [{ id: 'gate', cell: [2, 1] }] }, wallSets, withFrame)
+  expect(gap.wallPieces[2][2]).toBe(3)
+  expect(roomWallFallbacks(gap, wallSets)).toBe(1)
+})
+
+it('surrounds a fresh room with six pieces without needing a fallback', () => {
+  const blank = writeMapOutput(legacy, {})
+  const bordered = resolveRoomWalls(surroundRoom(blank, 'gray_wall', wallSets), wallSets, blank)
+  expect(bordered.wallPieces[0][0]).toBe(2)
+  expect(bordered.wallPieces[7][7]).toBe(3)
+  expect(roomWallFallbacks(bordered, wallSets)).toBe(0)
+})

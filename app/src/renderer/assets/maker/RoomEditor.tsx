@@ -1,8 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type PointerEvent, type ReactNode } from 'react'
 import { mapCanvas, mapCellAt, mapCellPosition, mapLine, mapTerrainName, mapTileHeight, writeMapOutput, type MapPass } from '../../../shared/maker/map'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomRegistrationBlocked, roomSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomRegistrationBlocked, roomSprites, roomWallSprites, type RoomItem, type RoomConflict, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { renderRoomGround, type RoomImage } from '../../../shared/maker/roomGround'
+import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { isRecord } from '../../../shared/validators'
 import { errorText } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, ViewBar } from '../../ui'
@@ -12,7 +13,7 @@ import './room.css'
 const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
 const passMarks = { '.': '걸음', '#': '막힘', '=': '발판' } as const
 const zoomLevels = [0.5, 1, 2, 3, 4]
-type RoomTool = 'terrain' | 'pass' | 'place' | 'exit'
+type RoomTool = 'terrain' | 'pass' | 'place' | 'exit' | 'wall'
 type EditTask = { placement: RoomPlacement; confirm: boolean }
 type SaveFailure = { message: string; draft: string }
 
@@ -94,6 +95,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const [tool, setTool] = useState<RoomTool>('terrain')
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
   const [pass, setPass] = useState<MapPass | 'default'>('block')
+  const [wall, setWall] = useState(() => Object.keys(initial.wallSets)[0] ?? '')
+  const [wallBrush, setWallBrush] = useState<'high' | 'low' | 'erase'>('high')
   const [item, setItem] = useState<RoomItem | null>(null)
   const [asset, setAsset] = useState<RoomAsset | null>(null)
   const [target, setTarget] = useState<Point | null>(null)
@@ -135,10 +138,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const background = (useOriginalGround && initial.originalGround) || ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit'
-  const showOriginal = !editablePlacements && useOriginalGround && initial.originalPreview &&
+  const showOriginal = !editablePlacements && tool !== 'wall' && useOriginalGround && initial.originalPreview &&
+    map.walls === initial.placement.walls &&
     map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0
+  const wallSprites = useMemo(() => roomWallSprites({ ...initial.placement, walls: map.walls, wallPieces: map.wallPieces },
+    initial.wallSets), [initial.placement, initial.wallSets, map.walls, map.wallPieces])
+  const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
+    initial.wallSets), [initial.wallSets, map.walls, map.wallPieces, map.exits])
+  const tallestWall = Math.max(0, ...Object.values(initial.wallSets).map((set) => set.height))
   const sprites = useMemo(() => roomSprites({ ...initial.placement, props: map.props, actors: map.actors, feet: map.feet, exits: map.exits },
-    initial.props, initial.actors, openExits), [initial, map.props, map.actors, map.feet, map.exits, openExits])
+    initial.props, initial.actors, openExits, wallSprites), [initial, map.props, map.actors, map.feet, map.exits, openExits, wallSprites])
   const passOptions: MapPass[] = settings.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
   const locked = failure !== null || publishing || makingScene || recovering || !!initial.recovery
 
@@ -226,6 +235,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
     if (tool === 'terrain') {
       next = paintRoomTerrain(current, cells, terrain)
       if (next === current) return
+    } else if (tool === 'wall') {
+      const key = wallBrush === 'erase' ? null : wallBrush === 'low' ? `${wall}:low` : wall
+      next = paintRoomWalls(current, cells, key, initial.wallSets)
+      if (next === current) return
+      next = resolveRoomWalls(next, initial.wallSets, current)
     } else {
       const edits = new Map(current.passEdits.map((entry) => [`${entry.x},${entry.y}`, entry]))
       let changed = false
@@ -248,9 +262,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   }
 
   function updatePlacement(next: RoomPlacement) {
-    if (next === latest.current) return
+    const current = latest.current
+    if (next === current) return
     remember()
-    edit(next)
+    edit(next.walls !== current.walls || next.exits !== current.exits ? resolveRoomWalls(next, initial.wallSets, current) : next)
   }
 
   function mapPoint(event: PointerEvent<HTMLCanvasElement> | DragEvent<HTMLCanvasElement>): Point {
@@ -302,7 +317,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   function placementAt(at: Point): RoomItem | null {
     for (let i = sprites.length - 1; i >= 0; i--) {
       const sprite = sprites[i]
-      if (sprite.kind === 'exit' || at[0] < sprite.x || at[1] < sprite.y) continue
+      if (sprite.kind === 'exit' || sprite.kind === 'wall' || at[0] < sprite.x || at[1] < sprite.y) continue
       const { image } = sprite.prop
       const x = Math.floor((at[0] - sprite.x) * image.width / sprite.width)
       const y = Math.floor((at[1] - sprite.y) * image.height / sprite.height)
@@ -476,13 +491,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const recovery = initial.recovery
   const [width, height] = ground.image.width > 0 ? [ground.image.width, ground.image.height] : mapCanvas(settings)
 
-  const placedCount = map.props.length + map.actors.length + map.exits.length
+  const placedCount = map.props.length + map.actors.length + map.exits.length + wallSprites.length
   const sceneState = makingScene ? '장면 만드는 중' : sceneFailure ? '장면 만들기 실패 · 다시 시도'
     : !placedCount ? '놓은 것 없음 · 캐릭터나 프롭 놓기'
     : !scene ? '장면 없음 · Godot 장면 만들기'
     : sceneChanged ? '장면이 지금 배치와 다름 · Godot 장면 만들기' : '장면 만들어짐 · Godot에서 열어 확인'
   const exit = exitIndex === null ? undefined : map.exits[exitIndex]
-  const frameNames = Object.keys(initial.props).filter((name) => initial.props[name].folder)
+  const frameNames = Object.keys(initial.props).filter((name) => {
+    const prop = initial.props[name]
+    return prop.folder && (prop.footprint.every((size) => size === 1) || name === exit?.frame || name === exit?.openFrame)
+  })
   const selectedSprite = item && sprites.find((entry) => entry.kind === item.kind && entry.index === item.index)
   const drag = draggingItem.current
   const targetCell = target && cellAt(target)
@@ -491,7 +509,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
   const ghost = asset && target && targetCell && (asset.kind !== 'prop' || map.props.length < 1024)
     ? added(map, asset, target, targetCell) : null
   const transient = ghost?.next ?? (drag && moving && dragAt ? moved(map, drag.item, dragAt, dragCell(map, drag, dragAt), snap) : map)
-  const displayed = transient === map ? sprites : roomSprites(transient, initial.props, initial.actors, openExits)
+  const displayed = transient === map ? sprites : roomSprites(transient, initial.props, initial.actors, openExits, wallSprites)
   const highlight = ghost?.selected ?? (moving ? drag?.item : item)
   const liveProp = highlight?.kind === 'prop' && transient.props[highlight.index]
   const footprint: Point = liveProp && Object.hasOwn(footprints, liveProp.name) ? footprints[liveProp.name] : [1, 1]
@@ -501,7 +519,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
       highlightCell[0] + i % footprint[0], highlightCell[1] + Math.floor(i / footprint[0])
     ]) : []
   const allItems = useMemo(() => {
-    const placed: RoomItem[] = sprites.flatMap(({ kind, index }) => kind === 'exit' ? [] : [{ kind, index }])
+    const placed: RoomItem[] = sprites.flatMap(({ kind, index }) => kind === 'prop' || kind === 'actor' ? [{ kind, index }] : [])
     const visible = new Set(placed.map(({ kind, index }) => `${kind}:${index}`))
     return [...placed, ...map.props.flatMap((_, index) => visible.has(`prop:${index}`) ? [] : [{ kind: 'prop' as const, index }]),
       ...map.actors.flatMap((_, index) => visible.has(`actor:${index}`) ? [] : [{ kind: 'actor' as const, index }])]
@@ -533,6 +551,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
         <Button aria-pressed={tool === 'place'} onClick={() => chooseTool('place')}>놓기</Button>
         <Button aria-pressed={tool === 'terrain'} onClick={() => chooseTool('terrain')}>지형</Button>
         <Button aria-pressed={tool === 'pass'} onClick={() => chooseTool('pass')}>통행</Button>
+        {map.view === 'quarter' && <Button aria-pressed={tool === 'wall'} onClick={() => chooseTool('wall')}>벽</Button>}
         <Button aria-pressed={tool === 'exit'} onClick={() => chooseTool('exit')}>출구</Button>
       </div>
       <label><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} />칸 맞춤</label>
@@ -557,6 +576,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
                 updatePlacement({ ...map, exits: map.exits.filter((entry) => entry !== exit) })
                 setExitIndex(null)
               } : undefined} />
+          </> : tool === 'wall' ? <>
+            <label>벽 세트 <select value={wall} disabled={locked || !wall} onChange={(event) => setWall(event.target.value)}>
+              {!wall && <option value="">등록 벽 세트 없음</option>}
+              {Object.keys(initial.wallSets).map((name) => <option key={name} value={name}>{name}</option>)}
+            </select></label>
+            <Button aria-pressed={wallBrush === 'high'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>높은 벽</Button>
+            <Button aria-pressed={wallBrush === 'low'} disabled={locked || !wall} onClick={() => setWallBrush('low')}>낮은 벽</Button>
+            <Button aria-pressed={wallBrush === 'erase'} disabled={locked} onClick={() => setWallBrush('erase')}>벽 지우기</Button>
+            <Button disabled={locked || !wall}
+              onClick={() => updatePlacement(surroundRoom(latest.current, wall, initial.wallSets))}>방 둘레에 벽 두르기</Button>
           </> : tool === 'terrain' ? <>
           <h2>지형</h2>
           {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>
@@ -594,12 +623,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
         </>}
       </aside>
       <div className="room-stage">
-        <div className="room-stage-pad">
+        <div className="room-stage-pad" style={{ paddingTop: Math.max(40, tallestWall * zoom) }}>
           <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
             {!showOriginal && <RoomBitmap image={background} zoom={zoom} at={[0, 0]} />}
             {!showOriginal && displayed.map((sprite) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={sprite.prop.image}
               zoom={zoom} at={[sprite.x, sprite.y]} size={[sprite.width, sprite.height]} />)}
             {!showOriginal && displayed.map(({ prop, at, x, y, scale, kind, index }) => {
+              if (kind === 'wall') return null
               const selected = ghost?.selected.kind === kind && ghost.selected.index === index || moving && drag?.item.kind === kind && drag.item.index === index
               return <div className="room-guides" key={`${kind}:${index}`}>
                 {(showFeet || selected) && <span className="room-foot" style={{ left: at[0] * zoom, top: at[1] * zoom }} />}
@@ -700,6 +730,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, initial, onBack, o
         ? `${hover.join(', ')} · ${mapTerrainName(map.terrains[hoverTerrain], hoverTerrain)} · ${hoverPass && passMarks[hoverPass]}`
         : '칸 좌표 · 지형 · 통행'}</span>
       <span role="status">{failure ? '저장 실패' : saving ? '저장 중…' : '작업 파일 저장됨'}</span>
+      {wallFallbacks > 0 && <span>대신 그린 벽 조각 {wallFallbacks}칸</span>}
       {ground.missingTilesets.length > 0 && <span>연결 타일셋 없음 {ground.missingTilesets.length}쌍</span>}
       {ground.junctions > 0 && <span>세 지형 이상이 만나는 곳 {ground.junctions}칸</span>}
     </ReadBar>
@@ -712,6 +743,7 @@ function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
     saved: entry.saved?.join(', ') ?? '같은 프롭을 찾을 수 없음', mine: entry.mine.join(', ') }
   if (entry.kind === 'pass') return { label: `통행 · ${entry.x}, ${entry.y}`,
     saved: entry.saved ? passLabels[entry.saved] : '기본 통행', mine: entry.mine ? passLabels[entry.mine] : '기본 통행' }
+  if (entry.kind === 'wall') return { label: `벽 · ${entry.x}, ${entry.y}`, saved: entry.saved ?? '벽 없음', mine: entry.mine ?? '벽 없음' }
   const name = (id: string) => {
     const index = map.terrains.findIndex((terrain) => terrain.id === id)
     return index < 0 ? id : mapTerrainName(map.terrains[index], index)

@@ -1,6 +1,7 @@
 """05-map: a picture and a draft tile/prop layout for the user to place in Godot.
 
   python3 tools/make/map.py <asset_dir> [--prop NAME X Y]... [--no-props] [--terrain X Y TERRAIN]...
+      [--wall SET[:low] X1 Y1 X2 Y2]... [--exit ID X Y [FRAME [OPEN_FRAME]]]...
 
 The agent reads the concept and supplies prop positions. No semantic image recognition or engine import.
 Without flags the working layout is kept. Prop flags replace its prop list; terrain flags change cells.
@@ -16,8 +17,9 @@ from pathlib import Path
 from PIL import Image
 
 import status
-from map_geometry import pass_rows, representative, render_ground, render_preview, valid_layout
+from map_geometry import asset_name, pass_rows, representative, render_ground, render_preview, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
+from map_walls import exit_sprites, framed_cells, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings
 
@@ -114,33 +116,48 @@ def palette_terrains(spec):
             for i, c in enumerate(dict.fromkeys(spec["criteria"]["palette"]["colors"]))]
 
 
-def registered_props(d, s, paths, maker_props):
-    extra = {p["name"] for p in paths} - maker_props.keys()
-    if not extra:
-        return maker_props
+def registered_root(d):
     game = d.resolve().parents[2]
     settings_path = game / ".workbench/settings.json"
     settings = status.read_json(settings_path) if settings_path.exists() else {}
     registered = (game / settings.get("characterDir", "assets/characters")).resolve()
     registered.relative_to(game)
+    return registered
+
+
+def registered_props(d, s, paths, maker_props, frames=()):
+    extra = ({p["name"] for p in paths} - maker_props.keys()) | set(frames)
+    if not extra:
+        return maker_props
+    registered = registered_root(d)
     result = maker_props.copy()
     for name in sorted(extra):
-        folder = (registered / name).resolve()
-        folder.relative_to(registered)
-        meta_file = (folder / "prop.json").resolve()
-        image_file = (folder / f"{name}.png").resolve()
-        for path in (meta_file, image_file):
-            path.relative_to(folder)
+        meta_file = registered_file(registered, name, "prop.json")
+        image_file = registered_file(registered, name, f"{name}.png")
         meta = read_layout(meta_file, name)
         if not isinstance(meta, dict):
             raise ValueError(f"{name}: 등록한 프롭 정보를 읽을 수 없습니다.")
         footprint, anchor = meta.get("footprint"), meta.get("anchor")
+        legacy_size = meta.get("version") == 1 and "tileSize" not in meta
         if (not isinstance(footprint, list) or len(footprint) != 2 or any(type(n) is not int or not 1 <= n <= 8 for n in footprint)
                 or not isinstance(anchor, list) or len(anchor) != 2 or any(type(n) is not int for n in anchor)
-                or meta.get("tileSize") != s["tileSize"]):
+                or (meta.get("tileSize") != s["tileSize"] and not legacy_size)):
             raise ValueError(f"{name}: 등록한 프롭의 타일 크기·기준점을 다시 확인하세요.")
-        result[name] = {"image": Image.open(image_file).convert("RGBA"), "anchor": anchor, "footprint": footprint}
+        with Image.open(image_file) as file:
+            result[name] = {"image": file.convert("RGBA"), "anchor": anchor, "footprint": footprint}
     return result
+
+
+def point(s, x, y, label):
+    w, h = s["size"]
+    try:
+        x = int(x) if isinstance(x, str) else x
+        y = int(y) if isinstance(y, str) else y
+    except ValueError:
+        pass
+    if type(x) is not int or type(y) is not int or not (0 <= x < w and 0 <= y < h):
+        raise ValueError(f"{label} ({x}, {y}): X는 0–{w - 1}, Y는 0–{h - 1}의 정수 칸이어야 합니다.")
+    return x, y
 
 
 def arguments(s, placements, no_props, cells, terrains, has_layout):
@@ -150,31 +167,77 @@ def arguments(s, placements, no_props, cells, terrains, has_layout):
         raise ValueError("첫 배치에는 --prop 이름 X Y 또는 --no-props가 필요합니다.")
     if placements is not None and len(placements) > 1024:
         raise ValueError("프롭은 0–1024개까지 놓을 수 있습니다.")
-    def point(x, y, label):
-        w, h = s["size"]
-        try:
-            x = int(x) if isinstance(x, str) else x
-            y = int(y) if isinstance(y, str) else y
-        except ValueError:
-            pass
-        if type(x) is not int or type(y) is not int or not (0 <= x < w and 0 <= y < h):
-            raise ValueError(f"{label} ({x}, {y}): X는 0–{w - 1}, Y는 0–{h - 1}의 정수 칸이어야 합니다.")
-        return x, y
     parsed = [] if placements is not None else None
     for p in placements or []:
         if p["name"] not in s["props"]:
             raise ValueError(f"프롭 '{p['name']}': 쓸 수 있는 이름은 {', '.join(s['props']) or '없음'}입니다.")
-        x, y = point(p["x"], p["y"], p["name"])
+        x, y = point(s, p["x"], p["y"], p["name"])
         parsed.append({"name": p["name"], "x": x, "y": y})
     resolved = []
     for x, y, name in cells or []:
-        x, y = point(x, y, f"지형 {name}")
+        x, y = point(s, x, y, f"지형 {name}")
         terrain = next((t for t in terrains if t["id"] == name), None) or next((t for t in terrains if t["name"] == name), None)
         if terrain is None:
             allowed = ', '.join(f"{t['name']} ({t['id']})" for t in terrains)
             raise ValueError(f"칸 ({x}, {y})의 지형 '{name}': 쓸 수 있는 지형은 {allowed}입니다.")
         resolved.append((x, y, terrain["id"]))
     return parsed, resolved
+
+
+def structure_arguments(s, walls, exits):
+    if walls and s["view"] != "quarter":
+        raise ValueError("벽은 쿼터뷰에서만 세울 수 있습니다.")
+    strokes = []
+    for key, x1, y1, x2, y2 in walls or []:
+        if key != "none" and not asset_name(key.removesuffix(":low")):
+            raise ValueError(f"벽 세트 이름을 확인하세요. {key}")
+        strokes.append((None if key == "none" else key, *point(s, x1, y1, key), *point(s, x2, y2, key)))
+    doors = {}
+    for args in exits or []:
+        if not 3 <= len(args) <= 5 or not args[0]:
+            raise ValueError("--exit ID X Y [닫힌 문틀] [열린 문틀] 형식으로 입력하세요.")
+        name, x, y, *frames = args
+        entry = {"id": name, "cell": list(point(s, x, y, name))}
+        for key, frame in zip(("frame", "openFrame"), frames):
+            if frame != "none":
+                if not asset_name(frame):
+                    raise ValueError(f"문틀 이름을 확인하세요. {frame}")
+                entry[key] = frame
+        doors[name] = entry
+    return strokes, doors
+
+
+def room_structure(d, s, layout, strokes, doors):
+    previous = layout.get("walls", [[None] * len(row) for row in layout["terrain"]])
+    walls = [row.copy() for row in previous]
+    pieces = layout.get("wallPieces", [[-1] * len(row) for row in layout["terrain"]])
+    declarations = {entry["name"]: entry for entry in layout.get("wallSets", [])}
+    exits = {entry["id"]: entry for entry in layout.get("exits", [])} | doors
+    occupied = {tuple(e["cell"]) for e in exits.values()}
+    if doors and len(occupied) != len(exits):
+        raise ValueError("한 칸에는 출구 하나를 놓을 수 있습니다.")
+    if strokes or doors:
+        for wall, *line in strokes:
+            for x, y in wall_line(*line):
+                if (x, y) not in occupied:
+                    walls[y][x] = wall
+        for x, y in occupied:
+            walls[y][x] = None
+    names = {wall.split(":")[0] for row in walls for wall in row if wall is not None}
+    sets = {}
+    if names:
+        root = registered_root(d)
+        sets = {name: read_wall(root, s, name) for name in sorted(names)}
+    fallbacks = 0
+    exits = list(exits.values())
+    if strokes or doors:
+        for name, wall_set in sets.items():
+            declarations[name] = {key: wall_set[key] for key in ("name", "height", "lowHeight")}
+        frames = framed_cells(exits)
+        changed = frames ^ framed_cells(layout.get("exits", []))
+        changed.update((x, y) for y, row in enumerate(walls) for x, wall in enumerate(row) if wall != previous[y][x])
+        pieces, fallbacks = resolve_pieces(walls, frames, sets, pieces, changed)
+    return {"walls": walls, "wallPieces": pieces, "wallSets": list(declarations.values()), "exits": exits}, sets, fallbacks
 
 
 def layout_problem(s, layout, terrains):
@@ -199,7 +262,7 @@ def layout_problem(s, layout, terrains):
     return f"프롭 위치는 X 0–{w - 1}, Y 0–{h - 1}의 정수 칸이어야 합니다."
 
 
-def run(d, placements=None, no_props=False, cells=None):
+def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     d = Path(d)
     _, spec, _, _, _ = status.load(d)
     s = spec["map"]
@@ -212,7 +275,8 @@ def run(d, placements=None, no_props=False, cells=None):
         terrains, sets, props, inputs = [], [], {}, []
     terrains = terrains or palette_terrains(spec)
     try:
-        placements, changes = arguments(s, placements, no_props, cells, terrains, bool(placement_sources(d)))
+        placements, changes = arguments(s, placements, no_props, cells, terrains, bool(placement_sources(d) or walls or exits))
+        strokes, doors = structure_arguments(s, walls, exits)
     except ValueError as e:
         print(e)
         return 1
@@ -308,16 +372,24 @@ def run(d, placements=None, no_props=False, cells=None):
                 if "draw" in previous:
                     terrain["draw"] = previous["draw"]
             ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets)
-            placed_props = registered_props(d, s, layout["props"], props)
-            preview, geometry = render_preview(s, ground, layout["props"], placed_props)
+            structure, wall_sets, fallbacks = room_structure(d, s, layout, strokes, doors)
+            frames = {entry[key] for entry in structure["exits"] for key in ("frame", "openFrame") if entry.get(key)}
+            placed_props = registered_props(d, s, layout["props"], props, frames)
+            for entry in doors.values():
+                for key in ("frame", "openFrame"):
+                    if key in entry and placed_props[entry[key]]["footprint"] != [1, 1]:
+                        raise ValueError(f"{entry[key]}: 문틀은 1×1칸 프롭이어야 합니다.")
+            sprites = [*wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets),
+                       *exit_sprites(s, structure["exits"], placed_props)]
+            preview, geometry = render_preview(s, ground, layout["props"], placed_props, sprites)
+            if fallbacks:
+                summary += f" · 대신 그린 벽 조각 {fallbacks}칸"
             output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
                       "terrain": layout["terrain"], "props": layout["props"], "terrains": layers,
                       "missingTilesets": missing, "junctions": junctions, "preview": geometry,
                       "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in sets],
-                      "wallSets": layout.get("wallSets", []), "exits": layout.get("exits", []), "actors": layout.get("actors", []),
+                      **structure, "actors": layout.get("actors", []),
                       "feet": layout.get("feet", {}), "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
-                      "walls": layout.get("walls", [[None for _ in row] for row in layout["terrain"]]),
-                      "wallPieces": layout.get("wallPieces", [[-1 for _ in row] for row in layout["terrain"]]),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
             output["pass"] = pass_rows(output, {name: prop["footprint"] for name, prop in placed_props.items()})
             work_output = {**output, "terrainEdits": merged}
@@ -353,12 +425,15 @@ def main():
     ap.add_argument("--prop", nargs=3, action="append", metavar=("NAME", "X", "Y"))
     ap.add_argument("--no-props", action="store_true")
     ap.add_argument("--terrain", nargs=3, action="append", metavar=("X", "Y", "TERRAIN"))
+    ap.add_argument("--wall", nargs=5, action="append", metavar=("SET[:low]", "X1", "Y1", "X2", "Y2"),
+                    help="등록 벽 세트로 한 줄을 칠합니다. 지우려면 세트 이름 자리에 none을 씁니다.")
+    ap.add_argument("--exit", nargs="+", action="append", metavar="VALUE", help="ID X Y [닫힌 문틀] [열린 문틀]")
     a = ap.parse_args()
     if a.no_props and a.prop:
         ap.error("--prop과 --no-props 중 하나만 쓰세요.")
     placements = [{"name": name, "x": x, "y": y} for name, x, y in a.prop] if a.prop else None
     cells = [(x, y, terrain) for x, y, terrain in a.terrain] if a.terrain else None
-    return run(a.asset_dir, placements, a.no_props, cells)
+    return run(a.asset_dir, placements, a.no_props, cells, a.wall, a.exit)
 
 
 if __name__ == "__main__":

@@ -3,16 +3,19 @@ import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
 import { createRoom, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor'
 import { registerMake } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
-import { paintRoomTerrain, roomNextOrder, roomPropFoot, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { writeMapOutput } from '../../src/shared/maker/map'
+import { paintRoomTerrain, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { paintRoomWalls, resolveRoomWalls } from '../../src/shared/maker/roomWalls'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
-import { copyRoomExample, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
+import { copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
 
 let root: string, game: string
 const readLegacyPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
@@ -527,4 +530,73 @@ it('rediscovers a registered tileset on reopening and uses its files during make
   const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...confirmed, tilesets: [{ name: roomTiles, upper: lava, lower: floor }] }, true)
   if (!saved.ok) throw new Error(saved.message)
   expect(publishRoom(game, 'new_room', saved.revision)).toEqual({ ok: true })
+})
+
+
+it('recovers a wall when another window saved an exit on the same cell', () => {
+  copyWallRoom(resolve('.'), game)
+  const initial = openRoom(game, wallRoom)
+  const base = initial.placement
+  const painted = resolveRoomWalls(paintRoomWalls(base, [[2, 2], [3, 2]], 'gray_wall', initial.wallSets), initial.wallSets, base)
+  const exit = { id: 'gate', cell: [2, 2] as [number, number], frame: 'gray_door' }
+  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, { ...base, exits: [exit] }, false)).toMatchObject({ ok: true })
+  const draft = keepRoomDraft(game, wallRoom, randomUUID(), painted, base)
+  const recovered = openRoom(game, wallRoom, draft)
+  expect(recovered.recovery?.conflicts).toMatchObject([{ id: 'wall:2,2', saved: '출구 gate', mine: 'gray_wall' }])
+  expect(recovered.placement.exits).toEqual([exit])
+  expect(recovered.placement.walls[2].slice(2, 4)).toEqual([null, 'gray_wall'])
+  expect(recovered.placement.wallPieces[2][3]).toBe(4)
+
+  const resolved = openRoom(game, wallRoom, draft, undefined, { revision: recovered.revision, id: 'wall:2,2', use: 'mine' })
+  expect(resolved.recovery).toBeUndefined()
+  expect(resolved.placement.exits).toEqual([])
+  expect(resolved.placement.walls[2].slice(2, 4)).toEqual(['gray_wall', 'gray_wall'])
+  expect(resolved.placement.wallPieces[2].slice(2, 4)).toEqual([0, 4])
+  expect(resolved.placement.pass[2].slice(2, 4)).toBe('##')
+})
+
+it.each(['mine', 'saved'] as const)('lets the user choose an exit or a concurrent wall (%s)', (use) => {
+  copyWallRoom(resolve('.'), game)
+  const initial = openRoom(game, wallRoom)
+  const base = initial.placement
+  const high = resolveRoomWalls(paintRoomWalls(base, [[2, 2]], 'gray_wall', initial.wallSets), initial.wallSets, base)
+  const placement = writeMapOutput(high, roomFootprints(initial.props))
+  expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, placement, false)).toMatchObject({ ok: true })
+  const exit = { id: 'gate', cell: [2, 2] as [number, number], frame: 'gray_door' }
+  const draft = keepRoomDraft(game, wallRoom, randomUUID(), { ...base, exits: [exit] }, base)
+  const recovered = openRoom(game, wallRoom, draft)
+  expect(recovered.recovery?.conflicts).toMatchObject([{ id: 'exit:gate', saved: '벽 gray_wall' }])
+  expect(recovered.placement.exits).toEqual([])
+  expect(recovered.placement.walls[2][2]).toBe('gray_wall')
+
+  const { placement: resolved, recovery } = openRoom(game, wallRoom, draft, undefined, { revision: recovered.revision, id: 'exit:gate', use })
+  expect(recovery).toBeUndefined()
+  expect(resolved.exits).toEqual(use === 'mine' ? [exit] : [])
+  expect(resolved.walls[2][2]).toBe(use === 'mine' ? null : 'gray_wall')
+  expect(resolved.pass[2][2]).toBe(use === 'mine' ? '.' : '#')
+})
+
+it('publishes a room with wall pieces, an expanded preview, and an open route through the door', () => {
+  copyWallRoom(resolve('.'), game)
+  expect(createRoom(game, wallRoom, 'new_room', [8, 8])).toEqual({ ok: true })
+  const room = openRoom(game, 'new_room')
+  const { passCheck, ...confirmed } = room.placement
+  const walls = paintRoomWalls(confirmed, [[2, 2], [3, 2]], 'gray_wall', room.wallSets)
+  const exits = [{ id: 'gate', cell: [3, 2] as [number, number], frame: 'gray_door', openFrame: 'gray_door_open' }]
+  const placement = resolveRoomWalls({ ...walls, exits }, room.wallSets, room.placement)
+  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, writeMapOutput(placement, roomFootprints(room.props)), true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, 'new_room', saved.revision)).toEqual({ ok: true })
+  const registered = registeredRoomPath(game, 'new_room')
+  const map = JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8'))
+  expect(map.exits).toEqual(exits)
+  expect(map.walls[2].slice(2, 4)).toEqual(['gray_wall', null])
+  expect(map.wallPieces[2].slice(2, 4)).toEqual([0, -1])
+  expect(map.pass[2].slice(2, 4)).toBe('#.')
+  const preview = PNG.sync.read(readFileSync(join(registered, 'map-preview.png')))
+  expect([preview.width, preview.height]).toEqual(map.preview.size)
+  expect(preview.height).toBeGreaterThan(map.ground.size[1])
+  const [ox, oy] = map.preview.origin
+  const doorPixel = ((15 + oy) * preview.width + (148 + ox)) * 4
+  expect([...preview.data.subarray(doorPixel, doorPixel + 4)]).toEqual([114, 84, 43, 255])
 })

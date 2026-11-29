@@ -5,6 +5,7 @@ import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { mapTileHeight, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { isCollisionBox, propPoint } from '../../shared/maker/prop'
 import type { RoomSnapshot } from '../../shared/maker/room'
+import type { RoomWallSet } from '../../shared/maker/roomWalls'
 import { readTilesetOutput, type TilesetMaterial } from '../../shared/maker/tileset'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
@@ -15,7 +16,7 @@ const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset
 const unknownMaterial = { source: 'words', description: '' } as const
 
 export function roomResources(game: string, settings: MapSettings,
-  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'exits'>>, unusedTilesets: readonly string[]) {
+  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'exits' | 'walls'>>, unusedTilesets: readonly string[]) {
   const store = createMakeStore(game)
   const registeredRoot = dirname(registeredDirectory(game, 'room'))
   const candidates = existsSync(registeredRoot)
@@ -31,6 +32,7 @@ export function roomResources(game: string, settings: MapSettings,
   const warnings: string[] = []
   const props: RoomSnapshot['props'] = Object.create(null)
   const actors: RoomSnapshot['actors'] = Object.create(null)
+  const wallSets: RoomSnapshot['wallSets'] = Object.create(null)
   const [w, h] = [settings.tileSize, mapTileHeight(settings)]
 
   const registeredSource = (name: string, metadata: string): string | null => {
@@ -39,6 +41,8 @@ export function roomResources(game: string, settings: MapSettings,
   }
   const file = (from: string, name: string): string => resolveInside(game, join(from, name), { mustBeFile: true })
   const png = (from: string, name: string): PNG => PNG.sync.read(readFileSync(file(from, name)))
+  // Strip PNG instances before IPC structured cloning.
+  const pixels = ({ width, height, data }: PNG) => ({ width, height, data: new Uint8Array(data) })
 
   for (const name of names) {
     try {
@@ -64,8 +68,6 @@ export function roomResources(game: string, settings: MapSettings,
       }
       const lowerImage = meta.layout === 16 ? images[0] : png(from, 'lower.png')
       if (lowerImage.width !== w || lowerImage.height !== h) throw new Error()
-      // Strip PNG instances before IPC structured cloning.
-      const pixels = ({ width, height, data }: PNG) => ({ width, height, data: new Uint8Array(data) })
       tiles[name] = {
         layout: meta.layout, upper: '', lower: '', lowerImage: pixels(lowerImage),
         tiles: Object.fromEntries(Object.entries(images).map(([mask, image]) => [mask, pixels(image)]))
@@ -94,7 +96,7 @@ export function roomResources(game: string, settings: MapSettings,
         ? join('art', 'make', name) : null)
       if (!from) throw new Error()
       const meta = readJsonOptional(file(from, 'prop.json'))
-      if (!isRecord(meta) || meta.tileSize !== w || !propPoint(meta.anchor) ||
+      if (!isRecord(meta) || (meta.tileSize !== w && !(registered && meta.version === 1 && meta.tileSize === undefined)) || !propPoint(meta.anchor) ||
           !propPoint(meta.footprint) || meta.footprint.some((n) => n < 1 || n > 8)) throw new Error()
       const { width, height, data } = png(from, `${name}.png`)
       props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
@@ -134,5 +136,47 @@ export function roomResources(game: string, settings: MapSettings,
       if (usedActors.has(name)) warnings.push(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
     }
   }
-  return { tiles, props, actors, inferred, tilesetReviews, warnings }
+  if (settings.view === 'quarter') {
+    const usedWalls = new Set(map.walls?.flatMap((row) => row.flatMap((key) => key === null ? [] : [key.split(':')[0]])))
+    for (const name of new Set([...candidates, ...usedWalls])) {
+      try {
+        const from = registeredSource(name, 'wall.json')
+        if (!from) throw new Error()
+        const meta = readJsonOptional(file(from, 'wall.json'))
+        if (!isRecord(meta) || meta.version !== 1 || meta.view !== 'quarter' || meta.tileSize !== w ||
+            meta.tileWidth !== w || meta.tileHeight !== h || !propPoint([meta.columns, meta.fallback]) ||
+            !isRecord(meta.high) || !isRecord(meta.low) || !propPoint([meta.high.height, meta.low.height])) throw new Error()
+        const { columns, fallback } = meta as { columns: number; fallback: number }
+        const height = Number(meta.high.height), lowHeight = Number(meta.low.height)
+        if (columns < 1 || lowHeight < 1 || height < lowHeight || !Array.isArray(meta.pieces) ||
+            meta.high.file !== 'walls.png' || meta.low.file !== 'walls-low.png') throw new Error()
+        const high = png(from, meta.high.file)
+        const low = png(from, meta.low.file)
+        if (high.width !== columns * w || low.width !== columns * w || high.height % (h + height) ||
+            low.height % (h + lowHeight)) throw new Error()
+        const set: RoomWallSet = { height, lowHeight, fallback, masks: {}, high: {}, low: {} }
+        const crop = (atlas: PNG, x: number, y: number, pieceHeight: number) => {
+          const image = new PNG({ width: w, height: pieceHeight })
+          PNG.bitblt(atlas, image, x * w, y * pieceHeight, w, pieceHeight, 0, 0)
+          return pixels(image)
+        }
+        for (const piece of meta.pieces) {
+          if (!isRecord(piece) || !propPoint([piece.index, piece.mask]) || !propPoint(piece.atlas)) throw new Error()
+          const [x, y] = piece.atlas
+          const index = Number(piece.index), mask = Number(piece.mask)
+          if (index < 0 || mask < 0 || mask > 85 || x < 0 || x >= columns || y < 0 ||
+              (y + 1) * (h + height) > high.height || (y + 1) * (h + lowHeight) > low.height ||
+              Object.hasOwn(set.high, index) || Object.hasOwn(set.masks, mask)) throw new Error()
+          set.masks[mask] = index
+          set.high[index] = crop(high, x, y, h + height)
+          set.low[index] = crop(low, x, y, h + lowHeight)
+        }
+        if (!Object.hasOwn(set.high, fallback) || set.masks[65] !== fallback) throw new Error()
+        wallSets[name] = set
+      } catch {
+        if (usedWalls.has(name)) warnings.push(`${name} 벽 그림을 읽을 수 없습니다.`)
+      }
+    }
+  }
+  return { tiles, props, actors, wallSets, inferred, tilesetReviews, warnings }
 }

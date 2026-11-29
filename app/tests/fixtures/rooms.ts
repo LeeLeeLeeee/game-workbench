@@ -1,11 +1,15 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import type { StatusFile } from '../../src/shared/maker/files'
-import type { MapOutput } from '../../src/shared/maker/map'
+import type { MapOutput, MapV2 } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 
 export const legacyRoom = 'draft_cave_arena'
 export const roomTiles = 'draft_cave_tiles'
+export const wallRoom = 'test_room'
+export const wallActorColor = [224, 224, 224, 255]
 export const floor = 'asset:draft_cave_stone'
 export const lava = 'words:Dark cooled lava crust with sparse warm orange fissures.'
 export const registeredRoomPath = (game: string, room: string) => join(game, 'assets/characters', room)
@@ -27,6 +31,34 @@ export function copyRoomExample(appDir: string, game: string) {
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room editor"\n')
   mkdirSync(join(game, '.workbench'))
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
+}
+
+export function copyWallRoom(appDir: string, game: string) {
+  execFileSync('python3', [join(appDir, '../tools/make/tests/map_wall/wall_fixture.py'), game])
+  const folder = registeredRoomPath(game, wallRoom)
+  const file = join(folder, 'map.json')
+  const map = JSON.parse(readFileSync(file, 'utf8')) as MapV2
+  map.walls = map.walls.map((row) => row.map(() => null))
+  map.wallPieces = map.wallPieces.map((row) => row.map(() => -1))
+  map.wallSets = []
+  map.exits = []
+  map.props = []
+  map.passEdits = []
+  map.pass = map.pass.map(() => '........')
+  writeFileSync(file, JSON.stringify(map))
+  writeFileSync(join(folder, 'asset.json'), JSON.stringify({ version: 1, kind: 'map', displayName: wallRoom,
+    motions: { 'map-preview': { frameWidth: 256, frameHeight: 128, frameCount: 1 } } }))
+  cpSync(join(folder, 'map-ground.png'), join(folder, 'map-preview.png'))
+  const actor = registeredRoomPath(game, 'wall_actor')
+  mkdirSync(actor)
+  writeFileSync(join(actor, 'asset.json'), JSON.stringify({ version: 1, kind: 'character',
+    motions: { idle: { frameWidth: 80, frameHeight: 56, frameCount: 1, anchor: [40, 48] } } }))
+  const idle = new PNG({ width: 80, height: 56 })
+  for (let i = 0; i < idle.data.length; i += 4) idle.data.set(wallActorColor, i)
+  writeFileSync(join(actor, 'idle.png'), PNG.sync.write(idle))
+  const project = join(game, 'project.godot')
+  writeFileSync(project, readFileSync(project, 'utf8').replace('viewport_width=480', 'viewport_width=256')
+    .replace('viewport_height=270', 'viewport_height=128\nwindow/dpi/allow_hidpi=false'))
 }
 
 export function prepareRevisedRoom(appDir: string, game: string, changed = true) {

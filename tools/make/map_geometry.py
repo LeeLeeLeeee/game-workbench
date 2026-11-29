@@ -395,10 +395,10 @@ def render_ground(s, terrain, terrains, sets):
     return base, [{"a": a, "b": b} for a, b in sorted(missing)], len(junctions)
 
 
-def render_preview(s, ground, placements, props):
+def render_preview(s, ground, placements, props, extra_sprites=()):
     from PIL import Image
     size = ground.size
-    sprites = []
+    sprites = list(extra_sprites)
     for index, p in enumerate(placements):
         prop = props[p["name"]]
         px, py = prop_position(s, p, prop)
