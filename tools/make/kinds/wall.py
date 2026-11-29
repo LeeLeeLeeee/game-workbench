@@ -170,11 +170,11 @@ def manifest(settings, low):
 def room_layout(count):
     """Keyed by map cell, with (piece index, is low) values."""
     walls = {(1, 1): (2, False), (6, 1): (4, False), (1, 6): (5, False), (6, 6): (3, True),
-             (4, 3): (0, False), (5, 3): (4, False)}
+             (3, 3): (0, False), (4, 3): (4, False)}
     for i in range(2, 6):
         walls.update({(i, 1): (0, False), (1, i): (1, False), (i, 6): (0, True), (6, i): (1, True)})
     if count == 10:
-        walls.update({(6, 1): (7, False), (1, 6): (6, False), (4, 3): (8, False),
+        walls.update({(6, 1): (7, False), (1, 6): (6, False), (3, 3): (8, False),
                       (6, 2): (5, False), (2, 6): (4, False), (6, 3): (9, True), (3, 6): (8, True)})
     return walls
 

@@ -105,6 +105,28 @@ def test_seams_find_edge_and_corner_cap_defects():
     assert [error["pieces"] for error in problems if error["type"] == "dark-cap-rectangle"] == [[2]]
 
 
+@pytest.mark.parametrize("layout", [6, 10])
+def test_front_low_wall_leaves_short_wall_foot_visible(layout):
+    size = 32
+    high = np.array(block(size, 64))
+    walls = wall.room_layout(layout)
+    tall_only = {cell: piece for cell, piece in walls.items() if not piece[1]}
+    tiles = [high] * layout
+    lows = [low_piece(high, size, 16)] * layout
+    room = np.array(wall.render_room(tiles, lows, walls, size))
+    uncovered = np.array(wall.render_room(tiles, lows, tall_only, size))
+    foot = high[-8:, :, 3] == 255
+    interior = [(x, y) for x, y in tall_only if 1 < x < 6 and 1 < y < 6]
+    assert len(interior) == 2
+    for x, y in interior:
+        left = room.shape[1] // 2 - size // 2 + (x - y) * (size // 2)
+        bottom = 64 + size + (x + y) * (size // 4)
+        area = np.s_[bottom - 8:bottom, left:left + size]
+        # The low wall can cover the far edge, but the foot should still be readable.
+        hidden = np.count_nonzero(np.any(room[area] != uncovered[area], axis=-1) & foot)
+        assert hidden <= size // 2
+
+
 @pytest.mark.parametrize("shift", [(48, 48, 48), (48, -24, 0)])
 def test_seams_distinguish_color_shifts_from_stone_texture(shift):
     high = wall.extract(np.array(sample(SETTINGS)), SETTINGS)

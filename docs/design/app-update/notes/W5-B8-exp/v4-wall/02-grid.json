@@ -1,0 +1,50 @@
+{
+  "blockSize": [
+    4.8984375,
+    4.8984375
+  ],
+  "logicalSize": [
+    256,
+    256
+  ],
+  "pieces": [
+    {
+      "role": "straight-x",
+      "fit": 0.8604,
+      "edgePixels": 16,
+      "badPixels": 0
+    },
+    {
+      "role": "straight-y",
+      "fit": 0.8557,
+      "edgePixels": 18,
+      "badPixels": 0
+    },
+    {
+      "role": "back-corner",
+      "fit": 0.8284,
+      "edgePixels": 204,
+      "badPixels": 136
+    },
+    {
+      "role": "front-corner",
+      "fit": 0.8621,
+      "edgePixels": 35,
+      "badPixels": 0
+    },
+    {
+      "role": "end-x",
+      "fit": 0.848,
+      "edgePixels": 48,
+      "badPixels": 8
+    },
+    {
+      "role": "end-y",
+      "fit": 0.8568,
+      "edgePixels": 32,
+      "badPixels": 6
+    }
+  ],
+  "ok": false,
+  "problem": "조각 틀에 맞춰 다시 그려 주세요. 윤곽 안팎의 잘못된 투명 칸 110개 3번 back-corner 조각의 자리 또는 크기가 틀과 다릅니다. 3번 back-corner 조각의 윤곽 안팎 136칸이 틀과 다릅니다. 5번 end-x 조각의 윤곽 안팎 8칸이 틀과 다릅니다. 6번 end-y 조각의 윤곽 안팎 6칸이 틀과 다릅니다."
+}

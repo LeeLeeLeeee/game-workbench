@@ -1,0 +1,27 @@
+[
+  {
+    "id": "fits",
+    "ok": true,
+    "detail": "조각 6장 · 틀 256×256px"
+  },
+  {
+    "id": "alpha",
+    "ok": true,
+    "detail": "윤곽 안팎의 잘못된 투명 칸 0개"
+  },
+  {
+    "id": "palette",
+    "ok": true,
+    "detail": "팔레트 밖 색 0개"
+  },
+  {
+    "id": "seams",
+    "ok": true,
+    "detail": "이음 19곳 중 0곳 색 차이 · 모서리 윗면 어두운 네모 0곳"
+  },
+  {
+    "id": "aseprite",
+    "ok": true,
+    "detail": "한 레이어로 저장, 원본과 0px 차이"
+  }
+]

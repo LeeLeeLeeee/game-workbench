@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "ok": false,
+  "height": null,
+  "targetHeight": null,
+  "block": [
+    4.9,
+    4.9
+  ],
+  "fits": true,
+  "problems": [
+    "윤곽 안팎의 잘못된 투명 칸 110개",
+    "3번 back-corner 조각의 자리 또는 크기가 틀과 다릅니다. 3번 back-corner 조각의 윤곽 안팎 136칸이 틀과 다릅니다. 5번 end-x 조각의 윤곽 안팎 8칸이 틀과 다릅니다. 6번 end-y 조각의 윤곽 안팎 6칸이 틀과 다릅니다."
+  ],
+  "density": null,
+  "clusters": null
+}
