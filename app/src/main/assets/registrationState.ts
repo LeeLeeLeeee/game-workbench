@@ -281,7 +281,7 @@ function archivedMapOutputs(game: string, maker: string, step: string, attempt: 
 }
 
 // A tileset redo archives the working PNGs first and the separately published PNGs under outputs/.
-const tilesetArchiveExport = (source: string) => source.endsWith('.png') ? 'outputs/' + source : source
+const archiveExport = (kind: string, source: string) => kind === 'tileset' && source.endsWith('.png') ? 'outputs/' + source : source
 
 export function automaticFrameFields(
   game: string, maker: string, dest: string, paths: string[],
@@ -367,9 +367,9 @@ export function previewLegacyRegistration(
     if (kind === 'map' && !mapGround && registrationHash(game, dest + '/map-ground.png') !== null) {
       preview.files.push({ path: 'map-ground.png', state: 'preserve' })
     }
-    let archivedTileset: string | undefined
+    let archivedExport: string | undefined
     const stageChecks = `${dest}/${step}/checks.json`
-    if (kind === 'tileset' && laterAttempt && typeof attempt === 'number' && Number.isSafeInteger(attempt) &&
+    if ((kind === 'tileset' || kind === 'item') && laterAttempt && typeof attempt === 'number' && Number.isSafeInteger(attempt) &&
         hashes['checks.json'] && registrationHash(game, stageChecks) === hashes['checks.json']) {
       const roots = contract.files.filter(file => file.role !== 'reference')
       const candidates = attemptCandidates(game, maker, step, 'checks.json', hashes['checks.json']).filter(path => {
@@ -378,11 +378,11 @@ export function previewLegacyRegistration(
         const folder = path.slice(0, -'checks.json'.length)
         return roots.every(({ source, path }) => {
           const current = registrationHash(game, `${dest}/${path}`)
-          return current !== null && registrationHash(game, `${maker}/${folder}${tilesetArchiveExport(source)}`) === current
+          return current !== null && registrationHash(game, `${maker}/${folder}${archiveExport(kind, source)}`) === current
         })
       })
       if (candidates.length === 1) {
-        archivedTileset = candidates[0].slice(0, -'checks.json'.length)
+        archivedExport = candidates[0].slice(0, -'checks.json'.length)
         preview.checks.push({ path: stageChecks, hash: hashes['checks.json'] },
           { path: `${maker}/${candidates[0]}`, hash: hashes['checks.json'] })
       }
@@ -390,7 +390,7 @@ export function previewLegacyRegistration(
     const classified = classifyLegacyFiles(game, dest, step, hashes, contract)
     const ownedStage = new Map(classified.filter(file => file.role === 'stage').map(file => [file.path, file.sha256]))
     const motions = kind === 'material' ? ['tiles'] : kind === 'map' ? ['map-preview', 'map-ground']
-      : kind === 'tileset' ? ['tiles', 'lower'] : undefined
+      : kind === 'tileset' ? ['tiles', 'lower'] : kind === 'item' ? [asset] : undefined
     const motionSheets = motions ? otherMotionSheets(layout, motions) : new Set<string>()
     const layoutMotions = isRecord(layout) && isRecord(layout.motions) ? layout.motions : {}
     for (const file of contract.files) {
@@ -401,7 +401,7 @@ export function previewLegacyRegistration(
       }
       const mapProof = archivedMap?.get(file.path)
       const archivedPath = mapProof ? mapProof.path
-        : archivedTileset && file.role !== 'reference' ? archivedTileset + tilesetArchiveExport(file.source) : undefined
+        : archivedExport && file.role !== 'reference' ? archivedExport + archiveExport(kind, file.source) : undefined
       const archivedHash = archivedPath ? registrationHash(game, `${maker}/${archivedPath}`) : null
       const archivedRole = mapProof ? archivedHash === mapProof.hash
         : !file.path.endsWith('.png') || Object.hasOwn(layoutMotions, file.path.slice(0, -4))
@@ -411,7 +411,7 @@ export function previewLegacyRegistration(
       // A reference needs a matching v1 hash at its actual path. Identical bytes at a custom root are insufficient.
       const legacyHash = file.role === 'reference' ? hashes[file.path.slice(step.length + 1)] : stageHash
       const fromArchive = archivedPath && archivedRole && current !== null && current === archivedHash
-      const currentProof = kind === 'map' || kind === 'tileset' ? registeredAttempt && outputNames.has(file.source) : true
+      const currentProof = kind === 'map' || kind === 'tileset' || kind === 'item' ? registeredAttempt && outputNames.has(file.source) : true
       const fromCurrent = currentProof && current !== null && current === file.sha256
       const proven = !motionConflict && (isStage ? legacyHash === current : file.role !== 'reference' && (fromCurrent || fromArchive))
       if (proven && current !== null) {

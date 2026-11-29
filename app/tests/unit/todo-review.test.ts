@@ -52,7 +52,7 @@ function maker(name: string, at: StepId, state: StepRecord['state'], updatedAt =
   const index = ITEM_STEPS.findIndex((s) => s.id === at)
   const status: StatusFile = { version: 1, char: name, updatedAt, manifestSha256: sha(manifest), steps: Object.fromEntries(ITEM_STEPS.map((s, i): [string, StepRecord] => [s.id, {
     state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1, startedAt: updatedAt, endedAt: updatedAt, handled: [],
-    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }] : [],
+    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }, { file: `${name}.aseprite`, label: '편집본' }] : [],
     candidates: [], checks: [{ id: 'fits', ok: true, detail: '정상' }], message: null
   }])) }
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
@@ -61,6 +61,7 @@ function maker(name: string, at: StepId, state: StepRecord['state'], updatedAt =
   png.data.set([48, 64, 80, 255], 5 * 4)
   writeFileSync(join(dir, `${name}.png`), PNG.sync.write(png))
   writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 24, grip: null }))
+  writeFileSync(join(dir, `${name}.aseprite`), 'single icon layer')
 }
 
 beforeEach(() => {
@@ -213,21 +214,26 @@ describe('게임에 넣기 by this make', () => {
     writeFileSync(join(game, 'assets/characters/taken/taken.png'), 'another picture')
     const items = list()
     expect(items.some((i) => i.title === 'mine')).toBe(false)
-    expect(items.find((i) => i.title === 'taken')).toMatchObject({ group: 'stopped', task: expect.stringContaining('같은 이름의 에셋이 이미 게임에 들어 있습니다 · ') })
+    expect(items.find((i) => i.title === 'taken')).toMatchObject({ group: 'stopped', task: expect.stringContaining('같은 ID의 에셋이 이미 있습니다') })
   })
 
-  it('recognises a registration from before the record by its unchanged final picture', () => {
+  it('preserves an identical installed image when there is no registration record', () => {
     maker('legacy', '05-item', 'done')
-    expect(registerMake(game, 'legacy').ok).toBe(true)
-    rmSync(join(makerDir('legacy'), 'registered.json'))
-    expect(list().some((i) => i.title === 'legacy')).toBe(false)
+    const dest = join(game, 'assets/characters/legacy')
+    mkdirSync(dest)
+    const icon = join(dest, 'legacy.png')
+    const before = readFileSync(join(makerDir('legacy'), 'legacy.png'))
+    writeFileSync(icon, before)
+    expect(list().find(i => i.title === 'legacy')).toMatchObject({ group: 'stopped' })
+    expect(registerMake(game, 'legacy').ok).toBe(false)
+    expect(readFileSync(icon)).toEqual(before)
   })
 
   it('offers 게임에 넣기 again when the folder was taken out of the game', () => {
     maker('again', '05-item', 'done')
     expect(registerMake(game, 'again').ok).toBe(true)
     rmSync(join(game, 'assets/characters/again'), { recursive: true })
-    expect(list().find((i) => i.title === 'again')).toMatchObject({ group: 'review', task: '완성했습니다. 게임에 넣으세요' })
+    expect(list().find((i) => i.title === 'again')).toMatchObject({ group: 'review', task: '등록본이 게임에서 빠졌습니다. 다시 넣으세요' })
   })
 })
 

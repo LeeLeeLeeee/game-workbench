@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { PNG } from 'pngjs'
+import type { ItemSettings } from '../../shared/maker/files'
 import { readMapOutput } from '../../shared/maker/map'
 import { readMaterialOutput } from '../../shared/maker/material'
 import { readTilesetOutput } from '../../shared/maker/tileset'
@@ -48,6 +49,14 @@ function readImage(bytes: Buffer | null | undefined, path: string) {
   if (!bytes) throw new Error(`PNG를 찾을 수 없습니다: ${path}`)
   try { return PNG.sync.read(bytes) }
   catch { throw new Error(`PNG를 읽을 수 없습니다: ${path}`) }
+}
+
+function validItemOutput(output: unknown, settings: ItemSettings) {
+  if (!isRecord(output) || output.size !== settings.size) return false
+  if (!settings.held) return output.grip === null
+  const { grip } = output
+  return Array.isArray(grip) && grip.length === 2 && grip.every(value =>
+    Number.isInteger(value) && value >= 0 && value < settings.size)
 }
 
 const materialPngOutputs = new Set(['tiles.png', '05-material/tiles.png', '05-material/review/tiled-3x3-4x.png'])
@@ -159,6 +168,14 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
       }
       images.set('tiles', atlas)
       images.set('lower', lower)
+    }
+    if (spec.kind === 'item') {
+      if (!validItemOutput(jsonAt('item.json'), spec.item)) throw new Error('item.json을 아이템 제작 설정에 맞춰 주세요.')
+      const image = imageAt(char + '.png')
+      if (image.width !== spec.item.size || image.height !== spec.item.size) {
+        throw new Error(`${char}.png의 크기가 item.json과 다릅니다.`)
+      }
+      images.set(char, image)
     }
     let legacyMap = false
     let exportedPass: string[] | undefined
@@ -384,6 +401,19 @@ export function planStaticRegistration(game: string, view: Omit<MakerView, 'runC
           const image = images.get(motion)!
           if (published.width !== image.width || published.height !== image.height) {
             throw new Error(`게임 PNG와 새 타일셋 설정의 크기가 다릅니다: ${path}`)
+          }
+        }
+      }
+      if (spec.kind === 'item' && publishing) {
+        for (const file of gameChanges) {
+          const path = dir + '/' + file.path
+          if (file.path === 'item.json' && !validItemOutput(registrationJson(game, path), spec.item)) {
+            throw new Error(`새 PNG와 게임에서 수정한 아이템 설정이 맞지 않습니다: ${path}`)
+          }
+          if (file.path !== char + '.png') continue
+          const installed = readImage(registrationBytes(game, path), path)
+          if (installed.width !== spec.item.size || installed.height !== spec.item.size) {
+            throw new Error(`게임 PNG와 새 아이템 설정의 크기가 다릅니다: ${path}`)
           }
         }
       }

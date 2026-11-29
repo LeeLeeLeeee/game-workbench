@@ -184,10 +184,11 @@ describe('finished maker asset registration', () => {
     status.char = char
     status.manifestSha256 = createHash('sha256').update(manifest).digest('hex')
     status.steps = Object.fromEntries(ITEM_STEPS.map((s) => [s.id, { ...structuredClone(status.steps['04-touch']), state: 'done' }]))
-    status.steps['05-item'].outputs = [{ file: `${char}.png`, label: '아이콘' }, { file: 'item.json', label: '아이템 정보' }]
+    status.steps['05-item'].outputs = [{ file: `${char}.png`, label: '아이콘' }, { file: 'item.json', label: '아이템 정보' }, { file: `${char}.aseprite`, label: '편집본' }]
     writeFileSync(join(make(), 'status.json'), JSON.stringify(status))
     writeFileSync(join(make(), `${char}.png`), PNG.sync.write(new PNG({ width: 32, height: 32 })))
-    writeFileSync(join(make(), 'item.json'), JSON.stringify({ kind: 'item', image: `${char}.png` }))
+    writeFileSync(join(make(), 'item.json'), JSON.stringify({ size: 32, grip: null }))
+    writeFileSync(join(make(), `${char}.aseprite`), 'single icon layer')
     expect(registerMake(game, char)).toEqual({ ok: true })
     expect(existsSync(join(destination(), 'item.json'))).toBe(true)
     rmSync(make(), { recursive: true })

@@ -264,3 +264,104 @@ withGame('tileset v1 proof and retained layout', () => {
     expect(f.record()).toMatchObject({ revision: previous.revision + 1, files: { 'lower.png': { sha256: sha256(bytes) } } })
   })
 })
+
+const items = [['ember-miner', 'ember_icon'], ['ink-archive', 'stamp_icon']] as const
+
+function archiveExports(f: ReturnType<typeof fixture>, step: string, roots: string[], valid = true) {
+  const statusPath = join(f.production, 'status.json')
+  const status = JSON.parse(readFileSync(statusPath, 'utf8'))
+  const last = status.steps[step]
+  const archive = join(f.production, step, '_attempt-' + last.attempt)
+  mkdirSync(archive, { recursive: true })
+  for (const root of roots) writeFileSync(join(archive, root), readFileSync(join(f.production, root)))
+  writeFileSync(join(archive, 'checks.json'), valid ? readFileSync(join(f.dest, step, 'checks.json')) : 'another attempt')
+  const v1 = JSON.parse(readFileSync(join(f.production, 'registered.json'), 'utf8'))
+  last.startedAt = last.endedAt = new Date(Date.parse(v1.at) + 1000).toISOString()
+  last.attempt++
+  writeFileSync(statusPath, JSON.stringify(status))
+}
+
+withGame.each(items)('item registration in %s', (source, asset) => {
+  const roots = [`${asset}.aseprite`, `${asset}.png`, 'item.json'].sort()
+  it('adopts a proven prior attempt and republishes only the changed icon', () => {
+    const f = fixture(source, asset)
+    writeFileSync(join(f.dest, 'user-note.txt'), 'my notes')
+    const before = f.snapshot()
+    const oldRecord = readFileSync(join(f.production, 'registered.json'))
+    archiveExports(f, '05-item', roots)
+    revisePng(join(f.production, `${asset}.png`))
+    const next = readFileSync(join(f.production, `${asset}.png`))
+    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
+    expect(f.preview()?.files).toContainEqual({ path: `${asset}.png`, detail: expect.stringContaining(`/${asset}.png`) })
+    expect(f.register()).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
+    f.migrate()
+    const { '.workbench-registration': marker, ...adopted } = f.snapshot()
+    expect(marker).toBeDefined()
+    expect(adopted).toEqual(before)
+    const previous = f.record()!
+    expect(previous.kind).toBe('item')
+    expect(Object.keys(previous.files).sort()).toEqual(roots)
+    expect(previous.assetJsonFields).toHaveLength(3)
+    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('반영') })
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker, [`${asset}.png`]: next })
+    expect(f.record()).toMatchObject({ revision: previous.revision + 1, registrationId: previous.registrationId,
+      files: { [`${asset}.png`]: { sha256: sha256(next) } } })
+    expect(readFileSync(join(f.production, 'registered.json'))).toEqual(oldRecord)
+    expect(registeredCurrent(f.game, asset, '05-item')).toBe(true)
+    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
+  })
+
+  it('installs only the contract roots and generated registration metadata', () => {
+    const f = fixture(source, asset)
+    rmSync(f.dest, { recursive: true })
+    rmSync(join(f.production, 'registered.json'))
+    expect(f.preview()?.state).toBe('new')
+    expect(f.register()).toEqual({ ok: true })
+    expect(Object.keys(f.snapshot()).sort()).toEqual(['.workbench-registration', 'asset.json', ...roots].sort())
+    expect(Object.keys(f.record()?.files ?? {}).sort()).toEqual(roots)
+    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
+  })
+})
+
+withGame('item conflicts', () => {
+  it('blocks an invalid grip and allows a valid held-item grip in the same update', () => {
+    const [source, asset] = items[0]
+    const f = fixture(source, asset)
+    f.migrate()
+    const before = f.snapshot()
+    const previous = f.record()
+    const specPath = join(f.production, 'spec.json')
+    const spec = JSON.parse(readFileSync(specPath, 'utf8'))
+    spec.item.held = true
+    writeFileSync(specPath, JSON.stringify(spec))
+    const meta = join(f.production, 'item.json')
+    writeFileSync(meta, JSON.stringify({ size: 16, grip: [16, 0] }))
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('item.json') })
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+    expect(f.record()).toEqual(previous)
+    writeFileSync(meta, JSON.stringify({ size: 16, grip: [15, 0] }))
+    expect(f.preview()?.state).toBe('update')
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()).toEqual({ ...before, 'item.json': readFileSync(meta) })
+  })
+
+  it('keeps valid manual game metadata and blocks publication when that metadata is incompatible', () => {
+    const [source, asset] = items[0]
+    const f = fixture(source, asset)
+    f.migrate()
+    const meta = join(f.dest, 'item.json')
+    writeFileSync(meta, JSON.stringify({ size: 32, grip: null }))
+    revisePng(join(f.production, `${asset}.png`))
+    const before = f.snapshot()
+    const previous = f.record()
+    expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('item.json') })
+    expect(f.register().ok).toBe(false)
+    expect(f.snapshot()).toEqual(before)
+    expect(f.record()).toEqual(previous)
+    writeFileSync(meta, JSON.stringify({ size: 16, grip: null, userNote: 'keep' }))
+    expect(f.register()).toEqual({ ok: true })
+    expect(f.snapshot()).toEqual({ ...before, 'item.json': readFileSync(meta), [`${asset}.png`]: readFileSync(join(f.production, `${asset}.png`)) })
+  })
+})
