@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>앱 업데이트 그림으로 보기</title>
+<style>
+:root {
+  --bg: #f4f3ef;
+  --card: #ffffff;
+  --ink: #1b1a18;
+  --muted: #66625b;
+  --tag: #e9e6df;
+  --good: #2d6a3e;
+  --bad: #a2402f;
+  --shot: #121212;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141413; --card: #1e1e1c; --ink: #edece8; --muted: #a8a49c; --tag: #2c2b28;
+    --good: #8cc79b; --bad: #e59a8a; --shot: #0b0b0b;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141413; --card: #1e1e1c; --ink: #edece8; --muted: #a8a49c; --tag: #2c2b28;
+  --good: #8cc79b; --bad: #e59a8a; --shot: #0b0b0b;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+  font-size: 17px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere;
+}
+main { max-width: 1000px; margin: 0 auto; padding: 48px 16px 80px; }
+h1 { font-size: 32px; line-height: 1.3; margin: 0 0 10px; }
+.lede { font-size: 19px; color: var(--muted); margin: 0 0 40px; }
+
+.card { background: var(--card); border-radius: 16px; padding: 24px; margin: 0 0 28px; }
+.card h2 { font-size: 24px; line-height: 1.35; margin: 0 0 6px; }
+.num { display: inline-block; min-width: 1.6em; color: var(--muted); font-weight: 700; }
+.card p { margin: 6px 0 0; color: var(--muted); }
+
+.row { display: grid; gap: 14px; margin-top: 18px; }
+.row.two { grid-template-columns: 1fr 1fr; }
+.row.three { grid-template-columns: 1fr 1fr 1fr; }
+@media (max-width: 680px) { .row.two, .row.three { grid-template-columns: 1fr; } }
+.pic { margin: 0; }
+.pic .lab { display: block; font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+.pic .lab.good { color: var(--good); }
+.pic .lab.bad { color: var(--bad); }
+.pic img { display: block; width: 100%; height: auto; border-radius: 10px; background: var(--shot); }
+.pic img.px { image-rendering: pixelated; background: #fff; }
+.arrow { display: none; }
+
+.small { background: var(--card); border-radius: 16px; padding: 20px 24px; margin: 0 0 20px; }
+.small h2 { font-size: 20px; margin: 0 0 8px; }
+.small ul { margin: 0; padding-left: 1.2em; }
+.small li { margin: 6px 0; }
+footer { color: var(--muted); font-size: 15px; margin-top: 36px; }
+footer a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>앱 업데이트, 무엇이 달라졌나</h1>
+<p class="lede">밤샘으로 게임 두 개를 만들다 막힌 곳을 고쳤습니다. 바뀐 것을 그림으로 모았습니다. (11월 27–28일)</p>
+
+<section class="card">
+  <h2><span class="num">1</span>캐릭터가 위에서 내려다본 모습으로 나와요</h2>
+  <p>쿼터뷰 게임에서 캐릭터를 요청하면 앱이 내려다본 자세 그림을 함께 보냅니다.</p>
+  <div class="row three">
+    <figure class="pic"><span class="lab bad">처음: 옆에서 본 모습</span><img class="px" src="overview-img/hero-row1.png" alt="옆에서 본 주인공 세 장"></figure>
+    <figure class="pic"><span class="lab bad">중간: 도장이 모자처럼 얹힘</span><img class="px" src="overview-img/hero-row3.png" alt="도장 머리가 머리 위에 얹힌 주인공 세 장"></figure>
+    <figure class="pic"><span class="lab good">지금: 내려다본 모습</span><img class="px" src="overview-img/hero-now.png" alt="위에서 내려다본 주인공 세 장"></figure>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="num">2</span>벽 뒤에 서면 몸이 가려져요</h2>
+  <p>회색 블록으로 만든 시험 방입니다. 진짜 벽 그림은 다음에 붙입니다.</p>
+  <div class="row two">
+    <figure class="pic"><span class="lab">청록 인물이 낮은 벽 앞: 발까지 보임</span><img class="px" src="overview-img/wall-front.png" alt="낮은 벽 앞에 선 인물"></figure>
+    <figure class="pic"><span class="lab">청록 인물이 낮은 벽 뒤: 발이 가려짐</span><img class="px" src="overview-img/wall-behind.png" alt="낮은 벽 뒤에 선 인물"></figure>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="num">3</span>그림 AI가 쿼터뷰 벽도 그릴 수 있어요</h2>
+  <p>회색 블록 틀을 보여 주면 잘 그립니다. 바닥 타일 그림을 같이 주면 벽이 무너집니다. 한 줄의 세 장은 같은 벽에 인물 자리만 바꾼 것입니다.</p>
+  <div class="row">
+    <figure class="pic"><span class="lab good">회색 블록 틀을 줬을 때</span><img class="px" src="notes/E3-exp/blind/v7.png" alt="세워진 돌벽으로 보이는 결과"></figure>
+    <figure class="pic"><span class="lab bad">바닥 타일 그림을 같이 줬을 때</span><img class="px" src="notes/E3-exp/blind/v6.png" alt="벽이 계단처럼 끊긴 결과"></figure>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="num">4</span>방을 붓으로 칠해서 만들어요</h2>
+  <p>그림 AI 없이 첫 방의 타일로 칠합니다. 둘레를 먹물로 칠하고, 가운데 작은 × 칸은 못 지나가게 했습니다. 노란 마름모는 붓 위치입니다. 칠하면 바로 저장됩니다.</p>
+  <div class="row two">
+    <figure class="pic"><span class="lab">새 방을 열면</span><img class="px" src="overview-img/e2-before.png" alt="바닥만 깔린 빈 방"></figure>
+    <figure class="pic"><span class="lab good">칠한 뒤</span><img class="px" src="overview-img/e2-after.png" alt="둘레와 못 가는 칸을 칠한 방"></figure>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="num">5</span>AI가 잘못 나눈 지형을 손으로 고쳐요</h2>
+  <p>왼쪽 그림을 보고 오른쪽 칸을 칠해 맞춘 뒤 확정합니다. 오른쪽의 회색 칸이 바위입니다. 앱이 이 단계에서 사람을 기다립니다.</p>
+  <div class="row">
+    <figure class="pic"><span class="lab bad">고치기 전: 천장과 발판이 빠짐</span><img src="overview-img/e1-before.png" alt="천장과 가운데 발판이 비어 있는 지형 칸"></figure>
+    <figure class="pic"><span class="lab good">칠한 뒤: 그림과 맞음</span><img src="overview-img/e1-after.png" alt="천장과 발판을 채운 지형 칸"></figure>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="num">6</span>검사에 떨어지면 이유가 보여요</h2>
+  <p>타일 디자인이 검사에 떨어지면 그 그림과 이유가 할 일 화면에 나옵니다. 이 두 장의 이유는 "견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다"였습니다.</p>
+  <div class="row two">
+    <figure class="pic"><span class="lab bad">전: "아직 결과가 없습니다"뿐</span><img src="overview-img/u2-before.png" alt="아직 결과가 없습니다만 보이는 빈 화면"></figure>
+    <figure class="pic"><span class="lab good">지금: 떨어진 그림과 이유</span><img src="overview-img/u2-after.png" alt="떨어진 타일 견본 두 장과 이유"></figure>
+  </div>
+</section>
+
+<section class="card">
+  <h2><span class="num">7</span>고칠 타일만 골라 다시 그려요</h2>
+  <p>타일을 눌러 노랗게 표시하고 "표시한 타일 다시 요청"을 누르면, 그 타일만 다시 그립니다.</p>
+  <div class="row two">
+    <figure class="pic"><span class="lab">노란 테두리 3칸만 다시 그림 (흰 점선은 지금 고른 칸)</span><img class="px" src="overview-img/u4-marked.png" alt="세 타일이 노랗게 표시된 타일 모음"></figure>
+  </div>
+</section>
+
+<section class="small">
+  <h2>그림에는 안 보이지만 바뀐 것</h2>
+  <ul>
+    <li>게임에 넣을 때 바뀐 파일만 바꿉니다. 게임 쪽 파일을 잘못 지우지 않습니다.</li>
+    <li>게임 설정에서 시점(쿼터뷰, 옆모습), 한 칸 크기, 기본 팔레트를 정합니다. 캐릭터를 요청하면 이 시점을 따릅니다.</li>
+    <li>에이전트가 색을 한꺼번에 바꿉니다. 시험에서 1만 3천 칸을 한 번에 바꿨습니다.</li>
+    <li>에셋에 붙인 효과(빛남 등)가 Godot 자동 검사에서 오류를 내지 않습니다.</li>
+  </ul>
+</section>
+
+<section class="small">
+  <h2>아직 안 되는 것</h2>
+  <ul>
+    <li>방에 진짜 벽 세우기</li>
+    <li>방에 소품이나 캐릭터 놓기</li>
+    <li>이미 게임에 넣은 맵을 고쳐서 다시 넣기</li>
+  </ul>
+</section>
+
+<footer>작업별 자세한 표는 <a href="overview-detail.html">overview-detail.html</a>에 있습니다.</footer>
+
+</main>
+</body>
+</html>

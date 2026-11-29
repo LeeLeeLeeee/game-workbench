@@ -131,3 +131,7 @@
 - 01:27 claude-a-4 마지막 항목 확인 통과: 할 일 알림·등록 카드·제작 화면 머리에 '제작본이 게임보다 새로움', 두 확정 경로 모두 게임 assets 변화 0, 다른 에셋 화면 머리 그대로.
 - 01:33 묶음 끝 전체 시험(main a5177cf 뒤): typecheck 0, Python 898, E2E 149(1 건너뜀) 통과. 단위 회귀 2(maker-imports: 64e9b6e가 shared/maker/stages.ts에서 ../agents를 불러옴, codex-assets-overview: 목록 상태가 할 일과 어긋남 stopped≠idle). 기능 시험만 돌려 놓침. 구현 E1에게(app/w4-fix3).
 - 01:42 회귀 둘 고침(d12b868): makerAgentLiveness를 shared/agents로, 조합 시험의 비교식을 overview 설계(멈춘 것 = 실행 기다림 + 문제 있음)에 맞춤(리드). 관련 단위 127, typecheck 통과. main cherry-pick, app/out 다시 빌드. Wave 4 끝.
+
+# Wave 5
+
+- 22:50 사용자 승인("진행 (권하는 대로)"): 남은 세 가지(놓기, 벽, 넣은 맵 다시 넣기)를 Wave 5로. 벽 그림은 조각 틀 방식 6장, 바닥 그림 참조 없음. 리드 claude-b(t2p). 계획 plan-wave5.md.

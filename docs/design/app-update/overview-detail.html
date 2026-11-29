@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>앱 업데이트 Wave 1–4</title>
+<style>
+:root {
+  --bg: #f7f6f3;
+  --surface: #ffffff;
+  --ink: #1d1c1a;
+  --muted: #5f5c56;
+  --line: #e3e0d9;
+  --accent: #2f5d8a;
+  --ok: #2d6a3e;
+  --part: #8a5a12;
+  --moved: #6b4a8a;
+  --code-bg: #efede8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --ink: #ecebe7;
+    --muted: #a6a39c;
+    --line: #34332f;
+    --accent: #8db6e0;
+    --ok: #8cc79b;
+    --part: #e0b46a;
+    --moved: #c2a6e0;
+    --code-bg: #2a2a27;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161615;
+  --surface: #1f1f1d;
+  --ink: #ecebe7;
+  --muted: #a6a39c;
+  --line: #34332f;
+  --accent: #8db6e0;
+  --ok: #8cc79b;
+  --part: #e0b46a;
+  --moved: #c2a6e0;
+  --code-bg: #2a2a27;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+  font-size: 16px;
+  line-height: 1.7;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+main { max-width: 920px; margin: 0 auto; padding: 40px 16px 80px; }
+h1 { font-size: 30px; line-height: 1.3; margin: 0 0 12px; letter-spacing: -0.01em; }
+h2 { font-size: 22px; line-height: 1.35; margin: 56px 0 12px; }
+h3 { font-size: 17px; margin: 28px 0 8px; }
+p { margin: 0 0 12px; }
+.lede { font-size: 18px; color: var(--ink); max-width: 46em; }
+.meta { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+a { color: var(--accent); }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 24px 0 8px; }
+.stat { background: var(--surface); border-radius: 10px; padding: 14px 16px; }
+.stat b { display: block; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 14px; }
+
+.waves { list-style: none; padding: 0; margin: 20px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.waves li { background: var(--surface); border-radius: 10px; padding: 14px 16px; }
+.waves .tag { font-size: 13px; color: var(--muted); font-weight: 600; }
+.waves .what { font-weight: 600; margin: 2px 0 6px; }
+.waves .res { font-size: 14px; color: var(--muted); margin: 0; }
+
+.table-wrap { overflow-x: auto; margin: 12px 0 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 560px; background: var(--surface); border-radius: 10px; overflow: hidden; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { white-space: nowrap; font-size: 13px; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+td.id { white-space: nowrap; font-weight: 600; }
+td.res { white-space: nowrap; font-weight: 600; }
+.ok { color: var(--ok); }
+.part { color: var(--part); }
+.moved { color: var(--moved); }
+
+.flow { list-style: none; counter-reset: step; padding: 0; margin: 16px 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.flow li { counter-increment: step; background: var(--surface); border-radius: 10px; padding: 12px 14px; font-size: 15px; }
+.flow li::before { content: counter(step); display: block; font-weight: 700; color: var(--accent); font-size: 14px; }
+
+figure { margin: 20px 0; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
+.pair > div { margin: 0; }
+.shot { background: var(--surface); border-radius: 10px; padding: 8px; }
+.shot img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.shot img.px { image-rendering: pixelated; }
+.pair .shot img { max-height: 380px; width: auto; max-width: 100%; margin: 0 auto; }
+.narrow { max-width: 400px; }
+.stack { display: grid; gap: 12px; }
+.label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 6px 2px 0; }
+figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; }
+
+.note { background: var(--surface); border-radius: 10px; padding: 14px 16px; margin: 16px 0; }
+.note p:last-child { margin-bottom: 0; }
+ul.plain { padding-left: 1.2em; margin: 8px 0 12px; }
+ul.plain li { margin-bottom: 6px; }
+footer { margin-top: 64px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>앱 업데이트 Wave 1–4</h1>
+<p class="meta">2026년 11월 27일–28일 · game-workbench 앱 · 그림을 누르면 원래 크기로 열립니다.</p>
+
+<p class="lede">앞서 밤샘으로 이 앱을 써서 게임 두 개(먹물 서고, 불씨 광부)를 만들어 봤고, 그때 막힌 곳을 목록으로 남겼습니다. 이번 업데이트는 그 목록을 네 묶음(Wave)으로 나눠 고친 일입니다. 급한 버그를 먼저 고쳤고, 이어서 쿼터뷰 게임을 만들 바탕을 놓았습니다. 쿼터뷰는 위에서 비스듬히 내려다보는 시점입니다.</p>
+
+<div class="stats">
+  <div class="stat"><b>4</b><span>묶음(Wave)</span></div>
+  <div class="stat"><b>26</b><span>작업 (T1–T8, U1–U6, 설계 2개와 그 앞 단계 6개, E1–E4)</span></div>
+  <div class="stat"><b>약 100</b><span>main에 들어간 커밋 (문서 포함)</span></div>
+  <div class="stat"><b>149</b><span>마지막 전체 시험에서 통과한 화면 시험</span></div>
+</div>
+
+<ol class="waves">
+  <li><div class="tag">Wave 1</div><div class="what">급한 버그와 쿼터뷰 캐릭터</div><p class="res">8개 중 7개 반영. 등록 정리는 설계로 넘김.</p></li>
+  <li><div class="tag">Wave 2</div><div class="what">타일셋 바로잡기와 설계 둘</div><p class="res">6개 반영. 등록 소유권과 맵·벽·배치 설계 승인.</p></li>
+  <li><div class="tag">Wave 3</div><div class="what">새 등록 방식과 맵 2판</div><p class="res">재질 두 개를 새 방식으로 옮김. 벽 뒤 가림 확인.</p></li>
+  <li><div class="tag">Wave 4</div><div class="what">쿼터뷰 방을 만들 준비</div><p class="res">칸 고치기, 방 칠하기, 벽 그림 실험, 모자 문제.</p></li>
+</ol>
+
+<h2>어떻게 일했나</h2>
+<p>AI 에이전트 여럿이 팀으로 일했습니다. 리드(팀을 이끄는 Claude 에이전트)가 작업을 나누고 결과를 main에 합쳤습니다. 코드는 주로 Codex가 짰고, 리뷰는 코드를 짠 모델과 다른 계열의 모델이 맡았습니다. 데이터를 지울 수 있는 위험한 작업은 리뷰를 두 모델에게 따로 받았습니다.</p>
+<ol class="flow">
+  <li>구현: 작업마다 따로 떼어 둔 작업 폴더에서 코드와 시험을 함께 씀</li>
+  <li>리뷰: 다른 계열 모델이 바뀐 부분만 보고 문제를 찾음</li>
+  <li>고침: 꼭 고칠 문제를 모두 고치고 리뷰를 다시 받음</li>
+  <li>합치기: 남은 문제가 없으면 리드가 main에 넣음</li>
+  <li>실제 확인: 게임 복사본과 실제 앱으로 직접 눌러 봄</li>
+</ol>
+<p>같은 곳에서 꼭 고칠 문제가 세 번 넘게 나오면, 더 고치지 않고 범위를 줄이거나 설계로 넘겼습니다. 그림 결과가 걸린 일은 계획을 모르는 다른 모델이 그림만 보고 판정했습니다.</p>
+<p>아래 표의 T, U, D, E는 묶음마다 붙인 작업 번호입니다. 02, 04, 05는 앱의 제작 단계 번호입니다. 맵에서 02는 칸 색상표, 05는 배치 초안이고, 타일셋에서 04는 픽셀 손질, 05는 마무리입니다.</p>
+
+<!-- ============ WAVE 1 ============ -->
+<h2>Wave 1 · 급한 버그와 쿼터뷰 캐릭터</h2>
+<p>밤샘 때 바로 걸렸던 버그 일곱 개를 고치고, 쿼터뷰 게임에서 캐릭터를 요청하면 위에서 내려다본 모습으로 나오게 했습니다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>작업</th><th>무엇이 달라졌나</th><th>결과</th></tr></thead>
+<tbody>
+<tr><td class="id">T1</td><td>Godot을 화면 없이 돌릴 때 에셋 효과 셰이더가 내던 오류를 없앴습니다. 실제 두 게임에서 셰이더 오류가 1줄에서 0줄이 됐습니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">T2</td><td>에셋을 게임에 넣을 때(등록) 제작 기록 파일이 따라 들어가지 않게 하려 했습니다. 거르는 규칙을 바꿀 때마다 앱이 게임 파일을 잘못 지우는 다른 경우가 드러났고, 다섯 번 고쳐도 남아서 "앱이 게임 폴더의 어느 파일을 자기 것으로 보나"를 먼저 설계하기로 했습니다(Wave 2의 D1). Godot이 만드는 <code>.import</code> 파일을 그림 변경으로 보지 않는 부분만 넣었습니다.</td><td class="res moved">설계로 넘김</td></tr>
+<tr><td class="id">T3</td><td>Aseprite 연결 폴더가 게임 저장소의 git에 잡히지 않게 했습니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">T4</td><td>로직 검사 기록에 오류나 경고가 남으면 "통과"로 덮지 않고 화면에 보이게 했습니다. 실제 확인 때는 오류가 0개라 화면 표시는 보지 못했습니다.</td><td class="res part">일부 확인</td></tr>
+<tr><td class="id">T5</td><td>대기 동작을 자동 정리할 때 사람이 손질한 칸을 지우지 않게 했습니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">T6</td><td>게임 설정에서 시점(쿼터뷰, 옆모습), 한 칸 크기, 기본 팔레트를 정할 수 있게 했습니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">T7</td><td>정리 화면, 소리 도움말, 맵 미리보기 바탕, 할 일 화면을 손봤습니다. 등록된 맵 화면의 바탕 빼기는 등록 쪽에 타일셋 기록이 없어 하지 못했습니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">T8</td><td>쿼터뷰 게임에서 캐릭터를 요청하면 앱이 위에서 내려다본 뼈대 참조 그림을 함께 보내게 했습니다. 처음에는 오히려 각도가 낮아져(10–15°) 실패했고, 두 번 더 고친 뒤 40–55°가 나왔습니다. 대신 머리 위에 모자 같은 것이 얹히는 문제가 새로 보였습니다(Wave 4의 E4에서 고침).</td><td class="res part">각도는 됨, 모자 남음</td></tr>
+</tbody>
+</table></div>
+<figure>
+  <div class="pair">
+    <div class="shot"><a href="notes/T8-side.png"><img class="px" src="notes/T8-side.png" alt="옆모습용 뼈대 참조: 납작한 회색 막대 인형" loading="lazy"></a><span class="label">옆모습 게임</span></div>
+    <div class="shot"><a href="notes/T8-quarter.png"><img class="px" src="notes/T8-quarter.png" alt="쿼터뷰용 뼈대 참조: 바닥 마름모 위에 선 입체 인형" loading="lazy"></a><span class="label">쿼터뷰 게임 (새로 만든 것)</span></div>
+  </div>
+  <figcaption>T8. 앱이 캐릭터 요청에 함께 보내는 뼈대 참조 그림입니다. 쿼터뷰 게임이면 위에서 내려다본 입체 인형을 초록 바닥 마름모 위에 세워 보냅니다.</figcaption>
+</figure>
+<figure>
+  <div class="shot narrow"><a href="../../game-cycles/caps/verify2-T8-hero.png"><img class="px" src="../../game-cycles/caps/verify2-T8-hero.png" alt="먹물 서고 주인공 후보 세 줄: 밤샘, 1차, 2차" loading="lazy"></a></div>
+  <figcaption>T8 실제 확인. 같은 주인공을 위부터 밤샘 때, 1차, 2차로 받은 그림입니다. 2차는 위에서 내려다본 각도로 나왔지만, 들고 있는 도장 머리가 모자처럼 머리 위에 얹혀 있습니다.</figcaption>
+</figure>
+<figure>
+  <div class="stack">
+    <div class="shot"><a href="notes/T7-cleanup-before.png"><img src="notes/T7-cleanup-before.png" alt="정리 화면 전" loading="lazy"></a><span class="label">전</span></div>
+    <div class="shot"><a href="notes/T7-cleanup-after.png"><img src="notes/T7-cleanup-after.png" alt="정리 화면 후" loading="lazy"></a><span class="label">후</span></div>
+  </div>
+  <figcaption>T7 정리 화면. 전에는 아직 확인 중인 단계의 파일이 다른 항목 사이에 섞여 있었습니다. 이제는 "확인 중인 단계의 지난 시도" 묶음으로 따로 모이고, 처음부터 체크가 꺼져 있습니다.</figcaption>
+</figure>
+
+<!-- ============ WAVE 2 ============ -->
+<h2>Wave 2 · 타일셋 바로잡기와 설계 둘</h2>
+<p>밤샘 때 두 게임 모두 타일셋 단계에서 가장 오래 막혔습니다. 이 단계의 막힘 여섯 가지를 고쳤습니다. 함께 파일 형식을 바꾸는 큰일 두 가지는 코드부터 짜지 않고 설계 문서를 먼저 써서 승인받았습니다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>작업</th><th>무엇이 달라졌나</th><th>결과</th></tr></thead>
+<tbody>
+<tr><td class="id">U1</td><td>그림 AI가 정해 준 크기와 다르게 그린 타일셋 디자인(예: 1774×887)을 앱이 표준 크기로 맞춰 검사합니다. 밤샘 때 사람이 손으로 하던 일입니다. 견본 하나(<code>archive_tiles_v</code> v2)에는 맞춤이 적용되지 않았고 이유는 아직 모릅니다.</td><td class="res part">됨, 견본 1개 예외</td></tr>
+<tr><td class="id">U2</td><td>할 일 화면에 검사에서 떨어진 디자인 후보와 떨어진 이유를 보여 줍니다. 재질 경계 검사에서 떨어지면 어느 타일의 어느 색이 문제인지까지 보입니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">U3</td><td>앱이 띄운 에이전트가 색을 한꺼번에 바꿀 수 있습니다. 전에는 칸을 하나씩 적어야 해서 1.5만–3만 칸을 바꾸지 못했습니다. 실제 확인에서 갱도 타일 13,687칸을 바꿨고, 되돌릴 수도 있습니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">U4</td><td>사람이 표시한 타일만 다시 그려 달라는 요청을 에이전트가 끝까지 합니다. 에이전트가 막히면 할 일 화면에 바로 보이게 했지만, 실제로 막힌 실행이 없어 이 표시는 시험으로만 확인했습니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">U5</td><td>재질 경계 검사는 타일의 각 부분이 어느 재질(바위, 갱도 등)로 읽히는지 봅니다. 이 검사가 이제 견본에 실제로 쓴 그늘색까지 알아봅니다. 바위 그늘을 갱도로 잘못 읽던 16장 타일셋이 통과했습니다. 47장짜리 옆모습 타일셋은 여전히 27장이 떨어집니다.</td><td class="res part">16장은 됨, 47장 남음</td></tr>
+<tr><td class="id">U6</td><td>픽셀 손질(04)을 다시 하면 옛 마무리 작업본(05)을 보관하고, 새 손질로 타일을 다시 자릅니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">D1 설계</td><td>등록 소유권: 앱은 자기가 게임에 넣으면서 해시를 기록한 파일만 바꾸거나 지웁니다. 기록이 없는 파일은 사용자 것으로 보고 남기거나 충돌로 알립니다. (<a href="../registration/ownership.md">ownership.md</a>)</td><td class="res ok">승인</td></tr>
+<tr><td class="id">D2 설계</td><td>맵·벽·배치: 방 하나를 <code>map.json</code> 한 파일(지형, 벽, 소품, 출구, 지나갈 수 있는 칸)로 묶습니다. 대표 방 하나는 그림 AI로 만들고, 나머지 방은 앱에서 직접 칠합니다. (<a href="../map-wall/design.md">design.md</a>)</td><td class="res ok">승인</td></tr>
+</tbody>
+</table></div>
+<figure>
+  <div class="stack">
+    <div class="shot"><a href="notes/U2-design-before.png"><img src="notes/U2-design-before.png" alt="할 일 화면 전: 아직 결과가 없습니다" loading="lazy"></a><span class="label">전</span></div>
+    <div class="shot"><a href="notes/U2-design-after.png"><img src="notes/U2-design-after.png" alt="할 일 화면 후: 떨어진 타일 견본 두 장과 이유" loading="lazy"></a><span class="label">후</span></div>
+  </div>
+  <figcaption>U2. 전에는 "아직 결과가 없습니다"만 보였습니다. 이제는 검사에서 떨어진 타일 견본이 그림과 떨어진 이유와 함께 보입니다.</figcaption>
+</figure>
+<figure>
+  <div class="stack">
+    <div class="shot"><a href="notes/U2-masks-before.png"><img src="notes/U2-masks-before.png" alt="재질 경계 검사 실패 전: 이유 없음" loading="lazy"></a><span class="label">전</span></div>
+    <div class="shot"><a href="notes/U2-masks-after.png"><img src="notes/U2-masks-after.png" alt="재질 경계 검사 실패 후: 색과 타일 번호" loading="lazy"></a><span class="label">후</span></div>
+  </div>
+  <figcaption>U2와 U5. 같은 갱도 타일 화면입니다. 이제는 아래에 "#968a7c · 위 재질로 읽힘 · 타일 3, 4, 8…"처럼 어느 색이 어느 타일에서 걸렸는지 나옵니다.</figcaption>
+</figure>
+<figure>
+  <div class="shot"><a href="../../game-cycles/caps/verify3-U4-0-marked.png"><img src="../../game-cycles/caps/verify3-U4-0-marked.png" alt="타일 4, 15, 16번이 표시된 타일 모음" loading="lazy"></a></div>
+  <figcaption>U4 실제 확인. 타일 모음에서 4, 15, 16번을 표시하고 "표시한 타일 다시 요청"을 누르면, 앱이 띄운 에이전트가 그 타일만 다시 그립니다.</figcaption>
+</figure>
+
+<!-- ============ WAVE 3 ============ -->
+<h2>Wave 3 · 새 등록 방식과 맵 2판</h2>
+<p>Wave 2에서 승인한 두 설계는 구현을 여러 단계로 나눠 두었습니다. 이번에는 두 설계의 앞 단계만 나란히 만들었습니다. 두 설계가 손대는 파일이 달라서 동시에 진행할 수 있었습니다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>작업</th><th>무엇이 달라졌나</th><th>결과</th></tr></thead>
+<tbody>
+<tr><td class="id">D1 1–2단계</td><td>두 게임의 등록 에셋 16개를 읽기만 해서 분류하고, 새 방식으로 옮기면 무엇이 바뀌는지 미리 보여 줍니다. 이 단계에서 바뀐 파일은 0개입니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">D1 3a단계</td><td>재질 두 개(<code>archive_floor</code>, <code>mine_rock</code>)를 새 등록 방식으로 옮겼습니다. 바뀐 게임 파일은 새 방식으로 옮겼다는 표식 파일 하나뿐이었고, 아무것도 고치지 않고 다시 넣으면 변화가 0이었습니다. 게임 복사본에서 확인한 뒤 사용자 원본 두 게임에도 옮겼습니다(백업 남김).</td><td class="res ok">됨</td></tr>
+<tr><td class="id">D2 1–2단계</td><td>맵 2판 형식과 Godot 맵 로더를 만들었습니다. 2판은 지나갈 수 있는 칸, 타일셋 연결, 바닥 그림을 맵 파일에 함께 담습니다. 두 게임의 첫 방을 2판으로 옮겨도 지나갈 수 있는 칸과 바닥 그림이 전과 똑같았습니다(차이 0).</td><td class="res ok">됨</td></tr>
+<tr><td class="id">D2 3단계</td><td>그림 AI 없이 회색 블록으로 벽 가림 시험 방을 만들었습니다. 인물이 뒷벽 뒤에서는 가려지고 앞에서는 보입니다.</td><td class="res ok">됨</td></tr>
+</tbody>
+</table></div>
+<p>Wave 3이 끝날 때 전체 화면 시험에서 회귀가 하나 나왔습니다. 게임 폴더에서 재질 폴더를 통째로 지우면 그 재질을 다시 넣을 수 없게 된 것입니다. 리뷰 다섯 번이 모두 놓쳤는데, 합치기 전에 등록 관련 화면 시험만 돌렸기 때문입니다. 바로 고쳤고, Wave 4부터는 합치기 전에 그 작업이 닿는 화면 시험 파일을 통째로 돌리게 바꿨습니다.</p>
+<figure>
+  <div class="pair">
+    <div class="shot"><a href="../../game-cycles/caps/verify4-D2-wall-low-front.png"><img class="px" src="../../game-cycles/caps/verify4-D2-wall-low-front.png" alt="낮은 벽 앞에 선 인물" loading="lazy"></a><span class="label">낮은 벽 앞</span></div>
+    <div class="shot"><a href="../../game-cycles/caps/verify4-D2-wall-low-behind.png"><img class="px" src="../../game-cycles/caps/verify4-D2-wall-low-behind.png" alt="낮은 벽 뒤에 선 인물" loading="lazy"></a><span class="label">낮은 벽 뒤</span></div>
+  </div>
+  <figcaption>D2 3단계 벽 가림 시험 방. 낮은 벽 앞에 선 인물은 발끝까지 보이고, 낮은 벽 뒤에 선 인물은 발이 벽에 가려집니다.</figcaption>
+</figure>
+<figure>
+  <div class="shot narrow"><a href="../../game-cycles/caps/verify4-D2-rooms-mine.png"><img class="px" src="../../game-cycles/caps/verify4-D2-rooms-mine.png" alt="불씨 광부 첫 방을 예전 방식과 새 로더로 연 화면" loading="lazy"></a></div>
+  <figcaption>D2 2단계. 불씨 광부의 첫 방을 예전 방식과 새 맵 로더로 각각 연 화면입니다. 바닥, 발판, 광차, 문 위치가 같습니다. 새 로더 쪽에 기둥과 등불 배경이 없는 것은 설계대로입니다.</figcaption>
+</figure>
+<figure>
+  <div class="stack">
+    <div class="shot"><a href="../../game-cycles/caps/verify4-D1-1-mine-preview.png"><img src="../../game-cycles/caps/verify4-D1-1-mine-preview.png" alt="등록 미리보기" loading="lazy"></a><span class="label">옮기기 전 미리보기</span></div>
+    <div class="shot"><a href="../../game-cycles/caps/verify4-D1-4-mine-changed.png"><img src="../../game-cycles/caps/verify4-D1-4-mine-changed.png" alt="한 칸을 바꾼 뒤의 등록 미리보기" loading="lazy"></a><span class="label">그림 한 칸을 바꾼 뒤</span></div>
+  </div>
+  <figcaption>D1. 오른쪽 "등록 미리보기"에 파일마다 무엇이 바뀌는지 나옵니다. 재질 그림의 한 칸을 바꾸자 "tiles.png · 교체", "material.json · 그대로"로 바뀌었습니다. 바뀐 파일만 교체됩니다.</figcaption>
+</figure>
+
+<!-- ============ WAVE 4 ============ -->
+<h2>Wave 4 · 쿼터뷰 방을 만들 준비</h2>
+<p>사용자가 가장 큰 문제로 꼽은 것은 "쿼터뷰로 만든 게임이 전혀 쿼터뷰 같지 않다"였습니다. 이번 묶음으로 맵의 지형을 사람이 바로잡고, 나머지 방은 그림 AI 없이 앱에서 칠해 만들 수 있게 됐습니다. 쿼터뷰다움의 핵심인 벽은 아직 방에 세우지 못합니다. 대신 그림 AI가 쿼터뷰 벽을 그릴 수 있는지 먼저 실험했습니다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>작업</th><th>무엇이 달라졌나</th><th>결과</th></tr></thead>
+<tbody>
+<tr><td class="id">E1</td><td>맵 디자인을 지형 칸으로 나누는 단계(02, 칸 색상표)에서 앱이 사람을 기다립니다. 사람은 잘못 나뉜 칸을 칠해 고친 뒤 확정합니다. 고친 칸은 02나 05를 다시 해도 지워지지 않습니다. 밤샘 때 바위 발판이 갱도로 분류되거나 방 둘레 먹물이 사라진 일을 막습니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">E2</td><td>대표 방의 타일셋으로 바닥과 막힌 칸을 붓으로 칠해 새 방을 만듭니다. 칠하면 바로 저장되고, 되돌릴 수 있고, "게임에 넣기"로 넣습니다. 등록 맵 화면의 "이 방으로 새 방" 버튼은 대표 방의 타일셋을 그대로 가진 빈 방을 엽니다.</td><td class="res ok">됨</td></tr>
+<tr><td class="id">E3</td><td>그림 AI에게 쿼터뷰 벽 조각을 여섯 가지 방식으로 요청해 봤습니다. 회색 블록 조각 틀을 참조로 주는 방식이 가장 좋았습니다. 바닥 타일셋 그림을 같이 주면 벽과 바닥 색이 섞여 오히려 나빠졌습니다. 점수는 아래 표에 있습니다.</td><td class="res ok">실험 끝</td></tr>
+<tr><td class="id">E4</td><td>쿼터뷰 캐릭터 참조 그림의 정수리를 평평한 원통에서 둥근 머리로 바꿨습니다. 새 후보 세 장 모두 모자가 사라졌고 각도는 40–45°를 지켰습니다. 지난 참조로 받은 세 장은 모두 원반 모자를 쓰고 있었습니다.</td><td class="res ok">됨</td></tr>
+</tbody>
+</table></div>
+<h3>E3 벽 조각 실험 점수</h3>
+<p>계획을 모르는 다른 모델이 결과 그림만 보고 네 기준에 5점씩 매겼습니다. 기준은 세워진 벽으로 보이나, 바닥과 같은 시점인가, 앞뒤 가림이 자연스러운가, 벽 조각끼리 이어지나입니다. 두 방식은 같은 요청을 두 번 해서 다시 나오는지도 봤습니다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>그림 AI에 준 것</th><th>점수 (20점 만점)</th></tr></thead>
+<tbody>
+<tr><td>숫자와 회색 블록 조각 틀</td><td>18, 다시 해도 18</td></tr>
+<tr><td>조립된 방 그림 한 장에서 조각 자르기</td><td>17, 다시 해서 18. 이웃 벽에 가린 부분이 잘린 채 남음</td></tr>
+<tr><td>숫자, 조각 틀, 바닥 타일셋 그림</td><td>14</td></tr>
+<tr><td>숫자만</td><td>13. 낮은 벽이 바닥 턱처럼 보임</td></tr>
+<tr><td>숫자와 바닥 타일셋 그림</td><td>10</td></tr>
+<tr><td>숫자, 조립 예시, 바닥 타일셋 그림</td><td>6</td></tr>
+</tbody>
+</table></div>
+
+<h3>실제 앱 확인</h3>
+<p>실제 앱 확인에서 결함 세 개가 나왔고 모두 고쳤습니다.</p>
+<ul class="plain">
+  <li>이미 게임에 넣은 맵은 02 다시 만들기까지 막혀 있었습니다.</li>
+  <li>02를 확정한 뒤 05가 "에이전트 작업 중"으로 멈춰 보였고 실행 버튼이 없었습니다.</li>
+  <li>02를 다시 요청한 직후 02 탭이 "확정됨"으로 보이며 실행 버튼이 숨었습니다.</li>
+</ul>
+<p>고친 맵을 게임에 다시 넣는 것은 일부러 막아 두었습니다(아래 "아직 남은 것"). 다만 전에는 왜 막혔는지 보이지 않았습니다. 이제는 할 일, 등록 카드, 제작 화면 머리에 "제작본이 게임보다 새로움"이 뜹니다.</p>
+<figure>
+  <div class="stack">
+    <div class="shot"><a href="../../game-cycles/caps/verify5-E1-1-mine-02-waiting.png"><img src="../../game-cycles/caps/verify5-E1-1-mine-02-waiting.png" alt="칸 색상표 확인 대기: 천장과 발판이 비어 있음" loading="lazy"></a><span class="label">고치기 전</span></div>
+    <div class="shot"><a href="../../game-cycles/caps/verify5-E1-2-mine-painted.png"><img src="../../game-cycles/caps/verify5-E1-2-mine-painted.png" alt="사람이 바위로 칠한 뒤의 지형 칸" loading="lazy"></a><span class="label">사람이 칠한 뒤</span></div>
+  </div>
+  <figcaption>E1. 오른쪽 지형 칸에서 천장과 가운데 발판이 비어 있었습니다. 사람이 바위로 칠하자 왼쪽 디자인과 맞게 채워졌습니다.</figcaption>
+</figure>
+<figure>
+  <div class="stack">
+    <div class="shot"><a href="../../game-cycles/caps/verify5-E2-2-ink-new-room.png"><img src="../../game-cycles/caps/verify5-E2-2-ink-new-room.png" alt="갈색 바닥만 깔린 새 빈 방" loading="lazy"></a><span class="label">새 빈 방</span></div>
+    <div class="shot"><a href="../../game-cycles/caps/verify5-E2-3-ink-pass.png"><img src="../../game-cycles/caps/verify5-E2-3-ink-pass.png" alt="먹물 둘레와 막힌 칸을 칠한 방" loading="lazy"></a><span class="label">칠한 뒤</span></div>
+  </div>
+  <figcaption>E2. 먹물 서고의 대표 방으로 새 방을 열면 갈색 바닥만 깔려 있습니다. 붓으로 둘레를 먹물로 칠하고, 가운데 몇 칸은 막힌 칸(×)으로 표시했습니다.</figcaption>
+</figure>
+<figure>
+  <div class="stack">
+    <div class="shot"><a href="notes/E3-exp/blind/v7.png"><img class="px" src="notes/E3-exp/blind/v7.png" alt="조각 틀 방식으로 받은 돌벽, 18점" loading="lazy"></a><span class="label">회색 블록 조각 틀을 준 방식 · 18점</span></div>
+    <div class="shot"><a href="notes/E3-exp/blind/v6.png"><img class="px" src="notes/E3-exp/blind/v6.png" alt="바닥 그림을 함께 준 방식, 6점" loading="lazy"></a><span class="label">바닥 타일셋 그림을 함께 준 방식 · 6점</span></div>
+  </div>
+  <figcaption>E3. 받은 벽 조각을 Wave 3의 시험 방에 끼운 그림입니다. 위는 세워진 돌벽으로 보이고 인물이 벽 앞뒤에 자연스럽게 섭니다(뒤 모서리 윗면의 어두운 네모 자국은 다음에 고칠 문제). 아래는 벽이 계단처럼 끊기고 앞쪽 낮은 벽이 거의 보이지 않습니다.</figcaption>
+</figure>
+<figure>
+  <div class="shot"><a href="notes/E4-exp/blind/comparison.png"><img class="px" src="notes/E4-exp/blind/comparison.png" alt="왼쪽 새 참조로 받은 후보 셋, 오른쪽 지난 후보 셋" loading="lazy"></a></div>
+  <figcaption>E4. 왼쪽 A는 정수리를 둥근 머리로 바꾼 참조로 받은 후보입니다. 머리카락이 보이고 도장을 몸 앞에 들고 있습니다. 오른쪽 B는 지난 참조로 받은 후보이고, 도장 머리가 모자처럼 머리를 덮고 있습니다.</figcaption>
+</figure>
+
+<!-- ============ NUMBERS ============ -->
+<h2>마지막 시험 결과</h2>
+<p>Wave 4를 마치고 main에서 전체 시험(gym 제외)을 돌렸습니다.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>시험</th><th>결과</th></tr></thead>
+<tbody>
+<tr><td>TypeScript 타입 검사</td><td>오류 0</td></tr>
+<tr><td>Python 시험</td><td>898개 통과</td></tr>
+<tr><td>화면(E2E) 시험</td><td>149개 통과, 1개 건너뜀</td></tr>
+<tr><td>단위 시험</td><td>회귀 2건이 나와 바로 고쳤습니다. 하나는 모듈 가져오기 규칙 위반이고, 하나는 에셋 목록과 할 일이 같은 상태를 다른 이름으로 부른 것입니다. 고친 뒤에는 관련 단위 시험 127개와 타입 검사만 다시 돌렸습니다. 작업 전부터 실패하던 에이전트 실행 시험 1개(<code>agent-launch</code>)는 그대로입니다.</td></tr>
+</tbody>
+</table></div>
+
+<!-- ============ REMAINING ============ -->
+<h2>아직 남은 것</h2>
+<ul class="plain">
+  <li><b>쿼터뷰 방에 벽 세우기.</b> 맵 설계의 8단계(벽 세트를 에셋 종류로 만들기)와 9–10단계(맵에 벽 세우기)가 남았습니다. E3 결과로 리드는 "조각 틀 방식으로 6장, 바닥 그림은 참조로 주지 않기"를 권했습니다. 이 방식으로 갈지는 사용자가 정합니다.</li>
+  <li><b>소품과 캐릭터 놓기, 바닥 타일 변형 섞기</b>(맵 설계 6–7단계).</li>
+  <li><b>이미 게임에 넣은 맵을 다시 넣기.</b> 02와 05는 다시 만들 수 있지만, 마지막 "게임에 넣기"는 아직 거절합니다. 맵 등록이 아직 옛 방식이라 게임 파일을 덮을 수 있기 때문입니다. 등록 소유권 설계의 4단계(나머지 에셋 종류)에서 엽니다.</li>
+  <li><b>등록 소유권의 나머지 단계</b>(3b 자동 복구부터 7단계까지, 나머지 에셋 종류).</li>
+  <li><b>47장짜리 옆모습 타일셋</b>은 재질 경계 검사에서 27장이 떨어집니다. 검사보다 견본을 그리는 지시를 고쳐야 할 가능성이 큽니다.</li>
+  <li><b>쿼터뷰 캐릭터</b>는 무기 뼈가 없으면 손에 든 물건이 모호하게 나오고, 고개를 숙인 채 그려지기도 합니다.</li>
+</ul>
+<p>자세한 목록과 근거는 <a href="followups.md">followups.md</a>에 있습니다.</p>
+
+<footer>작업 기록 <a href="log.md">log.md</a> · 묶음별 계획 <a href="plan.md">Wave 1</a>, <a href="plan-wave2.md">Wave 2</a>, <a href="plan-wave3.md">Wave 3</a>, <a href="plan-wave4.md">Wave 4</a> · 실제 확인 <a href="../../game-cycles/verify-app-update.md">verify-app-update.md</a></footer>
+
+</main>
+</body>
+</html>
